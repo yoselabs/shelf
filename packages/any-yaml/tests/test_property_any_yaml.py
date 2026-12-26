@@ -1,5 +1,3 @@
-"""Lossless Unicode strings and stable bytes through the public YAML surface."""
-
 from __future__ import annotations
 
 import io
@@ -37,7 +35,6 @@ def _main_block_end(lines: list[str], start: int) -> int:
 
 
 def _main_append(text: str, key: str, item: object) -> str:
-    """Frozen append algorithm from 3e5ad35; current dump keeps the comparison focused on append."""
     document = load(text) if text.strip() else dict[str, object]()
     if not isinstance(document, dict):
         message = "append_item: the document is not a mapping"
@@ -113,7 +110,6 @@ def test_all_unicode_strings_round_trip(text: str) -> None:
     assert load(dump(text)) == text
     data = {text: [text, {"prose": text}]}
     assert load(dump(data)) == data
-    # shelf-ze3l: leading '?' or ': ' in flow scalars is a separate indicator family.
     if not text.startswith(("?", ": ")):
         assert load(flow_lines(data)) == data
 

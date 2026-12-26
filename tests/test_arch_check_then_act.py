@@ -1,28 +1,3 @@
-"""No check-then-act (constitution Article III, "Two kinds of failure"): TOCTOU on a path.
-
-`if not p.exists(): p.mkdir()` and `if p.exists(): p.unlink()` ask the filesystem, then act on the answer; between the two
-another process can change it. The act itself says what happened (`mkdir` raises `FileExistsError`, `unlink` raises
-`FileNotFoundError`, `open(p, "x")` creates exclusively): call it and handle that exception.
-
-A hit is an `if` whose test calls `os.path.exists` / `isfile` / `isdir` / `lexists` / `islink`, `os.access`, or
-`.exists()` / `.is_file()` / `.is_dir()` / `.is_symlink()` on a path expression P, and whose guarded region mutates the same P:
-
-- the guarded region is the whole `if` (both branches), plus the statements after it in the same block when the `if` body
-  ends with `return` / `raise` / `continue` / `break` and has no `else` (the early-exit form: `if not p.exists(): return`);
-- a mutation is `P.mkdir` / `unlink` / `rmdir` / `rename` / `replace` / `touch` / `write_text` / `write_bytes` / `symlink_to`,
-  `P.open(mode)` or `open(P, mode)` with a write mode (`w`, `a`, `x`, `+`), `os.open(P, ..)` with a create or a write flag,
-  `os.remove` / `unlink` / `rename` / `replace` / `mkdir` / `makedirs` / `rmdir` / `truncate` / `symlink` / `link` on P, and
-  `shutil.copy*(src, P)` (a copy's source is only read), `shutil.move(P, ..)` / `move(.., P)`, `shutil.rmtree(P)` and the other
-  one-path verbs.
-
-P is compared as source text (`ast.unparse`), so `p` and `self.path` match only themselves: a derived path (`p.parent`,
-`p / "x"`) or an alias (`q = p`) is not followed. A check whose only guarded use is a read is not a hit.
-
-Checked over `packages/*/src` (tests excluded). Row key `file:Class.function`. `debt:` a real race (fix: do the act and catch
-the typed error); `outcome:` the race is closed another way (a lock held across both, one owner of the path, a fresh private
-directory) or is harmless (the act is idempotent and the check is an optimisation).
-"""
-
 from __future__ import annotations
 
 import ast
@@ -48,7 +23,6 @@ _EXITS = ast.Return | ast.Raise | ast.Continue | ast.Break
 
 
 def _checked(test: ast.expr) -> set[str]:
-    """The path expressions the test asks the filesystem about."""
     paths: set[str] = set()
     for node in ast.walk(test):
         if not isinstance(node, ast.Call):
@@ -80,7 +54,6 @@ def _method_mutated(call: ast.Call, func: ast.Attribute) -> set[str]:
 
 
 def _mutated(call: ast.Call) -> set[str]:
-    """The path expressions this call changes on disk."""
     func = call.func
     name = ast.unparse(func)
     args = [ast.unparse(a) for a in call.args]
@@ -93,7 +66,7 @@ def _mutated(call: ast.Call) -> set[str]:
         found.update(args[:2])
     if name.startswith("shutil."):
         verb = name.removeprefix("shutil.")
-        found.update(args[1:2] if verb.startswith("copy") else args[:2] if verb == "move" else args[:1])  # a copy changes only its target
+        found.update(args[1:2] if verb.startswith("copy") else args[:2] if verb == "move" else args[:1])
     return found
 
 

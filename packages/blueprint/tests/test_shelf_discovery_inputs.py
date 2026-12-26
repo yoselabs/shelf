@@ -1,5 +1,3 @@
-"""Bounded manifest traversal and relevant unreadable-input diagnostics."""
-
 from __future__ import annotations
 
 import os

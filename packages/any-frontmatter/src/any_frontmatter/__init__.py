@@ -1,12 +1,3 @@
-"""Stop caring how a markdown file's YAML frontmatter is read, written and versioned.
-
-- :mod:`any_frontmatter.document` — parse and dump keeping the author's comments, one
-  error for every malformation, an atomic write.
-- :mod:`any_frontmatter.version` — a content-hash version stable across layout, and a
-  write that refuses a stale one.
-- :mod:`any_frontmatter.coerce` — reads of untyped values that never raise.
-"""
-
 from __future__ import annotations
 
 from any_frontmatter.coerce import opt_str, str_seq, written_nothing

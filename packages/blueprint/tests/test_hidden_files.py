@@ -1,9 +1,3 @@
-"""The hidden-files audit: each ignore that keeps a file out of the lint and type gates is listed; one with no written reason is flagged.
-
-Replaces the blind-spots gate step (canary copies of every tracked file: ~26 s a run, rerun on any `*.py` change). The audit reads config
-and one `git grep`; it runs only inside `/blueprint` audit, never in `just check`.
-"""
-
 from __future__ import annotations
 
 import time
@@ -23,7 +17,6 @@ if TYPE_CHECKING:
 _ROW = "stack.hidden-files"
 _PYPROJECT = '[project]\nname = "x"\nversion = "0"\nrequires-python = ">=3.12"\n'
 _TODAY = date(2026, 12, 8)
-# files the excluded globs of the tests below really hide: an exclusion matching no file hides nothing and is never listed
 _HIDDEN = {f"{d}/x.py": "" for d in ("gen", "a", "b", "c", "evals/a/fixture", "evals/b/fixture", "bench")} | {"bench/run_a.py": ""}
 
 
@@ -69,7 +62,6 @@ def test_every_ruff_exclude_key_counts(repo: Repo) -> None:
     ids=["documents", "dot-folders-without-code"],
 )
 def test_an_exclusion_that_hides_no_code_is_not_listed(repo: Repo, extra: str) -> None:
-    """A python tool's exclusion counts only when it reaches a file the interpreter would load."""
     _python(repo, extra, {"src/x/__init__.py": "", "README.md": "# x\n", ".config/a.toml": ""})
     assert _problems(repo) == []
 
@@ -149,8 +141,8 @@ def test_a_file_outside_pyrefly_project_includes_is_listed_by_folder(repo: Repo)
     text = "\n".join(_problems(repo))
     assert "tests/*" in text
     assert "conftest.py" in text
-    assert "src" not in text.replace("src/", "")  # the included folder is not a problem
-    assert text.count("tests/*") == 1  # one line a folder, not one a file
+    assert "src" not in text.replace("src/", "")
+    assert text.count("tests/*") == 1
 
 
 def test_the_include_gap_is_justified_like_the_rest(repo: Repo) -> None:
@@ -218,14 +210,13 @@ _SEGMENT = st.text(alphabet="abcxyz._-", min_size=1, max_size=6).filter(lambda s
 @given(path=st.lists(_SEGMENT, min_size=1, max_size=5), pattern=st.text(max_size=20))
 def test_reaches_never_raises_and_a_path_reaches_itself_and_what_holds_it(path: list[str], pattern: str) -> None:
     whole = "/".join(path)
-    hidden_files.reaches(pattern, whole)  # an arbitrary pattern, valid glob or not, is answered, never an exception
+    hidden_files.reaches(pattern, whole)
     assert hidden_files.reaches(whole, whole)
-    assert hidden_files.reaches(path[0], whole)  # the folder holding it
+    assert hidden_files.reaches(path[0], whole)
     assert hidden_files.reaches("*", path[0])
 
 
 def test_in_backend_a_dot_dot_exclude_is_named_by_the_repo_folder_it_hides(repo: Repo) -> None:
-    """shelf-nbmm.92: ruff in `backend/` reads `../frontend` as the repo's `frontend`; the audit names that, so one allow entry fits."""
     repo.write("backend/pyproject.toml", _PYPROJECT + '[tool.ruff]\nextend-exclude = ["../frontend", "gen"]\n')
     repo.write("backend/uv.lock", "version = 1\n")
     repo.write("backend/src/x/__init__.py", "")
@@ -245,7 +236,6 @@ def _node_ui(repo: Repo, biome: str, files: dict[str, str]) -> None:
 
 
 def test_a_biome_includes_gap_never_lists_a_tool_config_or_a_lock_file(repo: Repo) -> None:
-    """D2c: biome's own config, knip's, a dotfile config and a lock file are not hidden code."""
     _node_ui(
         repo,
         '{"files": {"includes": ["src/**"]}}',
@@ -270,7 +260,6 @@ def test_a_biome_negation_of_a_lock_file_is_not_listed(repo: Repo) -> None:
 
 
 def test_an_exclusion_that_matches_no_file_is_not_listed(repo: Repo) -> None:
-    """D2c: `node_modules` and a git-ignored `.dev` hide no tracked file."""
     repo.write(".gitignore", ".dev/\n")
     repo.write(".dev/cache.py", "")
     _python(repo, '[tool.ruff]\nextend-exclude = ["node_modules", ".dev", "nothing/*"]\n', {"src/x/__init__.py": ""})

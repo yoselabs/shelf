@@ -76,7 +76,7 @@ def test_a_directory_with_the_name_is_not_found(tmp_path: Path) -> None:
 
 
 def test_empty_path_entries_are_skipped(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.chdir(_tool(tmp_path / "cwd").parent)  # an empty entry would mean the working folder
+    monkeypatch.chdir(_tool(tmp_path / "cwd").parent)
     with pytest.raises(NotFound) as caught:
         find("tool", {"PATH": ":"})
     assert caught.value.searched == ()

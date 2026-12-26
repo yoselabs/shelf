@@ -1,5 +1,3 @@
-"""probe: is a path locked now, and by whom, without taking the lock."""
-
 from __future__ import annotations
 
 import os
@@ -62,7 +60,7 @@ def test_this_process_holding_it_is_seen_and_probing_keeps_nothing(tmp_path: Pat
 def test_a_released_lock_leaves_its_record_but_is_free(tmp_path: Path) -> None:
     path = tmp_path / "p.lock"
     ProcessLock.acquire(path, label="gone").release()
-    assert probe(path) == Probe(held=False)  # the file keeps its last record; free means no flock, so no holder is reported
+    assert probe(path) == Probe(held=False)
 
 
 def test_probing_does_not_stop_a_later_acquire(tmp_path: Path) -> None:

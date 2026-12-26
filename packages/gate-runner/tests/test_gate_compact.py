@@ -1,5 +1,3 @@
-"""The gate's default output is small: one line when green, the failing steps and their log paths when red (shelf-nbmm.130)."""
-
 from __future__ import annotations
 
 import os
@@ -59,7 +57,7 @@ def test_a_red_gate_prints_only_the_failing_step_its_log_and_the_summary(fake: s
     assert len(lines) == 2, done.stderr
     assert re.fullmatch(r"FAIL fail \(exit 3\) \d+s \| log \S+gate-logs/\S+/fail\.log", lines[0])
     assert re.fullmatch(r"gate FAIL: fail \(1 of 2 steps\), \d+s", lines[1])
-    assert "boom" not in done.stderr  # the log holds it
+    assert "boom" not in done.stderr
 
 
 def test_the_environment_brings_back_every_step_line(fake: str) -> None:

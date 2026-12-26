@@ -1,27 +1,3 @@
-"""Package exception base (constitution Article III, "Two kinds of failure"): one root exception per package.
-
-A caller who wants "anything this package refuses" writes one `except GitError`. That works only when every exception the
-package defines derives, directly or through another of its own, from one class of that package. Two roots (a
-`ValueError` subclass and a `RuntimeError` subclass side by side) mean the caller lists them all, and a new one added later
-is caught by nobody.
-
-An exception class is a class in `packages/*/src` with a base that is a builtin exception or an exception defined anywhere in the
-shelf (resolved by simple name over the whole tree, to a fixpoint). A *root* is a package exception class none of whose
-bases is another exception class of the same package. A package with more than one root is a hit: one row per package
-(`packages/<name>`), one hit per root; the row's count is today's number of roots, so a new root fails.
-
-Convention: the base is public and named `<Package>Error` (`AnyFileError`, `JsonlLogError`, `McpCallError`, `VerbCliError`); the
-finder enforces only the single root, not the name. A package with one exception class is compliant as it is. Classes that stand in
-for control flow and never reach a caller (`SystemExit` subclasses) still count: they are exceptions.
-
-Limits: a base found by simple name can be another package's class of the same name (a collision makes a class look like an
-exception and so can only add a root, never hide one); a class built by `type(...)` or a metaclass is not seen.
-
-Rows: `packages/<name>` -> reason. `debt:` the package has several roots (fix: derive the others from the package base, or
-fold them into it); `outcome:` the extra root is a deliberate separate hierarchy (a protocol signal that must not be caught by
-`except PackageError`).
-"""
-
 from __future__ import annotations
 
 import ast
@@ -50,8 +26,6 @@ def _bases(node: ast.ClassDef) -> list[str]:
 
 
 class _Packages:
-    """package -> its root exception classes `(file, line, name)` and how many exception classes it defines."""
-
     def __init__(self, root: Path) -> None:
         classes = [(s.package, s.rel, n) for s in sources(root, _SCOPE) for n in ast.walk(s.tree) if isinstance(n, ast.ClassDef)]
         exceptions = set(_BUILTIN_EXCEPTIONS)
@@ -73,7 +47,7 @@ class _Packages:
 
 
 def _finder(root: Path) -> Callable[[Source], Iterable[Hit]]:
-    built: list[_Packages] = []  # indexed on the first file seen, so a planted file is part of it
+    built: list[_Packages] = []
 
     def find(source: Source) -> Iterable[Hit]:
         if not built:
@@ -115,7 +89,7 @@ def _rule(root: Path, allowed: dict[str, Row]) -> Rule:
     )
 
 
-PACKAGE_BASE = _rule(_ROOT, _ALLOWED)  # module level, so `python -m any_arch` finds its `debt:` rows
+PACKAGE_BASE = _rule(_ROOT, _ALLOWED)
 
 
 _PLANTED = "class Base(Exception): ...\n"

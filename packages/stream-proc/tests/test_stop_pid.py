@@ -1,5 +1,3 @@
-"""``stop_pid`` / ``PidHandle``: a process we did not spawn is stopped only while its start token matches."""
-
 from __future__ import annotations
 
 import subprocess

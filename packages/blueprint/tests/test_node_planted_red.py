@@ -1,5 +1,3 @@
-"""D5: the node profile is run red and green in a scratch repo; the rule that earns `evidenced` is worded once, everywhere."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -65,7 +63,6 @@ def _plant_in(path: str, old: str, new: str) -> Callable[[Repo], object]:
     return lambda repo: repo.write(path, _FILES[path].replace(old, new))
 
 
-# role -> the defect planted (a lint error and a type error among them) and the one row that must go red
 _PLANTED = {
     "formatter": _without_step("biome ci ."),
     "linter": _plant_in("biome.json", '"linter"', '"lint"'),

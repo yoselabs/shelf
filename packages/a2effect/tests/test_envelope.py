@@ -1,5 +1,3 @@
-"""BDD scenarios for typed-error-contract / ErrorEnvelope wire schema."""
-
 import pytest
 from a2effect import AppError, ErrorEnvelope, register_error_kind
 
@@ -88,10 +86,5 @@ def test_envelope_per_instance_hint_override_propagates() -> None:
 
 
 def test_envelope_rejects_direct_construction_via_authoring_path() -> None:
-    # Authors SHALL NOT construct ErrorEnvelope directly. Pydantic permits
-    # it (you cannot block model construction without breaking serialization
-    # round-trip), but the contract is documented and lint enforces.
-    # This test just confirms the model is constructable for framework code
-    # and validates required fields.
     with pytest.raises((ValueError, Exception)):
-        ErrorEnvelope.model_validate({})  # missing required fields
+        ErrorEnvelope.model_validate({})

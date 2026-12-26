@@ -1,5 +1,3 @@
-"""Codex CLI completions supervised by the optional any-agent extra."""
-
 from __future__ import annotations
 
 import json
@@ -33,16 +31,13 @@ def _write_schema(directory: str, schema: Mapping[str, object]) -> str:
 
 
 class CodexCliAdapter:
-    """Run CodexHarness and fail loud on any CLI failure."""
-
     name = ProviderName.CODEX_CLI
-    supports_structured = True  # response_schema and effort: see any_llm.base.StructuredProvider
+    supports_structured = True
 
     def __init__(self, *, env: Mapping[str, str]) -> None:
         self._env = env
 
     def available(self) -> bool:
-        """Whether the extra and the CLI are installed."""
         return any_agent is not None and program("codex", self._env) is not None
 
     async def complete(
@@ -55,14 +50,9 @@ class CodexCliAdapter:
         temperature: float = 0.0,
         thinking_disabled: bool = True,
         parts: PromptParts | None = None,
-        response_schema: Mapping[str, object] | None = None,  # provider-specific options pass through
+        response_schema: Mapping[str, object] | None = None,
         effort: Effort | None = None,
     ) -> Completion:
-        """Complete once; max_tokens, temperature and thinking_disabled are not CLI knobs.
-
-        ``response_schema``: codex enforces it (`--output-schema`), so ``Completion.text`` is schema-valid JSON text. ``effort``:
-        the reasoning effort; ``None`` keeps ``low``. Cancelling the await kills the child's process group.
-        """
         del max_tokens, temperature, thinking_disabled
         if effort is not None and effort not in get_args(Effort):
             msg = f"unknown effort {effort!r}"
@@ -75,11 +65,11 @@ class CodexCliAdapter:
             msg = "codex CLI not found on PATH"
             raise AnyLLMError(msg, retryable=False, hint="install Codex or pick another provider")
         prompt = "\n\n".join(p for p in (flat_system(parts, system), flat_user(parts, user)) if p)
-        with tempfile.TemporaryDirectory(prefix="any-llm-codex-schema-") as schema_dir:  # the schema file goes with it
+        with tempfile.TemporaryDirectory(prefix="any-llm-codex-schema-") as schema_dir:
             schema_path = _write_schema(schema_dir, response_schema) if response_schema is not None else None
             inputs = any_agent.LaunchInputs(
                 exe=str(exe),
-                cwd="",  # sealed: the harness runs the child in its own empty directory
+                cwd="",
                 model=model or "",
                 effort=effort or "low",
                 prompt=prompt,

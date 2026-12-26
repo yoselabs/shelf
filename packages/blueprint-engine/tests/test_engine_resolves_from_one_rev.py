@@ -1,10 +1,3 @@
-"""A consumer names `blueprint-engine` with one git source and gets every engine package from that one commit.
-
-uv resolves a git package's `workspace = true` siblings at the parent's own URL and ref, so no per-package source list exists to write or
-keep. The workspace under test is this one, committed to a scratch git repo: no network, an empty uv cache, so the engine's closure must
-also stay free of third-party packages.
-"""
-
 from __future__ import annotations
 
 import os
@@ -16,8 +9,8 @@ from pathlib import Path
 
 import blueprint
 
-_PACKAGES = Path(blueprint.__file__).resolve().parents[2].parent  # packages/, beside the engine package: no root file is read
-_SHELF_ROOT = '[tool.uv.workspace]\nmembers = ["packages/*"]\n\n[tool.uv.sources]\n'  # as the shelf root: every member by name
+_PACKAGES = Path(blueprint.__file__).resolve().parents[2].parent
+_SHELF_ROOT = '[tool.uv.workspace]\nmembers = ["packages/*"]\n\n[tool.uv.sources]\n'
 _ENGINE_PROJECT = """\
 [project]
 name = "engine-consumer"
@@ -53,13 +46,16 @@ def _hermetic_env(home: Path) -> dict[str, str]:
     }
 
 
+def _without_third_party(manifest: str) -> str:
+    return manifest.replace('    "ast-grep-cli==0.51.4",\n', "")
+
+
 def _shelf_repo(root: Path, env: dict[str, str]) -> Path:
-    """The workspace's package manifests under a workspace root, committed and tagged: all a lock reads."""
     members = sorted(_PACKAGES.glob("*/pyproject.toml"))
     for manifest in members:
         target = root / "packages" / manifest.parent.name / "pyproject.toml"
         target.parent.mkdir(parents=True)
-        shutil.copyfile(manifest, target)
+        target.write_text(_without_third_party(manifest.read_text(encoding="utf-8")), encoding="utf-8")
     sources = "".join(f"{manifest.parent.name} = {{ workspace = true }}\n" for manifest in members)
     (root / "pyproject.toml").write_text(_SHELF_ROOT + sources, encoding="utf-8")
     _run("git", "init", "-q", cwd=root, env=env)

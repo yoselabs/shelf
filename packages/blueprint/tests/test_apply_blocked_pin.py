@@ -1,9 +1,3 @@
-"""A blocked shelf-pin move refuses `apply` as a whole, and the plan names the blocked decision itself (shelf-nbmm.187, .188).
-
-ogy proof run 6: one removed package (argparse-mcp) blocked the shared-snapshot pin move; the plan named another package and no fix,
-and apply wrote with the target engine then rendered with the old pinned one. Now the plan prints the decision and apply writes nothing.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -22,7 +16,7 @@ if TYPE_CHECKING:
 
 @pytest.fixture(autouse=True)
 def _the_cli_runs_with_the_repos_fake_tools(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    fake_the_cli_tools(repo, monkeypatch)  # the test's own `monkeypatch`: one undo order for every patch of `run_process`
+    fake_the_cli_tools(repo, monkeypatch)
 
 
 _GIT = 'git="https://github.com/yoselabs/shelf"'
@@ -65,7 +59,7 @@ def test_the_plan_names_the_removed_package_and_its_replacement_not_the_snapshot
     assert "argparse-mcp" in blocked
     assert "use verbs" in blocked
     assert "drop the dependency or waive it" in blocked
-    assert "any-agent" in blocked  # what the blocked decision holds back
+    assert "any-agent" in blocked
     assert "Next: blocked" in shown
 
 
@@ -111,7 +105,7 @@ def test_a_receipt_that_does_not_match_the_bytes_on_disk_fails_the_apply_and_put
 ) -> None:
     _repo_with(repo, _MOVABLE, monkeypatch)
     before = _tree(repo.root)
-    from blueprint import receipt_record  # noqa: PLC0415 -- the one place a test reaches into the recorder
+    from blueprint import receipt_record  # noqa: PLC0415
 
     finish = receipt_record.Recorder.finish
 

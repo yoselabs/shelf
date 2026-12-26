@@ -1,5 +1,3 @@
-"""The corpus diff: what a blueprint release changes for the repositories it judges."""
-
 import subprocess
 import sys
 from pathlib import Path

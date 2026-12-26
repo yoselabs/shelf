@@ -1,5 +1,3 @@
-"""`tag_package`: the post-merge tag of any package, on the merge commit that introduced its version, found and never hand-picked."""
-
 import os
 import subprocess
 from pathlib import Path
@@ -26,7 +24,6 @@ def commit(repo: Path, message: str) -> str:
 
 
 def release_pr(repo: Path, name: str, version: str) -> str:
-    """Bump `name` on a branch with two commits, merge it with a merge commit; the merge commit's sha."""
     git(repo, "checkout", "-q", "-b", f"bump-{name}-{version}")
     manifest(repo, name, version)
     commit(repo, f"bump {name}")
@@ -54,8 +51,6 @@ def hermetic_git(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def shelf(tmp_path: Path) -> tuple[Path, dict[str, str]]:
-    """A clone of a bare origin whose main holds: base (a 0.1.0, b 0.1.0), a merged release of a 0.2.0, an unrelated commit, b 0.2.0
-    merged; none of those versions tagged. The dict names the merge commits."""
     remote = tmp_path / "remote.git"
     work = tmp_path / "work"
     subprocess.run(["git", "init", "-q", "--bare", "--initial-branch=main", str(remote)], check=True)
@@ -112,7 +107,7 @@ def test_a_package_already_tagged_on_origin_is_skipped_and_its_tag_is_not_touche
     shelf: tuple[Path, dict[str, str]], capsys: pytest.CaptureFixture[str]
 ) -> None:
     work, merges = shelf
-    git(work, "tag", "-a", "-m", "r", "a-v0.2.0", merges["base"])  # a wrong tag: never moved
+    git(work, "tag", "-a", "-m", "r", "a-v0.2.0", merges["base"])
     git(work, "push", "-q", "origin", "a-v0.2.0")
     assert tag_package.main(["a", "--repo", str(work), "--allow", str(work / "none.toml")]) == 0
     assert "a-v0.2.0: already on origin, skipped" in capsys.readouterr().err

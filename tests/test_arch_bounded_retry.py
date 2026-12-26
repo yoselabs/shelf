@@ -1,23 +1,3 @@
-"""Bounded retry (constitution Article III, "Two kinds of failure"): a retry loop has an attempt count or a deadline.
-
-A loop that catches a failure, sleeps and tries again with nothing that ends it turns a permanent failure (a wrong
-password, a missing binary, a full disk) into a hang. The retry belongs to one primitive with a budget; a hand-made loop
-needs the same bound.
-
-A hit is a `while` loop whose test is `True`, a bare name or attribute (a flag), or `not` of one, a name, attribute or
-call (`while not stop.is_set()`), and whose body (nested functions excluded)
-
-- has a `try` with a handler that can fall through to the next turn: not every path of it ends in `raise`, `return` or `break`
-  (`if not retryable(e): raise` alone does not leave it),
-- calls a sleep (`sleep`, `*.sleep`, `*_sleep`, `*.wait(timeout)`) or something named `backoff` / `delay`, and
-- shows no bound: no counter step (`n += 1`, `n = n + 1`), no comparison that names an attempt / retry / tries / deadline /
-  max / limit / budget / remaining / elapsed / timeout, no clock read (`monotonic()`, `time()`, `perf_counter()`).
-
-A loop that sleeps without catching (a poll) and a `for attempt in range(n)` loop are not hits. Row key
-`file:Class.function`. `debt:` a real unbounded retry (fix: the retry primitive with a budget, or a deadline); `outcome:` the
-loop is a daemon or a worker that is meant to run until stopped, so "again" is its job, not a retry, and its flag is the bound.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -57,7 +37,6 @@ def _open_ended(test: ast.expr) -> bool:
 
 
 def _leaves(body: list[ast.stmt]) -> bool:
-    """Whether every path through `body` ends in `raise`, `return` or `break` (a conditional one does not count)."""
     for statement in body:
         if isinstance(statement, _LEAVES):
             return True
@@ -81,7 +60,6 @@ def _sleeps(nodes: list[ast.AST]) -> bool:
 
 
 def _self_increment(node: ast.AST) -> bool:
-    """`n = n + 1`"""
     if not (isinstance(node, ast.Assign) and isinstance(node.value, ast.BinOp) and isinstance(node.value.op, ast.Add)):
         return False
     return any(ast.unparse(target) == ast.unparse(node.value.left) for target in node.targets)

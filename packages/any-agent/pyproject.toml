@@ -28,13 +28,3 @@ packages = ["src/any_agent"]
 
 [tool.ruff]
 extend = "../../pyproject.toml"
-
-# The Harness protocol mirrors each vendor CLI's positional shape (summary(rc, out, err, stop, timed_out)) and a harness that has no
-# log, export or timeout simply leaves a protocol argument unused: those are the contract, not drift.
-[tool.ruff.lint.per-file-ignores]
-"src/**" = ["FBT001", "FBT002", "FBT003", "ARG002", "PLR0917"]
-# The attempt boundary retains arbitrary execution/callback failures as typed problems and re-raises cancellation after cleanup.
-"src/any_agent/attempt.py" = ["BLE001"]
-# Summary failures retain the completed execution and original exception as a typed problem.
-"src/any_agent/supervisor.py" = ["BLE001"]
-"tests/**" = ["ANN", "ARG", "S101", "S104", "S105", "S106", "PLR2004", "PLR0915", "PYI034", "TRY300", "TRY301", "FBT", "SLF", "INP", "T201"]

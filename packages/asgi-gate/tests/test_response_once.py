@@ -1,5 +1,3 @@
-"""ResponseOnceMiddleware: a late second response and the closed-stream error after it are dropped (moved from a2kay)."""
-
 from __future__ import annotations
 
 import asyncio
@@ -15,7 +13,7 @@ if TYPE_CHECKING:
 
 
 class ClosedResourceError(Exception):
-    """Stands in for anyio's: the middleware matches the class by name, so asgi-gate imports no anyio."""
+    pass
 
 
 class _SubClosedResourceError(ClosedResourceError):

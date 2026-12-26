@@ -1,5 +1,3 @@
-"""Vendor telemetry shapes from delegate's quota and console fixtures, through the public API."""
-
 import json
 from dataclasses import replace
 from pathlib import Path
@@ -123,8 +121,11 @@ def test_rollout_invalid_counts_stay_unknown(tmp_path, bad):
     }
     path.write_text(json.dumps(event) + "\n")
     (turn,) = rollout_turns(path)
-    assert turn.usage.input is None and turn.usage.reasoning is None
-    assert turn.usage.cached == 0 and turn.usage.output == 0 and turn.incomplete
+    assert turn.usage.input is None
+    assert turn.usage.reasoning is None
+    assert turn.usage.cached == 0
+    assert turn.usage.output == 0
+    assert turn.incomplete
 
 
 @pytest.mark.parametrize("bad", [None, True, "broken", "2026-12-11T12:00:00", "2026-99-11T12:00:00Z"])

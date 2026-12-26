@@ -1,5 +1,3 @@
-"""The proof a machine is well formed, for a consumer's own suite."""
-
 from __future__ import annotations
 
 from itertools import product
@@ -14,9 +12,6 @@ if TYPE_CHECKING:
 
 
 def check_machine[S: StrEnum, E: StrEnum](machine: Machine[S, E], states: type[S], events: type[E]) -> None:
-    """Fail with every defect at once: a state nothing reaches from ``initial``, a non-terminal state with no way out, or a pair
-    ``transition`` answers differently from the table (an undeclared move that works, a declared one that is barred).
-    """
     problems: list[str] = []
     if not isinstance(machine.initial, states):
         problems.append(f"initial {machine.initial!r} is not a member of {states.__name__}")

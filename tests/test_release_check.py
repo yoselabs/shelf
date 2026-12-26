@@ -1,5 +1,3 @@
-"""`release_blueprint check`: one read-only report of everything the tag verb will demand, each failure with its fix command."""
-
 import subprocess
 from pathlib import Path
 
@@ -11,10 +9,9 @@ from tools.release_blueprint import release_blueprint as rb
 
 @pytest.fixture(autouse=True)
 def replayed(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The replay gate has its own tests (test_release_requires_replay.py): these tests are about the other refusals."""
 
     def no_problem(repo: Path, sha: str) -> None:
-        """Every commit has its record here."""
+        pass
 
     monkeypatch.setattr(rb.consumer_replay, "record_problem", no_problem)
 
@@ -25,7 +22,7 @@ CHANGELOG = "# Changelog\n\n## Unreleased\n\n- a change\n\n## 0.26.0\n\n- older\
 
 
 def nothing(argv: list[str], cwd: Path) -> None:
-    """Stands in for the lock and projection commands, which are not under test."""
+    pass
 
 
 def git(repo: Path, *args: str) -> str:
@@ -57,7 +54,6 @@ def hermetic_git(monkeypatch: pytest.MonkeyPatch) -> None:
 
 @pytest.fixture
 def release(tmp_path: Path) -> Path:
-    """A work clone with a bare `origin`, whose HEAD is a finished 0.26.1 release commit (bumped, emitted, committed, pushed)."""
     remote = tmp_path / "remote.git"
     work = tmp_path / "shelf"
     subprocess.run(["git", "init", "-q", "--bare", "--initial-branch=main", str(remote)], check=True)
@@ -143,7 +139,7 @@ def test_bump_leaves_a_fresh_inventory_even_when_a_package_moved_and_emit_is_its
     write(repo, rb.CATALOG_ENTRY, CATALOG)
     write(repo, rb.POLICY, "")
     write(repo, "packages/child/pyproject.toml", '[project]\nname="child"\nversion="1"\n')
-    rb.emit_inventory(repo)  # an inventory recorded before the child moves
+    rb.emit_inventory(repo)
     write(repo, "packages/child/pyproject.toml", '[project]\nname="child"\nversion="9"\n')
     before_each_command: list[bytes] = []
     rb.bump(repo, "0.26.1", run=lambda argv, cwd: before_each_command.append((repo / rb.INVENTORY).read_bytes()))

@@ -29,15 +29,14 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "exemption"))  # `python3 -I` leaves the shared module's folder off the path
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "exemption"))
 from exemption import lapsed, reason_of
 
 ALLOW_FILE = Path(__file__).resolve().parents[2] / ".config" / "tag-check" / "allow.toml"
-GIT_TIMEOUT = 60.0  # seconds one git call may take: `ls-remote` on a dead network must not hang a push
+GIT_TIMEOUT = 60.0
 
 
 def git(repo: Path, *args: str) -> str | None:
-    """What git prints, or None when it fails."""
     try:
         done = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=False, timeout=GIT_TIMEOUT)
     except subprocess.TimeoutExpired:
@@ -46,15 +45,13 @@ def git(repo: Path, *args: str) -> str | None:
 
 
 def versions(repo: Path, rev: str) -> dict[str, str]:
-    """{package: version} of every `packages/*/pyproject.toml` at `rev`."""
     listing = git(repo, "ls-tree", "--name-only", rev, "packages/") or ""
     names = [path.removeprefix("packages/") for path in listing.splitlines()]
     read = versions_at(repo, [(rev, name) for name in names])
-    return {name: version for name in names if (version := read[(rev, name)]) is not None}
+    return {name: version for name in names if (version := read[rev, name]) is not None}
 
 
 def remote_tags(repo: Path, remote: str) -> tuple[set[str], bool]:
-    """(tags, from_remote). Falls back to the local tags when the remote cannot be asked."""
     remote_listing = git(repo, "ls-remote", "--tags", "--refs", remote)
     if remote_listing is not None:
         return {line.split("refs/tags/", 1)[1] for line in remote_listing.splitlines() if "refs/tags/" in line}, True
@@ -62,7 +59,6 @@ def remote_tags(repo: Path, remote: str) -> tuple[set[str], bool]:
 
 
 def problems(found: dict[str, str], tags: set[str], allow: dict[str, object], today: date) -> list[str]:
-    """The lines to print: untagged packages not allowed, and allowance entries that no longer mean anything or ran out."""
     out = [
         f"{name} {version}: no tag {name}-v{version}; fix: `python3 -I tools/tag_package/tag_package.py {name}` then "
         f"`git push origin {name}-v{version}` (or `--all-missing` for every package), or allow it in {ALLOW_FILE.name} with a reason"
@@ -83,10 +79,6 @@ _TAG = re.compile(r"(?P<name>.+)-v(?P<version>\d+\.\d+\.\d+)")
 
 
 def versions_at(repo: Path, specs: list[tuple[str, str]]) -> dict[tuple[str, str], str | None]:
-    """The version `packages/<name>/pyproject.toml` declares at each `(rev, name)`, read through one `git cat-file --batch`.
-
-    One process for all of them: a call per tag was 343 `git show` runs, ten seconds of the gate (measured 2026-11-27).
-    """
     if not specs:
         return {}
     wanted = "".join(f"{rev}:packages/{name}/pyproject.toml\n" for rev, name in specs).encode()
@@ -103,7 +95,7 @@ def versions_at(repo: Path, specs: list[tuple[str, str]]) -> dict[tuple[str, str
         text = None
         if len(header) == 3 and header[1] == b"blob":
             size = int(header[2])
-            text = done.stdout[at : at + size].decode("utf-8", errors="replace")  # lossy-ok: display: a pyproject read for its version
+            text = done.stdout[at : at + size].decode("utf-8", errors="replace")  # lossy-ok: display
             at += size + 1
         version = tomllib.loads(text)["project"].get("version") if text else None
         out[spec] = version if isinstance(version, str) else None
@@ -111,12 +103,11 @@ def versions_at(repo: Path, specs: list[tuple[str, str]]) -> dict[tuple[str, str
 
 
 def mismatched_tags(repo: Path, tags: set[str], found: dict[str, str], allow: dict[str, object], today: date) -> list[str]:
-    """Tags of current packages whose commit declares another version, minus the ones allowed; stale allowances fail too."""
     wrong: dict[str, str] = {}
     named = [(tag, m) for tag in sorted(tags) if (m := _TAG.fullmatch(tag)) is not None and m["name"] in found]
     declared_at = versions_at(repo, [(f"refs/tags/{tag}", m["name"]) for tag, m in named])
     for tag, m in named:
-        declared = declared_at[(f"refs/tags/{tag}", m["name"])]
+        declared = declared_at[f"refs/tags/{tag}", m["name"]]
         if declared is not None and declared != m["version"]:
             wrong[tag] = declared
     out = [
@@ -139,11 +130,6 @@ def mismatched_tags(repo: Path, tags: set[str], found: dict[str, str], allow: di
 
 
 def pushed_problems(repo: Path, tags: Sequence[str], table: dict[str, dict[str, object]], today: date) -> list[str]:
-    """The tag-consistency check for the tags a push carries, and only that: each tag's commit declares the version its name says.
-
-    No `origin/main`, no network: the untagged-version check is the gate's, and it deadlocks a release tag (main declares a version whose
-    tag is the very one being pushed). Allowances count only for the tags named here.
-    """
     wanted = set(tags)
     found: dict[str, str] = {}
     for tag in sorted(wanted):
@@ -154,8 +140,6 @@ def pushed_problems(repo: Path, tags: Sequence[str], table: dict[str, dict[str, 
 
 
 def _mark_unjudged(repo: Path, reason: str) -> None:
-    """Tell the gate this pass depends on the network, not on the tree: `gate_runner passed` then records nothing
-    (gate_runner.state.UNJUDGED)."""
     found = subprocess.run(
         ["git", "rev-parse", "--path-format=absolute", "--git-path", "gate-unjudged"],
         cwd=repo,
@@ -184,7 +168,7 @@ def main(argv: Sequence[str] | None = None) -> int:
         for line in bad:
             sys.stderr.write(f"tag-check: {line}\n")
         return 1 if bad else 0
-    git(repo, "fetch", "--quiet", args.remote, args.rev.removeprefix(f"{args.remote}/"))  # best effort: a stale ref only checks older state
+    git(repo, "fetch", "--quiet", args.remote, args.rev.removeprefix(f"{args.remote}/"))
     if git(repo, "rev-parse", "--verify", "--quiet", args.rev) is None:
         sys.stderr.write(f"tag-check: {args.rev} not found; nothing to check\n")
         return 0

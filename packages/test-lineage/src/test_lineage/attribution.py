@@ -1,21 +1,3 @@
-"""Which function a unit test aims at: the act of its Arrange-Act-Assert, resolved through the test file's imports.
-
-The act target is the last call into the code under test in the test body before its first assert, in
-evaluation order (an inner call closes first). A call is resolved by the test file's imports:
-
-- a name defined in the test file, or imported from anything but the code's own packages (a test
-  helper, the stdlib, a library), is never the act, even when a function of the same name exists
-- `mod.f(...)` and `Class.f(...)` resolve to exactly `file::f` / `file::Class.f`
-- `x.f(...)` on an object of unknown type names a method; it counts only when exactly one method `f`
-  exists in the code (ambiguity resolves to nothing, never to a guess)
-- when that call is a read-back (`read`, `get`, ...) and an earlier call changes state, the earlier call is the act
-- no call before the assert: the first assert's own calls, then the whole body
-- a test acting only through a helper resolves to nothing
-
-Static: no coverage run, so a function the test never executes can still be named. The a2kay original
-(scripts/lineage/build.py) intersected with per-test coverage; that stays a caller's concern.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -28,20 +10,18 @@ READ_NAMES = frozenset({"read", "get", "get_node", "outgoing", "incoming", "list
 
 @dataclass(frozen=True)
 class Call:
-    """One call in a test body, resolved to the code functions it can name."""
-
     line: int
     col: int
-    end: tuple[int, int]  # where the call closes: inner calls close first, so this is evaluation order
+    end: tuple[int, int]
     name: str
-    keys: frozenset[str]  # exact `file::qual` keys, from the test file's imports
-    method: bool  # `x.name(...)` on an object of unknown type: any code method `*.name`
+    keys: frozenset[str]
+    method: bool
 
 
 @dataclass
 class Body:
     calls: list[Call]
-    first_assert: tuple[int, int] | None  # (start, end) lines of the first assert, if any
+    first_assert: tuple[int, int] | None
 
 
 def _module_file(root: Path, src: str, dotted: str) -> str | None:
@@ -60,7 +40,6 @@ _Bindings = tuple[dict[str, str], dict[str, tuple[str, str]], set[str]]
 
 
 def _bindings(root: Path, src: str, packages: list[str], tree: ast.Module) -> _Bindings:
-    """The test module's names: code modules by alias, code objects by alias, and names that are not code."""
     modules: dict[str, str] = {}
     objects: dict[str, tuple[str, str]] = {}
     local: set[str] = set()
@@ -75,7 +54,7 @@ def _bindings(root: Path, src: str, packages: list[str], tree: ast.Module) -> _B
             for a in n.names:
                 alias = a.asname or a.name
                 if not code:
-                    local.add(alias)  # tests' own helpers, the stdlib, libraries
+                    local.add(alias)
                     continue
                 sub = _module_file(root, src, f"{n.module}.{a.name}")
                 if sub:
@@ -90,10 +69,9 @@ def _bindings(root: Path, src: str, packages: list[str], tree: ast.Module) -> _B
     return modules, objects, local
 
 
-def _names(  # noqa: PLR0911 — one return per callee form
+def _names(  # noqa: PLR0911
     f: ast.expr, modules: dict[str, str], objects: dict[str, tuple[str, str]], local: set[str]
 ) -> tuple[str, frozenset[str], bool] | None:
-    """(name, exact code keys, is-a-method-guess) for a callee, or None when it is never code."""
     if isinstance(f, ast.Name):
         if f.id in local or f.id not in objects:
             return None
@@ -108,12 +86,11 @@ def _names(  # noqa: PLR0911 — one return per callee form
         file, cls = objects[v.id]
         return f.attr, frozenset({f"{file}::{cls}.{f.attr}"}), False
     if isinstance(v, ast.Name) and v.id in local:
-        return None  # a method of a test-local double
+        return None
     return f.attr, frozenset(), True
 
 
 def bodies_of_tests(root: Path, tests: str, src: str, packages: list[str]) -> dict[str, Body]:
-    """Test id (`path::[Class::]name`) -> its resolvable calls in evaluation order, and where its first assert is."""
     out: dict[str, Body] = {}
     for p in sorted((root / tests).rglob("test_*.py")):
         rel = p.relative_to(root).as_posix()
@@ -140,7 +117,6 @@ def bodies_of_tests(root: Path, tests: str, src: str, packages: list[str]) -> di
 
 
 def act_target(body: Body, fns: set[str] | frozenset[str], read_names: frozenset[str] = READ_NAMES) -> str | None:
-    """The function key the test acts on, among `fns` (every `file::qual` of the code)."""
     methods: dict[str, list[str]] = collections.defaultdict(list)
     for key in fns:
         qual = key.split("::", 1)[1]

@@ -1,5 +1,3 @@
-"""`task-spec lint one ID | lint scan [--all-repos] | template KIND | queue [--all-repos]`; `--json` on the verbs that list."""
-
 from __future__ import annotations
 
 import dataclasses
@@ -47,8 +45,6 @@ def _emit_findings(findings: Sequence[Finding], *, as_json: bool) -> None:
 
 
 class _Cli:
-    """The verbs, with the tracker command, the working directory and the workspaces folder injected."""
-
     def __init__(
         self, runner: Callable[[Sequence[str], Path], str], cwd: Path, workspaces: Path, tracked: Callable[[Path], frozenset[str]]
     ) -> None:
@@ -89,11 +85,6 @@ class _Cli:
         all_repos: bool = False,
         json_: bool = False,
     ) -> int:
-        """Report findings with the remedy and the fix of each; exit 1 when there are any.
-
-        `lint one ID` checks one task in the repo of the current directory.
-        `lint scan` checks every task that is not closed; `--all-repos` covers every main checkout under ~/Workspaces.
-        """
         if mode == "one":
             return self._one(task, as_json=json_)
         tasks, failed = self._live(all_repos=all_repos)
@@ -113,7 +104,6 @@ class _Cli:
         return int(bool(findings))
 
     def queue(self, *, all_repos: bool = False, json_: bool = False) -> int:
-        """List the proposed tasks waiting for the owner, each with its finding count."""
         tasks, failed = self._live(all_repos=all_repos)
         rows = [
             {"repo": repo.name, "task": task.id, "title": task.title, "findings": len(self._findings(task, repo))}
@@ -129,9 +119,19 @@ class _Cli:
 
 
 def template(kind: Annotated[Literal["feature", "bug"], POSITIONAL]) -> int:
-    """Print a task body to fill in; once filled it passes `lint one`."""
     sys.stdout.write(template_body(kind))
     return 0
+
+
+_DOCS = {
+    "lint": (
+        "Report findings with the remedy and the fix of each; exit 1 when there are any.\n\n`lint one ID` checks one "
+        "task in the repo of the current directory.\n`lint scan` checks every task that is not closed; `--all-repos` "
+        "covers every main checkout under ~/Workspaces."
+    ),
+    "template": "Print a task body to fill in; once filled it passes `lint one`.",
+    "queue": "List the proposed tasks waiting for the owner, each with its finding count.",
+}
 
 
 def build_cli(
@@ -141,7 +141,7 @@ def build_cli(
     tracked: Callable[[Path], frozenset[str]] = tracked_files,
 ) -> VerbCli:
     cli = _Cli(runner, cwd or Path.cwd(), workspaces or Path.home() / "Workspaces", tracked)
-    return VerbCli({"lint": cli.lint, "template": template, "queue": cli.queue})
+    return VerbCli({"lint": cli.lint, "template": template, "queue": cli.queue}, docs=_DOCS)
 
 
 def main(

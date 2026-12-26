@@ -1,5 +1,3 @@
-"""Running a real child once: arguments in, limits on, one marked result out."""
-
 from __future__ import annotations
 
 import io
@@ -25,7 +23,6 @@ from any_proc.run import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-# A child that echoes its arguments back through the package's own child side.
 _ECHO = "from any_proc.run import emit, read_args\nemit({'got': read_args()})\n"
 
 
@@ -45,8 +42,6 @@ def test_no_arguments_reads_as_none() -> None:
 
 
 def test_no_arguments_never_reads_the_parents_stdin() -> None:
-    # The parent's fd 0 is a terminal that stays open: a child reading it would wait for
-    # the timeout instead of seeing no arguments.
     read_end, write_end = os.pipe()
     saved = os.dup(0)
     os.dup2(read_end, 0)
@@ -106,7 +101,7 @@ def test_the_child_observes_its_limits() -> None:
     assert out.result["fsize"] == 100 * 1024 * 1024
     running = user_task_count()
     assert running is not None
-    assert cast("int", out.result["nproc"]) > 64  # headroom over what the user already runs, not a total of 64
+    assert cast("int", out.result["nproc"]) > 64
 
 
 def test_the_user_task_count_reads_no_ps_text(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -117,7 +112,7 @@ def test_the_user_task_count_reads_no_ps_text(monkeypatch: pytest.MonkeyPatch) -
     monkeypatch.setattr("any_proc.run.subprocess.run", no_spawn)
     count = user_task_count()
     assert count is not None
-    assert count >= 1  # at least this test process
+    assert count >= 1
 
 
 def test_a_child_writing_past_its_file_size_cap_fails_and_the_parent_survives(tmp_path: Path) -> None:

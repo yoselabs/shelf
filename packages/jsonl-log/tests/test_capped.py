@@ -1,5 +1,3 @@
-"""CappedAppender: a total byte budget, one marker line, then nothing; shared across a resumed writer."""
-
 from __future__ import annotations
 
 import os
@@ -24,7 +22,7 @@ def test_lines_are_written_until_the_cap_then_one_marker_and_nothing_more(tmp_pa
         assert [log.write_json({"n": n}) for n in range(3, 6)] == [False, False, False]
     assert path.read_bytes() == b'{"n":1}\n{"n":2}\n' + TRUNCATED
     entries, _ = read_from(path, decode_object)
-    assert [e.data["n"] for e in entries] == [1, 2]  # the marker line is no record: a reader skips it
+    assert [e.data["n"] for e in entries] == [1, 2]
 
 
 def test_the_cap_cuts_at_a_line_never_inside_a_json_record(tmp_path: Path) -> None:

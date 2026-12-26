@@ -1,5 +1,3 @@
-"""The rusage unit has one owner: `peak_bytes` turns a wait4 rusage into bytes on either OS."""
-
 from __future__ import annotations
 
 import os

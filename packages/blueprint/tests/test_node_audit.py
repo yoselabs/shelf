@@ -1,9 +1,3 @@
-"""The node dependency audit: an advisory at or above the floor fails unless an exception allows it until a date.
-
-The report is a real `pnpm audit --json` of lodash 4.17.15 and minimist 1.2.5 (tests/fixtures/pnpm-audit-report.json); `pnpm` is a fake
-on PATH in the tests of `main`, so none of them reaches a registry.
-"""
-
 from __future__ import annotations
 
 import copy
@@ -27,8 +21,8 @@ LODASH_HIGH = {"GHSA-35jh-r3h4-6jhm", "GHSA-p6mc-m468-83gw", "GHSA-r5fr-rjxr-66j
 
 def test_advisories_are_the_ghsa_ids_per_package_and_version() -> None:
     found = node_audit.advisories(REPORT, "low")
-    assert found[("minimist", "1.2.5")] == {MINIMIST}
-    assert found[("lodash", "4.17.15")] == LODASH_MODERATE | LODASH_HIGH
+    assert found["minimist", "1.2.5"] == {MINIMIST}
+    assert found["lodash", "4.17.15"] == LODASH_MODERATE | LODASH_HIGH
 
 
 @pytest.mark.parametrize(
@@ -38,7 +32,7 @@ def test_advisories_are_the_ghsa_ids_per_package_and_version() -> None:
 def test_an_advisory_below_the_floor_is_not_reported(floor: str, lodash: set[str]) -> None:
     found = node_audit.advisories(REPORT, floor)
     assert found.get(("lodash", "4.17.15"), set()) == lodash
-    assert ("minimist", "1.2.5") in found  # critical clears every floor
+    assert ("minimist", "1.2.5") in found
 
 
 def test_a_low_advisory_clears_a_moderate_floor_but_not_a_low_one() -> None:
@@ -53,7 +47,7 @@ def test_a_low_advisory_clears_a_moderate_floor_but_not_a_low_one() -> None:
         },
     }
     assert ("tiny", "1.0.0") not in node_audit.advisories(report, "moderate")
-    assert node_audit.advisories(report, "low")[("tiny", "1.0.0")] == {"GHSA-low"}
+    assert node_audit.advisories(report, "low")["tiny", "1.0.0"] == {"GHSA-low"}
 
 
 def test_a_severity_it_does_not_know_is_never_skipped() -> None:
@@ -62,14 +56,13 @@ def test_a_severity_it_does_not_know_is_never_skipped() -> None:
     assert node_audit.advisories(report, "critical") == {("p", "1"): {"GHSA-x"}}
 
 
-# The audit through main(): `pnpm` is a fake on PATH.
 def fake_pnpm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, run: str) -> None:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     pnpm = bin_dir / "pnpm"
     pnpm.write_text(f"#!/bin/sh\n{run}\n", encoding="utf-8")
     pnpm.chmod(0o755)
-    tools = tmp_path / "tools"  # the real tools the audit runs beside the fake `pnpm`, linked so no host layout is assumed
+    tools = tmp_path / "tools"
     tools.mkdir()
     for name in ("git", "sh", "env", "cat"):
         found = shutil.which(name)
@@ -79,7 +72,6 @@ def fake_pnpm(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, run: str) -> N
 
 
 def served_report(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    """A repo whose `ui/` folder `pnpm audit --json` answers with the fixture report (exit 1, as pnpm does on any advisory)."""
     repo = tmp_path / "repo"
     (repo / "ui").mkdir(parents=True)
     (repo / ".config/dep-audit").mkdir(parents=True)
@@ -141,13 +133,13 @@ def test_the_floor_in_the_exceptions_file_lets_lower_advisories_through(tmp_path
         'level = "critical"\n[[exception]]\npackage = "minimist"\nversion = "1.2.5"\nids = ["GHSA-xvch-5gv4-984h"]\n'
         'reason = "dev only"\nuntil = 2026-12-31\n',
     )
-    assert run_main(repo) == 0  # lodash is high at most; minimist, the critical one, is allowed
+    assert run_main(repo) == 0
 
 
 def test_the_default_floor_is_moderate(tmp_path, monkeypatch, capsys):
     repo = served_report(tmp_path, monkeypatch)
     assert run_main(repo) == 1
-    assert "moderate" in capsys.readouterr().err  # the failing line states the floor it judged by
+    assert "moderate" in capsys.readouterr().err
 
 
 def test_an_unknown_floor_is_refused(tmp_path, monkeypatch, capsys):
@@ -165,14 +157,13 @@ def test_an_exception_for_an_advisory_no_longer_reported_must_be_deleted(tmp_pat
 
 
 def test_a_registry_that_cannot_be_asked_passes_but_marks_the_gate_unjudged(tmp_path, monkeypatch, capsys):
-    """Offline passes the step, as python's does, but the tree must not be recorded green: the verdict depends on the network."""
     repo = tmp_path / "repo"
     (repo / "ui").mkdir(parents=True)
     subprocess.run(["git", "init", "-q", str(repo)], check=True)
     fake_pnpm(tmp_path, monkeypatch, run="echo ' ERR_PNPM_AUDIT_BAD_RESPONSE: connection refused' >&2; exit 1")
     assert run_main(repo) == 0
     assert "offline" in capsys.readouterr().err
-    assert (repo / ".git" / "gate-unjudged").is_file()  # gate_runner.state.UNJUDGED
+    assert (repo / ".git" / "gate-unjudged").is_file()
 
 
 def test_a_pnpm_that_is_not_installed_is_exit_two_not_the_offline_pass(tmp_path, monkeypatch, capsys):

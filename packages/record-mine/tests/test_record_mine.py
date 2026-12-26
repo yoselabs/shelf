@@ -1,10 +1,3 @@
-"""record-mine — tree-aware structural detection of repeated records.
-
-Covers flat catalogs (depth 0), threaded discussions (depth > 0, own-scope —
-no double-counting), and the three detection guards: non-empty class token,
-parent-signature consistency, and heading presence.
-"""
-
 from __future__ import annotations
 
 import pathlib
@@ -23,8 +16,6 @@ def _repo_card(i: int) -> str:
     )
 
 
-# A flat catalog — 8 repeated heading-bearing cards, plus a classless marketing
-# nav whose `<li>` signature has an empty class token (guard (a) rejects it).
 _FLAT_LISTING = (
     "<html><body>"
     '<ul class="MarketingNavigation">'
@@ -48,7 +39,6 @@ def _comment(i: int, body: str, replies: str = "") -> str:
     )
 
 
-# A threaded discussion — 3 top-level comments, each with one nested reply.
 _THREAD = (
     '<html><body><ol class="comments">'
     + _comment(
@@ -69,7 +59,6 @@ _THREAD = (
     + "</ol></body></html>"
 )
 
-# A reference doc — repeated heading-bearing `<section>` with an empty class.
 _REFERENCE_DOC = (
     "<html><body><article>"
     + "".join(
@@ -79,8 +68,6 @@ _REFERENCE_DOC = (
     + "</article></body></html>"
 )
 
-# Scattered page chrome — 8 `div.menu-item`, each under a uniquely-classed
-# parent, so the records share no dominant parent signature.
 _SCATTERED_CHROME = (
     "<html><body>"
     + "".join(
@@ -93,7 +80,6 @@ _SCATTERED_CHROME = (
     + "</body></html>"
 )
 
-# Article prose — repeated classed `<p>` runs with inline links but no heading.
 _ARTICLE_PROSE = (
     "<html><body><article><h1>The Article Title</h1>"
     + "".join(
@@ -111,7 +97,8 @@ def test_flat_listing_is_located_at_depth_zero() -> None:
     rs = extract_records(_FLAT_LISTING)
     assert rs is not None
     assert len(rs.records) == 8
-    assert "article" in rs.child_signature and "Box-row" in rs.child_signature
+    assert "article" in rs.child_signature
+    assert "Box-row" in rs.child_signature
     assert all(r.depth == 0 for r in rs.records)
     assert rs.max_depth == 0
     assert rs.is_threaded is False
@@ -123,7 +110,6 @@ def test_threaded_discussion_carries_depth() -> None:
     assert len(rs.records) == 6
     assert rs.is_threaded is True
     assert rs.max_depth == 1
-    # document order: a top comment (depth 0) is immediately followed by its reply (depth 1)
     assert rs.records[0].depth == 0
     assert rs.records[1].depth == 1
 
@@ -133,23 +119,19 @@ def test_threaded_record_text_is_own_scope_no_double_counting() -> None:
     assert rs is not None
     top, reply = rs.records[0], rs.records[1]
     assert "Top comment zero" in top.text
-    # the reply's text must NOT be folded into its parent comment
     assert "reply to comment zero" not in top.text
     assert "reply to comment zero" in reply.text
 
 
 def test_reference_doc_sections_are_rejected() -> None:
-    """Repeated heading-bearing `<section>` with an empty class — guard (a)."""
     assert extract_records(_REFERENCE_DOC) is None
 
 
 def test_scattered_chrome_is_rejected() -> None:
-    """Records with no dominant shared parent signature — guard (b)."""
     assert extract_records(_SCATTERED_CHROME) is None
 
 
 def test_article_prose_paragraphs_are_rejected() -> None:
-    """Classed `<p>` runs that mostly lack a heading — guard (c)."""
     assert extract_records(_ARTICLE_PROSE) is None
 
 
@@ -168,7 +150,6 @@ def test_each_record_keeps_slug_text_and_all_links() -> None:
     first = rs.records[0]
     assert "owner0 / repo0" in first.markdown
     hrefs = {href for _, href in first.links}
-    # both the chrome action link and the content link are retained
     assert any("/login" in h for h in hrefs)
     assert any(h.endswith("/owner0/repo0") for h in hrefs)
     assert len(first.links) >= 2
@@ -179,9 +160,7 @@ def test_heading_link_is_the_heading_link_not_index_zero() -> None:
     assert rs is not None
     first = rs.records[0]
     assert first.heading_link is not None
-    # index-0 link is the Star button; heading_link must be the heading repo link
     assert first.heading_link[1].endswith("/owner0/repo0")
-    # heading_text is populated alongside heading_link when a heading is detected
     assert first.heading_text == "owner0 / repo0"
 
 
@@ -192,17 +171,11 @@ def test_base_url_resolves_relative_hrefs() -> None:
 
 
 def test_record_markdown_leads_with_heading_link_then_body_without_duplication() -> None:
-    r"""A heading-led record renders as `- [title](href)\n  body\n  links`.
-
-    The heading text MUST NOT also appear on the body line.
-    """
     rs = extract_records(_FLAT_LISTING, base_url="https://github.com")
     assert rs is not None
     first = rs.records[0]
     lines = first.markdown.split("\n")
-    # First line is the heading link
     assert lines[0] == "- [owner0 / repo0](https://github.com/owner0/repo0)"
-    # The heading_text must not appear again on any body line (no duplicate smush)
     body_lines = lines[1:]
     body_blob = " ".join(body_lines)
     assert "owner0 / repo0" not in body_blob
@@ -211,26 +184,16 @@ def test_record_markdown_leads_with_heading_link_then_body_without_duplication()
 def test_to_markdown_labels_flat_vs_threaded() -> None:
     flat = extract_records(_FLAT_LISTING)
     threaded = extract_records(_THREAD)
-    assert flat is not None and threaded is not None
+    assert flat is not None
+    assert threaded is not None
     assert flat.to_markdown().startswith("### Listing (8 records)")
     assert threaded.to_markdown().startswith("### Discussion (6 comments)")
 
-
-# --------------------------------------------------------------------- #
-# Definition-list record regions (<dl>/<dt>/<dd>)
-# --------------------------------------------------------------------- #
 
 _FIXTURES = pathlib.Path(__file__).parent / "fixtures"
 
 
 def _definition_listing(n: int) -> str:
-    """A `<dl>` listing in the shape real ones take: classless `dt`/`dd`, the
-    term carrying the record's link, the description carrying its prose.
-
-    Synthetic here on purpose — it controls the record COUNT, which the captured
-    fixture cannot (it is a snapshot of one day's page). The captured fixture is
-    what witnesses that this shape is real; this one exercises the threshold.
-    """
     rows = "".join(
         f"<dt><a href='/abs/26{i:02d}.0001'>arXiv:26{i:02d}.0001</a></dt>"
         f"<dd><div class='meta'><span>Title: Record number {i} on some subject</span>"
@@ -243,73 +206,29 @@ def _definition_listing(n: int) -> str:
 
 
 def test_definition_list_listing_is_a_record_region() -> None:
-    """A `<dl>` of `dt`/`dd` pairs is N records, not one article.
-
-    The two signature guards cannot see this shape: `dt`/`dd` carry no class
-    attribute (guard (a) rejects `("dd", "")`) and carry no `h1`-`h6` (guard (c)
-    rejects them on heading presence). Both guards are PROXIES for "this element
-    is a record" — and a `<dl>` states it outright: the HTML spec defines it as
-    an association list, with `<dt>` the term and `<dd>` its description.
-    """
     rs = extract_records(_definition_listing(12))
 
     assert rs is not None, "a 12-record definition list read as no record region"
     assert len(rs.records) == 12
-    # The `dt` is the term — it is the record's heading, and its link.
     assert rs.records[0].heading_text
     assert rs.records[0].heading_link
     assert "/abs/2600.0001" in rs.records[0].heading_link[1]
 
 
 def test_definition_list_below_the_floor_is_not_a_region() -> None:
-    """The `_MIN_RECORDS` floor applies to this shape too — a two-item glossary
-    beside an article must not hijack the page."""
     assert extract_records(_definition_listing(2)) is None
 
 
 def test_captured_arxiv_listing_yields_its_records() -> None:
-    """CAPTURED witness: a real arXiv listing, 50 `dt`/`dd` pairs.
-
-    This is the page that exposed the gap. `extract_records` returned `None` on
-    it, so a2web's `record_count` stayed `None`, so its partial-listing
-    detection never ran and a 50-of-445 listing was reported as complete.
-
-    A synthetic fixture could not have witnessed this: it would have been
-    written from the same assumption as the detector.
-    """
     html = (_FIXTURES / "arxiv_list_cs_CL_recent.html").read_text()
 
     rs = extract_records(html, base_url="https://arxiv.org/list/cs.CL/recent")
 
     assert rs is not None, "the captured arXiv listing read as no record region"
-    # 50 pairs in the committed file, counted by inspection; the detector caps at 50.
     assert len(rs.records) >= 25
     joined = " ".join(r.markdown for r in rs.records)
     assert "arxiv.org/abs/" in joined or "/abs/" in joined
 
-
-# --- guard (c): the heading set is `h1`-`h6` OR `[role=heading]` -------------
-#
-# The consumer spec (a2web `openspec/specs/record-extraction/spec.md`, guard
-# (c)) states the set as "`h1`-`h6` or `[role=heading]`". Both spellings have
-# shipped since this package was born, and until now NEITHER was witnessed:
-# deleting the `role` half outright left all 17 tests green.
-#
-# These fixtures are SYNTHETIC on purpose, and the carve-out is narrow. No
-# captured page could be produced: 23 diverse live listing pages were probed
-# (MDN, GOV.UK, Stack Overflow, reddit, HN, W3C WAI, Shopify Polaris, Primer,
-# a11yproject, Apple, GitLab, AWS, Smashing, LinkedIn, Notion, Google
-# Workspace Marketplace, Play, Figma, Mastodon, Google News, DuckDuckGo, Bing,
-# Scholar) and not one carried `role="heading"` on repeated item titles —
-# it is a client-side-framework spelling, so a2web meets it through the
-# BROWSER tier's rendered DOM, not through server HTML. So the synthetic here
-# is not standing in for a live-shape oracle (the captured arXiv listing above
-# holds that job); it controls exactly ONE variable — the heading spelling —
-# against markup shape already proven by `_FLAT_LISTING`.
-#
-# `test_a_non_heading_title_is_rejected` is what makes the above non-vacuous:
-# swap the heading element for a plain `span` and the region disappears, so
-# the parametrised cases are passing BECAUSE of guard (c), not around it.
 
 _NORMATIVE_HEADINGS = (
     ('<h1 class="t">', "</h1>"),
@@ -338,11 +257,6 @@ def _listing_titled(open_tag: str, close_tag: str) -> str:
 
 @pytest.mark.parametrize(("open_tag", "close_tag"), _NORMATIVE_HEADINGS)
 def test_every_normative_heading_spelling_satisfies_the_guard(open_tag: str, close_tag: str) -> None:
-    """Each spelling in the normative set is a heading for guard (c) purposes.
-
-    Dropping one from the implementation drops one of these cases, so the
-    delegated set and the normative set cannot diverge silently.
-    """
     rs = extract_records(_listing_titled(open_tag, close_tag))
 
     assert rs is not None, f"{open_tag!r} was not read as a heading"
@@ -353,9 +267,4 @@ def test_every_normative_heading_spelling_satisfies_the_guard(open_tag: str, clo
 
 
 def test_a_non_heading_title_is_rejected() -> None:
-    """The control. Same markup, same classes, same links — title in a `span`.
-
-    Guard (c) rejects it, which is why the parametrised cases above are
-    evidence: they clear a guard this one cannot.
-    """
     assert extract_records(_listing_titled('<span class="t">', "</span>")) is None

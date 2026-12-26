@@ -1,5 +1,3 @@
-"""A set of verbs becomes one parser: subcommands, positionals, choices, a shared parameter class."""
-
 from __future__ import annotations
 
 import enum
@@ -25,27 +23,20 @@ class Color(enum.Enum):
 
 
 def show(target: Target, address: Annotated[str, POSITIONAL], *, mode: Literal["short", "full"] = "short") -> dict[str, object]:
-    """Show one thing.
-
-    More text.
-    """
     return {"repo": target.repo, "address": address, "mode": mode, "rev": target.rev}
 
 
 def link(
     target: Target, before: Annotated[str, POSITIONAL], after: Annotated[str | None, POSITIONAL] = None, *words: Annotated[str, POSITIONAL]
 ) -> tuple:
-    """Link things."""
     return (target.kb, before, after, words)
 
 
 def paint(color: Color = Color.RED, *, count: int = 1) -> tuple[Color, int]:
-    """Paint it."""
     return color, count
 
 
 def pair(a: Annotated[str, POSITIONAL], /, b: str = "x") -> tuple[str, str]:
-    """Positional-only."""
     return a, b
 
 
@@ -94,7 +85,7 @@ def test_a_verbs_own_specs_exclude_the_shared_parameter() -> None:
 
 def test_a_verb_parameter_that_clashes_with_a_shared_one_is_refused() -> None:
     def bad(repo: str = "x") -> None:
-        """Bad."""
+        pass
 
     with pytest.raises(VerbCliError):
         VerbCli({"bad": bad}, shared=Target)
@@ -107,18 +98,18 @@ def test_flags_of_keeps_a_literal_one_json_flag_and_choice_flags_of_makes_choice
 
 def _grouped() -> GroupedCli:
     def ping() -> str:
-        """Ping."""
         return "pong"
 
     def get(key: str) -> str:
-        """Get a key."""
         return key
 
     def drop(key: str, *, force: bool = False) -> str:
-        """Drop a key."""
         return f"{key}{force}"
 
-    return GroupedCli({"ping": (None, ping), "get": ("store", get), "drop": ("store", drop)})
+    return GroupedCli(
+        {"ping": (None, ping), "get": ("store", get), "drop": ("store", drop)},
+        docs={"ping": "Ping.", "get": "Get a key.", "drop": "Drop a key."},
+    )
 
 
 def test_a_grouped_verb_is_group_then_verb_and_a_flat_one_is_alone() -> None:
@@ -139,11 +130,9 @@ def test_flags_are_per_group_and_a_missing_group_is_refused() -> None:
 
 def test_a_group_prefix_is_stripped_from_the_verb_name_and_a_collision_is_refused() -> None:
     def project_delete(key: str) -> str:
-        """Delete a project."""
         return key
 
     def delete(key: str) -> str:
-        """Delete."""
         return key
 
     cli = GroupedCli({"project_delete": ("project", project_delete)})
@@ -171,7 +160,6 @@ def test_the_help_is_three_short_levels(capsys: pytest.CaptureFixture[str]) -> N
 def _pct(
     *, rate: Annotated[str, Field(description="a 95% rate")] = "x", tags: Annotated[list[str] | None, Field(description="labels")] = None
 ) -> list[str]:
-    """Reads ~95% of pages."""
     return [rate, *(tags or [])]
 
 
@@ -204,7 +192,6 @@ def test_a_grouped_cli_folds_shared_flags_and_shows_group_descriptions_and_root_
 
 
 def words(*, find: Annotated[list[str], POSITIONAL], limit: int = 5) -> tuple[list[str], int]:
-    """Find by words."""
     return find, limit
 
 
@@ -213,13 +200,12 @@ def test_a_list_of_scalars_marked_positional_takes_the_words_one_by_one() -> Non
     assert cli.parse(["words", "a", "b", "--limit", "2"]).call() == (["a", "b"], 2)
     assert cli.parse(["words", "a"]).call() == (["a"], 5)
     with pytest.raises(SystemExit):
-        cli.parse(["words"])  # a required list needs at least one word
+        cli.parse(["words"])
 
 
 def review(
     directory: Annotated[str, POSITIONAL] = ".", *, cards: Annotated[list[str] | None, MANY] = None, limit: int = 5
 ) -> tuple[str, list[str] | None, int]:
-    """Review cards."""
     return directory, cards, limit
 
 
@@ -228,9 +214,9 @@ def test_a_many_option_takes_every_word_after_its_flag_and_may_repeat(capsys: py
     assert cli.parse(["review", "d", "--cards", "a", "b"]).call() == ("d", ["a", "b"], 5)
     assert cli.parse(["review", "--cards", "a", "--limit", "2", "--cards", "b", "c"]).call() == (".", ["a", "b", "c"], 2)
     assert cli.parse(["review", "--cards=a", "--cards=b"]).call() == (".", ["a", "b"], 5)
-    assert cli.parse(["review"]).call() == (".", None, 5)  # left out: the function's own default
+    assert cli.parse(["review"]).call() == (".", None, 5)
     with pytest.raises(SystemExit):
-        cli.parse(["review", "--cards"])  # a flag with no word
+        cli.parse(["review", "--cards"])
     with pytest.raises(SystemExit):
         cli.parse(["review", "-h"])
     assert "--cards CARDS [CARDS ...]" in capsys.readouterr().out
@@ -238,7 +224,7 @@ def test_a_many_option_takes_every_word_after_its_flag_and_may_repeat(capsys: py
 
 def test_a_many_option_that_swallows_a_trailing_positional_is_argparses_own_rule() -> None:
     cli = VerbCli({"review": review})
-    assert cli.parse(["review", "--cards", "a", "b"]).call() == (".", ["a", "b"], 5)  # `b` is a card, not the directory
+    assert cli.parse(["review", "--cards", "a", "b"]).call() == (".", ["a", "b"], 5)
 
 
 def test_many_marks_only_a_list_of_scalars() -> None:
@@ -247,3 +233,24 @@ def test_many_marks_only_a_list_of_scalars() -> None:
 
     with pytest.raises(VerbCliError, match="cards"):
         flags_of(bad)
+
+
+def _quiet() -> int:
+    return 0
+
+
+def test_the_help_of_a_verb_comes_from_docs_when_given() -> None:
+    cli = VerbCli({"quiet": _quiet}, docs={"quiet": "Say nothing.\n\nAt length."})
+    text = cli.parser(prog="x").format_help()
+    assert "Say nothing." in text
+    assert "At length." not in text
+    grouped = GroupedCli({"quiet": (None, _quiet), "g_quiet": ("g", _quiet)}, docs={"quiet": "Flat.", "g_quiet": "In a group."})
+    assert "Flat." in grouped.parser(prog="x").format_help()
+
+
+@pytest.mark.parametrize("docs", [{}, {"quiet": "a", "other": "b"}])
+def test_docs_name_every_verb_and_nothing_else(docs: dict[str, str]) -> None:
+    with pytest.raises(VerbCliError):
+        VerbCli({"quiet": _quiet}, docs=docs)
+    with pytest.raises(VerbCliError):
+        GroupedCli({"quiet": (None, _quiet)}, docs=docs)

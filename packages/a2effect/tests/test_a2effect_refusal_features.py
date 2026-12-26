@@ -1,5 +1,3 @@
-"""a2effect.testing's envelope reader and refusal step, stated as Gherkin."""
-
 from __future__ import annotations
 
 import json
@@ -9,7 +7,7 @@ from typing import cast
 
 import pytest
 from a2effect.testing import assert_refused, envelope_of
-from a2effect.testing.steps import *  # noqa: F403 — the shipped step, registered here
+from a2effect.testing.steps import *  # noqa: F403
 from a2effect.testing.steps import the_call_is_refused_with
 from pytest_bdd import given, parsers, scenarios, then, when
 

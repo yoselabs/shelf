@@ -1,10 +1,3 @@
-"""The slice of the Playwright API this package calls, as structural types.
-
-Playwright (and its drop-ins Patchright and Camoufox) are optional dependencies, absent from the
-shared venv, so their own types cannot be imported here. These Protocols name exactly what the
-backend uses; the real objects satisfy them by shape, the test fakes the same way.
-"""
-
 from __future__ import annotations
 
 from contextlib import AbstractAsyncContextManager
@@ -60,7 +53,5 @@ class PlaywrightApi(Protocol):
 
 
 BrowserLauncher: TypeAlias = AbstractAsyncContextManager[Browser]
-"""An async context manager whose ``__aenter__`` returns a :class:`Browser`."""
 
 PlaywrightLauncher: TypeAlias = AbstractAsyncContextManager[PlaywrightApi]
-"""``async_playwright()``: enters to the API object, not a Browser."""

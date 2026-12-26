@@ -1,9 +1,3 @@
-"""`layout.blueprint-toml-in-config`: the repo's `blueprint.toml` lives in `.config/` (ADR 0035).
-
-The audit reads `.config/blueprint.toml` first, then `docs/blueprint/blueprint.toml`, then the root file, so a repo that has not moved
-still audits; this row asks for either legacy file to move. The pin enforces the row (ADR 0018).
-"""
-
 from __future__ import annotations
 
 from blueprint.config import STATE_FILE, config_escapes_repo, state_paths
@@ -14,7 +8,6 @@ _STATEMENT = "the repo's blueprint.toml sits in .config/, not at the root or in 
 
 
 def judge(ctx: Context) -> Finding:
-    """Pass when no legacy state file is present; name the exact move for each older place."""
     if config_escapes_repo(ctx.repo):
         return failing(
             ".config is a symlink resolving outside the repo: init refuses to keep state there",

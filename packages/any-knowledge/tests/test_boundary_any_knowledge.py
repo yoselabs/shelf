@@ -1,5 +1,3 @@
-"""The load-bearing invariant: the package imports no host app (and not blueprint: the gate does not know this package either)."""
-
 from __future__ import annotations
 
 import ast

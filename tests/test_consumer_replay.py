@@ -1,5 +1,3 @@
-"""The consumer replay: a candidate blueprint ref applied to each real consumer before a tag, one record of what deviated."""
-
 import json
 import os
 import subprocess
@@ -175,7 +173,7 @@ def test_the_real_engine_command_carries_the_agent_doc_templates_the_plan_reads(
     argv = cr.real_commands().engine(found)
     assert str(tmp_path / "packages" / "any-knowledge") in argv
     assert argv[-1] == "blueprint"
-    fresh = {argv[i + 1] for i, word in enumerate(argv) if word == "--reinstall-package"}  # never a cached build of the same version
+    fresh = {argv[i + 1] for i, word in enumerate(argv) if word == "--reinstall-package"}
     assert {"blueprint", "any-knowledge"} <= fresh
 
 
@@ -237,7 +235,7 @@ def test_the_github_url_of_the_shelf_resolves_to_the_scratch_clone_through_the_x
         )
         assert found.tag in done.stdout
         assert cr.redirect_works(env, found, tmp_path)
-        assert env["UV_NO_GITHUB_FAST_PATH"] == "1"  # else uv takes a published tag's commit from GitHub's API, past the redirect
+        assert env["UV_NO_GITHUB_FAST_PATH"] == "1"
 
 
 def test_the_consumer_list_is_data(tmp_path: Path) -> None:

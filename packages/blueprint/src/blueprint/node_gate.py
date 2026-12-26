@@ -1,14 +1,3 @@
-"""The node stack's gate steps, rendered from the tool configs a folder commits (`blueprint gate render`).
-
-Hand-written first for a `ui/` folder: Biome, tsc, knip, dependency-cruiser and vitest, behind one locked install. The tool is the
-repo's choice, read from its config file: a folder with no `biome.json` gets no `lint`, one with ESLint is left to its own recipe.
-A folder below the root is a just module named after it (shelf-zc4m.2): the steps are `<folder>::<slot>` (`ui::arch` is the node twin of
-python's `arch`: both are the layering check, over different languages), the recipes run in the folder, and `<folder>/mod.just` is the
-repo's own file that imports the rendered body and holds its custom recipes. A node folder at the repo root has no module: flat
-`ui-<slot>` recipes, as before.
-One folder gets the set: the first declared node `[[module]]` with a lockfile.
-"""
-
 from __future__ import annotations
 
 import os
@@ -24,8 +13,6 @@ from blueprint.tools import knip as knip_tool
 from blueprint.tools import typescript as typescript_tool
 from blueprint.tools import typos as typos_tool
 
-# The one package manager of a node stack (owner decision 2026-11-28, shelf-l73f): pnpm. npm and yarn lockfiles render nothing;
-# the `tools.pnpm-only` row fails them with the fix.
 LOCKFILE = "pnpm-lock.yaml"
 INSTALL = "pnpm install --frozen-lockfile"
 RUN = "pnpm exec"
@@ -42,8 +29,7 @@ _MODULE_HEADER = (
     "# vitest), after one locked install. A module recipe runs in its folder.\n"
 )
 SLOTS = ("lint", "spell", "types", "deps", "arch", "test", "dep-audit")
-RELEASE_ONLY = ("test-all",)  # a recipe, never a step of `check`: the release gate's whole form of `test`
-# The default-input keys of the flat names (`step_inputs.toml`); a module's steps take the same globs under `<module>::<slot>`.
+RELEASE_ONLY = ("test-all",)
 INPUT_STEPS = tuple(f"ui-{slot}" for slot in SLOTS)
 NODE_PART = f"{FOLDER}/node.just"
 _INSTALL_FUNCTION = Path(__file__).resolve().parent / "data" / "node-install"
@@ -51,27 +37,22 @@ _INSTALL_FUNCTION = Path(__file__).resolve().parent / "data" / "node-install"
 
 @dataclass(frozen=True)
 class NodePlan:
-    """The node folder's rendered parts: the folder, the steps `check` runs, each part's text by path, and the module (empty when flat)."""
-
     folder: str
     steps: tuple[str, ...]
     files: dict[str, str]
     module: str = ""
-    build: str = ""  # the committed build folder the module declares (repo-relative), "" when none
+    build: str = ""
 
     @property
     def whole(self) -> dict[str, str]:
-        """The release gate's step in place of a step (`ui::test` runs as `ui::test-all`): every test, with the coverage floor."""
         return {step: f"{step}-all" for step in self.steps if step.rsplit("::", 1)[-1] in {"test", "ui-test"}}
 
     @property
     def inputs_keys(self) -> dict[str, str]:
-        """The default-input key (`ui-lint`) of each step this plan renders (`ui::lint`)."""
         return {f"ui-{step.rsplit('::', 1)[-1].removeprefix('ui-')}": step for step in self.steps}
 
 
 def module_name(folder: str) -> str:
-    """The just module of a node folder below the root: the folder's own name (`frontend`, or `ui` for `apps/ui`)."""
     return PurePosixPath(folder).name
 
 
@@ -80,28 +61,22 @@ def module_body_path(folder: str) -> str:
 
 
 def module_justfile(folder: str) -> str:
-    """The repo's own file of the module, which `blueprint gate render` creates once: it imports the rendered body."""
     return f"{folder}/mod.just"
 
 
 def module_import(folder: str) -> str:
-    """The line of `<folder>/mod.just` that pulls the rendered body in (the path is relative to that file)."""
     return f"import '{os.path.relpath(module_body_path(folder), folder)}'"
 
 
 def node_folders(repo: Path) -> list[str]:
-    """The folders the node stack renders for: the `[[module]]` entries of stack node, and only those (shelf-zc4m.6, owner decision
-    2026-12-03: no detection fallback; `gate.module-declared` fails a node folder nobody declared)."""
     return sorted(m.path for m in load_state(repo).modules if m.stack == "node")
 
 
 def install_folders(repo: Path) -> list[str]:
-    """The declared node folders that hold a lockfile: where a fresh clone runs `INSTALL` before any step (the recipes' own install)."""
     return [f for f in node_folders(repo) if (repo / f / LOCKFILE).is_file()]
 
 
 def plan(repo: Path) -> NodePlan | None:
-    """The node steps for this repo, or None when no node folder has a lockfile or a configured tool."""
     for folder in node_folders(repo):
         if not (repo / folder / LOCKFILE).is_file():
             continue
@@ -114,7 +89,6 @@ def plan(repo: Path) -> NodePlan | None:
             continue
         install = _install("install" if module else "ui-install")
         body = "\n\n".join([install, *(recipe for _, recipe in chosen)]) + "\n"
-        # `test-all` is the release gate's form; with a committed build, `build-check` is the step and `build` the developer's recipe.
         stepped = [slot for slot, _ in chosen if slot not in RELEASE_ONLY and not (slot == "build" and build)]
         if not module:
             return NodePlan(folder, tuple(f"ui-{slot}" for slot in stepped), {NODE_PART: _HEADER + "\n" + body}, build=build)
@@ -125,13 +99,11 @@ def plan(repo: Path) -> NodePlan | None:
             f"`{name}::<recipe>`.\n# The path is explicit: a bare `mod {name}` in an imported file resolves next to that file.\n"
             f"mod {name} '{mod_path}'\n"
         )
-        # A module has settings of its own: the root's `script-interpreter` does not reach its `[script]` recipes.
         declared = next(m for m in load_state(repo).modules if m.path == folder)
         composed = snippets.text(repo, declared)
-        # A module has settings of its own: the root's `script-interpreter` does not reach its `[script]` recipes.
         mine = repo / module_justfile(folder)
         own = mine.is_file() and gate_graph.SCRIPT_INTERPRETER_DECLARED.search(_without_comments(mine.read_text(encoding="utf-8")))
-        setting = "" if own else f"{gate_graph.SCRIPT_INTERPRETER}\n\n"  # just rejects a second one in the module
+        setting = "" if own else f"{gate_graph.SCRIPT_INTERPRETER}\n\n"
         body = _MODULE_HEADER.format(name=name, folder=folder) + f"\n{setting}" + body
         body += f"\n{composed}\n" if composed else ""
         steps = tuple(f"{name}::{slot}" for slot in stepped)
@@ -144,7 +116,6 @@ def _without_comments(text: str) -> str:
 
 
 def inputs_folder(folder: str) -> str:
-    """The glob of everything under the folder: `ui/*`, or `*` for a folder at the repo root."""
     return "*" if folder == "." else f"{folder}/*"
 
 
@@ -153,11 +124,6 @@ def _in(folder: str, command: str) -> str:
 
 
 def _uv_run(repo: Path, root: Path) -> str:
-    """`uv run` for a recipe that runs in `root`: it names the Python project by its path from there.
-
-    A module recipe runs in the node folder, so a Python folder beside it is `../backend`, not the repo-root `backend` the gate's
-    other recipes use. With Python at the repo root no project is named: `uv` finds it in a parent folder.
-    """
     py = python_stack_folder(repo)
     if py == ".":
         return "uv run"
@@ -172,11 +138,6 @@ _TYPOS_CONFIGS = (typos_tool.PLAIN, typos_tool.UNDERSCORE, ".typos.toml")
 
 
 def _typos_command(repo: Path, root: Path) -> str | None:
-    """How to run `typos` over the folder, or None when no config is committed.
-
-    A config in the folder or any folder above it up to the repo root is found by `typos` itself, so the bare command. One in the
-    repo's `.config/` (where the layout rule `layout.root-files-in-config` puts it) is passed with `--config`, relative to the folder.
-    """
     top = repo.resolve()
     for folder in (root.resolve(), *root.resolve().parents):
         if _has(folder, *_TYPOS_CONFIGS):
@@ -195,8 +156,6 @@ def _package_mentions(root: Path, word: str) -> bool:
 
 
 def install_function() -> str:
-    """`node_install <label>` of `data/node-install`, run in the node folder: POSIX sh, and the one body of the gate's install recipe
-    and the workspace init, so both take the same lock and read the same completion stamp."""
     return _INSTALL_FUNCTION.read_text(encoding="utf-8").replace("@NODE_INSTALL@", INSTALL).rstrip("\n")
 
 
@@ -218,7 +177,6 @@ _VITE_CONFIGS = tuple(f"vite.config.{ext}" for ext in ("ts", "js", "mts", "mjs",
 
 
 def vite_folders(repo: Path) -> list[str]:
-    """The declared node folders that hold a `vite.config.*`: the folders `.npmrc` hygiene and the build recipes concern."""
     return [f for f in node_folders(repo) if _has(repo / f, *_VITE_CONFIGS)]
 
 
@@ -227,7 +185,6 @@ def _quoted(path: str) -> str:
 
 
 def _recipes(repo: Path, root: Path, folder: str, *, module: bool, build: str = "") -> list[tuple[str, str]]:
-    """`(slot, recipe text)` of each tool the folder configures; a module's recipes are the bare slot, a flat folder's `ui-<slot>`."""
     install = "install" if module else "ui-install"
 
     def command_recipe(slot: str, doc: str, command: str) -> tuple[str, str]:
@@ -241,7 +198,6 @@ def _recipes(repo: Path, root: Path, folder: str, *, module: bool, build: str = 
     if _has(root, biome_tool.JSON, biome_tool.JSONC):
         out.append(recipe("lint", "Biome over the folder (format and lint), warnings failing too.", f"{biome_tool.CI} ."))
     if typos := _typos_command(repo, root):
-        # No install: typos is a mise-pinned binary, not a node package; it reads its config from the folder upward.
         name = "spell" if module else "ui-spell"
         doc = "# typos over the folder, with the repo's committed config."
         out.append(("spell", f"{doc}\n[group('gate')]\n{name}:\n    {_in(folder, typos)}"))
@@ -264,8 +220,6 @@ def _recipes(repo: Path, root: Path, folder: str, *, module: bool, build: str = 
         out.append(command_recipe("test", doc, planner))
         whole = command_recipe("test-all", "The release gate's `test`: every vitest file, with the coverage floor.", f"{planner} --all")
         out.append(whole)
-    # No config file picks this one: the lockfile the folder is rendered for is the whole condition. It needs no install (pnpm audit reads
-    # the lockfile), so it does not wait for one; the repo root is where the repo's dated exceptions live.
     name = "dep-audit" if module else "ui-dep-audit"
     doc = "# No locked dependency has a known vulnerability at or above the floor, except those .config/dep-audit/node.toml allows."
     repo_root = os.path.relpath(repo.resolve(), root.resolve())

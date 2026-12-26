@@ -1,5 +1,3 @@
-"""The check that an action runs outside every write transaction: runtime wrappers and a source scan."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

@@ -1,5 +1,3 @@
-"""`layout.no-stray-pyproject` (ADR 0042): a pyproject.toml where no Python code lives is deprecated."""
-
 from __future__ import annotations
 
 from datetime import date

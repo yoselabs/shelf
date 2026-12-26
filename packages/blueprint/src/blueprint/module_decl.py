@@ -1,5 +1,3 @@
-"""`[[module]]` of .config/blueprint.toml: the code folders a repo states as just modules (shelf-zc4m.6)."""
-
 from __future__ import annotations
 
 import posixpath
@@ -14,13 +12,10 @@ MODULE_STACKS = ("node", "python", "shell")
 
 @dataclass(frozen=True)
 class Module:
-    """`[[module]]`: a code folder the repo states (shelf-zc4m.6), named by its folder, never by its stack. It owns the code files of
-    its language below it (shelf-qoh5.2); a folder holding two languages is declared once per stack."""
-
     path: str
     stack: str
     frameworks: tuple[str, ...] = ()
-    build: str = ""  # a node module's committed build folder, relative to the repo root: `ui::build-check` diffs a rebuild against it
+    build: str = ""
 
 
 def _outside(build: str) -> bool:

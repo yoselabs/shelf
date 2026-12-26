@@ -1,8 +1,3 @@
-"""`gate.just-fmt`: `just --fmt --check` over the root justfile, the rendered parts and each folder's `mod.just` (shelf-zc4m.12).
-
-The renderer writes text `just --fmt` leaves alone: a diff on a rendered part is a renderer defect, on the repo's own file a hand edit.
-"""
-
 from __future__ import annotations
 
 import shutil
@@ -24,7 +19,6 @@ PACKAGE = '{"name":"ui","scripts":{"test":"vitest run --coverage"},"devDependenc
 
 
 def _finding(repo: Repo) -> Finding:
-    """The row's own function over the repo: no audit of the other rows, which is what made these files slow."""
     return judge_row(ROW, Context(repo.root, Profile("library", (), (), (), None), env=repo.env)).finding
 
 
@@ -70,7 +64,6 @@ def test_a_repo_with_no_gate_is_not_judged(repo: Repo) -> None:
 
 @needs_just
 def test_every_part_the_renderer_writes_is_what_just_fmt_leaves_alone(repo: Repo) -> None:
-    """Python, a node module below the root, and a flat node folder: each render passes the row."""
     repo.write("justfile", "import '.config/blueprint/base.just'\n")
     repo.write("pyproject.toml", '[project]\nname = "x"\nversion = "0"\n')
     repo.write("ui/package.json", PACKAGE)
@@ -104,7 +97,6 @@ def test_a_dirty_rendered_part_is_an_agent_fix_that_names_the_renderer(repo: Rep
 
 @needs_just
 def test_a_module_whose_file_is_not_called_mod_just_is_checked(repo: Repo) -> None:
-    """`mod x 'tools/x.just'`, `mod y` (y.just) and `mod z 'dir'` (dir/mod.just): the dump names each file, not a filename guess."""
     repo.write("justfile", "mod x 'tools/x.just'\nmod y\nmod z 'zdir'\n" + CLEAN)
     repo.write("tools/x.just", DIRTY)
     repo.write("y.just", CLEAN)

@@ -1,5 +1,3 @@
-"""``restart_on``: has a file a service watches been saved? Polled by size and mtime, stdlib only; a ``stat``, never an ``open``."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -11,12 +9,6 @@ if TYPE_CHECKING:
 
 
 class Edits:
-    """The files matching ``patterns`` (globs of the worktree, ``**`` included) and whether they changed since the last baseline.
-
-    A change is reported once it has held still for one more poll, so an editor's write-then-rename or a build that touches many
-    files restarts the service once, after the burst.
-    """
-
     def __init__(self, root: Path, patterns: tuple[str, ...]) -> None:
         self._root = root
         self._patterns = patterns
@@ -24,12 +16,10 @@ class Edits:
         self._moving = False
 
     def rebase(self) -> None:
-        """Take the files as they are now as the baseline: whatever changed before this moment is consumed."""
         self._seen = self._fingerprint()
         self._moving = False
 
     def settled(self) -> bool:
-        """True once, when the watched files differ from the baseline and did not change since the previous call."""
         now = self._fingerprint()
         if now != self._seen:
             self._seen = now
@@ -47,7 +37,7 @@ class Edits:
                 try:
                     stat = path.stat()
                 except FileNotFoundError:
-                    lines.append(f"{path}\0gone")  # removed between the listing and the stat: a change like any other
+                    lines.append(f"{path}\0gone")
                 else:
                     lines.append(f"{path}\0{stat.st_mtime_ns}\0{stat.st_size}")
         return digest_text("\n".join(lines), length=32)

@@ -1,5 +1,3 @@
-"""How this package starts pytest: the one place that names the interpreter (the Python half of blueprint's toolchain seam)."""
-
 from __future__ import annotations
 
 import sys
@@ -11,6 +9,5 @@ if TYPE_CHECKING:
 __all__ = ["argv"]
 
 
-def argv(tool: str, at: Path) -> list[str]:  # noqa: ARG001 (every folder shares today's interpreter)
-    """The command that runs `tool` for the service folder `at`."""
+def argv(tool: str, at: Path) -> list[str]:  # noqa: ARG001
     return [sys.executable, "-m", tool]

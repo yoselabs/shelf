@@ -1,5 +1,3 @@
-"""One lexical scope's bindings: a name written twice in a scope is forgotten, so the finder never guesses its type."""
-
 from __future__ import annotations
 
 import ast
@@ -11,8 +9,6 @@ type Binding = str | ast.expr | None
 
 
 class Bindings(ast.NodeVisitor):
-    """Collect one lexical scope, conservatively forgetting multiply written names."""
-
     def __init__(self, module: str, aliases: dict[str, str]) -> None:
         self.module, self.aliases = module, aliases
         self.values: dict[str, Binding] = {}

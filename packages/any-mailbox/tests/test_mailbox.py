@@ -1,5 +1,3 @@
-"""One-slot mailbox: merge under lock, take once, peek without the lock."""
-
 from __future__ import annotations
 
 import contextlib

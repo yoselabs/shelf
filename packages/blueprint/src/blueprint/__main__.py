@@ -25,9 +25,11 @@ from typing import TYPE_CHECKING
 from blueprint import (
     approvals,
     checkpoints,
+    comment_ban,
     config,
     coverage_lint,
     escape_ledger,
+    findings_baseline,
     friction_bead,
     gate_fix,
     gate_hook,
@@ -58,17 +60,16 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-TEMPLATES_EXIT = 3  # the environment cannot read the agent-doc templates (any-knowledge missing): nothing was planned or written
+TEMPLATES_EXIT = 3
 
 
 def main(argv: list[str] | None = None) -> int:
-    """The command line."""
-    for stream in (sys.stdout, sys.stderr):  # Windows redirects to cp1252: the report's glyphs would raise UnicodeEncodeError
+    for stream in (sys.stdout, sys.stderr):
         if hasattr(stream, "reconfigure"):
-            stream.reconfigure(encoding="utf-8", errors="replace")  # lossy-ok: display: the report is only shown
+            stream.reconfigure(encoding="utf-8", errors="replace")  # lossy-ok: display
     words = sys.argv[1:] if argv is None else argv
     rest: list[str] = []
-    if "--" in words:  # everything after `--` is pytest's: `blueprint gate test -- -m slow`
+    if "--" in words:
         cut = words.index("--")
         words, rest = words[:cut], words[cut + 1 :]
     args = build_parser(__doc__).parse_args(words)
@@ -88,11 +89,10 @@ def _dispatch(args: argparse.Namespace) -> int:
         return _GATE_STEPS[args.step](args)
     if args.command in _VERBS:
         return _run_named_verb(_VERBS[args.command], args) if args.command == "apply" else _VERBS[args.command](args)
-    raise AssertionError(args.command)  # argparse admits only the verbs above
+    raise AssertionError(args.command)
 
 
 def _run_named_verb(run_verb: Callable[[argparse.Namespace], int], args: argparse.Namespace) -> int:
-    """Run a verb that plans from the agent-doc templates; a missing template package is a named error with its fix, never a plan row."""
     try:
         return run_verb(args)
     except ModuleNotFoundError as exc:
@@ -128,7 +128,7 @@ def _relay(args: argparse.Namespace) -> int:
         return mise_trust.EXIT
     if args.row:
         return _friction_bead(root, project, args.row)
-    text = relay.block(root, scoped(run(root), project), date.today(), args.bead, args.friction)  # noqa: DTZ011 -- the owner's calendar
+    text = relay.block(root, scoped(run(root), project), date.today(), args.bead, args.friction)  # noqa: DTZ011
     if text is None:
         sys.stdout.write(f"no {relay.SURVEY}: fill the survey (survey.toml) before the relay\n")
         return 1
@@ -137,7 +137,7 @@ def _relay(args: argparse.Namespace) -> int:
 
 
 def _friction_bead(root: Path, project: str, row_id: str) -> int:
-    text = friction_bead.bead_text(root, scoped(run(root), project), row_id, date.today())  # noqa: DTZ011 -- the owner's calendar
+    text = friction_bead.bead_text(root, scoped(run(root), project), row_id, date.today())  # noqa: DTZ011
     if text is None:
         sys.stdout.write(f"no row {row_id}: `blueprint --list` names the rows\n")
         return 1
@@ -177,6 +177,14 @@ def _preset(args: argparse.Namespace) -> int:
     return preset.check(args.repo.expanduser().resolve(), args.reference)
 
 
+def _baseline(args: argparse.Namespace) -> int:
+    return findings_baseline.baseline(args.repo.expanduser().resolve(), lock_it=args.lock)
+
+
+def _comment_ban(args: argparse.Namespace) -> int:
+    return comment_ban.command(args.repo.expanduser().resolve(), fix_them=args.fix)
+
+
 def _render(args: argparse.Namespace) -> int:
     repo = args.repo.expanduser().resolve()
     if line := mise_trust.diagnosis(repo, os.environ):
@@ -196,7 +204,7 @@ def _render(args: argparse.Namespace) -> int:
 
 def _blueprint(args: argparse.Namespace) -> int:
     repo = args.repo.expanduser().resolve()
-    with walk_cache():  # read-only: the diagnosis and the audit walk the same tree hundreds of times
+    with walk_cache():
         if line := mise_trust.diagnosis(repo, os.environ):
             sys.stderr.write(f"blueprint: {line}\n")
             return mise_trust.EXIT
@@ -256,7 +264,6 @@ def _test_all(args: argparse.Namespace) -> int:
 
 
 def _pytest_args(args: argparse.Namespace) -> str | None:
-    """`--pytest-args` plus what followed `--`, as one string; None when neither was given (the defaults apply)."""
     words = [*shlex.split(args.pytest_args or ""), *args.rest]
     return shlex.join(words) if words else args.pytest_args
 
@@ -268,6 +275,8 @@ _GATE_STEPS = {
     "hook": _hook,
     "clean-reports": _clean_reports,
     "preset": _preset,
+    "baseline": _baseline,
+    "comments": _comment_ban,
     "ratchet": _ratchet,
     "render": _render,
     "test": _test_changed,
@@ -282,7 +291,6 @@ _GATE_STEPS = {
 }
 
 
-# The verbs with one handler each; `check` and `init` stay in `main`.
 _VERBS = {"apply": _apply_verb, "classify": _classify, "relay": _relay}
 
 

@@ -1,9 +1,3 @@
-"""A document cut into addressable sections, and text with no heading cut into line parts.
-
-Moved from a2kay's ``core/sections.py`` tests with the code they cover; the ids and parts are
-byte-for-byte what a2kay handed out before the move.
-"""
-
 from __future__ import annotations
 
 import json
@@ -22,11 +16,7 @@ def _text(text: str, id_: str) -> str | None:
 
 
 def _wire(text: str) -> int:
-    """A byte measure, as a consumer that budgets JSON on the wire would pass it."""
     return len(json.dumps(text, ensure_ascii=False).encode()) - 2
-
-
-# --- heading sections ----------------------------------------------------------------
 
 
 def test_slugs_are_github_style_and_deduped_in_document_order() -> None:
@@ -72,11 +62,8 @@ def test_the_heading_rule_is_exposed_for_a_caller_that_reads_lines() -> None:
     assert ATX_HEADING_RE.match("#nospace") is None
 
 
-# --- line parts ------------------------------------------------------------------------
-
-
 def test_heading_less_text_splits_into_line_parts_at_blank_lines() -> None:
-    para = "word " * 30  # 150 chars a paragraph
+    para = "word " * 30
     body = "\n\n".join(para for _ in range(20)) + "\n"
     parts = line_parts(body, 400)
     assert len(parts) > 1
@@ -88,7 +75,7 @@ def test_heading_less_text_splits_into_line_parts_at_blank_lines() -> None:
 def test_lines_id_round_trips_any_range() -> None:
     body = "one\ntwo\nthree\nfour\n"
     assert _text(body, "lines:2-3") == "two\nthree\n"
-    assert _text(body, "lines:3-9") is None  # past the end is not a section
+    assert _text(body, "lines:3-9") is None
     assert _text(body, "lines:0-1") is None
 
 
@@ -108,7 +95,6 @@ def test_part_ids_count_from_base_line() -> None:
     assert [p.id for p in parts] == ["lines:5-6", "lines:7-7"]
 
 
-#: A raw machine transcript: one line of ~60K chars under a heading, the fact deep inside.
 _RAW = "## Transcript\n\n" + "слово " * 6000 + "больше 20 штук " + "слово " * 4000 + "\n"
 
 
@@ -123,7 +109,6 @@ def test_parts_of_a_long_line_cover_it_at_word_breaks() -> None:
 
 
 def test_the_measure_decides_where_parts_cut() -> None:
-    """Cyrillic is two UTF-8 bytes a character: a byte measure cuts twice as often."""
     line = "слово " * 1000 + "\n"
     assert len(line_parts(line, 1000, measure=_wire)) > len(line_parts(line, 1000))
 
@@ -141,9 +126,6 @@ def test_a_part_of_a_line_outside_the_line_is_none() -> None:
     assert Markdown("short\n").section("lines:1:3-3") is None
 
 
-# --- clip --------------------------------------------------------------------------------
-
-
 def test_clip_cuts_after_a_line_else_a_word() -> None:
     assert clip("one\ntwo\nthree\n", 9) == "one\ntwo\n"
     assert clip("alpha beta gamma", 12) == "alpha beta "
@@ -151,9 +133,6 @@ def test_clip_cuts_after_a_line_else_a_word() -> None:
 
 def test_clip_of_one_word_over_the_budget_is_never_empty() -> None:
     assert clip("x" * 100, 8) == "xx"
-
-
-# --- GitHub anchors (opt-in; the default ids above never move) -----------------------
 
 
 def _github(text: str) -> list[str]:

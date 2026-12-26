@@ -1,5 +1,3 @@
-"""Public health before authentication, including a boot that publishes its app later."""
-
 from __future__ import annotations
 
 import asyncio
@@ -22,7 +20,6 @@ HEALTHZ_PATH = "/healthz"
 def healthz_body(
     readiness: Readiness, version: str, details: Callable[[], dict[str, object]] | None = None
 ) -> tuple[int, dict[str, object]]:
-    """Return status plus the complete readiness stage and build identity."""
     stage = readiness.current()
     ready = stage.name == "ready"
     return (200 if ready else 503), {**(details() if details else {}), "ready": ready, **stage.to_json(), "version": version}
@@ -46,8 +43,6 @@ async def _answer(
 
 
 class HealthEndpoint:
-    """Answer GET/HEAD health outside the token gate; delegate everything else."""
-
     def __init__(self, app: ASGIApp, readiness: Readiness, *, version: str) -> None:
         self._app, self._readiness, self._version = app, readiness, version
 
@@ -59,8 +54,6 @@ class HealthEndpoint:
 
 
 class ReadinessGate:
-    """Serve health during boot, then delegate to the published app; own the boot task."""
-
     def __init__(
         self,
         readiness: Readiness,

@@ -1,21 +1,3 @@
-"""Cancellation is not lost (constitution Article III, "Two kinds of failure").
-
-`asyncio.CancelledError`, `KeyboardInterrupt`, `SystemExit` and `GeneratorExit` are control flow: swallowing one turns a
-cancel or an interrupt into a normal return, and the task never stops. A hit is a handler that can catch one
-
-- `except BaseException`, `except asyncio.CancelledError` / `except CancelledError`, `except KeyboardInterrupt`,
-  `except SystemExit`, `except GeneratorExit`, or a bare `except:` (also inside a tuple),
-
-and does not raise on every path. A handler raises on every path when one of its statements is `raise` (bare, or a new
-exception), an `if`/`else` whose branches both raise, a `with` whose body does, or a `try` whose `finally` does. A `raise` in only
-one branch, or a handler that stores the exception and re-raises later, is a hit: read it and mark `outcome:` when the
-later raise is real.
-
-Checked over `packages/*/src` (tests excluded). Rows: file -> (hit count, reason). `debt:` is a handler that loses a cancel
-(fix: re-raise, or catch `Exception`); `outcome:` the catch is the point (the process edge turns the signal into an exit
-code; the exception is stored and re-raised after cleanup, which the finder cannot see).
-"""
-
 from __future__ import annotations
 
 import ast

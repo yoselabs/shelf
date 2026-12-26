@@ -1,5 +1,3 @@
-"""One service of a running session: its held socket, its child, and the :class:`any_proc.supervise.Supervisor` that keeps it."""
-
 from __future__ import annotations
 
 import subprocess
@@ -27,8 +25,6 @@ if TYPE_CHECKING:
 
 
 class TreeChild:
-    """A service's ``Popen`` as the supervisor's :class:`Child`: stopping it stops the whole tree, not only the leader."""
-
     def __init__(self, popen: MeasuredPopen) -> None:
         self.popen = popen
 
@@ -46,9 +42,6 @@ class TreeChild:
 
 
 class Running:
-    """A service of the session. An ``fd`` service holds its socket for the session's whole life; a ``port`` one only reserves a number;
-    a worker (``none``) has neither and no url."""
-
     def __init__(
         self,
         service: Service,
@@ -74,7 +67,6 @@ class Running:
         self.supervisor = Supervisor(self._spawn, self._probe, sleep=sleep, startup_timeout=service.start_timeout, poll_interval=POLL)
 
     def claim(self) -> None:
-        """An ``fd`` service binds its socket now, so its url is known and nothing else can take the port."""
         if self.service.listen == "fd":
             self._sock = hold(self._preferred())
             self._set_port(self._sock.getsockname()[1])
@@ -86,11 +78,9 @@ class Running:
 
     @property
     def pid(self) -> int | None:
-        """The leader of the current child while it runs, else None."""
         return self._child.popen.pid if self._child is not None and self._child.poll() is None else None
 
     def edited(self) -> bool:
-        """True once after a file of ``restart_on`` was saved and then held still; always False for a service that watches none."""
         return bool(self.service.restart_on) and self._edits.settled()
 
     def row(self) -> Row:
@@ -117,9 +107,9 @@ class Running:
 
     def _spawn(self) -> Child:
         service, layout = self.service, self._layout
-        self._edits.rebase()  # a start, a restart or a respawn takes the files as they are: earlier saves are served
+        self._edits.rebase()
         if service.listen == "port":
-            reservation = hold(self._preferred())  # the number is only reserved: Vite and its kind take a number, not a socket
+            reservation = hold(self._preferred())
             self._set_port(reservation.getsockname()[1])
             reservation.close()
         env = build_env(
@@ -148,5 +138,5 @@ class Running:
 
     def _probe(self) -> Health:
         if self.service.ready is None:
-            return Health("up")  # a worker has nothing to answer: it is up while its process runs, and the supervisor sees it exit
+            return Health("up")
         return probe_ready(self._port, self.service.ready)

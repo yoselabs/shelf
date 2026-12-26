@@ -1,5 +1,3 @@
-"""Approved upgrades lock, sync, render and verify as one recoverable transaction."""
-
 from __future__ import annotations
 
 import json

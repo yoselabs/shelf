@@ -1,16 +1,3 @@
-"""What lets RealGit skip a git process without trusting a stale answer.
-
-Two validated caches, both checked against the file system on every call (so neither is a blind memo):
-
-* **refs**: an answer that names refs (``relate``, ``history``, ``branches``, a revision resolved to a tree) is
-  kept while the files git reads for it are unchanged: ``HEAD``, the loose ref files, ``packed-refs`` and
-  ``shallow``. A ref file is replaced by a rename, so a changed ref always changes its signature. A repository on
-  the reftable backend keeps its refs elsewhere: it is never memoized.
-* **snapshot**: the tree id of the work is kept while ``status`` and the content of every path it lists are the
-  same. The key is the ``status v2 -z`` text plus, per listed path, size, mtime, mode, inode and a hash of the
-  bytes; the hash is what keeps two same-size edits inside one timestamp tick from reading as one state.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -40,7 +27,6 @@ def is_sha(rev: str) -> bool:
 
 
 def sig(path: Path) -> Sig:
-    """What a file is now: (inode, device, mtime ns, size); None when missing."""
     try:
         st = path.stat()
     except OSError:
@@ -49,7 +35,6 @@ def sig(path: Path) -> Sig:
 
 
 def _dirs(repo: RealRepo) -> tuple[Path, Path] | None:
-    """(git dir, common dir) of the repository's checkout; None for a layout this cannot vouch for (reftable)."""
     gd = repo.git_dir(repo.path)
     if gd is None:
         return None
@@ -58,8 +43,6 @@ def _dirs(repo: RealRepo) -> tuple[Path, Path] | None:
 
 
 def rev_files(gd: Path, common: Path, revs: Iterable[str]) -> list[Path] | None:
-    """The files a lookup of these revision names reads; None when one is no plain ref name (``HEAD~1``, ``v^{tree}``,
-    a sha prefix). A full sha needs no file: it names an immutable object."""
     files = [common / "packed-refs", common / "shallow"]
     for rev in revs:
         if is_sha(rev):
@@ -67,9 +50,7 @@ def rev_files(gd: Path, common: Path, revs: Iterable[str]) -> list[Path] | None:
         if rev == "HEAD":
             files.append(gd / "HEAD")
             try:
-                head = (
-                    (gd / "HEAD").read_text(encoding="utf-8", errors="replace").strip()
-                )  # lossy-ok: parse: HEAD ref name for a memo, never stored
+                head = (gd / "HEAD").read_text(encoding="utf-8", errors="replace").strip()  # lossy-ok: parse
             except OSError:
                 return None
             if head.startswith("ref:"):
@@ -84,7 +65,6 @@ def rev_files(gd: Path, common: Path, revs: Iterable[str]) -> list[Path] | None:
 
 
 def heads_files(repo: RealRepo) -> list[Path] | None:
-    """Every file a listing of local branches comes from."""
     dirs = _dirs(repo)
     if dirs is None:
         return None
@@ -96,7 +76,6 @@ def heads_files(repo: RealRepo) -> list[Path] | None:
 
 
 def refs_memo[T](repo: RealRepo, key: object, revs: Iterable[str], compute: Callable[[], T]) -> T:
-    """``compute()`` once per state of the ref files behind ``revs``; recomputed when any of them changed."""
     dirs = _dirs(repo)
     files = None if dirs is None else rev_files(dirs[0], dirs[1], revs)
     return validated(repo, key, files, compute)
@@ -105,17 +84,16 @@ def refs_memo[T](repo: RealRepo, key: object, revs: Iterable[str], compute: Call
 def validated[T](repo: RealRepo, key: object, files: list[Path] | None, compute: Callable[[], T]) -> T:
     if not repo.memoize or files is None:
         return compute()
-    sigs = tuple(sig(f) for f in files)  # taken before git runs: a change during it shows next time
+    sigs = tuple(sig(f) for f in files)
     hit = repo.refs_seen.get(key)
     if hit is not None and hit[0] == sigs:
-        return hit[1]  # type: ignore[return-value]  # the key names the call site
+        return hit[1]  # type: ignore[return-value]
     value = compute()
     repo.refs_seen[key] = (sigs, value)
     return value
 
 
 def tree_key(checkout: Path, status_text: str, paths: Iterable[str]) -> object | None:
-    """The state of the work, from ``status`` and the files it lists; None when it cannot be read cheaply."""
     entries: list[object] = []
     for rel in paths:
         target = checkout / rel
@@ -124,7 +102,7 @@ def tree_key(checkout: Path, status_text: str, paths: Iterable[str]) -> object |
             if st.st_size > _BIG:
                 return None
             if stat.S_ISLNK(st.st_mode):
-                content = os.readlink(target).encode("utf-8", "surrogateescape")  # noqa: PTH115 — the link text, not its target
+                content = os.readlink(target).encode("utf-8", "surrogateescape")  # noqa: PTH115
             elif stat.S_ISREG(st.st_mode):
                 content = target.read_bytes()
             else:

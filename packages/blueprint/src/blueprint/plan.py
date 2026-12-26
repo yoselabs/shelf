@@ -1,5 +1,3 @@
-"""`blueprint plan`'s migration half: the shelf-pin proposal `blueprint apply` publishes after the owner's digest."""
-
 from __future__ import annotations
 
 import json
@@ -26,7 +24,6 @@ def _layer_rank(row: Row) -> int:
 
 
 def groups(run: Run) -> dict[FixedBy, list[Row]]:
-    """Every row that is not passing and has a remediation, by fixer, each list in layer, concern, id order."""
     bad = sorted((r for r in run.rows if r.verdict.is_bad), key=lambda r: (_layer_rank(r), r.concern, r.id))
     return {kind: [r for r in bad if r.fixed_by is kind] for kind in _KINDS}
 
@@ -39,7 +36,6 @@ def build(
     projects: tuple[str, ...] | None = None,
     repo: Path | None = None,
 ) -> MigrationPlan:
-    """Keep supplied entries, or discover a live proposal and capture its original manifest bytes."""
     scope = projects if projects is not None else tuple(sorted({folder for _, folder in run.profile.stack_folders})) or (".",)
     tag = target if target is not None else shelf_sources.snapshot_tag()
     discovered = shelf_discovery.discover_snapshot(repo, tag) if repo is not None else None
@@ -92,11 +88,6 @@ def _manual_step(entry: Entry) -> str:
 
 
 def _wait_for_import_edits(entries: list[Entry], repo: Path) -> list[Entry]:
-    """A rename whose old module is still named by code only an agent can edit does not move: the pin would leave the tree red.
-
-    The first rename entry of a package whose import path moved carries each site with its step; the rest of its decision waits on it
-    (`_block_decisions`). Sites the engine can move exactly are no reason to wait: `apply` moves them in the same apply.
-    """
     moved = {canonical_name(old): modules for old, modules in shelf_sources.renamed_imports().items()}
     renames = [e for e in entries if e.status == "ready" and rename_edits.old_package(e) in moved]
     wanted = {(e.project, tuple(moved[rename_edits.old_package(e) or ""].items())) for e in renames}

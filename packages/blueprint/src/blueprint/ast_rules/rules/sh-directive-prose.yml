@@ -1,0 +1,8 @@
+id: sh-directive-prose
+language: bash
+severity: error
+message: A tool directive must be bare. Cut the trailing prose and keep the directive.
+rule:
+  kind: comment
+  regex: '^#\s*shellcheck\s+(disable|source|source-path|shell|enable)='
+  not: {regex: '^#\s*shellcheck(\s+(disable|source|source-path|shell|enable)=\S+)+\s*$'}

@@ -4,6 +4,8 @@ AI-facing only: one line per contract-shape change, arrow notation.
 
 ## Unreleased
 
+- agent templates: comments and docstrings banned unless a program reads them, the gate table sends an inline suppression to `[[approval]]`; a tool directive is bare, its reason in `[[approval]]` (was: comments say why; an inline suppression carries its reason)
+
 - `agents/agent-briefs.md` template (shelf-81y4.22): the brief for an in-session coding agent and the coordinator checklist for merging its branch; a row in `agents-md-block.md`, an entry in `agent-docs.toml`.
 - 0.4.0: `check --docs FOLDER` (every file under FOLDER has one row in FOLDER/INDEX.md with a class built/design/evidence; `docs_index.problems`); `check --glossary` accepts docs/glossary.md and fails a malformed term table or a term defined twice (`glossary.problems`); verb `extract [--budget N] [--priority TERM]` and `glossary.extract` (terms within a byte budget); `term_table.cells/tables` (pipe-in-code-span-safe). Nothing removed.
 

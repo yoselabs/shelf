@@ -1,11 +1,3 @@
-"""Receipts: a green result remembered under a key, so the same work is never run twice.
-
-The file is `{"version": 1, "receipts": {name: [key, ...]}}`, newest key first, at most `keep` per name. It is plain JSON so a reader in
-any language can use it. A missing, unreadable or malformed file remembers nothing (a rerun, never a false pass); the next `record`
-writes a clean one. The file is replaced whole and atomically, so a reader never sees half of it; writers take an exclusive lock on a
-sidecar `<file>.lock` around read-modify-write, so gates recording at once lose no record.
-"""
-
 from __future__ import annotations
 
 import fcntl
@@ -25,30 +17,21 @@ KEY_LENGTH = 32
 
 
 def key(**parts: object) -> str:
-    """The key of what a result depends on: 32 hex of the canonical hash of `parts`, whatever their order.
-
-    Raises `TypeError` or `ValueError` for a part JSON cannot say (a datetime, a set, bytes): a key must never hide a difference.
-    """
     return digest(parts, length=KEY_LENGTH)
 
 
 class Receipts:
-    """The ledger of green results at `path`: `has(name, key)` before running, `record(name, key)` after it passed."""
-
     def __init__(self, path: Path, *, keep: int = 50) -> None:
         self._path = path
         self._keep = keep
 
     def has(self, name: str, key: str) -> bool:
-        """Whether a result named `name` passed under `key`."""
         return key in self._read().get(name, [])
 
     def remembers(self, name: str) -> bool:
-        """Whether anything passed under `name` at all: a cheap look before working out a key (git calls) that could not match."""
         return bool(self._read().get(name))
 
     def record(self, name: str, key: str) -> None:
-        """Remember that `name` passed under `key`; the oldest keys of `name` beyond `keep` are forgotten."""
         self._path.parent.mkdir(parents=True, exist_ok=True)
         with self._locked():
             receipts = self._read()

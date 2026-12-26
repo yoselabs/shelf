@@ -1,5 +1,3 @@
-"""to_thread_joined — a cancel never leaves the thread running behind the caller."""
-
 from __future__ import annotations
 
 import asyncio
@@ -29,7 +27,6 @@ async def test_exception_passes_through() -> None:
 
 
 async def test_cancel_waits_for_the_thread_to_finish() -> None:
-    """The failure it prevents: asyncio.to_thread returns on cancel while the thread still runs."""
     started = threading.Event()
     finished = threading.Event()
 
@@ -47,7 +44,6 @@ async def test_cancel_waits_for_the_thread_to_finish() -> None:
 
 
 async def test_bare_to_thread_does_not_wait() -> None:
-    """The hazard itself, so the test above is known to measure something."""
     started = threading.Event()
     finished = threading.Event()
 

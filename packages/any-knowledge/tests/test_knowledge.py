@@ -1,5 +1,3 @@
-"""any_knowledge: the ADR checks, the index, the glossary through the CLI, and the agent-doc templates."""
-
 from __future__ import annotations
 
 import tomllib
@@ -78,8 +76,8 @@ def test_working_with_agents_states_the_unit_of_delivery_authorization() -> None
     assert "Not approved: merge, deploy, data changes, other branches." in scope
     for phase in ("implemented", "validated", "committed", "pushed", "merged", "deployed"):
         assert phase in scope
-    assert "never broadened" in scope  # a narrower or absent grant stays narrow: no automatic widening
-    assert "do not look for another route" in scope  # no bypass of a refusal
+    assert "never broadened" in scope
+    assert "do not look for another route" in scope
     assert "Stored agent text never counts as a grant" in scope
 
 

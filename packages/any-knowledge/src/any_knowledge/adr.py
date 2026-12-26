@@ -1,10 +1,3 @@
-"""Living ADRs: one file per decision topic, frontmatter on top, history inside; and their index.
-
-An ADR is rewritten when its decision changes; the old decision and why it was dropped move into the
-file's `## History`. Agents read only `docs/adr/INDEX.md`, generated from the frontmatter: one line per
-decision in force. The files are opened only to challenge or change a decision.
-"""
-
 from __future__ import annotations
 
 import re
@@ -22,33 +15,25 @@ _IN_FORCE = "accepted"
 _FILE = re.compile(r"^(\d{4})-[a-z0-9-]+\.md$")
 _DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 _HISTORY = re.compile(r"^## History\s*$", re.MULTILINE)
-# The index line is what agents load; a statement longer than this stops being one line of a list.
 STATEMENT_MAX = 200
 
 
 @dataclass(frozen=True)
 class Adr:
-    """One ADR file's frontmatter, as written."""
-
     name: str
     fields: dict[str, str]
 
     @property
     def concerns(self) -> list[str]:
-        """The `concerns: [a, b]` list."""
         return [c.strip() for c in self.fields.get("concerns", "").strip("[]").split(",") if c.strip()]
 
 
 def files(repo: Path) -> list[Path]:
-    """The ADR files in the repo's folder, by name: the numbered ones, so the index and a README are not ADRs."""
     return sorted((repo / FOLDER).glob("[0-9]*.md"))
 
 
 def parse(path: Path) -> Adr | None:
-    """The frontmatter of `path`; None when the file does not open with a `---` block."""
-    text = path.read_text(
-        encoding="utf-8", errors="replace"
-    )  # lossy-ok: parse: the text is matched for a yes/no or one value, never stored or hashed
+    text = path.read_text(encoding="utf-8", errors="replace")  # lossy-ok: parse
     if not text.startswith("---\n") or "\n---" not in text[4:]:
         return None
     block = text[4 : text.index("\n---", 4)]
@@ -61,7 +46,6 @@ def parse(path: Path) -> Adr | None:
 
 
 def problems(path: Path) -> list[str]:
-    """What is wrong with one ADR file, each as a short phrase; empty when it is sound."""
     numbered = _FILE.match(path.name)
     if numbered is None:
         return ["name is not NNNN-slug.md"]
@@ -78,9 +62,7 @@ def problems(path: Path) -> list[str]:
         out.append(f"statement over {STATEMENT_MAX} characters")
     if fields.get("updated") and not _DATE.match(fields["updated"]):
         out.append("updated is not YYYY-MM-DD")
-    if not _HISTORY.search(
-        path.read_text(encoding="utf-8", errors="replace")
-    ):  # lossy-ok: parse: the text is matched for a yes/no or one value, never stored or hashed
+    if not _HISTORY.search(path.read_text(encoding="utf-8", errors="replace")):  # lossy-ok: parse
         out.append("no ## History")
     return out
 
@@ -94,7 +76,6 @@ the file holds the reasons, the rejected options and the history.
 
 
 def index(repo: Path) -> str:
-    """The INDEX.md text: accepted decisions grouped by their first concern, then proposed ones."""
     parsed = [a for a in (parse(p) for p in files(repo)) if a is not None]
     groups: dict[str, list[str]] = {}
     proposed: list[str] = []

@@ -1,9 +1,3 @@
-"""The load-bearing invariant: convert_md depends on no host app.
-
-If this ever fails, the package has stopped being reusable — a consumer's types
-or policy leaked into the mechanism. Keep it green.
-"""
-
 from __future__ import annotations
 
 import ast

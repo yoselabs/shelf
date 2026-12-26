@@ -1,5 +1,3 @@
-"""Stack rows judged from profile data."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -56,7 +54,6 @@ def test_ruff_counts_only_when_the_gate_runs_it(repo: Repo, *, ruff: str, role: 
 @pytest.mark.parametrize("ruff", ['uv tool run "ruff@$(just pin ruff)"', "uv tool run ruff@0.9.1", "uvx ruff@0.9.1"])
 @pytest.mark.parametrize(("role", "args"), [("linter", "check"), ("formatter", "format --check")])
 def test_ruff_fetched_at_gate_time_is_not_the_gate_running_it(repo: Repo, *, ruff: str, role: str, args: str) -> None:
-    """Owner 2026-12-18 (.17): ruff is a locked dev dependency; `uv tool run` and `uvx` write uv's global tool dir."""
     _python_repo(repo)
     repo.write("justfile", f"check:\n    {ruff} {args} .\n    true\n")
     assert _rows(repo)[f"stack.python-uv.{role}"][0] is Verdict.FAILING
@@ -65,7 +62,6 @@ def test_ruff_fetched_at_gate_time_is_not_the_gate_running_it(repo: Repo, *, ruf
 @pytest.mark.parametrize("config_path", ["pyproject.toml", "ruff.toml", ".ruff.toml"])
 @pytest.mark.parametrize("role", ["formatter", "linter"])
 def test_ruff_config_locations_pass_formatter_and_linter(repo: Repo, config_path: str, role: str) -> None:
-    # shelf-fo0g: standalone ruff config must count just like pyproject tables.
     _python_repo(repo)
     if config_path != "pyproject.toml":
         repo.write("pyproject.toml", '[project]\nname = "x"\nrequires-python = ">=3.12"\n')
@@ -76,7 +72,6 @@ def test_ruff_config_locations_pass_formatter_and_linter(repo: Repo, config_path
 @pytest.mark.parametrize("config_path", ["ruff.toml", ".ruff.toml"])
 @pytest.mark.parametrize("config", ["", "line-length = 100\n"])
 def test_ruff_config_without_lint_table_does_not_set_up_linter(repo: Repo, config_path: str, config: str) -> None:
-    # shelf-fo0g: the config file's existence alone proves no lint setting.
     _python_repo(repo)
     repo.write("pyproject.toml", '[project]\nname = "x"\nrequires-python = ">=3.12"\n')
     repo.write(config_path, config)
@@ -97,7 +92,6 @@ def test_ruff_config_without_lint_table_does_not_set_up_linter(repo: Repo, confi
 def test_pyrefly_config_locations_require_strict_preset_and_ignore_files_disabled(
     repo: Repo, config_path: str, config: str, verdict: Verdict
 ) -> None:
-    # shelf-fo0g: both config locations must preserve every types requirement.
     _python_repo(repo)
     repo.write("justfile", _MAKEFILE + "\tuv run pyrefly check\n")
     if config_path == "pyproject.toml":
@@ -146,7 +140,6 @@ def test_a_role_with_no_config_is_not_set_up_and_says_what_to_install(repo: Repo
     [(False, Verdict.NOT_SET_UP), (True, Verdict.FAILING)],
 )
 def test_a_red_row_from_a_provisional_profile_is_the_owners_to_fix(repo: Repo, configured: bool, verdict: Verdict) -> None:
-    # shelf-fkx: provisional recipes applied on a blanket yes broke consumer clones (shelf-o5a) and packages (shelf-ir7).
     _dotnet_repo(repo)
     if configured:
         repo.write(".config/dotnet-tools.json", '{"tools": {"csharpier": {"version": "1.3.0"}}}')
@@ -156,7 +149,7 @@ def test_a_red_row_from_a_provisional_profile_is_the_owners_to_fix(repo: Repo, c
     assert row.fixed_by is FixedBy.OWNER
     assert row.evidence.startswith("unproven-standard: ")
     assert row.remediation.startswith("unproven-standard: ")
-    assert "csharpier" in row.remediation  # the recipe keeps its text under the prefix
+    assert "csharpier" in row.remediation
 
 
 def test_a_green_row_from_a_provisional_profile_stays_the_agents(repo: Repo) -> None:
@@ -187,8 +180,7 @@ def test_the_profile_row_lists_the_expected_toolset(repo: Repo) -> None:
 
 
 def test_a_stack_without_a_profile_fails_blueprint_with_a_clear_error(repo: Repo) -> None:
-    # Owner 2026-11-19: "stack X found, no profile" is an error, never silence and never a pass.
-    repo.write("pyproject.toml", _PYPROJECT)  # no uv.lock: the `python` stack, which has no profile
+    repo.write("pyproject.toml", _PYPROJECT)
     result = run(repo.root, concern="stack", env=repo.env)
     row = next(r for r in result.rows if r.id == "stack.python.profile")
     assert row.verdict is Verdict.FAILING
@@ -216,7 +208,6 @@ def test_node_has_a_profile_with_an_architecture_row(repo: Repo, manifest: str, 
 
 
 def test_untested_and_na_cut_roles_are_not_checkpoints(repo: Repo) -> None:
-    # checkpoint-review.md: framework ci and embedded-script-lint are `untested` or `na` everywhere; they project no row.
     repo.write("Game/ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 6000.3.2f1\n")
     ids = {r.id for r in run(repo.root, concern="framework", env=repo.env).rows}
     assert "framework.unity.embedded-script-lint" not in ids
@@ -230,7 +221,7 @@ def test_the_architecture_role_wants_import_linter_configured_and_run_by_the_gat
     assert verdict is Verdict.NOT_SET_UP
     assert "[tool.importlinter" in evidence
     repo.write("pyproject.toml", _PYPROJECT + '\n[tool.importlinter]\nroot_packages = ["x"]\n')
-    assert _rows(repo)["stack.python-uv.architecture"][0] is Verdict.FAILING  # configured, not in the gate
+    assert _rows(repo)["stack.python-uv.architecture"][0] is Verdict.FAILING
     repo.write("justfile", _MAKEFILE.replace("check: lint", "check: lint arch") + "arch:\n\tuv run lint-imports\n")
     assert _rows(repo)["stack.python-uv.architecture"][0] is Verdict.PASSING
 
@@ -271,7 +262,6 @@ def _gate_with_cov(repo: Repo, recipe: str, *, pyproject: str = _PYPROJECT) -> N
     ],
 )
 def test_coverage_py_floor_on_the_command_line_counts_as_a_floor(repo: Repo, recipe: str) -> None:
-    # a consumer: pytest-cov breaks duckdb's lazy C-extension import, so the floor is coverage.py's own.
     _gate_with_cov(repo, recipe)
     assert _rows(repo)["stack.python-uv.coverage"][0] is Verdict.PASSING
 
@@ -285,7 +275,6 @@ def test_coverage_py_floor_in_pyproject_counts_when_the_gate_reports(repo: Repo)
     ("recipe", "pyproject"),
     [
         ("coverage run -m pytest && coverage report", _PYPROJECT),
-        # a floor in pyproject is never read when the gate only measures and never reports
         ("coverage run -m pytest", _PYPROJECT + "\n[tool.coverage.report]\nfail_under = 90\n"),
     ],
 )
@@ -309,7 +298,6 @@ def _dotnet_repo(repo: Repo, roll_forward: str = "latestPatch") -> None:
 
 
 def _two_installs(repo: Repo, *, on_path: str, elsewhere: str) -> None:
-    """Homebrew's dotnet on PATH, the official installer's in /usr/local/share/dotnet (the one Godot's editor resolves)."""
     repo.fake_tool(repo.bin_dir / "dotnet", f"{on_path} [/opt/homebrew/sdk]")
     repo.fake_tool(repo.sysroot / "usr/local/share/dotnet/dotnet", f"{elsewhere} [/usr/local/share/dotnet/sdk]")
 
@@ -320,7 +308,6 @@ def test_the_profile_row_names_the_file_that_set_the_stack(repo: Repo) -> None:
 
 
 def test_a_global_json_a_second_dotnet_install_cannot_satisfy_fails_naming_both(repo: Repo) -> None:
-    # a consumer: pinned the PATH install's 10.0.301 latestPatch; Godot's editor used 10.0.401 and its build exited 155.
     _dotnet_repo(repo)
     _two_installs(repo, on_path="10.0.301", elsewhere="10.0.401")
     verdict, evidence, _ = _rows(repo)["stack.dotnet.toolchain"]
@@ -333,8 +320,8 @@ def test_a_global_json_a_second_dotnet_install_cannot_satisfy_fails_naming_both(
 @pytest.mark.parametrize(
     ("roll_forward", "on_path", "elsewhere"),
     [
-        ("latestFeature", "10.0.301", "10.0.401"),  # the policy admits the newer feature band
-        ("latestPatch", "10.0.301", "10.0.302"),  # same feature band, a newer patch
+        ("latestFeature", "10.0.301", "10.0.401"),
+        ("latestPatch", "10.0.301", "10.0.302"),
         ("latestPatch", "10.0.301", "10.0.301"),
     ],
 )
@@ -351,14 +338,13 @@ def test_the_one_install_there_is_must_satisfy_the_pin_too(repo: Repo) -> None:
 
 
 def test_flake_nix_in_a_subfolder_detects_the_nix_stack(repo: Repo) -> None:
-    # Host flakes in subfolders, none at the root.
     repo.write("hosts/bee/flake.nix", "{ }")
     repo.write("hosts/sol/flake.nix", "{ }")
     repo.write("hosts/bee/flake.lock", "{}")
     rows = _rows(repo)
     assert "detected from hosts/bee/flake.nix, hosts/sol/flake.nix" in rows["stack.nix.profile"][1]
-    assert "stack.nix.coverage" not in rows  # na for the stack: not a checkpoint
-    assert rows["stack.nix.tests"][0] is Verdict.NOT_SET_UP  # the eval tier: tests/nix/*.nix
+    assert "stack.nix.coverage" not in rows
+    assert rows["stack.nix.tests"][0] is Verdict.NOT_SET_UP
 
 
 def test_many_compose_files_make_one_compose_table(repo: Repo) -> None:
@@ -405,14 +391,12 @@ def test_dotnet_coverage_floor_run_by_the_gate_passes(repo: Repo) -> None:
     ("collector", "verdict"), [(_COVERLET, Verdict.PASSING), (_MS_COVERAGE, Verdict.PASSING), ("", Verdict.NOT_SET_UP)]
 )
 def test_dotnet_coverage_accepts_either_collector(repo: Repo, collector: str, verdict: Verdict) -> None:
-    # a consumer measured Microsoft.Testing.Extensions.CodeCoverage against coverlet.MTP: same coverage, faster (owner ruling 2026-10-29).
     _coverage_files(repo, collector)
     repo.write("justfile", "check: coverage\ncoverage:\n    python3 tools/check_coverage.py cov/Summary.json coverage-floor.json\n")
     assert _rows(repo)["stack.dotnet.coverage"][0] is verdict
 
 
 def test_dotnet_coverage_collector_alone_passes_without_a_floor(repo: Repo) -> None:
-    # Owner 2026-10-30: coverage is not a prerequisite; the collector stays for a project that selects tests by coverage.
     repo.write("App.sln", "")
     repo.write("Directory.Packages.props", _MS_COVERAGE)
     repo.write("justfile", "check:\n    true\n")
@@ -420,7 +404,6 @@ def test_dotnet_coverage_collector_alone_passes_without_a_floor(repo: Repo) -> N
 
 
 def test_a_role_nothing_configures_and_the_gate_never_runs_is_not_set_up(repo: Repo) -> None:
-    # a consumer (shelf-8bi): no deptry anywhere, yet the row read "deptry set up, but the gate never runs it".
     _python_repo(repo)
     verdict, evidence, _ = _rows(repo)["stack.python-uv.dependencies"]
     assert verdict is Verdict.NOT_SET_UP
@@ -442,7 +425,6 @@ _HOOKS = """repos:
 
 
 def test_checks_a_make_gate_runs_through_pre_commit_count_as_run(repo: Repo) -> None:
-    # a consumer (shelf-0kz): `make check` -> `make lint` -> `pre-commit run --all-files`; every tool lives in the hook config.
     _python_repo(repo)
     repo.write("justfile", "check: lint\nlint:\n\tuvx pre-commit run --all-files\n")
     repo.write(".pre-commit-config.yaml", _HOOKS)
@@ -462,7 +444,6 @@ def test_a_hook_config_the_gate_never_runs_counts_for_nothing(repo: Repo) -> Non
 
 
 def test_an_unpinned_nix_image_fails_the_nix_toolchain(repo: Repo) -> None:
-    # a consumer (shelf-2hs): tools/check-host.sh ran `nixos/nix:latest`, which the row's own statement forbids.
     repo.write("hosts/bee/flake.nix", "{ }")
     repo.write("hosts/bee/flake.lock", "{}")
     repo.write("justfile", "check:\n    nix flake lock --no-update-lock-file path:hosts/bee\n")
@@ -474,7 +455,6 @@ def test_an_unpinned_nix_image_fails_the_nix_toolchain(repo: Repo) -> None:
 
 
 def test_pyrefly_must_not_read_ignore_files(repo: Repo) -> None:
-    # a consumer: in a worktree under .claude/worktrees/ (excluded by .git/info/exclude) pyrefly matched no file and passed.
     _python_repo(repo)
     repo.write("pyproject.toml", _PYPROJECT + '\n[tool.pyrefly]\npreset = "strict"\n')
     verdict, evidence, _ = _rows(repo)["stack.python-uv.types"]
@@ -482,11 +462,7 @@ def test_pyrefly_must_not_read_ignore_files(repo: Repo) -> None:
     assert "use-ignore-files = false" in evidence
 
 
-# --- outcome contracts (mission blueprint-multi-stack-contracts, task 3): judged by what the gate does, not which tool ---
-
-
 def test_a_floor_enforced_by_pytest_cov_from_config_counts(repo: Repo) -> None:
-    # The floor sits in pyproject and pytest-cov enforces it: no coverage.py command, no `--cov-fail-under` flag.
     _gate_with_cov(repo, "pytest --cov", pyproject=_PYPROJECT + "\n[tool.coverage.report]\nfail_under = 90\n")
     assert _rows(repo)["stack.python-uv.coverage"][0] is Verdict.PASSING
 
@@ -506,7 +482,6 @@ def test_measuring_without_any_floor_fails_the_coverage_outcome(repo: Repo) -> N
 
 def _gate_with_tests(repo: Repo, recipe: str) -> None:
     _python_repo(repo)
-    # pytest-timeout and `timeout =` are part of the tests role: a hung test must fail, not hang the gate.
     repo.write(
         "pyproject.toml",
         _PYPROJECT
@@ -587,7 +562,6 @@ def test_tests_fail_when_the_gate_reaches_no_test_runner(repo: Repo) -> None:
     ],
 )
 def test_a_comment_or_a_message_naming_a_tool_does_not_run_it(repo: Repo, line: str, verdict: Verdict) -> None:
-    # A recipe that only talks about `ruff check` ran nothing: it must not satisfy the linter row.
     _python_repo(repo)
     repo.write("justfile", "")
     repo.write("justfile", f"check:\n    {line}\n    true\n")
@@ -612,7 +586,6 @@ def test_tests_are_not_set_up_without_a_timeout(repo: Repo) -> None:
 
 
 def test_go_and_rust_manifests_are_found_and_reported_unjudged(repo: Repo) -> None:
-    # 0.18 dropped the go and rust profiles, not their detection: no profile means "unjudged", never silence.
     repo.write("go.mod", "module x\n")
     repo.write("Cargo.toml", "[package]\n")
     assert set(detect_stacks(repo.root)) == {"go", "rust"}
@@ -632,8 +605,8 @@ def _lint_config(repo: Repo, table: str) -> None:
     [
         'select = ["ALL"]\nignore = ["S"]',
         'select = ["ALL"]\nignore = ["ALL"]',
-        'select = ["E", "C90"]',  # no security rules
-        'select = ["S"]',  # no complexity rule
+        'select = ["E", "C90"]',
+        'select = ["S"]',
         'select = ["S", "C90"]\nignore = ["C90"]',
         'select = ["S", "C90"]\nignore = ["C901"]',
         'select = ["ALL"]\n# select = ["S", "C90"] only as a comment\nignore = ["S"]',

@@ -1,10 +1,4 @@
 #!/bin/sh
-# Run a command after checking that the repo's mise config is trusted: `sh trust-first <command> [args]`.
-#
-# Why a script: an untrusted mise config makes every mise shim (uv, python3, just) refuse with raw mise errors before any python
-# starts, so blueprint's own diagnosis can never print. Only a plain sh can say it first. It never runs `mise trust`: the config
-# can run code, trusting it is the owner's yes. The repo is the value after `--repo` in the command, else the current directory.
-# Exit: 3 untrusted (one line on stderr, the command not run), else the command's own.
 repo=.
 prev=
 for arg in "$@"; do
@@ -23,13 +17,12 @@ if [ -n "$root" ] && { [ -f "$root/mise.toml" ] || [ -f "$root/.config/mise.toml
     while IFS= read -r line; do
         case $line in *": untrusted") ;; *) continue ;; esac
         path=${line%": untrusted"}
-        case $path in "~"*) path="$HOME${path#"~"}" ;; esac # mise abbreviates the home folder
+        case $path in "~"*) path="$HOME${path#"~"}" ;; esac
         case $path in "$root" | "$root"/*) hit=1 ;; esac
     done <<TRUST_SHOWN
 $shown
 TRUST_SHOWN
     if [ -n "$hit" ]; then
-        # `mise trust --show` names a folder, not a file: name the config files the owner is asked to read and trust.
         files=
         cmds=
         for file in "$root/.config/mise.toml" "$root/mise.toml"; do

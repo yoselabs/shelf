@@ -1,13 +1,3 @@
-"""A test helper: walk a CLI's ``--help`` tree and assert it explains itself (ADR 0025).
-
-:func:`assert_help_tree` runs ``--help`` on the parser and on every subcommand, recursively, and
-checks that it exits 0, that a description sits between the usage and the arguments, that no
-option or positional lacks help, and that every subcommand is listed with text. Stdlib only.
-
-A subparser added with ``help=None`` (the default) is left out of its parent's listing by
-argparse, so it needs ``help=`` as well as ``description=``.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -16,7 +6,6 @@ import io
 
 
 def assert_help_tree(parser: argparse.ArgumentParser, *, prog: str | None = None) -> None:
-    """Raise ``AssertionError`` naming every command whose ``--help`` does not explain itself."""
     problems: list[str] = []
     _walk(parser, prog or parser.prog, problems)
     if problems:
@@ -52,7 +41,6 @@ def _walk(parser: argparse.ArgumentParser, path: str, problems: list[str]) -> No
 
 
 def _has_description(text: str) -> bool:
-    """Whether a paragraph that is not a section header follows the usage paragraph."""
     blocks = [b for b in text.split("\n\n") if b.strip()]
     if len(blocks) < 2:
         return False

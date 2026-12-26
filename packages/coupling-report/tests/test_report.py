@@ -1,5 +1,3 @@
-"""The report finds exactly the clots the fixture code base plants, and says every number is static."""
-
 from __future__ import annotations
 
 import json

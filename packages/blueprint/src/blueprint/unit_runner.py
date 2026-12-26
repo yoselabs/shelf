@@ -25,14 +25,13 @@ from pathlib import Path
 from blueprint import gate_units, toolchain
 
 KEY_LENGTH = 32
-KEEP = 3  # data files kept per unit: the newest keys, so switching branches does not rerun a unit
-RUN_TIMEOUT = 4 * 3600.0  # seconds one unit may take
+KEEP = 3
+RUN_TIMEOUT = 4 * 3600.0
 _TOOL_TIMEOUT = 600.0
-_NO_TESTS = 5  # pytest's exit code when nothing was selected
+_NO_TESTS = 5
 
 
 def worktree_cache(shared: Path, repo: Path) -> Path:
-    """The cache of this checkout: coverage data holds absolute paths, so two worktrees never share one."""
     return shared / "".join(c if c.isalnum() else "_" for c in str(repo.resolve()))[-80:]
 
 
@@ -41,7 +40,6 @@ def data_file(cache: Path, unit: str, key: str) -> Path:
 
 
 def cached(cache: Path, config: gate_units.Config, unit_keys: dict[str, str]) -> set[str]:
-    """The `unit:key` of every unit whose current key has coverage data."""
     return {f"{u.name}:{unit_keys[u.name]}" for u in config.units if data_file(cache, u.name, unit_keys[u.name]).is_file()}
 
 
@@ -53,13 +51,11 @@ def _selection(config: gate_units.Config, *, marks: bool, only: str) -> list[str
 
 def _command(repo: Path, mode: str, pytest_args: list[str], paths: tuple[str, ...]) -> list[str]:
     if mode == "pytest-cov":
-        # `fail_under` in the coverage config would fail one unit alone against the whole repo's floor; `combine` applies it.
         return [*toolchain.for_stack("python").argv("pytest", repo), "--cov", "--cov-fail-under=0", *pytest_args, *paths]
     return [*toolchain.for_stack("python").argv("coverage", repo), "run", "-m", "pytest", *pytest_args, *paths]
 
 
 def _gather(repo: Path, target: Path) -> str | None:
-    """Make `target` the run's one data file. `parallel = true` writes `target.<host>.<pid>.<random>` files instead: join them."""
     parts = sorted(p for p in target.parent.glob(f"{target.name}.*") if p.is_file())
     if parts:
         done = subprocess.run(
@@ -89,13 +85,6 @@ def run_units(
     unit_keys: dict[str, str] | None = None,
     only: str = "",
 ) -> int:
-    """Run each unit that owns one of `paths`; 0 when all passed, else the first failing exit code (the rest are not started).
-
-    `marks=False` runs every mark (the release run); the data it keeps is of a superset, so it proves the unit just as well.
-    `only` runs just
-    that mark expression (the slow pass of `check`): a unit with none of them is fine (pytest's exit 5), and no data is kept, since the
-    unit's coverage data is the per-commit run's.
-    """
     cache.mkdir(parents=True, exist_ok=True)
     unit_keys = unit_keys if unit_keys is not None else gate_units.keys(repo, config)
     for unit in config.units:
@@ -113,7 +102,7 @@ def run_units(
             if done.returncode != 0:
                 return done.returncode
             if pytest_args:
-                continue  # CLI selection is not proof that the unit's plain suite passed.
+                continue
             if (problem := _gather(repo, target)) is not None:
                 sys.stderr.write(f"blueprint: unit {unit.name} passed but {problem} ({config.coverage}); is it installed and enabled?\n")
                 return 1
@@ -123,7 +112,6 @@ def run_units(
 
 
 def combine(repo: Path, cache: Path, config: gate_units.Config, unit_keys: dict[str, str] | None = None) -> int:
-    """Join every unit's current data and apply the floor; 0 when it holds (or no floor is set), 1 when a unit has no data or it fails."""
     unit_keys = unit_keys if unit_keys is not None else gate_units.keys(repo, config)
     files = []
     for unit in config.units:

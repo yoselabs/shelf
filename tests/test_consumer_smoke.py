@@ -1,5 +1,3 @@
-"""The consumer smoke: a real consumer's gate run against this shelf tree before a blueprint tag."""
-
 import subprocess
 import sys
 from pathlib import Path
@@ -23,7 +21,6 @@ def git(repo: Path, *args: str) -> None:
 
 
 def fake_consumer(tmp_path: Path) -> Path:
-    """A consumer with an origin: `origin/main` holds backend/pyproject.toml; no network."""
     origin = tmp_path / "origin.git"
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
     repo = tmp_path / "consumer"
@@ -55,7 +52,6 @@ settings-base = { git = "https://github.com/yoselabs/shelf", subdirectory = "pac
 
 
 def fake_shelf(tmp_path: Path, exports: str = "class SecretsFileModeError: ...\nclass SecretsFileSource: ...\n") -> Path:
-    """A shelf tree holding the rename map and the new package's module."""
     shelf = tmp_path / "shelf"
     table = shelf / "packages" / "blueprint" / "src" / "blueprint"
     table.mkdir(parents=True)
@@ -67,7 +63,6 @@ def fake_shelf(tmp_path: Path, exports: str = "class SecretsFileModeError: ...\n
 
 
 def renamed_consumer(tmp_path: Path, source: str) -> Path:
-    """A consumer still on the old package name, one module importing it."""
     consumer = fake_consumer(tmp_path)
     (consumer / "backend" / "pyproject.toml").write_text(RENAMED_PYPROJECT, encoding="utf-8")
     package = consumer / "backend" / "src" / "tiny"
@@ -120,15 +115,14 @@ def test_a_failing_command_fails_the_smoke_and_the_worktree_is_removed(tmp_path:
     assert consumer_smoke.smoke(consumer, fake_shelf(tmp_path), [probe(3), probe(0)]) == 1
     out = capsys.readouterr().out
     assert "exit 3" in out
-    assert "exit 0" in out  # every command still runs and reports
+    assert "exit 0" in out
     listing = subprocess.run(["git", "-C", str(consumer), "worktree", "list"], capture_output=True, text=True, check=True).stdout
     assert len(listing.strip().splitlines()) == 1
 
 
 def noisy(tmp_path: Path, rows: list[str], passing: int) -> list[str]:
-    """A command that prints the failing rows first and many passing lines after them, then exits 1 (the 2026-12-01 audit)."""
     lines = [*rows, *[f"table row {n} passing" for n in range(passing)]]
-    text = tmp_path / "audit.txt"  # the text is read from a file so the command line (echoed in the report) does not hold it
+    text = tmp_path / "audit.txt"
     text.write_text("\n".join(lines), encoding="utf-8")
     return [sys.executable, "-c", f"import sys; print(open({str(text)!r}).read()); sys.exit(1)"]
 
@@ -141,7 +135,7 @@ def test_a_failure_prints_its_failing_rows_first_even_when_passing_lines_follow(
     assert "layout.new-row failing: evidence X" in out
     assert "stack.y not set up: no justfile" in out
     summary = out.index("consumer-smoke: FAILED")
-    assert summary < out.index("exit 1 in")  # the evidence precedes the exit line
+    assert summary < out.index("exit 1 in")
     assert out.count("layout.new-row failing") == 1
 
 
@@ -186,7 +180,7 @@ def test_a_name_the_new_module_lacks_fails_the_smoke_naming_it(tmp_path: Path, c
     out = capsys.readouterr().out
     assert "Vanished" in out
     assert "layered_config.env" in out
-    assert "exit 0" not in out  # nothing runs against a half-renamed tree
+    assert "exit 0" not in out
 
 
 def test_a_plain_import_of_the_old_module_is_aliased_and_its_attributes_checked(tmp_path: Path) -> None:
@@ -228,9 +222,7 @@ def test_the_audit_reads_the_consumer_as_it_is_with_its_own_git_sources(tmp_path
     seen = tmp_path / "audit.txt"
     code = f"import pathlib; pathlib.Path({str(seen)!r}).write_text(pathlib.Path('backend/pyproject.toml').read_text())"
     assert consumer_smoke.smoke(consumer, fake_shelf(tmp_path), [probe(0)], audit=[[sys.executable, "-c", code]]) == 0
-    assert (
-        seen.read_text(encoding="utf-8") == RENAMED_PYPROJECT
-    )  # the engine classifies git sources only; path sources read as unclassifiable
+    assert seen.read_text(encoding="utf-8") == RENAMED_PYPROJECT
 
 
 def test_an_upgrade_plan_the_consumer_still_owes_is_a_finding_unless_a_row_fails(

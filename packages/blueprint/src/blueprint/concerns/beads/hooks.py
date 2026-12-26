@@ -1,8 +1,3 @@
-"""Beads in the git hooks: `bd sync` at pre-push (fatal) and on post-merge and post-checkout.
-
-Owned by the beads plugin, which requires git-hooks; the hooks plugin knows nothing of bd (mission blueprint-plugins, step 5).
-"""
-
 from __future__ import annotations
 
 import re
@@ -29,7 +24,6 @@ _SYNC_FIX = (
     applies=uses_beads,
 )
 def beads_sync(ctx: Context) -> Finding:
-    """Bead data travels on refs/dolt/data, which git never moves; without these hooks a clone drifts and a push can race silently."""
     config = hook_config.read(ctx)
     if config is None:
         return not_applicable(_NONE)

@@ -1,16 +1,3 @@
-"""Property-based tests, additive on top of the failure-shaped example suite.
-
-See docs/runbooks/property-based-testing.md. The module docstring names three
-invariants precisely (LIFO teardown, no resource stranded by an earlier failure,
-record-after-enter) that the example suite checks at one fixed N (typically 2-3
-resources, one concurrency test fixed at N=20) — these generalize each to an
-arbitrary N and an arbitrary failure pattern.
-
-Written as sync tests driving `asyncio.run()` internally rather than `async def` +
-`@given`, since Hypothesis's example-replay loop and pytest-asyncio's per-test event
-loop don't compose cleanly — this sidesteps that entirely.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -42,10 +29,6 @@ class _Res:
 @given(fail_mask=st.lists(st.booleans(), min_size=1, max_size=8))
 @settings(max_examples=100, deadline=None)
 def test_property_teardown_is_always_lifo_regardless_of_failures(fail_mask: list[bool]) -> None:
-    """For any count and any pattern of which resources fail to close, every
-    resource is still exited (its name reaches the log), and among the ones
-    that DO close successfully, the order is exactly reverse-of-entry.
-    """
 
     async def run() -> tuple[list[str], BaseException | None]:
         log: list[str] = []
@@ -56,7 +39,7 @@ def test_property_teardown_is_always_lifo_regardless_of_failures(fail_mask: list
         caught: BaseException | None = None
         try:
             await scope.aclose()
-        except Exception as exc:  # noqa: BLE001 — capturing to assert on, not swallowing
+        except Exception as exc:  # noqa: BLE001
             caught = exc
         return log, caught
 
@@ -75,17 +58,13 @@ def test_property_teardown_is_always_lifo_regardless_of_failures(fail_mask: list
 @given(n_success=st.integers(min_value=0, max_value=6))
 @settings(max_examples=50, deadline=None)
 def test_property_a_resource_that_fails_to_enter_is_never_torn_down(n_success: int) -> None:
-    """record-after-enter, generalized: for any number of successfully-entered
-    resources followed by one that fails to open, the failing one never appears
-    in the teardown log, and the successful ones still close in LIFO order.
-    """
 
     class _FailingEnter:
         async def __aenter__(self) -> Self:
             msg = "refused to open"
             raise RuntimeError(msg)
 
-        async def __aexit__(self, *_: object) -> None:  # pragma: no cover - must never run
+        async def __aexit__(self, *_: object) -> None:  # pragma: no cover
             pytest.fail("a resource that failed to enter must never be exited")
 
     async def run() -> list[str]:
@@ -107,9 +86,6 @@ def test_property_a_resource_that_fails_to_enter_is_never_torn_down(n_success: i
 @given(n=st.integers(min_value=1, max_value=50))
 @settings(max_examples=30, deadline=None)
 def test_property_memoized_builds_exactly_once_for_any_concurrency(n: int) -> None:
-    """Generalizes test_memoized_builds_once_under_concurrency beyond the one
-    fixed N=20 in the example suite.
-    """
 
     async def run() -> tuple[int, list[object]]:
         builds = 0

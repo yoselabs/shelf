@@ -1,5 +1,3 @@
-"""Retry policies: injected, overridable per kind and per item; no retry is expressible."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -53,9 +51,9 @@ def test_a_kind_and_an_item_override_the_default(tmp_path: Path, clock: ManualCl
     for _ in range(3):
         fail_once(work, clock)
     got = {r.key: (r.state, r.attempts) for r in work.rows()}
-    assert got["r"] == (State.QUARANTINED, 1)  # the kind's policy
-    assert got["plain"][0] is State.PENDING  # the default
-    assert got["p"][0] is State.PENDING  # the item's policy beats the kind's
+    assert got["r"] == (State.QUARANTINED, 1)
+    assert got["plain"][0] is State.PENDING
+    assert got["p"][0] is State.PENDING
     work.close()
 
 

@@ -1,5 +1,3 @@
-"""A repo that declares a dev session (`.config/dev.toml`) gets the `dev` recipe and one line in the AGENTS block; any other, neither."""
-
 from __future__ import annotations
 
 import shutil

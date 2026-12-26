@@ -1,5 +1,3 @@
-"""One row per service across sessions: what ``status --all`` prints, as a small table or as JSON with stable keys."""
-
 from __future__ import annotations
 
 import json
@@ -21,8 +19,6 @@ _HEADER = ("SESSION", "SERVICE", "STATE", "URL", "PID", "AGE", "WORKTREE")
 
 @dataclass(frozen=True)
 class Line:
-    """One service of one live session. ``state`` is ``up``, ``down`` or ``starting``; ``age_s`` counts from the session's start."""
-
     session: str
     repo: str
     worktree: str
@@ -36,13 +32,11 @@ class Line:
 
 
 def session_name(status: Status) -> str:
-    """``<repo>@<worktree folder>``, what every row shows and what ``--session`` matches by prefix."""
     record = status.record
     return f"{record.repo if record is not None else status.layout.repo.name}@{status.layout.root.name}"
 
 
 def lines_of(status: Status, *, now: float | None = None) -> tuple[Line, ...]:
-    """The rows of one live session; none for a session that is not running."""
     record = status.record
     if record is None or not status.live:
         return ()
@@ -65,14 +59,12 @@ def lines_of(status: Status, *, now: float | None = None) -> tuple[Line, ...]:
 
 
 def live_sessions(env: Mapping[str, str]) -> tuple[tuple[Status, ...], str | None]:
-    """Every live session of this user, read through the index (dead pointers deleted), and the index's problem if it had one."""
     found = index.listing(env)
     sessions = tuple(seen for worktree in found.worktrees if (seen := client.observe(Path(worktree))).live and seen.record is not None)
     return sessions, found.problem
 
 
 def render_table(lines: tuple[Line, ...]) -> str:
-    """A table, no prose; ``no sessions`` when there are none."""
     if not lines:
         return "no sessions"
     rows = [
@@ -92,7 +84,6 @@ def render_table(lines: tuple[Line, ...]) -> str:
 
 
 def render_json(lines: tuple[Line, ...]) -> str:
-    """A JSON list of objects with the keys of :class:`Line`, in that order."""
     return json.dumps([asdict(x) for x in lines], indent=1)
 
 

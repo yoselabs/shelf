@@ -1,11 +1,3 @@
-"""docs/agents/: every file the AGENTS.md block links, rendered whole by `blueprint gate render` (shelf-m9xf.2).
-
-The text is the any-knowledge template; each `{{name}}` comes from `[agents]` in the repo's blueprint.toml. A rendered file starts with
-`HEADER` with a body hash; edited bodies and files without the header are never overwritten. `render --check` names them until the
-repo moves its own text to AGENTS.md (outside the markers) or to `[agents]`, and deletes them. Unedited, unlinked renders are removed.
-Legacy headers are adopted only when their body matches; ambiguous legacy docs refuse the entire render before any writes.
-"""
-
 from __future__ import annotations
 
 import os
@@ -36,7 +28,7 @@ _PLACEHOLDER = re.compile(r"\{\{([a-z_]+)\}\}")
 
 
 class UnwritableError(BlueprintError, ModuleNotFoundError):
-    """A render target the process may not write or remove: a read-only checkout can still be judged, not changed."""
+    pass
 
 
 def _failure(path: str, action: str, exc: UnicodeDecodeError | OSError) -> ModuleNotFoundError:
@@ -59,7 +51,6 @@ def _writable_container(target: Path) -> bool:
 
 
 def require_writable(repo: Path, path: str) -> None:
-    """Refuse an unwritable render target before any mutation, including missing parent folders."""
     named = repo / path
     try:
         target = named.resolve()
@@ -77,7 +68,6 @@ def require_writable(repo: Path, path: str) -> None:
 
 
 def require_writable_directory(repo: Path, path: str) -> None:
-    """Refuse a planned directory that cannot be created or populated."""
     target = repo / path
     if target.is_symlink() and not target.exists():
         raise _failure(path, "write", FileExistsError(17, "dangling directory symlink"))
@@ -89,7 +79,6 @@ def require_writable_directory(repo: Path, path: str) -> None:
 
 
 def require_removable(repo: Path, path: str) -> None:
-    """Refuse a render target whose parent does not permit removal."""
     if not _writable_container(repo / path):
         raise _denied(path, "remove")
 
@@ -104,18 +93,15 @@ def _read_doc(repo: Path, path: str) -> str | None:
 
 
 def names(repo: Path) -> list[str]:
-    """The docs the rendered block links, in order."""
     block = agents_block.block(repo)
     return list(dict.fromkeys(_LINK.findall(block))) if block else []
 
 
 def values(repo: Path) -> dict[str, str]:
-    """`[agents]` of the repo's blueprint.toml, as strings."""
     return config.state(repo)[0].agents
 
 
 def slots(repo: Path) -> set[str]:
-    """The placeholders of linked templates, for config validation without reading unrelated templates."""
     if not agents_block.on(repo):
         return set()
     folder = require_templates(repo)
@@ -123,17 +109,14 @@ def slots(repo: Path) -> set[str]:
 
 
 def require_templates(repo: Path) -> Path:
-    """Validate templates and stale docs before render or init can write anything."""
     return _checked(repo)[0]
 
 
 def _checked(repo: Path) -> tuple[Path, list[str]]:
-    """`require_templates`, and the linked doc names it read once: each `names` call is a full profile detection."""
     folder = template.require_templates(["agents-md-block.md", "agent-docs.toml"])
     retired = agent_docs_manifest.read(folder / "agent-docs.toml").retired
     path = repo / agents_block.FILE
     current = agents_block.region(agents_block.read_agents(repo), agents_block.BEGIN, agents_block.END) if path.is_file() else None
-    # Only declared retirements may disappear from the old block; the new block always needs its templates.
     listed = names(repo)
     linked = set(listed) | (set(_LINK.findall(current or "")) - retired)
     folder = template.require_templates(f"agents/{name}.md" for name in linked)
@@ -147,7 +130,6 @@ def _checked(repo: Path) -> tuple[Path, list[str]]:
 
 
 def rendered(repo: Path) -> tuple[dict[str, str], dict[str, list[str]]]:
-    """`({path: text}, {path: missing keys})` for every linked doc; missing templates raise."""
     folder, listed = _checked(repo)
     given = values(repo)
     texts: dict[str, str] = {}
@@ -164,7 +146,6 @@ def rendered(repo: Path) -> tuple[dict[str, str], dict[str, list[str]]]:
 
 
 def template_diagnostics(repo: Path) -> list[str]:
-    """Name template or AGENTS.md detection failures before projecting render drift."""
     try:
         if agents_block.on(repo):
             require_templates(repo)
@@ -175,7 +156,6 @@ def template_diagnostics(repo: Path) -> list[str]:
 
 
 def _unlinked(repo: Path, known: set[str]) -> dict[str, bool]:
-    """Stale rendered files and whether their bodies were edited; unreadable candidates raise."""
     folder = repo / template.FOLDER
     stale: dict[str, bool] = {}
     if folder.is_dir():
@@ -194,18 +174,15 @@ def _edited(current: str) -> bool:
         return False
     header, _, body = current.partition("\n")
     hashed = _HASH_HEADER.fullmatch(header)
-    # A damaged hash header cannot grant permission to overwrite the body.
     return hashed is None or hashed[1] != rendered_header.body_digest(body)
 
 
 def _ours(current: str, text: str) -> bool:
-    """Whether blueprint may overwrite an unedited render or adopt an exact, headerless copy."""
     body = text.partition("\n")[2]
     return (current.startswith(HEADER) and not _edited(current)) or current in {body, _LEGACY_HEADER + body}
 
 
 def _legacy_unreconciled(repo: Path, texts: dict[str, str], paths: set[str]) -> list[str]:
-    """The docs among `paths` with a legacy header whose body is not exactly what renders: an edit cannot be told from an update."""
     found: list[str] = []
     for path in sorted(paths):
         current = _read_doc(repo, path)
@@ -218,7 +195,6 @@ def _legacy_unreconciled(repo: Path, texts: dict[str, str], paths: set[str]) -> 
 
 
 def legacy_docs(repo: Path) -> list[str]:
-    """Every agent doc `preflight` refuses for a legacy header (the plan reconciles them: delete, then render)."""
     if not agents_block.on(repo):
         return []
     texts, missing = rendered(repo)
@@ -232,7 +208,6 @@ def _require_legacy_reconciled(repo: Path, texts: dict[str, str], paths: set[str
 
 
 def preflight(repo: Path) -> tuple[dict[str, str], dict[str, list[str]]]:
-    """Validate every planned agent-doc write and removal before anything is written."""
     if not agents_block.on(repo):
         return {}, {}
     texts, missing = rendered(repo)
@@ -249,7 +224,6 @@ def preflight(repo: Path) -> tuple[dict[str, str], dict[str, list[str]]]:
 
 
 def drift(repo: Path) -> list[str]:
-    """One line per docs/agents file that differs from what renders, lacks a value, is hand-written, or is stale."""
     if not agents_block.on(repo):
         return []
     try:
@@ -284,10 +258,6 @@ def drift(repo: Path) -> list[str]:
 
 
 def write(repo: Path, taken: frozenset[str] = frozenset()) -> list[str]:
-    """Write each renderable doc that is missing or rendered before, remove stale ones; return what changed.
-
-    `taken`: docs the owner approved overwriting after reading that they were edited by hand (`blueprint apply --approve`).
-    """
     if not agents_block.on(repo):
         return []
     texts, missing = preflight(repo)

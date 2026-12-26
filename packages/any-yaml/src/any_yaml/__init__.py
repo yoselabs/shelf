@@ -1,5 +1,3 @@
-"""Read, write and append YAML that people and Git merge, without caring how ruamel is configured."""
-
 from ruamel.yaml.error import YAMLError
 from yaml_merge import MergeConflictError
 

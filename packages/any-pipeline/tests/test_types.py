@@ -1,5 +1,3 @@
-"""The type-level guarantees, checked by running pyrefly on programs that must be rejected (and one that must not)."""
-
 from __future__ import annotations
 
 import json

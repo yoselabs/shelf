@@ -1,5 +1,3 @@
-"""Atomic, ordered user_version upgrades."""
-
 from __future__ import annotations
 
 import sqlite3
@@ -12,15 +10,10 @@ Step: TypeAlias = Callable[[sqlite3.Connection], None]
 
 
 class SchemaError(sqlite3.DatabaseError):
-    """The database schema cannot be read or upgraded by this code."""
+    pass
 
 
 def upgrade(con: sqlite3.Connection, steps: dict[int, Step], current: int, target: int, name: str = "database") -> None:
-    """Recheck under one writer lock, then apply steps keyed by starting version.
-
-    Steps must use execute, never executescript, commit or rollback: the entire
-    chain, its DDL and its version changes belong to this one transaction.
-    """
     with transaction(con):
         current = int(con.execute("PRAGMA user_version").fetchone()[0])
         if current > target:

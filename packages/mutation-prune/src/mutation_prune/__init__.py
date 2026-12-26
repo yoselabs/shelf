@@ -1,5 +1,3 @@
-"""Mutation-prove which unit tests of one domain can be deleted."""
-
 from __future__ import annotations
 
 from mutation_prune.config import Domains, PruneConfig, Workspace, default_state_dir, load_domains

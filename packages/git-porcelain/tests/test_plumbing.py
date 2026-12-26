@@ -1,5 +1,3 @@
-"""The task driver reads refs/config and updates a checkout through either implementation."""
-
 from __future__ import annotations
 
 import os
@@ -96,7 +94,6 @@ def test_file_scopes(plumbing: tuple[Plumbing, Path], scope: str, expected: set[
 def test_fast_forward_preserves_edits_and_pull_rebase_refuses_a_dirty_tree(plumbing: tuple[Plumbing, Path]) -> None:
     api, path = plumbing
     api.merge_ff(path, "origin/main", ambient=dict(os.environ))
-    # Pull's rebase requires a clean tree, even if the remote has not moved.
     with pytest.raises(porcelain.GitError):
         api.pull_rebase(path, "origin", "main", ambient=dict(os.environ))
     with pytest.raises(porcelain.MissingRevision):
@@ -189,7 +186,6 @@ def test_merge_fast_forwards_and_refuses_divergence(
             api.merge_ff(path, "origin/main", ambient=dict(os.environ))
         assert api.branches(path, ambient=dict(os.environ)) == before
     else:
-        # The upstream only adds "remote", so local tracked edits survive.
         api.merge_ff(path, "origin/main", ambient=dict(os.environ))
         assert api.branches(path, ambient=dict(os.environ)) == api.branches(path, "origin", ambient=dict(os.environ))
         assert wt.snapshot("HEAD").tree != wt.snapshot("HEAD").head_tree
@@ -227,8 +223,6 @@ def test_snapshot_matches_taskloop_throwaway_index_with_declared_ignored_input(t
     assert wt.snapshot("HEAD") == default
     assert state_before == run(tmp_path, "--no-optional-locks", "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all")
     assert before == run(tmp_path, "ls-files", "--stage", "-z")
-    # treehash.state_of is a status/stat signature, not a tree id. tree_of's
-    # independent throwaway-index algorithm is the reference for Snapshot.tree.
     with TemporaryDirectory() as folder:
         env = {"GIT_INDEX_FILE": str(Path(folder) / "index")}
         porcelain.run_git(tmp_path, "read-tree", "HEAD", env=env, ambient=dict(os.environ))

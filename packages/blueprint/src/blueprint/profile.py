@@ -1,5 +1,3 @@
-"""What the repo is: detected from its files, overridden by `.config/blueprint.toml`."""
-
 from __future__ import annotations
 
 import os
@@ -10,9 +8,6 @@ from dataclasses import asdict, dataclass, replace
 from datetime import date
 from pathlib import Path
 
-# The repo-level config (waivers, overrides, `[[edge]]`, classification) lives in `.config/` (ADR 0035); each stack's `[tool.*]` stays in
-# its manifest (ADR 0034). The two older places, `docs/blueprint/` and the root, are still read until the repo moves
-# (row `layout.blueprint-toml-in-config`).
 from blueprint.config import (
     LEGACY_STATE_FILE,
     ROOT_STATE_FILE,
@@ -67,11 +62,6 @@ OVERRIDE_CODES = ("test-data", "remediated", "not-applicable", "not-supported", 
 
 
 def justification_problem(what: str, reason: str, expires: date | None, adr_number: str) -> str | None:
-    """Why an exception to a blueprint rule is not justified, or None.
-
-    One rule for every exception (an override, an ignored path): a reason, and either an `expires` date
-    (a temporary exception) or an `adr` citing the decision record that makes it durable (blueprint does not read it).
-    """
     if not reason.strip():
         return f"{what} has no reason"
     if expires is None and not adr_number:
@@ -85,26 +75,15 @@ _LINE_SCOPE = re.compile(r"^(?P<path>.+):(?P<line>\d+)$")
 
 @dataclass(frozen=True)
 class Override:
-    """A recorded, justified decision to treat one checkpoint as passing, everywhere or for a scope (CONTEXT.md: override).
-
-    `scope` narrows it: a path glob, `<path>:<line>`, or `service:<compose service>`. Without a scope it overrides the
-    whole row; with one, the check still runs and drops the offenders the scope names (`Context.excused`).
-    """
-
     id: str
     reason: str
     scope: str = ""
-    # Legacy and optional: one of OVERRIDE_CODES, when given.
     code: str = ""
     decided_by: str = "unknown"
-    # An override lasts until `expires`, or without end when `adr` names the accepted ADR that decided it.
     expires: date | None = None
     adr: str = ""
-    # Set at load when the justification itself is wrong (no reason, no expiry or ADR, a missing ADR).
     unjustified: str | None = None
-    # ADR 0036: the project (folder) this override is for; empty means the whole repo.
     project: str = ""
-    # ADR 0042: the day the owner said yes; the `layout.exceptions-confirmed` row judges it with `decided_by`.
     confirmed_on: date | None = None
 
     @property
@@ -122,7 +101,6 @@ class Override:
         )
 
     def problem(self, today: date) -> str | None:
-        """Why this override does not count, or None when it does."""
         if self.code and self.code not in OVERRIDE_CODES:
             return f"override code {self.code!r} is not one of {', '.join(OVERRIDE_CODES)}"
         if self.unjustified:
@@ -133,11 +111,9 @@ class Override:
 
     @property
     def lasts(self) -> str:
-        """How long it holds, for a report: `until <date>` or `by ADR NNNN`."""
         return f"until {self.expires.isoformat()}" if self.expires is not None else f"by ADR {self.adr}"
 
     def covers(self, path: str | None, line: int | None, service: str | None) -> bool:
-        """Whether a scoped override names this offender: a service, a path (glob or folder), or a path and line."""
         if not self.scope:
             return False
         if self.project not in {"", "."} and path is not None and not is_skipped(path, (self.project,)):
@@ -151,7 +127,6 @@ class Override:
         return is_skipped(path, (self.scope,))
 
     def as_dict(self) -> dict[str, object]:
-        """For the JSON report."""
         return {
             "id": self.id,
             "scope": self.scope,
@@ -166,35 +141,24 @@ class Override:
 
 @dataclass(frozen=True)
 class State:
-    """What `blueprint.toml` holds: the profile as declared, overrides, settings per check."""
-
     declared: ProfileConfig
     overrides: tuple[Override, ...]
     settings: SettingsConfig
     problems: tuple[str, ...]
-    # Paths detection and role globs skip: the justified `detection` overrides and the old `[[profile.ignore]]` entries.
     skip: tuple[str, ...] = ()
-    # Not failures: an old shape still read, with the exact text to replace it.
     notices: tuple[str, ...] = ()
-    # The justified classification: `[[profile.classified]]` and `[[profile.rejected]]`, the refused ones left out.
     classified: tuple[Judgement, ...] = ()
     rejected: tuple[Judgement, ...] = ()
-    # `[[edge]]`: contact between two stacks in one repo, as (from, to, via) with the repo-relative contract file.
     edges: tuple[tuple[str, str, str], ...] = ()
-    # `[plugins]`: one switch per plugin, `beads = false` (mission blueprint-plugins). Absent means the plugin's default.
     plugins: tuple[tuple[str, bool], ...] = ()
-    # `[[tool.blueprint.waivers]]` (ADR 0018): the dated waits; a waiver that does not count carries its `problem`.
     waivers: tuple[Waiver, ...] = ()
-    # `[[module]]` (shelf-zc4m.6): the code folders the repo states; render reads them over detection.
     modules: tuple[Module, ...] = ()
-    # `[[release]]` (shelf-nbmm.67): the artifacts the repo ships.
     releases: tuple[tuple[str, str, tuple[str, ...], tuple[str, ...]], ...] = ()
-    # `[[shared]]` (shelf-nbmm.86): folders two modules read, repo-relative; the layout row does not ask them to move.
     shared: tuple[str, ...] = ()
 
 
 def _load_plugin_switches(declared: dict[str, object], problems: list[str]) -> tuple[tuple[str, bool], ...]:
-    from blueprint.plugins import load_plugins  # noqa: PLC0415 -- plugins.py must not import profile.py back
+    from blueprint.plugins import load_plugins  # noqa: PLC0415
 
     known = load_plugins()
     switches: list[tuple[str, bool]] = []
@@ -238,7 +202,6 @@ def _load_override(raw: OverrideEntry, problems: list[str]) -> Override | None:
     if not oid:
         problems.append("an override has no id")
         return None
-    # Missing means nobody recorded who decided; "agent" would claim it (seen 2026-10-12: an owner's yes read as agent).
     decided_by = record.decided_by or "unknown"
     what = f"override {oid!r}" + (f" ({scope})" if scope else "")
     unjustified = justification_problem(what, reason, expires, record.adr)
@@ -252,7 +215,6 @@ def _load_override(raw: OverrideEntry, problems: list[str]) -> Override | None:
 
 
 def _legacy_ignore(raw: IgnoreEntry, today: date, problems: list[str]) -> tuple[Override | None, str]:
-    """An old `[[profile.ignore]]` entry as the detection override it becomes, and the notice to move it."""
     record = Shape.IGNORE.parse(asdict(raw))
     path, expires, adr_number, why = record.subject, record.until, record.adr, record.reason
     problem = (
@@ -273,10 +235,9 @@ def _legacy_ignore(raw: IgnoreEntry, today: date, problems: list[str]) -> tuple[
 
 
 def load_state(repo: Path, today: date | None = None) -> State:
-    """Read the repo's `blueprint.toml` (`.config/`, else `docs/blueprint/`, else the root); an absent file is an empty state."""
     present = state_files(repo)
     path = repo / (present[0] if present else STATE_FILE)
-    today = today or date.today()  # noqa: DTZ011 -- a calendar date in the owner's zone
+    today = today or date.today()  # noqa: DTZ011
     if len(present) > 1:
         others = [name for name in present if name != STATE_FILE]
         if STATE_FILE in present:
@@ -291,7 +252,7 @@ def load_state(repo: Path, today: date | None = None) -> State:
         data = tomllib.loads(path.read_text())
     except tomllib.TOMLDecodeError as exc:
         return State(ProfileConfig(), (), SettingsConfig(), (f"{path.relative_to(repo).as_posix()} is not valid TOML: {exc}",))
-    state, _ = parse_state(data)  # its unknown keys are `config.problems`, reported once by the audit
+    state, _ = parse_state(data)
     waivers = load_waivers(repo, state.waivers, today)
     problems: list[str] = [w.problem for w in waivers if w.problem]
     overrides = [o for raw in state.overrides if (o := _load_override(raw, problems)) is not None]
@@ -332,7 +293,6 @@ def load_state(repo: Path, today: date | None = None) -> State:
 
 
 def _load_shared(entries: tuple[SharedEntry, ...], problems: list[str]) -> tuple[str, ...]:
-    """The `[[shared]]` folders: each inside the repo and with a reason; a bad entry is a problem and is not kept."""
     kept: list[str] = []
     for entry in entries:
         record = Shape.SHARED.parse(asdict(entry))
@@ -352,19 +312,15 @@ def _evidence_files(files: list[str]) -> str:
 
 @dataclass(frozen=True)
 class Marker:
-    """The file that marks a framework project; `folder`, when set, is the folder it must sit in."""
-
     file: str
     folder: str = ""
 
     def root(self, found: Path) -> Path | None:
-        """The project folder for a matching file: where it sits, or the parent of its `folder`; None when it is elsewhere."""
         if not self.folder:
             return found.parent
         return found.parent.parent if found.parent.name == self.folder else None
 
 
-# Godot's marker sits in the project folder, Unity's one folder down (ProjectSettings/); Vite's is its config, whatever the extension.
 FRAMEWORK_MARKERS = {
     "godot": Marker("project.godot"),
     "unity": Marker("ProjectVersion.txt", "ProjectSettings"),
@@ -374,16 +330,11 @@ FRAMEWORK_MARKERS = {
 
 @dataclass(frozen=True)
 class DependencyRule:
-    """A framework declared as a runtime dependency and confirmed by a use in the project's source."""
-
     deps: tuple[str, ...]
     used: tuple[str, ...]
 
 
-# `fastmcp` is also a client library, so the dependency alone would flag a repo that only calls servers; a
-# `FastMCP(` in source says this project builds one. The official SDK alone is not matched: the profile prescribes fastmcp.
 FRAMEWORK_DEPENDENCIES = {"mcp": DependencyRule(deps=("fastmcp", "fastmcp-slim"), used=("FastMCP(",))}
-# Test code builds throwaway servers for any client library, so it is not evidence of a shipped one.
 _NOT_SOURCE = SKIP_DIRS | {"tests", "test"}
 
 
@@ -393,17 +344,12 @@ def _source_uses(folder: Path, needles: tuple[str, ...]) -> bool:
         for name in files:
             if name.endswith(".py") and any(
                 n in (Path(here) / name).read_text(encoding="utf-8", errors="replace") for n in needles
-            ):  # lossy-ok: parse: the text is matched for a yes/no or one value, never stored or hashed
+            ):  # lossy-ok: parse
                 return True
     return False
 
 
 def detect_frameworks(repo: Path, skip: tuple[str, ...] = (), *, kind: str = "application") -> tuple[tuple[str, str], ...]:
-    """Each framework found within three levels of the root, with its folder: by marker file, then by dependency.
-
-    A library workspace ships packages, not servers: a member that builds a `FastMCP` is a framework for servers, so
-    the dependency rules are skipped there (a marker file still counts; a declared `[profile.frameworks]` always wins).
-    """
     found: list[tuple[str, str]] = []
     for name, marker in FRAMEWORK_MARKERS.items():
         roots = (marker.root(p) for p in walk(repo, marker.file, 5 if marker.folder else 4, skip))
@@ -431,10 +377,8 @@ def _detect_kind(repo: Path, skip: tuple[str, ...] = ()) -> str:
 
 
 def detect(repo: Path, state: State, memo: dict[str, object] | None = None) -> Profile:
-    """The profile: what the state declares, else what the files say."""
     profile = manifest_profile(repo, state)
     facts, evidence = detect_facts(Context(repo, profile, memo=memo if memo is not None else {}))
-    # A declaration only adds: detected facts, classified claims and the simple declared values join; nothing is removed.
     claims = (*(f.claim for f in facts), *(j.claim for j in state.classified))
     return replace(
         profile,
@@ -449,19 +393,10 @@ def detect(repo: Path, state: State, memo: dict[str, object] | None = None) -> P
 
 
 def _merged_frameworks(declared: dict[str, str], detected: tuple[tuple[str, str], ...]) -> tuple[tuple[str, str], ...]:
-    """A declared framework wins over detection of the same name; a framework the repo did not declare is still detected.
-
-    Declaring `mcp = "backend"` says where the server is, not that the repo has no Vite module: dropping every detected
-    framework made a repo with one declaration invisible to the rows of the others (`dev.session-declared`, shelf-nbmm.211).
-    """
     return (*declared.items(), *((name, root) for name, root in detected if name not in declared))
 
 
 def manifest_profile(repo: Path, state: State) -> Profile:
-    """`detect` before the facts: the kind, stacks and frameworks the manifests and the state give, without the fact scan (the costly part).
-
-    A caller that reads only `stacks` or `frameworks` asks this: `detect` computes them here and keeps them whatever the facts say.
-    """
     declared = state.declared
     skip = state.skip
     declared_stacks = declared.stacks
@@ -481,7 +416,6 @@ def manifest_profile(repo: Path, state: State) -> Profile:
         tracker="beads" if (repo / ".beads").is_dir() else (declared.tracker or None),
         frameworks=_merged_frameworks(declared.frameworks, detect_frameworks(repo, skip, kind=kind)),
         stack_files=stack_files,
-        # A declared stack still has its manifest folder: the rows judge it there, not at ./ (shelf-nbmm.73).
         stack_roots=manifest_roots(detected),
         stack_folders=manifest_folders(detected),
         edges=state.edges,

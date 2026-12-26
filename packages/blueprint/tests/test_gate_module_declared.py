@@ -1,9 +1,3 @@
-"""`[[module]]` in .config/blueprint.toml: the repo states its code folders as just modules (shelf-zc4m.6).
-
-Render reads the declaration over detection; `gate.module-declared` judges the declaration against the folders and their `mod.just`.
-A module is named by its folder, never by its stack or framework (owner rule, 2026-12-03).
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -23,7 +17,6 @@ FRONTEND = '[[module]]\npath = "frontend"\nstack = "node"\nframeworks = ["react"
 
 
 def _row(repo: Repo) -> tuple[Verdict, str]:
-    """The verdict and what a reader sees: the evidence and the fix."""
     row = {r.id: r for r in run_audit(repo.root, concern="gate", env=repo.env).rows}[ROW]
     return row.verdict, f"{row.evidence} {row.remediation}"
 
@@ -34,9 +27,6 @@ def _node(repo: Repo, folder: str = "frontend", *, mod: bool = True) -> None:
     repo.write(f"{folder}/tsconfig.json", "{}")
     if mod:
         repo.write(f"{folder}/mod.just", "")
-
-
-# --- parsing -----------------------------------------------------------------------------------------------------------------------
 
 
 def test_a_module_table_is_read_with_its_path_stack_and_frameworks(repo: Repo) -> None:
@@ -57,9 +47,6 @@ def test_a_module_with_no_path_an_unknown_stack_or_a_twin_is_a_typed_problem(rep
         assert text in problems
 
 
-# --- render ------------------------------------------------------------------------------------------------------------------------
-
-
 def test_render_renders_only_the_declared_folder(repo: Repo) -> None:
     _node(repo, "alpha")
     _node(repo, "frontend")
@@ -70,12 +57,8 @@ def test_render_renders_only_the_declared_folder(repo: Repo) -> None:
 
 
 def test_an_undeclared_node_folder_renders_nothing(repo: Repo) -> None:
-    """No detection fallback (owner decision 2026-12-03): the declaration is the only source; the row fails the repo that has none."""
     _node(repo)
     assert not any("modules/" in name or name.endswith("node.just") for name in render.parts(repo.root))
-
-
-# --- the row -----------------------------------------------------------------------------------------------------------------------
 
 
 def test_a_declared_module_with_its_folder_and_mod_just_passes(repo: Repo) -> None:

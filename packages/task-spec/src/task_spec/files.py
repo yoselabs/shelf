@@ -1,8 +1,3 @@
-"""Linked-file rules: pure functions over the set of paths the default branch holds.
-
-Long specs live in ``docs/tasks/<task-id>/``, decisions in ``docs/adr/``; the task links them and they must be committed.
-"""
-
 from __future__ import annotations
 
 import re
@@ -21,7 +16,6 @@ _EVIDENCE = re.compile(r"((^|/)evidence[^/]*(/|$)|\.log$)", re.IGNORECASE)
 
 
 def _folder(path: str) -> str | None:
-    """The task id a ``docs/tasks/<id>/...`` path belongs to."""
     if not path.startswith(TASKS_DIR):
         return None
     parts = path[len(TASKS_DIR) :].split("/")
@@ -65,14 +59,12 @@ def _checks(task: Task, tracked: Collection[str]) -> Iterator[tuple[str, Remedy,
 
 
 def lint_files(task: Task, repo: str, tracked: Collection[str]) -> list[Finding]:
-    """Findings about the files one task links or owns; ``tracked`` is what the default branch holds."""
     return [
         Finding(task=task.id, repo=repo, rule=rule, remedy=remedy, why=why, fix=fix) for rule, remedy, why, fix in _checks(task, tracked)
     ]
 
 
 def lint_orphans(repo: str, tracked: Collection[str], task_ids: Collection[str]) -> list[Finding]:
-    """A ``docs/tasks/<id>/`` folder on the default branch whose task does not exist, closed ones counted as existing."""
     folders = sorted({folder for path in tracked if (folder := _folder(path))} - set(task_ids))
     return [
         Finding(

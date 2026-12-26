@@ -37,7 +37,6 @@ def test_connect_in_memory_touches_no_filesystem(tmp_path: Path) -> None:
         row = conn.execute("SELECT count(*) FROM t").fetchone()
         assert row is not None
         assert row[0] == 0
-        # nothing was written under the working tree
         assert not any(tmp_path.iterdir())
         assert not Path(":memory:").exists()
     finally:
@@ -69,20 +68,11 @@ def test_connect_accepts_str_path(tmp_path: Path) -> None:
         conn.close()
 
 
-# --- is_lock_conflict ---------------------------------------------------
-#
-# The signature this function matches is a substring of a vendor message, so a
-# test that builds the exception by hand proves only that the substring matches
-# itself. These spawn a second interpreter, let it take the write lock, and read
-# the real failure — which is the only thing that can tell us the day a DuckDB
-# upgrade rewords it.
-
 _HOLD_LOCK = "import sys, duckdb; c = duckdb.connect(sys.argv[1]); print('ready', flush=True); sys.stdin.readline()"
 
 
 @contextlib.contextmanager
 def _another_process_holding(target: Path) -> Generator[None]:
-    """Run a second interpreter that opens ``target`` and keeps it open."""
     proc = subprocess.Popen(
         [sys.executable, "-c", _HOLD_LOCK, str(target)],
         stdin=subprocess.PIPE,
@@ -112,7 +102,6 @@ def test_is_lock_conflict_recognizes_a_real_second_writer(tmp_path: Path) -> Non
 
 
 def test_is_lock_conflict_leaves_other_io_failures_alone(tmp_path: Path) -> None:
-    """A missing-or-unreadable file is the same exception class and must not match."""
     unreadable = tmp_path / "not-a-database.duckdb"
     unreadable.write_text("this is not a duckdb file", encoding="utf-8")
 
@@ -123,15 +112,10 @@ def test_is_lock_conflict_leaves_other_io_failures_alone(tmp_path: Path) -> None
 
 
 def test_is_lock_conflict_is_false_for_a_lookalike_message() -> None:
-    """Narrow by class as well as by text: only DuckDB's own IO failure qualifies."""
     assert not is_lock_conflict(RuntimeError("Conflicting lock is held by someone"))
 
 
-# --- rename_column ------------------------------------------------------
-
-
 def test_rename_column_fails_without_the_helper(tmp_path: Path) -> None:
-    """The hazard itself, pinned: DuckDB refuses the rename while an index exists."""
     conn = connect(tmp_path / "store.duckdb")
     try:
         conn.execute("CREATE TABLE node(id TEXT, kind TEXT)")
@@ -159,7 +143,6 @@ def test_rename_column_rebuilds_an_index_on_another_column(tmp_path: Path) -> No
 
 
 def test_rename_column_rebuilds_an_index_over_the_renamed_column(tmp_path: Path) -> None:
-    """The case a verbatim replay of the stored SQL would get wrong."""
     conn = connect(tmp_path / "store.duckdb")
     try:
         conn.execute("CREATE TABLE node(id TEXT, kind TEXT, weight INTEGER)")
@@ -189,7 +172,6 @@ def test_rename_column_works_with_no_indexes_at_all(tmp_path: Path) -> None:
 
 
 def test_rename_column_is_a_no_op_on_an_already_migrated_database(tmp_path: Path) -> None:
-    """A store replays its migrations on every open; the second pass must do nothing."""
     conn = connect(tmp_path / "store.duckdb")
     try:
         conn.execute("CREATE TABLE node(type TEXT)")
@@ -203,8 +185,6 @@ def test_rename_column_is_a_no_op_on_an_already_migrated_database(tmp_path: Path
 
 
 def test_rename_column_is_a_no_op_when_the_old_column_never_existed(tmp_path: Path) -> None:
-    """A ladder where several old spellings converge on one new name takes only
-    the branch that matches; the others must pass over a database they do not fit."""
     conn = connect(tmp_path / "store.duckdb")
     try:
         conn.execute("CREATE TABLE node(entity_type TEXT)")
@@ -217,7 +197,6 @@ def test_rename_column_is_a_no_op_when_the_old_column_never_existed(tmp_path: Pa
 
 
 def test_rename_column_refuses_when_both_columns_are_there(tmp_path: Path) -> None:
-    """Both present means the store's own history is ambiguous — do not guess."""
     conn = connect(tmp_path / "store.duckdb")
     try:
         conn.execute("CREATE TABLE node(kind TEXT, type TEXT)")
@@ -229,12 +208,6 @@ def test_rename_column_refuses_when_both_columns_are_there(tmp_path: Path) -> No
 
 
 def test_rename_column_leaves_a_string_inside_an_index_expression_alone(tmp_path: Path) -> None:
-    """A rename moves identifiers; a string that merely spells one is data.
-
-    DuckDB has no partial indexes (`CREATE INDEX ... WHERE` raises
-    NotImplementedException as of 1.5), so an expression index is where a literal
-    and an identifier sit side by side in the same statement.
-    """
     conn = connect(tmp_path / "store.duckdb")
     try:
         conn.execute("CREATE TABLE node(kind TEXT, label TEXT)")
@@ -264,23 +237,14 @@ def _column_names(conn: duckdb.DuckDBPyConnection, table: str) -> list[str]:
     return [row[1] for row in conn.execute(f"PRAGMA table_info('{table}')").fetchall()]
 
 
-# --- a replayed WAL keeps its rows in the indexes (duckdb/duckdb#26106) ---------------
-
-
 def _child(code: str) -> None:
     subprocess.run([sys.executable, "-c", f"import os, duckdb\n{code}"], check=True)
 
 
 def test_rows_replayed_from_a_wal_survive_the_next_close(tmp_path: Path) -> None:
-    """A writer dies with an insert only in the WAL; the next open replays it.
-
-    DuckDB's next checkpoint after a replay — the shutdown one included — writes the
-    index without the replayed rows, and a later delete of them fails. ``connect``
-    checkpoints first, which persists them correctly.
-    """
     db = str(tmp_path / "store.duckdb")
     _child(
-        f"con = duckdb.connect({db!r})\n"  # noqa: S608 — a fixed literal passed to a child interpreter
+        f"con = duckdb.connect({db!r})\n"  # noqa: S608
         "con.execute('CREATE TABLE t(id INTEGER, k VARCHAR)')\n"
         "con.execute('CREATE INDEX idx_k ON t(k)')\n"
         "con.execute('CHECKPOINT')\n"

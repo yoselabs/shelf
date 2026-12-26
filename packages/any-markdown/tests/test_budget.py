@@ -1,9 +1,3 @@
-"""Budget — a body fitted into a size budget: whole, or its opening plus an outline.
-
-Measured as a JSON wire would charge: UTF-8 bytes inside a JSON string, and an outline row as
-its JSON object. Any measure works; this one makes escapes and non-ASCII matter.
-"""
-
 from __future__ import annotations
 
 import json
@@ -48,7 +42,7 @@ def test_the_lead_stops_at_the_first_heading() -> None:
 
 
 def test_line_parts_are_measured_in_wire_bytes() -> None:
-    line = "слово " * 1000 + "\n"  # two UTF-8 bytes a letter: over 6,000 chars is over 11,000 bytes
+    line = "слово " * 1000 + "\n"
     parts = W.line_parts(line, 5_000)
     assert len(parts) == 3
     assert all(wire(line[p.start : p.end]) <= 5_000 for p in parts)
@@ -65,7 +59,7 @@ def test_budgeted_view_of_a_long_sectioned_body_is_its_opening_plus_outline() ->
     body = "intro line\n" + "".join(f"\n## Part {k}\n\n{'w' * 300}\n" for k in range(10))
     view = budgeted(body, budget=1000)
     assert view.truncated is True
-    assert view.body.startswith("intro line\n\n## Part 0\n")  # the lead, then whole sections
+    assert view.body.startswith("intro line\n\n## Part 0\n")
     assert view.outline is not None
     first = int(view.outline[0].id.removeprefix("part-"))
     assert f"## Part {first - 1}\n" in view.body
@@ -73,11 +67,6 @@ def test_budgeted_view_of_a_long_sectioned_body_is_its_opening_plus_outline() ->
 
 
 def test_budgeted_view_of_an_h1_first_body_descends_into_the_title() -> None:
-    """A 90K document is `# title` then 40 `##`: no lead before the first heading.
-
-    The first heading's subtree is the whole document, so the outline is the `##` sections
-    under it; the lead is the title, the first heading and its first paragraph, never a bare title.
-    """
     body = "# Household move\n" + "".join(f"\n## Section {k}\n\n{'w' * 300}\n" for k in range(10))
     view = budgeted(body, budget=1000)
     assert view.truncated is True
@@ -111,7 +100,6 @@ def test_budgeted_section_over_budget_recurses() -> None:
 
 
 def test_line_part_ids_are_absolute_in_the_whole_body() -> None:
-    """A part of a section names lines of the entity's body, so `section=` can fetch it."""
     filler = "\n\n".join("word " * 30 for _ in range(30))
     body = "## Head\n\nshort\n\n## Call\n\n" + filler + "\n"
     call = section(body, "call")
@@ -126,9 +114,6 @@ def test_line_part_ids_are_absolute_in_the_whole_body() -> None:
     assert part.startswith(view.body)
 
 
-# --- wire bytes, the lead, an outline that fits -------------------
-
-
 def test_the_lead_skips_a_separator_preamble() -> None:
     body = "---\n\n<!-- imported -->\n\n# Title\n\n## Scope\n\nWhat this is about.\n\n## Next\n\nmore\n"
     assert lead(body) == "# Title\n\n## Scope\n\nWhat this is about.\n"
@@ -139,10 +124,10 @@ def test_the_lead_of_a_body_with_no_text_is_empty() -> None:
 
 
 def test_the_lead_takes_paragraphs_up_to_its_budget() -> None:
-    para = "word " * 40  # 200 bytes
+    para = "word " * 40
     body = "\n\n".join(para for _ in range(20)) + "\n"
     got = lead(body, budget=700)
-    assert got.count("word ") == 120  # three paragraphs; a fourth would pass 700
+    assert got.count("word ") == 120
     assert body.startswith(got)
 
 
@@ -166,7 +151,7 @@ def test_the_lead_of_one_long_line_is_cut_at_a_word() -> None:
 def test_a_preamble_longer_than_the_lead_is_listed_as_line_parts() -> None:
     preamble = "\n\n".join("intro " * 50 for _ in range(10)) + "\n"
     body = preamble + "".join(f"\n## Part {k}\n\n{'w' * 300}\n" for k in range(10))
-    view = budgeted(body, budget=1000, room=2500)  # the preamble alone is over the room
+    view = budgeted(body, budget=1000, room=2500)
     assert view.outline is not None
     head = [r for r in view.outline if r.level == 0]
     assert head
@@ -209,15 +194,11 @@ def test_the_lead_shrinks_to_the_room_left() -> None:
     assert view.body
 
 
-# --- a cut read fills its budget ------------------------------
-
-
 def _big(n: int = 40, per: int = 1000) -> str:
     return "# Big\n" + "".join(f"\n## Part {k}\n\n{'word ' * (per // 5)}\n" for k in range(n))
 
 
 def _covered(body: str, view: View) -> str:
-    """What the view's body and its outline ids give back, in order."""
     assert view.outline is not None
     return view.body + "".join(section(body, row.id) or "" for row in view.outline)
 
@@ -251,7 +232,6 @@ def test_a_heading_less_body_fills_with_lines_and_outlines_the_rest() -> None:
 
 
 def test_a_body_under_one_big_heading_fills_with_its_lines() -> None:
-    """A call is often `## Transcript` over everything: whole sections alone showed 850 bytes of 19 KB."""
     body = "Summary line.\n\n## Transcript\n\n" + "".join(f"[{k:02d}:00] me: " + "word " * 40 + "\n\n" for k in range(200))
     view = budgeted(body, budget=12_000)
     assert view.outline is not None
@@ -261,14 +241,10 @@ def test_a_body_under_one_big_heading_fills_with_its_lines() -> None:
     assert view.body + "".join(section(body, r.id) or "" for r in view.outline) == body
 
 
-# --- a line longer than a part -------------------------------------------
-
-#: A raw machine transcript: one line of ~60K chars under a heading, the fact deep inside.
 _RAW = "## Transcript\n\n" + "слово " * 6000 + "больше 20 штук " + "слово " * 4000 + "\n"
 
 
 def _walk(body: str, id_: str) -> str:
-    """Every part a reader reaches from ``id_`` by following outline ids it has not read."""
     seen: set[str] = set()
     read: list[str] = []
     todo = [id_]
@@ -290,7 +266,8 @@ def test_a_line_longer_than_a_part_is_read_to_its_end() -> None:
 
 def test_each_part_of_a_long_line_comes_back_whole() -> None:
     view = budgeted_section(_RAW, "lines:3-3")
-    assert view is not None and view.outline
+    assert view is not None
+    assert view.outline
     for row in view.outline:
         part = budgeted_section(_RAW, row.id)
         assert part is not None and not part.truncated, row.id

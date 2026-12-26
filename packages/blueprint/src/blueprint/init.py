@@ -1,18 +1,3 @@
-"""`blueprint init`: set a repo up from an installed blueprint, no shelf clone.
-
-Four phases, in this order, each printed under its own name:
-
-1. detect: scan the files for the stacks present, and say which files said so. A detected stack with no profile is an error, and so is a
-   repo with no stack: the audit cannot judge what it cannot name, and the plan would be a guess.
-2. audit: run every checkpoint, so the plan starts from what the repo already has.
-3. plan: the steps that are missing, and only those.
-4. apply: write them. A file the repo already has is never overwritten: `ruff.toml`, `pyrefly.toml`, a `[tool.ruff]` table, the
-   hook config, the justfile's own recipes stay as written.
-
-It ends with `left:`, the checkpoints that still do not pass, each with its remediation: what init could not set up. Exit 0 when none
-is left, 1 when some are, 2 when it could not start. A second run on a finished repo writes nothing.
-"""
-
 from __future__ import annotations
 
 import re
@@ -28,9 +13,11 @@ from blueprint import (
     agents_docs,
     config,
     facts,
+    floor,
     hook_config,
     init_hooks,
     node_gate,
+    parts_folder,
     pinned_render,
     preset,
     pyproject_shape,
@@ -59,8 +46,6 @@ if TYPE_CHECKING:
     from blueprint.profile import State
 
 RECIPES = init_hooks.RECIPES
-# What a stack or framework needs beside the justfile: the recipe file, and where the repo keeps its own copy of it. A copy the repo
-# has is never rewritten: "the repo copies it and owns the copy".
 RECIPE_TARGETS = {
     "dockerfile": (("check_dockerfile_pins.py", "tools/check_dockerfile_pins.py"),),
     "compose": (("compose_policy.rego", "policy/compose.rego"),),
@@ -69,7 +54,7 @@ RECIPE_TARGETS = {
     "unity": (("unity_integrity.py", "tools/unity_integrity.py"),),
 }
 _PYTHON = {"python-uv", "python"}
-_TOOL_TIMEOUT = 300  # prek install, mise lock, bd init: each finishes in seconds; a hang is a reported failure, never a wait
+_TOOL_TIMEOUT = 300
 
 
 def _profiled(stack: str) -> bool:
@@ -81,7 +66,6 @@ def _out(text: str) -> None:
 
 
 def _tables(repo: Path) -> tuple[dict[str, object], bool]:
-    """pyproject.toml parsed, and whether it parsed at all."""
     try:
         return pyproject_shape.read(repo / "pyproject.toml"), True
     except (OSError, tomllib.TOMLDecodeError):
@@ -89,12 +73,10 @@ def _tables(repo: Path) -> tuple[dict[str, object], bool]:
 
 
 def _read_pyproject(repo: Path) -> None:
-    """Refuse a pyproject of the wrong shape up front, before any reader below indexes it (`TomlShapeError` is a ValueError)."""
     _tables(repo)
 
 
 def _preset_text(repo: Path) -> tuple[str, list[str]]:
-    """The `[tool.*]` tables of the packaged preset the repo lacks, as text to append, and the names of the ones it adds."""
     data, ok = _tables(repo)
     if not ok:
         return "", []
@@ -102,11 +84,9 @@ def _preset_text(repo: Path) -> tuple[str, list[str]]:
     tool = toml_table(data, "tool")
     chunks: dict[str, str] = {}
     if "ruff" not in tool and not any((repo / n).is_file() for n in ruff_tool.FILES[:2]):
-        select, ignore = preset.toml_value(reference["ruff-select"]), preset.toml_value(reference["ruff-ignore"])
-        chunks["tool.ruff.lint"] = f"[tool.ruff.lint]\nselect = {select}\nignore = {ignore}\n"
+        chunks["tool.ruff"] = f'[tool.ruff]\nextend = "{parts_folder.FOLDER}/{floor.RUFF_BASE}"\n'
     if "pyrefly" not in tool and not (repo / PYREFLY_FILE).is_file():
-        kinds = "".join(f'{k} = "error"\n' for k in reference["pyrefly-errors"])
-        chunks["tool.pyrefly.errors"] = f"[tool.pyrefly.errors]\n{kinds}"
+        chunks["tool.pyrefly"] = f'[tool.pyrefly]\nextends = "{parts_folder.FOLDER}/{floor.PYREFLY_BASE}"\n'
     if "shelf-size" not in tool:
         caps = "".join(f"{k} = {v}\n" for k, v in reference["shelf-size"].items())
         chunks["tool.shelf-size"] = f"[tool.shelf-size]\n{caps}"
@@ -120,13 +100,12 @@ def _planned_preset(repo: Path) -> tuple[str, list[str]]:
     planned = (repo / "pyproject.toml").read_text(encoding="utf-8").rstrip("\n") + "\n\n" + text
     try:
         tomllib.loads(planned)
-    except tomllib.TOMLDecodeError:  # the owner's file wins, without a write-and-undo
+    except tomllib.TOMLDecodeError:
         return "", []
     return planned, names
 
 
 def _launch(argv: list[str], repo: Path, env: Mapping[str, str]) -> str | None:
-    """Run a setup tool in the repo; None when it succeeded, else why it did not."""
     try:
         done = subprocess.run(argv, cwd=repo, env=dict(env), capture_output=True, text=True, check=False, timeout=_TOOL_TIMEOUT)
     except subprocess.TimeoutExpired:
@@ -139,7 +118,6 @@ def _hook_config_missing(repo: Path) -> bool:
 
 
 def _write_hooks(repo: Path, env: Mapping[str, str]) -> list[str]:
-    """The hook config when absent, then prek's own install; the latter only when prek is on PATH."""
     changed: list[str] = []
     if _hook_config_missing(repo):
         (repo / hook_config.MOVED).parent.mkdir(parents=True, exist_ok=True)
@@ -173,12 +151,10 @@ def _write_recipes(repo: Path, names: tuple[str, ...]) -> list[str]:
 
 
 def _kinds(profile: Profile) -> tuple[str, ...]:
-    """The stacks and frameworks whose recipe files a repo may need; the compose policy only for a deployed repo (the rows that read it)."""
     names = (*profile.stacks, *(name for name, _ in profile.frameworks))
     return names if facts.is_deployed(profile) else tuple(n for n in names if n != "compose")
 
 
-# tool -> the line mise.toml holds for it ({version} filled in); bd ships under another name.
 _MISE_LINE = {
     "bd": '"github:gastownhall/beads" = {{ version = "{version}", bin = "bd" }}',
     biome_tool.NAME: f'"github:biomejs/{biome_tool.NAME}" = {{{{ version = "{{version}}", bin = "{biome_tool.NAME}", '
@@ -187,11 +163,9 @@ _MISE_LINE = {
 
 
 def _installed_version(tool: str, env: Mapping[str, str], repo: Path) -> str | None:
-    """The release a tool on PATH says it is, the way the audit asks (`uv --version`, `bd --version`)."""
     argv = tool_pins.VERSION_ARGV.get(tool)
     if argv is None or shutil.which(argv[0], path=env.get("PATH")) is None:
         return None
-    # In the repo, not in blueprint's own cwd: the release pinned there is the one that folder runs.
     asked = {**env, **mise_tool.NO_AUTO_INSTALL}
     done = subprocess.run(argv, cwd=repo, env=asked, capture_output=True, text=True, check=False, timeout=30)
     return versions.printed_release(done.stdout) if done.returncode == 0 else None
@@ -202,7 +176,6 @@ def _mise_needed(repo: Path, profile: Profile, env: Mapping[str, str]) -> dict[s
 
 
 def _write_mise(repo: Path, profile: Profile, env: Mapping[str, str]) -> list[str]:
-    """mise.toml pinning each tool the repo runs at the version found on PATH, then `mise lock`; a tool with no readable version is left."""
     lines = [
         _MISE_LINE.get(tool, '{tool} = "{version}"').format(tool=tool, version=version)
         for tool in _mise_needed(repo, profile, env)
@@ -220,14 +193,12 @@ def _write_mise(repo: Path, profile: Profile, env: Mapping[str, str]) -> list[st
 
 
 def _linked_worktree(repo: Path, env: Mapping[str, str]) -> bool:
-    """True when `repo` is a linked worktree: its git dir is not the shared one."""
     own = init_hooks.git_query(repo, env, ["git", "rev-parse", "--path-format=absolute", "--git-dir"]).stdout.strip()
     shared = init_hooks.git_query(repo, env, ["git", "rev-parse", "--path-format=absolute", "--git-common-dir"]).stdout.strip()
     return bool(own) and bool(shared) and own != shared
 
 
 def _write_beads(repo: Path, env: Mapping[str, str]) -> list[str]:
-    """`bd init --skip-hooks` (bd never installs hooks: prek runs its events); the strict settings stay audit rows."""
     if shutil.which("bd", path=env.get("PATH")) is None:
         return ["beads FAILED: bd is not installed"]
     try:
@@ -235,7 +206,6 @@ def _write_beads(repo: Path, env: Mapping[str, str]) -> list[str]:
     except ValueError as exc:
         return [f"beads FAILED: {exc}"]
     if linked:
-        # 2026-12-15: bd init from a linked worktree wrote .beads into the main checkout and auto-committed editor files there.
         return ["beads FAILED: this is a linked worktree and bd would write into the main checkout: run `beads = true` in [settings] there"]
     failed = _launch(["bd", "init", "--skip-hooks"], repo, env)
     return [".beads/ (bd init --skip-hooks)" if failed is None else f"beads FAILED: {failed}"]
@@ -245,7 +215,6 @@ _ENGINE_STRICT = re.compile(r"^\s*engine-strict\s*=\s*(\S*)", re.MULTILINE)
 
 
 def npmrc_missing(repo: Path) -> list[str]:
-    """The `.npmrc` of each Vite folder that does not say `engine-strict=true` (the `framework.vite.project-hygiene` row reads the same)."""
     found: list[str] = []
     for folder in node_gate.vite_folders(repo):
         path = repo / folder / ".npmrc"
@@ -257,12 +226,11 @@ def npmrc_missing(repo: Path) -> list[str]:
 
 
 def write_npmrc(repo: Path) -> list[str]:
-    """Make each Vite folder's `.npmrc` say `engine-strict=true`: create it, or append the line; never overwrite what else it holds."""
     written: list[str] = []
     for rel in npmrc_missing(repo):
         path = repo / rel
         text = path.read_text(encoding="utf-8") if path.is_file() else ""
-        kept = [line for line in text.splitlines() if not _ENGINE_STRICT.match(line)]  # a stale `engine-strict=false` is replaced
+        kept = [line for line in text.splitlines() if not _ENGINE_STRICT.match(line)]
         path.write_text("".join(f"{line}\n" for line in kept) + "engine-strict=true\n", encoding="utf-8")
         written.append(rel)
     return written
@@ -271,12 +239,11 @@ def write_npmrc(repo: Path) -> list[str]:
 def plan_steps(
     repo: Path, stacks: tuple[str, ...], env: Mapping[str, str], *, hooks: bool, beads: bool, drift: Sequence[str] | None = None
 ) -> list[str]:
-    """What `init` would write; `drift`: what differs from the render, when the caller has judged it (else the pinned engine does)."""
     profile = detect(repo, load_state(repo))
     steps: list[str] = []
     if any(name != config.STATE_FILE for name in config.state_files(repo)):
         steps.append("the blueprint state file in .config/blueprint.toml")
-    if pinned_render.drift(repo, env) if drift is None else drift:  # judged by the engine that renders it (shelf-nbmm.164)
+    if pinned_render.drift(repo, env) if drift is None else drift:
         steps.append("the justfile parts (.config/blueprint/*.just)")
     if _PYTHON & set(stacks) and _preset_text(repo)[1]:
         steps.append("the linter preset tables absent from pyproject.toml")
@@ -318,7 +285,7 @@ def _apply(
         written += _write_hooks(repo, env)
     if any(s.startswith("beads") for s in steps):
         written += _write_beads(repo, env)
-    if any(s.startswith(mise_tool.CONFIG) for s in steps):  # last: the pins follow what the steps above made the repo run
+    if any(s.startswith(mise_tool.CONFIG) for s in steps):
         written += _write_mise(repo, detect(repo, load_state(repo)), env)
     return written
 
@@ -331,7 +298,7 @@ def _preflight(repo: Path, steps: list[str], env: Mapping[str, str], planned_pre
         targets.append(config.STATE_FILE)
         agents_docs.require_removable(repo, legacy[0])
         if config.state(repo)[0].protected:
-            targets.append(agents_block.FILE)  # moving the state changes its own row even when the old table is current
+            targets.append(agents_block.FILE)
     if planned_preset[1]:
         targets.append("pyproject.toml")
     if any(s.startswith("the stack's recipe") for s in steps):
@@ -352,7 +319,6 @@ def _preflight(repo: Path, steps: list[str], env: Mapping[str, str], planned_pre
 
 
 def _mise_targets(repo: Path, steps: list[str], env: Mapping[str, str]) -> list[str]:
-    # Include tools introduced by render/hooks/beads, but a machine with no readable version writes no mise file.
     tools = set(_mise_needed(repo, detect(repo, load_state(repo)), env))
     groups = toml_table(_tables(repo)[0], "dependency-groups")
     rust_just = any(isinstance(deps, list) and any(str(d).startswith("rust-just") for d in deps) for deps in groups.values())
@@ -405,22 +371,20 @@ def _move_and_apply(
 
 def _report_refusal(exc: Exception, moved: list[str]) -> None:
     sys.stderr.write(f"init: {exc}\n")
-    if moved:  # the owner must learn the repo is half-migrated: the state file already left its old place
+    if moved:
         sys.stderr.write(f"init: already moved before the refusal: {', '.join(moved)}\n")
 
 
 def _report_move(*, moved: bool, source: str, repo: Path, written: list[str]) -> None:
-    """The approval line: both state paths, and each file the render rewrote that a `[[protected]]` pattern covers."""
     if moved and config.state(repo)[0].protected:
         patterns = values.protected_paths(repo)
-        files = [name.partition(" (")[0] for name in written]  # "AGENTS.md (values region)" names the file before the note
+        files = [name.partition(" (")[0] for name in written]
         rewritten = [name for name in files if any(fnmatchcase(name, pattern) for pattern in patterns)]
         _out("protected: the owner must approve the changed protected paths when running the gate:")
         _out(f"{APPROVED_ENV}={','.join(dict.fromkeys([source, config.STATE_FILE, *rewritten]))}")
 
 
 def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str], chosen: SettingsConfig | None) -> list[str] | int:
-    """What `blueprint apply` writes (hooks and beads by the config, or `chosen`), `taken` docs overwritten: the files, or an exit code."""
     state = _validate(repo)
     if isinstance(state, int):
         return state
@@ -442,9 +406,8 @@ def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str], chosen
 
 
 def setup_notes(repo: Path, env: Mapping[str, str], *, hooks: bool, beads: bool) -> list[str]:
-    """What the owner should know about the repo's setup beyond the files: a missing manifest, hooks, shelf pins, beads."""
     notes: list[str] = []
-    folder = python_stack_folder(repo)  # the project the rendered gate names (`uv run --project <folder>`; ADR 0034)
+    folder = python_stack_folder(repo)
     manifest = "pyproject.toml" if folder == "." else f"{folder}/pyproject.toml"
     if not (repo / manifest).is_file():
         run = "uv run python -m gate_runner" if folder == "." else f"uv run --project {folder} python -m gate_runner"

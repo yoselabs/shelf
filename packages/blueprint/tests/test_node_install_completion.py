@@ -1,5 +1,3 @@
-"""The rendered `install` recipe waits for a COMPLETE install: a half-filled `node_modules/` is never taken for one (a2kay PR 179)."""
-
 from __future__ import annotations
 
 import os
@@ -14,7 +12,6 @@ if TYPE_CHECKING:
 
     from blueprint.testing import Repo
 
-# `node_modules/` appears at once, the packages (`done`) only at the end: what a real install looks like from outside.
 _SLOW_PNPM = """#!/bin/sh
 echo run >> "$INSTALL_LOG"
 mkdir -p node_modules
@@ -30,7 +27,6 @@ touch node_modules/done
 
 
 def _module(repo: Repo, folder: str) -> str:
-    """The node steps' recipes as planned, the release forms included (`render` keeps those only for a repo with a release gate)."""
     prefix = "" if folder == "." else f"{folder}/"
     repo.write(f"{prefix}package.json", '{"devDependencies":{"vitest":"1","vite":"1"}}')
     repo.write(f"{prefix}pnpm-lock.yaml", "one\n")
@@ -62,7 +58,6 @@ def _code(run: subprocess.Popen[str]) -> int:
 
 
 def _wait_until_installing(run: subprocess.Popen[str]) -> None:
-    """Block until the fake pnpm says `node_modules/` exists; an exit first gives end-of-file, which fails here."""
     assert run.stderr is not None
     assert run.stderr.readline() == "started\n"
 
@@ -93,7 +88,7 @@ def test_a_killed_install_is_redone(repo: Repo, tmp_path: Path) -> None:
     script, log, modules = _script(repo), tmp_path / "log", repo.root / "ui" / "node_modules"
     first = _start(repo, script, log, INSTALL_SECONDS="30")
     _wait_until_installing(first)
-    os.killpg(first.pid, signal.SIGKILL)  # the group this test started: the script and its fake pnpm
+    os.killpg(first.pid, signal.SIGKILL)
     first.communicate(timeout=30)
     assert _code(_start(repo, script, log, BLUEPRINT_INSTALL_WAIT="20")) == 0
     assert (modules / "done").exists()

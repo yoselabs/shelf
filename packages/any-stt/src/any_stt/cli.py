@@ -1,9 +1,3 @@
-"""The `any-stt` command: the composition root that turns flags into engines.
-
-Verbs: ``transcribe`` one file, ``text`` print one as markdown, ``drain`` a folder (N workers, inside the machine slots),
-``embed`` a voice, ``match`` a clip to it.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -40,16 +34,12 @@ APP = "any-stt"
 
 @dataclass(frozen=True)
 class Help:
-    """A flag's help line, in the shape verb-cli reads from `Annotated` metadata (duck-typed, so no pydantic here)."""
-
     description: str
     alias: str | None = None
 
 
 @dataclass(frozen=True)
 class Settings:
-    """Shared by every verb."""
-
     engine: Annotated[EngineName, Help("speech engine; another one is used only when named, never as a fallback (default: fluidaudio)")] = (
         "fluidaudio"
     )
@@ -76,7 +66,7 @@ class Settings:
 
 def make_transcriber(s: Settings) -> Transcriber:
     if s.engine == "fluidaudio":
-        from any_stt.adapters import FluidAudioCli  # noqa: PLC0415  only the chosen engine is imported
+        from any_stt.adapters import FluidAudioCli  # noqa: PLC0415
 
         binary = _fluidaudio_bin(s)
         return FluidAudioCli(binary, runtime=runtime_of(binary), model_version=s.model_version, budget_gb=s.budget_gb)
@@ -108,7 +98,6 @@ def _fluidaudio_bin(s: Settings) -> Path:
 
 
 def _warn_if_diarizer_failed(transcript: Transcript) -> None:
-    """The transcript is kept without speakers (exit code 0); the reason and the fix go to stderr so the caller can see it."""
     d = transcript.provenance.diarizer
     if d.get("status") != "failed":
         return
@@ -130,6 +119,16 @@ def _slots(s: Settings) -> Slots:
     return Slots(s.transcribe_slots or auto.transcribe, s.diarize_slots or auto.diarize, s.total_slots or auto.total)
 
 
+_DOCS = {
+    "setup": "Build FluidAudio's command line at the pinned commit and install it, so no path flag is ever needed.",
+    "transcribe": "Transcribe one audio file into one JSON file (default: beside the audio, `<stem>.stt.json`); --diarize adds speakers.",
+    "text": "Print a stored transcript as markdown: a front-matter header, then one `[MM:SS] S1: text` turn per paragraph.",
+    "drain": "Transcribe every audio file under ROOT without a current transcript, one model per machine.",
+    "embed": "Embed a voice (a clip, or START to END seconds of it) and save it to OUT.",
+    "match": "Print how alike a clip's voice is to a saved voice (1 is identical); compare against a threshold you calibrated.",
+}
+
+
 def _speech(build: Callable[[Settings], Pipeline], leases_root: Callable[[], Path], s: Settings) -> Speech:
     return Speech(build(s), leases_root(), _slots(s))
 
@@ -144,7 +143,6 @@ def _verbs(
         *,
         agent: Annotated[bool, Help("print the agent text (`[MM:SS] S1: text` per speaker per minute) instead of the JSON's path")] = False,
     ) -> int:
-        """Transcribe one audio file into one JSON file (default: beside the audio, `<stem>.stt.json`); --diarize adds speakers."""
         transcript = asyncio.run(_speech(build, leases_root, settings).transcribe(audio, out))
         if settings.diarize:
             _warn_if_diarizer_failed(transcript)
@@ -152,7 +150,6 @@ def _verbs(
         return 0
 
     def drain(root: Annotated[Path, POSITIONAL], settings: Settings, pattern: str = "**/audio.*", out_name: str = "stt.json") -> int:
-        """Transcribe every audio file under ROOT without a current transcript, one model per machine."""
 
         def scan() -> list[Job]:
             return [Job(a, a.with_name(out_name)) for a in sorted(root.glob(pattern)) if a.is_file()]
@@ -164,7 +161,6 @@ def _verbs(
     def embed(
         audio: Annotated[Path, POSITIONAL], settings: Settings, out: Path, start: float | None = None, end: float | None = None
     ) -> int:
-        """Embed a voice (a clip, or START to END seconds of it) and save it to OUT."""
         voice = embedder(settings).embed(audio, start=start, end=end)
         out.write_text(json.dumps({"model": voice.model, "vector": list(voice.vector)}), encoding="utf-8")
         return 0
@@ -172,7 +168,6 @@ def _verbs(
     def match(
         audio: Annotated[Path, POSITIONAL], settings: Settings, voice: Path, start: float | None = None, end: float | None = None
     ) -> int:
-        """Print how alike a clip's voice is to a saved voice (1 is identical); compare against a threshold you calibrated."""
         saved = json.loads(voice.read_text(encoding="utf-8"))
         known = Voice(saved["model"], tuple(saved["vector"]))
         sys.stdout.write(f"{embedder(settings).embed(audio, start=start, end=end).similarity(known):.4f}\n")
@@ -183,13 +178,11 @@ def _verbs(
         *,
         agent: Annotated[bool, Help("the compact agent text: speaker lines joined, a new line every minute")] = False,
     ) -> int:
-        """Print a stored transcript as markdown: a front-matter header, then one `[MM:SS] S1: text` turn per paragraph."""
         transcript = Transcript.load(file)
         sys.stdout.write(transcript.to_agent_text() if agent else str(transcript.to_markdown()))
         return 0
 
     def setup(what: Annotated[Literal["fluidaudio"], POSITIONAL]) -> int:
-        """Build FluidAudio's command line at the pinned commit and install it, so no path flag is ever needed."""
         try:
             target = install_fluidaudio(os.environ, Path.home())
         except SetupError as error:
@@ -208,7 +201,7 @@ def main(
     embedder: Callable[[Settings], VoiceEmbedder] = make_embedder,
     leases_root: Callable[[], Path] = lambda: app_dirs.state_dir(APP) / "leases",
 ) -> int:
-    cli = VerbCli(_verbs(build, embedder, leases_root), shared=Settings)
+    cli = VerbCli(_verbs(build, embedder, leases_root), shared=Settings, docs=_DOCS)
     return cli.parse(argv, prog=APP).exit_code()
 
 

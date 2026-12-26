@@ -1,5 +1,3 @@
-"""Test fixture — second plugin, higher priority (sorts before alpha)."""
-
 from __future__ import annotations
 
 from plugin_surface import PluginManifest, Unavailable

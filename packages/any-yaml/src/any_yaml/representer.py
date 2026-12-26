@@ -1,5 +1,3 @@
-"""Choose escaped block scalars from their logical value, before fold markers."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, override
@@ -20,7 +18,6 @@ class LosslessRepresenter(RoundTripRepresenter):
             return super().represent_data(data)
         representers = self.yaml_representers
         try:
-            # Keep ruamel's identity/anchor bookkeeping; change only this scalar's handler.
             self.yaml_representers = {**representers, type(data): LosslessRepresenter._escaped_block}
             return super().represent_data(data)
         finally:

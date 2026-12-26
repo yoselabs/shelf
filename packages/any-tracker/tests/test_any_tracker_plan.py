@@ -1,5 +1,3 @@
-"""The pure plan, one table of shapes: what a wanted list and a held list make."""
-
 from __future__ import annotations
 
 from dataclasses import replace
@@ -67,17 +65,22 @@ def test_the_text_compares_without_outer_blanks_or_line_ending_style() -> None:
 def test_a_task_whose_item_is_gone_closes_and_a_touched_one_says_why() -> None:
     [quiet] = plan([], [held("a")]).steps
     [busy] = plan([], [held("a", touched=True)]).steps
-    assert isinstance(quiet, Close) and quiet.comment == ""
-    assert isinstance(busy, Close) and busy.comment
+    assert isinstance(quiet, Close)
+    assert quiet.comment == ""
+    assert isinstance(busy, Close)
+    assert busy.comment
 
 
 def test_a_done_item_closes_its_task_refreshing_a_changed_text_first() -> None:
     [same] = plan([item("a", owed=False)], [held("a")]).steps
     [differs] = plan([item("a", "Fresh", owed=False)], [held("a")]).steps
     [no_text] = plan([Item("a", owed=False)], [held("a", title="Other")]).steps
-    assert isinstance(same, Close) and same.refresh is None
-    assert isinstance(differs, Close) and differs.refresh == item("a", "Fresh", owed=False)
-    assert isinstance(no_text, Close) and no_text.refresh is None
+    assert isinstance(same, Close)
+    assert same.refresh is None
+    assert isinstance(differs, Close)
+    assert differs.refresh == item("a", "Fresh", owed=False)
+    assert isinstance(no_text, Close)
+    assert no_text.refresh is None
 
 
 def test_a_done_item_with_no_open_task_does_nothing() -> None:
@@ -87,14 +90,17 @@ def test_a_done_item_with_no_open_task_does_nothing() -> None:
 
 def test_a_closed_task_with_owed_work_warns_and_is_never_made_again() -> None:
     [step] = plan([item("a")], [held("a", closed=True)]).steps
-    assert isinstance(step, Warn) and step.kind == "closed_owed" and step.ids == ("h-1",)
+    assert isinstance(step, Warn)
+    assert step.kind == "closed_owed"
+    assert step.ids == ("h-1",)
 
 
 def test_a_task_the_sync_closed_is_reopened_when_owed_again_but_one_closed_otherwise_warns() -> None:
-    for reason in (GONE, DONE, "work item gone", "work done"):  # the last two: closed by 0.1.0
+    for reason in (GONE, DONE, "work item gone", "work done"):
         mine = replace(held("a", closed=True), close_reason=reason)
         assert kinds([item("a")], [mine]) == ["Reopen"]
-    assert len(GONE) >= 20 and len(DONE) >= 20  # bd lints close reasons
+    assert len(GONE) >= 20
+    assert len(DONE) >= 20
     assert kinds([item("a")], [replace(held("a", closed=True), close_reason="done by hand")]) == ["Warn"]
 
 
@@ -106,7 +112,9 @@ def test_the_reopen_policy_reopens_one_closed_holder_and_warns_on_two() -> None:
 
 def test_two_open_tasks_on_one_key_warn_and_nothing_is_guessed() -> None:
     [step] = plan([item("a", "Other")], [held("a", "h-2"), held("a", "h-1")]).steps
-    assert isinstance(step, Warn) and step.kind == "duplicate_key" and step.ids == ("h-1", "h-2")
+    assert isinstance(step, Warn)
+    assert step.kind == "duplicate_key"
+    assert step.ids == ("h-1", "h-2")
     assert kinds([], [held("a", "h-1"), held("a", "h-2")]) == ["Warn"]
 
 
@@ -116,7 +124,8 @@ def test_an_open_task_beside_a_closed_one_is_the_one() -> None:
 
 def test_a_labelled_task_with_no_key_warns() -> None:
     [step] = plan([], [held("", "h-9")]).steps
-    assert isinstance(step, Warn) and step.kind == "unkeyed"
+    assert isinstance(step, Warn)
+    assert step.kind == "unkeyed"
     assert not plan([], [held("", "h-9", closed=True)])
 
 
@@ -149,7 +158,8 @@ def test_a_done_item_with_no_title_needs_no_acceptance() -> None:
 
 def test_a_done_item_equal_to_its_task_closes_without_a_refresh() -> None:
     [step] = plan([item("a", owed=False)], [held("a")]).steps
-    assert isinstance(step, Close) and step.refresh is None
+    assert isinstance(step, Close)
+    assert step.refresh is None
 
 
 def test_text_cannot_move_between_the_parts_of_a_fingerprint() -> None:

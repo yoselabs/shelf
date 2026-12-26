@@ -1,10 +1,3 @@
-"""Whisper large-v3-turbo on MLX (the mlx-whisper package): the check that a spoken line said what it should.
-
-Words come from the segments, not from word timestamps: a segment's words share its span evenly. That is enough for the
-heard check (`any_tts.take.said_right`), which compares text; do not use these times for alignment. mlx-whisper reads
-the file with ffmpeg, so ffmpeg must be on PATH.
-"""
-
 from __future__ import annotations
 
 import threading
@@ -23,8 +16,6 @@ MODEL = "mlx-community/whisper-large-v3-turbo"
 
 
 class WhisperSegment(TypedDict):
-    """The three fields of mlx-whisper's segment dict that are read."""
-
     text: str
     start: float
     end: float
@@ -35,7 +26,7 @@ class WhisperResult(TypedDict):
 
 
 def _run_whisper(audio: str, model: str, language: str) -> WhisperResult:
-    import mlx_whisper  # noqa: PLC0415  the engine is optional
+    import mlx_whisper  # noqa: PLC0415
 
     return mlx_whisper.transcribe(audio, path_or_hf_repo=model, language=language)
 
@@ -53,8 +44,6 @@ def _words(segments: Sequence[WhisperSegment]) -> tuple[Word, ...]:
 
 
 class WhisperMlx:
-    """One call at a time (the peak counter is process-wide). Language is fixed per instance; the default is Russian."""
-
     def __init__(
         self,
         model: str = MODEL,

@@ -1,10 +1,3 @@
-"""`blueprint --list`: every checkpoint blueprint can report, with the fact that turns it on.
-
-Two sources: the registered checks (`model.REGISTRY`) and the rows the stack and framework profiles
-produce at run time (`stack.<stack>.<role>`, `framework.<name>.<role>`). Nothing is judged here and no
-repo is read; "turned on by" says only what the code knows.
-"""
-
 from __future__ import annotations
 
 import inspect
@@ -27,8 +20,6 @@ concerns.load()
 
 @dataclass(frozen=True)
 class Listed:
-    """One line of the listing."""
-
     id: str
     statement: str
     turned_on_by: str
@@ -77,7 +68,6 @@ def _profile_rows(kind: str, directory: object, roles: tuple[str, ...]) -> Itera
 
 
 def listing(prefix: str = "") -> list[Listed]:
-    """Every checkpoint whose id starts with `prefix`, sorted by id."""
     everything = [
         *_registered(),
         *_profile_rows("stack", PROFILE_DIR, ROLES),

@@ -1,12 +1,3 @@
-"""The one outcome ladder: what a vendor CLI said -> one reason string.
-
-Pure: no state, no I/O. The caller collects the harness's evidence, calls `classify`, then applies the effects of the reason in one place.
-The generic words (limit, credit, login, network) are here; each harness module owns the patterns only its CLI speaks and the ladder merges
-them. Vendor text enters through `vendor_err` (the vendor's own
-error event, or the CLI's own error result) and `stderr`; the model's answer text is never an argument, so a worker that says
-"rate limit" cannot take its lane out.
-"""
-
 import re
 from collections.abc import Callable, Mapping
 from functools import cache
@@ -19,11 +10,10 @@ from any_agent.quota import RateLimit
 type Exhaustion = Literal["window_exhausted", "credit_exhausted", "none"]
 
 
-# ---- PATTERNS: what vendors say lives in any_agent.vendors, what only a CLI says in its harness module ---------------------------
 def _cli_bad_request() -> tuple[str, ...]:
-    from any_agent.harnesses import claude, codex  # noqa: PLC0415 - harness modules do not import the ladder, but keep the edge lazy
+    from any_agent.harnesses import claude, codex  # noqa: PLC0415
 
-    return (*codex.BAD_REQUEST_PATTERNS, *claude.BAD_REQUEST_PATTERNS)  # a --resume thread the CLI does not know, a 4xx body it forwards
+    return (*codex.BAD_REQUEST_PATTERNS, *claude.BAD_REQUEST_PATTERNS)
 
 
 @cache
@@ -33,23 +23,20 @@ def _ladder_words(vendor_names: tuple[str, ...]) -> vendors.Words:
     return vendors.Words(limit=w.limit, credit=w.credit, spend=w.spend, login=w.login, network=w.network, bad_request=bad)
 
 
-NET_AMBIGUOUS = ("worker_failed", "vendor_blip", "hung")  # failures that name no cause of their own: the network may be it
+NET_AMBIGUOUS = ("worker_failed", "vendor_blip", "hung")
 
 
-# facts the caller measured that name a reason by themselves (a missing CLI, its own crash or signal, a free model gone): fact -> reason
 CALLER_FACTS = (("setup_failed", "setup"), ("crashed", "crash"), ("signal", "killed"), ("free_model_gone", "rate_limited"))
 
 
 class Outcome(NamedTuple):
     reason: str
     detail: str
-    source: str  # ours | event | stderr | exit
+    source: str
     exhaustion: Exhaustion = "none"
 
 
 class UnsupportedModel(NamedTuple):
-    """The requested model is unavailable; upgrading is advice, not proof the model exists or is entitled."""
-
     reason: Literal["model_unsupported"]
     detail: str
     source: str
@@ -59,7 +46,7 @@ class UnsupportedModel(NamedTuple):
 
 
 def _unsupported(text: str, src: str, harness: str) -> UnsupportedModel | None:
-    from any_agent.version import harness_version  # noqa: PLC0415 - pin imports the ladder; resolve release advice only on a failure
+    from any_agent.version import harness_version  # noqa: PLC0415
 
     patterns = {
         "codex": r"model_not_found|The ['\"][^'\"\n]+['\"] model is not supported when using Codex",
@@ -78,17 +65,16 @@ def _unsupported(text: str, src: str, harness: str) -> UnsupportedModel | None:
 
 
 def _ours(s: Mapping[str, Json], timed_out: bool, w: vendors.Words) -> Outcome | None:
-    """The reasons only facts we measured ourselves give: a secret, the watchdog, our own timeout."""
     if s.get("secret"):
         return Outcome("secrets", str(s["secret"]), "ours")
-    for fact, reason in CALLER_FACTS:  # the caller's own measurement, its words as the detail
+    for fact, reason in CALLER_FACTS:
         if s.get(fact):
             return Outcome(reason, str(s[fact]), "ours")
     if s.get("watchdog") == "limit":
         msg = str(s.get("msg") or "")
         return Outcome("credit_exhausted" if w.credit.search(msg) else "rate_limited", msg, "ours")
     marked = {"credit": "credit_exhausted", "logged_out": "logged_out"}.get(str(s.get("watchdog")))
-    if marked:  # another process marked the lane out: its own words, not a guess from text
+    if marked:
         return Outcome(marked, str(s.get("msg") or ""), "ours")
     if s.get("watchdog") == "hung":
         return Outcome("network" if s.get("net_up") is False else "hung", str(s.get("msg") or ""), "ours")
@@ -96,7 +82,6 @@ def _ours(s: Mapping[str, Json], timed_out: bool, w: vendors.Words) -> Outcome |
 
 
 def _by_status(http: Json, text: str, src: str) -> Outcome | None:
-    """The reason a 4xx status we measured gives."""
     if not isinstance(http, int) or not 400 <= http < 500:
         return None
     if http == 429:
@@ -107,7 +92,6 @@ def _by_status(http: Json, text: str, src: str) -> Outcome | None:
 
 
 def _by_text(text: str, src: str, work_seen: bool, w: vendors.Words) -> Outcome | None:
-    """The reason the vendor's words give, first match wins."""
     if w.credit.search(text):
         return Outcome("credit_exhausted", text, src)
     if w.limit.search(text):
@@ -122,7 +106,6 @@ def _by_text(text: str, src: str, work_seen: bool, w: vendors.Words) -> Outcome 
 
 
 def _by_exit(rc: int, vendor_event: str, stderr: str | None, work_seen: bool) -> Outcome | None:
-    """The reason the exit code and the vendor's error event give when no words matched."""
     if rc < 0 and not vendor_event:
         return Outcome("killed", f"signal {-rc}", "exit")
     if vendor_event:
@@ -144,15 +127,6 @@ def _classify_reason(
     *,
     harness: str,
 ) -> Outcome | UnsupportedModel | None:
-    """-> Outcome, or None when the run is done. First match wins.
-
-    rc: exit code (negative = a signal); vendor_err: the vendor's error text from its event stream; stderr: the CLI's stderr; timed_out: our
-    --timeout fired; work_seen: the worker did something before it failed; structured: facts we measured ourselves:
-    {"secret": cmd, "watchdog": "limit"|"credit"|"logged_out"|"hung", "msg": log line, "http_status": int, "net_up": False,
-    "setup_failed"|"crashed"|"signal"|"free_model_gone": the caller's words};
-    only: vendor names whose words count
-    beside `common` and the CLIs' own (none = every registered vendor).
-    harness: the actual CLI kind, for typed unsupported-model upgrade advice; OpenCode profiles use `opencode`."""
     s = structured or {}
     vendor_event, code = (vendor_err or "").strip(), rc or 0
     w = _ladder_words(tuple(sorted(only)))
@@ -182,7 +156,6 @@ def classify(
     harness: str = "",
     rate_limits: tuple[RateLimit, ...] = (),
 ) -> Outcome | UnsupportedModel | None:
-    """The existing reason ladder plus positive exhaustion evidence, independent of generic throttling."""
     result = _classify_reason(rc, vendor_err, stderr, timed_out, work_seen, structured, only, harness=harness)
     if result is None:
         return None
@@ -199,16 +172,12 @@ def classify(
 
 
 def with_network(o: Outcome | UnsupportedModel, net_up: Callable[[], bool]) -> Outcome | UnsupportedModel:
-    """`o`, or the network outcome when it was the network. `classify` trusts network words only before the worker did anything, and a
-    silent hang is only a network drop if the net is down: a failure with no cause of its own is checked against the words of a dropped
-    connection, then against one probe (`net_up`). Limits, logins, bad requests, secrets and timeouts are never second-guessed."""
     if o.reason in NET_AMBIGUOUS and (drops.looks_dropped(o.detail) or not net_up()):
         return Outcome("network", o.detail, o.source, o.exhaustion)
     return o
 
 
 def network_stop(evidence: str) -> Outcome:
-    """The outcome of a worker we stopped because the net probe stayed down: the harness's own words for a transient failure."""
     return Outcome("network", evidence, "event")
 
 
@@ -221,7 +190,6 @@ def says_spend(text: str, only: tuple[str, ...] = ()) -> bool:
 
 
 def limit_words(text: str, top: str | None) -> str:
-    """The window a limit message names ("weekly limit hit"), else `top` (the fullest window's name) or the plain words."""
     if re.search(r"free usage", text, re.IGNORECASE):
         return "free usage limit reached"
     for pat, word in ((r"week|7.?day", "weekly"), (r"5.?hour|five.?hour", "5-hour"), (r"daily|per day|\bday\b", "daily")):

@@ -1,5 +1,3 @@
-"""Build FluidAudio's command line at the commit Reco builds and install it where `find_fluidaudio` looks."""
-
 from __future__ import annotations
 
 import shutil
@@ -18,14 +16,14 @@ if TYPE_CHECKING:
 
 APP = "any-stt"
 FLUIDAUDIO_REPO = "https://github.com/FluidInference/FluidAudio"
-FLUIDAUDIO_COMMIT = "0b1f46289fe27d95b5e66ad8be46e64f5ee02ae7"  # the checkout Reco builds and our measurements used
+FLUIDAUDIO_COMMIT = "0b1f46289fe27d95b5e66ad8be46e64f5ee02ae7"
 BINARY = "fluidaudiocli"
 COMMIT_SUFFIX = ".commit"
-_STEP_TIMEOUT = 3600.0  # one git or swift step; a release build of FluidAudio is the long one
+_STEP_TIMEOUT = 3600.0
 
 
 class SetupError(AnySpeechError):
-    """The build could not be made; the message says what to fix."""
+    pass
 
 
 class StepRunner(Protocol):
@@ -33,13 +31,12 @@ class StepRunner(Protocol):
 
 
 def installed_binary(env: Mapping[str, str], home: Path) -> Path:
-    """Under the state dir, because the binary is rebuilt by `setup` and must survive a cache clean."""
     return app_dirs.state_dir(APP, env=env, home=home) / "bin" / BINARY
 
 
 def _run(args: Sequence[str | Path], *, cwd: Path | None = None) -> None:
     argv = [str(a) for a in args]
-    exit_ = run_inherited(argv, cwd=cwd, timeout=_STEP_TIMEOUT)  # output goes to the terminal: a build is watched
+    exit_ = run_inherited(argv, cwd=cwd, timeout=_STEP_TIMEOUT)
     if exit_ != 0:
         raise subprocess.CalledProcessError(exit_, argv)
 

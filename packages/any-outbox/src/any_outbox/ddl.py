@@ -1,5 +1,3 @@
-"""The table an application includes in its own schema."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -11,10 +9,6 @@ if TYPE_CHECKING:
 
 
 def outbox_ddl(table: str, kinds: Iterable[str] = ()) -> str:
-    """One CREATE TABLE statement for `table`; list the table in the Schema's `revisioned`.
-
-    `kinds` (the values of the application's own StrEnum) become a CHECK so a misspelt kind cannot be written; empty allows any.
-    """
     if not table.isidentifier():
         message = f"outbox table name {table!r} is not an identifier"
         raise ValueError(message)

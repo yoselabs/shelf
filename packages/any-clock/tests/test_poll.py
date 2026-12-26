@@ -53,7 +53,7 @@ async def test_poll_never_steps_past_the_deadline_even_one_reached_during_the_wa
     fake, src = FakeClock(0.0), Source(99)
     deadline = Deadline.after(5, fake.clock)
     done = await poll(src.read, src.step, settled=src.settled, wait=fake.wait, delay=2, deadline=deadline)
-    assert (done.value, done.settled, done.steps) == (2, False, 2)  # waits end at 2, 4, 6: the third step never runs
+    assert (done.value, done.settled, done.steps) == (2, False, 2)
     assert src.steps == 2
 
 

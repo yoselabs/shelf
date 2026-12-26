@@ -1,0 +1,12 @@
+id: sh-no-comment
+language: bash
+severity: error
+message: "Comments and docstrings are banned unless a program reads them. Make the code self-explanatory: rename, extract, retype. If you wanted a comment because the code is convoluted, rewrite or rethink it. `blueprint gate comments --fix` removes them."
+note: Only the shebang and a bare shellcheck directive stay.
+rule:
+  kind: comment
+  not:
+    any:
+      - regex: '^#\s*strict:\s*no -e\b'
+      - regex: '^#\s*shellcheck\s+(disable|source|source-path|shell|enable)='
+fix: ''

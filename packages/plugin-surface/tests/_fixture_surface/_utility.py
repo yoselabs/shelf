@@ -1,5 +1,3 @@
-"""Test fixture — utility module without MANIFEST. Must be skipped silently."""
-
 from __future__ import annotations
 
 

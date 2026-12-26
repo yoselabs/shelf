@@ -1,5 +1,3 @@
-"""Receipts: a green result remembered under a key of what it ran on, so the same work is never run twice."""
-
 from __future__ import annotations
 
 import datetime as dt

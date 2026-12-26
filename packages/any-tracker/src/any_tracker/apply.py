@@ -1,5 +1,3 @@
-"""Run a plan through a tracker. Every write carries the state it was planned from; the first refusal stops the run."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -24,10 +22,6 @@ class Done:
 
 
 class ApplyError(TrackerError):
-    """A write was refused. ``done`` is what landed; ``refusals`` is every step the tracker refused, with its error. A stale write
-    stops the run (plan again from a fresh read); a key already held is refused and the run goes on, so one clash does not hold back
-    the other keys. ``step`` and ``cause`` are the first refusal."""
-
     def __init__(self, done: tuple[Done, ...], refusals: tuple[tuple[Step, TrackerError], ...]) -> None:
         step, cause = refusals[0]
         self.kind = cause.kind
@@ -37,7 +31,6 @@ class ApplyError(TrackerError):
 
 
 def apply(tracker: Tracker, plan: Plan) -> tuple[Done, ...]:
-    """Perform every write of the plan in order (warnings write nothing) and say what was done."""
     done: list[Done] = []
     refused: list[tuple[Step, TrackerError]] = []
     for step in plan.writes:
@@ -69,7 +62,7 @@ def _run(tracker: Tracker, step: Step) -> str:
         if step.refresh is not None:
             now = tracker.update(now, step.refresh)
         closed = tracker.close(now, step.reason)
-        if step.comment:  # after the close: a refused close must not leave an open task saying it was closed
+        if step.comment:
             tracker.comment(closed, step.comment)
         return step.held.id
-    raise AssertionError(key_of(step))  # a Warn is never written
+    raise AssertionError(key_of(step))

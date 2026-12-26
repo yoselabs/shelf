@@ -1,5 +1,3 @@
-"""The local service a consumer holds, with one safe composition by default."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -20,8 +18,6 @@ if TYPE_CHECKING:
 
 
 class LocalService:
-    """Own a guarded ASGI service; health is public only behind the authority boundary."""
-
     def __init__(
         self,
         app: ASGIApp,
@@ -45,9 +41,7 @@ class LocalService:
         await self.app(scope, receive, send)
 
     def serving(self, *, port: int = 0, endpoint: Path | None = None) -> AbstractAsyncContextManager[str]:
-        """Serve for the body, yielding the bound URL and publishing it when requested."""
         return serve.serving(self, port=port, endpoint=endpoint)
 
     def run(self, *, port: int = 0, on_bound: Callable[[str], None] | None = None) -> None:
-        """Run the service on IPv4 loopback until uvicorn receives a stop signal."""
         serve.run(self, port=port, on_bound=on_bound)

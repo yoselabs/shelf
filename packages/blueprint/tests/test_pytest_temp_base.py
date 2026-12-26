@@ -1,5 +1,3 @@
-"""`stack.pytest-temp-base`: a pytest temp base with many files slows every pytest session start (shelf-d4qu)."""
-
 from __future__ import annotations
 
 import getpass

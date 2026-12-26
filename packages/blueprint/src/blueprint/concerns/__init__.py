@@ -1,5 +1,3 @@
-"""One module per concern; importing a module registers its checks."""
-
 from __future__ import annotations
 
 import importlib
@@ -33,6 +31,7 @@ MODULES = (
     "stacks.cli_parse",
     "stacks.hidden_files",
     "stacks.inline_escapes",
+    "stacks.comments_banned",
     "shell.shell",
     "uv.uv_tool",
     "uv.locked_parity",
@@ -56,6 +55,5 @@ MODULES = (
 
 
 def load() -> None:
-    """Import every concern module, so its checks join the registry."""
     for name in MODULES:
         importlib.import_module(f"{__name__}.{name}")

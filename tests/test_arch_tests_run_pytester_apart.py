@@ -1,12 +1,3 @@
-"""A test that runs an inner pytest through `pytester` runs it in a subprocess, never in-process.
-
-In-process runs share the xdist worker's `sys.modules`: an inner test module whose basename matches a real test module already
-imported in that worker fails collection with "import file mismatch" (2026-12-05: bdd-tags' inner `test_probe.py` against
-process-lock's `tests/test_probe.py`, red only when xdist put both on one worker). `runpytest_subprocess` gives the inner run its own
-interpreter; `runpytest` and `runpytest_inprocess` are refused. Each row of `_ALLOWED` is a file that runs in-process on purpose,
-with the reason; a new one never joins.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -20,8 +11,6 @@ if TYPE_CHECKING:
 _ROOT = Path(__file__).resolve().parent.parent
 _IN_PROCESS = {"runpytest", "runpytest_inprocess", "inline_run"}
 _ALLOWED = {
-    # its inner modules take pytester's default name (the outer test's own, unique) and load the repo's `tools.test_budget` plugin,
-    # which a subprocess run cannot import
     "tests/test_test_budget.py",
 }
 

@@ -1,5 +1,3 @@
-"""A tiny CLI/entry-point runner for the `a2lint.rules` a2effect ships."""
-
 from __future__ import annotations
 
 import ast
@@ -15,13 +13,11 @@ if TYPE_CHECKING:
 
 
 def discover_rules() -> dict[str, Callable[..., Iterable[LintMessage]]]:
-    """Load every rule registered under the `a2lint.rules` entry-point group."""
     eps = entry_points(group="a2lint.rules")
     return {ep.name: ep.load() for ep in eps}
 
 
 def lint_path(target: Path) -> list[LintMessage]:
-    """Run all discovered rules over `target` (a file or a directory tree)."""
     rules = discover_rules()
     files = [target] if target.is_file() else sorted(p for p in target.rglob("*.py") if p.is_file())
     messages: list[LintMessage] = []
@@ -37,7 +33,6 @@ def lint_path(target: Path) -> list[LintMessage]:
 
 
 def main(argv: list[str] | None = None) -> int:
-    """CLI entry: lint the given paths, print messages, exit non-zero on any error."""
     args = argv if argv is not None else sys.argv[1:]
     if not args:
         sys.stderr.write("usage: python -m a2effect.lint <path> [<path>...]\n")
@@ -50,7 +45,7 @@ def main(argv: list[str] | None = None) -> int:
             return 2
         all_messages.extend(lint_path(target))
     for msg in all_messages:
-        print(msg.format())  # noqa: T201 — CLI shim output is the contract
+        print(msg.format())  # noqa: T201
     return 1 if any(m.severity == "error" for m in all_messages) else 0
 
 

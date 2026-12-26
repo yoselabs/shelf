@@ -1,9 +1,3 @@
-"""The guard: run a call under a key, turn its outcome into a counted fact.
-
-A breaker wrapped around code that never raises is inert. `judge` reads the *result* as well as the error, so a bad return value
-(an error page, a blocked status) counts the same as an exception.
-"""
-
 from __future__ import annotations
 
 import time
@@ -26,9 +20,6 @@ class BreakerOpenError(Exception):
 
 
 class Guard[T]:
-    """`judge(result, error)` returns a failure kind, OK, or None for "not counted" (the caller's fault, a network drop).
-    The error, when there was one, is re-raised after it is recorded; the result is returned even when judged a failure."""
-
     def __init__(
         self,
         ledger: Ledger,
@@ -55,4 +46,4 @@ class Guard[T]:
             self.ledger.record(Fact(kind, self.clock(), self.key, source=source, note=note))
         if error is not None:
             raise error
-        return result  # type: ignore[return-value]  # error is None here, so the call returned a T
+        return result  # type: ignore[return-value]

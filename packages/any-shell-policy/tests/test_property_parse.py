@@ -1,5 +1,3 @@
-"""Property tests: the round trip through shlex.join, quoted separators, and no input raises."""
-
 from __future__ import annotations
 
 import shlex
@@ -14,7 +12,6 @@ from any_shell_policy.parse import strip_heredocs
 from any_shell_policy.paths import path_arguments, search_paths
 from any_shell_policy.readers import sed_print_only
 
-# Any printable word, newlines included; NUL cannot appear in a shell word.
 _WORD = st.text(st.characters(blacklist_characters="\x00", blacklist_categories=("Cs",)), min_size=1, max_size=12)
 _SYNTAX = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "}", "for", "select", "case", "done", "fi", "esac"}
 _SEPARATORS = ["|", "||", "&&", ";", "&", "\n", "(", ")", "`", "$(", ">", "<", ";;", "#"]
@@ -28,8 +25,6 @@ def test_parse_of_joined_argv_is_that_argv(argv: list[str]) -> None:
 
 
 def _keyword_or_assign_head(argv: list[str]) -> bool:
-    # A leading `if`, `FOO=1`, `for`... is shell syntax, not an argument, and `eval X` is parsed as the script X:
-    # the property is about plain commands.
     return argv[0] in _SYNTAX or "=" in argv[0] or (argv[0] == "eval" and len(argv) > 1)
 
 

@@ -1,5 +1,3 @@
-"""PhaseClock: a stack of named phases over an injected clock."""
-
 from __future__ import annotations
 
 import math
@@ -12,22 +10,6 @@ if TYPE_CHECKING:
 
 
 class PhaseClock:
-    """Time attributed to named phases; the innermost open phase owns the current instant.
-
-    Entering a phase pauses the one around it; leaving resumes it. Time outside every `phase()` block belongs to
-    `root`, so no instant is unowned and total attributed time equals wall time at the same instant, within float rounding.
-    Separate totals() and wall() calls read the clock separately; time may advance between them.
-    The clock cannot stop a caller entering the wrong phase.
-
-    Thread-safe: one lock guards all state, and no time is lost or counted twice under concurrent calls. The phase stack
-    is shared by every thread, not kept per thread: `phase()` from two threads at once nests in arrival order (the
-    later one sits inside the earlier), exits pop the innermost open phase whichever thread leaves, and `book()`'s donor
-    is the innermost open phase at the moment of the call. Time is attributed to that one shared stack, so use
-    `phase()` from several threads only if that reading is what you mean; `book()` from many threads is the safe case.
-
-    `elapsed` starts the clock part-way through: it has already run that many seconds, all owned by `root`.
-    """
-
     def __init__(
         self,
         now: Callable[[], float],
@@ -53,14 +35,9 @@ class PhaseClock:
 
     @property
     def started(self) -> float:
-        """The `now()` reading the clock counts from: the construction reading minus `elapsed` (back-dated)."""
         return self._t0
 
     def _book(self) -> float:
-        """Book the time since the last read to the owning phase; returns the high-water clock reading.
-
-        A clock stepping back is ignored until it passes its old high-water mark, so nothing is booked twice.
-        """
         t = max(self._now(), self._last)
         self._totals[self._stack[-1]] += t - self._last
         self._last = t
@@ -68,7 +45,6 @@ class PhaseClock:
 
     @contextmanager
     def phase(self, name: str) -> Generator[None]:
-        """Own the time inside the block; the surrounding phase pauses. Leaves cleanly on an exception."""
         with self._lock:
             self._book()
             self._stack.append(name)
@@ -83,15 +59,6 @@ class PhaseClock:
                     self._stack.pop()
 
     def book(self, phase: str, seconds: float) -> float:
-        """Move already-measured `seconds` from the innermost open phase (the donor) into `phase`; returns what moved.
-
-        For time the caller measured itself, after the fact, where a `phase()` block cannot wrap it. The donor is
-        `current()` at call time, so the moved seconds were being counted there and `sum(totals().values())` stays
-        `wall()`. The move is capped at the donor's total so no total goes negative; a negative, zero or NaN `seconds`
-        moves nothing, and booking into the donor itself moves nothing (returns 0.0). A booked exempt phase lowers
-        `charged()`; a booked limited phase can make `over()` report it. Safe from any thread;
-        the donor is the shared stack's innermost phase.
-        """
         with self._lock:
             self._book()
             donor = self._stack[-1]
@@ -111,7 +78,6 @@ class PhaseClock:
             return self._book() - self._t0
 
     def total(self, name: str) -> float:
-        """Seconds owned by `name` so far, live while it is open; 0 for a phase never entered."""
         with self._lock:
             self._book()
             return self._totals.get(name, 0.0)
@@ -122,12 +88,9 @@ class PhaseClock:
             return dict(self._totals)
 
     def charged(self) -> float:
-        """Seconds owned by every phase that is not exempt."""
         return sum(s for name, s in self.totals().items() if name not in self._exempt)
 
     def over(self) -> list[tuple[str, float, float]]:
-        """`(phase, spent, limit)` for each limited phase past its limit, then `("charged", spent, budget)` when
-        `charged()` is past `budget`; empty while inside."""
         totals = self.totals()
         found = [(name, totals.get(name, 0.0), cap) for name, cap in self._limits.items() if totals.get(name, 0.0) > cap]
         spent = sum(s for name, s in totals.items() if name not in self._exempt)

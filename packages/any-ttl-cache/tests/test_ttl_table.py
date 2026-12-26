@@ -1,5 +1,3 @@
-"""TtlTable: expiry, lazy eviction and the injected clock, over an in-memory sqlite."""
-
 from __future__ import annotations
 
 import aiosqlite
@@ -47,7 +45,7 @@ async def test_miss_is_none(conn) -> None:
 
 
 async def test_put_then_get_returns_values_and_both_timestamps(conn) -> None:
-    clock = FakeClock(1_000.9)  # the stored second is the integer part
+    clock = FakeClock(1_000.9)
     table = _table(clock)
     await table.ensure(conn)
     await table.put(conn, ("a", "en"), ("hello",), ttl_s=60)

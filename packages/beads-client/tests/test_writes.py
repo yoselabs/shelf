@@ -20,7 +20,7 @@ def fixture(name: str) -> str:
 
 
 def argv(script: Script, n: int = 0) -> list[str]:
-    return script.calls[n][3:-1]  # between `bd --actor X` and `--json`
+    return script.calls[n][3:-1]
 
 
 def test_create_returns_the_id(bd: Bd, script: Script) -> None:
@@ -305,7 +305,7 @@ def posted(script: Script) -> list[list[str]]:
 def test_comment_once_posts_the_text_as_given_and_returns_the_comment(bd: Bd, script: Script) -> None:
     script.say(comments_json()).say("").say(comments_json("timed out, attempt 9"))
     assert bd.comment_once("a-1", "timed out, attempt 9").text == "timed out, attempt 9"
-    assert posted(script) == [["comments", "add", "a-1", "timed out, attempt 9"]]  # nothing added to the body
+    assert posted(script) == [["comments", "add", "a-1", "timed out, attempt 9"]]
 
 
 def test_comment_once_returns_the_matching_comment_and_posts_nothing(bd: Bd, script: Script) -> None:
@@ -323,7 +323,7 @@ def test_comment_once_does_not_match_a_different_text(bd: Bd, script: Script) ->
 def test_comment_once_after_a_lost_answer_reads_back_instead_of_posting_twice(bd: Bd, script: Script) -> None:
     script.say(comments_json()).say("", "connection reset", code=1).say(comments_json("timed out, attempt 9"))
     assert bd.comment_once("a-1", "timed out, attempt 9").author == "tester"
-    assert len(posted(script)) == 1  # the one post that was ambiguous; no second
+    assert len(posted(script)) == 1
 
 
 def test_comment_once_when_nothing_landed_raises_the_original_error_so_a_retry_is_safe(bd: Bd, script: Script) -> None:

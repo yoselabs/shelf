@@ -1,5 +1,3 @@
-"""node: a repo set up the profile's way passes every role; the same repo with an empty gate fails the gate-run ones."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -84,14 +82,11 @@ def test_a_repo_with_only_the_manifest_is_not_set_up_on_its_roles(repo: Repo, st
     assert rows[f"stack.{stack}.architecture"] is Verdict.NOT_SET_UP
 
 
-# --- a repo with two stacks (mission task 5): one gate, each stack judged on its own steps, contact through a declared edge ---
-
 _PY_GATE = "lint:\n\tuv lock --check\n\tuv run ruff format --check .\n\tuv run ruff check .\n"
 _PYPROJECT = '[project]\nname = "x"\nrequires-python = ">=3.12"\n\n[tool.ruff]\nline-length = 100\n'
 
 
 def _mixed(repo: Repo, *, node_steps: bool = True, edge: bool = True, contract: bool = True) -> None:
-    """Python at the root, Node in web/: one Makefile gate runs both stacks' steps."""
     repo.write("pyproject.toml", _PYPROJECT)
     repo.write("uv.lock", "")
     for rel, text in {**_TYPOS, **_NODE_FILES}.items():
@@ -147,7 +142,6 @@ def test_a_declared_edge_with_its_contract_file_passes(repo: Repo) -> None:
     ],
 )
 def test_python_and_scripts_only_node_edges_resolve_only_present_stacks(repo: Repo, source: str, target: str, verdict: Verdict) -> None:
-    # shelf-xgi5: the detected node-tooling name is valid at either end of an edge.
     repo.write("pyproject.toml", _PYPROJECT)
     repo.write("uv.lock", "")
     repo.write("package.json", '{"scripts": {"build": "tailwindcss -i in.css -o out.css"}}')
@@ -206,7 +200,6 @@ def test_the_node_spelling_and_hooks_rows_accept_codespell_for_typos(repo: Repo)
 
 
 def test_the_node_spelling_row_accepts_typos_in_the_config_folder_where_the_layout_rule_puts_it(repo: Repo) -> None:
-    """2026-12-15: `layout.root-files-in-config` wanted typos.toml in .config/ and the spelling row only looked at the root."""
     for rel, text in _NODE_FILES.items():
         repo.write(rel, text)
     repo.write(".config/typos.toml", "[default]\n")
@@ -230,9 +223,6 @@ def test_the_node_spelling_and_hooks_rows_accept_blueprints_lint_changed_as_code
     rows = _rows(repo, "node")
     assert rows["stack.node.spelling"] is Verdict.PASSING
     assert rows["stack.node.hooks"] is Verdict.PASSING
-
-
-# --- shelf-meqv: the codespell config sits in the Python stack's folder -------------------------------------------------------
 
 
 def _backend_spell(repo: Repo, spell_paths: str) -> None:
@@ -277,7 +267,6 @@ def test_no_spell_paths_means_codespell_reads_only_its_own_folder(repo: Repo) ->
 
 
 def test_a_declared_test_script_is_the_tests_role_without_vitest(repo: Repo) -> None:
-    """shelf-nbmm.7 (consumer item 35): jsdom suites run by `pnpm test` were the tests; the row wanted vitest in package.json."""
     _set_up(repo, "node")
     repo.write(
         "package.json",

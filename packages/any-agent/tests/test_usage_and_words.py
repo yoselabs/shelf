@@ -1,5 +1,3 @@
-"""Summary.usage() reads `res` once (unknown is not zero); LaunchInputs refuses a model, effort or resume that is not one word."""
-
 import dataclasses
 from collections.abc import Callable
 
@@ -30,7 +28,10 @@ def test_no_usage_is_none_not_zero(res: dict[str, object]) -> None:
 
 def test_a_request_count_alone_is_usage_with_unknown_tokens() -> None:
     u = Summary(res={"requests": 3}).usage()
-    assert u is not None and u.requests == 3 and u.input is None and not u.counted
+    assert u is not None
+    assert u.requests == 3
+    assert u.input is None
+    assert not u.counted
 
 
 @pytest.mark.parametrize("field", ["model", "effort", "resume"])

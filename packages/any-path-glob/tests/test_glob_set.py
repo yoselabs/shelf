@@ -1,5 +1,3 @@
-"""A consumer holds an ordered, deduplicated set of path globs."""
-
 from __future__ import annotations
 
 from any_path_glob import Glob, GlobSet

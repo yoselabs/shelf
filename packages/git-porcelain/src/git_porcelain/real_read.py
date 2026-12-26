@@ -1,6 +1,3 @@
-"""RealGit's reads: every parser lives in ``real_parse``, every argv here. A read never changes the repository
-(``--no-optional-locks`` where git would otherwise refresh the index)."""
-
 from __future__ import annotations
 
 import hashlib
@@ -47,14 +44,12 @@ _CONFIG_KEYS: Final = r"^(core\.(worktree|bare)|extensions\.worktreeconfig)$"
 
 
 def _rev_memo[T](repo: RealRepo, key: object, revs: Sequence[str], compute: Callable[[], T]) -> T:
-    """Memoize an answer about revisions: forever when all are shas, while the ref files are unchanged otherwise."""
     if all(real_cache.is_sha(r) for r in revs):
         return repo.memo(key, compute)
     return real_cache.refs_memo(repo, key, revs, compute)
 
 
 def head_of(wt: RealWorktree) -> Sha | None:
-    """HEAD's commit; None on an unborn branch."""
     done = wt.try_run("rev-parse", "--verify", "-q", "HEAD")
     return Sha(done.out.strip()) if done.rc == 0 and done.out.strip() else None
 
@@ -69,7 +64,6 @@ def unmerged(wt: RealWorktree) -> tuple[str, ...]:
     return tuple(sorted(p for p in out.split("\0") if p))
 
 
-# -- Repo -------------------------------------------------------------------------------------------------
 def identity(repo: RealRepo) -> RepoIdentity:
     def compute() -> RepoIdentity:
         common = Path(repo.run(repo.path, "rev-parse", "--path-format=absolute", "--git-common-dir").out.strip())
@@ -131,7 +125,6 @@ def branches(repo: RealRepo, prefix: str) -> tuple[tuple[str, Sha], ...]:
 
 
 def commit(repo: RealRepo, rev: str) -> Sha:
-    """The commit ``rev`` names; ``MissingRevision`` when it names none."""
     validate_revisions(rev)
     done = repo.try_run(repo.path, "rev-parse", "--verify", "--end-of-options", f"{rev}^{{commit}}")
     if done.rc:
@@ -146,7 +139,7 @@ def tree(repo: RealRepo, rev: str) -> Tree | None:
     validate_revisions(rev)
 
     def resolve() -> Sha | None:
-        if ":" in rev:  # ``rev:folder``: a suffix such as ``^{tree}`` would be read as part of the path
+        if ":" in rev:
             if "\n" in rev:
                 return None
             done = repo.run(repo.path, "cat-file", "--batch-check", stdin=f"{rev}\n")
@@ -177,7 +170,6 @@ def tree(repo: RealRepo, rev: str) -> Tree | None:
 
 
 def read_regular(repo: RealRepo, rev: str, path: str) -> bytes | None:
-    """Read only a regular entry from the resolved commit, refusing non-tree ancestors."""
     if why := unsafe_repo_path(path):
         raise ValueError(why)
     resolved = repo.commit(rev)
@@ -199,7 +191,6 @@ def read_regular(repo: RealRepo, rev: str, path: str) -> bytes | None:
 
 
 def read_regular_many(repo: RealRepo, rev: str, paths: Sequence[str]) -> dict[str, bytes | None]:
-    """Read regular entries in at most d + 2 Git calls for d path components; refuse in input order."""
     for path in paths:
         if why := unsafe_repo_path(path):
             raise ValueError(why)
@@ -265,8 +256,6 @@ def _regular_entries(
 
 
 def read_objects(repo: RealRepo, names: Sequence[str]) -> list[bytes | None]:
-    """Each blob ``names`` names (an id or ``rev:path``), in one ``cat-file --batch``; None for a missing or non-blob object.
-    A name holding a newline, which the batch cannot carry (``-Z`` needs git 2.43), is read on its own."""
     plain = [n for n in names if "\n" not in n]
     found: dict[str, bytes | None] = {}
     if plain:
@@ -294,11 +283,9 @@ def worktrees(repo: RealRepo, *, with_dirty: bool) -> tuple[WorktreeInfo, ...]:
     )
 
 
-# -- Worktree ---------------------------------------------------------------------------------------------
 def health(wt: RealWorktree) -> Health:
     asked = wt.try_run("config", "--show-origin", "--get-regexp", _CONFIG_KEYS, pin=False)
     if asked.rc > 1 and (found := wt.repo.git_dir(wt.path)) is not None:
-        # a core.worktree that points nowhere makes git die in setup: read the config file itself
         asked = wt.try_run(
             "config",
             "--file",
@@ -330,8 +317,6 @@ def snapshot(wt: RealWorktree, base: str, *, inputs: Sequence[str] = ()) -> Snap
     repo = wt.repo
     text = wt.run(_NO_LOCK, "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all").out
     state = real_parse.parse_status(text)
-    # An input may name a directory whose ignored contents status never lists.
-    # Rebuild when inputs are declared rather than cache an incomplete signature.
     key = real_cache.tree_key(wt.path, text, (*state.tracked, *state.untracked)) if repo.memoize and not inputs else None
     cached = repo.snapshots.get(str(wt.path))
     if key is not None and cached is not None and cached[0] == key:

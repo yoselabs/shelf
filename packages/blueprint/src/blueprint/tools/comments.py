@@ -1,12 +1,3 @@
-"""The real comments of a file, by its language: never a string, a docstring or a document.
-
-Python is tokenized. A hash language (shell, just, YAML, TOML, Dockerfile, GDScript, anything unknown) and a C-like one (JS, TS,
-CSS, C#) are read line by line with quotes skipped. An unclosed quote is read as a plain character, so an apostrophe cannot hide the
-rest of a line. A marker inside a multi-line string counts, which only ever fails closed. So does every line after an unclosed `/*`.
-
-gitleaks and codespell honour their marker on any raw line, a string or a document included, so those two are matched on raw lines.
-"""
-
 from __future__ import annotations
 
 import io
@@ -17,9 +8,7 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 
 PYTHON, HASH, C_LIKE = "python", "hash", "c"
-# Not a comment: `@no_type_check` and C#'s `#pragma` / `SuppressMessage` switch a checker off from code.
 CODE = "code"
-# A line of any file as written: what gitleaks and codespell read.
 RAW = "raw"
 NO_TYPE_CHECK = "no_type_check"
 
@@ -36,16 +25,12 @@ _CSHARP_CODE = re.compile(r"^\s*#\s*pragma\s+warning\s+disable\b|\[\s*(?:(?:asse
 
 @dataclass(frozen=True)
 class Comment:
-    """One comment without its opening marker, or one line of CODE or RAW. `leading`: a Python comment on a line of its own above
-    the first code."""
-
     family: str
     text: str
     leading: bool = False
 
 
 def family(path: str, text: str) -> str | None:
-    """The language `path` is read as; None for a document."""
     suffix = PurePosixPath(path).suffix.lower()
     if suffix in _DOCS:
         return None
@@ -55,15 +40,12 @@ def family(path: str, text: str) -> str | None:
 
 
 def _openers_at(line: str, start: int, language: str) -> int | None:
-    """Length of the comment opener at `start`, or None."""
     if language == C_LIKE:
         return next((len(o) for o in _C_OPENERS if line.startswith(o, start)), None)
-    # `${#x}` and `$#` are no comments: a shell comment starts a word.
     return 1 if line[start] == "#" and (start == 0 or line[start - 1] in " \t;&|()`") else None
 
 
 def _closing(line: str, start: int) -> int | None:
-    """Where the quote opened at `start` closes, or None when it does not on this line."""
     quote, i = line[start], start + 1
     while i < len(line):
         if line[i] == "\\" and quote != "'":
@@ -76,9 +58,8 @@ def _closing(line: str, start: int) -> int | None:
 
 
 def _line_comment(line: str, language: str) -> str | None:
-    """The comment on `line`, opener removed, or None."""
     stripped = line.lstrip()
-    if language == C_LIKE and stripped.startswith("*"):  # the continuation line of a block comment
+    if language == C_LIKE and stripped.startswith("*"):
         return stripped.lstrip("*/")
     i = 0
     while i < len(line):
@@ -99,7 +80,6 @@ def _by_line(text: str, language: str, reads_as: str) -> list[Comment]:
 
 
 def _c_comments(text: str, *, csharp: bool) -> list[Comment]:
-    """As `_by_line`, plus the lines of a `/* */` block that carry no marker of their own, and C#'s suppressions in code."""
     out: list[Comment] = []
     inside = False
     for line in text.splitlines():
@@ -126,10 +106,9 @@ def _tokenized(text: str) -> list[Comment]:
             elif token.type == tokenize.NAME and token.string == NO_TYPE_CHECK:
                 out.append(Comment(CODE, NO_TYPE_CHECK))
                 code_seen = True
-            elif token.type not in layout and not (token.type == tokenize.STRING and not code_seen):  # a docstring precedes code
+            elif token.type not in layout and not (token.type == tokenize.STRING and not code_seen):
                 code_seen = True
     except (tokenize.TokenError, SyntaxError, ValueError):
-        # A file Python cannot tokenize still has its lines; every `#` counts, which only fails closed.
         return [Comment(PYTHON, line.split("#", 1)[1]) for line in text.splitlines() if "#" in line]
     return out
 
@@ -155,6 +134,5 @@ def _in_language(path: str, text: str) -> list[Comment]:
 
 
 def comments(path: str, text: str) -> list[Comment]:
-    """Every comment of the file, in the language its name (or shebang) says (a document has none), and its raw lines."""
     text = text.replace("\r\n", "\n").replace("\r", "\n")
     return _in_language(path, text) + [Comment(RAW, line) for line in text.splitlines()]

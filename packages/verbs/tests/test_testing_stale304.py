@@ -1,5 +1,3 @@
-"""The stale-304 guard: after every write, a conditional GET with the old ETag is a 200 with a new ETag, never a 304."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -24,8 +22,6 @@ class Words(BaseModel):
 
 
 class Fake:
-    """An app's state with a fake revision counter. `bumps` names the writes that move it; the others forget."""
-
     def __init__(self, bumps: set[str]) -> None:
         self.words: list[str] = []
         self.revision = 0
@@ -39,17 +35,14 @@ class Fake:
         app = FastMCP("fake")
 
         def words(text: str) -> Words:
-            """The words containing `text`."""
             return Words(words=[w for w in self.words if text in w])
 
         def add(word: str) -> Words:
-            """Add a word."""
             self.words.append(word)
             self._wrote("add")
             return Words(words=self.words)
 
         def clear() -> Words:
-            """Forget every word."""
             self.words.clear()
             self._wrote("clear")
             return Words(words=[])
@@ -111,7 +104,6 @@ async def test_a_write_that_fails_is_reported_not_taken_for_a_pass() -> None:
     _, server, etag = fake({"add", "clear"})
 
     def boom() -> Words:
-        """A write that always fails."""
         msg = "no"
         raise ValueError(msg)
 

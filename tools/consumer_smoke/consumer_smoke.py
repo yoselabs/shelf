@@ -27,47 +27,39 @@ if TYPE_CHECKING:
     from collections.abc import Sequence
 
 SHELF = Path(__file__).resolve().parents[2]
-# a2kay is the corpus's anchor (`.config/corpus-diff/corpus.toml` names it; the corpus root is ~/Workspaces).
 DEFAULT_CONSUMER = Path.home() / "Workspaces" / "a2kay"
 PROJECT = "backend"
-TAIL = 25  # lines of a failing command's output to show when no row line names the failure
-ROWS_SHOWN = 60  # failing rows of one command to show
-# A blueprint row that did not pass: its verdict word (`failing`, `not set up`) anywhere in the line.
+TAIL = 25
+ROWS_SHOWN = 60
 ROW_NOT_PASSING = re.compile(r"\b(?:failing|not set up)\b")
-TIMEOUT = 1800.0  # seconds one command may take: a cold install of the consumer is slow, a hang must not hang the release
-DIFF_LINE = re.compile(r"^\s*[+-]")  # a rendered file's diff is quoted in the audit: its prose is not a row
-# What the engine says about the consumer itself, not about the engine: a declaration it refuses by name, the upgrade plan the consumer
-# still has to take (`Next:`). Reported as the consumer's own findings; the smoke stays green unless a row fails or the engine crashes.
+TIMEOUT = 1800.0
+DIFF_LINE = re.compile(r"^\s*[+-]")
 CONSUMER_FINDING = re.compile(r"^(?:blueprint: unit .*matches nothing|Next: .*)$", re.MULTILINE)
-# One shelf source line of the consumer's `[tool.uv.sources]`: `name = { git = ".../shelf", subdirectory = "packages/x", tag = "..." }`.
 SHELF_SOURCE = re.compile(
     r'^(?P<name>[\w.-]+)\s*=\s*\{\s*git\s*=\s*"[^"]*/shelf(?:\.git)?"\s*,\s*subdirectory\s*=\s*"(?P<sub>[^"]+)"[^}]*\}\s*$'
 )
-# The shelf's rename map (`renamed` package names, `renamed_imports` module paths); read from the tree under test, stdlib only.
 RENAME_MAP = Path("packages") / "blueprint" / "src" / "blueprint" / "shelf_sources.toml"
-SKIPPED_DIRS = {"node_modules", "__pycache__"}  # and every dot-folder (`.venv`, `.git`)
+SKIPPED_DIRS = {"node_modules", "__pycache__"}
 
 
 class RenameError(Exception):
-    """The consumer imports a name the renamed package no longer has: the shelf, not the consumer, must change."""
+    pass
 
 
 @dataclass(frozen=True)
 class Rename:
-    old: str  # the package name the consumer still uses
-    new: str  # the package name the shelf renamed it to
-    imports: tuple[str, str] | None = None  # (the import path before, the import path now); None when the rename changed no import
+    old: str
+    new: str
+    imports: tuple[str, str] | None = None
 
 
 def rename_map(shelf: Path) -> list[Rename]:
-    """Every package the shelf renamed, with its import mapping when the import path changed."""
     table = tomllib.loads((shelf / RENAME_MAP).read_text(encoding="utf-8"))
     moved = table.get("renamed_imports", {})
     return [Rename(old, new, (moved[old]["old"], moved[old]["new"]) if old in moved else None) for old, new in table["renamed"].items()]
 
 
 def module_names(shelf: Path, package: str, module: str) -> set[str]:
-    """The names bound at the top level of `module` in the shelf's `package`, read from its source (nothing is imported)."""
     base = shelf / "packages" / package / "src" / Path(*module.split("."))
     source = base.with_suffix(".py") if base.with_suffix(".py").is_file() else base / "__init__.py"
     if not source.is_file():
@@ -86,7 +78,6 @@ def module_names(shelf: Path, package: str, module: str) -> set[str]:
 
 
 def rewrite_imports(text: str, old_module: str, new_module: str, exports: set[str]) -> tuple[str, set[str]]:
-    """`text` with `old_module`'s imports pointed at `new_module`, and the names `new_module` lacks."""
     old = re.escape(old_module)
     missing: set[str] = set()
 
@@ -96,7 +87,6 @@ def rewrite_imports(text: str, old_module: str, new_module: str, exports: set[st
         return f"{found['lead']}from {new_module} import {found['names']}"
 
     text = re.sub(rf"(?P<lead>^[ \t]*)from {old} import (?P<names>\([^)]*\)|[^\n]+)", from_import, text, flags=re.MULTILINE)
-    # A bare `import old` keeps the old name as an alias, so every `old.attr` in the file still resolves.
     text = re.sub(
         rf"^(?P<lead>[ \t]*)import {old}(?P<alias> as \w+)?[ \t]*$",
         lambda f: f"{f['lead']}import {new_module}{f['alias'] or f' as {old_module}'}",
@@ -108,7 +98,6 @@ def rewrite_imports(text: str, old_module: str, new_module: str, exports: set[st
 
 
 def rewrite_tree(root: Path, old_module: str, new_module: str, exports: set[str]) -> None:
-    """Rewrite the imports of every python file under `root`; one error naming every file and name the new module lacks."""
     gaps: dict[Path, set[str]] = {}
     for path in sorted(root.rglob("*.py")):
         if any(part.startswith(".") or part in SKIPPED_DIRS for part in path.relative_to(root).parts):
@@ -126,7 +115,6 @@ def rewrite_tree(root: Path, old_module: str, new_module: str, exports: set[str]
 
 
 def apply_renames(tree: Path, project: str, shelf: Path) -> list[Rename]:
-    """What the consumer's upgrade does, in the smoke tree only: rename the dependency and rewrite the imports. The renames applied."""
     pyproject = tree / project / "pyproject.toml"
     applied: list[Rename] = []
     for rename in rename_map(shelf):
@@ -143,8 +131,6 @@ def apply_renames(tree: Path, project: str, shelf: Path) -> list[Rename]:
 
 
 def commands(project: str = PROJECT) -> list[list[str]]:
-    """The cheap gate: collect the tests (no run, no receipt), then the audit."""
-    # The test step runs from the project folder, as the consumer's own `just test` does (`[working-directory('backend')]`).
     return [
         [
             "uv",
@@ -166,17 +152,14 @@ def commands(project: str = PROJECT) -> list[list[str]]:
 
 
 def audit_commands(project: str = PROJECT) -> list[list[str]]:
-    """The audit: bare `blueprint` on the consumer as it is (its own git sources), in the environment the gate step installed."""
     return [["uv", "run", "--no-sync", "--project", project, "blueprint", "--repo", "."]]
 
 
 def is_consumer_finding(output: str) -> bool:
-    """True when the engine spoke only about the consumer: a finding line, no failing row, no crash."""
     return bool(CONSUMER_FINDING.search(output)) and "Traceback" not in output and not failing_rows(output)
 
 
 def repoint(pyproject: Path, shelf: Path) -> int:
-    """Rewrite each shelf git source in `pyproject` to a path source under `shelf`; the count rewritten."""
     lines: list[str] = []
     count = 0
     for line in pyproject.read_text(encoding="utf-8").splitlines():
@@ -195,18 +178,15 @@ def git(repo: Path, *args: str, check: bool = True) -> subprocess.CompletedProce
 
 
 def clean_env() -> dict[str, str]:
-    """The shell's environment minus what would point uv or git at another project (a git hook's GIT_DIR, an active venv)."""
     drop = {"VIRTUAL_ENV", "UV_PROJECT_ENVIRONMENT", "UV_PROJECT"}
     return {k: v for k, v in os.environ.items() if k not in drop and not k.startswith("GIT_")}
 
 
 def failing_rows(output: str) -> list[str]:
-    """The lines of `output` that report a row `failing` or `not set up`: the audit prints pages of passing tables around them."""
     return [line.strip() for line in output.splitlines() if ROW_NOT_PASSING.search(line) and not DIFF_LINE.match(line)]
 
 
 def evidence(output: str) -> str:
-    """What a failed command shows: its failing rows, else the tail of its output (a crash has no rows)."""
     rows = failing_rows(output)
     if rows:
         more = f"\n... and {len(rows) - ROWS_SHOWN} more rows" if len(rows) > ROWS_SHOWN else ""
@@ -215,7 +195,6 @@ def evidence(output: str) -> str:
 
 
 def run_one(argv: list[str], cwd: Path) -> tuple[int, float, str]:
-    """(exit code, seconds, its whole output): the audit prints pages, only a failure shows any, through `evidence`."""
     start = time.monotonic()
     try:
         done = subprocess.run(argv, cwd=cwd, env=clean_env(), capture_output=True, text=True, check=False, timeout=TIMEOUT)
@@ -226,7 +205,6 @@ def run_one(argv: list[str], cwd: Path) -> tuple[int, float, str]:
 
 
 def run_all(cmds: Sequence[list[str]], tree: Path, failed: list[tuple[list[str], str]]) -> list[list[str]]:
-    """Run each command in `tree`, printing its result; engine breaks join `failed`, the consumer's own findings are returned."""
     findings: list[list[str]] = []
     for argv in cmds:
         code, seconds, output = run_one(argv, tree)
@@ -243,11 +221,7 @@ def run_all(cmds: Sequence[list[str]], tree: Path, failed: list[tuple[list[str],
 
 
 def smoke(consumer: Path, shelf: Path, cmds: Sequence[list[str]], project: str = PROJECT, audit: Sequence[list[str]] = ()) -> int:
-    """0 when every command exits 0 or hits only a consumer finding, else 1. The throwaway worktree is gone either way.
-
-    `cmds` run on the consumer upgraded (renamed, sources at this tree); `audit` runs after its `pyproject.toml` is put back as committed.
-    """
-    git(consumer, "fetch", "--quiet", "origin", check=False)  # best effort: offline, the last fetched origin/main is judged
+    git(consumer, "fetch", "--quiet", "origin", check=False)
     failed: list[tuple[list[str], str]] = []
     with tempfile.TemporaryDirectory(prefix="consumer-smoke-") as tmp:
         tree = Path(tmp) / "tree"
@@ -273,7 +247,7 @@ def smoke(consumer: Path, shelf: Path, cmds: Sequence[list[str]], project: str =
     if findings:
         sys.stdout.write(f"consumer-smoke: {len(findings)} consumer finding(s), to fix in the consumer:\n")
         sys.stdout.writelines(f"consumer-smoke:   {' '.join(argv)}\n" for argv in findings)
-    if failed:  # the last lines name what failed (its rows are above, before the command's exit line)
+    if failed:
         sys.stdout.write(f"consumer-smoke: {len(failed)} command(s) FAILED:\n")
         sys.stdout.writelines(f"consumer-smoke:   {' '.join(argv)}\n" for argv, _ in failed)
     return 1 if failed else 0

@@ -1,5 +1,3 @@
-"""The browser-page guard: which Host, Origin and Sec-Fetch-Site it lets through (moved from a2kay's transport tests)."""
-
 from __future__ import annotations
 
 import asyncio
@@ -64,7 +62,7 @@ def _status(
         ({"host": "localhost:7842"}, 200),
         ({"host": "[::1]:7842"}, 200),
         ({"host": "127.0.0.1:7842", "origin": "http://127.0.0.1:7842", "sec-fetch-site": "same-origin"}, 200),
-        ({"host": "127.0.0.1:7842", "sec-fetch-site": "none"}, 200),  # typed in the address bar
+        ({"host": "127.0.0.1:7842", "sec-fetch-site": "none"}, 200),
         ({"host": "evil.example:7842"}, 421),
         ({"host": "evil.example:7842", "origin": "http://evil.example:7842", "sec-fetch-site": "same-origin"}, 421),
         ({}, 421),
@@ -81,14 +79,14 @@ def test_a_request_from_elsewhere_is_refused(headers: dict[str, str], status: in
 @pytest.mark.parametrize(
     ("host", "status"),
     [
-        ("a2kay:8000", 200),  # a name the operator lists
+        ("a2kay:8000", 200),
         ("127.0.0.1:8000", 200),
-        ("0.0.0.0:8000", 421),  # the wildcard bind is no name a caller reaches
-        ("192.168.1.20:8000", 421),  # a LAN address the operator did not list
+        ("0.0.0.0:8000", 421),
+        ("192.168.1.20:8000", 421),
     ],
 )
 def test_a_wildcard_bind_answers_loopback_and_the_listed_names_only(host: str, status: int) -> None:
-    assert _status({"host": host}, bound="0.0.0.0", hosts=("a2kay",)) == status  # a container's bind
+    assert _status({"host": host}, bound="0.0.0.0", hosts=("a2kay",)) == status
 
 
 def test_the_bound_address_is_a_name_a_caller_reaches() -> None:
@@ -99,13 +97,12 @@ def test_the_bound_address_is_a_name_a_caller_reaches() -> None:
 @pytest.mark.parametrize(
     ("headers", "status"),
     [
-        # behind a TLS proxy the server sees http, the browser's module script sends its page's https origin
         ({"host": "app.example", "origin": "https://app.example", "sec-fetch-site": "same-origin"}, 200),
         ({"host": "app.example", "origin": "http://app.example", "sec-fetch-site": "same-origin"}, 200),
         ({"host": "app.example", "origin": "https://evil.example"}, 403),
         ({"host": "app.example", "origin": "https://app.example.evil.example"}, 403),
         ({"host": "app.example", "origin": "https://app.example:8443"}, 403),
-        ({"host": "evil.example", "origin": "https://evil.example"}, 421),  # an unlisted name stays refused
+        ({"host": "evil.example", "origin": "https://evil.example"}, 421),
     ],
 )
 def test_a_listed_names_https_origin_is_its_own_behind_a_tls_proxy(headers: dict[str, str], status: int) -> None:
@@ -135,24 +132,20 @@ _NAVIGATE = {"host": "127.0.0.1:7842", "sec-fetch-site": "cross-site", "sec-fetc
 @pytest.mark.parametrize(
     ("method", "path", "headers", "status"),
     [
-        # a link clicked on another site opens the configured pages
         ("GET", "/e/doc/q3-notes", _NAVIGATE, 200),
         ("HEAD", "/e/doc/q3-notes", _NAVIGATE, 200),
         ("GET", "/ui/", _NAVIGATE, 200),
         ("GET", "/ui", _NAVIGATE, 200),
         ("GET", "/", _NAVIGATE, 200),
-        # and nothing else
         ("GET", "/v1/entity_read", _NAVIGATE, 403),
         ("GET", "/mcp", _NAVIGATE, 403),
         ("GET", "/healthz", _NAVIGATE, 403),
         ("GET", "/ui/app.js", _NAVIGATE, 403),
-        # only a navigation: a script's fetch or an image from another site is refused
         ("GET", "/e/doc/q3-notes", {**_NAVIGATE, "sec-fetch-mode": "cors"}, 403),
         ("GET", "/e/doc/q3-notes", {**_NAVIGATE, "sec-fetch-mode": "no-cors"}, 403),
         ("GET", "/e/doc/q3-notes", {"host": "127.0.0.1:7842", "sec-fetch-site": "cross-site"}, 403),
         ("POST", "/e/doc/q3-notes", _NAVIGATE, 403),
         ("GET", "/e/doc/q3-notes", {**_NAVIGATE, "origin": "http://evil.example"}, 403),
-        # the Host rule holds for a navigation too
         ("GET", "/e/doc/q3-notes", {**_NAVIGATE, "host": "evil.example:7842"}, 421),
     ],
 )
@@ -165,7 +158,6 @@ def test_with_no_link_pages_configured_every_cross_site_request_is_refused() -> 
 
 
 def _is_route(path: str) -> bool:
-    """A single-page app's routes: what has no file extension under ``/ui/``."""
     return path.startswith("/ui/") and "." not in path.rpartition("/")[2]
 
 

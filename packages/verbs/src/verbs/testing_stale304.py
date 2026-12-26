@@ -1,14 +1,3 @@
-"""A test helper: after every write, a conditional GET with the old ETag is a 200 with a new ETag, never a 304.
-
-A stale 304 shows users old data after a write. The guard runs against a built server and the app's own ETag callback:
-
-    await assert_writes_invalidate_reads(server, etag=vault.revision_tag, reads={"find": {"text": "a"}}, writes={"create": {...}})
-
-`etag` must be the callback the app mounts with, over the state the tools write. `reads` maps a GET read tool to a query; `writes`
-maps every write tool (not `readOnlyHint`) to sample arguments the tool accepts. A write with no sample is refused, not skipped.
-A fake revision counter proves the guard; an app plugs in its real one (`etag=lambda: str(vault.revision)`).
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -35,7 +24,6 @@ async def assert_writes_invalidate_reads(
     reads: Mapping[str, Mapping[str, str]],
     writes: Mapping[str, Mapping[str, object]],
 ) -> None:
-    """Raise `AssertionError` naming the write and the read when a write leaves a read answering 304 or repeating its ETag."""
     tools = [t for t in await server.list_tools() if isinstance(t, FunctionTool)]
     read_only = {t.name for t in tools if t.annotations and t.annotations.readOnlyHint}
     get_reads = {op.id for op in operations(tools) if op.get}

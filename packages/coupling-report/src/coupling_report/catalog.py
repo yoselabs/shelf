@@ -1,9 +1,3 @@
-"""The anti-pattern catalog, as data: id, detector, threshold, remedy and where the pattern was seen.
-
-Only patterns seen in the a2kay slice map (docs/research/a2kay-slice-map.md) are here; one more needs its own evidence first.
-Each threshold is the value in `THRESHOLDS` the named detector reads, so the catalog and the detectors cannot drift apart.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

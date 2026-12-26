@@ -1,5 +1,3 @@
-"""The CLI is a view of the registry with the app's policy: exit codes, hooks, shared flags, aliases, commands, surfaces."""
-
 from __future__ import annotations
 
 import subprocess
@@ -46,8 +44,6 @@ _Words = list[str] | None
 
 
 class Tasks:
-    """Tasks of a repo."""
-
     @verbs.read(open_world=False)
     async def list(self, repo: str = ".", *, words: Annotated[_Words, POSITIONAL] = None) -> dict[str, object]:
         """List the tasks."""
@@ -99,7 +95,7 @@ def _text(reply: CallToolResult) -> str:
 
 def _app() -> verbs.App:
     app = verbs.App("tasks", version="1")
-    app.include(Tasks(), group="task")
+    app.include(Tasks(), group="task", description="Tasks of a repo.")
     return app
 
 
@@ -176,7 +172,7 @@ async def test_the_hooks_render_decide_the_exit_and_run_the_call(capsys: pytest.
 
 async def test_help_and_parsing_need_no_instance_but_running_does() -> None:
     app = verbs.App("tasks", version="1")
-    app.include(Tasks, group="task")  # the class, not an instance: signatures only
+    app.include(Tasks, group="task")
     cli = await app.cli()
     assert cli.parse(["task", "list", "--repo", "/r"]).kwargs["repo"] == "/r"
     with pytest.raises(verbs.UnboundVerbError, match="list"):
@@ -200,7 +196,6 @@ async def test_shared_flags_go_before_or_after_the_command(capsys: pytest.Captur
 
 
 async def test_a_hook_reads_the_shared_flags_of_a_class_bound_cli(capsys: pytest.CaptureFixture[str]) -> None:
-    """A CLI built from a class has no verb that takes the shared flags; the hooks get them from `verbs.shared()`."""
 
     class Flags:
         def __init__(self, home: str = ".") -> None:
@@ -253,7 +248,6 @@ async def test_root_texts_group_description_aliases_and_commands(capsys: pytest.
     seen: list[str] = []
 
     def hello(*, name: str = "world") -> int:
-        """Say hello."""
         seen.append(name)
         return 7
 
@@ -273,7 +267,6 @@ async def test_root_texts_group_description_aliases_and_commands(capsys: pytest.
 
 async def test_a_command_may_set_the_exit_code_with_a_reply(capsys: pytest.CaptureFixture[str]) -> None:
     def health() -> verbs.Reply[str]:
-        """Health."""
         return verbs.Reply("degraded", exit_code=1)
 
     cli = await _app().cli(commands={"health": health})

@@ -1,5 +1,3 @@
-"""The one `Step` record: the text of its just recipe, its default inputs, its limits and its environment."""
-
 from __future__ import annotations
 
 import pytest

@@ -1,5 +1,3 @@
-"""Gate guards: owning domain checks and evidence."""
-
 from __future__ import annotations
 
 import re
@@ -23,16 +21,12 @@ from blueprint.model import (
 
 if TYPE_CHECKING:
     from blueprint.gate_graph import Gate
-# A script a recipe runs: an interpreter and the script (`python3 x.py`, `uv run python x.py`, `node x.js`, `npx tsx x.ts`, `bun x.ts`),
-# or `g=x.py` handed to an interpreter later. Interpreter flags before the script (`python3 -I`, `node --no-warnings`) still name it.
 _EXT = r"(?:py|js|mjs|cjs|ts|mts|cts)"
 _INTERPRETER = r"(?:python3?|uv run python|node|bun(?: run)?|tsx|ts-node|npx tsx|npx ts-node|deno run)"
 _SCRIPT = re.compile(rf"(?:{_INTERPRETER}(?:\s+-[\w-]+(?:=\S+)?)*\s+|\b[A-Za-z_]\w*=)((?:[\w.-]+/)*[\w.-]+\.{_EXT})\b")
-# A test file in any language the repo's stacks use: `test_x.py`, `x.test.ts`, `x.spec.js`, `x_test.go`.
 _TEST_GLOBS = ("test_*.py", "*.test.*", "*.spec.*", "*_test.go")
 
 
-# Any `.py` path in a hook's entry (`uv run tools/x.py`, `python x.py`, a bare path); a glob such as `test_*.py` has no match.
 _HOOK_SCRIPT = re.compile(rf"(?<![\w./-])((?:[\w.-]+/)*[\w.-]+\.{_EXT})\b")
 
 
@@ -41,17 +35,12 @@ def _is_test_name(name: str) -> bool:
 
 
 def _hook_entries(ctx: Context, recipes: str) -> list[str]:
-    """The `entry:` lines of the hook config when the gate runs the hooks (`pre-commit run`, `prek run`).
-
-    Why: a gate that runs pre-commit runs every hook's command, and the repo's own guards are usually among them.
-    """
     if not gate_graph.HOOK_RUN.search(recipes):
         return []
     return [h.entry for h in hooks_in(hook_config.read(ctx) or "") if h.entry]
 
 
 def _gate_commands(ctx: Context, gate: Gate) -> str:
-    """Everything the gate runs: its recipes (variables expanded) and the hook commands it triggers."""
     recipes = gate.gate_recipes()
     return "\n".join([recipes, *_hook_entries(ctx, recipes)])
 
@@ -64,14 +53,13 @@ def _gate_scripts(ctx: Context, gate: Gate) -> list[str]:
 
 
 def runs_blueprint(ctx: Context) -> Finding:
-    """Gaps come back between audits unless the repo's own gate re-checks them on every commit."""
     if (blind := gate_unreadable.unreadable(ctx, "whether the gate runs blueprint")) is not None:
         return blind
     gate = gate_graph.load(ctx)
     if gate is None:
         return not_applicable("no justfile: gate.one-command reports the missing gate")
     recipes = gate.gate_recipes()
-    if "blueprint check" not in recipes and "blueprint gate blueprint" not in recipes:  # the second runs the checkpoints in one process
+    if "blueprint check" not in recipes and "blueprint gate blueprint" not in recipes:
         return not_set_up(
             "`just check` never runs blueprint",
             "copy the shelf's `blueprint` recipe into the justfile and add it to `check` (`blueprint apply` does both)",
@@ -81,10 +69,6 @@ def runs_blueprint(ctx: Context) -> Finding:
 
 
 def guards_have_red_tests(ctx: Context) -> Finding:
-    """Each repo script (`.py`, `.js`, `.ts` and kin) that `just check` reaches, in a recipe or a pre-commit hook, is named by a test.
-
-    A guard never seen red is a hypothesis.
-    """
     if (blind := gate_unreadable.unreadable(ctx, "its guard scripts")) is not None:
         return blind
     gate = gate_graph.load(ctx)
@@ -93,16 +77,12 @@ def guards_have_red_tests(ctx: Context) -> Finding:
     scripts = _gate_scripts(ctx, gate)
     if not scripts:
         return not_applicable("`just check` runs no repo-local script")
-    tests = [
-        p.read_text(encoding="utf-8", errors="replace") for pattern in _TEST_GLOBS for p in walk(ctx.repo, pattern)
-    ]  # lossy-ok: parse: the text is matched for a yes/no or one value, never stored or hashed
-    # An unchanged copy of a blueprint recipe is tested where it is written, in the shelf; an edited copy is the repo's own.
+    tests = [p.read_text(encoding="utf-8", errors="replace") for pattern in _TEST_GLOBS for p in walk(ctx.repo, pattern)]  # lossy-ok: parse
     recipes = [s for s in scripts if _is_recipe_copy(ctx, s)]
     untested = [s for s in scripts if s not in recipes and not any(Path(s).stem in t or Path(s).stem.replace("-", "_") in t for t in tests)]
     if untested:
         return failing(
             f"no test file contains the file name (stem) of {', '.join(untested)}",
-            # A gate script is a guard (it fails the gate on a violation) or a helper the gate calls (a queue, a generator).
             "add a test per script: for a guard, plant the violation it guards against and assert it fails; "
             "for a helper (a queue, a generator, a launcher), test the behaviour the gate relies on",
         )
@@ -123,7 +103,6 @@ _NOT_GUARDS = {"tests", "test"}
 
 
 def _checker_scripts(ctx: Context) -> list[str]:
-    """`check_*`, `lint_*`, `validate_*`, `verify_*` scripts (py, sh) under tools/ or scripts/, outside test folders and ignored paths."""
     found: list[str] = []
     for folder in ("tools", "scripts"):
         if not ctx.path(folder).is_dir():
@@ -136,14 +115,12 @@ def _checker_scripts(ctx: Context) -> list[str]:
 
 
 def _runs(script: str, commands: str) -> bool:
-    """The gate's commands name the script by file name, or run it as a module (`python -m pkg.recipes.check_x`, a rendered step)."""
     name = re.escape(Path(script).name)
     module = rf"-m\s+(?:[A-Za-z_]\w*\.)*{re.escape(Path(script).stem)}\b" if script.endswith(".py") else None
     return bool(re.search(rf"(?<![\w.-]){name}", commands) or (module and re.search(module, commands)))
 
 
 def checkers_wired(ctx: Context) -> Finding:
-    """A checker nothing runs guards nothing: its name says check, and the repo's own docs may say run it before a commit."""
     if (blind := gate_unreadable.unreadable(ctx, "whether its checkers are wired")) is not None:
         return blind
     gate = gate_graph.load(ctx)
@@ -163,7 +140,6 @@ def checkers_wired(ctx: Context) -> Finding:
     return passing(f"{len(scripts)} checker script(s), each run by the gate")
 
 
-# Gate scripts the shelf once handed to consumers as copies and now ships as a package: file name -> what replaces it.
 _SUPERSEDED = {
     "gate_state.py": "`python -m gate_runner start|passed|pre-push` (gate-runner)",
     "changed.py": "`python -m gate_runner changed` (gate-runner)",
@@ -173,7 +149,6 @@ _SUPERSEDED = {
 
 
 def superseded_scripts(ctx: Context) -> Finding:
-    """A repo carries a copy of a gate script the shelf now ships as a package: the copy drifts, the package is pinned and tested."""
     found: list[str] = []
     for folder in ("tools", "scripts"):
         if not ctx.path(folder).is_dir():

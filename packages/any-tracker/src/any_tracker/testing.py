@@ -1,5 +1,3 @@
-"""An in-memory tracker and the contract every tracker, the fake included, must meet. No pytest import."""
-
 from __future__ import annotations
 
 import json
@@ -28,14 +26,12 @@ class _Task:
     acceptance: str = ""
     closed: bool = False
     holder: str = ""
-    comments: int = 0  # written by someone else; the sync's own comments are not counted
+    comments: int = 0
     reason: str = ""
-    notes: int = 0  # comments the sync wrote
+    notes: int = 0
 
 
 class FakeTracker:
-    """A ``Tracker`` over a dict. Like bd it does not keep a key unique by itself; ``create`` checks, as the bd adapter does."""
-
     def __init__(self) -> None:
         self.tasks: dict[str, _Task] = {}
         self._past: dict[str, list[Revision]] = {}
@@ -85,7 +81,7 @@ class FakeTracker:
         return replace(held, fingerprint=item.fingerprint)
 
     def close(self, held: Held, reason: str, /) -> Held:
-        t = self._task(held)  # a claimed task closes too: the sync closes over a holder, fenced on what it read
+        t = self._task(held)
         t.closed, t.reason = True, reason
         self._note(t)
         return self._snapshot(t)
@@ -100,12 +96,11 @@ class FakeTracker:
         return self._snapshot(t)
 
     def comment(self, held: Held, _text: str, /) -> None:
-        self._task(held).notes += 1  # the sync's own comment leaves the task untouched
+        self._task(held).notes += 1
 
     def history(self, held: Held, /) -> Sequence[Revision]:
         return list(self._past[held.id])
 
-    # what a second person does to a task behind the plan's back
     def claim(self, task_id: str, who: str = "someone") -> None:
         self.tasks[task_id].holder = who
 
@@ -115,8 +110,6 @@ class FakeTracker:
 
 @dataclass(frozen=True)
 class Rig:
-    """What the contract needs of a tracker under test: the tracker, a label it lists by, and two things another person does."""
-
     tracker: Tracker
     label: str
     claim: Callable[[str], None]
@@ -147,7 +140,6 @@ def _refused(kind: str, call: Callable[[], object]) -> None:
 
 
 def tracker_contract(make: Callable[[], Rig]) -> None:
-    """Every tracker: create, list, a plan that settles to nothing, rewrite, fenced writes, close, reopen, key held, history."""
     rig = make()
     t, label = rig.tracker, rig.label
     items = [
@@ -176,7 +168,7 @@ def tracker_contract(make: Callable[[], Rig]) -> None:
     apply(t, plan(changed, fresh))
     _check(not plan(changed, t.list(label)), "not settled after the rewrite on a fresh read")
 
-    rig.claim(next(h for h in fresh if h.key == "k:b").id)  # a claimed task must still close: the tracker may refuse a non-assignee
+    rig.claim(next(h for h in fresh if h.key == "k:b").id)
     claimed = t.list(label)
     gone = plan([changed[0]], claimed)
     _expect([type(s).__name__ for s in gone.steps], ["Close"], "a task whose item is gone closes")
@@ -203,14 +195,13 @@ def tracker_contract(make: Callable[[], Rig]) -> None:
         "history keeps each text once",
     )
 
-    reworded = [replace(changed[0], acceptance="alpha 3 holds"), changed[1]]  # only the acceptance changed: that is a rewrite too
+    reworded = [replace(changed[0], acceptance="alpha 3 holds"), changed[1]]
     _expect([type(s).__name__ for s in plan(reworded, t.list(label)).steps], ["Rewrite"], "plan after an acceptance-only edit")
     apply(t, plan(reworded, t.list(label)))
     _check(not plan(reworded, t.list(label)), "not settled after an acceptance-only rewrite")
 
 
 def apply_one(tracker: Tracker, p: Plan) -> None:
-    """Apply a plan and let the refusal through as the tracker's own error."""
     try:
         apply(tracker, p)
     except ApplyError as error:
@@ -218,8 +209,6 @@ def apply_one(tracker: Tracker, p: Plan) -> None:
 
 
 class FakeGitHub:
-    """A ``gh api`` over a dict: one repository's issues and comments, two to a page so a caller that reads one page fails."""
-
     def __init__(self, repo: str = "o/r") -> None:
         self.repo = repo
         self.issues: dict[int, dict[str, object]] = {}

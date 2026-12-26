@@ -1,5 +1,3 @@
-"""The finder for `.value` read off an enum outside its codec modules; a receiver that cannot be resolved counts, so it fails closed."""
-
 from __future__ import annotations
 
 import ast
@@ -158,12 +156,6 @@ def _index(corpus: Corpus) -> Index:
 
 
 def enum_value_access(*, codecs: tuple[str, ...] = ()) -> Callable[[Source], Iterable[Hit]]:
-    """A finder for `<expr>.value` where the expression is an enum or cannot be proven to be a plain class with a `value` field.
-
-    `codecs` are fnmatch globs of the repo-relative files allowed to spell it (the modules that encode and decode the enum). The key
-    is `path|enclosing symbol|receiver|occurrence`, not the line, so an edit above a site does not move its row. The analysis is
-    static and never imports the code; the enum classes are found over every file the rule scans.
-    """
 
     def find(source: Source) -> Iterable[Hit]:
         if any(fnmatch(source.rel, pattern) for pattern in codecs):

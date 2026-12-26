@@ -1,12 +1,3 @@
-"""The gate's default output, small for an agent that pays per token: one summary line when green, the failures when red.
-
-Green: `gate ok: 13 steps (2 skipped), 142s`; a step skipped by a receipt adds `; warm: N by receipt, not a cold baseline`;
-a gate that queued behind other sessions' gates ends `142s work, queued 95s`.
-Red: per failed step `FAIL NAME (exit N) Ns | log PATH` and its pytest `FAILED ...` ids, then
-`gate FAIL: a b (2 of 13 steps), 142s`. A step that did nothing when told to run (WARN) and the steps not judged under --fail-fast get
-their own line; nothing else is printed, no header, no per-step line. `$GATE_VERBOSE` set brings the full output back (`gate_runner.steps`).
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -29,13 +20,12 @@ def _is_skipped(step: Step) -> bool:
 
 def _failure(step: Step, labels: Mapping[str, str] | None) -> list[str]:
     where = f"log {step.log_path}" if step.log_path else f"`just {step.name}` prints it again"
-    lines = [f"FAIL {_label(labels, step.name)} (exit {step.returncode}) {step.seconds}s | {where}"]  # never cut: the path is the point
+    lines = [f"FAIL {_label(labels, step.name)} (exit {step.returncode}) {step.seconds}s | {where}"]
     lines += [cut(line) for line in step.log.splitlines() if line.startswith("FAILED ")][:FAILED_IDS]
     return lines
 
 
 def outline(report: Report, *, why: Mapping[str, str] | None = None, labels: Mapping[str, str] | None = None) -> list[str]:
-    """The lines a gate prints in its default, compact form."""
     lines: list[str] = []
     for step in report.failed:
         lines += _failure(step, labels)

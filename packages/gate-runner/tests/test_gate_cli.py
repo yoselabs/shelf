@@ -1,5 +1,3 @@
-"""`python -m gate_runner test`: plan lines in, units with a receipt skipped, the rest run by a runner under a lease, receipts on green."""
-
 from __future__ import annotations
 
 import io
@@ -21,8 +19,6 @@ from gate_runner.state import GateState
 if TYPE_CHECKING:
     from pathlib import Path
 
-# A runner is any command that takes the units last and exits 0 when they are green. This one logs the units it was given; a unit named
-# `bad...` fails, one named `hang...` goes silent, one named `chatty...` prints.
 RUNNER = textwrap.dedent(
     """
     import sys, time
@@ -99,7 +95,7 @@ def test_the_units_left_reach_the_runner_together_and_in_plan_order(root: Path, 
 def test_a_red_run_exits_1_and_records_nothing(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert _go(root, "bad\tk1\n", capsys=capsys)[0] == 1
     assert not (root / "receipts.json").exists()
-    assert _go(root, "bad\tk1\n", capsys=capsys)[0] == 1  # still not skipped
+    assert _go(root, "bad\tk1\n", capsys=capsys)[0] == 1
 
 
 def test_nothing_to_run_is_a_pass_that_starts_no_runner(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -109,12 +105,10 @@ def test_nothing_to_run_is_a_pass_that_starts_no_runner(root: Path, capsys: pyte
 
 
 def test_the_notice_descriptor_does_not_reach_the_runners_tree(root: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # `GATE_NOTICE_FD` is a descriptor number of the gate's own process. Inherited, it named a pipe of an xdist worker in the runner's
-    # tree, a notice written there corrupted the worker's link to its controller, and the run hung until the idle limit (2026-11-28).
     (root / "probe.py").write_text(
         'import os\nopen("seen.log", "w").write(os.environ.get("GATE_NOTICE_FD", "absent") + os.environ.get("GATE_NOTICE_ID", "absent"))\n'
     )
-    read, write = os.pipe()  # our own descriptor: this test's notices must never land on a number it did not open
+    read, write = os.pipe()
     try:
         monkeypatch.setenv("GATE_NOTICE_FD", str(write))
         monkeypatch.setenv("GATE_NOTICE_ID", "1:2")
@@ -164,14 +158,14 @@ def test_a_gate_that_waited_for_the_slot_skips_what_the_holder_passed_meanwhile(
     receipts = Receipts(root / "receipts.json")
     held = Leases(root / "leases").acquire("tests", 1, label="another gate")
 
-    def finish() -> None:  # the holder's run ends green: it records `a` and lets the slot go
+    def finish() -> None:
         receipts.record("a", "k1")
         held.release()
 
     threading.Timer(1.0, finish).start()
     code, _out, err = _go(root, "a\tk1\nb\tk2\n", capsys=capsys)
     assert code == 0
-    assert _ran(root) == ["b"]  # `a` passed while this gate queued: it is not run again
+    assert _ran(root) == ["b"]
     assert "skipped, unchanged since they passed" in err
 
 
@@ -193,7 +187,6 @@ def test_a_run_ends_with_one_line_saying_what_ran_what_was_skipped_and_how_long(
 def test_a_test_step_with_an_empty_plan_marks_the_gate_unjudged_so_no_pass_is_recorded(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """The incident: the gate said run, the plan held 0 suites, and the tree was recorded green."""
     import subprocess  # noqa: PLC0415
 
     repo = tmp_path / "repo"
@@ -211,7 +204,7 @@ def test_a_test_step_with_an_empty_plan_marks_the_gate_unjudged_so_no_pass_is_re
     )
     assert main(["passed", "--repo", str(repo), "--receipts", receipts]) == 0
     assert "judged nothing" in capsys.readouterr().err
-    assert not GateState(repo, Receipts(tmp_path / "receipts.json"), dict(os.environ)).green("check")  # the push still runs the gate
+    assert not GateState(repo, Receipts(tmp_path / "receipts.json"), dict(os.environ)).green("check")
 
 
 def test_the_steps_command_takes_the_gate_lease_before_it_decides_what_to_skip(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -245,7 +238,7 @@ def test_a_notice_is_dropped_to_stderr_when_its_descriptor_number_names_another_
     try:
         for name, value in descriptors.announce({}, write).items():
             monkeypatch.setenv(name, value)
-        os.dup2(other_write, write)  # the announced number now names a pipe the gate never opened
+        os.dup2(other_write, write)
         cli_notice("reused number")
         os.set_blocking(other_read, False)
         with pytest.raises(BlockingIOError):

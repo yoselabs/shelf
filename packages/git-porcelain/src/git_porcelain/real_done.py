@@ -1,5 +1,3 @@
-"""The outcome of one git child process, and the infrastructure error a failed one becomes."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -19,8 +17,6 @@ _TAIL: Final = 600
 
 @dataclass(frozen=True)
 class Done:
-    """A finished git child. Raw bytes are intact; diagnostic text replaces invalid UTF-8."""
-
     rc: int
     raw: bytes
     err: str
@@ -29,7 +25,7 @@ class Done:
 
     @property
     def out(self) -> str:
-        # lossy-ok: input: git or repo bytes read as text; a non-UTF-8 file or message becomes U+FFFD, matching git's own lossy display
+        # lossy-ok: input
         return self.raw.decode("utf-8", "replace")
 
     @property
@@ -42,7 +38,6 @@ class Done:
 
 
 def unavailable(args: Sequence[str], done: Done, *, full_output: bool = False) -> GitUnavailable:
-    """The infrastructure failure of a git child that exited non-zero."""
     output = done.output
     hint = "set user.name and user.email" if IDENTITY_UNKNOWN.search(output) else None
     return failure(

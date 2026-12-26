@@ -1,5 +1,3 @@
-"""`blueprint relay --row ID`: a failed row as ready-to-file bead text (shelf-nbmm.12)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

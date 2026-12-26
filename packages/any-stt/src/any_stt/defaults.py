@@ -1,5 +1,3 @@
-"""The simple path: `transcribe(path)` with the default models, and every part replaceable by name."""
-
 from __future__ import annotations
 
 import contextlib
@@ -27,7 +25,7 @@ APP = "any-stt"
 
 
 class EngineMissingError(AnySpeechError):
-    """The default engine is not installed; the message says how to install it. Nothing else is used instead."""
+    pass
 
 
 def find_fluidaudio(env: Mapping[str, str], home: Path) -> Path:
@@ -50,8 +48,6 @@ def find_fluidaudio(env: Mapping[str, str], home: Path) -> Path:
 
 
 def runtime_of(binary: Path) -> str:
-    """The binary has no version flag. Its content hash says which build made a transcript; the commit is added only
-    when `setup` wrote it beside the binary, because a binary from anywhere else could be any commit."""
     marker = binary.with_name(binary.name + COMMIT_SUFFIX)
     commit = marker.read_text(encoding="utf-8").strip()[:8] if marker.is_file() else "unknown"
     return f"fluidaudio-{commit}+{digest_file(binary, length=12)}"
@@ -76,7 +72,6 @@ def default_speech(
     env: Mapping[str, str],
     home: Path,
 ) -> Speech:
-    """The default model and slots (sized from the machine); each argument replaces one part. No diarizer unless given."""
     chosen = transcriber if transcriber is not None else default_transcriber(env=env, home=home)
     root = leases_root if leases_root is not None else app_dirs.state_dir(APP, env=env, home=home) / "leases"
     root.mkdir(parents=True, exist_ok=True)
@@ -93,10 +88,6 @@ async def transcribe(
     env: Mapping[str, str],
     home: Path,
 ) -> Transcript:
-    """The words of `audio`, stored in one file beside it (`<stem>.stt.json`, or `out`) and returned.
-
-    No speakers: most uses do not need them, and they cost a second model. See :func:`transcribe_with_speakers`.
-    """
     speech = default_speech(transcriber=transcriber, slots=slots, leases_root=leases_root, env=env, home=home)
     return await speech.transcribe(audio, out)
 
@@ -112,7 +103,6 @@ async def transcribe_with_speakers(
     env: Mapping[str, str],
     home: Path,
 ) -> Transcript:
-    """As :func:`transcribe`, with each word labelled S1, S2, ... by the voice that said it."""
     voices = diarizer if diarizer is not None else default_diarizer(env=env, home=home)
     speech = default_speech(transcriber=transcriber, diarizer=voices, slots=slots, leases_root=leases_root, env=env, home=home)
     return await speech.transcribe(audio, out)

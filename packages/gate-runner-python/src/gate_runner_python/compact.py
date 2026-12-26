@@ -1,14 +1,3 @@
-"""Compact pytest output for a gate: the full stream goes to a log file, the console gets what a reader acts on.
-
-A red run of 57 failures prints ~460 KB of tracebacks, captured output and warnings. What the reader needs is the list of failing test
-ids with their one-line cause, the totals, and where the rest is. Few failures (<= `SHOW_BELOW`) keep their tracebacks: there the
-detail is the answer. `GATE_RUNNER_FULL=1` prints everything, as before.
-
-The full stream is written beside its final name and takes that name only when the run failed: a green retry never overwrites the log
-of the red run (the one place the assertion text of a failure that did not repeat stays). The note names the log and shows the head of
-the first failure, so the gate's own kept log holds a real assertion, not only totals.
-"""
-
 from __future__ import annotations
 
 import os
@@ -22,15 +11,13 @@ if TYPE_CHECKING:
 _HEADER = re.compile(r"^=+ (?P<name>.+?) =+\s*$")
 _HIDDEN = ("FAILURES", "ERRORS", "warnings summary")
 _OUTCOME = re.compile(r"^(?:FAILED|ERROR) ")
-SHOW_BELOW = 4  # up to this many failures the tracebacks stay on the console
+SHOW_BELOW = 4
 MAX_LINE = 220
-MAX_DETAIL = 150  # lines of kept traceback
-FIRST_FAILURE = 15  # lines of the first failure shown when the rest is held back
+MAX_DETAIL = 150
+FIRST_FAILURE = 15
 
 
 class Compact:
-    """Feed every output line; `finish()` writes what was held back, if it earned a place."""
-
     def __init__(self, write: Callable[[str], None], log: Path) -> None:
         self._write = write
         self._part = log.with_name(f"{log.name}.{os.getpid()}.part")
@@ -75,7 +62,6 @@ class Compact:
         )
 
     def _first_failure(self) -> str:
-        """The head of the first failure's block (from its `___ name ___` line to the next one): what it asserted, as the log keeps it."""
         block: list[str] = []
         for line in self._held:
             if line.startswith("_") and block:

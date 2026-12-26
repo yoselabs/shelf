@@ -1,5 +1,3 @@
-"""Which test files import which module: an AST scan of `import` statements, module- and function-level alike (static, not coverage)."""
-
 from __future__ import annotations
 
 import ast
@@ -11,7 +9,6 @@ if TYPE_CHECKING:
 
 
 def scan(test_dirs: Iterable[Path]) -> tuple[dict[str, list[str]], list[str]]:
-    """`(module -> sorted test files importing it, test files that did not parse)`; paths are relative to each directory's parent."""
     importers: dict[str, set[str]] = {}
     unparsed: list[str] = []
     for directory in test_dirs:

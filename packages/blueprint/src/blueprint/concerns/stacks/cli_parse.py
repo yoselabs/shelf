@@ -1,9 +1,3 @@
-"""Every console script and directly run script has a test that runs it with --help (ADR 0025).
-
-The old lenient-parsing row (`parse_known_args`, `add_help=False`) was cut 2026-11-20: the one consumer that met it overrode it twice,
-and ruff or the help test already catch a command that runs on `--help`.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -24,23 +18,19 @@ _TESTS = re.compile(r"(^|/)(tests?/|test_[^/]*\.py$|[^/]*_test\.py$|conftest\.py
 
 
 def _uses_python_uv(profile: Profile) -> bool:
-    """The python-uv stack is detected."""
     return "python-uv" in profile.stacks
 
 
+_uses_python_uv.__doc__ = "The python-uv stack is detected."
+
+
 def _is_main_guard(node: ast.stmt) -> bool:
-    """A top-level `if __name__ == "__main__":`."""
     if not (isinstance(node, ast.If) and isinstance(node.test, ast.Compare) and isinstance(node.test.left, ast.Name)):
         return False
     return node.test.left.id == "__name__" and any(isinstance(c, ast.Constant) and c.value == "__main__" for c in node.test.comparators)
 
 
 def _parses_arguments(tree: ast.Module) -> bool:
-    """An `ArgumentParser(...)` call or a click/typer import, anywhere in the module.
-
-    A bare `sys.argv` read is not a command with a usage: it is an internal entry script with a fixed argv (a hook's, a recipe's),
-    and `--help` there is just one more value. The day it grows a parser, it is a command and needs the help test.
-    """
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
             f = node.func
@@ -54,7 +44,6 @@ def _parses_arguments(tree: ast.Module) -> bool:
 
 
 def _direct_scripts(ctx: Context, files: list[str]) -> list[str]:
-    """Tracked `.py` files outside tests with a `__main__` block that parses arguments: a command run directly."""
     found = []
     for rel in files:
         if _TESTS.search(rel) or is_skipped(rel, ctx.profile.ignore):
@@ -72,16 +61,11 @@ _QUOTED_GLOB = re.compile(r"""["']([^"'\s]*\*[^"'\s]*)["']""")
 
 
 def _dotted(rel: str) -> str:
-    """`src/pkg/__main__.py` -> `pkg`; `tools/a.py` -> `tools.a`: the module name `python -m` takes."""
     name = rel.removesuffix(".py").removeprefix("src/").replace("/", ".")
     return name.removesuffix(".__main__").removesuffix(".__init__")
 
 
 def _credits(rel: str, text: str, tested_modules: set[str]) -> bool:
-    """Whether a --help test text runs the direct script `rel`: its path, its name as a quoted argv word or file name, or a glob over it.
-
-    The bare stem anywhere in the text is not enough: a short stem (`a`) is in every test.
-    """
     stem, dotted = PurePosixPath(rel).stem, _dotted(rel)
     if rel in text:
         return True
@@ -124,5 +108,4 @@ def _help_tested(ctx: Context) -> Finding:
 
 @check_each(_HELP_ID, _HELP_STATEMENT, applies=_uses_python_uv, layer="stack")
 def cli_parse(ctx: Context) -> list[Sub]:
-    """One row under the python-uv stack: a --help test per command."""
     return [Sub("stack/python-uv", _HELP_ID, _HELP_STATEMENT, _help_tested(ctx))]

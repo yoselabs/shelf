@@ -1,9 +1,3 @@
-"""A sealed launch is a pure completion: only the caller's system and user text reach the model, whatever the host has configured.
-
-Asserted on the final LaunchSpec each harness returns, with a hostile fictional HOME and project that carry a hook which must never run.
-Only the fixed denial command executes; no model.
-"""
-
 import dataclasses
 import json
 import shlex
@@ -35,7 +29,6 @@ SEALED_CODEX = ("exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ig
 
 
 def hostile(tmp_path: Path) -> tuple[Path, Path, Path]:
-    """A fictional HOME and project whose hook, CLAUDE.md and MCP config would each leave a mark if anything loaded them."""
     mark = tmp_path / "hook-ran"
     home, project = tmp_path / "home", tmp_path / "project"
     (home / ".claude").mkdir(parents=True)
@@ -81,7 +74,6 @@ def test_claude_sealed_argv_names_every_closed_door(tmp_path):
 
 
 def test_claude_sealed_replaces_an_empty_system_too(tmp_path):
-    """No system text still replaces the default coding prompt; it never falls back to it."""
     _, project, _ = hostile(tmp_path)
     harness = ClaudeHarness(env={})
     try:
@@ -99,7 +91,7 @@ def test_claude_sealed_runs_in_an_empty_directory_that_cleanup_removes(tmp_path)
     sealed_cwd = Path(spec.cwd)
     assert sealed_cwd != project
     assert sealed_cwd.is_dir()
-    assert list(sealed_cwd.iterdir()) == []  # no CLAUDE.md, .mcp.json or .claude to discover
+    assert list(sealed_cwd.iterdir()) == []
     harness.cleanup()
     assert not sealed_cwd.exists()
 
@@ -154,7 +146,6 @@ def test_codex_sealed_argv_ignores_user_config_and_rules(tmp_path):
 
 
 def test_codex_sealed_closes_shell_and_hosted_tools_and_blocks_patches(tmp_path):
-    """Given a sealed completion, its launch removes optional tools and denies remaining tool calls before execution."""
     home, project, _ = hostile(tmp_path)
     harness = CodexHarness(env={"HOME": str(home)})
     try:
@@ -171,11 +162,11 @@ def test_codex_sealed_closes_shell_and_hosted_tools_and_blocks_patches(tmp_path)
         assert "--dangerously-bypass-hook-trust" in spec.argv
         hook_config = next(value for value in config if value.startswith("hooks.PreToolUse="))
         rule = tomllib.loads(hook_config)["hooks"]["PreToolUse"][0]
-        assert "matcher" not in rule  # every tool, including ones added by a later model catalog
+        assert "matcher" not in rule
         hook = rule["hooks"][0]
         assert hook["onFailure"] == "block"
         command = shlex.split(hook["command"])
-        assert command[0] == sys.executable  # use the running interpreter, without assuming a host utility's location
+        assert command[0] == sys.executable
         result = stream_proc.capture(command, env={"PATH": ""}, timeout=10)
         assert result.exit == 0
         assert result.out == (
@@ -210,7 +201,6 @@ def test_codex_sealed_honours_effort_and_schema_when_given(tmp_path, effort, sch
 
 
 def test_codex_sealed_runs_in_an_empty_directory_that_cleanup_removes(tmp_path):
-    """AGENTS.md of the project is never discovered, and the answer file is cleaned up with the directory."""
     _, project, _ = hostile(tmp_path)
     harness = CodexHarness(env={})
     spec = harness.launch_spec(codex_inputs(project))
@@ -238,7 +228,6 @@ def test_cleanup_is_safe_without_a_sealed_launch(harness_type):
 
 
 def test_a_harness_without_a_sealed_launch_refuses_instead_of_ignoring_it(tmp_path):
-    """A pure completion the harness cannot guarantee is an error, never a silently unsealed run."""
     inputs = LaunchInputs(exe="/bin/opencode", cwd=str(tmp_path), model="m", effort="low", prompt="p", env={}, sealed=True)
     with pytest.raises(ValueError, match="no sealed launch"):
         OpenCodeHarness(env={}).launch_spec(inputs)

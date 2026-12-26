@@ -1,5 +1,3 @@
-"""Words from engine pieces, speakers onto words, segments out of words."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, replace
@@ -13,8 +11,6 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True)
 class Turn:
-    """One stretch of one voice; labels run S1, S2, ... by first appearance."""
-
     start: float
     end: float
     label: str
@@ -22,8 +18,6 @@ class Turn:
 
 @dataclass(frozen=True, slots=True)
 class Piece:
-    """An engine's sub-word unit; a leading space starts a new word."""
-
     text: str
     start: float
     end: float
@@ -50,7 +44,6 @@ def _weakest(a: float | None, b: float | None) -> float | None:
 
 
 def assign_speakers(words: Sequence[Word], turns: Sequence[Turn]) -> tuple[Word, ...]:
-    """Each word takes the label of the turn it overlaps most; a word in silence stays unlabelled."""
     out: list[Word] = []
     for word in words:
         best, label = 0.0, None
@@ -63,7 +56,6 @@ def assign_speakers(words: Sequence[Word], turns: Sequence[Turn]) -> tuple[Word,
 
 
 def segments_from_words(words: Sequence[Word], *, pause: float = 0.5, cap: float = 15.0) -> tuple[Segment, ...]:
-    """Cut where the speaker changes, at a pause of `pause` seconds, or when a segment passes `cap` seconds."""
     segments: list[Segment] = []
     run: list[Word] = []
     for word in words:

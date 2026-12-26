@@ -1,25 +1,3 @@
-"""`blueprint gate render`: the justfile parts the blueprint owns, written per detected stack, and the drift check on them.
-
-A repo's gate is its own `justfile` importing `.config/blueprint/base.just` and one
-`.config/blueprint/<stack>.just` per stack it has (ADR 0029: `import`, not `mod`). The parts are plain text, rendered from the files under
-`just/` and the stacks detected: the same repo gives the same bytes, so
-`blueprint gate render --check` fails on any difference between what is committed and what the blueprint would write now. A consumer stops
-copying recipe text: it re-renders, and the repo's own `justfile` keeps only what is its own.
-
-Each `.just` part and `step-inputs.toml` have a comment header hashing the final body.
-Unedited parts roll forward or are removed when stale;
-edited parts refuse render and init before any write. Legacy parts without a hash are adopted silently only if their bytes equal
-the current rendered body or an exact known former base render; otherwise their provenance is ambiguous and requires reconciliation,
-including stale legacy parts.
-Move custom recipes to the repo's own justfile, then remove the reconciled part and render again.
-
-Extension points: `check-extra` in the repo's justfile runs one more thing in the gate; `[tool.blueprint.gate]` in pyproject.toml holds
-the repo's paths and extra steps (`gate_py`). A recipe defined there with a rendered name replaces it (`set allow-duplicate-recipes`),
-but `gate.recipe-shadowing` fails that unless an `[[override]]` says why (ADR 0033).
-
-Exit codes of the check: 0 current · 1 renderable drift · 2 refusal (reconcile provenance or fix access before rendering).
-"""
-
 from __future__ import annotations
 
 import re
@@ -35,6 +13,7 @@ from blueprint import (
     code_files,
     config,
     dev_session,
+    floor,
     gate_graph,
     gate_inputs,
     gate_js,
@@ -67,14 +46,12 @@ _HEADER = (
     'set shell := ["bash", "-euo", "pipefail", "-c"]\n'
 )
 
-# stack -> (part name, the gate steps it adds to `check`, in order). A stack with no row has no recipes to render.
 _STACKS = {
     "python-uv": ("python", ("lint-changed", "typecheck", "deps", "test", "stdlib-shadow", "dep-audit")),
     "python": ("python", ("lint-changed", "typecheck", "deps", "test", "stdlib-shadow")),
     "shell": ("shell", ("scripts",)),
     "js": ("js", ("js-lint",)),
 }
-# What the release gate runs instead of a step: the whole-history and whole-suite form.
 _WHOLE = {
     "size": "size-all",
     "secrets": "secrets-all",
@@ -89,9 +66,7 @@ _COMMON_STEPS = ("blueprint", "secrets")
 
 
 def _stack_parts(repo: Path) -> list[tuple[str, tuple[str, ...]]]:
-    """The stack parts this repo has, in a fixed order, each once."""
     found = [_STACKS[s] for s in detect_stacks(repo, load_state(repo).skip) if s in _STACKS and s != "shell"]
-    # Any shell file, whatever detection makes of it; the workspace script this render writes is one, before it exists too.
     if code_files.listed(repo, code_files.SHELL) or workspace_init.wanted(repo, _python_folder(repo)):
         found.append(_STACKS["shell"])
     if gate_js.loose(repo):
@@ -103,7 +78,6 @@ def _stack_parts(repo: Path) -> list[tuple[str, tuple[str, ...]]]:
 
 
 def _unsuffixed_shell(repo: Path) -> list[str]:
-    """The shell files no `*.sh` glob names, the workspace script this render writes included before it exists."""
     ends = (".sh", ".bash", ".bats", ".ksh")
     found = {f for f in code_files.listed(repo, code_files.SHELL) or () if not f.endswith(ends)}
     if workspace_init.wanted(repo, _python_folder(repo)):
@@ -112,12 +86,10 @@ def _unsuffixed_shell(repo: Path) -> list[str]:
 
 
 def _tasks_recipes(repo: Path) -> str:
-    """The tasks board recipes (`tasks`, `tasks-stop`) when the repo tracks work in beads, else nothing."""
     return "\n" + (_TEMPLATES / "tasks.just").read_text() if (repo / ".beads").is_dir() else ""
 
 
 def _python_folder(repo: Path) -> str:
-    """The folder of the Python stack ("." at the root, `backend` below it; ADR 0034), as detection finds it."""
     return python_stack_folder(repo)
 
 
@@ -125,12 +97,6 @@ _UV_RUN = re.compile(r"\buv run (?!--project)")
 
 
 def _in_python_folder(rendered: dict[str, str], folder: str) -> dict[str, str]:
-    """The parts of a repo whose Python stack lives in `folder` (ADR 0034).
-
-    The Python recipes run in the folder (`[working-directory]`: just resolves it from the justfile's folder, imports included). Every
-    other `uv run` stays at the repo root and names the project, so the repo-level steps (`gate_runner`, `blueprint gate blueprint`) use
-    the folder's environment: `--project` finds it without changing the directory.
-    """
     marker = "[working-directory('@PY@')]\n"
     out: dict[str, str] = {}
     for name, text in rendered.items():
@@ -142,16 +108,10 @@ def _in_python_folder(rendered: dict[str, str], folder: str) -> dict[str, str]:
 
 
 def _project_name(folder: str) -> str:
-    """How the gate names a project folder in its output: the folder, or `root` for the repo root."""
     return "root" if folder == "." else folder
 
 
 def _label_flags(steps: list[str], whole: list[str], owners: dict[str, str]) -> str:
-    """The `--label STEP=PROJECT:STEP` flags and `--invoked-from` (ADR 0036) of the `steps` recipes: empty for one project folder.
-
-    `owners` maps a step to the project folder it judges; every other step is the repo's (`repo:blueprint`). Whole forms of a step
-    (`test-all`) share its project.
-    """
     if len(set(owners.values())) < 2:
         return ""
     whole_of = {w: s for s, w in zip(steps, whole, strict=False)}
@@ -163,13 +123,11 @@ def _label_flags(steps: list[str], whole: list[str], owners: dict[str, str]) -> 
 
 
 def parts(repo: Path, *, pyproject_text: str | None = None) -> dict[str, str]:
-    """`{path relative to the repo: text}` of every part this repo's stacks call for."""
-    with walk_cache():  # reads only: the stack folder is asked ~3 times a part, and each ask listed the tree
+    with walk_cache():
         return _parts(repo, pyproject_text=pyproject_text)
 
 
 def _template_step(name: str, owner: str | None = None, *, whole: str | None = None) -> Step:
-    """A step whose recipe a part template holds: it counts for the gate's list, its whole form and the folder it judges."""
     release = _WHOLE.get(name) or whole
     return Step(name, owner=owner, whole=Step(release) if release else None)
 
@@ -177,7 +135,6 @@ def _template_step(name: str, owner: str | None = None, *, whole: str | None = N
 def _compose(
     repo: Path, settings: config.GateConfig, pyproject_text: str | None, *, node: node_gate.NodePlan | None, arch: bool, py_folder: str
 ) -> tuple[list[Step], list[Part]]:
-    """The gate's steps in order (each once, the first wins) and the parts that hold the recipes of the ones with a body."""
     fixed = [
         images_gate.part(repo, settings=settings),
         workflows_gate.part(repo),
@@ -226,7 +183,6 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
     base = base.replace("@STEPS@", " ".join(f'"{s}"' for s in steps)).replace("@STEPS_ALL@", " ".join(f'"{s}"' for s in whole))
     base = base.replace("@PREFLIGHT_NAMES@", ", ".join(quick)).replace("@PREFLIGHT@", " ".join(f'"{s}"' for s in quick))
     base = base.replace("@LABELS@", _label_flags(steps, whole, owners))
-    # One `set minimum-version` per gate: the repo's own, when its justfile declares one (just rejects a second).
     own = gate_graph.MINIMUM_VERSION.search(own_recipes.own_recipe_text(repo))
     base = base.replace("@MINIMUM@", "" if own else f"set minimum-version := '{gate_graph.MINIMUM_JUST}'\n\n")
     own_script = gate_graph.SCRIPT_INTERPRETER_DECLARED.search(own_recipes.own_recipe_text(repo))
@@ -258,18 +214,19 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
         rendered[f"{FOLDER}/{name}.just"] = text + (
             "\n" + (_TEMPLATES / "python_arch.just").read_text() if name == "python" and arch else ""
         )
+    if "python" in dict(_stack_parts(repo)):
+        rendered.update(floor.rendered())
     if not release:
         rendered = _without_release_recipes(repo, rendered, steps)
     rendered = _in_python_folder(rendered, py_folder)
-    if workspace_init.wanted(repo, py_folder):  # after the folder rewrite: the script is no recipe
+    if workspace_init.wanted(repo, py_folder):
         rendered[workspace_init.PATH] = workspace_init.render(py_folder, node_gate.install_folders(repo))
-    if settings.adr_index and adr_index.files(repo):  # after the folder rewrite: the index text is no recipe
+    if settings.adr_index and adr_index.files(repo):
         rendered[adr_index.INDEX_PATH] = adr_index.index(repo)
     return rendered_header.just_parts(rendered)
 
 
 def _preflight_steps(ordered: list[Step], settings: config.GateConfig) -> list[str]:
-    """The gate steps `just preflight` runs: the quick ones this gate has, then the repo's own (`[gate] preflight`)."""
     steps = [s.name for s in ordered]
     if unknown := [name for name in settings.preflight if name not in steps]:
         message = f"`preflight` of the gate settings names steps the gate does not run: {', '.join(unknown)}; its steps: {', '.join(steps)}"
@@ -282,7 +239,6 @@ def _python_root(repo: Path) -> Path:
 
 
 def _import_contracts(repo: Path, *, pyproject_text: str | None = None) -> bool:
-    """Whether the repo declares import-linter contracts: `[tool.importlinter]` in the root pyproject.toml, or a `.importlinter` file."""
     if (_python_root(repo) / importlinter_tool.FILE).is_file():
         return True
     pyproject = gate_py.manifest(repo)
@@ -293,13 +249,10 @@ def _import_contracts(repo: Path, *, pyproject_text: str | None = None) -> bool:
 
 
 def _release_gate(repo: Path, settings: config.GateConfig) -> bool:
-    """The release gate is rendered when the repo opts in, or when a recipe of its own needs `check-all` (`tag: check-all`):
-    dropping it then left just refusing the whole justfile ("unknown dependency")."""
     return settings.release_gate or "check-all" in _referenced_recipes(own_recipes.own_recipe_text_with_modules(repo))
 
 
 def _without_release_recipes(repo: Path, rendered: dict[str, str], steps: list[str]) -> dict[str, str]:
-    """Drop release-only recipes, retaining any that the repo or another retained recipe references."""
     optional = {
         "check-all",
         "steps-all",
@@ -326,7 +279,6 @@ def _without_release_recipes(repo: Path, rendered: dict[str, str], steps: list[s
         path: "\n\n".join(b for b in groups if not (m := recipe.search(b)) or m[1] not in optional - retained)
         for path, groups in blocks.items()
     }
-    # Dropping the last block drops the file's final newline with it (guards.just without size-all failed gate.just-fmt).
     return {path: text.rstrip("\n") + "\n" if rendered[path].endswith("\n") else text for path, text in kept.items()}
 
 
@@ -341,7 +293,6 @@ def _justfile(repo: Path) -> Path:
 
 
 def justfile_name(repo: Path) -> str:
-    """The repo-relative path of the repo's justfile (`justfile` when it has none yet)."""
     return _justfile(repo).relative_to(repo).as_posix()
 
 
@@ -350,13 +301,11 @@ def _imports(name: str) -> str:
 
 
 def _root_parts(rendered: dict[str, str]) -> list[str]:
-    """The rendered parts the root imports: those directly in the folder, not a module body (`modules/`, its module imports it)."""
     return [name for name in rendered if name.endswith(".just") and "/" not in name.removeprefix(f"{FOLDER}/")]
 
 
 def preflight(repo: Path, *, pyproject_text: str | None = None) -> dict[str, str]:
-    """Validate the enumerable render targets before render or init makes its first write."""
-    with walk_cache():  # reads only, and asks the stack folder and the doc names dozens of times
+    with walk_cache():
         return _preflighted(repo, pyproject_text=pyproject_text)
 
 
@@ -387,10 +336,6 @@ def _preflighted(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
 
 
 def write(repo: Path, taken: frozenset[str] = frozenset()) -> list[str]:
-    """Write every part, delete a stale one, and add the missing import lines to the repo's justfile (never touching the rest).
-
-    `taken`: agent docs edited by hand that the owner approved overwriting.
-    """
     rendered = preflight(repo)
     (repo / FOLDER).mkdir(parents=True, exist_ok=True)
     changed: list[str] = []
@@ -403,7 +348,6 @@ def write(repo: Path, taken: frozenset[str] = frozenset()) -> list[str]:
     for stale in rendered_header.stale_parts(rendered, _present(repo)):
         (repo / stale).unlink()
         changed.append(f"{stale} (removed)")
-    # each module's own file: created once, then the repo's (it holds its custom recipes)
     changed.extend(
         node_gate.module_justfile(folder)
         for folder in module_parts.own_folders(repo)
@@ -413,7 +357,7 @@ def write(repo: Path, taken: frozenset[str] = frozenset()) -> list[str]:
     justfile = _justfile(repo)
     existing = justfile.read_text() if justfile.is_file() else ""
     moved = _legacy_imports(existing)
-    if moved != existing:  # a repo on the old folder: its import lines follow the parts (`layout.blueprint-parts-in-config`)
+    if moved != existing:
         justfile.write_text(moved)
         existing = moved
         changed.append(justfile.name)
@@ -425,7 +369,6 @@ def write(repo: Path, taken: frozenset[str] = frozenset()) -> list[str]:
 
 
 def with_imports(existing: str, rendered: dict[str, str]) -> str:
-    """The repo's justfile text with the setting and the import line of each rendered root part it lacks, added at the top."""
     lines = [] if existing else [_HEADER]
     if _SETTING not in existing:
         lines.append(_SETTING)
@@ -436,29 +379,25 @@ def with_imports(existing: str, rendered: dict[str, str]) -> str:
 
 
 def _legacy_imports(text: str) -> str:
-    """`text` with each `import '.blueprint/...'` line pointing at the new folder."""
     return re.sub(rf"(?m)^(import\??\s+['\"]){re.escape(parts_folder.LEGACY)}/", rf"\g<1>{FOLDER}/", text)
 
 
 def _present(repo: Path) -> list[str]:
-    """The parts on disk, in the new folder and in the old one (the old ones are stale: `write` removes them, `drift` names them)."""
     return sorted(
         p.relative_to(repo).as_posix()
         for folder in (FOLDER, parts_folder.LEGACY)
         if (repo / folder).is_dir()
-        for pattern in ("*.just", "modules/*.just", parts_folder.STEP_INPUTS)
+        for pattern in ("*.just", "modules/*.just", "*.base.toml", parts_folder.STEP_INPUTS)
         for p in (repo / folder).glob(pattern)
     )
 
 
 def legacy_parts(repo: Path) -> list[str]:
-    """The headerless parts `write` refuses until they are reconciled (deleted, then rendered)."""
     return rendered_header.legacy_parts(repo, parts(repo), _present(repo))
 
 
 def drift(repo: Path) -> list[str]:
-    """What differs between the committed parts and what is rendered now, one line each."""
-    with walk_cache():  # reads only
+    with walk_cache():
         return _drift(repo)
 
 
@@ -485,11 +424,9 @@ def _drift(repo: Path) -> list[str]:
 
 
 def check(repo: Path) -> int:
-    """The exit code of `blueprint gate render --check`."""
     try:
         preflight(repo)
     except agents_docs.UnwritableError as exc:
-        # A read-only checkout is judged, not changed: drift below is the answer (exit 1), not a refusal (exit 2).
         sys.stderr.write(f"render: read-only checkout, judging drift only ({exc})\n")
     except ModuleNotFoundError as exc:
         sys.stderr.write(f"render: {exc}\n")

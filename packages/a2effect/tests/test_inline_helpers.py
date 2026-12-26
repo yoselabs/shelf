@@ -1,5 +1,3 @@
-"""BDD scenarios for error-translation-pipeline / inline helpers."""
-
 import pytest
 from a2effect import AppError, raises_as, translate_to
 

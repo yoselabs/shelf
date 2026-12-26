@@ -1,5 +1,3 @@
-"""Declare a verb once: FastMCP's own stamp, with the four hints required and the surfaces as tags."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -12,12 +10,10 @@ if TYPE_CHECKING:
     from mcp.types import ToolAnnotations
 
 Surface = str
-#: The surfaces verbs projects itself; an app may name others (`App(surfaces=...)`) and read them with `App.tools(surface=)`.
 SURFACES: tuple[str, ...] = ("mcp", "cli", "api")
 TAG = "surface:"
 GROUP_TAG = "group:"
 STAMP = "__verbs__"
-#: A verb's own switches ride as tags on the registry's tool; they are never advertised.
 NOCACHE_TAG = "verbs:nocache"
 INTERNAL_PREFIXES = (TAG, GROUP_TAG, "verbs:")
 
@@ -25,7 +21,6 @@ _F = TypeVar("_F", bound="Callable[..., object]")
 
 
 def surface_tags(surfaces: tuple[Surface, ...]) -> set[str]:
-    """The tags that mount a verb on `surfaces`; none at all is refused (a name the app does not know is refused at `App.tools()`)."""
     if not surfaces:
         msg = f"surfaces must list at least one surface (the built-ins are {', '.join(map(repr, SURFACES))})"
         raise ValueError(msg)
@@ -34,8 +29,6 @@ def surface_tags(surfaces: tuple[Surface, ...]) -> set[str]:
 
 @dataclass(frozen=True, slots=True)
 class Declared:
-    """What `read` and `write` stamp on a function; `App.add` turns it into a registry tool. Importing it imports no FastMCP."""
-
     name: str | None
     title: str | None
     description: str | None
@@ -96,10 +89,6 @@ def read(
     surfaces: tuple[Surface, ...] = SURFACES,
     cache: bool = True,
 ) -> Callable[[_F], _F]:
-    """A verb that only reads: read-only, not destructive, idempotent. `open_world` says whether it reaches beyond this app's own data.
-
-    `cache=False` says its answer changes without a write (health, a clock): the API sends no `ETag` for it and never a 304.
-    """
     return _verb(
         read_only=True,
         destructive=False,
@@ -123,7 +112,6 @@ def write(
     description: str | None = None,
     surfaces: tuple[Surface, ...] = SURFACES,
 ) -> Callable[[_F], _F]:
-    """A verb that changes something. All three flags are required: nothing is defaulted."""
     return _verb(
         read_only=False,
         destructive=destructive,
@@ -136,8 +124,7 @@ def write(
     )
 
 
-def is_read(verb: object) -> bool:  # a declared function, a bound method, or a registered tool
-    """Whether a verb only reads: from its function's declaration, or from a registered tool's annotations."""
+def is_read(verb: object) -> bool:
     declared = getattr(verb, STAMP, None)
     if declared is not None:
         return bool(declared.read_only)
@@ -145,5 +132,4 @@ def is_read(verb: object) -> bool:  # a declared function, a bound method, or a 
 
 
 def group_of(tool: Tool) -> str | None:
-    """The group a tool was added under (`App.add(group=)`), or `None` when it is flat."""
     return next((t.removeprefix(GROUP_TAG) for t in tool.tags if t.startswith(GROUP_TAG)), None)

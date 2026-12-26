@@ -1,5 +1,3 @@
-"""Activity: recorded Codex and Claude Code streams folded into display records with durations and waits, and the line codec."""
-
 import json
 from pathlib import Path
 
@@ -29,18 +27,24 @@ def test_command_folding_retains_latest_finished_evidence_in_first_seen_order():
     first, unknown, denied, predicate = folded
     assert first.exit_meaning is not None
     assert (first.duration_ms, first.output, first.exit_meaning.kind, first.exit_meaning.reason) == (2000, "", "benign", "no_match")
-    assert unknown.exit_meaning is None and unknown.output is None
-    assert denied.output == "x" * 8 and denied.output_truncated
+    assert unknown.exit_meaning is None
+    assert unknown.output is None
+    assert denied.output == "x" * 8
+    assert denied.output_truncated
     assert denied.exit_meaning is not None
-    assert denied.exit_meaning.kind == "failed" and denied.reason == "denied"
-    assert predicate.exit_meaning is not None and predicate.exit_meaning.kind == "benign"
+    assert denied.exit_meaning.kind == "failed"
+    assert denied.reason == "denied"
+    assert predicate.exit_meaning is not None
+    assert predicate.exit_meaning.kind == "benign"
     assert [decode(encode(a)) for a in folded] == list(folded)
 
 
 def test_command_meaning_uses_full_command_before_display_cut():
     text = "printf '" + "x" * 700 + "'; rg needle"
     (done,) = Timeline().add(ev.CmdEnd(id="a", text=text, exit=1), 1.0)
-    assert done.text.endswith("; rg needle") and done.exit_meaning is not None and done.exit_meaning.kind == "benign"
+    assert done.text.endswith("; rg needle")
+    assert done.exit_meaning is not None
+    assert done.exit_meaning.kind == "benign"
 
 
 def test_heredoc_keeps_both_ends_and_module_evidence_through_codec():
@@ -49,14 +53,18 @@ def test_heredoc_keeps_both_ends_and_module_evidence_through_codec():
     (started,) = timeline.add(ev.Cmd(id="a", text=text), 1.0)
     (done,) = timeline.add(ev.CmdEnd(id="a", text=text, exit=1, out="ModuleNotFoundError: No module named 'PIL'"), 2.0)
     assert started.text == done.text
-    assert len(done.text) == 600 and done.text.startswith("python3 <<'PY'\n") and done.text.endswith("import PIL\nPY")
-    assert "…" in done.text and done.module == "PIL"
+    assert len(done.text) == 600
+    assert done.text.startswith("python3 <<'PY'\n")
+    assert done.text.endswith("import PIL\nPY")
+    assert "…" in done.text
+    assert done.module == "PIL"
     back = decode(encode(done))
-    assert back == done and back.exit_meaning is not None and back.exit_meaning.module == "PIL"
+    assert back == done
+    assert back.exit_meaning is not None
+    assert back.exit_meaning.module == "PIL"
 
 
 def replay(harness, name, step=2.0):
-    """Every line of a golden stream arrives `step` seconds after the previous one."""
     timeline, found, now = Timeline(), [], 100.0
     for line in (GOLDEN / name).read_text().splitlines():
         now += step
@@ -72,13 +80,15 @@ class TestCodex:
         running, finished = found
         assert running.waited_ms is None
         assert finished.at == running.at
-        assert finished.duration_ms == 4000  # the item.updated line sits between its start and its completion
+        assert finished.duration_ms == 4000
         assert finished.exit_code == 0
 
     def test_a_message_follows_the_end_of_the_previous_action(self):
         found = replay(CodexHarness(env={}), "codex_session.jsonl")
         message = next(a for a in found if a.kind == "message")
-        assert message.text == "done" and message.state == "finished" and message.waited_ms is not None
+        assert message.text == "done"
+        assert message.state == "finished"
+        assert message.waited_ms is not None
 
     def test_reasoning_text_is_a_think_line_and_unknown_lines_make_no_activity(self):
         found = replay(CodexHarness(env={}), "codex_session.jsonl")
@@ -110,24 +120,29 @@ class TestTimeline:
         (done,) = timeline.add(ev.CmdEnd(id="a", text="make", exit=1, out=output), 12.5)
         assert done.output == output[-cap:]
         assert done.output_truncated is True
-        assert done.reason == "denied"  # the diagnostic was outside the retained tail
+        assert done.reason == "denied"
         assert (done.duration_ms, done.exit_code) == (2500, 1)
         assert decode(encode(done)) == done
 
     @pytest.mark.parametrize("output", [None, "", "x" * 1500])
     def test_absent_empty_and_exactly_at_cap_output_remain_distinct(self, output):
         (done,) = Timeline().add(ev.CmdEnd(id="a", text="make", exit=None, out=output), 1.0)
-        assert done.output == output and not done.output_truncated
-        assert done.reason is None and done.exit_code is None
+        assert done.output == output
+        assert not done.output_truncated
+        assert done.reason is None
+        assert done.exit_code is None
         encoded = json.loads(encode(done))
         assert ("out" in encoded) == (output is not None)
-        assert "x" not in encoded and "reason" not in encoded
+        assert "x" not in encoded
+        assert "reason" not in encoded
         assert decode(encode(done)) == done
 
     def test_the_default_output_tail_is_1500_characters(self):
         (done,) = Timeline().add(ev.CmdEnd(id=None, text="make", exit=0, out="prefix" + "x" * 1500), 1.0)
-        assert done.output == "x" * 1500 and done.output_truncated
-        assert done.reason == "ok" and json.loads(encode(done))["x"] == 0
+        assert done.output == "x" * 1500
+        assert done.output_truncated
+        assert done.reason == "ok"
+        assert json.loads(encode(done))["x"] == 0
 
     @pytest.mark.parametrize("cap", [0, -1])
     def test_a_nonpositive_output_cap_is_refused(self, cap):
@@ -152,17 +167,20 @@ class TestTimeline:
         timeline = Timeline()
         (found,) = timeline.add(ev.Think(text="check the schema first"), 5.0)
         assert (found.kind, found.state, found.text) == ("think", "finished", "check the schema first")
-        assert timeline.add(ev.Think(text="  "), 6.0) == []  # a redacted or empty block invents no line
+        assert timeline.add(ev.Think(text="  "), 6.0) == []
 
     def test_text_is_cut_to_its_cap(self):
         (found,) = Timeline().add(ev.Msg(text="x" * 5000), 1.0)
-        assert len(found.text) == 2000 and found.text.endswith("…")
+        assert len(found.text) == 2000
+        assert found.text.endswith("…")
 
 
 class TestCodec:
     def test_old_records_and_unknown_new_keys_decode_without_invented_evidence(self):
         a = decoded('{"k":"command","s":"finished","at":1,"t":"make","future":42}')
-        assert a.output is None and not a.output_truncated and a.reason is None
+        assert a.output is None
+        assert not a.output_truncated
+        assert a.reason is None
 
     @pytest.mark.parametrize(
         "fields",
@@ -173,7 +191,9 @@ class TestCodec:
     )
     def test_malformed_optional_command_evidence_is_unknown(self, fields):
         a = decoded(json.dumps({"k": "command", "s": "finished", "at": 1, "t": "make", **fields}))
-        assert a.output is None and not a.output_truncated and a.reason is None
+        assert a.output is None
+        assert not a.output_truncated
+        assert a.reason is None
 
     def test_a_record_round_trips(self):
         a = Activity(kind="tool", state="finished", at=12.5, text="x.py", id="t", name="Edit", waited_ms=7, duration_ms=9, exit_code=0)
@@ -213,7 +233,8 @@ class TestHostileLines:
     def test_an_id_and_a_name_are_capped_on_both_sides(self):
         a = Activity(kind="tool", state="running", at=1.0, text="t", id="i" * 500, name="n" * 500)
         back = decoded(encode(a))
-        assert back.id is not None and (len(back.id), len(back.name)) == (200, 200)
+        assert back.id is not None
+        assert (len(back.id), len(back.name)) == (200, 200)
         assert len(decoded(f'{{"k":"tool","s":"running","at":1,"t":"x","id":"{"j" * 900}"}}').id or "") == 200
 
 
@@ -222,9 +243,11 @@ class TestScope:
         first, second = Timeline("a:"), Timeline("b:")
         one = first.add(ev.Cmd(id="item_1", text="ls"), 1.0)[0]
         two = second.add(ev.Cmd(id="item_1", text="pwd"), 2.0)[0]
-        assert one.id == "a:item_1" and two.id == "b:item_1"
+        assert one.id == "a:item_1"
+        assert two.id == "b:item_1"
         (done,) = second.add(ev.CmdEnd(id="item_1", text="pwd", exit=0), 3.0)
-        assert done.id == "b:item_1" and done.duration_ms == 1000
+        assert done.id == "b:item_1"
+        assert done.duration_ms == 1000
 
 
 @pytest.mark.parametrize(

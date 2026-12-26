@@ -1,5 +1,3 @@
-"""Reviewed upgrades publish together, refuse unsafe approval, and replay without writes."""
-
 from __future__ import annotations
 
 import errno
@@ -39,7 +37,6 @@ def _upgrade_git_environment(monkeypatch: pytest.MonkeyPatch) -> None:
 
 
 def main(argv: list[str]) -> int:
-    """The old `blueprint upgrade` command line, kept as a test shim over `upgrade.command` (the verb moved into `apply`)."""
     words = argv[1:]
     options = {words[i]: words[i + 1] for i, w in enumerate(words) if w in {"--repo", "--approve"} and i + 1 < len(words)}
     return upgrade.command(
@@ -361,7 +358,6 @@ def test_upgrade_broken_stdout_after_success_stays_success(tmp_path: Path) -> No
     script = (
         "import os\nimport sys\nfrom pathlib import Path\nfrom blueprint import shelf_sources, upgrade, upgrade_steps\n"
         "from blueprint.model import Profile\nfrom blueprint.runner import Run\n"
-        # The child cannot inherit the fixture's fakes; only publication and the broken pipe are under test.
         "upgrade_steps.run_process = lambda *args, **kwargs: None\n"
         "upgrade_steps.runner.run_audit = lambda *args, **kwargs: Run(Profile('library', (), (), (), None), '', (), ())\n"
         f"shelf_sources.snapshot_tag = lambda: {proposal.target!r}\n"
@@ -441,7 +437,8 @@ def test_upgrade_refuses_hidden_index_changes(
         if "status" in args or "ls-files" in args:
             assert "core.fsmonitor=false" in args
         if "ls-files" in args:
-            assert "-v" in args and "-z" in args
+            assert "-v" in args
+            assert "-z" in args
             output = f"H backend/pyproject.toml\0{tag} pyproject.toml\0"
         return subprocess.CompletedProcess(args, 0, output, "")
 

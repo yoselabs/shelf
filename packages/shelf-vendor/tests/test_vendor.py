@@ -1,5 +1,3 @@
-"""Vendor sync, drift check and newer-tag warning, against a throwaway shelf repository."""
-
 from __future__ import annotations
 
 import json
@@ -81,7 +79,8 @@ def test_edited_copy_is_drift(vendor: Vendor, shelf: Path) -> None:
     vendor.sync("process-lock", "process-lock-v0.1.0", shelf=shelf)
     (vendor.vendor_dir / "process_lock" / "__init__.py").write_text("V = 9\n", encoding="utf-8")
     drift, _ = vendor.check(shelf)
-    assert len(drift) == 1 and "vendored tree hash" in drift[0]
+    assert len(drift) == 1
+    assert "vendored tree hash" in drift[0]
 
 
 def test_missing_copy_is_drift(vendor: Vendor, shelf: Path) -> None:
@@ -98,7 +97,8 @@ def test_manifest_hash_forged_is_caught_against_the_tag(vendor: Vendor, shelf: P
     forged = [{**e, "tree_hash": tree_hash(dir_files(vendor.vendor_dir / "process_lock"))} for e in vendor.load()]
     vendor.manifest_path.write_text(__import__("json").dumps(forged), encoding="utf-8")
     drift, _ = vendor.check(shelf)
-    assert len(drift) == 1 and "content hash" in drift[0]
+    assert len(drift) == 1
+    assert "content hash" in drift[0]
 
 
 def test_a_newer_tag_warns_without_drift(vendor: Vendor, shelf: Path) -> None:
@@ -124,7 +124,8 @@ def test_cli_sync_then_check(tmp_path: Path, shelf: Path, capsys: pytest.Capture
     _release(shelf, "V = 2\n", "process-lock-v0.2.0")
     assert main([*base, "check"]) == 0
     err = capsys.readouterr().err
-    assert "NEWER" in err and "DRIFT" not in err
+    assert "NEWER" in err
+    assert "DRIFT" not in err
     (tmp_path / "v" / "process_lock" / "__init__.py").write_text("x", encoding="utf-8")
     assert main([*base, "check"]) == 1
 

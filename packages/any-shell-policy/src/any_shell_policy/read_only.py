@@ -1,5 +1,3 @@
-"""Classify shell commands as known writes, unknown programs or known reading forms."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -58,12 +56,6 @@ _FIND_RUNS = frozenset({"-exec", "-execdir", "-ok", "-okdir", "-delete", "-fprin
 
 @dataclass(frozen=True)
 class ReadOnlyCheck:
-    """fatal: recognized write/unsupported syntax; unclassified: unknown programs; ok: known reads.
-
-    `words` lists distinct unknown program names in encounter order. A later fatal finding takes
-    precedence over earlier unknown programs. This text heuristic cannot prove a command is safe.
-    """
-
     kind: Literal["fatal", "unclassified", "ok"]
     detail: str = ""
     words: tuple[str, ...] = ()
@@ -118,5 +110,4 @@ def _check_commands(text: str, unknown: list[str]) -> ReadOnlyCheck:
 
 
 def read_only_check(text: str) -> ReadOnlyCheck:
-    """Classify executable shell regions recursively; the caller decides how findings affect execution."""
     return _check(text, 0)

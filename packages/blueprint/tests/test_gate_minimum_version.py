@@ -1,8 +1,3 @@
-"""`set minimum-version`: an older just says "needs 1.58" instead of a parse error that names nothing (shelf-zc4m.3).
-
-The blueprint renders the setting into `base.just`; `gate.just-minimum-version` fails a gate whose just text lacks it.
-"""
-
 from __future__ import annotations
 
 import shutil
@@ -24,7 +19,6 @@ needs_just = pytest.mark.skipif(shutil.which("just") is None, reason="just is no
 
 
 def _row(repo: Repo) -> tuple[Verdict, str]:
-    """The verdict and what a reader sees: the evidence and the fix."""
     row = {r.id: r for r in run_audit(repo.root, concern="gate", env=repo.env).rows}[ROW]
     return row.verdict, f"{row.evidence} {row.remediation}"
 

@@ -37,7 +37,7 @@ gate = "uv lock --check"
 [[role]]
 role = "formatter"
 tool = "ruff format"
-install = "uv add --dev ruff; copy [tool.ruff] from the shelf (`blueprint apply` writes it)"
+install = "uv add --dev ruff; `[tool.ruff] extend` the rule floor (`blueprint apply` writes it)"
 config = [{ any = [
     { path = "{py}pyproject.toml", contains = "[tool.ruff" },
     { path = "{py}ruff.toml" },
@@ -56,10 +56,11 @@ gate = 'blueprint gate lint'
 [[role]]
 role = "linter"
 tool = "ruff check, the shelf's rule set"
-install = "copy [tool.ruff.lint] from the shelf (`blueprint apply` writes it); it selects `S` (security) and `C90` (complexity), or `ALL`"
+install = '`[tool.ruff] extend = ".config/blueprint/ruff.base.toml"` (`blueprint apply` writes it); add rules with `extend-select`, never drop one'
 config = [
   { any = [
     { path = "{py}pyproject.toml", contains = "[tool.ruff.lint]" },
+    { path = "{py}pyproject.toml", contains = "ruff.base.toml" },  # the rule floor
     { path = "{py}ruff.toml", contains = "[lint]" },
     { path = "{py}.ruff.toml", contains = "[lint]" },
 ] },
@@ -79,17 +80,19 @@ gate = 'blueprint gate lint'
 [[role]]
 role = "types"
 tool = "pyrefly, strict preset"
-install = "uv add --dev pyrefly; copy [tool.pyrefly] from the shelf (`blueprint apply` writes it)"
+install = 'uv add --dev pyrefly; `[tool.pyrefly] extends = ".config/blueprint/pyrefly.base.toml"` (`blueprint apply` writes it)'
 # use-ignore-files = false: with ignore files on, a worktree under an ignored path (.claude/worktrees/) checks no file and passes.
 config = [
     { any = [{ path = "{py}pyproject.toml", contains = "[tool.pyrefly]" }, { path = "{py}pyrefly.toml" }] },
     { any = [
         { path = "{py}pyproject.toml", contains = 'preset = "strict"' },
         { path = "{py}pyrefly.toml", contains = 'preset = "strict"' },
+        { path = "{py}pyproject.toml", contains = "pyrefly.base.toml" },  # the rule floor sets it
     ] },
     { any = [
         { path = "{py}pyproject.toml", contains = "use-ignore-files = false" },
         { path = "{py}pyrefly.toml", contains = "use-ignore-files = false" },
+        { path = "{py}pyproject.toml", contains = "pyrefly.base.toml" },
     ] },
 ]
 gate = "pyrefly check"

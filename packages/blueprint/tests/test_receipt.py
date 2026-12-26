@@ -1,6 +1,3 @@
-"""The receipt of `blueprint apply` (shelf-nbmm.172): what apply wrote is recorded outside the files, so a file is told current,
-stale, edited by hand or deleted with no marker in it."""
-
 from __future__ import annotations
 
 import hashlib
@@ -97,8 +94,8 @@ def test_apply_records_every_file_it_wrote_and_a_second_apply_leaves_the_receipt
     _a_repo_apply_writes_to(repo, monkeypatch)
     _approve(repo)
     recorded = receipt.load(repo.root)
-    assert recorded[".claude/settings.json"].write == receipt.MERGED  # edited in place: holds the owner's lines too
-    assert recorded[".claude/settings.json"].row.startswith("agents.")  # the last row fix to edit it
+    assert recorded[".claude/settings.json"].write == receipt.MERGED
+    assert recorded[".claude/settings.json"].row.startswith("agents.")
     assert recorded["pyproject.toml"].row in {"init.write-files", "upgrade.shelf-pins"}
     assert all(entry.sha256 == receipt.digest(repo.root, rel) for rel, entry in recorded.items())
     first = (repo.root / receipt.FILE).read_bytes()

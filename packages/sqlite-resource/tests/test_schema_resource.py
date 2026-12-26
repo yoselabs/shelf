@@ -1,5 +1,3 @@
-"""SqliteResource over an sqlite-store Schema: the gated open, serialized transactions, read-only open, async CAS."""
-
 from __future__ import annotations
 
 import asyncio
@@ -32,7 +30,6 @@ async def test_open_creates_the_database_at_the_schema_version(tmp_path: Path) -
 
 
 async def test_the_connection_lives_in_one_worker_thread(tmp_path: Path) -> None:
-    # aiosqlite runs the connector in its worker thread; sqlite3's thread check would raise if any use left it.
     async with SqliteResource(tmp_path / "n.db", schema=SCHEMA) as res:
         for _ in range(3):
             await res.fetchall("SELECT 1")

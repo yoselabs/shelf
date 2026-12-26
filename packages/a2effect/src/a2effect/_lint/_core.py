@@ -23,14 +23,9 @@ class LintMessage:
         return f"{self.path}:{self.line}:{self.col}: {self.rule_id} [{self.severity}] {self.message}"
 
 
-# Heuristic: any Raises(arg) where arg's dotted prefix matches one of these
-# is treated as a non-AppError marker. v1 lint is static-only; runtime
-# import-and-issubclass would defeat the no-coupling design.
 KNOWN_EXTERNAL_PREFIXES: frozenset[str] = frozenset({"httpx", "asyncpg", "redis", "sqlalchemy", "fastapi", "starlette"})
 
 
-# Tool decorators that mark a function as a typed-error boundary — the common
-# verb/tool decorator tails any framework uses (read/write/list_/tool/api/mcp).
 TOOL_DECORATOR_TAILS: frozenset[str] = frozenset({"read", "write", "list_", "tool", "api", "mcp"})
 
 
@@ -57,10 +52,6 @@ def is_tool_decorator(decorator: ast.expr) -> bool:
 
 
 def find_annotated_raises(annotation: ast.expr | None) -> list[ast.expr]:
-    """Return the type-argument AST nodes inside any Raises(...) marker.
-
-    Looks inside an `Annotated[T, Raises(...), ...]` return expression.
-    """
     if annotation is None:
         return []
     results: list[ast.expr] = []
@@ -80,7 +71,6 @@ def find_annotated_raises(annotation: ast.expr | None) -> list[ast.expr]:
 
 
 def collect_raises_names(annotation: ast.expr | None) -> set[str]:
-    """Return the set of dotted names declared in Raises(...) markers."""
     return {n for arg in find_annotated_raises(annotation) if (n := dotted_name(arg)) is not None}
 
 

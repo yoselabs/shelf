@@ -1,8 +1,3 @@
-"""OpenCodeHarness: golden `opencode run --format json --print-logs` streams (stdout events and stderr log lines) -> HarnessEvents +
-Evidence + Summary, the provisional rows a permission line starts, its argv and sandboxed environment, the free-model check,
-its login probe.
-No real ZAI call is made here: the goldens are recorded shapes not a live check."""
-
 import json
 import tempfile
 from collections.abc import Sequence
@@ -46,14 +41,12 @@ def names(evs):
 
 
 def only[T](evs: Sequence[object], kind: type[T], i: int = 0) -> T:
-    """The i-th event, which must be a `kind`."""
     e = evs[i]
     assert isinstance(e, kind)
     return e
 
 
 def replay(h, tick=None):
-    """The log lines arrive first (a tool's permission line precedes its stdout event), then the stdout events."""
     got = [e for ln in lines("opencode_session.log") for e in h.parse_log_line(ln)]
     return got, [h.parse_line(x) for x in lines("opencode_session.jsonl")]
 
@@ -68,7 +61,7 @@ class TestStream:
             "echo done",
             "read",
             "a.py",
-        )  # external_directory is not a tool
+        )
 
     def test_the_completed_call_closes_every_subcommand_row_and_gives_the_full_text(self):
         h = OpenCodeHarness(env={})
@@ -101,7 +94,7 @@ class TestStream:
         per_line = [h.parse_line(x) for x in lines("opencode_session.jsonl")]
         assert names(per_line[0]) == ["Started"]
         assert names(per_line[5]) == ["Tokens"]
-        assert (only(per_line[6], ev.Msg).final, names(per_line[7])) == (False, ["TurnDone"])  # only the step that stops ends the turn
+        assert (only(per_line[6], ev.Msg).final, names(per_line[7])) == (False, ["TurnDone"])
         e = h.evidence
         assert e.context is not None
         assert (e.ref, e.last, e.turns, e.tokens, e.context.tokens, e.work) == (
@@ -236,7 +229,7 @@ class TestWorld:
         assert s.env["SHELL"] == (root + "/opencode-shell-rid12345.sh")
         shell.assert_called_once()
         assert json.loads(s.env["OPENCODE_CONFIG_CONTENT"])["permission"]["task"] == "deny"
-        assert "OPENCODE_AUTH_JSON" in s.env  # an unpinned lane keeps the login it runs on
+        assert "OPENCODE_AUTH_JSON" in s.env
 
     def test_a_pinned_lane_drops_credential_overrides_and_enables_one_provider(self):
         _, s, _, root = self.spec(Profile(providers=("zai-coding-plan",), own_data=True))
@@ -300,7 +293,7 @@ class TestWorld:
             ):
                 p.write_text(json.dumps(auth))
                 assert zai.login_probe(5)[0] == want
-            assert OpenCodeHarness(Profile(), env=env).login_probe(5)[0] is True  # free access needs no login
+            assert OpenCodeHarness(Profile(), env=env).login_probe(5)[0] is True
             with mock.patch.object(OpenCodeHarness, "find_exe", side_effect=NotFound("opencode", ())):
                 assert zai.login_probe(5)[0] is None
 

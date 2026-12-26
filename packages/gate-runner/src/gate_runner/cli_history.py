@@ -1,5 +1,3 @@
-"""`gate-runner history`: the slowest steps and one step's trend, read from the timing history (`gate_runner.history`)."""
-
 from __future__ import annotations
 
 import os

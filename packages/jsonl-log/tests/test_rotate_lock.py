@@ -1,5 +1,3 @@
-"""Opt-in rotate_lock, rewrite and held handles: real processes, no line lost, no file dropped."""
-
 from __future__ import annotations
 
 import json
@@ -42,10 +40,10 @@ def test_two_process_rotation_race_drops_no_line_and_no_file(tmp_path: Path) -> 
     log = JsonlReader(path, keep=1000)
     got = _tags(log)
     files = [f for f in log.files() if f.exists()]
-    assert len(got) == len(set(got)) == 600  # every line, once
-    assert len(files) > 5  # it did rotate, and kept every file (keep is far above)
+    assert len(got) == len(set(got)) == 600
+    assert len(files) > 5
     suffixes = sorted(int(f.suffix[1:]) for f in files if f != path)
-    assert suffixes == list(range(1, len(suffixes) + 1))  # no gap: no file dropped
+    assert suffixes == list(range(1, len(suffixes) + 1))
 
 
 def test_without_the_lock_rotation_is_still_the_plain_one(tmp_path: Path) -> None:
@@ -61,16 +59,16 @@ def test_a_rotator_that_waited_finds_the_file_already_rotated(tmp_path: Path) ->
     lock = tmp_path / "log.jsonl.lock"
     with JsonlLog.open(path, rotate_bytes=100, keep=5, rotate_lock=True) as log:
         log.append(b"a" * 90)
-        with ProcessLock.acquire_exclusive(lock):  # another rotator is mid-shift
-            t = threading.Thread(target=lambda: log.append(b"c" * 20))  # needs a rotation: waits on the lock
+        with ProcessLock.acquire_exclusive(lock):
+            t = threading.Thread(target=lambda: log.append(b"c" * 20))
             t.start()
-            time.sleep(0.2)  # no hook shows a thread blocked on the lock; a miss only weakens the assert
+            time.sleep(0.2)
             assert t.is_alive()
-            path.replace(tmp_path / "log.jsonl.1")  # the other rotator finishes
+            path.replace(tmp_path / "log.jsonl.1")
             path.write_bytes(b"b\n")
         t.join(10)
     assert (tmp_path / "log.jsonl.1").read_bytes() == b"a" * 90 + b"\n"
-    assert not (tmp_path / "log.jsonl.2").exists()  # the waiter did not shift again
+    assert not (tmp_path / "log.jsonl.2").exists()
     assert path.read_bytes() == b"b\n" + b"c" * 20 + b"\n"
 
 
@@ -81,11 +79,11 @@ def test_rewrite_keeps_what_is_accepted_and_counts_the_rest(tmp_path: Path) -> N
             log.append_json({"i": i})
         dropped = log.rewrite(lambda line: json.loads(line)["i"] % 2 == 0)
         assert dropped == 5
-        log.append_json({"i": 100})  # the log still appends, to the new file
+        log.append_json({"i": 100})
         assert [r["i"] for r in log.records(json.loads)] == [0, 2, 4, 6, 8, 100]
         before = path.stat().st_ino
         assert log.rewrite(lambda _line: True) == 0
-        assert path.stat().st_ino == before  # nothing dropped, nothing rewritten
+        assert path.stat().st_ino == before
     assert not path.with_name("log.jsonl.rewrite").exists()
 
 
@@ -129,11 +127,9 @@ def test_rewrite_under_concurrent_appends_loses_no_kept_line(tmp_path: Path, loc
         proc = mp.get_context("fork").Process(target=_appender, args=(str(path), 1500, locked))
         proc.start()
         dropped = 0
-        # A fixed count of rewrites, each yielding to the appender: the old loop (`while proc.is_alive()`) hammered the rotate
-        # lock, so the locked variant starved the appender and took 0.5 s idle but 190 s under load (2026-12-16).
         for _ in range(_REWRITES):
             dropped += log.rewrite(lambda line: json.loads(line)["tag"] != "old")
-            proc.join(0.005)  # yield to the appender: a wait on the child, not a clock sleep
+            proc.join(0.005)
         proc.join(30)
         assert proc.exitcode == 0
         dropped += log.rewrite(lambda line: json.loads(line)["tag"] != "old")
@@ -142,7 +138,7 @@ def test_rewrite_under_concurrent_appends_loses_no_kept_line(tmp_path: Path, loc
     want = [("w", i) for i in range(1500)]
     if locked:
         assert sorted(rows) == want
-    else:  # at-least-once: a line met by the replace may be carried over and re-appended both
+    else:
         assert sorted(set(rows)) == want
 
 
@@ -194,7 +190,7 @@ def test_held_logs_are_bounded_and_the_oldest_closes_first(tmp_path: Path) -> No
         for n in range(1, _held.MAX_OPEN + 1):
             _ = jsonl_log.held(tmp_path / str(n))
         assert jsonl_log.held_count() == _held.MAX_OPEN
-        assert not first.closed  # evicted, not closed: a thread still using it keeps working
+        assert not first.closed
         first.append(b"after eviction")
         assert (tmp_path / "0").read_bytes() == b"after eviction\n"
     finally:
@@ -271,11 +267,11 @@ def test_an_append_that_met_a_replacing_rewrite_is_not_lost(tmp_path: Path, monk
 
     def racing(fd: int, data: bytes) -> int:
         at = real(fd, data)
-        if not fired:  # the rewrite replaces the file right after this write, before it is carried over
+        if not fired:
             fired.append(1)
             monkeypatch.setattr(jsonl_log, "append_line", real)
             other.rewrite(lambda line: line != b"old")
-            path.unlink()  # and whatever carried it over is gone: only the writer's own check can save the line
+            path.unlink()
             path.write_bytes(b"")
         return at
 
@@ -304,12 +300,12 @@ def _open_fds() -> int:
 def test_an_evicted_log_that_is_appended_to_leaks_no_descriptor(tmp_path: Path) -> None:
     jsonl_log.close_held()
     first = jsonl_log.held(tmp_path / "first.jsonl")
-    for i in range(20):  # past MAX_OPEN: `first` is evicted
+    for i in range(20):
         _ = jsonl_log.held(tmp_path / f"other{i}.jsonl")
     try:
         before = _open_fds()
         for _ in range(5):
-            first.append(b"{}")  # reopens the descriptor each time
+            first.append(b"{}")
         assert _open_fds() == before
         assert len((tmp_path / "first.jsonl").read_bytes().splitlines()) == 5
     finally:
@@ -324,13 +320,13 @@ def test_an_append_whose_file_is_replaced_on_every_attempt_raises(tmp_path: Path
     def append_then_unlink(fd: int, data: bytes) -> int:
         calls.append(fd)
         at = real(fd, data)
-        path.unlink()  # a rewrite replaced the file under the descriptor
+        path.unlink()
         return at
 
     with JsonlLog.open(path) as log:
         monkeypatch.setattr(jsonl_log, "append_line", append_then_unlink)
         with pytest.raises(jsonl_log.LineLostError):
             _ = log.append(b"{}")
-        assert len(calls) == 4  # the first write and three re-appends, the last one checked too
+        assert len(calls) == 4
         monkeypatch.undo()
-        log.append(b"{}")  # the log stays usable
+        log.append(b"{}")

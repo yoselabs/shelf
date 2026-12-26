@@ -1,9 +1,3 @@
-"""`blueprint apply` verifies once, after its last write, and says what each stage cost (shelf-nbmm.165).
-
-Before: the shelf-pins stage ran the full audit (a clean-clone `just check`), and every row fix ran it again to see its row fail.
-Now the stages and fixes judge nothing slow; one audit, the clean-clone check included, closes the apply.
-"""
-
 from __future__ import annotations
 
 import dataclasses
@@ -39,7 +33,6 @@ def _registry() -> Generator[None]:
 
 
 def _clone_check_answers(answer: Finding) -> list[str]:
-    """Replace the clean-clone check with one that logs each call and answers `answer`: a call is a `just check` in a fresh clone."""
     calls: list[str] = []
 
     def judge(_ctx: Context) -> Finding:
@@ -52,7 +45,6 @@ def _clone_check_answers(answer: Finding) -> list[str]:
 
 
 def _pins_and_a_row_fix(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> str:
-    """A repo whose plan moves a shelf pin AND fixes a row (the workspace-init hook): the two stages that each audited."""
     monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v1")
     repo.write("pyproject.toml", _PY + _PIN)
     repo.write("uv.lock", "version = 1\n")
@@ -76,7 +68,7 @@ def test_apply_runs_the_clean_clone_check_once_for_pins_and_row_fixes(
     commands = [
         h["command"] for e in json.loads((repo.root / ".claude/settings.json").read_text())["hooks"]["SessionStart"] for h in e["hooks"]
     ]
-    assert commands == [workspace_init.HOOK_COMMAND]  # the fix was made all the same
+    assert commands == [workspace_init.HOOK_COMMAND]
     assert 'tag="blueprint-v1"' in (repo.root / "pyproject.toml").read_text().replace(" ", "")
     assert "apply: verification:" in capsys.readouterr().out
 
@@ -91,7 +83,7 @@ def test_a_failure_planted_in_the_clean_clone_check_is_caught_by_the_end_verific
     assert calls == [_CLONE]
     assert f"{_CLONE}: PLANTED: a fresh clone fails `just check`" in out
     (listed,) = (ln for ln in out.splitlines() if ln.startswith("apply: audit-only rows failing"))
-    assert _CLONE in listed.split(": ")[-1].split(", ")  # named whatever else fails: the list is not capped
+    assert _CLONE in listed.split(": ")[-1].split(", ")
 
 
 def test_the_apply_output_reports_the_time_of_each_stage(
@@ -102,13 +94,13 @@ def test_the_apply_output_reports_the_time_of_each_stage(
     status.apply(repo.root, repo.env, digest)
     lines = capsys.readouterr().out.splitlines()
     (line,) = (ln for ln in lines if ln.startswith("apply: time per stage: "))
-    assert lines[-2] == line  # just before the closing line: the closing report's own stages are in it
+    assert lines[-2] == line
     for stage in ("audit", "plan", "shelf pins", "write files", "row fixes", "render with the pinned blueprint", "verify"):
         assert f"{stage} " in line
 
 
 def test_a_fix_is_judged_without_the_clean_clone_check(repo: Repo, _registry: None) -> None:
-    from blueprint import apply as row_fixes  # noqa: PLC0415 -- the one call under test
+    from blueprint import apply as row_fixes  # noqa: PLC0415
 
     calls = _clone_check_answers(passing("a fresh clone passes"))
     repo.write("pyproject.toml", _PY)
@@ -129,7 +121,6 @@ def _listed(out: str, label: str) -> list[str]:
 def test_apply_lists_the_failing_rows_the_bare_plan_lists(
     repo: Repo, _registry: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # The full audit judges audit-only rows too, which the bare plan never runs: they are listed apart, so the two lists agree.
     _clone_check_answers(failing("PLANTED: a fresh clone fails `just check`", "fix it"))
     digest = _pins_and_a_row_fix(repo, monkeypatch)
     status.apply(repo.root, repo.env, digest)
@@ -144,7 +135,6 @@ def test_apply_lists_the_failing_rows_the_bare_plan_lists(
 def test_the_verification_summary_counts_the_bare_plans_failures_and_the_audit_only_ones_apart(
     repo: Repo, _registry: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """shelf-nbmm.191: one `N failure(s)` that mixed both lists read as 9 failing against bare's 6."""
     _clone_check_answers(failing("PLANTED: a fresh clone fails `just check`", "fix it"))
     digest = _pins_and_a_row_fix(repo, monkeypatch)
     status.apply(repo.root, repo.env, digest)
@@ -185,7 +175,6 @@ _WAIVER = '\n[[tool.blueprint.waivers]]\nid = "gate.clean-clone"\nreason = "late
 def test_an_excused_clean_clone_row_never_hides_a_red_fresh_clone_from_apply(
     repo: Repo, _registry: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], pyproject: str, state: str
 ) -> None:
-    """shelf-nbmm.183: an override or waiver excuses the plan's ROW, never apply's own verification of the clone it just made."""
     _clone_check_answers(failing("PLANTED: a fresh clone fails `just check`", "fix it"))
     monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v1")
     repo.write("pyproject.toml", pyproject)

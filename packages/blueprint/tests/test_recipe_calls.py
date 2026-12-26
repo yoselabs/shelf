@@ -1,5 +1,3 @@
-"""gate.recipe-calls: a recipe's call of blueprint names flags that exist and runs the pinned engine."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -25,7 +23,7 @@ def _calls(repo: Repo, body: str) -> tuple[Verdict, str]:
         "uv run blueprint gate test --repo . --pytest-args=''",
         "python3 -m blueprint --repo . --audit",
         "uv run blueprint gate preset",
-        'uv run blueprint gate test -- -m slow --maxfail=1 "$@"',  # after `--` the words are pytest's, not blueprint's
+        'uv run blueprint gate test -- -m slow --maxfail=1 "$@"',
         "echo nothing to see",
     ],
 )
@@ -42,7 +40,6 @@ def test_a_flag_blueprint_never_had_fails_naming_recipe_command_and_flag(repo: R
 
 
 def test_the_removed_gate_flag_fails_the_recipe_that_still_calls_it(repo: Repo) -> None:
-    # 2026-11-21: `check --gate` was removed for `--brief`; its pre-push gate found out at the push, not at the audit.
     verdict, evidence = _calls(repo, "python3 -m blueprint gate test --repo . --gate")
     assert verdict is Verdict.FAILING
     assert "--gate" in evidence
@@ -75,6 +72,5 @@ def test_a_flag_before_the_double_dash_is_still_judged(repo: Repo) -> None:
 
 
 def test_a_steps_label_ending_in_the_word_blueprint_is_no_call_of_the_engine(repo: Repo) -> None:
-    """`--label blueprint=repo:blueprint --label size=...` is the steps recipe's own argument list, not `blueprint --label`."""
     body = "uv run python -m gate_runner steps --label blueprint=repo:blueprint --label size=repo:size {{ justfile_directory() }}"
     assert _calls(repo, body)[0] is Verdict.PASSING

@@ -1,5 +1,3 @@
-"""The timing history: one JSON line per step per run, kept outside the pruned run folders, and read back (shelf-kpwe)."""
-
 from __future__ import annotations
 
 import json
@@ -36,7 +34,7 @@ def test_every_step_of_a_run_leaves_one_line_with_its_facts(tmp_path: Path, monk
     by_step = {row["step"]: row for row in lines}
     assert set(by_step) == {"test", "lint", RUN}
     assert by_step[RUN]["seconds"] >= 0
-    assert by_step[RUN]["ran"] == ["test"]  # the steps that ran, skipped ones left out
+    assert by_step[RUN]["ran"] == ["test"]
     test = by_step["test"]
     assert (test["run"], test["status"], test["seconds"], test["skip"]) == (run, "pass", 120, "")
     assert isinstance(test["load_start"], float)
@@ -51,7 +49,7 @@ def test_a_pruned_run_still_leaves_its_lines(tmp_path: Path, monkeypatch: pytest
     first = _run(tmp_path, root, 1, {"test": 100}, monkeypatch)
     for number in range(2, KEEP_RUNS + 4):
         _run(tmp_path, root, number, {"test": 100 + number}, monkeypatch)
-    assert not (root / first).exists()  # the folder was pruned
+    assert not (root / first).exists()
     rows = read(root)
     assert first in {row["run"] for row in rows}
     assert len([r for r in rows if r["step"] == "test"]) == KEEP_RUNS + 3
@@ -63,7 +61,7 @@ def test_the_history_reads_back_the_top_steps_and_the_trend_of_one(tmp_path: Pat
         _run(tmp_path, root, number, {"test": test, "lint": lint}, monkeypatch)
     rows = read(root)
     assert [(name, mean) for name, mean, _ in top_steps(rows, 2)] == [("test", 200.0), ("lint", pytest.approx(10.67, abs=0.01))]
-    assert trend(rows, "test") == [100, 200, 300]  # oldest first; a skipped run is not a timing
+    assert trend(rows, "test") == [100, 200, 300]
 
 
 def test_a_torn_line_is_skipped_not_fatal(tmp_path: Path) -> None:

@@ -1,5 +1,3 @@
-"""The MCP surface: every failed call, whatever raised it, is one error result an agent can act on."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, TypedDict, cast

@@ -30,19 +30,16 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
 _BASE = ("gitleaks", "--no-banner", "--no-color", "--redact", "--log-level", "error")
-# The repo's gitleaks config, in the order gitleaks itself would look, plus `.config/` (ADR 0035). Passed by path: a scan of a copy of the
-# untracked files finds no config in its own root.
 _CONFIGS = (".config/gitleaks.toml", gitleaks_tool.DOT)
 
 
 def _config(repo: Path) -> list[str]:
-    """`--config <file>` for the repo's own gitleaks config, nothing when it has none (gitleaks then uses its default rules)."""
     found = next((repo / rel for rel in _CONFIGS if (repo / rel).is_file()), None)
     return ["--config", str(found)] if found else []
 
 
 class ScanError(BlueprintError, RuntimeError):
-    """The scan could not run (no scanner, a git or scanner failure); never to be read as clean."""
+    pass
 
 
 @dataclass(frozen=True)
@@ -60,7 +57,6 @@ _GITLEAKS_TIMEOUT = 900
 
 
 def _exec(argv: Sequence[str], repo: Path, env: Mapping[str, str] | None, timeout: int) -> subprocess.CompletedProcess[str]:
-    """One child run; a hang or a missing program is a ScanError, never a clean scan."""
     try:
         return subprocess.run(argv, cwd=repo, env=env, capture_output=True, text=True, check=False, timeout=timeout)
     except subprocess.TimeoutExpired as error:
@@ -77,7 +73,6 @@ def _git(repo: Path, env: Mapping[str, str] | None, *args: str) -> str | None:
 
 
 def _run(repo: Path, env: Mapping[str, str] | None, args: Sequence[str]) -> list[Leak]:
-    """One gitleaks run; its JSON report holds the findings (exit 1 is "leaks found", anything else above 1 is a failure)."""
     with tempfile.TemporaryDirectory() as tmp:
         report = Path(tmp) / "report.json"
         done = _exec([*_BASE, *_config(repo), *args, "--report-format", "json", "--report-path", str(report)], repo, env, _GITLEAKS_TIMEOUT)
@@ -97,7 +92,6 @@ def _merge_base(repo: Path, env: Mapping[str, str] | None, other: str) -> str | 
 
 
 def _base(repo: Path, env: Mapping[str, str] | None) -> str | None:
-    """The upstream merge-base, else the merge-base with the default branch (not HEAD's own branch); None when neither exists."""
     upstream = _merge_base(repo, env, "@{upstream}")
     if upstream:
         return upstream
@@ -109,17 +103,14 @@ def _base(repo: Path, env: Mapping[str, str] | None) -> str | None:
 
 
 def scan_staged(repo: Path, *, env: Mapping[str, str] | None = None) -> list[Leak]:
-    """The findings in the index of `repo`, each once."""
     return _run(repo, env, ["git", "--pre-commit", "--staged"])
 
 
 def scan_full(repo: Path, *, env: Mapping[str, str] | None = None) -> list[Leak]:
-    """The findings in all history of `repo`, each once."""
     return _run(repo, env, ["git"])
 
 
 def scan_range(repo: Path, *, env: Mapping[str, str] | None = None) -> list[Leak]:
-    """The findings since the upstream (or default-branch) merge-base plus the uncommitted work; never another branch's commits."""
     base = _base(repo, env)
     leaks = _run(repo, env, ["git", "--log-opts", f"{base}..HEAD" if base else "HEAD"])
     leaks += scan_staged(repo, env=env)
@@ -129,7 +120,6 @@ def scan_range(repo: Path, *, env: Mapping[str, str] | None = None) -> list[Leak
 
 
 def _scan_untracked(repo: Path, env: Mapping[str, str] | None) -> list[Leak]:
-    """Every untracked, unignored file in one gitleaks process (one start per file is an antivirus scan per start)."""
     untracked = [p for p in (_git(repo, env, "ls-files", "-z", "--others", "--exclude-standard") or "").split("\0") if p]
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)

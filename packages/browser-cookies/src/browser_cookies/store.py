@@ -1,25 +1,3 @@
-"""browser-cookie3 adapter — single dispatch for all supported browsers.
-
-browser-cookie3 owns the per-browser file paths, decryption (Chrome AES-GCM via
-pycryptodomex + Keychain on macOS), and the OS matrix (macOS / Linux / Windows).
-This module narrows it to a typed boundary: a `CookieSource` literal →
-`list[CookieRow]`.
-
-The `browser-cookie3` dependency is OPTIONAL and imported LAZILY inside
-`_dispatch`. The package therefore imports fine without it; the lib is only
-needed at call time, and its absence degrades to a `CookieAccessError` with an
-actionable "install browser-cookies[read]" message.
-
-Per-browser `profile` resolution defers to browser-cookie3 defaults. A non-default
-`profile` value is currently a hint only — browser-cookie3 does not expose
-per-profile selection uniformly across browsers; expand here when a concrete need
-arrives.
-
-NEVER include cookie values, AES keys, or Keychain material in raised exception
-messages. `CookieAccessError` carries structural context only (browser name,
-exception class). `__cause__` preserves the original.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, Literal
@@ -44,19 +22,9 @@ CookieSource = Literal[
 
 
 def _dispatch(source: CookieSource) -> Callable[..., CookieJar]:
-    """Resolve a `CookieSource` to its browser-cookie3 reader function.
-
-    Raises:
-        CookieAccessError: When the optional `browser-cookie3` extra is absent,
-            or when `source` is not a supported browser.
-    """
     try:
-        import browser_cookie3 as bc3  # noqa: PLC0415  # lazy on purpose: optional [read] engine, imported at call time so the package imports without it
+        import browser_cookie3 as bc3  # noqa: PLC0415
     except ModuleNotFoundError as err:
-        # The deferred import lets a slim/server install omit `browser-cookie3`
-        # entirely; when a caller nonetheless tries to read a real browser,
-        # degrade to CookieAccessError (a consumer catches it → loud note, no
-        # crash).
         msg = "reading browser cookies needs the [read] extra — install browser-cookies[read] (a local-only feature)"
         raise CookieAccessError(msg) from err
 
@@ -93,8 +61,6 @@ def _samesite(cookie: Cookie) -> SameSite:
 
 
 def _to_row(cookie: Cookie) -> CookieRow:
-    # `http.cookiejar.Cookie.domain` is the on-disk host_key shape: either bare
-    # host or leading-dot domain-match form. Pass through unchanged.
     expires = cookie.expires or None
     is_secure = 1 if cookie.secure else 0
     is_httponly = 1 if cookie.has_nonstandard_attr("HttpOnly") else 0
@@ -112,24 +78,9 @@ def _to_row(cookie: Cookie) -> CookieRow:
 
 def read_cookies(
     source: CookieSource,
-    profile: str | None = None,  # noqa: ARG001  # reserved for a future per-browser profile-file resolver
+    profile: str | None = None,  # noqa: ARG001
     domain: str | None = None,
 ) -> list[CookieRow]:
-    """Read all cookies from the given browser's default profile.
-
-    Args:
-        source: The browser to read from.
-        profile: Currently unused (reserved for a future per-browser
-            profile-file resolver); browser-cookie3 selects the system default.
-        domain: Narrows extraction at the source when provided.
-
-    Returns:
-        The browser's cookies as normalized `CookieRow` values.
-
-    Raises:
-        CookieAccessError: When the store cannot be read or decrypted, when the
-            optional extra is absent, or when `source` is unsupported.
-    """
     fn = _dispatch(source)
     try:
         jar: CookieJar = fn(domain_name=domain or "")

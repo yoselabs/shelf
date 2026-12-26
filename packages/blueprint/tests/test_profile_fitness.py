@@ -1,5 +1,3 @@
-"""Fitness of the profile set: every stack the shelf supports can say how its layering is enforced (design D4)."""
-
 from __future__ import annotations
 
 import pytest
@@ -39,14 +37,13 @@ def test_the_researched_stacks_answer_every_role(stack: str) -> None:
 
 
 def test_no_profile_row_mentions_a_makefile() -> None:
-    # shelf-rofp: the runner is just (ADR 0023) and a Makefile is not read (ADR 0028): no profile looks for one.
-    from blueprint.concerns.stacks.profile_data import PROFILE_DIR  # noqa: PLC0415 -- only this test reads the folder
+    from blueprint.concerns.stacks.profile_data import PROFILE_DIR  # noqa: PLC0415
 
     assert [p.name for p in PROFILE_DIR.rglob("*.toml") if "Makefile" in p.read_text()] == []
 
 
 def test_node_tooling_extends_node_and_overrides_only_what_differs() -> None:
-    from blueprint.concerns.stacks.profile_data import PROFILE_DIR  # noqa: PLC0415 -- only this test reads the folder
+    from blueprint.concerns.stacks.profile_data import PROFILE_DIR  # noqa: PLC0415
 
     node, tooling = _PROFILES["node"], _PROFILES["node-tooling"]
     assert set(tooling.roles) == set(node.roles)

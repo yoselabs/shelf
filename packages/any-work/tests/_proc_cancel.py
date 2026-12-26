@@ -1,9 +1,3 @@
-"""Child for the cancel tests: drain the table with a handler that runs until cancelled.
-
-Run with `python -I`; argv: db_path lease_root. Prints `STARTED <key>` when a handler begins and `CANCELLED <key>` when it is
-cancelled, then `DRAINED` when the drain returns. Ends on stdin EOF (stop event) so a test can also stop it cleanly.
-"""
-
 from __future__ import annotations
 
 import asyncio

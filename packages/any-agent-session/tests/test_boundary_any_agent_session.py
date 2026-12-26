@@ -1,5 +1,3 @@
-"""The package imports only the standard library and any-printable, never a consumer app."""
-
 from __future__ import annotations
 
 import ast

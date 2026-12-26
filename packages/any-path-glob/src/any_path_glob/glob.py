@@ -1,5 +1,3 @@
-"""The extracted repo-relative glob dialect."""
-
 from __future__ import annotations
 
 import re
@@ -8,7 +6,7 @@ from functools import lru_cache
 
 
 class GlobError(ValueError):
-    """A glob contains an unclosed opening brace."""
+    pass
 
 
 @lru_cache(maxsize=512)
@@ -45,8 +43,6 @@ def _compile(pattern: str) -> re.Pattern[str]:
 
 @dataclass(frozen=True)
 class Glob:
-    """An immutable pattern holding its cached, case-sensitive compiled regex."""
-
     pattern: str
     regex: re.Pattern[str] = field(init=False, repr=False, compare=False)
 

@@ -1,5 +1,3 @@
-"""`shared` options are the same on the CLI and on MCP: flags before or after the command, tool arguments, or fixed by the server."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass

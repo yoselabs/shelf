@@ -2,8 +2,6 @@
   "codespell-ignore:caf packages/any-file/src/any_file/_media_types.py": 1,
   "codespell-ignore:caf packages/any-file/tests/test_any_file.py": 1,
   "file-noqa:RUF001 packages/fts-query/tests/test_fts_query.py": 1,
-  "file-noqa:RUF002 packages/fts-query/src/fts_query/__init__.py": 1,
-  "file-noqa:RUF002 packages/fts-query/tests/test_fts_query.py": 1,
   "fmt-skip packages/any-breaker/src/any_breaker/__init__.py": 1,
   "fmt-skip packages/any-breaker/tests/test_breaker.py": 1,
   "fmt-skip packages/any-breaker/tests/test_golden_delegate.py": 1,

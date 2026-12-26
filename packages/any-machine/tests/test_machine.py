@@ -1,5 +1,3 @@
-"""A machine moves only along its table, says why it did not, and writes through a compare-and-swap."""
-
 from __future__ import annotations
 
 import sqlite3
@@ -65,7 +63,7 @@ def test_any_run_of_events_stays_on_the_table_and_never_leaves_a_terminal_state(
         match outcome:
             case Shifted(before, after, _):
                 assert before is state
-                assert LAMP.moves[(before, event)] is after
+                assert LAMP.moves[before, event] is after
                 state = after
             case Barred(_, _, cause):
                 assert (state, event) not in LAMP.moves

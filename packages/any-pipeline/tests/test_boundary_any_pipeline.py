@@ -1,5 +1,3 @@
-"""The package imports the standard library and, in filestore.py and journal.py alone, atomic-io and content-digest: no third party."""
-
 from __future__ import annotations
 
 import ast

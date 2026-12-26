@@ -1,5 +1,3 @@
-"""Compare-and-swap updates within a caller-owned transaction."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, TypeAlias
@@ -27,13 +25,6 @@ def cas_update(
     where_args: Sequence[SqlValue] = (),
     **cols: SqlValue,
 ) -> bool:
-    """Advance rev once if it matches, refusing revision/key changes.
-
-    `key_col`/`key` are one column and value, or equal-length sequences for a composite key.
-    `where` is an extra SQL condition with `?` placeholders bound to `where_args` (a phase,
-    a token, an `IS NULL` guard); it is the caller's own SQL, ANDed with the key and revision.
-    Returns False when no row matches key, revision and condition (a conflict).
-    """
     key_cols = (key_col,) if isinstance(key_col, str) else tuple(key_col)
     key_values = tuple(key) if isinstance(key, (tuple, list)) else (key,)
     if table not in revisioned or "rev" in cols or any(column in cols for column in key_cols):

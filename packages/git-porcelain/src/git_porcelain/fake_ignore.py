@@ -1,9 +1,3 @@
-"""A gitignore matcher for FakeGit: the common subset (globs, ``**``, anchoring, folder-only, negation).
-
-Not covered: a ``.gitignore`` below the root, character classes beyond ``[...]`` passed through, any escape but
-``\\x`` (one literal character). The contract suite pins what is covered.
-"""
-
 from __future__ import annotations
 
 import re
@@ -55,8 +49,6 @@ class _Rule:
 
 
 class Ignore:
-    """Rules in order of precedence: the last one that matches decides."""
-
     def __init__(self, lines: Iterable[str]) -> None:
         stripped = (re.sub(r"(?<!\\) +$", "", line) for line in lines)
         self._rules = [_Rule(line) for line in stripped if line and not line.startswith("#")]
@@ -69,7 +61,6 @@ class Ignore:
         return ignored
 
     def ignores(self, path: str) -> bool:
-        """True when ``path`` (a file) or any folder above it is ignored."""
         parts = path.split("/")
         for depth in range(1, len(parts)):
             if self._verdict("/".join(parts[:depth]), is_folder=True):

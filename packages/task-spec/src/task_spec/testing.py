@@ -1,5 +1,3 @@
-"""In-memory stores and the contract every store must pass. No pytest: the contracts are plain functions that raise AssertionError."""
-
 from __future__ import annotations
 
 from dataclasses import replace

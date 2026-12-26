@@ -1,5 +1,3 @@
-"""A file database holding one question table, opened through sqlite-store like an application would."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -33,9 +31,8 @@ def clock() -> FakeClock:
 
 @pytest.fixture
 def open_questions(schema: Schema, path: Path, clock: FakeClock) -> Generator[Callable[[], Questions]]:
-    """Each call is a restart: a new store opens the same file while the old one is left as a crash leaves it, never closed."""
     stores: list[Store] = []
-    ids = SequenceIds()  # one counter across restarts, so an id is never issued twice
+    ids = SequenceIds()
 
     def reopen() -> Questions:
         store = Store(schema)

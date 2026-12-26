@@ -1,5 +1,3 @@
-"""The markdown report of a prune run."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass

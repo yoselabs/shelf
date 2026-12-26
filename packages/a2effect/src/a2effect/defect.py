@@ -1,5 +1,3 @@
-"""`UnexpectedDefect` — the terminal wrapper for any unexpected (untyped) exception."""
-
 from __future__ import annotations
 
 from typing import final
@@ -21,20 +19,13 @@ class _DefectType(type):
 
 
 @final
-class UnexpectedDefect(AppError, metaclass=_DefectType):  # noqa: N818 - deliberate public name (a "defect", not an "…Error")
-    """A bug-kind error wrapping an exception that was never typed.
-
-    Final — it must not be subclassed; a typed defect subclasses :class:`AppError`
-    with ``kind="bug"`` instead. Produced by :func:`quarantine`.
-    """
-
+class UnexpectedDefect(AppError, metaclass=_DefectType):  # noqa: N818
     kind = "bug"
     code = "internal_error"
     retryable = False
 
 
 def quarantine(exc: BaseException) -> AppError:
-    """Return `exc` if it is already an :class:`AppError`, else wrap it as a defect."""
     if isinstance(exc, AppError):
         return exc
     wrapped = UnexpectedDefect(str(exc) or type(exc).__name__)

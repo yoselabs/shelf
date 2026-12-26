@@ -1,5 +1,3 @@
-"""LocalStore specifics: a flipped byte is caught by verify and read; a half-put object reads as absent."""
-
 from __future__ import annotations
 
 import os

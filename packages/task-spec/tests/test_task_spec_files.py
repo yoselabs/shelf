@@ -1,5 +1,3 @@
-"""Linked-file checks: a task's files must be on the default branch, its folder linked by id, orphans reported."""
-
 from __future__ import annotations
 
 import json

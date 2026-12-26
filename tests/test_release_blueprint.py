@@ -1,5 +1,3 @@
-"""The release script: the blueprint version files bumped together, and no tag without the version commit."""
-
 import os
 import subprocess
 import sys
@@ -13,10 +11,9 @@ from tools.release_blueprint import release_blueprint as rb
 
 @pytest.fixture(autouse=True)
 def replayed(monkeypatch: pytest.MonkeyPatch) -> None:
-    """The replay gate has its own tests (test_release_requires_replay.py): these tests are about the other refusals."""
 
     def no_problem(repo: Path, sha: str) -> None:
-        """Every commit has its record here."""
+        pass
 
     monkeypatch.setattr(rb.consumer_replay, "record_problem", no_problem)
 
@@ -27,7 +24,6 @@ CHANGELOG = "# Changelog\n\n## Unreleased\n\n- a change\n\n## 0.26.0\n\n- older\
 
 
 def committed_repo(monkeypatch: pytest.MonkeyPatch, repo: Path, *, dirty: bool) -> list[tuple[str, ...]]:
-    """Freeze committed bytes independently of later working tree edits, at the Git boundary."""
     files = {path.relative_to(repo).as_posix(): path.read_text(encoding="utf-8") for path in repo.rglob("*") if path.is_file()}
     calls: list[tuple[str, ...]] = []
 
@@ -120,7 +116,6 @@ def test_tag_cuts_an_annotated_tag_on_a_committed_version(tmp_path: Path, monkey
     repo = manifest_repo(tmp_path)
     rb.bump(repo, "0.26.1", run=lambda argv, cwd: None)
     calls = committed_repo(monkeypatch, repo, dirty=False)
-    # Tag freshness belongs to the commit, even if other working manifests differ.
     sibling = repo / "packages/working/pyproject.toml"
     sibling.parent.mkdir()
     sibling.write_text('[project]\nname="working"\nversion="1"\n', encoding="utf-8")
@@ -136,11 +131,11 @@ def test_tag_refuses_manifest_changes_merged_after_the_bump(tmp_path: Path, monk
     rb.bump(repo, "0.26.1", run=lambda argv, cwd: None)
     sibling.write_text(sibling.read_text(encoding="utf-8") + 'dependencies=["new"]\n', encoding="utf-8")
     calls = committed_repo(monkeypatch, repo, dirty=False)
-    # A matching working inventory must not hide the stale committed one.
     rb.emit_inventory(repo)
     with pytest.raises(SystemExit, match="stale") as error:
         rb.tag(repo, "0.26.1")
-    assert "child" in str(error.value) and "emit" in str(error.value)
+    assert "child" in str(error.value)
+    assert "emit" in str(error.value)
     assert not any(call[0] == "tag" for call in calls)
 
 
@@ -207,7 +202,6 @@ def test_emission_rejects_invalid_live_policy_without_a_previous_inventory(tmp_p
 
 
 def fixture_git(repo: Path, *args: str) -> str:
-    """Run Git only inside an isolated test repository."""
     return subprocess.run(["git", *args], cwd=repo, check=True, capture_output=True, text=True, timeout=30).stdout.strip()
 
 
@@ -254,16 +248,15 @@ def test_real_git_tag_refuses_stale_committed_inventory(real_repo: Path, working
     fixture_git(real_repo, "add", ".")
     fixture_git(real_repo, "commit", "-m", "change child dependencies without emitting")
     if working_edit == "manifest":
-        # The working manifests now match the recorded inventory, but HEAD is stale.
         sibling.write_text(original, encoding="utf-8")
     elif working_edit == "inventory":
-        # The working inventory now matches HEAD, but its recorded inventory is stale.
         rb.emit_inventory(real_repo)
     with pytest.raises(SystemExit) as error:
         rb.tag(real_repo, "0.26.1")
     message = str(error.value)
     if working_edit == "inventory":
-        assert "uncommitted" in message and rb.INVENTORY in message
+        assert "uncommitted" in message
+        assert rb.INVENTORY in message
     else:
         assert "child: changed dependencies" in message
         assert "uv run python -I tools/release_blueprint/release_blueprint.py emit" in message

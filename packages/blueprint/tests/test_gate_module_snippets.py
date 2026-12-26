@@ -1,10 +1,3 @@
-"""Plugin `.just` snippets composed per module folder (shelf-zc4m.7).
-
-A plugin ships `snippets/<name>.just` and a `[[snippet]]` in its manifest; render composes the snippets of a module's stack into
-`.config/blueprint/modules/<folder>.just`. `gate.module-snippets` fails a collision between two snippets, a snippet recipe the repo's
-`mod.just` redefines, and a snippet for a stack the module does not have.
-"""
-
 from __future__ import annotations
 
 import shutil
@@ -28,7 +21,6 @@ BODY = ".config/blueprint/modules/frontend.just"
 
 
 def _plugin(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *tables: tuple[str, str, str, str]) -> None:
-    """A plugin folder with one plugin `tools` shipping each `(name, stack, frameworks, text)` snippet."""
     folder = tmp_path / "plugins"
     (folder / "snippets").mkdir(parents=True)
     manifest = 'id = "tools-x"\ntitle = "x"\ndefault = "on"\nrequires = []\nrows = []\n'
@@ -43,7 +35,7 @@ def _module(repo: Repo, *, stack: str = "node", frameworks: str = '"react"', mod
     repo.write("frontend/package.json", '{"name":"web"}')
     repo.write("frontend/pnpm-lock.yaml", "")
     repo.write("frontend/tsconfig.json", "{}")
-    if mod is not None:  # the render creates it (once) when absent; a test that sets it plays the repo editing its own file
+    if mod is not None:
         repo.write("frontend/mod.just", mod)
     repo.write(".config/blueprint.toml", f'[[module]]\npath = "frontend"\nstack = "{stack}"\nframeworks = [{frameworks}]\n')
 
@@ -138,9 +130,6 @@ def test_a_two_stack_module_resolves_in_just(repo: Repo, tmp_path: Path, monkeyp
     assert done.returncode == 0, done.stderr
 
 
-# --- the row -----------------------------------------------------------------------------------------------------------------------
-
-
 def test_disjoint_snippets_pass(repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _plugin(tmp_path, monkeypatch, ("a", "node", "", "alpha:\n    true\n"), ("b", "node", "", "beta:\n    true\n"))
     _module(repo)
@@ -186,7 +175,6 @@ def test_a_snippet_for_a_stack_the_module_does_not_have_fails(repo: Repo, tmp_pa
 
 
 def test_failures_surface_one_at_a_time_in_a_fixed_order(repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A mismatch, then a snippet collision, then a mod.just redefinition: fixing the first shows the next."""
     _plugin(
         tmp_path,
         monkeypatch,

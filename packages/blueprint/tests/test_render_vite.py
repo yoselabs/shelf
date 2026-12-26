@@ -1,10 +1,3 @@
-"""`blueprint gate render` for a Vite folder: `ui::build` and `ui::build-check` (the committed-build diff), from the module declaration.
-
-The committed build folder is declared in `[[module]] build = "<folder>"` (repo-root relative), never read from `vite.config.ts`: a config
-is code, and parsing `build.outDir` out of it is a guess. `.npmrc` (`engine-strict=true`) is a file: `blueprint init` writes it, the audit
-row `framework.vite.project-hygiene` reads it; it is no recipe.
-"""
-
 from __future__ import annotations
 
 import re
@@ -46,9 +39,9 @@ def test_a_declared_build_folder_renders_the_build_and_the_committed_build_check
     assert "\nbuild: install\n    pnpm exec vite build\n" in module
     check = module.split("\nbuild-check: install\n")[1].split("\n\n")[0]
     assert 'pnpm exec vite build --outDir "$built" --emptyOutDir --logLevel error' in check
-    assert "diff -r \"$built\" '../src/app/static'" in check  # the declared folder, relative to the module's own folder
+    assert "diff -r \"$built\" '../src/app/static'" in check
     assert "trap 'rm -rf \"$built\"' EXIT" in check
-    assert "just ui::build" in check  # the fix it names
+    assert "just ui::build" in check
 
 
 def test_the_check_is_a_step_and_the_dev_build_is_not(repo: Repo) -> None:
@@ -68,7 +61,7 @@ def test_a_vite_folder_with_no_declared_build_folder_gates_on_the_build_itself(r
 def test_a_node_folder_without_vite_renders_no_build_recipe(repo: Repo) -> None:
     _vite(repo)
     (repo.root / "ui/vite.config.ts").unlink()
-    assert "build" not in render.parts(repo.root)[MODULE].replace("build-", "")  # no config, no vite: nothing to build
+    assert "build" not in render.parts(repo.root)[MODULE].replace("build-", "")
 
 
 def test_the_build_check_reads_the_declared_folder_too(repo: Repo) -> None:

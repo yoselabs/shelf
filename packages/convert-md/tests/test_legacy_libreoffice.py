@@ -1,5 +1,3 @@
-"""Legacy formats go through the LibreOffice found on the caller's PATH (``env``), never the process's."""
-
 from __future__ import annotations
 
 import os
@@ -16,7 +14,6 @@ if TYPE_CHECKING:
 
 
 def _fake_soffice(folder: Path, name: str, produced: Path) -> None:
-    """A soffice that 'converts' by copying ``produced`` to <outdir>/<stem>.docx (argv: --headless --convert-to docx --outdir D FILE)."""
     folder.mkdir(parents=True, exist_ok=True)
     exe = folder / name
     exe.write_text(f'#!/bin/sh\ncp "{produced}" "$5/$(basename "$6" .doc).docx"\n')

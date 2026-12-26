@@ -1,5 +1,3 @@
-"""Read a tracker issue (a JSON object) into a Task: the body's ``## Section`` headings become the fields."""
-
 from __future__ import annotations
 
 import re

@@ -1,5 +1,3 @@
-"""The package is stdlib-only and imports no consumer app."""
-
 from __future__ import annotations
 
 import ast

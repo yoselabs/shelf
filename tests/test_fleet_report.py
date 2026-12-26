@@ -1,5 +1,3 @@
-"""tools/fleet_report/fleet_report.py (shelf-only): pin lag, exceptions and CI per blueprint consumer, from files in tmp repos."""
-
 from __future__ import annotations
 
 import json

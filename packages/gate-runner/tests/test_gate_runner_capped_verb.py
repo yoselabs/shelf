@@ -1,5 +1,3 @@
-"""`python -m gate_runner capped --max-rss-mb N -- CMD...`: a command whose process tree is stopped when its resident set passes the cap."""
-
 from __future__ import annotations
 
 import sys

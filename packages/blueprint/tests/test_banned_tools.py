@@ -1,6 +1,3 @@
-"""The banned-tools rows: npm/yarn -> pnpm, pip/poetry/pipenv -> uv, mypy/ty -> pyrefly (owner decision 2026-11-28). The data is
-`concerns/tools/banned_tools.toml`; these tests run it against fixtures, one scream per tool with what replaces it."""
-
 from __future__ import annotations
 
 from datetime import date
@@ -149,7 +146,7 @@ def test_mypy_and_ty_fail_with_use_pyrefly(repo: Repo, files: dict[str, str], ne
     assert f"you use {tool}" in row.evidence
     assert needle in row.evidence
     assert "use pyrefly" in row.evidence + row.remediation
-    assert "ty is not" not in row.evidence  # pyrefly is the replacement for both
+    assert "ty is not" not in row.evidence
 
 
 def test_a_dependency_named_like_ty_but_not_ty_passes(repo: Repo) -> None:
@@ -180,7 +177,6 @@ def test_the_rows_apply_only_to_their_stacks(repo: Repo) -> None:
 
 
 def test_a_git_ignored_requirements_file_is_not_the_repos_and_does_not_fail_uv_only(repo: Repo) -> None:
-    """2026-12-15: a git-ignored client workspace failed `tools.uv-only` in the main checkout only, and its waiver then read as unused."""
     _python(repo)
     repo.write(".gitignore", "client-workspace/\n")
     repo.write("client-workspace/requirements.txt", "requests\n")
@@ -199,7 +195,6 @@ _UI = '{"name":"ui","packageManager":"pnpm@10.0.0","dependencies":{%s}}'
 
 
 def test_radix_primitives_get_a_promote_base_ui_warning_naming_the_package(repo: Repo) -> None:
-    """Owner 2026-12-16 (ADR 0041): Base UI is the engine to promote; Radix under a component layer is the move-to-Base-UI case."""
     repo.write("package.json", _UI % '"@radix-ui/react-dialog":"1.0.0"')
     row = _row(repo, BASE_UI)
     assert row is not None
@@ -211,7 +206,6 @@ def test_radix_primitives_get_a_promote_base_ui_warning_naming_the_package(repo:
 
 @pytest.mark.parametrize("deps", ['"@base-ui/react":"1.0.0"', '"@base-ui/react":"1.0.0","shadcn":"2.0.0"', '"react":"19.0.0"'])
 def test_base_ui_with_or_without_shadcn_and_a_repo_without_radix_pass(repo: Repo, deps: str) -> None:
-    """shadcn is styled code copied over an engine: on Base UI it is the goal, not a hit."""
     repo.write("package.json", _UI % deps)
     row = _row(repo, BASE_UI)
     assert row is not None
@@ -232,7 +226,6 @@ def test_base_ui_with_or_without_shadcn_and_a_repo_without_radix_pass(repo: Repo
 def test_a_gate_recipe_that_runs_a_tool_from_outside_the_lock_fails_naming_the_remedy(
     repo: Repo, recipe: str, tool: str, remedy: str
 ) -> None:
-    """Owner 2026-12-18 (.17): a tool is a locked dev dependency; fetching it at gate time writes global state and needs a network."""
     _python(repo)
     repo.write("justfile", f"lint:\n    {recipe}\n")
     row = _row(repo, LOCKED)

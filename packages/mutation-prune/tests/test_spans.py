@@ -1,5 +1,3 @@
-"""A mutant's changed line maps to the statement coverage recorded it under; mutmut's config comes from the parameters."""
-
 from __future__ import annotations
 
 from pathlib import Path

@@ -1,5 +1,3 @@
-"""mcp-bridge contract tests: a real HTTP MCP server behind the bridge, called as a client would."""
-
 from __future__ import annotations
 
 import asyncio
@@ -79,7 +77,6 @@ async def test_a_call_during_a_restart_waits_for_the_server() -> None:
 
 
 async def test_a_server_that_stays_down_fails_after_the_wait() -> None:
-    """Initialize is relayed too, so a bridge whose server never answers fails at connect."""
     bridge = build_bridge(f"http://127.0.0.1:{_free_port()}/mcp/", wait=1.0)
     loop = asyncio.get_running_loop()
     started = loop.time()

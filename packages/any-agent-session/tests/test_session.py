@@ -1,5 +1,3 @@
-"""Who runs this process: each row is an environment and the files an agent left, and the label a reader gets."""
-
 from __future__ import annotations
 
 import json
@@ -105,7 +103,7 @@ def test_a_corrupt_transcript_falls_back_to_the_id_and_says_why(tmp_path: Path) 
 def test_an_unreadable_transcript_falls_back_to_the_id_and_says_why(tmp_path: Path) -> None:
     path = _transcript(tmp_path, [])
     path.unlink()
-    path.mkdir()  # a directory where the file should be: opening it fails
+    path.mkdir()
     who = _who(tmp_path, {"CLAUDE_CODE_SESSION_ID": CLAUDE_ID})
     assert (who.agent, who.title) == ("claude", "")
     assert who.problem
@@ -138,7 +136,6 @@ def test_codex_home_moves_the_index(tmp_path: Path) -> None:
 
 
 def test_codex_started_from_claude_is_codex(tmp_path: Path) -> None:
-    """Codex inherits the Claude session's variables when Claude delegates to it: the innermost agent is Codex."""
     _transcript(tmp_path, [{"type": "custom-title", "customTitle": "The Claude session"}])
     _codex_index(tmp_path, [{"id": CODEX_ID, "thread_name": "The Codex thread"}])
     env = {"CLAUDE_CODE_SESSION_ID": CLAUDE_ID, "CODEX_THREAD_ID": CODEX_ID}

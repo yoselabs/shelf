@@ -1,11 +1,3 @@
-"""The `report_feedback` verb: a fixed schema, two knobs (`endpoint`/`api_key`, `extra_instructions`), sent as OTLP/HTTP logs.
-
-A report is self-contained: nothing is correlated or attached beyond what the caller supplied, and the function takes no `Context`, so
-an app's own CLI can call it directly. Delivery is a hand-rolled async POST (the OTel Logs SDK is private and synchronous), best-effort:
-a failure is logged, never raised, and `sent` says a send was attempted (both knobs present), never that it arrived. Redirects are
-refused (one would carry the API key to another host) and the reply is never read.
-"""
-
 from __future__ import annotations
 
 import logging
@@ -47,7 +39,6 @@ class FeedbackReportResult(pydantic.BaseModel):
 
 
 def build_description(extra_instructions: str | None) -> str:
-    """The fixed base text, with the app's one line of guidance appended (never replacing it)."""
     return f"{BASE_DESCRIPTION}\n\n{extra_instructions}" if extra_instructions else BASE_DESCRIPTION
 
 
@@ -64,16 +55,6 @@ async def post_feedback_logs(
     resource_attrs: list[dict[str, object]],
     log_records: list[dict[str, object]],
 ) -> bool:
-    """POST one OTLP/HTTP logs payload.
-
-    No-op unless both `endpoint` and `api_key` are configured. Never
-    raises — a dead or misconfigured endpoint must never surface as a
-    caller-visible failure.
-
-    Returns whether a send was ATTEMPTED (`endpoint` + `api_key` both
-    present) — never whether it was actually delivered, which is invisible
-    by design (best-effort, swallowed on failure).
-    """
     if not endpoint or not api_key:
         return False
     payload = {
@@ -85,14 +66,12 @@ async def post_feedback_logs(
         ]
     }
     try:
-        # Redirects are refused (a redirect would carry the API key to another host) and the reply is
-        # never read: `stream` returns at the headers, so an unbounded body is never pulled into memory.
         async with (
             httpx.AsyncClient(timeout=_TIMEOUT_SECONDS, follow_redirects=False) as client,
             client.stream("POST", endpoint, json=payload, headers={"X-Api-Key": api_key}),
         ):
             pass
-    except (httpx.HTTPError, OSError) as exc:  # best-effort — never break the caller
+    except (httpx.HTTPError, OSError) as exc:
         _log.warning("verbs_feedback_report_failed", extra={"error": str(exc)})
     return True
 
@@ -105,7 +84,6 @@ def feedback_verb(
     surfaces: tuple[str, ...] = ("mcp", "cli"),
     service_name: str = SERVICE_NAME,
 ) -> Callable[..., object]:
-    """The declared `report_feedback` function, ready for `App.add`."""
 
     @verbs.write(
         destructive=False,
@@ -163,7 +141,6 @@ def register(
     surfaces: tuple[str, ...] = ("mcp", "cli"),
     service_name: str = SERVICE_NAME,
 ) -> None:
-    """Add `report_feedback` to `app`."""
     verb = feedback_verb(
         endpoint=endpoint, api_key=api_key, extra_instructions=extra_instructions, surfaces=surfaces, service_name=service_name
     )

@@ -1,5 +1,3 @@
-"""The pilot: the model interpreter on any-mailbox's failure paths."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -13,7 +11,7 @@ INVARIANTS = (balanced_locks, locked_effects)
 
 def test_take_holds_every_invariant_on_every_outcome() -> None:
     outcomes = explore(lambda: take(PATH, LOCK))
-    assert len(outcomes) == 8  # read None/fail, acquire fail, then read fail or (2 values x unlink ok/fail)
+    assert len(outcomes) == 8
     assert violations(outcomes, INVARIANTS) == []
 
 

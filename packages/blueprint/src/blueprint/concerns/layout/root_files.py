@@ -1,12 +1,3 @@
-"""`layout.root-files-in-config`: tool config files live in `.config/` and caches in `.cache/`, not at the repo root (ADR 0035).
-
-Only what the tool reads from another place when told to is judged (the measurements are in the ADR), and only what the engine reads in the
-new place too: a file the repo cannot move never fails the row. The justfile, `.config/blueprint/`
-(row `layout.blueprint-parts-in-config`) and package.json are not listed here. A root Dockerfile or compose file fails only in a repo of
-two or more projects (it spans them):
-the move is to `deploy/`; a Dockerfile in a project folder, or in a one-project repo, never fails.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -26,7 +17,6 @@ if TYPE_CHECKING:
 _ID = "layout.root-files-in-config"
 _STATEMENT = "tool config files sit in .config/ and caches in .cache/, not at the repo root (ADR 0035)"
 
-# root name -> where it goes; the rendered recipes pass the flag (hadolint -c, yamlfmt -conf, dclint -c, gitleaks --config).
 MOVABLE: dict[str, str] = {
     gitleaks_tool.DOT: ".config/gitleaks.toml",
     ".hadolint.yaml": ".config/hadolint.yaml",
@@ -44,7 +34,6 @@ MOVABLE: dict[str, str] = {
     "gate-inputs.toml": ".config/gate-inputs.toml",
 }
 
-# Root image files that span projects (ADR 0035): the Dockerfile and compose names `deploy/` takes.
 _DEPLOY = ("Dockerfile", "Containerfile", "compose.yml", "compose.yaml", "docker-compose.yml", "docker-compose.yaml")
 _DEPLOY_EDITS = (
     "then in the compose file `build.context: .` becomes `..` and `build.dockerfile: Dockerfile` becomes `deploy/Dockerfile` "
@@ -52,7 +41,6 @@ _DEPLOY_EDITS = (
     "(volumes, env_file, secrets) gains `../`; recipes that run docker add `-f deploy/<file>`"
 )
 
-# (table path in pyproject.toml, key, value, config files that mean the tool is configured somewhere else)
 _CACHES: tuple[tuple[tuple[str, ...], str, str, tuple[str, ...]], ...] = (
     (("tool", "ruff"), "cache-dir", ".cache/ruff", RUFF_CONFIG_FILES),
     (("tool", "coverage", "run"), "data_file", ".cache/coverage", (coverage_tool.RC,)),
@@ -69,7 +57,6 @@ def _table(data: dict[str, object], path: Sequence[str]) -> dict[str, object] | 
 
 
 def _in_cache(value: object) -> bool:
-    """Whether a cache path points into `.cache/` (from the Python folder, `../.cache/` reaches the repo's)."""
     if not isinstance(value, str):
         return False
     text = value.replace("\\", "/")
@@ -77,7 +64,6 @@ def _in_cache(value: object) -> bool:
 
 
 def _cache_fixes(ctx: Context) -> list[tuple[str, str]]:
-    """`(evidence, remedy)` per cache setting a used tool still leaves at the tool default; empty without a Python manifest."""
     data = ctx.toml(ctx.py("pyproject.toml"))
     up = "" if ctx.py_folder() == "." else "../"
     found = []
@@ -91,14 +77,12 @@ def _cache_fixes(ctx: Context) -> list[tuple[str, str]]:
 
 
 def _spanning_root_images(ctx: Context) -> list[tuple[str, str]]:
-    """Root Dockerfile and compose files of a repo with two or more projects (workspace members are one with their root)."""
     if sum(1 for p in discover(ctx.repo, ctx.profile.ignore) if not p.workspace) < 2:
         return []
     return [(name, f"deploy/{name}") for name in _DEPLOY if (ctx.repo / name).is_file()]
 
 
 def _move(ctx: Context, name: str, target: str) -> str:
-    """The move for one file. A `.dclintrc` that is YAML must not be renamed to `.json`: the rendered recipe reads that name as JSON."""
     if name == ".dclintrc" and (text := (ctx.read(name) or "").strip()) and not text.startswith(("{", "[")):
         return (
             f"convert .dclintrc (YAML) to JSON, dropping its comments (JSON has none), save it as {target} and `git rm .dclintrc` "
@@ -108,7 +92,6 @@ def _move(ctx: Context, name: str, target: str) -> str:
 
 
 def judge(ctx: Context) -> Finding:
-    """Pass when no movable file is at the root and every used tool keeps its cache under `.cache/`."""
     at_root = [(name, target) for name, target in MOVABLE.items() if (ctx.repo / name).is_file()]
     spanning = _spanning_root_images(ctx)
     at_root += spanning

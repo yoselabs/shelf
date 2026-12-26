@@ -1,5 +1,3 @@
-"""Secrets: a sealed file really is sealed, and a sops rule covers it."""
-
 from __future__ import annotations
 
 import shutil
@@ -211,8 +209,6 @@ _REAL = Path(__file__).parent / "fixtures" / "sops"
 
 @pytest.mark.parametrize("name", sorted(p.name for p in _REAL.iterdir()))
 def test_files_sops_itself_sealed_pass(repo: Repo, name: str) -> None:
-    # Real sops 3.13.3 output (throwaway age key): empty strings and nulls stay plain, a key may hold `:`, lists nest.
-    # Kept under names that are no sops name, so the shelf's own audit does not take them for its secrets.
     stem, ext = name.rsplit(".", 1)
     repo.write(".sops.yaml", "creation_rules:\n  - path_regex: \\.sops\n    age: age1xyz\n")
     repo.write(f"conf/{stem}.{ext}.sops" if ext == "env" else f"conf/{stem}.sops.{ext}", (_REAL / name).read_text())
@@ -221,7 +217,6 @@ def test_files_sops_itself_sealed_pass(repo: Repo, name: str) -> None:
 
 @pytest.mark.skipif(shutil.which("just") is None, reason="just is not installed")
 def test_a_scanner_the_imported_gate_steps_through_passes(repo: Repo) -> None:
-    # The rendered gate: `check` hands `secrets` to `steps` from an imported part; the row read only the justfile and failed it.
     repo.write("mise.toml", _PIN)
     repo.write("justfile", "import 'gate.just'\n")
     repo.write(

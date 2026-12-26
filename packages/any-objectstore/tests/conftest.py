@@ -1,5 +1,3 @@
-"""Backends under test: a directory, an in-memory fake S3 client, and a real boto3 client against a moto HTTP server."""
-
 from __future__ import annotations
 
 import io
@@ -24,12 +22,10 @@ class _ClientError(Exception):
 
 
 class _Body(io.BytesIO):
-    """Stands in for botocore's StreamingBody (read, close, context manager)."""
+    pass
 
 
 class FakeS3Client:
-    """Just enough of a boto3 S3 client: head, upload, get and a paged list."""
-
     page_size = 2
 
     def __init__(self) -> None:
@@ -38,16 +34,16 @@ class FakeS3Client:
     def head_object(self, *, Bucket: str, Key: str) -> dict[str, object]:  # noqa: N803
         if (Bucket, Key) not in self.objects:
             raise _ClientError(_NOT_FOUND)
-        data, meta = self.objects[(Bucket, Key)]
+        data, meta = self.objects[Bucket, Key]
         return {"ContentLength": len(data), "Metadata": dict(meta)}
 
     def upload_fileobj(self, Fileobj: IO[bytes], Bucket: str, Key: str, ExtraArgs: Mapping[str, object] | None = None) -> None:  # noqa: N803
-        self.objects[(Bucket, Key)] = (Fileobj.read(), dict(cast("Mapping[str, str]", (ExtraArgs or {}).get("Metadata", {}))))
+        self.objects[Bucket, Key] = (Fileobj.read(), dict(cast("Mapping[str, str]", (ExtraArgs or {}).get("Metadata", {}))))
 
     def get_object(self, *, Bucket: str, Key: str) -> dict[str, object]:  # noqa: N803
         if (Bucket, Key) not in self.objects:
             raise _ClientError(_NO_SUCH_KEY)
-        return {"Body": _Body(self.objects[(Bucket, Key)][0])}
+        return {"Body": _Body(self.objects[Bucket, Key][0])}
 
     def list_objects_v2(self, *, Bucket: str, Prefix: str = "", ContinuationToken: str | None = None) -> dict[str, object]:  # noqa: N803
         keys = sorted(k for (b, k) in self.objects if b == Bucket and k.startswith(Prefix))
@@ -55,7 +51,7 @@ class FakeS3Client:
         page = keys[start : start + self.page_size]
         more = start + self.page_size < len(keys)
         out: dict[str, object] = {
-            "Contents": [{"Key": k, "Size": len(self.objects[(Bucket, k)][0])} for k in page],
+            "Contents": [{"Key": k, "Size": len(self.objects[Bucket, k][0])} for k in page],
             "IsTruncated": more,
         }
         if more:

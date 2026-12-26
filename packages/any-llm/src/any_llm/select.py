@@ -1,29 +1,3 @@
-"""Generic provider selection — name → backend, and ordered auto-selection.
-
-Two layers:
-
-- :func:`build_adapter` — the *single-provider* mechanism (name → backend +
-  availability check). *Where* the config comes from (a registry file, env, a
-  settings object) is the host app's policy and stays in the host — a2kay reads
-  its ``registry.yml`` and passes the ``llm`` section here; a2web's manifest layer
-  builds these directly.
-- :func:`resolve_provider` — the *multi-provider* mechanism: walk an ordered list
-  of candidates, keep the ones this machine can build+run, and (by default) fold
-  them into one provider that **falls back at runtime** — if the chosen backend
-  raises a *retryable* :class:`~any_llm.errors.AnyLLMError` mid-call, the next
-  candidate serves. The *order* (which backends, in what priority) is the host's
-  policy and is passed in; only the *mechanism* lives here. ``auto`` is a
-  selection outcome, never a :class:`~any_llm.base.ProviderName` — you resolve an
-  order into a concrete provider, you do not name "auto" as a backend.
-
-Cost safety is structural, not a special case: :class:`~any_llm.cost.CostViolation`
-is a ``RuntimeError``, not an :class:`~any_llm.errors.AnyLLMError`, so it propagates
-straight through the runtime fallback — a budget refusal never "spends more to
-recover" onto a metered backend. Wrap each candidate with the cost guard via the
-``wrap`` hook (applied per-candidate, before composition, so the guard sees the
-real backend id — not the fallback's primary-name proxy).
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -45,10 +19,6 @@ if TYPE_CHECKING:
 
 DEFAULT_PROVIDER = ProviderName.CLAUDE_CODE_CLI
 
-# A sensible default priority for auto-selection: subscription-billed backends
-# first (flat cost — the cost guard lets any model through there), metered ones
-# last. A host with its own cost/deployment policy passes its own order; this is
-# only the "I don't care, pick something reasonable" default.
 DEFAULT_ORDER: tuple[ProviderName, ...] = (
     ProviderName.CLAUDE_CODE_CLI,
     ProviderName.CODEX_CLI,
@@ -61,17 +31,6 @@ _KNOWN = tuple(ProviderName)
 
 
 def build_adapter(provider: str, config: dict[str, object] | None = None, *, env: Mapping[str, str]) -> LLMProvider:
-    """Return the configured backend, or raise :class:`AnyLLMError` if it is unusable.
-
-    ``provider`` is any of :class:`~any_llm.base.ProviderName`'s values — callers may pass
-    the enum member or the equivalent plain string (a ``StrEnum`` compares equal to its
-    value), since config commonly arrives as a bare string from a registry file or env.
-    ``env`` is the environment the backends read (API keys, ``PATH`` for the CLIs, the CLI login); the caller's edge passes it,
-    the library never reads the process environment. ``config`` holds the provider's options (e.g.
-    ``{"anthropic_api": {"api_key_env": ...}}`` or
-    ``{"openai_compatible": {"base_url": ..., "default_model": ...}}``). Raises if
-    the name is unknown, or if the built backend is not available on this machine.
-    """
     cfg = config or {}
     if provider == ProviderName.CLAUDE_CODE_CLI:
         adapter: LLMProvider = ClaudeCodeCliAdapter(env=env)
@@ -103,21 +62,6 @@ def build_adapter(provider: str, config: dict[str, object] | None = None, *, env
 
 
 class _FallbackProvider:
-    """An :class:`~any_llm.base.LLMProvider` over an ordered list of backends.
-
-    ``complete`` tries each backend in turn: a **retryable** :class:`AnyLLMError`
-    advances to the next; anything else (a non-retryable ``AnyLLMError``, a
-    :class:`~any_llm.cost.CostViolation`, a programmer error) propagates
-    immediately — the fallback recovers from transient backend failure, never
-    from a policy refusal. If every backend fails retryably, the last error is
-    raised. ``name`` reports the primary (first) backend; ``available`` is true
-    if any backend is.
-
-    Never constructed with fewer than two backends — :func:`resolve_provider`
-    returns the bare provider for a single candidate, so the wrapper only exists
-    when it can actually fall back.
-    """
-
     __slots__ = ("_providers",)
 
     def __init__(self, providers: Sequence[LLMProvider]) -> None:
@@ -157,8 +101,7 @@ class _FallbackProvider:
                 if not exc.retryable:
                     raise
                 last = exc
-        # Every candidate failed retryably. Re-raise the last transient error.
-        assert last is not None  # noqa: S101 — the loop ran ≥2 times (see class invariant); last is set.
+        assert last is not None  # noqa: S101
         raise last
 
 
@@ -169,26 +112,6 @@ def resolve_provider(
     env: Mapping[str, str],
     wrap: Callable[[LLMProvider], LLMProvider] | None = None,
 ) -> LLMProvider | None:
-    """Resolve an ordered candidate list into one usable provider, or ``None``.
-
-    Walks ``order``, building each candidate via :func:`build_adapter` and
-    dropping the ones this machine cannot build or run (an unavailable backend, a
-    missing key — both surface as :class:`AnyLLMError` and are skipped). The
-    surviving backends are returned as:
-
-    - ``None`` — nothing in ``order`` is usable (the host shapes its own
-      no-provider error);
-    - the bare provider — exactly one survivor (no wrapper, nothing to fall back
-      to);
-    - a runtime-fallback provider — two or more survivors (:func:`resolve_first`
-      returns just the first survivor instead: construction-time selection only).
-
-    ``wrap`` is applied to **each** surviving backend before composition — this
-    is where a host attaches per-backend concerns (most importantly
-    :func:`~any_llm.cost.with_cost_guard`, so the guard keys on each real backend
-    id rather than the fallback's primary-name proxy). ``config`` is threaded to
-    every :func:`build_adapter` call (see its docstring for the shape), as is ``env``.
-    """
     built = list(_survivors(order, config, env=env, wrap=wrap))
     if not built:
         return None
@@ -204,10 +127,6 @@ def resolve_first(
     env: Mapping[str, str],
     wrap: Callable[[LLMProvider], LLMProvider] | None = None,
 ) -> LLMProvider | None:
-    """The first usable provider of ``order`` (built as :func:`resolve_provider` does), or ``None``.
-
-    No runtime fallback: the later candidates are neither built nor wrapped.
-    """
     return next(_survivors(order, config, env=env, wrap=wrap), None)
 
 

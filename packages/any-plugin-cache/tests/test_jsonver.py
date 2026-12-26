@@ -1,5 +1,3 @@
-"""The version bump keeps every other byte of the file."""
-
 from __future__ import annotations
 
 import pytest

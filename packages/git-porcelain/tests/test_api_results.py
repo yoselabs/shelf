@@ -1,5 +1,3 @@
-"""Public API re-exports preserve the identities of result types and records."""
-
 from __future__ import annotations
 
 import pytest

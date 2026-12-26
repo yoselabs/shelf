@@ -1,5 +1,3 @@
-"""Paths and names are parameters: nothing is read from a consumer's layout."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

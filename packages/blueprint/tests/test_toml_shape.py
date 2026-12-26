@@ -1,5 +1,3 @@
-"""One declared shape for the TOML blueprint reads: the walker, and `pyproject.toml`'s declaration held key by key."""
-
 from __future__ import annotations
 
 import subprocess

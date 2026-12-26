@@ -1,5 +1,3 @@
-"""One file in, one Transcript out: transcribe, label voices, segment, record provenance."""
-
 from __future__ import annotations
 
 import contextlib
@@ -29,27 +27,23 @@ if TYPE_CHECKING:
     from any_stt.words import Turn
 
 _PROBE_TIMEOUT = 120.0
-ENGINE_LIMIT = Limit(calls=4, seconds=3600.0, tries=1)  # the machine-wide cap is the leases'; this one only bounds a single run
+ENGINE_LIMIT = Limit(calls=4, seconds=3600.0, tries=1)
 ASSEMBLE_LIMIT = Limit(calls=4, seconds=600.0, tries=1)
 
 
 @dataclass(frozen=True, slots=True)
 class Hearing:
-    """The path travels with what was heard: assembly needs the audio's hash and length."""
-
     audio: Path
     heard: Heard
 
 
 @dataclass(frozen=True, slots=True)
 class Voices:
-    """Turns, or the reason there are none: a diarizer failure is a value here, never an exception."""
-
     turns: tuple[Turn, ...]
     error: str | None
 
 
-def _no_slot(kind: str) -> AbstractContextManager[object]:  # noqa: ARG001  every kind is free
+def _no_slot(kind: str) -> AbstractContextManager[object]:  # noqa: ARG001
     return contextlib.nullcontext()
 
 
@@ -70,8 +64,6 @@ def _utc_now() -> str:
 
 
 class AudioHasher:
-    """The audio's digest, remembered by (path, size, modified time): a drain scans the same files many times."""
-
     def __init__(self, hash_file: Callable[[Path], str] = audio_sha256) -> None:
         self._hash_file = hash_file
         self._seen: dict[tuple[str, int, int], str] = {}
@@ -85,8 +77,6 @@ class AudioHasher:
 
 
 class Pipeline:
-    """A transcriber, an optional diarizer, a memory budget; the injected edges are the probe and the clock."""
-
     def __init__(
         self,
         transcriber: Transcriber,
@@ -108,7 +98,6 @@ class Pipeline:
         self._flow = self._build()
 
     def gated(self, slot: Callable[[str], AbstractContextManager[object]]) -> Pipeline:
-        """The same engines, each model call run inside `slot(kind)` (kind: transcribe or diarize)."""
         engines = (self.transcriber, self.diarizer)
         return Pipeline(*engines, budget_gb=self.budget_gb, probe=self._probe, now=self._now, slot=slot, hasher=self._hash)
 
@@ -117,14 +106,12 @@ class Pipeline:
         return job_key(self._hash(audio), ident.engine, ident.model, self._settings())
 
     async def run(self, audio: Path) -> Transcript:
-        """Hear (and diarize, at the same time), then assemble. A failure is raised as the engine's own exception."""
         return await run_one(self._flow, audio, key=str(audio))
 
     def _build(self) -> Flow[Path, Transcript]:
         hear = Stage("hear", blocking(self._hear), ENGINE_LIMIT)
         if self.diarizer is None:
             return hear >> Stage("assemble", blocking(self._assemble_words), ASSEMBLE_LIMIT)
-        # a diarizer failure becomes a Voices with no turns and the reason; it never fails the transcript
         diarize = Stage("diarize", blocking(self._diarize), ENGINE_LIMIT).otherwise(lambda why: Voices((), why))
         return gather(hear, diarize) >> Stage("assemble", blocking(self._assemble), ASSEMBLE_LIMIT)
 
@@ -135,7 +122,7 @@ class Pipeline:
         return Hearing(audio, heard)
 
     def _diarize(self, audio: Path) -> Voices:
-        assert self.diarizer is not None  # noqa: S101  only built with a diarizer
+        assert self.diarizer is not None  # noqa: S101
         with self._slot("diarize"):
             return Voices(self.diarizer.diarize(audio).turns, None)
 
@@ -144,7 +131,7 @@ class Pipeline:
 
     def _assemble(self, both: tuple[Hearing, Voices]) -> Transcript:
         hearing, voices = both
-        assert self.diarizer is not None  # noqa: S101  only built with a diarizer
+        assert self.diarizer is not None  # noqa: S101
         model = self.diarizer.identity.model
         if voices.error is not None:
             return self._transcript(hearing, hearing.heard.words, {"model": model, "status": "failed", "detail": voices.error[:300]})

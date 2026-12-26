@@ -1,5 +1,3 @@
-"""An app can deliver a snapshot without a panel-to-server channel."""
-
 from __future__ import annotations
 
 import json
@@ -13,7 +11,8 @@ def test_snapshot_resource_and_private_first_paint():
     resource = Resource("ui://example/panel", "Example", "<!doctype html><div id='wrapper'></div>")
     assert resource.registration()["mimeType"] == "text/html;profile=mcp-app"
     assert resource.tool_meta() == {"ui": {"resourceUri": resource.uri, "visibility": ["model", "app"]}}
-    assert json.dumps(resource.read()["contents"]).startswith('[{"uri"') and "<!doctype" in json.dumps(resource.read())
+    assert json.dumps(resource.read()["contents"]).startswith('[{"uri"')
+    assert "<!doctype" in json.dumps(resource.read())
     result = tool_result("Opened", "<p>private</p>", instance="one")
     assert result["content"] == [{"type": "text", "text": "Opened"}]
     assert "private" not in json.dumps(result["content"])
@@ -29,7 +28,7 @@ def test_resource_requires_ui_authority(uri):
 
 def test_context_budget_is_honest_about_tokenization():
     guard_context("abc", tokens=16000)
-    guard_context("a" * 16000)  # UTF-8 bytes are a conservative fallback, not len/4.
+    guard_context("a" * 16000)
     with pytest.raises(ValueError, match="16000"):
         guard_context("x", tokens=16001)
     with pytest.raises(ValueError, match="16000"):

@@ -1,5 +1,3 @@
-"""Approved snapshot edits preserve every byte outside selected TOML string tokens."""
-
 from __future__ import annotations
 
 import copy
@@ -185,7 +183,6 @@ def test_blueprint_errors_keep_builtin_catch_compatibility() -> None:
 def test_deterministic_layout_variations() -> None:
     state = 37
     for _ in range(80):
-        # A fixed linear congruential sequence makes layout fuzzing repeatable without a dependency.
         state = (1664525 * state + 1013904223) % 2**32
         gap = ["", " ", "\t", "  "][state % 4]
         prefix = ["", "# tag = 'old'\n", "\n\n# 雪\n"][(state >> 4) % 3]

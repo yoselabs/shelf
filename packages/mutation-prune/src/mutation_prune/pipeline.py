@@ -1,21 +1,3 @@
-"""The prune pipeline: contexts, filter, generate, clean, stages A and B, decide, verify.
-
-1. contexts  the whole suite once with per-test coverage contexts (cached).
-2. filter    candidates: owned unit tests whose covered lines are all covered by scenarios or other
-             unit tests. Kept set: every other test reaching the domain's modules.
-3. generate  mutants on the domain's modules, only on lines the candidates cover.
-4. clean     the selected tests run twice on the mutants tree with no mutant live; failures are left out.
-5. stage A   each mutant against the candidates covering its lines, with -x: K = mutants they kill.
-6. stage B   each mutant in K against the kept tests covering its lines, with -x. L = what survives;
-             L alone re-runs its candidates without -x, to name every candidate that kills it.
-7. decide    a greedy set of candidates that kills every mutant in L is kept; the rest can go.
-8. verify    each mutant in L against the kept tests plus the keepers: it must be killed.
-
-Only pytest's exit code 1 is a kill in stage B (a hang also counts as detected there). In stage A a
-hang or a run pytest cannot complete counts as a kill credited to every candidate that ran: the safe
-direction both times. Nothing here edits the tests; deleting is a separate, reviewed step.
-"""
-
 from __future__ import annotations
 
 import collections
@@ -39,7 +21,6 @@ _REVEAL = ("killed", "timeout")
 
 
 def clean_failures(cfg: PruneConfig, ws: Workspace, tests: list[str], logdir: Path) -> set[str]:
-    """Tests that fail on the mutants tree with no mutant live (twice, to catch flaky ones)."""
     bad: set[str] = set()
     env = {**cfg.env, "PYTHONPATH": str(ws.mutants / cfg.source_parent), "MUTANT_UNDER_TEST": "", "PYTHONDONTWRITEBYTECODE": "1"}
     marks = cfg.domains.marks_expr()
@@ -64,8 +45,6 @@ def clean_failures(cfg: PruneConfig, ws: Workspace, tests: list[str], logdir: Pa
 
 @dataclass
 class Run:
-    """One domain's run: the inputs every stage reads, and the stages' cached runner."""
-
     cfg: PruneConfig
     ws: Workspace
     domain: str
@@ -92,7 +71,7 @@ class Run:
         marks = cfg.domains.marks_expr()
         mutants_src = ws.mutants / cfg.source_parent
 
-        def runner(mutant: str, tests: list[str], timeout: float, stop: bool) -> tuple[str, list[str]]:  # noqa: FBT001 — run_stage's callback shape
+        def runner(mutant: str, tests: list[str], timeout: float, stop: bool) -> tuple[str, list[str]]:  # noqa: FBT001
             return run_mutant(
                 ws.mutants, mutants_src, mutant, tests, marks=marks, timeout=timeout, stop_first=stop, env=cfg.env, tmp_root=cfg.tmp()
             )
@@ -145,7 +124,6 @@ def _timed(run: Run, name: str, since: float) -> None:
 
 
 def prepare(cfg: PruneConfig, domain: str, *, full: bool) -> Run:
-    """Contexts and the filter: who is a candidate."""
     ws = Workspace(cfg.state_dir, domain)
     out = cfg.out_root() / (domain + ("-full" if full else ""))
     out.mkdir(parents=True, exist_ok=True)
@@ -163,7 +141,6 @@ def prepare(cfg: PruneConfig, domain: str, *, full: bool) -> Run:
 
 
 def build_mutants(run: Run) -> None:
-    """Generate mutants on the lines the candidates cover (every covered line in full mode), then the clean run."""
     cfg, ws, domain, sel, out = run.cfg, run.ws, run.domain, run.sel, run.out
     t = time.monotonic()
     globs = cfg.domains.modules(cfg.source, domain)
@@ -186,9 +163,6 @@ def build_mutants(run: Run) -> None:
 
 
 def stage_a(run: Run) -> StageA:
-    """Candidate mode: the candidates covering each mutant, with -x; a mutant no candidate kills costs one
-    candidate run and never reaches the kept set. Full mode: every owned unit test covering the mutant,
-    without -x (a census), so each owned test's kills are known."""
     t = time.monotonic()
     first = sorted(set(run.sel.owned) - run.bad) if run.full else run.cands
     jobs = {m: run.tests_for(first, m) for m in run.infos}
@@ -202,12 +176,8 @@ def stage_a(run: Run) -> StageA:
 
 
 def stage_b(run: Run, a: StageA) -> StageB:
-    """The kept tests, with -x. Candidate mode: the mutants in K. Full mode: every mutant no kept test
-    already killed in the census, so the survivors are known too."""
     t = time.monotonic()
     cand_set = set(run.cands)
-    # Only a real failure counts here: a census run that errored credits every test it ran, and
-    # stage B does not count an error as detected either.
     killed_by_kept_a = {m for m, ks in a.credit.items() if a.results[m].status in _REVEAL and ks - cand_set}
     need_b = [m for m in run.infos if m not in killed_by_kept_a] if run.full else a.k
     res = run.stage("b", {m: run.tests_for(run.kept_ok, m) for m in need_b}, stop_first=True)
@@ -219,27 +189,21 @@ def stage_b(run: Run, a: StageA) -> StageB:
 
 
 def decide(run: Run, a: StageA, b: StageB) -> Decision:
-    """Name every candidate that kills each lost mutant, keep a greedy cover, then verify it."""
     t = time.monotonic()
     cand_set = set(run.cands)
     if not run.full:
-        # L again without -x, to name every candidate that kills each. Anything but a clean kill
-        # naming its tests credits every candidate that ran. Full mode: the census named them.
         for m, r in run.stage("a_full", {m: a.jobs[m] for m in b.lost}, stop_first=False).items():
             a.credit[m] = credited(r.status, r.failed, a.jobs[m]) or set(a.jobs[m])
     _timed(run, "stage_a_full", t)
     killers = {m: a.credit[m] & cand_set for m in b.lost}
     keep = greedy_cover(killers)
     keep_funcs = {func_of(i) for i in keep}
-    # A candidate left out by the clean run is never deleted: mutation could not test it.
     keep_funcs |= {func_of(i) for i in run.sel.candidates if i in run.bad}
     t = time.monotonic()
     keepers = sorted(i for i in run.sel.candidates if func_of(i) in keep_funcs and i not in run.bad)
     res_v = run.stage("verify", {m: run.tests_for(run.kept_ok + keepers, m) for m in b.lost}, stop_first=True)
     _timed(run, "verify", t)
     v_lost = sorted(m for m, r in res_v.items() if r.status not in _REVEAL)
-    # A mutant the keepers do not kill with the kept set (flaky, or order-dependent): every candidate
-    # that killed it in stage A stays.
     for m in v_lost:
         keep_funcs |= {func_of(i) for i in killers[m]}
     funcs = {func_of(i) for i in run.sel.candidates}
@@ -247,12 +211,9 @@ def decide(run: Run, a: StageA, b: StageB) -> Decision:
 
 
 def catch_nothing(run: Run, a: StageA) -> list[str]:
-    """Tests stage A ran against at least one mutant, credited with no kill."""
     ran_any = {x for ts in a.jobs.values() for x in ts}
     credited_any = {x for ks in a.credit.values() for x in ks}
     if not run.full:
-        # Under -x a candidate listed after a mutant's first killer never ran against it. Each one
-        # credited with nothing so far runs once more, without -x, against the mutants A killed that it covers.
         suspects = ran_any - credited_any
         jobs = {m: [x for x in a.jobs[m] if x in suspects] for m, r in a.results.items() if r.status == "killed" and m not in set(a.k)}
         jobs = {m: ts for m, ts in jobs.items() if ts}
@@ -269,8 +230,6 @@ def _mean(results: dict[str, MutantResult]) -> float:
 
 
 def write_report(run: Run, a: StageA, b: StageB, d: Decision, catches: list[str]) -> dict[str, object]:
-    """Behaviour nothing checks (full mode): mutants no test kills. A mutant on lines no runnable test
-    covers is "no tests" in both stages and counts as a survivor too."""
     infos = run.infos
     survivors = (
         sorted(m for m in infos if not a.credit.get(m) and not b.kept_kills(m) and (m not in b.results or b.results[m].status != "error"))
@@ -344,8 +303,7 @@ def write_report(run: Run, a: StageA, b: StageB, d: Decision, catches: list[str]
 
 
 def prune(cfg: PruneConfig, domain: str, *, full: bool = False) -> dict[str, object]:
-    """Run the pipeline for one domain; the report lands in `<out>/<domain>[-full]/`. Returns report.json's content."""
-    cfg.domains.modules(cfg.source, domain)  # unknown domain: fail before any work
+    cfg.domains.modules(cfg.source, domain)
     run = prepare(cfg, domain, full=full)
     if not run.sel.candidates and not full:
         log("no candidates")

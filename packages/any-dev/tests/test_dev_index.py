@@ -1,5 +1,3 @@
-"""The index of the user's sessions and ``status --all`` (scenario 15), ``open`` and ``logs``: real supervisors, real services."""
-
 from __future__ import annotations
 
 import json
@@ -24,7 +22,6 @@ if TYPE_CHECKING:
 
 
 def _pair(dev: Callable[[str], Dev], *names: str) -> list[Dev]:
-    """Worktrees that each run an api and a primary web, both up."""
     made = []
     for name in names:
         wt = dev(name)
@@ -61,7 +58,7 @@ def test_status_all_from_another_folder_lists_every_service_of_both_worktrees(
     by_key = {(r["worktree"], r["service"]): r for r in rows}
     for wt in (one, two):
         for name, url in wt.urls().items():
-            row = by_key[(str(wt.root), name)]
+            row = by_key[str(wt.root), name]
             assert (row["url"], row["state"], row["pid"]) == (url, "up", wt.pids()[name])
             assert str(row["url"]).startswith("http://127.0.0.1:")
     assert set(rows[0]) == {"session", "repo", "worktree", "service", "state", "url", "pid", "age_s", "primary", "listens"}

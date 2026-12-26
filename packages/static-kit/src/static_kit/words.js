@@ -1,5 +1,3 @@
-// Codes in plain words. A code with no words shows as itself, so nothing hides behind a missing entry; the raw code stays as hover text.
-// `table` maps a code to words; `families` is a list of [prefix, words] for codes like "hold_<cause>" (the rest is kept after the words).
 export function makeSay(table, families = []) {
   return function say(code) {
     if (typeof code !== "string") return code;

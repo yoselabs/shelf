@@ -1,5 +1,3 @@
-"""BDD scenarios for raises-annotation-contract / Raises marker."""
-
 from dataclasses import dataclass
 from typing import Annotated
 
@@ -21,7 +19,7 @@ def test_raises_is_frozen_dataclass_with_types_tuple() -> None:
     marker = Raises(_NotFoundError, _InvalidIdError)
     assert marker.types == (_NotFoundError, _InvalidIdError)
     with pytest.raises((AttributeError, Exception)):
-        marker.types = ()  # pyrefly: ignore[read-only] — asserting the frozen dataclass rejects the write
+        marker.types = ()  # pyrefly: ignore[read-only]
 
 
 def test_flatten_from_callable_with_single_marker() -> None:
@@ -79,9 +77,7 @@ def test_raises_rejects_non_app_error_member_at_flatten() -> None:
 
 
 def test_raises_marker_construction_allows_any_type_lint_catches_later() -> None:
-    # Construction itself permits non-AppError; flatten-time validation
-    # is the contract (so lint can report at call-site without import-time crash).
     class _OtherError(Exception):
         pass
 
-    Raises(_OtherError)  # type: ignore[arg-type] — no exception at construction
+    Raises(_OtherError)  # type: ignore[arg-type]

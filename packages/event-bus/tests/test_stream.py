@@ -1,5 +1,3 @@
-"""Snapshots: poll, diff, publish; the baseline, the error and resync protocol, the caps."""
-
 from __future__ import annotations
 
 import asyncio
@@ -14,8 +12,6 @@ T = TypeVar("T")
 
 @dataclass
 class Source(Generic[T]):
-    """A read the test steers: what it returns, or what it raises."""
-
     value: T
     failure: Exception | None = None
     reads: int = 0
@@ -49,7 +45,7 @@ async def test_the_first_subscriber_takes_the_baseline_at_once() -> None:
     hub = board(source)
     async with hub.subscribe() as sub:
         assert source.reads == 1
-        source.value = {"a": 2}  # a change between connecting and the first interval is not lost
+        source.value = {"a": 2}
         await hub.poll()
         assert await drain(sub, 1) == [Upsert("a", 2)]
 
@@ -61,7 +57,7 @@ async def test_nothing_is_remembered_once_nobody_listens() -> None:
         pass
     source.value = {"a": 2}
     async with hub.subscribe() as sub:
-        await hub.poll()  # the new baseline already holds a=2: no change to tell
+        await hub.poll()
         with pytest.raises(TimeoutError):
             await asyncio.wait_for(sub.get(), 0.01)
 

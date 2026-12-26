@@ -104,14 +104,12 @@ def _process_quarantine(path: Path, schema: Schema, ready: ProcessBarrier, opene
     prepare = store_module._schema_ready
 
     def synchronized(path: Path, versions: frozenset[int]) -> None:
-        # Both processes must observe v1 and close their probes before flock.
         ready.wait(timeout=60)
         retire(path, versions)
 
     def counted(con: sqlite3.Connection, schema: Schema, version: int, *, readonly: bool) -> bool:
         created = prepare(con, schema, version, readonly=readonly)
         if created:
-            # Exclusive creation also catches a second initialization in this process.
             with path.with_name(f"created-{os.getpid()}").open("x", encoding="utf-8") as marker:
                 marker.write("created")
         return created

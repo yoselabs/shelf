@@ -1,22 +1,3 @@
-"""Lock, sync, render and verification inside the upgrade's publication boundary.
-
-Forecast metadata is not wired yet: unexpected non-shelf lock changes are not checked
-in this slice. File rollback cannot undo changes to the synced virtual environment.
-
-Child environment allowlist: PATH, HOME, USER, LANG, LC_*, TMPDIR, SSL_CERT_FILE,
-SSL_CERT_DIR, SSH_AUTH_SOCK; HTTP_PROXY, HTTPS_PROXY, NO_PROXY, ALL_PROXY in any case;
-UV_CACHE_DIR, UV_INDEX*, UV_DEFAULT_INDEX, UV_EXTRA_INDEX_URL, UV_KEYRING_PROVIDER,
-UV_HTTP_TIMEOUT, UV_NATIVE_TLS and UV_PYTHON_INSTALL_DIR.
-Also allowed: XDG_CONFIG_HOME, XDG_CACHE_HOME, XDG_DATA_HOME, XDG_STATE_HOME,
-XDG_RUNTIME_DIR, UV_OFFLINE, UV_PYTHON_DOWNLOADS, UV_INSECURE_HOST, NETRC,
-GIT_SSH_COMMAND, GIT_SSH, GIT_ASKPASS and GIT_TERMINAL_PROMPT. GIT_CONFIG_COUNT/KEY_*/VALUE_*
-are excluded because they can set core.worktree, core.hooksPath or includes, as are
-GIT_DIR/WORK_TREE/INDEX_FILE/COMMON_DIR/NAMESPACE. UV_PROJECT_ENVIRONMENT is ignored:
-uv sync uses the project's default environment. All other variables are dropped.
-Symlinked AGENTS.md is refused before publication, never followed for capture.
-Known timeout gap: subprocess.run kills uv only; uv's child build processes are not killed.
-"""
-
 from __future__ import annotations
 
 import errno
@@ -45,13 +26,10 @@ _EngineValue = TypeVar("_EngineValue")
 
 
 class Process(Protocol):
-    """A checked, bounded process invocation; failures raise with their cause."""
-
     def __call__(self, argv: tuple[str, ...], *, cwd: Path, env: Mapping[str, str]) -> None: ...
 
 
 def run_process(argv: tuple[str, ...], *, cwd: Path, env: Mapping[str, str]) -> None:
-    """Run uv with a timeout and retain a bounded diagnostic tail on failure."""
     try:
         subprocess.run(argv, cwd=cwd, env=process_environment(env), check=True, capture_output=True, text=True, timeout=300)
     except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as error:
@@ -61,7 +39,6 @@ def run_process(argv: tuple[str, ...], *, cwd: Path, env: Mapping[str, str]) -> 
 
 
 def process_environment(env: Mapping[str, str]) -> dict[str, str]:
-    """The explicit environment permitted to affect uv's child process."""
     names = {
         "PATH",
         "HOME",
@@ -72,8 +49,8 @@ def process_environment(env: Mapping[str, str]) -> dict[str, str]:
         "XDG_STATE_HOME",
         "XDG_RUNTIME_DIR",
         "UV_OFFLINE",
-        "UV_NO_GITHUB_FAST_PATH",  # without it uv takes a tag's commit from GitHub's API, past any git `insteadOf`
-        "MISE_TRUSTED_CONFIG_PATHS",  # the operator's per-run trust; untrusted, every mise shim in the child refuses
+        "UV_NO_GITHUB_FAST_PATH",
+        "MISE_TRUSTED_CONFIG_PATHS",
         "UV_PYTHON_DOWNLOADS",
         "UV_INSECURE_HOST",
         "NETRC",
@@ -106,8 +83,6 @@ def _steps_process_diagnostic(argv: tuple[str, ...], cwd: Path, reason: str, std
 
 @dataclass
 class Steps:
-    """Own originals and step timings for one publication, restoring in reverse write order."""
-
     repo: Path
     owners: tuple[str, ...]
     originals: dict[str, bytes | None] = field(default_factory=dict)
@@ -127,7 +102,6 @@ class Steps:
                 message = f"unsafe upgrade destination: {name!r}"
                 raise PrepareError(message)
             path = self.repo / name
-            # read_snapshot rejects linked parents, hardlinks and non-regular files.
             parent = path.parent
             while parent != self.repo:
                 if parent.is_symlink():
@@ -235,7 +209,6 @@ class Steps:
         self.measure("render", lambda: _steps_engine_call("render", lambda: render.write(self.repo)))
 
     def check_forecast(self) -> None:
-        """Record uncertainty until impact expectations enter the migration plan."""
         self.forecast = "forecast unavailable"
 
     def invoke(self, process: Process, argv: tuple[str, ...], env: Mapping[str, str]) -> None:
@@ -253,7 +226,6 @@ class Steps:
 
 
 def lock_owners(repo: Path, filenames: tuple[str, ...]) -> tuple[str, ...]:
-    """Declaring uv workspace or standalone project; ancestor locks serve manifestless folders."""
     folders = (Path(name).parent for name in filenames if Path(name).name == "pyproject.toml")
     return tuple(sorted({_steps_lock_owner(repo, folder).as_posix() for folder in folders}))
 
@@ -313,7 +285,6 @@ def _steps_lock_owner(repo: Path, folder: Path) -> Path:
 
 
 def render_targets(repo: Path) -> tuple[str, ...]:
-    """Preflight render and enumerate creates, replacements and removals in write order."""
     if not isinstance(repo, Path):
         message = "render repository must be a Path"
         raise TypeError(message)
@@ -341,7 +312,6 @@ def _steps_render_destinations(repo: Path) -> tuple[str, ...]:
 
 
 def verify_upgrade(repo: Path, env: Mapping[str, str]) -> runner.Run:
-    """Use the check engine in process; red findings remain report data."""
     if not isinstance(repo, Path):
         message = "verification repository must be a Path"
         raise TypeError(message)
@@ -357,7 +327,6 @@ def _steps_engine_call(stage: str, action: Callable[[], _EngineValue]) -> _Engin
 
 
 def engine_error(stage: str, error: BaseException) -> BlueprintError:
-    """Preserve engine diagnostics when translating a failure at the upgrade boundary."""
     wrapped = BlueprintError(f"upgrade {stage} failed: {type(error).__name__}: {str(error)[:500]}")
     for note in getattr(error, "__notes__", ()):
         wrapped.add_note(note)
@@ -365,7 +334,6 @@ def engine_error(stage: str, error: BaseException) -> BlueprintError:
 
 
 def convergence_problems(repo: Path, filenames: tuple[str, ...], judge: Callable[[Path], list[str]]) -> tuple[str, ...]:
-    """Read-only best-effort lock/tag and render checks for an empty migration plan; `judge` names the render's differences."""
     problems: list[str] = []
     for filename in filenames:
         problems.extend(_steps_lock_drift(repo, filename))

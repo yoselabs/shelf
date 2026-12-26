@@ -1,20 +1,3 @@
-"""The delivery rule: get exactly one commit onto a remote branch, never forced, and tell every other outcome apart.
-
-``deliver`` (on a ``Worktree``) and ``observe_delivery`` (on a ``Repo``) read the remote's branch with one ``ls_remote`` and decide:
-
-- the tip is the commit: delivered, already (a retry after a crash, or another writer, got there first);
-- the tip is ``base``, the tip the caller expects: push exactly the commit (``head=``), never forced;
-- anything else: fetch the branch, then the commit is an ancestor of the fetched tip (delivered; the tip contains it) or the branch
-  ``Moved`` and the caller decides whether to rebuild its commit on the new tip. A commit the repository no longer holds is ``Gone``.
-
-A push the remote answers ``RemoteRejected`` is read again by the same rule: the branch no longer at ``base`` was a lost race (the
-loop goes on, ``ROUNDS`` pushes at most); the branch still at ``base`` is the remote's own policy, ``Refused``. Rejected for a stale tip
-(``RefRejected``) is always a race. ``observe_delivery`` never writes a ref of the remote and never pushes: it is what a crash
-reconciliation asks. ``base=None`` expects the branch to be absent (the commit creates it).
-
-Reading the remote is a command that can fail: ``GitUnavailable`` propagates, so "could not read" is never confused with an outcome.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -45,7 +28,6 @@ __all__ = [
     "observe_delivery",
 ]
 
-#: Pushes one ``deliver`` may make: a push that lost a race for the branch reads the remote again, a third loss is ``Moved``.
 ROUNDS: Final = 3
 
 
@@ -56,52 +38,42 @@ class DeliveryHow(StrEnum):
 
 @dataclass(frozen=True)
 class Delivered:
-    """``tip`` holds the commit: the commit itself (``how`` pushed, or found there), or the branch's later tip containing it."""
-
     how: DeliveryHow
     tip: Sha
 
 
 @dataclass(frozen=True)
 class AtBase:
-    """The branch is still at the tip the caller expected: nothing is delivered yet."""
+    pass
 
 
 @dataclass(frozen=True)
 class Moved:
-    """The branch is at ``tip``, which does not contain the commit and is not the expected base."""
-
     tip: Sha
 
 
 @dataclass(frozen=True)
 class NoTarget:
-    """The remote has no such branch, though the caller expected a tip."""
+    pass
 
 
 @dataclass(frozen=True)
 class Gone:
-    """The commit is no longer in this repository and the remote branch does not contain it."""
+    pass
 
 
 @dataclass(frozen=True)
 class Refused:
-    """The remote refused the push by its own policy: the branch is where it was, nothing was pushed."""
-
     tail: str
 
 
 @dataclass(frozen=True)
 class HookRefused:
-    """A hook of this checkout refused the push (a driver that hardens its environment has none)."""
-
     tail: str
 
 
 @dataclass(frozen=True)
 class Unreachable:
-    """The remote could not be reached (network, credentials): nothing was pushed, a rerun may succeed."""
-
     tail: str
 
 
@@ -115,8 +87,6 @@ def _tracking(remote: str, onto: str) -> tuple[str, str]:
 
 @dataclass(frozen=True)
 class _Target:
-    """What one delivery is about: the commit, the branch and the tip expected there."""
-
     sha: str
     onto: str
     base: str | None
@@ -129,7 +99,6 @@ def _observed(repo: Repo, target: _Target) -> Observed:
 
 
 def _answered(repo: Repo, target: _Target, pushed: PushResult) -> Outcome | None:
-    """The outcome a push answer settles; None for a stale tip (the branch moved during the push: read again)."""
     match pushed:
         case Pushed():
             return Delivered(DeliveryHow.PUSHED, Sha(target.sha))
@@ -147,8 +116,6 @@ def _answered(repo: Repo, target: _Target, pushed: PushResult) -> Outcome | None
 def observe_delivery(
     repo: Repo, sha: str, onto: str, base: str | None, *, remote: str = "origin", fetch_timeout: float | None = None
 ) -> Observed:
-    """The remote's branch ``onto`` read by the rule, nothing pushed. Fetches the branch into its remote-tracking ref only when the
-    tip is neither ``sha`` nor ``base``."""
     branch, tracking = _tracking(remote, onto)
     tip = next((ref.oid for ref in repo.ls_remote(remote, [branch]) if ref.name == branch), None)
     if tip == sha:
@@ -169,8 +136,6 @@ def observe_delivery(
 
 
 def deliver(wt: Worktree, sha: str, onto: str, base: str | None, *, remote: str = "origin", fetch_timeout: float | None = None) -> Outcome:
-    """Put exactly ``sha`` on ``remote``'s branch ``onto`` by the rule above; a missing branch when ``base`` was expected is
-    ``NoTarget``, nothing is created. ``fetch_timeout`` bounds the fetch (the repository's remote timeout bounds the push and the read)."""
     repo, target = wt.repo, _Target(sha, onto, base, remote, fetch_timeout)
     for _ in range(ROUNDS):
         seen = _observed(repo, target)

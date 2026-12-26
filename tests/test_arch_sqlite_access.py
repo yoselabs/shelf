@@ -1,9 +1,3 @@
-"""One SQLite access path (Article III): `sqlite3.connect` is called only inside the sqlite-* packages.
-
-Every other caller opens through sqlite-sidecar (`connect`) or sqlite-store (`open_rw`/`open_ro`).
-Static AST scan of non-test code, no runtime cost. The rule has no rows: no other caller exists today.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -22,7 +16,6 @@ _OWNERS = ("sqlite-sidecar", "sqlite-store")
 
 
 def _connect_calls(source: Source) -> Iterator[Hit]:
-    """Lines calling `sqlite3.connect(...)`, or `connect(...)` imported from sqlite3; the owners, tests and hidden folders are skipped."""
     parts = PurePosixPath(source.rel).parts
     if "tests" in parts or any(p.startswith(".") or p in {"node_modules", "__pycache__"} for p in parts) or source.package in _OWNERS:
         return

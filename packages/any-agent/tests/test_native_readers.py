@@ -1,5 +1,3 @@
-"""Harness-owned native metadata, with all homes injected and no live CLI."""
-
 import json
 import os
 from datetime import UTC, datetime
@@ -179,11 +177,13 @@ def test_host_titles_ignore_torn_tail_and_outside_symlinks(tmp_path):
     path = root / f"{ident}.jsonl"
     path.symlink_to(outside)
     host = agent.host_conversation(env)
-    assert host is not None and host.title is None
+    assert host is not None
+    assert host.title is None
     path.unlink()
     path.write_text(json.dumps(row | {"customTitle": "complete"}) + "\n" + json.dumps(row))
     host = agent.host_conversation(env)
-    assert host is not None and host.title == "complete"
+    assert host is not None
+    assert host.title == "complete"
 
 
 def test_supported_readers_report_io_failure_to_the_caller(tmp_path):

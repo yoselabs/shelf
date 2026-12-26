@@ -1,15 +1,3 @@
-"""Trust a folder's files on this machine, direnv-style.
-
-A folder that came from somewhere else — a cloned repository, a synced vault — may carry
-code that runs when it is opened. It stays inert until someone on this machine grants it.
-The grant records a hash over the folder's matching files, so editing one, adding one or
-removing one revokes it without anyone saying so: the next check sees a different hash.
-
-The grant store is one YAML mapping, ``{resolved key path: hex digest}``, written
-atomically. It belongs outside the folder it vouches for, or the folder could vouch for
-itself.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -28,26 +16,16 @@ __all__ = ["TrustStore", "TrustStoreError", "folder_hash"]
 
 
 def _yaml() -> YAML:
-    """A fresh parser per call: ruamel's YAML object keeps parse state, so one shared across threads corrupts reads."""
     return YAML(typ="safe")
 
 
 class TrustStoreError(Exception):
-    """The grant store exists but cannot be read or written. ``path`` names it."""
-
     def __init__(self, path: Path, reason: str) -> None:
         super().__init__(f"trust store {path} is unusable: {reason}")
         self.path = path
 
 
 def folder_hash(folder: Path, pattern: str = "*") -> str:
-    """SHA-256 over the files in ``folder`` matching ``pattern`` (not recursive).
-
-    Files are taken in name order, so the digest does not depend on the order the
-    filesystem lists them; each file's bytes follow its name and a NUL, so moving bytes
-    from one file to the next changes the digest. A missing or empty folder has one fixed
-    digest. Folders that match the pattern are skipped.
-    """
     h = hashlib.sha256()
     if folder.exists():
         for path in sorted(folder.glob(pattern), key=lambda p: p.name):
@@ -61,13 +39,6 @@ def folder_hash(folder: Path, pattern: str = "*") -> str:
 
 
 class TrustStore:
-    """The machine-local grant store: one YAML file mapping a key path to a folder hash.
-
-    ``key`` names what is trusted (a vault, a checkout) and is stored resolved, so two
-    spellings of one path share a grant. ``folder`` is what is hashed; it is usually inside
-    ``key``. ``pattern`` picks the files that count and must be the same on grant and check.
-    """
-
     def __init__(self, path: Path) -> None:
         self._path = path
 
@@ -76,20 +47,17 @@ class TrustStore:
         return self._path
 
     def grant(self, key: Path, folder: Path, *, pattern: str = "*") -> None:
-        """Trust ``folder`` as it is now, under ``key``. A later edit revokes it."""
         data = self._load()
         data[path_key(key)] = folder_hash(folder, pattern)
         self._save(data)
 
     def revoke(self, key: Path) -> bool:
-        """Forget ``key``'s grant; ``True`` when there was one."""
         data = self._load()
         removed = data.pop(path_key(key), None)
         self._save(data)
         return removed is not None
 
     def is_trusted(self, key: Path, folder: Path, *, pattern: str = "*") -> bool:
-        """``True`` only when ``key`` has a grant and ``folder`` still hashes to it."""
         recorded = self._load().get(path_key(key))
         return recorded is not None and recorded == folder_hash(folder, pattern)
 
@@ -103,7 +71,6 @@ class TrustStore:
         return {str(k): str(v) for k, v in data.items()} if isinstance(data, dict) else {}
 
     def _save(self, data: dict[str, str]) -> None:
-        # Atomic: a torn write leaves every granted folder looking untrusted.
         buf = io.StringIO()
         _yaml().dump(data, buf)
         try:

@@ -1,5 +1,3 @@
-"""Backlog checkpoints, against a fake `bd`: each seen passing and failing on a planted violation."""
-
 from __future__ import annotations
 
 import json
@@ -53,7 +51,6 @@ def test_a_setting_from_the_environment_fails_strict_config(repo: Repo) -> None:
 
 
 def _show(repo: Repo, *entries: tuple[str, str, str]) -> None:
-    """bd's `config show --json` for the strict set, with these (key, value, source) rows added or replacing the key's."""
     keys = {k for k, _, _ in entries}
     rows = [{"key": k, "value": v, "source": "config.yaml"} for k, v in STRICT.items() if k not in keys]
     rows += [{"key": k, "value": v, "source": src} for k, v, src in entries]
@@ -62,8 +59,6 @@ def _show(repo: Repo, *entries: tuple[str, str, str]) -> None:
 
 @pytest.mark.parametrize("reverse", [False, True])
 def test_a_value_only_in_bds_database_fails_whatever_order_bd_lists_it_in(repo: Repo, reverse: bool) -> None:
-    # a consumer: `bd config set import.auto false` wrote the database; bd then listed the key twice
-    # (default true, database false) in random order, and the verdict flipped between runs.
     _beads(repo)
     pair = [("import.auto", "true", "default"), ("import.auto", "false", "database")]
     _show(repo, *(pair[::-1] if reverse else pair))
@@ -127,7 +122,6 @@ def test_a_bead_failing_lint_fails(repo: Repo) -> None:
 
 
 def test_a_blocked_bead_is_linted_too(repo: Repo) -> None:
-    # `bd lint` alone reads only `open`; a blocked bead turns ready when its blocker closes, so it needs criteria too.
     _beads(repo)
     real = (repo.bin_dir / "bd").read_text()
     (repo.bin_dir / "bd").write_text(
@@ -157,8 +151,6 @@ app-bb22 [task]: Rename the thing
 
 
 def test_lint_evidence_counts_beads_and_missing_sections_and_names_the_first_few(repo: Repo) -> None:
-    # a consumer printed `Template warnings (166 issues, 202 warnings): /  / app-p6hj [epic]: ...`: blank lines as
-    # empty segments, one bead named, nothing to size the cleanup by.
     repo.write(".beads/config.yaml", "")
     repo.fake_bd(STRICT, lint_exit=1, lint_out=_LINT)
     row = next(r for r in run_audit(repo.root, concern="backlog", env=repo.env).rows if r.id == "backlog.lint")
@@ -200,7 +192,6 @@ def test_the_gate_run_leaves_out_what_needs_bds_database(repo: Repo) -> None:
 
 
 def test_bds_root_lock_file_must_be_git_ignored(repo: Repo) -> None:
-    # bd 1.3.1 writes .beads.gate.lock beside .beads/; a consumer's audit found it untracked in `git status` (2026-10-11).
     _beads(repo)
     (repo.root / ".gitignore").unlink()
     verdict = _verdicts(repo)["backlog.lock-ignored"]
@@ -210,7 +201,6 @@ def test_bds_root_lock_file_must_be_git_ignored(repo: Repo) -> None:
 
 
 def test_a_clone_whose_bd_database_does_not_answer_fails_lint(repo: Repo) -> None:
-    # a consumer (shelf-9g7): an uninitialized database made `bd lint` say "0 issues checked" and exit 0.
     _beads(repo)
     real = (repo.bin_dir / "bd").read_text()
     (repo.bin_dir / "bd").write_text(
@@ -237,8 +227,6 @@ def test_an_uninitialized_database_gets_the_fix_bootstrap_alone_cannot_make(repo
     assert "embeddeddolt.broken" in row.remediation
 
 
-# a consumer, 2026-10-11: `bd bootstrap` in a fresh clone rewrites .beads/metadata.json without a final newline, so an
-# end-of-file-fixer over every file failed `just check` in every new clone.
 _FIXER = (
     "repos:\n- repo: https://github.com/pre-commit/pre-commit-hooks\n  rev: v6.0.0\n  hooks:\n"
     "  - id: end-of-file-fixer\n{extra}  - id: check-yaml\n"
@@ -365,7 +353,6 @@ def test_a_database_with_a_dolt_remote_passes_sync_remote(repo: Repo) -> None:
 
 
 def test_a_database_with_no_dolt_remote_fails_sync_remote(repo: Repo) -> None:
-    # yosefactory 2026-12-07: a fresh database had no remote and every git push failed in the pre-push `bd sync`.
     _beads(repo)
     repo.fake_bd(STRICT, remotes=())
     row = next(r for r in run_audit(repo.root, concern="backlog", env=repo.env).rows if r.id == "backlog.sync-remote")
@@ -384,7 +371,6 @@ def _sync_remote(repo: Repo) -> tuple[Verdict, str]:
 
 
 def test_a_dolt_remote_that_does_not_exist_fails_sync_remote(repo: Repo) -> None:
-    # A remote that is configured but goes nowhere fails every push as surely as no remote at all.
     _beads(repo)
     repo.fake_bd(STRICT, remote_url=f"git+file://{repo.root.parent}/no-such-remote.git")
     verdict, evidence = _sync_remote(repo)

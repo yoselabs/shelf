@@ -1,5 +1,3 @@
-"""A file database holding one outbox table and the gate. Each "process" opens its own fixed connection, as a restart would."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -35,7 +33,6 @@ def connections(schema: Schema, path: Path) -> Generator[Callable[[], StoreConne
     opened: list[sqlite3.Connection] = []
 
     def process() -> StoreConnection:
-        """A new process: its own fixed connection (a shared writer would be silently replaced when busy)."""
         con = store.open_rw(path)
         assert con is not None
         opened.append(con)

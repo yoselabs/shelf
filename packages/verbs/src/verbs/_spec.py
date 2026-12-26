@@ -1,5 +1,3 @@
-"""The OpenAPI 3.1 document, byte-deterministic: sorted keys, schemas hoisted into `components`."""
-
 from __future__ import annotations
 
 import json
@@ -29,7 +27,7 @@ def build(ops: list[Operation], *, title: str, version: str, prefix: str = "/v1"
         args = json.loads(json.dumps(op.args))
         _add(schemas, f"{op.id}_args", args)
         reply = TypeAdapter(op.returns).json_schema(mode="serialization", ref_template=REF)
-        if "$ref" not in reply and "title" in reply:  # a model at the root of a reply is a component like any other
+        if "$ref" not in reply and "title" in reply:
             _add(schemas, reply["title"], reply)
             reply = {"$ref": REF.format(model=reply["title"])}
         else:
@@ -68,7 +66,6 @@ def dumps(spec: JsonObject) -> bytes:
 
 
 def _add(schemas: JsonObject, name: str, node: JsonObject) -> None:
-    """Hoist a schema and its `$defs` into the components; a name given two different schemas is an error, not an overwrite."""
     for def_name, def_node in obj(node.pop("$defs", None)).items():
         _add(schemas, def_name, obj(def_node))
     text = json.dumps(node).replace("#/$defs/", "#/components/schemas/")

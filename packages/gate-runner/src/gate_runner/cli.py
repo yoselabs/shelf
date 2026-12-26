@@ -98,17 +98,16 @@ if TYPE_CHECKING:
     from any_lease import Waiting
 
 LEASE_NAME = "tests"
-GATE = "check"  # the gate whose receipt covers a whole tree: `just check`
+GATE = "check"
 
 
 class PlanError(GateError, ValueError):
-    """A plan line that is not `path` or `path<TAB>key`."""
+    pass
 
 
 def notice(text: str) -> None:
-    """One line to `$GATE_NOTICE_FD` when that descriptor is open, else to stderr."""
     line = f"gate-runner: {text}\n".encode()
-    fd = descriptor(os.environ)  # a number that is no longer the gate's own descriptor is never written to
+    fd = descriptor(os.environ)
     if fd is not None:
         try:
             os.write(fd, line)
@@ -121,7 +120,6 @@ def notice(text: str) -> None:
 
 
 def parse_plan(text: str) -> list[tuple[str, str]]:
-    """`(path, key)` for each non-empty line; the key is empty when the line has none."""
     plan: list[tuple[str, str]] = []
     for number, line in enumerate(text.splitlines(), start=1):
         if not line.strip():
@@ -135,7 +133,6 @@ def parse_plan(text: str) -> list[tuple[str, str]]:
 
 
 def _receipts(given: str | None, repo: Path) -> Receipts | None:
-    """The receipts file named, else `gate-receipts.json` in the git directory every worktree of `repo` shares; None outside a repo."""
     if given:
         return Receipts(Path(given))
     shared = common_dir(repo, os.environ)
@@ -154,9 +151,6 @@ def _lease_root(given: str | None) -> Path:
 
 
 def _run_under_lease(args: argparse.Namespace, left: Callable[[], list[tuple[str, str]]]) -> tuple[list[tuple[str, str]], RunResult | None]:
-    """Queue for a test slot, saying who holds it; then ask `left` again, since the holder may have passed suites meanwhile, and run those.
-
-    Returns the units run and the runner's result; no result when nothing was left once the slot came."""
     cwd = Path(args.cwd).resolve()
     told = -1.0
 
@@ -172,8 +166,6 @@ def _run_under_lease(args: argparse.Namespace, left: Callable[[], list[tuple[str
         todo = left()
         if not todo:
             return todo, None
-        # `$GATE_NOTICE_FD` names a descriptor of this process only: in the runner's tree that number is some other pipe (an xdist worker's
-        # link to its controller), and a notice written to it corrupts that link and hangs the run.
         env = scrub(os.environ)
         return todo, run_runner(args.runner, [path for path, _ in todo], cwd=cwd, wall=args.wall, idle=args.idle, on_output=_show, env=env)
 
@@ -191,14 +183,13 @@ def _test(args: argparse.Namespace, stdin: TextIO) -> int:
     if receipts is None:
         notice("not in a git repository: give --receipts")
         return 2
-    if not plan:  # the gate said run, and nothing was planned: nothing is judged, so no green record
+    if not plan:
         notice("test: the plan holds 0 suites: nothing judged, so this run records no pass")
         GateState(Path(args.cwd).resolve(), receipts, os.environ).unjudged("test planned 0 suites")
     return _run_planned(args, plan, receipts)
 
 
 def _run_planned(args: argparse.Namespace, plan: list[tuple[str, str]], receipts: Receipts) -> int:
-    """Run the suites of `plan` that have no receipt, and record them when they pass."""
     reported = 0
 
     def left() -> list[tuple[str, str]]:
@@ -209,7 +200,7 @@ def _run_planned(args: argparse.Namespace, plan: list[tuple[str, str]], receipts
             notice(f"{reported} suite(s) skipped, unchanged since they passed")
         return todo
 
-    if not left():  # nothing to run: no reason to queue
+    if not left():
         notice("nothing to run")
         return 0
     began = time.monotonic()
@@ -241,21 +232,18 @@ def _say(line: str) -> None:
 
 
 def _stop_on_signal(_number: int, _frame: object) -> None:
-    """SIGTERM and SIGHUP end the gate the way Ctrl-C does: every step's tree is stopped, none orphaned."""
     raise KeyboardInterrupt
 
 
 def _decide(
     args: argparse.Namespace, repo: Path, receipts: Receipts | None, files: dict[str, str] | None
 ) -> tuple[dict[str, str], dict[str, str]]:
-    """`(skips, runs)` for the steps: those a receipt covers (see `inputs.explain`) and why each other one runs; all run under --all."""
     if args.all:
         return {}, {name: f"run {name}: --all" for name in args.names}
     return inputs.explain(repo, args.names, receipts, files)
 
 
 def _plan(args: argparse.Namespace, repo: Path) -> int:
-    """What `steps` would do for the current changes, one line per step; nothing is run, queued for or recorded."""
     receipts = _receipts(None, repo)
     skip, why = _decide(args, repo, receipts, inputs.files_of(repo, os.environ) if receipts is not None else None)
     for name in args.names:
@@ -264,8 +252,6 @@ def _plan(args: argparse.Namespace, repo: Path) -> int:
 
 
 def _green_tree(args: argparse.Namespace, repo: Path) -> bool:
-    """One green gate per tree: HEAD's clean tree already passed `check` (a receipt every worktree of the checkout shares), so no step is
-    started again, bar those that read more than the tree (`inputs.always_steps`). True when nothing is left to run."""
     receipts = args.receipts
     if args.all or receipts is None or not receipts.remembers(f"gate-{GATE}") or not GateState(repo, receipts, os.environ).green(GATE):
         return False
@@ -277,7 +263,6 @@ def _green_tree(args: argparse.Namespace, repo: Path) -> bool:
 
 
 def _refused(args: argparse.Namespace, *, fail_fast: bool) -> str:
-    """Why `steps` will not run these arguments; empty when it will."""
     if len(set(args.names)) != len(args.names):
         return "steps: a step is named twice"
     if fail_fast and args.all:
@@ -293,7 +278,7 @@ def _steps(args: argparse.Namespace) -> int:
     for number in (signal.SIGTERM, signal.SIGHUP):
         try:
             signal.signal(number, _stop_on_signal)
-        except ValueError:  # not the main thread: the caller owns signals
+        except ValueError:
             break
     repo = Path(args.repo).resolve()
     labels = dict(args.label)
@@ -315,9 +300,9 @@ def _steps(args: argparse.Namespace) -> int:
     run = open_run(repo, os.environ, argv=["python", "-m", "gate_runner", *args.argv], runner=args.runner)
     if run is None:
         _say("gate: logs are not kept: no folder could be written (a failed step's log is shown only with $GATE_VERBOSE)")
-    elif os.environ.get("GATE_VERBOSE"):  # compact output names each failed step's log; the run's folder is for the full output
+    elif os.environ.get("GATE_VERBOSE"):
         _say(f"gate: run {run.run} logs {run.folder}" + (" (the git directory is not writable: temp folder)" if run.degraded else ""))
-    args.entered = GateState(repo, args.receipts, os.environ).noted() if args.receipts is not None else None  # the note before any wait
+    args.entered = GateState(repo, args.receipts, os.environ).noted() if args.receipts is not None else None
     label, same = lease_label(repo, args.names, args.bead or os.environ.get("GATE_BEAD", ""), os.environ)
     holder = gate_holder(os.environ, home=Path.home(), user=getpass.getuser(), host=socket.gethostname(), cwd=repo)
     queued_at = time.monotonic()
@@ -336,7 +321,7 @@ def _steps(args: argparse.Namespace) -> int:
             ) as env,
             tempfile.TemporaryDirectory() as folder,
         ):
-            queued = time.monotonic() - queued_at  # the wait behind other sessions' gates: reported apart from the work
+            queued = time.monotonic() - queued_at
             return _gate_held(args, repo, labels=labels, run=run, env=env, folder=folder, fail_fast=fail_fast, holder=holder, queued=queued)
     except LeaseBusyError as busy:
         _say(f"gate: busy: {busy}")
@@ -346,7 +331,6 @@ def _steps(args: argparse.Namespace) -> int:
 
 
 def _judged_files(repo: Path, receipts: Receipts | None, entered: str | None) -> dict[str, str] | None:
-    """The tree the steps will judge, noted as the one to record: `start` ran before the queue, and the owner may have edited during it."""
     if receipts is None:
         return None
     GateState(repo, receipts, os.environ).holding(entered)
@@ -365,15 +349,14 @@ def _gate_held(
     holder: str,
     queued: float,
 ) -> int:
-    """The gate with the slot held: decide what to skip, run the steps, record what passed."""
     receipts = args.receipts
     files = _judged_files(repo, receipts, args.entered)
-    skip, why = _decide(args, repo, receipts, files)  # after the wait: what changed while queued is judged too
+    skip, why = _decide(args, repo, receipts, files)
     hooked = step_opens.prepare(Path(folder)) if args.opens or args.reads else None
     counted = hooked if args.opens else None
     step_env = {**env, "GATE_READS_ROOT": reads.root_env(repo)} if args.reads else env
     if run is not None:
-        step_env = {**step_env, "GATE_DETAIL_DIR": str(run.folder)}  # where a step may leave `<step>.detail.json` for the summary
+        step_env = {**step_env, "GATE_DETAIL_DIR": str(run.folder)}
     if run is not None:
         run.plan(args.names, skip, why)
 
@@ -430,7 +413,6 @@ def _gate_held(
 
 
 def _budget(args: argparse.Namespace, run: RunLog | None, ran: Sequence[str]) -> tuple[float, str]:
-    """The gate's budget in seconds and where it came from (see `budget.gate_budget`)."""
     rows = history.read(run.root) if run is not None and args.gate_budget is None else []
     return budget.gate_budget(args.gate_budget, rows, ran)
 
@@ -440,7 +422,7 @@ def _state(args: argparse.Namespace, stdin: TextIO) -> int:
     receipts = _receipts(args.receipts, repo)
     if args.command == "pre-push":
         return run_pre_push(PrePush(repo, receipts, args.gate, args.cmd, args.runner, os.environ, notice), stdin)
-    if receipts is None:  # outside a git repo nothing is noted and nothing is recorded
+    if receipts is None:
         return 0
     gate = GateState(repo, receipts, os.environ)
     if args.command == "start":

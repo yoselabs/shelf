@@ -1,13 +1,3 @@
-"""Merge two edits of one YAML document against their common ancestor, keeping ``ours``' comments.
-
-Git merges YAML line by line, so two branches that each add an entry to the end of
-one list, or touch neighbouring keys, conflict although they changed different
-things. This merges by structure instead: mappings key by key, lists of entries by
-the identity ``merge_into`` pairs them with, and a conflict only where both sides
-changed one value differently. The result is carried into ``ours``' document, so
-what its author wrote around the values stays.
-"""
-
 from __future__ import annotations
 
 from collections.abc import Hashable
@@ -20,41 +10,19 @@ if TYPE_CHECKING:
 
 
 class _Absent:
-    """A key one side does not have: distinct from a key whose value is ``None``."""
+    pass
 
 
 _ABSENT = _Absent()
 
 
 class MergeConflictError(ValueError):
-    """Both sides changed the value at ``path`` differently, so neither can be taken.
-
-    ``path`` runs from the document root: mapping keys, and for a list entry the value
-    of its identity key. The empty path is the document itself.
-    """
-
     def __init__(self, path: tuple[Hashable, ...]) -> None:
         self.path = path
         super().__init__(f"both sides changed /{'/'.join(map(str, path))} differently")
 
 
 def merge3(base: object, ours: object, theirs: object) -> object:
-    """``theirs``' changes since ``base``, applied to ``ours``. Raises ``MergeConflictError``.
-
-    Each argument is a parsed document: a ruamel round-trip node, plain data, or
-    ``None`` for an absent or empty file. A value one side changed and the other did
-    not takes the change; a value both changed the same way takes it once; a value
-    both changed differently raises. Mappings merge key by key, ``ours``' key order
-    first, then keys only ``theirs`` added. A list merges entry by entry when every
-    entry of all three is a mapping carrying the same identity key (first of
-    ``name``, ``id``, ``key``) with distinct values; otherwise a list both sides
-    changed is a conflict, since position says nothing about which entry is which.
-
-    When ``ours`` is a ``CommentedMap`` or ``CommentedSeq`` the merged values are
-    carried into it with ``merge_into`` (mutating it) and it is returned, so its
-    comments, blank lines and key order survive; otherwise the result is plain data.
-    ``base`` and ``theirs`` are never mutated.
-    """
     merged = _merge(_plain(base), _plain(ours), _plain(theirs), ())
     if isinstance(merged, dict):
         return merge_into(ours, cast("dict[str, object]", merged))
@@ -94,11 +62,10 @@ def _merge_maps(
 
 
 def _by_identity(sides: list[list[object]]) -> list[dict[Hashable, dict[Hashable, object]]] | None:
-    """Each list as ``{identity: entry}``, or ``None`` when no candidate key identifies every entry once."""
     entries = [entry for side in sides for entry in side]
     if not all(isinstance(entry, dict) for entry in entries):
         return None
-    maps = cast("list[dict[Hashable, object]]", entries)  # every entry is a dict: checked above
+    maps = cast("list[dict[Hashable, object]]", entries)
     for key in IDENTITY_KEYS:
         if all(key in entry and isinstance(entry[key], Hashable) for entry in maps):
             keyed = [{cast("Hashable", entry[key]): entry for entry in cast("list[dict[Hashable, object]]", side)} for side in sides]
@@ -111,7 +78,6 @@ def _mapping(value: object) -> dict[Hashable, object]:
 
 
 def _plain(value: object) -> object:
-    """A fresh copy of ``value`` in plain ``dict``/``list``, so the merge never aliases a node of ``ours``."""
     if isinstance(value, dict):
         return {key: _plain(item) for key, item in cast("dict[Hashable, object]", value).items()}
     if isinstance(value, list):

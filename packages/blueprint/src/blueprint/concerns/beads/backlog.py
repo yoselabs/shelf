@@ -1,5 +1,3 @@
-"""Backlog: beads is the one tracker, strict, quiet, and its content lints clean."""
-
 from __future__ import annotations
 
 import json
@@ -10,7 +8,6 @@ from blueprint import hook_config, listing
 from blueprint.concerns.git_hooks.hooks import installed_hooks_dir
 from blueprint.model import Context, Finding, FixedBy, Profile, check, failing, not_checked, not_set_up, passing, uses_beads
 
-# Effective values bd must report (`bd config show --json`), owner rounds 5-8.
 STRICT = {
     "no-git-ops": "true",
     "create.require-description": "true",
@@ -23,7 +20,6 @@ STRICT = {
     "dolt.auto-push": "true",
 }
 _METRICS_ENV = "BD_DISABLE_METRICS"
-# `bd lint` prints a bead line (`<id> [<type>]: <title>`), then one `Missing: ## <section>` line per gap.
 _LINT_MISSING = re.compile(r"Missing: ## (.+?)\s*$", re.MULTILINE)
 _LINT_BLOCK = re.compile(r"^(\S+) \[[^\]]+\]:.*(?:\n(?!\S+ \[).*)*", re.MULTILINE)
 _LINT_NAMED = 5
@@ -45,7 +41,6 @@ _NO_BD = "install beads (https://github.com/gastownhall/beads) and run the audit
 
 @check("backlog.tracker", "the repo tracks its work in beads")
 def tracker(ctx: Context) -> Finding:
-    """`.beads/config.yaml` exists."""
     if ctx.read(".beads/config.yaml") is None:
         return not_set_up("no .beads/config.yaml", "`bd init`, then apply the strict settings (backlog.strict-config)", FixedBy.AUTO)
     return passing("beads initialised (.beads/config.yaml)")
@@ -59,7 +54,6 @@ def tracker(ctx: Context) -> Finding:
     version=2,
 )
 def strict_config(ctx: Context) -> Finding:
-    """Every STRICT key has its value, and its source is the repo's config, not an env var."""
     done = ctx.run("bd", "config", "show", "--json", timeout=60)
     if done is None or done.returncode != 0:
         return not_checked("`bd config show --json` did not answer", _NO_BD)
@@ -83,7 +77,6 @@ def strict_config(ctx: Context) -> Finding:
     if wrong:
         fix = _remediation(wrong)
         if ctx.path(".git").is_file():
-            # A worktree's bd reads the main checkout's .beads (`bd where`), not the file this tree holds.
             fix += (
                 "; in a git worktree bd reads the main checkout's .beads/config.yaml (`bd where`): the row passes once this branch merges"
             )
@@ -92,12 +85,6 @@ def strict_config(ctx: Context) -> Finding:
 
 
 def _precedence(entry: tuple[str, str]) -> tuple[int, str, str]:
-    """Sort key putting the entry bd acts on first, so the verdict never depends on the order bd lists duplicates in.
-
-    bd prints a key once per source (the same key as `default` and `database`, in random order). Its own
-    order for config keys is env, then .beads/config.yaml, then everything else. Only the first two
-    reach a fresh clone, so the rest need no order of their own beyond being stable.
-    """
     value, source = entry
     return ({"env": 0, "config.yaml": 1}.get(source, 2), source, value)
 
@@ -105,7 +92,6 @@ def _precedence(entry: tuple[str, str]) -> tuple[int, str, str]:
 def _remediation(wrong: list[str]) -> str:
     keys = [k for k in STRICT if any(w.startswith((f"{k}=", f"{k} ")) for w in wrong)]
     lines = "; ".join(f"{k}: {STRICT[k]}" for k in keys)
-    # `bd config set` writes bd's Dolt database for keys it does not own in config.yaml: a fresh clone never gets the value.
     return (
         f"edit .beads/config.yaml directly (a dotted key is nested YAML, `import.auto` is `import:` then `  auto: false`): {lines}; "
         "not `bd config set`, which writes bd's database; unset any BD_*/BEADS_* override, then confirm `bd config show --json` "
@@ -118,7 +104,6 @@ _ROOT_LOCK = ".beads.gate.lock"
 
 @check("backlog.lock-ignored", "bd's lock file beside .beads/ (.beads.gate.lock) is git-ignored", applies=uses_beads)
 def lock_ignored(ctx: Context) -> Finding:
-    """bd 1.3 writes it at the repo root on every run; unignored, it shows in `git status` and gets committed."""
     done = ctx.run("git", "check-ignore", "-q", "--no-index", _ROOT_LOCK)
     if done is None or done.returncode > 1:
         return ctx.not_a_repository()
@@ -129,7 +114,6 @@ def lock_ignored(ctx: Context) -> Finding:
 
 @check("backlog.no-tracked-export", "no beads JSONL export is tracked by git (the Dolt history is the record)", applies=uses_beads)
 def no_tracked_export(ctx: Context) -> Finding:
-    """`git ls-files .beads` lists no `*.jsonl`."""
     listed = ctx.listing()
     if listed is None:
         return ctx.not_a_repository()
@@ -145,7 +129,6 @@ def no_tracked_export(ctx: Context) -> Finding:
 
 @check("backlog.no-export-file", "no .beads/issues.jsonl on disk: it is a passive export, not a sync path", applies=uses_beads)
 def no_export_file(ctx: Context) -> Finding:
-    """The file may be gitignored and stale; beads sync is Dolt data at refs/dolt/data (`bd sync`), so nothing reads it."""
     if not ctx.path(".beads/issues.jsonl").exists():
         return passing("no .beads/issues.jsonl")
     return failing(
@@ -159,7 +142,6 @@ _SYNC_REMOTE = re.compile(r"^sync:\s*\n\s+remote:\s*['\"]?([^'\"\s]+)", re.MULTI
 
 
 def _same_place(url: str) -> str:
-    """host/path of a git URL, transport, user and `.git` dropped: the https, ssh and scp forms of one repository agree."""
     plain = url.removeprefix("git+")
     found = re.match(r"^[\w.-]+@([\w.-]+):(.+)$", plain) or re.match(r"^[a-z+]+://(?:[^@/]+@)?([^/:]+)(?::\d+)?/(.+)$", plain)
     if found is None:
@@ -173,11 +155,6 @@ def _same_place(url: str) -> str:
     applies=uses_beads,
 )
 def no_duplicate_remote(ctx: Context) -> Finding:
-    """A `sync.remote` naming the same repository as origin, in the same or another transport, is a second source of truth.
-
-    Judged on what git would commit (the index): only a committed copy reaches another machine, and `bd bootstrap` itself appends
-    the line to a fresh clone's working tree. A file git does not track yet is read from disk.
-    """
     committed = ctx.git("show", ":.beads/config.yaml")
     config = ctx.read(".beads/config.yaml") if committed is None else committed
     found = _SYNC_REMOTE.search(config or "")
@@ -197,8 +174,6 @@ def no_duplicate_remote(ctx: Context) -> Finding:
     )
 
 
-# bd's hooks run from the prek config (`bd hooks run <event>`), never installed by bd itself: bd appends its block to other
-# managers' hook files, where a failing check then no longer blocks the commit (research/hooks-and-beads.md).
 _BD_EVENTS = ("pre-commit", "post-merge", "pre-push", "post-checkout", "prepare-commit-msg")
 _BEADS_MARKER = "BEGIN BEADS INTEGRATION"
 
@@ -210,7 +185,6 @@ _BEADS_MARKER = "BEGIN BEADS INTEGRATION"
     version=2,
 )
 def hooks_recipe(ctx: Context) -> Finding:
-    """The beads half of the hooks recipe, split out of gate.hooks-recipe so git-hooks knows nothing of beads."""
     where = hook_config.locate(ctx.repo)
     config = hook_config.read(ctx)
     if config is None:
@@ -249,7 +223,6 @@ def hooks_recipe(ctx: Context) -> Finding:
     version=1,
 )
 def hooks_installed(ctx: Context) -> Finding:
-    """The beads half of gate.hooks-installed: bd's own block in a hook file means a failing check no longer blocks."""
     if ctx.git("rev-parse", "--git-dir") is None:
         return ctx.not_a_repository()
     hooks_dir = installed_hooks_dir(ctx)
@@ -257,7 +230,7 @@ def hooks_installed(ctx: Context) -> Finding:
         return passing("no hooks directory, so nothing injected")
     injected = sorted(
         p.name for p in hooks_dir.iterdir() if p.is_file() and _BEADS_MARKER in p.read_text(encoding="utf-8", errors="replace")
-    )  # lossy-ok: parse: the text is matched for a yes/no, never stored or hashed
+    )  # lossy-ok: parse
     if injected:
         fix = f"bd hooks uninstall; {hook_config.install_command(ctx.repo)}"
         return failing(f"bd injected its block into {', '.join(injected)}", fix, FixedBy.AUTO)
@@ -270,7 +243,6 @@ def hooks_installed(ctx: Context) -> Finding:
     applies=uses_beads,
 )
 def worktree_database(ctx: Context) -> Finding:
-    """`.git` is a file in a linked worktree; an `.beads/embeddeddolt` there is a private, empty copy that loses what is written to it."""
     if not ctx.path(".git").is_file():
         return passing("not a linked worktree")
     if not ctx.path(".beads/embeddeddolt").exists():
@@ -290,7 +262,6 @@ def worktree_database(ctx: Context) -> Finding:
     applies=uses_beads,
 )
 def no_local_override(ctx: Context) -> Finding:
-    """`.beads/config.local.yaml` absent; .claude/settings.json env sets no BD_*/BEADS_* other than metrics."""
     problems: list[str] = []
     if ctx.path(".beads/config.local.yaml").exists():
         problems.append(".beads/config.local.yaml exists")
@@ -303,14 +274,9 @@ def no_local_override(ctx: Context) -> Finding:
     return passing("no local file or session env overrides bd")
 
 
-# Criteria are what make a bead ready to start, so the beads still to be started are linted: `open` (bd's default) and
-# `blocked` (it turns ready when its blocker closes). Work already claimed is past that gate, and a deferred idea may stay
-# unfinished (owner, 2026-10-11).
 LINTED_STATUSES = ("open", "blocked")
 
 
-# A remote that is configured but unreachable or refuses this machine fails every push as surely as none. A `git+` url is a git
-# remote bd pushes refs/dolt/data to, so `git ls-remote` asks it, read only; any other scheme (DoltHub, a bucket) is not probed.
 _NETWORK = re.compile(
     r"Could not resolve host|Temporary failure in name resolution|Network is unreachable|Connection (?:timed out|refused)"
     r"|Operation timed out|Failed to connect|No route to host"
@@ -328,7 +294,6 @@ def _unprobed_note(remotes: list[object]) -> str:
 
 
 def _probe_remotes(ctx: Context, remotes: list[dict[str, object]]) -> Finding | None:
-    """`git ls-remote` on each git remote: None when each answers; a refusal fails, a network failure is not checked."""
     env = {
         **ctx.env,
         "GIT_TERMINAL_PROMPT": "0",
@@ -365,7 +330,6 @@ def _last_error(stderr: str) -> str:
     version=2,
 )
 def sync_remote(ctx: Context) -> Finding:
-    """`bd dolt remote list --json` names one remote or more, and each git one answers `git ls-remote`."""
     done = ctx.run("bd", "dolt", "remote", "list", "--json", timeout=60)
     if done is None:
         return not_checked("`bd` did not answer", _NO_BD)
@@ -377,7 +341,6 @@ def sync_remote(ctx: Context) -> Finding:
         return _probe_remotes(ctx, [r for r in remotes if isinstance(r, dict)]) or passing(
             f"Dolt remote: {', '.join(str(r.get('name', r)) if isinstance(r, dict) else str(r) for r in remotes)}" + _unprobed_note(remotes)
         )
-    # yosefactory 2026-12-07: a fresh database had none; every git push failed in the pre-push `bd sync` until it was set.
     return failing(
         "bd's database has no Dolt remote: auto-push writes nowhere and the pre-push `bd sync` refuses every git push",
         "`bd sync --yes` adopts git origin as the Dolt remote and pushes (it may commit a `sync.remote` line into "
@@ -395,19 +358,16 @@ def sync_remote(ctx: Context) -> Finding:
     version=2,
 )
 def lint(ctx: Context) -> Finding:
-    """bd's database answers, then `bd lint` passes for each status still to be started."""
     probe = ctx.run("bd", "list", "--limit", "1", "--json", timeout=60)
     if probe is None:
         return not_checked("`bd` did not answer", _NO_BD)
     if probe.returncode != 0:
-        # On a database that is missing or uninitialized `bd lint` checks 0 issues and exits 0 (shelf-9g7).
         cause = next((ln.strip() for ln in (probe.stderr + probe.stdout).splitlines() if ln.strip().startswith("Error")), "bd list failed")
         fix = (
             "in a fresh clone, in order: `mise trust --yes && mise install --locked` (until trusted every mise shim refuses, bd "
             "included), then `bd bootstrap` (pulls the database from refs/dolt/data); then re-run"
         )
         if "not initialized" in cause:
-            # bd bootstrap calls an existing but uninitialized database "nothing to do" (shelf-9g7).
             fix = "the local database exists but is broken: mv .beads/embeddeddolt .beads/embeddeddolt.broken, then bd bootstrap"
         return failing(f"bd's database does not answer in this clone: {cause}", fix)
     failed: list[str] = []
@@ -423,13 +383,10 @@ def lint(ctx: Context) -> Finding:
 
 
 def _lint_evidence(output: str) -> str:
-    """The count of beads and of each missing section, and the first few bead ids: enough to size the cleanup."""
-    # One block per bead (its header, then its Missing lines); a bead two runs both report counts once.
     blocks = {m.group(1): m.group(0) for m in _LINT_BLOCK.finditer(output)}
     beads = list(blocks)
     sections = Counter(name for block in blocks.values() for name in _LINT_MISSING.findall(block))
     if not beads:
-        # Not the format we know: the first non-blank lines are still better than nothing.
         lines = [line.strip() for line in output.splitlines() if line.strip()]
         return f"`bd lint`: {' / '.join(lines[:3]) or 'failed'}"
     counts = ", ".join(f"{name} x{n}" for name, n in sorted(sections.items())) or "see `bd lint`"
@@ -437,22 +394,20 @@ def _lint_evidence(output: str) -> str:
 
 
 def _has_tracker(profile: Profile) -> bool:
-    """The repo names an issue tracker."""
     return profile.tracker is not None
+
+
+_has_tracker.__doc__ = "The repo names an issue tracker."
 
 
 @check("backlog.no-tracker-file", "no second backlog: no TODO.md or docs/backlog.md beside beads", applies=_has_tracker)
 def no_tracker_file(ctx: Context) -> Finding:
-    """Work lives in beads only."""
     found = [f for f in ("TODO.md", "TODO", "docs/backlog.md", "BACKLOG.md", "docs/todo.md") if ctx.path(f).exists()]
     if found:
         return failing(f"second backlog: {', '.join(found)}", "move each item into beads (`bd create`), then delete the file")
     return passing("beads is the only backlog")
 
 
-# The fixer hook seen failing on bd's own files: `bd bootstrap` leaves .beads/metadata.json without a final newline, so
-# end-of-file-fixer over every file failed `just check` in each fresh clone. Other fixers join the
-# list when one is seen failing there, not before.
 _FIXERS = ("end-of-file-fixer",)
 _HOOK_ID = re.compile(r"^(\s*)-\s*id:\s*([\w-]+)", re.MULTILINE)
 
@@ -463,7 +418,6 @@ def _spares_beads(block: str) -> bool:
 
 @check("backlog.hooks-spare-beads", "an end-of-file-fixer hook excludes .beads/, which bd writes", applies=uses_beads)
 def hooks_spare_beads(ctx: Context) -> Finding:
-    """end-of-file-fixer carries `exclude: ^\\.beads/`, or the config's top-level exclude does."""
     text = hook_config.read(ctx) or ""
     top = "\n".join(line for line in text.splitlines() if line.startswith("exclude:"))
     starts = list(_HOOK_ID.finditer(text))

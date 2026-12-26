@@ -1,5 +1,3 @@
-"""agents.worktrees-in-sync (this worktree) and agents.other-worktrees (the audit's list of the rest): over a day out of step with main."""
-
 from __future__ import annotations
 
 import os
@@ -140,8 +138,8 @@ def test_the_pre_push_run_does_not_count_unmerged_work_against_the_push_that_lan
     _commit(repo.root, "base", 3 * _DAY)
     tree = _worktree(repo, "mine")
     _commit(tree, "work", 2 * _DAY)
-    assert _own(repo, tree).verdict is Verdict.FAILING  # an ordinary audit still says: land this
-    pushing = {**repo.env, "PRE_COMMIT_TO_REF": "abc123"}  # what prek sets while it runs the pre-push hooks
+    assert _own(repo, tree).verdict is Verdict.FAILING
+    pushing = {**repo.env, "PRE_COMMIT_TO_REF": "abc123"}
     row = {r.id: r for r in run_audit(tree, concern="agents", env=pushing).rows}["agents.worktrees-in-sync"]
     assert row.verdict is Verdict.PASSING
 
@@ -161,7 +159,7 @@ def test_a_worktree_in_the_middle_of_merging_main_is_not_held_for_the_commits_it
     tree = _worktree(repo, "mine")
     _commit(tree, "work", 3600)
     _commit(repo.root, "main-moved", 2 * _DAY)
-    assert "behind main" in _own(repo, tree).evidence  # before the merge: failing, and it says how to fix it
+    assert "behind main" in _own(repo, tree).evidence
     subprocess.run(["git", "merge", "--no-commit", "--no-ff", "main"], cwd=tree, check=True, capture_output=True)
     assert (tree / "main-moved").is_file()
     merging = _own(repo, tree)

@@ -1,5 +1,3 @@
-"""`ExceptionRecord`: one parser and writer for the shapes a repo records an exception in, with its kind (ADR 0042)."""
-
 from __future__ import annotations
 
 from datetime import UTC, date, datetime

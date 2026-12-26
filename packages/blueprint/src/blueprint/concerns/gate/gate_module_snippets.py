@@ -1,10 +1,3 @@
-"""Gate module-snippets: the plugin snippets composed into a module do not collide (shelf-zc4m.7).
-
-Three failures: two snippets of one module define the same recipe, the repo's `<folder>/mod.just` redefines a snippet's recipe (the
-snippet is silently replaced, or just refuses the duplicate), a snippet names the frameworks a module declares but a stack it does not
-have (it is never composed).
-"""
-
 from __future__ import annotations
 
 from blueprint import node_gate, snippets
@@ -14,7 +7,6 @@ from blueprint.profile import load_state
 
 
 def module_snippets(ctx: Context) -> Finding:
-    """Every declared module's snippets are disjoint from each other, from its mod.just, and fit its stacks."""
     modules = [m for m in load_state(ctx.repo).modules if m.path != "."]
     if not modules or not snippets.asked(snippets.PLUGIN_DIR, load_state(ctx.repo).plugins):
         return not_applicable("no declared module or no plugin snippet")

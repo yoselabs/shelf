@@ -1,10 +1,3 @@
-"""A Claude Code session's title: the desktop app and the CLI both keep the transcript at `<claude dir>/projects/<project>/<id>.jsonl`.
-
-The sidebar title is the last `custom-title` record (the desktop app writes it, the CLI on `/rename`); without one, the last `ai-title`.
-The project folder is the session's start directory with every non-alphanumeric character turned into `-`; a gate may run elsewhere,
-so a miss on that guess searches every project folder for the id.
-"""
-
 from __future__ import annotations
 
 import re
@@ -21,7 +14,6 @@ _SAFE_ID = re.compile(r"[A-Za-z0-9-]+")
 
 
 def transcript(env: Mapping[str, str], home: Path, session: str, cwd: Path | None = None) -> Path | None:
-    """The session's transcript file, or None when there is none (or the id could name another path)."""
     if not _SAFE_ID.fullmatch(session):
         return None
     projects = (Path(env["CLAUDE_CONFIG_DIR"]) if env.get("CLAUDE_CONFIG_DIR") else home / ".claude") / "projects"

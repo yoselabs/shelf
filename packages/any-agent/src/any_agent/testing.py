@@ -1,9 +1,3 @@
-"""Semantic double for the four-positional-argument supervised execution call.
-
-No processes or timing are simulated. Ref callbacks must be bounded and nonraising,
-as required by the consumer's real output-pump composition.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -14,12 +8,6 @@ if TYPE_CHECKING:
 
 
 class FakeRun:
-    """One configured execution: registration, observed refs, then unchanged raw outcome.
-
-    The caller composes the same decode_answer after real and fake execution. This
-    subset does not emulate run's optional observers, process control or stop proof.
-    """
-
     def __init__(self, outcome: RunOutcome, *, refs: tuple[str, ...] = ()) -> None:
         if outcome.worker is None:
             msg = "FakeRun requires an explicit outcome.worker fixture"
@@ -37,7 +25,6 @@ class FakeRun:
         timeout: float,
         hooks: RunHooks | None = None,
     ) -> RunOutcome:
-        """Consume once; registration refusal propagates before refs or terminal return."""
         if self.calls:
             msg = "FakeRun execution already consumed"
             raise RuntimeError(msg)
@@ -52,8 +39,6 @@ class FakeRun:
 
 
 class FakeEffortLevels:
-    """The `effort_levels` answer of a harness, per model: a model absent from `levels` (or mapped to None) is unknown."""
-
     def __init__(self, levels: dict[str, tuple[str, ...] | None]) -> None:
         self._levels = levels
 

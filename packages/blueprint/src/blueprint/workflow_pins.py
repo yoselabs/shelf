@@ -25,29 +25,26 @@ _DIGEST = re.compile(r"@sha256:[0-9a-f]{64}$")
 
 
 def workflow_files(repo: Path) -> list[Path]:
-    """The repo's workflow files, sorted."""
     folder = repo / FOLDER
     return sorted(p for p in folder.glob("*.y*ml") if p.suffix in {".yml", ".yaml"} and p.is_file()) if folder.is_dir() else []
 
 
 def _scalar(raw: str) -> str:
-    """The scalar without a trailing ` # comment` and its quotes."""
     raw = re.sub(r"\s+#.*$", "", raw) if not raw.startswith(("'", '"')) else raw
     return raw.strip().strip("'\"")
 
 
 def _pinned(value: str) -> bool:
     if value.startswith("./"):
-        return True  # this repo's own action: it moves with the workflow that names it
+        return True
     return bool((_DIGEST if value.startswith("docker://") else _SHA).search(value))
 
 
 def problems(repo: Path) -> list[str]:
-    """`path:line message` for each `uses:` of a workflow that is not pinned."""
     out: list[str] = []
     for path in workflow_files(repo):
         rel = path.relative_to(repo).as_posix()
-        text = path.read_text(encoding="utf-8", errors="replace")  # lossy-ok: detect: only `uses:` lines are searched
+        text = path.read_text(encoding="utf-8", errors="replace")  # lossy-ok: detect
         for number, line in enumerate(text.splitlines(), start=1):
             if (found := _USES.match(line)) and not _pinned(value := _scalar(found["value"])):
                 out.append(

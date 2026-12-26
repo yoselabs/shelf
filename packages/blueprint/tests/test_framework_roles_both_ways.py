@@ -1,5 +1,3 @@
-"""Godot and Unity: each role passes on a project set up the profile's way and does not pass on one that is not."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

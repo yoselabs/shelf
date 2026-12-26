@@ -1,5 +1,3 @@
-"""The process table rows carry what both ``ps`` parsers read: owner, group and resident memory, the same on Linux and macOS."""
-
 from __future__ import annotations
 
 import inspect
@@ -17,7 +15,7 @@ _KID = "b = bytearray(b'y' * (60 * 1024 * 1024)); print(1, flush=True); import t
 def test_our_own_row_names_its_owner_group_and_memory() -> None:
     row = table()[os.getpid()]
     assert (row.uid, row.pgid) == (os.getuid(), os.getpgrp())
-    assert row.rss > _MB  # bytes: a Python interpreter holds more than a megabyte
+    assert row.rss > _MB
 
 
 def test_group_rss_counts_every_process_of_the_group_in_bytes() -> None:
@@ -33,7 +31,7 @@ def test_group_rss_counts_every_process_of_the_group_in_bytes() -> None:
     try:
         assert p.stdout is not None
         p.stdout.readline()
-        assert group_rss(p.pid) > 100 * _MB  # both processes, one figure
+        assert group_rss(p.pid) > 100 * _MB
         assert group_rss(p.pid, table()) > 100 * _MB
     finally:
         p.kill()

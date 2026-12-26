@@ -1,5 +1,3 @@
-"""Test helper: every GET operation of a server round-trips its arguments through the query string, in any argument order."""
-
 from __future__ import annotations
 
 import itertools
@@ -19,16 +17,14 @@ if TYPE_CHECKING:
 
     from fastmcp import FastMCP
 
-Args = JsonObject  # the JSON scalars a flat read takes
+Args = JsonObject
 
 
 def encode_query(args: Mapping[str, object]) -> str:
-    """The canonical query string of `args`: names sorted, booleans `true`/`false`; the same arguments are the same URL."""
     return urlencode([(k, _text(v)) for k, v in sorted(args.items())])
 
 
 def decode_query(query: str, schema: Mapping[str, object]) -> Args:
-    """The arguments a query string says, each value read as the type `schema` gives its name."""
     props = obj(schema.get("properties"))
     return {k: _read(v, obj(props[k])) for k, v in QueryParams(query).multi_items()}
 
@@ -39,10 +35,6 @@ async def assert_query_round_trip(
     examples: Mapping[str, Sequence[Args]] | None = None,
     encode: Callable[[Args], str] = encode_query,
 ) -> list[str]:
-    """For every GET operation: its arguments encode to a URL that decodes to the same arguments and does not change when the
-    arguments are given in another order. Arguments come from the operation's schema (awkward text, edge numbers, both
-    booleans) and from `examples` (operation id to argument dicts); `encode` is the client's own encoder under test.
-    Returns the ids checked. Raises `AssertionError` naming the operation and the arguments."""
     tools = [t for t in await server.list_tools() if isinstance(t, FunctionTool)]
     checked: list[str] = []
     for op in (o for o in operations(tools) if o.get):
@@ -66,7 +58,6 @@ def _decoded(op_id: str, query: str, schema: Mapping[str, object]) -> Args:
 
 
 def _orders(keys: list[str]) -> list[tuple[str, ...]]:
-    """Every order of up to five names; more get the reverse and each rotation."""
     if len(keys) <= 5:
         return list(itertools.permutations(keys))
     return [tuple(keys[i:] + keys[:i]) for i in range(len(keys))] + [tuple(reversed(keys))]
@@ -96,7 +87,6 @@ def _read(text: str, prop: Mapping[str, object]) -> object:
 
 
 def _samples(schema: Mapping[str, object]) -> list[Args]:
-    """Three argument sets: every parameter with awkward values, every parameter with edge values, the required ones alone."""
     props = obj(schema.get("properties"))
     awkward = {n: _value(obj(p), first=True) for n, p in props.items()}
     edge = {n: _value(obj(p), first=False) for n, p in props.items()}

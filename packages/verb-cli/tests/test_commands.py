@@ -1,5 +1,3 @@
-"""add_command and add_group build a tree that passes the shared help-tree test, and a flag is not abbreviable."""
-
 from __future__ import annotations
 
 import argparse

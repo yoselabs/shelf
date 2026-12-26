@@ -1,5 +1,3 @@
-"""A stage is a typed value. Composing two that do not fit is a type error; a stage with no limit cannot be written."""
-
 from __future__ import annotations
 
 import asyncio
@@ -14,13 +12,11 @@ from any_pipeline.outcome import StageFailed, StageRecord
 if TYPE_CHECKING:
     from collections.abc import Callable, Coroutine, Sequence
 
-type Fn[I, O] = Callable[[I], Coroutine[None, None, O]]  # a Coroutine, not an Awaitable: TaskGroup.create_task needs one
+type Fn[I, O] = Callable[[I], Coroutine[None, None, O]]
 
 
 @dataclass(frozen=True, slots=True)
 class Limit:
-    """No default for any number: every stage states how many at once, how long, and how often it may be tried."""
-
     calls: int
     seconds: float
     tries: int
@@ -35,8 +31,6 @@ class Limit:
 
 
 class Run(Protocol):
-    """What a stage needs from the run that is executing it."""
-
     key: str
 
     def record(self, record: StageRecord) -> None: ...
@@ -45,8 +39,6 @@ class Run(Protocol):
 
 
 class PipelineLeaf(Protocol):
-    """What the run reads off a stage: its name and its limit. Stages of every item type live in one tree."""
-
     @property
     def name(self) -> str: ...
 
@@ -55,8 +47,6 @@ class PipelineLeaf(Protocol):
 
 
 class GatherInput[I](Protocol):
-    """A flow with its result type erased: what `gather` needs of each branch."""
-
     name: str
 
     def leaves(self) -> tuple[PipelineLeaf, ...]: ...
@@ -82,8 +72,6 @@ class MemoryStore[O]:
 
 
 class Flow[I, O](ABC):
-    """Anything that runs: one Stage, or stages composed. `a >> b` runs b on a's result; `gather(a, b)` runs both on the same input."""
-
     name: str
 
     @abstractmethod
@@ -93,15 +81,12 @@ class Flow[I, O](ABC):
     async def execute(self, item: I, run: Run) -> O: ...
 
     def _input_is_invariant(self, item: I) -> I:
-        """Makes `I` invariant. Inferred, it is contravariant, and pyrefly 1.5 then solves `gather(a, b)` of flows with
-        different inputs as `Audio | Words` instead of rejecting it. Drop this once pyrefly rejects that again (bead shelf-usek)."""
         return item
 
     def __rshift__[P](self, nxt: Flow[O, P]) -> Flow[I, P]:
         return _Chain(self, nxt)
 
     def otherwise(self, fallback: Callable[[str], O]) -> Flow[I, O]:
-        """A failure of this flow becomes `fallback(why)` instead of failing the item. The record still shows the failure."""
         return _Otherwise(self, fallback)
 
     def __str__(self) -> str:
@@ -109,8 +94,6 @@ class Flow[I, O](ABC):
 
 
 class Stage[I, O](Flow[I, O]):
-    """One async function with its limit."""
-
     def __init__(self, name: str, fn: Fn[I, O], limit: Limit) -> None:
         self.name, self.fn, self.limit = name, fn, limit
 
@@ -127,7 +110,7 @@ class Stage[I, O](Flow[I, O]):
                 try:
                     async with asyncio.timeout(self.limit.seconds):
                         out = await self.fn(item)
-                except Exception as error:  # noqa: BLE001  a stage failure is data for the report, not a crash
+                except Exception as error:  # noqa: BLE001
                     why, cause = f"{type(error).__name__}: {error}"[:300], error
                     continue
                 if is_frozen(out):
@@ -141,8 +124,6 @@ class Stage[I, O](Flow[I, O]):
 
 
 class Persistent[I, O](Stage[I, O]):
-    """A stage whose result is kept under `key(item)`: the next run finds it and does not call the function."""
-
     def __init__(self, name: str, fn: Fn[I, O], limit: Limit, *, key: Callable[[I], str], store: Store[O]) -> None:
         super().__init__(name, fn, limit)
         self._key, self._store = key, store
@@ -191,7 +172,7 @@ class _Otherwise[I, O](Flow[I, O]):
             return self._fallback(failure.why)
 
 
-class _Gather[I](Flow[I, tuple[object, ...]]):  # the arity is erased here and restored by the typed gather() overloads
+class _Gather[I](Flow[I, tuple[object, ...]]):
     def __init__(self, stages: Sequence[GatherInput[I]]) -> None:
         self._stages = tuple(stages)
         self.name = "gather(" + ", ".join(s.name for s in stages) + ")"
@@ -207,7 +188,7 @@ class _Gather[I](Flow[I, tuple[object, ...]]):  # the arity is erased here and r
             async with asyncio.TaskGroup() as group:
                 tasks = [group.create_task(s.execute(item, run)) for s in self._stages]
         except* StageFailed as failures:
-            raise failures.exceptions[0] from None  # the first failure is the report's; the TaskGroup already cancelled the rest
+            raise failures.exceptions[0] from None
         return tuple(t.result() for t in tasks)
 
 
@@ -232,7 +213,6 @@ def gather4[I, A, B, C, D](a: Flow[I, A], b: Flow[I, B], c: Flow[I, C], d: Flow[
 
 
 def blocking[I, O](fn: Callable[[I], O]) -> Fn[I, O]:
-    """A plain function as a stage function. It runs in a thread, which cannot be cancelled: a time limit abandons it, not stops it."""
 
     async def call(item: I) -> O:
         return await asyncio.to_thread(fn, item)

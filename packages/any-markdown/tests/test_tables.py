@@ -1,5 +1,3 @@
-"""Pipe tables: cells split outside code spans and at unescaped pipes only; code blocks hold no tables."""
-
 from __future__ import annotations
 
 from any_markdown import Markdown, Table, read_tables

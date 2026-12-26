@@ -1,10 +1,3 @@
-"""Affected-test selection for the node stack: `blueprint gate node-test` runs the vitest files the change reaches, else every one.
-
-The planner is pure (changed paths in, a plan out), so every fallback is tested without node. It mirrors the Python planner's rule
-(gate-runner-python `affected: base unknown: every suite`): when the change cannot be told, or touches what the import graph cannot see,
-run everything; run too much rather than too little.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -115,7 +108,6 @@ def test_every_test_measures_coverage_only_where_the_folder_has_a_floor() -> Non
 
 
 def test_related_tests_never_measure_coverage() -> None:
-    # vitest scopes coverage to the changed files, so the folder's whole-run floor fails a partial run (measured on ogy: tone.ts alone).
     plan = node_test.Plan("related", ("ui/src/a.ts",), "")
     cmd = node_test.command(plan, coverage=True, root=_ROOT)
     assert cmd[:5] == ["pnpm", "exec", "vitest", "related", "--run"]

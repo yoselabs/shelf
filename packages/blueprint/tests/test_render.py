@@ -1,9 +1,3 @@
-"""`blueprint gate render`: the justfile parts the blueprint owns, written per detected stack, and the drift check on them.
-
-The repo's own `justfile` imports `.config/blueprint/*.just` and fills the named extension points; a recipe it defines itself wins over
-the base one (`set allow-duplicate-recipes`, chosen over `mod` in ADR 0029).
-"""
-
 from __future__ import annotations
 
 import shutil
@@ -29,7 +23,6 @@ needs_just = pytest.mark.skipif(shutil.which("just") is None, reason="just is no
 def test_missing_templates_raise_for_library_and_exit_two_for_cli(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """shelf-nbmm.20: translation belongs at the CLI entry."""
     (tmp_path / "AGENTS.md").write_text("<!-- blueprint:begin -->\n<!-- blueprint:end -->\n")
     monkeypatch.setattr(template, "templates_dir", lambda: None)
     with pytest.raises(ModuleNotFoundError) as stopped:
@@ -79,8 +72,10 @@ def test_a_python_repo_gets_the_base_and_the_python_part(repo: Repo) -> None:
     parts = render.parts(repo.root)
     assert sorted(parts) == [
         ".config/blueprint/base.just",
+        ".config/blueprint/pyrefly.base.toml",
         ".config/blueprint/python.just",
-        ".config/blueprint/shell.just",  # the rendered workspace script is shell
+        ".config/blueprint/ruff.base.toml",
+        ".config/blueprint/shell.just",
         ".config/blueprint/step-inputs.toml",
         ".config/blueprint/workspace-init",
     ]
@@ -101,7 +96,8 @@ def test_two_stacks_render_two_parts_and_the_check_names_both_steps(repo: Repo) 
     _python_and_shell(repo)
     parts = render.parts(repo.root)
     assert sorted(parts) == [
-        f".config/blueprint/{n}" for n in ("base.just", "python.just", "shell.just", "step-inputs.toml", "workspace-init")
+        f".config/blueprint/{n}"
+        for n in ("base.just", "pyrefly.base.toml", "python.just", "ruff.base.toml", "shell.just", "step-inputs.toml", "workspace-init")
     ]
     assert '"scripts"' in parts[".config/blueprint/base.just"]
 
@@ -295,7 +291,6 @@ def test_release_recipes_are_absent_by_default(repo: Repo) -> None:
 
 
 def test_the_linters_over_the_whole_repo_are_always_rendered(repo: Repo) -> None:
-    # They are seconds, not a full run: a repo's static gate (`lint`, `spell`) never needs release-gate.
     _python(repo)
     text = "\n".join(render.parts(repo.root).values())
     assert "\nlint:" in text
@@ -426,7 +421,7 @@ def test_a_python_uv_repo_renders_the_stdlib_shadow_and_dep_audit_steps_after_th
     inputs = tomllib.loads(parts[".config/blueprint/step-inputs.toml"])
     assert inputs["dep-audit"] == ["*uv.lock", "*pyproject.toml", "*.config/dep-audit/*"]
     assert inputs["stdlib-shadow"] == ["*.py", "*.config/stdlib-shadow/*"]
-    assert "blind-spots" not in _base_steps(repo)  # removed 2026-12-08: the hidden-files audit replaced the canary step
+    assert "blind-spots" not in _base_steps(repo)
     assert "blind-spots" not in python
     assert "blind-spots" not in inputs
 
@@ -438,14 +433,13 @@ def test_a_python_folder_below_the_root_scopes_dep_audit_to_it_and_leaves_stdlib
     parts = render.parts(repo.root)
     inputs = tomllib.loads(parts[".config/blueprint/step-inputs.toml"])
     assert inputs["dep-audit"] == ["backend/*uv.lock", "backend/*pyproject.toml", "backend/*.config/dep-audit/*"]
-    assert inputs["stdlib-shadow"] == ["*.py", "*.config/stdlib-shadow/*"]  # a scripts/ folder at the root is scanned too
+    assert inputs["stdlib-shadow"] == ["*.py", "*.config/stdlib-shadow/*"]
     python = parts[".config/blueprint/python.just"]
     assert "stdlib-shadow:\n    uv run python -I -m blueprint.stdlib_shadow --repo {{ justfile_directory() }}" in python
     assert "[group('gate')]\n[working-directory('backend')]\ndep-audit:" in python
 
 
 def _fake_uv(repo: Repo) -> None:
-    """`uv run python ARGS` runs this interpreter on ARGS: the rendered recipe, with no environment to build."""
     uv = repo.bin_dir / "uv"
     uv.write_text(f'#!/bin/sh\nshift 2\nexec {sys.executable} "$@"\n', encoding="utf-8")
     uv.chmod(0o755)
@@ -465,13 +459,12 @@ def test_a_consumer_with_a_script_named_like_a_stdlib_module_fails_its_gate_and_
     passed = subprocess.run(["just", "stdlib-shadow"], cwd=repo.root, env=repo.env, capture_output=True, text=True, check=False)
     assert passed.returncode == 0, passed.stderr
     repo.write("scripts/queue.py", "x = 1\n")
-    repo.write(".config/stdlib-shadow/allow.toml", '[allow]\n"scripts/queue.py" = "run only as python -m"\n')  # the consumer's own list
+    repo.write(".config/stdlib-shadow/allow.toml", '[allow]\n"scripts/queue.py" = "run only as python -m"\n')
     allowed = subprocess.run(["just", "stdlib-shadow"], cwd=repo.root, env=repo.env, capture_output=True, text=True, check=False)
     assert allowed.returncode == 0, allowed.stderr
 
 
 def test_a_part_whose_last_recipe_is_release_only_still_ends_in_one_newline(repo: Repo) -> None:
-    # yosefactory on 0.35.0: guards.just lost size-all, its last recipe, and its final newline with it (gate.just-fmt failed).
     repo.write("pyproject.toml", '[project]\nname = "x"\n\n[tool.shelf-size]\ncode-file = 300\nfunction = 40\ntest-file = 500\n')
     repo.write("uv.lock", "")
     guards = render.parts(repo.root)[".config/blueprint/guards.just"]
@@ -481,7 +474,6 @@ def test_a_part_whose_last_recipe_is_release_only_still_ends_in_one_newline(repo
 
 @needs_just
 def test_a_repo_recipe_that_needs_check_all_gets_the_release_gate(repo: Repo) -> None:
-    # `tag: check-all` with no release-gate setting: check-all was dropped and just said "unknown dependency" on every recipe.
     _python(repo)
     repo.write("justfile", "tag: check-all\n    git tag v1\n")
     render.write(repo.root)

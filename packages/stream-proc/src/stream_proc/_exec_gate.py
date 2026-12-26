@@ -1,5 +1,3 @@
-"""Isolated installed bootstrap. No package, cwd or user startup imports before permit."""
-
 from __future__ import annotations
 
 import argparse
@@ -51,7 +49,7 @@ def arguments() -> tuple[int, int, float]:
 
 
 def _readable(fd: int, timeout: float) -> bool:
-    poller = select.poll()  # not select.select: it raises ValueError for descriptors >= 1024
+    poller = select.poll()
     poller.register(fd, select.POLLIN)
     return bool(poller.poll(max(0, math.ceil(timeout * 1000))))
 

@@ -1,5 +1,3 @@
-"""The take logic against scripted synthesizers and transcribers: onset retry, the heard check, seeds, pace, events."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -26,7 +24,6 @@ REF = Reference(Path("ref.wav"), "привет")
 
 
 def _clip(seconds: float = 1.0, *, onset: float = 0.0, peak: float | None = None) -> Clip:
-    """A tone of `seconds` whose first 10 ms hold `onset` of the peak (0: a clean fade-in start)."""
     samples = np.full(int(RATE * seconds), 0.5, dtype=np.float32)
     samples[: RATE // 100] = 0.5 * onset
     return Clip(samples, RATE, peak)
@@ -103,8 +100,6 @@ def _words(text: str) -> tuple[Word, ...]:
 
 
 class _Hears:
-    """A transcriber that hears, per call, the scripted texts in order."""
-
     def __init__(self, *heard: str) -> None:
         self._heard = list(heard)
         self.identity = FakeTranscriber(()).identity
@@ -139,14 +134,14 @@ def test_a_take_at_the_voices_pace_is_not_transcribed() -> None:
 
 def test_the_pace_gate_flags_first_takes_and_slow_ones() -> None:
     paces = PaceBook()
-    assert paces.suspect("anna", 0.1)  # nothing learned yet
+    assert paces.suspect("anna", 0.1)
     paces.add("anna", 0.1)
-    assert paces.suspect("anna", 0.1)  # one sample is still learning
+    assert paces.suspect("anna", 0.1)
     paces.add("anna", 0.1)
     assert not paces.suspect("anna", 0.1)
-    assert not paces.suspect("anna", 0.1 * 1.15)  # at the limit
+    assert not paces.suspect("anna", 0.1 * 1.15)
     assert paces.suspect("anna", 0.1 * 1.16)
-    assert paces.suspect("boris", 0.1)  # per voice, not shared
+    assert paces.suspect("boris", 0.1)
 
 
 def test_a_clean_take_is_transcribed_while_the_pace_is_learned_and_kept() -> None:
@@ -166,7 +161,7 @@ def test_a_clean_take_is_transcribed_while_the_pace_is_learned_and_kept() -> Non
     )
     assert out is clip
     assert (hears.calls, events) == (1, ["heard"])
-    assert paces.suspect("anna", 1.0)  # one sample recorded: still learning
+    assert paces.suspect("anna", 1.0)
 
 
 def test_a_repeat_is_retried_with_a_moved_seed_then_the_good_take_is_kept() -> None:
@@ -197,7 +192,6 @@ def test_a_repeat_is_retried_with_a_moved_seed_then_the_good_take_is_kept() -> N
 def test_when_every_take_is_wrong_the_closest_is_kept() -> None:
     clips = [_clip(1.0), _clip(1.1), _clip(1.2)]
     synth = FakeSynthesizer({LINE: clips})
-    # word overlap with LINE: 0 (nothing), a repeat of half the line is not it; use "ramble" lines of rising match
     hears = _Hears("a b c d e f g h i j k l m n o p q r", LINE + " " + LINE, "x y z " * 12)
     events: list[tuple[str, dict[str, object]]] = []
     out = said_right(synth, LINE, REF, voice="anna", free_seed=False, transcriber=hears, on_event=lambda k, **f: events.append((k, f)))
@@ -233,7 +227,7 @@ def test_a_synthesis_slot_is_taken_and_given_back(tmp_path: Path) -> None:
     slots = SynthesisSlots(tmp_path / "leases", Slots(1, 1, 2))
     with slots():
         pass
-    with slots():  # the unit came back, so a second hold does not wait
+    with slots():
         pass
 
 
@@ -278,7 +272,7 @@ def test_fish_drama3_prefixes_the_speaker_tag_seeds_and_reports_the_peak() -> No
     )
     clip = engine.synthesize("hi", Reference(Path("v.wav"), "привет"), seed=42)
     clip = engine.synthesize("hi", Reference(Path("v.wav"), "<|speaker:0|> привет"), seed=None)
-    assert loads == [("mlx-community/fish-audio-drama-3-3bit", True)]  # loaded once, offline
+    assert loads == [("mlx-community/fish-audio-drama-3-3bit", True)]
     assert seeds == [42]
     assert seen["ref_text"] == "<|speaker:0|> привет"
     assert (seen["ref_audio"], seen["max_tokens"], seen["text"]) == (("v.wav", 44100), 2048, "hi")
@@ -329,7 +323,7 @@ def test_gated_synthesizer_holds_the_slot_only_while_it_synthesizes(tmp_path: Pa
             held.append("out")
 
     inner = FakeSynthesizer(default=_clip())
-    gated = Gated(inner, Spy())  # type: ignore[arg-type]  # a spy slot
+    gated = Gated(inner, Spy())  # type: ignore[arg-type]
     assert gated.identity == inner.identity
     assert held == []
     assert gated.synthesize("привет", REF, seed=3).sample_rate == RATE

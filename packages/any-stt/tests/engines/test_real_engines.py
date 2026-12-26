@@ -1,9 +1,3 @@
-"""The real engines against a real clip. Off by default (`-m engines`); each test skips when its engine or input is missing.
-
-Set ANY_STT_CLIP to a 16 kHz mono wav of Russian speech, at least 10 minutes for the memory test;
-ANY_STT_FLUIDAUDIO_BIN to a built fluidaudiocli. Private audio never goes into the repo.
-"""
-
 from __future__ import annotations
 
 import importlib.util
@@ -49,4 +43,4 @@ async def test_parakeet_mlx_stays_inside_the_memory_budget_on_long_audio() -> No
     from any_stt.adapters import ParakeetMlx
 
     pipeline = Pipeline(ParakeetMlx(runtime="parakeet-mlx"), budget_gb=DEFAULT_BUDGET_GB)
-    await _ordered_and_sane(pipeline, _clip())  # the guard raises MemoryBudgetError over 4 GB
+    await _ordered_and_sane(pipeline, _clip())

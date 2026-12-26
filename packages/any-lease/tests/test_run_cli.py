@@ -1,5 +1,3 @@
-"""``python -m any_lease run``: a unit held for a command, nesting, signals, exit codes."""
-
 from __future__ import annotations
 
 import contextlib
@@ -25,7 +23,7 @@ def _run(root: Path, name: str, limit: int, label: str, *command: str, **kw: obj
 def _wait_held(root: Path) -> None:
     deadline = time.monotonic() + 15
     while time.monotonic() < deadline:
-        with contextlib.suppress(ValueError):  # not declared until the wrapper's first call
+        with contextlib.suppress(ValueError):
             if Leases(root).holders("unity"):
                 return
         time.sleep(0.02)
@@ -36,7 +34,7 @@ def test_exit_code_of_the_command_is_returned_and_the_unit_is_held_meanwhile(tmp
     probe = "import sys; sys.exit(3)"
     proc = _run(root, "unity", 1, "job", sys.executable, "-c", probe)
     assert proc.wait(timeout=30) == 3
-    assert Leases(root).holders("unity") == ()  # released when the wrapper ended
+    assert Leases(root).holders("unity") == ()
 
     sleeper = _run(root, "unity", 1, "job", sys.executable, "-c", "import time; time.sleep(60)")
     _wait_held(root)
@@ -90,14 +88,13 @@ def test_a_nested_run_of_a_held_name_runs_without_waiting(tmp_path: Path) -> Non
         "print('inner ran')",
     ]
     proc = _run(root, "unity", 1, "outer", *inner)
-    out, _ = proc.communicate(timeout=30)  # a nested run that tried for a second unit would wait forever
+    out, _ = proc.communicate(timeout=30)
     assert proc.returncode == 0
     assert "inner ran" in out
 
 
 def test_a_second_run_waits_for_the_first_and_says_who_it_waits_for(tmp_path: Path) -> None:
     root, go = tmp_path / "locks", tmp_path / "go"
-    # The first holds until the test says so, so the second always finds the unit taken, however loaded the machine is.
     hold = f"import pathlib, time\nwhile not pathlib.Path({str(go)!r}).exists():\n    time.sleep(0.02)"
     first = _run(root, "unity", 1, "first", sys.executable, "-c", hold)
     _wait_held(root)
@@ -112,8 +109,6 @@ def test_a_second_run_waits_for_the_first_and_says_who_it_waits_for(tmp_path: Pa
 
 
 def test_the_command_gets_the_callers_whole_environment_and_the_held_names(tmp_path: Path) -> None:
-    """A lock around a command is transparent: credentials and agent-session variables pass, and the held list is added."""
-    # A gate that holds a lease itself (`just test-all`) exports ANY_LEASE_HELD; the test starts from a caller that holds nothing.
     held = {k: v for k, v in os.environ.items() if k != "ANY_LEASE_HELD"}
     env = {**held, "GH_TOKEN": "gh", "ANTHROPIC_API_KEY": "key", "MY_SERVICE_TOKEN": "s3cret"}
     show = "import os; print(*(os.environ.get(k) for k in ('GH_TOKEN', 'ANTHROPIC_API_KEY', 'MY_SERVICE_TOKEN', 'ANY_LEASE_HELD')))"

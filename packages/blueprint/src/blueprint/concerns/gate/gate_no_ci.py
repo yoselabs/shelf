@@ -1,5 +1,3 @@
-"""Gate no-ci: no repository holds GitHub Actions configuration (ADR 0027)."""
-
 from __future__ import annotations
 
 from blueprint.model import Context, Finding, FixedBy, failing, passing
@@ -8,7 +6,6 @@ _SUFFIXES = {".yml", ".yaml"}
 
 
 def actions_files(ctx: Context) -> list[str]:
-    """Workflows under `.github/workflows` and composite actions (`action.yml`) under `.github/actions`, as repo-relative paths."""
     found: list[str] = []
     for folder, pick in ((".github/workflows", "*"), (".github/actions", "**/action.*")):
         root = ctx.path(folder)
@@ -18,7 +15,6 @@ def actions_files(ctx: Context) -> list[str]:
 
 
 def no_ci(ctx: Context) -> Finding:
-    """GitHub Actions: no repository has CI; the gate runs locally (hooks and `just check`)."""
     found = actions_files(ctx)
     files = [f for f in found if ctx.excused("gate.no-ci", f) is None]
     if not found:

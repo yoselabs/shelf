@@ -4,6 +4,11 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 (the ledger carries that). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).
 
+## Unreleased
+
+- fixed: the OpenAPI description of an operation is the tool's `description=` when the function has no docstring (was: empty)
+- requires: `verb-cli>=0.11`
+
 ## 0.7.0
 
 - changed: the CLI refuses an abbreviated flag (`--prev` for `--preview`) and a single-value flag given twice (shared ones too), both exit 2 (was: the abbreviation ran, the last value won, the first for a shared one); MCP and API unchanged

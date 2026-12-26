@@ -1,5 +1,3 @@
-"""`[arg(pattern=...)]`: a bad value for an enumerated parameter fails at parse time, before the body runs (shelf-zc4m.5)."""
-
 from __future__ import annotations
 
 import shutil

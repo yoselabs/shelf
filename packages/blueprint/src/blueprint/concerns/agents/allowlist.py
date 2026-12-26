@@ -1,5 +1,3 @@
-"""`agents.read-only-allowlist`: the settings file carries the allow rules computed from the tool manifest, plus `[settings] allow`."""
-
 from __future__ import annotations
 
 import json
@@ -17,8 +15,6 @@ _PERMS_SHAPE = "a JSON object with list `permissions.allow`"
 
 
 def _loaded(ctx: Context) -> dict[str, object] | None:
-    """The settings object; `{}` when the file is absent; None when it is not a JSON object with a list-or-absent allow.
-    Invalid JSON raises: the owner fixes the file, a guess would hide it."""
     raw = ctx.read(SETTINGS)
     if raw is None:
         return {}
@@ -32,12 +28,10 @@ def _loaded(ctx: Context) -> dict[str, object] | None:
 
 
 def wanted(ctx: Context) -> bool:
-    """A repo with agent settings, or one that names allowlist additions, takes the rendered rules."""
     return ctx.read(SETTINGS) is not None or bool(ctx.settings.allow)
 
 
 def missing(ctx: Context) -> list[str] | None:
-    """The computed allow rules the file lacks, in render order; None when the file cannot take them."""
     data = _loaded(ctx)
     if data is None:
         return None
@@ -47,7 +41,6 @@ def missing(ctx: Context) -> list[str] | None:
 
 
 def widened(ctx: Context) -> list[str]:
-    """Allow rules the file carries that the manifest classes above read: a hand-widened allowlist."""
     data = _loaded(ctx) or {}
     perms = data.get("permissions", {})
     have = perms.get("allow", []) if isinstance(perms, dict) else []
@@ -55,7 +48,6 @@ def widened(ctx: Context) -> list[str]:
 
 
 def _render_allowlist(ctx: Context) -> Fix | None:
-    """The rendered read-only allowlist appended to `permissions.allow`; the file is created when only `[settings] allow` asks for it."""
     lacking = missing(ctx)
     if not lacking:
         return None
@@ -71,7 +63,6 @@ def _render_allowlist(ctx: Context) -> Fix | None:
     fix=_render_allowlist,
 )
 def read_only_allowlist(ctx: Context) -> Finding:
-    """Computed from blueprint's own manifest (never a worker-editable path); the repo extends allow with `[settings] allow`."""
     if not wanted(ctx):
         return not_applicable("no .claude/settings.json and no `[settings] allow`")
     try:

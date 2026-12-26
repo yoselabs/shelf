@@ -47,7 +47,7 @@ async def test_a_bad_result_from_code_that_never_raises_is_counted_too(tmp_path:
 
     now = [1000.0]
     guard, _ = make(tmp_path, call, lambda r, e: "throttled" if r == 429 else OK, now)
-    assert await guard() == 429  # the result still comes back
+    assert await guard() == 429
     now[0] += 1
     assert await guard() == 429
     now[0] += 1

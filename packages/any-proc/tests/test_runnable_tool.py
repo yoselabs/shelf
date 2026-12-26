@@ -1,5 +1,3 @@
-"""any_proc.testing.runnable_tool: a host tool a test may use is one that starts from a plain folder, not one that is only on PATH."""
-
 from __future__ import annotations
 
 import os
@@ -37,7 +35,6 @@ def test_a_tool_that_is_not_on_the_path_is_none(monkeypatch: pytest.MonkeyPatch,
 
 
 def test_a_shim_with_no_version_selected_is_none_though_it_is_on_the_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The mise failure: the shim is found, then exits non-zero because no version is selected for the folder."""
     _tool(tmp_path / "bin", "shim-tool", "echo 'no version is set' >&2\nexit 1")
     _on_path(monkeypatch, tmp_path / "bin")
     assert runnable_tool("shim-tool") is None

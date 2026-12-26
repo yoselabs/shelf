@@ -1,20 +1,4 @@
 #!/usr/bin/env python3
-"""Architectural fitness rules — the native reimplementation of a2kit's Rego policies.
-
-ADR 0005: the shelf models AST-fact architecture rules as pure-stdlib Python, NOT as OPA/Rego — OPA is a non-hermetic binary substrate
-the shelf exists to shed. This engine is the shared machinery; the blocking assertions
-live in ``tests/test_arch_rules.py``.
-
-Three rules (a2kit lineage in parens):
-- **dep upper-bound** (RG004): every runtime dependency must declare an upper bound.
-- **body duplication** (RG001): two functions in different files with the same
-  *normalized* body (alpha-equivalent — local names + literals abstracted).
-- **private-name collision** (RG002): a ``_``-prefixed helper name reused across files.
-
-Scope: body duplication blocks within a package and across packages (constitution III, one
-implementation per repo). Private-name collision blocks only within a package: the same private name
-in two packages is two bodies, not a duplicate behaviour.
-"""
 
 from __future__ import annotations
 
@@ -30,15 +14,13 @@ _ROOT = Path(__file__).resolve().parents[2]
 _PACKAGES = _ROOT / "packages"
 _ALLOWLIST = _ROOT / "tests" / "arch_allowlist.toml"
 
-_MIN_DUP_STMTS = 3  # trivial 1-2 statement collisions (return x, raise X) are out of scope
+_MIN_DUP_STMTS = 3
 
 FuncDef = ast.FunctionDef | ast.AsyncFunctionDef
 
 
 @dataclass(frozen=True)
 class FunctionFact:
-    """One function's identity + a normalized fingerprint of its body."""
-
     package: str
     file: str
     name: str
@@ -54,11 +36,9 @@ def _is_dunder(name: str) -> bool:
 
 
 def _local_names(fn: FuncDef) -> set[str]:
-    """Names bound locally in a function: its args plus every assignment target."""
     names: set[str] = set()
     args = fn.args
-    for arg in (*args.posonlyargs, *args.args, *args.kwonlyargs):
-        names.add(arg.arg)
+    names.update(arg.arg for arg in (*args.posonlyargs, *args.args, *args.kwonlyargs))
     if args.vararg:
         names.add(args.vararg.arg)
     if args.kwarg:
@@ -70,13 +50,6 @@ def _local_names(fn: FuncDef) -> set[str]:
 
 
 class _Normalizer(ast.NodeTransformer):
-    """Alpha-equivalence normalizer for function bodies.
-
-    Renames local identifiers + abstracts literals so two functions that differ only in
-    variable names / constant values hash the same. Call targets, attributes, and global
-    names are KEPT — they are the logic, not the naming.
-    """
-
     def __init__(self, local_names: set[str]) -> None:
         self._locals = local_names
         self._canon: dict[str, str] = {}
@@ -121,7 +94,6 @@ def _body_hash(fn: FuncDef) -> str:
 
 
 def function_facts(root: Path | None = None) -> list[FunctionFact]:
-    """Every function defined in every package's ``src/`` tree under `root` (default: this repo), with a normalized body hash."""
     base = root or _ROOT
     facts: list[FunctionFact] = []
     for src in sorted((_PACKAGES if root is None else base / "packages").glob("*/src/*")):
@@ -156,7 +128,6 @@ def _in_scope(a: FunctionFact, b: FunctionFact, *, cross_package: bool) -> bool:
 
 
 def body_dups(facts: list[FunctionFact], *, cross_package: bool) -> list[tuple[FunctionFact, FunctionFact]]:
-    """Pairs of non-dunder functions in different files sharing a normalized body."""
     out: list[tuple[FunctionFact, FunctionFact]] = []
     for i, a in enumerate(facts):
         for b in facts[i + 1 :]:
@@ -172,7 +143,6 @@ def body_dups(facts: list[FunctionFact], *, cross_package: bool) -> list[tuple[F
 
 
 def name_collisions(facts: list[FunctionFact], *, cross_package: bool) -> list[tuple[FunctionFact, FunctionFact]]:
-    """Pairs of private (``_``-prefixed, non-dunder) functions reusing a name across files."""
     out: list[tuple[FunctionFact, FunctionFact]] = []
     for i, a in enumerate(facts):
         for b in facts[i + 1 :]:
@@ -186,7 +156,6 @@ def name_collisions(facts: list[FunctionFact], *, cross_package: bool) -> list[t
 
 
 def dep_name(spec: str) -> str:
-    """The bare distribution name from a PEP 508 requirement string."""
     for i, ch in enumerate(spec):
         if ch in "[<>=!~; (":
             return spec[:i].strip()
@@ -198,7 +167,6 @@ def _has_upper_bound(spec: str) -> bool:
 
 
 def unbounded_deps(root: Path | None = None) -> list[tuple[str, str]]:
-    """(package, spec) for every runtime dependency lacking an upper bound (RG004)."""
     out: list[tuple[str, str]] = []
     for pyproject in sorted((_PACKAGES if root is None else root / "packages").glob("*/pyproject.toml")):
         data = tomllib.loads(pyproject.read_text())
@@ -209,7 +177,6 @@ def unbounded_deps(root: Path | None = None) -> list[tuple[str, str]]:
 
 
 def load_allowlist(root: Path | None = None) -> dict[str, object]:
-    """The architectural-rule allowlist (every entry must carry a reason — RG003)."""
     path = _ALLOWLIST if root is None else root / "tests" / "arch_allowlist.toml"
     if not path.exists():
         return {}

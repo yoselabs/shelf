@@ -1,5 +1,3 @@
-"""A SQLite adapter for any-pipeline's Journal; see the README."""
-
 from __future__ import annotations
 
 import asyncio
@@ -25,12 +23,6 @@ _INDEX = "CREATE INDEX IF NOT EXISTS journal_run ON journal (run, id)"
 
 
 class SqliteJournal:
-    """Journal entries in a ``journal`` table of one SQLite file (or connection).
-
-    ``append`` runs ``guard`` and the insert in one ``BEGIN IMMEDIATE`` transaction: when ``guard`` raises, the transaction rolls
-    back, nothing is written and the exception propagates. Calls run in a worker thread, one at a time per journal.
-    """
-
     def __init__(self, store: Path | str | sqlite3.Connection) -> None:
         self._conn = store if isinstance(store, sqlite3.Connection) else sqlite_sidecar.connect(store)
         self._lock = threading.Lock()

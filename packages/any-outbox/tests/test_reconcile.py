@@ -1,5 +1,3 @@
-"""After a crash: adopt by one compare-and-swap, ask the world, finish, release or stay uncertain."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

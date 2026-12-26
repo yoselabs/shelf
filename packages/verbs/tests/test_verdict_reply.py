@@ -1,5 +1,3 @@
-"""A verb whose answer is a verdict: `verbs.Outcome` is the text and the exit code in one value, on every surface."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

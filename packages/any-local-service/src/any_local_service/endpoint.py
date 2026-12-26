@@ -1,5 +1,3 @@
-"""Publish the bound URL atomically for exactly its serving lifetime."""
-
 from __future__ import annotations
 
 import contextlib
@@ -14,7 +12,6 @@ if TYPE_CHECKING:
 
 @contextlib.contextmanager
 def published_endpoint(path: Path, url: str) -> Generator[None]:
-    """Write the bound URL; remove it even when the body raises."""
     atomic_write_text(path, url)
     try:
         yield

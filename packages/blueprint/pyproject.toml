@@ -7,7 +7,10 @@ authors = [{ name = "yoselabs" }]
 requires-python = ">=3.12"
 license = "Apache-2.0"
 
-dependencies = ["any-knowledge>=0.4,<1"]  # the agent-doc templates: located with find_spec (template.py), never imported
+dependencies = [
+    "any-knowledge>=0.4,<1",
+    "ast-grep-cli==0.51.4",
+]  # the agent-doc templates: located with find_spec (template.py), never imported
 
 [project.scripts]
 blueprint = "blueprint.__main__:main"
@@ -16,7 +19,7 @@ blueprint = "blueprint.__main__:main"
 any-knowledge = { workspace = true }
 
 [tool.deptry.per_rule_ignores]
-DEP002 = ["any-knowledge"]  # located with find_spec, not imported
+DEP002 = ["any-knowledge", "ast-grep-cli"]  # located with find_spec or run as a program, not imported
 
 [dependency-groups]
 # The test libraries this package's suite imports, plus what the root conftest and pytest settings load (tests/test_package_tests_declare_their_dependencies.py).

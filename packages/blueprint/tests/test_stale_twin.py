@@ -1,5 +1,3 @@
-"""`layout.no-stale-twin` (ADR 0035): an old-place file whose twin exists at the new place is a leftover."""
-
 from __future__ import annotations
 
 from datetime import date

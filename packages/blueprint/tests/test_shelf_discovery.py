@@ -1,5 +1,3 @@
-"""Read-only shelf migration discovery across project manifests."""
-
 from __future__ import annotations
 
 import json
@@ -366,7 +364,6 @@ def test_directory_symlink_named_as_manifest_has_no_raw_shelf_signal(tmp_path: P
     target = tmp_path / ".hidden"
     target.mkdir()
     (tmp_path / "pyproject.toml").symlink_to(target, target_is_directory=True)
-    # A directory is not a readable manifest and contains no evidence of shelf use.
     assert discover(tmp_path, TARGET) == ()
 
 

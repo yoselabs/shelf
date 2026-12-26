@@ -1,5 +1,3 @@
-"""Each adapter against the output its engine really produced (recorded 2026-11-19), with the engine faked at its edge."""
-
 from __future__ import annotations
 
 import json
@@ -21,7 +19,6 @@ if TYPE_CHECKING:
 
     from any_stt.adapters.parakeet_mlx import ParakeetResult
 
-# fluidaudiocli 0b1f4628, `transcribe --word-timestamps --output-json`, Solek xb3dwP46ZPk (first words; Ultra added <unk>).
 _FLUID_JSON = {
     "wordTimings": [
         {"confidence": 0.64, "endTime": 7.76, "startTime": 7.28, "word": "<unk>п"},
@@ -30,7 +27,6 @@ _FLUID_JSON = {
         {"confidence": 1.0, "endTime": 8.7, "startTime": 8.65, "word": "<unk>"},
     ]
 }
-# `nemotron3-diarize --output`, a 5 minute clip: two voices, out of order on purpose.
 _RTTM = """SPEAKER Th2O-5min 1 59.800 31.100 <NA> <NA> speaker_1 <NA> <NA>
 SPEAKER Th2O-5min 1 0.720 59.020 <NA> <NA> speaker_0 <NA> <NA>
 SPEAKER Th2O-5min 1 90.960 63.120 <NA> <NA> speaker_0 <NA> <NA>
@@ -38,8 +34,6 @@ SPEAKER Th2O-5min 1 90.960 63.120 <NA> <NA> speaker_0 <NA> <NA>
 
 
 class _SpyRunner:
-    """A `Runner` that writes the files the fake binary would and keeps each argv it was asked to run."""
-
     def __init__(self, write: dict[str, str], code: int, peak: float) -> None:
         self.seen: list[list[str]] = []
         self._write = write
@@ -122,7 +116,7 @@ def test_run_child_leaves_no_process_behind_after_a_budget_kill(tmp_path: Path) 
     with pytest.raises(MemoryBudgetError):
         run_child(["python3", "-c", code], timeout=60, budget_gb=0.2)
     pgid = int(mark.read_text())
-    deadline = time.monotonic() + 3  # a killed member is a zombie until init reaps it
+    deadline = time.monotonic() + 3
     while group_alive(pgid) and time.monotonic() < deadline:
         time.sleep(0.05)
     assert not group_alive(pgid)

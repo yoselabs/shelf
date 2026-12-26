@@ -1,9 +1,3 @@
-"""One audit run asks the repo each question once: a file is read once, a git query runs once, the plugin manifests parse once.
-
-A file open and a process start cost about 20 ms each under a file scanner (`gate-runner steps --opens`), and the audit asked the same
-question hundreds of times (shelf, 2026-11-27: 182 reads of every plugin manifest, 7 to 39 reads of each pyproject.toml).
-"""
-
 from __future__ import annotations
 
 import subprocess
@@ -99,7 +93,7 @@ def test_the_shipped_plugin_manifests_parse_once_per_process(monkeypatch: pytest
     first = plugins.load_plugins()
     again = plugins.load_plugins()
     assert first == again
-    assert first is not again  # a caller may edit what it got
+    assert first is not again
     assert len(parsed) == len(list(plugins.PLUGIN_DIR.glob("*.toml")))
     plugins._shipped.cache_clear()
 
@@ -118,9 +112,8 @@ def test_the_audit_verdicts_do_not_depend_on_the_sharing(repo: Repo) -> None:
 
 
 def _count_children(monkeypatch: pytest.MonkeyPatch) -> list[tuple[tuple[str, ...], str]]:
-    """Every child process `Context.run` starts, as (argv, cwd)."""
     started: list[tuple[tuple[str, ...], str]] = []
-    original = cast("Callable[..., subprocess.CompletedProcess[str]]", subprocess.run)  # one wrapper, every call shape
+    original = cast("Callable[..., subprocess.CompletedProcess[str]]", subprocess.run)
 
     def counting(argv: Sequence[str], *args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
         started.append((tuple(argv), str(kwargs.get("cwd"))))
@@ -136,7 +129,7 @@ def test_a_child_process_runs_once_per_run_by_argv_and_cwd(repo: Repo, monkeypat
     first = ctx.run("git", "rev-parse", "--git-dir")
     assert first is not None
     assert ctx.run("git", "rev-parse", "--git-dir") is first
-    assert ctx.run("git", "rev-parse", "--git-dir", cwd=repo.root) is not None  # another cwd is another question
+    assert ctx.run("git", "rev-parse", "--git-dir", cwd=repo.root) is not None
     assert ctx.run("git", "rev-parse", "--git-path", "hooks") is not None
     assert len(started) == 3
 
@@ -144,7 +137,7 @@ def test_a_child_process_runs_once_per_run_by_argv_and_cwd(repo: Repo, monkeypat
 def test_a_missing_program_is_remembered_too(repo: Repo) -> None:
     ctx = _ctx(repo)
     assert ctx.run("no-such-program-xyz") is None
-    assert ctx.memo  # the miss is an answer
+    assert ctx.memo
 
 
 def test_a_fresh_run_skips_the_cache(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:

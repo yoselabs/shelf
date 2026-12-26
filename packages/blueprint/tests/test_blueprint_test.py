@@ -1,5 +1,3 @@
-"""`blueprint gate test`: the gate's tests through gate-runner, with the repo's adapter runner; one entry point for a `test` recipe."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -60,7 +58,6 @@ def test_a_failing_plan_is_not_a_pass(repo: Repo) -> None:
 
 
 def test_an_override_run_of_a_workspace_writes_no_receipts(repo: Repo) -> None:
-    """Pytest arguments (`-m slow`) change what runs: a receipt for them would let a later normal run skip a unit it never ran."""
     repo.write("packages/a/pyproject.toml", '[project]\nname = "a"\n')
     seen: list[str | None] = []
 
@@ -69,7 +66,7 @@ def test_an_override_run_of_a_workspace_writes_no_receipts(repo: Repo) -> None:
         return 0, "packages/a/tests\tk1\npackages/b/tests\tk2\n" if stdin is None else ""
 
     assert gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, pytest_args="-m slow", execute=fake, env=repo.env) == 0
-    assert seen[1] == "packages/a/tests\t\npackages/b/tests\t\n"  # empty keys: gate-runner never skips and never records them
+    assert seen[1] == "packages/a/tests\t\npackages/b/tests\t\n"
 
 
 def test_a_normal_run_keeps_the_plans_keys(repo: Repo) -> None:
@@ -108,8 +105,6 @@ def test_the_rendered_python_recipes_hand_their_arguments_to_blueprint_unsplit()
         assert "[positional-arguments]" in text.split(f"\n{recipe} *args:\n", 1)[0].rsplit("\n\n", 1)[1]
 
 
-# ── test-all: the same runner as test, with receipts ignored and marks off (shelf-m0xw, shelf-nvj1) ─────────────────────────────────
-
 _WORKSPACE = '[project]\nname = "x"\n'
 
 
@@ -128,7 +123,6 @@ def _whole(repo: Repo, seen: list[tuple[list[str], str | None]], *, plan: str = 
 
 
 def _runner_args(seen: list[tuple[list[str], str | None]]) -> str:
-    """The `--pytest-args` the gate-runner runner command got."""
     cmd = next(c for c, stdin in seen if stdin is not None and "gate_runner" in c)
     return next(a for a in cmd if a.startswith("--pytest-args="))
 
@@ -137,8 +131,8 @@ def test_test_all_plans_every_suite_of_a_workspace_and_ignores_receipts(repo: Re
     repo.write("packages/a/pyproject.toml", _WORKSPACE)
     seen: list[tuple[list[str], str | None]] = []
     assert _whole(repo, seen, plan="tests\t\npackages/a/tests\tk1\n") == 0
-    assert "--all" in seen[0][0]  # the adapter lists every suite, not the ones the change reaches
-    assert seen[1][1] == "tests\t\npackages/a/tests\t\n"  # blank keys: nothing is skipped on a receipt, none is recorded
+    assert "--all" in seen[0][0]
+    assert seen[1][1] == "tests\t\npackages/a/tests\t\n"
 
 
 def test_test_all_runs_the_marks_the_per_commit_run_skips(repo: Repo) -> None:
@@ -148,7 +142,7 @@ def test_test_all_runs_the_marks_the_per_commit_run_skips(repo: Repo) -> None:
     assert "not slow" not in _runner_args(seen)
     seen.clear()
     assert gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, execute=_fake(seen), env=repo.env) == 0
-    assert "not slow" in _runner_args(seen)  # the same runner, marks on
+    assert "not slow" in _runner_args(seen)
 
 
 def test_test_all_shuffles_only_when_the_repo_asks_for_it(repo: Repo) -> None:
@@ -177,7 +171,7 @@ def test_a_declared_floor_is_judged_once_over_every_stage(repo: Repo, declared: 
     assert _whole(repo, seen) == 0
     args = _runner_args(seen)
     assert "--cov-append" in args
-    assert "--cov-fail-under=0" in args  # one stage cannot meet a whole-repo floor
+    assert "--cov-fail-under=0" in args
     report = seen[-1][0]
     assert report[-3:] == ["report", "--show-missing", "--fail-under=80"]
 
@@ -193,7 +187,7 @@ def test_a_floor_is_not_judged_when_pytest_args_turn_the_cov_plugin_off(repo: Re
     seen: list[tuple[list[str], str | None]] = []
     assert _whole(repo, seen) == 0
     assert "--cov" not in _runner_args(seen)
-    assert "floor" in capsys.readouterr().err  # said, not silent
+    assert "floor" in capsys.readouterr().err
 
 
 def test_test_all_with_pytest_arguments_is_an_override_with_no_floor(repo: Repo) -> None:
@@ -207,7 +201,7 @@ def test_test_all_with_pytest_arguments_is_an_override_with_no_floor(repo: Repo)
 
 
 def test_test_all_of_a_unit_repo_hands_the_unit_runner_every_unit_with_marks_off(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(unit_runner, "combine", lambda *_a, **_k: 0)  # the data is the unit runner's; this judges the plan and the command
+    monkeypatch.setattr(unit_runner, "combine", lambda *_a, **_k: 0)
     repo.write(
         "pyproject.toml",
         _WORKSPACE
@@ -222,7 +216,6 @@ def test_test_all_of_a_unit_repo_hands_the_unit_runner_every_unit_with_marks_off
 
 
 def test_a_repo_that_turns_the_cov_plugin_off_passes_test_all(repo: Repo, tmp_path: Path) -> None:
-    """shelf-nvj1: test-all passed `--cov` to a repo whose pytest-args hold `-p no:cov`, and pytest exited 4."""
     repo.write("pyproject.toml", _WORKSPACE + '[tool.blueprint.test]\nfloor = 80\npytest-args = ["-p", "no:cov"]\n')
     repo.write("tests/test_a.py", "def test_a():\n    assert True\n")
     assert main(["gate", "test-all", "--repo", str(repo.root), "--lease-root", str(tmp_path / "leases")]) == 0
@@ -245,18 +238,15 @@ def test_the_configured_environment_reaches_every_test_run(repo: Repo) -> None:
 
     assert gate_test.run(repo.root, receipts=None, lease_root=None, execute=fake, env={"INHERITED": "yes"}, whole=True) == 0
     seen = dict(envs[-1])
-    assert "PYTEST_DEBUG_TEMPROOT" in seen  # the run's own temp root (its own test)
+    assert "PYTEST_DEBUG_TEMPROOT" in seen
     del seen["PYTEST_DEBUG_TEMPROOT"]
     assert seen == {"INHERITED": "yes", "COVERAGE_CORE": "sysmon"}
 
-
-# ── slow tests run in `check` when their suite's key changed since the last slow-green receipt (shelf-nqal) ────────────────────────────
 
 _SLOW = _WORKSPACE + '[tool.blueprint.test]\nmarks = "not slow"\n'
 
 
 def _tests(seen: list[tuple[list[str], str | None]]) -> list[tuple[list[str], str | None]]:
-    """The calls that ran tests (the `gate_runner test` ones), in order."""
     return [(cmd, stdin) for cmd, stdin in seen if stdin is not None and "gate_runner" in cmd and "test" in cmd]
 
 
@@ -270,20 +260,20 @@ def test_check_runs_the_slow_tests_of_a_suite_whose_key_has_no_slow_receipt(repo
     normal, slow = _tests(seen)
     assert "not slow" in " ".join(normal[0])
     assert normal[0][normal[0].index("--receipts") + 1] == str(receipts)
-    assert slow[0][slow[0].index("--receipts") + 1] == str(tmp_path / "slow-r.json")  # its own record: a slow-green receipt
+    assert slow[0][slow[0].index("--receipts") + 1] == str(tmp_path / "slow-r.json")
     assert "-m slow" in " ".join(slow[0])
     assert "not slow" not in " ".join(slow[0])
-    assert slow[1] == normal[1]  # the same key as the per-commit run: unchanged key, receipt found, nothing runs
-    assert str(slow[1]).startswith("packages/a/tests\tk1-")  # the adapter's key, with the test settings in it
+    assert slow[1] == normal[1]
+    assert str(slow[1]).startswith("packages/a/tests\tk1-")
 
 
 @pytest.mark.parametrize(
     ("settings", "args", "whole"),
     [
-        ('[tool.blueprint.test]\nmarks = "not net"\n', None, False),  # nothing excludes slow
-        ("", None, False),  # no marks at all
-        ('[tool.blueprint.test]\nmarks = "not slow"\n', "-k x", False),  # an override run
-        ('[tool.blueprint.test]\nmarks = "not slow"\n', None, True),  # test-all already ran every mark
+        ('[tool.blueprint.test]\nmarks = "not net"\n', None, False),
+        ("", None, False),
+        ('[tool.blueprint.test]\nmarks = "not slow"\n', "-k x", False),
+        ('[tool.blueprint.test]\nmarks = "not slow"\n', None, True),
     ],
 )
 def test_no_slow_pass_unless_the_per_commit_run_leaves_slow_out(repo: Repo, settings: str, args: str | None, whole: bool) -> None:
@@ -327,7 +317,6 @@ def test_a_unit_repo_runs_its_slow_pass_through_the_unit_runner_without_keeping_
     reason="five real gate runs, one pytest process per unit each: 16 s alone, 21 s on clean main; a fake runner proves nothing",
 )
 def test_editing_a_slow_test_runs_it_in_check_and_a_docs_change_does_not(repo: Repo, tmp_path: Path) -> None:
-    """shelf-nqal: the slow tests of a suite run when its key changed since they last passed, never for a change its tests cannot see."""
     count = tmp_path / "count"
     marker = (
         f"from pathlib import Path\nimport pytest\n\n@pytest.mark.slow\ndef test_wheel():\n    Path({str(count)!r}).open('a').write('s')\n"
@@ -346,15 +335,15 @@ def test_editing_a_slow_test_runs_it_in_check_and_a_docs_change_does_not(repo: R
         )
 
     assert check() == 0
-    assert count.read_text() == "s"  # first run: no slow-green receipt yet
+    assert count.read_text() == "s"
     assert check() == 0
-    assert count.read_text() == "s"  # same key: nothing runs
+    assert count.read_text() == "s"
     repo.write("docs/notes.md", "two\n")
     assert check() == 0
-    assert count.read_text() == "s"  # a docs-only change does not reach the unit
+    assert count.read_text() == "s"
     repo.write("tests/packaging/test_wheel_ui.py", marker + "# edited\n")
     assert check() == 0
-    assert count.read_text() == "ss"  # editing the slow test runs it in check
+    assert count.read_text() == "ss"
 
 
 def _runner_command(seen: list[tuple[list[str], str | None]]) -> list[str]:

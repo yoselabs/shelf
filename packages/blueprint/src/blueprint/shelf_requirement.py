@@ -1,5 +1,3 @@
-"""The one rewriter for a direct Git requirement on a shelf package: the snapshot move retags it or names why it cannot."""
-
 from __future__ import annotations
 
 import re
@@ -18,8 +16,6 @@ _REQUIREMENT = re.compile(
 
 @dataclass(frozen=True)
 class Move:
-    """The retagged requirement text, or why the requirement cannot move; both None when it is already at the target."""
-
     after: str | None = None
     problem: str | None = None
 
@@ -29,14 +25,12 @@ def _refusal(name: str, why: str, fix: str) -> Move:
 
 
 def held_tag(requirement: str) -> str | None:
-    """The git ref a direct requirement names (`blueprint-v0.44.4`, `verbs-v0.7.0`); None when it is not name @ git+url@ref."""
     match = _REQUIREMENT.match(requirement)
     ref = match["url"].partition("://")[2].partition("/")[2].partition("@")[2] if match else ""
     return ref or None
 
 
 def retag(requirement: str, target_tag: str) -> Move:
-    """Move `name @ git+<shelf>@<tag>#subdirectory=packages/<name>` to the snapshot tag, byte-preserving the rest."""
     match = _REQUIREMENT.match(requirement)
     if match is None:
         return Move(problem=f"direct Git requirement {requirement!r} is not name @ url; fix: declare it in [tool.uv.sources]")

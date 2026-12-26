@@ -1,5 +1,3 @@
-"""The table's rules at its public surface: add, claim, finish, progress."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -21,7 +19,6 @@ def take(work: Work, kind: str | None = None) -> Claimed:
 
 
 def claim_all(work: Work) -> list[str]:
-    """Keys in the order claim hands them out; every claim stays held so the next one moves on."""
     got = []
     while (c := work.claim()) is not None:
         got.append(c)
@@ -33,7 +30,7 @@ def claim_all(work: Work) -> list[str]:
 
 def fail(work: Work, clock: ManualClock, kind: Kind, times: int) -> None:
     for _ in range(times):
-        clock.now += 10_000  # past any backoff
+        clock.now += 10_000
         claimed = work.claim()
         assert claimed is not None
         claimed.finish(Failure(kind, "boom 17"))
@@ -60,7 +57,7 @@ def test_claim_order_is_priority_then_due_time_then_insertion(work: Work, clock:
     work.add([Item("late-low", priority=1)])
     clock.now += 5
     work.add([Item("b1"), Item("b2")])
-    clock.now -= 10  # an item added "earlier" in time, inserted last
+    clock.now -= 10
     work.add([Item("early")])
     clock.now += 10
     assert claim_all(work) == ["early", "b1", "b2", "late-low"]
@@ -114,9 +111,9 @@ def test_finish_twice_is_refused(work: Work) -> None:
     [
         (Kind.TRANSIENT, 1, Status.PENDING, 1),
         (Kind.TRANSIENT, 2, Status.PENDING, 2),
-        (Kind.TRANSIENT, 3, Status.QUARANTINED, 3),  # the cap: max_attempts=3
+        (Kind.TRANSIENT, 3, Status.QUARANTINED, 3),
         (Kind.UNKNOWN, 1, Status.PENDING, 1),
-        (Kind.UNKNOWN, 3, Status.QUARANTINED, 3),  # never permanent
+        (Kind.UNKNOWN, 3, Status.QUARANTINED, 3),
         (Kind.PERMANENT, 1, Status.PERMANENT, 1),
     ],
 )
@@ -149,7 +146,7 @@ def test_a_failed_item_waits_its_backoff_by_the_injected_clock(work: Work, clock
         c = work.claim()
         assert c is not None
         c.finish(Failure(Kind.TRANSIENT, "slow"))
-        due = failed_at + 10 * 2**attempt  # base 10, doubled per attempt, jitter factor 1
+        due = failed_at + 10 * 2**attempt
         (row,) = work.retry_view()
         assert row.next_try_at == due
         clock.now = due - 0.001

@@ -1,5 +1,3 @@
-"""Shared prompt-shaping helpers."""
-
 from __future__ import annotations
 
 from any_llm.base import PromptParts
@@ -14,7 +12,6 @@ def test_resolve_system_joins_tuple() -> None:
 
 def test_flat_user_flat_path() -> None:
     assert flat_user(None, "hello") == "hello"
-    # empty cache_prefix → treated as flat, uses `user`
     assert flat_user(PromptParts(system="s", cache_prefix="", tail="t"), "hello") == "hello"
 
 

@@ -1,34 +1,3 @@
-"""Guard: refuse a LOCAL shelf source, as a commit hook and as a gate.
-
-The shelf is consumed by git+tag so a consumer builds anywhere. A local
-``{ path = ... }`` / ``editable = true`` source is legitimate ONLY as an
-*uncommitted* co-development override; committing it ties the repo to one
-filesystem and breaks every other checkout.
-
-It flags a ``[tool.uv.sources]`` entry that is local (``path`` or
-``editable = true``) AND references the shelf (``"shelf"`` in its ``path`` or
-``git`` value). Unrelated local sibling-path deps are left alone.
-
-**Two modes, deliberately reading different things.**
-
-``--staged`` (default) reads the index — what *is about to* be committed. This is
-the pre-commit hook's question, and it catches the mistake before it lands.
-
-``--committed`` reads ``HEAD`` — what *has* been committed. This is ``just
-guard``'s question. It exists because a hook is per-clone and can be silently
-disabled by anything that claims ``core.hooksPath``, so the hook is fast
-feedback and the gate is the enforcement.
-
-Note what neither mode reads: the **working tree**. An uncommitted local override
-is exactly the supported co-development workflow (``docs/consuming-the-shelf.md``
-§1), so failing on it would break the thing the docs tell you to do.
-
-Run as `blueprint gate guard` (the hook and `just guard` both call it).
-
-Exit codes: ``0`` clean · ``1`` offenders found · ``2`` could not check (not a
-git repository). A check that cannot run is never reported as a pass.
-"""
-
 from __future__ import annotations
 
 import subprocess
@@ -52,24 +21,18 @@ def _git(*args: str) -> subprocess.CompletedProcess[str]:
 
 
 def _pyproject_path() -> str:
-    """The Python stack's `pyproject.toml` as a path from the git top level: `pyproject.toml`, or `backend/pyproject.toml` (ADR 0034)."""
     top = _git("rev-parse", "--show-toplevel")
-    location = top.stdout.rstrip("\n")  # only git's own newline goes: a folder name may end in whitespace
+    location = top.stdout.rstrip("\n")
     folder = python_folder(Path(location)) if top.returncode == 0 and location else None
     return "pyproject.toml" if folder in {None, "."} else f"{folder}/pyproject.toml"
 
 
 def _staged_pyproject() -> str | None:
-    """The pyproject.toml content as it would be committed (staged), or None."""
     result = _git("show", f":{_pyproject_path()}")
     return result.stdout if result.returncode == 0 else None
 
 
 def _committed_pyproject() -> str | None:
-    """The pyproject.toml content at HEAD, or None if there is nothing to read.
-
-    None covers two legitimately-clean cases: a repo with no commits yet, and a HEAD carrying no pyproject.toml. Neither is an offense.
-    """
     if _git("rev-parse", "HEAD").returncode != 0:
         return None
     result = _git("show", f"HEAD:{_pyproject_path()}")
@@ -85,7 +48,6 @@ def _is_local_shelf_source(src: object) -> bool:
 
 
 def check(*, committed: bool) -> int:
-    """The exit code of `blueprint gate guard`: 0 clean, 1 offenders, 2 could not check."""
     try:
         return _verdict(committed=committed)
     except subprocess.TimeoutExpired:

@@ -1,10 +1,3 @@
-"""The operations of the ``Repo`` and ``Worktree`` protocols that are rules over other operations, written once.
-
-``RealRepo`` / ``FakeRepo`` inherit ``DerivedRepo`` and ``RealWorktree`` / ``FakeWorktree`` inherit ``DerivedWorktree``: each rule
-here uses only the protocol surface (``ls_remote``, ``fetch``, ``refs``, ``is_ancestor``, ``push``, ``history``, ``amend``), so the
-real and the fake implementation cannot disagree about it; the contract suite proves the primitives agree.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -23,8 +16,6 @@ __all__ = ["DerivedRepo", "DerivedWorktree"]
 
 
 class DerivedRepo:
-    """``observe_delivery``, ``explain_rejection``, ``ref_collisions`` and ``remote_ref_collisions`` over the rest of ``Repo``."""
-
     def observe_delivery(
         self: Repo, sha: str, onto: str, base: str | None, *, remote: str = "origin", fetch_timeout: float | None = None
     ) -> Observed:
@@ -41,8 +32,6 @@ class DerivedRepo:
 
 
 class DerivedWorktree:
-    """``deliver`` and ``mark_head`` over the rest of ``Worktree``."""
-
     def deliver(
         self: Worktree, sha: str, onto: str, base: str | None, *, remote: str = "origin", fetch_timeout: float | None = None
     ) -> Outcome:

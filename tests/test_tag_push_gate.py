@@ -1,8 +1,3 @@
-"""A push of only tags runs no code gate, only the tag check; any other push runs the gate (the pre-push entry of `gate_runner`).
-
-Real throwaway git repos, the real `tools/tag_check`, and a fake gate command that records whether it ran.
-"""
-
 from __future__ import annotations
 
 import os
@@ -42,7 +37,6 @@ def repo(tmp_path: Path) -> Path:
 
 
 def _push(repo: Path, tmp_path: Path, lines: str = "", env: dict[str, str] | None = None) -> tuple[int, bool, str]:
-    """(exit code, whether the fake gate ran, stderr) of `gate_runner pre-push` given `lines` as git gives them to a hook."""
     marker = tmp_path / "gate-ran"
     marker.unlink(missing_ok=True)
     gate = tmp_path / "gate.sh"
@@ -74,7 +68,7 @@ def test_a_tag_only_push_skips_the_gate_and_checks_the_tag(repo: Path, tmp_path:
 
 
 def test_a_tag_whose_commit_declares_another_version_is_refused(repo: Path, tmp_path: Path) -> None:
-    _git(repo, "tag", "-a", "-m", "r", "pkg-v0.2.0")  # HEAD declares 0.1.0
+    _git(repo, "tag", "-a", "-m", "r", "pkg-v0.2.0")
     sha = _git(repo, "rev-parse", "HEAD")
     code, ran, err = _push(repo, tmp_path, _line("refs/tags/pkg-v0.2.0", sha, "refs/tags/pkg-v0.2.0"))
     assert (code, ran) == (1, False)
@@ -97,7 +91,6 @@ def test_a_tag_deletion_runs_the_gate(repo: Path, tmp_path: Path) -> None:
 
 
 def test_a_hook_runner_that_names_one_tag_ref_in_the_environment_skips_the_gate(repo: Path, tmp_path: Path) -> None:
-    """prek gives the hook no lines, only the first ref as `PRE_COMMIT_LOCAL_BRANCH` / `PRE_COMMIT_REMOTE_BRANCH`."""
     _git(repo, "tag", "-a", "-m", "r", "pkg-v0.1.0")
     env = {"PRE_COMMIT_LOCAL_BRANCH": "refs/tags/pkg-v0.1.0", "PRE_COMMIT_REMOTE_BRANCH": "refs/tags/pkg-v0.1.0"}
     assert _push(repo, tmp_path, env=env)[:2] == (0, False)

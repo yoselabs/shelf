@@ -1,5 +1,3 @@
-"""An answer that is a verdict: the text a person reads and the exit code a script reads, in one value."""
-
 from __future__ import annotations
 
 import inspect
@@ -26,7 +24,6 @@ class Outcome(BaseModel):
 
 
 def returns_outcome(fn: Callable[..., object]) -> bool:
-    """Whether the function is declared to return an `Outcome` (or a `Reply` of one)."""
     hint = typing.get_type_hints(inspect.unwrap(fn)).get("return")
     if typing.get_origin(hint) is Reply:
         hint = typing.get_args(hint)[0]

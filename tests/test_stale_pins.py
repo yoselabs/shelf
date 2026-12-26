@@ -1,5 +1,3 @@
-"""tools/stale_pins/stale_pins.py (shelf-only): floors more than one minor behind PyPI, from a fake fetcher."""
-
 from __future__ import annotations
 
 import importlib.util

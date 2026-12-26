@@ -26,16 +26,14 @@ from pathlib import Path
 
 from blueprint import config
 
-_TIMEOUT = 3600.0  # seconds a generator may take
+_TIMEOUT = 3600.0
 
 
 def entries(repo: Path) -> dict[str, config.Generated]:
-    """The declared generators by name."""
     return {g.name: g for g in config.tool(repo)[0].gate.generated if g.name}
 
 
 def _output_files(root: Path, output: str) -> list[str]:
-    """The files of one output under `root`, as paths relative to it (the output itself when it is a file)."""
     path = root / output
     if path.is_file():
         return [output]
@@ -45,7 +43,6 @@ def _output_files(root: Path, output: str) -> list[str]:
 
 
 def differences(repo: Path, built: Path, outputs: list[str]) -> list[str]:
-    """One line per file that differs between the repo and what the generator built."""
     found: list[str] = []
     for output in outputs:
         want, have = set(_output_files(built, output)), set(_output_files(repo, output))
@@ -60,7 +57,6 @@ def differences(repo: Path, built: Path, outputs: list[str]) -> list[str]:
 
 
 def check(repo: Path, name: str) -> int:
-    """Run the named generator into a temp folder and compare; the exit code."""
     declared = entries(repo)
     if name not in declared:
         sys.stderr.write(f"generated: no [[tool.blueprint.gate.generated]] named {name!r} (declared: {', '.join(declared) or 'none'})\n")
@@ -69,7 +65,7 @@ def check(repo: Path, name: str) -> int:
     command, outputs = entry.command, list(entry.outputs)
     with tempfile.TemporaryDirectory(prefix="generated-") as tmp:
         built = Path(tmp)
-        done = subprocess.run(command.replace("{out}", str(built)), shell=True, cwd=repo, check=False, timeout=_TIMEOUT)  # noqa: S602 -- the repo's own declared command
+        done = subprocess.run(command.replace("{out}", str(built)), shell=True, cwd=repo, check=False, timeout=_TIMEOUT)  # noqa: S602
         if done.returncode != 0:
             sys.stderr.write(f"generated {name}: the generator exited {done.returncode}: {command}\n")
             return 2
@@ -84,7 +80,6 @@ def check(repo: Path, name: str) -> int:
 
 
 def main(argv: list[str]) -> int:
-    """The command line."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     parser.add_argument("name", help="the generator's name in [[tool.blueprint.gate.generated]]")

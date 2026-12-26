@@ -1,5 +1,3 @@
-"""Gate hooks: owning domain checks and evidence."""
-
 from __future__ import annotations
 
 import itertools
@@ -21,16 +19,10 @@ from blueprint.model import (
 if TYPE_CHECKING:
     from pathlib import Path
 
-# Hooks (research/hooks-and-beads.md): prek owns them through the hook config (`.config/pre-commit-config.yaml`, the root
-# file while a repo has not moved: ADR 0035). Nothing here knows about beads: the plugin
-# that does (backlog.hooks-recipe, backlog.hooks-installed) requires this one, never the other way round (mission blueprint-plugins).
-HOOK_CONFIG = hook_config.MOVED  # where a new repo keeps it; a repo that has not moved is read at `hook_config.ROOT`
+HOOK_CONFIG = hook_config.MOVED
 _RECIPE = f"`uv run blueprint apply --approve DIGEST` (writes {HOOK_CONFIG} and runs `{hook_config.MOVED_INSTALL}`)"
 
 
-# The fix for an existing hook config: merge the recipe in (shelf-3gl: `>` destroyed a consumer's own ~20 hooks). Its `gate`
-# hook stays: it is pre-push only and `prek run --all-files` runs the pre-commit stage, so a gate that runs the hooks does
-# not recurse through it.
 def _merge_fix(where: str, install: str) -> str:
     return (
         f"merge the recipe into the existing {where}, never overwrite it: `default_install_hook_types` at the top and the "
@@ -39,7 +31,6 @@ def _merge_fix(where: str, install: str) -> str:
     )
 
 
-# `.git/hooks` is not versioned: a clone made before the config moved still has shims that look for the root file.
 _REINSTALL_EACH_CLONE = "run it in every existing clone and worktree (hooks are per git directory; the shim is not versioned)"
 
 
@@ -47,15 +38,12 @@ _HOOK_START = re.compile(r"^\s*-\s*id:", re.MULTILINE)
 
 
 def _pre_push_gate(config: str) -> bool:
-    """Whether a hook staged on pre-push runs the gate (`just check`, or `make check` before the runner moved)."""
     starts = [m.start() for m in _HOOK_START.finditer(config)] + [len(config)]
     blocks = (config[a:b] for a, b in itertools.pairwise(starts))
     return any(re.search(r"\b(?:just|make) check\b", b) and re.search(r"stages:.*pre-push", b) for b in blocks)
 
 
 def hooks_recipe(ctx: Context) -> Finding:
-    """The versioned half of the recipe: one hook config owned by prek (a second manager is the `tools.prek-only` row),
-    and a pre-push hook that runs the gate."""
     where = hook_config.locate(ctx.repo)
     install = hook_config.install_command(ctx.repo)
     config = hook_config.read(ctx)
@@ -72,14 +60,10 @@ def hooks_recipe(ctx: Context) -> Finding:
 
 
 def _installed(ctx: Context, hooks_dir: Path) -> dict[str, str]:
-    """Each installed hook's text by event: the script in `hooks_dir`, and git's config-based hooks (`hook.<name>.event` and
-    `.command`, git 2.54), which prek 0.6 registers instead of writing a script. Both run on the event."""
     found: dict[str, list[str]] = {}
     if hooks_dir.is_dir():
         for script in sorted(p for p in hooks_dir.iterdir() if p.is_file() and not p.name.endswith(".sample")):
-            found.setdefault(script.name, []).append(
-                script.read_text(encoding="utf-8", errors="replace")
-            )  # lossy-ok: parse: the text is matched for a yes/no or one value, never stored or hashed
+            found.setdefault(script.name, []).append(script.read_text(encoding="utf-8", errors="replace"))  # lossy-ok: parse
     for line in (ctx.git("config", "--get-regexp", r"^hook\..*\.event$") or "").splitlines():
         key, _, event = line.partition(" ")
         command = ctx.git("config", "--get", key.removesuffix(".event") + ".command")
@@ -97,13 +81,11 @@ def _is_prek(text: str) -> bool:
 
 
 def _shims_without_the_config(hooks: dict[str, str]) -> list[str]:
-    """The prek hooks without `--config=.config/pre-commit-config.yaml` (prek finds no config in `.config/` by itself)."""
     named = re.compile(rf"--config=[\"']?{re.escape(hook_config.MOVED)}(?![\w./-])")
     return [event for event, text in sorted(hooks.items()) if _made_by_prek(text) and not named.search(text)]
 
 
 def _pre_push_missing(ctx: Context, hooks: dict[str, str], install: str) -> Finding | None:
-    """A config that stages the gate on pre-push needs prek's pre-push hook installed, or a push runs no gate (nor `bd sync`)."""
     if not _pre_push_gate(hook_config.read(ctx) or ""):
         return None
     if "pre-push" not in hooks:
@@ -114,14 +96,11 @@ def _pre_push_missing(ctx: Context, hooks: dict[str, str], install: str) -> Find
 
 
 def held_hooks_path(ctx: Context) -> tuple[str, str]:
-    """`(scope, value)` of core.hooksPath where this clone can unset it, else empty strings. `--show-scope`: a linked worktree reads
-    the shared `local` config and its own `worktree` one, and a machine-wide `global` one; unset the scope that holds it."""
     scope, _, rest = (ctx.git("config", "--show-scope", "--get", "core.hooksPath") or "").strip().partition("\t")
     return (scope, rest.strip()) if scope in {"local", "worktree", "global"} and rest.strip() else ("", "")
 
 
 def unset_hooks_path(ctx: Context) -> Fix | None:
-    """core.hooksPath set: unset it at the scope that holds it (`git config --show-scope`), then install prek's hooks."""
     scope, value = held_hooks_path(ctx)
     if not value:
         return None
@@ -130,7 +109,6 @@ def unset_hooks_path(ctx: Context) -> Fix | None:
 
 
 def hooks_installed(ctx: Context) -> Finding:
-    """The clone-local half: core.hooksPath unset, prek's (or pre-commit's) hooks installed, and told where the config is."""
     if ctx.git("rev-parse", "--git-dir") is None:
         return ctx.not_a_repository()
     install = hook_config.install_command(ctx.repo)

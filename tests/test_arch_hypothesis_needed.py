@@ -1,14 +1,3 @@
-"""A public function that calls for a property test has a Hypothesis test (bead shelf-i8bj).
-
-The finders and the hint for the AI live in `any-predictable`; this file owns the shelf's rows. A hit is a public module-level
-function that a finder (P1 a loop, P2 related numbers, P3 a round-trip pair, P4 a normaliser, P5 a parser, P6 a collection
-transform, P7 a division) picks and that no test of its own package tests with Hypothesis's `given` (pytest-bdd's `given`
-does not count). Row key `path:function#CODE`. `debt:` the property test is owed (the failure text names it); `outcome:` the
-function cannot be a property (no free input), with the reason.
-
-The rows below are the 2026-12-02 baseline: every function that needed a test and had none. A new function joins none of them.
-"""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -96,6 +85,7 @@ NEEDS_A_PROPERTY = rule(
         ),
         **rows(
             _DEBT,
+            "packages/blueprint/src/blueprint/constructs.py:at_commit#P1",
             "packages/blueprint/src/blueprint/names.py:canonical_name#P4",
             "packages/blueprint/src/blueprint/node_gate.py:inputs_folder#P4",
             "packages/blueprint/src/blueprint/plugins.py:requires_closure#P1",

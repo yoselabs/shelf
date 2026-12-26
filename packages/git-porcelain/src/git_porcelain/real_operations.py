@@ -1,5 +1,3 @@
-"""Small task-loop operations over the repository's pinned, injected runner."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -40,7 +38,6 @@ def count(repo: RealRepo, include: Sequence[str], exclude: Sequence[str]) -> int
 
 
 def refs(repo: RealRepo, prefixes: Sequence[str]) -> tuple[RefEntry, ...]:
-    """List sorted full ref names; empty prefixes intentionally select every ref."""
     done = repo.run(repo.path, "for-each-ref", "--format=%(objectname) %(refname)", "--", *prefixes)
     return tuple(RefEntry(name, Sha(oid)) for oid, name in (line.split(" ", 1) for line in done.out.splitlines()))
 
@@ -66,7 +63,6 @@ def stage_pathspec(wt: RealWorktree, patterns: Sequence[str]) -> None:
 
 
 def _add(wt: RealWorktree, options: Sequence[str], paths: Sequence[str]) -> None:
-    # An empty pathspec stream makes git add -A stage the entire checkout.
     if not paths:
         return
     try:

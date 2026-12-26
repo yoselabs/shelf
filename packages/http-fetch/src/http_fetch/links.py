@@ -1,5 +1,3 @@
-"""Cancellable, public-network-only link liveness checks; no result cache."""
-
 from __future__ import annotations
 
 import asyncio
@@ -18,8 +16,6 @@ from curl_cffi.requests.exceptions import Timeout as CurlTimeout
 
 
 class LinkState(Enum):
-    """Closed liveness verdict."""
-
     alive = "alive"
     dead = "dead"
     unknown = "unknown"
@@ -27,16 +23,12 @@ class LinkState(Enum):
 
 @dataclass(frozen=True)
 class LinkResult:
-    """A verdict and a diagnostic reason (empty for alive)."""
-
     state: LinkState
     reason: str = ""
 
 
 @dataclass(frozen=True)
 class LinkReply:
-    """Opener response; redirects must not be followed by the opener."""
-
     status: int
     location: str = ""
     peer_ip: str = ""
@@ -52,8 +44,6 @@ def _public(address: str) -> bool:
 
 
 async def _resolve(host: str, port: int) -> list[str]:
-    # getaddrinfo in an executor cannot be cancelled. A short-lived child can be
-    # killed and reaped even when the system resolver hangs beyond our deadline.
     script = (
         "import json,socket,sys; "
         "print(json.dumps(list({r[4][0] for r in "
@@ -89,8 +79,6 @@ async def _open(url: str, method: Literal["HEAD", "GET"], ip: str, timeout_s: fl
     parsed = urlsplit(url)
     port = parsed.port or (443 if parsed.scheme == "https" else 80)
     address = f"[{ip}]" if ":" in ip else ip
-    # Fresh handles prevent DNS/connection reuse. RESOLVE preserves Host and TLS
-    # verification/SNI while pinning the actual connection; no ambient proxy.
     async with requests.AsyncSession(
         trust_env=False,
         curl_options={
@@ -115,13 +103,6 @@ async def _open(url: str, method: Literal["HEAD", "GET"], ip: str, timeout_s: fl
 
 
 class LinkChecker:
-    """HEAD then GET checks with injected cancellable resolver/opener/clock.
-
-    Openers must connect to the supplied IP, preserve TLS hostname verification,
-    disable proxies/redirects, close resources on cancellation, and return headers
-    without consuming response bodies. Resolvers must also cooperate with cancellation.
-    """
-
     def __init__(
         self,
         *,
@@ -179,7 +160,6 @@ class LinkChecker:
         raise ValueError(msg)
 
     async def check(self, url: str) -> LinkResult:
-        """Check an initial host and every redirect; failures are dead with reason."""
         try:
             reply = await self._request(url, "HEAD")
             if reply.status in (400, 403, 405, 406, 429, 501):
@@ -189,8 +169,7 @@ class LinkChecker:
             return LinkResult(LinkState.dead, f"HTTP {reply.status}")
         except (TimeoutError, CurlTimeout):
             return LinkResult(LinkState.dead, "timeout")
-        except (OSError, ValueError) as error:  # RequestException is an OSError
-            # Diagnostics omit URLs, which may contain consumer-owned credentials.
+        except (OSError, ValueError) as error:
             reason = str(error) if isinstance(error, ValueError) else type(error).__name__
             return LinkResult(LinkState.dead, reason[:80])
 
@@ -201,7 +180,6 @@ class LinkChecker:
         concurrency: int = 8,
         deadline: float = 120,
     ) -> dict[str, LinkResult]:
-        """Distinct URLs; unfinished checks are unknown; all workers are joined."""
         if concurrency < 1 or deadline < 0:
             msg = "concurrency must be positive and deadline nonnegative"
             raise ValueError(msg)

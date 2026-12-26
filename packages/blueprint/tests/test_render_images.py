@@ -1,10 +1,3 @@
-"""`blueprint gate render` for images: one `images` step when a Dockerfile or compose file is tracked, each tool for the files present.
-
-The recipe was first written by hand (hadolint, dockerfmt, docker build --check, dclint, yamlfmt, compose config). The digest-pin check
-is optional: `[tool.blueprint.gate] image-pins = true` adds it, run as
-`python -m blueprint.recipes.check_dockerfile_pins` so a repo copies nothing.
-"""
-
 from __future__ import annotations
 
 import fnmatch
@@ -74,7 +67,7 @@ def test_both_kinds_render_every_tool_and_name_only_what_is_present(repo: Repo) 
     repo.commit()
     images = _images(repo)
     assert all(t in images for t in ("hadolint", "dockerfmt", "dclint", "yamlfmt", "docker build --check", "config --no-interpolate -q"))
-    assert "for t in hadolint dockerfmt docker dclint yamlfmt" in images  # a missing tool is said by name, exit 2
+    assert "for t in hadolint dockerfmt docker dclint yamlfmt" in images
 
 
 def test_the_digest_pin_check_is_off_by_default_and_never_copied(repo: Repo) -> None:
@@ -116,7 +109,6 @@ def test_the_pins_row_passes_when_the_rendered_images_recipe_runs_the_check(repo
 
 
 def test_the_compose_dependencies_row_passes_when_the_rendered_images_recipe_runs_compose_pins(repo: Repo) -> None:
-    # shelf-0lv1: a consumer on 0.17.0 got "not set up" for a gate that pins images by the rendered step.
     repo.write("compose.yml", "services:\n  db:\n    image: postgres:17@sha256:" + "a" * 64 + "\n")
     repo.write("pyproject.toml", '[project]\nname = "x"\n[tool.blueprint.gate]\nimage-pins = true\n')
     repo.commit()
@@ -127,7 +119,6 @@ def test_the_compose_dependencies_row_passes_when_the_rendered_images_recipe_run
 
 
 def test_the_compose_dependencies_row_passes_with_the_images_recipe_still_at_the_old_blueprint_folder(repo: Repo) -> None:
-    # corpus diff 0.25.0: a consumer (not yet moved) went passing -> failing when only `.config/blueprint/images.just` was read.
     repo.write("compose.yml", "services:\n  db:\n    image: postgres:17@sha256:" + "a" * 64 + "\n")
     repo.write("pyproject.toml", '[project]\nname = "x"\n[tool.blueprint.gate]\nimage-pins = true\n')
     repo.write("justfile", "import '.blueprint/images.just'\ncheck:\n\tjust images\n")
@@ -200,7 +191,6 @@ def _pin_repo(repo: Repo, *, exempt: str = "") -> None:
 
 
 def test_an_exemption_with_a_dollar_stays_literal_and_needs_no_shellcheck_disable(repo: Repo) -> None:
-    """`ghcr.io/org/app:${IMAGE_TAG:?` is a literal prefix: single quotes tripped SC2016, so it is double-quoted with the `$` escaped."""
     repo.write("compose.yml", COMPOSE)
     _pin_repo(repo, exempt='image-pin-exempt = ["ghcr.io/org/app:${IMAGE_TAG:?"]\n')
     images = _images(repo)
@@ -263,7 +253,6 @@ _PY_CONFIGS = {
 
 
 def test_a_config_in_dot_config_is_passed_to_its_tool_by_flag(repo: Repo) -> None:
-    """ADR 0035: hadolint, yamlfmt and dclint do not look in `.config/`; the rendered recipe names the file."""
     repo.write("Dockerfile", PINNED)
     repo.write("compose.yml", COMPOSE)
     for name in _PY_CONFIGS:
@@ -295,7 +284,6 @@ def test_the_images_inputs_include_the_configs_in_dot_config(repo: Repo) -> None
 
 
 def test_image_files_under_deploy_are_found_and_named_by_path(repo: Repo) -> None:
-    """ADR 0035: `deploy/` is the home of a Dockerfile and compose file spanning projects; the engine reads it as the root."""
     repo.write("deploy/Dockerfile", PINNED)
     repo.write("deploy/compose.yml", COMPOSE)
     repo.commit()
@@ -306,7 +294,6 @@ def test_image_files_under_deploy_are_found_and_named_by_path(repo: Repo) -> Non
 
 
 def test_the_build_check_of_a_deploy_dockerfile_uses_the_repo_root_as_its_context(repo: Repo) -> None:
-    """A `deploy/Dockerfile` copies from the repo root (compose `build.context: ..`); a project folder's builds from itself."""
     repo.write("deploy/Dockerfile", PINNED)
     repo.commit()
     assert 'case "$f" in deploy/*) ctx=. ;; *) ctx=$(dirname "$f") ;; esac' in _images(repo)

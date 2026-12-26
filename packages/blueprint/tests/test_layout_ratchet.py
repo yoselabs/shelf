@@ -1,5 +1,3 @@
-"""`layout.service-structure` numbers (ADR 0043) are a shrink-only ratchet: oversize is frozen in `.config/ratchets.json`."""
-
 from __future__ import annotations
 
 import json
@@ -76,7 +74,7 @@ def test_a_new_oversize_file_fails_beside_a_frozen_one(repo: Repo) -> None:
 def test_a_folder_over_the_cap_is_frozen_at_its_count_and_cannot_grow(repo: Repo) -> None:
     _service(repo)
     for i in range(26):
-        repo.write(f"src/app/m{i}.py", "")  # 27 with __init__
+        repo.write(f"src/app/m{i}.py", "")
     _record(repo, src__app_slash=27)
     assert _row(repo).verdict is Verdict.PASSING
     repo.write("src/app/m26.py", "")

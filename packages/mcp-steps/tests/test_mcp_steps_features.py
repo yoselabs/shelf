@@ -1,5 +1,3 @@
-"""mcp-steps, stated as Gherkin, against an in-memory FastMCP server."""
-
 from __future__ import annotations
 
 import asyncio
@@ -12,7 +10,7 @@ from fastmcp.exceptions import ToolError
 from fastmcp.tools import ToolResult
 from mcp.types import TextContent
 from mcp_steps import McpSessions
-from mcp_steps.steps import *  # noqa: F403 — the shipped step, registered here
+from mcp_steps.steps import *  # noqa: F403
 from pytest_bdd import given, parsers, scenarios, then, when
 
 if TYPE_CHECKING:

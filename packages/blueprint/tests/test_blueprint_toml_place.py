@@ -1,5 +1,3 @@
-"""Where the repo's `blueprint.toml` lives: `.config/` first, then `docs/blueprint/`, then the root (shelf-y1cx, ADR 0035)."""
-
 from __future__ import annotations
 
 import errno
@@ -113,7 +111,6 @@ def test_config_layout_reports_each_legacy_move_and_reads_single_state(state_loc
     if location == ".config/blueprint.toml":
         assert row.verdict is Verdict.PASSING
     else:
-        # ADR 0018 (2026-11-28): the pin enforces new rows; warn-until-audit was removed.
         assert row.verdict is Verdict.FAILING
         assert f"git mv {location} .config/blueprint.toml" in row.remediation
 
@@ -163,7 +160,6 @@ def test_init_moves_only_legacy_config_losslessly_and_second_run_writes_nothing(
 
 @pytest.mark.parametrize("location", ["blueprint.toml", "docs/blueprint/blueprint.toml"])
 def test_init_renders_protected_state_at_its_destination_once(tmp_path: Path, location: str) -> None:
-    # shelf-nbmm.2: the protected table must name the moved state on the first run.
     source = tmp_path / location
     source.parent.mkdir(parents=True, exist_ok=True)
     source.write_text(
@@ -179,7 +175,6 @@ def test_init_renders_protected_state_at_its_destination_once(tmp_path: Path, lo
 
 
 def test_init_reports_waiver_problems_without_refusing_valid_state(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    # shelf-nbmm.2 B1: semantic audit findings do not make the state unsafe to move or use.
     canonical = tmp_path / ".config/blueprint.toml"
     canonical.parent.mkdir()
     canonical.write_text('[profile]\nstacks = ["shell"]\n')
@@ -197,7 +192,6 @@ def test_init_reports_waiver_problems_without_refusing_valid_state(tmp_path: Pat
 def test_init_refuses_unsafe_state_moves_without_partial_writes(
     tmp_path: Path, failure: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # shelf-nbmm.2 C1: a failed first write cannot escape init or leave setup artifacts.
     root = tmp_path / "repo"
     root.mkdir()
     source = root / "blueprint.toml"
@@ -228,7 +222,6 @@ def test_init_refuses_unsafe_state_moves_without_partial_writes(
 
 @pytest.mark.parametrize("invalid", ["canonical-symlink", "dangling-legacy", "legacy-directory"])
 def test_config_layout_refuses_nonregular_state_paths(tmp_path: Path, invalid: str) -> None:
-    # shelf-nbmm.2 C2: the audit must not pass state locations that init refuses.
     name = ".config/blueprint.toml" if invalid == "canonical-symlink" else "docs/blueprint/blueprint.toml"
     path = tmp_path / name
     path.parent.mkdir(parents=True)
@@ -249,7 +242,6 @@ def test_config_layout_refuses_nonregular_state_paths(tmp_path: Path, invalid: s
 def test_init_refuses_legacy_state_symlinks_before_writing(
     tmp_path: Path, location: str, dangling: bool, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # shelf-nbmm.2: moving a relative symlink changes where it resolves.
     source = tmp_path / location
     source.parent.mkdir(parents=True, exist_ok=True)
     if not dangling:
@@ -260,8 +252,10 @@ def test_init_refuses_legacy_state_symlinks_before_writing(
     paths = set(tmp_path.rglob("*"))
     assert apply_plan(tmp_path, {"PATH": ""}, hooks=True, beads=True) == 2
     error = capsys.readouterr().err
-    assert location in error and "symlink" in error
-    assert source.is_symlink() and str(source.readlink()) == "settings.toml"
+    assert location in error
+    assert "symlink" in error
+    assert source.is_symlink()
+    assert str(source.readlink()) == "settings.toml"
     assert _snapshot(tmp_path) == before
     assert set(tmp_path.rglob("*")) == paths
 
@@ -270,7 +264,6 @@ def test_init_refuses_legacy_state_symlinks_before_writing(
 def test_init_refuses_an_occupied_state_destination_before_writing(
     tmp_path: Path, occupied: str, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    # shelf-nbmm.2: a destination need not be a regular file to block migration.
     (tmp_path / "blueprint.toml").write_text('[profile]\nstacks = ["shell"]\n')
     target = tmp_path / ".config/blueprint.toml"
     target.parent.mkdir()
@@ -282,14 +275,14 @@ def test_init_refuses_an_occupied_state_destination_before_writing(
     paths = set(tmp_path.rglob("*"))
     assert apply_plan(tmp_path, {"PATH": ""}, hooks=True, beads=True) == 2
     error = capsys.readouterr().err
-    assert "state conflict" in error and ".config/blueprint.toml" in error
+    assert "state conflict" in error
+    assert ".config/blueprint.toml" in error
     assert _snapshot(tmp_path) == before
     assert set(tmp_path.rglob("*")) == paths
 
 
 @pytest.mark.parametrize("blocked", [".config", ".config/blueprint/base.just", "legacy-source", "planned-preset", "protected-table"])
 def test_init_preflights_every_write_before_moving_state(tmp_path: Path, blocked: str, capsys: pytest.CaptureFixture[str]) -> None:
-    # shelf-nbmm.2: neither a blocked move nor a later render failure may leave a partial migration.
     source = tmp_path / "docs/blueprint/blueprint.toml"
     source.parent.mkdir(parents=True)
     source.write_text('[profile]\nstacks = ["shell"]\n')
@@ -328,7 +321,6 @@ def test_init_preflights_every_write_before_moving_state(tmp_path: Path, blocked
 
 
 def test_init_checks_state_destination_permissions_when_render_is_current(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    # shelf-nbmm.2: a move alone needs its own destination preflight, even when render plans no writes.
     canonical = tmp_path / ".config/blueprint.toml"
     canonical.parent.mkdir()
     canonical.write_text('[profile]\nstacks = ["shell"]\n')

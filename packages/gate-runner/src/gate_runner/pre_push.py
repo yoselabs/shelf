@@ -1,5 +1,3 @@
-"""The `pre-push` verb: run the gate command unless the push needs none (tags only, or a tree that already passed)."""
-
 from __future__ import annotations
 
 import os
@@ -19,8 +17,6 @@ __all__ = ["PrePush", "run_pre_push"]
 
 
 class PrePush(NamedTuple):
-    """What the verb was given: the repo and its receipts, the gate's name, the command and the runner, the hook's environment."""
-
     repo: Path
     receipts: Receipts | None
     gate: str
@@ -34,7 +30,7 @@ def _exec(push: PrePush, cmd: Sequence[str]) -> int:
     sys.stdout.flush()
     sys.stderr.flush()
     try:
-        os.execvpe(cmd[0], list(cmd), dict(push.env))  # noqa: S606 -- running the gate's own command is this verb's job
+        os.execvpe(cmd[0], list(cmd), dict(push.env))  # noqa: S606
     except OSError as err:
         push.say(f"cannot run {cmd[0]}: {err}")
         return 127
@@ -49,7 +45,7 @@ def run_pre_push(push: PrePush, stdin: TextIO) -> int:
         return 2
     if push.receipts is not None and GateState(push.repo, push.receipts, push.env).green(push.gate):
         always = inputs.always_steps(push.repo)
-        if always:  # the tree is green but these read the commits or things outside it
+        if always:
             push.say(f"tree already passed `{push.gate}`; still running {', '.join(always)} (they read more than the tree)")
             steps = [sys.executable, "-m", "gate_runner", "steps", "--all", "--repo", str(push.repo), "--runner", push.runner, *always]
             return _exec(push, steps)

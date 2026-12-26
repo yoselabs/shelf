@@ -1,5 +1,3 @@
-"""A loopback browser authority boundary, including unauthenticated health requests."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -12,8 +10,6 @@ if TYPE_CHECKING:
 
 
 class LoopbackBoundary:
-    """Refuse a foreign Host or Origin before any inner HTTP route can run."""
-
     def __init__(self, app: ASGIApp) -> None:
         self._app = app
 

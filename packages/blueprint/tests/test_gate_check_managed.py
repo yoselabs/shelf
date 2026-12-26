@@ -1,5 +1,3 @@
-"""gate.check-managed: `just check` is blueprint's; a hand-written one fails, and the Plan's fix swaps in the rendered gate."""
-
 from __future__ import annotations
 
 import re
@@ -19,7 +17,6 @@ if TYPE_CHECKING:
 
 _ROW = "gate.check-managed"
 _PYPROJECT = '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n'
-# What iorlas-delegate had: a python-uv core, a node console and shell scripts, one hand-written gate over all three.
 _DELEGATE = """\
 set shell := ["bash", "-euo", "pipefail", "-c"]
 

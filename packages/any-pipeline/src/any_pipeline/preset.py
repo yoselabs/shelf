@@ -1,5 +1,3 @@
-"""A ruff preset for modules that build pipelines: the raw tools this package replaces are banned, with the reason."""
-
 from __future__ import annotations
 
 BANNED = {
@@ -12,6 +10,5 @@ BANNED = {
 
 
 def ruff_config() -> str:
-    """The preset as ruff.toml text: the bans, bare `except:`, and blocking calls inside `async def`."""
     bans = "\n".join(f'"{name}" = {{ msg = "{why}" }}' for name, why in BANNED.items())
     return f'[lint]\nselect = ["TID251", "E722", "ASYNC"]\n\n[lint.flake8-tidy-imports.banned-api]\n{bans}\n'

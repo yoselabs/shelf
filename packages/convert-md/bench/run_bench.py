@@ -29,21 +29,19 @@ ENGINES_DIR = BENCH_DIR / "engines"
 
 @dataclass(frozen=True)
 class Engine:
-    name: str  # output label + runner stem
-    specs: tuple[str, ...]  # isolated `uv run --with` package spec(s)
+    name: str
+    specs: tuple[str, ...]
     timeout_s: int
 
     def runner_path(self) -> Path:
         return ENGINES_DIR / f"run_{self.name}.py"
 
 
-# PDF grid.
 _PDF_ENGINES: list[Engine] = [
     Engine("markitdown", ("markitdown[pdf]",), 120),
     Engine("pymupdf4llm", ("pymupdf4llm",), 120),
 ]
 
-# docx capability-grid (design.md D3).
 _DOCX_ENGINES: list[Engine] = [
     Engine("markitdown", ("markitdown[docx]",), 120),
     Engine("mammoth", ("mammoth", "html2text"), 120),
@@ -103,10 +101,6 @@ def _corpus_for(fmt: str) -> list[Path]:
 
 
 def main() -> None:
-    """Usage: run_bench.py [format] [engine] [file1,file2]
-
-    format defaults to .pdf (back-compat); pass `.docx` for the docx grid.
-    """
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("format", nargs="?", default=".pdf", help="corpus format, default .pdf; .docx for the docx grid")
     parser.add_argument("engine", nargs="?", default=None, help="run only this engine")

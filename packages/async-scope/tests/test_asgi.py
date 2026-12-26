@@ -1,12 +1,3 @@
-"""Real sockets, a real uvicorn, a real client.
-
-Every test here binds a loopback port and speaks HTTP over it. That is the point:
-both behaviours this module exists for are invisible to a mock — one is a global
-that another library sets behind uvicorn's back, the other is a shutdown that
-hangs only when a real connection is still open. A fake server passes both while
-broken.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -28,7 +19,6 @@ Message = dict[str, object]
 async def _ok_app(
     scope: Mapping[str, object], receive: Callable[[], Awaitable[Message]], send: Callable[[Message], Awaitable[None]]
 ) -> None:
-    """A minimal ASGI app that answers every request with 200 `pong`."""
     if scope["type"] == "lifespan":
         await _drain_lifespan(receive, send)
         return
@@ -39,11 +29,6 @@ async def _ok_app(
 async def _never_finishing_app(
     scope: Mapping[str, object], receive: Callable[[], Awaitable[Message]], send: Callable[[Message], Awaitable[None]]
 ) -> None:
-    """Starts a response and then holds the connection open forever.
-
-    The shape of a server-sent-event stream or a request blocked on a subprocess —
-    which is what makes uvicorn's graceful drain never finish.
-    """
     if scope["type"] == "lifespan":
         await _drain_lifespan(receive, send)
         return
@@ -62,9 +47,6 @@ async def _drain_lifespan(receive: Callable[[], Awaitable[Message]], send: Calla
             return
 
 
-# --- bind_loopback ------------------------------------------------------
-
-
 def test_bind_loopback_picks_a_free_port_and_reports_it() -> None:
     sock = bind_loopback()
     try:
@@ -76,7 +58,6 @@ def test_bind_loopback_picks_a_free_port_and_reports_it() -> None:
 
 
 def test_bind_loopback_picks_a_different_port_each_time() -> None:
-    """Why `port=0` instead of a constant: two of these must be able to coexist."""
     first = bind_loopback()
     second = bind_loopback()
     try:
@@ -97,12 +78,8 @@ def test_bind_loopback_raises_serve_error_on_a_taken_port() -> None:
 
 
 def test_bind_loopback_closes_the_socket_when_the_bind_fails() -> None:
-    """A failed bind must not leak the descriptor it opened to try."""
     with pytest.raises(ServeError):
-        bind_loopback(host="203.0.113.1")  # TEST-NET-3: not on any local interface
-
-
-# --- serve_asgi ---------------------------------------------------------
+        bind_loopback(host="203.0.113.1")
 
 
 async def test_serve_asgi_answers_a_real_request() -> None:
@@ -129,10 +106,6 @@ async def test_serve_asgi_releases_the_port_on_exit() -> None:
 
 
 async def test_a_failed_startup_raises_instead_of_exiting_the_process() -> None:
-    """uvicorn reports a failed lifespan as `SystemExit`, because it is written to
-    be a program. Inside someone else's process that is a request to exit, and
-    `BaseException` means no ordinary `except` between here and the top will stop
-    it — one bad app would end the whole run instead of this one serve."""
 
     async def exploding_app(scope: Mapping[str, object], receive: object, send: object) -> None:
         msg = "lifespan refused"
@@ -145,20 +118,14 @@ async def test_a_failed_startup_raises_instead_of_exiting_the_process() -> None:
 
 async def test_a_server_that_never_starts_gives_up_instead_of_spinning() -> None:
     async def silent_app(scope: Mapping[str, object], receive: object, send: object) -> None:
-        await asyncio.sleep(3600)  # never completes lifespan startup
+        await asyncio.sleep(3600)
 
     with pytest.raises(ServeError, match="did not start within"):
         async with serve_asgi(silent_app, startup_timeout=0.5):
             pass
 
 
-# --- the two lessons ----------------------------------------------------
-
-
 async def test_a_second_serve_is_not_poisoned_by_the_first() -> None:
-    """sse-starlette copies uvicorn's `should_exit` into a module-global and never
-    resets it, so the flag that stopped serve #1 is still set when serve #2 starts
-    and aborts its first streaming response. Poison it by hand and serve again."""
     from sse_starlette.sse import AppStatus  # noqa: PLC0415
 
     AppStatus.should_exit = True
@@ -170,19 +137,12 @@ async def test_a_second_serve_is_not_poisoned_by_the_first() -> None:
 
 
 async def test_two_serves_in_one_process_both_answer() -> None:
-    """The end-to-end shape of the same bug: serial serves, as a suite does."""
     for _ in range(2):
         async with serve_asgi(_ok_app) as url, httpx.AsyncClient() as client:
             assert (await client.get(f"{url}/ping")).status_code == 200
 
 
 async def test_teardown_does_not_wait_for_a_stream_that_never_ends() -> None:
-    """A graceful shutdown drains open connections; this connection never drains.
-
-    On uvicorn 0.51 `force_exit` does not rescue this on its own — `serve()` simply
-    does not return — so what is being checked is that the grace expires and the
-    cancel finishes the job, rather than the caller paying an open-ended wait.
-    """
     loop = asyncio.get_running_loop()
 
     async with serve_asgi(_never_finishing_app, shutdown_grace=1.0) as url:
@@ -190,17 +150,13 @@ async def test_teardown_does_not_wait_for_a_stream_that_never_ends() -> None:
         request = client.build_request("GET", f"{url}/stream")
         response = await client.send(request, stream=True)
         assert response.status_code == 200
-        # Deliberately NOT closed: an open connection is the precondition.
         entered = loop.time()
 
-    # The grace expires (uvicorn will not return here) and the cancel takes over
-    # immediately, so teardown costs the grace and not a second more.
     assert loop.time() - entered < 2.0
     await client.aclose()
 
 
 async def test_the_port_is_free_even_after_a_stream_held_it_open() -> None:
-    """The leak the graceful drain causes is a LISTEN socket nothing ever closes."""
     async with serve_asgi(_never_finishing_app) as url:
         port = int(url.rsplit(":", 1)[1])
         client = httpx.AsyncClient(timeout=30.0)
@@ -213,9 +169,6 @@ async def test_the_port_is_free_even_after_a_stream_held_it_open() -> None:
     finally:
         probe.close()
         await client.aclose()
-
-
-# --- IPv6 and non-loopback binds ----------------------------------------
 
 
 def test_bind_loopback_binds_an_ipv6_literal_with_the_ipv6_family() -> None:

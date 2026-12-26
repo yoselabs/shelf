@@ -1,5 +1,3 @@
-"""The memory budget: a run over it is a failure, not a quiet success."""
-
 from __future__ import annotations
 
 from any_stt.errors import AnySpeechError
@@ -8,7 +6,7 @@ DEFAULT_BUDGET_GB = 8.0
 
 
 class MemoryBudgetError(AnySpeechError):
-    """An engine's measured peak went past the budget."""
+    pass
 
 
 def check_peak(peak_gb: float | None, budget_gb: float) -> None:

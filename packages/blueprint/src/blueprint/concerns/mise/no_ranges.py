@@ -1,14 +1,3 @@
-"""`stack.mise-no-ranges`: no mise config the repo owns holds `latest` or a version range, under any file name (shelf-9g07).
-
-pix ran out of memory on 2026-12-04: `"npm:@openchamber/web" = "latest"` in `images/devbox/mise-config.toml`, installed as
-`/etc/mise/config.toml`. mise resolves `latest` over the network, here with `npm view`, and that `npm` was a mise shim: the lookup
-re-entered mise, which looked `latest` up again, ~4,240 processes at ~40 MB each. An exact version needs no lookup.
-
-`tool_pins` judges `mise.toml` only. A mise config can sit under any name (an image's file copied to `/etc/mise/`), so this reads
-every tracked `.toml` that has a `[tools]` table. A file open costs ~20 ms under a file scanner: a name that is never a mise config
-is skipped, and a file's text is tested for `tools` before it is parsed.
-"""
-
 from __future__ import annotations
 
 import re
@@ -25,7 +14,6 @@ if TYPE_CHECKING:
     from blueprint.model import Context, Finding
 
 _FLOOR = re.compile(r"^>=\s*\d")
-# Config files of other tools: never a mise config, so never opened.
 _NOT_MISE = frozenset({"pyproject.toml", "Cargo.toml", uv_tool.CONFIG, *RUFF_CONFIG_FILES, PYREFLY_FILE, "blueprint.toml", "rustfmt.toml"})
 _SHOWN = 6
 _SPEC_TYPES = frozenset({str, dict, list})
@@ -43,17 +31,12 @@ def _tracked_toml(ctx: Context) -> list[str]:
 
 
 def _tools(ctx: Context, rel: str) -> dict[str, object]:
-    """The entries of `rel`'s `[tools]` table that are mise specs (a string, a table or a list), empty when it has none.
-
-    A scalar entry (`flags = true`) is no spec and is skipped, never hiding its neighbours; a table of only scalars is no mise config.
-    """
     if "tools" not in (ctx.read(rel) or ""):
         return {}
     return {key: spec for key, spec in toml_table(ctx.toml(rel), "tools").items() if type(spec) in _SPEC_TYPES}
 
 
 def _versions(spec: object) -> list[str]:
-    """Each version a mise entry asks for: a string, the `version` of a table, the items of a list; empty text when it names none."""
     if isinstance(spec, dict):
         return [str(spec.get("version", ""))]
     if isinstance(spec, list):
@@ -72,7 +55,6 @@ def _unpinned(key: str, spec: object, machine_owned: frozenset[str]) -> list[str
     layer="stack",
 )
 def mise_no_ranges(ctx: Context) -> Finding:
-    """Read every tracked `.toml` with a `[tools]` table; no network. The pin enforces it (ADR 0018)."""
     machine_owned = floored()
     found: list[str] = []
     files = 0

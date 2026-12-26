@@ -1,19 +1,3 @@
-"""Async poll-diff-publish: read a source on an interval, tell every subscriber only what changed.
-
-Transport-free: this module knows nothing of HTTP or server-sent events (see :mod:`event_bus.sse` for the framing).
-Stdlib only.
-
-The protocol a subscriber sees, in order of life:
-
-- the first subscriber takes the baseline at once (so nothing between its connection and the next poll is lost);
-  with nobody subscribed the baseline is forgotten and the poller stops;
-- a change arrives as :class:`Upsert`, :class:`Gone` or :class:`Row`;
-- a read that raises is told once as :class:`Error` (never shown stale), and the poller carries on;
-- when the read works again every subscriber gets :class:`Resync`: what it holds may be stale, reload it;
-- a subscriber that cannot keep up is dropped (its iteration ends); it reconnects and reloads;
-- more than ``max_subscribers`` is refused with :class:`TooManySubscribersError`.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -34,7 +18,7 @@ _V = TypeVar("_V")
 
 
 class _Closed:
-    """The end-of-subscription marker in a queue."""
+    pass
 
 
 _CLOSED = _Closed()
@@ -42,64 +26,52 @@ _CLOSED = _Closed()
 
 @dataclass(frozen=True)
 class Upsert:
-    """``key`` is new or its ``value`` changed (compared by ``==``, so values need equality)."""
-
     key: Hashable
     value: object
 
 
 @dataclass(frozen=True)
 class Gone:
-    """``key`` is no longer in the source."""
-
     key: Hashable
 
 
 @dataclass(frozen=True)
 class Row:
-    """One line that was not in the tail before."""
-
     row: Hashable
 
 
 @dataclass(frozen=True)
 class Error:
-    """The source could not be read; told once per distinct text."""
-
     text: str
 
 
 @dataclass(frozen=True)
 class Resync:
-    """The source can be read again after an :class:`Error`: reload everything."""
+    pass
 
 
 Event: TypeAlias = Upsert | Gone | Row | Error | Resync
 
 
 class EventBusError(Exception):
-    """Root of every exception this package raises."""
+    pass
 
 
 class ReadFailedError(EventBusError):
-    """Raised by a read to fail with exactly this text (anything else is told as ``Type: message``)."""
+    pass
 
 
 class TooManySubscribersError(EventBusError):
-    """``max_subscribers`` are already listening."""
+    pass
 
 
 class Differ(Protocol[_T_contra]):
-    """Turns each read into events; holds what was last seen."""
-
     def compare(self, value: _T_contra) -> list[Event]: ...
 
     def forget(self) -> None: ...
 
 
 class Keyed(Generic[_K, _V]):
-    """Diff a mapping: :class:`Upsert` for a new or changed key, :class:`Gone` for a vanished one."""
-
     def __init__(self) -> None:
         self._known: dict[_K, _V] | None = None
 
@@ -115,11 +87,6 @@ class Keyed(Generic[_K, _V]):
 
 
 class Tail(Generic[_K]):
-    """Diff the rows of an append-only tail: a row is new when it stands more often than before.
-
-    Identical rows are told apart by how often each stands in the tail (a multiset), so two equal lines of one second both arrive.
-    """
-
     def __init__(self) -> None:
         self._seen: Counter[_K] | None = None
 
@@ -141,8 +108,6 @@ class Tail(Generic[_K]):
 
 
 class Together(Generic[_A, _B]):
-    """Diff a pair read by two diffs, in order (a board and a log in one stream). Nest it for more."""
-
     def __init__(self, first: Differ[_A], second: Differ[_B]) -> None:
         self._first, self._second = first, second
 
@@ -155,14 +120,11 @@ class Together(Generic[_A, _B]):
 
 
 class Subscription:
-    """One listener's unsent events. Iterate it; the iteration ends when the subscriber is dropped or the hub closes."""
-
     def __init__(self, depth: int) -> None:
         self._queue: asyncio.Queue[Event | _Closed] = asyncio.Queue(depth)
         self.dropped = False
 
     def offer(self, event: Event) -> bool:
-        """Queue ``event``; False (and the subscription is dropped) when it is full. The hub's call, not a listener's."""
         if self._queue.full():
             self._drop()
             return False
@@ -170,14 +132,12 @@ class Subscription:
         return True
 
     def _drop(self) -> None:
-        """Forget what is unsent and end the iteration: the listener reconnects and reloads."""
         self.dropped = True
         while not self._queue.empty():
             self._queue.get_nowait()
         self._queue.put_nowait(_CLOSED)
 
     async def get(self) -> Event | None:
-        """The next event; None once the subscription has ended."""
         item = await self._queue.get()
         if isinstance(item, _Closed):
             self._queue.put_nowait(item)
@@ -190,12 +150,6 @@ class Subscription:
 
 
 class Snapshots(Generic[_T]):
-    """Poll ``read`` every ``interval`` seconds while anyone listens; publish ``diff``'s events to every subscriber.
-
-    ``read`` is async (wrap a blocking read in ``asyncio.to_thread``). ``depth`` is how many unsent events one subscriber may hold
-    before it is dropped.
-    """
-
     def __init__(
         self, read: Callable[[], Awaitable[_T]], diff: Differ[_T], *, interval: float = 2.0, max_subscribers: int = 16, depth: int = 256
     ) -> None:
@@ -211,7 +165,6 @@ class Snapshots(Generic[_T]):
 
     @contextlib.asynccontextmanager
     async def subscribe(self) -> AsyncGenerator[Subscription]:
-        """Listen for the block. The first listener takes the baseline before this returns; the last one stops the poller."""
         if len(self._subscribers) >= self._max:
             message = f"{self._max} subscribers already listen"
             raise TooManySubscribersError(message)
@@ -231,7 +184,6 @@ class Snapshots(Generic[_T]):
                 await self._stop()
 
     async def poll(self) -> None:
-        """One read, diffed and published. The poller calls this every interval; calling it directly is a poll now."""
         async with self._lock:
             for event in await self._events():
                 for each in tuple(self._subscribers):
@@ -261,7 +213,7 @@ class Snapshots(Generic[_T]):
             value = await self._read()
         except ReadFailedError as error:
             return self._failed(str(error))
-        except Exception as error:  # noqa: BLE001 -- whatever a read raises is told to the listeners, the poller carries on
+        except Exception as error:  # noqa: BLE001
             return self._failed(f"{type(error).__name__}: {error}")
         recovered, self._failure = self._failure is not None, None
         events = self._diff.compare(value)

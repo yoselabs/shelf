@@ -1,5 +1,3 @@
-"""Start a child as the leader of a session of its own, and hand back the ``Popen`` that :func:`stream_proc.stop_tree` stops."""
-
 from __future__ import annotations
 
 import subprocess
@@ -22,13 +20,6 @@ def spawn_leader(
     stdout: IO[bytes] | int = subprocess.DEVNULL,
     stderr: IO[bytes] | int = subprocess.STDOUT,
 ) -> MeasuredPopen:
-    """``argv`` as a session leader, stdin ``/dev/null``, returned at once; its whole tree is :func:`stop_tree`'s to stop.
-
-    ``pass_fds`` are the only descriptors above 2 the child inherits, at the numbers they have here (they stay non-inheritable
-    in this process). ``stdout`` and ``stderr`` are what ``Popen`` takes; a ``PIPE`` is the caller's to read. ``env`` is used as
-    given (None inherits). A SIGTERM or SIGINT landing during the spawn stops the child it started and then runs its handler.
-    A spawn failure (``FileNotFoundError``, ``PermissionError``) raises natively.
-    """
     child, hold = popen_held(
         list(argv),
         cwd=cwd,

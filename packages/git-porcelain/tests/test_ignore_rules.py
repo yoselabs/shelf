@@ -1,5 +1,3 @@
-"""The literal ignore rule: one exact path, nothing a glob could add."""
-
 from __future__ import annotations
 
 import pytest

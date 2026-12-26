@@ -1,5 +1,3 @@
-"""Throwaway git repos for the state tests."""
-
 from __future__ import annotations
 
 import os
@@ -13,8 +11,6 @@ if TYPE_CHECKING:
 
 
 class Git:
-    """A throwaway git repo for state tests: a committer identity, no global config."""
-
     def __init__(self, root: Path) -> None:
         self.root = root
         self.env = {
@@ -51,20 +47,14 @@ def repo(tmp_path: Path) -> Git:
     return made
 
 
-# What a gate, a hook runner or a git hook leaves in the environment of the suite it runs. `PRE_COMMIT_TO_REF` is the sha being pushed:
-# `GateState.green` reads it, so under the pre-push hook every throwaway clone's "this tree already passed" answered no and 13 tests of
-# test_inputs.py failed (2026-11-28); `GATE_FAIL_FAST`, `GATE_SLOTS` and the budgets change what `gate_runner steps` does the same way.
 _OUTER = ("PRE_COMMIT", "GATE_", "GATE_RUNNER")
 
 
 @pytest.fixture(autouse=True)
 def _private_gate_lease(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """A test that runs `steps` queues behind its own lease folder, never the real gate that may be running this suite, and decides
-    as if no hook ran it: the outer gate's and hook's variables are dropped (the descriptor number is an xdist worker's pipe in here).
-    It starts outside any checkout: a `steps` with no `--repo` must not read (or write) the green record of the tree under test."""
     monkeypatch.chdir(tmp_path)
     for name in [name for name in os.environ if name.startswith(_OUTER)]:
         monkeypatch.delenv(name)
-    monkeypatch.setenv("GATE_VERBOSE", "1")  # the tests of the per-step lines read them; test_gate_compact.py turns it off
+    monkeypatch.setenv("GATE_VERBOSE", "1")
     monkeypatch.setenv("GATE_LEASE_ROOT", str(tmp_path / "gate-leases"))
-    monkeypatch.setenv("GATE_LOG_ROOT", str(tmp_path / "gate-logs"))  # a test's step logs never land beside a real run's
+    monkeypatch.setenv("GATE_LOG_ROOT", str(tmp_path / "gate-logs"))

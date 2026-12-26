@@ -20,7 +20,3 @@ packages = ["src/any_path_glob"]
 
 [tool.ruff]
 extend = "../../pyproject.toml"
-
-[tool.ruff.lint.extend-per-file-ignores]
-# A fixed pseudo-random seed makes the dialect differential sweep reproducible.
-"tests/test_glob.py" = ["S311"]

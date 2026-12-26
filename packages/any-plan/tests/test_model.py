@@ -1,5 +1,3 @@
-"""The model interpreter: every outcome of every effect, an invariant per path."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -31,7 +29,7 @@ def job(*, fixed: bool) -> Program[Acquire | Release | Run, int]:
     yield Acquire(LOCK, 5.0)
     rc = yield from do(Run(("build",), 60.0))
     if rc != 0 and not fixed:
-        return rc  # the plan-as-data bug: the lock leaks on the failure path
+        return rc
     yield Release(LOCK)
     return rc
 
@@ -51,7 +49,7 @@ def test_a_failed_effect_is_thrown_into_the_program() -> None:
     def prog() -> Program[Read, str]:
         try:
             yield from do(Read(Path("f")))
-        except Exception as error:  # noqa: BLE001 - the test names the type below
+        except Exception as error:  # noqa: BLE001
             return type(error).__name__
         return "ok"
 
@@ -65,7 +63,7 @@ def test_enumeration_is_capped() -> None:
             yield from do(Run(("x",), 1.0))
 
     with pytest.raises(ExplosionError):
-        explore(prog, outcomes={Run: (0, 1, 2)}, max_paths=1000)  # 3**12 paths
+        explore(prog, outcomes={Run: (0, 1, 2)}, max_paths=1000)
 
 
 def test_an_effect_without_outcomes_is_refused() -> None:
@@ -81,7 +79,7 @@ def test_a_bug_is_not_an_outcome() -> None:
         yield from do(Read(Path("f")))
         raise ZeroDivisionError
 
-    with pytest.raises(ZeroDivisionError):  # a defect leaves the error channel: explore does not fold it into a path
+    with pytest.raises(ZeroDivisionError):
         explore(prog, outcomes={Read: (b"x",)})
 
 

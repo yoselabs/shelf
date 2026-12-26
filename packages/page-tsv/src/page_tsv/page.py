@@ -1,12 +1,3 @@
-r"""Hybrid ``page-tsv`` encoder for ``Page[T]`` envelopes.
-
-Output is JSON-shaped: envelope metadata stays structured, ``items`` is a single
-TSV string, and ``_items_format = "tsv"`` discriminates from a plain JSON page
-where ``items`` would be a list. Top-level wire format remains ``"json"``; agents
-that don't know about ``_items_format`` still get a parseable JSON object with a
-string ``items`` value (and can fall back to splitting on ``\n`` to inspect rows).
-"""
-
 from __future__ import annotations
 
 import json
@@ -24,11 +15,6 @@ T = TypeVar("T")
 
 
 def _item_columns(page: Page[T]) -> list[str]:
-    """Pull the TSV header columns from the resolved item type's ``model_fields``.
-
-    Falls back to the UNION of every item's dump keys when the type isn't
-    statically resolvable (rare under the type-driven dispatch).
-    """
     items_field = type(page).model_fields.get("items")
     if items_field is not None:
         ann = items_field.annotation
@@ -40,18 +26,10 @@ def _item_columns(page: Page[T]) -> list[str]:
                 if fields is not None:
                     return list(fields.keys())
 
-    # Fallback: `derive_columns` — the union of every item's keys. NOT the first
-    # item's; see its docstring for what reading one row as the schema cost.
     return derive_columns(list(page.items))
 
 
 def assemble_page_envelope(envelope_no_items: Mapping[str, object], rows: Sequence[object], columns: list[str]) -> str:
-    """Serialize a page-shaped dict into the wire JSON string.
-
-    Take the envelope (with ``items`` already excluded), the row list, and the
-    resolved TSV columns; return JSON with ``items`` replaced by a TSV blob and the
-    ``_items_format`` discriminator set.
-    """
     envelope: dict[str, object] = dict(envelope_no_items)
     envelope["items"] = encode_tsv(list(rows), columns=columns)
     envelope["_items_format"] = "tsv"
@@ -59,10 +37,6 @@ def assemble_page_envelope(envelope_no_items: Mapping[str, object], rows: Sequen
 
 
 def encode_page_tsv(page: Page[T]) -> str:
-    """Encode a ``Page[T]`` as a JSON envelope with an embedded TSV ``items`` string.
-
-    The envelope also carries a ``_items_format = "tsv"`` discriminator.
-    """
     return assemble_page_envelope(
         page.model_dump(mode="json", exclude={"items"}),
         list(page.items),

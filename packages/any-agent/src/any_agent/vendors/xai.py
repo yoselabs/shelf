@@ -1,5 +1,3 @@
-"""xAI (Grok), reached through opencode."""
-
 from any_agent.vendors import Vendor
 
 VENDOR = Vendor(

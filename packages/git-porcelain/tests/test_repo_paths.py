@@ -1,5 +1,3 @@
-"""Path safety: the text rules (carried verbatim from the factory that found them) and the checkout walk."""
-
 from __future__ import annotations
 
 import os
@@ -52,7 +50,8 @@ def test_the_text_rules(path: str, why: str) -> None:
 
 def test_ordinary_paths_are_safe() -> None:
     assert [unsafe_repo_path(p) for p in ("a.txt", "src/pkg/mod.py", "x" * 255, "docs/.hidden")] == [None] * 4
-    assert not dot_git(".gitignore") and not dot_git("gitignore")
+    assert not dot_git(".gitignore")
+    assert not dot_git("gitignore")
 
 
 @pytest.mark.parametrize("path", [".github/x", ".gitignore", "a/.gitmodules", ".g\u200bitattributes"])
@@ -86,7 +85,7 @@ def test_the_checkout_walk_refuses_symlinks_modes_size_and_missing_files(tmp_pat
         "gone.txt": "file is missing or unreadable",
         "dir": "not a plain file",
     }
-    assert unsafe_checkout_file(tmp_path, ".git/x", file_cap=50) == "dot-git name"  # the text rules run first
+    assert unsafe_checkout_file(tmp_path, ".git/x", file_cap=50) == "dot-git name"
 
 
 @pytest.mark.skipif(os.name != "posix", reason="a FIFO needs POSIX")
@@ -124,7 +123,7 @@ def test_a_deletion_is_a_plain_file_of_the_baseline_that_is_gone_from_the_checko
         "exe.sh": "baseline mode is 100755, only 100644 files may be changed",
         "new.txt": "path is not in the baseline",
         ".git/x": "dot-git name",
-        "dir/in.txt": None,  # the folder is absent: a deletion of everything below it
+        "dir/in.txt": None,
     }
     assert (
         unsafe_checkout_deletion(tmp_path, "linked/x", baseline={"linked/x": ("100644", "s")}) == "folder 'linked' is not a real directory"

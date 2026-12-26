@@ -1,5 +1,3 @@
-"""Behaviour of any-yaml through its public API."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -56,7 +54,6 @@ def test_dump_is_block_style_one_field_per_line() -> None:
 
 @pytest.mark.parametrize("line_break", ["\n", "\r", "\r\n", "\x85", "\u2028", "\u2029"])
 def test_yaml_line_breaks_round_trip(line_break: str) -> None:
-    # shelf-akdx: YAML must preserve strings in prose, keys and appended items.
     text = f"x{line_break}y"
     data = {text: text, "prose": f"First paragraph.{line_break}Second paragraph."}
     assert load(dump(text)) == text
@@ -99,7 +96,6 @@ def test_merges_preserve_block_scalar_header_comments(style: str) -> None:
 @pytest.mark.parametrize("line_break", ["\u2028", "\u2029"])
 @pytest.mark.parametrize("anchor", ["", "&words "])
 def test_merges_preserve_unicode_block_values_comments_and_aliases(style: str, line_break: str, anchor: str) -> None:
-    # shelf-akdx: escaping must use logical text before folded markers exist.
     document = f"v: {anchor}{style} # keep\n  one\n  two{line_break}\n"
     if anchor:
         document += "alias: *words\n"
@@ -174,7 +170,6 @@ def test_flow_targeted_keys_within_rendered_limit_use_one_physical_line(key: str
 @pytest.mark.parametrize("char", ["\u2028", "\u2029", "\x85", "\r", "\n", "\t"])
 @pytest.mark.parametrize("length", [510, 511, 512, 513])
 def test_flow_keys_at_escaped_length_limit_remain_readable(char: str, length: int) -> None:
-    # shelf-akdx: YAML's simple-key limit counts the rendered escapes and quotes.
     data = {char * length: 1}
     assert load(flow_lines(data)) == data
 
@@ -217,7 +212,6 @@ def test_append_handles_document_line_endings(line_break: str) -> None:
 
 
 def test_append_colon_prefixed_plain_key_keeps_main_bytes() -> None:
-    # shelf-akdx: the leading colon belongs to the key.
     assert append_item(dump({":foo": []}), ":foo", "next") == ":foo:\n  - next\n"
 
 

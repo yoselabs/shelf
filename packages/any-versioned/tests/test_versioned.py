@@ -53,7 +53,7 @@ def test_a_missing_version_key_is_unknown() -> None:
 
 def test_a_document_that_is_not_an_object_is_unknown() -> None:
     with pytest.raises(UnknownVersionError):
-        V2.read([1, 2])  # type: ignore[arg-type]  # what json.loads may hand over
+        V2.read([1, 2])  # type: ignore[arg-type]
 
 
 def test_too_new_says_so() -> None:

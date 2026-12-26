@@ -1,10 +1,3 @@
-"""Every pattern git-porcelain classifies a diagnostic by has a sample of what git printed, and matches it.
-
-The samples are output of git 2.53.0 (``LC_ALL=C``), captured by hand for the failures a script can provoke; an entry
-marked ``source`` is git's own message string where the fault (a full disk, a lost fetch race) cannot be provoked.
-A git release that rewords a message turns its sample stale: re-capture it, then fix the pattern.
-"""
-
 from __future__ import annotations
 
 import pytest
@@ -16,11 +9,11 @@ _SAMPLES: dict[str, list[str]] = {
     "REF_STALE": ["error: cannot lock ref 'refs/heads/qq': is at 7de61ba3 but expected 11111111"],
     "REF_LOCK": [
         "fatal: cannot lock ref 'refs/heads/zz': Unable to create '/tmp/r/.git/refs/heads/zz.lock': File exists.",
-        "error: fetching ref refs/remotes/origin/main failed: reference already exists",  # source: git 2.53 fetch race
+        "error: fetching ref refs/remotes/origin/main failed: reference already exists",
     ],
     "REF_RACE": [
         "fatal: cannot lock ref 'refs/heads/zz': Unable to create '/tmp/r/.git/refs/heads/zz.lock': File exists.",
-        "error: unable to update local ref",  # source: builtin/fetch.c
+        "error: unable to update local ref",
     ],
     "LOCKED": [
         "fatal: Unable to create '/tmp/r/.git/index.lock': File exists.",
@@ -34,14 +27,12 @@ _SAMPLES: dict[str, list[str]] = {
     "NO_BRANCH_NAMED": ["fatal: no branch named 'nonesuch'"],
     "TAG_EXISTS": ["fatal: tag 't' already exists"],
     "NOT_FAST_FORWARD": ["fatal: Not possible to fast-forward, aborting."],
-    "MISSING_REVISION": ["fatal: bad revision 'nope'"],  # source: git log --end-of-options nope
+    "MISSING_REVISION": ["fatal: bad revision 'nope'"],
     "AMBIGUOUS_REVISION": ["fatal: ambiguous argument 'nope': unknown revision or path not in the working tree."],
     "MERGE_NOT_MERGEABLE": ["merge: nope - not something we can merge"],
     "NOT_A_REPO_HERE": ["fatal: not a git repository (or any of the parent directories): .git"],
-    "NOT_A_REPO_MOUNT": [
-        "fatal: not a git repository (or any parent up to mount point /)"
-    ],  # source: Linux, GIT_DISCOVERY_ACROSS_FILESYSTEM unset
-    "NOT_A_REPO_PATH": ["fatal: not a git repository: '/tmp/x'"],  # source: GIT_DIR pointing at a non-repository
+    "NOT_A_REPO_MOUNT": ["fatal: not a git repository (or any parent up to mount point /)"],
+    "NOT_A_REPO_PATH": ["fatal: not a git repository: '/tmp/x'"],
     "CANNOT_CHANGE_DIR": ["fatal: cannot change to '/nonexistent': No such file or directory"],
     "IDENTITY_UNKNOWN": ["Author identity unknown\n\n*** Please tell me who you are."],
     "NOT_A_HOOK": [
@@ -50,7 +41,7 @@ _SAMPLES: dict[str, list[str]] = {
         "fatal: Unable to create '/tmp/r/.git/index.lock': File exists.",
         "error: Committing is not possible because you have unmerged files.",
         "fatal: You have nothing to amend.",
-        "fatal: failed to write commit object",  # source: builtin/commit.c
+        "fatal: failed to write commit object",
     ],
 }
 

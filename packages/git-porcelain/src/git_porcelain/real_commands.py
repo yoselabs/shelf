@@ -1,5 +1,3 @@
-"""Checkout command outcomes: refusals retain all diagnostics, spawn errors raise."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

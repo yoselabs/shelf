@@ -1,5 +1,3 @@
-"""The fix of row `dev.session-declared`: the `any-dev` dev dependency from the shelf snapshot tag."""
-
 from __future__ import annotations
 
 import re
@@ -16,16 +14,11 @@ if TYPE_CHECKING:
 
 
 def _pin_as_tag(name: str, tag: str) -> Callable[[str], str]:
-    """`uv add name @ git+url@tag` records the tag as `rev`; the shelf spelling is `tag` (a no-op when the entry is not there yet)."""
     line = re.compile(rf'^({re.escape(name)} = \{{.*?)\brev = "{re.escape(tag)}"', re.MULTILINE)
     return lambda text: line.sub(rf'\1tag = "{tag}"', text)
 
 
 def add_any_dev(ctx: Context) -> Fix | None:
-    """The `any-dev` dev dependency from the shelf snapshot tag, as a PEP 508 direct reference (every uv takes it, `--git` is newer).
-
-    `uv add` writes `rev = "<tag>"`, so the entry is rewritten to the shelf's `tag =` spelling and the lock refreshed after it.
-    """
     pyproject, folder = ctx.py("pyproject.toml"), ctx.py_folder()
     if not (ctx.repo / pyproject).is_file() or dev_session_row.has_dependency(ctx, pyproject):
         return None

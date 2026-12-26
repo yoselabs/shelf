@@ -1,5 +1,3 @@
-"""Tool pins: every tool the repo runs is pinned exactly in mise.toml, locked, and installed at that version (ADR 0024)."""
-
 from __future__ import annotations
 
 import shutil
@@ -39,7 +37,6 @@ def _installed_row(repo: Repo) -> Row:
 
 
 def _refusing_tool(path: Path, stderr: str) -> None:
-    """A probe that fails with `stderr` on its mind and exits 1."""
     path.write_text(f"#!/bin/sh\ncat >&2 <<'EOF'\n{stderr}\nEOF\nexit 1\n", encoding="utf-8")
     path.chmod(0o755)
 
@@ -120,7 +117,6 @@ def test_exact_pins_locked_with_an_install_recipe_pass(repo: Repo) -> None:
     ],
 )
 def test_python_pins_agree_across_both_checkpoints(repo: Repo, backend: str, version: str, expected: Verdict) -> None:
-    """shelf-gjbm: a published Python release needs no invented third component."""
     key = f"{backend}:import-linter"
     _tools_repo(repo, _PINS + f'"{key}" = "{version}"\n', _LOCK + f'\n[[tools."{key}"]]\nversion = "{version}"\n')
     rows = {r.id: r.verdict for r in run(repo.root, concern="stack", env=repo.env).rows}
@@ -169,7 +165,6 @@ def test_a_pin_missing_from_the_lock_fails(repo: Repo) -> None:
 
 
 def _lock_for(platforms: dict[str, tuple[str, ...]]) -> str:
-    """A lock with one entry per tool, each holding the platforms given."""
     out = "lockfile_version = 3\n"
     for tool, version in (("prek", "0.5.5"), ("github:gastownhall/beads", "1.3.1"), ("just", "1.58.0"), ("conda:ffmpeg", "8.0.1")):
         if tool in platforms:
@@ -179,7 +174,6 @@ def _lock_for(platforms: dict[str, tuple[str, ...]]) -> str:
 
 
 def test_a_tool_locked_for_fewer_platforms_than_its_neighbours_fails(repo: Repo) -> None:
-    """shelf-nbmm.140: a fresh clone on the missing platform fails `mise install --locked`."""
     both = ("macos-arm64", "linux-x64")
     _tools_repo(repo, lock=_lock_for({"prek": both, "github:gastownhall/beads": both, "just": ("macos-arm64",)}))
     verdict, evidence = _pins(repo)
@@ -199,7 +193,6 @@ _A2KAY_PINS = _PINS + '"aqua:reteps/dockerfmt" = "0.5.4"\n"npm:dclint" = "3.1.0"
 
 
 def _a2kay_lock(*, dockerfmt: str) -> str:
-    """a2kay after `mise lock`: dockerfmt lists the platforms it ships none for, npm:dclint has no platform data at all."""
     both = ("macos-arm64", "linux-x64", "macos-x64", "windows-x64")
     out = _lock_for({"prek": both, "github:gastownhall/beads": both, "just": both})
     out += f'\n[[tools."aqua:reteps/dockerfmt"]]\nversion = "0.5.4"\nbackend = "aqua:reteps/dockerfmt"\n{dockerfmt}'
@@ -208,7 +201,6 @@ def _a2kay_lock(*, dockerfmt: str) -> str:
 
 
 def test_unsupported_platforms_and_platformless_backends_are_a_legitimate_lock_state(repo: Repo) -> None:
-    """shelf-nbmm.205: `mise lock` wrote this on a2kay and the row still failed after it."""
     _tools_repo(repo, _A2KAY_PINS, _a2kay_lock(dockerfmt='unsupported_platforms = ["macos-x64", "windows-x64"]\n'))
     verdict, evidence = _pins(repo)
     assert verdict is Verdict.PASSING, evidence
@@ -286,8 +278,6 @@ def test_the_installed_versions_are_audit_only(repo: Repo) -> None:
 
 @pytest.mark.parametrize("tool", ["uv", "just", "prek", "bd", "godot"])
 def test_an_untrusted_mise_config_is_a_trust_finding_not_a_missing_install(repo: Repo, tool: str) -> None:
-    # Live run #6: every probe refused over the untrusted mise.toml and the audit said "not installed" three times.
-    # The stderr line carries a mise version; it is the cause, never this tool's version.
     repo.write("mise.toml", f'[tools]\n{tool} = "1.2.3"\n')
     _refusing_tool(repo.bin_dir / tool, f"mise 2025.10.12 ERROR: {repo.root}/mise.toml is not trusted, run `mise trust`")
     row = _installed_row(repo)
@@ -314,7 +304,6 @@ def test_a_probe_failing_for_another_reason_is_still_not_installed(repo: Repo) -
 
 
 def test_git_lfs_is_not_asked_for_in_mise_even_when_gitattributes_uses_lfs(repo: Repo) -> None:
-    # a consumer: a mise shim for git-lfs breaks `git clone` of an untrusted checkout (git runs it as a filter before `mise trust`).
     _tools_repo(repo)
     repo.write(".gitattributes", "*.png filter=lfs diff=lfs merge=lfs -text\n")
     assert _rows(repo)["stack.tool-pins"][0] is Verdict.PASSING
@@ -333,14 +322,12 @@ _EDIT_LOCK = '\n[[tools.ripgrep]]\nversion = "16.0.0"\n\n[[tools.ast-grep]]\nver
 
 
 def _code_repo(repo: Repo, pins: str = _PINS, lock: str = _LOCK) -> None:
-    """A repo with a code stack (python + uv): the tools agents edit with are then required too."""
     _tools_repo(repo, pins + 'uv = "0.13.0"\n', lock + '\n[[tools.uv]]\nversion = "0.13.0"\n')
     repo.write("pyproject.toml", '[project]\nname = "x"\nversion = "0"\n')
     repo.write("uv.lock", "")
 
 
 def test_a_code_repo_must_pin_rg_and_ast_grep(repo: Repo) -> None:
-    """Agents search with rg and bulk-edit with ast-grep; an unpinned one sends them hunting for a binary on disk."""
     _code_repo(repo)
     verdict, evidence = _pins(repo)
     assert verdict is Verdict.FAILING
@@ -371,7 +358,6 @@ def test_the_audit_asks_rg_and_ast_grep_their_version(repo: Repo) -> None:
 
 
 def test_a_python_repo_may_run_bare_just_pinned_in_mise(repo: Repo) -> None:
-    """`just` from mise (no rust-just dev dependency) is a first-class runner: pinned once, the repo's gate resolves with it."""
     _tools_repo(repo, _PINS + _EDIT_PINS + 'uv = "0.13.0"\n', _LOCK + _EDIT_LOCK + '\n[[tools.uv]]\nversion = "0.13.0"\n')
     repo.write("pyproject.toml", '[project]\nname = "x"\nversion = "0"\n')
     repo.write("uv.lock", "")

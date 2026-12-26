@@ -1,5 +1,3 @@
-"""Gate, test and verify settings live in `.config/blueprint.toml` too, so a repo without Python can set them (shelf-caap.12)."""
-
 from __future__ import annotations
 
 import tomllib
@@ -37,9 +35,6 @@ def _backend(repo: Repo, pyproject: str = '[project]\nname = "x"\n') -> None:
     repo.commit()
 
 
-# What the render already does, pinned before the Step record took it over.
-
-
 def test_preflight_runs_the_six_quick_steps_in_their_own_order_then_the_repos(repo: Repo) -> None:
     repo.write(
         "pyproject.toml",
@@ -62,12 +57,9 @@ def test_only_the_stacks_own_steps_are_scoped_to_its_folder(repo: Repo) -> None:
     inputs = _inputs(repo)
     assert inputs["test"] == ["backend/*"]
     assert inputs["lint-changed"] == ["*"]
-    assert inputs["typecheck"][0] == "*.py"  # every Python file is named to pyrefly, wherever it is
+    assert inputs["typecheck"][0] == "*.py"
     assert inputs["stdlib-shadow"] == ["*.py", "*.config/stdlib-shadow/*"]
     assert inputs["step-own"] == ["s/*", "*pyproject.toml"]
-
-
-# The neutral home.
 
 
 def test_a_repo_without_python_sets_gate_settings(repo: Repo) -> None:
@@ -136,7 +128,7 @@ def test_neutral_settings_start_the_stack_steps_and_the_whole_lint(repo: Repo) -
     repo.write("backend/app/a.py", "x = 1\n")
     repo.write("backend/app/b.py", "y = 1\n")
     _backend(repo)
-    assert _inputs(repo)["lint-changed"] == ["*"]  # the linters read every code file, wherever it is
+    assert _inputs(repo)["lint-changed"] == ["*"]
     assert _inputs(repo)["test"] == ["backend/*", STATE]
     repo.write(STATE, '[gate]\nspell-paths = ["app"]\n')
     repo.write("backend/app/a.py", "x = 2\n")
@@ -155,7 +147,6 @@ def test_a_planned_manifest_is_merged_with_the_state_file(repo: Repo) -> None:
 
 
 def _suite_keys(repo: Repo) -> str:
-    """What a workspace's test run is handed: each suite and the key gate-runner skips it on."""
     seen: list[str] = []
 
     def fake(cmd: list[str], *, cwd: Path, stdin: str | None, env: dict[str, str]) -> tuple[int, str]:
@@ -172,7 +163,7 @@ def _suite_keys(repo: Repo) -> str:
 def test_a_test_setting_of_the_state_file_changes_every_suite_key(repo: Repo, setting: str) -> None:
     repo.write("packages/a/pyproject.toml", '[project]\nname = "a"\n')
     bare = _suite_keys(repo)
-    assert bare == "packages/a/tests\tk1\n"  # no settings: the adapter's key as it is
+    assert bare == "packages/a/tests\tk1\n"
     repo.write(STATE, f"[test]\n{setting}\n")
     first = _suite_keys(repo)
     assert first != bare

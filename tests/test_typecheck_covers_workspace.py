@@ -1,5 +1,3 @@
-"""The project type gate must check editable sources and keep deliberate exclusions."""
-
 from __future__ import annotations
 
 import json
@@ -10,11 +8,13 @@ from pathlib import Path
 
 
 def test_typecheck_reports_editable_source_and_tool_errors(tmp_path: Path) -> None:
-    """shelf-j4qq: an editable package must not disappear from the type gate."""
     root = Path(__file__).resolve().parents[1]
     project = tmp_path / "workspace"
     project.mkdir()
     (project / "pyproject.toml").write_text((root / "pyproject.toml").read_text(encoding="utf-8"), encoding="utf-8")
+    base = Path(".config/blueprint/pyrefly.base.toml")
+    (project / base).parent.mkdir(parents=True)
+    (project / base).write_text((root / base).read_text(encoding="utf-8"), encoding="utf-8")
     source = project / "packages" / "probe" / "src"
     bad_source = source / "coverage_probe" / "__init__.py"
     bad_tool = project / "tools" / "probe.py"
@@ -25,8 +25,6 @@ def test_typecheck_reports_editable_source_and_tool_errors(tmp_path: Path) -> No
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text('number: int = "wrong"\n', encoding="utf-8")
 
-    # A real .pth makes interpreter discovery see the source as an editable install.
-    # No installer, dependency download, or modification of the shared environment.
     environment = project / ".venv"
     venv.EnvBuilder(with_pip=False).create(environment)
     site_packages = next(environment.glob("lib/python*/site-packages"))

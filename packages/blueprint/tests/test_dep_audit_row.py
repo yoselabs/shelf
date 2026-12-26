@@ -1,5 +1,3 @@
-"""The `stack.python-uv.dep-audit` row: passing with pip-audit as a dev dependency, failing without it."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

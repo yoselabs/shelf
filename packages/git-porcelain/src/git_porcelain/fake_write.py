@@ -1,5 +1,3 @@
-"""FakeGit's writes, one function per protocol operation. Each takes the repository state and the checkout."""
-
 from __future__ import annotations
 
 from dataclasses import replace
@@ -77,7 +75,6 @@ def record(
 
 
 def amend(repo: RepoState, wt: CheckoutState, message: str) -> RecordResult:
-    """Fold the index into HEAD, even when it is unchanged; an empty message keeps HEAD's."""
     old = repo.head_sha(wt)
     require_index(wt)
     if old is None:
@@ -98,7 +95,6 @@ def _gate(repo: RepoState, *, hooks: bool) -> HookRejected | None:
 
 
 def record_stage(repo: RepoState, wt: CheckoutState, paths: Literal["own", "all", "tracked", "staged"], base: str | None) -> None:
-    """Apply the selected staging scope without committing."""
     if paths == "all":
         stage(repo, wt, None)
     elif paths == "tracked":
@@ -111,14 +107,12 @@ def record_stage(repo: RepoState, wt: CheckoutState, paths: Literal["own", "all"
 
 
 def _land(repo: RepoState, wt: CheckoutState, sha: str, ref: str | None) -> None:
-    """Make HEAD point at ``ref`` (or detach at ``sha``) and the files match that commit."""
     old = dict(repo.head_files(wt))
     switch_tree(repo, wt, repo.store.commits[sha].files, old)
     wt.head_ref, wt.detached = ref, None if ref else sha
 
 
 def _checkout_branch(repo: RepoState, wt: CheckoutState, ref: str, sha: str) -> None:
-    """``checkout -B``: the branch moves to ``sha`` and HEAD is on it, files switched from where HEAD was."""
     old = dict(repo.head_files(wt))
     switch_tree(repo, wt, repo.store.commits[sha].files, old)
     repo.refs[ref] = sha

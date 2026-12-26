@@ -1,5 +1,3 @@
-"""A declared public surface against the live one."""
-
 from __future__ import annotations
 
 import types
@@ -12,7 +10,7 @@ from any_contract import Drift, check_surface, surface_of
 
 def _module(source: str) -> types.ModuleType:
     module = types.ModuleType("fake")
-    exec(source, module.__dict__)  # noqa: S102 - a fixture module, built in the test
+    exec(source, module.__dict__)  # noqa: S102
     return module
 
 
@@ -63,7 +61,8 @@ def test_a_changed_signature_an_addition_and_a_removal_are_each_named() -> None:
     got = {d.name: d for d in check_surface(declared, module)}
     assert got["fake.read"] == Drift("fake.read", declared["fake.read"], "(key: 'int', *, strict: 'int' = 1) -> 'str'")
     assert got["fake.extra"] == Drift("fake.extra", None, "<int>")
-    assert got["fake.Box"].live is None and got["fake.Box.grow"].live is None
+    assert got["fake.Box"].live is None
+    assert got["fake.Box.grow"].live is None
     assert list(got) == sorted(got)
 
 

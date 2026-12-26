@@ -1,5 +1,3 @@
-"""Regressions found by the review of 0.3.0: each one is a concrete input that gave a wrong answer."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, override

@@ -1,5 +1,3 @@
-"""Messages written from untrusted text: one line each, trailers last and only from the caller's code."""
-
 from __future__ import annotations
 
 import pytest
@@ -92,7 +90,7 @@ def test_the_subject_paragraph_is_never_taken_for_a_trailer_block() -> None:
 def test_an_autosquash_prefix_is_never_the_start_of_a_platform_subject() -> None:
     assert compose_message("fixup! squash! Real title") == "Real title\n"
     assert compose_message("AMEND! x") == "x\n"
-    assert compose_message("fixup!x") == "fixup!x\n"  # not a prefix word
+    assert compose_message("fixup!x") == "fixup!x\n"
     for empty in ("", "\u200b\n", "amend! reword!"):
         with pytest.raises(ValueError, match="printable subject"):
             compose_message(empty)
@@ -101,9 +99,9 @@ def test_an_autosquash_prefix_is_never_the_start_of_a_platform_subject() -> None
 @pytest.mark.parametrize(
     ("title", "expected"),
     [
-        ("a" * 60 + " bbb ccc", "a" * 60 + " bbb\u2026"),  # the cut falls on the space after a whole word: kept
-        ("a" * 61 + " bbbbb", "a" * 61 + "\u2026"),  # the cut falls inside the next word: that word is left out
-        ("x" * 100, "x" * 64 + "\u2026"),  # one word longer than the room
+        ("a" * 60 + " bbb ccc", "a" * 60 + " bbb\u2026"),
+        ("a" * 61 + " bbbbb", "a" * 61 + "\u2026"),
+        ("x" * 100, "x" * 64 + "\u2026"),
         ("Widget", "Widget"),
     ],
 )
@@ -126,7 +124,7 @@ def test_whatever_the_outside_text_only_the_callers_trailers_form_the_last_parag
     try:
         text = compose_message(subject, body, [("Task", "tl-1")])
     except ValueError as refused:
-        assert "printable subject" in str(refused)  # nothing printable is refused, never composed
+        assert "printable subject" in str(refused)
         return
     assert text.endswith("\n\nTask: tl-1\n")
     assert text.rstrip("\n").split("\n\n")[-1] == "Task: tl-1"

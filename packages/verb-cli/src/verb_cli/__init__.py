@@ -1,21 +1,3 @@
-"""A function signature becomes CLI flags, and parsed flags become its keyword arguments.
-
-- :func:`flags_of` reads one :class:`FlagSpec` per parameter: ``Annotated[..., Field(alias=)]``
-  names the flag, ``Field(description=)`` is the help (else a type label such as ``text``), ``T | None`` is ``T``, and a type
-  outside the scalars (``str``, ``int``, ``float``, ``bool``, ``Path``) is one JSON flag.
-- :func:`to_argparse` adds the flags to a parser; ``bool`` is a paired ``--flag/--no-flag``.
-  ``Annotated[T, POSITIONAL]`` is a positional argument (``*args`` too, as ``nargs="*"``);
-  ``choice_flags_of(fn)`` is ``flags_of`` that maps a ``Literal`` or ``Enum`` to argparse choices.
-- :class:`VerbCli` turns ``{name: fn}`` into one parser with a subparser per verb, folds a shared
-  parameter class (``--repo``, ``--kb``) into every verb, and parses argv into an :class:`Invocation`.
-- :class:`GroupedCli` is the same over ``{name: (group | None, fn)}``: ``<group> <verb>``, or ``<verb>`` without a group.
-- :func:`kwargs_of` turns the parsed namespace into keyword arguments, decoding JSON flags
-  and validating a model; invalid JSON raises :class:`FlagJsonError`.
-
-Metadata is duck-typed (``alias``, ``description``, ``model_validate``), so pydantic is
-what the caller annotates with, not what this module imports.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -35,8 +17,6 @@ if TYPE_CHECKING:
 
 
 class _Positional:
-    """Marker: ``Annotated[str, POSITIONAL]`` makes the parameter a positional argument, not a flag."""
-
     def __repr__(self) -> str:
         return "POSITIONAL"
 
@@ -45,8 +25,6 @@ POSITIONAL = _Positional()
 
 
 class _Many:
-    """Marker: ``Annotated[list[str], MANY]`` is one flag that takes every word after it (``--cards a b``), and may repeat."""
-
     def __repr__(self) -> str:
         return "MANY"
 
@@ -67,25 +45,21 @@ _LABELS: tuple[tuple[type | tuple[type, ...], str], ...] = (
 
 
 class VerbCliError(Exception):
-    """A refusal of a command line."""
+    pass
 
 
 class FlagJsonError(VerbCliError):
-    """A JSON flag whose value does not parse; :attr:`flag` names it."""
-
     def __init__(self, flag: str, value: str, cause: json.JSONDecodeError) -> None:
         self.flag = flag
         self.value = value
         super().__init__(f"{flag}: invalid JSON ({cause})")
 
 
-_Choices = tuple[tuple[object, ...] | None, type[Enum] | None]  # a closed set of values, and the Enum it came from
+_Choices = tuple[tuple[object, ...] | None, type[Enum] | None]
 
 
 @dataclass(frozen=True, slots=True)
 class FlagSpec:
-    """One parameter as a flag. ``dest`` is the parameter name; ``flag`` is what a user types."""
-
     dest: str
     flag: str
     base: object
@@ -98,11 +72,10 @@ class FlagSpec:
     choices: tuple[object, ...] | None = None
     enum: type[Enum] | None = None
     repeat: type | None = None
-    many: bool = False  # the repeatable flag takes every word after it (``nargs="+"``), not one
+    many: bool = False
 
 
 def _strip_optional(ann: object) -> object:
-    """``T | None`` / ``Optional[T]`` → ``T``; other annotations pass through unchanged."""
     if isinstance(ann, types.UnionType) or typing.get_origin(ann) is typing.Union:
         non_none = [a for a in typing.get_args(ann) if a is not type(None)]
         if len(non_none) == 1:
@@ -111,11 +84,10 @@ def _strip_optional(ann: object) -> object:
 
 
 def _type_label(base: object) -> str:
-    """The help of a parameter with no description: what kind of value the flag takes."""
     origin = typing.get_origin(base) or base
     if not isinstance(origin, type):
         return "JSON value"
-    for kind, label in _LABELS:  # bool before int: bool is an int
+    for kind, label in _LABELS:
         if issubclass(origin, kind):
             return label
     if hasattr(origin, "model_validate"):
@@ -125,7 +97,6 @@ def _type_label(base: object) -> str:
 
 
 def _choices_of(base: object) -> _Choices:
-    """The closed set of values of a ``Literal`` or an ``Enum`` (by value), else ``(None, None)``."""
     if typing.get_origin(base) is typing.Literal:
         values = typing.get_args(base)
         return (values, None) if values and len({type(v) for v in values}) == 1 else (None, None)
@@ -136,12 +107,11 @@ def _choices_of(base: object) -> _Choices:
 
 
 def _analyze(pname: str, ann: object) -> tuple[str, object, bool, str | None, bool, bool]:
-    """One parameter → ``(flag, base type, needs JSON, help, positional, many)``."""
     alias: str | None = None
     help_text: str | None = None
     positional = False
     many = False
-    if typing.get_origin(ann) is typing.Annotated:  # Annotated[base, FieldInfo, ...]
+    if typing.get_origin(ann) is typing.Annotated:
         ann, *metas = typing.get_args(ann)
         for meta in metas:
             alias = alias or getattr(meta, "alias", None)
@@ -150,13 +120,12 @@ def _analyze(pname: str, ann: object) -> tuple[str, object, bool, str | None, bo
             many = many or meta is MANY
     base = _strip_optional(ann)
     help_text = help_text or _type_label(base)
-    flag = f"--{(alias or pname.rstrip('_')).replace('_', '-')}"  # `json_` dodges a builtin: the flag is `--json`
+    flag = f"--{(alias or pname.rstrip('_')).replace('_', '-')}"
     is_scalar = isinstance(base, type) and issubclass(base, _SCALAR_TYPES)
     return flag, base, not is_scalar, help_text, positional, many
 
 
 def _item_of(base: object) -> type | None:
-    """The scalar item type of ``list[scalar]`` (a repeatable flag), else ``None``."""
     args = typing.get_args(base)
     if typing.get_origin(base) is list and len(args) == 1 and isinstance(args[0], type) and issubclass(args[0], _SCALAR_TYPES):
         return None if args[0] is bool else args[0]
@@ -164,7 +133,6 @@ def _item_of(base: object) -> type | None:
 
 
 def help_text(text: str | None) -> str | None:
-    """``text`` safe as an argparse ``help=`` (argparse %-expands it)."""
     return text.replace("%", "%%") if text else text
 
 
@@ -173,18 +141,10 @@ def _no_choices(_base: object) -> _Choices:
 
 
 def flags_of(fn: Callable[..., object]) -> list[FlagSpec]:
-    """One :class:`FlagSpec` per parameter of ``fn``, in signature order.
-
-    String annotations (``from __future__ import annotations``) are resolved with their
-    ``Annotated`` metadata. ``self`` and ``**kwargs`` are skipped, and so is ``*args`` unless it is
-    marked :data:`POSITIONAL`. A class works as well as a function (its ``__init__`` signature).
-    A ``Literal`` or an ``Enum`` is one JSON flag; :func:`choice_flags_of` makes it argparse choices.
-    """
     return _flags(fn, _no_choices)
 
 
 def choice_flags_of(fn: Callable[..., object]) -> list[FlagSpec]:
-    """:func:`flags_of` that turns a ``Literal`` or an ``Enum`` of one value type into argparse choices instead of a JSON flag."""
     return _flags(fn, _choices_of)
 
 
@@ -238,8 +198,8 @@ def _converter(spec: FlagSpec) -> Callable[[str], object]:
 
 
 def _add_positional(parser: argparse.ArgumentParser, spec: FlagSpec) -> None:
-    kwargs: dict[str, Any] = {"metavar": spec.flag.lstrip("-"), "help": help_text(spec.help)}  # pyrefly: ignore[explicit-any]  # boundary: argparse.add_argument's own keywords, passed through
-    if spec.repeat is not None:  # a list of scalars: the words, one by one
+    kwargs: dict[str, Any] = {"metavar": spec.flag.lstrip("-"), "help": help_text(spec.help)}  # pyrefly: ignore[explicit-any]
+    if spec.repeat is not None:
         kwargs["type"] = _item_type(spec)
         kwargs["nargs"] = "+" if spec.required else "*"
         if not spec.required:
@@ -260,8 +220,6 @@ def _add_positional(parser: argparse.ArgumentParser, spec: FlagSpec) -> None:
 
 
 class _OnceAction(argparse.Action):
-    """Store the value of a single-value flag; a second ``--flag`` on one command line is a usage error, not a silent overwrite."""
-
     @override
     def __call__(
         self,
@@ -278,7 +236,6 @@ class _OnceAction(argparse.Action):
 
 
 def to_argparse(parser: argparse.ArgumentParser, specs: list[FlagSpec]) -> None:
-    """Add one argument per spec to ``parser``."""
     for spec in specs:
         if spec.positional:
             _add_positional(parser, spec)
@@ -299,8 +256,6 @@ def to_argparse(parser: argparse.ArgumentParser, specs: list[FlagSpec]) -> None:
                 help=help_text(spec.help),
             )
         elif spec.needs_json:
-            # No default here: a flag left out is left out of the call, so the function's
-            # own default applies, and a default is never decoded as JSON.
             parser.add_argument(
                 spec.flag, dest=spec.dest, action=_OnceAction, default=None, required=spec.required, help=help_text(spec.help)
             )
@@ -318,7 +273,6 @@ def to_argparse(parser: argparse.ArgumentParser, specs: list[FlagSpec]) -> None:
 
 
 def _item_type(spec: FlagSpec) -> Callable[[str], object]:
-    """argparse's ``type`` for one item of a repeatable flag: converted, but a ``[`` item of a non-text list is JSON for all of them."""
     convert = spec.repeat if spec.repeat in _CONVERTED else None
     if convert is None:
         return str
@@ -331,14 +285,13 @@ def _item_type(spec: FlagSpec) -> Callable[[str], object]:
 
 
 def _items(spec: FlagSpec, given: list[object]) -> list[object]:
-    """The items of a repeatable flag; one item that is a JSON array stands for the whole list (``--tags '["a","b"]'``)."""
     convert = spec.repeat if spec.repeat in _CONVERTED else None
     items = given
     if len(given) == 1 and isinstance(given[0], str) and given[0].lstrip().startswith("["):
         try:
             decoded = json.loads(given[0])
         except json.JSONDecodeError:
-            decoded = None  # an item that starts with a bracket is the item
+            decoded = None
         if isinstance(decoded, list):
             items = decoded
     if convert is None:
@@ -351,7 +304,6 @@ def _items(spec: FlagSpec, given: list[object]) -> list[object]:
 
 
 def kwargs_of(ns: argparse.Namespace, specs: list[FlagSpec]) -> dict[str, object]:
-    """The keyword arguments ``ns`` holds: JSON flags decoded, a model validated, a JSON flag left out omitted."""
     kwargs: dict[str, object] = {}
     for spec in specs:
         value = getattr(ns, spec.dest)
@@ -378,20 +330,13 @@ def kwargs_of(ns: argparse.Namespace, specs: list[FlagSpec]) -> dict[str, object
 
 from verb_cli.commands import Subparsers, add_command, add_group  # noqa: E402
 from verb_cli.lenient import Lenient  # noqa: E402
-from verb_cli.verbs import GroupedCli, Invocation, VerbCli  # noqa: E402  (verbs builds on the names above)
+from verb_cli.verbs import GroupedCli, Invocation, VerbCli  # noqa: E402
 
 _KINDS: dict[str, type] = {"int": int, "float": float, "path": Path, "bool": bool, "str": str}
 _KIND_OF: dict[object, str] = {t: k for k, t in _KINDS.items()}
 
 
 def spec_to_json(spec: FlagSpec) -> dict[str, object]:
-    """``spec`` as plain JSON data, enough to rebuild its argparse flag later (:func:`spec_from_json`) without the verb.
-
-    A flag's type is kept as the converter argparse applies (``int``, ``float``, ``path``, ``bool``, ``str``) or ``json``; a JSON
-    flag keeps whether its type also takes a string (``text``) or a list of words (``words``), which is what a lenient parse needs.
-    ``default`` and ``choices`` must be JSON values themselves (``json.dumps`` says if not). An ``Enum`` is kept as its values
-    (``enum`` is not rebuilt).
-    """
     members = (
         typing.get_args(spec.base)
         if isinstance(spec.base, types.UnionType) or typing.get_origin(spec.base) is typing.Union
@@ -415,14 +360,13 @@ def spec_to_json(spec: FlagSpec) -> dict[str, object]:
 
 
 def spec_from_json(row: Mapping[str, object]) -> FlagSpec:
-    """The :class:`FlagSpec` a row of :func:`spec_to_json` stands for: what argparse and ``kwargs_of`` need, no more."""
     kind = str(row["kind"])
     repeat = _KINDS[str(row["repeat"])] if row.get("repeat") else None
     raw_choices = row.get("choices")
     choices = tuple(cast("Iterable[object]", raw_choices)) if raw_choices is not None else None
     base: object
     if choices is not None:
-        base = typing.Literal[choices]  # pyrefly: ignore[not-a-type]  # a type, built from the cached choices
+        base = typing.Literal[choices]  # pyrefly: ignore[not-a-type]
     elif repeat is not None:
         base = list[repeat]
     elif kind == "json":

@@ -1,10 +1,4 @@
-"""Query parsing: words, exact terms, identifier routing, and the index tokenizer's terms.
-
-Moved from a2kay (services/search/match.py), which folds `ё` to `е`; the fold tests pass
-that table explicitly.
-"""
-
-# ruff: noqa: RUF001, RUF002 — any-script word boundaries need Cyrillic, Greek and long-s test data.
+# ruff: noqa: RUF001
 from __future__ import annotations
 
 import re
@@ -24,7 +18,7 @@ from fts_query import (
     word_start,
 )
 
-YO = Fold({"\u0451": "\u0435", "\u0401": "\u0415"})  # small and capital yo to ie
+YO = Fold({"\u0451": "\u0435", "\u0401": "\u0415"})
 
 
 @pytest.mark.parametrize(
@@ -50,7 +44,7 @@ def test_parse_splits_words_ids_and_phrases() -> None:
 def test_identifier_only_query_routes_exact() -> None:
     assert parse("R189").is_identifier is True
     assert parse("2026-09 C22").is_identifier is True
-    assert parse('"round 12"').is_identifier is True  # an all-quoted query is exact too
+    assert parse('"round 12"').is_identifier is True
 
 
 def test_a_word_makes_the_query_not_identifier_only() -> None:
@@ -75,12 +69,12 @@ def test_unclosed_quote_is_a_word_boundary_not_a_phrase() -> None:
         ("R189", "see r189.", True),
         ("R18", "see R189 notes", False),
         ("rs180", "rs1805009 AG", False),
-        ("2026-09", "drawn 2026-09-14", True),  # grep -w: a prefix date matches a full date
+        ("2026-09", "drawn 2026-09-14", True),
         ("2026-09", "drawn 2026-07-14", False),
         ("Robin Vale", "with Robin\n  Vale today", True),
         ("round 12", "round twelve", False),
         ("round 12", "Round 12 of the survey", True),
-        ("R189", "id_R189_x", True),  # `_` separates, as it does in the index
+        ("R189", "id_R189_x", True),
     ],
 )
 def test_boundary_pattern_is_grep_w(term: str, text: str, hit: bool) -> None:
@@ -105,7 +99,6 @@ def test_boundary_pattern_is_grep_w(term: str, text: str, hit: bool) -> None:
     ],
 )
 def test_boundary_pattern_is_grep_w_in_any_script(term: str, text: str, hit: bool) -> None:
-    """Letters and digits of every script are word characters, not only `a-z0-9`."""
     assert bool(re.search(boundary_pattern(term), text)) is hit
 
 
@@ -118,7 +111,6 @@ def test_boundary_pattern_reads_yo_as_ye(term: str, text: str) -> None:
 
 
 def test_fts_terms_fold_yo_and_keep_short_i() -> None:
-    """`ё` is `е` on both sides; `й` is its own letter, as the index tokenizer keeps it."""
     assert fts_terms("Ёлка у моей двери, йод ещё", (), fold=YO) == ["елка", "у", "моей", "двери", "йод", "еще"]
 
 
@@ -138,8 +130,6 @@ def test_fts_terms_mirror_the_index_tokenizer() -> None:
     ],
 )
 def test_fts_terms_cut_text_where_the_fts5_tokenizer_does(text: str) -> None:
-    """Before stemming, a query's terms are the index's terms (folded the way the index
-    folds its text): ids and dates stay whole, accents fold, `ё` is `е`, `й` stays."""
     con = sqlite3.connect(":memory:")
     con.execute(f"CREATE VIRTUAL TABLE f USING fts5(b, tokenize='{unstemmed(DEFAULT_TOKENIZE)}')")
     con.execute("CREATE VIRTUAL TABLE v USING fts5vocab(f, 'instance')")

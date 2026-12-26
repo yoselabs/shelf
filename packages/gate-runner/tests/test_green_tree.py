@@ -1,5 +1,3 @@
-"""One green gate per tree: `steps` on a tree that already passed `check` starts nothing, whoever asks (hook, agent, second run)."""
-
 from __future__ import annotations
 
 import subprocess
@@ -30,7 +28,6 @@ def _gate(repo: Git, verb: list[str], tmp_path: Path) -> subprocess.CompletedPro
 
 @pytest.fixture
 def runner(tmp_path: Path) -> Path:
-    """A step runner that leaves one line per step it was asked to run."""
     script = tmp_path / "step.sh"
     script.write_text(f'#!/bin/sh\necho "$1" >> "{tmp_path / "ran.log"}"\n')
     script.chmod(0o755)

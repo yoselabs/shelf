@@ -1,5 +1,3 @@
-"""The outbox: intent, action outside the transaction, result, and reconciliation after a crash."""
-
 from __future__ import annotations
 
 import json
@@ -34,9 +32,8 @@ def _entry(row: tuple[object, ...]) -> Entry:
 
 
 def unfinished(con: sqlite3.Connection, table: str) -> tuple[Entry, ...]:
-    """Every entry still PENDING or UNCERTAIN, by key. For a caller that reads inside a transaction of its own."""
     rows = con.execute(
-        f"SELECT {_COLUMNS} FROM {table} WHERE state IN (?,?) ORDER BY key",  # noqa: S608 - the table name is checked by outbox_ddl's caller
+        f"SELECT {_COLUMNS} FROM {table} WHERE state IN (?,?) ORDER BY key",  # noqa: S608
         (State.PENDING.value, State.UNCERTAIN.value),
     ).fetchall()
     return tuple(_entry(row) for row in rows)
@@ -44,8 +41,6 @@ def unfinished(con: sqlite3.Connection, table: str) -> tuple[Entry, ...]:
 
 @dataclass
 class Call:
-    """What an action decides about its own entry before the body ends. Nothing said means it finished."""
-
     state: State = State.DONE
     result: object = None
 
@@ -53,17 +48,13 @@ class Call:
         self.state, self.result = State.DONE, result
 
     def release(self, result: object = None) -> None:
-        """The action did not happen, so the entry stops being in flight."""
         self.state, self.result = State.RELEASED, result
 
     def uncertain(self) -> None:
-        """The action may or may not have happened; the entry stays unfinished for reconciliation."""
         self.state, self.result = State.UNCERTAIN, None
 
 
 class Outbox:
-    """One outbox table on a `StoreConnection`; the application's schema holds the table (`outbox_ddl`), listed in `revisioned`."""
-
     def __init__(self, db: StoreConnection, table: str) -> None:
         if not table.isidentifier():
             message = f"outbox table name {table!r} is not an identifier"
@@ -79,10 +70,6 @@ class Outbox:
         *,
         admit: Callable[[sqlite3.Connection], None] | None = None,
     ) -> Entry:
-        """Write the intent as one short transaction of its own. `admit` runs inside it and refuses by raising (a gate, a fence).
-
-        Raises IntentExistsError for a key already recorded and InTransactionError when the connection is already in a transaction.
-        """
         with self._write() as con:
             if admit is not None:
                 admit(con)
@@ -105,10 +92,6 @@ class Outbox:
         *,
         admit: Callable[[sqlite3.Connection], None] | None = None,
     ) -> Generator[Call]:
-        """Record the intent, yield with no transaction open, then record what the body decided (finish unless it said otherwise).
-
-        An exception from the body leaves the entry PENDING: its owner may be dead, and reconciliation will ask the world.
-        """
         entry = self.record(key, kind, owner, payload, admit=admit)
         self._require_outside()
         call = Call()
@@ -130,19 +113,15 @@ class Outbox:
             return unfinished(con, self.table)
 
     def finish(self, entry: Entry, result: object = None) -> Entry | None:
-        """PENDING to DONE. None when the entry moved on (another reconciler adopted it): its owner no longer owns the outcome."""
         return self._settle(entry, State.DONE, result)
 
     def release(self, entry: Entry, result: object = None) -> Entry | None:
-        """PENDING to RELEASED: the action did not happen. None when the entry moved on."""
         return self._settle(entry, State.RELEASED, result)
 
     def uncertain(self, entry: Entry) -> Entry | None:
-        """PENDING to UNCERTAIN: the world could not say. None when the entry moved on."""
         return self._settle(entry, State.UNCERTAIN, None)
 
     def adopt(self, entry: Entry, owner: str) -> Entry | None:
-        """One compare-and-swap makes `owner` the only reconciler: PENDING or UNCERTAIN to PENDING under it. None when another won."""
         with self._write() as con:
             ours = cas_update(
                 con,
@@ -159,11 +138,6 @@ class Outbox:
         return replace(entry, owner=owner, state=State.PENDING, rev=entry.rev + 1) if ours else None
 
     def reconcile(self, entry: Entry, owner: str, world: Callable[[Entry], Observed]) -> Entry | None:
-        """Adopt, then ask the world once with no transaction open: HAPPENED finishes, ABSENT releases, UNKNOWN stays UNCERTAIN.
-
-        None means a competing reconciler adopted first; the entry is still unresolved. If `world` raises, the entry stays
-        adopted and PENDING under `owner`.
-        """
         adopted = self.adopt(entry, owner)
         if adopted is None:
             return None
@@ -182,10 +156,6 @@ class Outbox:
         world: Callable[[Entry], Observed],
         abandoned: Callable[[Entry], bool],
     ) -> tuple[Entry, ...]:
-        """One pass: reconcile every UNCERTAIN entry and every PENDING one whose owner `abandoned` says is gone.
-
-        Returns what is still unresolved: live owners' entries, uncertain answers and entries a competitor holds.
-        """
         unresolved: list[Entry] = []
         for entry in self.pending():
             if entry.state is State.PENDING and not abandoned(entry):
@@ -197,7 +167,6 @@ class Outbox:
         return tuple(unresolved)
 
     def _require_outside(self) -> None:
-        """The structural guard: an intent or result is its own short transaction and an action runs with none open."""
         with self.db.read() as con:
             if con.in_transaction:
                 message = "the connection is inside a write transaction; an outbox step or action needs it closed"

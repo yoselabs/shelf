@@ -1,5 +1,3 @@
-"""The session spec, ``.config/dev.toml``: what a repo writes, and everything the loader refuses before anything starts."""
-
 from __future__ import annotations
 
 import re
@@ -19,27 +17,20 @@ PORT: Final = "{port}"
 SPEC_PATH = ".config/dev.toml"
 START_TIMEOUT = 30.0
 BEFORE_TIMEOUT = 300.0
-IDLE_S = 7200.0  # an agent-started session that nobody asks about for 2 hours stops itself
+IDLE_S = 7200.0
 LOOPBACK = "127.0.0.1"
 
-# Measured (any-dev README, 6c): `pnpm exec` starts its command with descriptors 0-2 only, so a `{fd}` behind it never arrives.
-# npx is the same launcher family; npm, yarn and a bare `node` server were not measured and are not refused.
 _NODE_LAUNCHERS = frozenset({"pnpm", "npx"})
 _NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
 _HOST_TRUE = re.compile(r"\bhost\s*[:=]\s*true\b", re.IGNORECASE)
 
 
 class SpecError(DevError, ValueError):
-    """The spec is refused; the message names the service and the rule."""
+    pass
 
 
 @dataclass(frozen=True)
 class Service:
-    """One command the session runs. ``listen`` is ``"fd"`` (an inherited socket), ``"port"`` (a number in argv) or ``"none"``.
-
-    A ``"none"`` service is a worker: it has no address, so it has no ``ready`` path either (``ready`` is None).
-    """
-
     name: str
     cwd: str
     command: tuple[str, ...]
@@ -53,21 +44,17 @@ class Service:
 
     @property
     def env_name(self) -> str:
-        """``DEV_<NAME>_URL``: what a service that ``needs`` this one is given."""
         return url_variable(self.name)
 
 
 @dataclass(frozen=True)
 class Spec:
-    """The services in start order (``needs`` before the service that needs them) and the session-wide options."""
-
     services: tuple[Service, ...]
     before: tuple[str, ...]
     max_rss_mb: int | None
 
 
 def load_spec(path: Path) -> Spec:
-    """Read and validate ``path``; raises :class:`SpecError` for a refused spec, ``OSError`` for an unreadable one."""
     try:
         raw = tomllib.loads(path.read_text(encoding="utf-8"))
     except tomllib.TOMLDecodeError as exc:
@@ -132,7 +119,6 @@ def _ready(name: str, value: object, listen: str) -> str | None:
 
 
 def _refuse_command(name: str, command: tuple[str, ...]) -> str:
-    """Raise unless ``command`` can only listen on the held ``127.0.0.1`` address; returns its ``listen`` mode."""
     fd, port = any(FD in part for part in command), any(PORT in part for part in command)
     if fd and port:
         msg = f"service {name}: the command takes one of {FD} (an inherited socket) or {PORT} (a number), not both: {' '.join(command)}"
@@ -196,7 +182,6 @@ def _in_start_order(services: list[Service]) -> tuple[Service, ...]:
 
 
 def url_variable(name: str) -> str:
-    """``DEV_<NAME>_URL`` for the service ``name``."""
     return f"DEV_{re.sub(r'[^A-Za-z0-9]', '_', name).upper()}_URL"
 
 

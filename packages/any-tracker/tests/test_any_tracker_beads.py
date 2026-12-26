@@ -1,5 +1,3 @@
-"""The bd adapter, through the one contract: over beads-client's in-memory bd every commit, over a real bd in the slow lane."""
-
 from __future__ import annotations
 
 import json
@@ -62,7 +60,7 @@ def test_a_second_holder_that_appears_during_a_create_is_closed_and_reported() -
         out = fake(argv, cwd)
         if argv[3] == "list" and "--external-ref" in argv:
             seen["lists"] += 1
-            if seen["lists"] == 1:  # the look before the write finds nothing; then a rival writes first
+            if seen["lists"] == 1:
                 fake.beads["rival-1"] = {"id": "rival-1", "title": "rival", "status": "open", "external_ref": "kb:a"}
         return out
 
@@ -81,12 +79,12 @@ def test_the_earliest_of_two_racing_creates_keeps_the_key() -> None:
         out = fake(argv, cwd)
         if argv[3] == "list" and "--external-ref" in argv:
             seen["lists"] += 1
-            if seen["lists"] == 1:  # a rival that is made after ours
+            if seen["lists"] == 1:
                 fake.beads["rival-1"] = {"id": "rival-1", "title": "r", "status": "open", "external_ref": "kb:a", "created_at": "z"}
         return out
 
     made = BeadsTracker(Bd("sync", exe="bd", run=racing)).create(Item("kb:a", "Alpha", "", (LABEL,), acceptance="alpha holds"))
-    assert (fake.beads[made]["status"], fake.beads["rival-1"]["status"]) == ("open", "open")  # the rival's own run closes it
+    assert (fake.beads[made]["status"], fake.beads["rival-1"]["status"]) == ("open", "open")
 
 
 def test_a_claimed_task_closes_over_the_refusal_of_a_non_assignee() -> None:
@@ -145,7 +143,7 @@ def test_the_acceptance_is_written_on_create_and_rewrite_and_read_back_into_the_
     items = [Item("kb:a", "Alpha", "body", (LABEL,), acceptance="alpha holds\n- one")]
     apply(tracker, plan(items, tracker.list(LABEL)))
     assert fake.beads["fake-1"]["acceptance_criteria"] == "alpha holds\n- one"
-    assert not plan(items, tracker.list(LABEL))  # a task written once and read back plans zero writes
+    assert not plan(items, tracker.list(LABEL))
     changed = [replace(items[0], acceptance="alpha really holds")]
     apply(tracker, plan(changed, tracker.list(LABEL)))
     assert fake.beads["fake-1"]["acceptance_criteria"] == "alpha really holds"
@@ -173,7 +171,8 @@ def test_a_done_item_equal_to_its_task_closes_bare_and_a_changed_one_refreshes_f
     apply(tracker, plan([owed], []))
     done = replace(owed, owed=False)
     [bare] = plan([done], tracker.list(LABEL)).steps
-    assert isinstance(bare, Close) and bare.refresh is None
+    assert isinstance(bare, Close)
+    assert bare.refresh is None
     fresh = replace(done, acceptance="alpha holds, finally")
     apply(tracker, plan([fresh], tracker.list(LABEL)))
     assert (fake.beads["fake-1"]["acceptance_criteria"], fake.beads["fake-1"]["status"]) == ("alpha holds, finally", "closed")
@@ -189,7 +188,6 @@ def test_a_bd_failure_is_a_tracker_failure() -> None:
 
 @pytest.fixture
 def real_bd(tmp_path: Path) -> tuple[Bd, Bd]:
-    """A strict bd database (validation on) in a temp directory; a write is refused unless `bd where` names it."""
     work = tmp_path / "work"
     work.mkdir()
     env = dict(os.environ)
@@ -268,7 +266,7 @@ def test_a_real_bd_writes_a_real_acceptance_on_create_and_rewrite_and_reads_it_b
     tracker = BeadsTracker(bd)
     items = [Item("kb:a", "Alpha", "body", (LABEL,), acceptance="  alpha holds:\n- one\n- two\n\n")]
     apply(tracker, plan(items, tracker.list(LABEL)))
-    assert not plan(items, tracker.list(LABEL))  # written once, read back equal: zero writes
+    assert not plan(items, tracker.list(LABEL))
     changed = [replace(items[0], acceptance="alpha holds, and so does its docs")]
     assert [type(s).__name__ for s in plan(changed, tracker.list(LABEL)).steps] == ["Rewrite"]
     apply(tracker, plan(changed, tracker.list(LABEL)))
@@ -283,6 +281,7 @@ def test_a_real_bd_closes_a_done_item_equal_to_its_task_with_no_refresh(real_bd:
     owed = Item("kb:a", "Alpha", "body", (LABEL,), acceptance="  alpha holds:\n- one\n")
     apply(tracker, plan([owed], tracker.list(LABEL)))
     [step] = plan([replace(owed, owed=False)], tracker.list(LABEL)).steps
-    assert isinstance(step, Close) and step.refresh is None
+    assert isinstance(step, Close)
+    assert step.refresh is None
     apply(tracker, plan([replace(owed, owed=False)], tracker.list(LABEL)))
     assert tracker.list(LABEL)[0].closed

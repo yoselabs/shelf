@@ -1,5 +1,3 @@
-"""The command line: every verb answers --help, a refused spec exits 1 before anything starts."""
-
 from __future__ import annotations
 
 import subprocess

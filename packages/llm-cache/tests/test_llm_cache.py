@@ -1,9 +1,3 @@
-"""Acceptance suite for llm-cache — get/put/evict against in-memory sqlite.
-
-Covers the round trip (Completion in, Completion out), model + key isolation,
-TTL lazy eviction, and the manual evict/size accounting.
-"""
-
 from __future__ import annotations
 
 import aiosqlite
@@ -53,7 +47,6 @@ async def test_put_then_get_round_trip(conn) -> None:
 
 
 async def test_keys_isolate_by_model(conn) -> None:
-    """Same key, different model → independent slots (a swap never reads stale)."""
     cache = LlmCache(conn, ttl_s=900)
     key = make_key("hi", "q")
     await cache.put(key=key, model="haiku", completion=_completion("haiku says hi", model="haiku"))
@@ -67,7 +60,6 @@ async def test_keys_isolate_by_model(conn) -> None:
 async def test_make_key_is_order_sensitive_and_distinct() -> None:
     assert make_key("a", "b") != make_key("b", "a")
     assert make_key("a", "b") != make_key("a", "c")
-    # Deterministic + composed of the part digests joined by ':'.
     assert make_key("a", "b") == f"{hash_text('a')}:{hash_text('b')}"
 
 
@@ -80,11 +72,10 @@ class _Clock:
 
 
 async def test_expired_row_is_evicted_on_read(conn) -> None:
-    """A put whose ttl has passed is a miss; the get evicts it."""
     clock = _Clock()
     cache = LlmCache(conn, ttl_s=10, clock=clock)
     await cache.put(key="k", model="m", completion=_completion("stale"))
-    clock.now += 10  # the stored expires_at is now due
+    clock.now += 10
     assert await cache.get(key="k", model="m") is None
     assert await cache.size() == 0
 

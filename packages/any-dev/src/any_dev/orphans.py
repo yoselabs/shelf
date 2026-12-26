@@ -1,5 +1,3 @@
-"""Services left behind by a supervisor that is gone: stopped by pid and start token, never by name."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -11,11 +9,6 @@ if TYPE_CHECKING:
 
 
 def reap_orphans(record: Record | None) -> tuple[int, ...]:
-    """Stop each service of ``record`` that still runs as recorded (same pid and start token); returns the pids that survived.
-
-    A pid that is gone, or now belongs to another process (its start token differs), is not signalled. A row with no start
-    token is never stopped: without it the pid proves nothing. Call it only when no supervisor holds the session lock.
-    """
     if record is None:
         return ()
     survivors: list[int] = []

@@ -1,13 +1,3 @@
-"""Idle watchdog for a worker: first-event and silence deadlines, on a clock that does not run while the laptop sleeps.
-
-Pure but for the clock it is given. `Watchdog.touch()` is called for every chunk the worker prints (stdout or stderr: any stream delta is
-activity); `poll()` is called about every half second and is truthy once the worker is hung. The Supervisor stops a hung worker's whole
-tree.
-
-`HARNESS_LIMITS` supplies the defaults; callers pass `Limits` to override them. Every gap over LONG_GAP_S is kept in
-`Watchdog.gaps` for the caller to learn the real distribution.
-"""
-
 from __future__ import annotations
 
 import time
@@ -19,44 +9,35 @@ from any_agent._json import record
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-ANSWER_GRACE_S = 120  # the default quiet time after a worker's final message before its tree is stopped
+ANSWER_GRACE_S = 120
 
 
 @record
 class Limits:
-    """One CLI's deadlines: no line within `first_event_s` of the start, none for `silence_s` after the first, and `grace_s` of quiet after
-    the final message."""
-
     first_event_s: float
     silence_s: float
     grace_s: float = ANSWER_GRACE_S
 
     @classmethod
     def for_harness(cls, kind: str) -> Limits:
-        """Default deadlines for a harness; unlisted harnesses use the table's default row."""
         return HARNESS_LIMITS.get(kind, HARNESS_LIMITS["default"])
 
 
 HARNESS_LIMITS = {
     "default": Limits(first_event_s=120, silence_s=900),
     "codex": Limits(first_event_s=120, silence_s=2400),
-    "claude": Limits(first_event_s=120, silence_s=600, grace_s=5),  # result is an explicit end marker
+    "claude": Limits(first_event_s=120, silence_s=600, grace_s=5),
     "opencode": Limits(first_event_s=120, silence_s=900),
     "pi": Limits(first_event_s=120, silence_s=900),
 }
 
 
-SLEEP_GAP_S = 15  # poll() runs every 0.5 s: a gap this long between two polls is a suspended machine, not a quiet worker
-LONG_GAP_S = 1800  # an inter-event gap longer than this is kept in `Watchdog.gaps`
-BEAT_S = 30  # at most one heartbeat callback per this many seconds
+SLEEP_GAP_S = 15
+LONG_GAP_S = 1800
+BEAT_S = 30
 
 
 class Turn:
-    """One worker's turn as the three harnesses report it (Codex exec --json, claude -p stream-json, opencode run --format json): one rule
-    set. `apply` maps a parsed line's HarnessEvents to `finished()` (a turn end or a final message), `more()` (anything
-    else: the turn goes on) and `tool(id, open_)` (a tool call in flight). `verdict(wd)` -> "answer" once
-    finished and quiet for the grace, else None. Only the clock is injected."""
-
     def __init__(self, grace_s: float = ANSWER_GRACE_S, clock: Callable[[], float] = time.monotonic) -> None:
         self.grace_s, self.clock = grace_s, clock
         self.done_t: float | None = None
@@ -74,9 +55,6 @@ class Turn:
             (self.open.add if open_ else self.open.discard)(ident)
 
     def apply(self, events: Sequence[ev.HarnessEvent]) -> None:
-        """One parsed line (its HarnessEvents): a turn end or a final message finishes the turn, a tool in flight keeps the long silence
-        limit,
-        anything else means the turn goes on."""
         if any(isinstance(e, ev.TurnDone) or (isinstance(e, ev.Msg) and e.final) for e in events):
             self.finished()
         else:
@@ -94,16 +72,10 @@ class Turn:
 
 
 def tail(out: str, n: int = 20, width: int = 2000) -> list[str]:
-    """The last n raw lines of a worker's stdout, cut to width: what the call record keeps when we stopped the worker."""
     return [x[:width] for x in out.splitlines()[-n:]]
 
 
 class Watchdog:
-    """first_event_s: no line at all within this long after start -> hung("first_event"). silence_s: no line for this long after the first
-    -> hung("silence").
-    `beat(wall_time)` (optional) is called from touch(), at most every BEAT_S: route stamps the lease with it, so a quiet lease can be
-    called suspect."""
-
     def __init__(
         self,
         first_event_s: float,
@@ -118,7 +90,7 @@ class Watchdog:
         self.events, self.idle_s = 0, 0.0
         self.why: str | None = None
         self._beat_at: float | None = None
-        self.gaps: list[float] = []  # inter-event gaps over LONG_GAP_S (sleep time already taken out), in seconds
+        self.gaps: list[float] = []
 
     def touch(self) -> None:
         now = self.clock()
@@ -131,15 +103,12 @@ class Watchdog:
             self.beat(self.wall())
 
     def poll(self) -> str | None:
-        """-> "first_event" | "silence" once hung (sticky), else None."""
         if self.why:
             return self.why
         now = self.clock()
         gap = now - self.polled
         self.polled = now
-        if (
-            gap > SLEEP_GAP_S
-        ):  # the machine slept (a clock that counts sleep would otherwise kill a healthy worker): that time is not silence
+        if gap > SLEEP_GAP_S:
             self.start += gap
             self.last += gap
         self.idle_s = now - self.last
@@ -150,6 +119,5 @@ class Watchdog:
         return self.why
 
     def describe(self) -> str:
-        """Words for the answer: which deadline fired."""
         limit = self.first_event_s if self.why == "first_event" else self.silence_s
         return f"no activity for {self.idle_s:g} s (limit {limit:g} s)"

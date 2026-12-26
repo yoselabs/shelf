@@ -1,5 +1,3 @@
-"""Consumer release consequences remain explicit when evidence is incomplete."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -114,7 +112,6 @@ dependencies=["new-shelf-package"]
 @pytest.mark.parametrize("old_digest, expected", [(None, "revision unknown"), ("different", "content changed"), ("same", None)])
 def test_equal_versions_compare_content(lock: str, old_digest: str | None, expected: str | None) -> None:
     target = build_inventory({"packages/child/pyproject.toml": '[project]\nname="child"\nversion="1"'}, {})
-    # Digests of the held snapshot are supplied separately: uv.lock does not record source-content hashes.
     result = assess_impact(lock, ["child"], target, locked_digests={"child": old_digest} if old_digest else {})
     assert result.changes[0].reason == "revision unknown"
     with_digest = build_inventory(
@@ -279,7 +276,9 @@ def test_recorded_rename_is_an_informational_consequence() -> None:
     assert result.certain
     row = result.changes[0]
     assert row.package == "old"
-    assert "old" in row.reason and "new" in row.reason and "renamed" in row.reason
+    assert "old" in row.reason
+    assert "new" in row.reason
+    assert "renamed" in row.reason
     assert result.to_entries(".")[0].status == "informational"
 
 
@@ -452,7 +451,8 @@ def test_selected_extra_requires_held_group_metadata(source: str, entry_point: s
         notes = [row for row in result.changes if "selected extra absent from lock" in row.reason]
         assert len(notes) == 1
         assert notes[0].blocked != harmless
-        assert "bridge" in notes[0].reason and "x" in notes[0].reason
+        assert "bridge" in notes[0].reason
+        assert "x" in notes[0].reason
     elif group_state == "missing-dependency":
         assert not result.certain
         assert any("child" in reason and "missing lock entry" in reason for reason in result.reasons)

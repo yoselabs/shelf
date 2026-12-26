@@ -24,7 +24,7 @@ if TYPE_CHECKING:
 
 CORPUS = Path(__file__).resolve().parents[2] / ".config" / "corpus-diff" / "corpus.toml"
 SRC = "packages/blueprint/src"
-RUN_TIMEOUT = 300.0  # seconds one repo may take: a hung audit must not hang the release
+RUN_TIMEOUT = 300.0
 JOBS = 4
 
 
@@ -40,7 +40,6 @@ def newest_tag(repo: Path) -> str:
 
 
 def export_src(repo: Path, rev: str, into: Path) -> Path:
-    """`packages/blueprint/src` as of `rev` (a rev, or `WORKTREE` for the checked-out files) under `into`; the PYTHONPATH to use."""
     if rev == "WORKTREE":
         return repo / SRC
     archive = subprocess.run(["git", "archive", rev, SRC], cwd=repo, capture_output=True, check=True, timeout=RUN_TIMEOUT).stdout
@@ -48,19 +47,16 @@ def export_src(repo: Path, rev: str, into: Path) -> Path:
     return into / SRC
 
 
-# `blueprint check --json` is gone: the same rows, through the runner and report every engine version has.
 _JUDGE = "import sys, pathlib; from blueprint import report, runner; print(report.as_json(runner.run(pathlib.Path(sys.argv[1]))))"
 
 
 def start(src: Path, target: Path) -> subprocess.Popen[str]:
-    """One engine judging one repo, started; read it with `finish`."""
     env = {"PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin", "PYTHONPATH": str(src), "HOME": str(Path.home())}
     argv = [sys.executable, "-c", _JUDGE, str(target)]
     return subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env)
 
 
 def finish(proc: subprocess.Popen[str]) -> dict[str, str] | None:
-    """{row id: verdict}, or None when the engine could not judge the repo."""
     try:
         out, _ = proc.communicate(timeout=RUN_TIMEOUT)
         data = json.loads(out)
@@ -72,7 +68,6 @@ def finish(proc: subprocess.Popen[str]) -> dict[str, str] | None:
 
 
 def audit_all(jobs: list[tuple[Path, Path]]) -> list[dict[str, str] | None]:
-    """Every (engine src, repo) judged, at most JOBS processes at once; results in the order of `jobs`."""
     results: list[dict[str, str] | None] = [None] * len(jobs)
     running: list[tuple[int, subprocess.Popen[str]]] = []
     queue = list(enumerate(jobs))
@@ -86,7 +81,6 @@ def audit_all(jobs: list[tuple[Path, Path]]) -> list[dict[str, str] | None]:
 
 
 def moved(old: dict[str, str], new: dict[str, str]) -> list[str]:
-    """One line per row whose verdict differs, or that exists in one engine only."""
     lines = []
     for row in sorted(old.keys() | new.keys()):
         before, after = old.get(row, "absent"), new.get(row, "absent")

@@ -1,5 +1,3 @@
-"""The owning ready-set read contract, shared by the semantic fake and Bd's real decoder."""
-
 from __future__ import annotations
 
 import json
@@ -28,7 +26,6 @@ def _real(records: tuple[Bead, ...], ready_ids: tuple[str, ...], fault: BdError 
                 return BdRun(0, "{}", "")
             return BdRun({"timeout": 124, "missing_binary": 127}.get(fault.kind, 1), "", fault.text)
         rows = [asdict(by_id[i]) for i in ready_ids if not label or label in by_id[i].labels]
-        # bd prints nothing for an empty ready set
         return BdRun(0, json.dumps(rows) if rows else "", "")
 
     return Bd("reader", cwd="/configured/backlog", exe="bd", run=run)

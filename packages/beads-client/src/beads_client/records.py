@@ -1,5 +1,3 @@
-"""bd's JSON as frozen records. Reads tolerate omitted fields and extra keys; a row without an id is malformed."""
-
 from __future__ import annotations
 
 import enum
@@ -14,8 +12,6 @@ if TYPE_CHECKING:
 
 
 class BeadStatus(enum.StrEnum):
-    """The stored statuses bd names (``bd list --status``); members are the wire strings, so they compare with ``Bead.status``."""
-
     OPEN = "open"
     IN_PROGRESS = "in_progress"
     BLOCKED = "blocked"
@@ -23,7 +19,6 @@ class BeadStatus(enum.StrEnum):
     CLOSED = "closed"
 
 
-#: bd's dependency type for "cannot start until the other closes" (``bd dep add --type``; its default).
 DEP_BLOCKS = "blocks"
 
 
@@ -64,18 +59,15 @@ class Bead:
     created_at: str = ""
     closed_at: str = ""
     updated_at: str = ""
-    external_ref: str = ""  # the key a tracker outside bd holds this bead under (`bd create --external-ref`); "" when none
+    external_ref: str = ""
     comment_count: int = 0
 
     def lease_expired(self, now: float) -> bool:
-        """The lease ran out at or before ``now`` (epoch seconds); False when bd recorded none. An unreadable one raises ValueError."""
         return bool(self.lease_expires_at) and datetime.fromisoformat(self.lease_expires_at).timestamp() <= now
 
 
 @dataclass(frozen=True)
 class Revision:
-    """One state of a bead as bd's history recorded it: the text, acceptance criteria and status after a commit of the database."""
-
     at: str
     title: str
     description: str
@@ -130,7 +122,6 @@ def _dependencies(d: Mapping[str, object]) -> tuple[Dep, ...]:
 
 
 def dep_of(d: Mapping[str, object]) -> Dep:
-    # `list` prints depends_on_id/type, `show` prints id/dependency_type
     return Dep(
         id=_dependency_value(d, ("id", "depends_on_id")),
         type=_dependency_value(d, ("dependency_type", "type")),
@@ -168,7 +159,6 @@ def bead_of(d: Mapping[str, object]) -> Bead:
 
 
 def beads_of(data: object, raw: str = "") -> list[Bead]:
-    """A complete bead read: one malformed row faults the whole response."""
     rows = data if isinstance(data, list) else [data] if isinstance(data, dict) and "id" in data else None
     if rows is None or any(not isinstance(r, dict) or not isinstance(r.get("id"), str) or not r["id"] for r in rows):
         raise malformed(raw.strip()[:500])
@@ -180,8 +170,6 @@ def _shown(r: Revision) -> tuple[str, str, str, str]:
 
 
 def revisions_of(data: object, raw: str = "") -> list[Revision]:
-    """bd's history rows, newest first, as the states a bead went through, oldest first; a commit that left the text and status as
-    they were adds nothing (bd prints one row per commit of the database, whether the bead changed or not)."""
     if not isinstance(data, list) or any(not isinstance(r, dict) or not isinstance(r.get("Issue"), dict) for r in data):
         raise malformed(raw.strip()[:500])
     states: list[Revision] = []

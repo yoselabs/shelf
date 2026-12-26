@@ -1,5 +1,3 @@
-"""verbs.contract: the API contract taken from the running app (a document, a real reply per call, the refusals)."""
-
 from __future__ import annotations
 
 import json
@@ -39,15 +37,12 @@ async def api() -> ASGIApp:
     app = FastMCP("demo")
 
     def read(ref: str) -> Note:
-        """Read a note."""
         return Note(id=ref, at="2026-12-09T10:11:12.345+03:00", where="/work/root/a.md")
 
     def save(ref: str) -> Note:
-        """Save a note."""
         return Note(id=ref, at="2026-12-09T10:11:12Z", where="/work/root/b.md")
 
     def locked(ref: str) -> Note:
-        """Always refused."""
         msg = f"{ref} is locked"
         raise LockedError(msg)
 

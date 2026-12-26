@@ -1,8 +1,3 @@
-"""The core holds no Python assumption (shelf-51yk, design addendum of blueprint-multi-stack-contracts).
-
-A Node repo must be read from its own manifest and its own scripts: never silently empty, never a silent pass.
-"""
-
 from __future__ import annotations
 
 import json
@@ -65,8 +60,8 @@ def test_a_package_json_bin_is_a_cli_fact_and_runtime_dependencies_are_evidence(
     _node(repo, "true")
     facts, evidence = _detected(repo)
     assert "cli" in facts
-    assert "http-server" in evidence  # express, a runtime dependency
-    assert "llm-backed" not in evidence  # openai is a devDependency
+    assert "http-server" in evidence
+    assert "llm-backed" not in evidence
 
 
 def test_the_node_surface_reaches_the_profile(repo: Repo) -> None:
@@ -98,7 +93,7 @@ def _pins(repo: Repo) -> str:
 def test_tool_pins_come_from_the_profile_not_a_stack_name(repo: Repo) -> None:
     repo.write("pyproject.toml", '[project]\nname = "x"\n')
     repo.write("uv.lock", "")
-    assert "uv (uv.lock)" in _pins(repo)  # python-uv's profile says it runs uv, proved by uv.lock
+    assert "uv (uv.lock)" in _pins(repo)
     repo.root.joinpath("pyproject.toml").unlink()
     repo.root.joinpath("uv.lock").unlink()
     repo.write("package.json", json.dumps(_PACKAGE))

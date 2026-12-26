@@ -1,5 +1,3 @@
-"""A failure record beside the output, keyed to the audio file: skipped until the file changes."""
-
 from __future__ import annotations
 
 import json
@@ -34,7 +32,6 @@ def record(out: Path, audio: Path, error: Exception) -> None:
 
 
 def is_known_failure(out: Path, audio: Path) -> bool:
-    """True when this exact audio file (size and mtime) already failed; a changed file is tried again."""
     try:
         raw = json.loads(record_path(out).read_text(encoding="utf-8"))
         stat = audio.stat()

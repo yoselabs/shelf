@@ -1,5 +1,3 @@
-"""spawn_with_socket: a child answers on the held descriptor through every wrapper the design names, or the result says which drops it."""
-
 from __future__ import annotations
 
 import subprocess
@@ -18,7 +16,6 @@ if TYPE_CHECKING:
 
 
 def _held(yard: Yard, name: str) -> tuple[int, int]:
-    """A held socket for this test, as (its descriptor number, its port)."""
     sock = yard.keep(hold(preferred_port("any-dev-tests", name, "handoff")))
     return sock.fileno(), sock.getsockname()[1]
 
@@ -45,7 +42,6 @@ def test_a_stdlib_server_answers_on_the_handed_socket(yard: Yard) -> None:
 
 
 def test_uvicorn_fd_answers_on_a_tcp_socket_despite_its_unix_socket_label(yard: Yard) -> None:
-    """Scenario 5: uvicorn config.py wraps `--fd` as AF_UNIX; a TCP listener handed to it still serves (uvicorn 0.51.0)."""
     sock = yard.keep(hold(preferred_port("any-dev-tests", "uvicorn", "handoff")))
     argv = [sys.executable, "-m", "uvicorn", "--app-dir", yard.asgi_dir, "_asgi_app:app", "--fd", FD, "--log-level", "warning"]
     yard.child(spawn_with_socket(argv, sock, cwd=yard.asgi_dir))
@@ -68,11 +64,6 @@ def test_uv_run_keeps_the_descriptor(yard: Yard) -> None:
 
 
 def test_pnpm_exec_drops_the_descriptor_so_a_service_behind_it_gets_a_port_not_a_socket(yard: Yard, tmp_path: Path) -> None:
-    """Scenario 6, RED for pnpm: `pnpm exec` starts its command with only descriptors 0-2, so EBADF reaches a server given `--fd`.
-
-    Measured with pnpm 10.32.1 on node 24.14.0. This pins the fact so the design cannot lean on it; when a pnpm release
-    keeps the descriptor this test fails, and the design may use `{fd}` behind pnpm.
-    """
     pnpm = runnable_tool("pnpm")
     if pnpm is None:
         pytest.skip("pnpm does not start in a plain folder here")
@@ -85,7 +76,6 @@ def test_pnpm_exec_drops_the_descriptor_so_a_service_behind_it_gets_a_port_not_a
 
 
 def test_node_child_process_with_inherited_stdio_drops_the_descriptor_which_is_why_pnpm_does(yard: Yard, tmp_path: Path) -> None:
-    """The cause of the pnpm result: node's own `spawnSync(..., {stdio: "inherit"})` closes every descriptor above 2."""
     node = runnable_tool("node")
     if node is None:
         pytest.skip("node does not start in a plain folder here")

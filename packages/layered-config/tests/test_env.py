@@ -1,9 +1,3 @@
-"""layered_config.env — package-level unit tests.
-
-Covers ${VAR} interpolation, optional-config-path resolution, and the
-secret-stripping YAML source.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -22,9 +16,6 @@ from layered_config.env import (
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-
-# ── resolve_env_refs ──────────────────────────────────────────────────────────
 
 
 def test_env_ref_hit(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -48,14 +39,11 @@ def test_env_ref_no_refs_passthrough() -> None:
     assert resolve_env_refs("plain string, no refs") == "plain string, no refs"
 
 
-# ── resolve_config_path ───────────────────────────────────────────────────────
-
-
 def test_config_path_env_set_and_exists(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     cfg = tmp_path / "override.yaml"
     cfg.write_text("k: v", encoding="utf-8")
     monkeypatch.setenv("SB_CONFIG", str(cfg))
-    default = tmp_path / "default.yaml"  # not created
+    default = tmp_path / "default.yaml"
     assert resolve_config_path("SB_CONFIG", default) == cfg
 
 
@@ -64,7 +52,6 @@ def test_config_path_env_set_but_missing_raises(tmp_path: Path, monkeypatch: pyt
     monkeypatch.setenv("SB_CONFIG", str(missing))
     default = tmp_path / "default.yaml"
     default.write_text("k: v", encoding="utf-8")
-    # A typo in the override must not turn the config off (nor fall back to the default): it is an error.
     with pytest.raises(ConfigOverrideError, match="SB_CONFIG") as caught:
         resolve_config_path("SB_CONFIG", default)
     assert str(missing) in str(caught.value)
@@ -102,9 +89,6 @@ def test_config_path_env_unset_default_missing_returns_none(tmp_path: Path, monk
     assert resolve_config_path("SB_CONFIG", tmp_path / "default.yaml") is None
 
 
-# ── SecretStrippingYamlSource ─────────────────────────────────────────────────
-
-
 class _Throwaway(BaseSettings):
     secret: str = ""
     kept: str = ""
@@ -122,14 +106,10 @@ def test_secret_stripping_source_drops_only_secrets(tmp_path: Path) -> None:
 def test_secret_stripping_source_accepts_list_exclude(tmp_path: Path) -> None:
     cfg = tmp_path / "config.yaml"
     cfg.write_text("secret: x\nkept: y\n", encoding="utf-8")
-    # exclude is a plain Collection, not necessarily a frozenset.
     source = SecretStrippingYamlSource(_Throwaway, exclude=["secret", "absent"], yaml_file=cfg)
     data = source()
     assert "secret" not in data
     assert data["kept"] == "y"
-
-
-# ── SecretsFileSource ─────────────────────────────────────────────────────────
 
 
 class _Job(BaseSettings):

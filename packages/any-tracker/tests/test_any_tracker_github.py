@@ -1,5 +1,3 @@
-"""The GitHub adapter through the one contract, over an in-memory ``gh``; a real throwaway repository in the opt-in lane."""
-
 from __future__ import annotations
 
 import json
@@ -27,7 +25,7 @@ def test_every_call_names_its_repository_and_reads_every_page() -> None:
     tracker = GitHubTracker("o/r", fake)
     for key in ("kb:a", "kb:b", "kb:c"):
         tracker.create(item(key))
-    assert len(tracker.list(LABEL)) == 3  # two to a page
+    assert len(tracker.list(LABEL)) == 3
     assert all(path.startswith("repos/o/r/") for _, path in fake.calls)
 
 
@@ -49,7 +47,7 @@ def test_pull_requests_and_unmarked_issues_are_not_tasks() -> None:
     fake.add_issue("a human's issue", labels=(LABEL,))
     tracker = GitHubTracker("o/r", fake)
     assert tracker.list(LABEL) == []
-    tracker.create(item("kb:pr"))  # a pull request holding the marker does not hold the key
+    tracker.create(item("kb:pr"))
     assert [h.key for h in tracker.list(LABEL)] == ["kb:pr"]
 
 
@@ -70,7 +68,7 @@ def test_a_second_holder_that_appears_during_a_create_is_closed_and_reported() -
         out = fake(args, text)  # type: ignore[arg-type]
         if args[0].startswith("repos/o/r/issues?"):  # type: ignore[index]
             seen["scans"] += 1
-            if seen["scans"] == 1:  # the look before the write finds nothing; then a rival writes first
+            if seen["scans"] == 1:
                 fake.add_issue("<!-- any-tracker:key=kb:a -->\n\nrival")
         return out
 
@@ -125,7 +123,7 @@ def test_the_adapter_over_a_real_throwaway_repository_meets_the_contract() -> No
     def note(number: str) -> None:
         gh_cli([f"repos/{repo}/issues/{number}/comments", "-f", "body=a note"], None)
 
-    def release_keys() -> None:  # a closed task still holds its key, and the contract's keys are fixed: free the ones a run left
+    def release_keys() -> None:
         rows = json.loads(gh_cli([f"repos/{repo}/issues?state=all&per_page=100", "--paginate"], None).replace("][", ","))
         for row in rows:
             if "any-tracker:key=k:" in (row.get("body") or ""):

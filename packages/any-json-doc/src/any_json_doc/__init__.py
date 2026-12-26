@@ -1,11 +1,3 @@
-"""One JSON document per file, replaced atomically and read as one of four states.
-
-``Doc.read()`` never guesses: a file that is there but unusable is ``Torn`` (half written, bad JSON, wrong shape, unreadable)
-or ``ForeignVersion`` (another install's schema), never "empty". The caller decides; ``get`` is the lossy view for caches,
-``need`` the strict one. The record type is the host's: it passes ``load`` (JSON value -> record) and ``dump`` (record -> JSON
-value). ``load`` raises ``ValueError`` for a bad shape and :class:`ForeignVersionError` for a record of another version.
-"""
-
 from __future__ import annotations
 
 import json
@@ -46,12 +38,10 @@ _UPDATES = _Updates()
 
 
 class AnyJsonDocError(ValueError):
-    """Root of what any-json-doc refuses."""
+    pass
 
 
 class ConflictError(AnyJsonDocError):
-    """An update's expected revision differs from the bytes currently at ``path``."""
-
     def __init__(self, path: Path, found: str, expected: str) -> None:
         super().__init__(f"{path}: revision {found!r}, expected {expected!r}")
         self.path = path
@@ -60,12 +50,10 @@ class ConflictError(AnyJsonDocError):
 
 
 class RefusedError(AnyJsonDocError):
-    """``need`` met a file that is there and cannot be read; the message names the file."""
+    pass
 
 
 class ForeignVersionError(AnyJsonDocError):
-    """Raised by a host's ``load`` for a record whose version is not the one this install reads."""
-
     def __init__(self, found: object, want: int) -> None:
         super().__init__(f"version {found!r}, want {want}")
         self.found = found
@@ -79,25 +67,17 @@ class Present[T]:
 
 @dataclass(frozen=True)
 class Absent:
-    """No file (nothing was ever written, or it was deleted)."""
+    pass
 
 
 @dataclass(frozen=True)
 class Torn:
-    """A file that is there and is not a record: half written, bad JSON, a wrong shape, or unreadable.
-
-    ``why`` is the underlying error text for a human (it goes into the ``need`` message). Callers branch on the state
-    (Torn vs ForeignVersion), never on ``why``: the causes are the stdlib's and the host's own, with no closed set to type.
-    """
-
     path: Path
     why: str
 
 
 @dataclass(frozen=True)
 class ForeignVersion:
-    """A record of another version (an older or newer install wrote it): never migrated, never read as empty."""
-
     path: Path
     found: object
     want: int
@@ -117,12 +97,10 @@ def _same[T](value: T) -> T:
 
 
 class Doc[T]:
-    """One JSON document (indent 1), replaced atomically: a reader sees the old file or the new one, never half."""
-
     def __init__(
         self,
         path: Path,
-        load: Callable[[Any], T] = _same,  # pyrefly: ignore[explicit-any]  # Any: boundary: the default `_same` makes T the caller's JSON shape
+        load: Callable[[Any], T] = _same,  # pyrefly: ignore[explicit-any]
         dump: Callable[[T], object] = _same,
         *,
         fsync: bool = False,
@@ -136,11 +114,6 @@ class Doc[T]:
         return self.read_rev()[0]
 
     def read_rev(self) -> tuple[Read[T], str]:
-        """Read once, returning the decoded state and SHA-256 of those bytes (absent: '').
-
-        Revisions are opaque strings. Equal bytes = equal state, so an A->B->A change
-        is not a conflict (intended). An unreadable file is Torn with revision ''.
-        """
         try:
             raw = self.path.read_bytes()
         except FileNotFoundError:
@@ -154,17 +127,10 @@ class Doc[T]:
             return Present(self._load(json.loads(raw.decode("utf-8"))))
         except ForeignVersionError as err:
             return ForeignVersion(self.path, err.found, err.want)
-        except ValueError as err:  # bad UTF-8, JSON, or a host's shape refusal
+        except ValueError as err:
             return Torn(self.path, str(err))
 
     def update(self, fn: Callable[[T | None], T], *, expect: str | None = None) -> T:
-        """Lock, re-read, optionally compare revision, transform, and atomically write.
-
-        Equal bytes = equal state: an A->B->A change is not a conflict (intended).
-        Writers must use update to participate in locking; write/delete do not lock.
-        Torn/ForeignVersion raise RefusedError; stale expect raises ConflictError; lock
-        timeouts propagate LockHeldError. Recursive updates of this path raise RuntimeError.
-        """
         key = self.path.resolve()
         if key in _UPDATES.paths:
             msg = f"recursive update of {self.path}"
@@ -185,12 +151,10 @@ class Doc[T]:
             lock.release()
 
     def get(self) -> T | None:
-        """The record, None for anything else (Absent, Torn, ForeignVersion): for files that can be derived again."""
         r = self.read()
         return r.rec if isinstance(r, Present) else None
 
     def need(self) -> T | None:
-        """The record, None when there is no file; RefusedError (naming the file) when one is there and cannot be read."""
         r = self.read()
         if isinstance(r, (Torn, ForeignVersion)):
             raise RefusedError(refusal(r))
@@ -200,14 +164,6 @@ class Doc[T]:
         atomic_write_json(self.path, self._dump(rec), indent=1, fsync=self._fsync)
 
     def seal(self, rec: T) -> None:
-        """Publish ``rec`` as this document's final content, once: never replaced afterwards.
-
-        The bytes are those ``write`` would store, published by ``atomic-io``'s ``write_once_bytes`` (flushed to disk, then
-        linked into place), so a reader sees no file or the whole sealed one. Sealing the same bytes again is a no-op;
-        different bytes (or any other file already at ``path``) raise :class:`ConflictError` and change nothing. ``write``
-        does not know about a seal: the host keeps the sealed and the live document at different paths, as the duration
-        evidence of task-loop does.
-        """
         data = _body(self._dump(rec))
         try:
             _ = write_once_bytes(self.path, data)
@@ -220,22 +176,15 @@ class Doc[T]:
 
 
 def _body(value: object) -> bytes:
-    """The bytes ``atomic_write_json(indent=1)`` stores: UTF-8 JSON, non-ASCII kept, one trailing newline."""
     return (json.dumps(value, indent=1, ensure_ascii=False) + "\n").encode("utf-8")
 
 
 class DocSet[T]:
-    """One :class:`Doc` per key, kept as ``folder / (key + suffix)``; ``keys()`` lists the folder.
-
-    A flat folder with one suffix; a key is a file stem (no path separator). A layout that is not that is several
-    ``Doc``s, not a ``DocSet``.
-    """
-
     def __init__(
         self,
         folder: Path,
         suffix: str = ".json",
-        load: Callable[[Any], T] = _same,  # pyrefly: ignore[explicit-any]  # Any: boundary: the default `_same` makes T the caller's JSON shape
+        load: Callable[[Any], T] = _same,  # pyrefly: ignore[explicit-any]
         dump: Callable[[T], object] = _same,
         *,
         fsync: bool = False,
@@ -256,7 +205,6 @@ class DocSet[T]:
         return Doc(self._folder / (key + self._suffix), self._load, self._dump, fsync=self._fsync)
 
     def keys(self) -> list[str]:
-        """Keys that have a file; dot-files (a writer's leftover temp) are not keys."""
         try:
             names = [p.name for p in self._folder.iterdir()]
         except OSError:

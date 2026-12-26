@@ -1,5 +1,3 @@
-"""The linter reads a tracker issue into a Task and reports findings, each with the remedy and the fix."""
-
 from __future__ import annotations
 
 import pytest

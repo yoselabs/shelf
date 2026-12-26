@@ -1,0 +1,153 @@
+from __future__ import annotations
+
+import json
+import re
+import subprocess
+import sys
+from collections import Counter
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from blueprint import approvals, escape_ledger, escape_scan, floor, toolchain
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Mapping
+    from pathlib import Path
+
+    from blueprint.escape_scan import Key
+
+RECORD = ".config/rule-floor.json"
+LOCK_COMMAND = "blueprint gate baseline --lock"
+RUFF, PYREFLY = "ruff", "pyrefly"
+_WARNING = re.compile(r"(?m)^\s*(?:warning:|WARN\b).*$")
+_TIMEOUT = 3600.0
+_SHOWN = 40
+_NEVER_FROZEN = frozenset({"invalid-syntax", "E902", "E999", "parse-error"})
+
+
+@dataclass(frozen=True)
+class Found:
+    tool: str
+    lines: Mapping[Key, tuple[str, ...]]
+    warnings: tuple[str, ...] = ()
+    failed: str = ""
+
+
+def _repo_path(repo: Path, folder: Path, name: str) -> str:
+    path = (folder / name).resolve()
+    return path.relative_to(repo.resolve()).as_posix() if path.is_relative_to(repo.resolve()) else path.as_posix()
+
+
+def _run_tool(folder: Path, argv: list[str]) -> subprocess.CompletedProcess[str]:
+    run = subprocess.run
+    return run(argv, cwd=folder, capture_output=True, text=True, errors="replace", check=False, timeout=_TIMEOUT)  # lossy-ok: display
+
+
+def _read_report(
+    tool: str, repo: Path, folder: Path, done: subprocess.CompletedProcess[str], items: Callable[[str], list[tuple[str, str, int, str]]]
+) -> Found:
+    warnings = tuple(m.group(0).strip() for m in _WARNING.finditer(done.stderr))
+    try:
+        entries = items(done.stdout)
+    except (ValueError, KeyError, TypeError):
+        return Found(tool, {}, warnings, failed=(done.stderr or done.stdout).strip() or f"exit {done.returncode}")
+    lines: dict[Key, list[str]] = {}
+    for rule, name, line, message in entries:
+        path = _repo_path(repo, folder, name)
+        lines.setdefault((f"{tool}:{rule}", path), []).append(f"{path}:{line}: {rule} {message}")
+    return Found(tool, {k: tuple(v) for k, v in lines.items()}, warnings)
+
+
+def _ruff_rows(out: str) -> list[tuple[str, str, int, str]]:
+    return [(d["code"] or d["name"], d["filename"], d["location"]["row"], d["message"]) for d in json.loads(out)]
+
+
+def ruff(repo: Path, folder: Path, targets: list[str]) -> Found:
+    argv = [*toolchain.for_stack("python").argv("ruff", folder), "check", "--no-force-exclude", "--output-format", "json", *targets]
+    return _read_report(
+        RUFF,
+        repo,
+        folder,
+        _run_tool(folder, argv),
+        _ruff_rows,
+    )
+
+
+def pyrefly(repo: Path, folder: Path, args: list[str]) -> Found:
+    argv = [*toolchain.for_stack("python").argv("pyrefly", folder), "check", "--config", "pyproject.toml", "--output-format", "json"]
+    return _read_report(
+        PYREFLY,
+        repo,
+        folder,
+        _run_tool(folder, [*argv, *args]),
+        lambda out: [(d["name"], d["path"], d["line"], d["concise_description"]) for d in json.loads(out)["errors"]],
+    )
+
+
+def _floor_grew(repo: Path, base: str, held: Mapping[Key, int]) -> Callable[[Key], bool]:
+    changed = any(escape_scan.file_at(repo, base, name) != text_of(repo, name) for name in floor.rendered())
+    known = {rule for rule, _ in held}
+    return lambda key: changed and key[0] not in known
+
+
+def text_of(repo: Path, rel: str) -> str | None:
+    path = repo / rel
+    return path.read_text(encoding="utf-8") if path.is_file() else None
+
+
+def ledger(counts: Counter[Key]) -> escape_ledger.Ledger:
+    return escape_ledger.Ledger(
+        RECORD,
+        LOCK_COMMAND,
+        lambda _repo, _files: counts,
+        None,
+        lambda rule: rule.startswith((f"{RUFF}:", f"{PYREFLY}:")),
+        _floor_grew,
+    )
+
+
+def counts(found: Found) -> Counter[Key]:
+    return Counter({key: len(lines) for key, lines in found.lines.items() if key[0].partition(":")[2] not in _NEVER_FROZEN})
+
+
+def judge(repo: Path, found: Found, read: list[str] | None) -> int:
+    for line in found.warnings:
+        sys.stderr.write(f"{found.tool}: a warning fails the run: {line}\n")
+    if found.failed:
+        sys.stderr.write(f"{found.tool}: {found.failed}\n")
+        return 2
+    covered = None if read is None else set(read)
+
+    def scope(key: Key) -> bool:
+        return key[0].startswith(f"{found.tool}:") and (covered is None or key[1] in covered or not (repo / key[1]).is_file())
+
+    try:
+        judged = escape_ledger.judge(repo, approvals.local_today(), ledger(counts(found)), escape_ledger.View(scope=scope))
+    except ValueError as exc:
+        sys.stderr.write(f"{found.tool}: {exc}\n")
+        return 2
+    over = _over(repo, found)
+    for line in over[:_SHOWN]:
+        sys.stdout.write(f"{line}\n")
+    if len(over) > _SHOWN:
+        sys.stdout.write(f"... and {len(over) - _SHOWN} more\n")
+    if over:
+        sys.stdout.write(f"{found.tool}: fix these; the frozen count of a rule in a file never rises ({RECORD})\n")
+    for line in judged.grown:
+        sys.stdout.write(f"{found.tool}: {line}\n")
+    if judged.stale:
+        sys.stdout.write(f"{found.tool}: {escape_ledger.summary(judged.stale)}. Run `{LOCK_COMMAND}` and commit {RECORD}\n")
+    return 1 if over or judged.problems or found.warnings else 0
+
+
+def _over(repo: Path, found: Found) -> list[str]:
+    record = escape_ledger.recorded_counts(RECORD, text_of(repo, RECORD))
+    granted = approvals.granted(repo, approvals.local_today())
+    base = escape_scan.base_of(repo)
+    moved = escape_scan.renamed(repo, base) if base else {}
+    out: list[str] = []
+    for (rule, path), lines in sorted(found.lines.items()):
+        allowed = record.get((rule, path), record.get((rule, moved.get(path, path)), 0)) + granted.get((rule, path), 0)
+        if rule.partition(":")[2] in _NEVER_FROZEN or len(lines) > allowed:
+            out += lines
+    return out

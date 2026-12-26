@@ -1,5 +1,3 @@
-"""A declared gate step: `[[tool.blueprint.gate.step]]` is the engine's own `Step` record: parallel, keyed, optionally capped."""
-
 from __future__ import annotations
 
 import re
@@ -66,7 +64,7 @@ def test_the_default_inputs_are_the_reads_and_the_declaration_or_everything(repo
     _declare(repo)
     table = tomllib.loads(render.parts(repo.root)[render.INPUTS_PART])
     assert table["step-contract"] == ["src/*", "s.py", "*pyproject.toml"]
-    assert table["step-docs"] == ["*"]  # no `reads`: it may read anything, so it runs on any change
+    assert table["step-docs"] == ["*"]
 
 
 def test_a_stack_step_lands_in_its_own_part_run_in_the_stack_folder(repo: Repo) -> None:
@@ -74,7 +72,7 @@ def test_a_stack_step_lands_in_its_own_part_run_in_the_stack_folder(repo: Repo) 
     parts = render.parts(repo.root)
     assert PART not in parts
     assert "\nstep-own:\n    pytest -q\n" in parts[".config/blueprint/steps-stack.just"]
-    assert "working-directory" not in parts[".config/blueprint/steps-stack.just"]  # the stack is at the root: no folder to enter
+    assert "working-directory" not in parts[".config/blueprint/steps-stack.just"]
 
 
 @pytest.mark.skipif(shutil.which("just") is None, reason="just is not installed")

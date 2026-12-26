@@ -1,5 +1,3 @@
-"""Path listings and ignore queries, NUL framed so filenames remain intact."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -14,7 +12,6 @@ if TYPE_CHECKING:
 
 
 def check_ignore(repo: Path, paths: Sequence[str], *, ambient: Mapping[str, str]) -> set[str]:
-    """Paths ignored by the checkout's rules, even when already tracked (``--no-index``)."""
     if not paths:
         return set()
     done = RealRepo(repo, ambient=ambient).try_run(repo, "check-ignore", "--no-index", "--stdin", "-z", stdin="\0".join(paths) + "\0")
@@ -24,7 +21,6 @@ def check_ignore(repo: Path, paths: Sequence[str], *, ambient: Mapping[str, str]
 
 
 def ls_files(repo: Path, *, ambient: Mapping[str, str], scope: str = "tracked") -> list[str]:
-    """Sorted paths relative to the passed directory: tracked (index), untracked, ignored, or all three."""
     options = {
         "tracked": (("--cached", "--stage"), {"H", "S", "M"}),
         "untracked": (("--others", "--exclude-standard"), {"?"}),

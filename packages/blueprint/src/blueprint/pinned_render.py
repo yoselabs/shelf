@@ -1,12 +1,3 @@
-"""Render, and judge the render, with the blueprint the repo pins, not the one that runs `apply` (shelf-nbmm.162, .164).
-
-The gate's `repo:blueprint` step runs the repo's pinned `blueprint gate render --check`. `apply` renders with the engine in its own
-process, which may be another build than the pin (a checkout ahead of the tag it names), so the two renders differ and the gate is red
-the moment apply ends. A consumer must be reproducible from its pin: the last write of an apply is the pinned engine's own render,
-and the plan that follows judges the render with that same engine (the engine that renders is the engine that judges), so an apply
-leaves a plan with nothing to write.
-"""
-
 from __future__ import annotations
 
 import subprocess
@@ -25,11 +16,10 @@ if TYPE_CHECKING:
 
 _PACKAGE = "blueprint"
 _TIMEOUT = 300
-_SUMMARY = "render: "  # the pinned engine's `--check` heads its list "render: N difference(s) from what the blueprint renders:"
+_SUMMARY = "render: "
 
 
 def command(repo: Path) -> tuple[str, ...] | None:
-    """The command that runs the pinned blueprint's render, in the folder the gate runs it from; None when the repo pins none."""
     folder = python_stack_folder(repo)
     manifest = repo / folder / "pyproject.toml"
     if not manifest.is_file():
@@ -45,7 +35,6 @@ def command(repo: Path) -> tuple[str, ...] | None:
 
 
 def run(repo: Path, env: Mapping[str, str]) -> tuple[str, ...] | None:
-    """Render with the pinned engine; the command it ran, or None when the repo pins none. A failure raises (BlueprintError)."""
     argv = command(repo)
     if argv is not None:
         upgrade_steps.run_process(argv, cwd=repo, env=env)
@@ -54,8 +43,6 @@ def run(repo: Path, env: Mapping[str, str]) -> tuple[str, ...] | None:
 
 @dataclass(frozen=True)
 class Checked:
-    """What the pinned engine's `gate render --check` answered."""
-
     code: int
     stderr: str
 
@@ -66,7 +53,6 @@ def run_check(argv: tuple[str, ...], *, cwd: Path, env: Mapping[str, str]) -> Ch
 
 
 def _differences(stderr: str) -> list[str]:
-    """The drift lines of a `--check` report: the indented lines under its heading, up to the blank line before its advice."""
     lines = stderr.splitlines()
     heads = [at for at, line in enumerate(lines) if line.startswith(_SUMMARY) and "difference(s)" in line]
     if not heads:
@@ -77,16 +63,11 @@ def _differences(stderr: str) -> list[str]:
 
 @dataclass(frozen=True)
 class Judged:
-    """What differs between the repo and its render, and why the pinned engine did not judge it ("" when it did or none is pinned)."""
-
     lines: list[str]
     fallback: str = ""
 
 
 def judge(repo: Path, env: Mapping[str, str]) -> Judged:
-    """What differs between the repo and its render, as the pinned engine judges it (the gate's own verdict); the running engine's
-    when the repo pins no blueprint, or the pinned one cannot answer: then `fallback` says why, for the plan's State line, and stderr
-    says it too (the verdict is then not the gate's)."""
     argv = command(repo)
     if argv is None:
         return Judged(render.drift(repo))
@@ -109,5 +90,4 @@ def _fallback(repo: Path, why: str, child_stderr: str = "") -> Judged:
 
 
 def drift(repo: Path, env: Mapping[str, str]) -> list[str]:
-    """The drift lines of `judge`."""
     return judge(repo, env).lines

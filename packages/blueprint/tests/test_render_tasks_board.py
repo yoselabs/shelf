@@ -1,5 +1,3 @@
-"""A repo that tracks work in beads gets the tasks board recipes in its rendered base; any other repo gets none."""
-
 from __future__ import annotations
 
 import shutil

@@ -1,5 +1,3 @@
-"""Gate audit leftovers: the audit writes nothing tracked, so a tracked baseline or report is stale (ADR 0018)."""
-
 from __future__ import annotations
 
 import subprocess
@@ -18,7 +16,6 @@ BASELINE = f"{_DIR}/checkpoints.txt"
 
 
 def audit_leftovers(ctx: Context) -> Finding:
-    """`git ls-files docs/blueprint` lists no `checkpoints.txt` and no audit report (Markdown headed `# Blueprint` or `# Blueprint: `)."""
     listed = ctx.listing()
     if listed is None:
         return ctx.not_a_repository()
@@ -39,7 +36,6 @@ def _leftovers(tracked: list[str], is_report: Callable[[str], bool]) -> list[str
 
 
 def clean(repo: Path) -> int:
-    """`blueprint gate clean-reports`: `git rm` the tracked leftovers, print each; 0 when done or nothing to do."""
     listed = subprocess.run(
         ["git", "ls-files", "-z", "--", _DIR],
         cwd=repo,
@@ -75,6 +71,5 @@ def _is_report(ctx: Context, rel: str) -> bool:
 
 
 def _is_report_text(text: str) -> bool:
-    """The audit report's own headers: `# Blueprint` (README) or `# Blueprint: <concern> (...)`; `# Blueprint onboarding` is not."""
     first = text.split("\n", 1)[0].rstrip()
     return first == "# Blueprint" or first.startswith("# Blueprint: ")

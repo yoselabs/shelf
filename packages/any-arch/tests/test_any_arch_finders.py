@@ -1,5 +1,3 @@
-"""The ready finders, carried over from task-loop's repeated-string and enum-value architecture tests."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

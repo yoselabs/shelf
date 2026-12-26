@@ -1,5 +1,3 @@
-"""The spec file: what it reads and what it refuses."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -32,14 +30,14 @@ def test_relative_paths_resolve_against_the_spec_folder_and_replicas_are_numbere
 @pytest.mark.parametrize(
     "text",
     [
-        HEAD,  # no worker
+        HEAD,
         HEAD + '[[worker]]\nname = "a"\ncommand = ["x"]\nlog = "l"\nbogus = 1\n',
         HEAD + '[[worker]]\nname = "a"\ncommand = []\nlog = "l"\n',
         HEAD + '[[worker]]\nname = "a/b"\ncommand = ["x"]\nlog = "l"\n',
         HEAD + '[[worker]]\nname = "a"\ncommand = ["x"]\ncount = 0\nlog = "l"\n',
         HEAD + '[[worker]]\nname = "a"\ncommand = ["x"]\nlog = "l"\n[[worker]]\nname = "a"\ncommand = ["x"]\nlog = "l"\n',
         HEAD + '[[worker]]\nname = "a"\ncommand = ["x"]\nlog = "l"\n[[worker]]\nname = "a-1"\ncommand = ["x"]\nlog = "l"\n',
-        'state = "st"\n[[worker]]\nname = "a"\ncommand = ["x"]\nlog = "l"\n',  # no version_cmd
+        'state = "st"\n[[worker]]\nname = "a"\ncommand = ["x"]\nlog = "l"\n',
         "not toml [",
     ],
 )

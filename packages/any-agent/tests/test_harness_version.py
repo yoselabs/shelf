@@ -1,5 +1,3 @@
-"""Advisory versions are numeric evidence and never an admission decision."""
-
 import json
 
 import pytest

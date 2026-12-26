@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render` sha256=c36a738b81b51d96: never edit -->
+<!-- rendered by `blueprint gate render` sha256=7664394d236bb4c5: never edit -->
 # Working with agents
 
 Rules for agents and people, session start to handoff. Not-ready states and `bd` traps: [issue-tracker.md](issue-tracker.md).
@@ -24,7 +24,7 @@ Both folders are git-ignored (`agents.worktrees`): no linter, test run or `git a
 - Commit and push only on the owner's explicit yes, per request. One yes ≠ a standing yes.
 - Legwork (search, bulk edits, research reading) → Sonnet-class helpers. Judgement and design stay in the main session.
 - Helper brief: the goal, the files, what is ruled out, "do not commit".
-- No TODO files, no `TODO` comment without a bead id, no markdown task lists.
+- No TODO files, no `TODO` comments, no markdown task lists.
 - Project facts → ADRs, CONTEXT.md or a bead. Never memory files.
 - A "done" report names what was run. "Untested" and "not done" are stated, never implied.
 - A rule here blocks the task → stop and ask. Never route around it.

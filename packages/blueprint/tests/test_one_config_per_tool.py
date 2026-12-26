@@ -1,5 +1,3 @@
-"""`layout.one-config-per-tool` (ADR 0035): a tool's config is defined once per repo; a project that differs extends the shared base."""
-
 from __future__ import annotations
 
 from datetime import date

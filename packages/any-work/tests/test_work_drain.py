@@ -1,5 +1,3 @@
-"""drain: claim, run, finish by result, exit when idle. Time is the test's clock; the injected sleep moves it."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -22,7 +20,7 @@ async def test_an_empty_table_exits_after_the_idle_spell(work: Work, clock: Manu
 
     start = clock.now
     await run(work, clock, never)
-    assert clock.now - start == 30  # six polls of 5 s, then out
+    assert clock.now - start == 30
 
 
 async def test_ok_permanent_and_unclassified_results_finish_their_rows(work: Work, clock: ManualClock) -> None:
@@ -39,7 +37,7 @@ async def test_ok_permanent_and_unclassified_results_finish_their_rows(work: Wor
 
     await run(work, clock, handler)
     assert sorted(seen[:3]) == ["gone", "odd", "ok"]
-    assert seen.count("odd") == 3  # retried to max_attempts, never stopped early as permanent
+    assert seen.count("odd") == 3
     p = work.progress()
     assert (p.done, p.by_status[Status.PERMANENT], p.by_status[Status.QUARANTINED]) == (1, 1, 1)
 
@@ -55,7 +53,7 @@ async def test_an_always_failing_unclassified_item_is_retried_then_quarantined_n
 
     await run(work, clock, handler)
     p = work.progress()
-    assert calls == 3  # max_attempts
+    assert calls == 3
     assert p.by_status[Status.QUARANTINED] == 1
     assert p.by_status[Status.PERMANENT] == 0
 

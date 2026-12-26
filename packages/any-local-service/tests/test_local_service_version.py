@@ -1,5 +1,3 @@
-"""Only a provably newer client refuses an older server."""
-
 from __future__ import annotations
 
 import pytest

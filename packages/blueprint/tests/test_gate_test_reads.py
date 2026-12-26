@@ -1,9 +1,3 @@
-"""A `reads` glob a test unit declares from the repo root matches nothing below its module folder (shelf-nbmm.197).
-
-a2kay's `backend/pyproject.toml` lists `contract/**`, `frontend/dist/*` and `deploy/Dockerfile`: folders beside `backend/`, so each
-matched nothing from `backend/` and a change to them never changed the unit's key. `blueprint gate test` named them only when it ran.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

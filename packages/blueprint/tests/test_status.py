@@ -1,6 +1,3 @@
-"""Bare `blueprint` (shelf-nbmm.117, design docs/missions/blueprint-next/cli-design.md): the state, what was detected, what `apply` would
-write, how much did not run, and the next command. It writes nothing."""
-
 from __future__ import annotations
 
 import hashlib
@@ -67,7 +64,7 @@ def test_a_repo_with_no_blueprint_config_is_new_and_the_sections_come_in_order(r
     positions = [out.index(f"{name}:") for name in SECTIONS]
     assert positions == sorted(positions)
     assert "State: new" in out
-    assert "python-uv" in out  # what it detected, before anything is approved
+    assert "python-uv" in out
     assert "pyproject.toml" in out
 
 
@@ -178,7 +175,6 @@ def test_a_state_with_no_write_says_so_and_still_prints_the_digest(repo: Repo) -
 
 
 def test_blocked_rows_still_print_the_digest_and_name_what_unblocks_them(repo: Repo) -> None:
-    """shelf-nbmm.159: with a blocked line the text report hid the digest (only --json showed it) and named no step."""
     found = _build(repo)
     blocked = ".config/blueprint/base.just: legacy part, cannot tell an edit from an update; reconcile then render; delete it"
     stuck = status.Status("stale", found.detected, ("the hook",), (blocked,), found.run, "abc123abc123", 0, ())

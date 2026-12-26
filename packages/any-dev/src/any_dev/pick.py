@@ -1,5 +1,3 @@
-"""Which session and which service a verb means: the worktree it is run in, or one of the user's other live sessions."""
-
 from __future__ import annotations
 
 import webbrowser
@@ -19,12 +17,6 @@ if TYPE_CHECKING:
 
 
 def pick_session(env: Mapping[str, str], *, root: Path | None, name: str | None, cwd: Path) -> Status:
-    """The live session a verb acts on.
-
-    ``name`` (a prefix of ``<repo>@<folder>``) selects among all of the user's sessions. Else ``root``, else the worktree ``cwd``
-    is in (it has a spec or session files); else, from outside any worktree, the only live session. Several of them are refused
-    with the list, never guessed.
-    """
     if name is None:
         here = root if root is not None else _worktree_of(cwd)
         if here is not None:
@@ -47,7 +39,6 @@ def pick_session(env: Mapping[str, str], *, root: Path | None, name: str | None,
 
 
 def pick_service(status: Status, name: str | None) -> Row:
-    """The service ``name``; without a name the primary one, or the only one."""
     rows = status.services
     if name is not None:
         for row in rows:
@@ -65,7 +56,6 @@ def pick_service(status: Status, name: str | None) -> Row:
 
 
 def open_in_browser(url: str) -> bool:
-    """Open ``url`` with the platform's opener (``$BROWSER`` first); False when none took it."""
     return webbrowser.open(url)
 
 

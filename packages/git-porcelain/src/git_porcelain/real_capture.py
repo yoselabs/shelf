@@ -1,11 +1,3 @@
-"""Exact-tree capture, ``commit_tree`` and compare-and-swap ``update_ref`` over the git binary.
-
-Capture builds the tree in a private copy of the checkout's index (``GIT_INDEX_FILE``), so the real index, HEAD and
-every ref stay as they were: the copy starts from the paths already indexed (an indexed path stays in even if an
-ignore rule now matches it), ``add -A`` makes the working files win over what was staged and leaves ignored untracked
-files out, and ``write-tree`` names the result. ``commit_tree`` and ``update_ref`` write Git objects and one ref only.
-"""
-
 from __future__ import annotations
 
 import shutil
@@ -48,7 +40,6 @@ def _gitlinks(wt: RealWorktree, env: dict[str, str] | None) -> set[str]:
 
 
 def capture(wt: RealWorktree) -> TreeId:
-    """The tree of the checkout's final working state; see ``Worktree.capture``."""
     unmerged = sorted({entry.path for entry in _entries(wt, "ls-files", "--unmerged")})
     if unmerged:
         msg = f"the index has unresolved merge entries: {', '.join(unmerged)}"

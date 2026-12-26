@@ -1,5 +1,3 @@
-"""bdd-tags, stated as Gherkin: each scenario runs a small suite in a pytester sandbox."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -52,7 +50,7 @@ def _unwritten(pytester: pytest.Pytester) -> None:
 
 @when("the suite runs with strict markers")
 def _runs(pytester: pytest.Pytester, run: dict[str, RunResult]) -> None:
-    run["result"] = pytester.runpytest_subprocess("--strict-markers")  # in-process shares sys.modules with real test modules
+    run["result"] = pytester.runpytest_subprocess("--strict-markers")
 
 
 @then(parsers.parse("the scenario is reported as {outcome}"))

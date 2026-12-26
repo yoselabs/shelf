@@ -1,5 +1,3 @@
-"""BDD scenarios for A2K-RAISES-CLOSURE."""
-
 import ast
 import textwrap
 from pathlib import Path

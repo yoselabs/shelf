@@ -1,5 +1,3 @@
-"""A voice embedding from sherpa-onnx's speaker models, on the CPU."""
-
 from __future__ import annotations
 
 import math
@@ -19,7 +17,6 @@ _DECODE_TIMEOUT = 3600.0
 
 
 def decode_f32(audio: Path, start: float | None, end: float | None) -> list[float]:
-    """The span of `audio` as 16 kHz mono float samples, through ffmpeg."""
     span = [] if start is None else ["-ss", str(start)]
     if end is not None:
         span += ["-t", str(end - (start or 0.0))]
@@ -35,21 +32,17 @@ def decode_f32(audio: Path, start: float | None, end: float | None) -> list[floa
 
 
 class SherpaStream(Protocol):
-    """The slice of a sherpa_onnx stream used here."""
-
     def accept_waveform(self, sample_rate: int, waveform: list[float], /) -> None: ...
     def input_finished(self) -> None: ...
 
 
 class SherpaExtractor(Protocol):
-    """The slice of sherpa_onnx's speaker-embedding extractor used here."""
-
     def create_stream(self) -> SherpaStream: ...
     def compute(self, stream: SherpaStream, /) -> Iterable[float]: ...
 
 
 def _extractor(model: Path) -> SherpaExtractor:
-    import sherpa_onnx  # noqa: PLC0415  the engine is optional
+    import sherpa_onnx  # noqa: PLC0415
 
     config = sherpa_onnx.SpeakerEmbeddingExtractorConfig(model=str(model), num_threads=2)
     return sherpa_onnx.SpeakerEmbeddingExtractor(config)

@@ -1,5 +1,3 @@
-"""One small JSON file per replica in the state folder; a file is the claim "this process is ours"."""
-
 from __future__ import annotations
 
 import json
@@ -20,12 +18,10 @@ def path_of(spec: Spec, name: str) -> Path:
 
 
 def names(spec: Spec) -> tuple[str, ...]:
-    """Every replica name with a state file, in or out of the spec, sorted."""
     return tuple(sorted(p.stem for p in spec.state.glob("*.json")))
 
 
 def read(spec: Spec, name: str) -> Record | None:
-    """The record of `name`, or None when it has no state file. A file that cannot be trusted raises `StateError`."""
     path = path_of(spec, name)
     try:
         raw = path.read_text(encoding="utf-8")

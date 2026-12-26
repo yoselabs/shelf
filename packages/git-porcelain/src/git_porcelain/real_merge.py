@@ -1,10 +1,3 @@
-"""``Worktree.start_merge``, ``merging``, ``finish_merge`` and ``abort_merge`` over the git binary.
-
-A merge of one commit into a checkout, stopped before its commit (``git merge --no-ff --no-commit``): clean changes staged,
-conflicts as markers, ``MERGE_HEAD`` recording the second parent. The caller edits and stages, then finishes (one commit
-that moves HEAD only) or aborts. No ref is written by any of them; a detached checkout keeps no branch to move.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

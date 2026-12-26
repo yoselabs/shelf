@@ -1,5 +1,3 @@
-"""Backup, restore and drill of a real SQLite file in a temp directory."""
-
 from __future__ import annotations
 
 import sqlite3

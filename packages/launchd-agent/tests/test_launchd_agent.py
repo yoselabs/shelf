@@ -1,10 +1,3 @@
-"""A per-user LaunchAgent, against a temporary LaunchAgents folder and a fake ``launchctl``.
-
-Moved from a2kay (owner/login_item.py), where the agent keeps its menu-bar supervisor
-alive across login and reboot. The real ``~/Library/LaunchAgents`` and the user's launchd
-are never touched.
-"""
-
 from __future__ import annotations
 
 import plistlib
@@ -57,7 +50,6 @@ def test_render_plist_without_a_working_dir_names_none(tmp_path: Path) -> None:
 
 
 def _tools(root: Path, **folders: tuple[str, ...]) -> dict[str, str]:
-    """An env whose PATH holds a folder per name in ``folders`` (each with the listed executables); returns that env."""
     dirs = []
     for folder, names in folders.items():
         where = root / folder
@@ -105,30 +97,27 @@ def test_install_status_uninstall_round_trip(tmp_path: Path) -> None:
     agents = tmp_path / "LaunchAgents"
     ctl = FakeLaunchctl()
     plist = _install(tmp_path, ctl)
-    assert plist.exists() and plist == agents / f"{_LABEL}.plist"
-    assert (tmp_path / "logs").is_dir()  # launchd will not create the log's folder
-    assert any(c[1] == "bootstrap" for c in ctl.calls)  # it was loaded, not just written
+    assert plist.exists()
+    assert plist == agents / f"{_LABEL}.plist"
+    assert (tmp_path / "logs").is_dir()
+    assert any(c[1] == "bootstrap" for c in ctl.calls)
 
     st = la.status(_LABEL, agents_dir=agents, run_launchctl=ctl)
-    assert st.installed is True and st.loaded is True
+    assert st.installed is True
+    assert st.loaded is True
     assert st.plist_path == plist
 
     assert la.uninstall(_LABEL, agents_dir=agents, run_launchctl=ctl) is True
     assert not plist.exists()
     st2 = la.status(_LABEL, agents_dir=agents, run_launchctl=ctl)
-    assert st2.installed is False and st2.loaded is False
+    assert st2.installed is False
+    assert st2.loaded is False
 
 
 def test_install_reports_a_refused_bootstrap(tmp_path: Path) -> None:
-    """A non-zero `launchctl bootstrap` is a failed install, not a successful one.
-
-    Discarding the exit code told the user the agent was set up when launchd had refused
-    it and nothing would start at boot (a2kay-2bf).
-    """
     with pytest.raises(la.LaunchdError) as excinfo:
         _install(tmp_path, RefusingLaunchctl())
     assert "5" in str(excinfo.value)
-    # The plist is cleaned up: a file on disk with nothing loaded reads as installed.
     assert not (tmp_path / "LaunchAgents" / f"{_LABEL}.plist").exists()
 
 

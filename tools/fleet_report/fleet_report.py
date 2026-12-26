@@ -143,7 +143,7 @@ def main(argv: list[str] | None = None, tags: list[str] | None = None, today: da
     if missing:
         parser.error(f"not a folder: {', '.join(missing)}")
     known = blueprint_tags() if tags is None else tags
-    consumers = [read_consumer(p, today or date.today(), known) for p in args.repos]  # noqa: DTZ011  # local calendar day, a report
+    consumers = [read_consumer(p, today or date.today(), known) for p in args.repos]  # noqa: DTZ011
     print(json.dumps([asdict(c) for c in consumers], indent=2) if args.json else render_markdown(consumers, latest_of(known)))
     return 0
 

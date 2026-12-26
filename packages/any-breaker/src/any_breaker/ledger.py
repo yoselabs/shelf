@@ -1,5 +1,3 @@
-"""The ledger: facts appended to a JSON-lines file, folded on demand. The clock is always the caller's."""
-
 from __future__ import annotations
 
 import json
@@ -17,9 +15,6 @@ if TYPE_CHECKING:
 
 
 class Ledger:
-    """`record` appends one fact; `allow` answers for a key at a time. The state is a cache, folded from the file's unread tail
-    on each call, and rebuilt from the whole file when the file shrinks. A line that does not parse is skipped, never fatal."""
-
     def __init__(self, breaker: Breaker, path: Path) -> None:
         self.breaker = breaker
         self.path = path
@@ -31,7 +26,7 @@ class Ledger:
         line = json.dumps(asdict(fact), separators=(",", ":")) + "\n"
         fd = os.open(self.path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o644)
         try:
-            os.write(fd, line.encode())  # one write, so concurrent appenders interleave by whole line
+            os.write(fd, line.encode())
         finally:
             os.close(fd)
 
@@ -50,7 +45,7 @@ class Ledger:
             with self.path.open("rb") as fh:
                 fh.seek(self._offset)
                 chunk = fh.read(size - self._offset)
-            end = chunk.rfind(b"\n") + 1  # a half-written last line waits for the next call
+            end = chunk.rfind(b"\n") + 1
             self._offset += end
             self._state = self.breaker.fold(_facts(chunk[:end]), self._state)
         return self._state
@@ -58,7 +53,7 @@ class Ledger:
 
 def _facts(chunk: bytes) -> list[Fact]:
     out: list[Fact] = []
-    # lossy-ok: parse: a torn or non-UTF-8 line fails json.loads and is skipped
+    # lossy-ok: parse
     for line in chunk.decode("utf-8", "replace").splitlines():
         try:
             out.append(Fact(**json.loads(line)))

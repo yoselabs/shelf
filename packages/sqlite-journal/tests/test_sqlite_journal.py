@@ -1,5 +1,3 @@
-"""The SQLite journal keeps any-pipeline's contract, survives a reopen, and a stale fence writes nothing."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -32,7 +30,7 @@ async def test_a_fenced_writer_writes_nothing(tmp_path: Path) -> None:
     path = tmp_path / "journal.sqlite"
     fence = any_fence.connect(str(path))
     old = fence.take("run-1", "worker-a")
-    fence.take("run-1", "worker-b")  # a later take: the old claim is stale
+    fence.take("run-1", "worker-b")
     journal = SqliteJournal(path)
     entry = Entry("run-1", fingerprint("plan", "1", 1), "late", 0.0)
     with pytest.raises(any_fence.FencedError):

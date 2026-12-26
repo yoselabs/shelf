@@ -1,11 +1,3 @@
-"""After apply moves an import, the repo's own ruff puts the import block back in its sorted place (shelf-nbmm.201).
-
-The rename rewrite changes a module name and nothing else, so `from layered_config.env import X` can sit where `settings_base` sorted:
-the repo's lint step then fails `unsorted-imports`. Apply asks the repo's ruff (its isort rules and settings) over exactly the files the
-rewrite touched, offline and within a bounded time. Ruff not runnable, or not content, is a refusal with the exact command: the
-caller puts every file back, because a rewrite left unsorted is a gate the owner finds red.
-"""
-
 from __future__ import annotations
 
 import posixpath
@@ -20,12 +12,11 @@ if TYPE_CHECKING:
 
     from blueprint.model import Context
 
-LIMIT = 60  # seconds ruff may take over the files of one folder
-_NOTE = 120  # characters of ruff's own words shown when it could not run
+LIMIT = 60
+_NOTE = 120
 
 
 def _ruff_folder(ctx: Context, path: str) -> str:
-    """The folder of the nearest `pyproject.toml` or ruff config above `path` ("." at the root): where the repo's ruff is run from."""
     folder = posixpath.dirname(path)
     while folder:
         if any((ctx.repo / folder / name).is_file() for name in ruff_tool.FILES):
@@ -39,7 +30,6 @@ def _sort_argv(project: str, names: list[str]) -> list[str]:
 
 
 def sort(ctx: Context, files: Iterable[str]) -> tuple[list[str], str]:
-    """Sort the imports of `files` with the repo's ruff: (the lines apply prints, a card when it could not; empty when done)."""
     by_folder: dict[str, list[str]] = {}
     for path in sorted(files):
         folder = _ruff_folder(ctx, path)
@@ -47,7 +37,7 @@ def sort(ctx: Context, files: Iterable[str]) -> tuple[list[str], str]:
     lines: list[str] = []
     for folder, names in by_folder.items():
         where = ctx.repo / folder
-        argv = _sort_argv(str(where), names)  # absolute: the process may stand in another checkout, and `where` is its own cwd
+        argv = _sort_argv(str(where), names)
         done = ctx.run_fresh(*argv, timeout=LIMIT, cwd=where)
         if done is not None and done.returncode == 0:
             lines.append(f"apply: imports sorted by the repo's ruff in {', '.join(names)}")

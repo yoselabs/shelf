@@ -1,5 +1,3 @@
-"""The words that classify a bd failure, pinned against output recorded from bd 1.3.1."""
-
 from __future__ import annotations
 
 import pytest

@@ -61,10 +61,10 @@ def test_the_ladder_climbs_15_30_60_then_stays_and_a_passing_canary_resets_it() 
         assert (v.state, v.usable) == (OPEN, False)
         assert v.until is not None
         minutes.append(round((v.until - at) / 60))
-        at = v.until + 1  # the bench ends: the next launch is the canary...
+        at = v.until + 1
         v = B.view(s, "k", at)
         assert (v.state, v.usable, v.canary) == (CLOSED, True, True)
-        B.step(s, fail(at, "fail", source="canary"))  # ...and it fails: the next rung starts at once
+        B.step(s, fail(at, "fail", source="canary"))
     assert minutes == [15, 30, 60, 60]
     t = B.view(s, "k", at + 1).until
     assert t is not None
@@ -125,7 +125,8 @@ def test_a_prefix_release_clears_every_key_under_it() -> None:
         + [fail(1000 + i, "fail", key="M|m") for i in range(3)]
     )
     s = B.fold([*facts, Fact(RELEASE, 1100, "L", prefix=True)])
-    assert B.view(s, "L", 1200).usable and B.view(s, "L|m", 1200).usable
+    assert B.view(s, "L", 1200).usable
+    assert B.view(s, "L|m", 1200).usable
     assert not B.view(s, "M|m", 1200).usable
 
 

@@ -1,5 +1,3 @@
-"""BDD scenarios for A2K-RAISES-UNCOVERED."""
-
 import ast
 import textwrap
 from collections.abc import Iterator
@@ -38,9 +36,6 @@ def test_httpx_call_without_coverage_warns() -> None:
             await client.get(url)
             return "ok"
     """)
-    # The resolver maps `client.get` -> bare `client.get` (no AsyncClient binding tracking);
-    # but `AsyncClient.get` is a closer match. To keep the v1 lint testable, exercise via
-    # explicit module-qualified path:
     msgs = _run("""
         from typing import Annotated
         from a2effect import AppError, Raises
@@ -56,8 +51,6 @@ def test_httpx_call_without_coverage_warns() -> None:
             await client.get(url)
             return "ok"
     """)
-    # Even simpler: directly test registry lookup via the fq name the rule sees.
-    # v1's resolver returns the dotted-name as written, so we test the AsyncClient.get path.
     raises_registry.extend({"client.get": ["httpx.RequestError", "httpx.HTTPStatusError"]})
     msgs = _run("""
         from typing import Annotated

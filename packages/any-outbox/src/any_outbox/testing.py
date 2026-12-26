@@ -1,5 +1,3 @@
-"""Proofs that an application's actions run outside every write transaction: wrap them in a test, or scan the source."""
-
 from __future__ import annotations
 
 import ast
@@ -18,17 +16,12 @@ _TRANSACTION_OPENERS = frozenset({"transaction", "begin_immediate", "write", "be
 
 
 def assert_outside_transaction(con: sqlite3.Connection) -> None:
-    """Call from inside a fake action or world callback: fails when `con` is in a transaction."""
     if con.in_transaction:
         message = "the action ran inside an open transaction on its own connection"
         raise AssertionError(message)
 
 
 def assert_no_write_lock(store: Store, path: Path) -> None:
-    """Call from inside a fake action or world callback: fails when ANY connection holds the database's write lock.
-
-    A second writer tries `BEGIN IMMEDIATE` with a one-millisecond wait; being refused means a transaction is open elsewhere.
-    """
     con = store.open_rw(path, busy_ms=1)
     if con is None:
         message = f"{path} is unavailable"
@@ -56,11 +49,6 @@ def _opens_transaction(node: ast.With | ast.AsyncWith) -> bool:
 
 
 def calls_inside_transactions(source: str, actions: Collection[str]) -> list[int]:
-    """Line numbers of calls to a function or method named in `actions` inside a `with transaction(...)` block.
-
-    A source-level arch check: pass each module's text and the names of its external actions (git, tracker, process); expect `[]`.
-    The openers recognised are `transaction`, `begin_immediate`, `write` and `begin`, called plain or as a method.
-    """
     lines: list[int] = []
     for block in ast.walk(ast.parse(source)):
         if isinstance(block, ast.With | ast.AsyncWith) and _opens_transaction(block):

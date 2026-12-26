@@ -1,5 +1,3 @@
-"""`[[tool.blueprint.gate.step]]` read into the engine's own `Step` record (`gate_py.declared` judges and renames it)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -13,7 +11,6 @@ if TYPE_CHECKING:
 
 
 def gate_steps(t: Table) -> tuple[Step, ...]:
-    """The `[[step]]` tables of `[tool.blueprint.gate]`: each a one-line command, what it reads and needs, its memory cap, where it runs."""
     return tuple(_step(d) for d in t.tables("step"))
 
 

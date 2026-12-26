@@ -1,5 +1,3 @@
-"""The command sandbox is asked for as a tool (`sandbox-exec`), never as an operating system."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

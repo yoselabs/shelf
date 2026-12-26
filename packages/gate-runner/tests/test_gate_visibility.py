@@ -1,6 +1,3 @@
-"""What the gate says while it runs: a line per step, the log folder first, a heartbeat for a silent step, logs readable as they grow,
-a folder per run and worktree, a JSON summary after green and red, and the exit codes (shelf-uwjl, shelf-vku1, shelf-2ncw, shelf-pks1)."""
-
 from __future__ import annotations
 
 import json
@@ -23,8 +20,6 @@ if TYPE_CHECKING:
     from typing import Protocol
 
     class Git(Protocol):
-        """The throwaway repo `conftest.py` makes."""
-
         root: Path
 
         def git(self, *args: str) -> str: ...
@@ -44,8 +39,6 @@ FAKE = textwrap.dedent(
 )
 
 
-# The fake runner is `#!/bin/sh` and calls `sleep`: a child with no PATH gets the shell's built-in default, which is not the user's
-# PATH, and a host that keeps its tools elsewhere (NixOS) then has no `sleep`. The tests hand it the PATH they run under.
 _PATH = {"PATH": os.environ.get("PATH", "")}
 
 
@@ -83,12 +76,11 @@ def test_a_skipped_step_has_its_live_line_without_the_scanned_prefix() -> None:
     said: list[str] = []
     report = run_steps(["a"], env={}, runner="true", skip={"a": "skipped a: receipt 1a2b3c4d"}, progress=said.append)
     assert said == ["gate a: skipped (receipt 1a2b3c4d)"]
-    assert report.steps[0].log == "skipped a: receipt 1a2b3c4d\n"  # the line other tools scan for is untouched
+    assert report.steps[0].log == "skipped a: receipt 1a2b3c4d\n"
 
 
 def test_a_step_silent_past_the_heartbeat_is_reported_still_running_with_its_log(fake: str) -> None:
     said: list[str] = []
-    # A short path of its own: the line is cut at LINE_CAP, and a `tmp_path` under a gate run's temp root is long enough to be cut.
     with tempfile.TemporaryDirectory() as raw:
         logs = Path(raw).resolve() / "run"
         logs.mkdir()
@@ -117,7 +109,7 @@ def test_a_log_is_readable_while_its_step_runs(fake: str, tmp_path: Path) -> Non
                 break
             threading.Event().wait(0.05)
         assert (tmp_path / "a").exists()
-        assert (logs / "live.log").read_text() == "first line\n"  # the step is still running: nothing waits for its end
+        assert (logs / "live.log").read_text() == "first line\n"
     finally:
         (tmp_path / "b").touch()
         runner.join(30)
@@ -126,13 +118,13 @@ def test_a_log_is_readable_while_its_step_runs(fake: str, tmp_path: Path) -> Non
 def test_two_worktrees_never_share_a_log_folder(fake: str, repo: Git, tmp_path: Path) -> None:
     other = tmp_path / "other"
     repo.git("worktree", "add", "-q", "-b", "side", str(other))
-    env = {"GATE_LOG_ROOT": ""}  # the suite's private root off: the real, per-worktree one
+    env = {"GATE_LOG_ROOT": ""}
     one = _folder(_run(fake, "ok", env=env, cwd=repo.root))
     two = _folder(_run(fake, "ok", env=env, cwd=other))
     assert one != two
     shared = str(repo.root.resolve() / ".git" / "gate-logs")
     assert os.path.realpath(one).startswith(shared)
-    assert "/worktrees/" in os.path.realpath(two)  # a linked worktree's own git directory, not the shared one
+    assert "/worktrees/" in os.path.realpath(two)
 
 
 @pytest.mark.slow(budget=60, reason="starts two real gate CLIs and reads their persisted summaries: 25 s under load")
@@ -145,9 +137,9 @@ def test_a_summary_exists_after_a_green_run_and_after_a_red_one(fake: str, tmp_p
     assert body["steps"]["ok"]["rerun"] == f"{fake} ok"
     assert body["rerun"].endswith(" steps --runner " + fake + " ok")
     assert isinstance(body["load_average"], list)
-    assert (tmp_path / _folder(green).removeprefix(str(tmp_path)).lstrip("/") / "summary.json").is_file()  # and in the run's own folder
+    assert (tmp_path / _folder(green).removeprefix(str(tmp_path)).lstrip("/") / "summary.json").is_file()
     red = _run(fake, "ok", "fail")
-    latest = json.loads((tmp_path / "gate-logs" / "summary.json").read_text())  # the worktree's latest, beside the run folders
+    latest = json.loads((tmp_path / "gate-logs" / "summary.json").read_text())
     assert latest["run"] in red.stderr.splitlines()[0]
     assert latest["state"] == "FAIL (exit 1)"
     assert {name: s["status"] for name, s in latest["steps"].items()} == {"ok": "pass", "fail": "FAIL"}
@@ -179,9 +171,9 @@ def test_a_log_folder_that_cannot_be_written_does_not_fail_the_gate(fake: str, t
     blocked.write_text("not a folder")
     sandbox = {"GATE_LOG_ROOT": str(blocked / "logs")}
     done = _run(fake, "ok", "fail", env=sandbox)
-    assert done.returncode == 1  # the failing step, not the logs
+    assert done.returncode == 1
     assert "logs are not kept" in done.stderr
-    assert "boom: the reason" in done.stderr  # a failed step's log is still printed
+    assert "boom: the reason" in done.stderr
     assert _run(fake, "ok", env=sandbox).returncode == 0
 
 

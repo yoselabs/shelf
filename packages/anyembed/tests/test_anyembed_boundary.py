@@ -1,5 +1,3 @@
-"""Boundary guard: anyembed must not import a2kay (kept reusable)."""
-
 from __future__ import annotations
 
 import ast
@@ -42,8 +40,6 @@ assert "torch" not in sys.modules or sys.modules["torch"] is None
 
 
 def test_imports_and_the_llamacpp_side_need_no_torch(tmp_path: Path) -> None:
-    # Only LocalEmbedder needs torch/transformers, and only when it loads; everything else imports
-    # and runs without them, so a consumer of `anyembed[llamacpp]` can leave them out of its image.
     run = subprocess.run(
         [sys.executable, "-c", _NO_TORCH, str(tmp_path / "cache.sqlite")],
         capture_output=True,

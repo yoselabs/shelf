@@ -1,6 +1,3 @@
-"""``Repo.squash`` in memory: ``fake_merge.merge_trees`` of ``head`` onto ``onto`` over their merge base, then one
-commit object whose parent is ``onto``. No ref, checkout or index changes, as with ``merge-tree`` and ``commit-tree``."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

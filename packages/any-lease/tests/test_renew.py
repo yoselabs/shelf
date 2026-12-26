@@ -1,5 +1,3 @@
-"""renew: a TTL claim kept alive; the beats and the stop are scripted on a fake clock."""
-
 from __future__ import annotations
 
 import asyncio
@@ -26,8 +24,6 @@ class Clock:
 
 
 class Stop:
-    """``wait`` answers False (go on) ``rounds`` times, then True; every wait advances the clock by its timeout."""
-
     def __init__(self, clock: Clock, rounds: int) -> None:
         self.clock, self.rounds, self.waits, self.stopped = clock, rounds, 0, False
 
@@ -43,8 +39,6 @@ class Stop:
 
 
 class Beats:
-    """Answers the scripted beats in order (the last repeats); an exception instance is raised. Each takes ``takes`` seconds."""
-
     def __init__(self, clock: Clock, *script: Beat | Exception, takes: float = 0) -> None:
         self.clock, self.script, self.takes, self.calls = clock, list(script), takes, 0
 
@@ -108,7 +102,7 @@ def test_a_lapse_is_also_judged_when_the_word_is_asked() -> None:
     alive.renew()
     alive.run()
     assert alive.word() is Word.HELD
-    clock.now += EVERY  # a whole TTL after the last held beat began
+    clock.now += EVERY
     assert alive.word() is Word.UNRENEWED
 
 
@@ -216,8 +210,8 @@ async def test_the_async_keep_alive_renews_in_a_task_until_the_block_ends() -> N
     alive = AsyncKeepAlive(beat, ttl=TTL, clock=clock, sleep=_sleeper(clock))
     async with akeeping(alive):
         await enough.wait()
-        assert len(asyncio.all_tasks()) == 2  # this test and the renewing task
-    assert len(asyncio.all_tasks()) == 1  # the task ended with the block
+        assert len(asyncio.all_tasks()) == 2
+    assert len(asyncio.all_tasks()) == 1
     assert alive.word() is Word.HELD
 
 

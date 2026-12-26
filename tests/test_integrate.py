@@ -1,5 +1,3 @@
-"""`just integrate BRANCH...`: merge several agent branches into one integration branch, stop at a conflict, run the preflight."""
-
 from __future__ import annotations
 
 import subprocess
@@ -43,7 +41,6 @@ def _identity(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
-    """A clone of a bare remote, on main with one shared file, with branches a (adds a.txt) and b (adds b.txt)."""
     remote = tmp_path / "remote.git"
     work = tmp_path / "work"
     git(tmp_path, "init", "-q", "--bare", str(remote))
@@ -82,8 +79,8 @@ def test_a_conflict_stops_names_the_files_and_the_next_commands(repo: Path, caps
     assert "git commit --no-edit" in out
     assert "git merge --abort" in out
     assert "just integrate a" in out
-    assert not (repo / "a.txt").exists()  # nothing after the conflict ran
-    assert "<<<<<<<" in (repo / "shared.txt").read_text(encoding="utf-8")  # never auto-resolved
+    assert not (repo / "a.txt").exists()
+    assert "<<<<<<<" in (repo / "shared.txt").read_text(encoding="utf-8")
     assert "preflight" not in out
 
 

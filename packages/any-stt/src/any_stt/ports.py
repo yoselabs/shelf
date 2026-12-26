@@ -1,5 +1,3 @@
-"""What an engine owes: the ports, and the identity every adapter states."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -14,8 +12,6 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True, slots=True)
 class Identity:
-    """Which engine and model ran, in which runtime, with which settings."""
-
     engine: str
     model: str
     runtime: str
@@ -24,8 +20,6 @@ class Identity:
 
 @dataclass(frozen=True, slots=True)
 class Heard:
-    """What a Transcriber returns; the pipeline adds provenance and segments."""
-
     words: tuple[Word, ...]
     seconds: float
     peak_memory_gb: float | None
@@ -38,8 +32,6 @@ class Diarized:
 
 @dataclass(frozen=True, slots=True)
 class Voice:
-    """A unit vector from one embedding model."""
-
     model: str
     vector: tuple[float, ...]
 

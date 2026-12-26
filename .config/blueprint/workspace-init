@@ -1,23 +1,18 @@
 #!/bin/sh
-# Rendered by `blueprint gate render` -- never edit; the change belongs in blueprint.
-# One idempotent init for a fresh clone or worktree: after it, `just check` runs with no manual step. The SessionStart hook runs it,
-# and so does every delegate worker (`sh .config/blueprint/workspace-init`): one command, one place that knows the order.
-#
-# Why a script and not a just recipe: until mise trusts the repo's config every mise shim refuses, uv and just included, so
-# nothing the gate runs can run first. Why a hook and not each recipe: one marker check per session, not one per recipe.
-# Why it never trusts mise config itself: that config can run code (env, templates); trusting it is the owner's yes
-# (mise trusts the same path in a linked worktree of a trusted checkout on its own). Untrusted: diagnosis, exit 3, no change.
-#
-# Usage: sh .config/blueprint/workspace-init [--force]
-#   --force  run every stage again, whatever the marker says
-# Exit: 0 ready (or nothing to do) - 1 a stage failed - 2 bad usage - 3 mise config untrusted, nothing changed.
 set -eu
 
 case "${1:-}" in
     "") force=0 ;;
     --force) force=1 ;;
     -h | --help)
-        sed -n '2,/^set -eu/p' "$0" | sed '$d; s/^# \{0,1\}//'
+        cat <<'USAGE'
+One idempotent init for a fresh clone or worktree: after it, `just check` runs with no manual step.
+
+Usage: sh .config/blueprint/workspace-init [--force]
+  --force  run every stage again, whatever the marker says
+Exit: 0 ready (or nothing to do) - 1 a stage failed - 2 bad usage - 3 mise config untrusted, nothing changed.
+It never runs `mise trust`: a config can run code, so trusting it is the owner's yes.
+USAGE
         exit 0
         ;;
     *)
@@ -41,9 +36,8 @@ for candidate in .config/mise.lock mise.lock; do
     [ -f "$candidate" ] && lock=$candidate && break
 done
 uv_folder='.'
-node_folders=''  # the declared node folders: each with a pnpm-lock.yaml gets the install below
+node_folders=''
 
-# The marker lives in this worktree's own git dir: never committed, never shared with a sibling worktree.
 marker=$(git rev-parse --git-path blueprint-workspace-init)
 inputs=".config/blueprint/workspace-init $mise_config $lock $uv_folder/uv.lock $uv_folder/pyproject.toml .beads/config.yaml .config/pre-commit-config.yaml"
 for folder in $node_folders; do
@@ -56,7 +50,6 @@ if [ "$force" = 0 ] && [ -f "$marker" ] && [ "$(cat "$marker")" = "$stamp" ] && 
     exit 0
 fi
 
-# 1. Diagnosis before any change: an untrusted config is named, with the one command that fixes it.
 if [ -n "$mise_config" ] && command -v mise >/dev/null 2>&1; then
     untrusted=$(mise trust --show 2>/dev/null </dev/null | grep -F "$root" | grep ': untrusted' || true)
     if [ -n "$untrusted" ]; then
@@ -72,7 +65,7 @@ if [ -n "$mise_config" ] && command -v mise >/dev/null 2>&1; then
     fi
 fi
 
-stage() { # name, then the command: timed, one line on stderr
+stage() {
     name=$1
     shift
     start=$(date +%s)
@@ -84,19 +77,15 @@ stage() { # name, then the command: timed, one line on stderr
     fi
 }
 
-# 2. The pinned tools; the user's and the machine's mise configs are left out (their unlocked tools would make --locked refuse).
 if [ -n "$lock" ]; then
     stage "mise install" env MISE_IGNORED_CONFIG_PATHS="${HOME:-/}/.config/mise" MISE_SYSTEM_CONFIG_FILE=/nonexistent/mise/config.toml \
         mise install --locked
 fi
 
-# 3. The stack's environment, once, before the gate's parallel steps each start building it.
 if [ -f "$uv_folder/uv.lock" ]; then
     stage "uv sync" sh -c 'cd "$1" && uv sync --locked' sh "$uv_folder"
 fi
 
-# 3b. The node packages, by the same function the gate's install recipe runs: a fresh clone has none, every node step (lint, types,
-# test) needs them, and an install already running is waited for, not joined.
 
 install_in() ( cd "$1" && node_install "workspace-init: pnpm install $1" )
 for folder in $node_folders; do
@@ -106,11 +95,8 @@ for folder in $node_folders; do
     fi
 done
 
-# 4. The backlog: bd refuses a .beads folder others can read, and its database is pulled from refs/dolt/data, not cloned.
 if [ -f .beads/config.yaml ]; then
     chmod 700 .beads
-    # bd's dolt remote keeps a branch there that every bd push rewrites; a fetch of it races a concurrent fetch ("incorrect old
-    # value provided"), and nothing reads it. The refspec lives in the shared git config, so every worktree of the clone inherits it.
     for remote in $(git remote); do
         if git config --get-all "remote.$remote.fetch" | grep -qxF "+refs/heads/*:refs/remotes/$remote/*" &&
             ! git config --get-all "remote.$remote.fetch" | grep -qxF '^refs/heads/__dolt_remote_info__'; then
@@ -118,8 +104,6 @@ if [ -f .beads/config.yaml ]; then
         fi
     done
     if [ ! -d .beads/embeddeddolt ]; then
-        # bootstrap appends `sync.remote` (a copy of git origin) to the committed config; bd keeps the remote in its database, so the
-        # file goes back to its own bytes, whether bootstrap succeeds or not.
         bootstrap() (
             before=$(mktemp)
             cp .beads/config.yaml "$before"
@@ -134,7 +118,6 @@ if [ -f .beads/config.yaml ]; then
     fi
 fi
 
-# 5. The commit hooks, once per git dir (a linked worktree shares its main checkout's hooks).
 if [ -f .config/pre-commit-config.yaml ] && [ ! -f "$(git rev-parse --git-path hooks/pre-commit)" ]; then
     stage "prek install" prek install -c .config/pre-commit-config.yaml
 fi

@@ -1,5 +1,3 @@
-"""shellcheck over recipe bodies: the `scripts` step lints `*.sh` files, never a shebang or `[script]` body (shelf-zc4m.9)."""
-
 from __future__ import annotations
 
 import shutil
@@ -25,7 +23,6 @@ _UNQUOTED = 'name="a b"\ntouch $name\n'
 
 
 def _finding(repo: Repo, env: dict[str, str]) -> Finding:
-    """The row's own function over the repo: no audit of the other rows."""
     return judge_row(ROW, Context(repo.root, Profile("library", (), (), (), None), env=env)).finding
 
 
@@ -103,7 +100,6 @@ def test_a_repo_with_no_gate_is_not_judged(repo: Repo) -> None:
 @needs_just
 @needs_shellcheck
 def test_a_loop_over_a_variadic_parameter_is_not_a_single_iteration_loop(repo: Repo) -> None:
-    """a consumer's `eval` recipe: `for w in {{ names }}` read `for w in placeholder`, SC2043 the placeholder's doing."""
     repo.write("justfile", 'check: lint\n\nlint *names:\n    #!/usr/bin/env bash\n    for w in {{ names }}; do echo "$w"; done\n')
     verdict, evidence = _row(repo)
     assert verdict is Verdict.PASSING, evidence

@@ -1,5 +1,3 @@
-"""Run a child once, streaming its output, and always leave nothing of it running."""
-
 from __future__ import annotations
 
 import errno
@@ -23,25 +21,13 @@ if TYPE_CHECKING:
     from stream_proc.owned import OwnedProcess
 
 Kind = Literal["wall", "idle", "stopped", "rss"]
-_FIRST_NAP_S = 0.001  # the wait for a child starts short and doubles to _NAP_S: a child that ends in a few ms is seen in a few ms
+_FIRST_NAP_S = 0.001
 _NAP_S = 0.02
-_RSS_EVERY_S = 0.2  # the process table is read this often for a resident-set cap: a read walks every process
+_RSS_EVERY_S = 0.2
 
 
 @dataclass(frozen=True, slots=True)
 class Result:
-    """How a run ended.
-
-    ``returncode`` is the exit code, None when a signal ended the child (then ``signal`` is its number).
-    ``timed_out`` is why *we* stopped it (``wall``, ``idle``, ``stopped``, ``rss``), None when it ended by itself.
-    ``pid``, ``pgid`` (the child's own group) and ``start`` (its start token, None without ``/proc``) name it
-    for good: a pid alone can be reused. ``survivors`` are pids of its tree still alive after the stop.
-    ``exec_errno`` (:func:`run_registered` only) is the errno of an exec that failed after registration: the
-    command never ran, ``returncode`` and ``signal`` are None. ``split_lines`` counts the times a line (or its
-    unfinished part) reached ``max_line`` bytes and was emitted in pieces without a newline: 0 means every
-    callback got whole lines.
-    """
-
     returncode: int | None
     signal: int | None
     timed_out: Kind | None
@@ -55,7 +41,7 @@ class Result:
 
 
 def _text(cb: Callable[[str], None] | None) -> Callable[[bytes], None] | None:
-    # lossy-ok: input: child output returned as text; a line callback wants text; the exact bytes are `capture`
+    # lossy-ok: input
     return None if cb is None else lambda raw: cb(raw.decode("utf-8", "replace"))
 
 
@@ -95,7 +81,6 @@ def _wait(
         except subprocess.TimeoutExpired:
             nap = min(nap * 2, _NAP_S)
         else:
-            # A bounded wait that reaped the child succeeded, even if we resume after the deadline.
             return None
 
 
@@ -116,23 +101,6 @@ def run(
     pass_fds: Sequence[int] = (),
     max_rss: int | None = None,
 ) -> Result:
-    """Run ``argv`` in a session of its own and stream each output line (newline kept) to the callbacks.
-
-    ``pass_fds`` are descriptors the child inherits (everything else is closed), e.g. the terminal a step writes a notice to.
-
-    ``timeout`` is the wall limit, ``idle`` the longest silence on both streams, ``max_rss`` (bytes) the most resident memory the child and
-    every process under it may hold together, read from the process table every 0.2 s (``timed_out`` is then ``rss``; a host with
-    no process table refuses the cap, ``StreamProcError``). ``stop`` is observed between
-    bounded waits, so observation can take up to the nap interval (20 ms). An already exited child succeeds;
-    otherwise an exit succeeds only when a bounded wait sees it before the deadline, even if we resume later.
-    A wait that times out at the deadline returns ``wall`` or ``idle`` before polling again.
-    A limit or the flag stops the whole tree (``stop_tree``: SIGTERM, ``grace``, SIGKILL, proof
-    for ``prove`` seconds). If anything unwinds the wait (KeyboardInterrupt, a SIGTERM handler that raises, even
-    one landing during the spawn) the tree is stopped first and the exception goes on. ``env`` is used as given
-    (None inherits); stdin is /dev/null. ``drain`` bounds the wait for the last output after the child exited.
-    ``max_line`` (>= 1, default 1 MiB) caps the bytes held for one line: a longer line reaches the callback in
-    pieces of ``max_line`` bytes and ``Result.split_lines`` counts the cuts.
-    """
     check_max_line(max_line)
     if max_rss is not None and not proctable.has_table():
         message = "max_rss needs a process table, and this host has none: the cap cannot be enforced"
@@ -167,18 +135,6 @@ def run_registered(
     drain: float = 5.0,
     max_line: int = MAX_LINE,
 ) -> Result:
-    """:func:`popen_registered`'s gate, then :func:`run`'s supervision: ``argv`` executes only after ``registered``
-    returned with its identity, so a durable record names the process before any of its code runs.
-
-    stdin is /dev/null; stderr is merged into stdout and each line (newline kept, exact bytes) goes to ``on_line``
-    in the order written. ``timeout`` (wall, counted from this call, registration included) and ``stop`` stop
-    and prove the whole tree as in :func:`run`. An exec failure after registration (ENOENT, EACCES) returns a
-    Result with ``exec_errno`` set: the registered identity never ran the command, and its gate is reaped. Anything
-    raised before the callback returned (a failing callback included) propagates with nothing executed;
-    :class:`RegisteredStartUncertainError` propagates when the command may have started. On a normal exit, a
-    descendant still in the group is left to the caller (``pgid`` names it, :func:`group_alive` observes it).
-    ``max_line`` caps a held line as in :func:`run`.
-    """
     check_max_line(max_line)
     t0 = time.monotonic()
     committed: list[OwnedProcess] = []
@@ -226,7 +182,6 @@ def _supervise(
     replay: Callable[[], None],
     limits: _Limits,
 ) -> Result:
-    """Pump the child's output until it ends or a limit stops its tree; on any unwinding the tree is stopped first."""
     last = [t0]
     pump = Pump(
         p,

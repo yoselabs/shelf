@@ -1,9 +1,3 @@
-"""The derived ontology indexes must always match their source *.toml files.
-
-Constitution I: files are truth; indexes are DERIVED, never hand-edited. This test
-fails if catalog/ledger/use-cases READMEs drift from the manifests — run `just catalog`.
-"""
-
 from pathlib import Path
 
 from tools.catalog import catalog
@@ -18,8 +12,6 @@ def test_ontology_indexes_are_fresh() -> None:
 
 
 def test_no_orphaned_software() -> None:
-    # Every catalogued piece must have at least one active use-case, or it is a
-    # decay candidate (Article VIII). At the founding set, all four are consumed by a2kay.
     use_cases = catalog.load(_ROOT / "use-cases")
     for manifest in catalog.load(_ROOT / "catalog"):
         consumers = catalog._active_consumers(str(manifest["name"]), use_cases)

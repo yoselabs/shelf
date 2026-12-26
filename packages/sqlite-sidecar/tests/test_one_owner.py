@@ -1,5 +1,3 @@
-"""One transaction, one error code, one move-aside (shelf-tyld.3), with golden stored names."""
-
 from __future__ import annotations
 
 import sqlite3
@@ -16,14 +14,13 @@ def test_a_failed_commit_rolls_back_instead_of_leaving_the_transaction_open(tmp_
     conn.execute("CREATE TABLE parent(id INTEGER PRIMARY KEY)")
     conn.execute("CREATE TABLE child(p INTEGER REFERENCES parent(id) DEFERRABLE INITIALLY DEFERRED)")
     with pytest.raises(sqlite3.IntegrityError), sc.transaction(conn):
-        conn.execute("INSERT INTO child VALUES (99)")  # the violation surfaces only at COMMIT
+        conn.execute("INSERT INTO child VALUES (99)")
     assert not conn.in_transaction
     assert conn.execute("SELECT count(*) FROM child").fetchone() == (0,)
     conn.close()
 
 
 def _busy_pair(path: Path) -> tuple[sqlite3.Connection, sqlite3.Connection]:
-    """A rollback-journal file whose writer holds EXCLUSIVE, so any other open is busy."""
     holder = sqlite3.connect(path, isolation_level=None, timeout=0)
     holder.execute("CREATE TABLE t(x)")
     holder.execute("BEGIN EXCLUSIVE")
@@ -46,7 +43,7 @@ def test_is_busy_reads_the_error_code_not_the_message(tmp_path: Path) -> None:
     assert sc.is_busy(busy.value)
     assert sc.is_busy(_coded(sqlite3.SQLITE_BUSY, "the file is occupied"))
     assert sc.is_busy(_coded(sqlite3.SQLITE_LOCKED, "table taken"))
-    assert not sc.is_busy(sqlite3.OperationalError("database is locked"))  # words, no code
+    assert not sc.is_busy(sqlite3.OperationalError("database is locked"))
     assert not sc.is_busy(_coded(sqlite3.SQLITE_CORRUPT, "database is locked"))
     assert not sc.is_busy(ValueError("busy"))
 

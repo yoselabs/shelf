@@ -1,23 +1,3 @@
-"""`stack.python-uv.bdd-rows-collected`: every scenario and Examples row in a `.feature` file has a collected pytest-bdd test (shelf-wvf6).
-
-Why it exists: a repo bumped to pytest-bdd 9 and one Examples row (a `colour` cut expecting `invalid_argument`) failed that had passed
-under 8. Reproduced 2026-12-01 with a consumer repo at pytest-bdd 8.1.0: that row was collected, ran with its own value (the docstring
-placeholder was substituted) and passed. So 8 did not drop or merge it, and this row would not have caught that bug: the cause was
-in step resolution or the assertion, which nothing here reads. What this row does catch is the sibling failure, a row that never runs:
-a `.feature` no `scenarios()` / `@scenario` binds, a scenario a module forgot. pytest-bdd keeps rows with equal values (ids `red-ok0`,
-`red-ok1`), so duplicates are not a gap.
-
-How: parse the features for the number of tests each scenario must yield (1, or one per Examples data row), have the repo's pytest list
-what it collects with a tiny plugin that reports each item's feature file and scenario name, and compare per (file, scenario name).
-
-Limits (stated, not hidden):
-- audit only: it starts the repo's pytest (`uv run --frozen python -m pytest --collect-only`), which imports every test module;
-- a collection error or an unknown pytest-bdd internal gives `not checked`, never a pass;
-- it proves a row has *a* test, not that the test asserts anything true;
-- a feature outside the repo, or a Gherkin shape the line parser misreads (a `|` line inside a docstring is skipped; tags, `Rule:` and
-  `Background:` are ignored), can be miscounted: the evidence names the scenario so the owner can see it.
-"""
-
 from __future__ import annotations
 
 import json
@@ -37,8 +17,6 @@ _STATEMENT = "every scenario and Examples row of a .feature file is collected as
 _PLUGIN = "bdd_rows_plugin"
 _OUT = "BLUEPRINT_BDD_ROWS_OUT"
 
-# Runs inside the repo's pytest (a different interpreter: stdlib only). pytest-bdd 8 tags the test function `__scenario__`;
-# 9 keeps the template in a registry keyed by the function.
 _PLUGIN_SOURCE = (
     '''\
 import json
@@ -84,8 +62,10 @@ def _on_python_uv(profile: Profile) -> bool:
     return "python-uv" in profile.stacks
 
 
+_on_python_uv.__doc__ = "the python-uv stack is detected"
+
+
 def expected(text: str) -> Counter[str]:
-    """Tests each scenario of one feature file must yield, by scenario name: one, or one per Examples data row."""
     wanted: Counter[str] = Counter()
     name: str | None = None
     in_table = False
@@ -115,12 +95,11 @@ def expected(text: str) -> Counter[str]:
                 wanted[name] += 1
             header_seen = True
         else:
-            in_table = False  # a step line ends the table
+            in_table = False
     return wanted
 
 
 def _collect(ctx: Context) -> list[tuple[str, str]] | str:
-    """(feature path, scenario name) of every collected pytest-bdd item, or why pytest could not say."""
     with tempfile.TemporaryDirectory() as tmp:
         plugin_dir, out = Path(tmp), Path(tmp) / "rows.json"
         (plugin_dir / f"{_PLUGIN}.py").write_text(_PLUGIN_SOURCE, encoding="utf-8")
@@ -143,7 +122,6 @@ def _collect(ctx: Context) -> list[tuple[str, str]] | str:
 
 @check(_ID, _STATEMENT, audit_only=True, applies=_on_python_uv, layer="stack")
 def judge(ctx: Context) -> Finding:
-    """Fail on a scenario or Examples row that has fewer collected tests than the feature file states."""
     features = sorted(p for p in ctx.repo.rglob("*.feature") if ".git" not in p.parts and ".venv" not in p.parts)
     if not features:
         return not_applicable("no .feature file")
@@ -154,11 +132,9 @@ def judge(ctx: Context) -> Finding:
     missing: list[str] = []
     total = 0
     for feature in features:
-        for name, count in expected(
-            feature.read_text(encoding="utf-8", errors="replace")
-        ).items():  # lossy-ok: parse: counted lines only, never stored
+        for name, count in expected(feature.read_text(encoding="utf-8", errors="replace")).items():  # lossy-ok: parse
             total += count
-            short = have[(str(feature.resolve()), name)]
+            short = have[str(feature.resolve()), name]
             if short < count:
                 missing.append(f"{feature.relative_to(ctx.repo).as_posix()} `{name}`: {count - short} of {count} without a test")
     if not missing:

@@ -1,5 +1,3 @@
-"""Upgrade subprocesses receive only permitted environment and have a bounded lifetime."""
-
 from __future__ import annotations
 
 import subprocess

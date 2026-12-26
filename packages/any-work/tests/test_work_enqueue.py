@@ -1,5 +1,3 @@
-"""enqueue and bump: a feeder's evidence, and work added from outside is claimable at once."""
-
 from __future__ import annotations
 
 import threading
@@ -14,7 +12,6 @@ if TYPE_CHECKING:
 
 
 def claim_order(work: Work) -> list[str]:
-    """Keys in the order claim hands them out; every claim stays held so the next one moves on."""
     got = []
     while (c := work.claim()) is not None:
         got.append(c)
@@ -76,7 +73,7 @@ def test_bump_leaves_permanent_and_quarantined_rows_alone(work: Work, clock: Man
     work.add([Item("p", priority=1)])
     finish(work, ok=False)
     work.add([Item("q", priority=1)])
-    for _ in range(3):  # max_attempts is 3
+    for _ in range(3):
         clock.now += 10_000
         c = work.claim()
         assert c is not None
@@ -89,7 +86,7 @@ def test_bump_respects_more_urgent_priorities(work: Work) -> None:
     work.add([Item("urgent", priority=-1), Item("same", priority=0), Item("slow", priority=2)])
     assert work.bump(["urgent", "same", "slow", "unknown"], priority=0) == 1
     assert claim_order(work) == ["urgent", "same", "slow"]
-    assert work.enqueue([Item("urgent", priority=-1)]).existing == 1  # urgent was not lowered to 0: still claimed first
+    assert work.enqueue([Item("urgent", priority=-1)]).existing == 1
 
 
 def test_a_bumped_row_is_claimed_before_older_priority_one_rows(work: Work, clock: ManualClock) -> None:
@@ -104,7 +101,7 @@ def test_a_bumped_row_is_claimed_before_older_priority_one_rows(work: Work, cloc
 
 def test_work_fed_from_outside_while_a_worker_is_busy_is_claimed_next(work: Work, tmp_path: Path, clock: ManualClock) -> None:
     work.add([Item(f"p{n}", priority=1) for n in range(3)])
-    busy = work.claim()  # a worker holds p0 and the table is not dry
+    busy = work.claim()
     assert busy is not None
     assert busy.key == "p0"
     clock.now += 1
@@ -124,7 +121,7 @@ def test_work_fed_from_outside_while_a_worker_is_busy_is_claimed_next(work: Work
     assert [(e.new, e.existing, e.bumped) for e in seen] == [(1, 0, 0), (1, 1, 1)]
     nxt = work.claim()
     assert nxt is not None
-    assert nxt.key == "late"  # bumped, and older than "fresh": not "p1"
+    assert nxt.key == "late"
     nxt.release()
     busy.release()
     assert claim_order(work) == ["late", "fresh", "p0", "p1", "p2"]

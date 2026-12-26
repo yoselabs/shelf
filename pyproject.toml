@@ -146,83 +146,9 @@ dev = [
 # ruff upgrade that adds a rule. Every family below earns its place; every ignore
 # below states why. Keep it legible — this file teaches the convention.
 [tool.ruff]
+extend = ".config/blueprint/ruff.base.toml"
 cache-dir = ".cache/ruff"
 target-version = "py311"
-line-length = 140
-output-format = "concise"
-
-[tool.ruff.lint]
-# PLW1514 (unspecified-encoding) is a preview rule: `explicit-preview-rules` turns on only the preview
-# rules named in `select`, never the whole preview set.
-preview = true
-explicit-preview-rules = true
-select = [
-    # correctness & the core
-    "F",    # pyflakes — real bugs (undefined names, unused imports)
-    "E", "W",  # pycodestyle
-    "PLC", "PLE", "PLR", "PLW",  # pylint — the useful quarter of it
-    "B",    # bugbear — likely-wrong constructs
-    "BLE",  # no blind `except:` / `except Exception` swallowing
-    "TRY",  # tryceratops — exception antipatterns
-    "RSE",  # raise — no needless parens on re-raise
-    "EM",   # exception messages assigned to a var (clean tracebacks)
-    "RET",  # return-branch hygiene
-    "SIM",  # simplifiable constructs
-    "C4",   # comprehension quality
-    "C90",  # mccabe — cyclomatic complexity ceiling
-    "PIE",  # misc lints
-    "FURB", # refurb — modernizations
-    "FLY",  # f-string over str.join
-    # typing & annotations
-    "ANN",  # full annotation enforcement — everything typed
-    "UP",   # pyupgrade — modern syntax for the target version
-    "FA",   # future annotations where needed
-    "TC",   # type-checking-only imports go under TYPE_CHECKING
-    "PYI",  # stub/typing hygiene
-    # imports & structure
-    "I",    # isort
-    "TID",  # tidy-imports (no relative parent imports)
-    "ICN",  # import-convention (np, pd, …)
-    "INP",  # no implicit-namespace packages (missing __init__)
-    "A",    # flake8-builtins — the builtin-named-concept convention
-    "N",    # pep8-naming
-    "SLF",  # no private-member access across boundaries
-    # safety & correctness of effects
-    "S",    # bandit — security (subprocess, eval, tmp, etc.)
-    "DTZ",  # timezone-aware datetimes only
-    "LOG", "G",  # logging done right (no f-strings in log calls)
-    "T10",  # no leftover breakpoint()/pdb
-    "T20",  # no stray print() in library code
-    "ASYNC",# async pitfalls
-    "PTH",  # pathlib over os.path
-    "FBT",  # no boolean-trap positional args
-    "ISC",  # implicit string concat (ISC001 off — formatter owns it)
-    # docs & rot
-    # `D` (pydocstyle) is deliberately absent. Docstrings are written where they carry
-    # a decision — why this exists, what breaks without it — not on every public name.
-    # The full google convention would have a2kay writing 379 of them, 110 of those on
-    # methods whose signature already says everything. The owner's call, 2026-09-12. The
-    # docstrings already written here stay; they just stop being mandatory.
-    "ERA",  # no commented-out code (leave it smaller, constitution III/VIII)
-    "ARG",  # no unused arguments
-    "PERF", # obvious performance footguns
-    "ASYNC401", "PLE0211", "RUF202",  # preview rules from ruff 0.17.5 (pytest.RaisesGroup over raises(ExceptionGroup); self-less methods; renamed-rule noqa)
-    "PLW1514", # text IO names its encoding: the platform default is not a contract
-    "RUF",  # ruff's own rules (RUF100 catches stale noqa)
-]
-ignore = [
-    "ANN401",  # allow `Any` in genuinely-variadic *args/**kwargs
-    "PLR0913", # arg count — deep functions legitimately take many args
-    "PLR2004", # magic values — too noisy at this scale; revisit if it bites
-    "ISC001",  # single-line implicit concat — the formatter owns this; would conflict
-    "TRY003",  # long messages in raise — EM handles the real concern; TRY003 over-fires
-    "S603",    # subprocess call w/ shell=False — the whole point of git-porcelain; audited by design
-    # S607 partial path: `git-porcelain` shells out to `git` BY NAME on purpose, and
-    # hardcoding `/usr/bin/git` is wrong on any machine that is not this one. Global
-    # rather than per-file so a consumer that shells out from `src/` inherits the same
-    # answer instead of rediscovering it.
-    "S607",
-]
 
 # The shelf sits below its consumers: a package (its tests included) never imports an app.
 # import-linter's `forbidden` contract covers src; this covers packages/*/tests, which the
@@ -233,75 +159,6 @@ ignore = [
 "a2kit".msg = "A shelf package must not import a consumer app (the arrow points up into the apps); see AGENTS.md, The one invariant."
 "a2db".msg = "A shelf package must not import a consumer app (the arrow points up into the apps); see AGENTS.md, The one invariant."
 "a2atlassian".msg = "A shelf package must not import a consumer app (the arrow points up into the apps); see AGENTS.md, The one invariant."
-
-[tool.ruff.lint.mccabe]
-max-complexity = 12
-
-[tool.ruff.lint.flake8-builtins]
-# our modules are named for the concept they own; that is the convention, not a clash.
-builtins-allowed-modules = ["types"]
-
-[tool.ruff.lint.flake8-type-checking]
-# Pydantic resolves field annotations at runtime, so a model's imports must NOT move
-# behind `TYPE_CHECKING`. Found in a2kay: `TC --fix` moved them and every model failed
-# to build. Five packages here declare pydantic, so this repo is exposed the same way.
-runtime-evaluated-base-classes = ["pydantic.BaseModel"]
-
-[tool.ruff.lint.per-file-ignores]
-# Boot failures are retained, published as readiness refusals and delivered to the injected failure handler.
-"packages/any-local-service/src/any_local_service/health.py" = ["BLE001"]
-# The isolated gate must exec-replace itself to retain the durably registered PID.
-# Its validated private payload is explicit caller argv, never shell text (shelf-4426).
-# S606 flags the required exec primitive itself; keep it enabled everywhere else.
-"packages/stream-proc/src/stream_proc/_exec_gate.py" = ["S606"]
-# The bead names the type `NotFound` (a lookup miss, the stdlib's own LookupError family); an Error suffix would only rename it.
-"packages/child-env/src/child_env/exe.py" = ["N818"]
-# One relaxation list, shared with every consumer (a2kay carries the same one under its
-# own `tests/**`). A test asserts, uses magic numbers and fake tokens, binds a boolean
-# positionally, reaches into the private of the thing it tests, and prints its report —
-# all of that is what a test is for.
-"tests/**" = ["ANN", "ARG", "S101", "S104", "S105", "S106", "PLR2004", "PLR0915", "PYI034", "TRY300", "TRY301", "FBT001", "SLF", "INP", "T201"]
-"packages/*/tests/**" = ["ANN", "ARG", "S101", "S104", "S105", "S106", "PLR2004", "PLR0915", "PYI034", "TRY300", "TRY301", "FBT001", "SLF", "INP", "T201", "FBT"]
-# tools are CLI scripts: printing is their job, `git`/`opa` on PATH is deliberate,
-# and a module docstring is enough (no per-function D).
-"tools/**" = ["T201"]
-# the pytest plugin the root conftest loads as `tools.blueprint_fitness` (implicit namespace package, like the tests).
-"tools/blueprint_fitness/blueprint_fitness.py" = ["INP001"]
-# the per-test time budget plugin, loaded the same way as `tools.test_budget`.
-"tools/test_budget/test_budget.py" = ["INP001"]
-# the exemption helper the stdlib-only tools put on their own path (they run as `python3 -I`).
-"tools/exemption/exemption.py" = ["INP001"]
-# the arch step's whole-repo scans, imported as `tools.scan_rules.*` by the runner and by their planted tests.
-"tools/scan_rules/*.py" = ["INP001"]
-# package benches (convert-md's engine-comparison harnesses, D4): throwaway CLI
-# probe scripts + fixture generators, not shipped library code — same shape as
-# tools/**, plus INP001 (deliberately not a package), PLC0415 (isolated engines
-# import lazily by design), full D (docstrings not policed in throwaway code, as
-# in tests), and SLF (the docx fixture generator does low-level oxml surgery).
-"packages/*/bench/**" = ["T201", "INP001", "PLC0415", "SLF"]
-# any-stt: verb-cli reads the verbs' and Settings' annotations at runtime (typing.get_type_hints), so Path stays a
-# real import in the CLI module; the engine lane imports each optional engine inside its test, skipping when it is not installed.
-"packages/any-stt/src/any_stt/cli.py" = ["TC003"]
-"packages/any-stt/tests/engines/**" = ["PLC0415"]
-# any-stt tests are async and touch their own tmp files; a blocking Path call there stalls nothing but the test.
-"packages/any-stt/tests/**" = ["ASYNC240"]
-# any-browser's two engine adapters are DEFINED by "render never raises for a
-# routine failure" (the base.py BrowserBackend contract): every driver / CDP /
-# telemetry quirk is caught and turned into a RenderOutcome or a best-effort
-# no-op, so a broad `except Exception` is the design, not a swallowed bug. Scoped
-# to exactly the two driver modules — the seam (base.py) and launchers raise no
-# such thing.
-"packages/any-browser/src/any_browser/playwright.py" = ["BLE001"]
-"packages/any-browser/src/any_browser/scroll.py" = ["BLE001"]
-"packages/any-browser/src/any_browser/zendriver.py" = ["BLE001"]
-# CAS interpolates only quoted identifiers; all data values remain bound parameters.
-"packages/sqlite-store/src/sqlite_store/cas.py" = ["S608"]
-# TtlTable splices only identifiers it validated against a plain-identifier pattern; every value is a bound parameter.
-"packages/any-ttl-cache/src/any_ttl_cache/__init__.py" = ["S608"]
-# the backoff jitter default (`rand=random.random`): spreading retries, not a secret.
-"packages/any-work/src/any_work/work.py" = ["S311"]
-# the dev spec loader REFUSES the wildcard address (0.0.0.0) in a service command; it never binds to it.
-"packages/any-dev/src/any_dev/spec.py" = ["S104"]
 
 [tool.pytest.ini_options]
 timeout = 900
@@ -1083,133 +940,12 @@ ignore_imports = [
 # `warn` — set that way they are found, reported as "N warnings not shown", and never
 # counted. A run must end at `0 errors` with no warning tail.
 [tool.pyrefly]
+extends = ".config/blueprint/pyrefly.base.toml"
 # Editable workspace sources appear on the interpreter search path; they are still project code.
-# Keep the declared exclusions below without implicitly excluding every installed src directory.
 disable-project-excludes-heuristics = true
 project-includes = ["packages", "tools", "tests", "conftest.py"]
-# Off: pyrefly matches .gitignore and .git/info/exclude against absolute paths, so in a worktree under .claude/worktrees/
-# (an excluded path Claude Code adds) it matched no file and passed (homelab, 2026-10-11).
-use-ignore-files = false
 # tools/ scripts import their siblings by path (onboard.*).
 search-path = ["tools/exemption", "tools/tag_check", "tools/consumer_smoke", "tools/consumer_replay", "packages/git-porcelain/tests"]
-preset = "strict"
-
-project-excludes = [
-    "**/__pycache__",
-    "**/.[!/.]*",
-]
-
-[tool.pyrefly.errors]
-deprecated = "error"
-untyped-import = "error"
-unnecessary-type-conversion = "error"
-unannotated-return = "error"
-unused-coroutine = "error"
-explicit-any = "error"
-no-any-return-explicit = "error"
-no-any-return-implicit = "error"
-unused-ignore = "error"
-unused-type-ignore = "error"
-unnecessary-comparison = "error"
-missing-super-call = "error"
-redundant-cast = "error"             # pyrefly 1.5 warns by default; a cast that changes nothing is noise
-unreachable-except-clause = "error"  # pyrefly 1.5: an `except` an earlier clause already catches is dead code
-unexpected-never = "error"           # pyrefly 1.5: a function that never returns but is not annotated NoReturn
-untyped-function-decorator = "error" # pyrefly 1.4: a decorator that erases the function's type
-invalid-format-spec = "error"        # pyrefly 1.5: an f-string format spec the value's type cannot take
-
-# Considered and rejected — spelled out rather than left to the preset's default, so
-# the next reader sees a decision instead of an omission.
-#
-# `implicit-bool` and `unused-call-result` were SCANNED rather than enforced: a rule
-# earns a gate when a violation is a defect, and for these two it usually is not.
-# `if items:` is how Python is written, and discarding the result of `list.append` or
-# `cursor.execute` is their normal use. a2kay ran the scan over 232 sites and found
-# three real defects; the rest were correct as written. Re-run with
-# `uv run pyrefly check --error implicit-bool` if the code moves enough to warrant it.
-implicit-bool = false
-unused-call-result = false
-#
-# `unknown-argument-type` / `unknown-variable-type` are enabled in a2kay, which has a
-# reflective verb-dispatch surface they catch. Probed here: 41 findings, all in tests,
-# none of them a defect. Declared as a consumer delta rather than adopted.
-
-# `any-browser` degrades when an engine extra is absent rather than import-crashing,
-# which is the whole contract — so the backends' imports are unresolvable on a venv
-# without `[patchright]` and resolvable with it. Silencing the check is the only
-# spelling that is correct in both states; an inline suppression reads as unused in
-# one of them.
-# any-stt's adapters import their engines (mlx, parakeet-mlx, sherpa-onnx) lazily; the engines are
-# optional extras, not installed in the shared venv, so their imports cannot resolve here.
-[[tool.pyrefly.sub-config]]
-matches = "packages/any-stt/src/any_stt/adapters/*.py"
-
-[tool.pyrefly.sub-config.errors]
-missing-import = false
-
-# any-tts imports mlx-audio (the optional `fish` extra) lazily, the same way.
-[[tool.pyrefly.sub-config]]
-matches = "packages/any-tts/src/any_tts/adapters/*.py"
-
-[tool.pyrefly.sub-config.errors]
-missing-import = false
-
-[[tool.pyrefly.sub-config]]
-matches = "packages/any-browser/src/any_browser/patchright.py"
-
-[tool.pyrefly.sub-config.errors]
-missing-import = false
-
-[[tool.pyrefly.sub-config]]
-matches = "packages/any-browser/src/any_browser/playwright.py"
-
-[tool.pyrefly.sub-config.errors]
-missing-import = false
-
-[[tool.pyrefly.sub-config]]
-matches = "packages/any-browser/tests/*.py"
-
-# Only the FIRST matching sub-config applies, so a narrower block must repeat the
-# lighter test bar below rather than inherit it.
-[tool.pyrefly.sub-config.errors]
-missing-import = false
-implicit-any-parameter = false
-implicit-any-type-argument = false
-implicit-any-lambda = false
-implicit-any-attribute = false
-implicit-any-empty-container = false
-unannotated-return = false
-
-# `plugin-surface`'s fixture surface is loaded BY the loader under test, from a
-# directory pytest puts on `sys.path` and a static checker has no reason to.
-[[tool.pyrefly.sub-config]]
-matches = "packages/plugin-surface/tests/**/*.py"
-
-[tool.pyrefly.sub-config.errors]
-missing-import = false
-implicit-any-parameter = false
-implicit-any-type-argument = false
-implicit-any-lambda = false
-implicit-any-attribute = false
-implicit-any-empty-container = false
-unannotated-return = false
-
-# Tests get the lighter bar, exactly as they do in ruff's per-file-ignores: a fixture
-# `lambda` and a throwaway helper carry their meaning in the assertion around them, and
-# annotating them buys nothing. What tests KEEP is every check about whether the code
-# under test is being called correctly — bad-argument-type, missing-attribute,
-# not-iterable, bad-return — which is most of what a type checker is for here.
-[[tool.pyrefly.sub-config]]
-matches = "packages/*/tests/**"
-
-[tool.pyrefly.sub-config.errors]
-implicit-any-parameter = false
-implicit-any-type-argument = false
-implicit-any-lambda = false
-implicit-any-attribute = false
-implicit-any-empty-container = false
-unannotated-return = false
-
 
 # ── codespell — typos across code, docstrings, and docs ───────────────────────
 [tool.codespell]
@@ -1419,7 +1155,7 @@ repo-tests = "tests"
 "test_tag_push_gate.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "tools/*"]
 "test_test_budget.py" = ["tools/*"]
 "test_tool_versions_export.py" = ["packages/blueprint/src/*", "tools/*"]
-"test_typecheck_covers_workspace.py" = ["packages/*", "tools/*", "tests/*"]
+"test_typecheck_covers_workspace.py" = [".config/*", "packages/*", "tools/*", "tests/*"]
 "test_workspace_imports_are_declared.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*", "tests/*"]
 
 # blueprint's own layering (audit docs/missions/blueprint-next/fable-encapsulation-audit-2026-12-22.md section 7, refactor R1).

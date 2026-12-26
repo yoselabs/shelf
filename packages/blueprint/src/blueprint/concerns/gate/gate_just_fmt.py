@@ -1,5 +1,3 @@
-"""Gate just-fmt: every justfile the gate runs through is the text `just --fmt` writes (shelf-zc4m.12)."""
-
 from __future__ import annotations
 
 from blueprint import gate_graph
@@ -9,13 +7,11 @@ RENDERED = ".config/blueprint"
 
 
 def _justfiles(ctx: Context, gate: gate_graph.Gate) -> list[str]:
-    """The root justfile, each rendered part under `.config/blueprint`, and each `mod` file (from `just --dump`), repo-relative."""
     rendered = [p.relative_to(ctx.repo).as_posix() for p in walk(ctx.path(RENDERED), "*.just")] if ctx.path(RENDERED).is_dir() else []
     return list(dict.fromkeys([gate.path, *rendered, *gate.module_files]))
 
 
 def just_fmt(ctx: Context) -> Finding:
-    """`just --fmt --check` passes on the justfile, its rendered parts and its modules (it reads one file per call, imports excluded)."""
     gate = gate_graph.load(ctx)
     if gate is None:
         return not_applicable("no gate: gate.one-command reports the missing one")

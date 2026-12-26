@@ -1,5 +1,3 @@
-"""Subscription-billed Claude completions supervised by the optional any-agent extra."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -25,15 +23,12 @@ if TYPE_CHECKING:
 
 
 class ClaudeCodeCliAdapter:
-    """Run ClaudeHarness without ever falling back to a metered API."""
-
     name = ProviderName.CLAUDE_CODE_CLI
 
     def __init__(self, *, env: Mapping[str, str]) -> None:
         self._env = env
 
     def available(self) -> bool:
-        """Whether the extra and the CLI are installed."""
         return any_agent is not None and program("claude", self._env) is not None
 
     async def complete(
@@ -47,7 +42,6 @@ class ClaudeCodeCliAdapter:
         thinking_disabled: bool = True,
         parts: PromptParts | None = None,
     ) -> Completion:
-        """Complete once; max_tokens, temperature and thinking_disabled are not CLI knobs."""
         del max_tokens, temperature, thinking_disabled
         if any_agent is None:
             msg = "any-agent is not installed"
@@ -65,11 +59,11 @@ class ClaudeCodeCliAdapter:
             prompt=flat_user(parts, user),
             system=flat_system(parts, system),
             env=build_env(self._env, allow=CLAUDE_ENV),
-            sealed=True,  # a pure completion: the harness owns every flag, this adapter reconstructs none
+            sealed=True,
         )
         try:
             spec = harness.launch_spec(inputs)
-        except ValueError as exc:  # the environment would move the run off the login
+        except ValueError as exc:
             harness.cleanup()
             raise AnyLLMError(str(exc), retryable=False, hint="unset the variable, or use an API-key provider on purpose") from exc
         result = await complete_run(any_agent, harness, spec, model or "")

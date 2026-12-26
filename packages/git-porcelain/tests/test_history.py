@@ -1,9 +1,3 @@
-"""git_porcelain — the history surface: exact-path commits, log search, reads at a revision,
-status entries, and push/fetch with classified failures.
-
-Real temp repos and a real bare remote; no subprocess mocking.
-"""
-
 from __future__ import annotations
 
 import os
@@ -140,9 +134,6 @@ def _seed(repo: Path) -> None:
 
 ROBIN = Identity("Robin Vale", "robin@example.com")
 BOT = Identity("a2kay", "a2kay@example.invalid")
-
-
-# --- commit_paths ------------------------------------------------------------------
 
 
 @pytest.mark.parametrize("paths", [[""], ["wanted.md", ""]])
@@ -309,9 +300,6 @@ def test_commit_paths_raises_when_the_index_is_locked(tmp_path: Path) -> None:
     assert (repo / ".git" / "index.lock").exists()
 
 
-# --- status ------------------------------------------------------------------------
-
-
 def test_status_tells_tracked_from_untracked(tmp_path: Path) -> None:
     repo = _init(tmp_path / "repo")
     _seed(repo)
@@ -332,9 +320,6 @@ def test_status_reports_a_staged_rename_with_its_origin(tmp_path: Path) -> None:
     entries = git.status(repo, ambient=dict(os.environ))
 
     assert [(e.path, e.orig_path) for e in entries] == [("moved.md", "seed.md")]
-
-
-# --- log_grep / show_at ------------------------------------------------------------
 
 
 def test_log_grep_finds_commits_by_trailer_across_a_move(tmp_path: Path) -> None:
@@ -384,9 +369,6 @@ def test_show_at_reads_a_past_version_or_none(tmp_path: Path) -> None:
 
     assert git.show_at(repo, "seed.md", first, ambient=dict(os.environ)) == "seed\n"
     assert git.show_at(repo, "never.md", first, ambient=dict(os.environ)) is None
-
-
-# --- remote: push / fetch / is_ancestor --------------------------------------------
 
 
 def _with_remote(tmp_path: Path) -> tuple[Path, Path]:
@@ -444,7 +426,6 @@ def test_is_ancestor_true_for_a_fast_forward(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize("revision", ["--root", "--abort", "--all", "--independent", "-x"])
 def test_legacy_revision_helpers_reject_options_before_invoking_git(tmp_path: Path, revision: str) -> None:
-    # No repository exists: validation must run before any git command can fail.
     with pytest.raises(ValueError, match="revision must not start"):
         git.is_ancestor(tmp_path, revision, "HEAD", ambient=dict(os.environ))
     with pytest.raises(ValueError, match="revision must not start"):
@@ -529,11 +510,7 @@ def test_commit_paths_skips_an_ignored_path_it_was_handed(tmp_path: Path) -> Non
     assert git.commit_paths(repo, ["a.distilled.md"], "write", author=ROBIN, committer=BOT, ambient=dict(os.environ)) is None
 
 
-# --- merge / finish_merge ----------------------------------------------------------
-
-
 def _pair(tmp_path: Path) -> tuple[Path, Path]:
-    """A repo with an upstream, and a second clone of that upstream that can push to it."""
     remote = tmp_path / "remote.git"
     _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(remote))
     repo = _init(tmp_path / "repo")
@@ -613,7 +590,7 @@ def test_merge_that_conflicts_leaves_markers_with_the_base_and_names_the_paths(t
     assert git.merge_in_progress(repo)
     text = (repo / "seed.md").read_text(encoding="utf-8")
     assert "<<<<<<<" in text
-    assert "|||||||" in text  # the common base is shown, so a resolver sees what each side changed
+    assert "|||||||" in text
     assert git.has_conflict_markers(repo / "seed.md")
 
 
@@ -656,7 +633,7 @@ def test_finish_merge_waits_until_the_markers_are_gone_then_commits(tmp_path: Pa
     assert early.state == "conflict"
     assert early.conflicted == ("seed.md",)
 
-    (repo / "seed.md").write_text("ours and theirs\n", encoding="utf-8")  # fixed by hand, never `git add`-ed
+    (repo / "seed.md").write_text("ours and theirs\n", encoding="utf-8")
     done = git.finish_merge(repo, ["seed.md"], author=ROBIN, committer=BOT, message="sync", ambient=dict(os.environ))
 
     assert done.state == "merged"

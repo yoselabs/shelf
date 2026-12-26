@@ -1,5 +1,3 @@
-"""LlamaCppEmbedder — the state surface, one pooling for both sides, token truncation, fail-loud."""
-
 from __future__ import annotations
 
 import math
@@ -19,8 +17,6 @@ if TYPE_CHECKING:
 
 
 class _FakeLlama:
-    """Stands in for ``llama_cpp.Llama``: one token per word, wrapped in two special tokens."""
-
     made: ClassVar[list[dict[str, object]]] = []
 
     def __init__(self, **kwargs: object) -> None:
@@ -30,7 +26,7 @@ class _FakeLlama:
 
     def tokenize(self, text: bytes, add_bos: bool = True) -> list[int]:
         assert add_bos
-        return cast("list[int]", [b"<s>", *text.split(), b"</s>"])  # bytes stand in for token ids
+        return cast("list[int]", [b"<s>", *text.split(), b"</s>"])
 
     def detokenize(self, tokens: list[int]) -> bytes:
         return b" ".join(cast("list[bytes]", tokens))
@@ -96,7 +92,6 @@ def test_documents_and_queries_share_one_encoding_with_their_own_prefix(tmp_path
 def test_a_long_text_keeps_its_first_tokens(tmp_path: Path) -> None:
     emb = _embedder(tmp_path, max_tokens=5)
     emb.embed_documents(["w1 w2 w3", "w1 w2 w3 w4 w5 w6"])
-    # 5 tokens = <s> + 3 content + </s>
     assert cast("_FakeLlama", emb._llm).seen == [["w1 w2 w3", "w1 w2 w3"]]
 
 
@@ -114,7 +109,7 @@ def test_threads_never_share_the_context(tmp_path: Path) -> None:
         try:
             for _ in range(50):
                 emb.embed_query("x y")
-        except BaseException as exc:  # noqa: BLE001 — reported below
+        except BaseException as exc:  # noqa: BLE001
             errors.append(exc)
 
     threads = [threading.Thread(target=run) for _ in range(4)]
@@ -160,9 +155,6 @@ def test_needs_a_path_or_a_repo_file() -> None:
         LlamaCppEmbedder(model_id="x", dim=3, path="m.gguf", pooling="max")  # type: ignore[arg-type]
 
 
-# --- the real model, when its GGUF is in the local Hugging Face cache ------------------
-
-
 def _real() -> LlamaCppEmbedder:
     emb = LlamaCppEmbedder(
         model_id="ggml-org/bge-m3-q8_0", dim=1024, pooling="cls", repo_id="ggml-org/bge-m3-Q8_0-GGUF", filename="bge-m3-q8_0.gguf"
@@ -183,7 +175,6 @@ def test_real_bge_m3_unit_vectors_and_query_document_parity() -> None:
     doc = emb.embed_documents(["The token bucket smooths bursty request rates.", "Сметана и творог."])
     query = emb.embed_query("The token bucket smooths bursty request rates.")
     assert all(math.isclose(sum(x * x for x in v), 1.0, rel_tol=1e-3) for v in [*doc, query])
-    # One pooling on both sides: the same text is the same vector.
     assert _cos(doc[0], query) > 0.9999
     assert _cos(doc[0], doc[1]) < 0.9
 
@@ -211,7 +202,7 @@ def test_a_process_that_loaded_the_real_model_exits_cleanly(tmp_path: Path) -> N
         "from anyembed import LlamaCppEmbedder\n"
         "e = LlamaCppEmbedder(model_id='m', dim=1024, repo_id='ggml-org/bge-m3-Q8_0-GGUF', filename='bge-m3-q8_0.gguf')\n"
         "e.embed_documents(['one', 'two'])\n"
-        "import gc; holder = [e]\n"  # alive at exit: freed by the atexit hook, not by module teardown
+        "import gc; holder = [e]\n"
     )
     done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=300, check=False)
     assert done.returncode == 0, done.stderr[-2000:]
@@ -223,7 +214,6 @@ def test_count_tokens_counts_what_a_document_embeds_and_loads_only_the_vocabular
     _FakeLlama.made.clear()
     emb = _embedder(tmp_path, document_prefix="d: ", max_tokens=4)
     assert emb.max_tokens == 4
-    # "d: one two" is three words plus the two special tokens.
     assert emb.count_tokens(["one two", ""]) == [5, 3]
     assert [m.get("vocab_only") for m in _FakeLlama.made] == [True]
 
@@ -242,7 +232,7 @@ def test_a_process_that_only_counted_tokens_exits_cleanly(tmp_path: Path) -> Non
         "from anyembed import LlamaCppEmbedder\n"
         "e = LlamaCppEmbedder(model_id='m', dim=1024, repo_id='ggml-org/bge-m3-Q8_0-GGUF', filename='bge-m3-q8_0.gguf')\n"
         "assert e.count_tokens(['one two'])[0] > 2\n"
-        "holder = [e]\n"  # alive at exit: the vocabulary is freed by the atexit hook too
+        "holder = [e]\n"
     )
     done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, timeout=300, check=False)
     assert done.returncode == 0, done.stderr[-2000:]

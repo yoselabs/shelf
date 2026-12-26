@@ -1,5 +1,3 @@
-"""The cross-file facts the enum finder needs: what each module imports, each class's bases and fields, each function's return type."""
-
 from __future__ import annotations
 
 import ast
@@ -15,13 +13,11 @@ ENUM_BASES = frozenset({"enum.Enum", "enum.IntEnum", "enum.StrEnum", "enum.Flag"
 
 
 def module_parts(rel: str) -> tuple[str, ...]:
-    """The dotted-name parts of a repo-relative path: everything after a `src` folder, if there is one."""
     parts = Path(rel).with_suffix("").parts
     return parts[parts.index("src") + 1 :] if "src" in parts else parts
 
 
 def reference(node: ast.expr, module: str, aliases: dict[str, str]) -> str:
-    """The dotted name an expression refers to, through the module's imports; empty when it is not a plain name."""
     if isinstance(node, ast.Name):
         return aliases.get(node.id, f"{module}.{node.id}")
     if isinstance(node, ast.Attribute):
@@ -34,7 +30,6 @@ def reference(node: ast.expr, module: str, aliases: dict[str, str]) -> str:
 
 
 def imports(tree: ast.Module, base: list[str]) -> dict[str, str]:
-    """Local name -> the dotted name it was imported as, for the top-level imports of one module; `base` is its package, as name parts."""
     aliases: dict[str, str] = {}
     for node in tree.body:
         if isinstance(node, ast.Import):
@@ -49,8 +44,6 @@ def imports(tree: ast.Module, base: list[str]) -> dict[str, str]:
 
 
 class Index:
-    """Classes, their enum-ness, fields and function return types over every parsed file of one run."""
-
     def __init__(self, sources: Sequence[Source]) -> None:
         self.modules: dict[str, tuple[str, ast.Module, dict[str, str]]] = {}
         self.fields: dict[str, dict[str, str]] = {}

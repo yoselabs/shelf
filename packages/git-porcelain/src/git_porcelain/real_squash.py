@@ -1,10 +1,3 @@
-"""``Repo.squash`` over the git binary: one commit in Git objects only, never a checkout, an index or a ref.
-
-``merge-tree --write-tree`` merges ``head`` onto ``onto`` (their merge base as the base) and writes the result's
-trees; ``commit-tree`` makes the one commit whose parent is ``onto``. Neither runs a hook; signing is turned off
-explicitly; author and committer are the repository's identity (``RealRepo(identity=...)``, else git's config).
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

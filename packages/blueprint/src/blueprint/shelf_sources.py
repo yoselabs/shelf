@@ -1,9 +1,3 @@
-"""One snapshot, one spelling: a consumer's shelf git sources share one tag and one URL; no override re-pins a shelf package.
-
-The rule is `shelf_sources.toml`. Why: a package whose siblings are `workspace = true` resolves them at its parent's own
-URL and tag, so mixed tags or spellings make `uv lock` fail with conflicting URLs (a consumer kept four overrides over it).
-"""
-
 from __future__ import annotations
 
 import re
@@ -23,13 +17,11 @@ def canonical_url() -> str:
 
 
 def host_and_repository() -> tuple[str, str]:
-    """`("github.com", "yoselabs/shelf")`: the host and `owner/name` of the one URL the rule spells."""
     parts = urlsplit(canonical_url())
     return (parts.hostname or ""), parts.path.strip("/")
 
 
 def blueprint_version() -> str:
-    """The installed blueprint's version; from a source checkout run with `PYTHONPATH` (nothing installed), the checkout's own pyproject."""
     try:
         return metadata.version("blueprint")
     except metadata.PackageNotFoundError:
@@ -37,35 +29,29 @@ def blueprint_version() -> str:
 
 
 def snapshot_tag() -> str:
-    """The one tag to use: the rule's template filled with blueprint's version."""
     return str(tomllib.loads(TABLE.read_text())["tag"]).format(version=blueprint_version())
 
 
 def renamed() -> dict[str, str]:
-    """old name -> new name, for packages the shelf renamed."""
     return {str(k): str(v) for k, v in tomllib.loads(TABLE.read_text())["renamed"].items()}
 
 
 def renamed_imports() -> dict[str, dict[str, str]]:
-    """old package name -> {old, new} import module, for renames that moved the import path."""
     table = tomllib.loads(TABLE.read_text()).get("renamed_imports", {})
     return {str(k): {str(a): str(b) for a, b in v.items()} for k, v in table.items()}
 
 
 def import_edit(old_package: str) -> str:
-    """The import edit a rename needs, as a clause for a message; empty when the rename changed no import path."""
     by_name = {canonical_name(k): v for k, v in renamed_imports().items()}
     moved = by_name.get(canonical_name(old_package))
     return f"; edit imports: `{moved['old']}` -> `{moved['new']}`" if moved else ""
 
 
 def removed() -> dict[str, dict[str, str]]:
-    """name -> {at, use}, for packages the shelf removed."""
     return {str(k): {str(a): str(b) for a, b in v.items()} for k, v in tomllib.loads(TABLE.read_text())["removed"].items()}
 
 
 def sources(pyproject: dict[str, object]) -> dict[str, dict[str, object]]:
-    """The `[tool.uv.sources]` entries whose git URL points at the shelf."""
     tool = pyproject.get("tool")
     uv = tool.get("uv") if isinstance(tool, dict) else None
     found = uv.get("sources") if isinstance(uv, dict) else None
@@ -82,7 +68,6 @@ def _overrides(pyproject: dict[str, object]) -> list[str]:
 
 
 def problems(pyproject: dict[str, object]) -> list[str]:
-    """One line per way the shelf sources disagree, or an override re-pins a shelf package."""
     shelf = sources(pyproject)
     out: list[str] = []
     wrong_url = sorted(n for n, s in shelf.items() if str(s["git"]) != canonical_url())

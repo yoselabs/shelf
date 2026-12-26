@@ -1,5 +1,3 @@
-"""Real signals sent to this process while the loop runs: the receiver owns them, so nothing reaches pytest."""
-
 from __future__ import annotations
 
 import os
@@ -35,7 +33,6 @@ async def test_the_previous_sigint_handler_is_back_after_the_first_press() -> No
         with anyio.fail_after(5):
             await stop.requested.wait()
         await checkpoint()
-        # the second press is the ordinary abrupt stop: not ours any more
         assert signal.getsignal(signal.SIGINT) == before
     assert signal.getsignal(signal.SIGINT) == before
 
@@ -67,7 +64,7 @@ async def test_an_ignored_sigint_stays_ignored_and_is_said_once() -> None:
     try:
         async with graceful_stop(said.append) as stop:
             assert stop.ignored
-            _send(signal.SIGINT)  # ignored: nothing happens
+            _send(signal.SIGINT)
             await checkpoint()
             assert not stop.requested.is_set()
         assert signal.getsignal(signal.SIGINT) == signal.SIG_IGN

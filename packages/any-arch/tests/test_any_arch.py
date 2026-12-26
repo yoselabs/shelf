@@ -19,7 +19,6 @@ if TYPE_CHECKING:
 
 
 def _prints(source: Source) -> Iterable[Hit]:
-    """Each `print(...)` call is a hit keyed by its package."""
     for node in ast.walk(source.tree):
         if isinstance(node, ast.Call) and isinstance(node.func, ast.Name) and node.func.id == "print":
             yield source.package, node.lineno

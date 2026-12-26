@@ -1,10 +1,3 @@
-"""git_porcelain — commits a server makes many times a second: caller config reaches the
-commit, so hooks and auto-maintenance stay off, and one commit costs few git processes.
-
-Real temp repos; the host's global and system git config is shut out so a hooksPath or
-maintenance setting on the machine cannot decide the outcome.
-"""
-
 from __future__ import annotations
 
 import os
@@ -44,7 +37,6 @@ def _repo(tmp_path: Path) -> Path:
 
 
 def _post_commit_hook(repo: Path, tmp_path: Path) -> Path:
-    """A post-commit hook that leaves a marker; ``--no-verify`` does not stop this one."""
     hooks = tmp_path / "hooks"
     hooks.mkdir()
     marker = tmp_path / "ran"
@@ -53,9 +45,6 @@ def _post_commit_hook(repo: Path, tmp_path: Path) -> Path:
     hook.chmod(0o755)
     _git(repo, "config", "core.hooksPath", str(hooks))
     return marker
-
-
-# --- config= reaches the commit ----------------------------------------------------
 
 
 def test_commit_paths_runs_the_post_commit_hook_by_default(tmp_path: Path) -> None:
@@ -94,7 +83,7 @@ def test_commit_paths_starts_auto_maintenance_by_default(tmp_path: Path, monkeyp
 
 def test_commit_paths_with_maintenance_auto_false_starts_no_maintenance(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     trace = _traced_commit(_repo(tmp_path), tmp_path, monkeypatch, QUIET)
-    assert "built-in: git" in trace  # tracing was live
+    assert "built-in: git" in trace
     assert "maintenance" not in trace
 
 
@@ -121,7 +110,6 @@ def test_merge_and_finish_merge_take_config(tmp_path: Path) -> None:
 
 
 def test_config_cannot_override_the_merge_conflict_style(tmp_path: Path) -> None:
-    """The base section (diff3) is part of merge's contract; a caller's config comes first."""
     remote = tmp_path / "remote.git"
     _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(remote))
     repo = _repo(tmp_path)
@@ -138,9 +126,6 @@ def test_config_cannot_override_the_merge_conflict_style(tmp_path: Path) -> None
     git.merge(repo, "origin/main", author=ROBIN, committer=BOT, config={"merge.conflictStyle": "merge"}, ambient=dict(os.environ))
 
     assert "|||||||" in (repo / "seed.md").read_text(encoding="utf-8")
-
-
-# --- few processes per commit ------------------------------------------------------
 
 
 def _count_forks(monkeypatch: pytest.MonkeyPatch) -> list[list[str]]:
@@ -184,9 +169,6 @@ def test_nothing_to_commit_costs_three_git_processes(tmp_path: Path, monkeypatch
     assert len(calls) == 3
 
 
-# --- the returned sha, wherever HEAD keeps it --------------------------------------
-
-
 def test_commit_paths_returns_the_sha_on_a_detached_head(tmp_path: Path) -> None:
     repo = _repo(tmp_path)
     _git(repo, "checkout", "-q", "--detach")
@@ -201,7 +183,7 @@ def test_commit_paths_returns_the_sha_in_a_linked_worktree(tmp_path: Path) -> No
     repo = _repo(tmp_path)
     tree = tmp_path / "tree"
     _git(repo, "worktree", "add", "-q", "-b", "side", str(tree))
-    _git(repo, "pack-refs", "--all")  # the main branch now lives only in packed-refs
+    _git(repo, "pack-refs", "--all")
     (tree / "a.md").write_text("a\n", encoding="utf-8")
 
     sha = git.commit_paths(tree, ["a.md"], "write", author=ROBIN, committer=BOT, ambient=dict(os.environ))
@@ -226,7 +208,7 @@ def test_commit_paths_first_commit_on_an_unborn_branch(tmp_path: Path) -> None:
     repo.mkdir()
     _git(repo, "init", "-q", "-b", "main")
     (repo / "a.md").write_text("a\n", encoding="utf-8")
-    _git(repo, "add", "a.md")  # tracked but never committed: the change check has no HEAD
+    _git(repo, "add", "a.md")
 
     sha = git.commit_paths(repo, ["a.md"], "first", author=ROBIN, committer=BOT, ambient=dict(os.environ))
 
@@ -234,7 +216,6 @@ def test_commit_paths_first_commit_on_an_unborn_branch(tmp_path: Path) -> None:
 
 
 def test_a_rewrite_with_the_same_bytes_is_nothing_to_commit(tmp_path: Path) -> None:
-    """A replace-by-rename save of unchanged text leaves the file stat-dirty, not changed."""
     repo = _repo(tmp_path)
     _git(repo, "config", "diff.autoRefreshIndex", "false")
     tmp = repo / "seed.md.tmp"
@@ -245,11 +226,7 @@ def test_a_rewrite_with_the_same_bytes_is_nothing_to_commit(tmp_path: Path) -> N
     assert git.commit_paths(repo, ["seed.md"], "noop", author=ROBIN, committer=BOT, ambient=dict(os.environ)) is None
 
 
-# --- config= reaches the remote calls ----------------------------------------------
-
-
 def _with_origin(tmp_path: Path) -> tuple[Path, Path, Path]:
-    """A repo, its bare origin, and a second clone that can publish commits to fetch."""
     repo = _repo(tmp_path)
     origin = tmp_path / "origin.git"
     _git(tmp_path, "init", "-q", "--bare", "-b", "main", str(origin))
@@ -273,7 +250,7 @@ def _maintenance_runs(trace: Path) -> int:
 
 def _fetch_traced(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, config: dict[str, str] | None) -> int:
     repo, _, other = _with_origin(tmp_path)
-    _git(repo, "config", "gc.auto", "1")  # auto-maintenance is due; fetch asks for it after new objects
+    _git(repo, "config", "gc.auto", "1")
     _publish(other)
     trace = tmp_path / "trace.log"
     monkeypatch.setenv("GIT_TRACE", str(trace))

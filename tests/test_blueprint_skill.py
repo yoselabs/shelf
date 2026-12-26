@@ -1,9 +1,3 @@
-"""The blueprint skill's own contract: an owner row is decided per row, never by a blanket yes.
-
-shelf-fkx: provisional recipes applied on a blanket yes broke lifesim clones (shelf-o5a) and
-packages (shelf-ir7), so the skill's remediate step must ask for each owner row's own decision.
-"""
-
 from __future__ import annotations
 
 import shutil
@@ -23,10 +17,8 @@ def test_the_remediate_step_asks_per_owner_row_and_rejects_a_blanket_yes_for_the
     intro = next(line for line in step.splitlines() if "one yes" in line)
     rest = step[step.index("- `owner` rows:") :]
     owner = rest[: rest.index("\n- ") if "\n- " in rest else len(rest)]
-    # the blanket yes names what it covers, and the owner's rows are outside it
     assert "one yes covers the `auto` and `agent` rows" in intro
     assert "never the `owner` rows" in intro
-    # each owner row is its own decision; grouped reading never merges the decisions
     assert "one decision per row" in owner
     assert "blanket yes never applies an owner row" in owner
     assert "unproven-standard" in owner
@@ -43,7 +35,6 @@ _ENGINE = '#!/bin/sh\necho "engine ran: $*"\n'
 
 
 def _clone(tmp_path: Path, *, trusted: bool) -> tuple[Path, dict[str, str]]:
-    """A git repo with a mise config; `mise` and `engine` are stubs on PATH (a real shim dies on an untrusted config before python)."""
     repo = tmp_path / "clone"
     (repo / ".config").mkdir(parents=True)
     (repo / ".config" / "mise.toml").write_text("[tools]\n")
@@ -66,7 +57,6 @@ def _launch(cwd: Path, env: dict[str, str], *args: str) -> subprocess.CompletedP
 
 
 def test_inside_an_untrusted_clone_the_first_output_is_the_one_line_diagnosis(tmp_path: Path) -> None:
-    """shelf-nbmm.163: `uv run blueprint` inside an untrusted clone died in the uv shim, so blueprint's own diagnosis never ran."""
     repo, env = _clone(tmp_path, trusted=False)
     done = _launch(repo, env, "engine", "--repo", ".")
     config = f"{repo.resolve()}/.config/mise.toml"
@@ -99,7 +89,6 @@ def test_a_repo_without_mise_runs_the_command(tmp_path: Path) -> None:
 
 
 def test_mise_reports_the_folder_and_the_launcher_names_the_config_file_to_trust(tmp_path: Path) -> None:
-    """shelf-nbmm.166: the real `mise trust --show` lists the folder (home abbreviated as ~); the line must name the file."""
     repo, env = _clone(tmp_path, trusted=False)
     env["HOME"] = str(tmp_path.resolve())
     (repo / "mise.toml").write_text("[tools]\n")

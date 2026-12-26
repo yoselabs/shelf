@@ -1,5 +1,3 @@
-"""Secret scan: staged, range and full modes over a real gitleaks; a finding names the file and rule, never the secret."""
-
 from __future__ import annotations
 
 import subprocess
@@ -18,7 +16,6 @@ _LEAK_TOO = 'other = "AKIAZ7VRSQ2WKNBTXPLN"\n'
 
 
 def _branch(repo: Repo) -> None:
-    """main holds one clean commit; `work` tracks it, so the range base is that commit."""
     repo.write("README.md", "hello\n")
     repo.commit()
     repo.git("branch", "base")
@@ -81,7 +78,6 @@ def test_range_mode_without_an_upstream_scans_everything(repo: Repo) -> None:
 
 
 def _two_unpushed_branches(repo: Repo) -> None:
-    """main holds one clean commit; `other` (a sibling worktree's branch) holds a leak; `work` has no upstream."""
     repo.write("README.md", "hello\n")
     repo.commit()
     repo.git("checkout", "-q", "-b", "other")
@@ -172,7 +168,6 @@ _ALLOW = '[extend]\nuseDefault = true\n[allowlist]\npaths = ["fixtures/"]\n'
 
 @pytest.mark.parametrize("where", [".gitleaks.toml", ".config/gitleaks.toml"])
 def test_the_repos_gitleaks_config_is_read_from_the_root_or_from_dot_config(repo: Repo, where: str) -> None:
-    """ADR 0035: `.config/gitleaks.toml` is passed with `--config`; a copy of untracked files is scanned with it too."""
     repo.write(where, _ALLOW)
     repo.write("fixtures/leak.py", _LEAK)
     repo.commit()

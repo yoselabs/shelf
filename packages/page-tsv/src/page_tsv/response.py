@@ -1,13 +1,3 @@
-"""Response envelope + list-view types for the thin renderer.
-
-``Response`` is a frozen ``dataclass`` carrying the encoded wire payload + the
-chosen format name. ``Page`` is a generic pydantic ``BaseModel`` (``Page[T]``)
-so type-driven format routing can inspect the parameter and pick the right
-encoder — scalar-only ``T`` routes ``Page[T]`` to the hybrid ``page-tsv`` wire
-format (JSON envelope, embedded TSV string for ``items``); anything else falls
-back to JSON.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -21,15 +11,6 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class Response:
-    """Encoded envelope returned by ``format_response``.
-
-    Attributes:
-      data: encoded payload as a string (JSON or TSV text).
-      format: ``"json"`` or ``"tsv"`` — wire format of ``data``. Hybrid
-        ``page-tsv`` encoding sets ``format="json"`` because the outer envelope is
-        JSON; the embedded TSV is signaled via ``_items_format``.
-    """
-
     data: str
     format: FormatName
 

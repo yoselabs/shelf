@@ -1,5 +1,3 @@
-"""A supplied Codex policy blocks before execution; its wire values survive normalization."""
-
 import json
 import tomllib
 from pathlib import Path

@@ -1,5 +1,3 @@
-"""A package.json that only runs build tools is its own stack: the TypeScript and test rows say why they do not apply; the rest warn."""
-
 from __future__ import annotations
 
 import json
@@ -58,7 +56,7 @@ def _rows(repo: Repo) -> dict[str, tuple[Verdict, str]]:
 def test_the_typescript_and_test_runner_rows_do_not_apply_and_say_why(repo: Repo) -> None:
     repo.write("package.json", json.dumps(_BUILD))
     rows = _rows(repo)
-    assert "stack.node-tooling.coverage" not in rows  # a role the profile marks not applicable and that is cut makes no row at all
+    assert "stack.node-tooling.coverage" not in rows
     for role, word in (("types", "TypeScript"), ("tests", "runner")):
         verdict, evidence = rows[f"stack.node-tooling.{role}"]
         assert verdict is Verdict.NOT_APPLICABLE

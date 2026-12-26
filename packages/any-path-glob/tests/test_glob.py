@@ -1,5 +1,3 @@
-"""Consumers match paths using the extracted dialect, without oracle drift."""
-
 from __future__ import annotations
 
 import random
@@ -60,7 +58,6 @@ def reference_glob_re(glob: str) -> re.Pattern[str]:
 )
 @pytest.mark.parametrize("path", ["", "a", "a/b", "src/x.py", "a/b/c.py"])
 def test_differential_table(pattern: str, path: str) -> None:
-    # 16 patterns x 5 paths = 80 fixed pairs, including empty inputs and nested braces.
     assert Glob(pattern).matches(path) == bool(reference_glob_re(pattern).match(path))
 
 

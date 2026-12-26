@@ -1,5 +1,3 @@
-"""The platform's trailers on the boundary commit, parsed by git itself."""
-
 from __future__ import annotations
 
 import os
@@ -33,7 +31,7 @@ def test_git_parses_the_trailers_the_platform_wrote_and_the_tree_is_untouched(tm
         "Platform-Run: r-1",
     ]
     assert git(tmp_path, "rev-parse", "HEAD^{tree}").strip() == tree
-    assert git(tmp_path, "rev-list", "--count", "HEAD").strip() == "2"  # amended in place, no commit invented
+    assert git(tmp_path, "rev-list", "--count", "HEAD").strip() == "2"
     assert isinstance(wt.mark_head([("Platform-Run", "r-1")], git(tmp_path, "rev-parse", "HEAD").strip()), Unmoved)
 
 

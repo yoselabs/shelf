@@ -1,5 +1,3 @@
-"""`mutation-prune --source src/pkg --domains prune.toml --domain NAME [--full]`."""
-
 from __future__ import annotations
 
 import argparse
@@ -11,7 +9,6 @@ from child_env import build_env
 from mutation_prune.config import PruneConfig, default_state_dir, load_domains
 from mutation_prune.pipeline import prune
 
-# What a project's own test run needs beyond child-env's defaults: its virtualenv and uv's settings.
 DEFAULT_ALLOW = ("VIRTUAL_ENV", "UV_*", "PYTHON*")
 
 

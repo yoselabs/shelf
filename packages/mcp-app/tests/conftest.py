@@ -1,5 +1,3 @@
-"""Exercise the package directly before workspace installation."""
-
 from __future__ import annotations
 
 import sys

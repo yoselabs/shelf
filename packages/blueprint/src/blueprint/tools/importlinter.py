@@ -1,10 +1,3 @@
-"""import-linter: its config, read as `lint-imports` reads it, and the settings that narrow its `acyclic_siblings` contract.
-
-Facts of import-linter 2.x (`adapters/user_options.py`, `application/use_cases.py`, `contracts/acyclic_siblings.py`): the first of
-setup.cfg, .importlinter (ini) and pyproject.toml that declares it is the whole config; the graph holds only the root packages, so a
-wildcard ancestor silently skips any other package; `contract_types` may replace a built-in type by its name.
-"""
-
 from __future__ import annotations
 
 import configparser
@@ -22,15 +15,12 @@ ACYCLIC = "acyclic_siblings"
 _INI_FILES = ("setup.cfg", FILE)
 _SECTION = "importlinter"
 _DEFAULT_DEPTH = 10
-# The tool's booleans: `true` in TOML, else exactly these words.
 _TRUE = (True, "True", "true")
 _RUN = re.compile(r"(?:lint-imports|import-linter lint)\b((?:>&|[^\n;&|#])*)")
 
 
 @dataclass(frozen=True)
 class Config:
-    """The one config `lint-imports` runs in a folder: its file, its top-level options and its contracts."""
-
     file: str
     session: dict[str, object]
     contracts: list[dict[str, object]]
@@ -45,11 +35,10 @@ class Config:
 
     @property
     def roots(self) -> set[str]:
-        key = "root_packages" if "root_packages" in self.session else "root_package"  # the tool drops the second
+        key = "root_packages" if "root_packages" in self.session else "root_package"
         return set(_words(self.session.get(key)))
 
     def narrowings(self) -> list[str]:
-        """Every setting that makes an `acyclic_siblings` contract check less than every import under its ancestors."""
         found: list[str] = []
         if self.acyclic and self.session.get("exclude_type_checking_imports") in _TRUE:
             found.append("`exclude_type_checking_imports`")
@@ -65,12 +54,10 @@ class Config:
 
 
 def _words(value: object) -> list[str]:
-    """A set option's words: the tool takes a single string for a list, and an ini value is a string over several lines."""
     return value.split() if isinstance(value, str) else [str(v) for v in as_list(value)]
 
 
 def _shallow(depth: object) -> bool:
-    """A declared `depth` that is not plainly the default or more."""
     text = str(depth).strip()
     return depth is not None and not (text.isdecimal() and int(text) >= _DEFAULT_DEPTH)
 
@@ -85,7 +72,6 @@ def _ini(text: str) -> tuple[dict[str, object], list[dict[str, object]]] | None:
 
 
 def read_config(read: Callable[[str], str | None], toml: Callable[[str], dict[str, object]], folder: str) -> Config | None:
-    """The config `lint-imports` runs in `folder` ("" is the root), by its precedence; None when no file declares one."""
     for name in _INI_FILES:
         if (text := read(f"{folder}{name}")) is not None and (found := _ini(text)):
             return Config(f"{folder}{name}", *found)
@@ -94,14 +80,12 @@ def read_config(read: Callable[[str], str | None], toml: Callable[[str], dict[st
 
 
 def partial_runs(gate: str) -> list[str]:
-    """The arguments of a `lint-imports` command in `gate` that pick which contracts run: `--contract`, or another config file
-    (every bare word is one, whatever its name)."""
     found: list[str] = []
     for arguments in _RUN.findall(re.sub(r"\{\{.*?\}\}", "", gate)):
         words = iter(arguments.split())
         for raw in words:
             word = raw.strip("\"'()\\")
-            if word == "--cache-dir" or word.endswith((">", "<")):  # its value, or a redirection's target, is the next word
+            if word == "--cache-dir" or word.endswith((">", "<")):
                 next(words, None)
             elif word.startswith(("--contract", "--config")):
                 found.append(word.split("=", maxsplit=1)[0])

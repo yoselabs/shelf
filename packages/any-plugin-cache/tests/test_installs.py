@@ -1,5 +1,3 @@
-"""Installed versions, pins and rollback over a fake claude dir."""
-
 from __future__ import annotations
 
 from collections.abc import Callable
@@ -15,8 +13,8 @@ Record = Callable[[dict[str, object]], None]
 def test_lists_only_complete_versioned_dirs(claude: Path, install: Install) -> None:
     a = install("0.9.1")
     install("0.23.56")
-    install("0.5.0", marker=None)  # half-copied: no marker
-    install("latest")  # not a version
+    install("0.5.0", marker=None)
+    install("latest")
     install("0.1.0", plugin="other")
     assert installs(claude, "p", MARK).keys() == {"0.9.1", "0.23.56"}
     assert installs(claude, "p", MARK)["0.9.1"] == a
@@ -65,7 +63,7 @@ def test_pin_check_is_membership(claude: Path, install: Install) -> None:
 def test_dir_with_main_file_but_no_manifest_is_not_installed(claude: Path, install: Install) -> None:
     install("0.1.0")
     half = install("0.2.0")
-    (half / ".claude-plugin").mkdir()  # no plugin.json inside
+    (half / ".claude-plugin").mkdir()
     both = (MARK, ".claude-plugin/plugin.json")
     assert installs(claude, "p", both) == {}
     (install("0.3.0") / ".claude-plugin").mkdir()
@@ -109,7 +107,7 @@ def test_previous_is_newest_below_current(claude: Path, install: Install) -> Non
     assert previous(found, "0.23.56") == "0.23.5"
     assert previous(found, "0.30.0") == "0.23.56"
     assert previous(found, "0.9.1") == ""
-    assert previous(found, "0.10.0") == "0.9.1"  # current need not be installed
+    assert previous(found, "0.10.0") == "0.9.1"
 
 
 def test_behind_counts_newer_installs(claude: Path, install: Install) -> None:

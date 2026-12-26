@@ -1,5 +1,3 @@
-"""Limit prose -> a reset time, and the guess when the message names none."""
-
 import datetime as dt
 import time
 
@@ -44,9 +42,9 @@ def test_try_again_at_on_a_day_the_clocks_change_keeps_the_offset_of_the_time_na
     monkeypatch.setenv("TZ", "Europe/Berlin")
     time.tzset()
     try:
-        at, _ = parse_reset("try again at 5:50 AM", dt.datetime(2026, 10, 25, 0, 0, tzinfo=dt.UTC).timestamp())  # DST ends at 03:00
+        at, _ = parse_reset("try again at 5:50 AM", dt.datetime(2026, 10, 25, 0, 0, tzinfo=dt.UTC).timestamp())
         assert at is not None
-        assert dt.datetime.fromtimestamp(at, dt.UTC).strftime("%H:%M") == "04:50"  # 05:50 CET
+        assert dt.datetime.fromtimestamp(at, dt.UTC).strftime("%H:%M") == "04:50"
     finally:
         monkeypatch.undo()
         time.tzset()

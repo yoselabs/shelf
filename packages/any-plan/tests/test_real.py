@@ -1,5 +1,3 @@
-"""The real interpreter, on real files, locks and processes."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -24,7 +22,7 @@ def test_post_then_take_on_a_real_mailbox(tmp_path: Path) -> None:
 
 def test_a_failed_effect_is_thrown_into_the_program(tmp_path: Path) -> None:
     def prog() -> Program[Read, None]:
-        yield from do(Read(tmp_path))  # a directory: not a file
+        yield from do(Read(tmp_path))
 
     with pytest.raises(EffectFailedError):
         run(prog())
@@ -54,4 +52,4 @@ def test_a_lock_the_program_forgot_is_released_and_reported(tmp_path: Path) -> N
         yield Release(lock)
         yield from do(Unlink(tmp_path / "nope"))
 
-    run(second())  # the leaked lock was released, so this takes it
+    run(second())

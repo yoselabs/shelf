@@ -1,5 +1,3 @@
-"""A service with no port (a background worker): started, supervised, listed with no port, restarted, stopped, logged."""
-
 from __future__ import annotations
 
 import json

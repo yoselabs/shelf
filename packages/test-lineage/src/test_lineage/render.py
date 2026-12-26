@@ -1,5 +1,3 @@
-"""Markdown for the ranking and the change report."""
-
 from __future__ import annotations
 
 from .change import Report  # noqa: TC001

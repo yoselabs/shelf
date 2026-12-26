@@ -1,5 +1,3 @@
-"""Owning semantic read fake and shared contract; Script separately controls transport replies. No pytest import."""
-
 from __future__ import annotations
 
 import json
@@ -19,8 +17,6 @@ if TYPE_CHECKING:
 
 
 class Script:
-    """A Runner that answers from a queue (an empty queue answers exit 0, no output) and records every argv."""
-
     def __init__(self) -> None:
         self.replies: list[BdRun] = []
         self.calls: list[list[str]] = []
@@ -35,15 +31,6 @@ class Script:
 
 
 class FakeBdRunner:
-    """A stateful stand-in for bd over an in-memory backlog: ``create`` (``--id``, ``--external-ref``, ``--labels``), ``show``, ``list``
-    (``--all``, ``--label``, ``--status``, ``--external-ref``), ``update`` (text, status, assignee, ``--claim``, metadata and both
-    ``--if-`` fences), ``close``, ``comments`` (list and add) and ``history``.
-
-    A Runner: pass it to ``Bd(run=...)``. ``beads`` holds bd's own JSON rows by id; ``calls`` records every argv.
-    Verbs and flags it does not know answer exit 1, so a test cannot pass on a call the real bd would refuse. Like bd 1.3.1 it
-    does not keep an external ref unique, and it records one history row per write, changed or not.
-    """
-
     _BOOLEAN = frozenset({"--all", "--claim", "--force", "--no-inherit-labels"})
     _KNOWN: ClassVar[dict[str, frozenset[str]]] = {
         "create": frozenset(
@@ -161,7 +148,7 @@ class FakeBdRunner:
         row: dict[str, object] = {"id": bead_id, "title": title, "status": "open", "issue_type": flags.get("--type", ["task"])[0]}
         row["description"] = flags.get("--description", [""])[0]
         row["acceptance_criteria"] = flags.get("--acceptance", [""])[0]
-        row["created_at"] = f"t{len(self.beads) + 1:06d}"  # bd's is a timestamp; this orders the same way
+        row["created_at"] = f"t{len(self.beads) + 1:06d}"
         if "--external-ref" in flags:
             row["external_ref"] = flags["--external-ref"][0]
         if "--labels" in flags:
@@ -239,7 +226,7 @@ class FakeBdRunner:
         if row is None:
             return self._missing(bead_id)
         holder = row.get("assignee", "")
-        if holder and holder != actor and "--force" not in flags:  # bd 1.3.1's words
+        if holder and holder != actor and "--force" not in flags:
             msg = f'cannot close {bead_id}: assignee is "{holder}", actor is "{actor}"; reclaim or use --force to override'
             return BdRun(1, "", msg)
         row["status"], row["close_reason"] = "closed", flags.get("--reason", [""])[0]
@@ -267,14 +254,6 @@ class FakeBdRunner:
 
 
 class FakeTaskReadClient:
-    """A separate in-memory backlog seeded with records and persistent typed read faults.
-
-    Unknown IDs and explicit not_found faults return None. Other faults take precedence
-    over seeded records and raise BdError with their supplied diagnostic fields.
-    `ready` names the seeded records the tracker reports ready, in its order: the fake seeds
-    readiness and never computes it. Per-id faults apply to show only; `ready_fault` fails every ready read.
-    """
-
     def __init__(
         self,
         records: Iterable[Bead] = (),
@@ -305,7 +284,6 @@ class FakeTaskReadClient:
         return deepcopy(self._records.get(task_id))
 
     def ready(self, label: str = "") -> list[Bead]:
-        """Snapshots of the seeded ready records carrying `label` (all when empty), in seeded order."""
         self.ready_reads.append(label)
         if fault := self._ready_fault:
             raise BdError(fault.kind, fault.text, fault.missing_sections)
@@ -320,7 +298,6 @@ def _expect(actual: object, expected: object) -> None:
 
 
 def task_read_contract(make: Callable[[tuple[Bead, ...], Mapping[str, BdError]], TaskReadClient]) -> None:
-    """Assert success, authoritative absence, separate backlog instances and typed read failures."""
     record = Bead(
         "read-1",
         title="One task",
@@ -370,7 +347,6 @@ def _expect_failure(read: Callable[[], object], kind: ErrorKind) -> None:
 def ready_read_contract(
     make: Callable[[tuple[Bead, ...], tuple[str, ...], BdError | None], ReadyReadClient],
 ) -> None:
-    """Assert order, label filtering, empty results, decoded scheduling fields and typed failures."""
     first = Bead("r-3", title="Third id, first in line", status="open", issue_type="task", priority=2, labels=("auto",))
     second = Bead("r-1", issue_type="bug", priority=0, assignee="worker-1", labels=("auto", "shelf"), parent="r-epic")
     third = Bead("r-2", issue_type="feature", priority=1, labels=("manual",))

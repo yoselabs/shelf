@@ -1,5 +1,3 @@
-"""A ratchet that is an adoption baseline is a declared fact, not an exception (ADR 0042, 2026-12-22): an agent may write it."""
-
 from __future__ import annotations
 
 import json

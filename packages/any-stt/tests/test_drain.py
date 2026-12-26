@@ -17,7 +17,7 @@ _NOW = "2026-11-19T10:00:00Z"
 
 
 def _pipeline(transcriber: object | None = None, **kw: object) -> Pipeline:
-    return Pipeline(transcriber or FakeTranscriber((Word("да", 0.0, 0.5),), **kw), None, probe=lambda _p: 1.0, now=lambda: _NOW)  # type: ignore[arg-type]  # fakes
+    return Pipeline(transcriber or FakeTranscriber((Word("да", 0.0, 0.5),), **kw), None, probe=lambda _p: 1.0, now=lambda: _NOW)  # type: ignore[arg-type]
 
 
 def _speech(tmp_path: Path, pipeline: Pipeline | None = None, slots: Slots = Slots(2, 1, 3)) -> Speech:  # noqa: B008
@@ -125,8 +125,6 @@ async def test_the_failure_record_names_the_error_and_the_file(tmp_path: Path) -
 
 
 class _Probe:
-    """Counts how many transcribe calls are inside the engine at once; blocks each briefly so they overlap."""
-
     def __init__(self) -> None:
         self.identity = Identity("probe", "m", "r")
         self.active = 0
@@ -176,8 +174,6 @@ async def test_two_callers_for_one_output_run_it_once(tmp_path: Path) -> None:
 
 
 class _Busy:
-    """One counter shared by a transcriber and a diarizer, to see how many model calls overlap."""
-
     def __init__(self) -> None:
         self.active = 0
         self.peak = 0
@@ -237,8 +233,6 @@ async def test_the_shared_bottleneck_caps_both_queues_together(tmp_path: Path) -
 
 
 class _Flaky(FakeDiarizer):
-    """A diarizer that fails its first `failures` calls, then answers."""
-
     def __init__(self, failures: int) -> None:
         super().__init__([Turn(0.0, 1.0, "S1")])
         self.failures, self.calls = failures, 0

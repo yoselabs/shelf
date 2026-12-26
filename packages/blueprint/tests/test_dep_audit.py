@@ -1,5 +1,3 @@
-"""The dependency audit: a known vulnerability fails unless an exception allows it until a date; the list never outlives the need."""
-
 import json
 import os
 import shutil
@@ -71,21 +69,19 @@ def test_help_exits_zero_and_prints_usage():
 
 
 def test_an_audit_that_could_not_ask_passes_but_marks_the_gate_unjudged(tmp_path, monkeypatch):
-    """Offline passes the step, but the tree must not be recorded green: the verdict depends on the network, not the tree."""
     subprocess.run(["git", "init", "-q", str(tmp_path)], check=True)
     monkeypatch.setattr(dep_audit, "audit", lambda _repo: dep_audit.Offline("no network"))
     assert dep_audit.main(["--repo", str(tmp_path), "--exceptions", str(tmp_path / "none.toml")]) == 0
-    assert (tmp_path / ".git" / "gate-unjudged").is_file()  # gate_runner.state.UNJUDGED
+    assert (tmp_path / ".git" / "gate-unjudged").is_file()
 
 
 def test_an_exception_without_an_until_date_fails():
     bare = {k: v for k, v in entry().items() if k != "until"}
     out = dep_audit.problems({("p", "1.0"): {"A-1"}}, [bare], TODAY)
     assert "p 1.0: an exception needs an until date" in out
-    assert any("none allowed: A-1" in line for line in out)  # undated, it covers nothing
+    assert any("none allowed: A-1" in line for line in out)
 
 
-# The audit through main(): `uv` is a fake on PATH, so no network and no real lock are read.
 REPORT = {"dependencies": [{"name": "p", "version": "1.0", "vulns": [{"id": "A-1"}]}]}
 
 
@@ -95,7 +91,7 @@ def fake_uv(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, run: str) -> Non
     uv = bin_dir / "uv"
     uv.write_text(f'#!/bin/sh\nif [ "$1" = export ]; then echo "p==1.0"; exit 0; fi\n{run}\n', encoding="utf-8")
     uv.chmod(0o755)
-    tools = tmp_path / "tools"  # the real tools the audit runs beside the fake `uv`, linked so no host layout is assumed
+    tools = tmp_path / "tools"
     tools.mkdir()
     for name in ("git", "sh", "env"):
         found = shutil.which(name)
@@ -117,7 +113,7 @@ def test_a_repo_with_an_unallowed_advisory_fails_and_the_same_with_an_exception_
         '[[exception]]\npackage = "p"\nversion = "1.0"\nids = ["A-1"]\nreason = "triage"\nuntil = 2026-12-26\n', encoding="utf-8"
     )
     assert dep_audit.main(["--repo", str(repo), *today]) == 0
-    assert dep_audit.main(["--repo", str(repo), "--today", "2026-12-27"]) == 1  # the same list, a day past its date
+    assert dep_audit.main(["--repo", str(repo), "--today", "2026-12-27"]) == 1
 
 
 def test_a_pip_audit_that_is_not_installed_is_exit_two_not_the_offline_pass(tmp_path, monkeypatch, capsys):

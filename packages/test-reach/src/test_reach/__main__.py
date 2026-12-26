@@ -1,5 +1,3 @@
-"""`python -m test_reach record|drift`: refresh the reach map, or flag test files whose reach grew since a baseline."""
-
 import argparse
 import sys
 from collections.abc import Sequence

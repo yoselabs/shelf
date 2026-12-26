@@ -47,7 +47,6 @@ def test_failed_replace_leaves_prior_intact_and_no_temp(tmp_path: Path, monkeypa
     with pytest.raises(OSError, match="replace interrupted"):
         atomic_write_text(target, "v2")
 
-    # prior content survives, and the temp file is cleaned up
     assert target.read_text(encoding="utf-8") == "v1"
     assert list(tmp_path.glob(".note.txt.*.tmp")) == []
 

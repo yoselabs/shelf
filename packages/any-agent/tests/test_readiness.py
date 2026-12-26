@@ -1,5 +1,3 @@
-"""Readiness is typed evidence, never a provider-name string convention."""
-
 import pytest
 
 from any_agent import ClaudeHarness, HarnessPin, OpenCodeHarness, PiHarness, Profile

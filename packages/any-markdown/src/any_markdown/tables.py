@@ -1,16 +1,3 @@
-"""Pipe tables read out of a document, cells as authored.
-
-A table is a header row, a delimiter row (``---``, ``:--``, ``--:``) with as many cells, and the
-body rows after it that start with ``|``. Cells are split at pipes that sit outside an inline code
-span and are not escaped (``\\|``); the backtick-run rule is the one authors expect, though GFM
-itself splits inside a code span. Cell text is the source between the pipes, stripped: escapes,
-emphasis and code are left as written, so a caller that wants the rendered text renders it.
-
-Tables inside a fenced, indented or HTML block are examples, not data, and are not read.
-A row keeps the cell count it was written with, so a caller that requires every row to match its
-header compares ``len(row)`` to ``len(table.header)`` itself.
-"""
-
 from __future__ import annotations
 
 import re
@@ -25,15 +12,12 @@ _DELIMITER_RE = re.compile(r":?-+:?")
 
 @dataclass(frozen=True, slots=True)
 class Table:
-    """One pipe table: its header cells, its body rows, and the 1-based line its header is on."""
-
     header: tuple[str, ...]
     rows: tuple[tuple[str, ...], ...]
     line: int
 
 
 def cells(line: str) -> tuple[str, ...]:
-    """The cells of one table row: split at pipes outside code spans, escapes kept, edge pipes dropped."""
     text = line.strip()
     parts: list[str] = []
     part: list[str] = []
@@ -64,7 +48,6 @@ def cells(line: str) -> tuple[str, ...]:
 
 
 def read_tables(text: str, *, skip: Sequence[tuple[int, int]] = ()) -> list[Table]:
-    """Every pipe table in ``text``, in order; ``skip`` is half-open 0-based line ranges to pass over (code blocks)."""
     lines = text.splitlines()
     skipped = {number for first, last in skip for number in range(first, last)}
     tables: list[Table] = []

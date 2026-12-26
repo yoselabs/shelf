@@ -1,13 +1,3 @@
-"""``RealRepo``: the :class:`~git_porcelain.api.Repo` protocol over the git binary; ``RealWorktree`` is re-exported.
-
-This file holds the constructors, the one process runner (argv, env, timeout, ``GitUnavailable`` mapping) and the
-memo. The reads live in ``real_read``, the writes in ``real_write``; argv, exit codes and stderr text never leave
-them. Memoization is inside: immutable answers (identity, a diff between two shas, a tree) are kept for the
-process; ``worktrees`` and ``branches`` are kept until an own write or :meth:`RealRepo.invalidate`; answers that
-name refs are kept while the files they come from are unchanged (``real_cache``); ``health``, ``snapshot`` and
-``dirty`` are never remembered, because the working tree changes behind us.
-"""
-
 from __future__ import annotations
 
 import time
@@ -71,18 +61,6 @@ def _find_git(env: Mapping[str, str]) -> Path | None:
 
 
 class RealRepo(DerivedRepo):
-    """The git binary behind :class:`~git_porcelain.api.Repo`. ``path`` is any checkout of the repository.
-
-    ``pins`` maps each checkout path this repo may run in (``path`` and every worktree view, made absolute at
-    construction) to the git directory the caller verified. Every call in a pinned checkout then sets
-    ``GIT_DIR`` and ``GIT_WORK_TREE`` from that value and never reads ``<checkout>/.git``, so a pointer swapped after the
-    caller's check is not followed; a call in a checkout with no pin raises :class:`NotARepo` before any git process
-    runs (no discovery either). ``read_timeout`` (seconds; default none) bounds every read-only command (``real_reads``): on
-    expiry the command is killed and :class:`GitTimeout` raised; those commands also run with ``GIT_OPTIONAL_LOCKS=0``.
-    Without ``pins``, each call reads the checkout's ``.git`` entry as it is then. ``ambient`` (required) is the
-    environment every git child starts from, read once by the caller at its edge (the library never reads ``os.environ``).
-    """
-
     def __init__(
         self,
         path: Path,
@@ -101,8 +79,6 @@ class RealRepo(DerivedRepo):
         self.pins = None if pins is None else {checkout.absolute(): gitdir for checkout, gitdir in pins.items()}
         self.who = identity
         self.extra_env = dict(env or {})
-        # A snapshot of the ambient environment, taken once by the caller at its edge: no call scans it again or
-        # searches PATH again.
         self._ambient = real_env.base(ambient)
         self._git = _find_git(self._ambient)
         self.memoize = memoize
@@ -115,7 +91,6 @@ class RealRepo(DerivedRepo):
         self.refs_seen: dict[object, tuple[object, object]] = {}
         self.snapshots: dict[str, tuple[object, object]] = {}
 
-    # -- the one runner --------------------------------------------------------------------------------
     def run(
         self,
         cwd: Path,
@@ -125,7 +100,6 @@ class RealRepo(DerivedRepo):
         env: Mapping[str, str] | None = None,
         timeout: float | None = None,
     ) -> Done:
-        """``git -C cwd args``. A failure raises :class:`GitUnavailable` (:meth:`try_run` leaves ``rc`` to the caller)."""
         result = self.try_run(cwd, *args, pin=pin, stdin=stdin, env=env, timeout=timeout)
         if result.rc != 0:
             raise unavailable(args, result)
@@ -140,8 +114,6 @@ class RealRepo(DerivedRepo):
         env: Mapping[str, str] | None = None,
         timeout: float | None = None,
     ) -> Done:
-        """:meth:`run` that returns the :class:`Done` of a failed command too; the caller reads ``rc``. A timeout or a
-        missing git still raises."""
         pin_env = self._checkout_pin(cwd) if pin or self.pins is not None else {}
         extra = {**self.extra_env, **pin_env, **(env or {})}
         reading = self.read_timeout is not None and timeout is None and real_reads.is_read(args)
@@ -162,8 +134,6 @@ class RealRepo(DerivedRepo):
             with context as trace_dir:
                 trace = Path(trace_dir) / "events" if trace_dir is not None else None
                 if trace is not None:
-                    # Git resolves hooksPath, includes and environment overrides itself. Its child_start
-                    # event proves an executable hook actually ran, even when that hook printed nothing.
                     child["GIT_TRACE2_EVENT"] = str(trace)
                 argv = [*real_env.argv_prefix(cwd, pin_env), *args]
                 done = stream_proc.capture(
@@ -178,13 +148,11 @@ class RealRepo(DerivedRepo):
             raise GitUnavailable(msg) from exc
         if done.timed_out:
             msg = f"git {args[0] if args else ''} timed out after {limit}s"
-            # lossy-ok: input: git or repo bytes read as text; a non-UTF-8 file or message becomes U+FFFD, matching git's own lossy display
+            # lossy-ok: input
             raise GitTimeout(msg, retryable=True, output=(done.out + done.err).decode("utf-8", "replace").strip())
         return Done(done.exit, done.out, done.err_text, hooks=hooks, hook_exits=hook_exits)
 
     def git_dir(self, checkout: Path) -> Path | None:
-        """The git directory of ``checkout``: its pin when this repo has ``pins`` (None when it has none), else what its
-        ``.git`` entry names now."""
         return real_env.git_dir(checkout) if self.pins is None else self.pins.get(checkout.absolute())
 
     def _checkout_pin(self, cwd: Path) -> dict[str, str]:
@@ -197,33 +165,25 @@ class RealRepo(DerivedRepo):
             raise NotARepo(msg, hint="open the RealRepo with pins={checkout: git_dir} for every checkout it runs in")
         return {"GIT_DIR": str(found), "GIT_WORK_TREE": str(cwd)}
 
-    # -- the memo --------------------------------------------------------------------------------------
     def memo[T](self, key: object, compute: Callable[[], T]) -> T:
-        """``compute()`` once per ``key`` for the life of the repo object (an answer that cannot change)."""
         return self._memo(self._forever, key, compute)
 
     def memo_until_write[T](self, key: object, compute: Callable[[], T]) -> T:
-        """``compute()`` once per ``key`` until the next :meth:`invalidate` (an answer a write can change)."""
         return self._memo(self._mutable, key, compute)
 
     def _memo[T](self, store: dict[object, object], key: object, compute: Callable[[], T]) -> T:
         if self.memoize and key in store:
-            return store[key]  # type: ignore[return-value]  # keys are tagged by the call site
+            return store[key]  # type: ignore[return-value]
         value = compute()
         if self.memoize:
             store[key] = value
         return value
 
     def invalidate(self) -> None:
-        """Forget the answers that can change: call it after something else (a worker, a hook, another process)
-        changed the repository. An own write calls it itself."""
         self._mutable.clear()
         self.refs_seen.clear()
 
-    # -- Repo ------------------------------------------------------------------------------------------
     def index_from_env(self, environ: Mapping[str, str]) -> RealIndex:
-        """Bind the hook's index before any chdir; only GIT_INDEX_FILE is taken from ``environ``.
-        Absent: this checkout's usual index. Relative: the current hook working directory."""
         return RealIndex.from_env(self, environ)
 
     def tag(self, name: str, rev: str) -> None:

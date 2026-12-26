@@ -1,9 +1,3 @@
-"""`[script]` under one strict `set script-interpreter`: a bash recipe needs no shebang header written by hand (shelf-zc4m.4).
-
-The blueprint renders the setting into `base.just` (and a node module's body); `gate.just-script` fails a gate that keeps shebang
-recipes, or that names `[script('bash')]` where pipefail would be off.
-"""
-
 from __future__ import annotations
 
 import shutil
@@ -183,8 +177,6 @@ def test_the_comment_that_mentions_the_setting_is_not_a_declaration(repo: Repo) 
     _node_module(repo, "# set script-interpreter := ['sh']\nimport '../.config/blueprint/modules/ui.just'\n")
     assert SETTING in render.parts(repo.root)[".config/blueprint/modules/ui.just"]
 
-
-# --- module path edges (shelf-jnzh) ------------------------------------------------------------------------------------------------
 
 _BASH = "[script('bash')]\nlint:\n    echo lint\n"
 

@@ -1,0 +1,30 @@
+from __future__ import annotations
+
+from blueprint import approvals, comment_ban
+from blueprint.model import Context, Finding, FixedBy, check, failing, passing
+
+_ID = "stack.comments-banned"
+_STATEMENT = "no comment or docstring in Python, JavaScript, TypeScript or shell unless a program reads it"
+_FIX = (
+    "run `blueprint gate comments --fix`. Make the code self-explanatory; if you wanted a comment because it is convoluted, rewrite or "
+    f"rethink it. Only the owner can keep one, as an [[approval]] with rule `ban:<rule>`, file, count and reason: {approvals.ASK}"
+)
+
+
+def judge(ctx: Context) -> Finding:
+    listed = ctx.listing()
+    if listed is None:
+        return ctx.not_a_repository()
+    names = sorted({*listed.modes, *listed.untracked})
+    try:
+        hits = comment_ban.scan(ctx.repo, comment_ban.code(ctx.repo, names))
+        found = comment_ban.over(ctx.repo, hits, ctx.today or approvals.local_today())
+    except (ValueError, OSError) as exc:
+        return failing(str(exc), _FIX, FixedBy.AGENT)
+    if not found:
+        return passing("no comment or docstring beyond what a program reads or the owner approved")
+    shown = "; ".join(f"{h.path}:{h.line} {h.rule}" for h in found[:3])
+    return failing(f"{len(found)} found: {shown}", _FIX, FixedBy.AGENT)
+
+
+check(_ID, _STATEMENT, layer="stack")(judge)

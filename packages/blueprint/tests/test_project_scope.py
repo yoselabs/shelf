@@ -1,5 +1,3 @@
-"""ADR 0036: `project = "<folder>"` on a waiver or override scopes it to the rows of that project; no `project` stays repo-wide."""
-
 from __future__ import annotations
 
 import json

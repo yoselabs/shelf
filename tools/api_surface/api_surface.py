@@ -32,32 +32,32 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-GIT_TIMEOUT = 120.0  # seconds one git call may take
-TOKENS_PER_WORD = 13  # tenths: 1.3 tokens a word
+GIT_TIMEOUT = 120.0
+TOKENS_PER_WORD = 13
 DEFS = (ast.FunctionDef, ast.AsyncFunctionDef)
 RECORDS = ("NamedTuple", "TypedDict")
 
 
 class GitError(RuntimeError):
-    """A git call failed; the message is git's own."""
+    pass
 
 
 @dataclass(frozen=True)
 class Param:
     name: str
-    kind: str  # pos, pos-or-kw, var-pos, kw, var-kw
+    kind: str
     default: bool
     ann: str
 
 
 @dataclass(frozen=True)
 class Entry:
-    kind: str  # function, method, class, field, const, import, module, unresolved
+    kind: str
     params: tuple[Param, ...] = ()
     returns: str = ""
     raises: tuple[str, ...] = ()
-    text: str = ""  # modifiers (functions), bases (classes), annotation (fields), value or source (the rest)
-    default: bool = False  # a field has a default
+    text: str = ""
+    default: bool = False
     doc: str = field(default="", compare=False)
 
 
@@ -68,13 +68,12 @@ def git(repo: Path, *args: str) -> bytes:
         message = f"git {args[0]} timed out"
         raise GitError(message) from err
     if done.returncode:
-        # lossy-ok: display: git's error text, shown to the reader, never stored
+        # lossy-ok: display
         raise GitError(done.stderr.decode(errors="replace").strip() or f"git {args[0]} failed")
     return done.stdout
 
 
 def sources(repo: Path, rev: str, package: str) -> dict[str, str]:
-    """{path under src without `.py`: source} of `packages/<package>/src` at `rev`."""
     prefix = f"packages/{package}/src/"
     data = git(repo, "archive", "--format=tar", rev, prefix)
     out: dict[str, str] = {}
@@ -116,7 +115,6 @@ def parameters(args: ast.arguments, *, drop_first: bool) -> tuple[Param, ...]:
 
 
 def raised(node: ast.FunctionDef | ast.AsyncFunctionDef, classes: set[str]) -> tuple[str, ...]:
-    """Package classes raised directly in the body (nested defs and classes are their own)."""
     found: set[str] = set()
     stack: list[ast.AST] = list(node.body)
     while stack:
@@ -164,8 +162,6 @@ def class_entries(node: ast.ClassDef, classes: set[str]) -> dict[str, Entry]:
 
 
 class Package:
-    """The parsed modules of one version, and name resolution through its imports."""
-
     def __init__(self, texts: dict[str, str]) -> None:
         dotted = {path: ".".join(p for p in path.split("/") if p != "__init__") for path in texts}
         self.trees = {dotted[path]: ast.parse(text) for path, text in texts.items()}
@@ -181,7 +177,6 @@ class Package:
         return ".".join([*base, *([node.module] if node.module else [])])
 
     def resolve(self, module: str, name: str, depth: int = 0) -> dict[str, Entry]:
-        """Entries `name` stands for in `module`, keyed by member path ('' is the name itself); the last binding wins."""
         found: dict[str, Entry] = {"": Entry("unresolved")}
         for node in self.trees[module].body:
             if isinstance(node, DEFS) and node.name == name and not decorator_names(node) & {"overload"}:
@@ -294,7 +289,6 @@ def param_changes(old: Entry, new: Entry) -> list[tuple[bool, str]]:
 
 
 def changes(old: Entry, new: Entry) -> list[tuple[bool, str]]:
-    """(breaking, note) for each way `new` differs from `old`; empty when they agree."""
     if old.kind != new.kind:
         return [(True, f"{old.kind} -> {new.kind}")]
     out: list[tuple[bool, str]] = []
@@ -315,7 +309,6 @@ def changes(old: Entry, new: Entry) -> list[tuple[bool, str]]:
 
 
 def diff(old: dict[str, Entry], new: dict[str, Entry]) -> list[str]:
-    """REMOVED, then CHANGED, then ADDED lines, each group by name; members of a removed or added class are not repeated."""
     gone, fresh = old.keys() - new.keys(), new.keys() - old.keys()
 
     def inside(name: str, names: set[str]) -> bool:
@@ -347,9 +340,7 @@ def tokens(words: int) -> int:
 
 def cost_row(repo: Path, rev: str, package: str) -> tuple[str, int, int, int, int]:
     try:
-        readme = git(repo, "show", f"{rev}:packages/{package}/README.md").decode(
-            errors="replace"
-        )  # lossy-ok: measure: words are counted, never stored
+        readme = git(repo, "show", f"{rev}:packages/{package}/README.md").decode(errors="replace")  # lossy-ok: measure
     except GitError:
         readme = ""
     try:

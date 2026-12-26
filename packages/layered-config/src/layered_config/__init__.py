@@ -1,5 +1,3 @@
-"""Layered TOML configuration over a pydantic model: flag over file over default, provenance per key, one closed refusal."""
-
 from __future__ import annotations
 
 from layered_config.layers import ConfigLayers, Loaded, Refused, Source

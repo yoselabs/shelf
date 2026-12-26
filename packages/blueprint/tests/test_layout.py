@@ -1,5 +1,3 @@
-"""`layout.stacks-in-own-folders` (ADR 0034): two code bases means backend/ and frontend/, never one of them at the root."""
-
 from __future__ import annotations
 
 import json
@@ -41,7 +39,6 @@ def test_one_code_base_at_the_root_passes(repo: Repo) -> None:
 
 
 def test_one_code_base_in_backend_fails_and_says_to_move_it_to_the_root(repo: Repo) -> None:
-    """Owner 2026-12-18 (shelf-nbmm.112): one stack means the root is the service; `backend/` alone is a folder for nothing."""
     _python(repo, "backend/")
     row = _row(repo)
     assert row.verdict is Verdict.FAILING
@@ -50,7 +47,6 @@ def test_one_code_base_in_backend_fails_and_says_to_move_it_to_the_root(repo: Re
 
 
 def test_a_tooling_only_package_json_is_no_stack(repo: Repo) -> None:
-    """devDependencies only, no dev or start script, no framework: a tool at the root beside backend/ and frontend/."""
     _python(repo, "backend/")
     _node(repo, "frontend")
     repo.write("package.json", json.dumps({"name": "repo", "devDependencies": {"prettier": "3"}, "scripts": {"format": "prettier ."}}))
@@ -134,7 +130,6 @@ def test_a_dated_waiver_passes_the_row(repo: Repo) -> None:
 
 
 def test_a_second_node_project_beside_frontend_is_a_second_code_base_the_row_judges(repo: Repo) -> None:
-    """shelf-nbmm.66: stack_roots kept the first node root, so `admin/` beside `frontend/` was never seen."""
     _python(repo, "backend/")
     _node(repo, "frontend")
     _node(repo, "admin")
@@ -144,7 +139,6 @@ def test_a_second_node_project_beside_frontend_is_a_second_code_base_the_row_jud
 
 
 def test_a_node_project_deeper_than_one_folder_is_still_ignored(repo: Repo) -> None:
-    """ADR 0034 (owner, 2026-12-16): a project two folders down is a lab or a vendored app, no code base."""
     _python(repo, "backend/")
     _node(repo, "frontend")
     _node(repo, "skill/x/ui")
@@ -152,7 +146,6 @@ def test_a_node_project_deeper_than_one_folder_is_still_ignored(repo: Repo) -> N
 
 
 def test_a_second_node_package_beside_the_root_node_app_is_one_stack_not_two(repo: Repo) -> None:
-    """Corpus 0.44.0: a root app plus an `e2e/` or archived node folder is one stack; nothing to split off."""
     _node(repo, ".")
     _node(repo, "e2e")
     row = _row(repo)
@@ -179,10 +172,9 @@ def test_an_undeclared_shared_folder_is_still_asked_to_move(repo: Repo) -> None:
 
 
 def test_a_declared_shared_folder_is_not_asked_to_move(repo: Repo) -> None:
-    """shelf-nbmm.86: `[[shared]]` names a folder two modules read; the layout row leaves it where it is."""
     _two_at_the_root_with_demo(repo, _SHARED)
     row = _row(repo)
-    assert row.verdict is Verdict.FAILING  # two code bases at the root still fail
+    assert row.verdict is Verdict.FAILING
     assert "demo" not in row.remediation
 
 

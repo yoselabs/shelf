@@ -1,5 +1,3 @@
-"""The reaper against real short-lived processes: only a worker whose launcher is gone, and only as recorded."""
-
 from __future__ import annotations
 
 import subprocess

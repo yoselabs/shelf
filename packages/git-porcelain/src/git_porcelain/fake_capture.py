@@ -1,5 +1,3 @@
-"""``Worktree.capture``, ``Repo.commit_tree`` and ``Repo.update_ref`` in memory, with the contract the git binary showed."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -37,7 +35,7 @@ def commit_tree(repo: RepoState, wt: CheckoutState, tree: str, parents: tuple[st
         msg = f"git: bad revision '{tree}'"
         raise MissingRevision(msg)
     shas = tuple(resolve_commit(repo, wt, parent) for parent in parents)
-    if when is not None:  # fixed identity and date make git's commit id a function of its content
+    if when is not None:
         for known in repo.store.commits.values():
             if (known.tree, known.parents, known.message) == (tree, shas, message):
                 return Sha(known.sha)

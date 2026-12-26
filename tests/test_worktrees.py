@@ -1,5 +1,3 @@
-"""`just worktrees`: list the repo's git worktrees, and prune the merged, clean, unused ones only on an approved digest."""
-
 from __future__ import annotations
 
 import re
@@ -15,7 +13,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 _GIT = ["git", "-c", "commit.gpgsign=false"]
-_IDLE = "import sys; sys.stdin.read()"  # a child that lives until its stdin closes
+_IDLE = "import sys; sys.stdin.read()"
 
 
 def git(cwd: Path, *args: str) -> str:
@@ -32,8 +30,6 @@ def _identity(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
 
 
 class Farm:
-    """A bare remote, the main checkout, and worktrees made beside it."""
-
     def __init__(self, root: Path) -> None:
         self.root = root
         self.main = root / "main"
@@ -50,7 +46,6 @@ class Farm:
         git(where, "commit", "-qm", name)
 
     def worktree(self, branch: str, *, merged: bool) -> Path:
-        """A worktree on `branch`, one commit ahead; `merged` puts that commit on origin/main too."""
         path = self.root / "wt" / branch
         git(self.main, "worktree", "add", "-q", "-b", branch, str(path), "origin/main")
         self.commit(path, f"{branch}.txt")
@@ -137,7 +132,6 @@ def test_dirty_unmerged_and_in_use_worktrees_are_skipped(farm: Farm, capsys: pyt
 
 
 def survey_out(farm: Farm, capsys: pytest.CaptureFixture[str]) -> str:
-    """The list with a process held in the `busy` worktree."""
     busy = farm.root / "wt" / "busy"
     with subprocess.Popen([sys.executable, "-c", _IDLE], cwd=busy, stdin=subprocess.PIPE, text=True) as child:
         try:

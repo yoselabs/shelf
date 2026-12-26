@@ -28,25 +28,23 @@ from blueprint.model import as_strs, as_tables
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-EXCEPTIONS = ".config/dep-audit/exceptions.toml"  # the consumer's own list, relative to --repo
-NOT_INSTALLED = 2  # exit code: the tool is missing, which is not a pass
-TIMEOUT = 600.0  # seconds one tool may take: the advisory service on a dead network must not hang a push
+EXCEPTIONS = ".config/dep-audit/exceptions.toml"
+NOT_INSTALLED = 2
+TIMEOUT = 600.0
 
 
 def advisories(report: dict[str, object]) -> dict[tuple[str, str], set[str]]:
-    """{(package, version): advisory ids} of what pip-audit's JSON reports."""
     found: dict[tuple[str, str], set[str]] = {}
     for dep in as_tables(report.get("dependencies")):
         ids = {str(v["id"]) for v in as_tables(dep.get("vulns"))}
         if ids:
-            found[(str(dep["name"]), str(dep["version"]))] = ids
+            found[str(dep["name"]), str(dep["version"])] = ids
     return found
 
 
 def problems(found: dict[tuple[str, str], set[str]], exceptions: list[dict[str, object]], today: date) -> list[str]:
-    """The lines to print: advisories nothing covers, expired entries, and entries that cover nothing now."""
     out: list[str] = []
-    live: dict[tuple[str, str], set[str]] = {}  # what a still-valid entry covers
+    live: dict[tuple[str, str], set[str]] = {}
     for entry in exceptions:
         key = (str(entry["package"]), str(entry["version"]))
         reported = found.get(key, set())
@@ -55,7 +53,7 @@ def problems(found: dict[tuple[str, str], set[str]], exceptions: list[dict[str, 
         if not record.reason.strip():
             out.append(f"{key[0]} {key[1]}: an exception needs a reason")
         if record.until is None:
-            out.append(f"{key[0]} {key[1]}: an exception needs an until date")  # undated, it covers nothing
+            out.append(f"{key[0]} {key[1]}: an exception needs an until date")
         elif (late := record.lapsed(today)) is not None:
             out.append(f"{key[0]} {key[1]}: the exception {late}; upgrade the package, or extend it with a reason")
         else:
@@ -72,13 +70,10 @@ def problems(found: dict[tuple[str, str], set[str]], exceptions: list[dict[str, 
 
 @dataclass(frozen=True)
 class Offline:
-    """The advisory service could not be asked (no network): nothing was judged."""
-
     reason: str
 
 
 def audit(repo: Path) -> dict[str, object] | Offline:
-    """pip-audit's JSON report for the lock in `repo`; `Offline` when it could not ask; FileNotFoundError when not installed."""
     export = ["uv", "export", "--frozen", "--no-hashes", "--all-packages", "--no-emit-workspace", "--quiet"]
     locked = subprocess.run(export, cwd=repo, capture_output=True, text=True, check=True, timeout=TIMEOUT).stdout
     with tempfile.TemporaryDirectory() as tmp:
@@ -89,7 +84,7 @@ def audit(repo: Path) -> dict[str, object] | Offline:
             done = subprocess.run(cmd, cwd=repo, capture_output=True, text=True, check=False, timeout=TIMEOUT)
         except subprocess.TimeoutExpired:
             return Offline("pip-audit timed out")
-        if "Failed to spawn" in done.stderr:  # uv's words for a program that is not there
+        if "Failed to spawn" in done.stderr:
             missing = "pip-audit"
             raise FileNotFoundError(missing)
         try:
@@ -100,8 +95,6 @@ def audit(repo: Path) -> dict[str, object] | Offline:
 
 
 def mark_unjudged(repo: Path, reason: str) -> None:
-    """Tell the gate this pass depends on the network, not on the tree: `gate_runner passed` then records nothing
-    (gate_runner.state.UNJUDGED)."""
     found = subprocess.run(
         ["git", "rev-parse", "--path-format=absolute", "--git-path", "gate-unjudged"],
         cwd=repo,

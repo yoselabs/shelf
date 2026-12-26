@@ -1,5 +1,3 @@
-"""Checkout integration using git's fast-forward and rebase policies."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -15,11 +13,9 @@ if TYPE_CHECKING:
 
 
 def merge_ff(repo: Path, ref: str, *, ambient: Mapping[str, str]) -> None:
-    """Fast-forward to ``ref``; refuse divergence or an overwrite of local changes."""
     validate_revisions(ref)
     run_git(repo, "merge", "--ff-only", "--", ref, ambient=ambient, env={"LC_ALL": "C", "LANG": "C"})
 
 
 def pull_rebase(repo: Path, remote: str, branch: str, *, ambient: Mapping[str, str]) -> CommandResult:
-    """Fetch the named remote branch and replay local commits; conflicts remain for resolution."""
     return run_git_result(repo, "pull", "--rebase", "--", remote, branch, ambient=ambient)

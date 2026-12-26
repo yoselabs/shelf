@@ -1,5 +1,3 @@
-"""`stack.shelf-sources`: a consumer's shelf git sources share one tag and one URL spelling, and no override re-pins one."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -17,7 +15,6 @@ if TYPE_CHECKING:
     layer="stack",
 )
 def shelf_sources_agree(ctx: Context) -> Finding:
-    """Judge pyproject.toml against shelf_sources.toml; no network. The pin enforces it (ADR 0018)."""
     pyproject = ctx.toml(ctx.py("pyproject.toml"))
     shelf = shelf_sources.sources(pyproject)
     if not shelf:

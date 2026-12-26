@@ -1,12 +1,3 @@
-"""Acceptance suite for the llm-wobble funnel.
-
-Ported from a2web's `test_wobble.py`, rewritten to exercise the PUBLIC funnel
-(`parse_with_policy` / `parse_list_with_policy`) rather than the retired
-`apply_policy` direct-call shim — the funnel is the promoted contract, so through
-it a STRICT miss surfaces as `ParseError` (not a bare `KeyError`) and `WobbleSkip`
-propagates for caller short-circuiting.
-"""
-
 from __future__ import annotations
 
 import json
@@ -35,7 +26,6 @@ _TEST_LOGGER = logging.getLogger("llm_wobble_test")
 
 
 def _resolve(parsed: dict[str, object], field: str, policy: WobblePolicy) -> object:
-    """Apply a single-field policy through the real funnel and return the value."""
     wobbled = parse_with_policy(
         json.dumps(parsed),
         policies={field: policy},
@@ -49,11 +39,6 @@ def _resolve(parsed: dict[str, object], field: str, policy: WobblePolicy) -> obj
 
 def _events(caplog: pytest.LogCaptureFixture) -> list[logging.LogRecord]:
     return [r for r in caplog.records if r.getMessage() == "llm_wobble"]
-
-
-# --------------------------------------------------------------------- #
-# Per-field policy resolution
-# --------------------------------------------------------------------- #
 
 
 def test_strict_present_returns_value() -> None:
@@ -72,7 +57,7 @@ def test_derive_calls_callable_and_logs(caplog: pytest.LogCaptureFixture) -> Non
     assert out == 6
     events = _events(caplog)
     assert len(events) == 1
-    assert events[0].fields["field"] == "x"  # pyrefly: ignore[missing-attribute] — set via logging `extra`
+    assert events[0].fields["field"] == "x"  # pyrefly: ignore[missing-attribute]
     assert events[0].fields["tolerance"] == "derive"  # pyrefly: ignore[missing-attribute]
 
 
@@ -101,11 +86,6 @@ def test_optional_substitutes_without_logging(caplog: pytest.LogCaptureFixture) 
 
 
 def test_optional_and_default_differ_on_the_same_absent_field(caplog: pytest.LogCaptureFixture) -> None:
-    """The whole point of the split, on one field, in one test.
-
-    Both substitute the same value for the same absence. Only DEFAULT reports
-    it — because only DEFAULT is claiming something was repaired.
-    """
     absent: dict[str, object] = {}
     with caplog.at_level(logging.WARNING, logger=_TEST_LOGGER.name):
         lenient = _resolve(absent, "x", WobblePolicy(WobbleTolerance.OPTIONAL, default="empty"))
@@ -117,12 +97,10 @@ def test_optional_and_default_differ_on_the_same_absent_field(caplog: pytest.Log
 
 
 def test_optional_present_value_wins_over_the_default() -> None:
-    """OPTIONAL is about absence only — a supplied value is never overwritten."""
     assert _resolve({"x": ["a"]}, "x", WobblePolicy(WobbleTolerance.OPTIONAL, default=())) == ["a"]
 
 
 def test_optional_absence_is_not_a_recovered_field() -> None:
-    """`recovered_fields` means 'repaired'. An honoured optional repaired nothing."""
     wobbled = parse_with_policy(
         json.dumps({"a": 1}),
         policies={
@@ -152,7 +130,6 @@ def test_bind_routes_events_to_the_bound_logger(caplog: pytest.LogCaptureFixture
 
 
 def test_bind_lets_an_explicit_logger_win() -> None:
-    """The binding is a default, not a capture — a call site may still redirect."""
     other = logging.getLogger("llm_wobble_other")
     funnel = bind(_TEST_LOGGER)
     seen: list[logging.LogRecord] = []
@@ -172,13 +149,6 @@ def test_bind_lets_an_explicit_logger_win() -> None:
 
 
 def test_bind_forwards_parameters_it_never_names() -> None:
-    """The reason `bind` exists at all.
-
-    A hand-written wrapper restates the signature it wraps, so a parameter added
-    here silently stops reaching the consumer. `partial` forwards whatever the
-    underlying function accepts — asserted on a parameter the binding does not
-    mention, which is exactly the class that goes missing.
-    """
     funnel = bind(_TEST_LOGGER)
     wobbled = funnel.parse_list_with_policy(
         '[{"a": 1}]',
@@ -190,12 +160,10 @@ def test_bind_forwards_parameters_it_never_names() -> None:
 
 
 def test_null_value_treated_as_missing() -> None:
-    """Explicit null is the same wobble as omission — recover via the policy."""
     assert _resolve({"x": None}, "x", WobblePolicy(WobbleTolerance.DEFAULT, default="ok")) == "ok"
 
 
 def test_derive_without_callable_raises_parse_error() -> None:
-    """DERIVE policy with no `derive` callable is a mis-declared policy."""
     with pytest.raises(ParseError):
         _resolve({}, "x", WobblePolicy(WobbleTolerance.DERIVE))
 
@@ -209,11 +177,6 @@ def test_recovered_fields_names_the_recovery() -> None:
         model="m",
     )
     assert recovered_fields(wobbled) == ("b",)
-
-
-# --------------------------------------------------------------------- #
-# Envelope decode + recovery
-# --------------------------------------------------------------------- #
 
 
 def test_strips_json_fence() -> None:
@@ -271,11 +234,6 @@ def test_raw_excerpt_bounded_in_log(caplog: pytest.LogCaptureFixture) -> None:
     assert len(events[0].fields["raw"]) <= 200  # pyrefly: ignore[missing-attribute]
 
 
-# --------------------------------------------------------------------- #
-# Array envelopes
-# --------------------------------------------------------------------- #
-
-
 def test_parse_list_filters_malformed_and_logs_indices(caplog: pytest.LogCaptureFixture) -> None:
     with caplog.at_level(logging.WARNING, logger="llm_wobble"):
         wobbled = parse_list_with_policy(
@@ -285,7 +243,7 @@ def test_parse_list_filters_malformed_and_logs_indices(caplog: pytest.LogCapture
             model="m",
         )
     assert unwrap(wobbled) == [1, 2]
-    assert recovered_fields(wobbled) == ("1", "3")  # index 1 (non-dict) + index 3 (item returned None)
+    assert recovered_fields(wobbled) == ("1", "3")
     assert len(_events(caplog)) == 1
 
 
@@ -297,14 +255,8 @@ def test_parse_list_non_array_root_raises() -> None:
 def test_first_json_object_extracts_leading_balanced_object() -> None:
     assert _first_json_object('{"a": 1} trailing junk') == '{"a": 1}'
     assert _first_json_object('pre {"a": {"b": 2}} post') == '{"a": {"b": 2}}'
-    # brace inside a string value must not close the object early
     assert _first_json_object('{"s": "brace } inside"}') == '{"s": "brace } inside"}'
     assert _first_json_object("no object here") is None
-
-
-# --------------------------------------------------------------------- #
-# Logger injection
-# --------------------------------------------------------------------- #
 
 
 def test_injected_logger_receives_events_not_default(caplog: pytest.LogCaptureFixture) -> None:
@@ -320,16 +272,7 @@ def test_injected_logger_receives_events_not_default(caplog: pytest.LogCaptureFi
         )
     rec = next((r for r in caplog.records if r.getMessage() == "llm_wobble"), None)
     assert rec is not None
-    assert rec.name == "llm_wobble_test.injected"  # routed onto the injected channel, not the package default
-
-
-# --------------------------------------------------------------------- #
-# strip_fenced_json — the INVERSE of the parse funnel
-#
-# The funnel keeps the JSON and discards the prose; this keeps the prose and
-# discards the JSON. Both need to know what a fence looks like, so the syntax
-# lives in one place instead of being re-derived by each caller.
-# --------------------------------------------------------------------- #
+    assert rec.name == "llm_wobble_test.injected"
 
 
 def test_strip_fenced_json_removes_a_labelled_json_block() -> None:
@@ -346,17 +289,11 @@ def test_strip_fenced_json_removes_an_unlabelled_json_block() -> None:
 
 
 def test_strip_fenced_json_keeps_real_code_samples() -> None:
-    """`strip_fenced_json` is what makes this safe on answers that quote code."""
     text = "Use this:\n\n```python\nprint('hi')\n```\n\nDone."
     assert strip_fenced_json(text) == text.strip()
 
 
 def test_strip_fenced_json_drops_malformed_json_too() -> None:
-    """Shape check, not a parse — the payload is discarded either way.
-
-    Requiring valid JSON would silently KEEP the broken blocks, which are exactly
-    as unwelcome in prose as the well-formed ones.
-    """
     assert strip_fenced_json('answer\n\n```json\n[{"a": 1,,,\n```') == "answer"
 
 
@@ -375,11 +312,6 @@ def test_strip_fenced_json_is_a_noop_without_fences() -> None:
 
 
 def test_strip_fenced_json_is_the_inverse_of_the_funnel() -> None:
-    """The two halves of the same knowledge, on one payload.
-
-    `parse_with_policy` recovers the JSON; `strip_fenced_json` recovers the
-    prose. Neither should ever return the other's half.
-    """
     payload = 'The answer is 42.\n\n```json\n{"value": 42}\n```'
     prose = strip_fenced_json(payload)
     parsed = unwrap(
@@ -395,13 +327,7 @@ def test_strip_fenced_json_is_the_inverse_of_the_funnel() -> None:
     assert parsed["value"] == 42
 
 
-# ---------------------------------------------------------------------------
-# is_double_escaped — the encode that happened one time too many
-# ---------------------------------------------------------------------------
-
-
 def test_a_document_collapsed_onto_one_line_is_caught() -> None:
-    """The shape: breaks spelled out as two characters, none of them real."""
     assert is_double_escaped("# Title\\n\\nA paragraph.\\n\\nAnother one.") is True
 
 
@@ -410,26 +336,15 @@ def test_escaped_quotes_count_too() -> None:
 
 
 def test_plain_double_quotes_are_not_an_escape() -> None:
-    """A quoted phrase on one line is prose: only a backslash before the quote is the encode.
-
-    A bare `"` was counted as an escape, so any one-line edit quoting two words was refused.
-    """
     assert is_double_escaped('A vendor blog is "asserted", never "measured".') is False
 
 
 def test_prose_about_escape_sequences_is_not_caught() -> None:
-    """Documentation of `\\n` is written across real lines, so it fails the first half.
-
-    This is the case that makes the heuristic safe to run on every body: a
-    technical document explaining escapes is exactly what a naive count would
-    reject, and it is precisely what must survive.
-    """
     text = "Use \\n to break a line.\nUse \\t to indent.\nUse \\r on old systems.\n"
     assert is_double_escaped(text) is False
 
 
 def test_a_single_escape_is_under_the_threshold() -> None:
-    """One mention is prose. Several, with no real break anywhere, is the machine."""
     assert is_double_escaped("Write \\n for a newline.") is False
 
 

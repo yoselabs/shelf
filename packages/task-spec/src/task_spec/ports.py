@@ -1,5 +1,3 @@
-"""The ports a task tracker and the owner's attention queue implement."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -13,8 +11,6 @@ if TYPE_CHECKING:
 
 
 class AskKind(StrEnum):
-    """A task ask ends in one typed edit of the task. ``release`` is reserved."""
-
     APPROVE = "approve"
     ATTEST = "attest"
     DECIDE = "decide"
@@ -30,16 +26,12 @@ class AskKind(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class Ask:
-    """A question to the owner about one task."""
-
     task: str
     kind: AskKind
     text: str
 
 
 class TaskStore(Protocol):
-    """Where tasks live. ``save`` creates or replaces by id."""
-
     def get(self, task_id: str) -> Task | None: ...
 
     def all(self) -> Iterable[Task]: ...
@@ -48,8 +40,6 @@ class TaskStore(Protocol):
 
 
 class AttentionStore(Protocol):
-    """The owner's queue. ``resolve`` removes the ask and returns it, or ``None`` when none is waiting."""
-
     def ask(self, ask: Ask) -> None: ...
 
     def pending(self) -> Iterable[Ask]: ...

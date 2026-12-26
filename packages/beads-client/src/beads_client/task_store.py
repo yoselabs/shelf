@@ -1,11 +1,3 @@
-"""``BdTaskStore``: the task-spec ``TaskStore`` port over the bd verbs. The only place a task becomes a bead.
-
-A task is one bd issue. Its fields live in the description as ``## Why``, ``## Touches``, ``## Acceptance Criteria``,
-``## Decisions`` and ``## Open questions`` sections; ``trust`` is the metadata key ``trust`` (absent means proposed, an
-unknown value is malformed, so a misspelt trust never reads as owned). Any other section of the description is kept on a
-replace. A list item is one line; ``save`` refuses one that is not.
-"""
-
 from __future__ import annotations
 
 import re
@@ -32,7 +24,6 @@ _TRUST_KEY = "trust"
 
 
 def _sections(text: str) -> tuple[str, list[tuple[str, str]]]:
-    """The text before the first heading, then each ``(heading, body)`` in order."""
     preamble: list[str] = []
     found: list[tuple[str, list[str]]] = []
     for line in text.splitlines():
@@ -94,8 +85,6 @@ def _render(task: Task, kept_preamble: str, kept: list[tuple[str, str]]) -> str:
 
 
 class BdTaskStore:
-    """``TaskStore`` over one ``Bd``. Failures raise ``BdError``; only an absent issue reads as ``None``."""
-
     def __init__(self, bd: Bd) -> None:
         self._bd = bd
 

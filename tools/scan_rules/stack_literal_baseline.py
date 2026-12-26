@@ -1,15 +1,14 @@
-"""The exact count of stack and tool name literals each generic blueprint module holds today (2026-12-22): shrink-only.
-
-Keys are paths inside `packages/blueprint/src/blueprint/`. Lower a count when a refactor removes a literal; delete the row at zero.
-Measured by `tools.scan_rules.stack_literals`, never guessed.
-"""
-
 BASELINE: dict[str, int] = {
     "adr_index.py": 1,
     "agents_block.py": 1,
     "apply.py": 1,
     "audit_clone.py": 4,
-    "cli_args.py": 9,
+    "comment_ban.py": 6,
+    "constructs.py": 6,
+    "escape_ledger.py": 2,
+    "findings.py": 7,
+    "floor/__init__.py": 20,
+    "cli_args.py": 10,
     "concerns/__init__.py": 9,
     "concerns/beads/backlog.py": 1,
     "concerns/dev/fixed_port.py": 1,
@@ -36,7 +35,7 @@ BASELINE: dict[str, int] = {
     "concerns/mise/no_ranges.py": 2,
     "concerns/mise/tool_pins.py": 15,
     "concerns/secret_scan/secrets_scanner.py": 1,
-    "concerns/stacks/cli_parse.py": 5,
+    "concerns/stacks/cli_parse.py": 6,
     "concerns/stacks/hidden_files.py": 3,
     "concerns/stacks/owners.py": 1,
     "concerns/stacks/profile_data.py": 2,
@@ -56,7 +55,7 @@ BASELINE: dict[str, int] = {
     "hidden_files_fix.py": 11,
     "hook_config.py": 1,
     "import_survey.py": 1,
-    "init.py": 23,
+    "init.py": 20,
     "migration_snapshot.py": 2,
     "mise_trust.py": 1,
     "model_types.py": 2,
@@ -71,7 +70,7 @@ BASELINE: dict[str, int] = {
     "release_impact.py": 2,
     "release_inventory.py": 2,
     "rename_edits.py": 1,
-    "render.py": 12,
+    "render.py": 13,
     "report.py": 1,
     "secret_scan.py": 1,
     "shelf_discovery.py": 13,

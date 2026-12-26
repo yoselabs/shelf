@@ -1,7 +1,3 @@
-"""OpenCodeHarness: `opencode run --format json --print-logs`. Its argv and sandboxed environment, its event parser (stdout events, and
-the permission lines of its log on stderr that start a tool call seconds before stdout reports it), the usage arithmetic, its exported
-transcript and its login status."""
-
 import json
 import re
 from collections.abc import Mapping
@@ -22,10 +18,9 @@ from any_agent.protocol import Evidence, LaunchInputs, LaunchSpec, Quiet, Summar
 from any_agent.tool_call import file_paths
 from any_agent.watch import Limits
 
-FINAL_REASONS = ("stop", "end_turn", "end-turn")  # step_finish part.reason of a step that ends the turn (not "tool-calls")
+FINAL_REASONS = ("stop", "end_turn", "end-turn")
 SHELL_TOOLS = ("bash", "shell")
 ARG_KEYS = ("file_path", "filePath", "path", "pattern", "url", "query", "description", "command")
-# The log line OpenCode prints the moment a tool starts: `... service=permission evaluated permission=bash pattern="sleep 6" action=allow`.
 PERMISSION_RE = re.compile(r'evaluated permission=(\S+) pattern=("(?:[^"\\]|\\.)*"|\S+)')
 ECHO_RE = re.compile(r"\b(?:permission|pattern|input|command|args)=")
 NOT_TOOLS = ("external_directory",)
@@ -42,17 +37,14 @@ SESSION_VARS = ("OPENCODE_CONFIG", "OPENCODE_CONFIG_DIR", "OPENCODE_AUTH_JSON", 
 
 @record
 class Profile:
-    """What one lane adds to the generic OpenCode run."""
-
-    providers: tuple[str, ...] = ()  # enabled_providers: the only ones that may be used (empty: OpenCode's own choice)
-    own_data: bool = False  # a data and cache folder of its own, so no saved login or key can be spent
-    price: str = "catalog"  # "catalog" (the step's cost is the catalog price), "free", "unknown" (steps carry 0 and it cannot be verified)
-    auth_key: str = ""  # the entry in OpenCode's auth file that proves the login ("" = no login needed)
+    providers: tuple[str, ...] = ()
+    own_data: bool = False
+    price: str = "catalog"
+    auth_key: str = ""
     need_key: bool = False
 
 
 def opencode_step(acct: dict[str, Json] | None, tokens: dict[str, Json], cost: Json) -> dict[str, Json]:
-    """Fold one step-finish (tokens {input, output, reasoning, cache{read,write}}, cost) into the running accounting record."""
     c = obj(tokens.get("cache"))
     a: dict[str, Json] = acct or {
         "in_fresh": 0,
@@ -72,13 +64,11 @@ def opencode_step(acct: dict[str, Json] | None, tokens: dict[str, Json], cost: J
     return a
 
 
-def tool_text(name: str, inp: dict[str, Json]) -> str:  # noqa: ARG001 - kept beside the call sites' (name, input) pairs
+def tool_text(name: str, inp: dict[str, Json]) -> str:  # noqa: ARG001
     return next((text(inp[k]) for k in ARG_KEYS if inp.get(k)), "")
 
 
 def acct_close(acct: dict[str, Json] | None, price: str) -> dict[str, Json] | None:
-    """Name the cost's source once the steps are in. catalog: opencode's price per step. unknown: its steps carry 0 and that is
-    unverifiable. free: free."""
     if not acct:
         return None
     if price == "unknown":
@@ -93,7 +83,6 @@ def acct_close(acct: dict[str, Json] | None, price: str) -> dict[str, Json] | No
 
 
 def acct_fold(steps: list[dict[str, Json]]) -> dict[str, Json] | None:
-    """The step_finish records (tokens {input, output, reasoning, cache{read,write}}, cost) -> one running accounting record."""
     acct: dict[str, Json] | None = None
     for st in steps:
         acct = opencode_step(acct, obj(st["tokens"]), st.get("cost"))
@@ -103,26 +92,23 @@ def acct_fold(steps: list[dict[str, Json]]) -> dict[str, Json] | None:
 class OpenCodeHarness(Quiet):
     kind = "opencode"
     limits = Limits.for_harness("opencode")
-    secret_event = (ev.CmdEnd, ev.ToolEnd)  # completed observations, including native file tools
+    secret_event = (ev.CmdEnd, ev.ToolEnd)
 
     def __init__(
         self, profile: Profile | None = None, root: Path | None = None, sandbox: Sandbox | None = None, *, env: Mapping[str, str]
     ) -> None:
-        self.env = env  # where the program is looked for (PATH) and XDG_DATA_HOME is read; never the process's
+        self.env = env
         self.profile, self.root, self.sandbox = profile or Profile(), root, sandbox or Sandbox()
         self.evidence = Evidence()
         self.exe = ""
         self.shell: Path | None = None
-        self.prov: list[tuple[str, str, str]] = []  # open provisional rows: (id, tool, pattern)
+        self.prov: list[tuple[str, str, str]] = []
         self.n = 0
 
-    # -- launch ----------------------------------------------------------------------------------------------------------------------------
     def find_exe(self) -> str:
-        """The `opencode` program: on the injected PATH, else in its own installer's folder (~/.opencode/bin). NotFound on a miss."""
         return str(find("opencode", self.env, [tool_home("opencode", env=self.env) / "bin"]).path)
 
     def supported(self) -> bool:
-        """Whether the command sandbox exists: `sandbox-exec` on the injected PATH or in /usr/bin. Asks for the tool, not the OS."""
         try:
             find("sandbox-exec", self.env, ["/usr/bin"])
         except NotFound:
@@ -130,7 +116,6 @@ class OpenCodeHarness(Quiet):
         return True
 
     def launch_spec(self, i: LaunchInputs) -> LaunchSpec:
-        """Writes the sandboxed shell this run's commands use (`cleanup` removes it). The env is `i.env` plus OpenCode's isolation."""
         if i.sealed:
             msg = "opencode has no sealed launch: its config cannot be cut off from the user's, so a pure completion is refused"
             raise ValueError(msg)
@@ -138,9 +123,7 @@ class OpenCodeHarness(Quiet):
             msg = "OpenCodeHarness needs a `root` folder to launch"
             raise ValueError(msg)
         self.exe = i.exe
-        home = (
-            self.root / "opencode-home"
-        )  # an empty config root: the user's ~/.config/opencode (MCP servers, providers, permissions) stays out
+        home = self.root / "opencode-home"
         home.mkdir(parents=True, exist_ok=True)
         self.shell = self.root / f"opencode-shell-{i.session[:8]}.sh"
         env = dict(i.env, SHELL=str(self.shell), XDG_CONFIG_HOME=str(home), **ENV_OFF)
@@ -148,11 +131,11 @@ class OpenCodeHarness(Quiet):
         if self.profile.own_data:
             env["XDG_DATA_HOME"], env["XDG_CACHE_HOME"] = str(self.root / "opencode-free-data"), str(self.root / "opencode-free-cache")
             launcher_xdg += ["XDG_DATA_HOME", "XDG_CACHE_HOME"]
-        roots = [Path(env[k]) for k in launcher_xdg]  # every XDG dir this launcher points commands at
+        roots = [Path(env[k]) for k in launcher_xdg]
         cache = Path(env["XDG_CACHE_HOME"]) if self.profile.own_data else self.root / "opencode-cache"
-        env.update(box.cache_env(cache))  # uv, mise and XDG state: under the writable cache, never ~/.local
+        env.update(box.cache_env(cache))
         caches = [Path(env[k]) for k in box.cache_env(cache)]
-        for r in (*roots, *caches):  # created here, before any sandboxed command: a command cannot create them
+        for r in (*roots, *caches):
             r.mkdir(parents=True, exist_ok=True)
         box.write_shell(self.sandbox, i.cwd, i.write, self.shell, roots, caches, env=i.env)
         config: dict[str, Json] = {
@@ -188,8 +171,6 @@ class OpenCodeHarness(Quiet):
 
     @override
     def echoes_input(self, line: str) -> bool:
-        """A log line that quotes the worker's own tool input (`evaluated permission=bash pattern="..."`): its words are the worker's, not
-        OpenCode's."""
         return bool(ECHO_RE.search(line))
 
     @override
@@ -198,7 +179,6 @@ class OpenCodeHarness(Quiet):
             self.shell.unlink(missing_ok=True)
 
     def free_model_ok(self, model: str, env: dict[str, str]) -> bool:
-        """Fail closed if the exact free model disappears or its catalog costs change."""
         if model != "opencode/deepseek-v4.1-flash-free":
             return False
         try:
@@ -221,7 +201,6 @@ class OpenCodeHarness(Quiet):
         except (OSError, ValueError, TypeError, AttributeError):
             return False
 
-    # -- the event stream, parsed once -----------------------------------------------------------------------------------------------------
     def parse_line(self, line: str) -> list[ev.HarnessEvent]:
         try:
             raw = json.loads(line)
@@ -264,7 +243,7 @@ class OpenCodeHarness(Quiet):
             "cached": num(tk["cached"]) + num(c.get("read")),
             "out": num(tk["out"]) + num(u.get("output")) + num(u.get("reasoning")),
         }
-        if "reasoning" in u or "reasoning" in tk:  # the share of `out` that was reasoning
+        if "reasoning" in u or "reasoning" in tk:
             e.tokens["reasoning"] = num(tk.get("reasoning")) + num(u.get("reasoning"))
         e.steps.append({"tokens": u, "cost": part.get("cost")})
         e.turns += 1
@@ -300,7 +279,7 @@ class OpenCodeHarness(Quiet):
         closed = self._close_prov(name, what, shell)
         ids = closed or [(ident, what)]
         if closed:
-            secs = None  # timed from the provisional start, which is when the tool began
+            secs = None
         res: list[ev.HarnessEvent] = []
         for k, (i, t) in enumerate(ids):
             o = opt_str(out_text) if k == 0 else None
@@ -319,8 +298,6 @@ class OpenCodeHarness(Quiet):
         return res
 
     def _close_prov(self, tool: str, full: str, shell: bool) -> list[tuple[str, str]]:
-        """The provisional rows this completed call closes: a bash line is logged once per sub-command, so every row of the tool whose
-        pattern the command contains; else the oldest row of the tool."""
         rows = [r for r in self.prov if r[1] == tool]
         hit = [r for r in rows if shell and r[2] and r[2] in full] or rows[:1]
         for r in hit:
@@ -339,8 +316,6 @@ class OpenCodeHarness(Quiet):
 
     @override
     def parse_log_line(self, line: str) -> list[ev.HarnessEvent]:
-        """A permission line of OpenCode's log is the earliest sign a tool started: a provisional Cmd or Tool, closed by the completed
-        tool_use."""
         m = PERMISSION_RE.search(line)
         if not m or m.group(1) in NOT_TOOLS:
             return []
@@ -355,7 +330,6 @@ class OpenCodeHarness(Quiet):
         self.prov.append((ident, tool, pat))
         return [ev.Cmd(id=ident, text=pat, prov=True) if tool.lower() in SHELL_TOOLS else ev.Tool(id=ident, name=tool, arg=pat, prov=True)]
 
-    # -- the finished stream ---------------------------------------------------------------------------------------------------------------
     def summary(self, rc: int | None, out: str, err: str, stop: str | None, timed_out: bool) -> Summary:
         e = self.evidence
         text = e.last.strip()
@@ -367,15 +341,13 @@ class OpenCodeHarness(Quiet):
             "tokens": e.tokens,
             "turns": e.turns or None,
             "requests": e.requests or None,
-            "usage_incomplete": bool(timed_out or stop or (rc or 0) < 0),  # stopped: the step in flight is not in the usage
+            "usage_incomplete": bool(timed_out or stop or (rc or 0) < 0),
             "started": bool(e.ref),
             "partial": e.work,
             "acct": acct,
             "cost": cost,
-        }  # no `answered`: opencode has no resume-tested finished-answer signal (62-spikes-resume.md)
-        why = e.error or (
-            err if rc != 0 and stop != "answer" else ""
-        )  # stderr after we stopped it ourselves is the shell reporting our kill
+        }
+        why = e.error or (err if rc != 0 and stop != "answer" else "")
         return Summary(
             context=e.context,
             text=text,
@@ -387,7 +359,7 @@ class OpenCodeHarness(Quiet):
             stands=bool(text) and not e.error,
             cost=float(cost),
             tail=err or text,
-            model=e.model,  # "": `opencode run --format json` names neither the model nor its own version
+            model=e.model,
             harness_version=e.harness_version,
             harness=self.kind,
             effort=e.effort,
@@ -396,15 +368,12 @@ class OpenCodeHarness(Quiet):
     def vendor_error(self, rc: int | None) -> str:
         return self.evidence.error
 
-    # -- the world -------------------------------------------------------------------------------------------------------------------------
     def transcript(self, ref: str | None) -> str | None:
-        """The session exported after the run, or None."""
         f = self.root / "opencode-sessions" / f"{ref}.json" if ref and self.root else None
         return str(f) if f and f.is_file() else None
 
     @override
     def export(self, env: dict[str, str]) -> None:
-        """OpenCode keeps sessions in its database: export one to a file, so `transcript` is a path like the other harnesses'."""
         ref = self.evidence.ref
         if not ref or self.root is None:
             return
@@ -419,14 +388,13 @@ class OpenCodeHarness(Quiet):
             pass
 
     def login_probe(self, timeout: float) -> tuple[bool | None, str]:
-        """(True | False | None, why) from OpenCode's auth file: no model call, no quota."""
         try:
             self.find_exe()
         except NotFound:
             return None, "opencode CLI not installed"
         key = self.profile.auth_key
         if not key:
-            return True, "free access needs no login"  # the zero-price check runs at launch
+            return True, "free access needs no login"
         f = data_dir("opencode", env=self.env) / "auth.json"
         try:
             v = json.loads(f.read_text(encoding="utf-8")).get(key)

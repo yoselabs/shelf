@@ -1,5 +1,3 @@
-"""One owner per fact: a second copy of a pinned fact fails `stack.one-owner` and names the owner (owners.toml)."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

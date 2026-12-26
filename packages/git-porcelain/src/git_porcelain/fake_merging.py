@@ -1,5 +1,3 @@
-"""``Worktree.start_merge``, ``merging``, ``finish_merge`` and ``abort_merge`` in memory, with the contract the git binary showed."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

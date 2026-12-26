@@ -1,5 +1,3 @@
-"""What the fold remembers, as plain data a checkpoint can carry through JSON."""
-
 from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
@@ -54,8 +52,6 @@ class OutState:
 
 @dataclass
 class State:
-    """`ts` is the newest fact folded: a fact at or before it is already in. `keys` counts failures, `outs` holds whole-key outs."""
-
     ts: float = 0.0
     keys: dict[str, KeyState] = field(default_factory=dict)
     outs: dict[str, OutState] = field(default_factory=dict)

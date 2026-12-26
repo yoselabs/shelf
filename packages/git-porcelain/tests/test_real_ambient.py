@@ -1,5 +1,3 @@
-"""The ambient environment is injected: a snapshot is taken once by the caller, the library never reads the process environment."""
-
 from __future__ import annotations
 
 import os

@@ -1,5 +1,3 @@
-"""A built FastMCP server in, OpenAPI 3.1 and Starlette routes out."""
-
 from __future__ import annotations
 
 import json
@@ -57,6 +55,17 @@ def calls() -> Calls:
     return Calls()
 
 
+_SAYS = {
+    "read": "Read one note, or many.",
+    "find": "Find notes.",
+    "query": "A read whose input is an object.",
+    "write": "Write a note.",
+    "locked": "Always refused.",
+    "boom": "Always a bug.",
+    "ask": "Asks the user.",
+}
+
+
 @pytest.fixture
 def server(calls: Calls) -> FastMCP:
     app = FastMCP("demo")
@@ -68,41 +77,35 @@ def server(calls: Calls) -> FastMCP:
     @overload
     def read(*, refs: list[str]) -> NoteBatch: ...
     def read(*, ref: str | None = None, refs: list[str] | None = None) -> Note | NoteBatch:
-        """Read one note, or many."""
         calls.names.append("read")
         return Note(id=ref, text="x") if ref is not None else NoteBatch(notes=[Note(id=i, text="x") for i in refs or []])
 
     def find(text: str, limit: int = 10, kind: Literal["a", "b"] | None = None, exact: bool = False) -> NoteBatch:
-        """Find notes."""
         calls.names.append("find")
         return NoteBatch(notes=[Note(id=str(limit), text=text)])
 
-    def query(where: dict[str, object]) -> NoteBatch:  # a JSON filter
-        """A read whose input is an object."""
+    def query(where: dict[str, object]) -> NoteBatch:
         return NoteBatch(notes=[])
 
     def write(note: str, text: str) -> Note:
-        """Write a note."""
         calls.names.append("write")
         return Note(id=note, text=text)
 
     def locked() -> Note:
-        """Always refused."""
         msg = "the vault is locked"
         raise LockedError(msg)
 
     def boom() -> Note:
-        """Always a bug."""
         msg = "secret detail"
         raise KeyError(msg)
 
     async def ask(ctx: Context) -> Note:
-        """Asks the user."""
         await ctx.elicit("sure?", response_type=str)
         return Note(id="a", text="a")
 
     for fn in (read, find, query, write, locked, boom, ask):
-        app.tool(fn, output_schema=None, annotations=read_only if fn in (read, find, query) else changes)
+        hints = read_only if fn in (read, find, query) else changes
+        app.tool(fn, description=_SAYS[fn.__name__], output_schema=None, annotations=hints)
     return app
 
 
@@ -147,11 +150,11 @@ async def test_each_operation_has_the_verb_its_input_allows(server: FastMCP) -> 
     assert methods == {
         "/v1/ask": ["post"],
         "/v1/boom": ["post"],
-        "/v1/find": ["get", "post"],  # flat scalars: a GET, and a POST for an input too big for a URL
+        "/v1/find": ["get", "post"],
         "/v1/locked": ["post"],
-        "/v1/query": ["post"],  # read-only, but an object parameter: POST
+        "/v1/query": ["post"],
         "/v1/read": ["get", "post"],
-        "/v1/read_2": ["post"],  # an array parameter
+        "/v1/read_2": ["post"],
         "/v1/write": ["post"],
     }
 
@@ -178,7 +181,7 @@ async def test_a_flat_read_is_a_get_with_an_etag_and_a_304(http: httpx.AsyncClie
     assert again.status_code == 304
     assert again.headers["etag"] == tag
     assert again.headers["cache-control"] == "private, no-cache"
-    assert calls.names == ["find"]  # the 304 ran no tool
+    assert calls.names == ["find"]
 
 
 async def test_the_etag_ignores_argument_order_and_follows_the_revision(server: FastMCP) -> None:
@@ -252,8 +255,6 @@ async def test_an_mcp_error_from_elicit_is_the_same_unavailable_error() -> None:
 
 
 class _Guard(Middleware):
-    """An app's guard: a failure becomes an error result carrying the wire envelope."""
-
     @override
     async def on_call_tool(
         self, context: MiddlewareContext[CallToolRequestParams], call_next: CallNext[CallToolRequestParams, ToolResult]
@@ -311,14 +312,14 @@ def _three() -> object:
     return Other(y="")
 
 
-_three.__annotations__["return"] = Other  # a second model named A
+_three.__annotations__["return"] = Other
 
 
 async def test_two_tools_that_name_one_schema_differently_are_refused() -> None:
     server = FastMCP("demo")
     server.tool(_one, output_schema=None, annotations=CHANGES)
     server.tool(_two, output_schema=None, annotations=CHANGES)
-    assert b'"A"' in await verbs.document(server)  # the same schema twice is one component
+    assert b'"A"' in await verbs.document(server)
     server.tool(_three, output_schema=None, annotations=CHANGES)
     with pytest.raises(ValueError, match="two different schemas"):
         await verbs.document(server)

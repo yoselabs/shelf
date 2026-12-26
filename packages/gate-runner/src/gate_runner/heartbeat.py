@@ -1,5 +1,3 @@
-"""The gate's heartbeat: a line for a step silent too long, and the cut every printed line gets."""
-
 from __future__ import annotations
 
 import threading
@@ -18,16 +16,14 @@ def cut(line: str) -> str:
     return line if len(line) <= LINE_CAP else line[: LINE_CAP - 1] + "…"
 
 
-HEARTBEAT = 30.0  # seconds a running step may be silent before the gate says it is still running
+HEARTBEAT = 30.0
 
 
 class Beat:
-    """Says, per running step, that it is still running: after `every` seconds without output, then every `every` seconds."""
-
     def __init__(self, every: float, say: Callable[[str], None]) -> None:
         self.every, self.say = every, say
         self.lock = threading.Lock()
-        self.live: dict[str, list[float]] = {}  # name -> [started, last output, last heartbeat]
+        self.live: dict[str, list[float]] = {}
         self.logs: dict[str, str] = {}
 
     def start(self, name: str, log: str) -> None:

@@ -1,11 +1,3 @@
-"""Python and uv versions in a python-uv repo: two facts, each in one place, and images that read them.
-
-`.python-version` is the interpreter every run uses (dev, agents); `requires-python` is what
-installers may use. They are different facts, so the check is "pin inside range". uv's own floor sits in
-`[tool.uv] required-version`, because a different uv rewrites the lockfile's revision.
-Research: docs/research/blueprint-skill/research/python-pin.md.
-"""
-
 from __future__ import annotations
 
 import fnmatch
@@ -20,20 +12,18 @@ if TYPE_CHECKING:
     from blueprint.model import Context, Finding
 
 _STACK = "python-uv"
-# X.Y, or X.Y.Z with an optional pre-release tag (`3.15.0a1`: an unreleased Python has no X.Y minor to pin).
 _PIN = re.compile(r"^(\d+)\.(\d+)(?:\.\d+(?:(?:a|b|rc)\d+)?)?$")
 _LOWER = re.compile(r">=\s*(\d+)\.(\d+)")
 _UV_IMAGE = re.compile(r"--from=ghcr\.io/astral-sh/uv(?::([^\s@/]+))?")
 
 
 def _ranges(ctx: Context) -> dict[str, str]:
-    """`requires-python` per pyproject: the root's, and each workspace member's, by folder."""
     root = ctx.toml(ctx.py("pyproject.toml"))
     found = {".": str(toml_table(root, "project").get("requires-python", ""))}
     members = toml_table(root, "tool", "uv", "workspace").get("members", [])
     patterns: list[str] = [str(m) for m in members] if isinstance(members, list) else []
     base = ctx.path(ctx.py_folder())
-    for path in walk(base, "pyproject.toml"):  # the cached listing, which leaves .venv and node_modules out
+    for path in walk(base, "pyproject.toml"):
         folder = path.parent.relative_to(base).as_posix()
         if folder != "." and any(fnmatch.fnmatch(folder, p) for p in patterns):
             found[folder] = str(toml_table(ctx.toml(ctx.py(f"{folder}/pyproject.toml")), "project").get("requires-python", ""))
@@ -93,7 +83,6 @@ def _uv_version(ctx: Context) -> Finding:
 
 
 def _uv_pin(ctx: Context) -> tuple[str, str] | None:
-    """The one uv version the repo runs: mise.toml's (ADR 0024), the owner of that fact (owners.toml)."""
     spec = toml_table(ctx.toml(mise_tool.CONFIG), "tools").get("uv")
     version = str(spec.get("version", "")) if isinstance(spec, dict) else str(spec or "")
     return (version, mise_tool.CONFIG) if re.match(r"^\d+\.\d+\.\d+$", version) else None
@@ -102,7 +91,7 @@ def _uv_pin(ctx: Context) -> tuple[str, str] | None:
 def _uv_images(ctx: Context) -> Finding:
     copies = [
         p for p in dockerfiles(ctx.repo, ctx.profile.ignore) if _UV_IMAGE.search(p.read_text(encoding="utf-8", errors="replace"))
-    ]  # lossy-ok: parse: the text is matched for a yes/no or one value, never stored or hashed
+    ]  # lossy-ok: parse
     if not copies:
         return passing("no image copies uv")
     pinned = _uv_pin(ctx)
@@ -113,9 +102,7 @@ def _uv_images(ctx: Context) -> Finding:
     pin, where = pinned
     problems: list[str] = []
     for p in copies:
-        tags = {
-            m.group(1) or "no tag" for m in _UV_IMAGE.finditer(p.read_text(encoding="utf-8", errors="replace"))
-        }  # lossy-ok: parse: the text is matched for a yes/no or one value, never stored or hashed
+        tags = {m.group(1) or "no tag" for m in _UV_IMAGE.finditer(p.read_text(encoding="utf-8", errors="replace"))}  # lossy-ok: parse
         problems += [f"{p.relative_to(ctx.repo).as_posix()} copies uv:{tag}, the pin is {pin}" for tag in sorted(tags) if tag != pin]
     if problems:
         return failing("; ".join(problems), f"install uv {pin} ({where}) in every image: `COPY --from=ghcr.io/astral-sh/uv:{pin}`")
@@ -132,7 +119,6 @@ _ROWS = {
 
 @check_each("stack.python-pin", "python-uv repos pin Python and uv once, honestly, and images read the pins", layer="stack")
 def python_pin(ctx: Context) -> list[Sub]:
-    """Four rows under the python-uv stack."""
     if _STACK not in ctx.profile.stacks:
         return []
     pin_finding = _pin(ctx)[1]
@@ -152,7 +138,6 @@ def python_pin(ctx: Context) -> list[Sub]:
     layer="stack",
 )
 def python_installed(ctx: Context) -> Finding:
-    """Ask uv for the interpreter the pin names, the way every `uv run` will find it; needs this machine's own state, so audit-only."""
     if _STACK not in ctx.profile.stacks or ctx.read(ctx.py(".python-version")) is None:
         return not_applicable("no python-uv pin to look for")
     done = ctx.run("uv", "python", "find", timeout=30)

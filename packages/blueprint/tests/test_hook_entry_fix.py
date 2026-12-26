@@ -1,5 +1,3 @@
-"""hooks.entry-is-the-recipe: an equivalent flag order is the recipe's entry; a differing entry is restored by the row's fix."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -66,7 +64,6 @@ def test_the_recipes_gate_entry_runs_both_uv_runs_from_the_lock() -> None:
 
 
 def test_an_entry_without_the_recipes_frozen_is_drift_and_the_fix_writes_it_back(repo: Repo) -> None:
-    # A gate that runs without --frozen can rewrite the consumer's lock at a push: the recipe's --frozen is not optional.
     unlocked = _GATE.replace(" --frozen", "")
     _arrange(repo, hook=_BLUEPRINT_HOOK, gate=unlocked)
     assert _row(repo).verdict is Verdict.FAILING
@@ -87,4 +84,4 @@ def test_the_fix_writes_the_recipes_entries_and_only_those_lines(repo: Repo) -> 
         "entry: uv run --frozen --project backend python -m gate_runner pre-push --gate check -- just check", f"entry: {_GATE}"
     )
     assert _row(repo).verdict is Verdict.PASSING
-    assert not apply.apply(repo.root, _ROW, yes=True, env=repo.env).applied  # a second apply writes nothing
+    assert not apply.apply(repo.root, _ROW, yes=True, env=repo.env).applied

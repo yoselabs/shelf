@@ -1,5 +1,3 @@
-"""A workflow file loads strictly and compiles to a plan; a bad file names the key that is wrong."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -59,7 +57,7 @@ def test_a_good_file_loads_and_compiles_in_dependency_order_with_final_last() ->
     assert [s.node.id for s in plan.steps] == ["triage", "implement", "checks", "each_stage", "reflect"]
     checks = plan.steps[2]
     assert (checks.back_to, checks.max_tries) == ("implement", 4)
-    assert plan.steps[1].node.model == "tier:mid"  # an agent takes the default model
+    assert plan.steps[1].node.model == "tier:mid"
     assert "on failure back to implement" in plan.render()
     assert "for each triage.stages" in plan.render()
 
@@ -117,8 +115,8 @@ def test_ids_are_unique_and_yaml_must_parse() -> None:
 def test_any_acyclic_declaration_order_compiles_with_every_node_after_its_dependencies(count: int, rng: random.Random) -> None:
     ids = [f"n{i}" for i in range(count)]
     deps = {n: sorted(rng.sample(ids[:i], rng.randint(0, i))) for i, n in enumerate(ids)}
-    order = ids[:]
-    rng.shuffle(order)  # declared out of dependency order
+    order = ids.copy()
+    rng.shuffle(order)
     nodes = "".join(
         f"  - id: {n}\n    kind: tool\n    exec: shell\n    argv: [x]\n    depends_on: {deps[n]}\n".replace("'", "") for n in order
     )

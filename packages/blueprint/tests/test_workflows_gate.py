@@ -1,8 +1,3 @@
-"""The `workflows` gate step: rendered only when `.github/workflows/` holds a workflow; actionlint and a pinned-SHA check on every `uses:`.
-
-The shelf has no CI (ADR 0027), so the step is for a consumer that does: a workflow that deploys is as much code as the code it deploys.
-"""
-
 from __future__ import annotations
 
 import os
@@ -94,7 +89,7 @@ def test_a_repo_with_no_workflow_renders_no_workflows_step(repo: Repo) -> None:
     repo.commit()
     assert ".config/blueprint/workflows.just" not in render.parts(repo.root)
     assert "workflows" not in _steps(repo)
-    repo.write(".github/workflows/.keep", "")  # a folder with no workflow file is no workflow
+    repo.write(".github/workflows/.keep", "")
     assert "workflows" not in _steps(repo)
 
 
@@ -112,7 +107,7 @@ def test_a_workflow_renders_the_step_with_actionlint_and_the_pin_check_and_its_i
 def _fake_tools(repo: Repo) -> None:
     repo.fake_tool(repo.bin_dir / "actionlint", "")
     uv = repo.bin_dir / "uv"
-    uv.write_text(f'#!/bin/sh\nshift 2\nexec {sys.executable} "$@"\n', encoding="utf-8")  # `uv run python ARGS`
+    uv.write_text(f'#!/bin/sh\nshift 2\nexec {sys.executable} "$@"\n', encoding="utf-8")
     uv.chmod(0o755)
 
 
@@ -140,8 +135,6 @@ def test_a_missing_actionlint_is_exit_two_naming_it(repo: Repo) -> None:
     repo.commit()
     render.write(repo.root)
     (repo.bin_dir / "actionlint").unlink(missing_ok=True)
-    # A PATH with no actionlint on it and only the tools the recipe runs on: linked into a folder of their own, so the test holds
-    # on a host that keeps them anywhere (/usr/bin on a Mac, a Nix profile on NixOS) and one that keeps actionlint beside them.
     tools = repo.bin_dir.parent / "no-actionlint"
     tools.mkdir()
     for name in ("bash", "git", "sh", "env"):

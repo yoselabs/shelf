@@ -1,5 +1,3 @@
-"""The package imports no consumer app and nothing beyond sqlite-store and any-clock."""
-
 from __future__ import annotations
 
 import ast

@@ -1,5 +1,3 @@
-"""A real local server publishes discovery only while bound and closes its lifespan."""
-
 from __future__ import annotations
 
 import contextlib

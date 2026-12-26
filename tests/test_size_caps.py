@@ -1,5 +1,3 @@
-"""Shared size contract; the changed-file enforcement is the `size` gate step (blueprint.size), not a test."""
-
 import ast
 import tomllib
 from pathlib import Path

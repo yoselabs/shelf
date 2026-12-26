@@ -1,5 +1,3 @@
-"""The grimp adapter: build the import graph of the named packages and return it as a `Snapshot`. The only module that imports grimp."""
-
 from __future__ import annotations
 
 import sys
@@ -27,7 +25,6 @@ def _on_path(roots: Sequence[Path]) -> Generator[None]:
 
 
 def load(roots: Sequence[Path], packages: Sequence[str]) -> Snapshot:
-    """The modules and import statements of `packages`, found under `roots`; external packages are left out; nothing is imported or run."""
     with _on_path(roots):
         graph = grimp.build_graph(*packages, include_external_packages=False)
     modules = frozenset(graph.modules)

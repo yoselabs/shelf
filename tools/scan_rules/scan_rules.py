@@ -1,10 +1,3 @@
-"""The arch step's whole-repo scans: each rule walks the source tree once here, never inside a pytest worker.
-
-`uv run python -m tools.scan_rules.scan_rules` (the `arch-scans` recipe). Prints one block per failing scan and exits 1; silent when
-every scan holds. The planted self-tests of each rule stay in `tests/`, on a temp tree. A scan joins this list when it only reads the
-repo and asserts a rule; a test that exercises behaviour stays a test.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -64,16 +57,14 @@ SCANS: dict[str, Callable[[Path], list[str]]] = {
     "reads-mapped": _reads_mapped,
     "stack-literals": _stack_literals,
 }
-_WORKERS = 8  # the scans are CPU-bound and independent; more processes than this only fight the gate's other steps for the cores
+_WORKERS = 8
 
 
 def _job(name: str, root: Path, unit: str) -> tuple[str, list[str]]:
-    """One unit of a scan, run in a worker process: a whole scan, or one `test_arch_*` module of `arch-rules`."""
     return name, arch_tests.module_problems(root, unit) if unit else SCANS[name](root)
 
 
 def run(root: Path) -> dict[str, list[str]]:
-    """scan name -> its problems, for every scan that found any. The scans run apart, one `test_arch_*` module of `arch-rules` each."""
     units = [(name, root, "") for name in SCANS if name != "arch-rules"]
     units += [("arch-rules", root, stem) for stem in arch_tests.modules(root)]
     found: dict[str, list[str]] = {name: [] for name in SCANS}

@@ -1,5 +1,3 @@
-"""The git hooks init would install, checked before any write: where they go, whether anything there may be replaced."""
-
 from __future__ import annotations
 
 import os
@@ -50,7 +48,6 @@ def hooks_directory(repo: Path, env: Mapping[str, str]) -> Path | str:
         raise ValueError(_unresolved(["git", "config", "--get", "core.hooksPath"], configured))
     common = ["git", "rev-parse", "--git-common-dir"]
     done = git_query(repo, env, common)
-    # Only git's own newline goes: a directory name may end in whitespace.
     location = done.stdout.rstrip("\n")
     if done.returncode != 0 or not location:
         raise ValueError(_unresolved(common, done))

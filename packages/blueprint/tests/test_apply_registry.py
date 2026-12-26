@@ -1,5 +1,3 @@
-"""Rows own their fix: `apply` holds no table of row ids, it asks the registry (shelf-caap.3)."""
-
 from __future__ import annotations
 
 import pytest

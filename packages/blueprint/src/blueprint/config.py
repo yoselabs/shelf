@@ -1,13 +1,3 @@
-"""Blueprint's config, typed: the one reader of `.config/blueprint.toml` and `[tool.blueprint]` (shelf-m9xf.3).
-
-Each table is a frozen dataclass, parsed by one function that takes its keys through `Table`; a key no parse function takes is unknown, and
-the audit names it (renamed, removed, mistyped, or newer than this blueprint). The dataclass fields are the schema: there is no second list.
-The engine's own settings (`gate`, `test`, `verify`) have two homes, the state file's top-level tables and the older
-`[tool.blueprint]` ones: `tool` merges them and refuses a key set in both.
-Values keep today's coercion: a value of the wrong type reads as the default, never as a problem (a stricter read is a separate decision).
-Parsing is pure: `parse_state` and `parse_tool` take parsed TOML, the file readers below them only read.
-"""
-
 from __future__ import annotations
 
 import tomllib
@@ -24,22 +14,19 @@ if TYPE_CHECKING:
     from datetime import date
     from pathlib import Path
 
-# The repo-level config lives in `.config/` (ADR 0035); the two older places are still read until the repo moves.
 STATE_FILE = ".config/blueprint.toml"
 LEGACY_STATE_FILE = "docs/blueprint/blueprint.toml"
 ROOT_STATE_FILE = "blueprint.toml"
 STATE_FILES = (STATE_FILE, LEGACY_STATE_FILE, ROOT_STATE_FILE)
-ENGINE_TABLES = ("gate", "test", "verify")  # the engine's own settings, whatever the stack
+ENGINE_TABLES = ("gate", "test", "verify")
 
 
 class ConflictError(BlueprintError, ValueError):
-    """One engine setting is written in two files, so neither can be the one that counts."""
+    pass
 
 
 @dataclass(frozen=True)
 class Generated:
-    """One `[[tool.blueprint.gate.generated]]`: a command that writes committed files."""
-
     name: str
     command: str
     outputs: tuple[str, ...]
@@ -49,8 +36,6 @@ class Generated:
 
 @dataclass(frozen=True)
 class GateConfig:
-    """`[gate]` of the state file, or `[tool.blueprint.gate]`."""
-
     adr_index: bool = False
     release_gate: bool = False
     spell_paths: tuple[str, ...] = ()
@@ -65,8 +50,6 @@ class GateConfig:
 
 @dataclass(frozen=True)
 class UnitConfig:
-    """One `[test.units.<name>]`."""
-
     paths: tuple[str, ...] = ()
     rest: bool = False
     reads: tuple[str, ...] = ()
@@ -74,8 +57,6 @@ class UnitConfig:
 
 @dataclass(frozen=True)
 class TestConfig:
-    """`[test]` of the state file, or `[tool.blueprint.test]`."""
-
     coverage: str = ""
     floor: float | None = None
     pytest_args: tuple[str, ...] = ()
@@ -88,30 +69,23 @@ class TestConfig:
 
 @dataclass(frozen=True)
 class VerifyConfig:
-    """`[verify]` of the state file, or `[tool.blueprint.verify]`."""
-
     pure_core: tuple[str, ...] = ()
     platforms: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
 class WaiverEntry:
-    """One `[[tool.blueprint.waivers]]` as written; `blueprint.waivers` judges it."""
-
     id: str
     reason: str
     since: object
     until: object
     project: str
-    # ADR 0042: the owner's yes. `decided_by` is "owner"; `confirmed_on` is the day they said it.
     decided_by: str = ""
     confirmed_on: object = None
 
 
 @dataclass(frozen=True)
 class ToolConfig:
-    """The engine's settings, and the waivers of the `[tool.blueprint]` table they were read from."""
-
     gate: GateConfig = GateConfig()
     test: TestConfig = TestConfig()
     verify: VerifyConfig = VerifyConfig()
@@ -120,8 +94,6 @@ class ToolConfig:
 
 @dataclass(frozen=True)
 class OverrideEntry:
-    """One `[[override]]` as written; `blueprint.profile` judges it."""
-
     id: str
     scope: str
     reason: str
@@ -135,8 +107,6 @@ class OverrideEntry:
 
 @dataclass(frozen=True)
 class IgnoreEntry:
-    """One old-shape `[[profile.ignore]]`, read until it moves to an override."""
-
     path: str
     reason: str
     expires: object
@@ -145,8 +115,6 @@ class IgnoreEntry:
 
 @dataclass(frozen=True)
 class JudgementEntry:
-    """One `[[profile.classified]]` or `[[profile.rejected]]`."""
-
     claim: str
     where: str
     reason: str
@@ -155,8 +123,6 @@ class JudgementEntry:
 
 @dataclass(frozen=True)
 class EdgeEntry:
-    """One `[[edge]]`: contact between two stacks through a contract file."""
-
     source: str
     target: str
     via: str
@@ -165,8 +131,6 @@ class EdgeEntry:
 
 @dataclass(frozen=True)
 class ModuleEntry:
-    """One `[[module]]`: a code folder the repo states as a just module; `frameworks` is as parsed, judged by `module_decl`."""
-
     path: str
     stack: str
     frameworks: object
@@ -176,16 +140,12 @@ class ModuleEntry:
 
 @dataclass(frozen=True)
 class SharedEntry:
-    """One `[[shared]]`: a folder two modules read (fixtures), which the layout row leaves where it is; `reason` says why it stays."""
-
     path: str
     reason: str
 
 
 @dataclass(frozen=True)
 class ReleaseEntry:
-    """One `[[release]]`: an artifact the repo ships (a zip or a folder), judged by `release.content` (shelf-nbmm.67)."""
-
     artifact: str
     build: str = ""
     deny: tuple[str, ...] = ()
@@ -194,8 +154,6 @@ class ReleaseEntry:
 
 @dataclass(frozen=True)
 class ValueEntry:
-    """One `[[values]]`: a ranked value, rank 1 first; `tag` is the short mark a review writes instead of explaining."""
-
     name: str
     tag: str
     text: str
@@ -203,12 +161,8 @@ class ValueEntry:
 
 @dataclass(frozen=True)
 class RatchetEntry:
-    """One `[[ratchet]]`: a name and the command (argv, no shell) whose output is the number or numbers that may only shrink."""
-
     name: str
     command: tuple[str, ...]
-    # An adoption baseline (a frozen count of an unfixed backlog) is a declared fact, not an exception (ADR 0042): no owner fields needed;
-    # `until`, `decided_by` and `confirmed_on` are still read and ignored, so an older config loads.
     baseline: bool = field(default=False)
     until: date | None = None
     decided_by: str = ""
@@ -217,8 +171,6 @@ class RatchetEntry:
 
 @dataclass(frozen=True)
 class ProtectedEntry:
-    """One `[[protected]]`: a file (an fnmatch pattern) that judges the agent's work, what it may do to it and when it must stop."""
-
     path: str
     may: str
     stop: str
@@ -226,8 +178,6 @@ class ProtectedEntry:
 
 @dataclass(frozen=True)
 class ProfileConfig:
-    """`[profile]`: the profile as declared."""
-
     kind: str = ""
     surfaces: tuple[str, ...] = ()
     traits: tuple[str, ...] = ()
@@ -241,19 +191,15 @@ class ProfileConfig:
 
 @dataclass(frozen=True)
 class SettingsConfig:
-    """`[settings]`: per-check knobs."""
-
     worktree_sync_hours: float | None = None
     clean_clone_seconds: float | None = None
-    beads: bool = False  # `blueprint apply` also sets up beads (`bd init --skip-hooks`)
-    no_hooks: bool = False  # `blueprint apply` writes no hook config and installs no git hooks
-    allow: tuple[str, ...] = ()  # the repo's additions to the read-only command allowlist (`permissions.allow`)
+    beads: bool = False
+    no_hooks: bool = False
+    allow: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
 class StateConfig:
-    """The repo's blueprint.toml."""
-
     profile: ProfileConfig = ProfileConfig()
     overrides: tuple[OverrideEntry, ...] = ()
     settings: SettingsConfig = SettingsConfig()
@@ -299,12 +245,11 @@ def _profile(t: Table) -> ProfileConfig:
 
 
 def parse_state(data: object) -> tuple[StateConfig, list[Unknown]]:
-    """The typed blueprint.toml and the dotted paths of its unknown keys."""
     t = Table(data, "")
     settings = t.table("settings")
     plugins = t.table("plugins")
     agents = t.table("agents")
-    _engine(t)  # read by `tool`; taken here so their keys are known, and a typo among them is named with this file
+    _engine(t)
     state = StateConfig(
         _profile(t.table("profile")),
         tuple(
@@ -392,18 +337,15 @@ def _engine(t: Table) -> tuple[GateConfig, TestConfig, VerifyConfig]:
 
 
 def parse_tool(pyproject: object) -> tuple[ToolConfig, list[Unknown]]:
-    """The typed `[tool.blueprint]` of one parsed pyproject.toml and the dotted paths of its unknown keys."""
     t = Table(pyproject, "").table("tool").table("blueprint")
     return ToolConfig(*_engine(t), _waivers(t)), t.unknown()
 
 
 def manifest(repo: Path) -> Path:
-    """The Python stack's `pyproject.toml`: the repo's own at the root, else the one in the folder below it (ADR 0034)."""
     return repo / (python_folder(repo) or ".") / "pyproject.toml"
 
 
 def _read(path: Path) -> dict[str, object] | Exception:
-    """The parsed file, or the error that stopped it (a missing or broken file is another check's problem)."""
     try:
         return tomllib.loads(path.read_text(encoding="utf-8"))
     except (OSError, UnicodeError, tomllib.TOMLDecodeError) as exc:
@@ -411,23 +353,19 @@ def _read(path: Path) -> dict[str, object] | Exception:
 
 
 def state_files(repo: Path) -> list[str]:
-    """The state files present in `repo`, newest place first (more than one is a problem `profile.load_state` names)."""
     return [n for n in STATE_FILES if (repo / n).is_file()]
 
 
 def state_paths(repo: Path) -> list[str]:
-    """Occupied state locations, including directories and dangling symlinks, newest place first."""
     return [n for n in STATE_FILES if (repo / n).exists() or (repo / n).is_symlink()]
 
 
 def config_escapes_repo(repo: Path) -> bool:
-    """True when `.config` is a symlink that resolves outside the repo: init refuses to write the state through it."""
     parent = (repo / STATE_FILE).parent
     return parent.is_symlink() and not parent.resolve().is_relative_to(repo.resolve())
 
 
 def validate_state_move(repo: Path) -> None:
-    """Refuse occupied, linked or malformed state locations before init writes anything."""
     if config_escapes_repo(repo):
         msg = "state conflict: .config is a symlink resolving outside the repo; keep the state inside the repo"
         raise ValueError(msg)
@@ -454,7 +392,6 @@ def validate_state_move(repo: Path) -> None:
 
 
 def move_state(repo: Path) -> list[str]:
-    """Move one valid legacy state file losslessly; refuse conflicting locations or malformed TOML before writing."""
     validate_state_move(repo)
     if not (present := state_files(repo)):
         return []
@@ -471,13 +408,12 @@ def move_state(repo: Path) -> list[str]:
             try:
                 target.parent.rmdir()
             except OSError as leftover:
-                raise error from leftover  # the rename's own error is the one the owner needs
+                raise error from leftover
         raise
     return [f"{name} -> {STATE_FILE}"]
 
 
 def state(repo: Path) -> tuple[StateConfig, list[Unknown], str | None]:
-    """The repo's blueprint.toml, its unknown keys and its repo-relative name; defaults when absent or unreadable."""
     name = next(iter(state_files(repo)), None)
     data = _read(repo / name) if name else None
     if not isinstance(data, dict):
@@ -487,10 +423,6 @@ def state(repo: Path) -> tuple[StateConfig, list[Unknown], str | None]:
 
 
 def _engine_state(repo: Path) -> tuple[Path, str, dict[str, object]] | None:
-    """The folder whose state file sets an engine table for `repo`, that file's name below it, and its parsed tables.
-
-    A gate step runs in its stack's folder, so the nearest state file from there up to the git top level is the repo's.
-    """
     here = repo.resolve()
     top = next((d for d in (here, *here.parents) if (d / ".git").exists()), here)
     for folder in (here, *here.parents):
@@ -504,13 +436,11 @@ def _engine_state(repo: Path) -> tuple[Path, str, dict[str, object]] | None:
 
 
 def engine_file(repo: Path) -> Path | None:
-    """The state file that sets `gate`, `test` or `verify` for `repo`: an input of the steps that read them."""
     found = _engine_state(repo)
     return found[0] / found[1] if found else None
 
 
 def _merged(repo: Path, pyproject: dict[str, object]) -> dict[str, object]:
-    """`[tool.blueprint]` of `pyproject` with the state file's engine tables added key by key; a key in both raises."""
     tools = pyproject.get("tool")
     own = tools.get("blueprint") if isinstance(tools, dict) else None
     merged: dict[str, object] = {str(k): v for k, v in own.items()} if isinstance(own, dict) else {}
@@ -540,25 +470,19 @@ def _pyproject(repo: Path) -> dict[str, object]:
 
 
 def tool(repo: Path, *, pyproject: dict[str, object] | None = None) -> tuple[ToolConfig, list[Unknown]]:
-    """The settings of `repo` (both homes merged), and the unknown keys of `[tool.blueprint]`.
-
-    `pyproject`: the parsed manifest to read instead of the one on disk (a project's own, or the one init is about to write).
-    """
     data = _pyproject(repo) if pyproject is None else pyproject
     return parse_tool({"tool": {"blueprint": _merged(repo, data)}})[0], parse_tool(data)[1]
 
 
 def waivers(repo: Path) -> tuple[WaiverEntry, ...]:
-    """The waivers of the Python stack's pyproject.toml; a broken one declares none, and no engine setting is read."""
     return parse_tool(_pyproject(repo))[0].waivers
 
 
 def problems(repo: Path, *, agent_slots: set[str] | None = None) -> list[str]:
-    """One line per key of the repo's blueprint.toml or `[tool.blueprint]` that blueprint does not read."""
     parsed, unknown, name = state(repo)
     if name and (slots := installed_slots() if agent_slots is None else agent_slots) is not None:
         unknown += unused_agent_keys(parsed.agents, slots)
-    found = [line(name, p) for p in unknown if p.path not in config_removed.removed()]  # a dropped key is the row's, not an error
+    found = [line(name, p) for p in unknown if p.path not in config_removed.removed()]
     tool_unknown = parse_tool(_pyproject(repo))[1]
     label = manifest(repo).relative_to(repo).as_posix()
     return found + [line(label, p) for p in tool_unknown]

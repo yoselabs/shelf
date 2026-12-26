@@ -1,5 +1,3 @@
-"""`functions` measures cc, branches, statements, fan-out and IO kinds per qualified name."""
-
 from __future__ import annotations
 
 from test_lineage import functions
@@ -33,13 +31,13 @@ def test_cc_counts_bool_ops_comprehensions_and_branches() -> None:
 
 def test_fanout_and_io() -> None:
     f = functions(SRC)["f"]
-    assert f.fanout == 2  # Path, json
+    assert f.fanout == 2
     assert f.io == ("fs",)
 
 
 def test_methods_and_nested_classes_are_keyed_by_qualified_name() -> None:
     assert set(functions(SRC)) == {"f", "K.m", "K.In.n"}
-    assert functions(SRC)["K.m"].fanout == 1  # self._a
+    assert functions(SRC)["K.m"].fanout == 1
 
 
 def test_hash_ignores_position_but_not_body() -> None:

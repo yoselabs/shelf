@@ -1,5 +1,3 @@
-"""A Rule finds hits in parsed files; its rows are the reasoned list of hits that are allowed to stay."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -14,17 +12,11 @@ if TYPE_CHECKING:
 
     from any_arch.source import Source
 
-Hit = tuple[str, int]  # (key, line): the row key the hit belongs to, and where it is
+Hit = tuple[str, int]
 
 
 @dataclass(frozen=True)
 class Row:
-    """One allowed key. `count` is the exact number of hits the key may have; None means any number of at least one.
-
-    `until` is the last day the row covers its key; the day after, `check` fails it. A `debt:` row must have one, its
-    own or its rule's `debt_until`: owed work has a deadline, or it is not owed, it is kept (`outcome:`).
-    """
-
     reason: str
     count: int | None = None
     until: date | None = None
@@ -32,13 +24,6 @@ class Row:
 
 @dataclass(frozen=True)
 class Rule:
-    """`find` yields the hits of one file; `rows` maps key -> Row; `fix` is the text a failure shows.
-
-    `kinds` are the reason prefixes a row may use (`debt`, `outcome`, ...); empty means any non-blank reason.
-    `scope` are the globs, relative to the repo root, of the files `find` sees.
-    `debt_until` is the deadline of every `debt:` row that has no `until` of its own.
-    """
-
     name: str
     fix: str
     find: Callable[[Source], Iterable[Hit]]
@@ -49,12 +34,10 @@ class Rule:
 
 
 def rows(reason: str, *keys: str | tuple[str, int], until: date | None = None) -> dict[str, Row]:
-    """One reason (and one `until`) shared by many keys; a `(key, count)` pair makes that key an exact-count row."""
     return {k if isinstance(k, str) else k[0]: Row(reason, None if isinstance(k, str) else k[1], until) for k in keys}
 
 
 def findings(rule: Rule, root: Path) -> dict[str, list[int]]:
-    """key -> the lines of its hits, over `root`."""
     found: dict[str, list[int]] = {}
     for source in sources(root, rule.scope):
         for key, line in rule.find(source):
@@ -78,11 +61,7 @@ def _deadline_problem(key: str, row: Row, rule: Rule, today: date) -> str | None
 
 
 def check(rule: Rule, root: Path, today: date | None = None) -> None:
-    """Fail, with the rule's fix text, on a hit beyond its row, a row with no hit, a wrong count, a bad reason, or a late debt row.
-
-    `today` is the clock, injected for tests; it defaults to the real date.
-    """
-    today = today or date.today()  # noqa: DTZ011 -- the deadline is a calendar day on the owner's machine, no timezone
+    today = today or date.today()  # noqa: DTZ011
     found = findings(rule, root)
     problems: list[str] = []
     for key, lines in found.items():
@@ -106,7 +85,6 @@ def check(rule: Rule, root: Path, today: date | None = None) -> None:
 
 
 def plant(rule: Rule, tmp_path: Path, source: str, path: str = "packages/pkg/src/pkg/mod.py") -> dict[str, list[int]]:
-    """Write `source` at `path` under `tmp_path` and return what `rule` finds there: the planted-violation test."""
     module = tmp_path / path
     module.parent.mkdir(parents=True, exist_ok=True)
     module.write_text(source, encoding="utf-8")

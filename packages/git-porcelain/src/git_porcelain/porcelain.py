@@ -1,9 +1,3 @@
-"""The git process runner and repo state (status, ahead/behind, merge state).
-
-The package docstring (``git_porcelain``) states the contract: the real git binary,
-no prompts, fail loud with :class:`GitError`.
-"""
-
 from __future__ import annotations
 
 import re
@@ -23,15 +17,10 @@ if TYPE_CHECKING:
 _GIT = "git"
 
 
-# Set by git for a hook. Inherited, they send `git -C <vault>` to the hook's repository instead of the one at
-# <vault> (a2kay 2026-10-12: a pre-push gate's server identity came from the wrong repo); a caller's `env=` may
-# still set them on purpose.
 _REDIRECTS = frozenset({"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_PREFIX"})
 
 
 def git_env(ambient: Mapping[str, str]) -> dict[str, str]:
-    """Child env built from ``ambient`` (the caller's environment): fails loud instead of prompting for credentials,
-    and acts on the repo it is pointed at."""
     env = {k: v for k, v in ambient.items() if k not in _REDIRECTS}
     env["GIT_TERMINAL_PROMPT"] = "0"
     env["LC_ALL"] = "C"
@@ -40,7 +29,6 @@ def git_env(ambient: Mapping[str, str]) -> dict[str, str]:
 
 
 def git_installed(env: Mapping[str, str]) -> bool:
-    """Whether ``git`` is on ``env``'s PATH."""
     try:
         find(_GIT, env)
     except NotFound:
@@ -68,17 +56,17 @@ def _run(
             capture_output=True,
             text=True,
             encoding="utf-8",
-            errors="replace",  # lossy-ok: display: git output returned to the caller
+            errors="replace",  # lossy-ok: display
             env=child,
             timeout=timeout,
             input=stdin,
         )
     except subprocess.TimeoutExpired as exc:
         msg = f"git {args[0] if args else ''} timed out after {timeout}s"
-        # lossy-ok: input: git or repo bytes read as text; a non-UTF-8 file or message becomes U+FFFD, matching git's own lossy display
+        # lossy-ok: input
         output = ((exc.stdout or b"") + (exc.stderr or b"")).decode("utf-8", "replace").strip()
         raise GitError(msg, retryable=True, output=output) from exc
-    except OSError as exc:  # pragma: no cover - exec failure
+    except OSError as exc:  # pragma: no cover
         msg = f"failed to invoke git: {exc}"
         raise GitError(msg, retryable=False) from exc
 
@@ -91,13 +79,6 @@ def run_git(
     timeout: float | None = None,
     stdin: str | None = None,
 ) -> str:
-    """Run ``git -C <vault> <args>`` fail-loud; return stdout. The repo is always the one at ``vault``:
-    a ``GIT_DIR`` or ``GIT_WORK_TREE`` the process inherited (a git hook sets them) is dropped.
-
-    ``ambient`` is the environment the child starts from (the caller's ``os.environ``, read once at its edge; this
-    library never reads it). ``env`` adds variables for this call only (an author identity, say). ``timeout``
-    bounds a network call; running out raises a retryable :class:`GitError`. ``stdin`` is fed to git.
-    """
     proc = _run(vault, args, ambient, env, timeout, stdin=stdin)
     if proc.returncode != 0:
         msg = f"git {args[0] if args else ''} exited {proc.returncode}: {proc.stderr.strip()[:300]}"
@@ -113,14 +94,12 @@ def try_git(
     timeout: float | None = None,
     stdin: str | None = None,
 ) -> str:
-    """:func:`run_git` that returns stdout whatever git's exit code was (a timeout or a missing git still raises)."""
     return _run(vault, args, ambient, env, timeout, stdin=stdin).stdout
 
 
 def run_git_result(
     vault: Path, *args: str, ambient: Mapping[str, str], env: Mapping[str, str] | None = None, timeout: float | None = None
 ) -> CommandResult:
-    """One invocation with complete stdout and stderr on success and on raised failure."""
     proc = _run(vault, args, ambient, env, timeout)
     output = (proc.stdout + proc.stderr).strip()
     if proc.returncode:
@@ -130,14 +109,10 @@ def run_git_result(
 
 
 def git_returncode(vault: Path, *args: str, ambient: Mapping[str, str]) -> int:
-    """Run a git command whose answer is its exit code (``merge-base --is-ancestor``)."""
     return _run(vault, args, ambient, None, None).returncode
 
 
 def _dot_git(path: Path) -> Path | None:
-    """The ``.git`` entry of the repository holding ``path``: a folder, or a file that points
-    at one (a linked worktree, a submodule). Found by walking up the folders, so a path inside
-    an ancestor's repository counts, as ``git rev-parse`` counts it."""
     start = path.absolute()
     for folder in (start, *start.parents):
         dot = folder / ".git"
@@ -147,19 +122,10 @@ def _dot_git(path: Path) -> Path | None:
 
 
 def is_repo(vault: Path) -> bool:
-    """True when ``vault`` is inside a git repository. A filesystem probe, not a git process:
-    a host may ask on every write, and a folder that is not a repository then costs nothing.
-    A repository git would refuse to open (``safe.directory``) still counts, so its commands
-    fail loud instead of the folder reading as untracked."""
     return _dot_git(vault) is not None
 
 
 def git_dir(vault: Path) -> Path | None:
-    """The git directory of the repository holding ``vault``, or None outside one.
-
-    A ``.git`` file holds ``gitdir: <path>``, absolute or relative to the file's folder; it
-    resolves to the per-worktree folder, which is where ``HEAD`` and ``MERGE_HEAD`` live.
-    No git process; ``GIT_DIR`` in the environment is not consulted."""
     dot = _dot_git(vault)
     if dot is None or dot.is_dir():
         return dot
@@ -178,8 +144,6 @@ _SHA = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?")
 
 
 def _head_from_files(vault: Path, ambient: Mapping[str, str]) -> str | None:
-    """The sha ``HEAD`` points at, read from the ref files; None when they cannot say
-    (packed or reftable refs, an unborn branch, ``GIT_DIR`` set) — ask git then."""
     found = git_dir(vault)
     if found is None or "GIT_DIR" in ambient:
         return None
@@ -195,13 +159,11 @@ def _head_from_files(vault: Path, ambient: Mapping[str, str]) -> str | None:
 
 
 def has_upstream(vault: Path, *, ambient: Mapping[str, str]) -> bool:
-    """Return True if the current branch has an upstream tracking branch configured."""
     out = try_git(vault, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}", ambient=ambient)
     return bool(out.strip()) and "fatal" not in out.lower()
 
 
 def merge_in_progress(vault: Path) -> bool:
-    """Return True if a merge is in progress (a ``MERGE_HEAD`` exists in the git dir)."""
     found = git_dir(vault)
     return found is not None and (found / "MERGE_HEAD").exists()
 
@@ -224,7 +186,6 @@ class Readiness(TypedDict):
 
 
 def sync_status(vault: Path, *, ambient: Mapping[str, str]) -> SyncStatus:
-    """Branch / clean / changed count / ahead-behind / merge-in-progress (no network)."""
     branch = try_git(vault, "rev-parse", "--abbrev-ref", "HEAD", ambient=ambient).strip() or "HEAD"
     porcelain = try_git(vault, "status", "--porcelain", ambient=ambient).strip()
     changed = len([ln for ln in porcelain.splitlines() if ln.strip()])
@@ -244,13 +205,6 @@ def sync_status(vault: Path, *, ambient: Mapping[str, str]) -> SyncStatus:
 
 
 def readiness(vault: Path, *, ambient: Mapping[str, str], check_push: bool = True) -> Readiness:
-    """Is git usable here? (repo / identity / remote / push access). Never raises.
-
-    ``check_push=False`` skips the network ``ls-remote`` probe — used by ``intro``,
-    which must stay local/fast; ``push_access`` is then reported as ``None``.
-    A remote probe costs three processes: identity, configured remotes, then ls-remote.
-    ``output`` retains the probe's complete stdout and stderr (empty when skipped).
-    """
     if not git_installed(git_env(ambient)) or not is_repo(vault):
         return {"is_repo": False, "identity": False, "remote": False, "push_access": False, "output": ""}
     email = try_git(vault, "config", "user.email", ambient=ambient).strip()
@@ -268,50 +222,38 @@ def readiness(vault: Path, *, ambient: Mapping[str, str], check_push: bool = Tru
 
 
 def unmerged_paths(vault: Path, *, ambient: Mapping[str, str], env: Mapping[str, str] | None = None) -> list[str]:
-    """Return the repo-relative paths that are currently unmerged (conflicted)."""
     out = try_git(vault, "diff", "--name-only", "--diff-filter=U", env=env, ambient=ambient)
     return [ln.strip() for ln in out.splitlines() if ln.strip()]
 
 
 def has_conflict_markers(path: Path) -> bool:
-    """Return True if ``path`` contains git conflict markers (unreadable files are False)."""
     try:
-        text = path.read_text(encoding="utf-8", errors="replace")  # lossy-ok: detect: marker search, never written back
+        text = path.read_text(encoding="utf-8", errors="replace")  # lossy-ok: detect
     except OSError:
         return False
     return "<<<<<<<" in text and ">>>>>>>" in text
 
 
 def show_stage(vault: Path, stage: int, rel: str, *, ambient: Mapping[str, str]) -> str:
-    """The clean blob for an index stage (1 base, 2 ours, 3 theirs); '' if absent."""
     return try_git(vault, "show", f":{stage}:{rel}", ambient=ambient)
 
 
 def dirty_rels(vault: Path, *, ambient: Mapping[str, str]) -> list[str]:
-    """Return the repo-relative paths of all changed and untracked files, unquoted.
-
-    Each untracked FILE is listed (git otherwise collapses an untracked directory), and a
-    rename lists its new path.
-    """
     return [entry.path for entry in status(vault, ambient=ambient)]
 
 
 @dataclass(frozen=True)
 class StatusEntry:
-    """One line of ``git status``: the two-letter code, the path, and the origin of a rename."""
-
     code: str
     path: str
     orig_path: str | None = None
 
     @property
     def tracked(self) -> bool:
-        """False for an untracked or ignored path; True when git already knows it."""
         return self.code not in {"??", "!!"}
 
 
 def status(vault: Path, *, ambient: Mapping[str, str], env: Mapping[str, str] | None = None) -> list[StatusEntry]:
-    """Every changed, staged and untracked path, one entry per file, paths unquoted."""
     fields = try_git(vault, "status", "--porcelain=v1", "-z", "-uall", env=env, ambient=ambient).split("\0")
     entries: list[StatusEntry] = []
     i = 0

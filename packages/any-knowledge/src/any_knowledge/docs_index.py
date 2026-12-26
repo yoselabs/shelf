@@ -1,10 +1,3 @@
-"""The hand-kept inventory of a docs folder: one INDEX.md whose table has exactly one row per file, each with an authority class.
-
-Row shape: `| [path](path) | purpose | class[: note] |`, paths relative to the index, sorted. The class (first word of the last cell)
-says how far the file is to be trusted: built (delivered behaviour), design (accepted or proposed decisions), evidence (dated records,
-not authority). A file without a row (orphan), a row without a file, a duplicate row, an unsorted table or an unknown class is a problem.
-"""
-
 from __future__ import annotations
 
 import re
@@ -25,7 +18,6 @@ def _class_of(cell: str) -> str:
 
 
 def problems(repo: Path, folder: str, classes: tuple[str, ...] = CLASSES) -> list[str]:
-    """What is wrong with `<folder>/INDEX.md` against the files under `<folder>`; a missing folder is not judged."""
     root = repo / folder
     if not root.is_dir():
         return []

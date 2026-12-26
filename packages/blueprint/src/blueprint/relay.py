@@ -1,9 +1,3 @@
-"""`blueprint relay`: the block that ends a run, which the owner pastes into a shelf session (SKILL.md used to hold the template).
-
-Friction is classed, so the shelf does not blame blueprint for what is not its own: an engine defect, a template or CLI ergonomics
-problem, the harness, or an agent's mistake (consumer feedback, 2026-11-08).
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -20,7 +14,6 @@ FRICTION_KINDS = ("engine-defect", "template-ergonomics", "harness", "agent-mist
 
 
 def non_yes(survey: str) -> list[str]:
-    """The ids of the survey table rows whose answer is not `yes`."""
     ids = []
     for line in survey.splitlines():
         cells = [c.strip() for c in line.strip().strip("|").split("|")]
@@ -30,7 +23,6 @@ def non_yes(survey: str) -> list[str]:
 
 
 def block(repo: Path, run: Run, today: date, beads: list[str], friction: list[str]) -> str | None:
-    """The relay block, or None when the run left no survey to relay."""
     survey = repo / SURVEY
     if not survey.is_file():
         return None

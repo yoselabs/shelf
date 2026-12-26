@@ -1,5 +1,3 @@
-"""Checks for a no-build static web page. Each returns problem strings; an empty list means fine."""
-
 from __future__ import annotations
 
 import gzip
@@ -38,7 +36,7 @@ _SCHEME = re.compile(r"^[a-zA-Z][a-zA-Z0-9+.-]*:")
 
 
 def _within(static_dir: Path, name: str | Path) -> Path:
-    return static_dir / name  # an absolute name wins, by pathlib's rule
+    return static_dir / name
 
 
 def _files(static_dir: Path, suffixes: Iterable[str], skip: Iterable[Path] = ()) -> list[Path]:
@@ -55,7 +53,6 @@ def _exports(path: Path) -> set[str]:
 
 
 def import_problems(static_dir: Path, *, vendored: Iterable[str | Path] = ()) -> list[str]:
-    """Problems with the ES imports of every `.js` file under ``static_dir`` (``vendored`` files are not scanned)."""
     if bad := missing_dir(static_dir):
         return bad
     bundles = {_within(static_dir, v).resolve() for v in vendored}
@@ -82,7 +79,6 @@ def import_problems(static_dir: Path, *, vendored: Iterable[str | Path] = ()) ->
 
 
 def page_problems(static_dir: Path) -> list[str]:
-    """Problems with the `href`/`src` references of every `.html` file: each must be relative and exist."""
     if bad := missing_dir(static_dir):
         return bad
     problems: list[str] = []
@@ -99,7 +95,6 @@ def page_problems(static_dir: Path) -> list[str]:
 
 
 def pin_problems(static_dir: Path, pins: Mapping[str | Path, str]) -> list[str]:
-    """Problems with vendored files: each ``pins`` entry maps a file to the sha256 it must have."""
     if bad := missing_dir(static_dir):
         return bad
     problems: list[str] = []
@@ -113,13 +108,11 @@ def pin_problems(static_dir: Path, pins: Mapping[str | Path, str]) -> list[str]:
 
 
 def _without_css_selectors(text: str) -> str:
-    """CSS minus comments and selector text (so an id selector is no colour); newlines stay, for line numbers."""
     text = re.sub(r"/\*.*?\*/", lambda m: "\n" * m.group(0).count("\n"), text, flags=re.DOTALL)
     return re.sub(r"[^{}]*\{", lambda m: "\n" * m.group(0).count("\n") + "{", text)
 
 
 def colour_problems(static_dir: Path, tokens: str | Path, *, vendored: Iterable[str | Path] = ()) -> list[str]:
-    """Problems with colour literals (`#hex`, `rgb(`, `hsl(`) written in any `.js`, `.css` or `.html` file but ``tokens``."""
     if bad := missing_dir(static_dir):
         return bad
     skip = [_within(static_dir, tokens), *(_within(static_dir, v) for v in vendored)]
@@ -136,7 +129,6 @@ def colour_problems(static_dir: Path, tokens: str | Path, *, vendored: Iterable[
 
 
 def budget_problems(static_dir: Path, max_gzip_bytes: int) -> list[str]:
-    """A problem when all `.js` and `.css` under ``static_dir`` gzip (level 9, file by file) to more than the budget."""
     if bad := missing_dir(static_dir):
         return bad
     total = sum(len(gzip.compress(p.read_bytes(), 9)) for p in _files(static_dir, [".js", ".css"]))

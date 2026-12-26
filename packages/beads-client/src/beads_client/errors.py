@@ -1,5 +1,3 @@
-"""One typed failure for every way a bd call can go wrong."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field
@@ -28,9 +26,6 @@ class BdErrorInfo:
 
 
 class BdError(Exception):
-    """bd refused or could not be asked. ``kind`` says which; ``precondition`` means an --if-assignee/--if-status fence
-    no longer held (bd exit 13): nothing was written and retrying the same fence is pointless."""
-
     def __init__(self, kind: ErrorKind, text: str = "", missing_sections: tuple[str, ...] = ()) -> None:
         super().__init__(f"{kind}: {text}")
         self.kind: ErrorKind = kind

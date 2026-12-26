@@ -1,12 +1,3 @@
-"""No sleeping in tests: wait for the event or the condition, not for the clock.
-
-A sleep either wastes time on a fast machine or loses the race on a slow one (the gate runs on a laptop at load average 129 some days).
-Wait on what you need (an `Event`, a poll of the state with a deadline, a fake clock), or hold a process or task open with a sleep
-that a test kills or cancels. Each row is a file that sleeps today: `kept` rows hold a child or a task open until the test stops it;
-`debt` rows wait by the clock and are owed a conversion. A new sleep never joins; a file that sleeps less shrinks its row; a file that no
-longer sleeps loses it. `sleep(0)` (a yield) is not a sleep. The sleeps inside a string run in a child process and are not seen.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -28,7 +19,6 @@ _SCOPE = ("packages/*/tests/**/*.py", "tests/**/*.py")
 
 
 def _from_sleep(tree: ast.AST) -> set[str]:
-    """Names bound by ``from time|asyncio|anyio import sleep [as x]``, as the file spells them."""
     return {
         a.asname or a.name
         for n in ast.walk(tree)

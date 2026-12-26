@@ -1,5 +1,3 @@
-"""A missing template package during the plan is a named error with its fix, never a false `legacy part blocked` row (shelf-nbmm.184)."""
-
 from __future__ import annotations
 
 import shutil
@@ -51,7 +49,6 @@ def test_apply_with_a_missing_template_package_writes_nothing_and_names_the_erro
 def test_the_digest_names_the_template_set_so_another_engine_environment_cannot_apply_the_plan(
     repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    """shelf-nbmm.191: the same repo gave digest ffbf in one environment and 5ec5 in another; now the difference is the template set."""
     _legacy_repo(repo)
 
     def digest() -> str:

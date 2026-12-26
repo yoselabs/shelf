@@ -1,9 +1,3 @@
-"""After a fix widens what the linters read, apply runs the gate's lint over the newly covered files and says what it found.
-
-Run 6 (fda-docs-agent): the hidden-files fix added `dev/` and `tests/` to Biome's `includes`; `just check` then failed with 16 errors
-in code never linted before, and apply said "applied, 3 rows left" with nothing about it.
-"""
-
 from __future__ import annotations
 
 import dataclasses
@@ -36,7 +30,7 @@ _RED = (
 
 @pytest.fixture(autouse=True)
 def _the_cli_runs_with_the_repos_fake_tools(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    fake_the_cli_tools(repo, monkeypatch)  # the test's own `monkeypatch`: one undo order for every patch of `run_process`
+    fake_the_cli_tools(repo, monkeypatch)
 
 
 @pytest.fixture(autouse=True)
@@ -68,7 +62,6 @@ def _ui(repo: Repo) -> None:
 
 
 def _pnpm(repo: Repo, *, out: str, code: int) -> Path:
-    """A `pnpm` that logs its directory and arguments, prints `out` and exits `code`."""
     log = repo.bin_dir / "pnpm.log"
     script = repo.bin_dir / "pnpm"
     script.write_text(f"#!/bin/sh\necho \"$PWD $*\" >> '{log}'\ncat <<'EOF'\n{out}EOF\nexit {code}\n", encoding="utf-8")
@@ -93,13 +86,13 @@ def test_a_red_lint_on_the_widened_folders_is_a_card_with_the_autofix_and_a_waiv
     log = _pnpm(repo, out=_RED, code=1)
     code, lines = _apply(repo, capsys)
     text = "\n".join(lines)
-    assert "3 errors in 2 files" in text  # two errors and a warning (the gate fails warnings too); the info is not counted
-    assert "pnpm exec biome check --write dev tests" in text  # the safe autofix, over the newly covered folders only
-    assert "until = 20" in text  # the waiver alternative carries an expiry
+    assert "3 errors in 2 files" in text
+    assert "pnpm exec biome check --write dev tests" in text
+    assert "until = 20" in text
     assert ".config/hidden-files/allow.toml" in text
     assert re.search(r'"ui/dev/\*" = ', text)
     ran = log.read_text(encoding="utf-8").splitlines()
-    assert any(line.endswith("/ui exec biome ci --error-on-warnings --reporter=github dev tests") for line in ran)  # not the whole folder
+    assert any(line.endswith("/ui exec biome ci --error-on-warnings --reporter=github dev tests") for line in ran)
     assert lines[-1].startswith("apply: applied, ")
     assert "nothing left" not in lines[-1]
     assert "lint" in lines[-1]
@@ -117,7 +110,7 @@ def test_a_green_lint_on_the_widened_folders_is_one_line_and_changes_nothing_els
 
 def test_a_lint_that_could_not_run_is_not_checked_with_the_install_fix_never_green(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
     _ui(repo)
-    _pnpm(repo, out='Command "biome" not found\n', code=1)  # no node_modules: the gate's own first step is the install
+    _pnpm(repo, out='Command "biome" not found\n', code=1)
     code, lines = _apply(repo, capsys)
     text = "\n".join(lines)
     assert "not checked" in text
@@ -162,7 +155,6 @@ def test_a_ruff_exclude_the_fix_drops_makes_its_node_folder_python_covered(repo:
 
 
 def test_a_path_the_owner_allowed_with_a_reason_is_not_widened_again_by_the_next_apply(repo: Repo) -> None:
-    """The waiver alternative of the card must hold: an allow entry for `ui/dev/*` stops the fix from putting `dev/**` back."""
     _ui(repo)
     repo.write(
         ".config/hidden-files/allow.toml", '[allow]\n"ui/dev/*" = { reason = "dev server, linted by its own job", until = 2027-02-18 }\n'
@@ -179,7 +171,6 @@ def test_a_path_the_owner_allowed_with_a_reason_is_not_widened_again_by_the_next
 def test_a_ruff_lint_of_newly_covered_paths_runs_from_the_repo_not_from_the_process_cwd(
     repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    # shelf-nbmm.202: `--project backend` run inside backend/ (or from another checkout) was no folder.
     repo.write("backend/pyproject.toml", '[project]\nname = "x"\nversion = "0"\nrequires-python = ">=3.12"\n')
     repo.write("backend/uv.lock", "version = 1\n")
     repo.commit()

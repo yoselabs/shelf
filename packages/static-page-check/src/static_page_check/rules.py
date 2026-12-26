@@ -1,5 +1,3 @@
-"""Browser-free page rules: unsafe DOM sinks, served equals shipped, ids and ARIA, reduced motion. Each returns problem strings."""
-
 from __future__ import annotations
 
 import re
@@ -24,11 +22,6 @@ def _shipped(static_dir: Path) -> set[str]:
 
 
 def unsafe_sink_problems(static_dir: Path, sinks: Iterable[str] = DEFAULT_SINKS, *, vendored: Iterable[str] = ()) -> list[str]:
-    """Problems with DOM sinks that turn data into markup or code, written in any `.js` file (``vendored`` files are not scanned).
-
-    A page that builds its DOM with `textContent` and element creation never needs one. The scan is plain substring search over
-    the source, so a sink named in a comment is a problem too.
-    """
     if bad := missing_dir(static_dir):
         return bad
     skipped = {(static_dir / v).resolve() for v in vendored}
@@ -42,11 +35,6 @@ def unsafe_sink_problems(static_dir: Path, sinks: Iterable[str] = DEFAULT_SINKS,
 
 
 def served_problems(static_dir: Path, served: Iterable[str], *, ignore: Iterable[str] = ()) -> list[str]:
-    """Problems when the `.html`, `.js` and `.css` files shipped under ``static_dir`` differ from the paths the server ``served``.
-
-    A shipped file the server does not answer is a 404 behind some import; a served path with no file is dead. ``ignore`` names
-    shipped files that are sources only (a stylesheet before its build), relative to ``static_dir``.
-    """
     if bad := missing_dir(static_dir):
         return bad
     shipped = _shipped(static_dir) - set(ignore)
@@ -87,11 +75,6 @@ def _page_problems(parser: _Ids) -> list[str]:
 
 
 def html_problems(static_dir: Path) -> list[str]:
-    """Problems with ids and ARIA in every `.html` file: ids unique, `aria-controls` and `aria-labelledby` resolve to an id,
-    a `role="dialog"` is named, a `role="tab"` and the `tabpanel` it controls name each other.
-
-    Only the markup is read: an id that script creates later does not exist for this check.
-    """
     if bad := missing_dir(static_dir):
         return bad
     problems: list[str] = []
@@ -118,11 +101,6 @@ def _motion_problem(css: str) -> str | None:
 
 
 def motion_problems(static_dir: Path, css_files: Iterable[str]) -> list[str]:
-    """Problems with the `prefers-reduced-motion` rule of each of ``css_files`` (source and built alike).
-
-    Each needs exactly one block, outside any cascade layer, that turns animation and transition off with `!important` on every
-    element and pseudo-element, so final visibility and position are kept.
-    """
     if bad := missing_dir(static_dir):
         return bad
     problems: list[str] = []

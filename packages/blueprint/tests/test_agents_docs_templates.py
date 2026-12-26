@@ -1,8 +1,3 @@
-"""docs/agents/ is blueprint's: `blueprint gate render` writes every file the AGENTS.md block links, `render --check` fails on drift.
-
-Placeholders come from `[agents]` in .config/blueprint.toml; a hand-written copy is never overwritten (shelf-m9xf.2).
-"""
-
 from __future__ import annotations
 
 import json
@@ -26,7 +21,6 @@ if TYPE_CHECKING:
 
 
 def _reported(root: Path, command: tuple[str, ...]) -> str:
-    """What the removed `blueprint check` printed, from the report functions it called."""
     result = runner.run(root)
     if "--json" in command:
         return report.as_json(result)
@@ -41,7 +35,6 @@ def test_check_names_unavailable_agent_templates_without_changing_verdicts(
     unavailable: str,
     command: tuple[str, ...],
 ) -> None:
-    """shelf-nbmm.21: the audit retains the exact template diagnostic, with no new checkpoint."""
     root = tmp_path / "repo"
     root.mkdir()
     _repo(root, values=VALUES + "\n[plugins]\nbeads = false\n")
@@ -71,7 +64,6 @@ def test_check_names_unavailable_agent_templates_without_changing_verdicts(
     else:
         assert output.count(existing) == 1
     if expected:
-        # JSON escapes newlines and quotes in parser diagnostics; decode it before comparing.
         if "--json" in command:
             assert json.loads(output)["notices"].count(expected) == 1
         else:
@@ -83,7 +75,6 @@ def test_check_names_unavailable_agent_templates_without_changing_verdicts(
 @pytest.mark.parametrize("command", [("check",), ("check", "--json"), ("check", "--brief")])
 @pytest.mark.parametrize("unreadable", ["utf-8", "permission", "directory"])
 def test_check_and_plan_do_not_crash_on_unreadable_agents(tmp_path: Path, command: tuple[str, ...], unreadable: str) -> None:
-    """shelf-nbmm.21: template notices cannot bypass the checkpoint crash guard."""
     if unreadable == "permission" and os.geteuid() == 0:
         pytest.skip("root can read files with no read permission")
     root = _repo(tmp_path)
@@ -113,7 +104,6 @@ def test_check_and_plan_do_not_crash_on_unreadable_agents(tmp_path: Path, comman
 
 
 def test_unreadable_manifest_raises_the_template_diagnostic(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    """shelf-nbmm.21: template callers receive the same diagnostic for manifest read errors."""
     if os.geteuid() == 0:
         pytest.skip("root can read files with no read permission")
     root = tmp_path / "repo"
@@ -141,7 +131,6 @@ def test_template_read_failures_name_templates_in_reports(
     command: tuple[str, ...],
     broken: str,
 ) -> None:
-    """shelf-nbmm.32: template failures must not be attributed to the repo's AGENTS.md."""
     root = tmp_path / "repo"
     root.mkdir()
     _repo(root)
@@ -170,7 +159,6 @@ def test_template_read_failures_name_templates_in_reports(
 def test_fresh_repo_missing_templates_refuses_before_writing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], command: str, missing: str
 ) -> None:
-    """shelf-nbmm.23: no previous block links are needed to detect an incomplete template set."""
     root = tmp_path / "repo"
     root.mkdir()
     _repo(root)
@@ -194,7 +182,6 @@ def test_fresh_repo_missing_templates_refuses_before_writing(
 def test_missing_templates_refuse_commands_before_any_mutation(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], command: str, unavailable: str
 ) -> None:
-    """shelf-nbmm.1: unavailable any-knowledge must never turn the render set into a deletion plan."""
     root = _repo(tmp_path)
     (root / "pyproject.toml").write_text('[project]\nname = "example"\nversion = "0"\n')
     (root / "uv.lock").write_text("")
@@ -261,7 +248,6 @@ def test_missing_templates_check_reports_unavailability_without_stale_docs(
 def test_incomplete_templates_fail_before_any_write(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], missing: str, command: str
 ) -> None:
-    """shelf-nbmm.1, shelf-nbmm.25: missing required or unknown templates cannot leave a partial gate."""
     root = tmp_path / "repo"
     root.mkdir()
     _repo(root)
@@ -330,7 +316,6 @@ def test_invalid_manifest_refuses_commands_before_any_write(
     manifest: str | bytes,
     problem: str,
 ) -> None:
-    """shelf-nbmm.25, shelf-nbmm.27: a malformed manifest cannot authorize writes or retirement of generated docs."""
     root = tmp_path / "repo"
     root.mkdir()
     _repo(root)

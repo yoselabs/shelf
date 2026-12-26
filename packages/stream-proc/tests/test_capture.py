@@ -1,5 +1,3 @@
-"""``capture``: exact bytes, stdin input, the 124 timeout and the bounded drain, on real children."""
-
 from __future__ import annotations
 
 import signal
@@ -42,7 +40,6 @@ def test_large_input_with_large_output_does_not_deadlock() -> None:
 
 
 def test_echo_while_reading_input_does_not_deadlock() -> None:
-    # the child writes output before it has read all of its input
     code = "import sys\nwhile (c := sys.stdin.buffer.read(65536)):\n    sys.stdout.buffer.write(c); sys.stdout.buffer.flush()"
     data = b"y" * 2_000_000
     assert capture(py(code), input=data, timeout=30).out == data
@@ -89,7 +86,6 @@ def test_timeout_kills_a_grandchild_that_stayed_in_the_group() -> None:
 
 
 def test_a_normal_exit_with_a_pipe_holder_is_not_a_timeout() -> None:
-    # sh exits 0 at once; its background sleep keeps the pipe open. The result waits `drain`, not 30 s, and is not a timeout.
     t0 = time.monotonic()
     got = capture(["sh", "-c", "sleep 30 & echo hi"], timeout=20, drain=1.0)
     assert (got.exit, got.timed_out, got.out) == (0, False, b"hi\n")
@@ -97,7 +93,6 @@ def test_a_normal_exit_with_a_pipe_holder_is_not_a_timeout() -> None:
 
 
 def test_the_drain_bounds_a_pipe_holder_outside_the_tree() -> None:
-    # a reparented, setsid'd stranger (not under the child when the stop looks) holds stdout open for 12 s
     code = "import os,sys; sys.stdout.write('hi\\n'); sys.stdout.flush(); os.setsid(); os.write(2, b'x'); import time; time.sleep(12)"
     script = f"import subprocess,sys; subprocess.Popen([sys.executable,'-c',{code!r}])"
     t0 = time.monotonic()
@@ -105,7 +100,7 @@ def test_the_drain_bounds_a_pipe_holder_outside_the_tree() -> None:
     took = time.monotonic() - t0
     assert (got.exit, got.timed_out) == (0, False)
     assert got.out == b"hi\n"
-    assert took < 10  # bounded by drain, not by the holder's 12 s
+    assert took < 10
 
 
 def test_an_early_exit_child_with_large_unwritten_input_is_not_an_error() -> None:
@@ -159,7 +154,6 @@ class BoomError(Exception):
 
 @pytest.fixture
 def sigterm_during_spawn(monkeypatch: pytest.MonkeyPatch) -> Iterator[list[int]]:
-    """Popen delivers SIGTERM right after the real spawn; the handler raises ``BoomError``. Yields the spawned pids."""
     pids: list[int] = []
     real_init: Callable[..., None] = subprocess.Popen.__init__
 
@@ -195,11 +189,6 @@ def _hog_code(mib: int) -> str:
 
 
 def _runs(*codes: str, timeout: float = 30, grace: float = 5.0) -> list[tuple[int, bool]]:
-    """``(peak_rss, timed_out)`` of each command, captured one after another from a fresh small interpreter.
-
-    Linux hands a child its parent's resident high-water mark, so the parent must not be this (large, long-lived,
-    xdist) test worker: its own size would be the floor of every number measured.
-    """
     script = "import sys; from stream_proc import capture\n" + "".join(
         f"r = capture([sys.executable, '-c', {code!r}], timeout={timeout!r}, grace={grace!r}); print(r.peak_rss, r.timed_out)\n"
         for code in codes
@@ -223,7 +212,7 @@ def test_peak_rss_is_the_childs_own_high_water_mark_in_bytes() -> None:
 
 
 def test_peak_rss_is_per_child_not_the_callers_children_total() -> None:
-    _, small = _peaks(_hog_code(300), "pass")  # an earlier, bigger child must not show in the next one
+    _, small = _peaks(_hog_code(300), "pass")
     assert small < 100 * 1024 * 1024
 
 
@@ -239,7 +228,6 @@ def test_peak_rss_survives_a_timeout_stop() -> None:
 
 
 def test_polling_a_measured_child_reaps_it_and_keeps_its_peak_rss() -> None:
-    """``poll()`` must work on every CPython (3.15 dropped the private ``_waitpid`` argument) and measure too."""
     p = MeasuredPopen(py("pass"))
     try:
         deadline = time.monotonic() + 30

@@ -1,5 +1,3 @@
-"""The package can be imported without depending on a consumer app, and names none in its paths."""
-
 from __future__ import annotations
 
 import ast

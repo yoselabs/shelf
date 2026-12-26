@@ -1,5 +1,3 @@
-"""Markdown pipe tables read by hand: cells split on pipes outside inline code, honouring escaped pipes and backtick runs."""
-
 from __future__ import annotations
 
 import re
@@ -9,20 +7,17 @@ _SEPARATOR_CELL = re.compile(r":?-{3,}:?")
 
 
 class TableError(ValueError):
-    """A table that is present but malformed."""
+    pass
 
 
 @dataclass(frozen=True)
 class Table:
-    """One table: its header cells, its rows, the heading (`## ...` line text) it sits under."""
-
     header: tuple[str, ...]
     rows: tuple[tuple[str, ...], ...]
     heading: str
 
 
 def cells(line: str) -> tuple[str, ...]:
-    """The cells of one table line; a pipe inside a backtick run or after a backslash belongs to the cell."""
     parts: list[str] = []
     part = ""
     code = 0
@@ -54,7 +49,6 @@ def cells(line: str) -> tuple[str, ...]:
 
 
 def tables(text: str, first_header: tuple[str, ...]) -> list[Table]:
-    """Every table whose header starts with `first_header`; a malformed one (bad separator, ragged or blank-keyed row, no rows) raises."""
     found: list[Table] = []
     lines = text.splitlines()
     heading = ""

@@ -1,5 +1,3 @@
-"""The --help tree walk, run on a small sample CLI: a good one passes, each defect is named."""
-
 from __future__ import annotations
 
 import argparse

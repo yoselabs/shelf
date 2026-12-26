@@ -1,11 +1,3 @@
-"""One-off: run fidelity.grade() against every bench output, print the verdicts.
-
-Not part of the harness proper (run_bench.py) — a throwaway calibration check
-answering "are grade()'s thresholds actually reasonable, or just plausible-
-looking numbers nobody verified?" (design.md-adjacent question, not a D-numbered
-decision). Read-only, no dependency on convert_md's real engines running.
-"""
-
 import json
 import sys
 from pathlib import Path
@@ -24,7 +16,7 @@ for out_path in sorted(OUTPUTS_DIR.glob("*.md")):
     pdf_path = CORPUS_DIR / f"{stem}.pdf"
     if not pdf_path.exists():
         continue
-    markdown = out_path.read_text(encoding="utf-8", errors="replace")  # lossy-ok: bench: scores a probe output, not stored
+    markdown = out_path.read_text(encoding="utf-8", errors="replace")  # lossy-ok: bench
     source_size = pdf_path.stat().st_size
     fidelity, lost, warnings = grade_container(markdown=markdown, source_size=source_size)
     rows.append(

@@ -1,8 +1,3 @@
-"""Gate code-owned: every code file belongs to a `[[module]]`, hidden folders included (shelf-qoh5.2).
-
-The list is `blueprint.code_files`, the same one the linters read.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -18,7 +13,6 @@ _SHOWN = 10
 
 
 def code_owned(ctx: Context) -> Finding:
-    """A code file in no module, and no owner's exception, fails: unowned code is code nobody said how to judge."""
     found = code_files.code_files(ctx.repo, ctx.listing())
     if found is None:
         return ctx.not_a_repository()

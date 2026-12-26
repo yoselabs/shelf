@@ -1,9 +1,3 @@
-"""A process that knows nothing of any_dev, as a docker container or a Vite `--host` would be.
-
-`_foreign.py bind HOST PORT OPTION` tries one bind and prints `bound` or `refused <errno name>`; OPTION is plain, reuseaddr or reuseport.
-`_foreign.py listen HOST PORT` listens with SO_REUSEADDR (PORT 0 picks one), prints `ready PORT`, answers `foreign-ok`, ends at stdin EOF.
-"""
-
 import errno
 import socket
 import sys

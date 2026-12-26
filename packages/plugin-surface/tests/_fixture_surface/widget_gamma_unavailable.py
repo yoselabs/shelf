@@ -1,5 +1,3 @@
-"""Test fixture — plugin that reports Unavailable; must NOT appear in registry."""
-
 from __future__ import annotations
 
 from plugin_surface import PluginManifest, Unavailable

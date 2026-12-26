@@ -1,12 +1,10 @@
-"""The question table: ask, answer, sweep the expired, and resume what was suspended on a closed question."""
-
 from __future__ import annotations
 
 import json
 import math
 from typing import TYPE_CHECKING
 
-from any_clock import Ids  # noqa: TC002 - the injected-ids port is this package's declared dependency
+from any_clock import Ids  # noqa: TC002
 from sqlite_store import cas_update
 
 from any_question.model import (
@@ -63,11 +61,6 @@ def _question(row: tuple[object, ...]) -> Question:
 
 
 class Questions:
-    """One question table on a `StoreConnection`; the application's schema holds it (`questions_ddl`), listed in `revisioned`.
-
-    `clock` reads seconds that survive a restart (`time.time`, or an any-clock fake): deadlines are stored on it.
-    """
-
     def __init__(self, db: StoreConnection, table: str, *, clock: Callable[[], float], ids: Ids) -> None:
         if not table.isidentifier():
             message = f"question table name {table!r} is not an identifier"
@@ -87,11 +80,6 @@ class Questions:
         options: tuple[str, ...] = (),
         topic: str = "",
     ) -> Question:
-        """Store a question that closes within `within` seconds, then suspend `subject` on it and resume at `return_to`.
-
-        Raises ValueError for a CHOICE without options, options on another kind, or a non-positive `within`;
-        InvalidAnswerError for a DEFAULT timeout whose answer the kind refuses; AlreadyAskedError when `subject` is already awaiting one.
-        """
         if (kind is Kind.CHOICE) != bool(options):
             message = "a CHOICE question needs options and no other kind takes any"
             raise ValueError(message)
@@ -144,32 +132,20 @@ class Questions:
             return self._get(con, question_id)
 
     def awaiting(self) -> tuple[Question, ...]:
-        """Every open question, soonest deadline first."""
         return self._select(f"state='{State.AWAITING.value}' ORDER BY deadline, id")
 
     def unresumed(self) -> tuple[Question, ...]:
-        """Closed questions whose resume `resumed()` has not recorded, oldest close first. This is what a restarted consumer reads."""
         return self._select(f"{_CLOSED} AND resumed_at IS NULL ORDER BY closed_at, id")
 
     def answer(self, question_id: str, answer: str, by: str) -> Question:
-        """Close an open question with an answer its kind accepts; an answer past the deadline still wins until the sweeper runs.
-
-        Raises UnknownQuestionError, InvalidAnswerError (the question stays open) or NotAwaitingError (answered, timed out or cancelled).
-        """
         question = self._require(question_id)
         question.kind.check(question.options, answer)
         return self._close(question, State.ANSWERED, answer=answer, by=by)
 
     def cancel(self, question_id: str, by: str) -> Question:
-        """Withdraw an open question. Raises UnknownQuestionError or NotAwaitingError."""
         return self._close(self._require(question_id), State.CANCELLED, answer=None, by=by)
 
     def sweep(self) -> tuple[Question, ...]:
-        """Close every open question past its deadline as TIMED_OUT, and return those this call closed.
-
-        A DEFAULT timeout stores its answer; the consumer reads ESCALATE and ABANDON (with its reason) from `on_timeout`
-        of what is returned (or later from `unresumed()`). An answer that lands first wins and its question is skipped.
-        """
         now = self._clock()
         closed: list[Question] = []
         for question in self._select(f"state='{State.AWAITING.value}' AND deadline<=? ORDER BY deadline, id", (now,)):
@@ -179,10 +155,6 @@ class Questions:
         return tuple(closed)
 
     def resumed(self, question_id: str) -> Question:
-        """Record that the consumer resumed the subject at `return_to`; call it after acting, so a crash in between resumes again.
-
-        Raises UnknownQuestionError, or NotResumableError when the question is still open or already recorded.
-        """
         question = self._require(question_id)
         now = self._clock()
         with self.db.write() as con:
@@ -225,7 +197,6 @@ class Questions:
         return closed
 
     def _try_close(self, question: Question, state: State, *, answer: str | None, by: str | None) -> Question | None:
-        """AWAITING to `state` by one compare-and-swap; None when another writer closed it first."""
         now = self._clock()
         with self.db.write() as con:
             ours = cas_update(

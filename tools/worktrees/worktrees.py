@@ -1,14 +1,4 @@
 #!/usr/bin/env python3
-"""The repo's git worktrees, and the merged, clean, unused ones removed on an approved digest: `just worktrees [prune [--approve DIGEST]]`.
-
-Agents leave worktrees behind (83 under shelf on 2026-12-20). Each line says: branch, merged into the base (origin/main), clean (no
-change, no untracked file), in-use (a live process has its cwd inside, from `lsof`; when lsof cannot answer every worktree counts as in
-use), and age (days since the last commit). `prune` lists what it would remove and the digest of that list; the same command with
-`--approve DIGEST` removes it, and a digest that no longer matches (the worktrees moved) removes nothing. Never removed: the main
-checkout, the current worktree, a locked or missing one, one that is dirty, unmerged, in use or younger than `--min-age-days` (a
-worktree just cut from main looks merged). Removal is `git worktree remove` without force, the branch goes by `git branch -d` and
-only for a branch checked as merged. Stdlib only.
-"""
 
 from __future__ import annotations
 
@@ -24,8 +14,8 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-GIT_TIMEOUT = 120.0  # seconds one git call may take
-LSOF_TIMEOUT = 60.0  # seconds lsof may take over every process
+GIT_TIMEOUT = 120.0
+LSOF_TIMEOUT = 60.0
 DAY = 86400
 DIGEST_LENGTH = 12
 DEFAULT_MIN_AGE = 1.0
@@ -42,7 +32,7 @@ class Entry:
     clean: bool
     in_use: bool
     age_days: int
-    role: str  # "main", "current" or ""
+    role: str
 
 
 def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
@@ -50,7 +40,6 @@ def _git(repo: Path, *args: str) -> subprocess.CompletedProcess[str]:
 
 
 def _blocks(listing: str) -> list[dict[str, str]]:
-    """`git worktree list --porcelain` as one dict per worktree (a bare flag maps to an empty string)."""
     out: list[dict[str, str]] = []
     for chunk in listing.strip().split("\n\n"):
         fields = {}
@@ -63,12 +52,11 @@ def _blocks(listing: str) -> list[dict[str, str]]:
 
 
 def process_cwds() -> list[Path] | None:
-    """The working directory of every process lsof can see; None when lsof cannot answer."""
     try:
         done = subprocess.run(["lsof", "-a", "-d", "cwd", "-Fn"], capture_output=True, text=True, check=False, timeout=LSOF_TIMEOUT)
     except (FileNotFoundError, subprocess.TimeoutExpired):
         return None
-    if done.returncode > 1:  # 1 is lsof's "nothing matched"
+    if done.returncode > 1:
         return None
     return [Path(line[1:]) for line in done.stdout.splitlines() if line.startswith("n/")]
 
@@ -78,7 +66,6 @@ def _inside(path: Path, root: Path) -> bool:
 
 
 def survey(repo: Path, base: str, now: float) -> tuple[list[Entry], bool]:
-    """Every worktree of `repo` judged. The flag is False when lsof could not say what is in use."""
     here = Path(_git(repo, "rev-parse", "--show-toplevel").stdout.strip() or repo).resolve()
     cwds = process_cwds()
     resolved: list[Path] = [] if cwds is None else [cwd.resolve() for cwd in cwds if cwd.exists()]

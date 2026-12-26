@@ -1,5 +1,3 @@
-"""shelf-qoh5.2: the type check reads every Python file by name, a hidden folder and one outside the stack folder included."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

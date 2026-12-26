@@ -39,7 +39,7 @@ def test_garbage_and_half_written_lines_are_skipped(tmp_path: Path) -> None:
     path = tmp_path / "l.jsonl"
     ledger = three(path)
     with path.open("ab") as fh:
-        fh.write(b'not json\n{"kind": 1}\n{"kind":"x","ts":2000')  # no newline: still being written
+        fh.write(b'not json\n{"kind": 1}\n{"kind":"x","ts":2000')
     assert not ledger.allow("k", 1010).usable
     with path.open("ab") as fh:
         fh.write(b',"key":"z"}\n')
@@ -57,5 +57,5 @@ def test_a_truncated_file_is_refolded_from_the_start(tmp_path: Path) -> None:
 def test_a_fact_older_than_the_folded_state_is_ignored_like_a_checkpoint(tmp_path: Path) -> None:
     ledger = three(tmp_path / "l.jsonl")
     ledger.allow("k", 1010)
-    ledger.record(Fact("ok", 500, "k"))  # late arrival, before the state's ts
+    ledger.record(Fact("ok", 500, "k"))
     assert not ledger.allow("k", 1010).usable

@@ -55,21 +55,18 @@ def test_app_must_be_one_folder_name(app: str) -> None:
 
 
 def test_data_dir_follows_xdg_data_home() -> None:
-    # What any-agent hand-rolled for opencode: $XDG_DATA_HOME/opencode, else ~/.local/share/opencode.
     assert data_dir("opencode", env={"XDG_DATA_HOME": "/d"}, home=_HOME) == Path("/d/opencode")
     assert data_dir("opencode", env={}, home=_HOME) == _HOME / ".local" / "share" / "opencode"
     assert data_dir("opencode", env={"XDG_DATA_HOME": "rel"}, home=_HOME) == _HOME / ".local" / "share" / "opencode"
 
 
 def test_tool_home_is_the_tools_variable_else_its_dotfolder() -> None:
-    # What any-agent hand-rolled for codex: $CODEX_HOME, else ~/.codex.
     assert tool_home("codex", "CODEX_HOME", env={"CODEX_HOME": "/c"}, home=_HOME) == Path("/c")
     assert tool_home("codex", "CODEX_HOME", env={"CODEX_HOME": ""}, home=_HOME) == _HOME / ".codex"
     assert tool_home("codex", "CODEX_HOME", env={}, home=_HOME) == _HOME / ".codex"
 
 
 def test_tool_home_without_a_variable_is_the_dotfolder() -> None:
-    # claude: ~/.claude, no variable consulted.
     assert tool_home("claude", env={"CLAUDE_HOME": "/x"}, home=_HOME) == _HOME / ".claude"
 
 

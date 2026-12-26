@@ -1,9 +1,3 @@
-"""What the target snapshot carries, and whether a per-package tag (`a2effect-v0.6.0`) can move onto it without losing a release.
-
-The engine runs from the target blueprint tag, so its packaged release inventory is that tag's tree: package -> version.
-A per-package pin names its own package and version in the tag, so the comparison needs no git or network read.
-"""
-
 from __future__ import annotations
 
 import re
@@ -18,13 +12,11 @@ _RELEASE = re.compile(r"^\d+(?:\.\d+)*")
 
 
 def packaged_versions() -> dict[str, str]:
-    """The snapshot's package -> version table, as this engine's release inventory records it."""
     inventory = Inventory.from_json(INVENTORY.read_text(encoding="utf-8"))
     return {package.name: package.version for package in inventory.packages}
 
 
 def per_package(tag: str | None) -> tuple[str, str] | None:
-    """`("a2effect", "0.6.0")` for `a2effect-v0.6.0`; None for a snapshot tag or anything else."""
     match = _PER_PACKAGE.match(tag or "")
     if match is None or match["name"] == "blueprint":
         return None
@@ -37,13 +29,11 @@ def _release(version: str) -> tuple[int, ...] | None:
 
 
 def _at_least(have: tuple[int, ...], want: tuple[int, ...]) -> bool:
-    """`0.6` equals `0.6.0`: the shorter release is read as zero-padded."""
     width = max(len(have), len(want))
     return have + (0,) * (width - len(have)) >= want + (0,) * (width - len(want))
 
 
 def problem(name: str, tag: str, versions: dict[str, str], target_tag: str) -> str | None:
-    """Why the per-package `tag` cannot move to the snapshot (None when it can): another package, absent, or ahead of the snapshot."""
     pinned = per_package(tag)
     if pinned is None:
         return None

@@ -1,5 +1,3 @@
-"""Token and request counts of one run, typed. Unknown is not zero: a count the harness did not report is None, never 0."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -11,17 +9,12 @@ if TYPE_CHECKING:
 
 
 def count(x: Json) -> int | None:
-    """A reported nonnegative count, else unknown."""
     n = opt_int(x)
     return n if n is not None and n >= 0 else None
 
 
 @record
 class Usage:
-    """What a harness reported for a run: this run's tokens (`input`, `cached` the part of it served from cache, `output`, `reasoning`
-    the part of `output` spent thinking), the `requests` made (one model request and its reply each), `cumulative` the thread's
-    running total on a resumed session, and `incomplete` when the run ended with a request in flight, so its usage is not all in."""
-
     input: int | None = None
     cached: int | None = None
     output: int | None = None
@@ -32,12 +25,10 @@ class Usage:
 
     @property
     def counted(self) -> bool:
-        """Whether any token count is known."""
         return any(n is not None for n in (self.input, self.cached, self.output, self.reasoning))
 
 
 def usage_of(res: dict[str, Json]) -> Usage | None:
-    """Read `Summary.res` (`tokens`, `cumulative`, `requests`, `usage_incomplete`); None when it reports no usage at all."""
     tokens, cumulative = _tokens(res.get("tokens")), _tokens(res.get("cumulative"))
     requests = count(res.get("requests"))
     incomplete = res.get("usage_incomplete")
@@ -64,11 +55,6 @@ def _tokens(x: Json) -> Usage | None:
 
 
 def sum_usage(usages: Iterable[Usage | None]) -> Usage:
-    """Sum independent runs field by field; any missing count makes that total unknown. Empty input is unknown, cumulative is not summed.
-
-    Known counts from incomplete runs remain lower bounds with incomplete=True. A missing run also sets incomplete=True;
-    otherwise unknown completeness stays None unless any run is explicitly incomplete.
-    """
     items = tuple(usages)
     if not items:
         return Usage()

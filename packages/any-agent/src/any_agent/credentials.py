@@ -1,11 +1,3 @@
-"""The local executable and the scrubbed environment a worker of one harness gets, or why there is none.
-
-`locate` finds the CLI on the injected PATH, checks the login the harness can check from files (codex: `auth.json`; claude and opencode
-keep theirs where only the CLI looks, so nothing is checked), and returns an allow-listed environment: only `BASE_ALLOW` and the caller's
-`allow` names pass, an active virtualenv is stripped, and a credential-looking name passes only when named exactly. A miss raises
-`CredentialsUnavailableError` with a closed reason and words a person can act on.
-"""
-
 import enum
 from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
@@ -23,7 +15,7 @@ BASE_ALLOW: tuple[str, ...] = (
     *child_env.NETWORK_NAMES,
     "UV_NATIVE_TLS",
 )
-LOGINS = {"codex": "auth.json"}  # the harnesses whose login is a file in their home, by file name
+LOGINS = {"codex": "auth.json"}
 
 
 class CredentialReason(enum.StrEnum):
@@ -34,8 +26,6 @@ class CredentialReason(enum.StrEnum):
 
 
 class CredentialsUnavailableError(AnyAgentError):
-    """No usable executable or login; `reason` is a `CredentialReason`, the message the words a person acts on."""
-
     def __init__(self, reason: str, explanation: str) -> None:
         super().__init__(explanation)
         if not explanation.strip():
@@ -57,7 +47,6 @@ def locate(
     allow: Iterable[str] = (),
     exists: Callable[[Path], bool] = Path.is_file,
 ) -> Located:
-    """The absolute executable of harness `kind` (`Harness.kind`) on `environ`'s PATH and the environment its worker gets."""
     if not environ.get("PATH"):
         msg = "The agent executable needs PATH."
         raise CredentialsUnavailableError(CredentialReason.PATH, msg)

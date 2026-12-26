@@ -1,5 +1,3 @@
-"""dotnet, nix, shell, dockerfile and compose: each role passes on a repo set up the profile's way and not on one without it."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -37,8 +35,6 @@ def _stops_passing(repo: Repo, stack: str, role: str, break_it: Callable[[Repo],
     break_it(repo)
     assert _rows(repo, stack)[f"stack.{stack}.{role}"] in _NOT_PASSING
 
-
-# --- dotnet ---------------------------------------------------------------------------------------------------------------
 
 _DOTNET_PROPS = "\n".join(  # noqa: FLY002
     [
@@ -111,8 +107,6 @@ def test_each_dotnet_role_stops_passing_when_its_setup_is_taken_away(repo: Repo,
     _stops_passing(repo, "dotnet", role, break_it)
 
 
-# --- nix ------------------------------------------------------------------------------------------------------------------
-
 _NIX_FILES = {
     "hosts/bee/flake.nix": '{ inputs.a.inputs.nixpkgs.follows = "nixpkgs"; }\n',
     ".pre-commit-config.yaml": "nixfmt\ndeadnix\n",
@@ -148,8 +142,6 @@ def test_each_nix_role_stops_passing_when_its_setup_is_taken_away(repo: Repo, ro
     _stops_passing(repo, "nix", role, break_it)
 
 
-# --- shell ----------------------------------------------------------------------------------------------------------------
-
 _SHELL_STEPS = ("shfmt -d .", "shellcheck tools/a.sh tools/b.sh")
 _SHELL_ROLES = ("formatter", "linter", "hooks")
 
@@ -179,9 +171,6 @@ def test_a_shell_repo_set_up_the_profiles_way_passes_its_roles(repo: Repo) -> No
 def test_each_shell_role_stops_passing_when_its_setup_is_taken_away(repo: Repo, role: str, break_it: Callable[[Repo], None]) -> None:
     _shell(repo)
     _stops_passing(repo, "shell", role, break_it)
-
-
-# --- dockerfile and compose hooks -----------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(

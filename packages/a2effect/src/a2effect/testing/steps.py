@@ -1,15 +1,3 @@
-"""Gherkin steps over a refused call (pytest-bdd, the ``testing`` extra).
-
-Import them into the conftest that collects your features::
-
-    from a2effect.testing.steps import *  # noqa: F403
-
-The steps read the ``outcome`` fixture, which the suite provides: any object whose ``error``
-holds the last refusal's envelope (``None`` after a success) and whose ``last`` holds the last
-result. It is read when the step runs, so the holder is what the fixture returns, never the
-value.
-"""
-
 from __future__ import annotations
 
 from typing import Protocol
@@ -20,8 +8,6 @@ from a2effect.testing import assert_refused
 
 
 class Outcome(Protocol):
-    """What the suite's ``outcome`` fixture returns: the last call's result or refusal."""
-
     @property
     def last(self) -> object: ...
     @property

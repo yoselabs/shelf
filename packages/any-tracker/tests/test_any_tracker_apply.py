@@ -1,5 +1,3 @@
-"""Applying a plan: order, the log, and the first refusal stopping the run."""
-
 from __future__ import annotations
 
 from typing import override
@@ -68,8 +66,6 @@ def test_a_reopen_refreshes_the_text(fake: FakeTracker) -> None:
 
 
 class _Refusing(FakeTracker):
-    """A tracker whose close is refused, as bd refuses a non-assignee that does not force."""
-
     @override
     def close(self, held: Held, reason: str, /) -> Held:
         msg = f"{held.id} is held by someone else"

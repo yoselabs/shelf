@@ -1,31 +1,3 @@
-"""An append-only JSON-lines log, rotated by size and age, read back newest file first or by byte cursor.
-
-- **Writes.** One ``write`` call per line on an ``O_APPEND`` descriptor, no ``fsync``: lines from
-  several processes never interleave, and another process rotating the file is noticed on the
-  next append. The file is opened in append mode only.
-- **Rotation.** Before an append would take the file past ``rotate_bytes``, the files shift
-  (``.{keep-2}`` → ``.{keep-1}``, the oldest dropped, …, the file → ``.1``), so at most
-  ``keep`` files exist. A line is never split across files. Without ``rotate_lock`` rotation is not
-  coordinated between processes (two rotating at the same moment may drop a file); with it the
-  shift runs under a :mod:`process_lock` lock and re-checks the size once held.
-- **Atomicity.** One ``write`` on an ``O_APPEND`` descriptor is atomic against other writers on a
-  local filesystem (APFS, ext4); NFS gives no such promise. Only a line up to ``PIPE_BUF`` is
-  atomic by POSIX itself.
-- **Rewrite.** :meth:`JsonlLog.rewrite` keeps the lines a predicate accepts, under the same lock.
-- **Held handles.** A :class:`JsonlLog` keeps its descriptor open between appends; :func:`held` is a
-  per-process, fork-aware, size-bounded cache of them, one per path.
-- **Retention.** ``max_age`` (seconds) deletes a rotated file nobody wrote to for that long, at
-  open, at each rotation and on :meth:`JsonlLog.prune`; :func:`expire` does the same for any files.
-- **Cursor.** :mod:`jsonl_log.cursor` reads a file by byte offset, a torn last line waiting, at most ``max_bytes`` a call.
-- **Follow.** :mod:`jsonl_log.follow`: an inode-aware :class:`Cursor`, :func:`follow` (replacement and truncation answer
-  ``replaced``), :func:`snapshot`, :func:`last_matching`, all byte-bounded.
-- **Capped file.** :class:`CappedAppender` never rotates: a total byte budget, then one marker line (evidence stays).
-- **Reads.** A missing file reads empty; a blank line, or one the caller's ``decode``
-  refuses with ``ValueError``, is skipped.
-
-The log is codec-agnostic: it moves bytes lines; what a line means is the caller's.
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -48,44 +20,34 @@ if TYPE_CHECKING:
 
 _T = TypeVar("_T")
 
-#: The default size a file may reach before the next append rotates it: 5 MiB.
 ROTATE_BYTES = 5 * 1024 * 1024
 
-#: The default number of files kept: the log and ``.1`` … ``.4``.
 KEEP = 5
 
-#: How long a rotation or rewrite waits for ``rotate_lock`` before :class:`process_lock.LockHeldError`.
 LOCK_TIMEOUT = 30.0
 
 _REAPPEND = 3
 
 
 class LogClosedError(JsonlLogError):
-    """An append to a log that was closed."""
-
     def __init__(self, path: Path) -> None:
         self.path = path
         super().__init__(f"the log {path} is closed")
 
 
 class LineLostError(JsonlLogError):
-    """An append whose file a rewrite replaced under it on every attempt: the line may not be in the log."""
-
     def __init__(self, path: Path) -> None:
         self.path = path
         super().__init__(f"the line for {path} may be lost: the file was replaced under every append attempt")
 
 
 class LineError(JsonlLogError):
-    """A line that holds a newline before its end: it would become two lines."""
-
     def __init__(self, path: Path) -> None:
         self.path = path
         super().__init__(f"a line for {path} holds a newline before its end")
 
 
 def read_lines(path: Path) -> Iterator[bytes]:
-    """The non-blank lines of one file, without their newlines; a missing file has none."""
     try:
         raw = path.read_bytes()
     except FileNotFoundError:
@@ -96,7 +58,6 @@ def read_lines(path: Path) -> Iterator[bytes]:
 
 
 def read(path: Path, decode: Callable[[bytes], _T]) -> Iterator[_T]:
-    """Every line of one file that ``decode`` accepts; a line it refuses with ``ValueError`` is skipped."""
     for line in read_lines(path):
         with contextlib.suppress(ValueError):
             yield decode(line)
@@ -107,11 +68,6 @@ def _rotated(path: Path, n: int) -> Path:
 
 
 class JsonlReader:
-    """The files of one rotated log, read without a writer: no descriptor, no rotation, nothing created.
-
-    The reader beside a :class:`JsonlLog` (another process, or the same one) that writes it.
-    """
-
     def __init__(self, path: Path | str, *, keep: int = KEEP) -> None:
         if keep < 1:
             msg = f"keep must be at least 1, got {keep}"
@@ -124,22 +80,14 @@ class JsonlReader:
         return self._path
 
     def files(self) -> list[Path]:
-        """Every file the log may hold, newest first: the log, then ``.1`` … ``.{keep-1}``."""
         return [self._path, *(_rotated(self._path, n) for n in range(1, self._keep))]
 
     def records(self, decode: Callable[[bytes], _T]) -> Iterator[_T]:
-        """:func:`read` over every file, newest file first, each file in written order."""
         for path in self.files():
             yield from read(path, decode)
 
 
 class JsonlLog:
-    """One rotated JSON-lines log. Append-only at the application level.
-
-    ``rotate_lock`` (``True`` for ``<path>.lock``, or a path; ``path`` may be a ``str``) makes rotation and :meth:`rewrite`
-    exclusive across processes; an append never takes it.
-    """
-
     def __init__(
         self,
         path: Path | str,
@@ -159,7 +107,7 @@ class JsonlLog:
         self._max_age = max_age
         self._fd: int | None = None
         self._closed = False
-        self._transient = False  # the held cache evicted this log: a reopened descriptor lasts one append
+        self._transient = False
         self._mutex = threading.RLock()
         self._lock_path: Path | None = (
             path.with_name(path.name + ".lock") if rotate_lock is True else Path(rotate_lock) if rotate_lock else None
@@ -175,10 +123,6 @@ class JsonlLog:
         max_age: float | None = None,
         rotate_lock: bool | Path | str = False,
     ) -> JsonlLog:
-        """The log at ``path``, opened for appending (:class:`JsonlReader` reads without writing).
-
-        ``max_age`` seconds retains rotated files; ``rotate_lock`` serialises rotation and :meth:`rewrite` across processes.
-        """
         log = cls(Path(path), rotate_bytes=rotate_bytes, keep=keep, max_age=max_age, rotate_lock=rotate_lock)
         _ = log._current_fd()
         _ = log.prune()
@@ -203,18 +147,9 @@ class JsonlLog:
         self.close()
 
     def append(self, line: bytes) -> None:
-        """Write one line in a single ``write`` call.
-
-        A missing trailing newline is added. Raises :class:`LogClosedError` once closed and
-        :class:`LineError` for a newline before the end.
-        """
         _ = self.append_at(line)
 
     def append_at(self, line: bytes) -> int:
-        """:meth:`append`, returning the byte offset of the line in the current file.
-
-        The offset is what :func:`jsonl_log.cursor.read_from` takes to read from this line on.
-        """
         if self._closed:
             raise LogClosedError(self._path)
         data = line if line.endswith(b"\n") else line + b"\n"
@@ -233,36 +168,29 @@ class JsonlLog:
                         return at
                     if attempt == _REAPPEND:
                         break
-                    # A rewrite replaced the file under this descriptor: the line went to an unlinked inode
-                    # (the rewrite may have carried it over too, so it can now be there twice).
                     self._close_file()
                     fd = self._current_fd()
                     at = append_line(fd, data)
                 raise LineLostError(self._path)
             finally:
                 if self._transient:
-                    self._close_file()  # evicted from the held cache: never keep a descriptor nobody can release
+                    self._close_file()
 
     def append_json(self, value: object) -> None:
-        """:meth:`append` of ``value`` as compact JSON."""
         self.append(json.dumps(value, separators=(",", ":"), ensure_ascii=False).encode())
 
     def files(self) -> list[Path]:
-        """Every file the log may hold, newest first: the log, then ``.1`` … ``.{keep-1}``."""
         return JsonlReader(self._path, keep=self._keep).files()
 
     def records(self, decode: Callable[[bytes], _T]) -> Iterator[_T]:
-        """:func:`read` over every file, newest file first, each file in written order."""
         return JsonlReader(self._path, keep=self._keep).records(decode)
 
     def prune(self, *, now: float | None = None) -> list[Path]:
-        """Delete the rotated files not written to for ``max_age`` seconds; returns them. Nothing without ``max_age``."""
         if self._max_age is None:
             return []
         return expire((_rotated(self._path, n) for n in range(1, self._keep)), self._max_age, now=now)
 
     def _current_fd(self) -> int:
-        """The append descriptor, reopened when another process rotated the file away from under it."""
         if self._fd is not None:
             try:
                 if self._path.stat().st_ino == os.fstat(self._fd).st_ino:
@@ -280,22 +208,13 @@ class JsonlLog:
             self._fd = None
 
     def locked(self, *, timeout: float | None = LOCK_TIMEOUT) -> contextlib.AbstractContextManager[object]:
-        """Hold ``rotate_lock`` (re-entrant): wrap appends in it where an append must not meet a :meth:`rewrite`. No-op without one."""
         if self._lock_path is None:
             return contextlib.nullcontext()
-        from process_lock import ProcessLock  # noqa: PLC0415  imported only by a caller that opted in to the lock
+        from process_lock import ProcessLock  # noqa: PLC0415
 
         return ProcessLock.acquire(self._lock_path, timeout=timeout, label="jsonl-log")
 
     def rewrite(self, keep: Callable[[bytes], bool]) -> int:
-        """Keep the lines of the log file that ``keep`` accepts; returns how many lines were dropped.
-
-        ``keep`` gets each non-blank line without its newline. Needs ``rotate_lock``; runs under it,
-        replaces the file atomically and only when a line goes. Lines appended meanwhile by a process
-        that does not hold the lock are caught up before and after the replace; only an append
-        descheduled mid-call for the whole replace can be lost: wrap such appends in :meth:`locked`
-        to rule that out. A last line without its newline is another writer's torn line and is kept.
-        """
         if self._lock_path is None:
             msg = "rewrite needs rotate_lock"
             raise JsonlLogError(msg)
@@ -305,11 +224,6 @@ class JsonlLog:
             return rewrite_file(self._path, keep, then=self._close_file)
 
     def release_fd(self) -> None:
-        """Close the descriptor but not the log; what the held cache's eviction uses.
-
-        The log is then transient: an append reopens the descriptor and closes it again before returning, so a
-        thread still holding an evicted log never leaves a descriptor open that nothing would release.
-        """
         with self._mutex:
             self._transient = True
             self._close_file()
@@ -323,7 +237,7 @@ class JsonlLog:
                 except FileNotFoundError:
                     size = 0
                 if not size or size + incoming <= self._rotate_bytes:
-                    return  # another process rotated while this one waited
+                    return
             self._shift()
 
     def _shift(self) -> None:
@@ -339,21 +253,18 @@ class JsonlLog:
 
 
 def held(path: Path | str, **options: object) -> JsonlLog:
-    """The process's one open :class:`JsonlLog` for ``path`` (``options`` as :meth:`JsonlLog.open`, used on first sight)."""
-    from jsonl_log._held import HELD  # noqa: PLC0415  the cache imports this module
+    from jsonl_log._held import HELD  # noqa: PLC0415
 
     return HELD.get(path, options)
 
 
 def close_held(path: Path | str | None = None) -> None:
-    """Close the held log of ``path``, or every held log of this process."""
     from jsonl_log._held import HELD  # noqa: PLC0415
 
     HELD.close(path)
 
 
 def held_count(path: Path | str | None = None) -> int:
-    """Held logs this process owns: for ``path`` 0 or 1, without it all."""
     from jsonl_log._held import HELD  # noqa: PLC0415
 
     return HELD.count(path)

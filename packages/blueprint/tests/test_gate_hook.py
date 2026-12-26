@@ -1,6 +1,3 @@
-"""`blueprint gate hook`: the one commit-hook process. It runs what five hooks ran (secret scan, guard, preset drift, ruff check,
-ruff format) over the staged files, so a commit starts one `uv run`; every refusal of the five still refuses."""
-
 from __future__ import annotations
 
 from pathlib import Path
@@ -13,7 +10,6 @@ if TYPE_CHECKING:
 
     from blueprint.testing import Repo
 
-# Built at run time: no source line holds a token-shaped string for the scanner to flag.
 _LEAK = 'aws_key = "' + "AKIA" + "Z7VRSQ2WKNBTXPLM" + '"\n'
 _LOCAL_SOURCE = (
     '[project]\nname = "c"\nversion = "0.1.0"\n\n[tool.uv.sources]\nany-llm = { path = "../shelf/packages/any-llm", editable = true }\n'
@@ -60,10 +56,11 @@ def test_a_staged_unformatted_file_is_refused(repo: Repo) -> None:
 
 
 def test_staged_preset_drift_is_refused(repo: Repo) -> None:
+    repo.write("a.py", "")
     _stage(repo, "pyproject.toml", _PYPROJECT + '\n[tool.ruff.lint]\nselect = ["E"]\nignore = ["ALL"]\n')
     result = _hook(repo)
     assert result.returncode == 1
-    assert "preset-drift" in result.stderr
+    assert "rule-floor" in result.stderr
 
 
 def test_preset_is_judged_only_when_pyproject_is_staged(repo: Repo) -> None:

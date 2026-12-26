@@ -1,13 +1,3 @@
-"""Property-based tests, additive on top of the calibrated-threshold example suite.
-
-See docs/runbooks/property-based-testing.md. `fidelity.py`'s own docstring states
-calibrated numeric thresholds (0.02 garbage density, 0.03 cid-leak fraction, 0.35
-shattered-table fraction) derived from a real bench corpus — the example suite
-checks specific real conversion outputs against those thresholds; this generalizes
-the threshold *boundaries themselves* to arbitrary constructed inputs, which the
-real-corpus examples can't parametrically sweep.
-"""
-
 from __future__ import annotations
 
 from convert_md.fidelity import grade, grade_container
@@ -21,8 +11,6 @@ _CLEAN_TEXT = st.text(alphabet=st.characters(categories=["L", "N"], max_codepoin
 @given(text=_WHITESPACE_ONLY)
 @settings(max_examples=100)
 def test_property_whitespace_only_output_is_always_failed(text: str) -> None:
-    """Generalizes the one empty-string example across any whitespace mix
-    (spaces, tabs, newlines, or none at all)."""
     assert grade(markdown=text, source_size=100) == ("failed", ["all"], ["empty_output"])
 
 
@@ -32,11 +20,6 @@ def test_property_whitespace_only_output_is_always_failed(text: str) -> None:
 )
 @settings(max_examples=100)
 def test_property_garbage_density_above_threshold_is_always_partial(garbage_count: int, clean_count: int) -> None:
-    """For any construction where the garbage-character fraction provably
-    exceeds the calibrated 0.02 threshold, the verdict is always partial with
-    "encoding" flagged — not just the one hand-picked garbled document.
-    """
-    # \x01 is one of _GARBAGE_RE's matched control bytes; "a" never matches it.
     markdown = ("\x01" * garbage_count) + ("a" * clean_count)
     density = garbage_count / len(markdown)
     if density > 0.02:
@@ -48,12 +31,6 @@ def test_property_garbage_density_above_threshold_is_always_partial(garbage_coun
 @given(text=_CLEAN_TEXT)
 @settings(max_examples=150)
 def test_property_clean_short_text_always_grades_high(text: str) -> None:
-    """For any non-empty, garbage-free, cid-free text short enough to stay
-    under the structure-check's large-document threshold, with the yield
-    check skipped (grade_container) (so this isolates the garbage/cid/shatter checks specifically,
-    not yield), the grade is always high — generalizing beyond one clean
-    example to the whole space of "boring, well-behaved" input.
-    """
     verdict, lost, warnings = grade_container(markdown=text, source_size=100)
     assert verdict == "high"
     assert lost == []

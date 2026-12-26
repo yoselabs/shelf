@@ -1,5 +1,3 @@
-"""One git hook tool, prek (owner decision 2026-12-18): a foreign tool or a core.hooksPath is a failing row with a fix `apply` runs."""
-
 from __future__ import annotations
 
 import json
@@ -34,8 +32,6 @@ def _husky(repo: Repo) -> None:
 
 
 class _Runner:
-    """Records each command; runs the git ones for real, pretends the rest (pnpm, prek) worked."""
-
     def __init__(self) -> None:
         self.calls: list[list[str]] = []
 

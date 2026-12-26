@@ -1,5 +1,3 @@
-"""Quoted data stays inert; substitutions and redirects remain observable."""
-
 from __future__ import annotations
 
 import pytest

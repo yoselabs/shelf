@@ -1,5 +1,3 @@
-"""``Bd.close_owned`` and the other 0.9.0 additions, over the scripted bd."""
-
 from __future__ import annotations
 
 import json

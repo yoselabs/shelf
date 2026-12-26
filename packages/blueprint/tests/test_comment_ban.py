@@ -1,0 +1,142 @@
+from __future__ import annotations
+
+from typing import TYPE_CHECKING
+
+import pytest
+from blueprint import comment_ban
+from blueprint.testing import run_cli
+from hypothesis import given
+from hypothesis import strategies as st
+
+if TYPE_CHECKING:
+    from blueprint.testing import Repo
+
+
+def _rules(repo: Repo, name: str, text: str) -> list[str]:
+    repo.write(name, text)
+    return [hit.rule for hit in comment_ban.scan(repo.root, comment_ban.code(repo.root))]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "#!/usr/bin/env python3\n# /// script\n# dependencies = []\n# ///\nx = 1\n",
+        "import a  # noqa: PLC0415  # type: ignore[missing-import]\n",
+        "x = 1  # noqa: E501\ny = 2  # type: ignore[assignment]\nz = 3  # pyrefly: ignore\nw = b''.decode()  # lossy-ok: display\n",
+        's = "# not a comment"\nd = """data"""\n',
+        '@mcp.tool()\ndef search():\n    """Read by MCP."""\n    return 1\n',
+        'server.tool(search, description="Search.")\n',
+        '@read(open_world=False)\ndef f():\n    """Read as help."""\n    return 1\n',
+        "def f():\n    pass  # a2effect: may-raise ValueError\n",
+        '@verbs.read\nasync def show():\n    """Read as help."""\n    return 1\n',
+        '@app.command("go")\ndef go():\n    """Read by the CLI."""\n',
+        'class Query(BaseModel):\n    """Read by the schema."""\n',
+        '"""Read as help."""\nimport argparse\nargparse.ArgumentParser(description=__doc__)\n',
+        'cli = VerbCli({"a": a}, docs={"a": "Do a."})\n',
+    ],
+)
+def test_what_a_program_reads_stays(repo: Repo, text: str) -> None:
+    assert _rules(repo, "a.py", text) == []
+
+
+@pytest.mark.parametrize(
+    ("text", "rule"),
+    [
+        ("# why\nx = 1\n", "py-no-comment"),
+        ("x = 1  # TODO\n", "py-no-comment"),
+        ('"""Module."""\nx = 1\n', "py-no-docstring"),
+        ('"""Module."""\nd = fn.__doc__\n', "py-no-docstring"),
+        ('def f():\n    """Doc."""\n    return 1\n', "py-no-docstring"),
+        ('class A:\n    """Doc."""\n', "py-no-docstring-sole"),
+        ('@functools.cache\ndef f():\n    """Doc."""\n    return 1\n', "py-no-docstring"),
+        ('x = 1\n"""A note."""\n', "py-no-docstring"),
+        ("x = 1  # noqa: E501 because it is long\n", "py-directive-prose"),
+        ('cli = VerbCli({"a": a})\n', "py-cli-needs-help"),
+        ("server.tool(search)\n", "py-tool-needs-description"),
+        ("# ast-grep-ignore\nx = 1\n", "ast-grep-ignore"),
+        ("x = 1  #! because\n", "py-no-comment"),
+        ("x = 1\n#! because\n", "py-no-comment"),
+        ("x = 1  # /// script\n", "py-no-comment"),
+        ("# /// script\n# why\nx = 1\n", "py-no-comment"),
+        ("# /// script\n# dependencies = []\n# ///\n# why\nx = 1\n", "py-no-comment"),
+    ],
+)
+def test_the_rest_fails(repo: Repo, text: str, rule: str) -> None:
+    assert rule in _rules(repo, "a.py", text)
+
+
+@pytest.mark.parametrize(
+    ("name", "text", "rules"),
+    [
+        ("a.ts", "// why\nconst a = 1;\n", ["ts-no-comment"]),
+        ("a.js", "/** Doc. */\nconst a = 1;\n", ["tsx-no-comment"]),
+        ("a.ts", "// @ts-expect-error\nconst a: number = '';\nconst s = '// no';\n", []),
+        ("a.sh", "#!/bin/sh\n# why\necho '# no'\n", ["sh-no-comment"]),
+        ("a.sh", "#!/bin/sh\n# shellcheck disable=SC2086\necho $1\n", []),
+        ("run-it", "#!/usr/bin/env bash\necho 1 # why\n", ["sh-no-comment"]),
+        ("run-it", "#!/usr/bin/env python3\n# why\n", ["py-no-comment"]),
+        ("a.sh", "#!/bin/sh\necho 1 #! why\n", ["sh-no-comment"]),
+    ],
+)
+def test_the_other_languages(repo: Repo, name: str, text: str, rules: list[str]) -> None:
+    assert _rules(repo, name, text) == rules
+
+
+def test_a_rendered_file_and_an_untracked_ignored_file_are_left_out(repo: Repo) -> None:
+    repo.write(".config/blueprint/workspace-init", "#!/bin/sh\n# rendered\n")
+    repo.write(".gitignore", "out/\n")
+    repo.write("out/a.py", "# why\n")
+    repo.write(".ignore", "kept.py\n")
+    repo.write("kept.py", "# why\n")
+    assert [h.path for h in comment_ban.scan(repo.root, comment_ban.code(repo.root))] == ["kept.py"]
+
+
+def test_the_fix_removes_without_changing_behaviour(repo: Repo) -> None:
+    before = (
+        '#!/usr/bin/env python3\n"""Module."""\n\n# leading\nx = "# kept"  # trailing\ny = 2  # noqa: E501 too long to split\n\n\n'
+        'class A:\n    """Doc."""\n\n\ndef f(a):\n    """Doc."""\n    # inner\n    return a\n'
+    )
+    repo.write("a.py", before)
+    repo.write("a.ts", "const a = 1; // why\n/*\n * block\n */\nconst b = 2 /* mid */ + a;\n")
+    assert run_cli(["gate", "comments", "--fix", "--repo", str(repo.root)]).returncode == 0
+    assert (repo.root / "a.py").read_text() == (
+        '#!/usr/bin/env python3\n\nx = "# kept"\ny = 2  # noqa: E501\n\n\nclass A:\n    pass\n\n\ndef f(a):\n    return a\n'
+    )
+    assert (repo.root / "a.ts").read_text() == "const a = 1;\nconst b = 2  + a;\n"
+
+
+def test_the_message_says_what_to_do_and_the_owners_approval_is_the_exit(repo: Repo) -> None:
+    repo.write("a.py", "# why\nx = 1\n")
+    repo.commit()
+    result = run_cli(["gate", "comments", "--repo", str(repo.root)])
+    assert result.returncode == 1
+    assert "a.py:1: py-no-comment" in result.stdout
+    assert "rewrite or rethink it" in result.stdout
+    repo.write(
+        ".config/blueprint.toml",
+        '[[approval]]\nrule = "ban:py-no-comment"\nfile = "a.py"\ncount = 1\nreason = "r"\ndecided_by = "owner"\n'
+        "confirmed_on = 2026-01-01\n",
+    )
+    assert run_cli(["gate", "comments", "--repo", str(repo.root)]).returncode == 0
+
+
+@given(st.lists(st.sampled_from(["# noqa: E501", "# type: ignore[x]", "# lossy-ok: display", " because", "  ", "#"])).map("".join))
+def test_cutting_the_prose_of_a_directive_is_final(comment: str) -> None:
+    kept = comment_ban.bare(comment)
+    assert kept is None or comment_ban.bare(kept) == kept
+
+
+def test_a_folder_the_owner_excepted_from_detection_is_left_alone(repo: Repo) -> None:
+    repo.write(
+        ".config/blueprint.toml",
+        '[[override]]\nid = "detection"\nscope = "cases"\nreason = "fixtures"\nexpires = 2999-01-01\n'
+        'decided_by = "owner"\nconfirmed_on = "2026-01-02"\n',
+    )
+    repo.write("cases/a.py", "# part of the fixture\n")
+    repo.write("b.py", "# why\n")
+    assert [hit.path for hit in comment_ban.scan(repo.root, comment_ban.code(repo.root))] == ["b.py"]
+
+
+def test_cutting_prose_keeps_every_directive_in_order() -> None:
+    both = "# noqa: E501 long  # type: ignore[x] stubs  # noqa: B006"
+    assert comment_ban.bare(both) == "# noqa: E501  # type: ignore[x]  # noqa: B006"

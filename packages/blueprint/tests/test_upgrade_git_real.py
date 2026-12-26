@@ -1,5 +1,3 @@
-"""The upgrade's clean-against-HEAD check, against a real git index (no mocked subprocess)."""
-
 from __future__ import annotations
 
 import subprocess

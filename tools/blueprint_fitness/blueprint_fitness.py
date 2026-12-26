@@ -1,13 +1,3 @@
-"""Registry fitness (blueprint W2): over a whole blueprint-suite run, every checkpoint is seen passing and not passing.
-
-A pytest plugin records `(checkpoint id, verdict)` from every evaluation `blueprint.runner` makes, before any override
-is applied, in every process (xdist workers append to one directory the controller makes). When the whole
-`packages/blueprint/tests` suite has run green, each registered checkpoint and each tool role of the shipped stack
-profiles must have been seen both PASSING and FAILING or NOT SET UP, except the gaps in
-`packages/blueprint/tests/known_gaps.toml`. A gap names its bead; one the suite now covers must be deleted, so the
-list only shrinks. A partial selection (`-k`, a node id, a test file left out) asserts nothing; the default `-m "not browser"` is not one.
-"""
-
 from __future__ import annotations
 
 import json
@@ -37,14 +27,12 @@ _state: dict[str, object] = {"controller": False, "required": frozenset(), "orig
 
 
 def direction(verdict: str) -> str | None:
-    """Which side of the fitness a verdict counts for; None for the verdicts that prove nothing."""
     if verdict == "passing":
         return "passing"
     return "adverse" if verdict in _ADVERSE else None
 
 
 def load_gaps(path: Path = GAPS) -> tuple[set[tuple[str, str]], list[str]]:
-    """The allowed (id, direction) gaps and every problem with the file."""
     if not path.is_file():
         return set(), []
     gaps: set[tuple[str, str]] = set()
@@ -62,7 +50,6 @@ def load_gaps(path: Path = GAPS) -> tuple[set[tuple[str, str]], list[str]]:
 
 
 def judge(observed: Iterable[tuple[str, str]], required: Iterable[str], gaps: set[tuple[str, str]]) -> list[str]:
-    """What is wrong: a required checkpoint not seen in a direction and not allowed, a gap the suite now covers or names no checkpoint."""
     seen = {(cid, side) for cid, verdict in observed if (side := direction(verdict))}
     ids = set(required)
     problems: list[str] = []
@@ -94,11 +81,6 @@ def _required() -> frozenset[str]:
 
 
 def observations(check_id: str, subs: Iterable[Sub]) -> list[tuple[str, str]]:
-    """What one evaluation shows: each row's own verdict, and for a check that emits rows under other ids, its id too.
-
-    A family such as `stack.python-pin` has no row of its own id (its rows are `stack.python-uv.python-pin`, ...), so each
-    row's verdict also counts for the family: it is fit once any of its rows was seen on each side.
-    """
     seen = [(sub.id, str(sub.finding.verdict)) for sub in subs]
     return seen + [(check_id, verdict) for sub_id, verdict in seen if sub_id != check_id]
 
@@ -141,13 +123,12 @@ def _whole_suite(session: pytest.Session) -> bool:
 
 
 def pytest_collection_finish(session: pytest.Session) -> None:
-    """Each process notes the blueprint test files it collected: under xdist the controller collects nothing itself."""
     files = {Path(str(item.fspath)).name for item in session.items if SUITE in Path(str(item.fspath)).parents}
     directory = os.environ.get(_ENV)
     if directory is not None:
         Path(directory, f"{os.getpid()}.collected").write_text("\n".join(sorted(files)), encoding="utf-8")
     if _state["controller"]:
-        _state["required"] = _required()  # before any test runs: a test's own registrations are not requirements
+        _state["required"] = _required()
 
 
 def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:

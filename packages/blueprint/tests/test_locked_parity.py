@@ -1,5 +1,3 @@
-"""The `stack.python-uv.locked-parity` row: a locked tool version is no lower than the advertised one, or the row names the exact remedy."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

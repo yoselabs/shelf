@@ -25,7 +25,3 @@ packages = ["src/git_porcelain"]
 
 [tool.ruff]
 extend = "../../pyproject.toml"
-
-[tool.ruff.lint.extend-per-file-ignores]
-# These public failure names follow git's conditions and the consumer's existing taxonomy.
-"src/git_porcelain/errors.py" = ["N818"]

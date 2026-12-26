@@ -1,22 +1,3 @@
-"""No optionality (Article III): a bool parameter with a default is a mode, and each one is a named, justified row.
-
-ruff FBT covers positional bools only. This check covers every function and method in `packages/*/src`
-that takes a parameter annotated `bool`, `bool | None` or `Optional[bool]` WITH a default, keyword-only
-included, private helpers included. A hit is keyed `package:function:parameter`, so one flag repeated on
-a Protocol, its real and fake implementations is one row. The rows below are the CURRENT hits, triaged in docs/bool-modes-triage.md;
-a new bool mode fails the gate,
-a row whose flag is gone must be deleted. Reason prefixes:
-
-- `split:` the flag picks between two behaviours of one operation; the reason names the separate type or function
-- `fact:` the flag is data about one call, one value or one error (or a third-party library's own option), not a code path
-- `cost:` the default is the complete or durable answer and the flag skips or adds a named cost (Article IX); ADR 0030
-- `construction:` chosen once when the object is built, never per call; ADR 0030
-
-Tolerance is a handler, not a flag (Article III, ADR 0030): a second check below covers public parameters named
-force, overwrite, missing_ok, exist_ok, ignore_errors or check, and public parameters annotated Literal or an Enum
-(the same flag in a coat). Each hit needs a row in `_POLICY_ALLOWED` with a reason.
-"""
-
 import ast
 from collections.abc import Iterator
 from pathlib import Path
@@ -31,7 +12,6 @@ def _is_bool(annotation: ast.expr | None) -> bool:
 
 
 def _bool_modes(source: Source) -> Iterator[Hit]:
-    """`package:function:parameter` for every parameter annotated bool with a default."""
     for node in ast.walk(source.tree):
         if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef):
             continue
@@ -83,7 +63,6 @@ _ALLOWED = {
         "the parser records the command's output format, keeping one shared validator",
         "git-porcelain:parse_ls_files:directory",
     ),
-    # --- cost opt-ins and construction config (ADR 0030) ---
     **rows(
         "cost: durability tier of one write (fsync or not); the default is the safe one, off is for caches and hot state; ADR 0030",
         "any-json-doc:__init__:fsync",
@@ -112,13 +91,11 @@ _ALLOWED = {
         "git-porcelain:run:pin",
         "git-porcelain:try_run:pin",
     ),
-    # --- splits: the flag adds a second operation, which also exists on its own ---
     **rows(
         "split: bump=True is enqueue plus the separate Work.bump(keys) on the keys that already existed; a feeder gets one call "
         "and one Enqueued as evidence, any other caller uses bump() alone",
         "any-work:enqueue:bump",
     ),
-    # --- facts: data about one call, value or error ---
     **rows(
         "fact: the include/skip choice is trafilatura's own extraction option, passed through; the page "
         "decides which regions are boilerplate",
@@ -229,7 +206,6 @@ _ENUM_BASES = frozenset({"Enum", "StrEnum", "IntEnum", "Flag", "IntFlag"})
 
 
 def _enums_and_aliases(tree: ast.Module) -> set[str]:
-    """Names in one module that stand for a Literal or an Enum: Enum subclasses and `X = Literal[...]` aliases."""
     names: set[str] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.ClassDef) and any(ast.unparse(base).split(".")[-1] in _ENUM_BASES for base in node.bases):
@@ -243,7 +219,6 @@ def _enums_and_aliases(tree: ast.Module) -> set[str]:
 
 
 def _policy_params(source: Source) -> Iterator[Hit]:
-    """`package:function:parameter` for each public function parameter that is a tolerance or policy switch."""
     coats = _enums_and_aliases(source.tree)
     for node in ast.walk(source.tree):
         if not isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) or (node.name.startswith("_") and node.name != "__init__"):

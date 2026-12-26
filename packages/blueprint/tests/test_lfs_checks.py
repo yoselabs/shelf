@@ -1,5 +1,3 @@
-"""LFS: a repo that declares LFS keeps every binary blob a pointer, and each clone has the LFS filter installed."""
-
 from __future__ import annotations
 
 import os
@@ -21,7 +19,6 @@ _BINARY = b"\x89PNG\r\n\x1a\n\x00\x00\x00binary"
 
 @pytest.fixture(autouse=True)
 def _no_user_git_config(monkeypatch: pytest.MonkeyPatch) -> None:
-    # A `git lfs install` in the developer's global config would turn every fixture binary into a real pointer.
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
 
@@ -34,7 +31,6 @@ def _rows(repo: Repo, *, audit: bool = False) -> dict[str, tuple[Verdict, str]]:
 
 def _lfs_repo(repo: Repo) -> None:
     repo.write(".gitattributes", "*.png filter=lfs diff=lfs merge=lfs -text\n")
-    # A filter that stores what it is given, so the index holds exactly the bytes the test writes.
     repo.git("config", "filter.lfs.clean", "cat")
     repo.git("config", "filter.lfs.smudge", "cat")
 
@@ -63,7 +59,6 @@ def test_a_binary_no_pattern_covers_fails(repo: Repo) -> None:
 
 
 def test_a_binary_committed_raw_under_an_lfs_pattern_fails(repo: Repo) -> None:
-    # The clone had no LFS filter: git stored the bytes, not a pointer.
     _lfs_repo(repo)
     (repo.root / "logo.png").write_bytes(_BINARY)
     repo.commit()
@@ -122,8 +117,6 @@ def test_a_failing_check_attr_is_not_checked_with_git_stderr_not_a_pass(repo: Re
 
 
 class _RecordingCtx:
-    """Stands in for Context: records each `git check-attr` argv and answers every path as LFS-covered."""
-
     def __init__(self) -> None:
         self.argvs: list[tuple[str, ...]] = []
 
@@ -139,4 +132,4 @@ def test_many_long_paths_never_overflow_one_command_line() -> None:
     under = _lfs_paths(ctx, paths)  # type: ignore[arg-type]
     assert under == set(paths)
     assert len(ctx.argvs) > 1
-    assert max(sum(len(a) + 1 for a in argv) for argv in ctx.argvs) < 16_000  # Windows caps one command line near 32k
+    assert max(sum(len(a) + 1 for a in argv) for argv in ctx.argvs) < 16_000

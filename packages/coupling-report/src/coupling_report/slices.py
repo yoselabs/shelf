@@ -1,10 +1,3 @@
-"""Draft one import-linter `protected` contract per folder of a package: private modules are importable only from inside their folder.
-
-A folder is a slice; its `api` module (and its `__init__`) is the public door. The contracts live in a managed region of the
-import-linter config, so a human's prose and the reviewed `ignore_imports` of an existing contract survive a re-generation, and
-generation never invents an exception from the source's imports.
-"""
-
 from __future__ import annotations
 
 from configparser import ConfigParser
@@ -65,11 +58,6 @@ def _slice_contract(owner: str, private: list[str], owned: list[str], previous: 
 
 
 def slice_contracts(root: Path, package: str, config_text: str, *, source: str = "src", max_depth: int = MAX_DEPTH) -> str:
-    """`config_text` with its generated region rewritten to one contract per folder of `package` (found at `root/source/package`).
-
-    A folder with no private module gets none. A folder deeper than `max_depth` levels raises `ValueError`: it needs a layout
-    decision, not a contract. Text outside the markers is byte-for-byte unchanged; with no markers yet the region is appended.
-    """
     previous = ConfigParser(interpolation=None)
     previous.read_string(config_text)
     files = _modules(root, source, package)

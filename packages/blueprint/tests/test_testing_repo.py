@@ -1,5 +1,3 @@
-"""`blueprint.testing.Repo.create` is on the path of ~900 tests: one git process per repo, not three (Defender scans every start)."""
-
 from __future__ import annotations
 
 import subprocess

@@ -1,5 +1,3 @@
-"""Task body templates. Fill every ``<...>`` and the body passes ``task-spec lint one``."""
-
 from __future__ import annotations
 
 KINDS = ("feature", "bug")

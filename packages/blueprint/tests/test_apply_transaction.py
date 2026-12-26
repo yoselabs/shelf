@@ -1,6 +1,3 @@
-"""`blueprint apply` is one transaction and renders with the pin it writes (shelf-nbmm.161, shelf-nbmm.162): a failed write puts
-every file back, and the last write is the pinned blueprint's own render, so the gate's `repo:blueprint` step finds no difference."""
-
 from __future__ import annotations
 
 import hashlib
@@ -40,7 +37,6 @@ def _tree(root: Path) -> dict[str, str]:
 
 
 def _stale_pin_and_a_legacy_part(repo: Repo, package: str, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The proof's repo in small: a legacy part its justfile imports (reconcile deletes and edits), a stale shelf pin (uv lock)."""
     monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v2")
     repo.write("pyproject.toml", _PY + _SOURCE.format(name=package, tag="blueprint-v1"))
     repo.write("uv.lock", "version = 1\n")
@@ -86,17 +82,16 @@ def test_an_apply_restores_files_it_deleted_and_folders_it_made(
     assert _approve(repo) == 1
     assert _tree(repo.root) == before
     assert (repo.root / _PART).is_file()
-    assert "wrote" not in capsys.readouterr().out  # the migration's own "wrote ..." lines were undone too (shelf-nbmm.166)
+    assert "wrote" not in capsys.readouterr().out
 
 
 def test_the_last_write_of_an_apply_is_the_pinned_blueprints_render(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    """shelf-nbmm.162: apply pinned a tag and rendered with the engine that ran it, so the gate's render check was red at once."""
     _stale_pin_and_a_legacy_part(repo, "blueprint", monkeypatch)
     calls: list[tuple[str, ...]] = []
 
     def record(argv: tuple[str, ...], **_kwargs: object) -> None:
         calls.append(argv)
-        if "gate" in argv:  # the pinned engine writes its own render last
+        if "gate" in argv:
             (repo.root / ".config/blueprint/base.just").write_text("# by the pinned engine\n")
 
     monkeypatch.setattr(upgrade_steps, "run_process", record)
@@ -134,7 +129,6 @@ esac
 
 
 def _pin_differs_from_the_running_engine(repo: Repo, monkeypatch: pytest.MonkeyPatch, *, pinned_tag: str = "blueprint-v1") -> None:
-    """A repo on a pin of blueprint whose pinned engine renders base.just its own way; `blueprint-v1` is the current tag."""
     monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v1")
     repo.write("pyproject.toml", _PY + _SOURCE.format(name="blueprint", tag=pinned_tag))
     repo.write("uv.lock", "version = 1\n")
@@ -155,7 +149,6 @@ def _plan(repo: Repo) -> status.Status:
 
 
 def test_after_an_apply_the_plan_does_not_list_what_the_pinned_engine_rendered(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    """shelf-nbmm.164: apply ended with the pinned render but the plan judged it with the running engine: 3 render diffs, forever."""
     _pin_differs_from_the_running_engine(repo, monkeypatch)
     assert any(".config/blueprint/base.just" in line for line in _plan(repo).drift)
     assert _approve(repo) in {0, 1}
@@ -165,7 +158,6 @@ def test_after_an_apply_the_plan_does_not_list_what_the_pinned_engine_rendered(r
 
 
 def test_an_apply_that_moves_the_pin_also_leaves_a_plan_with_nothing_to_write(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    """The proof's path: the pin moves inside the apply, and the engine at the new pin renders last."""
     _pin_differs_from_the_running_engine(repo, monkeypatch, pinned_tag="blueprint-v0")
     assert any("shelf pins to blueprint-v1" in step for step in _plan(repo).writes)
     assert _approve(repo) in {0, 1}
@@ -197,7 +189,6 @@ def test_a_pinned_engine_that_cannot_answer_is_said_and_the_running_engine_judge
 
 
 def test_the_fallback_to_the_running_engine_is_named_in_the_plans_state_line(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    """D19: a verdict that is not the gate's must not hide on stderr (the Run 3 failure with no visible cause)."""
     _pin_differs_from_the_running_engine(repo, monkeypatch)
     (repo.bin_dir / "uv").write_text("#!/bin/sh\nexit 7\n")
     first = status.text(_plan(repo)).splitlines()[0]
@@ -208,7 +199,6 @@ def test_the_fallback_to_the_running_engine_is_named_in_the_plans_state_line(rep
 def test_a_pinned_engine_that_cannot_answer_prints_its_stderr_and_the_report_exits_non_zero(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """shelf-nbmm.221.7 (D4): the fallback hid the child's cause and a plan with no drift exited 0."""
     _pin_differs_from_the_running_engine(repo, monkeypatch)
     (repo.bin_dir / "uv").write_text("#!/bin/sh\necho 'no such tag blueprint-v0' >&2\nexit 7\n")
     code = status.command(repo.root, repo.env, audit=False, as_json_=False, concern=None, write=False)
@@ -224,7 +214,6 @@ def test_a_pinned_engine_that_answers_leaves_the_state_line_plain(repo: Repo, mo
 def test_a_failed_apply_says_what_failed_and_prints_none_of_what_it_had_done(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """shelf-nbmm.166: 'reconciled legacy part ...' after 'every file is back' read as done."""
     _stale_pin_and_a_legacy_part(repo, "any-agent", monkeypatch)
 
     def dead_index(argv: tuple[str, ...], **_kwargs: object) -> None:

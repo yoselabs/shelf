@@ -6,7 +6,7 @@ readme = "README.md"
 authors = [{ name = "yoselabs" }]
 requires-python = ">=3.12"
 license = "Apache-2.0"
-dependencies = ["verb-cli>=0.2,<1"]
+dependencies = ["verb-cli>=0.11,<1"]
 
 [tool.uv.sources]
 verb-cli = { workspace = true }

@@ -1,9 +1,3 @@
-"""`blueprint gate shellcheck`: shellcheck over every shell code file, each passed by name (shelf-qoh5.2).
-
-The list is `blueprint.code_files`: an ending or a shebang makes a file shell, so a hook with no ending and a script in a hidden
-folder are read too. The per-commit form reads the ones changed against the base, all of them when `.shellcheckrc` or no base says so.
-"""
-
 from __future__ import annotations
 
 import subprocess
@@ -20,7 +14,6 @@ _CONFIGS = (".shellcheckrc",)
 
 
 def shellcheck(repo: Path, *, whole: bool) -> int:
-    """shellcheck's exit code over the selected files; 2 when they cannot be listed or the tool is not there."""
     files = code_files.listed(repo, code_files.SHELL)
     if files is None:
         sys.stderr.write("scripts: git cannot list the files of this repository\n")

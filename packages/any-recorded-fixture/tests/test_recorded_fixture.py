@@ -1,5 +1,3 @@
-"""Recorded exchanges replay as stable golden cases."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

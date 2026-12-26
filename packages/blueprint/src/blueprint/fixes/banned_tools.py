@@ -1,5 +1,3 @@
-"""The fixes of the banned-tool rows `tools.biome-only` and `tools.prek-only`: remove the foreign tool, install the one that replaces it."""
-
 from __future__ import annotations
 
 from pathlib import PurePosixPath
@@ -25,7 +23,6 @@ def _manifest_folder(manifest: str) -> str:
 
 
 def _node_removals(ctx: Context, family: banned.Family) -> tuple[dict[str, list[str]], list[str]]:
-    """The node dependencies (manifest -> names) and the config files of the family's foreign tools."""
     removals: dict[str, list[str]] = {}
     files: list[str] = []
     for tool in family.tools:
@@ -36,7 +33,6 @@ def _node_removals(ctx: Context, family: banned.Family) -> tuple[dict[str, list[
 
 
 def replace_with_biome(ctx: Context) -> Fix | None:
-    """Remove eslint and prettier (dependencies, config files) and install Biome with a config where the first manifest is."""
     family = next(f for f in banned.families() if f.id == "biome-only")
     removals, files = _node_removals(ctx, family)
     if not removals and not files:
@@ -50,7 +46,6 @@ def replace_with_biome(ctx: Context) -> Fix | None:
 
 
 def _uv_removals(ctx: Context, family: banned.Family) -> list[list[str]]:
-    """`uv remove` per python dependency of a foreign hook tool, at the place (group, extra) and in the folder that holds it."""
     hits = sorted({hit for tool in family.tools for hit in banned.python_dep_hits(ctx, tool)})
     return [
         ["uv", "remove", *(["--directory", folder] if folder else []), *flags, name]
@@ -60,8 +55,6 @@ def _uv_removals(ctx: Context, family: banned.Family) -> list[list[str]]:
 
 
 def replace_with_prek(ctx: Context) -> Fix | None:
-    """One git hook tool (owner decision 2026-12-18): remove the foreign tool (node dependencies, config files), write the hook config
-    when the repo has none, install prek's hooks."""
     family = next(f for f in banned.families() if f.id == "prek-only")
     removals, files = _node_removals(ctx, family)
     commands = [_pnpm_in(_manifest_folder(m), "remove", *sorted(names)) for m, names in sorted(removals.items())]

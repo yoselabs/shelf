@@ -1,5 +1,3 @@
-"""Boundary guard: any-browser must not import a host framework (kept reusable)."""
-
 from __future__ import annotations
 
 import ast

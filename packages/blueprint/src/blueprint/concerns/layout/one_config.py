@@ -1,9 +1,3 @@
-"""`layout.one-config-per-tool`: a tool's config is defined once per repo; a project that differs extends the shared base (ADR 0035).
-
-The same tool configured in two project folders with identical or near-identical content is a copy that will drift. The remedy is the
-tool's own extend mechanism (a project then carries only the delta), or, for a tool with none, a waiver with a reason.
-"""
-
 from __future__ import annotations
 
 import json
@@ -28,17 +22,14 @@ _ID = "layout.one-config-per-tool"
 _STATEMENT = (
     "a tool's config is defined once per repo: a project that differs extends the shared base and carries only the delta (ADR 0035)"
 )
-_MIN_ITEMS = 3  # a config with fewer settings is not worth a base
-_SAME = 0.7  # Jaccard share of settings at or above which two configs are one copy
+_MIN_ITEMS = 3
+_SAME = 0.7
 _DEPTH = 4
-# Folders whose configs are inputs the repo judges or teaches with, never the repo's own settings.
 _NOT_OURS = frozenset({"fixtures", "examples", "testdata", "vendor", "third_party", "site-packages"})
 
 
 @dataclass(frozen=True)
 class Tool:
-    """A tool whose config can be copied: the file names, and the way a project extends a shared base (None: the tool cannot)."""
-
     name: str
     files: tuple[str, ...]
     base: str
@@ -69,7 +60,6 @@ _COMMENT = re.compile(r"^\s*(//|#)")
 
 
 def _flatten(value: object, prefix: str = "") -> set[str]:
-    """Every leaf setting as `dotted.key=value` (a list is one leaf per element), so two configs compare setting by setting."""
     if isinstance(value, dict):
         out: set[str] = set()
         for key, child in value.items():
@@ -81,12 +71,10 @@ def _flatten(value: object, prefix: str = "") -> set[str]:
 
 
 def _config_lines(text: str) -> set[str]:
-    """The non-comment lines of a config that is neither TOML nor JSON (YAML and the like): the settings, line by line."""
     return {line.strip() for line in text.splitlines() if line.strip() and not _COMMENT.match(line)}
 
 
 def _read_config(ctx: Context, rel: str, text: str) -> dict[str, object] | set[str]:
-    """The parsed TOML or JSON object of a config; the non-comment lines for anything else (YAML, or JSON with trailing commas)."""
     if rel.endswith(".toml"):
         return ctx.toml(rel) or _config_lines(text)
     if rel.endswith((".json", ".jsonc", "rc")):
@@ -109,7 +97,6 @@ def _extends(data: object, tool: Tool) -> bool:
 
 
 def _definitions(ctx: Context, tool: Tool) -> list[tuple[str, set[str]]]:
-    """`(repo-relative file, settings)` of every definition of `tool` that is not already an extension, within `_DEPTH` folders."""
     found: list[tuple[str, set[str]]] = []
     for name in tool.files:
         for path in walk(ctx.repo, name, _DEPTH):
@@ -138,12 +125,10 @@ def _same(a: set[str], b: set[str]) -> float:
 
 
 def _up(rel: str) -> str:
-    """The path from the folder of `rel` back to the repo root."""
     return "../" * len(Path(rel).parent.parts)
 
 
 def judge(ctx: Context) -> Finding:
-    """Pass unless one tool has two definitions that are copies of each other; name the pair and the tool's extend mechanism."""
     evidence: list[str] = []
     remedies: list[str] = []
     for tool in TOOLS:

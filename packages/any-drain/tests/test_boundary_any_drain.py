@@ -1,5 +1,3 @@
-"""The drain imports no consumer app and nothing beyond any-outbox and sqlite-store."""
-
 from __future__ import annotations
 
 import ast

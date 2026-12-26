@@ -6,7 +6,6 @@ import pytest
 
 from any_failure_fp import fingerprint, head
 
-# A host's own id shape: a prefix, or any hyphenated token holding a digit.
 BEAD = re.compile(
     r"\b(?:(?:tl|lifesim|task|bead|fld)[.-][a-z0-9]+(?:[.-][a-z0-9]+)*|(?=[a-z0-9.-]*\d)[a-z][a-z0-9]*(?:[.-][a-z0-9]+)+)\b",
     re.IGNORECASE,
@@ -113,7 +112,6 @@ def test_head_of_a_short_fingerprint_is_itself() -> None:
 
 
 def test_a_youtube_bot_check_is_one_fingerprint_whatever_the_video() -> None:
-    # yt-dlp prints the 11-character video id (letters, digits, - and _, so not a hex SHA): the host names that shape.
     video = {"video": re.compile(r"(?<=\[youtube\] )[\w-]{11}(?=:)")}
     text = (
         "ERROR: [youtube] {vid}: Sign in to confirm you're not a bot. Use --cookies-from-browser or --cookies for the authentication. "
@@ -124,4 +122,4 @@ def test_a_youtube_bot_check_is_one_fingerprint_whatever_the_video() -> None:
     assert a == b
     assert "<video>" in a
     bare = [fingerprint(text.format(vid=v)) for v in ("dQw4w9WgXcQ", "abcdEFGhijK")]
-    assert bare[0] != bare[1]  # without `ids` the id keeps them apart
+    assert bare[0] != bare[1]

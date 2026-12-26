@@ -1,5 +1,3 @@
-"""CLI completion scenarios at the harness/run boundary; no child processes or network."""
-
 import asyncio
 import importlib
 import json
@@ -18,7 +16,6 @@ from any_llm.select import DEFAULT_ORDER, DEFAULT_PROVIDER
 
 
 def _env(tmp_path: Path, binary: str, **more: str) -> dict[str, str]:
-    """An injected environment whose PATH holds one executable `binary`: the only place discovery may look."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir(exist_ok=True)
     exe = bin_dir / binary
@@ -35,7 +32,6 @@ def backend(request, monkeypatch, tmp_path):
     async def to_thread(function, *args):
         return function(*args)
 
-    # Keep the supervisor boundary fake, including its executor dispatch.
     monkeypatch.setattr("any_llm.providers._agent.asyncio.to_thread", to_thread)
     return provider, getattr(provider, adapter)(env=_env(tmp_path, binary)), binary
 
@@ -47,7 +43,7 @@ def test_success_and_launch_safeguards(backend, monkeypatch):
             **backend[1]._env,
             "ANTHROPIC_API_KEY": "must-not-bill",
             "OPENAI_API_KEY": "must-not-bill",
-            "CLAUDE_CODE_SIMPLE": "1",  # what --bare sets: it would hide the subscription login from claude
+            "CLAUDE_CODE_SIMPLE": "1",
         }
     )
     specs = []
@@ -87,12 +83,12 @@ def test_success_and_launch_safeguards(backend, monkeypatch):
         assert spec.argv[spec.argv.index("--system-prompt") + 1] == "rules"
         assert "--append-system-prompt" not in spec.argv
     else:
-        assert "exec" in spec.argv and "--json" in spec.argv
-    assert spec.cwd != str(Path.cwd())  # an empty directory: no project instruction file is discovered
+        assert "exec" in spec.argv
+        assert "--json" in spec.argv
+    assert spec.cwd != str(Path.cwd())
 
 
 def test_pure_completion_closes_the_same_doors_on_every_cli(backend, monkeypatch):
-    """The final LaunchSpec of each CLI provider names what it shuts: user config, rules, tools, hooks, session file."""
     provider, adapter, binary = backend
     seen: dict[str, object] = {}
 
@@ -111,9 +107,9 @@ def test_pure_completion_closes_the_same_doors_on_every_cli(backend, monkeypatch
     }[binary]
     assert all(flag in argv for flag in shut)
     assert seen["empty"] is True
-    assert not Path(str(seen["cwd"])).exists()  # removed once the call ends, failed or not
+    assert not Path(str(seen["cwd"])).exists()
     if binary == "claude":
-        assert argv[argv.index("--system-prompt") + 1] == ""  # empty system still replaces the default prompt
+        assert argv[argv.index("--system-prompt") + 1] == ""
         assert argv[argv.index("--max-turns") + 1] == "1"
 
 
@@ -165,7 +161,6 @@ def test_codex_selection(backend):
 
 
 def test_base_import_without_agent():
-    """A clean interpreter's module graph can import both entry points without the extra."""
     code = """
 import sys
 sys.modules['any_agent'] = None
@@ -227,7 +222,6 @@ _AMBIENT = {
 
 
 def test_claude_child_gets_an_allow_list_not_the_whole_environment(monkeypatch, tmp_path):
-    """Exactly: the user's place, proxy and CA settings, the config folder and the OAuth token (a container login); nothing else."""
     provider = importlib.import_module("any_llm.providers.claude_code_cli")
     kept = {"HTTPS_PROXY": "p", "NODE_EXTRA_CA_CERTS": "/ca", "CLAUDE_CONFIG_DIR": "/c", "CLAUDE_CODE_OAUTH_TOKEN": "tok", "LANG": "C"}
     env = _launched_env(provider, monkeypatch, provider.ClaudeCodeCliAdapter(env={**_env(tmp_path, "claude"), **kept, **_AMBIENT}))
@@ -246,14 +240,13 @@ def test_codex_child_gets_an_allow_list_not_the_whole_environment(monkeypatch, t
         provider.CodexCliAdapter(env={**_env(tmp_path, "codex"), **kept, "CODEX_HOME": original_home, **_AMBIENT}),
     )
     assert {k: env[k] for k in kept} == kept
-    assert env["CODEX_HOME"] != original_home  # sealed completion isolates configuration, retaining authentication by link
-    assert not Path(env["CODEX_HOME"]).exists()  # the adapter cleaned up its temporary home
+    assert env["CODEX_HOME"] != original_home
+    assert not Path(env["CODEX_HOME"]).exists()
     assert "HOME" in env
     assert not set(_AMBIENT) & set(env)
 
 
 def test_discovery_never_consults_the_process_path(backend, monkeypatch, tmp_path):
-    """The injected PATH is the only one searched: a binary on the real PATH but not the injected one is not found."""
     _, adapter, binary = backend
     elsewhere = tmp_path / "elsewhere"
     elsewhere.mkdir()

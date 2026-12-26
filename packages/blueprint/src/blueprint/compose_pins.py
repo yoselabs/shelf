@@ -23,13 +23,11 @@ COMPOSE = re.compile(r"compose[^/]*\.ya?ml$")
 
 
 def _value(raw: str) -> str:
-    """The scalar without a trailing ` # comment` and its quotes."""
     raw = re.sub(r"\s+#.*$", "", raw) if not raw.startswith(("'", '"')) else raw
     return raw.strip().strip("'\"")
 
 
 def check_text(text: str, rel: str, exempt: tuple[str, ...] = ()) -> list[str]:
-    """One finding per `image:` of `text` that is neither digest-pinned nor exempt."""
     findings = []
     for number, line in enumerate(text.splitlines(), 1):
         match = IMAGE.match(line)
@@ -40,13 +38,11 @@ def check_text(text: str, rel: str, exempt: tuple[str, ...] = ()) -> list[str]:
 
 
 def tracked() -> list[Path]:
-    """Tracked compose files (git ls-files)."""
     out = subprocess.run(["git", "ls-files"], capture_output=True, text=True, check=True, timeout=30).stdout.splitlines()
     return [Path(f) for f in out if COMPOSE.search(f)]
 
 
 def main(argv: list[str]) -> int:
-    """Check the given compose files, or every tracked one."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--exempt", action="append", default=[], metavar="PREFIX", help="an image prefix to excuse; repeatable")
     parser.add_argument("files", nargs="*", type=Path, help="compose files to check; default: every tracked one")
@@ -56,7 +52,7 @@ def main(argv: list[str]) -> int:
     errors = [
         e
         for f in files
-        for e in check_text(f.read_text(encoding="utf-8", errors="replace"), f.as_posix(), exempt)  # lossy-ok: parse: a yes/no per line
+        for e in check_text(f.read_text(encoding="utf-8", errors="replace"), f.as_posix(), exempt)  # lossy-ok: parse
     ]
     sys.stdout.write(("\n".join(errors) or f"compose pins: {len(files)} file(s) clean") + "\n")
     return 1 if errors else 0

@@ -1,5 +1,3 @@
-"""tools/preset_refresh/preset_refresh.py (shelf-only) answers --help and changes nothing."""
-
 from __future__ import annotations
 
 import subprocess

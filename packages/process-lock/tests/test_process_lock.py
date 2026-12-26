@@ -1,9 +1,3 @@
-"""One process owns a path (moved from a2kay tests/core/test_owner_lock.py).
-
-The holder runs in a second process: a ``flock`` taken twice in one process is re-entrant
-by design, so only another process can be refused.
-"""
-
 from __future__ import annotations
 
 import contextlib
@@ -39,7 +33,6 @@ _PROBE = "import sys\nfrom pathlib import Path\nfrom process_lock import Process
 
 
 def _hold(lock_path: Path) -> subprocess.Popen[str]:
-    """A second process that holds the lock until its stdin closes."""
     holder = subprocess.Popen([sys.executable, "-c", _HOLDER, str(lock_path)], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True)
     assert holder.stdout is not None
     assert holder.stdout.readline().strip() == "READY"
@@ -79,11 +72,10 @@ def test_a_second_process_is_refused_with_the_holders_pid(tmp_path: Path, holder
 
 
 def test_a_holder_that_wrote_no_pid_is_unknown(tmp_path: Path) -> None:
-    """A lock held by something that wrote no pid still refuses, naming no pid."""
     path = tmp_path / "owner.lock"
     fd = os.open(path, os.O_RDWR | os.O_CREAT, 0o600)
     try:
-        fcntl.flock(fd, fcntl.LOCK_EX)  # a second descriptor: flock conflicts even in-process
+        fcntl.flock(fd, fcntl.LOCK_EX)
         with pytest.raises(LockHeldError) as caught:
             ProcessLock.acquire(path)
         assert caught.value.pid is None
@@ -96,7 +88,7 @@ def test_a_killed_holder_leaves_no_lock(tmp_path: Path) -> None:
     proc = _hold(tmp_path / "owner.lock")
     os.kill(proc.pid, signal.SIGKILL)
     proc.wait(timeout=10)
-    _release(proc)  # already dead: closes the pipes
+    _release(proc)
 
     lock = ProcessLock.acquire(tmp_path / "owner.lock")
     lock.release()
@@ -106,7 +98,7 @@ def test_one_process_may_take_it_twice_and_frees_it_at_the_last_release(tmp_path
     first = ProcessLock.acquire(tmp_path / "owner.lock")
     second = ProcessLock.acquire(tmp_path / "owner.lock")
     first.release()
-    first.release()  # idempotent: one handle releases once
+    first.release()
     assert not _can_acquire_elsewhere(tmp_path / "owner.lock")
     second.release()
     assert _can_acquire_elsewhere(tmp_path / "owner.lock")
@@ -132,7 +124,7 @@ def test_held_names_what_this_process_holds(tmp_path: Path) -> None:
         assert record is not None
         assert record.pid == os.getpid()
     assert lock.path not in held()
-    lock.release()  # a released handle stays released
+    lock.release()
 
 
 @pytest.mark.parametrize("exclusive", [False, True])

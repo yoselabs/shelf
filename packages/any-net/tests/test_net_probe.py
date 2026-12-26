@@ -57,7 +57,8 @@ def test_nothing_answering_is_offline() -> None:
 
 def test_default_host_is_the_neutral_name() -> None:
     p = probe(resolve=_resolver({"one.one.one.one"}), connect=_connector())
-    assert p.up and "one.one.one.one:443" in p.per_host
+    assert p.up
+    assert "one.one.one.one:443" in p.per_host
 
 
 def test_a_hung_resolver_is_slow_and_the_call_returns_by_the_deadline() -> None:
@@ -126,7 +127,7 @@ def test_record_creates_the_parent_directory(tmp_path: Path) -> None:
 
 
 def test_a_failed_write_leaves_no_temp_file(tmp_path: Path) -> None:
-    (tmp_path / "net.json").mkdir()  # replace() onto a directory fails
+    (tmp_path / "net.json").mkdir()
     assert record(tmp_path / "net.json", Probe(True, True, "ok", {}, 1.0)).up is True
     assert [p.name for p in tmp_path.iterdir()] == ["net.json"]
 

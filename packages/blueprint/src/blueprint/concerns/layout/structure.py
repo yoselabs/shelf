@@ -1,12 +1,3 @@
-"""`layout.service-structure`: each service has the shape its stack expects, and no folder or file outgrows its number (ADR 0043).
-
-A service is a `[[module]]` path or a detected code base (the repo root counts: path "."). The shape comes from the stack the service
-belongs to (`blueprint.stack_seam`, one module per language); a stack no module registered is no service here.
-A folder over 25 code files fails; a code file over 500 lines warns (a notice), over 800 fails. The numbers are a shrink-only ratchet:
-an oversize folder or file recorded in `.config/ratchets.json` may not grow, a new one fails. `measure` is what `blueprint gate
-ratchet --lock` records. A failing oversize folder also gets a proposed grouping (`grouping`), appended to the fix: advice only.
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -24,23 +15,18 @@ _STATEMENT = "each service has its stack's layout; a folder holds at most 25 fil
 FOLDER_FILES = 25
 FILE_WARN = 500
 FILE_FAIL = 800
-# Data a service ships or tests with, never its code: a flat folder of fixtures is no missing boundary.
 _DATA = frozenset({"fixtures", "testdata", "vendor", "__snapshots__", "migrations"})
 
 
 @dataclass(frozen=True)
 class _Item:
-    """One finding: `key` and `number` when it is a size over its cap (a ratchet key), no key when it is a layout problem."""
-
     text: str
     key: str = ""
     number: int = 0
-    files: tuple[str, ...] = ()  # an oversize folder's code files, repo-relative: what a grouping proposal reads
+    files: tuple[str, ...] = ()
 
 
 def services(ctx: Context) -> dict[str, stack_seam.Stack]:
-    """`{path: stack}` of every service: a declared `[[module]]` first, then each detected code base ("." is the repo root)."""
-    # A folder holding two languages is declared once per stack: the python service's layout is the one judged.
     modules = sorted(load_state(ctx.repo, ctx.today).modules, key=lambda m: m.stack == PYTHON)
     found = {m.path: m.stack for m in modules}
     for stack, folder in code_bases(ctx.profile):
@@ -50,14 +36,12 @@ def services(ctx: Context) -> dict[str, stack_seam.Stack]:
 
 
 def _relative_to_service(rel: str, path: str) -> str | None:
-    """`rel` relative to the service `path`, or None when it is outside it."""
     if path == ".":
         return rel
     return rel.removeprefix(f"{path}/") if rel.startswith(f"{path}/") else None
 
 
 def _sizes(ctx: Context, service: stack_seam.Service) -> list[_Item]:
-    """Folder and file sizes over the service's code files that pass a cap; a 500-line file is a notice."""
     items: list[_Item] = []
     folders: dict[str, list[str]] = {}
     suffixes = stack_seam.sized_suffixes()
@@ -81,7 +65,6 @@ def _sizes(ctx: Context, service: stack_seam.Service) -> list[_Item]:
 
 
 def _inspect(ctx: Context) -> list[_Item]:
-    """What every service shows: its stack's layout problems, then the sizes over a cap, service by service."""
     files = [p.relative_to(ctx.repo).as_posix() for p in walk(ctx.repo, "*", None, ctx.profile.ignore)]
     found = services(ctx)
     items: list[_Item] = []
@@ -98,19 +81,16 @@ def _inspect(ctx: Context) -> list[_Item]:
 
 
 def _recorded(ctx: Context) -> dict[str, int]:
-    """The numbers `.config/ratchets.json` freezes for this row; none when the record is absent, unreadable or of another shape."""
     record = ratchet.read_record(ctx.read(ratchet.RECORD))
     held = record.get(ROW) if isinstance(record, dict) else None
     return held if isinstance(held, dict) else {}
 
 
 def measure(ctx: Context) -> dict[str, int]:
-    """The sizes over a cap, by path: a file's lines and a folder's file count. What the ratchet record holds."""
     return {item.key: item.number for item in _inspect(ctx) if item.key}
 
 
 def _failing(ctx: Context) -> tuple[list[_Item], list[str]]:
-    """The items that fail the row and their lines: a layout problem, or a size over a cap that grew past its record."""
     frozen = _recorded(ctx)
     items = _inspect(ctx)
     grown = ratchet.grown_keys(frozen, {i.key: i.number for i in items if i.key})
@@ -122,12 +102,10 @@ def _failing(ctx: Context) -> tuple[list[_Item], list[str]]:
 
 
 def scan(ctx: Context) -> list[str]:
-    """The problem lines of every service."""
     return _failing(ctx)[1]
 
 
 def grouping(ctx: Context, items: list[_Item], found: dict[str, stack_seam.Stack]) -> str:
-    """The proposed grouping of each failing oversize folder, by the stack of the deepest service holding it; "" when there is none."""
     advice: list[str] = []
     for item in items:
         if item.files:
@@ -140,7 +118,6 @@ def grouping(ctx: Context, items: list[_Item], found: dict[str, stack_seam.Stack
 
 
 def judge(ctx: Context) -> Finding:
-    """Pass when every service has its stack's layout and no size grew past its record; else name each offender."""
     found = services(ctx)
     for stack in stack_seam.LAYOUTS.values():
         ctx.notices.extend(stack.notes(ctx, frozenset(p for p, s in found.items() if s is stack)))

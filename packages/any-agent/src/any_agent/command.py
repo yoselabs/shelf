@@ -1,5 +1,3 @@
-"""A command's failure reason, independent of the supervising run's outcome ladder."""
-
 from __future__ import annotations
 
 import re
@@ -15,8 +13,6 @@ if TYPE_CHECKING:
 
 
 class CommandReason(StrEnum):
-    """Diagnostic categories for a finished command; unknown status has no reason."""
-
     DENIED = "denied"
     CRASHED = "crashed"
     MISSING_TOOL = "missing_tool"
@@ -32,8 +28,6 @@ class CommandReason(StrEnum):
 
 @record
 class ExitMeaning:
-    """A command's typed reason and its success, benign nonzero, or failure category."""
-
     reason: CommandReason
     module: str | None = None
 
@@ -71,19 +65,12 @@ _BENIGN = {
 
 
 def command_word(command: str | Sequence[str]) -> str:
-    """Executable basename, or the last simple &&/; command in shell text; ambiguous syntax returns empty.
-
-    Quoted/escaped arguments and comments cannot become commands. Pipelines, background jobs,
-    substitutions and multiline shell programs are deliberately unknown. A three-word sh/bash/zsh
-    -c/-lc wrapper is unwrapped; argv arguments otherwise remain literal.
-    """
     try:
         words = shlex.split(command) if isinstance(command, str) else list(command)
         if len(words) == 3 and PurePath(words[0]).name in ("bash", "sh", "zsh") and words[1] in ("-c", "-lc"):
             command = words[2]
         if not isinstance(command, str):
             return PurePath(words[0]).name if words else ""
-        # This is status inference, not a shell parser: unsupported constructs never earn benign status.
         if any(token in command for token in ("$(", "`", "\n", "\r")):
             return ""
         shlex.split(command)
@@ -107,11 +94,6 @@ def command_word(command: str | Sequence[str]) -> str:
 def command_exit(
     command: str | Sequence[str], exit_code: int | None, output: str | None = None, *, signal: int | None = None
 ) -> ExitMeaning | None:
-    """Interpret a measured exit with command semantics, using full output before any display truncation.
-
-    Signals and typed diagnostics beat benign rc=1 meanings. Zero stays ok; absent status without
-    diagnostics stays unknown. This describes evidence and never authorizes a retry or recovery.
-    """
     reason = classify_command(exit_code, output, signal=signal)
     if exit_code == 1 and reason is CommandReason.FAILED:
         reason = _BENIGN.get(command_word(command), reason)
@@ -119,7 +101,6 @@ def command_exit(
     return None if reason is None else ExitMeaning(reason=reason, module=module[1] if module else None)
 
 
-# First match wins, as in the run ladder; command diagnostics never enter that ladder.
 _MODULE = re.compile(r"\bNo module named\s+['\"]?([\w.]+)", re.IGNORECASE)
 _TEXT_REASONS = (
     (CommandReason.DENIED, r"operation not permitted|permission denied|read-only file system|\b(?:EPERM|EACCES)\b"),
@@ -150,12 +131,6 @@ _SIGNAL_TEXT = (
 
 
 def classify_command(exit_code: int | None, output: str | None = None, *, signal: int | None = None) -> CommandReason | None:
-    """Classify measured signal/negative exit first, then zero as ok, then diagnostics (denial, crash, missing module/tool/file, network).
-
-    Shell/env launch diagnostics identify a missing executable; other ENOENT diagnostics identify a path argument. An exit >= 128
-    needs signal words to count as a crash. Text is heuristic evidence, never permission to retry. Unknown exit with no diagnostic
-    stays None; a known nonzero exit falls back to failed. Pass the full output, before display truncation.
-    """
     if signal or (exit_code is not None and exit_code < 0):
         return CommandReason.CRASHED
     if exit_code == 0:

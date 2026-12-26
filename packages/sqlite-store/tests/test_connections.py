@@ -47,14 +47,16 @@ def test_shared_reuse_aliases_threads_and_close(tmp_path: Path, store: Store) ->
 def test_replaced_inode_is_not_reused(tmp_path: Path, store: Store) -> None:
     path, replacement = tmp_path / "journal.db", tmp_path / "replacement.db"
     old, other = store.shared_rw(path), store.open_rw(replacement)
-    assert old is not None and other is not None
+    assert old is not None
+    assert other is not None
     other.execute("INSERT INTO item VALUES ('new', 'value', 0)")
     other.close()
     for suffix in ("", "-wal", "-shm"):
         Path(str(path) + suffix).unlink(missing_ok=True)
     replacement.rename(path)
     fresh = store.shared_rw(path)
-    assert fresh is not None and fresh is not old
+    assert fresh is not None
+    assert fresh is not old
     assert fresh.execute("SELECT id FROM item").fetchall() == [("new",)]
     with pytest.raises(sqlite3.ProgrammingError):
         old.execute("SELECT 1")
@@ -73,7 +75,8 @@ def test_stale_writer_is_replaced(tmp_path: Path, store: Store, state: str) -> N
     else:
         path.unlink()
     fresh = store.shared_rw(path)
-    assert fresh is not None and fresh is not old
+    assert fresh is not None
+    assert fresh is not old
     assert fresh.execute("SELECT * FROM item").fetchall() == []
 
 
@@ -97,7 +100,6 @@ def test_database_error_discards_shared_writer(tmp_path: Path, store: Store, sta
         def broken(target: Path) -> sqlite3.Connection:
             return connect(target, isolation_level=None, check_same_thread=False, factory=Broken)
 
-        # Shared opens deliberately use their own cross-thread-close connection factory.
         def open_broken(_path: str | os.PathLike[str], *, readonly: bool, shared: bool = False) -> sqlite3.Connection:
             return broken(path)
 
@@ -113,7 +115,8 @@ def test_database_error_discards_shared_writer(tmp_path: Path, store: Store, sta
         con.execute("SELECT 1")
     monkeypatch.undo()
     fresh = store.shared_rw(path)
-    assert fresh is not None and fresh is not con
+    assert fresh is not None
+    assert fresh is not con
     assert fresh.execute("SELECT * FROM item").fetchall() == []
 
 
@@ -131,7 +134,8 @@ def test_pid_ownership_and_after_fork(tmp_path: Path, monkeypatch: pytest.Monkey
         child_patch.setattr(os, "getpid", lambda: pid + 1)
         cache.after_fork()
         child = cache.get(path, opener)
-        assert child is not None and child is not parent
+        assert child is not None
+        assert child is not parent
         cache.discard(parent)
         cache.close()
         with pytest.raises(sqlite3.ProgrammingError):
@@ -160,7 +164,6 @@ def test_short_lived_threads_release_writers(tmp_path: Path, store: Store) -> No
         except (AssertionError, sqlite3.Error, OSError, RuntimeError) as error:
             errors.append(error)
 
-    # Keep all identities alive initially so OS thread-id reuse cannot mask leaks.
     starts = [Event() for _ in range(200)]
     workers = [(start, Thread(target=write, args=(start,))) for start in starts]
     for _, thread in workers:

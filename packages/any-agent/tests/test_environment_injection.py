@@ -1,7 +1,3 @@
-"""The harnesses take the environment they look things up in as an argument (shelf-tyld.5, .6): the program is found on the injected
-PATH (a miss raises, the ambient PATH is never read), the foreign tools' folders come from app-dirs, and a stopped worker's log
-verdict does not depend on the order the filesystem lists files in."""
-
 import os
 import stat
 from pathlib import Path
@@ -29,7 +25,7 @@ def _program(folder: Path, name: str) -> Path:
 def test_a_login_probe_looks_for_the_program_on_the_injected_path_only(tmp_path, monkeypatch):
     _program(tmp_path, "claude")
     _program(tmp_path, "codex")
-    monkeypatch.setenv("PATH", str(tmp_path))  # the ambient PATH has them; the injected one does not
+    monkeypatch.setenv("PATH", str(tmp_path))
     assert ClaudeHarness(env={"PATH": "/nonexistent"}).login_probe(5)[0] is None
     assert CodexHarness(env={"PATH": "/nonexistent"}).login_probe(5)[0] is None
     assert ClaudeHarness(env={"PATH": str(tmp_path)}).login_probe(5)[0] is True
@@ -51,7 +47,6 @@ def test_opencode_data_folders_follow_the_injected_xdg_data_home(tmp_path, monke
     monkeypatch.setenv("XDG_DATA_HOME", str(tmp_path / "ambient"))
     data = tmp_path / "data"
     assert OpenCodeHarness(env={"XDG_DATA_HOME": str(data)}).log_dir == data / "opencode" / "log"
-    # a relative XDG_DATA_HOME is ignored (the XDG spec, app-dirs): the fallback below the home folder
     assert OpenCodeHarness(env={"XDG_DATA_HOME": "rel"}).log_dir == Path.home() / ".local" / "share" / "opencode" / "log"
 
 
@@ -85,7 +80,7 @@ def test_the_log_watcher_reports_the_first_limit_in_file_name_order(tmp_path, mo
     (tmp_path / "b.log").write_text("limit from b\n")
     (tmp_path / "a.log").write_text("limit from a\n")
     real = Path.glob
-    monkeypatch.setattr(Path, "glob", lambda self, pattern: iter(sorted(real(self, pattern), reverse=True)))  # b before a
+    monkeypatch.setattr(Path, "glob", lambda self, pattern: iter(sorted(real(self, pattern), reverse=True)))
     stop = watcher.poll()
     assert stop is not None
     assert stop.msg == "limit from a"

@@ -1,5 +1,3 @@
-"""Helpers the gate row tests share: the verdict of one row on a throwaway repo, recipes and hooks to plant."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

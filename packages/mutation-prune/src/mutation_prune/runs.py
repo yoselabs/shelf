@@ -1,5 +1,3 @@
-"""Run mutants against tests: one pytest process per mutant, a result cache, and what counts as a kill."""
-
 from __future__ import annotations
 
 import json
@@ -22,14 +20,12 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
     from pathlib import Path
 
-# pytest's own exit codes: 0 passed, 1 tests failed, 2 interrupted, 3 internal error, 4 usage, 5 none.
-# Only 1 is a kill: a timeout or a collection error says the run did not finish, not that a test caught the mutant.
 KILL = 1
 
 
 @dataclass(frozen=True)
 class MutantResult:
-    status: str  # killed | survived | timeout | error | no tests
+    status: str
     failed: list[str]
     ran: int
 
@@ -40,7 +36,6 @@ def log(msg: str) -> None:
 
 
 def run_logged(cmd: list[str], cwd: Path, env: Mapping[str, str], out: Path, timeout: float) -> int:
-    """Run `cmd` with its output in the file `out`; a run past `timeout` seconds is stopped and reported as exit 124."""
     log(f"$ {' '.join(cmd[:8])}{' ...' if len(cmd) > 8 else ''}  (cwd {cwd})")
     with out.open("w", encoding="utf-8") as fh:
         try:
@@ -84,10 +79,6 @@ def run_mutant(
     env: Mapping[str, str],
     tmp_root: str | None = None,
 ) -> tuple[str, list[str]]:
-    """Status (killed, survived, timeout, error) and the tests that failed, with `mutant` live.
-
-    `tree` is where pytest runs; `mutants_src` goes on PYTHONPATH so the mutated sources shadow the originals.
-    """
     tmp = tempfile.mkdtemp(prefix="m-", dir=tmp_root)
     child_env = {
         **env,
@@ -120,9 +111,8 @@ def run_mutant(
 
 def junit_ids(path: Path, root: Path) -> list[tuple[str, ET.Element]]:
     out: list[tuple[str, ET.Element]] = []
-    for tc in ET.parse(path).getroot().iter("testcase"):  # noqa: S314 — pytest's own junit file
+    for tc in ET.parse(path).getroot().iter("testcase"):  # noqa: S314
         cls, name = tc.get("classname", ""), tc.get("name", "")
-        # classname is dotted: tests.routers.test_x[.Class]; rebuild the node id.
         parts = cls.split(".")
         for i in range(len(parts), 0, -1):
             p = "/".join(parts[:i]) + ".py"
@@ -162,10 +152,6 @@ def run_stage(
     stop_first: bool,
     runner: Callable[[str, list[str], float, bool], tuple[str, list[str]]],
 ) -> dict[str, MutantResult]:
-    """Run every mutant in `jobs` against its tests in parallel, with a per-mutant result cache.
-
-    The cache key is the mutant's diff, its tests and their files, so a repeat re-runs only what changed.
-    """
     cache: dict[str, dict[str, object]] = json.loads(cache_file.read_text(encoding="utf-8")) if cache_file.exists() else {}
     results: dict[str, MutantResult] = {}
     todo: list[tuple[str, list[str], str]] = []

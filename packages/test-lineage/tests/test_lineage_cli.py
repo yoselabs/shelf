@@ -1,5 +1,3 @@
-"""CLI: `rank` prints a Markdown table; `change --strict` exits 1 on a gate flag."""
-
 from __future__ import annotations
 
 import subprocess

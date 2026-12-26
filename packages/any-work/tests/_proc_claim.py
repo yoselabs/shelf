@@ -1,8 +1,3 @@
-"""Child for the process tests: claim one item, say what happened, then hold it until stdin closes.
-
-Run with `python -I`; argv: db_path lease_root.
-"""
-
 from __future__ import annotations
 
 import sys

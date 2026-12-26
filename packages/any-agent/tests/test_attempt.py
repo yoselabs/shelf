@@ -1,5 +1,3 @@
-"""One attempt retains its answer and every finalization problem."""
-
 import sys
 from pathlib import Path
 from typing import override
@@ -136,7 +134,6 @@ def test_transcript_exists_and_failure_keeps_classification(tmp_path, monkeypatc
 
 @pytest.mark.parametrize("stage", ["summary", "export"])
 def test_golden_final_answer_survives_real_run_postprocessing_failure(stage, tmp_path, monkeypatch):
-    # Sanitized event shapes from delegate's rebuild/cases.py final-answer regression.
     stream = (Path(__file__).parent / "golden" / "attempt_answer.jsonl").read_text()
     env = {"HOME": str(tmp_path), "PATH": str(tmp_path)}
     harness = ClaudeHarness(env=env)

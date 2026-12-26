@@ -1,11 +1,3 @@
-"""A dev service for the session tests: `--fd N` serves on an inherited socket, `--port N` binds a number, neither is a worker.
-
-GET /healthz answers 200 (503 with --never-ready), /pid the process id, /env the DEV_* variables and PORT as JSON.
---pidfile P writes the pid; --eat MB makes that much memory resident;
---ignore-term ignores SIGTERM; --needs-file F exits 1 when F does not exist (what `before` is for).
-It prints one banner line, so a log has something to show.
-"""
-
 import argparse
 import http.server
 import json
@@ -35,7 +27,7 @@ if args.pidfile:
     Path(args.pidfile).write_text(str(os.getpid()), encoding="utf-8")
 eaten = bytearray(args.eat * 1024 * 1024)
 for index in range(0, len(eaten), 4096):
-    eaten[index] = 1  # a calloc'd block is not resident until a page is touched
+    eaten[index] = 1
 
 
 class _Handler(http.server.BaseHTTPRequestHandler):
@@ -57,7 +49,7 @@ class _Handler(http.server.BaseHTTPRequestHandler):
 
 
 if args.fd is None and args.port is None:
-    signal.pause()  # a worker: nothing to serve, it runs until it is stopped
+    signal.pause()
     sys.exit(0)
 if args.fd is not None:
     listener = socket.socket(fileno=args.fd)

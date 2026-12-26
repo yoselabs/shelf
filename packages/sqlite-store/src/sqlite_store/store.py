@@ -1,5 +1,3 @@
-"""Conservative SQLite-on-disk opens parameterized by an application's schema."""
-
 from __future__ import annotations
 
 import os
@@ -33,17 +31,6 @@ DEFAULT_BUSY_MS = 5000
 
 @dataclass(frozen=True)
 class Schema:
-    """Application-owned DDL and upgrades, with no triggers or embedded semicolons.
-
-    Steps are keyed by the version upgraded FROM and must not end transactions.
-    Extra checks are SQL queries returning exactly one row containing 'ok'.
-    Quarantine is opt-in for obsolete derived data, never authoritative data.
-    A read-only open accepts versions `read_from`..`version` and never upgrades.
-    `pinned_digest` (optional) is the sha256 of `ddl` recorded for this `version`: a DDL edit without a
-    version bump makes constructing the Schema raise SchemaError (a pin table lives in the consumer).
-    `required_tables` (opt-in) makes an open of a same-version file refuse one that lacks a table `ddl` creates.
-    """
-
     version: int
     ddl: str
     steps: dict[int, Step]
@@ -51,7 +38,7 @@ class Schema:
     revisioned: frozenset[str] = frozenset()
     quarantine_versions: frozenset[int] = frozenset()
     checks: tuple[str, ...] = ()
-    read_from: int | None = None  # the oldest version a read-only open accepts as is; None: only `version`
+    read_from: int | None = None
     pinned_digest: str | None = None
     required_tables: bool = False
 
@@ -62,12 +49,10 @@ class Schema:
 
     @property
     def ddl_digest(self) -> str:
-        """The sha256 hex of `ddl`, to pin per version."""
         return ddl_digest(self.ddl)
 
 
 def _journal_mode(con: sqlite3.Connection, *, readonly: bool, busy_ms: int = DEFAULT_BUSY_MS) -> str:
-    # SQLite ignores busy_timeout while switching journal mode on a fresh file.
     deadline = time.monotonic() + busy_ms / 1000
     while True:
         try:
@@ -106,7 +91,6 @@ def _schema_ready(con: sqlite3.Connection, schema: Schema, version: int, *, read
             version = int(con.execute("PRAGMA user_version").fetchone()[0])
             empty = con.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone() is None
             if version == 0 and empty:
-                # executescript would commit first, breaking atomic creation.
                 for statement in create_statements(schema.ddl):
                     con.execute(statement)
                 con.execute(f"PRAGMA user_version={schema.version}")
@@ -167,10 +151,8 @@ def _open(
         version = int(con.execute("PRAGMA user_version").fetchone()[0])
         if readonly and version == 0:
             if con.execute("SELECT 1 FROM sqlite_master LIMIT 1").fetchone() is None:
-                # A file a writer has created but not yet initialised is not there yet, the same as a missing file.
                 con.close()
                 return None
-            # The creator's DDL and user_version commit together, so a non-empty schema means the first read is stale: decide on this one.
             version = int(con.execute("PRAGMA user_version").fetchone()[0])
         _validate_version(version, schema, readonly=readonly)
         if not readonly and version < schema.version and version in schema.quarantine_versions:
@@ -204,21 +186,14 @@ def _busy(busy_ms: int) -> int:
 
 
 def open_rw(path: str | os.PathLike[str], schema: Schema, *, busy_ms: int = DEFAULT_BUSY_MS) -> sqlite3.Connection | None:
-    """Open or create WAL storage; schema errors raise, unavailable storage is None.
-
-    `busy_ms` is how long a locked database is waited for (default 5000).
-    """
     return _open(path, schema, _CHECKED, readonly=False, busy_ms=_busy(busy_ms))
 
 
 def open_ro(path: str | os.PathLike[str], schema: Schema, *, busy_ms: int = DEFAULT_BUSY_MS) -> sqlite3.Connection | None:
-    """Open compatible existing WAL storage read-only, without an integrity check."""
     return _open(path, schema, _CHECKED, readonly=True, busy_ms=_busy(busy_ms))
 
 
 class Store:
-    """One schema with its own shared writers and writable integrity-check cache."""
-
     def __init__(self, schema: Schema) -> None:
         self.schema = schema
         self._shared = SharedConnections()
@@ -236,27 +211,19 @@ class Store:
         return self._open(path, readonly=True, busy_ms=busy_ms)
 
     def shared_rw(self, path: str | os.PathLike[str], *, busy_ms: int = DEFAULT_BUSY_MS) -> sqlite3.Connection | None:
-        """Reuse this thread's idle writer only while its PID and file identity match.
-
-        Every call sets the returned connection's lock wait to `busy_ms`, so a caller that needs a
-        short wait (a registration write) states it per call and the next call restores the default.
-        """
         con = self._shared.get(path, lambda target: self._open(target, readonly=False, shared=True))
         if con is not None:
             con.execute(f"PRAGMA busy_timeout={_busy(busy_ms)}")
         return con
 
     def connection(self, path: str | os.PathLike[str], *, busy_ms: int = DEFAULT_BUSY_MS) -> StoreConnection:
-        """A `StoreConnection` over this store's shared writer for `path` (schema version checked per use)."""
         return StoreConnection(lambda: self.shared_rw(path, busy_ms=busy_ms), self.schema.version, self.begin_immediate, self.schema.name)
 
     def close_shared(self) -> None:
-        """Close all this process's cached writers after their operations stop."""
         self._shared.close()
 
     @contextmanager
     def begin_immediate(self, con: sqlite3.Connection) -> Generator[None]:
-        """Commit or roll back; evict a cached writer on any SQLite DatabaseError."""
         try:
             with transaction(con):
                 yield
@@ -276,5 +243,4 @@ class Store:
         where_args: Sequence[SqlValue] = (),
         **cols: SqlValue,
     ) -> bool:
-        """`sqlite_store.cas_update` with this schema's revisioned tables."""
         return cas_update(con, table, key_col, key, rev, revisioned=self.schema.revisioned, where=where, where_args=where_args, **cols)

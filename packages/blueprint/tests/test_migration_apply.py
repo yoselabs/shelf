@@ -1,5 +1,3 @@
-"""Approval validates the entire proposal and returns patches without publishing them."""
-
 from __future__ import annotations
 
 import os

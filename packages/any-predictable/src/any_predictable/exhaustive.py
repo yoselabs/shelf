@@ -1,32 +1,3 @@
-"""A branch on a closed set (an Enum, a Literal alias, a tagged union of dataclasses) must be exhaustive, with an AI hint.
-
-The failure this closes: a member is added to a closed set and some branching site silently ignores it. pyrefly forces a site only
-when the site is written in a form its narrowing understands (a chain or `match` whose function return type needs every arm, or
-one that ends in `assert_never`). Everything else compiles clean: a dispatch table, a subset literal, an `else: raise`, a chain
-that only has side effects, a `.value == "x"` that bypasses the enum. This module finds those sites with the AST.
-
-One finder function per form, each yielding `Finding`s over one parsed file and the repo's closed sets:
-
-| form | a hit is |
-|---|---|
-| `membership` | a tuple, set or list literal of 2+ members of one set (after `in`, assigned, passed, or an operand of `&`) |
-| `chain` | an if/elif chain, sibling ifs or `match` testing every member (2+), ending in nothing or `raise`, not return-forced |
-| `table` | a dict literal keyed by 2+ members of one set |
-| `value` | `x.value == "s"` (or `in (...)`) where `"s"` is the value of a member of an Enum: the string bypasses the enum |
-
-A chain that ends in `assert_never` is total and clean. A chain that ends in a default `else` / `case _` is out of scope (about 40% of
-them are deliberate: a folded default). A chain that tests only some members is an intentional subset and is out of scope. A chain
-the return type forces (its function returns a value, the chain is the last statement, every arm returns) is pyrefly's to report.
-
-Resolution is static and by name inside the scanned tree: Enum classes (members: class-level assignments), module-level
-`X = Literal[...]` aliases (a subject is typed by its parameter's annotation), module-level unions `X = A | B` of
-dataclasses defined in the tree. Blind spots, stated so nobody trusts it past them: a closed set that flows through a plain `str`,
-a subject typed by `self.attr` or a call result, a branch split across functions, an import alias (`Verdict as V`), a name defined
-in several packages resolves to the file's own package (else it is dropped as ambiguous), ternary chains.
-
-The exemption path is any-arch's: a row keyed `path:function:Set` with a reason and a date.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -55,8 +26,6 @@ FIX = (
 
 @dataclass(frozen=True)
 class Finding:
-    """One site that branches on `set_name` in a way pyrefly does not force; `hint` is what the AI should do about it."""
-
     form: str
     rel: str
     line: int
@@ -68,7 +37,6 @@ class Finding:
 
     @property
     def key(self) -> str:
-        """The row key: file, function, set. One site that branches twice on one set is one row with a count."""
         return f"{self.rel}:{self.qual}:{self.set_name}"
 
 
@@ -109,11 +77,7 @@ _VALUE_HINT = (
 )
 
 
-# --- form 1: subset literals and sets -------------------------------------------------------------------------------
-
-
 def membership(source: Source, facts: Facts) -> Iterator[Finding]:
-    """A tuple, set or list literal naming 2+ members of one set: after `in`, assigned, passed, or operand of `&`."""
     typed_by: dict[int, ast.expr] = {}
     nodes = scoped(source.tree, facts)
     for node, _ in nodes:
@@ -130,11 +94,7 @@ def membership(source: Source, facts: Facts) -> Iterator[Finding]:
                 yield _finding(source, node, scope, facts.sets[name], members, form="membership", hint=_MEMBERSHIP_HINT)
 
 
-# --- form 2: complete chains, sibling ifs, match -------------------------------------------------------------------
-
-
 def _arm(test: ast.expr, facts: Facts, scope: Scope) -> tuple[str, dict[str, set[str]]] | None:
-    """(subject text, the members it is tested against) for `x is M`, `x == M`, `isinstance(x, C)`, joined by `or`; else None."""
     if isinstance(test, ast.BoolOp) and isinstance(test.op, ast.Or):
         arms = [_arm(v, facts, scope) for v in test.values]
         if any(a is None for a in arms) or len({a[0] for a in arms if a}) != 1:
@@ -165,7 +125,6 @@ def _is_assert_never(stmt: ast.stmt) -> bool:
 
 
 def _ending(body: list[ast.stmt]) -> str:
-    """How a default branch ends: assert_never (total), raise, or something else (a deliberate default)."""
     if any(_is_assert_never(s) for s in body):
         return "assert_never"
     return "raise" if body and isinstance(body[-1], ast.Raise) else "default"
@@ -176,14 +135,12 @@ def _terminates(body: list[ast.stmt]) -> bool:
 
 
 def _returns_a_value(func: Func | None) -> bool:
-    """The function declares a return type that is not None, so a missing return is a type error pyrefly reports."""
     if func is None or func.returns is None:
         return False
     return ast.unparse(func.returns) not in {"None", "NoReturn", "Never"}
 
 
 def _forced_by_return(scope: Scope, owner: list[ast.stmt], last: ast.stmt, arms: list[list[ast.stmt]]) -> bool:
-    """pyrefly reports a missing arm when the chain is the last statement of a value-returning function and every arm returns."""
     return (
         _returns_a_value(scope.func)
         and scope.func is not None
@@ -194,7 +151,6 @@ def _forced_by_return(scope: Scope, owner: list[ast.stmt], last: ast.stmt, arms:
 
 
 def _chain_of(stmt: ast.If) -> tuple[list[tuple[ast.expr, list[ast.stmt]]], list[ast.stmt] | None]:
-    """The (test, body) arms of an if/elif chain and its final else body (None: no else)."""
     arms: list[tuple[ast.expr, list[ast.stmt]]] = []
     node: ast.If = stmt
     while True:
@@ -214,22 +170,18 @@ def _blocks(tree: ast.Module) -> Iterator[list[ast.stmt]]:
 
 
 def _elifs(tree: ast.Module) -> set[int]:
-    """The ids of the `If` nodes that are the `elif` of another."""
     return {id(n.orelse[0]) for n in ast.walk(tree) if isinstance(n, ast.If) and len(n.orelse) == 1 and isinstance(n.orelse[0], ast.If)}
 
 
 @dataclass(frozen=True)
 class Run:
-    """One chain, run of sibling ifs, or `match`: its statements, the members it tests per set, its arm bodies, how it ends."""
-
     stmts: list[ast.stmt]
     tested: dict[str, set[str]]
     bodies: list[list[ast.stmt]]
-    ending: str  # none, raise, assert_never or default
+    ending: str
 
 
 def _runs(block: list[ast.stmt], facts: Facts, scope: Scope, elifs: set[int]) -> Iterator[Run]:
-    """Each if/elif chain, or run of sibling ifs on one subject, in one block."""
     i = 0
     while i < len(block):
         stmt = block[i]
@@ -260,7 +212,7 @@ def _runs(block: list[ast.stmt], facts: Facts, scope: Scope, elifs: set[int]) ->
                 bodies.append(tail)
                 break
         if taken:
-            if ending == "none" and j < len(block):  # sibling ifs closed by a statement after them
+            if ending == "none" and j < len(block):
                 after = block[j]
                 if _is_assert_never(after):
                     ending = "assert_never"
@@ -276,7 +228,7 @@ def _match_run(facts: Facts, scope: Scope, node: ast.Match) -> Run:
     for case in node.cases:
         patterns = case.pattern.patterns if isinstance(case.pattern, ast.MatchOr) else [case.pattern]
         for pattern in patterns:
-            if isinstance(pattern, ast.MatchAs) and pattern.pattern is None:  # `case _:` or a bare capture
+            if isinstance(pattern, ast.MatchAs) and pattern.pattern is None:
                 ending = _ending(case.body)
             elif case.guard is None and isinstance(pattern, ast.MatchValue):
                 merge(tested, members_of(pattern.value, facts, scope, node.subject))
@@ -299,7 +251,6 @@ def _run_findings(source: Source, facts: Facts, scope: Scope, run: Run, block: l
 
 
 def chains(source: Source, facts: Facts) -> Iterator[Finding]:
-    """A complete if/elif chain, sibling ifs or `match` over one set, ending in nothing or `raise`, not forced by the return type."""
     scopes = {id(node): scope for node, scope in scoped(source.tree, facts)}
     elifs = _elifs(source.tree)
     for block in _blocks(source.tree):
@@ -312,11 +263,7 @@ def chains(source: Source, facts: Facts) -> Iterator[Finding]:
                 yield from _run_findings(source, facts, scope, _match_run(facts, scope, stmt), block)
 
 
-# --- form 3: dict dispatch tables --------------------------------------------------------------------------------------
-
-
 def tables(source: Source, facts: Facts) -> Iterator[Finding]:
-    """A dict literal keyed by 2+ members of one Enum or union."""
     for node, scope in scoped(source.tree, facts):
         if not isinstance(node, ast.Dict):
             continue
@@ -329,11 +276,7 @@ def tables(source: Source, facts: Facts) -> Iterator[Finding]:
                 yield _finding(source, node, scope, facts.sets[name], members, form="table", hint=_TABLE_HINT)
 
 
-# --- form 4: .value compared with a member's string -----------------------------------------------------------------
-
-
 def values(source: Source, facts: Facts) -> Iterator[Finding]:
-    """`x.value == "s"` or `x.value in ("s", ...)` where "s" is the string value of an Enum member."""
     for node, scope in scoped(source.tree, facts):
         if not (
             isinstance(node, ast.Compare) and len(node.ops) == 1 and isinstance(node.left, ast.Attribute) and node.left.attr == "value"
@@ -352,11 +295,7 @@ def values(source: Source, facts: Facts) -> Iterator[Finding]:
 FINDERS = (membership, chains, tables, values)
 
 
-# --- the rule ------------------------------------------------------------------------------------------------------
-
-
 def scan(root: Path, scope: tuple[str, ...] = SCOPE) -> list[Finding]:
-    """Every finding over `root`, in file and line order."""
     facts = build_facts(root, scope)
     found = [f for source in sources(root, scope) for finder in FINDERS for f in finder(source, facts.view(source.package))]
     return sorted(found, key=lambda f: (f.rel, f.line, f.set_name))
@@ -369,7 +308,6 @@ def exhaustive_rule(
     debt_until: date | None = None,
     scope: tuple[str, ...] = SCOPE,
 ) -> Rule:
-    """The any-arch `Rule` for `root`: keys are `path:function:Set`; the closed sets are read from the tree lazily, on the first file."""
     cache: dict[str, Facts] = {}
 
     def find(source: Source) -> Iterator[Hit]:
@@ -389,7 +327,6 @@ def check_exhaustive(
     debt_until: date | None = None,
     today: date | None = None,
 ) -> None:
-    """`any_arch.check` on the rule, and on failure the hint of every finding that has no row, one per site."""
     rule = exhaustive_rule(root, table, kinds, debt_until)
     try:
         check(rule, root, today)

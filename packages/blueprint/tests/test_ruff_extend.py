@@ -1,11 +1,3 @@
-"""ruff's `extend` chain and nested configs, as `ruff check --show-settings` merges them (probed 2026-12-17):
-
-- a plain list or map (`exclude`, `lint.exclude`, `format.exclude`, `per-file-ignores`): the child replaces the parent's, or inherits it
-  when it sets none;
-- `extend-exclude` and `extend-per-file-ignores`: parent's and child's both stay;
-- a pattern is read from the folder of the config that wrote it, so the parent's patterns are not the child's folder.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -50,13 +42,13 @@ def test_a_child_replaces_exclude_and_per_file_ignores_but_keeps_the_parents_ext
         '[lint.per-file-ignores]\n"c_pfi/*" = ["ALL"]\n[lint.extend-per-file-ignores]\n"c_epfi/*" = ["ALL"]\n',
     )
     assert _subjects(tmp_path, "pkg") == {
-        "pkg/c_ex",  # replaces the parent's `exclude`
-        "p_ext",  # the parent's extend-exclude stays, and is read from the parent's folder
+        "pkg/c_ex",
+        "p_ext",
         "pkg/c_ext",
-        "pl_ex",  # lint.exclude and format.exclude are inherited, from the parent's folder
+        "pl_ex",
         "pf_ex",
-        "pkg/c_pfi/*",  # replaces the parent's per-file-ignores
-        "pe_pfi/*",  # the parent's extend-per-file-ignores stays
+        "pkg/c_pfi/*",
+        "pe_pfi/*",
         "pkg/c_epfi/*",
     }
 
@@ -93,7 +85,7 @@ def test_a_nested_package_config_that_hides_files_is_listed(repo: Repo) -> None:
     repo.write("packages/a/pyproject.toml", '[tool.ruff]\nextend = "../../pyproject.toml"\nextend-exclude = ["generated"]\n')
     repo.write("packages/b/ruff.toml", '[lint.per-file-ignores]\n"vendored/*" = ["ALL"]\n')
     repo.write("packages/c/pyproject.toml", '[project]\nname = "c"\n[tool.pytest.ini_options]\naddopts = "--exclude-x"\n')
-    repo.write("packages/a/generated/g.py", "")  # an exclusion is listed only when it hides a tracked file (D2c)
+    repo.write("packages/a/generated/g.py", "")
     repo.write("packages/b/vendored/v.py", "")
     repo.commit()
     subjects = {h.subject for h in hidden_files.found(repo.root)}

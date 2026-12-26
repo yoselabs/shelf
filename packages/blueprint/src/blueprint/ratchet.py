@@ -1,28 +1,3 @@
-"""Ratchets: numbers a repo may lower but never raise, judged by the gate (`gate.ratchets`) and lowered by `blueprint gate ratchet --lock`.
-
-A repo declares each ratchet in `.config/blueprint.toml`, the file that already holds its other gate data (smallest shape: no new
-config file, no new key family; the recorded numbers are the one new file):
-
-    [[ratchet]]
-    name = "ruff"
-    command = ["uv", "run", "ruff", "check", "--output-format", "json", "-q"]
-
-`command` is an argv (no shell) run in the repo root; its exit status is ignored (a linter exits 1 when it finds something) and its
-stdout is read as JSON, one of:
-
-    1142                      one number
-    [ ... ]                   a list: its length (ruff's json output is this)
-    {"errors": [ ... ], "a.py": 3}   numbers by key; a list value counts as its length (pyrefly's json output reads this way)
-
-The recorded numbers live in `.config/ratchets.json`, `{"ruff": 1142, "pyrefly": {"errors": 837}}`. A measure above its record fails,
-naming the ratchet, the key, the old and the new number. A key the record lacks counts as 0, so a new offender fails while the
-frozen ones pass: that is the adoption baseline (ruff 1142 and pyrefly 837 frozen, anything new fails). `--lock` writes a missing
-record as the baseline and lowers a record the measure fell below; it never raises one and refuses while anything has grown, so
-fixing is the only way down the gate and a lock the only way to bank it. A per-file size ratchet is a command printing
-`{"path": source_lines}`; blueprint owns one measure, the oversize of `layout.service-structure` (ADR 0043).
-List `.config/ratchets.json` under `[[protected]]` to keep an agent from hand-editing it.
-"""
-
 from __future__ import annotations
 
 import json
@@ -36,14 +11,12 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 RECORD = ".config/ratchets.json"
-_TIMEOUT = 600.0  # seconds one measuring command may take
+_TIMEOUT = 600.0
 
 Value = int | dict[str, int]
 
 
 class Unreadable:
-    """A measure or record that could not be read, and why."""
-
     def __init__(self, why: str) -> None:
         self.why = why
 
@@ -52,11 +25,10 @@ Runner = Callable[[tuple[str, ...]], str | Unreadable]
 
 
 def spawn(repo: Path, env: dict[str, str]) -> Runner:
-    """A runner that executes an argv in `repo` with `env` and returns its stdout; `Unreadable` when it is missing or times out."""
 
     def run(argv: tuple[str, ...]) -> str | Unreadable:
         try:
-            done = subprocess.run(  # lossy-ok: display: the measure is parsed as JSON, never stored as text
+            done = subprocess.run(  # lossy-ok: display
                 argv, cwd=repo, env=env, capture_output=True, text=True, errors="replace", timeout=_TIMEOUT, check=False
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
@@ -73,7 +45,6 @@ def _count(value: object) -> int | None:
 
 
 def parse(output: str) -> Value | Unreadable:
-    """The number, or numbers by key, a command printed; `Unreadable` when the output is none of the shapes above."""
     try:
         data = json.loads(output)
     except ValueError as exc:
@@ -87,13 +58,11 @@ def parse(output: str) -> Value | Unreadable:
 
 
 def load(repo: Path) -> dict[str, Value] | Unreadable:
-    """The recorded numbers; empty when there is no record yet, `Unreadable` when the file is not the expected JSON."""
     path = repo / RECORD
     return read_record(path.read_text(encoding="utf-8") if path.is_file() else None)
 
 
 def read_record(text: str | None) -> dict[str, Value] | Unreadable:
-    """The recorded numbers in `text` (the content of `RECORD`, None when the file is absent)."""
     if text is None:
         return {}
     try:
@@ -106,7 +75,6 @@ def read_record(text: str | None) -> dict[str, Value] | Unreadable:
 
 
 def grown_keys(old: dict[str, int], new: dict[str, int]) -> dict[str, int]:
-    """The keys of `new` above their record in `old` (a missing key counts as 0), each with its record."""
     return {key: old.get(key, 0) for key, n in sorted(new.items()) if n > old.get(key, 0)}
 
 
@@ -128,17 +96,14 @@ def _lowered(old: Value, new: Value) -> Value:
 
 
 class Judged:
-    """What one pass over every declared ratchet found."""
-
     def __init__(self) -> None:
-        self.problems: list[str] = []  # growth, an unrunnable command, an unreadable record
-        self.unrecorded: list[str] = []  # names with no record yet
+        self.problems: list[str] = []
+        self.unrecorded: list[str] = []
         self.measured: dict[str, Value] = {}
-        self.lowerable: list[str] = []  # names the measure fell below
+        self.lowerable: list[str] = []
 
 
 def judge(repo: Path, entries: tuple[RatchetEntry, ...], run: Runner) -> Judged:
-    """Measure every ratchet and set it against the record."""
     found = Judged()
     record = load(repo)
     if isinstance(record, Unreadable):
@@ -161,7 +126,6 @@ def judge(repo: Path, entries: tuple[RatchetEntry, ...], run: Runner) -> Judged:
 
 
 def lock(repo: Path, entries: tuple[RatchetEntry, ...], found: Judged) -> list[str]:
-    """Write the record (baselines, lower numbers); one line per change. Writes nothing while `found` has problems."""
     loaded = load(repo)
     record = loaded if isinstance(loaded, dict) else {}
     names = {e.name for e in entries}
@@ -180,7 +144,6 @@ _OWN = "(measured by blueprint)"
 
 
 def _with_own(run: Runner, own: Mapping[str, Value]) -> Runner:
-    """`run`, except that an entry built by `command` from `own` answers with its number instead of running anything."""
 
     def answer(argv: tuple[str, ...]) -> str | Unreadable:
         return json.dumps(own[argv[1]]) if len(argv) == 2 and argv[0] == _OWN else run(argv)
@@ -191,11 +154,6 @@ def _with_own(run: Runner, own: Mapping[str, Value]) -> Runner:
 def command(
     repo: Path, entries: tuple[RatchetEntry, ...], env: dict[str, str], *, lock_it: bool, own: Mapping[str, Value] | None = None
 ) -> tuple[int, list[str]]:
-    """`(exit code, lines)` of `blueprint gate ratchet`: 1 on growth, an unrunnable command or, unlocked, an unrecorded ratchet.
-
-    `own` are the numbers blueprint's own rows keep as ratchets (`layout.service-structure`), by name. They are judged and locked with
-    the declared ones, so a lock never drops them, but an unrecorded one is no failure: its row judges a missing record as 0.
-    """
     own = own or {}
     entries = (*entries, *(RatchetEntry(name, (_OWN, name)) for name in sorted(own)))
     if not entries:

@@ -1,5 +1,3 @@
-"""Hook anti-patterns (design D6): each checkpoint has a config that fails it and one that passes, and a finding names the line."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -64,7 +62,6 @@ def test_tests_at_commit_fail_and_name_the_line(repo: Repo, entry: str) -> None:
 
 @pytest.mark.parametrize("entry", ["uv run blueprint gate test", "uv run --project backend blueprint gate test", "just test"])
 def test_the_keyed_test_entry_is_allowed_at_commit(repo: Repo, entry: str) -> None:
-    """`blueprint gate test` skips a unit whose inputs already passed, so it is the cheap way to test at commit."""
     assert _rows(repo, _GOOD + _hook("keyed", entry))["hooks.no-tests-at-commit"][0] is Verdict.PASSING
 
 

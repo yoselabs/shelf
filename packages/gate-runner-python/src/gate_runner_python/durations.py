@@ -1,9 +1,3 @@
-"""What the test step spent its seconds on: the slowest tests and the seconds per package (shelf-sr4a).
-
-The step's record in `summary.json` shows these, so cutting a 300 s step starts from a table, not a guess. `seconds` is the sum of
-each test's setup, call and teardown time: workers overlap, so the sum is more than the stage's wall time.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING, TypedDict
@@ -27,11 +21,10 @@ class Summary(TypedDict):
     packages: dict[str, float]
 
 
-IN_PACKAGE = 2  # `packages/<name>/<file>`: more than two parts
+IN_PACKAGE = 2
 
 
 def package_of(nodeid: str) -> str:
-    """`packages/<name>` for a test under `packages/`, else its first folder, else `.` for a test at the root."""
     parts = nodeid.split("::", 1)[0].split("/")
     if parts[0] == "packages" and len(parts) > IN_PACKAGE:
         return f"packages/{parts[1]}"
@@ -39,7 +32,6 @@ def package_of(nodeid: str) -> str:
 
 
 def summarize(seconds: Mapping[str, float], keep: int = 20) -> Summary:
-    """`slowest` (the `keep` slowest tests), `top5` (their one-line form) and `packages` (summed seconds, slowest first)."""
     ranked = sorted(seconds.items(), key=lambda item: -item[1])
     per: dict[str, float] = {}
     for nodeid, secs in seconds.items():

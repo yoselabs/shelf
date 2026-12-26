@@ -1,5 +1,3 @@
-"""choose_format: flag, then env, then terminal and shape."""
-
 from __future__ import annotations
 
 import json

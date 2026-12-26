@@ -22,13 +22,11 @@ _SETTINGS = (
 
 
 def _importable(path: Path, root: Path) -> bool:
-    # Unity skips dot-prefixed names, names ending in ~, and *.tmp, in any folder of the path.
     parts = path.relative_to(root).parts
     return not any(p.startswith(".") or p.endswith("~") for p in parts) and path.suffix != ".tmp"
 
 
 def _asset_folders(root: Path) -> list[Path]:
-    # Only embedded packages (a folder of Packages/ with a package.json) carry their own metas.
     folders = [root / "Assets"] if (root / "Assets").is_dir() else []
     return folders + [p.parent for p in sorted((root / "Packages").glob("*/package.json"))]
 
@@ -47,9 +45,7 @@ def _meta_problems(root: Path) -> list[str]:
                 continue
             if not path.with_suffix("").exists():
                 problems.append(f"orphan meta (no asset): {rel}")
-            found = _GUID.search(
-                path.read_text(encoding="utf-8", errors="replace")
-            )  # lossy-ok: parse: the text is matched for a yes/no or one value, never stored or hashed
+            found = _GUID.search(path.read_text(encoding="utf-8", errors="replace"))  # lossy-ok: parse
             if found is None:
                 problems.append(f"meta without a 32-hex guid: {rel}")
             elif found[1] in guids:
@@ -65,7 +61,7 @@ def _setting_problems(root: Path) -> list[str]:
         path = root / "ProjectSettings" / file
         found = re.search(
             pattern, path.read_text(encoding="utf-8", errors="replace") if path.is_file() else "", re.MULTILINE
-        )  # lossy-ok: parse: the text is matched for a yes/no or one value, never stored or hashed
+        )  # lossy-ok: parse
         value = found[1].strip() if found else ""
         if value != want:
             problems.append(f"ProjectSettings/{file}: {why} (found {value or 'nothing'!r}, want {want!r})")
@@ -73,7 +69,6 @@ def _setting_problems(root: Path) -> list[str]:
 
 
 def main(argv: list[str]) -> int:
-    """Check the Unity project at argv[0] (default: cwd)."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("project_root", nargs="?", default=".", type=Path, help="the Unity project folder, default: the current one")
     root = parser.parse_args(argv).project_root.resolve()

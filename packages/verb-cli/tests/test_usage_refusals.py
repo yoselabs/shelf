@@ -1,5 +1,3 @@
-"""A command line argparse would guess at or silently overwrite is refused: an abbreviation, a single-value flag given twice."""
-
 from __future__ import annotations
 
 from typing import Annotated
@@ -9,12 +7,10 @@ from verb_cli import MANY, GroupedCli, VerbCli
 
 
 def put(file: str, *, preview: bool = False, view: str = "a") -> tuple[str, bool, str]:
-    """Put a file."""
     return file, preview, view
 
 
 def tag(*, tags: list[str] | None = None, cards: Annotated[list[str] | None, MANY] = None) -> tuple[list[str] | None, list[str] | None]:
-    """Tag things."""
     return tags, cards
 
 
@@ -69,7 +65,6 @@ def test_a_flag_given_once_is_not_a_repeat() -> None:
 
 
 def dump(*, json_: bool = False, all_: bool = False, type_: str = "x", dry_run: bool = False) -> tuple[bool, bool, str, bool]:
-    """Names that dodge a Python keyword or builtin with a trailing underscore."""
     return json_, all_, type_, dry_run
 
 

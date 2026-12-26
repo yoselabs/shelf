@@ -1,5 +1,3 @@
-"""The `shared` options of a command line, as arguments of every MCP tool, or fixed by the server that serves them."""
-
 from __future__ import annotations
 
 import functools
@@ -22,12 +20,6 @@ if TYPE_CHECKING:
 
 
 def with_shared(tool: FunctionTool, shared: object) -> FunctionTool:
-    """`tool` where `verbs.shared()` answers the options.
-
-    `shared` is a class: its fields become optional arguments of the tool (schema and signature), the call builds the instance.
-    `shared` is an instance: the server fixes the options, the tool does not take them, and a call that sends one is refused as
-    an unknown argument (with `strict_input_validation`).
-    """
     if not isinstance(shared, type):
         return tool.model_copy(update={"fn": _fixed(tool.fn, shared)})
     if not is_dataclass(shared):
@@ -46,7 +38,7 @@ def with_shared(tool: FunctionTool, shared: object) -> FunctionTool:
     added = [
         fields[name].replace(kind=inspect.Parameter.KEYWORD_ONLY, annotation=hints.get(name, fields[name].annotation)) for name in fields
     ]
-    setattr(wrapped, "__signature__", inspect.signature(tool.fn).replace(parameters=[*own.values(), *added]))  # noqa: B010 - PEP 362's target, read by FastMCP
+    setattr(wrapped, "__signature__", inspect.signature(tool.fn).replace(parameters=[*own.values(), *added]))  # noqa: B010
     return tool.model_copy(update={"fn": wrapped, "parameters": schema})
 
 
@@ -56,7 +48,7 @@ def _fixed(fn: Callable[..., object], options: object) -> Callable[..., object]:
         with in_shared(options):
             return await invoke(fn, kwargs)
 
-    setattr(_fixed_options, "__signature__", inspect.signature(fn))  # noqa: B010 - PEP 362's introspection target, read by FastMCP
+    setattr(_fixed_options, "__signature__", inspect.signature(fn))  # noqa: B010
     return _fixed_options
 
 

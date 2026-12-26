@@ -1,5 +1,3 @@
-"""A fixture repo `shop` with src/ and tests/, built in a temp dir."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -19,8 +17,6 @@ SRC = {
 }
 
 TESTS = {
-    # `make_summary` here is the test's own helper, NOT shop.reports.make_summary: a call-name heuristic
-    # picks shop.reports.make_summary (the last call before the assert); the imports say place.
     "tests/test_orders.py": (
         "from shop.orders import place, Store\n\n\n"
         "def make_summary(o):\n    return o\n\n\n"

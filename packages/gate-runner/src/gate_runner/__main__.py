@@ -1,5 +1,3 @@
-"""`python -m gate_runner`."""
-
 from __future__ import annotations
 
 import sys

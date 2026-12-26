@@ -1,5 +1,3 @@
-"""One supervised execution keeps answer validity separate from execution facts."""
-
 from __future__ import annotations
 
 import json
@@ -227,7 +225,9 @@ def test_fake_is_consumed_once_and_preserves_answer_grace_facts(tmp_path: Path) 
     refs: list[str] = []
     result = fake(CodexHarness(env={}), spec, 10, RunHooks(ref=refs.append))
     assert result is raw
-    assert result.rc == -15 and result.stop == "answer" and result.summary.stands
+    assert result.rc == -15
+    assert result.stop == "answer"
+    assert result.summary.stands
     assert decode_answer(result.summary.text, decode_plan) == DecodedAnswer(Plan("next"))
     assert refs == ["ref", "ref"]
     with pytest.raises(RuntimeError, match="consumed"):

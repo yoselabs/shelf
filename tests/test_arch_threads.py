@@ -1,12 +1,3 @@
-"""A hand-made thread has a named owner (constitution Article III, bead shelf-tyld.8).
-
-Checked statically over every ``packages/*/src`` and ``tools`` file (tests excluded; ruff TID251 covers those): a
-``threading.Thread`` / ``threading.Timer`` / ``ThreadPoolExecutor`` construction appears only in a file listed below, each
-with the reason a plain async stage cannot do the job. A new file never joins the list without a reason; a listed file
-that no longer builds a thread fails the test (shrink the list). Locks, events and thread-locals are not threads and are
-not checked.
-"""
-
 from __future__ import annotations
 
 import ast

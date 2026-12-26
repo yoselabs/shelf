@@ -1,5 +1,3 @@
-"""Process, thread and file ownership for reusable SQLite writers."""
-
 from __future__ import annotations
 
 import atexit
@@ -24,8 +22,6 @@ class ThreadOwner(threading.local):
 
 
 class SharedConnections:
-    """Cache idle writers; callers own their short transactions."""
-
     def __init__(self) -> None:
         self.connections: dict[Key, tuple[sqlite3.Connection, object]] = {}
         self.lock = threading.RLock()
@@ -33,7 +29,6 @@ class SharedConnections:
         _INSTANCES.add(self)
 
     def after_fork(self) -> None:
-        """Replace a lock that may belong to a vanished thread in the parent."""
         self.lock = threading.RLock()
 
     @staticmethod
@@ -96,7 +91,6 @@ class SharedConnections:
                     self.drop(key)
 
     def close(self) -> None:
-        """Close this process's writers after operations on all threads stop."""
         with self.lock:
             for key in tuple(self.connections):
                 if key[0] == os.getpid():

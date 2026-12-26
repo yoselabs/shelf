@@ -1,5 +1,3 @@
-"""The pre-push tag check: a version on the released branch without its tag blocks, an allowance is explicit and never stale."""
-
 import subprocess
 from pathlib import Path
 
@@ -16,7 +14,6 @@ def run(cwd: Path, *args: str) -> None:
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
-    """A repo whose `main` carries packages a 0.1.0 and b 0.2.0, with a bare remote named origin."""
     remote = tmp_path / "remote.git"
     work = tmp_path / "work"
     subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
@@ -90,7 +87,7 @@ def test_the_branch_checked_is_the_released_one_not_the_working_branch(repo: Pat
     run(repo, "checkout", "-q", "-b", "feature")
     (repo / "packages" / "a" / "pyproject.toml").write_text('[project]\nname = "a"\nversion = "0.2.0"\n', encoding="utf-8")
     run(repo, "commit", "-qam", "bump on a feature branch")
-    assert check(repo) == 0  # the bump is not released until it is on main
+    assert check(repo) == 0
 
 
 def test_no_released_branch_checks_nothing(tmp_path: Path) -> None:
@@ -104,7 +101,7 @@ def test_a_tag_cut_on_a_commit_with_another_version_blocks(repo: Path, capsys: p
     tag(repo, "b-v0.2.0")
     (repo / "packages" / "a" / "pyproject.toml").write_text('[project]\nname = "a"\nversion = "0.2.0"\n', encoding="utf-8")
     run(repo, "commit", "-aqm", "bump")
-    tag(repo, "a-v0.3.0")  # the bump says 0.2.0, the tag says 0.3.0
+    tag(repo, "a-v0.3.0")
     run(repo, "push", "-q", "origin", "main")
     assert check(repo) == 1
     assert "tag a-v0.3.0 points at a commit that declares 0.2.0" in capsys.readouterr().err

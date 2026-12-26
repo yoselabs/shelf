@@ -1,9 +1,3 @@
-"""One hashing home: hashlib is imported by content-digest, plus the files below, each with its reason.
-
-A file marked "consumer wave" still hand-rolls a hash content-digest can now produce; its migration deletes
-the row. A legitimate row says why content-digest cannot be the door. md5 and sha1 are named in no other file.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -56,8 +50,6 @@ _HASHLIB_IMPORTERS = {
     }.items()
 }
 _WEAK = {"md5", "sha1"}
-# the files allowed to name md5/sha1 give the same reason as in the importer rows above; a name missing there is a KeyError here,
-# which keeps the weak list inside the importer list
 _WEAK_ALLOWED = {
     key: _HASHLIB_IMPORTERS[f"packages/{key}"]
     for key in (
@@ -71,7 +63,6 @@ _WEAK_ALLOWED = {
 
 
 def _imports_hashlib(source: Source) -> Iterator[Hit]:
-    """Each `import hashlib` / `from hashlib import ...`; content-digest, the owner, is skipped."""
     if source.package == "content-digest":
         return
     for node in ast.walk(source.tree):
@@ -82,7 +73,6 @@ def _imports_hashlib(source: Source) -> Iterator[Hit]:
 
 
 def _names_weak_hash(source: Source) -> Iterator[Hit]:
-    """Each spelling of md5 or sha1: an attribute, a `from hashlib import`, or a string (`hashlib.new("sha1")`)."""
     if source.package == "content-digest":
         return
     for node in ast.walk(source.tree):

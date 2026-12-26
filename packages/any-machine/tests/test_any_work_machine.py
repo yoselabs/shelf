@@ -1,8 +1,3 @@
-"""any-work's Status machine, written in any-machine and held to any-work's real behaviour.
-
-CLAIMED is derived from the key's flock and never stored (any_work.State), so it is not a state of this table.
-"""
-
 from __future__ import annotations
 
 from enum import StrEnum
@@ -57,7 +52,6 @@ def _finish(work: Work, failure: Failure | None) -> None:
 
 
 def _drive(work: Work, clock: ManualClock, outcome: Outcome) -> None:
-    """Make any-work do what ``outcome`` names to the pending key 'k'; the fixture's policy quarantines the third transient failure."""
     transient = Failure(Kind.TRANSIENT, "flaky")
     match outcome:
         case Outcome.SUCCEEDED:
@@ -85,7 +79,7 @@ def test_any_work_ends_where_the_table_says_for_every_outcome(work: Work, clock:
 
 @pytest.mark.parametrize("final", sorted(WORK.terminal))
 def test_a_final_status_cannot_be_left_in_the_table_or_by_cancelling_in_any_work(work: Work, clock: ManualClock, final: Status) -> None:
-    outcome = next(o for o in Outcome if WORK.moves[(Status.PENDING, o)] is final)
+    outcome = next(o for o in Outcome if WORK.moves[Status.PENDING, o] is final)
     work.add([Item("k")])
     _drive(work, clock, outcome)
     assert work.cancel_key("k") == AlreadyFinal("k", final)

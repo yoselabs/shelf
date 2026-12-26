@@ -1,5 +1,3 @@
-"""uv: its settings file and lockfile."""
-
 from __future__ import annotations
 
 CONFIG = "uv.toml"

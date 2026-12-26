@@ -1,5 +1,3 @@
-"""The Codex rollout file: one token_count record per model request, the usage a killed run would otherwise lose."""
-
 import json
 from datetime import UTC, datetime
 from pathlib import Path
@@ -31,14 +29,15 @@ def rollout(tmp_path: Path, rows: list[dict]) -> Path:
 def test_three_requests_are_three_and_a_repeated_total_or_an_empty_info_is_not_a_request(tmp_path):
     rows = [
         count("2026-11-14T10:00:01.000Z", 100),
-        count("2026-11-14T10:00:02.000Z", 100),  # the same running total again
-        count("2026-11-14T10:00:03.000Z", None),  # a rate-limit update
-        {"timestamp": "2026-11-14T10:00:04.000Z", "type": "response_item", "payload": {"type": "function_call"}},  # a tool event
+        count("2026-11-14T10:00:02.000Z", 100),
+        count("2026-11-14T10:00:03.000Z", None),
+        {"timestamp": "2026-11-14T10:00:04.000Z", "type": "response_item", "payload": {"type": "function_call"}},
         count("2026-11-14T10:00:05.000Z", 250),
         count("2026-11-14T10:00:06.000Z", 400),
     ]
     used = codex_rollout.read(rollout(tmp_path, rows), REF)
-    assert used is not None and used.requests == 3
+    assert used is not None
+    assert used.requests == 3
     assert used.tokens() == {"in": 400, "cached": 200, "out": 40, "reasoning": 0}
 
 
@@ -46,7 +45,8 @@ def test_a_resumed_thread_counts_only_the_requests_since_the_run_began(tmp_path)
     rows = [count("2026-11-14T10:00:01.000Z", 100), count("2026-11-14T10:00:02.000Z", 200), count("2026-11-14T11:00:01.000Z", 300)]
     since = datetime(2026, 11, 14, 10, 30, tzinfo=UTC).timestamp()
     used = codex_rollout.read(rollout(tmp_path, rows), REF, since)
-    assert used is not None and (used.requests, used.before["input_tokens"], used.total["input_tokens"]) == (1, 200, 300)
+    assert used is not None
+    assert (used.requests, used.before["input_tokens"], used.total["input_tokens"]) == (1, 200, 300)
 
 
 def test_no_rollout_is_none_not_an_error(tmp_path):
@@ -57,7 +57,7 @@ def test_a_killed_codex_run_reports_the_rollouts_requests_and_tokens_and_says_th
     h = CodexHarness(env={})
     h.sessions = rollout(tmp_path, [count("2026-11-14T10:00:01.000Z", 100), count("2026-11-14T10:00:02.000Z", 300)])
     h.parse_line(json.dumps({"type": "thread.started", "thread_id": REF}))
-    res = h.summary(-15, "", "", None, True).res  # no turn.completed ever came
+    res = h.summary(-15, "", "", None, True).res
     assert (res["requests"], res["tokens"], res["usage_incomplete"], res["turns"]) == (
         2,
         {"in": 300, "cached": 150, "out": 30, "reasoning": 0},
@@ -100,7 +100,8 @@ def test_reasoning_tokens_come_from_the_stream_turn_and_the_rollout_and_are_abse
         }
     ]
     used = codex_rollout.read(rollout(tmp_path, rows), REF)
-    assert used is not None and used.tokens() == {"in": 10, "cached": 0, "out": 8, "reasoning": 6}
+    assert used is not None
+    assert used.tokens() == {"in": 10, "cached": 0, "out": 8, "reasoning": 6}
 
 
 @pytest.mark.parametrize("prior", [0, 100, 300])
@@ -127,9 +128,11 @@ def test_summary_usage_is_invocation_delta_with_thread_total(tmp_path, prior, fi
             )
         )
     usage = h.summary(0 if finished else -15, "", "", None, not finished).usage()
-    assert usage is not None and usage.cumulative is not None
+    assert usage is not None
+    assert usage.cumulative is not None
     assert (usage.input, usage.cached, usage.output, usage.reasoning, usage.requests) == (200, 100, 20, 0, 1)
-    assert usage.cumulative.input == prior + 200 and usage.incomplete is not finished
+    assert usage.cumulative.input == prior + 200
+    assert usage.incomplete is not finished
 
 
 @pytest.mark.parametrize("with_rollout", [False, True])
@@ -141,9 +144,11 @@ def test_missing_token_events_never_invent_resume_baseline(tmp_path, with_rollou
     h.parse_line(json.dumps({"type": "thread.started", "thread_id": REF}))
     h.parse_line(json.dumps({"type": "turn.completed", "usage": {"input_tokens": 500, "output_tokens": 20}}))
     usage = h.summary(0, "", "", None, False).usage()
-    assert usage is not None and usage.cumulative is not None
+    assert usage is not None
+    assert usage.cumulative is not None
     assert usage.input == (None if resumed else 500)
-    assert usage.cached is None and usage.cumulative.input == 500
+    assert usage.cached is None
+    assert usage.cumulative.input == 500
     assert usage.requests == 1
 
 
@@ -158,10 +163,12 @@ def test_partial_rollout_fields_stay_unknown(tmp_path, resumed):
     h.began = datetime(2026, 11, 14, 10, 30, tzinfo=UTC).timestamp() if resumed else 0.0
     h.parse_line(json.dumps({"type": "thread.started", "thread_id": REF}))
     usage = h.summary(-15, "", "", None, True).usage()
-    assert usage is not None and usage.cumulative is not None
+    assert usage is not None
+    assert usage.cumulative is not None
     assert usage.input == (200 if resumed else 300)
     assert usage.cached == (None if resumed else 150)
-    assert usage.reasoning is None and usage.incomplete is True
+    assert usage.reasoning is None
+    assert usage.incomplete is True
 
 
 def test_resume_without_prior_token_events_cannot_infer_delta(tmp_path):
@@ -170,9 +177,13 @@ def test_resume_without_prior_token_events_cannot_infer_delta(tmp_path):
     h.began = datetime(2026, 11, 14, 10, 30, tzinfo=UTC).timestamp()
     h.parse_line(json.dumps({"type": "thread.started", "thread_id": REF}))
     usage = h.summary(-15, "", "", None, True).usage()
-    assert usage is not None and usage.cumulative is not None
-    assert usage.input is None and usage.output is None and usage.requests == 1
-    assert usage.cumulative.input == 300 and usage.incomplete is True
+    assert usage is not None
+    assert usage.cumulative is not None
+    assert usage.input is None
+    assert usage.output is None
+    assert usage.requests == 1
+    assert usage.cumulative.input == 300
+    assert usage.incomplete is True
 
 
 def test_context_recovery_is_invocation_scoped_and_compaction_pairs_count_once(tmp_path):
@@ -197,7 +208,7 @@ def test_context_recovery_is_invocation_scoped_and_compaction_pairs_count_once(t
     path = codex_rollout.find(h.sessions, REF)
     assert path is not None
     with path.open("a") as output:
-        output.write('{"type":')  # a killed writer's torn final record
+        output.write('{"type":')
     assert h.summary(-15, "", "", None, True).context == ContextUsage(
         tokens=42000,
         peak_tokens=249000,

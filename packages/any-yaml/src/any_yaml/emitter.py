@@ -1,5 +1,3 @@
-"""Lossless scalar styles for YAML line breaks."""
-
 from __future__ import annotations
 
 import io
@@ -14,7 +12,6 @@ SIMPLE_KEY_LIMIT = 1024
 
 
 def needs_escape(text: str) -> bool:
-    # LF already has lossless styles; changing those loses folds and header comments.
     return any(char in text for char in "\r\x85\u2028\u2029") and not has_surrogate(text)
 
 
@@ -39,13 +36,11 @@ class LosslessEmitter(RoundTripEmitter):
     def analyze_scalar(self, scalar: str) -> ScalarAnalysis:
         analysis = super().analyze_scalar(scalar)
         if needs_escape(scalar):
-            # Escaped breaks fit on one physical line, including in a simple key.
             analysis.multiline = False
         return analysis
 
     @override
     def process_scalar(self) -> None:
-        # ruamel's width wrapping can insert a space immediately after an escape.
         width = self.best_width
         try:
             if self.event.style == '"':
@@ -74,5 +69,4 @@ class FlowEmitter(LosslessEmitter):
             length += len(self.prepare_anchor(self.event.anchor)) + 2
         if not self.event.implicit[1] or self.canonical:
             length += len(self.prepare_tag(self.event.ctag)) + 1
-        # A targeted scalar is nonempty and double-quoted without physical line breaks.
         return length <= SIMPLE_KEY_LIMIT

@@ -1,5 +1,3 @@
-"""The pure decisions of a prune: who is a candidate, which tests a mutant needs, which candidates to keep."""
-
 from __future__ import annotations
 
 import collections
@@ -23,7 +21,6 @@ class Selection:
 
 
 def norm(item: str) -> str:
-    """The node id pytest takes on its command line: xdist's `--dist loadgroup` appends `@<group>`."""
     return re.sub(r"@[\w.-]+$", "", item)
 
 
@@ -36,8 +33,6 @@ def file_of(item: str) -> str:
 
 
 def select(domains: Domains, source: str, domain: str, by: dict[str, Lines], passed: dict[str, float]) -> Selection:
-    """Candidates (owned unit tests whose lines scenarios or other unit tests also cover), the kept
-    selection (every other test reaching the domain), and the owned unit tests that ran green."""
     scen_lines: Lines = set()
     for t, lines in by.items():
         if domains.is_scenario(t):
@@ -80,13 +75,11 @@ def select(domains: Domains, source: str, domain: str, by: dict[str, Lines], pas
 
 
 def covering(tests: list[str], by: dict[str, Lines], file: str, lines: list[int]) -> list[str]:
-    """The tests whose coverage reaches one of the mutant's own lines."""
     want = {(file, ln) for ln in lines}
     return sorted(t for t in tests if by.get(t, set()) & want)
 
 
 def greedy_cover(killers: dict[str, set[str]]) -> dict[str, list[str]]:
-    """The few tests that between them kill every mutant: the one killing most first, ties by name."""
     todo = {m for m, ks in killers.items() if ks}
     keep: dict[str, list[str]] = {}
     while todo:
@@ -101,8 +94,6 @@ def greedy_cover(killers: dict[str, set[str]]) -> dict[str, list[str]]:
 
 
 def credited(status: str, failed: list[str], ran: list[str]) -> set[str]:
-    """The tests a mutant run credits with the kill: the failing ones, or every test that ran on a
-    hang or a run pytest could not finish (the safe direction for deleting)."""
     if status == "killed":
         return {f for f in failed if f in set(ran)} or set(ran)
     if status in ("timeout", "error"):

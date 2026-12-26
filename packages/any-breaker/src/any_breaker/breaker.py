@@ -1,8 +1,3 @@
-"""The breaker: a pure fold of facts into a `State`, and a `view` that answers "may this key launch at time t". No clock, no I/O.
-
-The same facts replayed in time order give the same answer, so a past incident is a regression fixture.
-"""
-
 from __future__ import annotations
 
 import copy
@@ -20,9 +15,6 @@ OPEN, CLOSED, OUT = "open", "closed", "out"
 
 @dataclass(frozen=True)
 class View:
-    """One key at one time. `usable` is False while a bench or an out runs. Once it ends the key is closed with `canary` True: the next
-    launch is the one probe before full traffic."""
-
     state: str = CLOSED
     usable: bool = True
     canary: bool = False
@@ -39,7 +31,6 @@ class Breaker:
         self.policy = policy or Policy()
 
     def step(self, state: State, fact: Fact) -> None:
-        """Apply one fact to `state` (mutates). Facts must come in time order."""
         state.ts = max(state.ts, fact.ts)
         if fact.kind == RELEASE:
             self._release(state, fact)
@@ -54,8 +45,6 @@ class Breaker:
             self._fail(state.keys.setdefault(fact.key, KeyState()), fact)
 
     def fold(self, facts: Iterable[Fact], state: State | None = None) -> State:
-        """The state after `facts` on top of `state` (a checkpoint, else empty), which is left untouched. Facts at or before the
-        checkpoint's ts are skipped, so fold(all) == fold(tail, fold(head)): the checkpoint is a cache, never truth."""
         out = copy.deepcopy(state) if state is not None else State()
         for f in sorted((f for f in facts if f.ts > out.ts), key=lambda f: f.ts):
             self.step(out, f)
@@ -103,11 +92,11 @@ class Breaker:
     def _fail(self, k: KeyState, f: Fact) -> None:
         pol, ts = self.policy, f.ts
         k.recent = [*k.recent, Failure(ts, f.kind, f.note[:120])][-KEEP_FAILURES:]
-        if ts < k.until:  # launched before the bench began (a call already in flight): it does not count again
+        if ts < k.until:
             return
         n, window_s, distinct = pol.rule(f.kind)
         fp = f.fp or f.kind
-        probation = k.rung > 0 and ts >= k.until  # the canary failed: the next rung starts at once
+        probation = k.rung > 0 and ts >= k.until
         k.streak = [s for s in k.streak if ts - s.ts <= window_s and s.kind == f.kind] + [Strike(ts, f.kind, fp, f.source)]
         same = [s for s in k.streak if s.fp == fp]
         if probation or (len(same) >= n and len({s.source for s in same}) >= distinct):

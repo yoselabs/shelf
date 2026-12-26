@@ -1,5 +1,3 @@
-"""Pure, verified TOML string-token replacement for reviewed snapshot edits."""
-
 from __future__ import annotations
 
 import copy
@@ -8,6 +6,7 @@ import math
 import re
 import tomllib
 from dataclasses import dataclass
+from itertools import starmap
 from typing import TYPE_CHECKING, NoReturn
 
 from blueprint.toml_spans import PatchError, Spans, Token, lex
@@ -25,8 +24,6 @@ _BARE_KEY = re.compile(r"[A-Za-z0-9_-]+")
 
 @dataclass(frozen=True)
 class Edit:
-    """A string value's table, key, and reviewed old and new semantic values."""
-
     table: tuple[str | int, ...]
     key: str | int
     before: str
@@ -39,7 +36,7 @@ class Edit:
 
 @dataclass(frozen=True)
 class KeyEdit(Edit):
-    """The rename of a table key (`before` -> `after`) wherever the file spells it: an inline-table entry, a header, a dotted key."""
+    pass
 
 
 def _label(selector: tuple[str | int, ...]) -> str:
@@ -47,7 +44,6 @@ def _label(selector: tuple[str | int, ...]) -> str:
 
 
 def edits_from_entries(entries: Sequence[Entry]) -> tuple[Edit, ...]:
-    """Convert supplied ready field entries; the caller owns approval and file grouping."""
     edits = []
     for entry in entries:
         parts = _selector_path(entry.selector)
@@ -66,7 +62,6 @@ def edits_from_entries(entries: Sequence[Entry]) -> tuple[Edit, ...]:
 
 
 def _selector_path(selector: str) -> tuple[str | int, ...]:
-    """Keys joined by dots, each optionally followed by `[n]` array indexes."""
     tokens = lex(selector)[:-1]
     parts: list[str | int] = []
     keys: list[Token] = []
@@ -106,7 +101,6 @@ def _parse_toml(text: str) -> dict[str, object]:
 
 
 def _member(container: object, part: str | int) -> object:
-    """A table value by key or an array element by index; None when absent or of the wrong shape."""
     if isinstance(container, dict) and isinstance(part, str):
         return container.get(part)
     if isinstance(container, list) and isinstance(part, int) and part < len(container):
@@ -144,7 +138,7 @@ def _same_toml_value(left: object, right: object) -> bool:
     if isinstance(left, dict) and isinstance(right, dict):
         return left.keys() == right.keys() and all(_same_toml_value(value, right[key]) for key, value in left.items())
     if isinstance(left, list) and isinstance(right, list):
-        return len(left) == len(right) and all(_same_toml_value(a, b) for a, b in zip(left, right, strict=True))
+        return len(left) == len(right) and all(starmap(_same_toml_value, zip(left, right, strict=True)))
     if isinstance(left, float) and isinstance(right, float) and math.isnan(left) and math.isnan(right):
         return True
     return left == right
@@ -159,7 +153,6 @@ def _encode_utf8(value: str, label: str) -> bytes:
 
 
 def _verify_untouched_bytes(original: bytes, result: bytes, replacements: Sequence[tuple[Token, str]]) -> None:
-    # UTF-8 continuation bytes do not start a character; token offsets count characters, not bytes.
     offsets = [index for index, byte in enumerate(original) if byte & 0xC0 != 0x80]
     offsets.append(len(original))
     old_cursor = new_cursor = 0
@@ -180,7 +173,6 @@ def _key_replacement(token: Token, after: str) -> str:
 
 
 def _rename_in(expected: dict[str, object], rename: KeyEdit, spans: Spans) -> list[tuple[Token, str]]:
-    """Rename the key in the expected document and name every token that spells it, or refuse."""
     table = _edit_table(expected, rename)
     label = _label(rename.selector)
     if not isinstance(table, dict) or rename.before not in table:
@@ -198,11 +190,6 @@ def _rename_in(expected: dict[str, object], rename: KeyEdit, spans: Spans) -> li
 
 
 def patch(text: str, edits: Sequence[Edit]) -> str:
-    """Replace exactly selected quoted values and rename exactly selected table keys, refusing stale, ambiguous, no-op or malformed inputs.
-
-    Triple-quoted values become single-line string tokens, with escaped content when needed. A key rename follows the value edits, which
-    name the old key, and changes every token that spells the key (a header, an inline entry, a dotted key).
-    """
     original_bytes = _encode_utf8(text, "TOML text")
     original = _parse_toml(text)
     if not edits:

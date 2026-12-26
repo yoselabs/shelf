@@ -1,5 +1,3 @@
-"""Every script run directly is a command: `--help` prints its usage and exits 0, an unknown flag exits 2 (ADR 0025)."""
-
 from __future__ import annotations
 
 import subprocess

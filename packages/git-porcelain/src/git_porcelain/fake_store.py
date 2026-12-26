@@ -1,10 +1,3 @@
-"""FakeGit's state: objects hashed the way git hashes them, refs, worktrees, and revision lookup.
-
-Blobs, trees and commits are content-addressed with git's own SHA-1 framing, so ``tree_hash`` and the
-blob abbreviations in a diff equal what the git binary prints for the same content. A tree is kept flat
-(path to blob sha); the nested tree objects are only hashed.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -37,8 +30,6 @@ def blob_sha(data: bytes) -> str:
 
 
 def tree_sha(files: Mapping[str, str], modes: Mapping[str, str] | None = None) -> str:
-    """The id git gives the tree holding ``files`` (path to blob sha), nested folders included. ``modes`` names the
-    path's file mode where it is not the regular ``100644``."""
     return _sha("tree", _tree_body(files, modes or {}))
 
 
@@ -76,8 +67,6 @@ class CommitObj:
 
 @dataclass
 class Store:
-    """The object database: blobs, flat trees (by tree sha) and commits."""
-
     blobs: dict[str, bytes] = field(default_factory=dict)
     trees: dict[str, Mapping[str, str]] = field(default_factory=dict)
     commits: dict[str, CommitObj] = field(default_factory=dict)
@@ -100,7 +89,6 @@ class Store:
         return obj
 
     def absorb(self, other: Store) -> None:
-        """Take every object of ``other`` (content-addressed, so a union is safe)."""
         self.blobs.update(other.blobs)
         self.trees.update(other.trees)
         self.commits.update(other.commits)
@@ -108,8 +96,6 @@ class Store:
 
 @dataclass
 class Rebase:
-    """A rebase stopped on a conflict: where to return to on abort, and what is left to replay."""
-
     orig_sha: str
     orig_ref: str | None
     current: str
@@ -122,8 +108,6 @@ class Rebase:
 
 @dataclass
 class CheckoutState:
-    """One checkout: HEAD (a branch ref, or a bare sha when detached), index, and files."""
-
     path: Path
     head_ref: str | None
     detached: str | None = None
@@ -141,15 +125,13 @@ class CheckoutState:
 
 @dataclass
 class Hooks:
-    """What the repository's hooks do, as knobs (no hook runs in memory)."""
-
     refuse_commit: bool = False
     commit_failure: str | None = None
     commit_output: str = ""
     rebase_result: CommandResult | None = None
     rebase_spawn_failure: str | None = None
     refuse_push: bool = False
-    refuse_receive: bool = False  # on a REMOTE's state: its receive hook refuses every update (its own policy)
+    refuse_receive: bool = False
     push_output: str | None = None
     push_transport_failure: str | None = None
     fetch_ref_races: int = 0
@@ -162,15 +144,13 @@ class Hooks:
 
 @dataclass
 class RepoState:
-    """A repository shared by its worktrees: objects, refs, config, remotes."""
-
     common: Path
     store: Store = field(default_factory=Store)
     refs: dict[str, str] = field(default_factory=dict)
     symbolic_refs: dict[str, str] = field(default_factory=dict)
     default_branch: str = "main"
     config: dict[str, str] = field(default_factory=dict)
-    more_config: dict[str, list[str]] = field(default_factory=dict)  # a multi-valued key's values after the first
+    more_config: dict[str, list[str]] = field(default_factory=dict)
     remotes: dict[str, str] = field(default_factory=dict)
     remote_repos: dict[str, RepoState] = field(default_factory=dict)
     worktrees: dict[Path, CheckoutState] = field(default_factory=dict)
@@ -179,7 +159,6 @@ class RepoState:
     offline: bool = False
 
     def tick(self) -> int:
-        """A commit's place in time: one counter for every repository, so histories that meet by fetch stay ordered."""
         return next(_CLOCK)
 
     def head_sha(self, wt: CheckoutState) -> str | None:
@@ -196,9 +175,8 @@ class RepoState:
             self.refs[wt.head_ref] = sha
 
     def commit_named(self, rev: str, wt: CheckoutState) -> str | None:
-        """The commit ``rev`` names: HEAD, a branch, ``origin/x``, a sha or prefix, with ``~N`` and ``^``."""
         match = _STEP.match(rev.removesuffix("^{commit}"))
-        if match is None:  # pragma: no cover - the pattern matches every string
+        if match is None:  # pragma: no cover
             return None
         sha = self._base(match["base"], wt)
         if sha not in self.store.commits:
@@ -228,7 +206,6 @@ class RepoState:
         return None
 
     def tree_named(self, rev: str, wt: CheckoutState) -> Mapping[str, str]:
-        """The flat tree of a commit-ish or a tree sha; unknown names raise like git."""
         sha = self.commit_named(rev, wt)
         if sha:
             return self.store.commits[sha].files
@@ -238,7 +215,6 @@ class RepoState:
         raise MissingRevision(msg)
 
     def range_commits(self, spec: str, wt: CheckoutState) -> list[CommitObj]:
-        """Commits of ``A..B`` (or everything reachable from one revision), newest first."""
         left, dots, right = spec.partition("..")
         tip = self.commit_named(right if dots else left, wt)
         if tip is None:
@@ -256,7 +232,6 @@ class RepoState:
 
 
 def ancestors(store: Store, sha: str) -> set[str]:
-    """``sha`` and every commit reachable from it."""
     seen: set[str] = set()
     todo = [sha]
     while todo:

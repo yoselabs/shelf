@@ -1,17 +1,3 @@
-"""Time and stored-JSON hazards as a check (shelf-tyld.10); static, no runtime cost.
-
-- `datetime.utcnow()`, `datetime.utcfromtimestamp()` and a naive `datetime.now()` (no zone argument) are banned: a
-  stored moment is aware UTC, written by `any_clock.utc_stamp`. Ruff's DTZ rules (on in the root config) say the same
-  per line; this test also covers `tools/` and gives the owner one place to read the rule.
-- `time.time()` whose result is subtracted in the same function is flagged: a duration comes from a monotonic clock
-  (`any_clock.PhaseClock`, `time.monotonic`). A wall-clock difference against a file mtime or a stored deadline is
-  legitimate and sits in `_WALL_CLOCK_DELTA` with its reason (a heuristic: it sees one function, not a stored start).
-- `json.dumps(..., default=str)` is banned: it silently turns a datetime or Path into a string, so a stored value changes
-  type without a sign. Allowlisted entries say why.
-
-Every row says why, and a stale row (the file no longer hits) fails, so the lists only shrink.
-"""
-
 from __future__ import annotations
 
 import ast

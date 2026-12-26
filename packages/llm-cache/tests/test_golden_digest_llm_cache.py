@@ -1,5 +1,3 @@
-"""hash_text and make_key keep returning the full sha256 hex of the UTF-8 text (stored keys unchanged)."""
-
 from __future__ import annotations
 
 import hashlib

@@ -1,5 +1,3 @@
-"""Preserve obsolete database files under a serialized retirement decision."""
-
 from __future__ import annotations
 
 import fcntl
@@ -11,19 +9,12 @@ from sqlite_sidecar import move_aside
 
 
 def quarantine(path: Path) -> Path:
-    """Move a database and its WAL/SHM sidecars to <name>.bad-<time_ns>.
-
-    Sidecars move first, the database last (sqlite-sidecar's `move_aside`).
-    Call only after closing its connections and stopping its writers. This
-    primitive does not lock; the opener serializes its version decision below.
-    """
     bad = path.with_name(f"{path.name}.bad-{time.time_ns()}")
     move_aside(path, lambda src: bad.with_name(bad.name + src.name[len(path.name) :]))
     return bad
 
 
 def quarantine_if_needed(path: Path, versions: frozenset[int]) -> None:
-    """Recheck under flock so racing openers retire a given file only once."""
     lock_path = Path(str(path) + ".schema.lock")
     with lock_path.open("a+b") as lock:
         fcntl.flock(lock.fileno(), fcntl.LOCK_EX)

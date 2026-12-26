@@ -1,6 +1,3 @@
-"""Which clients can reach a server: installed (the program or app is found) and connected
-(its config names the server). Driven against a temp home, never the real one."""
-
 from __future__ import annotations
 
 import json
@@ -19,7 +16,6 @@ def _write(path: Path, data: object) -> None:
 
 
 def _env(home: Path, programs: tuple[str, ...]) -> dict[str, str]:
-    """An env whose PATH is one folder holding an executable per program name."""
     folder = home / "pathbin"
     folder.mkdir(parents=True, exist_ok=True)
     for name in programs:
@@ -51,7 +47,6 @@ def test_one_client_of_each_state(tmp_path: Path) -> None:
 
 
 def test_programs_in_their_install_folders_count_without_path(tmp_path: Path) -> None:
-    """launchd's PATH misses ~/.local/bin and ~/.opencode/bin; a status must still see them."""
     for rel in (".local/bin/claude", ".opencode/bin/opencode"):
         _write(tmp_path / rel, "")
     states = _states(tmp_path)

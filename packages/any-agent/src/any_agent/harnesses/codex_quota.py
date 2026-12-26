@@ -1,5 +1,3 @@
-"""Discover the newest Codex quota evidence across native rollout dates."""
-
 from __future__ import annotations
 
 import json
@@ -74,7 +72,6 @@ def _read_server(child: subprocess.Popen[bytes], deadline: float) -> tuple[Quota
                 "window_minutes": window.get("windowDurationMins"),
                 "resets_at": window.get("resetsAt"),
             }
-        # Reuse rollout validation; no account, credits or arbitrary vendor strings survive projection.
         readings.extend(
             QuotaReading(at=at, windows=reading.windows, source="codex" if ident == "codex" else f"codex:{ident}")
             for reading in quota_windows([{"timestamp": datetime.fromtimestamp(at, UTC).isoformat(), "payload": {"rate_limits": windows}}])
@@ -83,10 +80,6 @@ def _read_server(child: subprocess.Popen[bytes], deadline: float) -> tuple[Quota
 
 
 def read_fresh(env: Mapping[str, str]) -> tuple[QuotaReading, ...]:
-    """Read native plan limits without inference; unavailable, refused or malformed evidence yields no readings.
-
-    Only Codex itself uses its login. A ten-second deadline bounds the handshake and read; the owned child is always reaped.
-    """
     deadline = time.monotonic() + TIMEOUT
     safe_env = allow(env, ("PATH", "HOME", "CODEX_HOME", "TMPDIR", "LANG", "LC_*", "XDG_*"))
     try:
@@ -104,12 +97,11 @@ def read_fresh(env: Mapping[str, str]) -> tuple[QuotaReading, ...]:
             finally:
                 stop_tree(child, grace=0, prove=0)
                 child.wait()
-    except (OSError, ValueError, NotFound, StreamProcError):  # lossy-ok: optional live evidence must not hide saved rollout evidence
+    except (OSError, ValueError, NotFound, StreamProcError):  # lossy-ok: optional
         return ()
 
 
 def read(root: Path, days: int) -> tuple[QuotaReading, ...]:
-    """Newest quota report in the last populated dates, skipping unreadable rollouts."""
     if isinstance(days, bool) or days < 1:
         msg = "days must be a positive integer"
         raise ValueError(msg)
@@ -118,17 +110,16 @@ def read(root: Path, days: int) -> tuple[QuotaReading, ...]:
         for path in sorted(day.glob("rollout-*.jsonl")):
             try:
                 files.append((path.stat().st_mtime, path))
-            except OSError:  # lossy-ok: a vanished/unreadable rollout must not hide other quota evidence
+            except OSError:  # lossy-ok: a
                 continue
     newest: QuotaReading | None = None
     newest_path = root
     for mtime, path in sorted(files, key=lambda file: file[0], reverse=True):
-        # A report cannot postdate its file; equality can still change the original path-order tie winner.
         if newest is not None and mtime < newest.at:
             break
         try:
             reading = max(quota_windows(path), key=lambda reading: reading.at, default=None)
-        except OSError:  # lossy-ok: discovery skips unreadable files; the explicit file reader still raises
+        except OSError:  # lossy-ok: discovery
             continue
         if reading is not None and (newest is None or reading.at > newest.at or (reading.at == newest.at and path < newest_path)):
             newest, newest_path = reading, path

@@ -1,5 +1,3 @@
-"""lean_required / lean_openapi: a field the wire leaves out is not required in the schema a client is built from."""
-
 from __future__ import annotations
 
 from typing import cast
@@ -89,7 +87,7 @@ def test_lean_openapi_changes_what_a_200_reaches_and_leaves_requests_and_errors_
     }
     lean_openapi(document)
     schemas = cast("dict[str, dict[str, object]]", cast("dict[str, object]", document["components"])["schemas"])
-    assert schemas["Reply"]["required"] == ["id"]  # `inner` is an object: the wire leaves out an empty one
+    assert schemas["Reply"]["required"] == ["id"]
     assert schemas["Inner"]["required"] == ["n"]
     assert schemas["read_args"]["required"] == ["q"]
     assert schemas["ErrorEnvelope"]["required"] == ["message"]

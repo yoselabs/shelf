@@ -1,5 +1,3 @@
-"""A file database holding one outbox table, opened through sqlite-store like an application would."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

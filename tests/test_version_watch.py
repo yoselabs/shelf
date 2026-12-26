@@ -1,5 +1,3 @@
-"""tools/version_watch/version_watch.py (shelf-only): which releases of the pinned tools are newer than the pins, from canned payloads."""
-
 from __future__ import annotations
 
 import importlib.util
@@ -20,7 +18,6 @@ _spec.loader.exec_module(vw)
 
 
 def _pypi(releases: dict[str, bool], urls: dict[str, str] | None = None) -> dict[str, object]:
-    """A PyPI JSON payload: version -> yanked."""
     return {
         "info": {"project_urls": urls or {}, "package_url": "https://pypi.org/project/x/"},
         "releases": {v: [{"yanked": yanked}] for v, yanked in releases.items()},

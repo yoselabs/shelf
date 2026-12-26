@@ -1,11 +1,3 @@
-"""Constitution II as a check: libraries take ``env: Mapping``, only the edge reads the process environment.
-
-``os.environ`` / ``os.getenv`` / ``os.putenv`` / ``os.unsetenv`` and ``Path.home()`` are read in packages' ``src`` only in:
-a ``__main__.py``, a ``cli.py`` / ``cli_*.py`` module, and the owner package ``app-dirs`` and the one owner module ``layered_config.env``.
-Every other file that reads them is a recorded row in ``_ALLOWLIST`` below with a one-line reason.
-A stale entry (the file no longer reads the environment) fails too, so the list can only shrink.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -18,9 +10,6 @@ _OWNER_PACKAGES = frozenset({"app-dirs"})
 _OWNER_MODULES = frozenset({"layered-config/src/layered_config/env.py"})
 _OS_NAMES = frozenset({"environ", "getenv", "putenv", "unsetenv"})
 
-# path (relative to packages/) -> reason. Recorded rows: blueprint is a stdlib-only engine whose Context default and
-# self-location probe sit at its public entry, and its testing double builds a developer-shaped PATH. Not debts of a
-# library function that should take `env`; revisit if blueprint grows a real caller-supplied env at every entry.
 _ALLOWLIST = {
     "blueprint/src/blueprint/model_types.py": "Context.env defaults to dict(os.environ): the stdlib-only engine's one entry default",
     "blueprint/src/blueprint/report.py": "engine() probes the shelf checkout blueprint itself runs from (cached, no caller env exists)",
@@ -58,7 +47,6 @@ def _reads(path: Path) -> list[tuple[int, str]]:
 
 
 def scan(root: Path) -> list[str]:
-    """Problems of the whole-repo scan (run by `tools/scan_rules`): a read outside the edge, a stale row, a row without a reason."""
     packages = root / "packages"
     found = {}
     for path in sorted(packages.glob("*/src/**/*.py")):

@@ -1,5 +1,3 @@
-"""Content-hash versions, and the write that refuses a stale one."""
-
 from __future__ import annotations
 
 import datetime as dt
@@ -91,7 +89,6 @@ def test_an_expected_version_of_a_missing_file_is_stale(tmp_path: Path) -> None:
 
 
 def _interloper(monkeypatch: pytest.MonkeyPatch, path: Path, theirs: Document, times: int) -> None:
-    """Another writer lands right after each of the first ``times`` writes."""
     from any_frontmatter import version as version_module  # noqa: PLC0415
 
     left = [times]

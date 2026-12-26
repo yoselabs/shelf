@@ -1,5 +1,3 @@
-"""One simple command of a shell line, and the words around the program name."""
-
 from __future__ import annotations
 
 import posixpath
@@ -17,8 +15,6 @@ if TYPE_CHECKING:
 SHELLS = frozenset({"sh", "bash", "zsh", "dash", "ksh"})
 
 
-# Wrapper programs that run the rest of their line, with the options that take a separate value (and a
-# count of leading positionals). Heuristic: an option missing here would make its value read as the program.
 def _opts(names: str) -> frozenset[str]:
     return frozenset(names.split())
 
@@ -48,17 +44,14 @@ _OUTPUT_OP_RE = re.compile(r"\d*(?:&>|>|<>)")
 
 
 def name_of(word: str) -> str:
-    """The program a word names, path stripped: `/usr/bin/git` is `git`."""
     return posixpath.basename(word)
 
 
 def is_assign(word: str) -> bool:
-    """A `NAME=value` word."""
     return _ASSIGN_RE.match(word) is not None
 
 
 def strip_wrappers(argv: Sequence[str], wrappers: Mapping[str, tuple[frozenset[str], int]] = WRAPPERS) -> tuple[str, ...]:
-    """The words of `argv` after leading wrapper programs (sudo, env, nohup, ...), their options and `NAME=v` words."""
     return _unwrap(argv, wrappers)[0]
 
 
@@ -69,7 +62,6 @@ def _time_output(words: tuple[str, ...], i: int) -> tuple[str, int] | None:
     if word == "--output":
         target = ""
     elif word.startswith("-") and not word.startswith("--") and "o" in word:
-        # A preceding -f consumes the rest as a format, not output options.
         options = word[1:].split("f", 1)[0]
         if "o" not in options:
             return None
@@ -105,7 +97,6 @@ def _unwrap(argv: Sequence[str], wrappers: Mapping[str, tuple[frozenset[str], in
             if name in _ASSIGNING and is_assign(word):
                 i += 1
             elif name == "env" and (script := _split_string(words, i)) is not None:
-                # env -S 'git push' runs the words of its value; strip those again from the top.
                 words, i = ("env", *script[0], *words[script[1] :]), -1
                 break
             elif word.startswith("-") and len(word) > 1:
@@ -133,7 +124,6 @@ def _queries_program(words: tuple[str, ...]) -> bool:
 
 
 def _split_string(words: tuple[str, ...], i: int) -> tuple[tuple[str, ...], int] | None:
-    """For `env -S value` / `-Svalue` / `--split-string=value` at `words[i]`: the value split into words, and the index after it."""
     word = words[i]
     if word in ("-S", "--split-string"):
         value, after = (words[i + 1], i + 2) if i + 1 < len(words) else ("", i + 1)
@@ -151,12 +141,6 @@ def _split_string(words: tuple[str, ...], i: int) -> tuple[tuple[str, ...], int]
 
 @dataclass(frozen=True)
 class Command:
-    """One simple command: its words, leading `NAME=value` assignments, and the redirects it carries.
-
-    Redirects are `<op><target>` strings (`>out.txt`, `2>>log`, `<in`, `<<EOF`); quiet ones (to /dev/null,
-    between descriptors) are dropped. `stdin` is the text a here-document or here-string feeds it.
-    """
-
     argv: tuple[str, ...] = ()
     assigns: tuple[str, ...] = ()
     redirects: tuple[str, ...] = ()
@@ -164,24 +148,17 @@ class Command:
 
     @property
     def words(self) -> tuple[str, ...]:
-        """`argv` after wrapper programs."""
         return strip_wrappers(self.argv)
 
     @property
     def name(self) -> str:
-        """The program run, wrappers and path stripped; empty for a bare redirect or assignment."""
         words = self.words
         return name_of(words[0]) if words else ""
 
     @property
     def output_redirects(self) -> tuple[str, ...]:
-        """The redirects that write: output operators (`>`, `>>`, `&>`, `<>`), not input ones."""
         return tuple(r for r in self.redirects if _OUTPUT_OP_RE.match(r)) + _unwrap(self.argv, WRAPPERS)[1]
 
     @property
     def path_arguments(self) -> tuple[str, ...]:
-        """Candidate path operands and redirect targets, without search patterns, exclusions or printed data.
-
-        No expansion, resolution or filesystem access; command-specific option parsing is heuristic.
-        """
         return path_arguments(self.name, self.words, self.redirects + _unwrap(self.argv, WRAPPERS)[1])

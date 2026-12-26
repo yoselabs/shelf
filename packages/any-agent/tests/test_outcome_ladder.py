@@ -1,5 +1,3 @@
-"""The outcome ladder, replayed on 488 rows of evidence taken from real runs (fixtures/), then its order."""
-
 import json
 from pathlib import Path
 
@@ -54,10 +52,13 @@ def test_model_error_code_and_auth_priority(harness):
     assert isinstance(classify(1, "404: model_not_found", harness=harness), UnsupportedModel)
     login = classify(1, "model_not_found", structured={"http_status": 401}, harness=harness)
     quota = classify(1, "model_not_found", structured={"http_status": 429}, harness=harness)
-    assert login is not None and login.reason == "logged_out"
-    assert quota is not None and quota.reason == "rate_limited"
+    assert login is not None
+    assert login.reason == "logged_out"
+    assert quota is not None
+    assert quota.reason == "rate_limited"
     denied = classify(1, "model_not_found: Not logged in", harness=harness)
-    assert denied is not None and denied.reason == "logged_out"
+    assert denied is not None
+    assert denied.reason == "logged_out"
 
 
 def test_codex_metadata_warning_is_not_an_unsupported_model_failure():
@@ -131,7 +132,8 @@ def test_the_exit_code_answers_when_no_words_matched():
     assert reason(1, "something odd") == "vendor_blip"
     assert reason(1, "something odd", work_seen=True) == "worker_failed"
     o = classify(2, "", "stderr tail")
-    assert o is not None and o.source == "stderr"
+    assert o is not None
+    assert o.source == "stderr"
     assert reason(3) == "worker_failed"
 
 
@@ -140,8 +142,10 @@ def test_stderr_counts_only_on_a_failed_exit():
 
 
 def test_helpers_read_words():
-    assert says_login("Please run /login") and not says_login("all fine")
-    assert says_spend("spending limit reached") and says_spend("top up your billing")
+    assert says_login("Please run /login")
+    assert not says_login("all fine")
+    assert says_spend("spending limit reached")
+    assert says_spend("top up your billing")
     assert limit_words("weekly cap", None) == "weekly limit hit"
     assert limit_words("Free usage exceeded", None) == "free usage limit reached"
     assert limit_words("nothing", "5-hour") == "5-hour limit hit"

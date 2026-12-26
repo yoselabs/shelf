@@ -1,6 +1,3 @@
-"""`blueprint apply --approve DIGEST` (shelf-nbmm.118, docs/missions/blueprint-next/cli-design.md): writes the plan the digest names,
-keeps the repo's own config, refuses a changed plan and uncommitted work in files it would overwrite."""
-
 from __future__ import annotations
 
 import hashlib
@@ -54,8 +51,6 @@ def _apply(repo: Repo, digest: str):
 
 @dataclass(frozen=True)
 class _Applied:
-    """A repo set up, its plan read, the plan approved and applied: once per module; a test reads it or works on `copy_of` it."""
-
     repo: Repo
     plan: status.Status
     done: subprocess.CompletedProcess[str]
@@ -207,7 +202,6 @@ def _legacy_part(repo: Repo, *, committed: bool = True) -> None:
 
 
 def test_a_legacy_part_is_a_plan_item_with_a_diff_and_apply_reconciles_it(legacy_applied: _Applied) -> None:
-    """shelf-nbmm.141: apply refused (exit 2) the very parts its plan listed; the fix is known: delete the part, render it."""
     repo, found, done = legacy_applied.repo, legacy_applied.plan, legacy_applied.done
     assert any(step.startswith(f"reconcile legacy part {_BASE}") for step in found.writes)
     assert not any("legacy part, cannot tell" in line for line in found.drift)
@@ -237,7 +231,6 @@ def test_a_legacy_part_git_does_not_hold_is_blocked_with_the_step_and_apply_offe
 
 
 def test_a_legacy_part_with_uncommitted_edits_is_blocked_and_apply_never_deletes_it(repo: Repo) -> None:
-    """The owner's edit is the one thing the git copy cannot give back: the plan names the part blocked, apply leaves it."""
     _legacy_part(repo)
     edited = _LEGACY + "\nmine:\n    echo mine\n"
     (repo.root / _BASE).write_text(edited)
@@ -302,7 +295,6 @@ def test_apply_writes_the_workspace_init_hook_into_claude_settings(repo: Repo) -
 
 
 def test_a_blocked_pin_is_shown_blocked_and_is_not_in_the_digest(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    """ogy proof 2026-12-18: `shelf pins: cannot be read` read as a change; the plan must call it blocked and not approve it."""
     _python(repo)
     repo.write(".config/blueprint.toml", "")
     repo.commit()
@@ -330,7 +322,6 @@ def _legacy_part_the_justfile_imports(repo: Repo) -> None:
 
 
 def test_removing_a_legacy_part_also_drops_the_justfile_import_of_it_and_the_plan_shows_the_edit(repo: Repo) -> None:
-    """shelf-nbmm.147: apply deleted a legacy part the repo's justfile still imported, so `just check` could not start."""
     _legacy_part_the_justfile_imports(repo)
     found = _build(repo)
     shown = status.text(found)
@@ -363,7 +354,6 @@ def test_a_rendered_legacy_part_keeps_its_justfile_import(repo: Repo) -> None:
 def test_a_second_apply_before_a_commit_says_nothing_to_write_and_exits_zero(
     legacy_applied: _Applied, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    """shelf-nbmm.148: the dirty tree the first apply left made the second one refuse; an unconverged pin alone writes nothing."""
     repo = copy_of(legacy_applied.repo, tmp_path / "copy")
     assert legacy_applied.done.returncode in {0, 1}
     monkeypatch.setattr(upgrade, "pending", lambda *_args: "nothing to migrate, but NOT converged: a reason")
@@ -377,7 +367,7 @@ def test_a_second_apply_before_a_commit_says_nothing_to_write_and_exits_zero(
 def test_dirty_owned_files_equal_to_what_apply_would_write_do_not_refuse(legacy_applied: _Applied) -> None:
     repo = legacy_applied.repo
     assert legacy_applied.done.returncode in {0, 1}
-    assert (repo.root / _BASE).read_text() != _LEGACY  # base.just is a tracked file apply rewrote: dirty
+    assert (repo.root / _BASE).read_text() != _LEGACY
     assert status._uncommitted(repo.root, render.drift(repo.root)) == []
 
 
@@ -393,7 +383,7 @@ def test_apply_prints_a_progress_line_per_stage_on_stderr(python_applied: _Appli
     stages = [line.split(" done ")[0] for line in done.stderr.splitlines() if line.startswith("blueprint: ") and " done " in line]
     assert stages[:2] == ["blueprint: audit", "blueprint: plan"]
     assert "blueprint: write files" in stages
-    assert stages.count("blueprint: audit") == 2  # the plan is judged, then the result is judged again
+    assert stages.count("blueprint: audit") == 2
 
 
 def test_nothing_to_write_names_the_plan_digest(configured_applied: _Applied, tmp_path: Path) -> None:

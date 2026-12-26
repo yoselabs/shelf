@@ -1,5 +1,3 @@
-"""S3Store: objects in a bucket of any S3-compatible service; the sha256 rides as object metadata."""
-
 from __future__ import annotations
 
 from typing import IO, TYPE_CHECKING, Protocol, TypedDict, cast
@@ -14,12 +12,10 @@ _MISSING = {"404", "NoSuchKey", "NotFound"}
 
 class _Listed(TypedDict):
     Key: str
-    Size: int  # one entry of list_objects_v2's Contents
+    Size: int
 
 
 class S3Client(Protocol):
-    """The slice of a boto3 S3 client this store calls (so a fake, or a client set up elsewhere, can stand in)."""
-
     def head_object(self, *, Bucket: str, Key: str) -> Mapping[str, object]: ...  # noqa: N803
     def upload_fileobj(self, Fileobj: IO[bytes], Bucket: str, Key: str, ExtraArgs: Mapping[str, object] | None = None) -> None: ...  # noqa: N803
     def get_object(self, *, Bucket: str, Key: str) -> Mapping[str, object]: ...  # noqa: N803
@@ -31,13 +27,6 @@ def _code(exc: Exception) -> str:
 
 
 class S3Store(ObjectStore):
-    """A bucket (and optional key prefix) as an object store.
-
-    ``S3Store.connect`` builds a boto3 client for an endpoint (Backblaze B2: ``https://s3.<region>.backblazeb2.com``);
-    ``S3Store(client, bucket)`` takes any client with the calls in ``S3Client``. Concurrent puts of the same key race
-    benignly when the key is derived from the content hash: both write the same bytes.
-    """
-
     def __init__(self, client: S3Client, bucket: str, *, prefix: str = "") -> None:
         self._client = client
         self.bucket = bucket
@@ -55,7 +44,7 @@ class S3Store(ObjectStore):
         prefix: str = "",
     ) -> S3Store:
         try:
-            import boto3  # noqa: PLC0415 - optional extra, imported only when connecting
+            import boto3  # noqa: PLC0415
         except ImportError as exc:
             msg = "S3Store.connect needs boto3: install any-objectstore[s3]"
             raise ImportError(msg) from exc
@@ -91,7 +80,7 @@ class S3Store(ObjectStore):
             if _code(exc) in _MISSING:
                 raise ObjectMissingError(key) from None
             raise
-        return cast("IO[bytes]", body)  # botocore's StreamingBody: read(n), close(), context manager
+        return cast("IO[bytes]", body)
 
     def backend_list(self, prefix: str) -> Iterator[ObjectInfo]:
         token: str | None = None

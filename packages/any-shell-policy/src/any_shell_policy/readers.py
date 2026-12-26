@@ -1,5 +1,3 @@
-"""Command options and inline scripts that can execute programs or write files."""
-
 from __future__ import annotations
 
 import re
@@ -20,7 +18,6 @@ _SHORT = {"sort": "o", "git": "O", "jq": "Lf"}
 
 
 def unsafe_options(name: str, args: Sequence[str]) -> bool:
-    """Known reader options that write or execute, including long-option abbreviations."""
     for word in args:
         if word == "--":
             break
@@ -33,7 +30,6 @@ def unsafe_options(name: str, args: Sequence[str]) -> bool:
 
 
 def sed_print_only(args: Sequence[str]) -> bool:
-    """Only inline print scripts; external scripts and execution/write commands are refused."""
     scripts: list[str] = []
     i = 0
     while i < len(args):

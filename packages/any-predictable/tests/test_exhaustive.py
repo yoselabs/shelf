@@ -1,5 +1,3 @@
-"""The exhaustive-branch finders: one planted violation and one clean case per form, the hint text, and the add-a-member experiment."""
-
 from __future__ import annotations
 
 import ast
@@ -29,12 +27,8 @@ class Verdict(Enum):
 
 
 def _keys(tmp_path: Path, body: str, head: str = _ENUM) -> set[str]:
-    """The `qualname:Set` part of every key the rule finds in `head + body`."""
     found = plant(exhaustive_rule(tmp_path), tmp_path, head + textwrap.dedent(body))
     return {key.split(":", 1)[1] for key in found}
-
-
-# --- subset literals and sets ----------------------------------------------------------------------------------------
 
 
 def test_membership_in_a_tuple_of_members_is_found(tmp_path: Path) -> None:
@@ -48,9 +42,6 @@ def test_a_module_level_set_of_members_is_found(tmp_path: Path) -> None:
 def test_one_member_and_a_property_of_the_member_are_clean(tmp_path: Path) -> None:
     body = "def f(v: Verdict) -> bool:\n    return v in (Verdict.PASS,) or v.value == 'x'\nSIZES = (1, 2, 3)\n"
     assert _keys(tmp_path, body) == set()
-
-
-# --- complete chains ------------------------------------------------------------------------------------------------
 
 
 _CHAIN = """\
@@ -93,9 +84,6 @@ def test_a_complete_chain_ending_in_else_raise_is_found(tmp_path: Path) -> None:
     assert _keys(tmp_path, _CHAIN + "    else:\n        raise ValueError(v)\n") == {"f:Verdict"}
 
 
-# --- sibling ifs ----------------------------------------------------------------------------------------------------
-
-
 _SIBLINGS = """\
 def f(v: Verdict) -> None:
     if v is Verdict.PASS:
@@ -120,9 +108,6 @@ def test_sibling_ifs_closed_by_assert_never_are_clean(tmp_path: Path) -> None:
 
 def test_sibling_ifs_closed_by_a_raise_are_found(tmp_path: Path) -> None:
     assert _keys(tmp_path, _SIBLINGS + "    raise ValueError(v)\n") == {"f:Verdict"}
-
-
-# --- match ----------------------------------------------------------------------------------------------------------
 
 
 _MATCH = """\
@@ -159,9 +144,6 @@ def test_a_match_whose_return_type_forces_it_is_clean(tmp_path: Path) -> None:
     assert _keys(tmp_path, body) == set()
 
 
-# --- dict dispatch tables --------------------------------------------------------------------------------------------
-
-
 def test_a_dispatch_table_keyed_by_members_is_found_complete_or_not(tmp_path: Path) -> None:
     body = "A = {Verdict.PASS: 1, Verdict.FAIL: 2}\ndef f(v: Verdict) -> int:\n"
     body += "    return {Verdict.PASS: 1, Verdict.FAIL: 2, Verdict.STALE: 3}[v]\n"
@@ -172,9 +154,6 @@ def test_a_dict_keyed_by_strings_is_clean(tmp_path: Path) -> None:
     assert _keys(tmp_path, "A = {'pass': 1, 'fail': 2}\n") == set()
 
 
-# --- .value compared with a string that bypasses the enum -------------------------------------------------------------
-
-
 def test_comparing_dot_value_with_a_members_string_is_found(tmp_path: Path) -> None:
     body = "def f(v: Verdict) -> bool:\n    return v.value == 'pass' or v.value in ('fail', 'stale')\n"
     assert _keys(tmp_path, body) == {"f:Verdict"}
@@ -182,9 +161,6 @@ def test_comparing_dot_value_with_a_members_string_is_found(tmp_path: Path) -> N
 
 def test_comparing_dot_value_with_an_unrelated_string_is_clean(tmp_path: Path) -> None:
     assert _keys(tmp_path, "def f(v: Verdict) -> bool:\n    return v.value == 'other'\n") == set()
-
-
-# --- tagged unions of dataclasses ------------------------------------------------------------------------------------
 
 
 _UNION = """\
@@ -226,9 +202,6 @@ def test_one_isinstance_guard_and_a_closed_chain_are_clean(tmp_path: Path) -> No
     assert _keys(tmp_path, body, _UNION) == set()
 
 
-# --- Literal aliases, typed by the subject's annotation -----------------------------------------------------------------
-
-
 def test_a_complete_chain_over_a_literal_typed_parameter_is_found(tmp_path: Path) -> None:
     head = "from typing import Literal\nMode = Literal['a', 'b']\n"
     body = "def f(m: Mode) -> None:\n    if m == 'a':\n        print(1)\n    elif m == 'b':\n        print(2)\n"
@@ -241,9 +214,6 @@ def test_comparing_an_untyped_string_is_clean(tmp_path: Path) -> None:
     assert _keys(tmp_path, body, head) == set()
 
 
-# --- the set lives in another module -----------------------------------------------------------------------------------
-
-
 def test_the_closed_set_is_resolved_across_modules(tmp_path: Path) -> None:
     src = tmp_path / "packages/pkg/src/pkg"
     src.mkdir(parents=True)
@@ -252,9 +222,6 @@ def test_the_closed_set_is_resolved_across_modules(tmp_path: Path) -> None:
         "from pkg.kinds import Verdict\ndef f(v: Verdict) -> bool:\n    return v in (Verdict.PASS, Verdict.FAIL)\n", encoding="utf-8"
     )
     assert findings(exhaustive_rule(tmp_path), tmp_path) == {"packages/pkg/src/pkg/use.py:f:Verdict": [3]}
-
-
-# --- hint text, exemption path ---------------------------------------------------------------------------------------
 
 
 def test_the_hint_names_the_site_the_set_and_its_members(tmp_path: Path) -> None:
@@ -289,8 +256,6 @@ def test_a_new_finding_fails_with_its_own_hint_in_the_message(tmp_path: Path) ->
         check_exhaustive(tmp_path)
     assert "members: PASS, FAIL, STALE" in str(caught.value)
 
-
-# --- the add-a-member experiment --------------------------------------------------------------------------------------
 
 _FIXTURE = """\
 from enum import Enum
@@ -357,7 +322,6 @@ def _fixture(*, with_stale: bool) -> str:
 
 
 def _pyrefly_functions(directory: Path, source: str) -> set[str]:
-    """The functions pyrefly (strict) reports an error in, by the line of the error."""
     (directory / "pyproject.toml").write_text('[tool.pyrefly]\npreset = "strict"\n', encoding="utf-8")
     module = directory / "mod.py"
     module.write_text(source, encoding="utf-8")
@@ -377,14 +341,11 @@ def test_adding_a_member_pyrefly_reports_the_forced_sites_and_the_rule_the_unfor
     assert _pyrefly_functions(before, _fixture(with_stale=False)) == set()
     assert _pyrefly_functions(after, _fixture(with_stale=True)) == _FORCED
 
-    # The rule runs in the gate before the member exists, when each unforced chain is complete; pyrefly speaks after.
     root = tmp_path / "repo"
     plant(exhaustive_rule(root), root, _fixture(with_stale=False))
     reported = {key.split(":")[1] for key in findings(exhaustive_rule(root), root)}
     assert reported == _UNFORCED
     assert reported.isdisjoint(_FORCED)
-    # Once the member is in, a chain no longer tests every member: it drops out (a baselined row goes stale and fails).
-    # A literal or a table stays.
     grown = tmp_path / "grown"
     plant(exhaustive_rule(grown), grown, _fixture(with_stale=True))
     assert {key.split(":")[1] for key in findings(exhaustive_rule(grown), grown)} == {"unforced_subset", "<module>"}

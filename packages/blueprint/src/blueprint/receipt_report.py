@@ -1,11 +1,3 @@
-"""`blueprint classify`: which files blueprint wrote and which lines are the owner's, from the receipt alone (shelf-nbmm.172).
-
-Generated lines are the lines of the files blueprint created and the owner left alone (`current`, `stale`); `edited` lines were
-generated and changed by hand; `merged` lines sit in files blueprint edited in place, so they hold both; `set` lines are every other
-file git knows. A fresh render says which recorded file is `stale`: the repo is copied, the plan written into the copy, and the
-copy's bytes are what a render writes now.
-"""
-
 from __future__ import annotations
 
 import json
@@ -27,8 +19,6 @@ _NUL = b"\0"
 
 @dataclass(frozen=True)
 class Measure:
-    """Lines by who owns them."""
-
     generated: int
     edited: int
     merged: int
@@ -41,7 +31,6 @@ def _line_count(path: Path) -> int:
 
 
 def measure(repo: Path, listed: tuple[str, ...], standings: Mapping[str, receipt.Standing]) -> Measure:
-    """The lines of `listed` (the repo's files) by owner, the recorded ones by their standing."""
     recorded = receipt.load(repo)
     totals = {"generated": 0, "edited": 0, "merged": 0, "hand_set": 0}
     for rel in listed:
@@ -58,8 +47,6 @@ def measure(repo: Path, listed: tuple[str, ...], standings: Mapping[str, receipt
 
 
 def fresh_hashes(repo: Path, env: Mapping[str, str]) -> dict[str, str]:
-    """The sha256 a render writes now for each recorded file: the plan written into a throwaway copy of the working tree. A file the
-    plan does not rewrite keeps the copy's bytes, which are the repo's."""
     recorded = receipt.load(repo)
     context = Context(repo=repo, profile=detect(repo, load_state(repo)), env=dict(env))
     with tempfile.TemporaryDirectory(prefix="blueprint-classify-") as tmp:
@@ -71,7 +58,6 @@ def fresh_hashes(repo: Path, env: Mapping[str, str]) -> dict[str, str]:
 
 
 def command(repo: Path, env: Mapping[str, str], *, as_json: bool) -> int:
-    """Print each recorded file's standing and the lines by owner; 1 when a recorded file is edited, stale or deleted, 0 otherwise."""
     standings = receipt.classify(repo, fresh_hashes(repo, env))
     listing = Context(repo=repo, profile=detect(repo, load_state(repo)), env=dict(env)).listing()
     found = measure(repo, listing.visible if listing is not None else (), standings)

@@ -1,11 +1,3 @@
-"""No stack or tool name literal in blueprint's generic modules (audit 2026-12-22 section 7, refactor R1; bead shelf-caap.1).
-
-An import contract cannot see `if stack == "node"` or `f"uv run {x}"`: a generic module that spells a stack or tool name has skipped the
-stack's seam. This counts the string literals (docstrings aside) that name one, per file, outside the stack and tool modules. Each
-file's baseline is an exact count (`BASELINE`) and only falls: an over-count is a new leak, an under-count fails until the row is lowered.
-Refactors R4 to R6 (Toolchain, Step record, Stack seam) clear the rows; a new row is a failure to explain, not a place to add a name.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -29,13 +21,12 @@ _NAMES = (
 _ALTERNATION = "|".join(re.escape(name) for name in _NAMES)
 _TOKEN = re.compile(rf"(?<![A-Za-z0-9])(?:{_ALTERNATION})(?![A-Za-z0-9])")
 
-# The stack and tool modules, relative to the blueprint package: the only places these names belong.
 _OWNER_PREFIXES = ("tools/", "concerns/python/", "concerns/node/", "concerns/uv/", "concerns/frameworks/")
 _OWNER_MODULES = frozenset(
     {
         "gate_py", "gate_test", "gate_units", "unit_runner", "gate_hook", "gate_fix", "dep_audit", "stdlib_shadow", "preset",
-        "ruff_rules", "import_sort", "coverage_lint", "size", "pyproject_shape", "gate_types",  # the Python gate steps
-        "node_gate", "node_test", "node_audit", "biome_format", "gate_js",  # the node gate steps
+        "ruff_rules", "import_sort", "coverage_lint", "size", "pyproject_shape", "gate_types",
+        "node_gate", "node_test", "node_audit", "biome_format", "gate_js",
     }
 )  # fmt: skip
 
@@ -46,7 +37,6 @@ def _is_owner(rel: str) -> bool:
 
 
 def _docstrings(tree: ast.Module) -> set[int]:
-    """The ids of the string nodes that are a module, class or function docstring."""
     found: set[int] = set()
     for node in ast.walk(tree):
         if isinstance(node, ast.Module | ast.ClassDef | ast.FunctionDef | ast.AsyncFunctionDef):
@@ -57,7 +47,6 @@ def _docstrings(tree: ast.Module) -> set[int]:
 
 
 def _literals(source: Source) -> Iterator[Hit]:
-    """One hit per string literal that names a stack or tool, keyed by its path in the package; none in an owner module."""
     if not source.rel.startswith(_PREFIX) or _is_owner(source.rel):
         return
     skip = _docstrings(source.tree)

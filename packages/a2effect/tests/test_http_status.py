@@ -1,5 +1,3 @@
-"""Every error class answers an HTTP status: its own, or its kind's default."""
-
 import importlib
 import pkgutil
 
@@ -41,7 +39,7 @@ def test_every_shelf_error_class_has_the_status_of_its_kind(cls: type[AppError])
 def test_a_class_declaring_no_status_gets_its_kind_default() -> None:
     for kind, status in KIND_DEFAULTS.items():
         err = type(f"{kind.title()}DefaultError", (AppError,), {"kind": kind, "code": f"{kind}_default"})
-        assert getattr(err, "http_status") == status  # noqa: B009 - type() yields a bare `type`
+        assert getattr(err, "http_status") == status  # noqa: B009
 
 
 def test_a_policy_class_can_declare_409_and_an_input_class_404() -> None:
@@ -83,7 +81,7 @@ def test_a_subclass_that_changes_kind_takes_the_new_kind_default() -> None:
 def test_an_extension_kind_takes_its_base_kinds_status() -> None:
     register_error_kind("rate_limit_status", base="infra")
     err = type("RateLimitedError", (AppError,), {"kind": "rate_limit_status", "code": "rate_limited"})
-    assert getattr(err, "http_status") == 503  # noqa: B009 - type() yields a bare `type`
+    assert getattr(err, "http_status") == 503  # noqa: B009
 
 
 @pytest.mark.parametrize("bad", [200, 302, 399, 600, "404", True])

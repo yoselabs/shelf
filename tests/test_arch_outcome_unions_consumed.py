@@ -1,32 +1,3 @@
-"""Outcome unions are consumed (constitution Article III, "Two kinds of failure").
-
-An expected outcome is a union in the return type (`Rebased | Conflict`). The union lets a caller narrow; it does not force
-the caller to look: discarding the value is legal and pyrefly's unused-call-result is off. This rule closes that gap.
-
-An *outcome type* is a frozen dataclass defined in `packages/*/src`. An *outcome union* is a return annotation with at least two
-outcome types among its members (`A | B`, `Union[A, B]`, `A | B | None`, a quoted annotation, or a module-level alias of one;
-`X | None` and unions of builtins never count). A hit is a call to a function with such a return annotation that is
-
-- a bare expression statement (or `_ = call()`): the value is dropped, or
-- assigned to a name that is never narrowed after the assignment, in the same scope: no `match x`, `isinstance(x, ..)`,
-  `type(x)`, `x.attr`, `x is ..` / `x == ..`, and not returned or yielded (a wrapper delegates the duty to its own caller), or
-- the subject of a `match` that names only some of the union's classes and has no `case _` / capture case to close it.
-
-How a callee is resolved (static, no types, `packages/*/src` only, tests excluded):
-
-- `f(...)`: `f` is a top-level function of this module, or imported with `from <package module> import f [as g]`
-- `mod.f(...)`: `mod` is an imported shelf module, `f` a top-level function in it
-- `obj.m(...)` and `self.m(...)`: resolved by the method name alone, only if EVERY `def m` in the whole `packages/*/src`
-  tree (functions, methods, protocol stubs, fakes) has an outcome-union return. One plain `def m` elsewhere removes the name.
-
-Limits, stated so nobody trusts it past them: no data flow (a callee passed as a value, `partial`, a call behind `getattr`,
-or a value moved through a container is not followed); an `if isinstance` chain is not checked for exhaustiveness (only `match`);
-a name narrowed anywhere after the assignment counts as narrowed even if another assignment to the same name is not.
-pyrefly `--report-pysa` resolves 96.7% of calls but is minutes slow; this rule is seconds and is deliberately narrower.
-
-Rows: file -> (hit count, reason). `debt:` is a real discard still owed a fix; `outcome:` the discard is the answer.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -57,7 +28,6 @@ def _frozen(node: ast.ClassDef) -> bool:
 
 
 def _members(annotation: ast.expr | None) -> list[str]:
-    """The simple names an annotation is a union of; subscripts are stripped (`Present[T]` -> `Present`)."""
     if annotation is None:
         return []
     if isinstance(annotation, ast.BinOp) and isinstance(annotation.op, ast.BitOr):
@@ -75,28 +45,26 @@ def _members(annotation: ast.expr | None) -> list[str]:
 
 
 class _Index:
-    """What the whole tree says: outcome types, union aliases, and for each function name the outcome unions of its defs."""
-
     def __init__(self, root: Path) -> None:
         trees = {s.rel: s for s in sources(root, _SCOPE)}
         self.outcomes = {n.name for s in trees.values() for n in ast.walk(s.tree) if isinstance(n, ast.ClassDef) and _frozen(n)}
         self.aliases: dict[str, list[str]] = {}
-        for _ in range(3):  # aliases of aliases
+        for _ in range(3):
             for s in trees.values():
                 for n in s.tree.body:
                     target, value = _alias(n)
                     if target and len(set(self.expand(_members(value))) & self.outcomes) >= 2:
                         self.aliases[target] = _members(value)
-        by_name: dict[str, list[tuple[str, ...]]] = {}  # def name -> the outcomes of every def of it ((): not an outcome union)
-        self.top: dict[tuple[str, str], tuple[str, ...]] = {}  # (module path no .py, function) -> outcomes of a top-level function
+        by_name: dict[str, list[tuple[str, ...]]] = {}
+        self.top: dict[tuple[str, str], tuple[str, ...]] = {}
         for s in trees.values():
             for n in ast.walk(s.tree):
                 if isinstance(n, _Def):
                     union = self.union(n.returns)
                     by_name.setdefault(n.name, []).append(union)
                     if n in s.tree.body and union:
-                        self.top[(_module(s.rel), n.name)] = union
-        self.methods = {name: defs[0] for name, defs in by_name.items() if all(defs)}  # every def of the name is an outcome union
+                        self.top[_module(s.rel), n.name] = union
+        self.methods = {name: defs[0] for name, defs in by_name.items() if all(defs)}
 
     def expand(self, names: Iterable[str]) -> list[str]:
         return [m for name in names for m in (self.expand(self.aliases[name]) if name in self.aliases else [name])]
@@ -117,13 +85,11 @@ def _alias(node: ast.stmt) -> tuple[str | None, ast.expr | None]:
 
 
 def _module(rel: str) -> str:
-    """`packages/p/src/p/m.py` -> `p.m`; `packages/p/src/p/__init__.py` -> `p`."""
     parts = Path(rel).with_suffix("").parts[3:]
     return ".".join(parts[:-1] if parts[-1] == "__init__" else parts)
 
 
 def _imports(source: Source) -> tuple[dict[str, tuple[str, str]], dict[str, str]]:
-    """from-imports `local -> (module, name)` and module imports `local -> module`, top level and nested alike."""
     names: dict[str, tuple[str, str]] = {}
     modules: dict[str, str] = {}
     for n in ast.walk(source.tree):
@@ -162,7 +128,6 @@ def _scopes(tree: ast.Module) -> Iterable[ast.AST]:
 
 
 def _own(scope: ast.AST) -> Iterable[ast.AST]:
-    """Nodes of `scope` without descending into nested function definitions."""
     stack = list(ast.iter_child_nodes(scope))
     while stack:
         node = stack.pop()
@@ -200,7 +165,7 @@ def _covers(match: ast.Match, outcomes: tuple[str, ...]) -> bool:
         patterns = case.pattern.patterns if isinstance(case.pattern, ast.MatchOr) else [case.pattern]
         for pattern in patterns:
             if isinstance(pattern, ast.MatchAs) and pattern.pattern is None and case.guard is None:
-                return True  # `case _:` or a bare capture closes the match
+                return True
             if isinstance(pattern, ast.MatchClass) and case.guard is None:
                 named.add(ast.unparse(pattern.cls).split(".")[-1])
     return set(outcomes) <= named
@@ -209,7 +174,6 @@ def _covers(match: ast.Match, outcomes: tuple[str, ...]) -> bool:
 def _assignments(
     nodes: list[ast.AST], resolve: Callable[[ast.expr], tuple[str, ...]]
 ) -> tuple[list[tuple[str, int, tuple[str, ...]]], list[int]]:
-    """Names bound to a resolved call as `(name, line, outcomes)`, and the lines that bind one to `_`."""
     assigned: list[tuple[str, int, tuple[str, ...]]] = []
     discarded: list[int] = []
     for node in nodes:
@@ -230,7 +194,6 @@ def _assignments(
 
 
 def _unmatched(match: ast.Match, assigned: list[tuple[str, int, tuple[str, ...]]], resolve: Callable[[ast.expr], tuple[str, ...]]) -> bool:
-    """Whether `match` is over a resolved outcome union and leaves a member unnamed with no closing case."""
     subject = match.subject
     known = resolve(subject.func) if isinstance(subject, ast.Call) else ()
     if isinstance(subject, ast.Name):
@@ -263,7 +226,7 @@ def _rule(root: Path, allowed: dict[str, Row]) -> Rule:
 
 
 def _finder(root: Path) -> Callable[[Source], Iterable[Hit]]:
-    built: list[_Index] = []  # indexed on the first file seen, so a planted file is part of it
+    built: list[_Index] = []
 
     def find(source: Source) -> Iterable[Hit]:
         if not built:
@@ -276,7 +239,7 @@ def _finder(root: Path) -> Callable[[Source], Iterable[Hit]]:
     return find
 
 
-OUTCOMES = _rule(_ROOT, _ALLOWED)  # module level, so `python -m any_arch` finds its `debt:` rows
+OUTCOMES = _rule(_ROOT, _ALLOWED)
 
 
 _PRELUDE = """

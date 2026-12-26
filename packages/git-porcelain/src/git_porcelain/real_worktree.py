@@ -1,5 +1,3 @@
-"""One checkout's real Git adapter, backed by its repository's runner."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -50,8 +48,6 @@ __all__ = ["RealWorktree"]
 
 
 class RealWorktree(DerivedWorktree):
-    """One checkout of a :class:`RealRepo`. Cheap to make: it reads nothing until asked."""
-
     def __init__(self, repo: RealRepo, path: Path) -> None:
         self.repo = repo
         self.path = path

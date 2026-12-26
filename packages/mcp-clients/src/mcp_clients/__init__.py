@@ -1,18 +1,3 @@
-"""Which MCP clients are on this machine, and which of them name a given server.
-
-A client is **installed** when its program (or its macOS app) is found, and **connected**
-when its own config file lists the server by name in its server table. Each client keeps
-that table in a different file under a different key, and that is the knowledge this
-package holds so a server does not have to.
-
-Configs are read, never written. An absent, unreadable or malformed config reads as "names
-no server": the question is asked by status displays, which must not fail because a user
-hand-edited a file.
-
-A process started by launchd (a macOS login item) gets a PATH without ``~/.local/bin`` or
-``~/.opencode/bin``, so each program is also looked for in the folder its installer puts it.
-"""
-
 from __future__ import annotations
 
 import enum
@@ -38,12 +23,6 @@ class ClientState(enum.StrEnum):
 
 @dataclass(frozen=True)
 class McpClient:
-    """Where one client lives and where it keeps its servers. Paths are relative to home.
-
-    ``program`` is looked up on PATH and then in ``install_dir``; ``app`` is a macOS
-    ``.app`` bundle name looked for in the application folders. A client names one or both.
-    """
-
     name: str
     config: str
     servers_key: str
@@ -59,8 +38,6 @@ class ClientStatus:
     state: ClientState
 
 
-#: Menu order. Claude Code and Claude Desktop key servers under ``mcpServers``; OpenCode
-#: under ``mcp``.
 KNOWN_CLIENTS: tuple[McpClient, ...] = (
     McpClient("Claude Code", config=".claude.json", servers_key="mcpServers", program="claude", install_dir=".local/bin"),
     McpClient(
@@ -83,7 +60,6 @@ KNOWN_CLIENTS: tuple[McpClient, ...] = (
 
 
 def configured_servers(client: McpClient, home: Path, *, env: Mapping[str, str] | None = None) -> dict[str, object]:
-    """The server table in ``client``'s config; empty when the file is absent or unreadable."""
     override = env.get(client.config_dir_env) if env is not None and client.config_dir_env is not None else None
     path = Path(override) / Path(client.config).name if override else home / client.config
     try:
@@ -105,12 +81,6 @@ def client_statuses(
     applications: Sequence[Path] | None = None,
     clients: Sequence[McpClient] = KNOWN_CLIENTS,
 ) -> tuple[ClientStatus, ...]:
-    """Each client's state for ``server``, in ``clients`` order.
-
-    ``applications`` are the folders searched for an ``app``: ``~/Applications`` and
-    ``/Applications`` by default. A program is found on ``env["PATH"]`` (the caller's, never the process's)
-    or in its ``install_dir`` under ``home``.
-    """
     folders = applications if applications is not None else (home / "Applications", Path("/Applications"))
 
     def on_path(program: str) -> bool:

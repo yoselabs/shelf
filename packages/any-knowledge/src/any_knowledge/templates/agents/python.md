@@ -20,7 +20,7 @@ Inner loop: {{inner_loop}}
 ## Code rules
 
 - `pathlib` over `os.path`; `from __future__ import annotations`; `X | None`.
-- Comments say why, never what; a docstring only states a public contract.
+- No comments, and no docstrings but those a program reads (tool, schema, CLI). Code that needs explaining gets renamed or rewritten.
 - No `print` in library code → return values or log.
 - Dependencies injected at the edge; no module-level I/O or global state ([testing.md](testing.md)).
 - Every command answers `--help` with usage, changes nothing, refuses an unknown flag (ADR 0025): `parse_args`, never

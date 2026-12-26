@@ -1,5 +1,3 @@
-"""Release manifests preserve dependency scopes and source identity."""
-
 from __future__ import annotations
 
 import json
@@ -198,7 +196,8 @@ def test_inventory_json_rejects_duplicate_object_keys(text: str) -> None:
 def test_inventory_json_reports_all_duplicate_object_keys() -> None:
     with pytest.raises(ValueError) as error:
         Inventory.from_json('{"packages":{},"packages":{},"policy":{},"policy":{}}')
-    assert "packages" in str(error.value) and "policy" in str(error.value)
+    assert "packages" in str(error.value)
+    assert "policy" in str(error.value)
 
 
 def test_removal_validation_uses_the_inventory_policy_unless_explicitly_overridden() -> None:

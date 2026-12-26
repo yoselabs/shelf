@@ -1,13 +1,3 @@
-"""The typed-error base (`AppError`), the kind taxonomy and the error `code`.
-
-Every error a framework puts on the wire subclasses :class:`AppError` and declares a
-`kind` — one of the five core kinds, or an extension registered via
-:func:`register_error_kind` — and a `code`, the snake_case name of what went wrong. The
-kind drives HTTP status and CLI exit code, so a consumer maps error categories once, not
-per exception type; the code is what a caller branches on. An intermediate base declares
-itself ``abstract=True`` and may omit both; it cannot be raised.
-"""
-
 from __future__ import annotations
 
 import re
@@ -35,11 +25,6 @@ _KIND_EXTENSIONS: dict[str, _Extension] = {}
 
 
 def register_error_kind(name: str, *, base: ErrorKind, retryable: bool = False) -> None:
-    """Register a domain error kind that resolves to a core `base` kind.
-
-    Lets a framework name its own categories (e.g. ``"rate_limit"`` based on
-    ``"infra"``) while the wire/HTTP/CLI mapping keeps working off the base kind.
-    """
     if name in _CORE_KINDS:
         msg = f"cannot redefine core kind {name!r}"
         raise ValueError(msg)
@@ -67,37 +52,19 @@ def _extension_default_retryable(kind: str) -> bool | None:
     return ext.retryable if ext is not None else None
 
 
-#: The HTTP status a kind answers when its class declares none (the kind's base for an extension).
 _DEFAULT_HTTP_STATUS: dict[str, int] = {"input": 400, "auth": 401, "policy": 403, "infra": 503, "bug": 500}
 
 _CODE = re.compile(r"^[a-z][a-z0-9_]*$")
 
 
 class AppError(Exception):
-    """Base for every typed, wire-serializable application error.
-
-    A concrete subclass MUST declare a class-level `kind` and `code` in its own body (an
-    inherited code would let two classes share one); the base resolves the kind to a core
-    `base_kind` and exposes the wire envelope (:meth:`to_envelope`), HTTP status, and CLI
-    exit code. Instances carry a message, optional `hint`/`details`, and a `cause` that
-    stays server-side. ``class Base(AppError, abstract=True)`` declares an intermediate
-    base that may omit both and cannot be instantiated.
-    """
-
     kind: ClassVar[str]
     code: ClassVar[str]
     retryable: bool = False
     hint: str | None = None
-    #: The HTTP status this class answers (4xx/5xx). Declare it to override; left out, it is the
-    #: kind's default (400/401/403/503/500) — resolved at class definition, never ``None`` on a
-    #: concrete class. A subclass keeps its parent's status unless it moves to another kind.
     http_status: ClassVar[int | None] = None
     cli_exit_code: ClassVar[int | None] = None
-    #: Overrides the default kind label in error prose (e.g.,
-    #: ``"Authorization denied"`` for an auth-kind subclass that wants
-    #: distinct framing from the default ``"Authentication required"``).
     kind_label: ClassVar[str | None] = None
-    #: Set on every subclass from its ``abstract=`` class keyword; read by :meth:`is_abstract`.
     _abstract: ClassVar[bool] = True
 
     base_kind: str
@@ -125,7 +92,6 @@ class AppError(Exception):
             if kind not in _CORE_KINDS and "retryable" not in own:
                 ext_default = _extension_default_retryable(kind)
                 if ext_default is not None:
-                    # a class-level default; pyrefly 1.5 rejects `cls.x = ...` on a field declared for instances
                     type.__setattr__(cls, "retryable", ext_default)
         cls._resolve_http_status(own)
         if "code" not in own and not abstract:
@@ -140,7 +106,6 @@ class AppError(Exception):
 
     @classmethod
     def _resolve_http_status(cls, own: Mapping[str, object]) -> None:
-        """Validate a declared `http_status`, or fill it from the kind (see :attr:`http_status`)."""
         if "http_status" in own:
             status = own["http_status"]
             if not (type(status) is int and 400 <= status <= 599):
@@ -157,7 +122,6 @@ class AppError(Exception):
 
     @classmethod
     def is_abstract(cls) -> bool:
-        """True for an intermediate base declared ``abstract=True`` (and for `AppError`)."""
         return cls is AppError or cls.__dict__.get("_abstract", False)
 
     def __init__(
@@ -187,7 +151,6 @@ class AppError(Exception):
             self.__cause__ = cause
 
     def to_envelope(self) -> ErrorEnvelope:
-        """Render this error as its structured wire :class:`ErrorEnvelope` (v2)."""
         return ErrorEnvelope(
             code=type(self).code,
             message=str(self),
@@ -197,37 +160,28 @@ class AppError(Exception):
         )
 
     def to_envelope_dict(self) -> dict[str, object]:
-        """The wire envelope as a plain ``dict`` (``model_dump`` of :meth:`to_envelope`)."""
         return self.to_envelope().model_dump()
 
 
 class InputError(AppError, abstract=True):
-    """Caller supplied something malformed or missing (HTTP 400 / exit 2)."""
-
     kind = "input"
     http_status = 400
     cli_exit_code = 2
 
 
 class AuthError(AppError, abstract=True):
-    """Authentication is required or failed (HTTP 401 / exit 77)."""
-
     kind = "auth"
     http_status = 401
     cli_exit_code = 77
 
 
 class PolicyError(AppError, abstract=True):
-    """A rule (scope, cardinality, retention) said no (HTTP 403 / exit 77)."""
-
     kind = "policy"
     http_status = 403
     cli_exit_code = 77
 
 
 class InfrastructureError(AppError, abstract=True):
-    """An IO / engine / external-service failure — retryable (HTTP 503 / exit 75)."""
-
     kind = "infra"
     retryable = True
     http_status = 503
@@ -235,12 +189,6 @@ class InfrastructureError(AppError, abstract=True):
 
 
 def codes(root: type[AppError]) -> dict[str, type[AppError]]:
-    """Every concrete error class under ``root`` (``root`` included), by its code.
-
-    Abstract bases are skipped. Two classes sharing a code is a catalogue defect and
-    raises :class:`ValueError` naming both — this is how a consumer's catalogue test and a
-    rehydrating client look a code up.
-    """
     found: dict[str, type[AppError]] = {}
     seen: set[type[AppError]] = set()
     stack: list[type[AppError]] = [root]

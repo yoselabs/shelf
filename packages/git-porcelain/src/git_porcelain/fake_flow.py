@@ -1,5 +1,3 @@
-"""FakeGit's multi-step writes: the rebase (and its pause), linked worktrees, and the remote."""
-
 from __future__ import annotations
 
 import re
@@ -25,7 +23,6 @@ MARKERS: Final = re.compile(r"^(?:<<<<<<<|>>>>>>>)(?: |$)", re.MULTILINE)
 
 
 def start_rebase(repo: RepoState, wt: CheckoutState, head: str, target: str, *, update_refs: bool = False) -> Rebased | Conflict:
-    """Detach at ``target`` and replay ``head``'s own commits on it, as ``git rebase`` does."""
     old = dict(repo.head_files(wt))
     new = dict(repo.store.commits[target].files)
     switch_tree(repo, wt, new, old)
@@ -67,7 +64,6 @@ def _replay(repo: RepoState, wt: CheckoutState, state: Rebase) -> Rebased | Conf
 
 
 def stop(repo: RepoState, wt: CheckoutState, merged: dict[str, str], conflicts: dict[str, bytes]) -> None:
-    """Leave the checkout the way a conflicted rebase does: clean merges staged, conflicts as markers."""
     for path, sha in merged.items():
         wt.index[path] = sha
         wt.files[path] = repo.store.blobs[sha]
@@ -80,11 +76,10 @@ def stop(repo: RepoState, wt: CheckoutState, merged: dict[str, str], conflicts: 
 
 
 def continue_rebase(repo: RepoState, wt: CheckoutState) -> Rebased | Conflict:
-    """``rebase --continue`` after the conflicted files were edited: markers left means still conflicted."""
     state = wt.rebase
     state = some(state)
     require_index(wt)
-    # lossy-ok: input: git or repo bytes read as text; a non-UTF-8 file or message becomes U+FFFD, matching git's own lossy display
+    # lossy-ok: input
     marked = tuple(sorted(p for p in wt.unmerged if MARKERS.search(wt.files.get(p, b"").decode("utf-8", "replace"))))
     if marked:
         return Conflict(marked, "conflict markers remain", Sha(state.orig_sha))
@@ -115,7 +110,6 @@ def rebase_abort(repo: RepoState, wt: CheckoutState) -> None:
 
 
 def worktree_add(repo: RepoState, path: Path, sha: str | None) -> CheckoutState:
-    """A new linked worktree at ``path``, detached at the commit."""
     if path in repo.worktrees or sha is None:
         msg = f"git worktree add exited 128: '{path}' already exists or the revision is unknown"
         raise GitUnavailable(msg)
@@ -150,7 +144,6 @@ def worktree_discard(repo: RepoState, path: Path) -> None:
 
 
 def remote_state(repo: RepoState, name: str) -> RepoState | str:
-    """The remote's repository, or why it cannot be reached."""
     found = repo.remote_repos.get(name)
     if found is None:
         return f"fatal: '{name}' does not appear to be a git repository\nfatal: Could not read from remote repository."
@@ -160,7 +153,6 @@ def remote_state(repo: RepoState, name: str) -> RepoState | str:
 
 
 def fetch_races(repo: RepoState) -> None:
-    """Consume at most five simulated ref races, matching the real fetch attempt budget."""
     races = repo.hooks.fetch_ref_races
     repo.hooks.fetch_ref_races = max(0, races - 5)
     if races >= 5:
@@ -169,7 +161,6 @@ def fetch_races(repo: RepoState) -> None:
 
 
 def fetch(repo: RepoState, name: str) -> SyncResult:
-    """:func:`fetch_once` after the ref races a real fetch retries through (an exhausted budget is ``Offline``)."""
     validate_remote(name)
     try:
         fetch_races(repo)
@@ -179,7 +170,6 @@ def fetch(repo: RepoState, name: str) -> SyncResult:
 
 
 def fetch_once(repo: RepoState, name: str) -> SyncResult:
-    """Copy the remote's objects and set ``refs/remotes/<name>/<branch>`` for each of its branches; no ref races."""
     validate_remote(name)
     there = remote_state(repo, name)
     if isinstance(there, str):
@@ -192,7 +182,6 @@ def fetch_once(repo: RepoState, name: str) -> SyncResult:
 
 
 def push(repo: RepoState, wt: CheckoutState, dst: str, name: str, env: Mapping[str, str], *, head: Sha | None = None) -> PushResult:
-    """Fast-forward (or create) branch ``dst`` on the remote; the pre-push knobs first, then the network."""
     validate_remote(name)
     if head is not None and re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", head) is None:
         msg = "head must be a full object id"

@@ -1,10 +1,8 @@
-"""`coupling-report report ROOT... [--package A,B] [--tests DIR] [--out DIR]`, `report-json ROOT...` and `catalog`."""
-
 from __future__ import annotations
 
 import json
 import sys
-from pathlib import Path  # noqa: TC003  verb-cli reads the flag types from the signature at run time
+from pathlib import Path  # noqa: TC003
 from typing import TYPE_CHECKING, Annotated
 
 from verb_cli import POSITIONAL, VerbCli
@@ -37,7 +35,6 @@ def _write(built: Report, out: Path) -> None:
 
 
 def report(*roots: Annotated[Path, POSITIONAL], package: str | None = None, tests: Path | None = None, out: Path | None = None) -> int:
-    """Print the Markdown summary of the packages under the package roots; with --out, write both files instead (read-only on the code)."""
     built = _built(roots, package, tests)
     if out is not None:
         _write(built, out)
@@ -47,19 +44,26 @@ def report(*roots: Annotated[Path, POSITIONAL], package: str | None = None, test
 
 
 def report_json(*roots: Annotated[Path, POSITIONAL], package: str | None = None, tests: Path | None = None) -> int:
-    """Print the full JSON report of the packages under the package roots."""
     sys.stdout.write(_dump(_built(roots, package, tests)))
     return 0
 
 
 def catalog() -> int:
-    """Print the anti-pattern catalog (id, detector, threshold, remedy, seen_in) as JSON."""
     sys.stdout.write(_dump(list(ANTIPATTERNS)))
     return 0
 
 
+_DOCS = {
+    "report": (
+        "Print the Markdown summary of the packages under the package roots; with --out, write both files instead (read-only on the code)."
+    ),
+    "report-json": "Print the full JSON report of the packages under the package roots.",
+    "catalog": "Print the anti-pattern catalog (id, detector, threshold, remedy, seen_in) as JSON.",
+}
+
+
 def build_cli() -> VerbCli:
-    return VerbCli({"report": report, "report-json": report_json, "catalog": catalog})
+    return VerbCli({"report": report, "report-json": report_json, "catalog": catalog}, docs=_DOCS)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

@@ -1,9 +1,3 @@
-"""What a blocked shelf-pin move says: the blocked decision itself, what it needs, and what it holds back (shelf-nbmm.188).
-
-The first blocked entry of a proposal is often one that only waits on another (the shared snapshot bump of a package that is fine);
-naming it sends the owner to the wrong subject. The root of a block is a blocked entry that is not itself blocked by another.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -29,7 +23,6 @@ def _held_name(entry: Entry) -> str:
 
 
 def message(entries: Iterable[Entry]) -> str:
-    """The blocked decisions, each with its reason and what it needs, then what waits on them; "" when nothing is blocked."""
     entries = list(entries)
     blocked = [entry for entry in entries if entry.status == "blocked"]
     roots = [entry for entry in blocked if _is_root(entry)] or blocked[:1]

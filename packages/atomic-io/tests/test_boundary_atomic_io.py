@@ -1,9 +1,3 @@
-"""The load-bearing invariant: the package imports no host app.
-
-If this fails, the package has stopped being reusable — a consumer's types or
-policy leaked into the mechanism. Keep it green.
-"""
-
 from __future__ import annotations
 
 import ast

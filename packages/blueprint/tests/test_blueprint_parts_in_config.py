@@ -1,5 +1,3 @@
-"""`layout.blueprint-parts-in-config` (ADR 0035): the rendered justfile parts live in `.config/blueprint/`, not `.blueprint/`."""
-
 from __future__ import annotations
 
 from datetime import date

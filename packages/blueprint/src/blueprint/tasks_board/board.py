@@ -1,12 +1,3 @@
-"""Render the beads backlog as one self-contained HTML board: what is ready now, and what each closed bead opens up.
-
-Serves the page on 127.0.0.1 from `bd list --all --json --limit 0`, re-read per request (cached 2 s);
-the page polls /data every 5 s (inline CSS and JS, no network). Per epic, every open bead
-hangs under the open beads that block it, so closing one visibly unlocks its children; roots are the beads ready now. Stdlib only,
-no repo-specific ids. `bd` runs in the working directory with the caller's environment, so BEADS_DIR (a worktree pointing at the
-main checkout's database) reaches it.
-"""
-
 from __future__ import annotations
 
 import argparse
@@ -36,8 +27,6 @@ _ALL = "all"
 
 
 class _RoadmapIssue(TypedDict, total=False):
-    """The fields of a `bd list --json` issue this page reads."""
-
     id: Required[str]
     title: str
     description: str | None
@@ -157,7 +146,6 @@ def _roadmap_tree(scope: list[_RoadmapIssue], by_id: dict[str, _RoadmapIssue]) -
         return f'<li class="bead">{_roadmap_bead(issue, status, ready=ready)}{sub}</li>'
 
     parts = [walk(r, frozenset()) for r in roots]
-    # A blocker cycle has no root: surface whatever the walk never reached rather than hide it.
     stray = [i for i in open_beads if i["id"] not in shown]
     parts += [walk(i, frozenset()) for i in stray]
     return f'<ul class="tree top">{"".join(parts)}</ul>' if parts else "<p>Nothing open.</p>"
@@ -277,8 +265,6 @@ def data_json(issues: list[_RoadmapIssue]) -> str:
 
 
 class Snapshot:
-    """The backlog as `bd` reports it, re-read at most once per `ttl` seconds."""
-
     def __init__(self, runner: Callable[[], list[_RoadmapIssue]], clock: Callable[[], float], ttl: float) -> None:
         self._runner = runner
         self._clock = clock
@@ -295,7 +281,6 @@ class Snapshot:
 
 
 def respond(path: str, snapshot: Snapshot) -> tuple[int, str, bytes]:
-    """Route one GET: (status, content type, body)."""
     if path == "/data":
         return 200, "application/json", data_json(snapshot.issues()).encode()
     if path == "/":
@@ -340,7 +325,6 @@ def main(argv: list[str] | None = None) -> int:
     PID_FILE.parent.mkdir(parents=True, exist_ok=True)
     PID_FILE.write_text(str(os.getpid()), encoding="utf-8")
     URL_FILE.write_text(url, encoding="utf-8")
-    # SIGTERM (what `tasks-stop` sends) raises SystemExit, so the finally below removes both files.
     signal.signal(signal.SIGTERM, lambda _signum, _frame: sys.exit(0))
     sys.stdout.write(f"tasks board: {url}\n")
     sys.stdout.flush()

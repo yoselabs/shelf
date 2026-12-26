@@ -1,9 +1,3 @@
-"""git_porcelain — the pure git surface (package tests).
-
-Exercised against REAL temp git repos (higher fidelity than mocking subprocess;
-git is present in CI), plus the host-agnostic boundary invariant.
-"""
-
 from __future__ import annotations
 
 import ast
@@ -45,7 +39,6 @@ def test_a_folder_inside_an_ancestor_repository_is_in_a_repo(tmp_path: Path) -> 
 
 
 def test_a_git_file_points_at_the_git_dir(tmp_path: Path) -> None:
-    """A linked worktree or a submodule has a `.git` file; both spellings of its target count."""
     real = tmp_path / "elsewhere" / "worktrees" / "vault"
     real.mkdir(parents=True)
     vault = tmp_path / "vault"
@@ -64,7 +57,7 @@ def test_is_repo_is_a_filesystem_probe_not_a_git_process(tmp_path: Path, monkeyp
     _init_repo(repo)
     monkeypatch.setenv("PATH", "")
     assert git.is_repo(repo) is True
-    assert git.readiness(repo, ambient=dict(os.environ))["is_repo"] is False  # no git binary: nothing is usable, and it never raises
+    assert git.readiness(repo, ambient=dict(os.environ))["is_repo"] is False
 
 
 def test_run_git_returns_stdout_and_fails_loud(tmp_path: Path) -> None:
@@ -128,9 +121,9 @@ def test_readiness_local_only(tmp_path: Path) -> None:
     _init_repo(repo)
     r = git.readiness(repo, check_push=False, ambient=dict(os.environ))
     assert r["is_repo"] is True
-    assert r["identity"] is True  # user.email set
+    assert r["identity"] is True
     assert r["remote"] is False
-    assert r["push_access"] is None  # skipped
+    assert r["push_access"] is None
 
 
 def test_dirty_rels_lists_untracked_files(tmp_path: Path) -> None:
@@ -139,7 +132,7 @@ def test_dirty_rels_lists_untracked_files(tmp_path: Path) -> None:
     (repo / "sub").mkdir()
     (repo / "sub" / "new.md").write_text("x\n", encoding="utf-8")
     rels = git.dirty_rels(repo, ambient=dict(os.environ))
-    assert "sub/new.md" in rels  # -uall expands the untracked dir to the file
+    assert "sub/new.md" in rels
 
 
 def test_unmerged_paths_empty_when_no_conflict(tmp_path: Path) -> None:
@@ -157,8 +150,6 @@ def test_has_conflict_markers(tmp_path: Path) -> None:
     assert git.has_conflict_markers(bad) is True
 
 
-# --- boundary invariant: git_porcelain stays host-agnostic -----------------------
-
 _SRC = Path(__file__).resolve().parents[1] / "src" / "git_porcelain"
 
 
@@ -175,8 +166,6 @@ def test_git_porcelain_imports_no_host() -> None:
 
 
 def test_a_leaked_git_dir_never_redirects_a_call(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # Inside a git hook git exports GIT_DIR; `git -C <repo>` then acts on the hook's repo (a2kay 2026-10-12: a
-    # pre-push gate's server identity came from the wrong repo, and a commit would have landed there).
     repo, other = tmp_path / "repo", tmp_path / "other"
     _init_repo(repo)
     _init_repo(other)
@@ -214,5 +203,4 @@ def test_an_explicit_env_still_wins(tmp_path: Path) -> None:
     ],
 )
 def test_repository_discovery_classifies_only_known_absence(stderr: str, code: int, expected: type[GitUnavailable]) -> None:
-    """shelf-7qsd: filesystem-limited discovery is absence; unknown faults stay unavailable."""
     assert type(failure(stderr, stderr, code)) is expected

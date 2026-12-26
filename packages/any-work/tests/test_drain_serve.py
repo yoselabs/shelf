@@ -1,5 +1,3 @@
-"""A drain that serves: wake instead of polling, cancel a running handler, stop cleanly. Real time, short polls."""
-
 from __future__ import annotations
 
 import asyncio
@@ -11,7 +9,7 @@ from any_work import CancelRequested, Claimed, ClassifiedError, Failure, Item, K
 if TYPE_CHECKING:
     from pathlib import Path
 
-LIMIT = 10  # seconds a test waits on an event before it fails instead of hanging
+LIMIT = 10
 
 
 def state_of(work: Work, key: str) -> tuple[State, int]:
@@ -31,7 +29,7 @@ async def test_a_forever_drain_picks_up_fed_work_on_wake_without_waiting_for_the
     await asyncio.sleep(0)
     work.add([Item("late")])
     wake.notify()
-    await asyncio.wait_for(ran.wait(), LIMIT)  # a one-hour poll would not have got there
+    await asyncio.wait_for(ran.wait(), LIMIT)
     stop.set()
     await task
     work.close()
@@ -58,12 +56,12 @@ async def test_cancel_stops_a_running_handler_and_the_key_ends_cancelled_not_ret
         try:
             await asyncio.Event().wait()
         finally:
-            unwound.append(c.key)  # the handler's own cleanup ran before the key was finished
+            unwound.append(c.key)
 
     task = asyncio.create_task(drain(work, handler, idle_exit_s=None, poll_s=0.02, stop=stop))
     await asyncio.wait_for(started.wait(), LIMIT)
     assert work.cancel_key("k") == CancelRequested("k")
-    await asyncio.wait_for(next_ran.wait(), LIMIT)  # the one worker moved on, so k's row is written
+    await asyncio.wait_for(next_ran.wait(), LIMIT)
     assert unwound == ["k"]
     assert state_of(work, "k") == (State.CANCELLED, 1)
     stop.set()

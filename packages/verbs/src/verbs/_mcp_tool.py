@@ -1,5 +1,3 @@
-"""One verb as an MCP tool: shared options, surface tag, error guard, lean schema, and the output schema an `Outcome` keeps."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -16,8 +14,7 @@ if TYPE_CHECKING:
 
 
 def mcp_tool(tool: FunctionTool, surface: str, wire: ErrorWire, shared: object | None) -> FunctionTool:
-    """`tool` as the server advertises and runs it."""
-    schema = tool.output_schema if returns_outcome(tool.fn) else None  # an agent reads the exit code: its schema stays
+    schema = tool.output_schema if returns_outcome(tool.fn) else None
     if shared is not None:
         tool = with_shared(tool, shared)
     guarded = wire.guard(tagged(tool.fn, surface))

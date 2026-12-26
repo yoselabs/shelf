@@ -1,10 +1,3 @@
-"""No stack or tool name literal in blueprint's generic modules (audit 2026-12-22 section 7, refactor R1; bead shelf-caap.1).
-
-`if stack == "node"` and `f"uv run {x}"` are import-invisible stack knowledge: a generic module that spells a stack or tool name
-has not gone through the stack's seam. The whole-repo scan runs in the arch step (`tools/scan_rules`); only the planted checks live
-here. The baseline rows are exact counts and only fall: a lower count fails as stale until the row is lowered.
-"""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

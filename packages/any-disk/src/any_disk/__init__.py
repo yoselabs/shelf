@@ -1,10 +1,3 @@
-"""A disk-space guard for a long loop: wait while free space is low, stop when it is very low.
-
-Free space is read with ``shutil.disk_usage(path).free`` and compared in GiB (1024**3 bytes). The two levels give three
-zones: ``free >= wait_below_gb`` is room, ``stop_below_gb <= free < wait_below_gb`` waits (polling) for room, and
-``free < stop_below_gb`` is a stop. The result is a bool the loop acts on; nothing is raised for a full disk.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -35,7 +28,6 @@ def _check_levels(wait_below_gb: float, stop_below_gb: float) -> None:
 
 
 def verdict(free_gb: float, wait_below_gb: float, stop_below_gb: float) -> Verdict:
-    """The pure core: "room" at or above ``wait_below_gb``, "stop" below ``stop_below_gb``, else "wait"."""
     if free_gb >= wait_below_gb:
         return "room"
     return "stop" if free_gb < stop_below_gb else "wait"
@@ -48,7 +40,6 @@ def space_verdict(
     stop_below_gb: float,
     disk_usage: Callable[[str | PathLike[str]], _Usage] = shutil.disk_usage,
 ) -> Verdict:
-    """One reading of ``path``'s filesystem as "room", "wait" or "stop"; the caller decides what to do and when to look again."""
     _check_levels(wait_below_gb, stop_below_gb)
     return verdict(disk_usage(path).free / GIB, wait_below_gb, stop_below_gb)
 
@@ -63,11 +54,6 @@ def await_space(
     sleep: Callable[[float], object] = time.sleep,
     disk_usage: Callable[[str | PathLike[str]], _Usage] = shutil.disk_usage,
 ) -> bool:
-    """True when ``path``'s filesystem has room, waiting ``poll`` seconds at a time while it is between the levels.
-
-    False at once when free space is below ``stop_below_gb``, including when it falls there during a wait.
-    ``on_wait(free_gb)`` is called before each sleep. ``stop_below_gb > wait_below_gb`` raises ValueError.
-    """
     _check_levels(wait_below_gb, stop_below_gb)
     while True:
         free_gb = disk_usage(path).free / GIB
@@ -89,7 +75,6 @@ async def await_space_async(
     sleep: Callable[[float], Awaitable[object]] = asyncio.sleep,
     disk_usage: Callable[[str | PathLike[str]], _Usage] = shutil.disk_usage,
 ) -> bool:
-    """``await_space`` for an event loop: the same zones, waiting with an awaited ``sleep`` (default ``asyncio.sleep``)."""
     _check_levels(wait_below_gb, stop_below_gb)
     while True:
         free_gb = disk_usage(path).free / GIB

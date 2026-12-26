@@ -1,11 +1,3 @@
-"""Why each model is or is not the choice: the verdict, the reason, the evidence, and what would reopen it.
-
-This is the trace of model selection. Reco 2's decisions are carried in as cited evidence (its OpenSpec changes
-`embed-transcription` and `diarize-speakers`, K Research [181]); the numbers marked measured come from
-openspec/changes/any-stt/measurement.md (2026-11-19, M3 Max). When a model is upgraded or replaced, change its
-card in the same commit: a card that disagrees with the code is a defect (tests check the identities).
-"""
-
 from __future__ import annotations
 
 from dataclasses import dataclass
@@ -150,7 +142,6 @@ def default_card(role: Role) -> ModelCard:
 
 
 def card_for(engine: str, model: str) -> ModelCard:
-    """The card of the model an adapter reports in its identity; KeyError when the model has no card."""
     for c in CARDS:
         if (c.engine, c.model) == (engine, model):
             return c

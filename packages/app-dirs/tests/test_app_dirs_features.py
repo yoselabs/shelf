@@ -1,5 +1,3 @@
-"""app-dirs' folder rules, stated as Gherkin."""
-
 from __future__ import annotations
 
 from dataclasses import dataclass, field

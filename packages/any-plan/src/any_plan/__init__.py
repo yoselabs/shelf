@@ -1,10 +1,3 @@
-"""A program as data: a generator yields typed effects; its declared yield type is its effect row.
-
-``Program[Read | Run, int]`` may yield only ``Read`` and ``Run``; the type checker rejects any other effect. The one
-program runs under :func:`run` (real files, locks and processes), :func:`explore` (every outcome of every effect, an
-invariant per path) and :func:`simulate` (seeded interleavings on a virtual clock).
-"""
-
 from any_plan.effects import (
     Acquire,
     Eff,

@@ -1,5 +1,3 @@
-"""Shared agent-doc repository setup and drift projection."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING

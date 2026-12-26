@@ -1,8 +1,3 @@
-"""`stack.inline-escapes`: a comment that silences a linter is allowed per (rule, file) only up to what was already there.
-
-Every planted silencer below lives in a string or a `tmp_path` file, never as a comment of this module.
-"""
-
 from __future__ import annotations
 
 from datetime import date
@@ -25,7 +20,6 @@ _ID = "stack.inline-escapes"
 _TODAY = date(2026, 12, 25)
 _STATE = ".config/blueprint.toml"
 _NOQA = "x = 1  # noqa: S608\n"
-# gitleaks and codespell honour these on any raw line, a string included: never whole in this module's source.
 _LEAK = "gitleaks@allow".replace("@", ":")
 _SPELL = "codespell@ignore".replace("@", ":")
 
@@ -40,7 +34,6 @@ def _lock(repo: Repo) -> tuple[int, str]:
 
 
 def _based(repo: Repo, files: dict[str, str]) -> None:
-    """A repo whose base (origin/main) holds `files`, on a work branch."""
     for path, text in files.items():
         repo.write(path, text)
     repo.commit()
@@ -50,9 +43,6 @@ def _based(repo: Repo, files: dict[str, str]) -> None:
 
 def _approval(rule: str, file: str, count: int, extra: str = 'decided_by = "owner"\nconfirmed_on = 2026-12-20\n') -> str:
     return f'[[approval]]\nrule = "{rule}"\nfile = "{file}"\ncount = {count}\nreason = "agreed"\n{extra}'
-
-
-# --- what counts as a silencer -------------------------------------------------------------------------------------------------
 
 
 @pytest.mark.parametrize(
@@ -97,12 +87,10 @@ def _approval(rule: str, file: str, count: int, extra: str = 'decided_by = "owne
             ["eslint-disable:no-var", "ts-expect-error", "ts-ignore"],
         ),
         ("c.toml", f'key = "v"  # {_LEAK}\n', ["gitleaks-allow"]),
-        # What gitleaks and codespell honour: a string, a document, a mention in backticks (probed: gitleaks 8.30, codespell 2.4).
         ("a.py", f'k = "AKIA" + "{_LEAK}"\n', ["gitleaks-allow"]),
         ("a.md", f"token = abc `{_LEAK}`\n", ["gitleaks-allow"]),
         ("a.md", f"word <!-- {_SPELL} -->\n", ["codespell-ignore"]),
         ("a.py", f's = "word # {_SPELL} word"\n', ["codespell-ignore:word"]),
-        # GDScript comments start with `#`.
         ("a.gd", "var x = 1  # gdlint: ignore=no-var,no-arg\n", ["gdlint-ignore:no-arg", "gdlint-ignore:no-var"]),
         ("a.gd", "# gdlint:disable = max-line-length\n# fmt: off\n", ["fmt-off", "gdlint-disable:max-line-length"]),
         ("Dockerfile", "# hadolint ignore=DL3008,SC2086\nRUN x\n", ["hadolint-ignore:DL3008", "hadolint-ignore:SC2086"]),
@@ -151,9 +139,6 @@ def test_reading_the_comments_of_any_text_returns(path: str, text: str) -> None:
     assert isinstance(escape_rules.rules(escape_comments.comments(path, text)), list)
 
 
-# --- the ledger ---------------------------------------------------------------------------------------------------------------
-
-
 def test_a_repo_with_no_silencer_passes(repo: Repo) -> None:
     _based(repo, {"a.py": "x = 1\n"})
     assert _row(repo).verdict is Verdict.PASSING
@@ -180,7 +165,7 @@ def test_the_lock_refuses_a_silencer_the_base_does_not_have(repo: Repo) -> None:
 
 def test_adoption_records_what_the_base_has_and_passes(repo: Repo) -> None:
     _based(repo, {"a.py": _NOQA})
-    assert _row(repo).verdict is Verdict.FAILING  # nothing recorded yet
+    assert _row(repo).verdict is Verdict.FAILING
     assert _lock(repo)[0] == 0
     assert _row(repo).verdict is Verdict.PASSING, _row(repo).evidence
 
@@ -188,7 +173,7 @@ def test_adoption_records_what_the_base_has_and_passes(repo: Repo) -> None:
 def test_a_count_does_not_move_to_another_file_or_rule(repo: Repo) -> None:
     _based(repo, {"a.py": _NOQA, "b.py": "x = 1\n"})
     _lock(repo)
-    repo.write("a.py", "x = 1  # noqa\n")  # the bare form is its own rule
+    repo.write("a.py", "x = 1  # noqa\n")
     assert _row(repo).verdict is Verdict.FAILING
     repo.write("a.py", "x = 1\n")
     repo.write("b.py", _NOQA)
@@ -226,7 +211,7 @@ def test_a_committed_growth_does_not_become_the_base(repo: Repo) -> None:
     repo.write("a.py", _NOQA)
     repo.write(escape_ledger.RECORD, '{"noqa:S608 a.py": 1}\n')
     repo.commit()
-    repo.git("update-ref", "refs/remotes/origin/work", "HEAD")  # pushed: still not the default branch
+    repo.git("update-ref", "refs/remotes/origin/work", "HEAD")
     assert _row(repo).verdict is Verdict.FAILING
 
 
@@ -246,8 +231,8 @@ def test_a_reused_old_name_gets_no_second_count(repo: Repo) -> None:
     repo.commit()
     repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
     repo.git("mv", "a.py", "b.py")
-    repo.write("a.py", _NOQA)  # untracked, so git still reports the rename
-    (repo.root / escape_ledger.RECORD).unlink()  # or the old record itself refuses the growth
+    repo.write("a.py", _NOQA)
+    (repo.root / escape_ledger.RECORD).unlink()
     assert _lock(repo)[0] == 1
     assert _row(repo).verdict is Verdict.FAILING
 
@@ -269,7 +254,7 @@ def test_a_renamed_file_keeps_its_count_once_locked(repo: Repo) -> None:
     repo.commit()
     repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
     repo.git("mv", "a.py", "b.py")
-    assert _row(repo).verdict is Verdict.FAILING  # the record still names the old path
+    assert _row(repo).verdict is Verdict.FAILING
     assert _lock(repo)[0] == 0
     assert _row(repo).verdict is Verdict.PASSING, _row(repo).evidence
 
@@ -307,7 +292,6 @@ def test_an_approval_that_is_not_the_owners_exact_yes_fails(repo: Repo, record: 
 
 
 def test_nothing_blueprint_ships_or_renders_silences_a_linter() -> None:
-    """A consumer must not inherit silencers it never wrote: none in a template, a shipped script or a recipe."""
     src = Path(escape_ledger.__file__).resolve().parent
     shipped = [p for folder in ("just", "data", "recipes") for p in sorted((src / folder).rglob("*")) if p.is_file() and p.suffix != ".pyc"]
     found = {p.name: escape_rules.rules(escape_comments.comments(str(p), p.read_text(encoding="utf-8"))) for p in shipped}

@@ -1,5 +1,3 @@
-"""MLX's buffer cache grows without bound unless capped; this owns the cap and the peak figure."""
-
 from __future__ import annotations
 
 from typing import Protocol
@@ -16,10 +14,8 @@ class Memory(Protocol):
 
 
 class MlxMemory:
-    """The real thing: `mlx.core`, imported only when the first model is used."""
-
     def __init__(self) -> None:
-        import mlx.core as mx  # noqa: PLC0415  the engine is optional
+        import mlx.core as mx  # noqa: PLC0415
 
         self._mx = mx
 

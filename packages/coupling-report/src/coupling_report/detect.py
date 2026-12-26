@@ -1,5 +1,3 @@
-"""The detectors: pure functions from a `Snapshot` (and its `Layout`) to report items. Every item is static (see `report`)."""
-
 from __future__ import annotations
 
 from collections import defaultdict
@@ -14,18 +12,16 @@ if TYPE_CHECKING:
     from .model import CompositionRoot, Contract, FolderCycle, Hub, Import, ModuleCycle, Offender, PrefixGroup, Snapshot
     from .units import Layout
 
-# parent -> (importing unit, imported unit) -> the statements between them
 Cross = dict[str, dict[tuple[str, str], list["Import"]]]
 
 
 def cross_unit_imports(snapshot: Snapshot, layout: Layout) -> Cross:
-    """Each import statement filed under the lowest package that holds both ends, between the two units of that package."""
     cross: Cross = defaultdict(lambda: defaultdict(list))
     for statement in snapshot.imports:
         found = layout.parent_and_units(statement.importer, statement.imported)
         if found is not None:
             parent, a, b = found
-            cross[parent][(a, b)].append(statement)
+            cross[parent][a, b].append(statement)
     return cross
 
 
@@ -113,7 +109,6 @@ def prefix_groups(layout: Layout) -> list[PrefixGroup]:
 
 
 def shared_base_layers(snapshot: Snapshot, layout: Layout) -> list[str]:
-    """Layers importing no other layer that most others import: everything may import them, so they are no composition target."""
     layers = {layout.layer_of(m) for m in snapshot.modules}
     importers: dict[str, set[str]] = defaultdict(set)
     has_out: set[str] = set()
@@ -165,7 +160,6 @@ def _offender(statement: Import) -> Offender:
 
 
 def _layers_order(pairs: Mapping[tuple[str, str], list[Import]]) -> list[str]:
-    """Top to bottom: importers above what they import; inside a cycle the least-imported unit goes on top (a heuristic, no minimal cut)."""
     edges: dict[str, set[str]] = defaultdict(set)
     for a, b in pairs:
         edges[a].add(b)
@@ -177,7 +171,6 @@ def _layers_order(pairs: Mapping[tuple[str, str], list[Import]]) -> list[str]:
 
 
 def contracts(cross: Cross) -> list[Contract]:
-    """Per folder: the imports an `independence` contract over its units flags, and a `layers` draft with the upward imports."""
     items: list[Contract] = []
     for parent in sorted(cross):
         pairs = cross[parent]

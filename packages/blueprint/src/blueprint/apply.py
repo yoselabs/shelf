@@ -1,9 +1,3 @@
-"""The fix of a failing row, shown as a diff in the Plan of bare `blueprint` and applied by `apply --approve DIGEST` (ADR 0042).
-
-A fix is a function of the repo: it returns the commands it would run, the edits it would make and the files it would delete or
-create, or None when it has nothing to do. Without `yes` nothing is written and no command runs.
-"""
-
 from __future__ import annotations
 
 import difflib
@@ -26,16 +20,13 @@ if TYPE_CHECKING:
 
     Runner = Callable[[list[str], Path], int]
 
-_TIMEOUT = 600  # a package install finishes in seconds; a hang is a failure, never a wait
+_TIMEOUT = 600
 _RECIPE_LINE = re.compile(r"^\S+:\d+ ")
-# The one slow check a fix does not need: it runs `just check` in a fresh clone, and `status.apply` verifies once after its last write.
 _VERIFIED_AT_THE_END = frozenset({"gate.clean-clone"})
 
 
 @dataclass(frozen=True)
 class Result:
-    """What `apply` did (`applied`) or would do (`diff`); `message` says why when it did nothing."""
-
     applied: bool
     diff: str = ""
     message: str = ""
@@ -62,15 +53,13 @@ def _context(root: Path, env: Mapping[str, str]) -> Context:
 
 
 def _left_over(root: Path, env: Mapping[str, str]) -> str:
-    """Recipe lines that still run a foreign tool: the engine names them, an owner or agent edits them."""
     family = next(f for f in banned.families() if f.id == "biome-only")
     lines = [item for items in banned.evidence(_context(root, env), family).values() for item in items if _RECIPE_LINE.match(item)]
     return "; still to edit by hand: " + ", ".join(lines) if lines else ""
 
 
 def _write_files(root: Path, fix: Fix) -> None:
-    """The fix's edits, creates and deletes."""
-    for rel, edit in fix.edits.items():  # the commands may have changed the file: edit what is on disk now
+    for rel, edit in fix.edits.items():
         target = root / rel
         target.write_text(edit(target.read_text(encoding="utf-8")), encoding="utf-8")
     for rel, text in fix.creates.items():
@@ -81,12 +70,10 @@ def _write_files(root: Path, fix: Fix) -> None:
 
 
 def _first_failure(commands: list[list[str]], runner: Runner, root: Path) -> str:
-    """The first command that exits non-zero, as a line; empty when all pass."""
     return next((" ".join(argv) for argv in commands if runner(argv, root) != 0), "")
 
 
 def _execute_fix(root: Path, fix: Fix, runner: Runner) -> str:
-    """Run the fix: commands, file changes, `after`. The failure message of the first command that fails, empty when all went through."""
     failed = _first_failure(fix.commands, runner, root)
     if failed:
         return f"`{failed}` failed; nothing else was written"
@@ -96,11 +83,10 @@ def _execute_fix(root: Path, fix: Fix, runner: Runner) -> str:
 
 
 def apply(root: Path, row_id: str, *, yes: bool, env: Mapping[str, str], runner: Runner = _run_command) -> Result:
-    """Show the fix for `row_id`, and with `yes` make it. Nothing to fix, or no fix known: a Result that says so."""
     fixer = fix_of(row_id)
     if fixer is None:
         return Result(applied=False, message=f"{row_id}: no fix Blueprint can apply; the row's install text says what to do")
-    concern = next((chk.concern for chk in REGISTRY if chk.id == row_id), None)  # None: a row of a multi-row check, the whole audit
+    concern = next((chk.concern for chk in REGISTRY if chk.id == row_id), None)
     row = next((r for r in run_audit(root, concern=concern, env=dict(env), skip=_VERIFIED_AT_THE_END).rows if r.id == row_id), None)
     if row is None or not row.verdict.is_bad:
         return Result(applied=False, message=f"{row_id}: nothing to apply, the row is not failing")
@@ -117,14 +103,11 @@ def apply(root: Path, row_id: str, *, yes: bool, env: Mapping[str, str], runner:
 
 
 def _fix_of_row(row: Row, root: Path, env: Mapping[str, str]) -> Fix | None:
-    """The fix of a failing row, None for a passing row or one with no fix."""
     fixer = fix_of(row.id) if row.verdict.is_bad else None
     return None if fixer is None else fixer(_context(root, env))
 
 
 def write_files(root: Path, env: Mapping[str, str], rows: Sequence[Row]) -> frozenset[str]:
-    """The file edits, creates and deletes of every failing row's fix, never its commands; the paths written. A throwaway copy of
-    the repo takes them, so a plan can judge what `apply` would leave."""
     done: set[str] = set()
     for row in rows:
         fix = _fix_of_row(row, root, env)
@@ -142,7 +125,6 @@ def write_files(root: Path, env: Mapping[str, str], rows: Sequence[Row]) -> froz
 
 
 def fixes(root: Path, env: Mapping[str, str], rows: Sequence[Row]) -> dict[str, str]:
-    """Row id -> the diff of its fix, for each failing row that has one: what `blueprint` lists in its Plan."""
     found: dict[str, str] = {}
     for row in rows:
         fix = _fix_of_row(row, root, env)

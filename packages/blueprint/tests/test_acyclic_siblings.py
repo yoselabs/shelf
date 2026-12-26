@@ -1,5 +1,3 @@
-"""`stack.python-uv.acyclic-siblings`: every python service package is named by an import-linter `acyclic_siblings` contract."""
-
 from __future__ import annotations
 
 import configparser
@@ -98,12 +96,9 @@ _ROOT = 'root_package = "app"\n'
         (_CLEAN + "depth = 9\n", "depth"),
         (_CLEAN.replace(_ROOT, _ROOT + "exclude_type_checking_imports = true\n"), "exclude_type_checking_imports"),
         (_CLEAN.replace(_ROOT, _ROOT + 'contract_types = ["acyclic_siblings: app.lax.Contract"]\n'), "contract_types"),
-        # a wildcard reaches only the modules of the graph: with a cycle in a package that is no root, lint-imports reports KEPT
         (_contract("*").replace(_ROOT, 'root_package = "other"\n'), "root_package"),
         (_contract("**").replace(_ROOT, 'root_packages = ["other"]\n'), "root_package"),
-        # the tool drops `root_package` when `root_packages` is set
         (_contract("*").replace(_ROOT, _ROOT + 'root_packages = ["other"]\n'), "root_package"),
-        # a second, narrowed contract is refused even beside a clean one
         (_CLEAN + '[[tool.importlinter.contracts]]\nname = "d"\ntype = "acyclic_siblings"\nancestors = ["app"]\ndepth = 1\n', "depth"),
     ],
 )
@@ -120,7 +115,6 @@ def test_a_tools_own_escape_from_the_cycle_contract_fails(repo: Repo, pyproject:
     [
         _CLEAN + "depth = 10\nignore_imports = []\nskip_descendants = []\n",
         _CLEAN.replace(_ROOT, _ROOT + "exclude_type_checking_imports = false\n"),
-        # the ignores of the other contract types are not this row's
         _CLEAN.replace('type = "forbidden"\n', 'type = "forbidden"\nignore_imports = ["app.a -> app.b"]\n'),
     ],
 )
@@ -137,15 +131,12 @@ _INI_CLEAN = "[importlinter]\nroot_package = app\n[importlinter:contract:c]\ntyp
         (".importlinter", _INI_CLEAN + "ignore_imports =\n    app.a -> app.b\n", "ignore_imports"),
         (".importlinter", _INI_CLEAN + "depth = 1\n", "depth"),
         (".importlinter", _INI_CLEAN.replace("app\n[", "app\nexclude_type_checking_imports = True\n["), "exclude_type_checking_imports"),
-        # a section import-linter does not read is no contract
         (".importlinter", _INI_CLEAN.replace("[importlinter:contract:c]", "[decoy]"), "covers app"),
-        # an ini list is one value over several lines: the replacement need not be first
         (
             ".importlinter",
             _INI_CLEAN.replace("app\n[", "app\ncontract_types =\n    other: app.lax.Other\n    acyclic_siblings: app.lax.Contract\n["),
             "contract_types",
         ),
-        # setup.cfg is read before both other files
         ("setup.cfg", _INI_CLEAN + "skip_descendants = app.a\n", "skip_descendants"),
     ],
 )

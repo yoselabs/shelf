@@ -16,7 +16,6 @@ from pathlib import Path
 
 
 def main(argv: list[str]) -> int:
-    """Compare the summary at argv[0] with the floor at argv[1]; exit 1 when any metric is under it."""
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("summary", type=Path, help="ReportGenerator's Summary.json, e.g. cov/Summary.json")
     parser.add_argument("floor", type=Path, help='the committed floor, e.g. coverage-floor.json: {"line": 89.0, "branch": 75.0}')

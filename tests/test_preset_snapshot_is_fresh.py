@@ -1,5 +1,3 @@
-"""The packaged preset snapshot is derived from the shelf's own files; it must not go stale (a consumer is compared against it)."""
-
 from __future__ import annotations
 
 from pathlib import Path

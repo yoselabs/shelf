@@ -1,5 +1,3 @@
-"""The flags of `gate-runner steps`."""
-
 from __future__ import annotations
 
 import argparse
@@ -20,7 +18,6 @@ def _label_pair(text: str) -> tuple[str, str]:
 
 
 def steps_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
-    """The `steps` verb's flags."""
     st = sub.add_parser(
         "steps",
         help="run the gate's steps (recipes) at once, with one timing line and the log of each failure",

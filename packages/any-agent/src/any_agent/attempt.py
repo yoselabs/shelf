@@ -1,5 +1,3 @@
-"""Finalize one execution, retaining answers and typed problems independently of app policy."""
-
 from __future__ import annotations
 
 from dataclasses import replace
@@ -18,8 +16,6 @@ if TYPE_CHECKING:
 
 @record
 class AttemptOutcome:
-    """Execution status and its reason; answer validity and workflow acceptance are separate."""
-
     state: Literal["done", "failed", "stopped", "interrupted"]
     reason: str = ""
     detail: str = ""
@@ -28,24 +24,18 @@ class AttemptOutcome:
 
 @record
 class AttemptProblem:
-    """An operation that failed, with its original exception and traceback preserved."""
-
     stage: Literal["execute", "summary", "answer", "export", "transcript", "cleanup", "persist"]
     error: Exception
 
 
 @record
 class Transcript:
-    """An existing transcript path, or the explicit reason it is unavailable."""
-
     path: str | None = None
     reason: str = "run did not finish"
 
 
 @record
 class AttemptResult:
-    """Complete attempt evidence, including failures after a successful answer."""
-
     outcome: AttemptOutcome
     summary: Summary
     raw: RunOutcome | None = None
@@ -54,7 +44,6 @@ class AttemptResult:
 
 
 def attempt_outcome(raw: RunOutcome, *, harness: str = "") -> AttemptOutcome:
-    """Apply the supervisor's facts and answer-grace exception to the shared classification ladder."""
     summary = raw.summary
     facts = summary.facts | {"secret": raw.secret, "net_up": not raw.net}
     if raw.watch.why or raw.stop == "stall":
@@ -127,13 +116,6 @@ def finish_attempt(
     answer: Callable[[], str] | None = None,
     persist: Callable[[AttemptResult], None] | None = None,
 ) -> AttemptResult:
-    """Execute once, export, clean up, then persist. `execute` includes launch setup and supervision.
-
-    `answer` supplies an independently observed FINAL answer if summary construction raises; never supply commentary.
-    Ordinary failures are typed problems; an observed answer survives them. A returned raw failure stays failed.
-    Cancellation and exit signals are persisted as interrupted, then re-raised after cleanup. Persistence is called once;
-    a failed write is returned as a problem, never retried. Consumers project their policy and registry schema in that callback.
-    """
     problems: list[AttemptProblem] = []
     result = AttemptResult(outcome=AttemptOutcome(state="failed", reason="execution"), summary=Summary())
     pending: list[BaseException] = []

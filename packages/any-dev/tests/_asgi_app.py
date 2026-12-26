@@ -1,6 +1,3 @@
-"""The smallest ASGI app: every http request answers 200 `uvicorn-ok`."""
-
-
 async def app(scope, receive, send) -> None:
     if scope["type"] != "http":
         return

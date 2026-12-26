@@ -1,5 +1,3 @@
-"""A late transport failure never sends a second reply or hides an unfinished one."""
-
 from __future__ import annotations
 
 import httpx

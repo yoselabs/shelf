@@ -1,5 +1,3 @@
-"""A time value is the half-open interval it names (moved from a2kay tests/core/test_time_interval.py)."""
-
 from __future__ import annotations
 
 from datetime import UTC, date, datetime, timedelta, timezone
@@ -9,7 +7,7 @@ from partial_time import format_interval, interval
 
 
 def _dt(year: int, month: int, day: int, hour: int = 0, *, second: int = 0) -> datetime:
-    return datetime(year, month, day, hour, 0, second)  # noqa: DTZ001 — naive UTC on purpose
+    return datetime(year, month, day, hour, 0, second)  # noqa: DTZ001
 
 
 @pytest.mark.parametrize(
@@ -34,7 +32,6 @@ def test_a_value_is_the_span_it_names(value: object, lo: datetime, hi: datetime)
 
 
 def test_bounds_are_naive_utc() -> None:
-    """A database compares a tz-aware value through the session time zone; naive UTC cannot shift."""
     got = interval("2026-07-09T10:00:00Z")
     assert got is not None
     assert got[0].tzinfo is None

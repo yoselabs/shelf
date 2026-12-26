@@ -1,8 +1,3 @@
-"""A complete migration proposal, independent of its audit verdicts and rendered views.
-
-The digest binds device/inode identity and is valid only for the checkout that produced it.
-"""
-
 from __future__ import annotations
 
 import hashlib
@@ -20,8 +15,6 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class Entry:
-    """One proposed change or consequence, linked to its explicit owner decision."""
-
     id: str
     project: str
     kind: Literal["file", "dependency", "runtime", "tool", "decision"]
@@ -58,8 +51,6 @@ class Entry:
 
 @dataclass(frozen=True)
 class MigrationPlan:
-    """The audit and proposals, bound to target, scope, ordered entries and original file bytes."""
-
     run: Run
     target: str
     projects: tuple[str, ...]
@@ -87,7 +78,6 @@ class MigrationPlan:
         }
         if self.file_snapshots:
             payload["file_snapshots"] = [(path, data.hex()) for path, data in self.file_snapshots]
-        # file_identities are not in the digest: they guard one run against a swapped file (migration_apply), they never name the plan.
         if self.policy:
             payload["policy"] = self.policy
         canonical = json.dumps(payload, sort_keys=True, separators=(",", ":"), ensure_ascii=False)

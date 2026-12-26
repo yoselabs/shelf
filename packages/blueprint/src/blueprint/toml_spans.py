@@ -1,8 +1,3 @@
-"""The tokens of a TOML text and where each key and quoted value sits in it: the spans a verified edit replaces.
-
-A reader for exactly the shapes a reviewed edit needs (tables, inline tables, arrays of strings); everything else is consumed unindexed.
-"""
-
 from __future__ import annotations
 
 import tomllib
@@ -12,7 +7,7 @@ from blueprint.errors import BlueprintError
 
 
 class PatchError(BlueprintError, ValueError):
-    """The requested edits cannot be applied exactly to this TOML text."""
+    pass
 
 
 @dataclass(frozen=True)
@@ -43,7 +38,6 @@ def string_end(text: str, start: int) -> int:
         elif text.startswith(quote * width, cursor):
             cursor += width
             if multiline:
-                # TOML permits one or two quote characters before the closing triple.
                 for _ in range(2):
                     if cursor < len(text) and text[cursor] == quote:
                         cursor += 1
@@ -132,13 +126,11 @@ class Spans:
         return tuple(parts)
 
     def note_keys(self, prefix: tuple[str | int, ...]) -> None:
-        """Index the key tokens of the path just read, each under the path of keys up to and including it."""
         parts, tokens = self.spelled
         for at, token in enumerate(tokens):
             self.keys.setdefault((*prefix, *parts[: at + 1]), []).append(token)
 
     def array(self, path: tuple[str | int, ...]) -> None:
-        """Index the string elements of this array; nested arrays and inline tables are consumed unindexed."""
         self.cursor += 1
         index = 0
         while True:
@@ -197,6 +189,5 @@ class Spans:
             self.values.setdefault(path, []).append(token)
             self.cursor += 1
         else:
-            # Dates, times and numbers may contain dots and spaces; the validated document owns their grammar.
             while self.current.kind not in ("\n", ",", "}", "]", "end"):
                 self.cursor += 1

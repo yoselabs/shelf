@@ -1,5 +1,3 @@
-"""Register gate checkpoints in their evaluation and report order."""
-
 from __future__ import annotations
 
 from blueprint.concerns.gate import (

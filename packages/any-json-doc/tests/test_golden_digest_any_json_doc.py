@@ -1,5 +1,3 @@
-"""read_rev keeps returning the full sha256 hex of the raw file bytes (revisions must not change)."""
-
 from __future__ import annotations
 
 import hashlib

@@ -1,8 +1,3 @@
-"""Child for the contention test: drain the table, appending each key to a shared log as it runs it.
-
-Run with `python -I`; argv: db_path lease_root log_path.
-"""
-
 from __future__ import annotations
 
 import asyncio
@@ -18,7 +13,7 @@ fd = os.open(log, os.O_WRONLY | os.O_APPEND | os.O_CREAT)
 
 
 async def handler(claimed: Claimed) -> None:
-    os.write(fd, f"{claimed.key}\n".encode())  # one small O_APPEND write is atomic across processes
+    os.write(fd, f"{claimed.key}\n".encode())
     await asyncio.sleep(0)
 
 

@@ -1,5 +1,3 @@
-"""The codex-cli adapter against a fake `codex` executable on PATH: a real child process, no model, no network."""
-
 import asyncio
 import contextlib
 import json
@@ -23,7 +21,6 @@ from any_llm.errors import AnyLLMError
 
 SCHEMA = {"type": "object", "properties": {"title": {"type": "string"}}, "required": ["title"], "additionalProperties": False}
 
-# The fake: records what it was given, then answers like `codex exec --json -o F -`, or hangs (a `.hang` file beside the record).
 FAKE = f"""#!{sys.executable}
 import json, os, sys, time
 RECORD = "@RECORD@"  # the child gets an allow list, so the path is baked in, not passed in the environment
@@ -46,7 +43,6 @@ print(json.dumps({{"type": "turn.completed", "usage": {{"input_tokens": 12, "out
 
 @pytest.fixture
 def codex(tmp_path, monkeypatch) -> Path:
-    """A fake codex first on PATH; returns the file it records into. Secrets the adapter must keep out of the child are set."""
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     exe = bin_dir / "codex"
@@ -61,8 +57,6 @@ def codex(tmp_path, monkeypatch) -> Path:
 
 
 class Record(TypedDict):
-    """What the fake codex wrote about its own launch."""
-
     argv: list[str]
     cwd: str
     cwd_files: list[str]
@@ -78,7 +72,6 @@ def recorded(path: Path) -> Record:
 
 
 def wait_for_file(path: Path, seconds: float = 30.0) -> None:
-    """Block until the fake has recorded itself (it renames the record into place, so the name is the signal)."""
     deadline = time.monotonic() + seconds
     while not path.exists():
         assert time.monotonic() < deadline, "the fake codex never started"
@@ -95,7 +88,7 @@ def test_schema_reaches_codex_as_a_file_and_usage_comes_back(codex):
     assert json.loads(result.text) == {"title": "x"}
     assert (result.prompt_tokens, result.completion_tokens, result.model) == (12, 5, "m1")
     assert json.loads(str(seen["schema"])) == SCHEMA
-    assert not Path(flag(seen["argv"], "--output-schema")).exists()  # the temp file is gone once the call ends
+    assert not Path(flag(seen["argv"], "--output-schema")).exists()
     assert seen["stdin"] == "rules\n\nq"
 
 
@@ -112,7 +105,7 @@ def test_effort_is_passed_and_defaults_to_low(codex, effort, sent):
 
 def test_unknown_effort_is_refused_before_launch(codex):
     with pytest.raises(AnyLLMError) as caught:
-        asyncio.run(CodexCliAdapter(env=os.environ).complete(user="q", effort="extreme"))  # type: ignore[arg-type]  # the refusal under test
+        asyncio.run(CodexCliAdapter(env=os.environ).complete(user="q", effort="extreme"))  # type: ignore[arg-type]
     assert not caught.value.retryable
     assert not codex.exists()
 
@@ -123,13 +116,13 @@ def test_child_is_isolated_and_holds_no_api_key(codex):
     argv = seen["argv"]
     assert all(f in argv for f in ("--ephemeral", "--ignore-user-config", "--ignore-rules", "--skip-git-repo-check"))
     assert flag(argv, "--sandbox") == "read-only"
-    assert seen["cwd_files"] == []  # an empty directory
+    assert seen["cwd_files"] == []
     assert Path(seen["cwd"]).resolve() != Path.cwd().resolve()
     assert seen["env"] == {
         "ANTHROPIC_API_KEY": None,
         "OPENAI_API_KEY": None,
         "KEEP_ME": None,
-    }  # the child gets an allow list, not the environment
+    }
 
 
 @pytest.mark.parametrize("adapter", [ClaudeCodeCliAdapter, ClaudeCodeSdkAdapter, AnthropicApiAdapter, OpenAICompatibleAdapter])
@@ -164,9 +157,9 @@ def test_cancel_kills_the_child_and_reraises(codex):
             done, _ = await asyncio.wait({task}, timeout=30)
             return bool(done) and task.cancelled(), alive(pid)
         finally:
-            with contextlib.suppress(ProcessLookupError):  # a red run must not leave the hanging fake (and asyncio.run's join) behind
+            with contextlib.suppress(ProcessLookupError):
                 os.kill(pid, signal.SIGKILL)
 
     cancelled, child_alive = asyncio.run(scenario())
-    assert cancelled  # CancelledError reached the caller within the bound
-    assert not child_alive  # reaped before the caller saw the cancel
+    assert cancelled
+    assert not child_alive

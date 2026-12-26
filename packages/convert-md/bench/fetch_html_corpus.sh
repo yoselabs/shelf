@@ -1,7 +1,4 @@
 #!/bin/sh
-# Fetch the real-web corpus for run_html_bench.py into corpus/html/ (git-ignored: the pages carry
-# their publishers' public keys, which the repo's secret scan rightly refuses). Pages change over
-# time, so the 2026-12-02 results are tied to that day's fetch; re-fetching gives a new dated run.
 set -eu
 cd "$(dirname "$0")/corpus/html"
 UA="Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 Chrome/120 Safari/537.36"

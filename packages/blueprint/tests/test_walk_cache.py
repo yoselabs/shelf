@@ -1,5 +1,3 @@
-"""`walk_cache`: inside it every `walk` answers from one listing of the tree, and the answers are the ones an uncached walk gives."""
-
 from __future__ import annotations
 
 import os
@@ -50,7 +48,7 @@ def test_a_cached_walk_equals_an_uncached_one(
     plain = model.walk(root, pattern, max_depth, skip)
     with model.walk_cache():
         assert model.walk(root, pattern, max_depth, skip) == plain
-        assert model.walk(root, pattern, max_depth, skip) == plain  # the second answer comes from the same listing
+        assert model.walk(root, pattern, max_depth, skip) == plain
 
 
 def test_a_tree_is_listed_once_inside_the_cache_and_every_time_outside(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

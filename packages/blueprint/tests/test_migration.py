@@ -1,5 +1,3 @@
-"""Supplied migration entries and the existing plan's output contract."""
-
 from __future__ import annotations
 
 from dataclasses import replace
@@ -79,7 +77,6 @@ def test_empty_migration_has_no_entries_or_blockers() -> None:
 @pytest.mark.parametrize(("field", "invalid"), [("kind", "bogus"), ("status", "Blocked"), ("status", "bogus")])
 def test_entries_reject_unknown_kind_or_status(field: str, invalid: str) -> None:
     with pytest.raises(ValueError) as error:
-        # Deliberately cross the static type boundary to exercise validation of external values.
         if field == "kind":
             replace(supplied_entries()[2], kind=cast("Literal['file']", invalid))
         else:
@@ -331,8 +328,7 @@ def test_projects_reject_a_generator_instead_of_emptying_it() -> None:
 
 
 def test_case_variant_manifest_paths_are_a_refusal_not_a_crash(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    # A case-sensitive repo can hold Pkg/pyproject.toml and pkg/pyproject.toml; the plan builder refuses, the verb reports it.
-    from blueprint import shelf_discovery, upgrade  # noqa: PLC0415 -- only this test needs them
+    from blueprint import shelf_discovery, upgrade  # noqa: PLC0415
 
     (tmp_path / "pyproject.toml").write_text('[project]\nname = "x"\nversion = "0"\n')
     (tmp_path / ".git").mkdir()
@@ -350,7 +346,7 @@ def test_the_digest_names_the_content_not_the_disk_ids_of_the_files() -> None:
     snapshots = (("backend/pyproject.toml", b"a = 1\n"),)
     first = MigrationPlan(audit(), "t", ("backend",), tuple(entries), snapshots, (("backend/pyproject.toml", (1, 2, 3)),))
     second = MigrationPlan(audit(), "t", ("backend",), tuple(entries), snapshots, (("backend/pyproject.toml", (9, 8, 7)),))
-    assert first.digest == second.digest  # a file rewritten with the same content is the same plan (D8)
+    assert first.digest == second.digest
 
 
 def test_release_impact_comes_from_the_packaged_inventory_and_the_lock(tmp_path: Path) -> None:

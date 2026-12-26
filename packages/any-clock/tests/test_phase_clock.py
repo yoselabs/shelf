@@ -298,14 +298,14 @@ def test_concurrent_book_and_phase_lose_and_double_count_nothing() -> None:
     step = threading.Lock()
 
     def now() -> float:
-        with step:  # every read moves time on, so threads really interleave
+        with step:
             clock_t[0] += 0.001
             return clock_t[0]
 
     clock = PhaseClock(now, exempt={"wait"}, elapsed=1000)
     errors: list[BaseException] = []
     start = threading.Barrier(16)
-    epsilon = 1e-9  # Float accumulation across thousands of transfers, not elapsed-time slack.
+    epsilon = 1e-9
 
     def work(n: int) -> None:
         try:
@@ -323,7 +323,7 @@ def test_concurrent_book_and_phase_lose_and_double_count_nothing() -> None:
                     assert before - epsilon <= total <= after + epsilon
                     clock.over()
                     clock.charged()
-        except BaseException as exc:  # noqa: BLE001 - surfaced below
+        except BaseException as exc:  # noqa: BLE001
             errors.append(exc)
 
     threads = [threading.Thread(target=work, args=(n,)) for n in range(16)]

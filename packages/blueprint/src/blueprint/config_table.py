@@ -1,5 +1,3 @@
-"""A parsed TOML table read key by key, so the keys nobody took are known (`blueprint.config`)."""
-
 from __future__ import annotations
 
 from datetime import date
@@ -8,8 +6,6 @@ from blueprint.config_unknown import Unknown, nearest
 
 
 class Table:
-    """A parsed TOML table read key by key; `unknown()` is every key, at any depth, that no reader took."""
-
     def __init__(self, data: object, at: str) -> None:
         self._data: dict[str, object] = {str(k): v for k, v in data.items()} if isinstance(data, dict) else {}
         self._at = at
@@ -30,13 +26,11 @@ class Table:
         return value if isinstance(value, str) else ""
 
     def texts(self, key: str) -> tuple[str, ...]:
-        """An array of strings; any other value, or an array holding a non-string, reads as empty."""
         value = self._take(key)
         items: list[object] = value if isinstance(value, list) else []
         return tuple(v for v in items if isinstance(v, str)) if all(isinstance(v, str) for v in items) else ()
 
     def flag(self, key: str) -> bool:
-        """True only for an explicit TOML `true`."""
         return self._take(key) is True
 
     def number(self, key: str) -> float | None:
@@ -44,7 +38,6 @@ class Table:
         return float(value) if isinstance(value, int | float) and not isinstance(value, bool) else None
 
     def count(self, key: str) -> int | None:
-        """A whole number of 1 or more, else None (an absent, fractional, boolean or non-positive value caps nothing)."""
         value = self._take(key)
         return value if isinstance(value, int) and not isinstance(value, bool) and value > 0 else None
 
@@ -53,7 +46,6 @@ class Table:
         return value if isinstance(value, date) else None
 
     def raw(self, key: str) -> object:
-        """The value as parsed, for a reader that judges it itself (a date or an ISO string, a bool switch)."""
         return self._take(key)
 
     def table(self, key: str) -> Table:
@@ -69,12 +61,10 @@ class Table:
         return found
 
     def names(self) -> tuple[str, ...]:
-        """An open table (any key is a name): every key, each taken."""
         self._taken |= set(self._data)
         return tuple(self._data)
 
     def texts_map(self, key: str) -> dict[str, str]:
-        """An open table of strings, `env = {NAME = "value"}`; a non-string value is dropped."""
         child = self.table(key)
         return {k: v for k in child.names() if isinstance(v := child.raw(k), str)}
 

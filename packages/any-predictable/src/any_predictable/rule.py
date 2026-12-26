@@ -1,5 +1,3 @@
-"""The rule: a public function a finder picks has no Hypothesis test in its package's tests. The consumer owns the rows."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -20,7 +18,6 @@ SRC_SCOPE = ("packages/*/src/**/*.py",)
 
 
 def fix_text(codes: Iterable[str]) -> str:
-    """The failure message for an AI reader: what a row key means, how to resolve it, then one property sentence per code."""
     head = (
         "a public function calls for a Hypothesis property test and its package's tests/ has none. Each key is "
         "path:function#CODE; read the function, then add a test in packages/<pkg>/tests/ decorated with hypothesis.given "
@@ -41,10 +38,6 @@ def rule(
     debt_until: date | None = None,
     scope: tuple[str, ...] = SRC_SCOPE,
 ) -> Rule:
-    """The Hypothesis-needed rule over `root`; `table` is the consumer's rows, keyed `path:function#CODE`.
-
-    The package tests are read once, on the first file the finder sees, so a test planted under `root` counts.
-    """
     tested: dict[str, set[str]] = {}
 
     def find(source: Source) -> Iterable[Hit]:

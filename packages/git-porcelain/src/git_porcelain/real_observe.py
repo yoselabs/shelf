@@ -1,5 +1,3 @@
-"""Fail-loud task-loop observations, without mutable read caches."""
-
 from __future__ import annotations
 
 import re
@@ -18,7 +16,6 @@ if TYPE_CHECKING:
 
 
 def read_config(repo: RealRepo, *args: str) -> str | None:
-    """Read NUL-delimited config, preserving the distinction between absence and failure."""
     done = repo.try_run(repo.path, "config", "--null", *args)
     if done.rc == 1 and not done.out and not done.err:
         return None
@@ -36,7 +33,6 @@ def _read(repo: RealRepo, *args: str, stdin: str | None = None) -> Done:
 
 
 def _missing_revision(repo: RealRepo, a: str, b: str) -> str | None:
-    """Verify absence only after a failed read; corrupt objects remain read failures."""
     for rev in (a, b):
         done = _read(repo, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{rev}^{{commit}}")
         if done.rc == 1 and not done.raw and not done.err:
@@ -52,7 +48,6 @@ def _missing_revision(repo: RealRepo, a: str, b: str) -> str | None:
         if done.rc or not re.fullmatch(r"[0-9a-f]{40}|[0-9a-f]{64}", done.out.strip()):
             msg = f"cannot resolve {rev}: {done.out}{done.err}"
             raise GitReadFailure(msg)
-        # An object named by a ref must actually be readable; a corrupt/missing object is not absent.
         obj = _read(repo, "cat-file", "-e", done.out.strip())
         if obj.rc:
             msg = f"cannot read {rev}: {obj.out}{obj.err}"
@@ -116,12 +111,10 @@ def remote_push_url(repo: RealRepo, remote: str) -> str:
 
 
 def remote_urls(repo: RealRepo, remote: str) -> tuple[str, ...]:
-    """``remote get-url --all``: one URL per line, in configuration order."""
     return tuple(line for line in _get_url(repo, remote, "--all").splitlines() if line)
 
 
 def remote_push_urls(repo: RealRepo, remote: str) -> tuple[str, ...]:
-    """``remote get-url --all --push``: one URL per line, in configuration order."""
     return tuple(line for line in _get_url(repo, remote, "--all", "--push").splitlines() if line)
 
 

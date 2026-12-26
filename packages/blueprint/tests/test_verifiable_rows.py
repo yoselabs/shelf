@@ -1,5 +1,3 @@
-"""Category 1 rows (verify by type and lint config, not by test): red on a repo that drops the setting, green on one that keeps it."""
-
 from __future__ import annotations
 
 from typing import TYPE_CHECKING
@@ -29,9 +27,6 @@ def _errors(*kinds: str) -> str:
     return "[tool.pyrefly.errors]\n" + "".join(f'{k} = "error"\n' for k in kinds)
 
 
-# -- pyrefly-errors ------------------------------------------------------------------------------------------------------------------------
-
-
 def test_every_required_pyrefly_kind_as_an_error_passes(repo: Repo) -> None:
     assert _row(repo, _PYREFLY, _errors(*verifiable.PYREFLY_KINDS)).verdict is Verdict.PASSING
 
@@ -51,10 +46,7 @@ def test_a_kind_turned_off_fails_each_required_kind(repo: Repo) -> None:
 
 
 def test_explicit_any_is_a_required_kind_and_a_repo_without_it_fails() -> None:
-    assert "explicit-any" in verifiable.PYREFLY_KINDS  # owner, 2026-12-03: no written Any
-
-
-# -- ruff-rules-kept -----------------------------------------------------------------------------------------------------------------------
+    assert "explicit-any" in verifiable.PYREFLY_KINDS
 
 
 def _ruff(select: str, ignore: str = "[]") -> str:
@@ -85,8 +77,6 @@ def test_ignoring_one_rule_fails_it(repo: Repo) -> None:
     assert row.verdict is Verdict.FAILING
     assert "B023" in row.evidence
 
-
-# -- pure-core-imports ---------------------------------------------------------------------------------------------------------------------
 
 _VERIFY = '[tool.blueprint.verify]\npure-core = ["app.core"]\n'
 _LINTER = """
@@ -127,8 +117,6 @@ def test_a_contract_without_external_packages_fails(repo: Repo) -> None:
     assert row.verdict is Verdict.FAILING
     assert "include_external_packages" in row.evidence
 
-
-# -- platform-typecheck --------------------------------------------------------------------------------------------------------------------
 
 _PLATFORMS = '[tool.blueprint.verify]\nplatforms = ["win32", "linux"]\n'
 _MYPY = "check:\n\tuv run mypy --platform win32 src\n\tuv run mypy --platform linux src\n"

@@ -1,6 +1,3 @@
-"""What a file's name and bytes say (moved from a2kay tests/core/test_attachments.py; the
-media-type cases are new and pin a2kay-6cqa: no answer may depend on the host's mime.types)."""
-
 from __future__ import annotations
 
 import mimetypes
@@ -74,14 +71,14 @@ def test_resolve_within_follows_a_symlink_out(tmp_path: Path) -> None:
 def test_looks_binary_reads_a_nul_in_the_first_8_kib() -> None:
     assert looks_binary(b"a,b\n\x00c")
     assert not looks_binary("naïve,café\n".encode())
-    assert not looks_binary(b"x" * 8192 + b"\x00")  # past the sniffed head
+    assert not looks_binary(b"x" * 8192 + b"\x00")
 
 
 def test_name_collision_finds_case_and_normalization_twins() -> None:
     existing = ["Report.pdf", unicodedata.normalize("NFC", "Résumé.pdf")]
     assert name_collision(existing, "report.pdf") == "Report.pdf"
     assert name_collision(existing, unicodedata.normalize("NFD", "RÉSUMÉ.pdf")) is not None
-    assert name_collision(existing, "Report.pdf") is None  # the same name is the same file
+    assert name_collision(existing, "Report.pdf") is None
     assert name_collision(existing, "other.pdf") is None
 
 
@@ -116,8 +113,6 @@ def test_a_declared_media_type_wins() -> None:
 
 
 def test_media_type_does_not_read_the_hosts_table(monkeypatch: pytest.MonkeyPatch) -> None:
-    """a2kay-6cqa: python:3.12-slim has no /etc/mime.types, so the module-level guess knew no
-    .xlsx and the attachment was refused. Blind every host-dependent path; the answer holds."""
     monkeypatch.setattr(mimetypes, "knownfiles", [])
     monkeypatch.setattr(mimetypes, "guess_type", lambda *_a, **_k: (None, None))
     monkeypatch.setattr(mimetypes, "types_map", {})

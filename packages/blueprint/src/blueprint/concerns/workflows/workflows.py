@@ -1,9 +1,3 @@
-"""A repo with GitHub workflows lints them: actionlint pinned in mise.toml, run by the gate beside a pinned-SHA check on every `uses:`.
-
-Its own plugin (`workflows`): it reads the gate and the mise pins, so switching either off switches it off. The step is rendered by
-`blueprint gate render` only when a workflow exists (`blueprint.workflows_gate`); a repo with none has no row.
-"""
-
 from __future__ import annotations
 
 import re
@@ -27,7 +21,6 @@ _RUNS = (
     "workflows.lint", "a repo with GitHub workflows pins actionlint in mise.toml and its gate runs it and the pinned-SHA check on `uses:`"
 )
 def lint(ctx: Context) -> Finding:
-    """Read `.github/workflows`, mise.toml and the gate's text; no network. Rendered by `blueprint gate render` (the `workflows` step)."""
     files = workflow_pins.workflow_files(ctx.repo)
     if not files:
         return not_applicable("no .github/workflows/*.yml")

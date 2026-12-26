@@ -1,5 +1,3 @@
-"""run_tests: pytest in stages (parallel, serial, quarantine) under a wall and an idle limit."""
-
 from __future__ import annotations
 
 import json
@@ -18,7 +16,7 @@ from gate_runner_python.stages import run_tests
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-_LOWEST_PRIORITY = 19  # the highest niceness a process can have
+_LOWEST_PRIORITY = 19
 
 
 def _run(root: Path, *paths: str, **kw: object):
@@ -64,7 +62,6 @@ def test_a_failing_quarantined_test_is_reported_and_never_blocks(project: Callab
 
 @pytest.mark.slow(budget=60, reason="starts real pytest with the installed sandbox plugins: 18 s at load 38 for a 0.2 s test (2026-12-16)")
 def test_a_stage_with_no_tests_is_not_a_failure(project: Callable[..., Path]) -> None:
-    # pytest exits 5 when a marker selects nothing; that is how every stage but the first usually ends
     root = project(a="def test_a():\n    assert True\n")
     assert _run(root).ok
 
@@ -113,12 +110,11 @@ def test_the_outcome_counts_the_tests_it_collected(project: Callable[..., Path])
 
 
 def test_every_stage_gets_a_temp_root_of_its_own_that_is_gone_after(project: Callable[..., Path], monkeypatch: pytest.MonkeyPatch) -> None:
-    """shelf-nbmm.153: pytest's prune of the shared pytest-of-USER folder at session start was charged to a test's CPU budget."""
     root = project(a="def test_a():\n    assert True\n")
     roots: list[str] = []
 
     def fake(_cmd: list[str], *, env: dict[str, str], **_kw: object) -> SimpleNamespace:
-        roots.extend(env[k] for k in ("PYTEST_DEBUG_TEMPROOT",) if k in env)  # the collection start-up has none: it runs no test
+        roots.extend(env[k] for k in ("PYTEST_DEBUG_TEMPROOT",) if k in env)
         return SimpleNamespace(returncode=0, secs=0.0, timed_out=False)
 
     monkeypatch.setattr(run_module, "run_process", fake)
@@ -143,12 +139,11 @@ def test_workers_left_to_the_box_run_a_small_selection_in_one_process(
     assert _run(root, workers=None).ok
     commands.extend(list(call.args[0]) for call in spy.call_args_list)
     assert commands
-    assert all("-n" not in cmd for cmd in commands)  # no worker pool for one test
+    assert all("-n" not in cmd for cmd in commands)
 
 
 @pytest.mark.slow(budget=60, reason="starts real pytest with the installed sandbox plugins: 18 s at load 38 for a 0.2 s test (2026-12-16)")
 def test_the_repos_own_marker_default_still_holds_in_every_stage(project: Callable[..., Path]) -> None:
-    # A repo that deselects a lane by default (`addopts = -m "not browser"`) must not find it running because of the stages.
     root = project(
         a="import pytest\n\n@pytest.mark.browser\ndef test_needs_a_browser():\n    assert False\n\ndef test_fine():\n    assert True\n",
     )
@@ -165,12 +160,11 @@ def test_a_niced_run_starts_pytest_at_that_priority(project: Callable[..., Path]
         pytest.skip("the caller already runs at the lowest priority: a nice increment proves nothing")
     root = project(a=f"import os\n\ndef test_a():\n    assert os.nice(0) == {base + 1}\n")
     assert _run(root, nice=1).ok
-    assert not _run(root).ok  # without it pytest keeps the caller's priority, so the same assertion fails
+    assert not _run(root).ok
 
 
 @pytest.mark.slow(budget=60, reason="starts real pytest with the installed sandbox plugins: 18 s at load 38 for a 0.2 s test (2026-12-16)")
 def test_a_hosts_ban_on_bytecode_does_not_reach_pytest_and_every_other_variable_does(project: Callable[..., Path]) -> None:
-    # Claude Code sets PYTHONDONTWRITEBYTECODE=1: every child Python then recompiles each import on every start (a2kay-8dei).
     root = project(
         a="import os, sys\n\ndef test_a():\n    assert 'PYTHONDONTWRITEBYTECODE' not in os.environ\n"
         "    assert not sys.dont_write_bytecode\n    assert os.environ['GATE_PASSTHROUGH'] == 'kept'\n",

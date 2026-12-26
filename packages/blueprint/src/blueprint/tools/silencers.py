@@ -1,11 +1,3 @@
-"""Which linter rules a comment silences: one name per code, so a record of one rule never covers another.
-
-A bare form (`noqa` with no code) is a rule of its own, and so is each file-wide form (`file-noqa`, `file-type-ignore`, ...).
-The spellings of ruff 0.17, pyrefly 1.5, shellcheck 0.11, gitleaks 8.30 and codespell 2.4 were probed; hadolint, BuildKit, dclint,
-yamlfmt, prettier, gdlint and the C# forms are as their documents give them. A comment is split on `#`, as those tools do.
-gitleaks and codespell are matched on raw lines (`tools.comments.RAW`).
-"""
-
 from __future__ import annotations
 
 import re
@@ -18,7 +10,6 @@ if TYPE_CHECKING:
 
     from blueprint.tools.comments import Comment
 
-# A cheap superset of everything below, in the syntax of `git grep -E -i`: the files worth parsing.
 CANDIDATES = (
     r"noqa|type[[:space:]]*:[[:space:]]*ignore|pyrefly|pyright|pyre-|zuban|ty[[:space:]]*:|mypy[[:space:]]*:|no_type_check"
     r"|fmt[[:space:]]*:|yapf|isort|pragma|biome-ignore|@ts-|eslint-disable|shellcheck|gitleaks:[a]llow|codespell:[i]gnore"
@@ -50,20 +41,16 @@ _PRETTIER = re.compile(r"prettier-ignore(?![\w])")
 _GDLINT = re.compile(r"gdlint\s*:\s*(?P<form>ignore|disable)\s*=\s*(?P<codes>[\w-]+(?:\s*,\s*[\w-]+)*)")
 _PRAGMA = re.compile(r"^\s*#\s*pragma\s+warning\s+disable\b(?P<codes>[^/]*)")
 _SUPPRESS = re.compile(r'SuppressMessage(?:Attribute)?\s*\(\s*"[^"]*"\s*,\s*"(?P<code>\w+)')
-# Written so that this module holds neither marker.
 _GITLEAKS = re.compile(r"gitleaks:[a]llow")
-# codespell honours it after punctuation: `#`, `<!--`, a backtick, but not a plain word.
-_CODESPELL = re.compile(r"[^\w\s]\s?codespell" r":ignore(?![\w-])(?:[ \t]+(?P<codes>\w[\w'-]*(?:\s*,\s*\w[\w'-]*)*))?")
+_CODESPELL = re.compile(r"[^\w\s]\s?codespell:[i]gnore(?![\w-])(?:[ \t]+(?P<codes>\w[\w'-]*(?:\s*,\s*\w[\w'-]*)*))?")
 
 
 def _per_code(name: str, codes: str | None) -> list[str]:
-    """`name:CODE` per code, or the bare `name`."""
     found = [c for c in re.split(r"[,\s]+", codes or "") if c]
     return [f"{name}:{code}" for code in found] or [name]
 
 
 def _python_rules(segment: str) -> Iterator[str]:
-    """The silencers one `#` segment of a Python comment holds."""
     if found := _FILE_NOQA.match(segment):
         yield from _per_code("file-noqa", found["codes"])
     elif found := _NOQA.match(segment):
@@ -89,7 +76,6 @@ def _python_rules(segment: str) -> Iterator[str]:
 
 
 def _hash_rules(segment: str) -> Iterator[str]:
-    """The silencers one `#` segment of a shell, YAML, Dockerfile or GDScript comment holds."""
     if found := _SHELLCHECK.match(segment):
         yield from _per_code("shellcheck", found["codes"])
     elif found := _HADOLINT.match(segment):
@@ -121,7 +107,6 @@ def _c_like(text: str) -> Iterator[str]:
 
 
 def _code_rules(line: str) -> Iterator[str]:
-    """What code itself switches off: `@no_type_check`, and C#'s two suppressions."""
     if line == NO_TYPE_CHECK:
         yield "no-type-check"
     elif found := _PRAGMA.match(line):
@@ -132,7 +117,6 @@ def _code_rules(line: str) -> Iterator[str]:
 
 
 def _raw_rules(line: str) -> Iterator[str]:
-    """The two markers their tools honour anywhere in a line."""
     yield from ("gitleaks-allow" for _ in _GITLEAKS.finditer(line))
     for found in _CODESPELL.finditer(line):
         yield from _per_code("codespell-ignore", found["codes"])
@@ -146,7 +130,6 @@ def _of(comment: Comment) -> Iterator[str]:
     elif comment.family == PYTHON:
         for segment in (s.strip() for s in comment.text.split("#")):
             for rule in _python_rules(segment):
-                # A type ignore above the first code silences the whole file.
                 yield f"file-{rule}" if comment.leading and rule.startswith("type-ignore") else rule
     elif comment.family == HASH:
         for segment in comment.text.split("#"):
@@ -156,5 +139,4 @@ def _of(comment: Comment) -> Iterator[str]:
 
 
 def rules(comments: Iterable[Comment]) -> list[str]:
-    """One entry per silenced rule per comment; a comment naming two codes gives two."""
     return [rule for comment in comments for rule in _of(comment)]

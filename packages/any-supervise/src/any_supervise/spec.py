@@ -1,5 +1,3 @@
-"""Read the TOML spec."""
-
 from __future__ import annotations
 
 import re
@@ -19,7 +17,6 @@ STOP_TIMEOUT_S = 30.0
 
 
 def load_spec(path: Path) -> Spec:
-    """Parse and validate `path`; relative paths in it resolve against its folder. Raises `SpecError`."""
     path = path.expanduser().resolve()
     try:
         data = tomllib.loads(path.read_text(encoding="utf-8"))

@@ -1,17 +1,3 @@
-"""One folder per gate run, and a JSON summary of it that exists while the run goes and after it, green or red.
-
-`<git-dir of this worktree>/gate-logs/<run id>/<step>.log` (the root is `$GATE_LOG_ROOT` when set): each step's output is written there
-as the step runs, so `tail -f` works. A run id is a timestamp and the gate's pid, so two worktrees, or two runs, never share a path. The
-newest `KEEP_RUNS` folders stay; `history.jsonl` beside them keeps a line per step per run for good (`gate_runner.history`).
-`summary.json` (in the run folder, and copied to `<root>/summary.json` as the worktree's latest) says,
-per step: what it did (`pending`, `running`, `pass`, `FAIL`, `stop`, `skipped`), why it ran or was skipped, seconds, its log and the
-command that reruns it; and for the run: its state, the machine's load average (at the start, at the end and the highest sampled)
-and the command that reruns the gate. An agent that cannot hold a long gate in one call polls this file.
-
-A root that cannot be written (a sandbox, a full disk) falls back to the temp folder, and failing that to no kept logs; the gate
-still runs and says where its logs are. Writing the summary never fails the gate.
-"""
-
 from __future__ import annotations
 
 import json
@@ -43,7 +29,6 @@ def _run_id() -> str:
 
 
 def roots(repo: Path, env: Mapping[str, str]) -> list[Path]:
-    """Where run folders may go, in order of preference."""
     if env.get("GATE_LOG_ROOT"):
         return [Path(env["GATE_LOG_ROOT"])]
     own = worktree_path(repo, env, "gate-logs")
@@ -54,19 +39,17 @@ def roots(repo: Path, env: Mapping[str, str]) -> list[Path]:
 
 @dataclass
 class RunLog:
-    """The folder of one run and its summary."""
-
     folder: Path
     root: Path
     run: str
     repo: Path
     argv: list[str]
     runner: str
-    degraded: bool = False  # the preferred root was unusable: logs are in the temp folder
+    degraded: bool = False
     steps: dict[str, dict[str, object]] = field(default_factory=dict)
     state: str = "running"
-    began: float = field(default_factory=time.time)  # the wall clock, for the date shown
-    clock: float = field(default_factory=time.monotonic)  # the duration is measured on this one
+    began: float = field(default_factory=time.time)
+    clock: float = field(default_factory=time.monotonic)
     watch: LoadWatch = field(default_factory=LoadWatch)
     sha: str = ""
 
@@ -74,7 +57,6 @@ class RunLog:
         return self.folder / f"{name}.log"
 
     def plan(self, names: Sequence[str], skipped: Mapping[str, str], why: Mapping[str, str]) -> None:
-        """Say, before anything runs, what each step will do and why."""
         for name in names:
             reason = skipped.get(name)
             self.steps[name] = {
@@ -93,7 +75,6 @@ class RunLog:
             self.write()
 
     def _detail(self, name: str) -> None:
-        """Show what a step left in `<run folder>/<name>.detail.json` (the test step's slowest tests); nothing when it left none."""
         try:
             self.steps[name]["detail"] = json.loads((self.folder / f"{name}.detail.json").read_text(encoding="utf-8"))
         except (FileNotFoundError, json.JSONDecodeError):
@@ -110,7 +91,6 @@ class RunLog:
         return int(time.monotonic() - self.clock)
 
     def remember(self) -> None:
-        """Append one line per step that got an outcome, and one for the whole run, to the timing history, which outlives this folder."""
         at = time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(self.began))
 
         def line(step: str, status: object, seconds: object, skip: object = "", **more: object) -> dict[str, object]:
@@ -118,7 +98,7 @@ class RunLog:
             return {**base, "step": step, "status": status, "seconds": seconds, "skip": skip, **more}
 
         done = {name: info for name, info in self.steps.items() if info["status"] not in ("pending", "running")}
-        if not done:  # a gate that never started a step (busy) timed nothing
+        if not done:
             return
         rows = [
             line(name, info["status"], info["seconds"], info["why"] if info["status"] == "skipped" else "") for name, info in done.items()
@@ -153,7 +133,7 @@ class RunLog:
                 part.write_text(text, encoding="utf-8")
                 part.replace(target)
             except OSError:
-                continue  # a summary that cannot be written costs the reader a file, never the gate its verdict
+                continue
 
 
 def _prune(root: Path, keep: Path) -> None:
@@ -166,7 +146,6 @@ def _prune(root: Path, keep: Path) -> None:
 
 
 def open_run(repo: Path, env: Mapping[str, str], *, argv: Sequence[str], runner: str) -> RunLog | None:
-    """Make this run's folder under the first usable root; None when none can be made (the gate then keeps its logs in a scratch folder)."""
     run = _run_id()
     for number, root in enumerate(roots(repo, env)):
         folder = root / run

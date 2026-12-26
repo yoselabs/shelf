@@ -1,5 +1,3 @@
-"""TypeScript: what tsconfig keeps out of the type gate (`exclude`, `.ts`/`.tsx` files no `include` entry reaches, `// @ts-nocheck`)."""
-
 from __future__ import annotations
 
 from blueprint.config_at import files_under, gap, join, norm, read_jsonc, strings

@@ -1,5 +1,3 @@
-"""The glossary term tables (check and extract) and the docs inventory check, through the public functions and the CLI."""
-
 from __future__ import annotations
 
 import contextlib
@@ -24,7 +22,8 @@ def _glossary(repo: Path, text: str, name: str = "docs/glossary.md") -> None:
 
 def test_extract_keeps_meanings_not_examples_and_follows_the_source() -> None:
     first = glossary.extract(TABLE)
-    assert "task: Work to accomplish." in first and "Example." not in first
+    assert "task: Work to accomplish." in first
+    assert "Example." not in first
     assert glossary.extract(TABLE.replace("Example.", "Another.")) == first
     assert glossary.extract(TABLE.replace("Work to accomplish.", "Changed.")) != first
 
@@ -33,8 +32,10 @@ def test_extract_skips_an_oversized_row_and_keeps_pipes_inside_code_and_escapes(
     text = TABLE + "| huge | " + "é" * 2000 + " | x |\n| pipe | Use `x|y` and a\\|b, or ``a`|b``. | x |\n"
     text += "\n| Command | Result |\n|---|---|\n| ignored | ignored |\n"
     out = glossary.extract(text)
-    assert "huge:" not in out and "pipe: Use `x|y` and a\\|b, or ``a`|b``." in out
-    assert "ignored" not in out and len(out.encode()) <= glossary.DEFAULT_BUDGET
+    assert "huge:" not in out
+    assert "pipe: Use `x|y` and a\\|b, or ``a`|b``." in out
+    assert "ignored" not in out
+    assert len(out.encode()) <= glossary.DEFAULT_BUDGET
 
 
 def test_extract_orders_priority_then_file_order_then_the_last_heading_and_ends_with_the_note() -> None:
@@ -47,7 +48,8 @@ def test_extract_orders_priority_then_file_order_then_the_last_heading_and_ends_
 
 def test_extract_under_a_small_budget_drops_the_late_rows() -> None:
     out = glossary.extract(TABLE + "| other | " + "w" * 100 + " | x |\n", budget=len(glossary.HEADING) + 40)
-    assert "task:" in out and "other:" not in out
+    assert "task:" in out
+    assert "other:" not in out
 
 
 @pytest.mark.parametrize(

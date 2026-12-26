@@ -1,6 +1,3 @@
-"""Append an item to a top-level block list of a YAML file as text: what is above the new item is never rewritten, so
-Git sees one added block and a ledger that must stay append-only can be checked by prefix."""
-
 import re
 from pathlib import Path
 
@@ -28,7 +25,6 @@ def _key_separator(text: str, key: str) -> tuple[int, int] | None:
     for key_node, _ in document.value:
         if not isinstance(key_node, ScalarNode) or key_node.tag != "tag:yaml.org,2002:str" or key_node.value != key:
             continue
-        # Aliases borrow their value's source mark; only the key and following separator belong to this entry.
         for index in range(key_node.end_mark.line, len(lines)):
             start = key_node.end_mark.column if index == key_node.end_mark.line else 0
             tail = lines[index][start:].lstrip()
@@ -53,7 +49,6 @@ def _prepare_escaped_key(lines: list[str], key: str, current: list[object] | Non
 
 
 def _block_end(lines: list[str], start: int) -> int:
-    """Index after the last content line of the block that starts below line `start`."""
     end = start + 1
     for index in range(start + 1, len(lines)):
         line = lines[index]
@@ -67,10 +62,6 @@ def _block_end(lines: list[str], start: int) -> int:
 
 
 def append_item(text: str, key: str, item: object) -> str:
-    """`text` with `item` added as the last entry of the top-level list `key` (created at the end when absent).
-
-    Item lines take the indentation the list already uses (two spaces when it is new). Raises TypeError when the document is
-    not a mapping or `key` holds a non-list, ValueError when its list is not a block list (`[a, b]`)."""
     document = load(text) if text.strip() else dict[str, object]()
     if not isinstance(document, dict):
         message = "append_item: the document is not a mapping"
@@ -107,7 +98,6 @@ def append_item(text: str, key: str, item: object) -> str:
 
 
 def append_item_file(path: Path, key: str, item: object, *, initial: str = "") -> None:
-    """`append_item` on the file at `path` (atomically); a missing file starts from `initial`, e.g. `format: 1\\n`."""
     text = path.read_text(encoding="utf-8") if path.exists() else initial
     path.parent.mkdir(parents=True, exist_ok=True)
     atomic_replace_text(path, append_item(text, key, item))

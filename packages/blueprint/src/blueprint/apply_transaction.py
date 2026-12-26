@@ -1,10 +1,3 @@
-"""`blueprint apply` as one transaction: a failed write stage puts back every file the stages before it wrote (shelf-nbmm.161).
-
-Git is the base: a file clean against HEAD comes back with `git restore`; the files that were already dirty or untracked when apply
-began are held as bytes and written back; a file apply created is deleted. What no file holds (an installed environment, an ignored
-path) stays as it is.
-"""
-
 from __future__ import annotations
 
 import stat
@@ -18,19 +11,16 @@ if TYPE_CHECKING:
 
 _TIMEOUT = 120
 _UNTRACKED = "??"
-_ENTRY_PREFIX = 3  # "XY " before the path in `git status --porcelain -z`
+_ENTRY_PREFIX = 3
 
 
 @dataclass(frozen=True)
 class _Held:
-    """One file as it was: its bytes and permission bits, or None when it was absent."""
-
     data: bytes | None
     mode: int
 
 
 def _txn_entries(repo: Path) -> dict[str, str] | None:
-    """Path -> two-letter status of every file that differs from HEAD or is untracked and not ignored; None outside a git repo."""
     done = subprocess.run(
         ["git", "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames"],
         cwd=repo,
@@ -45,12 +35,10 @@ def _txn_entries(repo: Path) -> dict[str, str] | None:
 
 
 def changed_files(repo: Path) -> dict[str, str] | None:
-    """Path -> two-letter git status of every file that differs from HEAD or is untracked; None outside a git repo."""
     return _txn_entries(repo)
 
 
 def _txn_hold(repo: Path, name: str) -> _Held | None:
-    """The file as it is; None for a link or a folder, which apply never writes and rollback never touches."""
     path = repo / name
     if path.is_symlink() or path.is_dir():
         return None
@@ -70,7 +58,6 @@ def _txn_put_back(repo: Path, name: str, held: _Held) -> None:
 
 
 def _txn_prune(repo: Path, name: str) -> None:
-    """Remove the folders a deleted file leaves empty, up to the repo."""
     parent = (repo / name).parent
     while parent != repo:
         try:
@@ -84,7 +71,7 @@ def _txn_restore(repo: Path, held: dict[str, _Held]) -> None:
     now = _txn_entries(repo) or {}
     committed = sorted(name for name, code in now.items() if name not in held and code != _UNTRACKED)
     for name, code in sorted(now.items()):
-        if name not in held and code == _UNTRACKED:  # apply made it
+        if name not in held and code == _UNTRACKED:
             (repo / name).unlink(missing_ok=True)
             _txn_prune(repo, name)
     if committed:
@@ -103,9 +90,6 @@ def _txn_restore(repo: Path, held: dict[str, _Held]) -> None:
 
 @dataclass(frozen=True)
 class Transaction:
-    """The repo as `begin` found it; `restore` puts it back. Outside a git repo there is no base to restore from: nothing is held and
-    `restore` does nothing."""
-
     repo: Path
     held: dict[str, _Held]
 

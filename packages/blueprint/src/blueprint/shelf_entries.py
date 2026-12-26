@@ -1,5 +1,3 @@
-"""The entries a shelf reference proposes: the snapshot tag move, the renames the map derives, a direct Git requirement."""
-
 from __future__ import annotations
 
 import re

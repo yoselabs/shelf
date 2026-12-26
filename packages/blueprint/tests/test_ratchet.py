@@ -1,5 +1,3 @@
-"""Ratchets (shelf-nbmm.108): `[[ratchet]]` numbers only shrink; `gate.ratchets` fails growth, `blueprint gate ratchet --lock` lowers."""
-
 from __future__ import annotations
 
 import json

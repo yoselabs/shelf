@@ -1,5 +1,3 @@
-"""`extends`: a file inherits base files by relative path; tables merge, lists concatenate and dedupe, scalars override."""
-
 from __future__ import annotations
 
 from enum import StrEnum
