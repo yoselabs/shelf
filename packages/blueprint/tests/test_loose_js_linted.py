@@ -50,11 +50,12 @@ def test_biome_is_given_each_file_and_the_engines_settings(repo: Repo, monkeypat
     repo.write("js/x.js", "debugger;\n")
     out = tmp_path / "argv"
     copy = f'for a in "$@"; do case $a in --config-path=*) cp "${{a#*=}}/biome.json" {out}.json;; esac; done'
-    script = f'#!/bin/sh\nprintf "%s\\n" "$@" > {out}\n{copy}\nexit 1\n'
+    said = '{"diagnostics": [{"category": "lint/suspicious/noDebugger", "message": "m", "location": {"path": "js/x.js"}}]}'
+    script = f'#!/bin/sh\nprintf "%s\\n" "$@" > {out}\n{copy}\necho \'{said}\'\nexit 1\n'
     repo.write_executable("../bin/biome", script)
     monkeypatch.setenv("PATH", repo.env["PATH"])
     assert gate_js.js_lint(repo.root, whole=True) == 1
     argv = out.read_text().split()
-    assert argv[:2] == ["ci", "--error-on-warnings"]
+    assert argv[0] == "ci"
     assert argv[-1] == "js/x.js"
     assert json.loads((tmp_path / "argv.json").read_text())["linter"]["enabled"] is True

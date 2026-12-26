@@ -8,7 +8,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import floor, grants, toolchain
+from blueprint import findings_baseline, floor, gate_js, grants, node_lint, toolchain
 from blueprint.testing import run_cli
 
 if TYPE_CHECKING:
@@ -366,3 +366,80 @@ def test_the_pinned_biome_reads_the_base_and_every_finding_is_an_error(repo: Rep
     assert found["summary"]["warnings"] == 0
     assert found["summary"]["infos"] == 0
     assert {"lint/complexity/noForEach", "lint/suspicious/noExplicitAny"} <= {d["category"] for d in found["diagnostics"]}
+
+
+_FAKE_PNPM = """#!/bin/sh
+case "$2" in
+biome) echo "{\\"diagnostics\\": [$(cat "$FAKE_BIOME")]}"; [ ! -s "$FAKE_BIOME" ] ;;
+tsc) cat "$FAKE_TSC"; exit 2 ;;
+esac
+"""
+_ANY = '{"category": "lint/suspicious/noExplicitAny", "message": "no any", "location": {"path": "src/a.ts", "start": {"line": 1}}}'
+_UNFORMATTED = '{"category": "format", "message": "differs", "location": {"path": "src/a.ts", "start": {"line": 0}}}'
+
+
+def _node_folder(repo: Repo, monkeypatch: pytest.MonkeyPatch, biome: str, tsc: str = "") -> None:
+    _js_consumer(repo, tsc="")
+    repo.write("ui/biome.json", '{"root": false, "extends": "//"}')
+    repo.write("ui/tsconfig.json", '{"extends": "../.config/blueprint/tsconfig.base.json"}')
+    repo.write("ui/pnpm-lock.yaml", "")
+    repo.write("ui/src/a.ts", "export const b = 1;\n")
+    repo.declare_module("ui")
+    repo.write("../found/biome", biome)
+    repo.write("../found/tsc", tsc)
+    repo.write_executable("../bin/pnpm", _FAKE_PNPM)
+    monkeypatch.setenv("PATH", repo.env["PATH"])
+    monkeypatch.setenv("FAKE_BIOME", str(repo.root.parent / "found/biome"))
+    monkeypatch.setenv("FAKE_TSC", str(repo.root.parent / "found/tsc"))
+
+
+def _step(repo: Repo, step: str) -> int:
+    return node_lint.main([step, "--repo", str(repo.root), "--folder", str(repo.root / "ui")])
+
+
+def _lock(repo: Repo) -> int:
+    return findings_baseline.baseline(repo.root, lock_it=True)
+
+
+def test_findings_are_frozen_per_rule_and_file_and_only_shrink(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    error = "src/a.ts(1,7): error TS2322: Type 'string' is not assignable to type 'number'.\n"
+    _node_folder(repo, monkeypatch, _ANY, error)
+    repo.commit()
+    assert (_step(repo, "lint"), _step(repo, "types")) == (1, 1)
+    assert _lock(repo) == 0
+    held = json.loads((repo.root / ".config/rule-floor.json").read_text())
+    assert held == {"biome:suspicious/noExplicitAny ui/src/a.ts": 1, "tsc:TS2322 ui/src/a.ts": 1}
+    assert (_step(repo, "lint"), _step(repo, "types")) == (0, 0)
+    (repo.root.parent / "found/biome").write_text(f"{_ANY},{_ANY}")
+    assert _step(repo, "lint") == 1
+    (repo.root.parent / "found/biome").write_text("")
+    assert _step(repo, "lint") == 1, "a fixed finding leaves the record stale until it is locked"
+
+
+def test_format_is_never_frozen(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    _node_folder(repo, monkeypatch, _UNFORMATTED)
+    repo.commit()
+    _lock(repo)
+    assert _step(repo, "lint") == 1
+
+
+def test_the_node_lint_step_bans_comments_with_no_python_in_the_repo(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _node_folder(repo, monkeypatch, "")
+    repo.write("ui/src/a.ts", "// why\nexport const b = 1;\n")
+    assert _step(repo, "lint") == 1
+    assert "ui/src/a.ts:1" in capsys.readouterr().out
+
+
+def test_js_lint_runs_the_floor_over_loose_files_and_bans_comments(
+    repo: Repo, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    repo.write("js/x.js", "// why\ndebugger;\n")
+    repo.commit()
+    repo.write_executable("../bin/biome", f'#!/bin/sh\nexec {_biome()} "$@"\n')
+    monkeypatch.setenv("PATH", repo.env["PATH"])
+    assert gate_js.js_lint(repo.root, whole=True) == 1
+    said = capsys.readouterr().out
+    assert "noDebugger" in said
+    assert "js/x.js:1" in said

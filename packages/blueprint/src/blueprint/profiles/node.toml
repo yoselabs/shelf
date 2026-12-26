@@ -25,19 +25,31 @@ install = "pnpm add -D -E @biomejs/biome; biome.json (or biome.jsonc); the gate 
 config = [{ any = [{ path = "{root}/biome.json" }, { path = "{root}/biome.jsonc" }] }]
 gate = "biome ci"
 
+[[role.alternative]]
+label = "blueprint's rendered lint step"
+gate = 'blueprint\.node_lint lint'
+
 [[role]]
 role = "linter"
-tool = "Biome recommended rules raised to errors; type-aware rules through tsc, not a second linter"
-install = "biome.json: linter.enabled, rules.recommended true, and the rule groups you want as \"error\"; `biome ci .` runs format check and lint"
-config = [{ any = [{ path = "{root}/biome.json", contains = "linter" }, { path = "{root}/biome.jsonc", contains = "linter" }] }]
+tool = "the Biome rule floor, every rule an error; type-aware rules through tsc, not a second linter"
+install = "biome.json `\"extends\": [\"<root>/.config/blueprint/biome.base.json\"]` (the rule floor; a repo only adds); the gate runs the rendered lint step"
+config = [{ any = [{ path = "{root}/biome.json", contains = "biome.base.json" }, { path = "{root}/biome.jsonc", contains = "biome.base.json" }] }]
 gate = "biome ci"
+
+[[role.alternative]]
+label = "blueprint's rendered lint step"
+gate = 'blueprint\.node_lint lint'
 
 [[role]]
 role = "types"
 tool = "TypeScript `strict` with noUncheckedIndexedAccess, `tsc --noEmit` in the gate"
-install = "tsconfig.json compilerOptions: strict true, noUncheckedIndexedAccess true, noEmit true; the gate runs `tsc --noEmit` (or `tsc -b` for project references)"
-config = [{ path = "{root}/tsconfig.json", contains = '"strict"' }]
+install = "tsconfig.json `\"extends\": \"<root>/.config/blueprint/tsconfig.base.json\"` (strict, noUncheckedIndexedAccess, exactOptionalPropertyTypes), noEmit true; the gate runs the rendered types step"
+config = [{ path = "{root}/tsconfig.json", contains = "tsconfig.base.json" }]
 gate = "tsc"
+
+[[role.alternative]]
+label = "blueprint's rendered types step"
+gate = 'blueprint\.node_lint types'
 
 [[role]]
 role = "dependencies"

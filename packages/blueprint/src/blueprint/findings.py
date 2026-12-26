@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from blueprint import approvals, escape_ledger, escape_scan, floor, toolchain
-from blueprint.tools import floor_pyrefly, floor_ruff
+from blueprint.tools import floor_biome, floor_pyrefly, floor_ruff, floor_tsc
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -20,10 +20,16 @@ if TYPE_CHECKING:
 RECORD = ".config/rule-floor.json"
 LOCK_COMMAND = "blueprint gate baseline --lock"
 RUFF, PYREFLY = floor_ruff.NAME, floor_pyrefly.NAME
+TOOLS = (RUFF, PYREFLY, floor_biome.NAME, floor_tsc.NAME)
 _WARNING = re.compile(r"(?m)^\s*(?:warning:|WARN\b).*$")
 _TIMEOUT = 3600.0
 _SHOWN = 40
-_NEVER_FROZEN = frozenset({"invalid-syntax", "E902", "E999", "parse-error"})
+_NEVER_FROZEN = frozenset({"invalid-syntax", "E902", "E999", "parse-error", *floor_biome.NEVER_FROZEN, *floor_tsc.NEVER_FROZEN})
+
+
+def _never(rule: str) -> bool:
+    name = rule.partition(":")[2]
+    return name in _NEVER_FROZEN or name.startswith(floor_biome.FIXABLE)
 
 
 @dataclass(frozen=True)
@@ -44,7 +50,7 @@ def _run_tool(folder: Path, argv: list[str]) -> subprocess.CompletedProcess[str]
     return run(argv, cwd=folder, capture_output=True, text=True, errors="replace", check=False, timeout=_TIMEOUT)  # lossy-ok: display
 
 
-def _read_report(
+def read_report(
     tool: str, repo: Path, folder: Path, done: subprocess.CompletedProcess[str], items: Callable[[str], list[tuple[str, str, int, str]]]
 ) -> Found:
     warnings = tuple(m.group(0).strip() for m in _WARNING.finditer(done.stderr))
@@ -65,7 +71,7 @@ def _ruff_rows(out: str) -> list[tuple[str, str, int, str]]:
 
 def ruff(repo: Path, folder: Path, targets: list[str]) -> Found:
     argv = [*toolchain.for_stack(floor_ruff.STACK).argv(RUFF, folder), "check", "--no-force-exclude", "--output-format", "json", *targets]
-    return _read_report(
+    return read_report(
         RUFF,
         repo,
         folder,
@@ -83,7 +89,7 @@ def pyrefly(repo: Path, folder: Path, args: list[str]) -> Found:
         "--output-format",
         "json",
     ]
-    return _read_report(
+    return read_report(
         PYREFLY,
         repo,
         folder,
@@ -109,13 +115,13 @@ def ledger(counts: Counter[Key]) -> escape_ledger.Ledger:
         LOCK_COMMAND,
         lambda _repo, _files: counts,
         None,
-        lambda rule: rule.startswith((f"{RUFF}:", f"{PYREFLY}:")),
+        lambda rule: rule.startswith(tuple(f"{tool}:" for tool in TOOLS)),
         _floor_grew,
     )
 
 
 def counts(found: Found) -> Counter[Key]:
-    return Counter({key: len(lines) for key, lines in found.lines.items() if key[0].partition(":")[2] not in _NEVER_FROZEN})
+    return Counter({key: len(lines) for key, lines in found.lines.items() if not _never(key[0])})
 
 
 def judge(repo: Path, found: Found, read: list[str] | None) -> int:
@@ -156,6 +162,6 @@ def _over(repo: Path, found: Found) -> list[str]:
     out: list[str] = []
     for (rule, path), lines in sorted(found.lines.items()):
         allowed = record.get((rule, path), record.get((rule, moved.get(path, path)), 0)) + granted.get((rule, path), 0)
-        if rule.partition(":")[2] in _NEVER_FROZEN or len(lines) > allowed:
+        if _never(rule) or len(lines) > allowed:
             out += lines
     return out

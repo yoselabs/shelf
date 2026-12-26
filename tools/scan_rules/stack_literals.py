@@ -26,7 +26,7 @@ _OWNER_MODULES = frozenset(
     {
         "gate_py", "gate_test", "gate_units", "unit_runner", "gate_hook", "gate_fix", "dep_audit", "stdlib_shadow", "preset",
         "ruff_rules", "import_sort", "coverage_lint", "size", "pyproject_shape", "gate_types",
-        "node_gate", "node_test", "node_audit", "biome_format", "gate_js",
+        "node_gate", "node_test", "node_audit", "node_lint", "biome_format", "gate_js",
     }
 )  # fmt: skip
 

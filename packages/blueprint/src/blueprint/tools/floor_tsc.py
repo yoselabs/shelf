@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
 from blueprint.model_walk import as_list, toml_table
@@ -26,6 +27,10 @@ _ON = (
     "exactOptionalPropertyTypes",
 )
 _OFF = ("noCheck",)
+CHECK = ("--noEmit", "--pretty", "false")
+NEVER_FROZEN = frozenset({"TS1003", "TS1005", "TS1109", "TS1128", "config"})
+_ROW = re.compile(r"^(?P<path>\S.*?)\((?P<line>\d+),\d+\): error (?P<code>TS\d+): (?P<message>.*)$", re.MULTILINE)
+_LOOSE = re.compile(r"^error TS\d+: .*$", re.MULTILINE)
 
 
 def judged(name: str) -> bool:
@@ -49,3 +54,12 @@ def weaknesses(config: dict[str, object]) -> Iterator[tuple[str, str]]:
     for flag in _OFF:
         if options.get(flag):
             yield f"compilerOptions.{flag}", "switches the type check off"
+
+
+def rows(out: str) -> list[tuple[str, str, int, str]]:
+    if loose := _LOOSE.findall(out):
+        raise ValueError(loose[0])
+    return [
+        ("config" if judged(m["path"].rsplit("/", 1)[-1]) else m["code"], m["path"], int(m["line"]), f"{m['code']} {m['message']}")
+        for m in _ROW.finditer(out)
+    ]

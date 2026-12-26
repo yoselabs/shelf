@@ -1,23 +1,17 @@
 from __future__ import annotations
 
-import json
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import code_files, gate_py, node_gate
+from blueprint import code_files, findings, gate_py, node_gate, node_lint
+from blueprint.floor import javascript
 from blueprint.tools import biome as biome_tool
+from blueprint.tools import floor_biome
 
 if TYPE_CHECKING:
     from blueprint.listing import FileListing
-
-_TIMEOUT = 3600.0
-SETTINGS = {
-    "formatter": {"indentStyle": "space", "indentWidth": 2, "lineWidth": 140},
-    "linter": {"enabled": True},
-}
 
 
 def loose(repo: Path, known: FileListing | None = None) -> list[str] | None:
@@ -42,11 +36,11 @@ def js_lint(repo: Path, *, whole: bool) -> int:
         return 0
     sys.stdout.write(f"gate-note: {len(files)} files\n")
     sys.stdout.flush()
+    code = node_lint.floor_and_comments(repo, files)
+    return max(code, findings.judge(repo, lint_loose(repo, files), files))
+
+
+def lint_loose(repo: Path, files: list[str]) -> findings.Found:
     with tempfile.TemporaryDirectory() as folder:
-        (Path(folder) / biome_tool.JSON).write_text(json.dumps(SETTINGS), encoding="utf-8")
-        cmd = [biome_tool.NAME, *biome_tool.CI.split()[1:], f"--config-path={folder}", *files]
-        try:
-            return subprocess.run(cmd, cwd=repo, check=False, timeout=_TIMEOUT).returncode
-        except FileNotFoundError:
-            sys.stderr.write("js-lint: biome is not installed -- run just tools\n")
-            return 2
+        (Path(folder) / biome_tool.JSON).write_text(javascript.bases()[floor_biome.BASE], encoding="utf-8")
+        return node_lint.biome(repo, repo, [biome_tool.NAME], [f"--config-path={folder}", *files])

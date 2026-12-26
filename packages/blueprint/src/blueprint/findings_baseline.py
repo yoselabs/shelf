@@ -1,23 +1,52 @@
 from __future__ import annotations
 
 import sys
+from collections import Counter
 from typing import TYPE_CHECKING
 
-from blueprint import approvals, code_files, escape_ledger, findings, gate_py
+from blueprint import approvals, code_files, escape_ledger, findings, gate_js, gate_py, node_gate, node_lint
+from blueprint.tools import biome as biome_tool
+from blueprint.tools import typescript as typescript_tool
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from blueprint.escape_scan import Key
+
 _SHOWN = 40
 
 
-def _everything(repo: Path, folder: Path) -> tuple[findings.Found, findings.Found] | None:
+def _scripted(repo: Path) -> list[findings.Found] | None:
+    loose = gate_js.loose(repo)
+    if loose is None:
+        return None
+    out = [gate_js.lint_loose(repo, loose)] if loose else []
+    plan = node_gate.plan(repo)
+    if plan is None:
+        return out
+    where = repo / plan.folder
+    if any((where / name).is_file() for name in biome_tool.FILES):
+        out.append(node_lint.folder_biome(repo, where))
+    if (where / typescript_tool.TSCONFIG).is_file():
+        out.append(node_lint.tsc(repo, where))
+    return out
+
+
+def _everything(repo: Path, folder: Path) -> list[findings.Found] | None:
+    scripted = _scripted(repo)
+    if scripted is None:
+        return None
+    python = _python(repo, folder)
+    return None if python is None else [*python, *scripted]
+
+
+def _python(repo: Path, folder: Path) -> list[findings.Found] | None:
     files = gate_py.code(folder, code_files.PYTHON)
     if files is None:
         return None
     if not files:
-        return findings.Found(findings.RUFF, {}), findings.Found(findings.PYREFLY, {})
-    return findings.ruff(repo, folder, files), findings.pyrefly(repo, folder, [*gate_py.search_paths(folder), *files])
+        return [findings.Found(findings.RUFF, {}), findings.Found(findings.PYREFLY, {})]
+    return [findings.ruff(repo, folder, files), findings.pyrefly(repo, folder, [*gate_py.search_paths(folder), *files])]
 
 
 def baseline(repo: Path, *, lock_it: bool) -> int:
@@ -34,7 +63,9 @@ def baseline(repo: Path, *, lock_it: bool) -> int:
             return 2
     if not lock_it:
         return max(findings.judge(repo, one, None) for one in found)
-    counts = findings.counts(found[0]) + findings.counts(found[1])
+    counts: Counter[Key] = Counter()
+    for one in found:
+        counts.update(findings.counts(one))
     held = findings.ledger(counts)
     judged = escape_ledger.judge(repo, approvals.local_today(), ledger=held)
     if not escape_ledger.lock(repo, judged, held):

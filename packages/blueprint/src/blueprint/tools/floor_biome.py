@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
 
 from blueprint.model_walk import as_list, toml_table
@@ -15,6 +16,11 @@ PACKAGE = "@biomejs/biome"
 PACKAGES = "package.json"
 DEPENDENCIES = ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies")
 ROOT_REFERENCE = "//"
+FIXABLE = "assist/"
+NEVER_FROZEN = frozenset({"format", "parse"})
+CHECK = ("ci", "--colors=off", "--reporter=json", "--max-diagnostics=none")
+_LINT = "lint/"
+_JUDGED = ("format", "parse", "assist/")
 INSTALLED = "node_modules"
 CONFIGS = biome.FILES
 PINS = ("mise.toml", ".mise.toml", ".config/mise.toml", ".config/mise/config.toml")
@@ -171,3 +177,17 @@ def dependencies(manifest: dict[str, object]) -> Iterator[str]:
         found = toml_table(manifest, section).get(PACKAGE)
         if found is not None:
             yield str(found)
+
+
+def rows(out: str) -> list[tuple[str, str, int, str]]:
+    report = json.loads(out[out.index("{") :])
+    found: list[tuple[str, str, int, str]] = []
+    for entry in as_list(report["diagnostics"]):
+        table = toml_table(entry)
+        category, path = str(table.get("category", "")), toml_table(table, "location").get("path")
+        if not path or not (category.startswith(_LINT) or category.startswith(_JUDGED)):
+            message = f"{category}: {table.get('message')}"
+            raise ValueError(message)
+        line = toml_table(table, "location", "start").get("line", 0)
+        found.append((category.removeprefix(_LINT), str(path), int(str(line)), str(table.get("message", ""))))
+    return found
