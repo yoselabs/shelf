@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, NotRequired, TypedDict
 
-from blueprint import approvals, comment_directives, config, floor, schema_types
+from blueprint import approvals, code_files, comment_directives, config, floor, schema_types
 
 if TYPE_CHECKING:
     import re
@@ -106,7 +106,7 @@ def _generated(repo: Path) -> tuple[str, ...]:
 
 
 def code(repo: Path, files: Sequence[str] | None = None) -> dict[str, str]:
-    made = _generated(repo)
+    made = (*_generated(repo), *code_files.built(repo))
     skipped = floor.fixtures(repo, approvals.local_today())
     out: dict[str, str] = {}
     for rel in _listed(repo) if files is None else files:

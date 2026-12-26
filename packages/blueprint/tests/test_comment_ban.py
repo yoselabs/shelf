@@ -4,7 +4,7 @@ import sysconfig
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import comment_ban, comment_directives, schema_types
+from blueprint import code_files, comment_ban, comment_directives, schema_types
 from blueprint.testing import run_cli
 from hypothesis import given
 from hypothesis import strategies as st
@@ -302,3 +302,12 @@ def test_the_parser_is_found_in_its_installed_package_when_the_running_environme
 )
 def test_the_environment_a_test_runner_reads_from_a_comment_stays(repo: Repo, name: str, text: str) -> None:
     assert _rules(repo, name, text) == []
+
+
+def test_a_node_modules_declared_build_output_is_generated_so_no_linter_reads_it(repo: Repo) -> None:
+    repo.write(".config/blueprint.toml", '[[module]]\npath = "ui"\nstack = "node"\nbuild = "served"\n')
+    repo.write("served/app.js", "// bundled\nexport const x = 1;\n")
+    repo.write("ui/src/a.js", "export const x = 1;\n")
+    assert "served/app.js" not in comment_ban.code(repo.root)
+    assert "served/app.js" not in (code_files.listed(repo.root, code_files.NODE) or [])
+    assert "ui/src/a.js" in (code_files.listed(repo.root, code_files.NODE) or [])

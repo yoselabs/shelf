@@ -68,12 +68,17 @@ def _git_paths(repo: Path, found: listing.FileListing | None) -> list[str] | Non
     return sorted({*paths, *found.untracked})
 
 
+def built(repo: Path) -> tuple[str, ...]:
+    return tuple(m.build for m in load_state(repo).modules if m.build)
+
+
 def code_files(repo: Path, known: listing.FileListing | None = None) -> list[CodeFile] | None:
     paths = _git_paths(repo, known)
     if paths is None:
         return None
     out = []
-    for rel in paths:
+    outputs = tuple(f"{folder}/" for folder in built(repo))
+    for rel in (p for p in paths if not p.startswith(outputs)):
         path = repo / rel
         if path.is_symlink() or not path.is_file():
             continue
