@@ -98,8 +98,6 @@ class Verdict:
 
 @dataclass(frozen=True, slots=True)
 class Grant:
-    """What `reserve` allows one attempt to spend: `amount` is zero (and `cause` says why) when the run may not go on."""
-
     hold_id: str
     run_id: str
     amount: Decimal
@@ -111,8 +109,6 @@ class Grant:
 
 
 class Budget:
-    """Thread-safe: every read and write of the rows and holds is under one lock."""
-
     def __init__(self, ceiling: Ceiling, clock: Clock, rows: Iterable[Row] = ()) -> None:
         self._ceiling = ceiling
         self._clock = clock
@@ -151,9 +147,6 @@ class Budget:
             return sum((g.amount for g in self._holds.values() if g.run_id == run_id), Decimal(0))
 
     def reserve(self, run_id: str, hold_id: str, cap: Decimal | None = None) -> Grant:
-        """Hold money for one attempt: min(cap, run ceiling - spent - open holds). `cap` defaults to the turn ceiling.
-
-        Spend that is unknown blocks (amount 0, `Cause.UNPRICED`). The same `hold_id` returns its first grant."""
         with self._lock:
             if hold_id in self._holds or hold_id in self._settled:
                 return self._holds.get(hold_id) or Grant(hold_id, run_id, Decimal(0), None)
@@ -177,7 +170,6 @@ class Budget:
             return grant
 
     def settle(self, hold_id: str, actual: Decimal | None) -> Verdict:
-        """Release a hold and record what the attempt really cost (`None` = unknown). Settling again returns the first verdict."""
         with self._lock:
             if hold_id in self._settled:
                 return self._settled[hold_id]

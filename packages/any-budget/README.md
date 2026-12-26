@@ -14,13 +14,13 @@ from decimal import Decimal
 from any_budget import Budget, Ceiling, Rates
 
 budget = Budget(Ceiling(turn=Decimal("0.50"), run=Decimal("5")), time.time)
-rates = Rates(input=Decimal("3"), output=Decimal("15"), cached=Decimal("0.3"))   # USD per million tokens: yours to supply
+rates = Rates(input=Decimal("3"), output=Decimal("15"), cached=Decimal("0.3"))  # USD per million tokens: yours to supply
 
-if (v := budget.admit("run-1")).stop:        # run ceiling already reached: do not start the turn
+if (v := budget.admit("run-1")).stop:  # run ceiling already reached: do not start the turn
     ...
-cost = rates.price(input=12_000, output=800, cached=9_000)   # or the harness's own total_cost_usd, as a Decimal
-v = budget.record("run-1", cost)             # a row is kept either way
-if v.stop:                                   # v.cause: TURN_CEILING, RUN_CEILING or UNPRICED
+cost = rates.price(input=12_000, output=800, cached=9_000)  # or the harness's own total_cost_usd, as a Decimal
+v = budget.record("run-1", cost)  # a row is kept either way
+if v.stop:  # v.cause: TURN_CEILING, RUN_CEILING or UNPRICED
     ...
 ```
 

@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+from concurrent.futures import ThreadPoolExecutor
 from decimal import Decimal
 
 import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from any_budget import Budget, Cause, Ceiling, Rates, Row
+from any_budget import Budget, Cause, Ceiling, Grant, Rates, Row
 
 D = Decimal
 
@@ -209,10 +210,12 @@ def test_a_reserve_needs_a_cap_from_somewhere() -> None:
 
 
 def test_concurrent_reserves_never_exceed_the_ceiling() -> None:
-    from concurrent.futures import ThreadPoolExecutor
-
     budget = make(turn=None, run="1.00")
+
+    def reserve_one(i: int) -> Grant:
+        return budget.reserve("r1", f"h{i}", cap=D("0.07"))
+
     with ThreadPoolExecutor(32) as pool:
-        grants = list(pool.map(lambda i: budget.reserve("r1", f"h{i}", cap=D("0.07")), range(200)))
+        grants = list(pool.map(reserve_one, range(200)))
     assert sum((g.amount for g in grants), D(0)) == D("1.00")
     assert budget.held("r1") == D("1.00")
