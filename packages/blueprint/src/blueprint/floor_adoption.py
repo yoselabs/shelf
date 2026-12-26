@@ -154,12 +154,24 @@ def _freeze(repo: Path, today: date) -> str:
     return "" if not code else f"the silencer records refuse to lock: {said.strip()[:_SHOWN]}"
 
 
+def _topmost(wanted: set[tuple[str, str]]) -> list[tuple[str, str]]:
+    while True:
+        kept = {
+            (path, stack) for path, stack in wanted if not any(stack == other and path.startswith(f"{above}/") for above, other in wanted)
+        }
+        paths = sorted({path for path, _ in kept if path != "."})
+        twins = {p for p in paths if any(q != p and posixpath.basename(q) == posixpath.basename(p) for q in paths)}
+        if not twins:
+            return sorted(kept)
+        wanted = {(posixpath.dirname(p) or "." if p in twins else p, stack) for p, stack in kept}
+
+
 def declare_modules(repo: Path, today: date) -> list[str]:
     found = code_files.code_files(repo) or []
     modules = tuple((m.path, m.stack) for m in load_state(repo, today).modules)
     excepted = code_files.exceptions(repo, today)
     loose = [f for f in found if f.language != code_files.UNKNOWN and not code_files.owned(f, modules) and not excepted(f.path)]
-    wanted = sorted({(posixpath.dirname(f.path) or ".", f.language) for f in loose})
+    wanted = _topmost({(posixpath.dirname(f.path) or ".", f.language) for f in loose})
     if not wanted:
         return []
     state = repo / config.STATE_FILE

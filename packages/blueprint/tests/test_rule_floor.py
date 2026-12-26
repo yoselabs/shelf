@@ -814,3 +814,15 @@ def test_adoption_declares_a_module_for_code_no_module_holds(repo: Repo) -> None
     held = tomllib.loads((repo.root / ".config/blueprint.toml").read_text(encoding="utf-8"))["module"]
     assert [(m["path"], m["stack"]) for m in held] == [("backend", "python"), ("backend/gates", "node"), ("hooks", "shell")]
     assert floor_adoption.declare_modules(repo.root, _TODAY) == []
+
+
+def test_adoption_declares_only_the_topmost_folder_and_never_two_modules_of_one_name(repo: Repo) -> None:
+    repo.write("labs/one/build.js", "export const a = 1;\n")
+    repo.write("labs/one/qa/check.js", "export const b = 1;\n")
+    repo.write("x/qa/c.js", "export const c = 1;\n")
+    repo.write("y/qa/d.js", "export const d = 1;\n")
+    repo.commit()
+    floor_adoption.declare_modules(repo.root, _TODAY)
+    held = tomllib.loads((repo.root / ".config/blueprint.toml").read_text(encoding="utf-8"))["module"]
+    assert [m["path"] for m in held] == ["labs/one", "x", "y"]
+    assert floor_adoption.declare_modules(repo.root, _TODAY) == []
