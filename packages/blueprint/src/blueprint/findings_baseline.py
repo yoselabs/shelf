@@ -36,11 +36,11 @@ def _everything(repo: Path, folder: Path) -> list[findings.Found] | None:
     scripted = _scripted(repo)
     if scripted is None:
         return None
-    python = _python(repo, folder)
+    python = _python_findings(repo, folder)
     return None if python is None else [*python, *scripted]
 
 
-def _python(repo: Path, folder: Path) -> list[findings.Found] | None:
+def _python_findings(repo: Path, folder: Path) -> list[findings.Found] | None:
     files = gate_py.code(folder, code_files.PYTHON)
     if files is None:
         return None

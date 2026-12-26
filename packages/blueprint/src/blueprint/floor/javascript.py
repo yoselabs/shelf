@@ -28,11 +28,11 @@ def biome_base() -> dict[str, object]:
     return toml_table(json.loads(bases()[floor_biome.BASE]))
 
 
-def _relative(path: str, target: str) -> str:
+def _beside(path: str, target: str) -> str:
     return posixpath.normpath(posixpath.join(posixpath.dirname(path), target))
 
 
-def _ours(listed: list[str]) -> list[str]:
+def _repo_files(listed: list[str]) -> list[str]:
     return [p for p in listed if floor_biome.INSTALLED not in p.split("/") and not p.startswith(f"{parts_folder.FOLDER}/")]
 
 
@@ -61,7 +61,7 @@ class _Chains:
             roots = [name for name in floor_biome.CONFIGS if name in self.listed and name != path]
             reached = [self.biome(name, seen) for name in roots]
             return any(reached)
-        target = _relative(path, item)
+        target = _beside(path, item)
         if target == _BIOME_BASE:
             return True
         if not item.startswith(".") and not (self.judge.repo / target).is_file():
@@ -96,7 +96,7 @@ class _Chains:
         if not item.startswith("."):
             self.judge.refuse(path, f"{floor_tsc.NAME}.extends", f"takes `{item}`, a config the floor cannot read")
             return False
-        target = _relative(path, item)
+        target = _beside(path, item)
         if not (self.judge.repo / target).is_file():
             target += floor_tsc.SUFFIX
         return target == _TSC_BASE or self.tsc(target, seen)
@@ -106,21 +106,21 @@ def _configs(chains: _Chains) -> None:
     for path in chains.listed:
         if posixpath.basename(path) in floor_biome.CONFIGS and not chains.biome(path, set()):
             chains.judge.found.append(
-                f'{path}: {floor_biome.NAME} does not reach the floor: "extends": ["{_relative_base(path, _BIOME_BASE)}"]'
+                f'{path}: {floor_biome.NAME} does not reach the floor: "extends": ["{_base_from(path, _BIOME_BASE)}"]'
             )
     for path in chains.listed:
         if not floor_tsc.judged(posixpath.basename(path)) or floor_tsc.holds_no_code(chains.read(path) or {}):
             continue
         if not chains.tsc(path, set()):
-            chains.judge.found.append(f'{path}: {floor_tsc.NAME} does not reach the floor: "extends": "{_relative_base(path, _TSC_BASE)}"')
+            chains.judge.found.append(f'{path}: {floor_tsc.NAME} does not reach the floor: "extends": "{_base_from(path, _TSC_BASE)}"')
 
 
-def _relative_base(path: str, base: str) -> str:
+def _base_from(path: str, base: str) -> str:
     found = posixpath.relpath(base, posixpath.dirname(path) or ".")
     return found if found.startswith("../") else f"./{found}"
 
 
-def _versions(judge: Judge, listed: list[str]) -> None:
+def _pinned_versions(judge: Judge, listed: list[str]) -> None:
     pinned: list[tuple[str, str]] = []
     for path in listed:
         if posixpath.basename(path) == floor_biome.PACKAGES:
@@ -140,8 +140,8 @@ def problems(repo: Path, today: date) -> list[str]:
     if not files:
         return []
     skipped = fixtures(repo, today)
-    listed = [p for p in _ours(paths(repo)) if not under(p, skipped)]
+    listed = [p for p in _repo_files(paths(repo)) if not under(p, skipped)]
     judge = Judge(repo, today)
     _configs(_Chains(judge, listed))
-    _versions(judge, listed)
+    _pinned_versions(judge, listed)
     return judge.found

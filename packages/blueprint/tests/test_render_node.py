@@ -55,8 +55,8 @@ def test_each_recipe_runs_its_tool_in_the_module_folder_with_the_pinned_binary(r
     _node(repo)
     module = render.parts(repo.root)[MODULE]
     assert "cd " not in module.replace("( cd", "")
-    assert "python -I -m blueprint.node_lint lint --repo .." in module
-    assert "python -I -m blueprint.node_lint types --repo .." in module
+    assert "python -I -m blueprint gate node-lint --repo .." in module
+    assert "python -I -m blueprint gate node-types --repo .." in module
     assert "    pnpm exec knip" in module
     assert "    pnpm exec depcruise *.js --config .dependency-cruiser.cjs" in module
     assert "    uv run python -I -m blueprint.node_test --coverage\n" in module
@@ -140,7 +140,7 @@ def test_the_defaults_name_the_folder_and_mise(repo: Repo) -> None:
 def test_a_node_folder_at_the_repo_root_stays_flat_with_no_cd_and_no_narrow_default(repo: Repo) -> None:
     _node(repo, folder=".")
     parts = render.parts(repo.root)
-    assert "python -I -m blueprint.node_lint lint --repo ." in parts[NODE]
+    assert "python -I -m blueprint gate node-lint --repo ." in parts[NODE]
     assert "cd ." not in parts[NODE]
     assert "mod " not in parts[NODE]
     assert tomllib.loads(parts[render.INPUTS_PART])["ui-lint"] == ["*"]

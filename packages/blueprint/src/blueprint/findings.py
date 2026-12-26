@@ -27,7 +27,7 @@ _SHOWN = 40
 _NEVER_FROZEN = frozenset({"invalid-syntax", "E902", "E999", "parse-error", *floor_biome.NEVER_FROZEN, *floor_tsc.NEVER_FROZEN})
 
 
-def _never(rule: str) -> bool:
+def _never_frozen_rule(rule: str) -> bool:
     name = rule.partition(":")[2]
     return name in _NEVER_FROZEN or name.startswith(floor_biome.FIXABLE)
 
@@ -121,7 +121,7 @@ def ledger(counts: Counter[Key]) -> escape_ledger.Ledger:
 
 
 def counts(found: Found) -> Counter[Key]:
-    return Counter({key: len(lines) for key, lines in found.lines.items() if not _never(key[0])})
+    return Counter({key: len(lines) for key, lines in found.lines.items() if not _never_frozen_rule(key[0])})
 
 
 def judge(repo: Path, found: Found, read: list[str] | None) -> int:
@@ -162,6 +162,6 @@ def _over(repo: Path, found: Found) -> list[str]:
     out: list[str] = []
     for (rule, path), lines in sorted(found.lines.items()):
         allowed = record.get((rule, path), record.get((rule, moved.get(path, path)), 0)) + granted.get((rule, path), 0)
-        if _never(rule) or len(lines) > allowed:
+        if _never_frozen_rule(rule) or len(lines) > allowed:
             out += lines
     return out

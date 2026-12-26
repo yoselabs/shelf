@@ -58,7 +58,7 @@ def _rule(rule: str, value: object, base: object) -> bool:
     return not set(table) - {"level", "options"} and ("options" not in table or _within(rule, table["options"], base))
 
 
-def _rules(rules: object, base: dict[str, object], prefix: str) -> Iterator[tuple[str, str]]:
+def _rule_table(rules: object, base: dict[str, object], prefix: str) -> Iterator[tuple[str, str]]:
     if not toml_table(rules) and rules != {}:
         yield prefix, _WHY
         return
@@ -80,7 +80,7 @@ def _linter(table: object, base: dict[str, object], prefix: str) -> Iterator[tup
     for key, value in toml_table(table).items():
         dotted = f"{prefix}linter.{key}"
         if key == "rules":
-            yield from _rules(value, base, dotted)
+            yield from _rule_table(value, base, dotted)
         elif key == "domains":
             yield from ((f"{dotted}.{name}", _WHY) for name, level in toml_table(value).items() if level not in {"all", "recommended"})
         elif key != "enabled" or value is not True:

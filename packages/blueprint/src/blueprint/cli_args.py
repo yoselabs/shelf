@@ -91,6 +91,16 @@ def _file_steps(
         )
 
 
+def _folder_steps(steps: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    for name, text in (
+        ("node-lint", "the linter, the rule floor and the comment ban over a node folder (`just ui-lint`)"),
+        ("node-types", "the type checker over a node folder (`just ui-types`)"),
+    ):
+        step = steps.add_parser(name, help=text)
+        step.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
+        step.add_argument("--folder", default=".", type=Path, help="the folder with the lockfile (default: cwd)")
+
+
 def _cycle_step(steps: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     cyc = steps.add_parser("cycles", help="refuse an import cycle between any two modules, a package and its submodule included")
     cyc.add_argument("--repo", default=".", type=Path, help="the folder whose root packages are checked (default: cwd)")
@@ -152,6 +162,7 @@ def build_parser(description: str) -> argparse.ArgumentParser:
         sp.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
         sp.add_argument("--changed", action="store_true", help="only the files changed against the base (the per-commit gate)")
     _file_steps(steps)
+    _folder_steps(steps)
     rat = steps.add_parser("ratchet", help="judge the declared [[ratchet]]s; with --lock, lower their recorded numbers")
     rat.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     rat.add_argument("--lock", action="store_true", help="write the baseline of an unrecorded ratchet and lower any the measure fell below")

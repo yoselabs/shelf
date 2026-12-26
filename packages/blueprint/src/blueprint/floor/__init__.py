@@ -60,22 +60,20 @@ def _ruff_configs(repo: Path, paths: list[str]) -> list[str]:
     return out
 
 
-def _ruff_chain(judge: Judge, start: str) -> None:
-    path = start
-    while path != f"{parts_folder.FOLDER}/{RUFF_BASE}":
-        if path in judge.seen:
-            return
-        judge.seen.add(path)
-        data = toml_file(judge.repo, path)
-        table = None if data is None else toml_table(data, "tool", floor_ruff.NAME) if path.endswith(floor_pyrefly.MANIFEST) else data
-        extend = None if table is None else table.get("extend")
-        if table is None or not isinstance(extend, str):
-            judge.found.append(
-                f'{path}: {floor_ruff.NAME} does not reach the floor: `extend = ".config/blueprint/{RUFF_BASE}"` from the repo root'
-            )
-            return
-        judge.settings(path, floor_ruff.NAME, table, floor_ruff.weakens)
-        path = posixpath.normpath(posixpath.join(posixpath.dirname(path), extend))
+def _ruff_chain(judge: Judge, path: str) -> None:
+    if path == f"{parts_folder.FOLDER}/{RUFF_BASE}" or path in judge.seen:
+        return
+    judge.seen.add(path)
+    data = toml_file(judge.repo, path)
+    table = None if data is None else toml_table(data, "tool", floor_ruff.NAME) if path.endswith(floor_pyrefly.MANIFEST) else data
+    extend = None if table is None else table.get("extend")
+    if table is None or not isinstance(extend, str):
+        judge.found.append(
+            f'{path}: {floor_ruff.NAME} does not reach the floor: `extend = ".config/blueprint/{RUFF_BASE}"` from the repo root'
+        )
+        return
+    judge.settings(path, floor_ruff.NAME, table, floor_ruff.weakens)
+    _ruff_chain(judge, posixpath.normpath(posixpath.join(posixpath.dirname(path), extend)))
 
 
 def _uncovered(files: list[str], configs: list[str]) -> list[str]:

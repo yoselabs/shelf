@@ -197,7 +197,7 @@ def _recipes(repo: Path, root: Path, folder: str, *, module: bool, build: str = 
     repo_root = os.path.relpath(repo.resolve(), root.resolve())
 
     def judged(step: str) -> str:
-        return f"{_uv_run(repo, root)} python -I -m blueprint.node_lint {step} --repo {shlex.quote(repo_root)}"
+        return f"{_uv_run(repo, root)} python -I -m blueprint gate node-{step} --repo {shlex.quote(repo_root)}"
 
     out: list[tuple[str, str]] = []
     if _has(root, biome_tool.JSON, biome_tool.JSONC):

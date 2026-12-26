@@ -348,7 +348,7 @@ def test_the_render_writes_the_bases_for_a_javascript_repo(repo: Repo) -> None:
 
 @cache
 def _biome() -> str:
-    found = subprocess.run(["mise", "which", "biome"], cwd=_SHELF, capture_output=True, text=True, check=True)
+    found = subprocess.run(["mise", "-C", str(_SHELF), "which", "biome"], capture_output=True, text=True, check=True)
     return found.stdout.strip()
 
 
@@ -394,7 +394,7 @@ def _node_folder(repo: Repo, monkeypatch: pytest.MonkeyPatch, biome: str, tsc: s
 
 
 def _step(repo: Repo, step: str) -> int:
-    return node_lint.main([step, "--repo", str(repo.root), "--folder", str(repo.root / "ui")])
+    return node_lint.run(f"node-{step}", repo.root, repo.root / "ui")
 
 
 def _lock(repo: Repo) -> int:

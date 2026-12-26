@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-import argparse
 import subprocess
 import sys
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from blueprint import approvals, code_files, comment_ban, findings, node_gate
@@ -13,6 +11,7 @@ from blueprint.tools import floor_biome, floor_tsc
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
+    from pathlib import Path
 
 _TIMEOUT = 3600.0
 _NOT_RUN = 2
@@ -74,21 +73,9 @@ def types(repo: Path, folder: Path) -> int:
     return findings.judge(repo, tsc(repo, folder), under_folder(repo, folder))
 
 
-_STEPS: dict[str, Callable[[Path, Path], int]] = {"lint": lint, "types": types}
-
-
-def main(argv: Sequence[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="blueprint.node_lint")
-    parser.add_argument("step", choices=sorted(_STEPS))
-    parser.add_argument("--repo", type=Path, default=Path.cwd())
-    parser.add_argument("--folder", type=Path, default=Path.cwd())
-    args = parser.parse_args(argv)
+def run(step: str, repo: Path, folder: Path) -> int:
     try:
-        return _STEPS[args.step](args.repo.resolve(), args.folder.resolve())
+        return {"node-lint": lint, "node-types": types}[step](repo.resolve(), folder.resolve())
     except ValueError as exc:
-        sys.stderr.write(f"{args.step}: {exc}\n")
+        sys.stderr.write(f"{step}: {exc}\n")
         return _NOT_RUN
-
-
-if __name__ == "__main__":
-    sys.exit(main())
