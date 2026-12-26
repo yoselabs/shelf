@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from blueprint import code_files, config, parts_folder
+from blueprint.floor import javascript
 from blueprint.floor.judge import Judge, fixtures, paths, toml_file, under
 from blueprint.model import toml_table
 from blueprint.tools import floor_pyrefly, floor_ruff, ruff
@@ -23,15 +24,22 @@ Settings = dict[str, object]
 
 
 def bases() -> dict[str, str]:
-    return {name: (_HERE / name).read_text(encoding="utf-8") for name in (RUFF_BASE, PYREFLY_BASE)}
+    python = {name: (_HERE / name).read_text(encoding="utf-8") for name in (RUFF_BASE, PYREFLY_BASE)}
+    return {**python, **javascript.bases()}
+
+
+def _placed(found: dict[str, str]) -> dict[str, str]:
+    return {f"{parts_folder.FOLDER}/{name}": text for name, text in found.items()}
 
 
 def rendered() -> dict[str, str]:
-    return {f"{parts_folder.FOLDER}/{name}": text for name, text in bases().items()}
+    return _placed(bases())
 
 
-def rendered_for(stacks: Iterable[str]) -> dict[str, str]:
-    return rendered() if floor_ruff.STACK in stacks else {}
+def rendered_for(stacks: Iterable[str], *, javascript_code: bool) -> dict[str, str]:
+    python = {RUFF_BASE, PYREFLY_BASE} if floor_ruff.STACK in stacks else set[str]()
+    scripted = set(javascript.bases()) if javascript_code else set[str]()
+    return _placed({name: text for name, text in bases().items() if name in python | scripted})
 
 
 def _read_named(repo: Path, folder: str, names: set[str], name: str) -> Settings | None:
@@ -99,6 +107,10 @@ def _pyrefly_configs(judge: Judge, paths: list[str], stack_manifest: str) -> Non
 
 
 def problems(repo: Path, today: date) -> list[str]:
+    return [*_python_problems(repo, today), *javascript.problems(repo, today)]
+
+
+def _python_problems(repo: Path, today: date) -> list[str]:
     files = code_files.listed(repo, code_files.PYTHON)
     if files is None:
         message = "git cannot list the files of this repository"
