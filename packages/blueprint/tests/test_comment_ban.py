@@ -291,3 +291,14 @@ def test_the_parser_is_found_in_its_installed_package_when_the_running_environme
 ) -> None:
     monkeypatch.setattr(sysconfig, "get_path", lambda _name: str(tmp_path / "overlay-without-scripts"))
     assert _rules(repo, "a.py", "# why\nx = 1\n") == ["py-no-comment"]
+
+
+@pytest.mark.parametrize(
+    ("name", "text"),
+    [
+        ("a.test.mjs", "// @vitest-environment jsdom\nexport const x = 1;\n"),
+        ("a.test.ts", "/** @jest-environment jsdom */\nexport const x = 1;\n"),
+    ],
+)
+def test_the_environment_a_test_runner_reads_from_a_comment_stays(repo: Repo, name: str, text: str) -> None:
+    assert _rules(repo, name, text) == []
