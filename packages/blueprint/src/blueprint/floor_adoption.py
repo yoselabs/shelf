@@ -5,6 +5,7 @@ import io
 import posixpath
 import subprocess
 import sys
+import tomllib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -17,10 +18,13 @@ from blueprint import (
     floor,
     parts_folder,
     pinned_render,
+    shelf_sources,
     toolchain,
     upgrade_steps,
 )
 from blueprint.floor import adopt, replaced
+from blueprint.names import canonical_name
+from blueprint.stack_manifests import python_stack_folder
 from blueprint.tools import biome as biome_tool
 from blueprint.tools import floor_ruff
 
@@ -33,6 +37,7 @@ _TIMEOUT = 1800.0
 _ROOT_RUFF = "ruff.toml"
 _BATCH = 400
 _SHOWN = 2000
+_ENGINE = "blueprint"
 LABEL = "the rule floor's first adoption (replaced settings cut, comments stripped, safe fixes and format, frozen records)"
 
 
@@ -47,8 +52,25 @@ def _strippable(repo: Path) -> bool:
     return any(hit.replacement is not None for hit in comment_ban.scan(repo, targets))
 
 
+def _upgrading(repo: Path) -> bool:
+    manifest = repo / python_stack_folder(repo) / "pyproject.toml"
+    if not manifest.is_file():
+        return False
+    data = tomllib.loads(manifest.read_text(encoding="utf-8"))
+    return any(
+        canonical_name(name) == _ENGINE and source.get("git") == shelf_sources.canonical_url() and _older(source.get("tag"))
+        for name, source in shelf_sources.sources(data).items()
+    )
+
+
+def _older(tag: object) -> bool:
+    return isinstance(tag, str) and tag != shelf_sources.snapshot_tag()
+
+
 def due(repo: Path, today: date) -> bool:
-    if (repo / findings.RECORD).is_file() or code_files.listed(repo, (*code_files.PYTHON, *code_files.NODE)) is None:
+    if (repo / findings.RECORD).is_file() or not _upgrading(repo):
+        return False
+    if code_files.listed(repo, (*code_files.PYTHON, *code_files.NODE)) is None:
         return False
     return bool(floor.judged(repo, today).refused or adopt.pending(repo, today)) or _strippable(repo)
 

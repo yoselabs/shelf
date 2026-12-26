@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import findings, findings_baseline, floor, floor_adoption, gate_js, grants, node_lint, toolchain
+from blueprint import findings, findings_baseline, floor, floor_adoption, gate_js, grants, node_lint, shelf_sources, toolchain
 from blueprint.concerns.stacks.profile_data import load_profiles
 from blueprint.concerns.stacks.stack import judge_role
 from blueprint.config_at import read_jsonc
@@ -737,12 +737,16 @@ _ADOPTING = (
     '[tool.ruff]\nextend = ".config/blueprint/ruff.base.toml"\n\n[tool.ruff.lint]\nignore = ["T201"]\n'
     '\n[tool.ruff.lint.per-file-ignores]\n"tools/*.py" = ["T201"]\n\n'
 )
+_OLD_PIN = (
+    '[tool.uv.sources]\nblueprint = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/blueprint", '
+    'tag = "blueprint-v0.1.0" }\n\n'
+)
 _UNTIDY = "from __future__ import annotations\n\nimport sys\nimport os\n\n# why\nprint(sys.argv)\nexcept_me = 1\n"
 
 
 def test_the_first_adoption_cuts_replaced_settings_strips_comments_fixes_what_is_safe_and_freezes_the_rest(repo: Repo) -> None:
     _consumer(repo, pyrefly=_PYREFLY)
-    repo.write("pyproject.toml", _PROJECT + _ADOPTING + _PYREFLY)
+    repo.write("pyproject.toml", _PROJECT + _OLD_PIN + _ADOPTING + _PYREFLY)
     repo.write("src/c/app.py", _UNTIDY)
     repo.write("tools/run.py", "import os\n\nprint(os.name)\n")
     repo.commit()
@@ -757,6 +761,13 @@ def test_the_first_adoption_cuts_replaced_settings_strips_comments_fixes_what_is
     assert 'ignore = ["T201"]' not in (repo.root / "pyproject.toml").read_text(encoding="utf-8")
     assert "ruff:T201" in (repo.root / findings.RECORD).read_text(encoding="utf-8")
     assert floor.problems(repo.root, _TODAY) == []
+    assert not floor_adoption.due(repo.root, _TODAY)
+
+
+def test_a_repo_already_on_this_blueprint_is_not_adopted_again_by_apply(repo: Repo) -> None:
+    _consumer(repo, _OLD_PIN.replace("blueprint-v0.1.0", shelf_sources.snapshot_tag()))
+    repo.write("src/c/app.py", "# why\nx = 1\n")
+    repo.commit()
     assert not floor_adoption.due(repo.root, _TODAY)
 
 
