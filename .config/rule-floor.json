@@ -1556,7 +1556,6 @@
   "ruff:INP001 packages/blueprint/tests/test_project_cwd.py": 1,
   "ruff:INP001 packages/blueprint/tests/test_project_scope.py": 1,
   "ruff:INP001 packages/blueprint/tests/test_projects.py": 1,
-  "ruff:INP001 packages/blueprint/tests/test_protected_base.py": 1,
   "ruff:INP001 packages/blueprint/tests/test_pytest_temp_base.py": 1,
   "ruff:INP001 packages/blueprint/tests/test_python_pin.py": 1,
   "ruff:INP001 packages/blueprint/tests/test_ratchet.py": 1,
