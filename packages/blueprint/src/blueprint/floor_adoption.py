@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import contextlib
 import io
+import json
 import posixpath
 import subprocess
 import sys
+import tempfile
 import tomllib
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from blueprint import (
@@ -17,14 +20,17 @@ from blueprint import (
     findings_baseline,
     floor,
     floor_pins,
+    gate_js,
+    node_gate,
     parts_folder,
     pinned_render,
     shelf_sources,
     toolchain,
     upgrade_steps,
 )
-from blueprint.floor import adopt, replaced
+from blueprint.floor import adopt, javascript, replaced
 from blueprint.names import canonical_name
+from blueprint.profile import load_state
 from blueprint.stack_manifests import python_stack_folder
 from blueprint.tools import biome as biome_tool
 from blueprint.tools import floor_ruff
@@ -32,13 +38,14 @@ from blueprint.tools import floor_ruff
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from datetime import date
-    from pathlib import Path
 
 _TIMEOUT = 1800.0
 _ROOT_RUFF = "ruff.toml"
 _BATCH = 400
 _SHOWN = 2000
 _ENGINE = "blueprint"
+_INSTALL = ("pnpm", "install", "--frozen-lockfile")
+_BUILD = ("pnpm", "run", "build")
 LABEL = "the rule floor's first adoption (replaced settings cut, comments stripped, safe fixes and format, frozen records)"
 
 
@@ -107,11 +114,38 @@ def _python_fixes(repo: Path) -> None:
         _tool(repo, [*ruff, "format", "--no-force-exclude", "--quiet", *batch])
 
 
-def _biome_fixes(repo: Path) -> None:
-    for folder in sorted({posixpath.dirname(f) for f in code_files.listed(repo, code_files.NODE) or [] if f.endswith("package.json")}):
-        where = repo / folder
-        if any((where / name).is_file() for name in biome_tool.FILES) and (where / "node_modules").is_dir():
+def _node_projects(repo: Path) -> list[Path]:
+    return [repo / folder for folder in node_gate.install_folders(repo)]
+
+
+def _biome_fixes(repo: Path) -> str:
+    for where in _node_projects(repo):
+        if not (where / "node_modules").is_dir() and (error := _checked(where, _INSTALL)):
+            return error
+        if any((where / name).is_file() for name in biome_tool.FILES):
             _tool(where, ["pnpm", "exec", *biome_tool.WRITE.split(), "."])
+    if files := gate_js.loose(repo):
+        with tempfile.TemporaryDirectory() as folder:
+            config = {**javascript.biome_base(), "files": {"includes": ["**"]}}
+            (Path(folder) / biome_tool.JSON).write_text(json.dumps(config), encoding="utf-8")
+            _tool(repo, [*biome_tool.WRITE.split(), f"--config-path={folder}", *files])
+    return ""
+
+
+def _rebuild(repo: Path) -> str:
+    built = [m for m in load_state(repo).modules if m.build and m.path in node_gate.install_folders(repo)]
+    for module in built:
+        changed = subprocess.run(
+            ["git", "status", "--porcelain", "--", module.path], cwd=repo, capture_output=True, text=True, check=False, timeout=_TIMEOUT
+        )
+        if changed.stdout.strip() and (error := _checked(repo / module.path, _BUILD)):
+            return error
+    return ""
+
+
+def _checked(where: Path, argv: tuple[str, ...]) -> str:
+    done = subprocess.run(list(argv), cwd=where, capture_output=True, text=True, check=False, timeout=_TIMEOUT)
+    return "" if done.returncode == 0 else f"`{' '.join(argv)}` failed in {where.name}: {(done.stdout + done.stderr).strip()[-_SHOWN:]}"
 
 
 def _freeze(repo: Path, today: date) -> str:
@@ -132,7 +166,8 @@ def run(repo: Path, today: date, env: Mapping[str, str]) -> Adopted:
     for rel in comment_ban.fix(repo, comment_ban.code(repo)):
         written.append(rel)
     _python_fixes(repo)
-    _biome_fixes(repo)
+    if error := _biome_fixes(repo) or _rebuild(repo):
+        return Adopted(error=error)
     if error := _freeze(repo, today):
         return Adopted(error=error)
     code, said = _quiet(findings_baseline.baseline, repo, lock_it=True)
