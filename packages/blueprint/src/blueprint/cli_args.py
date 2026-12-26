@@ -93,8 +93,8 @@ def _file_steps(
 
 def _folder_steps(steps: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     for name, text in (
-        ("node-lint", "the linter, the rule floor and the comment ban over a node folder (`just ui-lint`)"),
-        ("node-types", "the type checker over a node folder (`just ui-types`)"),
+        ("folder-lint", "the linter, the rule floor and the comment ban over one module folder (`just ui-lint`)"),
+        ("folder-types", "the type checker over one module folder (`just ui-types`)"),
     ):
         step = steps.add_parser(name, help=text)
         step.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")

@@ -75,7 +75,7 @@ def types(repo: Path, folder: Path) -> int:
 
 def run(step: str, repo: Path, folder: Path) -> int:
     try:
-        return {"node-lint": lint, "node-types": types}[step](repo.resolve(), folder.resolve())
+        return {"folder-lint": lint, "folder-types": types}[step](repo.resolve(), folder.resolve())
     except ValueError as exc:
         sys.stderr.write(f"{step}: {exc}\n")
         return _NOT_RUN

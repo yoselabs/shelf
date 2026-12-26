@@ -27,7 +27,7 @@ gate = "biome ci"
 
 [[role.alternative]]
 label = "blueprint's rendered lint step"
-gate = 'blueprint gate node-lint'
+gate = 'blueprint gate folder-lint'
 
 [[role]]
 role = "linter"
@@ -38,7 +38,7 @@ gate = "biome ci"
 
 [[role.alternative]]
 label = "blueprint's rendered lint step"
-gate = 'blueprint gate node-lint'
+gate = 'blueprint gate folder-lint'
 
 [[role]]
 role = "types"
@@ -49,7 +49,7 @@ gate = "tsc"
 
 [[role.alternative]]
 label = "blueprint's rendered types step"
-gate = 'blueprint gate node-types'
+gate = 'blueprint gate folder-types'
 
 [[role]]
 role = "dependencies"
