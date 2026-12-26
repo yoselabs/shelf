@@ -22,7 +22,7 @@ from gate_runner_python.compact import Compact
 from gate_runner_python.durations import summarize
 from gate_runner_python.graph import lock_touched, workspace
 from gate_runner_python.select import affected, affected_packages, changed_files, everything, merge_base, plan, reach, wide_alarm, wideners
-from gate_runner_python.stages import run_tests
+from gate_runner_python.stages import STAGE_IDLE_S, run_tests
 
 PASSED_ENV = "GATE_RUNNER_PASSED"
 
@@ -99,7 +99,7 @@ def main(argv: list[str] | None = None) -> int:
         "--workers", default="auto", help="xdist workers for the parallel stage: a number, or auto (sized to the tests and box)"
     )
     run.add_argument("--wall", type=float, default=3600.0, help="seconds a stage may take before its tree is stopped")
-    run.add_argument("--idle", type=float, default=600.0, help="seconds a stage may stay silent before its tree is stopped")
+    run.add_argument("--idle", type=float, default=STAGE_IDLE_S, help="seconds a stage may stay silent before its tree is stopped")
     run.add_argument(
         "--nice",
         type=int,

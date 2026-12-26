@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A stage's stdout reaches the caller as pytest writes it, progress marks included (needs stream-proc with `on_stdout_chunk`); `--idle` and `run_tests(idle=)` default 600 -> 1200, above a 900 s test timeout.
 - `plan` runs `uv export` only for the planned packages and their dependencies.
 - Renamed from `any-gate-python` (2026-12-01, ADR 0008): package `gate-runner-python`, module `gate_runner_python` (`python -m gate_runner_python`), config `[tool.gate-runner.python]`, env `GATE_RUNNER_FULL`. Entries below keep the old name; old `any-gate-python-v*` tags stay.
 - `run_tests` drops `PYTHONDONTWRITEBYTECODE` from the environment of every pytest process (agent hosts set it; each child Python then recompiled every import on every start, about 2x CPU on a2kay's server-starting tests, a2kay-8dei). Every other variable passes through unchanged.

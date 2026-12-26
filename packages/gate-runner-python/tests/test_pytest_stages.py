@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
+from gate_runner.runner import RUNNER_IDLE_S
 from gate_runner_python import stages as run_module
 from gate_runner_python.cli import main
 from gate_runner_python.stages import run_tests
@@ -316,3 +317,43 @@ def test_scenarios_in_feature_files_size_the_pool_too(project: Callable[..., Pat
     said: list[str] = []
     assert _run(root, workers=None, on_output=said.append).ok
     assert any("for 201 tests" in line for line in said)
+
+
+PYTEST_TEST_TIMEOUT_S = 900
+
+SENTINEL_SUITE = """
+import threading
+from pathlib import Path
+
+
+def test_first():
+    pass
+
+
+def test_second():
+    for _ in range(600):
+        if Path("heard").exists():
+            return
+        threading.Event().wait(0.05)
+    raise AssertionError("the first test's progress mark never reached the caller")
+"""
+
+
+@pytest.mark.slow(budget=90, reason="starts real pytest with the installed sandbox plugins")
+def test_progress_reaches_the_caller_before_its_line_is_complete(project: Callable[..., Path]) -> None:
+    root = project(a=SENTINEL_SUITE)
+    heard: list[str] = []
+
+    def hear(text: str) -> None:
+        heard.append(text)
+        if text.startswith("."):
+            (root / "heard").touch()
+
+    outcome = _run(root, on_output=hear)
+
+    assert outcome.ok, "".join(heard)
+    assert "..  " in "".join(heard)
+
+
+def test_a_hung_test_is_named_before_its_stage_is_stopped_and_the_stage_before_the_runner() -> None:
+    assert PYTEST_TEST_TIMEOUT_S < run_module.STAGE_IDLE_S < RUNNER_IDLE_S
