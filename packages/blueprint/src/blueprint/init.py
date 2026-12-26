@@ -9,6 +9,7 @@ from fnmatch import fnmatchcase
 from typing import TYPE_CHECKING
 
 from blueprint import (
+    adoption_contracts,
     agents_block,
     agents_docs,
     config,
@@ -231,10 +232,12 @@ def write_npmrc(repo: Path) -> list[str]:
     return written
 
 
-def _floor_steps(repo: Path) -> list[str]:
+def _floor_steps(repo: Path, env: Mapping[str, str]) -> list[str]:
     today = local_today()
     extends = [_EXTENDS] if adopt.pending(repo, today) else []
-    return [*extends, floor_adoption.LABEL] if floor_adoption.due(repo, today) else extends
+    if not floor_adoption.due(repo, today):
+        return extends
+    return [*extends, floor_adoption.LABEL, *adoption_contracts.marker_breaks(repo, today, env)]
 
 
 def plan_steps(
@@ -248,7 +251,7 @@ def plan_steps(
         steps.append("the justfile parts (.config/blueprint/*.just)")
     if _PYTHON & set(stacks) and _preset_text(repo)[1]:
         steps.append("the linter preset tables absent from pyproject.toml")
-    steps += _floor_steps(repo)
+    steps += _floor_steps(repo, env)
     if _recipes_missing(repo, _kinds(profile)):
         steps.append("the stack's recipe files (tools/, policy/)")
     if npmrc_missing(repo):

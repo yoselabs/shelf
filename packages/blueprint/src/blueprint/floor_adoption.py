@@ -13,6 +13,7 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
 from blueprint import (
+    adoption_contracts,
     adoption_moves,
     code_files,
     comment_ban,
@@ -257,6 +258,7 @@ def command(repo: Path, today: date, env: Mapping[str, str]) -> int:
 
 
 def apply(repo: Path, env: Mapping[str, str], today: date) -> str:
+    sys.stdout.writelines(f"{line}\n" for line in adoption_contracts.marker_breaks(repo, today, env))
     argv = pinned_render.command(repo, "adopt")
     if argv is None:
         return run(repo, today, env).error
