@@ -309,6 +309,6 @@ def test_consumers_are_replayed_at_the_same_time_each_from_its_own_copy_of_the_c
     assert len(set(seen)) == 2
 
 
-@pytest.mark.parametrize(("env", "mdatp", "slots"), [({"GATE_SLOTS": "3"}, None, 3), ({}, "/usr/local/bin/mdatp", 2), ({}, None, 5)])
+@pytest.mark.parametrize(("env", "mdatp", "slots"), [({"GATE_SLOTS": "3"}, None, 3), ({}, "found", 2), ({}, None, 5)])
 def test_no_more_consumers_run_at_once_than_this_box_runs_gates(env: dict[str, str], mdatp: str | None, slots: int) -> None:
     assert cr.gate_slots(env, lambda _name: mdatp) == slots

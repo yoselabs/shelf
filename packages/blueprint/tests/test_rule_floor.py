@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import importlib.util
 import json
 import re
 import subprocess
+import sys
 import tomllib
 from datetime import date
 from functools import cache
@@ -10,7 +12,19 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import findings, findings_baseline, floor, floor_adoption, floor_pins, gate_js, grants, node_lint, shelf_sources, toolchain
+from blueprint import (
+    adoption_moves,
+    findings,
+    findings_baseline,
+    floor,
+    floor_adoption,
+    floor_pins,
+    gate_js,
+    grants,
+    node_lint,
+    shelf_sources,
+    toolchain,
+)
 from blueprint.concerns.stacks.profile_data import load_profiles
 from blueprint.concerns.stacks.stack import judge_role
 from blueprint.config_at import read_jsonc
@@ -20,6 +34,7 @@ from blueprint.profile import detect, load_state
 from blueprint.testing import run_cli
 from hypothesis import given
 from hypothesis import strategies as st
+from pydantic import TypeAdapter
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -837,3 +852,114 @@ def test_json_without_leaves_exactly_the_other_members(held: dict[str, int], dat
     cut = data.draw(st.lists(st.sampled_from(sorted(held)), unique=True) if held else st.just(list[str]()))
     left = json.loads(replaced.json_without(json.dumps(held, indent=2), cut))
     assert left == {k: v for k, v in held.items() if k not in cut}
+
+
+def test_adoption_declares_python_at_its_project_and_marks_its_bare_folders(repo: Repo) -> None:
+    repo.write("pyproject.toml", '[project]\nname = "c"\nversion = "0.1.0"\n')
+    repo.write("src/c/__init__.py", "")
+    repo.write("src/c/data/samples.py", "x = 1\n")
+    repo.write("src/c/feature/__init__.py", "")
+    repo.write("src/c/feature/a.py", "x = 1\n")
+    repo.commit()
+    floor_adoption.declare_modules(repo.root, _TODAY)
+    held = tomllib.loads((repo.root / ".config/blueprint.toml").read_text(encoding="utf-8"))["module"]
+    assert [m["path"] for m in held] == ["."]
+    assert floor_adoption.package_markers(repo.root, _TODAY, repo.env) == ["src/c/data/__init__.py"]
+
+
+_GENERATOR = (
+    '\n[[tool.blueprint.gate.generated]]\nname = "g"\ncommand = "mkdir -p {out}/gen && echo new > {out}/gen/a.txt"\noutputs = ["gen"]\n'
+)
+_PYPROJECT = '[project]\nname = "c"\nversion = "0.1.0"\ndependencies = ["pydantic>=2.7,<3"]\n'
+_RECORDS = (
+    "from __future__ import annotations\n\nfrom dataclasses import dataclass\nfrom typing import TypedDict\n\n\n"
+    '@dataclass(frozen=True)\nclass Plain:\n    """Schema text.\n\n    Second line.\n    """\n\n    x: int = 0\n\n\n'
+    'class Mapped(TypedDict):\n    """A "quoted" one."""\n\n    y: int\n'
+)
+
+
+def _schemas(path: Path) -> list[object]:
+    spec = importlib.util.spec_from_file_location("records_under_test", path)
+    assert spec
+    assert spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module.__name__] = module
+    try:
+        spec.loader.exec_module(module)
+        return [TypeAdapter(module.__dict__[name]).json_schema() for name in ("Plain", "Mapped")]
+    finally:
+        del sys.modules[module.__name__]
+
+
+def test_a_published_schema_docstring_moves_into_the_schema_config_and_the_schema_is_unchanged(repo: Repo) -> None:
+    repo.write("pyproject.toml", _PYPROJECT)
+    path = repo.write("a.py", _RECORDS)
+    before = _schemas(path)
+    assert adoption_moves.move_schema_docstrings(repo.root) == ["a.py"]
+    assert '"""' not in path.read_text(encoding="utf-8")
+    assert _schemas(path) == before
+
+
+def test_a_docstring_that_cannot_move_stays_and_the_others_move(repo: Repo) -> None:
+    repo.write("pyproject.toml", _PYPROJECT)
+    path = repo.write("a.py", _RECORDS + '\n\nfrom enum import Enum\n\n\nclass Kind(Enum):\n    """Kept."""\n\n    A = 1\n')
+    adoption_moves.move_schema_docstrings(repo.root)
+    text = path.read_text(encoding="utf-8")
+    assert '"""Kept."""' in text
+    assert "Second line." in text
+    assert '"""Schema text.' not in text
+
+
+def test_a_group_registered_without_text_gets_its_class_docstring_as_description(repo: Repo) -> None:
+    repo.write("a.py", 'class Cls:\n    """Group text."""\n')
+    repo.write("b.py", 'from a import Cls\n\napp.include(Cls, group="g")\n')
+    assert adoption_moves.describe_and_move(repo.root) == ["b.py"]
+    text = (repo.root / "b.py").read_text(encoding="utf-8")
+    assert 'app.include(Cls, group="g", description="Group text.")' in text
+
+
+def test_fixtures_are_put_back_as_they_were_whatever_a_fixer_did(repo: Repo) -> None:
+    repo.write("tests/fixtures/snap.py", "x=1\n")
+    repo.commit()
+    held = adoption_moves.protected(repo.root)
+    repo.write("tests/fixtures/snap.py", "x = 1\n")
+    assert adoption_moves.restore(repo.root, held) == ["tests/fixtures/snap.py"]
+    assert (repo.root / "tests/fixtures/snap.py").read_text(encoding="utf-8") == "x=1\n"
+
+
+def test_an_allow_entry_that_hides_nothing_is_deleted(repo: Repo) -> None:
+    repo.write(".config/hidden-files/allow.toml", '[allow]\n"*.md" = { reason = "gone" }\n')
+    repo.write("a.py", "x = 1\n")
+    repo.commit()
+    assert adoption_moves.drop_dead_entries(repo.root) == [".config/hidden-files/allow.toml"]
+    assert tomllib.loads((repo.root / ".config/hidden-files/allow.toml").read_text(encoding="utf-8")) == {"allow": {}}
+
+
+def test_a_stale_generated_file_is_written_from_its_generator(repo: Repo) -> None:
+    repo.write(
+        "pyproject.toml",
+        _PYPROJECT + _GENERATOR,
+    )
+    repo.write("gen/a.txt", "old\n")
+    repo.write("gen/left.txt", "old\n")
+    repo.commit()
+    assert sorted(adoption_moves.regenerate(repo.root)) == ["gen/a.txt", "gen/left.txt"]
+    assert (repo.root / "gen/a.txt").read_text(encoding="utf-8") == "new\n"
+    assert not (repo.root / "gen/left.txt").exists()
+
+
+def test_a_biome_negation_that_skips_hand_written_files_is_cut_and_one_for_generated_files_stays(repo: Repo) -> None:
+    repo.declare_module("ui")
+    repo.write("ui/biome.jsonc", '{\n  // keep\n  "files": { "includes": ["src/**", "!src/fixtures", "!src/gen"] }\n}\n')
+    repo.write("ui/src/fixtures/a.json", "{}\n")
+    repo.write("ui/src/gen/a.ts", "export const a = 1;\n")
+    repo.write(
+        "pyproject.toml",
+        _PYPROJECT + '\n[[tool.blueprint.gate.generated]]\nname = "g"\ncommand = "true"\noutputs = ["ui/src/gen"]\n',
+    )
+    repo.write(".config/hidden-files/allow.toml", '[allow]\n"ui/src/fixtures" = { reason = "r" }\n"ui/src/gen" = { reason = "r" }\n')
+    repo.commit()
+    assert adoption_moves.lift_exclusions(repo.root) == ["ui/biome.jsonc"]
+    assert (repo.root / "ui/biome.jsonc").read_text(encoding="utf-8") == (
+        '{\n  // keep\n  "files": { "includes": ["src/**", "!src/gen"] }\n}\n'
+    )

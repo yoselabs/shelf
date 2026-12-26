@@ -1,21 +1,27 @@
 from __future__ import annotations
 
 import ast
+import base64
+import json
+import subprocess
+import sys
 import warnings
 from collections import Counter
-from pathlib import PurePosixPath
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
 from blueprint import code_files, escape_scan
-from blueprint.tools import test_marks
+from blueprint.tools import test_marks, uv_interpreter
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator
-    from pathlib import Path
 
     from blueprint.escape_scan import Key
 
 RECORD = ".config/constructs.json"
+_NAMED = 3
+_TIMEOUT = 300.0
+_WORKER = "import sys; sys.path.insert(0, sys.argv[1]); from blueprint import constructs; constructs.answer()"
 RULES = ("broad-except", "suppress-broad", "cast", "any", "test-skip", "test-xfail", "patch-own")
 _BROAD = frozenset({"Exception", "BaseException", "builtins.Exception", "builtins.BaseException"})
 _PATCHERS = frozenset(
@@ -102,12 +108,9 @@ def _marks(called: str) -> Iterator[str]:
 
 
 def rules(path: str, text: str, own: frozenset[str]) -> list[str]:
-    try:
-        with warnings.catch_warnings():
-            warnings.simplefilter("ignore", SyntaxWarning)
-            tree = ast.parse(text)
-    except (SyntaxError, ValueError):
-        return []
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", SyntaxWarning)
+        tree = ast.parse(text)
     names, test, out = _Names(tree), _is_test(path), list[str]()
     quoted = [part for expr in _annotations(tree) for part in ast.walk(expr)]
     for node in [*ast.walk(tree), *quoted]:
@@ -129,11 +132,6 @@ def own_packages(paths: Iterable[str]) -> frozenset[str]:
     return frozenset(tops - {"tests", "test", ""})
 
 
-def _constructs_in(path: str, data: bytes, own: frozenset[str]) -> Counter[Key]:
-    text = data.decode("utf-8-sig", errors="replace")  # lossy-ok: detect
-    return Counter((rule, path) for rule in rules(path, text, own))
-
-
 def _python_files(repo: Path) -> list[str]:
     files = code_files.listed(repo, code_files.PYTHON)
     if files is None:
@@ -142,18 +140,54 @@ def _python_files(repo: Path) -> list[str]:
     return files
 
 
+def _constructs_in(path: str, data: bytes, own: frozenset[str]) -> Counter[Key]:
+    text = data.decode("utf-8-sig", errors="replace")  # lossy-ok: detect
+    return Counter((rule, path) for rule in rules(path, text, own))
+
+
+def _judged_by_the_target(repo: Path, files: list[tuple[str, bytes]], own: frozenset[str]) -> Counter[Key]:
+    names = ", ".join(path for path, _ in files[:_NAMED])
+    refused = f"cannot count the constructs of {names}: this Python does not parse it"
+    interpreter = uv_interpreter.of_the_repo(repo, refused)
+    asked = json.dumps({"own": sorted(own), "files": [[path, base64.b64encode(data).decode()] for path, data in files]})
+    done = subprocess.run(
+        [interpreter.path, "-I", "-c", _WORKER, str(Path(__file__).parents[1])],
+        input=asked,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=_TIMEOUT,
+    )
+    if done.returncode:
+        message = f"{refused}, and neither does {interpreter.version}: {done.stderr.strip().splitlines()[-1:]}"
+        raise ValueError(message)
+    return Counter({(rule, path): n for rule, path, n in json.loads(done.stdout)})
+
+
+def answer() -> None:
+    asked = json.load(sys.stdin)
+    out: Counter[Key] = Counter()
+    for path, data in asked["files"]:
+        out += _constructs_in(path, base64.b64decode(data), frozenset(asked["own"]))
+    sys.stdout.write(json.dumps([[rule, path, n] for (rule, path), n in out.items()]))
+
+
+def _tallied(repo: Path, files: Iterable[tuple[str, bytes]], own: frozenset[str]) -> Counter[Key]:
+    out: Counter[Key] = Counter()
+    unparsed: list[tuple[str, bytes]] = []
+    for path, data in files:
+        try:
+            out += _constructs_in(path, data, own)
+        except (SyntaxError, ValueError):
+            unparsed.append((path, data))
+    return out + _judged_by_the_target(repo, unparsed, own) if unparsed else out
+
+
 def measure(repo: Path) -> Counter[Key]:
     files = _python_files(repo)
-    own = own_packages(files)
-    out: Counter[Key] = Counter()
-    for path in files:
-        out += _constructs_in(path, (repo / path).read_bytes(), own)
-    return out
+    return _tallied(repo, ((path, (repo / path).read_bytes()) for path in files), own_packages(files))
 
 
 def at_commit(repo: Path, commit: str, paths: Iterable[str]) -> Counter[Key]:
     own = own_packages(_python_files(repo))
-    out: Counter[Key] = Counter()
-    for path, data in escape_scan.blobs(repo, commit, paths):
-        out += _constructs_in(path, data, own)
-    return out
+    return _tallied(repo, escape_scan.blobs(repo, commit, paths), own)

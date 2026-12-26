@@ -74,14 +74,7 @@ def _linter_roots(ctx: Context, project: PurePosixPath, folders: set[PurePosixPa
     return {base.joinpath(*name.split(".")) for name in names for base in (project, project / "src")} & folders
 
 
-@check(
-    _ID,
-    "every folder of a root package that holds Python has an `__init__.py`: import-linter and coverage skip a folder without one",
-    applies=_on_python,
-    applies_when=_ON_PYTHON,
-    layer="stack",
-)
-def package_folders(ctx: Context) -> Finding:
+def bare_folders(ctx: Context) -> tuple[set[PurePosixPath], list[str], list[str]]:
     listing = ctx.listing()
     files = [PurePosixPath(f) for f in (listing.visible if listing else ()) if (ctx.repo / f).is_file()]
     sources = [f for f in files if f.suffix == ".py"]
@@ -96,11 +89,23 @@ def package_folders(ctx: Context) -> Finding:
             roots |= _linter_roots(ctx, project, folders)
         except configparser.Error as error:
             unreadable.append(f"{project}: {' '.join(str(error).split())}")
+    bare = sorted(str(f) for f in folders - packages if any(f.is_relative_to(r) for r in roots))
+    return roots, bare, unreadable
+
+
+@check(
+    _ID,
+    "every folder of a root package that holds Python has an `__init__.py`: import-linter and coverage skip a folder without one",
+    applies=_on_python,
+    applies_when=_ON_PYTHON,
+    layer="stack",
+)
+def package_folders(ctx: Context) -> Finding:
+    roots, bare, unreadable = bare_folders(ctx)
     if unreadable:
         return failing(f"an import-linter config cannot be read, so its root packages are unknown: {'; '.join(unreadable)}", "repair it")
     if not roots:
         return not_applicable("no root package: no `src/<name>/`, package beside a pyproject.toml, or import-linter root holds Python")
-    bare = sorted(str(f) for f in folders - packages if any(f.is_relative_to(r) for r in roots))
     open_ = [f for f in bare if ctx.excused(_ID, f) is None]
     if not open_:
         excused = f", {len(bare)} excused by override" if bare else ""

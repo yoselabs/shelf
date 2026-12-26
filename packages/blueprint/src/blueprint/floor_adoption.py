@@ -9,10 +9,11 @@ import sys
 import tempfile
 import tomllib
 from dataclasses import dataclass
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
 from blueprint import (
+    adoption_moves,
     code_files,
     comment_ban,
     config,
@@ -29,9 +30,11 @@ from blueprint import (
     toolchain,
     upgrade_steps,
 )
+from blueprint.concerns.python import python_layout
 from blueprint.floor import adopt, javascript, replaced
+from blueprint.model import Context
 from blueprint.names import canonical_name
-from blueprint.profile import load_state
+from blueprint.profile import detect, load_state
 from blueprint.tools import biome as biome_tool
 from blueprint.tools import floor_ruff, node_commands
 
@@ -165,12 +168,31 @@ def _topmost(wanted: set[tuple[str, str]]) -> list[tuple[str, str]]:
         wanted = {(posixpath.dirname(p) or "." if p in twins else p, stack) for p, stack in kept}
 
 
+def _home(repo: Path, rel: str, stack: str) -> str:
+    folder = posixpath.dirname(rel) or "."
+    if stack != code_files.PYTHON:
+        return folder
+    name = config.manifest(repo).name
+    above = (str(parent) for parent in PurePosixPath(rel).parents)
+    return next((parent for parent in above if (repo / parent / name).is_file()), folder)
+
+
+def package_markers(repo: Path, today: date, env: Mapping[str, str]) -> list[str]:
+    context = Context(repo=repo, profile=detect(repo, load_state(repo, today)), env=dict(env))
+    written = []
+    for folder in python_layout.bare_folders(context)[1]:
+        marker = repo / folder / "__init__.py"
+        with marker.open("a", encoding="utf-8"):
+            written.append(f"{folder}/__init__.py")
+    return written
+
+
 def declare_modules(repo: Path, today: date) -> list[str]:
     found = code_files.code_files(repo) or []
     modules = tuple((m.path, m.stack) for m in load_state(repo, today).modules)
     excepted = code_files.exceptions(repo, today)
     loose = [f for f in found if f.language != code_files.UNKNOWN and not code_files.owned(f, modules) and not excepted(f.path)]
-    wanted = _topmost({(posixpath.dirname(f.path) or ".", f.language) for f in loose})
+    wanted = _topmost({(_home(repo, f.path, f.language), f.language) for f in loose})
     if not wanted:
         return []
     state = repo / config.STATE_FILE
@@ -185,18 +207,26 @@ def run(repo: Path, today: date, env: Mapping[str, str]) -> Adopted:
     written = adopt.write(repo, today)
     if error := _freeze(repo, today):
         return Adopted(error=error)
+    held = adoption_moves.protected(repo)
     written += replaced.drop(repo, today)
+    written += adoption_moves.lift_exclusions(repo)
     written += root_ruff(repo, today)
     written += declare_modules(repo, today)
+    written += package_markers(repo, today, env)
     pinned = floor_pins.write(repo, env)
     if pinned.error:
         return Adopted(error=pinned.error)
     written += pinned.written
+    written += adoption_moves.describe_and_move(repo)
     published = comment_ban.publishes_records(repo)
     written += comment_ban.fix(repo, comment_ban.code(repo), records_published=published)
     _python_fixes(repo)
     if error := _biome_fixes(repo) or _rebuild(repo):
         return Adopted(error=error)
+    adoption_moves.restore(repo, held)
+    written = [rel for rel in written if rel not in held]
+    written += adoption_moves.regenerate(repo)
+    written += adoption_moves.drop_dead_entries(repo)
     if error := _freeze(repo, today):
         return Adopted(error=error)
     code, said = _quiet(findings_baseline.baseline, repo, lock_it=True)
