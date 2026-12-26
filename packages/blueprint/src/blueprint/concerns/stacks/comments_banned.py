@@ -24,7 +24,7 @@ def judge(ctx: Context) -> Finding:
         return failing(str(exc), _FIX, FixedBy.AGENT)
     if not found:
         return passing("no comment or docstring beyond what a program reads or the owner approved")
-    shown = "; ".join(f"{h.path}:{h.line} {h.rule}" for h in found[:3])
+    shown = "; ".join(f"{h.path}:{h.line} {h.rule}" for h in comment_ban.blocking_first(found)[:3])
     return failing(f"{len(found)} found: {shown}", _FIX, FixedBy.AGENT)
 
 

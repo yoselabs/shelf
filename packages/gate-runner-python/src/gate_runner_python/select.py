@@ -164,9 +164,11 @@ def _hash_tree(digest: hashlib._Hash, root: Path, base: Path) -> None:
         digest.update(path.read_bytes())
 
 
-def _exports(repo: Path, graph: dict[str, set[str]], exporter: Exporter) -> dict[str, str] | None:
+def _exports(repo: Path, packages: set[str], exporter: Exporter) -> dict[str, str] | None:
+    if not packages:
+        return {}
     try:
-        return exporter(repo, sorted(graph))
+        return exporter(repo, sorted(packages))
     except ExportError:
         return None
 
@@ -242,7 +244,8 @@ def _fingerprint(
 
 def plan(repo: Path, paths: list[str], exporter: Exporter = package_exports, env: Mapping[str, str] | None = None) -> list[tuple[str, str]]:
     graph, _ = workspace(repo)
-    exports = _exports(repo, graph, exporter)
+    keyed = {name for p in paths if p.startswith("packages/") for name in _closure(graph, p.split("/")[1])}
+    exports = _exports(repo, keyed, exporter)
     rules = Rules.load(repo)
     ids = _tree_ids(repo, _wanted(graph, rules, repo), env) if any(p.startswith("packages/") for p in paths) else None
     return [(p, _fingerprint(repo, graph, p.split("/")[1], exports, rules, ids=ids) if p.startswith("packages/") else "") for p in paths]

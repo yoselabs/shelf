@@ -16,9 +16,20 @@ mode, tag, *args = sys.argv[1:]
 state, pin = pathlib.Path(".replay-state"), pathlib.Path("backend/pyproject.toml")
 if mode == "needs-trust" and str(pathlib.Path.cwd().resolve()) not in os.environ.get("MISE_TRUSTED_CONFIG_PATHS", "").split(os.pathsep):
     sys.exit("mise ERROR: config is not trusted")
+if mode == "needs-python" and os.environ.get("UV_PYTHON") != "3.15":
+    sys.exit("the engine cannot parse this project's Python")
 if mode == "apply-fails" and args[0] == "apply":
     print(*(f"line {n}" for n in range(60)), sep="\\n")
     print("apply: failed; every file is back as it was before apply", file=sys.stderr)
+    sys.exit(1)
+if mode == "verify-red" and args[0] == "apply":
+    import subprocess
+    common = subprocess.run(["git", "rev-parse", "--git-common-dir"], capture_output=True, text=True, check=True).stdout.strip()
+    run = pathlib.Path(common, "gate-logs", "blueprint-verify", "run-now")
+    run.mkdir(parents=True, exist_ok=True)
+    (run / "lint.log").write_text("lint said why")
+    print(f"gate.clean-clone: `just check` step lint, test fails in a fresh clone (3s): boom (log: {run / 'lint.log'})")
+    print("apply: the gate is red")
     sys.exit(1)
 if mode == "crash":
     print("blueprint: agent-doc templates unavailable: any-knowledge is missing", file=sys.stderr)
@@ -168,6 +179,17 @@ def test_the_engine_runs_in_a_tree_whose_mise_config_is_trusted_for_that_throwaw
     assert replay_in(tmp_path, "needs-trust")["consumers"]["consumer"]["flags"] == []
 
 
+def test_the_engine_runs_under_the_python_the_consumer_pins_so_it_can_parse_its_source(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    repo = fake_consumer(tmp_path).rename(root / "consumer")
+    (repo / "backend" / ".python-version").write_text("3.15\n", encoding="utf-8")
+    run_git(repo, "add", ".")
+    run_git(repo, "commit", "-q", "-m", "pin")
+    run_git(repo, "push", "-q", "origin", "HEAD:main")
+    assert replay_in(tmp_path, "needs-python")["green"] is True
+
+
 def test_the_real_engine_command_carries_the_agent_doc_templates_the_plan_reads(tmp_path: Path) -> None:
     found = cr.Candidate(tmp_path, "sha", "1.0.0", "blueprint-v1.0.0")
     argv = cr.real_commands().engine(found)
@@ -312,3 +334,32 @@ def test_consumers_are_replayed_at_the_same_time_each_from_its_own_copy_of_the_c
 @pytest.mark.parametrize(("env", "mdatp", "slots"), [({"GATE_SLOTS": "3"}, None, 3), ({}, "found", 2), ({}, None, 5)])
 def test_no_more_consumers_run_at_once_than_this_box_runs_gates(env: dict[str, str], mdatp: str | None, slots: int) -> None:
     assert cr.gate_slots(env, lambda _name: mdatp) == slots
+
+
+def test_a_red_verification_keeps_the_gate_logs_of_this_run_and_names_the_failing_steps(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    fake_consumer(tmp_path).rename(root / "consumer")
+    older = root / "consumer" / ".git" / "gate-logs" / "blueprint-verify" / "run-before"
+    older.mkdir(parents=True)
+    (older / "lint.log").write_text("stale", encoding="utf-8")
+    wired = replace(commands(tmp_path, "verify-red"), logs=tmp_path / "logs")
+    record = cr.replay(fake_shelf(tmp_path), "HEAD", consumers("consumer"), root, wired)
+    result = record["consumers"]["consumer"]
+    [flag] = result["flags"]
+    assert "failing steps: lint, test" in flag
+    [step] = [s for s in result["steps"] if s["name"] == "apply"]
+    kept = Path(str(step["gate_logs"])) / "blueprint-verify"
+    assert (kept / "run-now" / "lint.log").read_text(encoding="utf-8") == "lint said why"
+    assert not (kept / "run-before").exists()
+
+
+def test_a_red_check_names_every_failing_step(tmp_path: Path) -> None:
+    root = tmp_path / "root"
+    root.mkdir()
+    fake_consumer(tmp_path).rename(root / "consumer")
+    said = "print('FAIL lint (exit 1) 2s | log a'); print('FAIL build-check (exit 2) 1s | log b'); print('gate FAIL'); raise SystemExit(1)"
+    wired = replace(commands(tmp_path, "ok"), check=(sys.executable, "-c", said))
+    record = cr.replay(fake_shelf(tmp_path), "HEAD", consumers("consumer"), root, wired)
+    [flag] = record["consumers"]["consumer"]["flags"]
+    assert "failing steps: lint, build-check" in flag

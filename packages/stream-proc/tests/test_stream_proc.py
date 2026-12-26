@@ -16,6 +16,7 @@ from stream_proc.hold import TermHold, popen_held
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
+    from pathlib import Path
 
 PY = sys.executable
 needs_proc = pytest.mark.skipif(not proctable.has_table(), reason="needs a process table")
@@ -494,3 +495,23 @@ def test_a_cap_with_no_process_table_is_refused_before_anything_runs(monkeypatch
     monkeypatch.setattr(proctable, "has_table", lambda: False)
     with pytest.raises(stream_proc.StreamProcError):
         run(py("raise SystemExit(0)"), timeout=5, max_rss=1024)
+
+
+def test_stdout_reaches_a_chunk_caller_before_its_line_ends(tmp_path: Path) -> None:
+    heard = tmp_path / "heard"
+    child = (
+        "import pathlib, sys, threading\n"
+        "sys.stdout.write('.')\n"
+        "sys.stdout.flush()\n"
+        f"while not pathlib.Path({str(heard)!r}).exists():\n"
+        "    threading.Event().wait(0.05)\n"
+    )
+    chunks: list[bytes] = []
+
+    def hear(chunk: bytes) -> None:
+        chunks.append(chunk)
+        heard.touch()
+
+    res = run(py(child), on_stdout_chunk=hear, timeout=60)
+
+    assert (res.returncode, b"".join(chunks)) == (0, b".")
