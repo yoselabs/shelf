@@ -802,3 +802,15 @@ def test_adoption_pins_the_missing_tools_and_moves_biome_to_the_floors_version(r
     tools = tomllib.loads((repo.root / ".config/mise.toml").read_text(encoding="utf-8"))["tools"]
     assert tools["github:biomejs/biome"]["version"] == "2.6.11"
     assert tools["shellcheck"] == "0.12.0"
+
+
+def test_adoption_declares_a_module_for_code_no_module_holds(repo: Repo) -> None:
+    repo.write(".config/blueprint.toml", '[[module]]\npath = "backend"\nstack = "python"\n')
+    repo.write("backend/a.py", "x = 1\n")
+    repo.write("backend/gates/read.js", "export const x = 1;\n")
+    repo.write("hooks/run", "#!/bin/sh\necho 1\n")
+    repo.commit()
+    assert floor_adoption.declare_modules(repo.root, _TODAY) == [".config/blueprint.toml"]
+    held = tomllib.loads((repo.root / ".config/blueprint.toml").read_text(encoding="utf-8"))["module"]
+    assert [(m["path"], m["stack"]) for m in held] == [("backend", "python"), ("backend/gates", "node"), ("hooks", "shell")]
+    assert floor_adoption.declare_modules(repo.root, _TODAY) == []

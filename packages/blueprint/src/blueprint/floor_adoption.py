@@ -15,6 +15,7 @@ from typing import TYPE_CHECKING
 from blueprint import (
     code_files,
     comment_ban,
+    config,
     escape_ledger,
     findings,
     findings_baseline,
@@ -153,16 +154,33 @@ def _freeze(repo: Path, today: date) -> str:
     return "" if not code else f"the silencer records refuse to lock: {said.strip()[:_SHOWN]}"
 
 
+def declare_modules(repo: Path, today: date) -> list[str]:
+    found = code_files.code_files(repo) or []
+    modules = tuple((m.path, m.stack) for m in load_state(repo, today).modules)
+    excepted = code_files.exceptions(repo, today)
+    loose = [f for f in found if f.language != code_files.UNKNOWN and not code_files.owned(f, modules) and not excepted(f.path)]
+    wanted = sorted({(posixpath.dirname(f.path) or ".", f.language) for f in loose})
+    if not wanted:
+        return []
+    state = repo / config.STATE_FILE
+    before = state.read_text(encoding="utf-8").rstrip() if state.is_file() else ""
+    added = "".join(f'\n\n[[module]]\npath = {json.dumps(path)}\nstack = "{stack}"' for path, stack in wanted)
+    state.parent.mkdir(parents=True, exist_ok=True)
+    state.write_text(f"{before}{added}\n".lstrip(), encoding="utf-8")
+    return [config.STATE_FILE]
+
+
 def run(repo: Path, today: date, env: Mapping[str, str]) -> Adopted:
     written = adopt.write(repo, today)
     if error := _freeze(repo, today):
         return Adopted(error=error)
     written += replaced.drop(repo, today)
+    written += root_ruff(repo, today)
+    written += declare_modules(repo, today)
     pinned = floor_pins.write(repo, env)
     if pinned.error:
         return Adopted(error=pinned.error)
     written += pinned.written
-    written += root_ruff(repo, today)
     for rel in comment_ban.fix(repo, comment_ban.code(repo)):
         written.append(rel)
     _python_fixes(repo)
