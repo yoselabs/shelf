@@ -181,8 +181,8 @@ def run(repo: Path, today: date, env: Mapping[str, str]) -> Adopted:
     if pinned.error:
         return Adopted(error=pinned.error)
     written += pinned.written
-    for rel in comment_ban.fix(repo, comment_ban.code(repo)):
-        written.append(rel)
+    silent = comment_ban.publishes_no_records(repo)
+    written += comment_ban.fix(repo, comment_ban.code(repo), unpublished_records=silent)
     _python_fixes(repo)
     if error := _biome_fixes(repo) or _rebuild(repo):
         return Adopted(error=error)

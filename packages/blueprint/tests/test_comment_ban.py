@@ -311,3 +311,22 @@ def test_a_node_modules_declared_build_output_is_generated_so_no_linter_reads_it
     assert "served/app.js" not in comment_ban.code(repo.root)
     assert "served/app.js" not in (code_files.listed(repo.root, code_files.NODE) or [])
     assert "ui/src/a.js" in (code_files.listed(repo.root, code_files.NODE) or [])
+
+
+_RECORD = 'from dataclasses import dataclass\n\n\n@dataclass\nclass A:\n    """Doc."""\n\n    x: int = 0\n'
+
+
+@pytest.mark.parametrize(
+    ("elsewhere", "removed"),
+    [
+        ("import os\n", True),
+        ("from pydantic import TypeAdapter\n", False),
+        ("import fastmcp\n", False),
+        ("from a import A\n\nprint(A.__doc__)\n", False),
+    ],
+)
+def test_a_record_docstring_goes_at_adoption_only_where_no_code_can_publish_it(repo: Repo, elsewhere: str, *, removed: bool) -> None:
+    repo.write("a.py", _RECORD)
+    repo.write("b.py", elsewhere)
+    comment_ban.fix(repo.root, comment_ban.code(repo.root), unpublished_records=comment_ban.publishes_no_records(repo.root))
+    assert ('"""Doc."""' not in (repo.root / "a.py").read_text(encoding="utf-8")) is removed
