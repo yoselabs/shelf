@@ -11,7 +11,7 @@ import tomllib
 import warnings
 from collections import Counter
 from inspect import cleandoc
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from blueprint import code_files, comment_ban, config, floor, generated, hidden_files, node_gate, schema_types
@@ -27,7 +27,6 @@ _TIMEOUT = 1800.0
 _SCHEMA_LIBRARY = "pydantic"
 _GROUP_RULE = "py-group-needs-description"
 _SCHEMA_RULE = "py-schema-docstring"
-_HELD = frozenset({"fixtures", "_fixtures", "__snapshots__", "testdata"})
 
 
 def _python_texts(repo: Path) -> dict[str, str]:
@@ -35,7 +34,7 @@ def _python_texts(repo: Path) -> dict[str, str]:
     return {
         rel: (repo / rel).read_text(encoding="utf-8", errors="surrogateescape")
         for rel in files
-        if (repo / rel).is_file() and not _HELD & set(PurePosixPath(rel).parts)
+        if (repo / rel).is_file() and not code_files.is_fixture(rel)
     }
 
 
@@ -158,7 +157,7 @@ def protected(repo: Path) -> dict[str, bytes]:
     return {
         rel: (repo / rel).read_bytes()
         for rel in tracked.stdout.split("\0")
-        if rel and (repo / rel).is_file() and (_HELD & set(PurePosixPath(rel).parts) or rel in hidden)
+        if rel and (repo / rel).is_file() and (code_files.is_fixture(rel) or rel in hidden)
     }
 
 

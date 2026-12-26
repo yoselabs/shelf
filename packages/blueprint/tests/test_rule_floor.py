@@ -14,6 +14,9 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint import (
     adoption_moves,
+    code_files,
+    comment_ban,
+    comment_frozen,
     findings,
     findings_baseline,
     floor,
@@ -981,3 +984,38 @@ def test_a_fixture_is_linted_but_its_layout_is_never_judged(repo: Repo) -> None:
     assert not {path for category, path in found if category in {"format", "assist/source/organizeImports"} and "fixtures" in path}
     assert ("format", "src/kept.json") in found
     assert ("lint/suspicious/noDoubleEquals", "src/fixtures/a.js") in found
+
+
+def test_a_python_fixture_is_linted_but_never_formatted() -> None:
+    assert code_files.laid_out(["tests/fixtures/a.py", "skills/_fixtures/b.py", "src/fixtures_loader.py"]) == ["src/fixtures_loader.py"]
+
+
+def test_adoption_freezes_an_oversize_file_and_it_only_shrinks(repo: Repo) -> None:
+    repo.write("pyproject.toml", '[project]\nname = "c"\nversion = "0.1.0"\n')
+    repo.write("src/c/__init__.py", "")
+    repo.write("src/c/big.py", "x = 1\n" * 900)
+    repo.commit()
+    assert floor_adoption.freeze_sizes(repo.root, repo.env) == [".config/ratchets.json"]
+    assert "900" in (repo.root / ".config/ratchets.json").read_text(encoding="utf-8")
+    repo.write("src/c/big.py", "x = 1\n" * 950)
+    assert floor_adoption.freeze_sizes(repo.root, repo.env) == [".config/ratchets.json"]
+    assert "900" in (repo.root / ".config/ratchets.json").read_text(encoding="utf-8")
+
+
+_UNMOVABLE = 'from enum import Enum\n\n\nclass Kind(Enum):\n    """Kept."""\n\n    A = 1\n'
+
+
+def test_a_schema_docstring_that_cannot_move_is_frozen_and_only_shrinks(repo: Repo) -> None:
+    repo.write("a.py", _UNMOVABLE)
+    repo.write("b.py", "import pydantic\n")
+    repo.commit()
+
+    def left() -> list[str]:
+        hits = comment_ban.scan(repo.root, comment_ban.code(repo.root), records_published=True)
+        return [hit.path for hit in comment_frozen.unfrozen(repo.root, hits, _TODAY)]
+
+    assert left() == ["a.py"]
+    repo.write(".config/rule-floor.json", '{"comments:py-schema-docstring a.py": 1}\n')
+    assert left() == []
+    repo.write("a.py", _UNMOVABLE + '\n\nclass Other(Enum):\n    """New."""\n')
+    assert left() == ["a.py", "a.py"]

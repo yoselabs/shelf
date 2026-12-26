@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, NotRequired, TypedDict
 
-from blueprint import approvals, code_files, comment_directives, config, floor, schema_types
+from blueprint import approvals, code_files, comment_directives, comment_frozen, config, floor, schema_types
 
 if TYPE_CHECKING:
     import re
@@ -319,7 +319,8 @@ def fix(repo: Path, targets: dict[str, str], *, records_published: bool) -> list
 
 def judge(repo: Path, files: Sequence[str] | None = None) -> int:
     try:
-        found = over(repo, scan(repo, code(repo, files), records_published=True), approvals.local_today())
+        today = approvals.local_today()
+        found = comment_frozen.unfrozen(repo, over(repo, scan(repo, code(repo, files), records_published=True), today), today)
     except ValueError as exc:
         sys.stderr.write(f"comments: {exc}\n")
         return 2

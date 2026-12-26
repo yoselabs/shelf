@@ -16,6 +16,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 ROW = "gate.code-owned"
+FIXTURE_FOLDERS = frozenset({"fixtures", "_fixtures", "__snapshots__", "testdata"})
 __all__ = ["NODE", "PYTHON", "ROW", "SHELL", "UNKNOWN", "CodeFile", "blueprint_owned", "code_files", "exceptions", "listed", "owned"]
 _REGULAR = ("100644", "100755")
 _HEAD = 256
@@ -66,6 +67,14 @@ def _git_paths(repo: Path, found: listing.FileListing | None) -> list[str] | Non
         return None
     paths = [p for p in found.tracked if found.modes[p] in _REGULAR]
     return sorted({*paths, *found.untracked})
+
+
+def is_fixture(rel: str) -> bool:
+    return not FIXTURE_FOLDERS.isdisjoint(PurePosixPath(rel).parts)
+
+
+def laid_out(files: list[str]) -> list[str]:
+    return [rel for rel in files if not is_fixture(rel)]
 
 
 def built(repo: Path) -> tuple[str, ...]:

@@ -4,7 +4,7 @@ import sys
 from collections import Counter
 from typing import TYPE_CHECKING
 
-from blueprint import approvals, code_files, escape_ledger, findings, gate_js, gate_py, node_gate, node_lint
+from blueprint import approvals, code_files, comment_ban, comment_frozen, escape_ledger, findings, gate_js, gate_py, node_gate, node_lint
 from blueprint.tools import biome as biome_tool
 from blueprint.tools import typescript as typescript_tool
 
@@ -39,7 +39,10 @@ def _everything(repo: Path, folder: Path) -> list[findings.Found] | None:
     if scripted is None:
         return None
     python = _python_findings(repo, folder)
-    return None if python is None else [*python, *scripted]
+    if python is None:
+        return None
+    hits = comment_ban.scan(repo, comment_ban.code(repo), records_published=True)
+    return [*python, *scripted, comment_frozen.measured(comment_ban.over(repo, hits, approvals.local_today()))]
 
 
 def _python_findings(repo: Path, folder: Path) -> list[findings.Found] | None:

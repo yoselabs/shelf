@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from blueprint import approvals, comment_ban
+from blueprint import approvals, comment_ban, comment_frozen
 from blueprint.model import Context, Finding, FixedBy, check, failing, passing
 
 _ID = "stack.comments-banned"
@@ -18,7 +18,8 @@ def judge(ctx: Context) -> Finding:
     names = sorted({*listed.modes, *listed.untracked})
     try:
         hits = comment_ban.scan(ctx.repo, comment_ban.code(ctx.repo, names), records_published=True)
-        found = comment_ban.over(ctx.repo, hits, ctx.today or approvals.local_today())
+        today = ctx.today or approvals.local_today()
+        found = comment_frozen.unfrozen(ctx.repo, comment_ban.over(ctx.repo, hits, today), today)
     except (ValueError, OSError) as exc:
         return failing(str(exc), _FIX, FixedBy.AGENT)
     if not found:

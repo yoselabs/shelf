@@ -17,6 +17,7 @@ from blueprint import (
     code_files,
     comment_ban,
     config,
+    coverage_lint,
     escape_ledger,
     findings,
     findings_baseline,
@@ -26,10 +27,12 @@ from blueprint import (
     node_gate,
     parts_folder,
     pinned_render,
+    ratchet,
     shelf_sources,
     toolchain,
     upgrade_steps,
 )
+from blueprint.concerns.layout import structure
 from blueprint.concerns.python import python_layout
 from blueprint.floor import adopt, javascript, replaced
 from blueprint.model import Context
@@ -151,6 +154,14 @@ def _ran(where: Path, argv: tuple[str, ...]) -> str:
     return "" if done.returncode == 0 else f"`{' '.join(argv)}` failed in {where.name}: {(done.stdout + done.stderr).strip()[-_SHOWN:]}"
 
 
+def freeze_sizes(repo: Path, env: Mapping[str, str]) -> list[str]:
+    sizes = structure.measure(coverage_lint.context(repo, env))
+    if not sizes:
+        return []
+    ratchet.command(repo, config.state(repo)[0].ratchets, dict(env), lock_it=True, own={structure.ROW: sizes})
+    return [ratchet.RECORD]
+
+
 def _freeze(repo: Path, today: date) -> str:
     code, said = _quiet(escape_ledger.command, repo, today, lock_it=True)
     return "" if not code else f"the silencer records refuse to lock: {said.strip()[:_SHOWN]}"
@@ -229,6 +240,7 @@ def run(repo: Path, today: date, env: Mapping[str, str]) -> Adopted:
     written += adoption_moves.drop_dead_entries(repo)
     if error := _freeze(repo, today):
         return Adopted(error=error)
+    written += freeze_sizes(repo, env)
     code, said = _quiet(findings_baseline.baseline, repo, lock_it=True)
     if code:
         return Adopted(error=f"the rule floor record cannot be locked: {said.strip()[-_SHOWN:]}")

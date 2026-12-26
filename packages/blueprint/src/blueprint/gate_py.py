@@ -179,7 +179,8 @@ def _run_lint(repo: Path, *, only_changed: bool) -> int:
     sys.stdout.write(f"gate-note: {len(targets)} {unit}\n")
     checked = judged_ruff(repo, targets, only_these=only_changed or files is None)
     ruff = toolchain.for_stack("python").argv("ruff", repo)
-    formatted = _call([*ruff, "format", "--check", *_NO_DOCUMENTS, *_EVERY_NAMED, *targets], repo)
+    judged = code_files.laid_out(targets)
+    formatted = _call([*ruff, "format", "--check", *_NO_DOCUMENTS, *_EVERY_NAMED, *judged], repo) if judged else 0
     return checked or formatted
 
 
@@ -200,10 +201,11 @@ def judged_ruff(folder: Path, targets: list[str], *, only_these: bool) -> int:
 
 def format_(repo: Path) -> int:
     files = code(repo, code_files.PYTHON)
-    if files == []:
+    judged = None if files is None else code_files.laid_out(files)
+    if judged == []:
         return 0
     ruff = toolchain.for_stack("python").argv("ruff", repo)
-    return _call([*ruff, "format", *_NO_DOCUMENTS, *_EVERY_NAMED, *(files or ["."])], repo)
+    return _call([*ruff, "format", *_NO_DOCUMENTS, *_EVERY_NAMED, *(judged or ["."])], repo)
 
 
 def spell(repo: Path) -> int:
