@@ -40,7 +40,7 @@ def read(root: Path) -> list[dict[str, object]]:
 
 
 def _seconds(rows: Sequence[Mapping[str, object]], step: str) -> list[int]:
-    ran = (row for row in rows if row.get("step") == step and row.get("status") in ("pass", "FAIL"))
+    ran = (row for row in rows if row.get("step") == step and row.get("status") in ("pass", "FAIL", "fail"))
     return [secs for row in ran if isinstance(secs := row.get("seconds"), int)]
 
 

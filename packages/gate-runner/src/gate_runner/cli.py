@@ -339,11 +339,11 @@ def _steps(args: argparse.Namespace) -> int:
         return BUSY
 
 
-def _judged_files(repo: Path, receipts: Receipts | None, entered: str | None) -> dict[str, str] | None:
+def _judged_files(repo: Path, receipts: Receipts | None, entered: str | None) -> tuple[dict[str, str] | None, str | None]:
     if receipts is None:
-        return None
-    GateState(repo, receipts, os.environ).holding(entered)
-    return inputs.files_of(repo, os.environ)
+        return None, None
+    held = GateState(repo, receipts, os.environ).holding(entered)
+    return inputs.files_of(repo, os.environ), held
 
 
 def _gate_held(
@@ -359,8 +359,10 @@ def _gate_held(
     queued: float,
 ) -> int:
     receipts = args.receipts
-    files = _judged_files(repo, receipts, args.entered)
+    files, held = _judged_files(repo, receipts, args.entered)
     skip, why = _decide(args, repo, receipts, files)
+    if run is not None:
+        run.judged(held)
     hooked = step_opens.prepare(Path(folder)) if args.opens or args.reads else None
     counted = hooked if args.opens else None
     step_env = {**env, "GATE_READS_ROOT": reads.root_env(repo)} if args.reads else env
@@ -418,6 +420,9 @@ def _gate_held(
         raise
     if run is not None:
         run.finish("ok" if code == 0 else f"FAIL (exit {code})")
+        if code == 0 and (unproven := run.skipped_unproven()):
+            _say(f"gate: exit 0 but {', '.join(unproven)} were skipped without a receipt: the run is {run.verdict}, not a pass")
+            return 1
     return code
 
 
