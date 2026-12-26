@@ -10,8 +10,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 from blueprint import findings_baseline, floor, gate_js, grants, node_lint, toolchain
+from blueprint.concerns.stacks.profile_data import load_profiles
+from blueprint.concerns.stacks.stack import judge_role
 from blueprint.config_at import read_jsonc
 from blueprint.floor import adopt
+from blueprint.model import Context
+from blueprint.profile import detect, load_state
 from blueprint.testing import run_cli
 
 if TYPE_CHECKING:
@@ -567,3 +571,42 @@ def test_a_config_that_already_reaches_the_floor_is_left_alone(repo: Repo) -> No
     repo.write("ui/near.json", '{ "extends": ["../.config/blueprint/biome.base.json"] }\n')
     repo.write("ui/a.ts", "export {};\n")
     assert _adopted(repo) == []
+
+
+_SHAPES = [
+    ("biome", "linter", {"ui/biome.json": '{"extends": ["../.config/blueprint/biome.base.json"]}'}, True),
+    (
+        "biome",
+        "linter",
+        {"ui/biome.json": '{"extends": "./near.json"}', "ui/near.json": '{"extends": ["../.config/blueprint/biome.base.json"]}'},
+        True,
+    ),
+    ("biome", "linter", {"ui/biome.json": '{"extends": "//"}', "biome.json": '{"extends": [".config/blueprint/biome.base.json"]}'}, True),
+    ("biome", "linter", {"ui/biome.jsonc": "{}"}, False),
+    ("biome", "linter", {"ui/biome.json": '{"extends": ["./near.json"]}', "ui/near.json": "{}"}, False),
+    ("tsconfig", "types", {"ui/tsconfig.json": '{"extends": "../.config/blueprint/tsconfig.base.json"}'}, True),
+    (
+        "tsconfig",
+        "types",
+        {"ui/tsconfig.json": '{"extends": "./near"}', "ui/near.json": '{"extends": "../.config/blueprint/tsconfig.base.json"}'},
+        True,
+    ),
+    ("tsconfig", "types", {"ui/tsconfig.json": '{"extends": "./near.json"}', "ui/near.json": "{}"}, False),
+]
+
+
+@pytest.mark.parametrize(("tool", "role", "files", "reached"), _SHAPES)
+def test_a_profile_row_and_the_floor_check_read_the_same_chain(
+    repo: Repo, tool: str, role: str, files: dict[str, str], *, reached: bool
+) -> None:
+    for name, text in floor.bases().items():
+        repo.write(f".config/blueprint/{name}", text)
+    repo.write("ui/package.json", '{"name":"ui"}')
+    repo.write("ui/a.ts", "export {};\n")
+    for path, text in files.items():
+        repo.write(path, text)
+    refused = [p for p in floor.problems(repo.root, _TODAY) if p.startswith(f"ui/{tool}.") and "does not reach" in p]
+    assert (not refused) is reached
+    ctx = Context(repo=repo.root, profile=detect(repo.root, load_state(repo.root)), env=dict(repo.env))
+    judged = judge_role(ctx, "node", load_profiles()["node"], role, "biome ci tsc", root="ui")
+    assert (judged.verdict != "not-set-up") is reached, judged.evidence

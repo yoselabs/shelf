@@ -9,7 +9,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import gate_graph, gate_py, gate_test, gate_units, hook_config, profile, ruff_rules, versions
+from blueprint import approvals, floor, gate_graph, gate_py, gate_test, gate_units, hook_config, profile, ruff_rules, versions
 from blueprint.concerns.stacks.profile_data import Role, StackProfile, load_profiles
 from blueprint.model import (
     Finding,
@@ -90,7 +90,13 @@ def _resolve(ctx: Context, path: str, root: str) -> str:
     return path.replace("{root}", root).replace("{py}", "" if folder == "." else f"{folder}/").removeprefix("./")
 
 
+def _reaches_floor(ctx: Context, spec: dict[str, object], root: str) -> bool:
+    return floor.reaches(ctx.repo, _resolve(ctx, str(spec["path"]), root), ctx.today or approvals.local_today())
+
+
 def _computed_config(ctx: Context, spec: dict[str, object], root: str) -> bool | None:
+    if spec.get("reaches-floor"):
+        return _reaches_floor(ctx, spec, root)
     if spec.get("test-coverage"):
         return bool(gate_units.read_config(ctx.path(ctx.py_folder())).coverage)
     if "ruff-selects" in spec:
@@ -192,6 +198,8 @@ def _describe(spec: dict[str, object], ctx: Context | None = None) -> str:
     path = str(spec["path"]) if ctx is None else str(spec["path"]).replace("{py}", "" if ctx.py_folder() == "." else f"{ctx.py_folder()}/")
     if path == hook_config.ROOT:
         path = hook_config.locate(ctx.repo) if ctx is not None else hook_config.MOVED
+    if "reaches-floor" in spec:
+        return f"{path} reaching the rule floor"
     return path + (f" with {spec['contains']!r}" if "contains" in spec else "")
 
 

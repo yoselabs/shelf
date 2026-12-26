@@ -60,9 +60,17 @@ def _ruff_configs(repo: Path, paths: list[str]) -> list[str]:
     return out
 
 
-def _ruff_chain(judge: Judge, path: str) -> None:
-    if path == f"{parts_folder.FOLDER}/{RUFF_BASE}" or path in judge.seen:
-        return
+def reaches(repo: Path, path: str, today: date) -> bool:
+    if posixpath.basename(path) in {*ruff.FILES, floor_pyrefly.MANIFEST}:
+        return _ruff_chain(Judge(repo, today), path)
+    return javascript.reaches(repo, path, today)
+
+
+def _ruff_chain(judge: Judge, path: str) -> bool:
+    if path == f"{parts_folder.FOLDER}/{RUFF_BASE}":
+        return True
+    if path in judge.seen:
+        return judge.reached
     judge.seen.add(path)
     data = toml_file(judge.repo, path)
     table = None if data is None else toml_table(data, "tool", floor_ruff.NAME) if path.endswith(floor_pyrefly.MANIFEST) else data
@@ -73,9 +81,10 @@ def _ruff_chain(judge: Judge, path: str) -> None:
         judge.found.append(
             f'{path}: {floor_ruff.NAME} does not reach the floor: `extend = ".config/blueprint/{RUFF_BASE}"` from the repo root'
         )
-        return
+        return False
     judge.settings(path, floor_ruff.NAME, table, floor_ruff.weakens)
-    _ruff_chain(judge, posixpath.normpath(posixpath.join(posixpath.dirname(path), extend)))
+    judge.reached = _ruff_chain(judge, posixpath.normpath(posixpath.join(posixpath.dirname(path), extend)))
+    return judge.reached
 
 
 def _uncovered(files: list[str], configs: list[str]) -> list[str]:

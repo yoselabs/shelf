@@ -97,7 +97,7 @@ class _Chains:
             self.judge.refuse(path, f"{floor_tsc.NAME}.extends", f"takes `{item}`, a config the floor cannot read")
             return False
         target = _beside(path, item)
-        if not (self.judge.repo / target).is_file():
+        if target != TSC_BASE and not (self.judge.repo / target).is_file():
             target += floor_tsc.SUFFIX
         return target == TSC_BASE or self.tsc(target, seen)
 
@@ -109,7 +109,7 @@ def problems(repo: Path, today: date) -> list[str]:
 
 
 def reaches(repo: Path, path: str, today: date) -> bool:
-    chains = _Chains(Judge(repo, today), _repo_files(paths(repo)))
+    chains = _Chains(Judge(repo, today), [name for name in floor_biome.CONFIGS if (repo / name).is_file()])
     return chains.tsc(path, set()) if floor_tsc.judged(posixpath.basename(path)) else chains.biome(path, set())
 
 

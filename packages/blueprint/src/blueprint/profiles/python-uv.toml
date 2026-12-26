@@ -60,7 +60,8 @@ install = '`[tool.ruff] extend = ".config/blueprint/ruff.base.toml"` (`blueprint
 config = [
   { any = [
     { path = "{py}pyproject.toml", contains = "[tool.ruff.lint]" },
-    { path = "{py}pyproject.toml", contains = "ruff.base.toml" },  # the rule floor
+    { path = "{py}pyproject.toml", reaches-floor = true },
+    { path = "{py}ruff.toml", reaches-floor = true },
     { path = "{py}ruff.toml", contains = "[lint]" },
     { path = "{py}.ruff.toml", contains = "[lint]" },
 ] },
