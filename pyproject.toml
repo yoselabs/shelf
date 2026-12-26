@@ -84,6 +84,8 @@ atomic-io = { workspace = true }
 sqlite-sidecar = { workspace = true }
 sqlite-backup = { workspace = true }
 any-workflow = { workspace = true }
+# any-sandbox composes child-env.
+any-sandbox = { workspace = true }
 sqlite-journal = { workspace = true }
 # any-agent composes stream-proc, child-env and app-dirs.
 stream-proc = { workspace = true }
@@ -284,6 +286,7 @@ testpaths = [
     "packages/sqlite-resource/tests",
     "packages/sqlite-backup/tests",
     "packages/any-workflow/tests",
+    "packages/any-sandbox/tests",
     "packages/sqlite-journal/tests",
     "packages/sqlite-sidecar/tests",
     "packages/sqlite-store/tests",
@@ -419,6 +422,7 @@ root_packages = [
     "record_mine",
     "sqlite_backup",
     "any_workflow",
+    "any_sandbox",
     "sqlite_journal",
     "sqlite_resource",
     "sqlite_sidecar",
@@ -544,6 +548,7 @@ source_modules = [
     "record_mine",
     "sqlite_backup",
     "any_workflow",
+    "any_sandbox",
     "sqlite_journal",
     "sqlite_resource",
     "sqlite_sidecar",
@@ -671,6 +676,7 @@ modules = [
     "record_mine",
     "sqlite_backup",
     "any_workflow",
+    "any_sandbox",
     "sqlite_journal",
     "sqlite_resource",
     "sqlite_sidecar",
@@ -919,6 +925,8 @@ ignore_imports = [
     "sqlite_backup -> atomic_io",
     "any_workflow.load -> any_yaml",
     "any_workflow.load -> content_digest",
+    "any_sandbox.run -> child_env",
+    "any_agent.harnesses.opencode_sandbox -> any_sandbox",
     "sqlite_journal -> any_pipeline",
     "sqlite_journal -> sqlite_sidecar",
     "any_mailbox -> atomic_io",
@@ -1869,6 +1877,7 @@ ancestors = [
     "record_mine",
     "sqlite_backup",
     "any_workflow",
+    "any_sandbox",
     "sqlite_journal",
     "sqlite_resource",
     "sqlite_sidecar",
