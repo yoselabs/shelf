@@ -47,7 +47,7 @@ def _hermetic_env(home: Path) -> dict[str, str]:
 
 
 def _without_third_party(manifest: str) -> str:
-    return manifest.replace('    "ast-grep-cli==0.51.4",\n', "")
+    return manifest.replace('    "ast-grep-cli==0.51.4",\n', "").replace('    "grimp>=3.14,<4",\n', "")
 
 
 def _shelf_repo(root: Path, env: dict[str, str]) -> Path:
