@@ -7,6 +7,9 @@ DIGEST`, bare `blueprint` again (the plan must be empty, a shelf pin must sit on
 Any deviation is a flag in the record, `.blueprint-replay/<sha>.json`; the record is green only with no flag on any consumer, and a consumer
 that is missing on this machine is a flag, never a skip. `release_blueprint.py tag` refuses a commit without a green record.
 
+Consumers run at the same time, each with its own copy of the candidate clone (so no two share an environment), no more at once than
+this box runs gates (`GATE_SLOTS`, else 2 under Defender, else 5); every gate still takes its own lease.
+
 A run of another consumer list (`--config`) writes `<sha>.partial.json`, which the tag never reads. The candidate is never tagged in the
 shelf: it is cloned into a scratch folder (declaring the next patch version there when `blueprint-v<version>` already names another
 commit), tagged `blueprint-v<version>` there, and a git config in a
@@ -26,8 +29,9 @@ import sys
 import tempfile
 import time
 import tomllib
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict
@@ -36,7 +40,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "consumer_smoke"))
 import consumer_smoke
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator, Sequence
+    from collections.abc import Callable, Generator, Mapping, Sequence
 
 SHELF = Path(__file__).resolve().parents[2]
 CONFIG = SHELF / ".config" / "consumer-replay" / "consumers.toml"
@@ -292,6 +296,20 @@ def _replay_consumer(consumer: Consumer, root: Path, found: Candidate, commands:
             consumer_smoke.git(repo, "worktree", "prune", check=False)
 
 
+def gate_slots(env: Mapping[str, str], which: Callable[[str], str | None] = shutil.which) -> int:
+    if env.get("GATE_SLOTS"):
+        return int(env["GATE_SLOTS"])
+    return 2 if which("mdatp") else 5
+
+
+def _replay_apart(consumer: Consumer, root: Path, found: Candidate, commands: Commands, env: dict[str, str]) -> ConsumerResult:
+    sys.stdout.write(f"consumer-replay: {consumer.name} ...\n")
+    sys.stdout.flush()
+    with tempfile.TemporaryDirectory(prefix="consumer-replay-engine-") as tmp:
+        own = Path(shutil.copytree(found.path, Path(tmp) / "shelf", symlinks=True, ignore=shutil.ignore_patterns(".venv")))
+        return _replay_consumer(consumer, root, replace(found, path=own), commands, env)
+
+
 def replay(shelf: Path, ref: str, consumers: Sequence[Consumer], root: Path, commands: Commands) -> Record:
     with tempfile.TemporaryDirectory(prefix="consumer-replay-shelf-") as tmp, candidate(shelf, ref, Path(tmp) / "shelf") as found:
         env = redirect_env(Path(tmp) / "xdg", found.path)
@@ -299,10 +317,11 @@ def replay(shelf: Path, ref: str, consumers: Sequence[Consumer], root: Path, com
         if not redirect_works(env, found, Path(tmp)):
             lost = ["the shelf url did not resolve to the candidate clone (insteadOf)"]
             results = {c.name: {"steps": [], "flags": lost} for c in consumers}
-        for consumer in consumers if not results else []:
-            sys.stdout.write(f"consumer-replay: {consumer.name} ...\n")
-            sys.stdout.flush()
-            results[consumer.name] = _replay_consumer(consumer, root, found, commands, env)
+        if not results:
+            at_once = min(len(consumers), gate_slots(os.environ)) or len(consumers)
+            with ThreadPoolExecutor(max_workers=max(at_once, 1)) as pool:
+                running = {c.name: pool.submit(_replay_apart, c, root, found, commands, env) for c in consumers}
+            results = {name: future.result() for name, future in running.items()}
     green = bool(results) and all(not r["flags"] for r in results.values())
     return {
         "sha": found.sha, "ref": ref, "version": found.version, "tag": found.tag, "green": green, "consumers": results,

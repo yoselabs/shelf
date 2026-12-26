@@ -269,3 +269,46 @@ def test_a_run_of_part_of_the_consumers_never_writes_the_record_the_tag_reads(tm
     shelf = tmp_path / "shelf"
     cr.write_record(shelf, record, partial=True)
     assert "no replay record" in (cr.record_problem(shelf, record["sha"]) or "")
+
+
+MEETING = """\
+import pathlib, sys, time, uuid
+room = pathlib.Path(sys.argv[1])
+(room / uuid.uuid4().hex).touch()
+for _ in range(200):
+    if len(list(room.iterdir())) >= 2:
+        sys.exit(0)
+    time.sleep(0.05)
+sys.exit("nobody else was checking at the same time")
+"""
+
+
+def test_consumers_are_replayed_at_the_same_time_each_from_its_own_copy_of_the_candidate(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GATE_SLOTS", "2")
+    root = tmp_path / "root"
+    root.mkdir()
+    for name in ("one", "two"):
+        fake_consumer(tmp_path / f"make-{name}").rename(root / name)
+    room = tmp_path / "room"
+    room.mkdir()
+    script, meeting = tmp_path / "engine.py", tmp_path / "meeting.py"
+    script.write_text(ENGINE, encoding="utf-8")
+    meeting.write_text(MEETING, encoding="utf-8")
+    seen: list[Path] = []
+
+    def engine(found: cr.Candidate) -> tuple[str, ...]:
+        seen.append(found.path)
+        return (sys.executable, str(script), "ok", found.tag)
+
+    both = cr.Commands(engine=engine, check=(sys.executable, str(meeting), str(room)))
+    record = cr.replay(fake_shelf(tmp_path), "HEAD", consumers("one", "two"), root, both)
+    assert [record["consumers"][name]["flags"] for name in ("one", "two")] == [[], []]
+    assert list(record["consumers"]) == ["one", "two"]
+    assert len(set(seen)) == 2
+
+
+@pytest.mark.parametrize(("env", "mdatp", "slots"), [({"GATE_SLOTS": "3"}, None, 3), ({}, "/usr/local/bin/mdatp", 2), ({}, None, 5)])
+def test_no_more_consumers_run_at_once_than_this_box_runs_gates(env: dict[str, str], mdatp: str | None, slots: int) -> None:
+    assert cr.gate_slots(env, lambda _name: mdatp) == slots
