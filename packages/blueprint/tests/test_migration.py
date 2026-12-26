@@ -5,10 +5,10 @@ from typing import TYPE_CHECKING, Literal, cast
 
 import pytest
 from blueprint import migration_snapshot, plan, shelf_sources
-from blueprint.facts import Fact
+from blueprint.fact_types import Fact
 from blueprint.migration import Entry, MigrationPlan
 from blueprint.model import FixedBy, Profile, Verdict
-from blueprint.runner import Row, Run
+from blueprint.tally import Row, Run
 
 if TYPE_CHECKING:
     from pathlib import Path

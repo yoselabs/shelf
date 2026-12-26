@@ -10,7 +10,7 @@ from blueprint.model import Verdict
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from blueprint.runner import Row
+    from blueprint.tally import Row
     from blueprint.testing import Repo
 
 _ROW = "stack.python-uv.locked-parity"

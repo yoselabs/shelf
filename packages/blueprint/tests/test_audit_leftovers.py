@@ -3,10 +3,11 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from blueprint.model import Verdict
-from blueprint.runner import Row, run
+from blueprint.runner import run
 from blueprint.testing import run_cli
 
 if TYPE_CHECKING:
+    from blueprint.tally import Row
     from blueprint.testing import Repo
 
 ROW = "gate.no-audit-leftovers"

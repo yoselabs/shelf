@@ -3,11 +3,12 @@ from __future__ import annotations
 import json
 import re
 import tomllib
-from dataclasses import asdict, dataclass
+from dataclasses import asdict
 from fnmatch import fnmatch
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 from blueprint.console_scripts import console_scripts
+from blueprint.fact_types import Evidence, Fact, Judgement
 from blueprint.model_walk import as_list, toml_table, walk
 from blueprint.names import canonical_name
 from blueprint.sops_files import RULES_FILE, sops_files
@@ -16,37 +17,15 @@ from blueprint.stack_manifests import COMPOSE_FILES
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from blueprint.model import Context, Profile
+    from blueprint.model_types import Context, Profile
 
 KINDS = ("library", "application", "infrastructure")
 SURFACES = ("http-server", "mcp-server", "cli", "web-ui", "desktop-app", "game")
 TRAITS = ("deployed", "ships-image", "holds-secrets", "stores-data", "llm-backed", "scheduled-jobs")
 CLAIMS = (*KINDS, *SURFACES, *TRAITS)
 
-Confidence = Literal["high", "low"]
 DECIDERS = ("detected", "agent", "owner")
 ACCEPTED, REJECTED, AWAITING = "accepted", "rejected", "awaiting judgement"
-
-
-@dataclass(frozen=True)
-class Fact:
-    claim: str
-    where: str
-
-
-@dataclass(frozen=True)
-class Evidence:
-    claim: str
-    where: str
-    confidence: Confidence
-
-
-@dataclass(frozen=True)
-class Judgement:
-    claim: str
-    decided_by: str
-    reason: str
-    where: str = ""
 
 
 def _file(where: str) -> str:

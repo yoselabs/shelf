@@ -8,7 +8,7 @@ from blueprint import plan, upgrade, upgrade_steps
 from blueprint.errors import BlueprintError
 from blueprint.migration_snapshot import PrepareError
 from blueprint.model import Profile
-from blueprint.runner import Run
+from blueprint.tally import Run
 
 if TYPE_CHECKING:
     from pathlib import Path

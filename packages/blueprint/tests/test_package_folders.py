@@ -4,9 +4,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.model import Verdict
-from blueprint.runner import Row, run
+from blueprint.runner import run
 
 if TYPE_CHECKING:
+    from blueprint.tally import Row
     from blueprint.testing import Repo
 
 _ROW = "stack.python.package-folders"

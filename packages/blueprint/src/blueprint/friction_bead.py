@@ -8,7 +8,7 @@ if TYPE_CHECKING:
     from datetime import date
     from pathlib import Path
 
-    from blueprint.runner import Row, Run
+    from blueprint.tally import Row, Run
 
 
 def bead_text(repo: Path, run: Run, row_id: str, today: date) -> str | None:

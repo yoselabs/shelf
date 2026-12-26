@@ -5,9 +5,10 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 from blueprint.model import Verdict
-from blueprint.runner import Run, run
+from blueprint.runner import run
 
 if TYPE_CHECKING:
+    from blueprint.tally import Run
     from blueprint.testing import Repo
 
 TODAY = date(2026, 12, 1)

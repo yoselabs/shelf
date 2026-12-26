@@ -7,7 +7,7 @@ import pytest
 from blueprint import pin_blockers, plan
 from blueprint.migration_apply import prepare_patch
 from blueprint.model import Profile
-from blueprint.runner import Run
+from blueprint.tally import Run
 
 if TYPE_CHECKING:
     from pathlib import Path

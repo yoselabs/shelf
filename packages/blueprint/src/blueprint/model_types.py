@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import tomllib
@@ -14,7 +15,7 @@ from blueprint import listing as listing_mod
 from blueprint import reads
 from blueprint.config import SettingsConfig
 from blueprint.exemption import ExceptionRecord, Shape
-from blueprint.model_walk import listed_once
+from blueprint.model_walk import is_skipped, listed_once
 from blueprint.tools import mise as mise_tool
 
 CONFIG_HOMED = frozenset({mise_tool.CONFIG, mise_tool.LOCK})
@@ -22,8 +23,7 @@ CONFIG_HOMED = frozenset({mise_tool.CONFIG, mise_tool.LOCK})
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
-    from blueprint.facts import Evidence, Fact, Judgement
-    from blueprint.profile import Override
+    from blueprint.fact_types import Evidence, Fact, Judgement
 
 
 MOVE = "move this to an [[override]] in .config/blueprint.toml"
@@ -110,6 +110,76 @@ def not_checked(reason: str, remediation: str = "", fixed_by: FixedBy = FixedBy.
 
 def not_applicable(reason: str) -> Finding:
     return Finding(set_up=None, working=None, evidence=reason, applicable=False)
+
+
+OVERRIDE_CODES = ("test-data", "remediated", "not-applicable", "not-supported", "not-detected")
+_LINE_SCOPE = re.compile(r"^(?P<path>.+):(?P<line>\d+)$")
+
+
+@dataclass(frozen=True)
+class Override:
+    id: str
+    reason: str
+    scope: str = ""
+    code: str = ""
+    decided_by: str = "unknown"
+    expires: date | None = None
+    adr: str = ""
+    unjustified: str | None = None
+    project: str = ""
+    confirmed_on: date | None = None
+
+    @property
+    def record(self) -> ExceptionRecord:
+        return ExceptionRecord(
+            Shape.OVERRIDE,
+            self.id,
+            self.scope,
+            self.reason,
+            self.expires,
+            decided_by=self.decided_by,
+            confirmed_on=self.confirmed_on,
+            adr=self.adr,
+            project=self.project,
+        )
+
+    def problem(self, today: date) -> str | None:
+        if self.code and self.code not in OVERRIDE_CODES:
+            return f"override code {self.code!r} is not one of {', '.join(OVERRIDE_CODES)}"
+        if self.unjustified:
+            return self.unjustified
+        if self.expires is not None and self.expires < today:
+            return f"override expired {self.expires.isoformat()}"
+        return None
+
+    @property
+    def lasts(self) -> str:
+        return f"until {self.expires.isoformat()}" if self.expires is not None else f"by ADR {self.adr}"
+
+    def covers(self, path: str | None, line: int | None, service: str | None) -> bool:
+        if not self.scope:
+            return False
+        if self.project not in {"", "."} and path is not None and not is_skipped(path, (self.project,)):
+            return False
+        if self.scope.startswith("service:"):
+            return service is not None and self.scope.removeprefix("service:") == service
+        if path is None:
+            return False
+        if (m := _LINE_SCOPE.match(self.scope)) is not None:
+            return line is not None and line == int(m.group("line")) and is_skipped(path, (m.group("path"),))
+        return is_skipped(path, (self.scope,))
+
+    def as_dict(self) -> dict[str, object]:
+        return {
+            "id": self.id,
+            "scope": self.scope,
+            **({"project": self.project} if self.project else {}),
+            "reason": self.reason,
+            "decided_by": self.decided_by,
+            "expires": self.expires.isoformat() if self.expires is not None else None,
+            "adr": self.adr,
+            "problem": self.unjustified,
+        }
 
 
 @dataclass(frozen=True)

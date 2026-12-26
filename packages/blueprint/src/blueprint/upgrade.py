@@ -19,7 +19,7 @@ from blueprint.errors import BlueprintError
 from blueprint.migration_snapshot import PrepareError, read_snapshot
 from blueprint.model import Profile, without_git_location
 from blueprint.projects import locate
-from blueprint.runner import Run
+from blueprint.tally import Run
 from blueprint.tools import uv as uv_tool
 
 if TYPE_CHECKING:

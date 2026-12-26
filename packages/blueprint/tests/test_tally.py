@@ -6,7 +6,8 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint import report, status, tally
 from blueprint.model import REGISTRY, Finding, FixedBy, Profile, Verdict, check, failing, not_checked, passing
-from blueprint.runner import Row, Run, run
+from blueprint.runner import run
+from blueprint.tally import Row, Run
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

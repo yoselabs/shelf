@@ -2,69 +2,30 @@ from __future__ import annotations
 
 import hashlib
 import re
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from datetime import date
 from typing import TYPE_CHECKING
 
-from blueprint import agents_block, agents_docs, audit_clone, concerns, config, tally, waivers
+from blueprint import agents_block, agents_docs, audit_clone, concerns, config, waivers
 from blueprint.concerns.gate import gate_git
 from blueprint.exemption import DETECTION
 from blueprint.model import REGISTRY, Check, Context, Finding, FixedBy, Profile, Sub, Verdict, not_checked, walk_cache
 from blueprint.model_registry import SEALED
 from blueprint.plugins import load_plugins, notices_for, plugin_of, resolve
-from blueprint.profile import Override, State, detect, load_state
+from blueprint.profile import State, detect, load_state
 from blueprint.projects import discover
+from blueprint.tally import Row, Run
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from blueprint.audit_memory import Answers
+    from blueprint.model_types import Override
 
     _Env = dict[str, str] | None
     _Ids = frozenset[str]
 
 concerns.load()
-
-
-@dataclass(frozen=True)
-class Row:
-    id: str
-    concern: str
-    statement: str
-    verdict: Verdict
-    set_up: bool | None
-    working: bool | None
-    evidence: str
-    remediation: str
-    fixed_by: FixedBy
-    blueprint_gap: bool = False
-    layer: str = "generic"
-    version: int = 1
-    project: str = ""
-    excused: str = ""
-    judged: tuple[Verdict, str] | None = None
-
-    @property
-    def key(self) -> str:
-        return f"{self.id}@{self.version}"
-
-
-@dataclass(frozen=True)
-class Run:
-    profile: Profile
-    set_hash: str
-    rows: tuple[Row, ...]
-    problems: tuple[str, ...]
-    skipped_audit: int = 0
-    overrides: tuple[Override, ...] = ()
-    notices: tuple[str, ...] = ()
-
-    @property
-    def exit_code(self) -> int:
-        verdicts = {r.verdict for r in self.rows if not r.blueprint_gap}
-        if any(tally.fails_exit(r) for r in self.rows if not r.blueprint_gap) or self.problems:
-            return 1
-        return 2 if Verdict.NOT_CHECKED in verdicts else 0
 
 
 EXPIRY_NOTICE_DAYS = 14

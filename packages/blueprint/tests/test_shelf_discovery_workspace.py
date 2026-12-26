@@ -5,8 +5,8 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint import plan
 from blueprint.model import Profile
-from blueprint.runner import Run
 from blueprint.shelf_discovery import discover
+from blueprint.tally import Run
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -7,7 +7,8 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint import report
 from blueprint.model import REGISTRY, Context, Finding, FixedBy, Verdict, check, failing, passing
-from blueprint.runner import EXPIRY_NOTICE_DAYS, Row, run
+from blueprint.runner import EXPIRY_NOTICE_DAYS, run
+from blueprint.tally import Row
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

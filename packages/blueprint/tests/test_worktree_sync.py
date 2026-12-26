@@ -6,11 +6,12 @@ import time
 from typing import TYPE_CHECKING
 
 from blueprint.model import FixedBy, Verdict
-from blueprint.runner import Row, run_audit
+from blueprint.runner import run_audit
 
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from blueprint.tally import Row
     from blueprint.testing import Repo
 
 _DAY = 86_400

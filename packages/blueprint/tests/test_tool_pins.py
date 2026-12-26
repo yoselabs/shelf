@@ -6,9 +6,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.model import FixedBy, Verdict
-from blueprint.runner import Row, run, run_audit
+from blueprint.runner import run, run_audit
 
 if TYPE_CHECKING:
+    from blueprint.tally import Row
     from blueprint.testing import Repo
 
 _LOCK = """lockfile_version = 3

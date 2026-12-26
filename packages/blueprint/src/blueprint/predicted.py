@@ -13,7 +13,7 @@ from blueprint.profile import detect, load_state
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
-    from blueprint.runner import Row, Run
+    from blueprint.tally import Row, Run
 
 
 @dataclass(frozen=True)

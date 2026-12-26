@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint import plan, shelf_sources, template, upgrade, upgrade_steps
 from blueprint.model import Profile
-from blueprint.runner import Run
+from blueprint.tally import Run
 
 if TYPE_CHECKING:
     from pathlib import Path

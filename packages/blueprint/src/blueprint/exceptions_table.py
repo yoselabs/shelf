@@ -10,8 +10,9 @@ if TYPE_CHECKING:
     from datetime import date
     from pathlib import Path
 
-    from blueprint.profile import Override, State
-    from blueprint.runner import Run
+    from blueprint.model_types import Override
+    from blueprint.profile import State
+    from blueprint.tally import Run
     from blueprint.waivers import Waiver
 
 KINDS_THAT_ARE_EXCEPTIONS = ("override", "waiver")

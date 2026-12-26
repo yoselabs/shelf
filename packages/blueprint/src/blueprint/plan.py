@@ -13,7 +13,7 @@ from blueprint.names import canonical_name
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from blueprint.runner import Row, Run
+    from blueprint.tally import Row, Run
 
 _KINDS = (FixedBy.AUTO, FixedBy.AGENT, FixedBy.OWNER)
 

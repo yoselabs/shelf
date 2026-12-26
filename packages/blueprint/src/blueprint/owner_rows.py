@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from blueprint.owner_card import Card, Option
-    from blueprint.runner import Row
+    from blueprint.tally import Row
 
 _SHOWN = 4
 _WAIVER_FILE = ".config/blueprint.toml"

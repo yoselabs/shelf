@@ -11,7 +11,8 @@ from blueprint import report
 from blueprint.__main__ import main
 from blueprint.model import REGISTRY, Check, Finding, FixedBy, Profile, Verdict, check, failing, not_checked, passing
 from blueprint.report import clip
-from blueprint.runner import Row, Run, active, run, run_audit, set_hash
+from blueprint.runner import active, run, run_audit, set_hash
+from blueprint.tally import Row, Run
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

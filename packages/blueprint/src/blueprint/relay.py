@@ -6,7 +6,7 @@ if TYPE_CHECKING:
     from datetime import date
     from pathlib import Path
 
-    from blueprint.runner import Run
+    from blueprint.tally import Run
 
 SURVEY = "docs/blueprint/survey.md"
 PROPOSALS = "docs/blueprint/proposals"

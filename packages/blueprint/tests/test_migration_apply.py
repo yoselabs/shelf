@@ -8,7 +8,7 @@ import pytest
 from blueprint import plan, shelf_sources
 from blueprint.migration_apply import PrepareError, prepare_patch
 from blueprint.model import Profile
-from blueprint.runner import Run
+from blueprint.tally import Run
 
 if TYPE_CHECKING:
     from pathlib import Path
