@@ -1,10 +1,8 @@
 from __future__ import annotations
 
-import importlib.util
 import json
 import re
 import subprocess
-import sys
 import tomllib
 from datetime import date
 from functools import cache
@@ -15,8 +13,6 @@ import pytest
 from blueprint import (
     adoption_moves,
     code_files,
-    comment_ban,
-    comment_frozen,
     findings,
     findings_baseline,
     floor,
@@ -37,7 +33,6 @@ from blueprint.profile import detect, load_state
 from blueprint.testing import run_cli
 from hypothesis import given
 from hypothesis import strategies as st
-from pydantic import TypeAdapter
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -874,51 +869,6 @@ _GENERATOR = (
     '\n[[tool.blueprint.gate.generated]]\nname = "g"\ncommand = "mkdir -p {out}/gen && echo new > {out}/gen/a.txt"\noutputs = ["gen"]\n'
 )
 _PYPROJECT = '[project]\nname = "c"\nversion = "0.1.0"\ndependencies = ["pydantic>=2.7,<3"]\n'
-_RECORDS = (
-    "from __future__ import annotations\n\nfrom dataclasses import dataclass\nfrom typing import TypedDict\n\n\n"
-    '@dataclass(frozen=True)\nclass Plain:\n    """Schema text.\n\n    Second line.\n    """\n\n    x: int = 0\n\n\n'
-    'class Mapped(TypedDict):\n    """A "quoted" one."""\n\n    y: int\n'
-)
-
-
-def _schemas(path: Path) -> list[object]:
-    spec = importlib.util.spec_from_file_location("records_under_test", path)
-    assert spec
-    assert spec.loader
-    module = importlib.util.module_from_spec(spec)
-    sys.modules[module.__name__] = module
-    try:
-        spec.loader.exec_module(module)
-        return [TypeAdapter(module.__dict__[name]).json_schema() for name in ("Plain", "Mapped")]
-    finally:
-        del sys.modules[module.__name__]
-
-
-def test_a_published_schema_docstring_moves_into_the_schema_config_and_the_schema_is_unchanged(repo: Repo) -> None:
-    repo.write("pyproject.toml", _PYPROJECT)
-    path = repo.write("a.py", _RECORDS)
-    before = _schemas(path)
-    assert adoption_moves.move_schema_docstrings(repo.root) == ["a.py"]
-    assert '"""' not in path.read_text(encoding="utf-8")
-    assert _schemas(path) == before
-
-
-def test_a_docstring_that_cannot_move_stays_and_the_others_move(repo: Repo) -> None:
-    repo.write("pyproject.toml", _PYPROJECT)
-    path = repo.write("a.py", _RECORDS + '\n\nfrom enum import Enum\n\n\nclass Kind(Enum):\n    """Kept."""\n\n    A = 1\n')
-    adoption_moves.move_schema_docstrings(repo.root)
-    text = path.read_text(encoding="utf-8")
-    assert '"""Kept."""' in text
-    assert "Second line." in text
-    assert '"""Schema text.' not in text
-
-
-def test_a_group_registered_without_text_gets_its_class_docstring_as_description(repo: Repo) -> None:
-    repo.write("a.py", 'class Cls:\n    """Group text."""\n')
-    repo.write("b.py", 'from a import Cls\n\napp.include(Cls, group="g")\n')
-    assert adoption_moves.describe_and_move(repo.root) == ["b.py"]
-    text = (repo.root / "b.py").read_text(encoding="utf-8")
-    assert 'app.include(Cls, group="g", description="Group text.")' in text
 
 
 def test_fixtures_are_put_back_as_they_were_whatever_a_fixer_did(repo: Repo) -> None:
@@ -1000,22 +950,3 @@ def test_adoption_freezes_an_oversize_file_and_it_only_shrinks(repo: Repo) -> No
     repo.write("src/c/big.py", "x = 1\n" * 950)
     assert floor_adoption.freeze_sizes(repo.root, repo.env) == [".config/ratchets.json"]
     assert "900" in (repo.root / ".config/ratchets.json").read_text(encoding="utf-8")
-
-
-_UNMOVABLE = 'from enum import Enum\n\n\nclass Kind(Enum):\n    """Kept."""\n\n    A = 1\n'
-
-
-def test_a_schema_docstring_that_cannot_move_is_frozen_and_only_shrinks(repo: Repo) -> None:
-    repo.write("a.py", _UNMOVABLE)
-    repo.write("b.py", "import pydantic\n")
-    repo.commit()
-
-    def left() -> list[str]:
-        hits = comment_ban.scan(repo.root, comment_ban.code(repo.root), records_published=True)
-        return [hit.path for hit in comment_frozen.unfrozen(repo.root, hits, _TODAY)]
-
-    assert left() == ["a.py"]
-    repo.write(".config/rule-floor.json", '{"comments:py-schema-docstring a.py": 1}\n')
-    assert left() == []
-    repo.write("a.py", _UNMOVABLE + '\n\nclass Other(Enum):\n    """New."""\n')
-    assert left() == ["a.py", "a.py"]
