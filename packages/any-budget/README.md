@@ -29,6 +29,11 @@ the known amounts, and the verdict is `Cause.UNPRICED` (stop) for that turn and 
 run whose spend is partly missing. `Rates.price` returns `None` when input or output tokens are unknown; unknown cached tokens are
 billed at the full input rate, so a price is never an underestimate.
 
+Concurrent attempts under one ceiling: `reserve(run_id, hold_id, cap)` returns a `Grant` of min(cap, run ceiling − spent − open
+holds) and holds it; `settle(hold_id, actual)` records the real cost and frees the rest (a second settle returns the first verdict;
+`actual=None` is unknown spend). Unknown spend grants nothing. `Budget` is thread-safe, in one process: the hold ledger is memory, not
+shared across processes.
+
 This is a detector, not a bound: the turn that crosses the ceiling has already been paid for, so overspend is at most one turn.
 For a hard bound inside the turn, hand `ceiling.turn` to the harness's own flag (claude `--max-budget-usd`).
 

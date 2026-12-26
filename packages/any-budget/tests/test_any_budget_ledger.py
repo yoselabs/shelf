@@ -138,3 +138,81 @@ def test_spent_is_the_sum_and_the_verdict_agrees_with_the_ceiling(amounts: list[
         verdict = budget.record("r", amount)
         assert (verdict.cause is Cause.RUN_CEILING) == (budget.spent("r") > D(1))
     assert budget.spent("r") == sum(amounts, D(0))
+
+
+def test_reserving_twice_against_one_ceiling_grants_seventy_then_thirty_cents() -> None:
+    budget = make(turn=None, run="1.00")
+    first = budget.reserve("r1", "h1", cap=D("0.70"))
+    second = budget.reserve("r1", "h2", cap=D("0.70"))
+    third = budget.reserve("r1", "h3", cap=D("0.70"))
+    assert (first.amount, second.amount, third.amount) == (D("0.70"), D("0.30"), D(0))
+    assert (first.cause, second.cause, third.cause) == (None, None, Cause.RUN_CEILING)
+    assert third.stop
+
+
+def test_a_grant_counts_spent_and_open_holds_and_the_turn_ceiling_caps_it() -> None:
+    budget = make(turn="0.50", run="1.00")
+    budget.record("r1", D("0.20"))
+    assert budget.reserve("r1", "h1").amount == D("0.50")
+    assert budget.reserve("r1", "h2", cap=D("0.90")).amount == D("0.30")
+
+
+def test_reserve_is_idempotent_per_hold_id() -> None:
+    budget = make(turn=None, run="1.00")
+    assert budget.reserve("r1", "h", cap=D("0.60")) == budget.reserve("r1", "h", cap=D("0.60"))
+    assert budget.held("r1") == D("0.60")
+
+
+def test_settle_twice_is_a_no_op() -> None:
+    budget = make(turn=None, run="1.00")
+    budget.reserve("r1", "h", cap=D("0.70"))
+    first = budget.settle("h", D("0.50"))
+    assert budget.settle("h", D("0.10")) == first
+    assert budget.spent("r1") == D("0.50")
+    assert len(budget.rows) == 1
+
+
+def test_settle_releases_the_unused_part_of_the_hold() -> None:
+    budget = make(turn=None, run="1.00")
+    budget.reserve("r1", "h", cap=D("0.70"))
+    assert budget.reserve("r1", "x", cap=D("0.70")).amount == D("0.30")
+    budget.settle("h", D("0.20"))
+    assert budget.held("r1") == D("0.30")
+    assert budget.reserve("r1", "y", cap=D("0.70")).amount == D("0.50")
+
+
+def test_settling_an_unknown_hold_is_refused() -> None:
+    with pytest.raises(KeyError):
+        make().settle("nope", D(0))
+
+
+def test_unknown_spend_blocks_a_reserve_and_an_unknown_settle_makes_it() -> None:
+    budget = make()
+    budget.record("r1", None)
+    grant = budget.reserve("r1", "h", cap=D("0.10"))
+    assert (grant.amount, grant.cause) == (D(0), Cause.UNPRICED)
+    budget.reserve("r2", "h2", cap=D("0.10"))
+    assert budget.settle("h2", None).cause is Cause.UNPRICED
+    assert budget.reserve("r2", "h3", cap=D("0.10")).cause is Cause.UNPRICED
+
+
+def test_a_refused_grant_holds_nothing_and_settles_as_nothing() -> None:
+    budget = make()
+    budget.record("r1", None)
+    budget.reserve("r1", "h", cap=D("0.10"))
+    assert budget.held("r1") == D(0)
+
+
+def test_a_reserve_needs_a_cap_from_somewhere() -> None:
+    with pytest.raises(ValueError, match="cap"):
+        make(turn=None).reserve("r1", "h")
+
+
+def test_concurrent_reserves_never_exceed_the_ceiling() -> None:
+    from concurrent.futures import ThreadPoolExecutor
+
+    budget = make(turn=None, run="1.00")
+    with ThreadPoolExecutor(32) as pool:
+        grants = list(pool.map(lambda i: budget.reserve("r1", f"h{i}", cap=D("0.07")), range(200)))
+    assert sum((g.amount for g in grants), D(0)) == D("1.00")
+    assert budget.held("r1") == D("1.00")

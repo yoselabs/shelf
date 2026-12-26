@@ -4,10 +4,11 @@ from collections.abc import Callable, Iterable, Mapping
 from dataclasses import dataclass
 from decimal import Decimal
 from enum import StrEnum
+from threading import RLock
 
 Clock = Callable[[], float]
 
-__all__ = ["Budget", "Cause", "Ceiling", "Clock", "Rates", "Row", "Verdict"]
+__all__ = ["Budget", "Cause", "Ceiling", "Clock", "Grant", "Rates", "Row", "Verdict"]
 
 _PER_MILLION = Decimal(1_000_000)
 
@@ -95,11 +96,30 @@ class Verdict:
         return self.cause is not None
 
 
+@dataclass(frozen=True, slots=True)
+class Grant:
+    """What `reserve` allows one attempt to spend: `amount` is zero (and `cause` says why) when the run may not go on."""
+
+    hold_id: str
+    run_id: str
+    amount: Decimal
+    cause: Cause | None
+
+    @property
+    def stop(self) -> bool:
+        return self.cause is not None
+
+
 class Budget:
+    """Thread-safe: every read and write of the rows and holds is under one lock."""
+
     def __init__(self, ceiling: Ceiling, clock: Clock, rows: Iterable[Row] = ()) -> None:
         self._ceiling = ceiling
         self._clock = clock
         self._rows: list[Row] = list(rows)
+        self._lock = RLock()
+        self._holds: dict[str, Grant] = {}
+        self._settled: dict[str, Verdict] = {}
 
     @property
     def rows(self) -> tuple[Row, ...]:
@@ -109,6 +129,10 @@ class Budget:
         return sum((r.amount for r in self._rows if r.run_id == run_id and r.amount is not None), Decimal(0))
 
     def admit(self, run_id: str) -> Verdict:
+        with self._lock:
+            return self._admit(run_id)
+
+    def _admit(self, run_id: str) -> Verdict:
         turns = [r for r in self._rows if r.run_id == run_id]
         spent = self.spent(run_id)
         cause = None
@@ -119,6 +143,52 @@ class Budget:
         return Verdict(cause, run_id, len(turns), None, spent, self._ceiling)
 
     def record(self, run_id: str, amount: Decimal | None) -> Verdict:
+        with self._lock:
+            return self._record(run_id, amount)
+
+    def held(self, run_id: str) -> Decimal:
+        with self._lock:
+            return sum((g.amount for g in self._holds.values() if g.run_id == run_id), Decimal(0))
+
+    def reserve(self, run_id: str, hold_id: str, cap: Decimal | None = None) -> Grant:
+        """Hold money for one attempt: min(cap, run ceiling - spent - open holds). `cap` defaults to the turn ceiling.
+
+        Spend that is unknown blocks (amount 0, `Cause.UNPRICED`). The same `hold_id` returns its first grant."""
+        with self._lock:
+            if hold_id in self._holds or hold_id in self._settled:
+                return self._holds.get(hold_id) or Grant(hold_id, run_id, Decimal(0), None)
+            cap = self._ceiling.turn if cap is None else _positive("cap", cap)
+            if cap is None:
+                message = "reserve needs a cap: pass one or set a turn ceiling"
+                raise ValueError(message)
+            if self._ceiling.turn is not None:
+                cap = min(cap, self._ceiling.turn)
+            cause = self._admit(run_id).cause
+            amount = Decimal(0)
+            if cause is None:
+                amount = cap
+                if self._ceiling.run is not None:
+                    amount = min(cap, self._ceiling.run - self.spent(run_id) - self.held(run_id))
+                if amount <= 0:
+                    amount, cause = Decimal(0), Cause.RUN_CEILING
+            grant = Grant(hold_id, run_id, amount, cause)
+            if amount > 0:
+                self._holds[hold_id] = grant
+            return grant
+
+    def settle(self, hold_id: str, actual: Decimal | None) -> Verdict:
+        """Release a hold and record what the attempt really cost (`None` = unknown). Settling again returns the first verdict."""
+        with self._lock:
+            if hold_id in self._settled:
+                return self._settled[hold_id]
+            if hold_id not in self._holds:
+                raise KeyError(hold_id)
+            verdict = self._record(self._holds[hold_id].run_id, actual)
+            del self._holds[hold_id]
+            self._settled[hold_id] = verdict
+            return verdict
+
+    def _record(self, run_id: str, amount: Decimal | None) -> Verdict:
         if amount is not None and (not amount.is_finite() or amount < 0):
             message = f"a turn's cost cannot be negative or not finite, got {amount!r}"
             raise ValueError(message)
