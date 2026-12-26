@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-import ast
 from pathlib import Path
 
 import pytest
 from gate_runner_python import workspace
+
+from tests.python_imports import imported_modules
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -18,20 +19,6 @@ def _module_owners(repo: Path) -> dict[str, str]:
     return owners
 
 
-def _imported(path: Path) -> set[str]:
-    try:
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-    except (SyntaxError, UnicodeDecodeError):
-        return set()
-    names: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            names.update(alias.name.split(".")[0] for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
-            names.add(node.module.split(".")[0])
-    return names
-
-
 def undeclared(repo: Path) -> list[str]:
     graph, _plugins = workspace(repo)
     owners = _module_owners(repo)
@@ -39,7 +26,7 @@ def undeclared(repo: Path) -> list[str]:
     for package, declared in graph.items():
         for folder in ("src", "tests"):
             for source in sorted((repo / "packages" / package / folder).rglob("*.py")):
-                for name in _imported(source):
+                for name in imported_modules(source):
                     owner = owners.get(name)
                     if owner and owner != package and owner not in declared:
                         found.add(f"{package} ({folder}) imports {owner} without declaring it")
@@ -63,8 +50,19 @@ def repo(tmp_path: Path) -> Path:
     return tmp_path
 
 
-def test_an_undeclared_import_in_tests_is_reported(repo: Path) -> None:
-    (repo / "packages/base/tests/test_x.py").write_text("import top\n")
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import top\n",
+        "if True: import top\n",
+        "def f():\n    from top import value\n",
+        "class C:\n    async def f(self):\n        import top\n",
+        "try: pass\nexcept Exception:\n    import top\n",
+        "match 1:\n    case 1:\n        import top\n",
+    ],
+)
+def test_an_undeclared_import_in_tests_is_reported(repo: Path, source: str) -> None:
+    (repo / "packages/base/tests/test_x.py").write_text(source)
     assert undeclared(repo) == ["base (tests) imports top without declaring it"]
 
 

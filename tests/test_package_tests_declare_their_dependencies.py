@@ -1,11 +1,17 @@
 from __future__ import annotations
 
-import ast
 import re
 import sys
 import tomllib
+from functools import cache
 from importlib.metadata import packages_distributions
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+from tests.python_imports import imported_modules
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -42,20 +48,6 @@ def _declared(pyproject: Path) -> set[str]:
     return declared
 
 
-def _imported(path: Path) -> set[str]:
-    try:
-        tree = ast.parse(path.read_text(encoding="utf-8"))
-    except (SyntaxError, UnicodeDecodeError):
-        return set()
-    names: set[str] = set()
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Import):
-            names.update(alias.name.split(".")[0] for alias in node.names)
-        elif isinstance(node, ast.ImportFrom) and node.module and node.level == 0:
-            names.add(node.module.split(".")[0])
-    return names
-
-
 def _workspace_modules(repo: Path) -> set[str]:
     return {entry.stem for src in repo.glob("packages/*/src") for entry in src.iterdir() if entry.is_dir() or entry.suffix == ".py"}
 
@@ -64,8 +56,13 @@ def _with_tests(repo: Path) -> list[Path]:
     return [package for package in sorted(repo.glob("packages/*")) if any((package / "tests").rglob("*.py"))]
 
 
+@cache
+def _installed_modules() -> Mapping[str, list[str]]:
+    return packages_distributions()
+
+
 def undeclared_imports(repo: Path) -> list[str]:
-    distributions = packages_distributions()
+    distributions = _installed_modules()
     workspace = _workspace_modules(repo)
     found: set[str] = set()
     for package in _with_tests(repo):
@@ -73,7 +70,7 @@ def undeclared_imports(repo: Path) -> list[str]:
         declared = _declared(package / "pyproject.toml")
         imported: set[str] = set()
         for source in sorted(tests.rglob("*.py")):
-            imported.update(_imported(source))
+            imported.update(imported_modules(source))
         for module in imported - sys.stdlib_module_names - workspace - {"tests", "conftest"}:
             if (tests / module).exists() or (tests / f"{module}.py").exists():
                 continue

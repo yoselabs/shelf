@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import shutil
 import subprocess
 import time
 from pathlib import Path
@@ -39,16 +40,9 @@ class Rig:
     def __init__(self, root: Path) -> None:
         self.root = root.resolve()
         self.calls: list[tuple[str, ...]] = []
-        origin = self.root / "o.git"
-        run(self.root, "init", "-q", "--bare", "-b", "main", str(origin))
-        run(self.root, "clone", "-q", str(origin), "r")
         self.path = self.root / "r"
         self.repo = RealRepo(self.path, observer=self.calls.append, ambient=dict(os.environ))
         self.wt: RealWorktree = self.repo.worktree(self.path)
-        (self.path / "a.txt").write_text("one\n", encoding="utf-8")
-        self.wt.record("first", paths="all")
-        self.wt.push("main")
-        self.calls.clear()
 
     def env_changed(self) -> None:
         self.repo._ambient = real_env.base(dict(os.environ))
@@ -63,9 +57,27 @@ class Rig:
         os.utime(target, (then, then))
 
 
+@pytest.fixture(scope="session")
+def cache_seed(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = tmp_path_factory.mktemp("cache-seed")
+    with pytest.MonkeyPatch.context() as patch:
+        apply_hermetic_env(patch, identity=_ME, home=root / "home")
+        run(root, "init", "-q", "--bare", "-b", "main", str(root / "o.git"))
+        run(root, "clone", "-q", str(root / "o.git"), "r")
+        made = Rig(root)
+        (made.path / "a.txt").write_text("one\n", encoding="utf-8")
+        made.wt.record("first", paths="all")
+        made.wt.push("main")
+    return root
+
+
 @pytest.fixture
-def rig(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Rig:
+def rig(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, cache_seed: Path) -> Rig:
     apply_hermetic_env(monkeypatch, identity=_ME, home=tmp_path / "home")
+    shutil.copytree(cache_seed / "o.git", tmp_path / "o.git")
+    shutil.copytree(cache_seed / "r", tmp_path / "r")
+    config = tmp_path / "r" / ".git" / "config"
+    config.write_text(config.read_text().replace(str(cache_seed / "o.git"), str(tmp_path / "o.git")))
     return Rig(tmp_path)
 
 
