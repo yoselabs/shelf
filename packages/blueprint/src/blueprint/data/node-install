@@ -35,5 +35,5 @@ node_install() (
     rm -f "$node_stamp"
     want="$(key)"
     @NODE_INSTALL@ || exit $?
-    mkdir -p node_modules && echo "$want" > "$node_stamp.tmp" && mv "$stamp.tmp" "$node_stamp"
+    mkdir -p node_modules && echo "$want" > "$node_stamp.tmp" && mv "$node_stamp.tmp" "$node_stamp"
 )
