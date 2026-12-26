@@ -20,9 +20,20 @@ def _git(repo: Path, *args: str) -> list[str] | None:
     return done.text.split("\0") if done.exit == 0 else None
 
 
-def base(repo: Path) -> str | None:
-    found = _git(repo, "merge-base", "HEAD", "@{upstream}")
+DEFAULT_BRANCHES = tuple(f"refs/remotes/origin/{name}" for name in ("HEAD", "main", "master"))
+
+
+def _commit(repo: Path, *args: str) -> str | None:
+    found = _git(repo, *args)
     return found[0].strip() if found and found[0].strip() else None
+
+
+def base(repo: Path) -> str | None:
+    listed = _commit(repo, "for-each-ref", "--format=%(refname)", *DEFAULT_BRANCHES)
+    if listed is None:
+        return _commit(repo, "merge-base", "HEAD", "@{upstream}")
+    default = listed.splitlines()[0]
+    return _commit(repo, "merge-base", "--octopus", "HEAD", "@{upstream}", default) or _commit(repo, "merge-base", "HEAD", default)
 
 
 def everything(repo: Path) -> list[str]:
@@ -38,8 +49,10 @@ def everything(repo: Path) -> list[str]:
 
 def changed(repo: Path) -> list[str] | None:
     start = base(repo)
-    if start is None:
-        return None
+    return None if start is None else changed_since(repo, start)
+
+
+def changed_since(repo: Path, start: str) -> list[str] | None:
     tracked = _git(repo, "diff", "-z", "--name-only", "--no-renames", start)
     untracked = _git(repo, "ls-files", "-z", "--others", "--exclude-standard")
     if tracked is None or untracked is None:

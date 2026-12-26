@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 
 APPROVED_ENV = "BLUEPRINT_PROTECTED_APPROVED"
 _TIMEOUT = 600.0
+_DEFAULT_BRANCHES = tuple(f"refs/remotes/origin/{name}" for name in ("HEAD", "main", "master"))
 
 
 def _git(repo: Path, *args: str) -> list[str] | None:
@@ -24,6 +25,15 @@ def _git(repo: Path, *args: str) -> list[str] | None:
 
 def base_of(repo: Path) -> str | None:
     found = _git(repo, "merge-base", "HEAD", "@{upstream}")
+    return found[0] if found else None
+
+
+def widest_base_of(repo: Path) -> str | None:
+    listed = _git(repo, "for-each-ref", "--format=%(refname)", *_DEFAULT_BRANCHES)
+    if not listed:
+        return base_of(repo)
+    default = listed[0].splitlines()[0]
+    found = _git(repo, "merge-base", "--octopus", "HEAD", "@{upstream}", default) or _git(repo, "merge-base", "HEAD", default)
     return found[0] if found else None
 
 
