@@ -396,6 +396,7 @@ def _node_folder(repo: Repo, monkeypatch: pytest.MonkeyPatch, biome: str, tsc: s
     repo.write("../found/biome", biome)
     repo.write("../found/tsc", tsc)
     repo.write_executable("../bin/pnpm", _FAKE_PNPM)
+    repo.write_executable("../bin/tsc", "#!/bin/sh\nexit 0\n")
     monkeypatch.setenv("PATH", repo.env["PATH"])
     monkeypatch.setenv("FAKE_BIOME", str(repo.root.parent / "found/biome"))
     monkeypatch.setenv("FAKE_TSC", str(repo.root.parent / "found/tsc"))

@@ -35,6 +35,7 @@ from blueprint.profile import detect, load_state
 from blueprint.protected import APPROVED_ENV
 from blueprint.stack_manifests import python_stack_folder
 from blueprint.tools import biome as biome_tool
+from blueprint.tools import floor_tsc
 from blueprint.tools import mise as mise_tool
 from blueprint.tools import ruff as ruff_tool
 from blueprint.tools.pyrefly import FILE as PYREFLY_FILE
@@ -160,6 +161,7 @@ def _kinds(profile: Profile) -> tuple[str, ...]:
 
 _MISE_LINE = {
     "bd": '"github:gastownhall/beads" = {{ version = "{version}", bin = "bd" }}',
+    floor_tsc.PACKAGE: floor_tsc.MISE_LINE,
     biome_tool.NAME: f'"github:biomejs/{biome_tool.NAME}" = {{{{ version = "{{version}}", bin = "{biome_tool.NAME}", '
     f'version_prefix = "@biomejs/{biome_tool.NAME}@" }}}}',
 }

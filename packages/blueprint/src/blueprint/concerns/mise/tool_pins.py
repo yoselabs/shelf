@@ -9,6 +9,7 @@ from blueprint import code_files, gate_graph, gate_js, hook_config, versions
 from blueprint.concerns.stacks.profile_data import load_profiles
 from blueprint.model import FixedBy, check, failing, not_applicable, not_set_up, passing, toml_table, uses_beads
 from blueprint.tools import biome as biome_tool
+from blueprint.tools import floor_tsc
 from blueprint.tools import mise as mise_tool
 
 if TYPE_CHECKING:
@@ -39,6 +40,7 @@ VERSION_ARGV = {
     "node": ("node", "--version"),
     "shellcheck": ("shellcheck", "--version"),
     biome_tool.NAME: (biome_tool.NAME, "--version"),
+    floor_tsc.PACKAGE: (floor_tsc.NAME, "--version"),
     "actionlint": ("actionlint", "--version"),
     "hadolint": ("hadolint", "--version"),
 }
@@ -54,6 +56,14 @@ def _rust_just(ctx: Context) -> bool:
     return any(isinstance(deps, list) and any(str(d).startswith("rust-just") for d in deps) for deps in groups.values())
 
 
+def _loose_script_tools(ctx: Context, known: dict[str, str]) -> dict[str, str]:
+    loose = gate_js.loose(ctx.repo, ctx.listing()) or []
+    out = {biome_tool.NAME: "loose JavaScript (the gate's `js-lint` step)"} if loose else {}
+    if gate_js.untyped(ctx.repo, loose):
+        out[floor_tsc.PACKAGE] = "loose TypeScript (the gate's `js-lint` step)"
+    return {name: why for name, why in out.items() if name not in known}
+
+
 def needed(ctx: Context) -> dict[str, str]:
     needed: dict[str, str] = {}
     profiles = load_profiles()
@@ -65,8 +75,7 @@ def needed(ctx: Context) -> dict[str, str]:
         needed["ast-grep"] = "agent bulk edits"
     if code_files.listed(ctx.repo, code_files.SHELL, ctx.listing()):
         needed.setdefault("shellcheck", "a tracked shell file (the gate's `scripts` step)")
-    if gate_js.loose(ctx.repo, ctx.listing()):
-        needed.setdefault(biome_tool.NAME, "loose JavaScript (the gate's `js-lint` step)")
+    needed.update(_loose_script_tools(ctx, needed))
     if hook_config.read(ctx) is not None:
         needed["prek"] = hook_config.locate(ctx.repo)
     if uses_beads(ctx.profile):
