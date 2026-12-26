@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import subprocess
-import sys
 from typing import TYPE_CHECKING, Protocol
 
 import pytest
+from cli_support import run_gate_cli
 
 if TYPE_CHECKING:
+    import subprocess
     from pathlib import Path
 
 
@@ -23,7 +23,7 @@ class Git(Protocol):
 
 def _gate(repo: Git, verb: list[str], tmp_path: Path) -> subprocess.CompletedProcess[str]:
     env = {**repo.env, "GATE_LEASE_ROOT": str(tmp_path / "leases"), "GATE_LOG_ROOT": str(tmp_path / "logs")}
-    return subprocess.run([sys.executable, "-m", "gate_runner", *verb], cwd=repo.root, env=env, capture_output=True, text=True, check=False)
+    return run_gate_cli(verb, cwd=repo.root, env=env)
 
 
 @pytest.fixture

@@ -8,6 +8,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from cli_support import run_gate_cli
 from gate_runner import Receipts, inputs
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -31,8 +32,9 @@ def _git(repo: Path, *args: str) -> None:
     )
 
 
-@pytest.fixture
-def fresh(tmp_path: Path) -> Path:
+@pytest.fixture(scope="session")
+def inputs_seed(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    tmp_path = tmp_path_factory.mktemp("inputs-seed")
     origin, work = tmp_path / "origin.git", tmp_path / "work"
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
     work.mkdir()
@@ -49,8 +51,32 @@ def fresh(tmp_path: Path) -> Path:
 
 
 @pytest.fixture
-def clone(fresh: Path) -> Path:
-    _green(fresh)
+def fresh(tmp_path: Path, inputs_seed: Path) -> Path:
+    shutil.copytree(inputs_seed.parent / "origin.git", tmp_path / "origin.git")
+    work = shutil.copytree(inputs_seed, tmp_path / "work")
+    config = work / ".git" / "config"
+    config.write_text(config.read_text().replace(str(inputs_seed.parent / "origin.git"), str(tmp_path / "origin.git")))
+    return work
+
+
+@pytest.fixture(scope="session")
+def green_receipts(inputs_seed: Path) -> Path:
+    with pytest.MonkeyPatch.context() as patch:
+        for name in list(os.environ):
+            if name.startswith(("PRE_COMMIT", "GATE_", "GATE_RUNNER")):
+                patch.delenv(name)
+        patch.setenv("GATE_LEASE_ROOT", str(inputs_seed.parent / "leases"))
+        patch.setenv("GATE_LOG_ROOT", str(inputs_seed.parent / "logs"))
+        _green(inputs_seed)
+    source = _store(inputs_seed)
+    saved = source.with_name("seed-receipts.json")
+    source.rename(saved)
+    return saved
+
+
+@pytest.fixture
+def clone(fresh: Path, green_receipts: Path) -> Path:
+    shutil.copyfile(green_receipts, fresh / ".git" / "gate-receipts.json")
     return fresh
 
 
@@ -85,9 +111,12 @@ def _steps(clone: Path, tmp_path: Path, *names: str, flags: tuple[str, ...] = ()
         "REAL_GIT": shutil.which("git") or "git",
         "PATH": f"{shim.parent}{os.pathsep}{os.environ['PATH']}",
     }
-    cmd = [sys.executable, "-m", "gate_runner", "steps", "--runner", str(fake), "--repo", str(clone), *flags, *names]
-    subprocess.run(cmd, cwd=clone, env=env, capture_output=True, text=True, check=False)
-    read = lambda p: p.read_text().split() if p.is_file() else []  # noqa: E731
+    cmd = ["steps", "--runner", str(fake), "--repo", str(clone), *flags, *names]
+    run_gate_cli(cmd, cwd=clone, env=env)
+
+    def read(path: Path) -> list[str]:
+        return path.read_text(encoding="utf-8").split() if path.is_file() else []
+
     return read(runs), (gits.read_text().splitlines() if gits.is_file() else [])
 
 

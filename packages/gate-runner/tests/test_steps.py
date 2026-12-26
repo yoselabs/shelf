@@ -7,13 +7,11 @@ import subprocess
 import sys
 import textwrap
 import threading
-from typing import TYPE_CHECKING
+from pathlib import Path
 
 import pytest
+from cli_support import run_gate_cli
 from gate_runner.steps import INTERNAL, _run_threads, run_steps
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 FAKE = textwrap.dedent(
     """\
@@ -44,8 +42,14 @@ def fake(tmp_path: Path) -> str:
 
 
 def _steps(fake: str, *names: str, flags: tuple[str, ...] = (), **env: str) -> subprocess.CompletedProcess[str]:
-    cmd = [sys.executable, "-m", "gate_runner", "steps", "--runner", fake, *flags, *names]
-    return subprocess.run(cmd, capture_output=True, text=True, check=False, env={**os.environ, **env})
+    cmd = ["steps", "--runner", fake, *flags, *names]
+    return run_gate_cli(cmd, cwd=Path.cwd(), env={**os.environ, **env})
+
+
+def _notice_steps(fake: str, *names: str) -> subprocess.CompletedProcess[str]:
+    return subprocess.run(
+        [sys.executable, "-m", "gate_runner", "steps", "--runner", fake, *names], capture_output=True, text=True, check=False
+    )
 
 
 def test_every_step_passing_makes_a_pass_and_one_timing_line(fake: str) -> None:
@@ -91,13 +95,13 @@ def test_a_skipped_line_is_repeated_on_the_terminal(fake: str) -> None:
 
 
 def test_a_notice_reaches_the_terminal_and_stays_out_of_the_log(fake: str) -> None:
-    done = _steps(fake, "wait", "fail")
+    done = _notice_steps(fake, "wait", "fail")
     assert "gate-lock: waiting for a slot" in done.stderr
     assert "quiet log line" not in done.stderr
 
 
 def test_a_step_is_told_where_the_terminal_is(fake: str) -> None:
-    done = _steps(fake, "wait")
+    done = _notice_steps(fake, "wait")
     assert done.returncode == 0
     assert "waiting for a slot" in done.stderr
 

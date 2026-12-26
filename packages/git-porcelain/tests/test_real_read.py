@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -40,9 +41,7 @@ def test_dirty_preserves_literal_ignored_names(tmp_path: Path, git_process: Call
     assert state.ignored == ("folder/raw\udcfe", "folder/raw\udcff")
 
 
-@pytest.fixture
-def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> RealRepo:
-    apply_hermetic_env(monkeypatch, identity=Identity("Reader", "reader@example.invalid"), home=tmp_path / "home")
+def _read_repository(tmp_path: Path) -> RealRepo:
     root = tmp_path / "objects.git"
     root.mkdir()
     repository = RealRepo(root, ambient=dict(os.environ))
@@ -70,11 +69,36 @@ def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> RealRepo:
     return repository
 
 
+@pytest.fixture(scope="session")
+def read_seed(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = tmp_path_factory.mktemp("read-seed")
+    with pytest.MonkeyPatch.context() as patch:
+        apply_hermetic_env(patch, identity=Identity("Reader", "reader@example.invalid"), home=root / "home")
+        return _read_repository(root).path
+
+
+@pytest.fixture
+def repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, read_seed: Path) -> RealRepo:
+    apply_hermetic_env(monkeypatch, identity=Identity("Reader", "reader@example.invalid"), home=tmp_path / "home")
+    root = shutil.copytree(read_seed, tmp_path / "objects.git")
+    return RealRepo(root, ambient=dict(os.environ))
+
+
 @pytest.mark.parametrize(
-    "path", ["plain", "executable", "directory/file", "[odd]*\tname", os.fsdecode(b"name\xff"), os.fsdecode(b"directory\xff/file")]
+    ("path", "expected"),
+    [
+        ("plain", b"exact\x00\xff\r\n"),
+        ("executable", b"exact\x00\xff\r\n"),
+        ("directory/file", b"exact\x00\xff\r\n"),
+        ("[odd]*\tname", b"exact\x00\xff\r\n"),
+        (os.fsdecode(b"name\xff"), b"exact\x00\xff\r\n"),
+        (os.fsdecode(b"directory\xff/file"), b"exact\x00\xff\r\n"),
+        ("directory/file-0", b""),
+        ("directory/file-1", b"exact\x00\xff\r\n"),
+    ],
 )
-def test_read_regular_keeps_exact_bytes_from_an_annotated_tag(repo: RealRepo, path: str) -> None:
-    assert repo.read_regular("snapshot", path) == b"exact\x00\xff\r\n"
+def test_read_regular_keeps_exact_bytes_from_an_annotated_tag(repo: RealRepo, path: str, expected: bytes) -> None:
+    assert repo.read_regular("snapshot", path) == expected
     assert repo.read_regular_many("snapshot", [path]) == {path: repo.read_regular("snapshot", path)}
 
 
@@ -125,7 +149,9 @@ def test_read_regular_validates_repository_paths(repo: RealRepo, path: str) -> N
 def test_read_regular_many_uses_four_git_calls_independent_of_path_count(repo: RealRepo, size: int) -> None:
     paths = [f"directory/file-{i}" for i in range(size)]
     paths += ["plain", "plain", "executable", "name\udcff", "directory\udcff/file", "absent"]
-    expected = {path: repo.read_regular("snapshot", path) for path in paths}
+    contents = {f"directory/file-{i}": b"exact\x00\xff\r\n" if i % 2 else b"" for i in range(size)}
+    contents.update(dict.fromkeys(["plain", "executable", "name\udcff", "directory\udcff/file"], b"exact\x00\xff\r\n"))
+    expected = {path: contents.get(path) for path in paths}
     calls: list[tuple[str, ...]] = []
     repo.observer = calls.append
     assert repo.read_regular_many("snapshot", paths) == expected
