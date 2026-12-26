@@ -96,6 +96,10 @@ def _copied(repo: Path, files: tuple[str, ...] | list[str], copy: Path) -> None:
             shutil.copyfile(repo / rel, copy / rel)
 
 
+def _unchecked(folder: PurePosixPath, error: str) -> str:
+    return f"adopt: import contracts in {folder} were not checked against the new package markers: {error}"
+
+
 def _folder_breaks(repo: Path, copy: Path, folder: PurePosixPath, bare: list[str], env: Mapping[str, str]) -> list[str]:
     markers = [copy / f / "__init__.py" for f in bare if PurePosixPath(f).is_relative_to(folder)]
     if not markers or not _configured(copy, folder):
@@ -103,12 +107,13 @@ def _folder_breaks(repo: Path, copy: Path, folder: PurePosixPath, bare: list[str
     python = _interpreter(repo, folder)
     project = copy / folder
     before, error = _broken(python, project, env)
-    if not error:
-        for marker in markers:
-            marker.touch()
-        after, error = _broken(python, project, env)
     if error:
-        return [f"adopt: import contracts in {folder} were not checked against the new package markers: {error}"]
+        return [_unchecked(folder, error)]
+    for marker in markers:
+        marker.touch()
+    after, error = _broken(python, project, env)
+    if error:
+        return [_unchecked(folder, error)]
     said = []
     for name, found in sorted(_exposed(python, project, env, markers, after - before).items()):
         files = ", ".join(marker.relative_to(copy).as_posix() for marker in found)
