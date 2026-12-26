@@ -40,15 +40,15 @@ if TYPE_CHECKING:
         TreeId,
         UpToDate,
     )
-    from git_porcelain.real import RealRepo
     from git_porcelain.real_done import Done
+    from git_porcelain.real_protocols import RunningRepo
     from git_porcelain.worktree_inspect import Checkout, NotListed, Redirected
 
 __all__ = ["RealWorktree"]
 
 
 class RealWorktree(DerivedWorktree):
-    def __init__(self, repo: RealRepo, path: Path) -> None:
+    def __init__(self, repo: RunningRepo, path: Path) -> None:
         self.repo = repo
         self.path = path
 

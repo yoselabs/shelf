@@ -48,7 +48,7 @@ if TYPE_CHECKING:
         Tree,
         WorktreeInfo,
     )
-    from git_porcelain.history import Identity
+    from git_porcelain.identity import Identity
 
 __all__ = ["Done", "RealRepo", "RealWorktree", "unavailable"]
 
@@ -278,7 +278,8 @@ class RealRepo(DerivedRepo):
         return real_read.worktrees(self, with_dirty=with_dirty)
 
     def add_worktree(self, path: Path, rev: str) -> RealWorktree:
-        return real_worktrees.add_worktree(self, path, rev)
+        real_worktrees.add_worktree(self, path, rev)
+        return self.worktree(path)
 
     def drop_worktree(self, path: Path) -> None:
         real_worktrees.drop_worktree(self, path)

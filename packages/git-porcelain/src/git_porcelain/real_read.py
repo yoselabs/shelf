@@ -15,7 +15,7 @@ from git_porcelain.revision_validation import validate_revisions
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from git_porcelain.real import RealRepo, RealWorktree
+    from git_porcelain.real_protocols import RunningRepo, RunningWorktree
 
 __all__ = [
     "branches",
@@ -43,28 +43,28 @@ _NO_LOCK: Final = "--no-optional-locks"
 _CONFIG_KEYS: Final = r"^(core\.(worktree|bare)|extensions\.worktreeconfig)$"
 
 
-def _rev_memo[T](repo: RealRepo, key: object, revs: Sequence[str], compute: Callable[[], T]) -> T:
+def _rev_memo[T](repo: RunningRepo, key: object, revs: Sequence[str], compute: Callable[[], T]) -> T:
     if all(real_cache.is_sha(r) for r in revs):
         return repo.memo(key, compute)
     return real_cache.refs_memo(repo, key, revs, compute)
 
 
-def head_of(wt: RealWorktree) -> Sha | None:
+def head_of(wt: RunningWorktree) -> Sha | None:
     done = wt.try_run("rev-parse", "--verify", "-q", "HEAD")
     return Sha(done.out.strip()) if done.rc == 0 and done.out.strip() else None
 
 
-def git_dir_of(wt: RealWorktree) -> Path:
+def git_dir_of(wt: RunningWorktree) -> Path:
     found = wt.repo.git_dir(wt.path)
     return found if found is not None else Path(wt.run("rev-parse", "--absolute-git-dir").out.strip())
 
 
-def unmerged(wt: RealWorktree) -> tuple[str, ...]:
+def unmerged(wt: RunningWorktree) -> tuple[str, ...]:
     out = wt.try_run("diff", "--name-only", "--diff-filter=U", "-z").out
     return tuple(sorted(p for p in out.split("\0") if p))
 
 
-def identity(repo: RealRepo) -> RepoIdentity:
+def identity(repo: RunningRepo) -> RepoIdentity:
     def compute() -> RepoIdentity:
         common = Path(repo.run(repo.path, "rev-parse", "--path-format=absolute", "--git-common-dir").out.strip())
         try:
@@ -77,7 +77,7 @@ def identity(repo: RealRepo) -> RepoIdentity:
     return repo.memo(("identity",), compute)
 
 
-def relate(repo: RealRepo, a: str, b: str) -> Relation:
+def relate(repo: RunningRepo, a: str, b: str) -> Relation:
     validate_revisions(a, b)
 
     def compute() -> Relation:
@@ -91,7 +91,7 @@ def relate(repo: RealRepo, a: str, b: str) -> Relation:
 
 
 def history(
-    repo: RealRepo, revs: Sequence[str], not_on: Sequence[str], limit: int | None, patch_equivalent_to: str | None
+    repo: RunningRepo, revs: Sequence[str], not_on: Sequence[str], limit: int | None, patch_equivalent_to: str | None
 ) -> tuple[LogEntry, ...]:
     validate_revisions(*revs, *not_on, *([patch_equivalent_to] if patch_equivalent_to is not None else []))
     if patch_equivalent_to is not None and len(revs) != 1:
@@ -113,7 +113,7 @@ def history(
     return _rev_memo(repo, key, [*revs, *not_on, *([patch_equivalent_to] if patch_equivalent_to else [])], compute)
 
 
-def branches(repo: RealRepo, prefix: str) -> tuple[tuple[str, Sha], ...]:
+def branches(repo: RunningRepo, prefix: str) -> tuple[tuple[str, Sha], ...]:
     def compute() -> tuple[tuple[str, Sha], ...]:
         out = repo.run(repo.path, "for-each-ref", "--format=%(refname)%00%(objectname)", "refs/heads/").out
         rows = (line.split("\0") for line in out.splitlines() if line)
@@ -124,7 +124,7 @@ def branches(repo: RealRepo, prefix: str) -> tuple[tuple[str, Sha], ...]:
     )
 
 
-def commit(repo: RealRepo, rev: str) -> Sha:
+def commit(repo: RunningRepo, rev: str) -> Sha:
     validate_revisions(rev)
     done = repo.try_run(repo.path, "rev-parse", "--verify", "--end-of-options", f"{rev}^{{commit}}")
     if done.rc:
@@ -135,7 +135,7 @@ def commit(repo: RealRepo, rev: str) -> Sha:
     return Sha(done.out.strip())
 
 
-def tree(repo: RealRepo, rev: str) -> Tree | None:
+def tree(repo: RunningRepo, rev: str) -> Tree | None:
     validate_revisions(rev)
 
     def resolve() -> Sha | None:
@@ -169,7 +169,7 @@ def tree(repo: RealRepo, rev: str) -> Tree | None:
     return repo.memo(("tree", sha), build)
 
 
-def read_regular(repo: RealRepo, rev: str, path: str) -> bytes | None:
+def read_regular(repo: RunningRepo, rev: str, path: str) -> bytes | None:
     if why := unsafe_repo_path(path):
         raise ValueError(why)
     resolved = repo.commit(rev)
@@ -190,7 +190,7 @@ def read_regular(repo: RealRepo, rev: str, path: str) -> bytes | None:
     return repo.run(repo.path, "cat-file", "blob", current).raw
 
 
-def read_regular_many(repo: RealRepo, rev: str, paths: Sequence[str]) -> dict[str, bytes | None]:
+def read_regular_many(repo: RunningRepo, rev: str, paths: Sequence[str]) -> dict[str, bytes | None]:
     for path in paths:
         if why := unsafe_repo_path(path):
             raise ValueError(why)
@@ -221,7 +221,7 @@ def read_regular_many(repo: RealRepo, rev: str, paths: Sequence[str]) -> dict[st
 
 
 def _regular_entries(
-    repo: RealRepo, rev: str, resolved: Sha, paths: Sequence[str]
+    repo: RunningRepo, rev: str, resolved: Sha, paths: Sequence[str]
 ) -> tuple[dict[str, tuple[str, Sha]], dict[str, GitUnavailable | NotRegularFile]]:
     listing = repo.run(repo.path, "--literal-pathspecs", "ls-tree", "-z", resolved).raw
     root = real_parse.parse_ls_tree_root(listing.decode("utf-8", "surrogateescape"), resolved)
@@ -255,7 +255,7 @@ def _regular_entries(
     return entries, failures
 
 
-def read_objects(repo: RealRepo, names: Sequence[str]) -> list[bytes | None]:
+def read_objects(repo: RunningRepo, names: Sequence[str]) -> list[bytes | None]:
     plain = [n for n in names if "\n" not in n]
     found: dict[str, bytes | None] = {}
     if plain:
@@ -264,12 +264,12 @@ def read_objects(repo: RealRepo, names: Sequence[str]) -> list[bytes | None]:
     return [found[n] if n in found else _blob(repo, n) for n in names]
 
 
-def _blob(repo: RealRepo, name: str) -> bytes | None:
+def _blob(repo: RunningRepo, name: str) -> bytes | None:
     done = repo.try_run(repo.path, "cat-file", "blob", name)
     return done.raw if done.rc == 0 else None
 
 
-def worktrees(repo: RealRepo, *, with_dirty: bool) -> tuple[WorktreeInfo, ...]:
+def worktrees(repo: RunningRepo, *, with_dirty: bool) -> tuple[WorktreeInfo, ...]:
     def compute() -> tuple[WorktreeInfo, ...]:
         rows = real_parse.parse_worktrees(repo.run(repo.path, "worktree", "list", "--porcelain", "-z").out)
         return tuple(WorktreeInfo(path, Sha(head) if head else None, branch, i == 0, None) for i, (path, head, branch) in enumerate(rows))
@@ -283,7 +283,7 @@ def worktrees(repo: RealRepo, *, with_dirty: bool) -> tuple[WorktreeInfo, ...]:
     )
 
 
-def health(wt: RealWorktree) -> Health:
+def health(wt: RunningWorktree) -> Health:
     asked = wt.try_run("config", "--show-origin", "--get-regexp", _CONFIG_KEYS, pin=False)
     if asked.rc > 1 and (found := wt.repo.git_dir(wt.path)) is not None:
         asked = wt.try_run(
@@ -312,7 +312,7 @@ def health(wt: RealWorktree) -> Health:
     return Health(ok=True, problem=None, detail="", set_in=None, worktree_config=per_worktree)
 
 
-def snapshot(wt: RealWorktree, base: str, *, inputs: Sequence[str] = ()) -> Snapshot:
+def snapshot(wt: RunningWorktree, base: str, *, inputs: Sequence[str] = ()) -> Snapshot:
     validate_revisions(base)
     repo = wt.repo
     text = wt.run(_NO_LOCK, "status", "--porcelain=v2", "--branch", "-z", "--untracked-files=all").out
@@ -338,7 +338,7 @@ def snapshot(wt: RealWorktree, base: str, *, inputs: Sequence[str] = ()) -> Snap
     return Snapshot(work, Sha(state.head), TreeId(lines[0]), state.branch, mb, base_tip)
 
 
-def _write_tree(wt: RealWorktree, *, has_head: bool, inputs: Sequence[str]) -> TreeId:
+def _write_tree(wt: RunningWorktree, *, has_head: bool, inputs: Sequence[str]) -> TreeId:
     with tempfile.TemporaryDirectory() as folder:
         env = {"GIT_INDEX_FILE": str(Path(folder) / "index")}
         if has_head:
@@ -349,7 +349,7 @@ def _write_tree(wt: RealWorktree, *, has_head: bool, inputs: Sequence[str]) -> T
         return TreeId(wt.run("write-tree", env=env).out.strip())
 
 
-def diff(wt: RealWorktree, a: str, b: str, *, include: tuple[str, ...], exclude: tuple[str, ...], cap: int | None) -> Diff:
+def diff(wt: RunningWorktree, a: str, b: str, *, include: tuple[str, ...], exclude: tuple[str, ...], cap: int | None) -> Diff:
     validate_revisions(a, b)
 
     def compute() -> Diff:
@@ -372,7 +372,7 @@ def diff(wt: RealWorktree, a: str, b: str, *, include: tuple[str, ...], exclude:
     return _rev_memo(wt.repo, ("diff", a, b, include, exclude, cap), (a, b), compute)
 
 
-def dirty(wt: RealWorktree, base: str | None, ignored_under: tuple[str, ...]) -> Dirty:
+def dirty(wt: RunningWorktree, base: str | None, ignored_under: tuple[str, ...]) -> Dirty:
     validate_revisions(*([base] if base is not None else []))
     status = wt.run(_NO_LOCK, "status", "--porcelain=v2", "-z", "--untracked-files=all", "--no-renames").raw
     state = real_parse.parse_status(status.decode("utf-8", "surrogateescape"))
@@ -386,7 +386,7 @@ def dirty(wt: RealWorktree, base: str | None, ignored_under: tuple[str, ...]) ->
     return Dirty(state.tracked, state.untracked, ignored_by_base, ignored)
 
 
-def _base_ignored(wt: RealWorktree, base: str, untracked: Sequence[str]) -> frozenset[str]:
+def _base_ignored(wt: RunningWorktree, base: str, untracked: Sequence[str]) -> frozenset[str]:
     rules = _rev_memo(wt.repo, ("ignore-rules", base), (base,), lambda: _base_rules(wt, base))
     if not rules:
         return frozenset()
@@ -407,7 +407,7 @@ def _base_ignored(wt: RealWorktree, base: str, untracked: Sequence[str]) -> froz
     return frozenset(p for p in done.raw.decode("utf-8", "surrogateescape").split("\0") if p)
 
 
-def _base_rules(wt: RealWorktree, base: str) -> tuple[str, ...]:
+def _base_rules(wt: RunningWorktree, base: str) -> tuple[str, ...]:
     tree = wt.repo.tree(base)
     if tree is None:
         msg = f"git ls-tree: missing revision {base}"
@@ -420,7 +420,7 @@ def _base_rules(wt: RealWorktree, base: str) -> tuple[str, ...]:
     return tuple(ignore_rules.flatten(texts))
 
 
-def landed(wt: RealWorktree, base: str, title_suffix: str) -> Sha | None:
+def landed(wt: RunningWorktree, base: str, title_suffix: str) -> Sha | None:
     validate_revisions(base)
     done = wt.try_run("log", "-1", "--format=%H%x1f%s")
     if done.rc != 0 or "\x1f" not in done.out:
@@ -431,7 +431,7 @@ def landed(wt: RealWorktree, base: str, title_suffix: str) -> Sha | None:
     return Sha(tip) if wt.repo.relate(tip, base).ahead == 0 else None
 
 
-def grep_tracked(wt: RealWorktree, term: str) -> tuple[str, ...]:
+def grep_tracked(wt: RunningWorktree, term: str) -> tuple[str, ...]:
     done = wt.try_run("grep", "-w", "-I", "-l", "-z", "-F", "-e", term)
     if done.rc not in (0, 1):
         raise unavailable(("grep",), done)

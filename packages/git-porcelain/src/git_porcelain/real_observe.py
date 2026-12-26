@@ -11,11 +11,11 @@ from git_porcelain.real_parse import parse_cat_file_check
 from git_porcelain.revision_validation import validate_revisions
 
 if TYPE_CHECKING:
-    from git_porcelain.real import RealRepo, RealWorktree
     from git_porcelain.real_done import Done
+    from git_porcelain.real_protocols import RunningRepo, RunningWorktree
 
 
-def read_config(repo: RealRepo, *args: str) -> str | None:
+def read_config(repo: RunningRepo, *args: str) -> str | None:
     done = repo.try_run(repo.path, "config", "--null", *args)
     if done.rc == 1 and not done.out and not done.err:
         return None
@@ -24,7 +24,7 @@ def read_config(repo: RealRepo, *args: str) -> str | None:
     return done.out
 
 
-def _read(repo: RealRepo, *args: str, stdin: str | None = None) -> Done:
+def _read(repo: RunningRepo, *args: str, stdin: str | None = None) -> Done:
     try:
         done = repo.try_run(repo.path, *args, stdin=stdin)
     except GitUnavailable as exc:
@@ -32,7 +32,7 @@ def _read(repo: RealRepo, *args: str, stdin: str | None = None) -> Done:
     return done
 
 
-def _missing_revision(repo: RealRepo, a: str, b: str) -> str | None:
+def _missing_revision(repo: RunningRepo, a: str, b: str) -> str | None:
     for rev in (a, b):
         done = _read(repo, "rev-parse", "--verify", "--quiet", "--end-of-options", f"{rev}^{{commit}}")
         if done.rc == 1 and not done.raw and not done.err:
@@ -55,7 +55,7 @@ def _missing_revision(repo: RealRepo, a: str, b: str) -> str | None:
     return None
 
 
-def is_ancestor(repo: RealRepo, a: str, b: str) -> bool:
+def is_ancestor(repo: RunningRepo, a: str, b: str) -> bool:
     validate_revisions(a, b)
     done = _read(repo, "merge-base", "--is-ancestor", "--end-of-options", a, b)
     if done.rc in (0, 1) and not done.raw and not done.err:
@@ -67,7 +67,7 @@ def is_ancestor(repo: RealRepo, a: str, b: str) -> bool:
     raise GitReadFailure(msg)
 
 
-def merge_base(repo: RealRepo, a: str, b: str) -> Sha | None:
+def merge_base(repo: RunningRepo, a: str, b: str) -> Sha | None:
     validate_revisions(a, b)
     done = _read(repo, "merge-base", "--end-of-options", a, b)
     if done.rc == 1:
@@ -80,7 +80,7 @@ def merge_base(repo: RealRepo, a: str, b: str) -> Sha | None:
     return Sha(done.out.strip())
 
 
-def cherry(repo: RealRepo, upstream: str, head: str) -> tuple[Pick, ...]:
+def cherry(repo: RunningRepo, upstream: str, head: str) -> tuple[Pick, ...]:
     validate_revisions(upstream, head)
     done = repo.run(repo.path, "cherry", "--", upstream, head)
     rows: list[Pick] = []
@@ -92,7 +92,7 @@ def cherry(repo: RealRepo, upstream: str, head: str) -> tuple[Pick, ...]:
     return tuple(rows)
 
 
-def _get_url(repo: RealRepo, remote: str, *flags: str) -> str:
+def _get_url(repo: RunningRepo, remote: str, *flags: str) -> str:
     done = _read(repo, "remote", "get-url", *flags, "--", remote)
     if done.rc == 2 and done.err.strip() == f"error: No such remote '{remote}'":
         raise MissingRemote(done.err.strip())
@@ -102,23 +102,23 @@ def _get_url(repo: RealRepo, remote: str, *flags: str) -> str:
     return done.out
 
 
-def remote_url(repo: RealRepo, remote: str) -> str:
+def remote_url(repo: RunningRepo, remote: str) -> str:
     return _get_url(repo, remote).strip()
 
 
-def remote_push_url(repo: RealRepo, remote: str) -> str:
+def remote_push_url(repo: RunningRepo, remote: str) -> str:
     return _get_url(repo, remote, "--push").strip()
 
 
-def remote_urls(repo: RealRepo, remote: str) -> tuple[str, ...]:
+def remote_urls(repo: RunningRepo, remote: str) -> tuple[str, ...]:
     return tuple(line for line in _get_url(repo, remote, "--all").splitlines() if line)
 
 
-def remote_push_urls(repo: RealRepo, remote: str) -> tuple[str, ...]:
+def remote_push_urls(repo: RunningRepo, remote: str) -> tuple[str, ...]:
     return tuple(line for line in _get_url(repo, remote, "--all", "--push").splitlines() if line)
 
 
-def rebasing(wt: RealWorktree) -> bool:
+def rebasing(wt: RunningWorktree) -> bool:
     try:
         done = wt.run("rev-parse", "--absolute-git-dir")
         gd = Path(done.out.strip())
@@ -136,7 +136,7 @@ def rebasing(wt: RealWorktree) -> bool:
     return False
 
 
-def unmerged(wt: RealWorktree) -> tuple[str, ...]:
+def unmerged(wt: RunningWorktree) -> tuple[str, ...]:
     try:
         out = wt.run("diff", "--name-only", "--diff-filter=U", "-z").out
     except GitUnavailable as exc:

@@ -38,8 +38,8 @@ if TYPE_CHECKING:
         SyncResult,
         TakeResult,
     )
-    from git_porcelain.real import RealRepo, RealWorktree
     from git_porcelain.real_done import Done
+    from git_porcelain.real_protocols import RunningRepo, RunningWorktree
 
 __all__ = [
     "amend",
@@ -55,21 +55,15 @@ __all__ = [
     "take_branch",
 ]
 
-TRANSIENT: Final = re.compile(
-    r"curl \d+|Broken pipe|Connection (?:reset|timed out|refused)|Could not resolve host|early EOF|RPC failed|remote end hung up|"
-    r"SSL_ERROR|TLS|Operation timed out|Network is unreachable|Temporary failure in name resolution|error: 5\d\d|HTTP/\d(?:\.\d)? 5\d\d|"
-    r"Could not read from remote repository|does not appear to be a git repository|unable to access",
-    re.IGNORECASE,
-)
 _MARKERS: Final = re.compile(r"^(?:<<<<<<<|>>>>>>>)(?: |$)", re.MULTILINE)
 
 
-def _identity_args(repo: RealRepo) -> list[str]:
+def _identity_args(repo: RunningRepo) -> list[str]:
     who = repo.who
     return [] if who is None else ["-c", f"user.name={who.name}", "-c", f"user.email={who.email}"]
 
 
-def sync(repo: RealRepo, remote: str) -> SyncResult:
+def sync(repo: RunningRepo, remote: str) -> SyncResult:
     validate_remote(remote)
     try:
         done = real_remote.fetch_done(repo, remote, (), repo.remote_timeout)
@@ -78,7 +72,7 @@ def sync(repo: RealRepo, remote: str) -> SyncResult:
         repo.invalidate()
 
 
-def exclude_locally(repo: RealRepo, patterns: Sequence[str]) -> None:
+def exclude_locally(repo: RunningRepo, patterns: Sequence[str]) -> None:
     target = repo.identity().common_dir / "info" / "exclude"
     have: list[str] = target.read_text(encoding="utf-8").splitlines() if target.exists() else []
     missing = [p for p in dict.fromkeys(patterns) if p not in have]
@@ -90,7 +84,7 @@ def exclude_locally(repo: RealRepo, patterns: Sequence[str]) -> None:
         handle.write(keep + "\n".join(missing) + "\n")
 
 
-def exclude_worktree(wt: RealWorktree, patterns: Sequence[str]) -> None:
+def exclude_worktree(wt: RunningWorktree, patterns: Sequence[str]) -> None:
     target = real_read.git_dir_of(wt) / "worktree-exclude"
     text = target.read_text(encoding="utf-8", errors="surrogateescape") if target.exists() else ""
     have = text.splitlines()
@@ -106,7 +100,7 @@ def exclude_worktree(wt: RealWorktree, patterns: Sequence[str]) -> None:
         wt.repo.invalidate()
 
 
-def _stage(wt: RealWorktree, paths: Literal["own", "all", "tracked", "staged"], base: str | None) -> None:
+def _stage(wt: RunningWorktree, paths: Literal["own", "all", "tracked", "staged"], base: str | None) -> None:
     if paths == "staged":
         return
     if paths == "tracked":
@@ -121,7 +115,7 @@ def _stage(wt: RealWorktree, paths: Literal["own", "all", "tracked", "staged"], 
         wt.run("--literal-pathspecs", "add", "-A", "--pathspec-from-file=-", "--pathspec-file-nul", stdin="\0".join(picks))
 
 
-def _delta(wt: RealWorktree, paths: Literal["own", "all", "tracked", "staged"], base: str | None, old: Sha | None) -> bool:
+def _delta(wt: RunningWorktree, paths: Literal["own", "all", "tracked", "staged"], base: str | None, old: Sha | None) -> bool:
     _stage(wt, paths, base)
     against = str(old) if old is not None else "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
     delta = wt.try_run("diff", "--cached", "--quiet", against)
@@ -131,7 +125,7 @@ def _delta(wt: RealWorktree, paths: Literal["own", "all", "tracked", "staged"], 
 
 
 def record(
-    wt: RealWorktree,
+    wt: RunningWorktree,
     message: str,
     *,
     paths: Literal["own", "all", "tracked", "staged"],
@@ -150,7 +144,7 @@ def record(
         wt.repo.invalidate()
 
 
-def amend(wt: RealWorktree, message: str) -> RecordResult:
+def amend(wt: RunningWorktree, message: str) -> RecordResult:
     wt.run("rev-parse", "--git-dir")
     try:
         args = ["commit", "-q", "--no-verify", "--amend", *(["-m", message] if message else ["--no-edit"])]
@@ -159,7 +153,7 @@ def amend(wt: RealWorktree, message: str) -> RecordResult:
         wt.repo.invalidate()
 
 
-def _commit(wt: RealWorktree, args: list[str], *, hooks: bool) -> RecordResult:
+def _commit(wt: RunningWorktree, args: list[str], *, hooks: bool) -> RecordResult:
     done = wt.repo.try_run(wt.path, *_identity_args(wt.repo), *args)
     if done.rc != 0:
         return record_failure(args, done, hooks=hooks)
@@ -190,7 +184,7 @@ def _hook_rejection(output: str) -> bool:
     return any(line and not git_line.match(line) for line in output.splitlines())
 
 
-def _clean(wt: RealWorktree, clean_keep: Sequence[str] | None) -> None:
+def _clean(wt: RunningWorktree, clean_keep: Sequence[str] | None) -> None:
     if clean_keep is not None:
         real_checkout.clean(wt, clean_keep)
 
@@ -199,12 +193,12 @@ def _same(a: Path, b: Path) -> bool:
     return a.resolve() == b.resolve()
 
 
-def _held(wt: RealWorktree, branch: str) -> BranchHeld | None:
+def _held(wt: RunningWorktree, branch: str) -> BranchHeld | None:
     holders = tuple(w for w in wt.repo.worktrees() if w.branch == branch and not _same(w.path, wt.path))
     return BranchHeld(holders) if holders else None
 
 
-def _check_track(wt: RealWorktree, track: str | None) -> None:
+def _check_track(wt: RunningWorktree, track: str | None) -> None:
     if track is None:
         return
     validate_revisions(track)
@@ -213,14 +207,14 @@ def _check_track(wt: RealWorktree, track: str | None) -> None:
         raise ValueError(msg)
 
 
-def _taken(wt: RealWorktree, branch: str, *, created: bool, kept: str | None) -> BranchTaken:
+def _taken(wt: RunningWorktree, branch: str, *, created: bool, kept: str | None) -> BranchTaken:
     up = wt.try_run("rev-parse", "--abbrev-ref", f"{branch}@{{upstream}}")
     return BranchTaken(
         branch, some(real_read.head_of(wt)), created=created, kept_aside=kept, upstream=up.out.strip() if up.rc == 0 else None
     )
 
 
-def take_branch(wt: RealWorktree, *, branch: str, base: str, clean_keep: Sequence[str] | None, track: str | None = None) -> TakeResult:
+def take_branch(wt: RunningWorktree, *, branch: str, base: str, clean_keep: Sequence[str] | None, track: str | None = None) -> TakeResult:
     validate_revisions(branch, base)
     _check_track(wt, track)
     if (held := _held(wt, branch)) is not None:
@@ -238,7 +232,7 @@ def take_branch(wt: RealWorktree, *, branch: str, base: str, clean_keep: Sequenc
 
 
 def restart_branch(
-    wt: RealWorktree, *, branch: str, base: str, keep_aside_as: str | None, clean_keep: Sequence[str] | None, track: str | None = None
+    wt: RunningWorktree, *, branch: str, base: str, keep_aside_as: str | None, clean_keep: Sequence[str] | None, track: str | None = None
 ) -> TakeResult:
     validate_revisions(branch, base)
     _check_track(wt, track)
@@ -263,7 +257,7 @@ def restart_branch(
         wt.repo.invalidate()
 
 
-def release_branch(wt: RealWorktree, holder: Path) -> Released | StillHeld:
+def release_branch(wt: RunningWorktree, holder: Path) -> Released | StillHeld:
     info = next((w for w in wt.repo.worktrees() if _same(w.path, holder)), None)
     if info is None or _same(holder, wt.path):
         msg = f"{holder} is not another worktree of this repository"
@@ -286,7 +280,7 @@ def _case_insensitive(root: Path) -> bool:
         return path.with_name(path.name.upper()).exists()
 
 
-def _keep_ignored(wt: RealWorktree, base: str) -> None:
+def _keep_ignored(wt: RunningWorktree, base: str) -> None:
     listed = wt.run("ls-files", "-z", "-t", "--full-name", "-o", "-i", "--exclude-standard", "--directory").raw
     ignored = sorted(entry.path for entry in real_parse.parse_ls_files(listed.decode("utf-8", "surrogateescape"), {"?"}, directory=True))
     if not ignored:
@@ -305,7 +299,7 @@ def _keep_ignored(wt: RealWorktree, base: str) -> None:
     exclude_worktree(wt, [literal_pattern(p) for p in ignored])
 
 
-def park(wt: RealWorktree, base: str, clean_keep: Sequence[str] | None) -> Sha:
+def park(wt: RunningWorktree, base: str, clean_keep: Sequence[str] | None) -> Sha:
     try:
         base = real_checkout.resolve_commit(wt, base)
         _keep_ignored(wt, base)
@@ -316,16 +310,16 @@ def park(wt: RealWorktree, base: str, clean_keep: Sequence[str] | None) -> Sha:
     return some(real_read.head_of(wt))
 
 
-def _paused(wt: RealWorktree) -> bool:
+def _paused(wt: RunningWorktree) -> bool:
     gd = real_read.git_dir_of(wt)
     return (gd / "rebase-merge").is_dir() or (gd / "rebase-apply").is_dir()
 
 
-def _count(wt: RealWorktree, spec: str) -> int:
+def _count(wt: RunningWorktree, spec: str) -> int:
     return int(wt.run("rev-list", "--count", spec).out.strip())
 
 
-def _squash_before_rebase(wt: RealWorktree, base: str, message: str, old: Sha) -> bool:
+def _squash_before_rebase(wt: RunningWorktree, base: str, message: str, old: Sha) -> bool:
     base = real_checkout.resolve_commit(wt, base)
     fork = wt.try_run("merge-base", "--end-of-options", "HEAD", base).out.strip()
     if not fork or _count(wt, f"{fork}..HEAD") <= 1:
@@ -339,7 +333,7 @@ def _squash_before_rebase(wt: RealWorktree, base: str, message: str, old: Sha) -
 
 
 def rebase_onto(
-    wt: RealWorktree,
+    wt: RunningWorktree,
     base: str,
     squash_message: str | None,
     *,
@@ -385,7 +379,7 @@ def has_markers(path: Path) -> bool:
         return False
 
 
-def push(wt: RealWorktree, dst: str, remote: str, hook_env: Mapping[str, str] | None, head: Sha | None = None) -> PushResult:
+def push(wt: RunningWorktree, dst: str, remote: str, hook_env: Mapping[str, str] | None, head: Sha | None = None) -> PushResult:
     validate_remote(remote)
     if head is not None and re.fullmatch(r"[0-9a-f]{40}(?:[0-9a-f]{24})?", head) is None:
         msg = "head must be a full object id"

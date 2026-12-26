@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Literal
 
 from git_porcelain.diagnostic_output import redact_output
 from git_porcelain.errors import GitError
+from git_porcelain.identity import Identity
 from git_porcelain.porcelain import (
     _head_from_files,
     _run,
@@ -31,12 +32,6 @@ if TYPE_CHECKING:
 
 RemoteFailure = Literal["offline", "auth", "rejected", "other"]
 MergeState = Literal["up_to_date", "fast_forward", "merged", "conflict", "blocked"]
-
-
-@dataclass(frozen=True)
-class Identity:
-    name: str
-    email: str
 
 
 @dataclass(frozen=True)

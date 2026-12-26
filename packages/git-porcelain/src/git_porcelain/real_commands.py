@@ -3,48 +3,25 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from git_porcelain import real_checkout, real_observe, real_write
-from git_porcelain.api import DEFAULT_TIMEOUT, CommandResult
-from git_porcelain.errors import GitTimeout
+from git_porcelain.api import CommandResult
+from git_porcelain.real_command import command
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
-
     from git_porcelain.api import Sha
-    from git_porcelain.real import RealWorktree
+    from git_porcelain.real_protocols import RunningWorktree
 
 
-def command(
-    wt: RealWorktree,
-    args: Sequence[str],
-    *,
-    env: Mapping[str, str] | None = None,
-    timeout: float | None = None,
-    timed_out: str | None = None,
-) -> CommandResult:
-    try:
-        done = wt.repo.try_run(wt.path, *args, env=env, timeout=timeout)
-        return CommandResult(ok=done.rc == 0, output=done.output)
-    except GitTimeout as exc:
-        if exc.output:
-            return CommandResult(ok=False, output=exc.output)
-        if timed_out is not None and timeout == DEFAULT_TIMEOUT:
-            return CommandResult(ok=False, output=timed_out)
-        return CommandResult(ok=False, output=str(exc))
-    finally:
-        wt.repo.invalidate()
-
-
-def rebase(wt: RealWorktree, base: str, *, update_refs: bool | None) -> CommandResult:
+def rebase(wt: RunningWorktree, base: str, *, update_refs: bool | None) -> CommandResult:
     target = real_checkout.resolve_commit(wt, base)
     config = [] if update_refs is None else ["-c", f"rebase.updateRefs={str(update_refs).lower()}"]
     return command(wt, [*config, "rebase", "-q", target])
 
 
-def continue_rebase(wt: RealWorktree) -> CommandResult:
+def continue_rebase(wt: RunningWorktree) -> CommandResult:
     return command(wt, ["-c", "core.editor=true", "rebase", "--continue"])
 
 
-def resolve_and_continue(wt: RealWorktree) -> CommandResult:
+def resolve_and_continue(wt: RunningWorktree) -> CommandResult:
     files = real_observe.unmerged(wt)
     if any(real_write.has_markers(wt.path / path) for path in files):
         return CommandResult(ok=False, output="conflict markers remain")
@@ -56,7 +33,7 @@ def resolve_and_continue(wt: RealWorktree) -> CommandResult:
     return command(wt, ["-c", "core.editor=true", "rebase", "--continue"])
 
 
-def abort_rebase(wt: RealWorktree, *, restore_to: Sha | None) -> CommandResult:
+def abort_rebase(wt: RunningWorktree, *, restore_to: Sha | None) -> CommandResult:
     target = real_checkout.resolve_commit(wt, str(restore_to)) if restore_to is not None else None
     result = CommandResult(ok=True, output="")
     if real_observe.rebasing(wt):

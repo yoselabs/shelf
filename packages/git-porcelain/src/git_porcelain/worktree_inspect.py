@@ -4,15 +4,14 @@ import os
 import re
 import stat
 from dataclasses import dataclass
-from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, Final
 
 from git_porcelain.errors import GitError
+from git_porcelain.inspect_results import Checkout, NotListed, Redirected, WorktreeProblem
 
 if TYPE_CHECKING:
     from git_porcelain.api import Worktree
-    from git_porcelain.api_results import Sha
 
 __all__ = ["Checkout", "NotListed", "Pointer", "Redirected", "WorktreeProblem", "inspect", "pointer"]
 
@@ -20,44 +19,10 @@ _POINTER_CAP: Final = 4096
 _GITDIR: Final = re.compile(r"gitdir:\s*(.+)")
 
 
-class WorktreeProblem(StrEnum):
-    UNBORN = "unborn"
-    BRANCH = "branch"
-    HEAD_MOVED = "head_moved"
-    DIRTY = "dirty"
-
-
 @dataclass(frozen=True)
 class Pointer:
     gitdir: Path
     common: Path
-
-
-@dataclass(frozen=True)
-class Checkout:
-    head: Sha | None
-    branch: str | None
-    dirty: bool
-    gitdir: Path
-
-    def problem(self, branch: str, at: str | None = None) -> WorktreeProblem | None:
-        if self.head is None:
-            return WorktreeProblem.UNBORN
-        if self.branch != branch:
-            return WorktreeProblem.BRANCH
-        if at is not None and self.head != at:
-            return WorktreeProblem.HEAD_MOVED
-        return WorktreeProblem.DIRTY if self.dirty else None
-
-
-@dataclass(frozen=True)
-class Redirected:
-    reason: str
-
-
-@dataclass(frozen=True)
-class NotListed:
-    pass
 
 
 class _Refusal(GitError):  # noqa: N818
