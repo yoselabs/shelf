@@ -232,13 +232,13 @@ def run(repo: Path, today: date, env: Mapping[str, str]) -> Adopted:
     published = comment_ban.publishes_records(repo)
     written += comment_ban.fix(repo, comment_ban.code(repo), records_published=published)
     _python_fixes(repo)
-    if error := _biome_fixes(repo) or _rebuild(repo):
+    if error := _biome_fixes(repo):
         return Adopted(error=error)
     adoption_moves.restore(repo, held)
     written = [rel for rel in written if rel not in held]
     written += adoption_moves.regenerate(repo)
     written += adoption_moves.drop_dead_entries(repo)
-    if error := _freeze(repo, today):
+    if error := _rebuild(repo) or _freeze(repo, today):
         return Adopted(error=error)
     written += freeze_sizes(repo, env)
     code, said = _quiet(findings_baseline.baseline, repo, lock_it=True)
