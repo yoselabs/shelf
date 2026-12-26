@@ -16,7 +16,7 @@ from blueprint.model import FixedBy, Verdict, without_git_location
 from blueprint.runner import active
 
 if TYPE_CHECKING:
-    from blueprint.runner import Row, Run
+    from blueprint.tally import Row, Run
 
 
 def mark(row: Row) -> str:

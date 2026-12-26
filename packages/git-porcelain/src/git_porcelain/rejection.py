@@ -1,13 +1,12 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from git_porcelain.errors import GitReadFailure, MissingRevision
+from git_porcelain.rejection_results import Ahead, Behind, Collision, Diverged, Explanation, Policy, Satisfied, UnknownHere
 
 if TYPE_CHECKING:
     from git_porcelain.api import Repo
-    from git_porcelain.api_results import Sha
 
 __all__ = [
     "Ahead",
@@ -22,44 +21,6 @@ __all__ = [
     "ref_collisions",
     "remote_ref_collisions",
 ]
-
-
-@dataclass(frozen=True)
-class Collision:
-    names: tuple[str, ...]
-
-
-@dataclass(frozen=True)
-class Satisfied:
-    pass
-
-
-@dataclass(frozen=True)
-class Behind:
-    tip: Sha
-
-
-@dataclass(frozen=True)
-class Ahead:
-    tip: Sha
-
-
-@dataclass(frozen=True)
-class Diverged:
-    tip: Sha
-
-
-@dataclass(frozen=True)
-class UnknownHere:
-    tip: Sha
-
-
-@dataclass(frozen=True)
-class Policy:
-    pass
-
-
-Explanation = Collision | Satisfied | Behind | Ahead | Diverged | UnknownHere | Policy
 
 
 def _parents(ref: str) -> list[str]:

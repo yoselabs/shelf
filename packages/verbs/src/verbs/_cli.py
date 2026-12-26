@@ -9,8 +9,9 @@ from a2effect import AppError
 from pydantic import TypeAdapter, ValidationError
 from verb_cli import GroupedCli, VerbCliError
 
+from verbs._declare import UNBOUND
 from verbs._outcome import Outcome
-from verbs._registry import DeclarationError
+from verbs._registry import DeclarationError, UnboundVerbError
 from verbs._reply import Reply
 from verbs._surface import in_shared, in_surface
 
@@ -113,8 +114,6 @@ class Cli(GroupedCli):
         return name, dict(inspect.signature(call.fn).bind(*call.args, **call.kwargs).arguments)
 
     async def run(self, argv: Sequence[str] | None = None, *, prog: str | None = None) -> int:
-        from verbs._app import UNBOUND, UnboundVerbError  # noqa: PLC0415
-
         try:
             call = self.parse(argv, prog=prog, lenient=self.lenient)
         except SystemExit as exc:

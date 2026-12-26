@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint import plan, upgrade, upgrade_steps
 from blueprint.model import FixedBy, Profile, Verdict
-from blueprint.runner import Row, Run
+from blueprint.tally import Row, Run
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

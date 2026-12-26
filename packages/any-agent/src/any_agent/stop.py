@@ -9,8 +9,8 @@ from any_agent._json import record
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from any_agent import procs
     from any_agent.procs import StopReport
-    from any_agent.supervisor import StopIntent
 
 
 class Delivery(Protocol):
@@ -144,6 +144,14 @@ def describe_exit(rc: int | None) -> str | None:
     if rc is None or rc >= 0:
         return None
     return f"The agent ended with {signal_name(-rc)}; no sender or stop cause is recorded."
+
+
+@record
+class StopIntent:
+    worker: procs.Worker
+    reason: StopReason
+    first_signal: int = signal.SIGTERM
+    trigger_signal: int | None = None
 
 
 @record

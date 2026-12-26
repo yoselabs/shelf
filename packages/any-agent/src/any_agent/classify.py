@@ -3,23 +3,18 @@ from collections.abc import Callable, Mapping
 from functools import cache
 from typing import Literal, NamedTuple
 
-from any_agent import drops, vendors
+from any_agent import bad_request, drops, vendors
 from any_agent._json import Json
 from any_agent.quota import RateLimit
+from any_agent.version import harness_version
 
 type Exhaustion = Literal["window_exhausted", "credit_exhausted", "none"]
-
-
-def _cli_bad_request() -> tuple[str, ...]:
-    from any_agent.harnesses import claude, codex  # noqa: PLC0415
-
-    return (*codex.BAD_REQUEST_PATTERNS, *claude.BAD_REQUEST_PATTERNS)
 
 
 @cache
 def _ladder_words(vendor_names: tuple[str, ...]) -> vendors.Words:
     w = vendors.words(vendor_names)
-    bad = re.compile(w.bad_request.pattern + "|" + "|".join(_cli_bad_request()), re.IGNORECASE)
+    bad = re.compile(w.bad_request.pattern + "|" + "|".join((*bad_request.CODEX, *bad_request.CLAUDE)), re.IGNORECASE)
     return vendors.Words(limit=w.limit, credit=w.credit, spend=w.spend, login=w.login, network=w.network, bad_request=bad)
 
 
@@ -46,8 +41,6 @@ class UnsupportedModel(NamedTuple):
 
 
 def _unsupported(text: str, src: str, harness: str) -> UnsupportedModel | None:
-    from any_agent.version import harness_version  # noqa: PLC0415
-
     patterns = {
         "codex": r"model_not_found|The ['\"][^'\"\n]+['\"] model is not supported when using Codex",
         "claude": r"model_not_found|There's an issue with the selected model|invalid model name",

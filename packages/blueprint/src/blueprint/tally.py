@@ -1,17 +1,58 @@
 from __future__ import annotations
 
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from blueprint.model import FixedBy, Verdict
 
 if TYPE_CHECKING:
-    from blueprint.runner import Row, Run
+    from blueprint.model_types import Override, Profile
 
 
 MACHINE_ROWS = frozenset(
     {"gate.clean-clone", "stack.tools-installed", "stack.python-installed", "stack.python-uv.uv-tool", "stack.pytest-temp-base"}
 )
+
+
+@dataclass(frozen=True)
+class Row:
+    id: str
+    concern: str
+    statement: str
+    verdict: Verdict
+    set_up: bool | None
+    working: bool | None
+    evidence: str
+    remediation: str
+    fixed_by: FixedBy
+    blueprint_gap: bool = False
+    layer: str = "generic"
+    version: int = 1
+    project: str = ""
+    excused: str = ""
+    judged: tuple[Verdict, str] | None = None
+
+    @property
+    def key(self) -> str:
+        return f"{self.id}@{self.version}"
+
+
+@dataclass(frozen=True)
+class Run:
+    profile: Profile
+    set_hash: str
+    rows: tuple[Row, ...]
+    problems: tuple[str, ...]
+    skipped_audit: int = 0
+    overrides: tuple[Override, ...] = ()
+    notices: tuple[str, ...] = ()
+
+    @property
+    def exit_code(self) -> int:
+        verdicts = {r.verdict for r in self.rows if not r.blueprint_gap}
+        if any(fails_exit(r) for r in self.rows if not r.blueprint_gap) or self.problems:
+            return 1
+        return 2 if Verdict.NOT_CHECKED in verdicts else 0
 
 
 def fails_exit(row: Row) -> bool:

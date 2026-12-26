@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from git_porcelain.api_results import Recorded, Sha
+from git_porcelain.api_results import Recorded
 from git_porcelain.commit_message import with_trailers
 from git_porcelain.errors import GitUnavailable
+from git_porcelain.head_mark_results import Marked, Unmoved
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -13,16 +13,6 @@ if TYPE_CHECKING:
     from git_porcelain.api import Worktree
 
 __all__ = ["Marked", "Unmoved", "mark_head"]
-
-
-@dataclass(frozen=True)
-class Marked:
-    sha: Sha
-
-
-@dataclass(frozen=True)
-class Unmoved:
-    pass
 
 
 def mark_head(wt: Worktree, trailers: Iterable[tuple[str, str]], since: str | None) -> Marked | Unmoved:

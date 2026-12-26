@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Literal
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from blueprint.runner import Run
+    from blueprint.tally import Run
 
 
 @dataclass(frozen=True)

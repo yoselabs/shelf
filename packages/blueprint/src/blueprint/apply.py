@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from blueprint.fix import Fix
-    from blueprint.runner import Row
+    from blueprint.tally import Row
 
     Runner = Callable[[list[str], Path], int]
 

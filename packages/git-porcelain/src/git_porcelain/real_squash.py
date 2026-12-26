@@ -9,17 +9,17 @@ from git_porcelain.real_done import unavailable
 
 if TYPE_CHECKING:
     from git_porcelain.api_results import SquashResult
-    from git_porcelain.real import RealRepo
+    from git_porcelain.real_protocols import RunningRepo
 
 __all__ = ["squash"]
 
 
-def _identity(repo: RealRepo) -> list[str]:
+def _identity(repo: RunningRepo) -> list[str]:
     who = repo.who
     return [] if who is None else ["-c", f"user.name={who.name}", "-c", f"user.email={who.email}"]
 
 
-def squash(repo: RealRepo, onto: str, head: str, message: str) -> SquashResult:
+def squash(repo: RunningRepo, onto: str, head: str, message: str) -> SquashResult:
     wt = repo.worktree(repo.path)
     base, tip = resolve_commit(wt, onto), resolve_commit(wt, head)
     args = ("merge-tree", "--write-tree", "-z", "--name-only", "--no-messages", base, tip)

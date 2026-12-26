@@ -7,7 +7,7 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-import verb_cli as vc
+from verb_cli import specs as vc
 
 if TYPE_CHECKING:
     import argparse

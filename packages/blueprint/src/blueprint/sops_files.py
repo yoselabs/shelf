@@ -4,7 +4,7 @@ import re
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from blueprint.model import Context
+    from blueprint.model_types import Context
 
 SOPS_NAME = re.compile(r"(^|/)[^/]*\.sops(\.[^/]*)?$")
 RULES_FILE = ".sops.yaml"

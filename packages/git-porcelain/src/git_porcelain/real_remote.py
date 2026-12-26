@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Final
 
-from git_porcelain import real_commands, real_parse, real_write
+from git_porcelain import real_parse
 from git_porcelain.api import CommandResult, HookRejected, Pushed, RefRejected, RemoteRejected, Sha, Transient
 from git_porcelain.errors import GitUnavailable, RefRace
+from git_porcelain.real_command import command
 from git_porcelain.real_done import unavailable
 from git_porcelain.remote_validation import validate_delete_ref, validate_remote
 
@@ -13,11 +14,19 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
     from git_porcelain.api import PushResult
-    from git_porcelain.real import RealRepo, RealWorktree
     from git_porcelain.real_done import Done
+    from git_porcelain.real_protocols import RunningRepo, RunningWorktree
 
 
-def fetch_done(repo: RealRepo, remote: str, refspecs: Sequence[str], timeout: float | None) -> Done:
+TRANSIENT: Final = re.compile(
+    r"curl \d+|Broken pipe|Connection (?:reset|timed out|refused)|Could not resolve host|early EOF|RPC failed|remote end hung up|"
+    r"SSL_ERROR|TLS|Operation timed out|Network is unreachable|Temporary failure in name resolution|error: 5\d\d|HTTP/\d(?:\.\d)? 5\d\d|"
+    r"Could not read from remote repository|does not appear to be a git repository|unable to access",
+    re.IGNORECASE,
+)
+
+
+def fetch_done(repo: RunningRepo, remote: str, refspecs: Sequence[str], timeout: float | None) -> Done:
     attempt = 0
     while True:
         done = repo.try_run(repo.path, "fetch", "--quiet", "--", remote, *refspecs, timeout=timeout)
@@ -27,7 +36,7 @@ def fetch_done(repo: RealRepo, remote: str, refspecs: Sequence[str], timeout: fl
         attempt += 1
 
 
-def fetch(repo: RealRepo, remote: str, refspecs: Sequence[str], timeout: float | None) -> CommandResult:
+def fetch(repo: RunningRepo, remote: str, refspecs: Sequence[str], timeout: float | None) -> CommandResult:
     validate_remote(remote)
     try:
         done = fetch_done(repo, remote, refspecs, timeout)
@@ -38,7 +47,7 @@ def fetch(repo: RealRepo, remote: str, refspecs: Sequence[str], timeout: float |
         repo.invalidate()
 
 
-def delete_remote_at(repo: RealRepo, remote: str, ref: str, expected: Sha) -> CommandResult:
+def delete_remote_at(repo: RunningRepo, remote: str, ref: str, expected: Sha) -> CommandResult:
     validate_remote(remote)
     validate_delete_ref(ref)
     try:
@@ -50,7 +59,7 @@ def delete_remote_at(repo: RealRepo, remote: str, ref: str, expected: Sha) -> Co
         repo.invalidate()
 
 
-def _pin(wt: RealWorktree, refspecs: Sequence[str]) -> tuple[str, ...]:
+def _pin(wt: RunningWorktree, refspecs: Sequence[str]) -> tuple[str, ...]:
     captured: str | None = None
     pinned: list[str] = []
     for spec in refspecs:
@@ -71,7 +80,7 @@ def _pin(wt: RealWorktree, refspecs: Sequence[str]) -> tuple[str, ...]:
 
 
 def push_request(
-    wt: RealWorktree,
+    wt: RunningWorktree,
     remote: str | None,
     refspecs: Sequence[str],
     *,
@@ -91,13 +100,11 @@ def push_request(
         values = dict(record.split("\n", 1) for record in configured.out.split("\0") if "\n" in record)
         remote = next((values[key] for key in keys if key in values), "origin")
     validate_remote(remote)
-    return real_commands.command(
-        wt, ["push", *options, "--", *([remote] if remote is not None else []), *specs], env=hook_env, timeout=timeout
-    )
+    return command(wt, ["push", *options, "--", *([remote] if remote is not None else []), *specs], env=hook_env, timeout=timeout)
 
 
 def push_refspecs(
-    wt: RealWorktree,
+    wt: RunningWorktree,
     remote: str,
     refspecs: Sequence[str],
     *,
@@ -135,6 +142,6 @@ def classify_push(done: Done, sha: Sha) -> PushResult:
         return RemoteRejected(done.tail, output=output)
     if not rows and any(name == "pre-push" and code != 0 for name, code in done.hook_exits):
         return HookRejected(done.tail, output=output)
-    if real_write.TRANSIENT.search(output):
+    if TRANSIENT.search(output):
         return Transient(done.tail, output=output)
     raise unavailable(("push",), done)

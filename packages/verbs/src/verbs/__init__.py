@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from verbs._api import MAX_QUERY, PROBLEM, ElicitationUnavailableError, document, mount
-    from verbs._app import App, UnboundVerbError
+    from verbs._app import App
     from verbs._arg_errors import ArgumentErrorMiddleware, ArgumentFault
     from verbs._cli import CliHooks
     from verbs._declare import Surface, group_of, is_read, read, write
@@ -16,6 +16,7 @@ if TYPE_CHECKING:
         DeclarationError,
         DuplicateToolError,
         ForeignToolError,
+        UnboundVerbError,
         UndeclaredToolError,
         UngroupedToolError,
         UnknownSurfaceError,
@@ -74,7 +75,7 @@ _HOME = {
     "UngroupedToolError": "_registry",
     "DuplicateToolError": "_registry",
     "UnknownSurfaceError": "_registry",
-    "UnboundVerbError": "_app",
+    "UnboundVerbError": "_registry",
     "DeclarationError": "_registry",
     "ForeignToolError": "_registry",
     "CliHooks": "_cli",

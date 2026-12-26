@@ -1,10 +1,22 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from enum import StrEnum
 from typing import TYPE_CHECKING, Final
 
 from git_porcelain.api_results import HookRejected, Pushed, Rejected, RemoteRejected, Sha, Transient
+from git_porcelain.delivery_results import (
+    AtBase,
+    Delivered,
+    DeliveryHow,
+    Gone,
+    HookRefused,
+    Moved,
+    NoTarget,
+    Observed,
+    Outcome,
+    Refused,
+    Unreachable,
+)
 from git_porcelain.errors import GitReadFailure, MissingRevision
 
 if TYPE_CHECKING:
@@ -29,56 +41,6 @@ __all__ = [
 ]
 
 ROUNDS: Final = 3
-
-
-class DeliveryHow(StrEnum):
-    PUSHED = "pushed"
-    ALREADY = "already"
-
-
-@dataclass(frozen=True)
-class Delivered:
-    how: DeliveryHow
-    tip: Sha
-
-
-@dataclass(frozen=True)
-class AtBase:
-    pass
-
-
-@dataclass(frozen=True)
-class Moved:
-    tip: Sha
-
-
-@dataclass(frozen=True)
-class NoTarget:
-    pass
-
-
-@dataclass(frozen=True)
-class Gone:
-    pass
-
-
-@dataclass(frozen=True)
-class Refused:
-    tail: str
-
-
-@dataclass(frozen=True)
-class HookRefused:
-    tail: str
-
-
-@dataclass(frozen=True)
-class Unreachable:
-    tail: str
-
-
-Observed = Delivered | AtBase | Moved | NoTarget | Gone
-Outcome = Delivered | Moved | NoTarget | Gone | Refused | HookRefused | Unreachable
 
 
 def _tracking(remote: str, onto: str) -> tuple[str, str]:

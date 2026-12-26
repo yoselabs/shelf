@@ -7,6 +7,21 @@ from any_agent.classify import classify
 from any_agent.errors import AnyAgentError
 from any_agent.protocol import Harness, LaunchInputs, LaunchSpec, Summary
 from any_agent.supervisor import RunHooks, RunOutcome, run
+from any_agent.version import is_version, parse_version
+
+__all__ = [
+    "CANARY_PROMPT",
+    "CANARY_TIMEOUT_S",
+    "VERSION_TIMEOUT_S",
+    "CanaryError",
+    "HarnessDriftError",
+    "HarnessPin",
+    "canary",
+    "check_stream",
+    "installed_version",
+    "parse_version",
+    "require_pin",
+]
 
 VERSION_TIMEOUT_S = 15.0
 CANARY_TIMEOUT_S = 120.0
@@ -20,7 +35,7 @@ class HarnessPin:
     model: str = ""
 
     def __post_init__(self) -> None:
-        if not self.kind or not _is_version(self.version):
+        if not self.kind or not is_version(self.version):
             msg = "a pin needs the harness kind and an exact dotted version"
             raise ValueError(msg)
 
@@ -36,19 +51,6 @@ class CanaryError(AnyAgentError):
     def __init__(self, pin: HarnessPin, reason: str, detail: str) -> None:
         super().__init__(f"{pin.kind} {pin.version} canary failed: {reason}: {detail}")
         self.pin, self.reason, self.detail = pin, reason, detail
-
-
-def _is_version(token: str) -> bool:
-    parts = token.split(".")
-    return len(parts) >= 3 and all(p.isdigit() for p in parts)
-
-
-def parse_version(text: str) -> str | None:
-    for raw in text.split():
-        token = raw.strip("()[],;v")
-        if _is_version(token):
-            return token
-    return None
 
 
 def installed_version(exe: str, env: Mapping[str, str], timeout: float = VERSION_TIMEOUT_S) -> str | None:

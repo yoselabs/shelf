@@ -8,8 +8,7 @@ from blueprint import reads
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection
 
-    from blueprint.model import Check, Context, Sub
-    from blueprint.profile import Profile
+    from blueprint.model import Check, Context, Profile, Sub
 
 STATE_FILE = ".config/blueprint.toml"
 

@@ -36,8 +36,8 @@ if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from pathlib import Path
 
-    from blueprint.profile import Profile
-    from blueprint.runner import Row, Run
+    from blueprint.model import Profile
+    from blueprint.tally import Row, Run
 
 _DIGEST_LENGTH = 12
 _WRITES = ("new", "stale")

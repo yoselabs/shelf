@@ -12,10 +12,10 @@ from git_porcelain.revision_validation import validate_revisions
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-    from git_porcelain.real import RealRepo, RealWorktree
+    from git_porcelain.real_protocols import RunningRepo, RunningWorktree
 
 
-def tag(repo: RealRepo, name: str, rev: str) -> None:
+def tag(repo: RunningRepo, name: str, rev: str) -> None:
     validate_revisions(rev)
     try:
         done = repo.try_run(repo.path, "rev-parse", "--verify", "--end-of-options", rev)
@@ -29,7 +29,7 @@ def tag(repo: RealRepo, name: str, rev: str) -> None:
         repo.invalidate()
 
 
-def count(repo: RealRepo, include: Sequence[str], exclude: Sequence[str]) -> int:
+def count(repo: RunningRepo, include: Sequence[str], exclude: Sequence[str]) -> int:
     if not include:
         return 0
     validate_revisions(*include, *exclude)
@@ -37,12 +37,12 @@ def count(repo: RealRepo, include: Sequence[str], exclude: Sequence[str]) -> int
     return int(done.out)
 
 
-def refs(repo: RealRepo, prefixes: Sequence[str]) -> tuple[RefEntry, ...]:
+def refs(repo: RunningRepo, prefixes: Sequence[str]) -> tuple[RefEntry, ...]:
     done = repo.run(repo.path, "for-each-ref", "--format=%(objectname) %(refname)", "--", *prefixes)
     return tuple(RefEntry(name, Sha(oid)) for oid, name in (line.split(" ", 1) for line in done.out.splitlines()))
 
 
-def ls_remote(repo: RealRepo, remote: str, patterns: Sequence[str]) -> RemoteRefs:
+def ls_remote(repo: RunningRepo, remote: str, patterns: Sequence[str]) -> RemoteRefs:
     validate_remote(remote)
     done = repo.run(repo.path, "ls-remote", "--", remote, *patterns, timeout=repo.remote_timeout)
     try:
@@ -54,15 +54,15 @@ def ls_remote(repo: RealRepo, remote: str, patterns: Sequence[str]) -> RemoteRef
         raise GitReadFailure(msg, output=done.output) from exc
 
 
-def stage(wt: RealWorktree, paths: Sequence[str]) -> None:
+def stage(wt: RunningWorktree, paths: Sequence[str]) -> None:
     _add(wt, ["--literal-pathspecs"], paths)
 
 
-def stage_pathspec(wt: RealWorktree, patterns: Sequence[str]) -> None:
+def stage_pathspec(wt: RunningWorktree, patterns: Sequence[str]) -> None:
     _add(wt, [], patterns)
 
 
-def _add(wt: RealWorktree, options: Sequence[str], paths: Sequence[str]) -> None:
+def _add(wt: RunningWorktree, options: Sequence[str], paths: Sequence[str]) -> None:
     if not paths:
         return
     try:
@@ -78,14 +78,14 @@ def _add(wt: RealWorktree, options: Sequence[str], paths: Sequence[str]) -> None
         wt.repo.invalidate()
 
 
-def stage_tracked(wt: RealWorktree) -> None:
+def stage_tracked(wt: RunningWorktree) -> None:
     try:
         wt.run("add", "-u")
     finally:
         wt.repo.invalidate()
 
 
-def merge_ff(wt: RealWorktree, rev: str) -> None:
+def merge_ff(wt: RunningWorktree, rev: str) -> None:
     try:
         target = real_checkout.resolve_commit(wt, rev)
         wt.run("merge", "-q", "--ff-only", "--", target, env={"LC_ALL": "C", "LANG": "C"})

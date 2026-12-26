@@ -11,19 +11,19 @@ from git_porcelain.revision_validation import validate_revisions
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-    from git_porcelain.real import RealRepo
+    from git_porcelain.real_protocols import RunningRepo
 
 __all__ = ["RealIndex"]
 
 
 @dataclass(frozen=True)
 class RealIndex:
-    _repo: RealRepo
+    _repo: RunningRepo
     _cwd: Path
     _path: str
 
     @classmethod
-    def from_env(cls, repo: RealRepo, environ: Mapping[str, str]) -> RealIndex:
+    def from_env(cls, repo: RunningRepo, environ: Mapping[str, str]) -> RealIndex:
         cwd = repo.path.absolute()
         value = environ.get("GIT_INDEX_FILE")
         if value is None:

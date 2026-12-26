@@ -11,10 +11,10 @@ if TYPE_CHECKING:
     from typing import Literal
 
     from git_porcelain.api import Sha
-    from git_porcelain.real import RealRepo, RealWorktree
+    from git_porcelain.real_protocols import RunningRepo, RunningWorktree
 
 
-def branch(wt: RealWorktree) -> str | None:
+def branch(wt: RunningWorktree) -> str | None:
     done = wt.try_run("symbolic-ref", "--short", "-q", "HEAD")
     if done.rc == 1 and not done.out and not done.err:
         return None
@@ -23,7 +23,7 @@ def branch(wt: RealWorktree) -> str | None:
     return done.out.removesuffix("\n")
 
 
-def resolve_commit(wt: RealWorktree, ref: str) -> str:
+def resolve_commit(wt: RunningWorktree, ref: str) -> str:
     validate_revisions(ref)
     done = wt.try_run("rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}")
     if done.rc:
@@ -34,7 +34,7 @@ def resolve_commit(wt: RealWorktree, ref: str) -> str:
     return done.out.strip()
 
 
-def checkout(wt: RealWorktree, ref: str) -> None:
+def checkout(wt: RunningWorktree, ref: str) -> None:
     try:
         resolve_commit(wt, ref)
         wt.run("checkout", "-q", "--no-guess", ref, "--")
@@ -42,7 +42,7 @@ def checkout(wt: RealWorktree, ref: str) -> None:
         wt.repo.invalidate()
 
 
-def checkout_new(wt: RealWorktree, branch: str, start: str) -> None:
+def checkout_new(wt: RunningWorktree, branch: str, start: str) -> None:
     try:
         target = resolve_commit(wt, start)
         wt.run("checkout", "-q", "-b", branch, target, "--")
@@ -50,26 +50,26 @@ def checkout_new(wt: RealWorktree, branch: str, start: str) -> None:
         wt.repo.invalidate()
 
 
-def clean(wt: RealWorktree, keep: Sequence[str]) -> None:
+def clean(wt: RunningWorktree, keep: Sequence[str]) -> None:
     _git_clean(wt, keep, "-fdq")
 
 
-def clean_ignored(wt: RealWorktree, keep: Sequence[str]) -> None:
+def clean_ignored(wt: RunningWorktree, keep: Sequence[str]) -> None:
     _git_clean(wt, keep, "-fdxq")
 
 
-def clean_nested(wt: RealWorktree, keep: Sequence[str]) -> None:
+def clean_nested(wt: RunningWorktree, keep: Sequence[str]) -> None:
     _git_clean(wt, keep, "-ffdxq")
 
 
-def _git_clean(wt: RealWorktree, keep: Sequence[str], flags: str) -> None:
+def _git_clean(wt: RunningWorktree, keep: Sequence[str], flags: str) -> None:
     try:
         wt.run("clean", flags, *(arg for pattern in keep for arg in ("-e", pattern)))
     finally:
         wt.repo.invalidate()
 
 
-def reset(wt: RealWorktree, rev: str, *, mode: Literal["soft", "mixed", "hard"]) -> None:
+def reset(wt: RunningWorktree, rev: str, *, mode: Literal["soft", "mixed", "hard"]) -> None:
     if mode not in {"soft", "mixed", "hard"}:
         msg = f"unknown reset mode: {mode!r}"
         raise ValueError(msg)
@@ -80,7 +80,7 @@ def reset(wt: RealWorktree, rev: str, *, mode: Literal["soft", "mixed", "hard"])
         wt.repo.invalidate()
 
 
-def checkout_force(wt: RealWorktree, branch: str, start: str) -> None:
+def checkout_force(wt: RunningWorktree, branch: str, start: str) -> None:
     try:
         target = resolve_commit(wt, start)
         wt.run("checkout", "-q", "-f", "-B", branch, target, "--")
@@ -88,7 +88,7 @@ def checkout_force(wt: RealWorktree, branch: str, start: str) -> None:
         wt.repo.invalidate()
 
 
-def rename_branch(repo: RealRepo, old: str, new: str) -> None:
+def rename_branch(repo: RunningRepo, old: str, new: str) -> None:
     try:
         repo.run(repo.path, "rev-parse", "--git-dir")
         repo.run(repo.path, "branch", "-m", "--", old, new)
@@ -96,7 +96,7 @@ def rename_branch(repo: RealRepo, old: str, new: str) -> None:
         repo.invalidate()
 
 
-def delete_branch(repo: RealRepo, branch: str, *, expected: Sha) -> None:
+def delete_branch(repo: RunningRepo, branch: str, *, expected: Sha) -> None:
     if not expected:
         msg = "expected must be a nonempty commit sha"
         raise ValueError(msg)

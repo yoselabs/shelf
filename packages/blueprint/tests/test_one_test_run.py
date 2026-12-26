@@ -6,7 +6,7 @@ from blueprint.model import Verdict
 from blueprint.runner import run
 
 if TYPE_CHECKING:
-    from blueprint.runner import Row
+    from blueprint.tally import Row
     from blueprint.testing import Repo
 
 _ROW = "gate.one-test-run"

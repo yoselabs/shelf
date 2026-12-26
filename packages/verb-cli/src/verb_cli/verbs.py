@@ -7,12 +7,11 @@ import typing
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, cast, override
 
-import verb_cli as vc
+from verb_cli import specs as vc
+from verb_cli.lenient import Lenient, lenient_kwargs_of, rewrite
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping, Sequence
-
-    from verb_cli.lenient import Lenient
 
 
 @dataclass(frozen=True, slots=True)
@@ -106,8 +105,6 @@ class VerbCli:
         return parser
 
     def invocation(self, ns: argparse.Namespace, *, lenient: Lenient | bool = False) -> Invocation:
-        from verb_cli.lenient import lenient_kwargs_of  # noqa: PLC0415
-
         name: str = ns._verb  # noqa: SLF001
         fn = self.verbs[name]
         kwargs = (
@@ -125,8 +122,6 @@ class VerbCli:
     def parse(self, argv: Sequence[str] | None = None, *, prog: str | None = None, lenient: Lenient | None = None) -> Invocation:
         words = list(sys.argv[1:] if argv is None else argv)
         if lenient is not None and words and words[0] in self.verbs:
-            from verb_cli.lenient import rewrite  # noqa: PLC0415
-
             words = [words[0], *rewrite(words[1:], self._specs_of(words[0]), lenient)]
         return self.invocation(self.parser(prog=prog).parse_args(words), lenient=lenient if lenient is not None else False)
 
@@ -221,8 +216,6 @@ class GroupedCli:
     def parse(self, argv: Sequence[str] | None = None, *, prog: str | None = None, lenient: Lenient | None = None) -> Invocation:
         words = self._hoisted(list(sys.argv[1:] if argv is None else argv))
         if lenient is not None:
-            from verb_cli.lenient import rewrite  # noqa: PLC0415
-
             if len(words) > 1 and words[0] in self.groups and words[1] in self.groups[words[0]].verbs:
                 cli = self.groups[words[0]]
                 words = [*words[:2], *rewrite(words[2:], cli._specs_of(words[1]), lenient)]  # noqa: SLF001

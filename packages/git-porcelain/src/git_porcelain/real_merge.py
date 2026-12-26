@@ -10,21 +10,21 @@ from git_porcelain.real_read import dirty, git_dir_of, head_of, unmerged
 from git_porcelain.real_write import _identity_args
 
 if TYPE_CHECKING:
-    from git_porcelain.real import RealWorktree
+    from git_porcelain.real_protocols import RunningWorktree
 
 __all__ = ["abort_merge", "finish_merge", "merging", "start_merge"]
 
 
-def merging(wt: RealWorktree) -> bool:
+def merging(wt: RunningWorktree) -> bool:
     return wt.try_run("rev-parse", "-q", "--verify", "MERGE_HEAD").rc == 0
 
 
-def _paused_rebase(wt: RealWorktree) -> bool:
+def _paused_rebase(wt: RunningWorktree) -> bool:
     gd = git_dir_of(wt)
     return (gd / "rebase-merge").is_dir() or (gd / "rebase-apply").is_dir()
 
 
-def start_merge(wt: RealWorktree, rev: str) -> MergeStarted | UpToDate:
+def start_merge(wt: RunningWorktree, rev: str) -> MergeStarted | UpToDate:
     target = resolve_commit(wt, rev)
     if merging(wt) or _paused_rebase(wt):
         msg = "a merge or rebase is already under way here: finish or abort it first"
@@ -43,7 +43,7 @@ def start_merge(wt: RealWorktree, rev: str) -> MergeStarted | UpToDate:
         wt.repo.invalidate()
 
 
-def finish_merge(wt: RealWorktree, message: str) -> Sha:
+def finish_merge(wt: RunningWorktree, message: str) -> Sha:
     if not merging(wt):
         msg = "no merge is under way here"
         raise ValueError(msg)
@@ -60,7 +60,7 @@ def finish_merge(wt: RealWorktree, message: str) -> Sha:
     return some(head_of(wt))
 
 
-def abort_merge(wt: RealWorktree) -> None:
+def abort_merge(wt: RunningWorktree) -> None:
     if not merging(wt):
         return
     try:

@@ -1,11 +1,9 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
-
-    from gate_runner.steps import Step
 
 __all__ = ["FAILED_IDS", "recap"]
 
@@ -13,7 +11,16 @@ FAILED_IDS = 20
 CUT = 200
 
 
-def recap(failed: Sequence[Step], labels: Mapping[str, str] | None = None) -> list[str]:
+class _Failed(Protocol):
+    @property
+    def name(self) -> str: ...
+    @property
+    def log(self) -> str: ...
+    @property
+    def log_path(self) -> str: ...
+
+
+def recap(failed: Sequence[_Failed], labels: Mapping[str, str] | None = None) -> list[str]:
     lines: list[str] = []
     for step in failed:
         shown = (labels or {}).get(step.name, step.name)

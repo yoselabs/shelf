@@ -272,10 +272,6 @@ _ALLOWED = {
         ("any-json-doc/src/any_json_doc/__init__.py", 1),
     ),
     **_rows(
-        "debt: a process-wide table of held logs (`HELD`) that callers cannot replace; the caller owns a `HeldLogs` and passes it",
-        ("jsonl-log/src/jsonl_log/_held.py", 1),
-    ),
-    **_rows(
         "outcome: a registry the module's public register call fills (`register_error_kind`); one table per process is its contract",
         ("a2effect/src/a2effect/errors.py", 1),
     ),

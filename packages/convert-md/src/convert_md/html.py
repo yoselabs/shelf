@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import Literal
 
 from convert_md.base import ConversionResult
-from convert_md.engines import _result, _ver
+from convert_md.results import engine_version, graded
 
 SourceKind = Literal["web_page", "clean"]
 
@@ -28,15 +28,15 @@ def convert_html(
             include_tables=include_tables,
         )
         if markdown.strip():
-            return _result(markdown, f"trafilatura@{_ver('trafilatura')}", source_size)
+            return graded(markdown, f"trafilatura@{engine_version('trafilatura')}", source_size)
 
     markdown = _extract_html2text(html)
     if markdown.strip():
-        return _result(markdown, f"html2text@{_ver('html2text')}", source_size)
+        return graded(markdown, f"html2text@{engine_version('html2text')}", source_size)
 
     return ConversionResult(
         body_markdown="",
-        engine=f"html2text@{_ver('html2text')}",
+        engine=f"html2text@{engine_version('html2text')}",
         fidelity="failed",
         lost=["all"],
         warnings=["conversion_failed"],

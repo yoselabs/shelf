@@ -13,12 +13,38 @@ from stream_proc import Pump
 
 from any_agent import events as ev
 from any_agent import procs, watch
-from any_agent._json import mutable, record
-from any_agent.attempt import AttemptProblem
+from any_agent._json import mutable
 from any_agent.errors import AnyAgentError
+from any_agent.problem import AttemptProblem
 from any_agent.protocol import Harness, LaunchSpec, Summary
-from any_agent.stop import StopReason
+from any_agent.stop import StopIntent, StopReason
 from any_agent.watch import Limits
+
+__all__ = [
+    "DRAIN_S",
+    "LANE_GONE_EVERY",
+    "LINE_CAP_BYTES",
+    "NET_GRACE_S",
+    "POLL_S",
+    "AnyAgentError",
+    "AttemptProblem",
+    "EndStatus",
+    "EntrySignal",
+    "IntentNotRecordedError",
+    "LaneGoneWatcher",
+    "LiveSink",
+    "LogWatcher",
+    "NullSink",
+    "ParentGone",
+    "RunHooks",
+    "RunOutcome",
+    "Stop",
+    "StopIntent",
+    "Supervisor",
+    "caller_cause",
+    "end_status",
+    "run",
+]
 
 LANE_GONE_EVERY = 10
 NET_GRACE_S = 15
@@ -60,14 +86,6 @@ def end_status(timed_out: bool, hung: str | None, stop: str | None, rc: int | No
     if hung or stop == "stall":
         return "killed"
     return "done" if stop == "answer" or rc == 0 else "error"
-
-
-@record
-class StopIntent:
-    worker: procs.Worker
-    reason: StopReason
-    first_signal: int = signal.SIGTERM
-    trigger_signal: int | None = None
 
 
 @mutable

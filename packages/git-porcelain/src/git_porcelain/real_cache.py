@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
     from pathlib import Path
 
-    from git_porcelain.real import RealRepo
+    from git_porcelain.real_protocols import RunningRepo
 
 __all__ = ["heads_files", "is_sha", "refs_memo", "rev_files", "tree_key", "validated"]
 
@@ -34,7 +34,7 @@ def sig(path: Path) -> Sig:
     return (st.st_ino, st.st_dev, st.st_mtime_ns, st.st_size)
 
 
-def _dirs(repo: RealRepo) -> tuple[Path, Path] | None:
+def _dirs(repo: RunningRepo) -> tuple[Path, Path] | None:
     gd = repo.git_dir(repo.path)
     if gd is None:
         return None
@@ -64,7 +64,7 @@ def rev_files(gd: Path, common: Path, revs: Iterable[str]) -> list[Path] | None:
     return files
 
 
-def heads_files(repo: RealRepo) -> list[Path] | None:
+def heads_files(repo: RunningRepo) -> list[Path] | None:
     dirs = _dirs(repo)
     if dirs is None:
         return None
@@ -75,13 +75,13 @@ def heads_files(repo: RealRepo) -> list[Path] | None:
     return found
 
 
-def refs_memo[T](repo: RealRepo, key: object, revs: Iterable[str], compute: Callable[[], T]) -> T:
+def refs_memo[T](repo: RunningRepo, key: object, revs: Iterable[str], compute: Callable[[], T]) -> T:
     dirs = _dirs(repo)
     files = None if dirs is None else rev_files(dirs[0], dirs[1], revs)
     return validated(repo, key, files, compute)
 
 
-def validated[T](repo: RealRepo, key: object, files: list[Path] | None, compute: Callable[[], T]) -> T:
+def validated[T](repo: RunningRepo, key: object, files: list[Path] | None, compute: Callable[[], T]) -> T:
     if not repo.memoize or files is None:
         return compute()
     sigs = tuple(sig(f) for f in files)

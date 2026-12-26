@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 from blueprint.model_walk import toml_table
 
 if TYPE_CHECKING:
-    from blueprint.model import Context
+    from blueprint.model_types import Context
 
 
 def console_scripts(ctx: Context) -> dict[str, str]:

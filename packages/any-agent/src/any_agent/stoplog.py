@@ -12,7 +12,7 @@ from any_agent.stop import StopCause, StopReason
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-    from any_agent.supervisor import StopIntent
+    from any_agent.stop import StopIntent
 
 
 class Phase(enum.StrEnum):

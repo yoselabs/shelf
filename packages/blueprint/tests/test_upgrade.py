@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING, override
 import pytest
 from blueprint import plan, shelf_sources, snapshot_patch, upgrade, upgrade_steps
 from blueprint.model import Profile
-from blueprint.runner import Run
+from blueprint.tally import Run
 
 if TYPE_CHECKING:
     from blueprint.migration import MigrationPlan

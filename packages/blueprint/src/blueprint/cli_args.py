@@ -14,6 +14,7 @@ The steps of `just check`. The justfile and the git hooks run them; each one is 
   preset     compare the repo's ruff and pyrefly config with the shelf's preset, or with the differences it declares (`just preset`)
   escapes    judge the comments that silence a linter against .config/escapes.json; --lock lowers it
   ratchet    judge the declared [[ratchet]]s (numbers that only shrink); --lock lowers the recorded ones
+  cycles     refuse an import cycle between modules (`just arch`)
   render     write the justfile parts blueprint owns (.config/blueprint/*.just); with --check, fail on any difference (`just render`)
   test       run the tests the change reaches, through gate-runner (`just test`)
   lint (ruff and codespell), format, fix, spell, test-all   the python stack's steps; a repo's paths and extra steps are data
@@ -90,6 +91,11 @@ def _file_steps(
         )
 
 
+def _cycle_step(steps: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    cyc = steps.add_parser("cycles", help="refuse an import cycle between any two modules, a package and its submodule included")
+    cyc.add_argument("--repo", default=".", type=Path, help="the folder whose root packages are checked (default: cwd)")
+
+
 def _record_steps(steps: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     ban = steps.add_parser("comments", help="refuse comments and docstrings no program reads; with --fix, remove them")
     ban.add_argument("--fix", action="store_true", help="remove them, keeping bare tool directives")
@@ -150,6 +156,7 @@ def build_parser(description: str) -> argparse.ArgumentParser:
     rat.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     rat.add_argument("--lock", action="store_true", help="write the baseline of an unrecorded ratchet and lower any the measure fell below")
     _record_steps(steps)
+    _cycle_step(steps)
     fmt = steps.add_parser("format", help="ruff format over every Python file (`just format`)")
     fmt.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     fx = steps.add_parser("fix", help="ruff safe fixes and format over the changed files only, naming each touched file (`just fix`)")

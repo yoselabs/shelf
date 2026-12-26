@@ -58,10 +58,10 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
     from pathlib import Path
 
-    from git_porcelain.delivery import Observed, Outcome
-    from git_porcelain.head_mark import Marked, Unmoved
-    from git_porcelain.rejection import Explanation
-    from git_porcelain.worktree_inspect import Checkout, NotListed, Redirected
+    from git_porcelain.delivery_results import Observed, Outcome
+    from git_porcelain.head_mark_results import Marked, Unmoved
+    from git_porcelain.inspect_results import Checkout, NotListed, Redirected
+    from git_porcelain.rejection_results import Explanation
 
 DEFAULT_TIMEOUT: Final = 3600.0
 

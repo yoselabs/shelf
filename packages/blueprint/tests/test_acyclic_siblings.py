@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import configparser
+from itertools import pairwise
 from typing import TYPE_CHECKING
 
 import pytest
+from blueprint.__main__ import main
+from blueprint.import_cycles import cycles
 from blueprint.model import Verdict
 from blueprint.runner import run
 from blueprint.tools.importlinter import read_config
@@ -75,11 +78,67 @@ def test_no_import_linter_config_is_the_architecture_rows_finding(repo: Repo) ->
     assert _row(repo, "", "app").verdict is Verdict.NOT_APPLICABLE
 
 
-def test_a_uv_workspace_root_has_no_service_package(repo: Repo) -> None:
-    workspace = '[tool.uv.workspace]\nmembers = ["packages/*"]\n' + _OTHER
+_WORKSPACE = '[tool.uv.workspace]\nmembers = ["packages/*"]\n'
+
+
+def _member(repo: Repo) -> None:
     repo.write("packages/lib/pyproject.toml", _PROJECT)
     repo.write("packages/lib/src/lib/__init__.py", "")
-    assert _row(repo, workspace).verdict is Verdict.NOT_APPLICABLE
+
+
+def test_a_uv_workspace_root_without_a_config_has_nothing_to_cover(repo: Repo) -> None:
+    _member(repo)
+    assert _row(repo, _WORKSPACE).verdict is Verdict.NOT_APPLICABLE
+
+
+def test_a_uv_workspace_roots_config_covers_every_members_package(repo: Repo) -> None:
+    _member(repo)
+    row = _row(repo, _WORKSPACE + _OTHER.replace('"app"', '"lib"'))
+    assert row.verdict is Verdict.FAILING
+    assert row.evidence == "no `acyclic_siblings` contract in pyproject.toml covers lib"
+
+
+def test_a_uv_workspace_root_naming_every_members_package_passes(repo: Repo) -> None:
+    _member(repo)
+    assert _row(repo, _WORKSPACE + _contract("lib").replace('root_package = "app"', 'root_package = "lib"')).verdict is Verdict.PASSING
+
+
+def _cycles(repo: Repo, modules: dict[str, str], capsys: pytest.CaptureFixture[str]) -> tuple[int, str]:
+    repo.write("pyproject.toml", _PROJECT + '[tool.importlinter]\nroot_package = "app"\n')
+    for name, text in modules.items():
+        repo.write(f"src/app/{name}.py", text)
+    repo.commit()
+    code = main(["gate", "cycles", "--repo", str(repo.root)])
+    return code, capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("modules", "cycle"),
+    [
+        ({"__init__": "from app.held import x\ny = 1\n", "held": "from app import y\nx = 1\n"}, "app.held -> app"),
+        ({"__init__": "", "a": "from app.b import x\ny = 1\n", "b": "from app.a import y\nx = 1\n"}, "app.a -> app.b"),
+        (
+            {
+                "__init__": "",
+                "a": "from typing import TYPE_CHECKING\nif TYPE_CHECKING:\n    from app.b import X\ny = 1\n",
+                "b": "from app.a import y\nX = int\n",
+            },
+            "app.a -> app.b",
+        ),
+        ({"__init__": "", "a": "def f():\n    from app import b\n", "b": "from app import a\n"}, "app.b -> app.a"),
+    ],
+)
+def test_the_gate_step_refuses_a_cycle_between_modules(
+    repo: Repo, capsys: pytest.CaptureFixture[str], modules: dict[str, str], cycle: str
+) -> None:
+    code, out = _cycles(repo, modules, capsys)
+    assert code == 1
+    assert cycle in out
+
+
+def test_the_gate_step_passes_modules_that_import_one_way(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+    code, _ = _cycles(repo, {"__init__": "from app.held import x\n", "held": "from app import leaf\nx = 1\n", "leaf": ""}, capsys)
+    assert code == 0
 
 
 _CLEAN = _contract("app")
@@ -185,3 +244,21 @@ def test_read_config_parses_any_ini_text_or_raises_the_parsers_error(text: str) 
     except configparser.Error:
         return
     assert found is None or found.file == "setup.cfg"
+
+
+_NODES = st.sampled_from(["a", "b", "c", "d", "e"])
+
+
+@settings(derandomize=True, max_examples=200, deadline=None)
+@given(st.sets(st.tuples(_NODES, _NODES).filter(lambda e: e[0] != e[1])))
+def test_cycles_reports_only_closed_import_chains_and_none_only_when_acyclic(edges: set[tuple[str, str]]) -> None:
+    graph = {node: {b for a, b in edges if a == node} for node in "abcde"}
+    found = cycles(graph)
+    for chain in found:
+        assert chain[0] == chain[-1]
+        assert all(b in graph[a] for a, b in pairwise(chain))
+    remaining = dict(graph)
+    while sinks := [n for n, out in remaining.items() if not out & remaining.keys()]:
+        for n in sinks:
+            del remaining[n]
+    assert bool(found) == bool(remaining)

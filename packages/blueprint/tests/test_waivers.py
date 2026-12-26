@@ -6,11 +6,12 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint import report
 from blueprint.model import REGISTRY, Finding, Verdict, check, failing, not_checked, passing
-from blueprint.runner import Run, run
+from blueprint.runner import run
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
+    from blueprint.tally import Run
     from blueprint.testing import Repo
 
 TODAY = date(2026, 12, 1)

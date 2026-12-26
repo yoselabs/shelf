@@ -1,4 +1,4 @@
-from any_agent.vendors import Vendor
+from any_agent.vendors.vendor import Vendor
 
 VENDOR = Vendor(
     name="xai",

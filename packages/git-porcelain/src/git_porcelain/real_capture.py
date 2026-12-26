@@ -15,15 +15,15 @@ from git_porcelain.revision_validation import validate_revisions
 
 if TYPE_CHECKING:
     from git_porcelain.api_results import RefUpdate
-    from git_porcelain.real import RealRepo, RealWorktree
     from git_porcelain.real_parse import LsFile
+    from git_porcelain.real_protocols import RunningRepo, RunningWorktree
 
 __all__ = ["capture", "commit_tree", "update_ref"]
 
 _GITLINK = "160000"
 
 
-def _entries(wt: RealWorktree, *args: str, env: dict[str, str] | None = None) -> list[LsFile]:
+def _entries(wt: RunningWorktree, *args: str, env: dict[str, str] | None = None) -> list[LsFile]:
     text = wt.run(*args, "-t", "--stage", "--full-name", "-z", env=env).raw.decode("utf-8", "surrogateescape")
     if not text:
         return []
@@ -35,11 +35,11 @@ def _entries(wt: RealWorktree, *args: str, env: dict[str, str] | None = None) ->
     return parse_ls_files(text, sources, "0" * (40 if object_format == "sha1" else 64))
 
 
-def _gitlinks(wt: RealWorktree, env: dict[str, str] | None) -> set[str]:
+def _gitlinks(wt: RunningWorktree, env: dict[str, str] | None) -> set[str]:
     return {entry.path for entry in _entries(wt, "ls-files", env=env) if entry.mode == _GITLINK}
 
 
-def capture(wt: RealWorktree) -> TreeId:
+def capture(wt: RunningWorktree) -> TreeId:
     unmerged = sorted({entry.path for entry in _entries(wt, "ls-files", "--unmerged")})
     if unmerged:
         msg = f"the index has unresolved merge entries: {', '.join(unmerged)}"
@@ -62,7 +62,7 @@ def capture(wt: RealWorktree) -> TreeId:
         return TreeId(wt.run("write-tree", env=env).out.strip())
 
 
-def commit_tree(repo: RealRepo, tree: str, parents: tuple[str, ...], message: str, *, when: int | None) -> Sha:
+def commit_tree(repo: RunningRepo, tree: str, parents: tuple[str, ...], message: str, *, when: int | None) -> Sha:
     validate_revisions(tree, *parents)
     wt = repo.worktree(repo.path)
     if wt.try_run("rev-parse", "--verify", "-q", "--end-of-options", f"{tree}^{{tree}}").rc != 0:
@@ -78,7 +78,7 @@ def commit_tree(repo: RealRepo, tree: str, parents: tuple[str, ...], message: st
     return Sha(made.out.strip())
 
 
-def _current(repo: RealRepo, ref: str) -> Sha | None:
+def _current(repo: RunningRepo, ref: str) -> Sha | None:
     done = repo.run(repo.path, "for-each-ref", "--format=%(objectname)", "--", ref)
     found = done.out.split()
     if len(found) > 1:
@@ -87,7 +87,7 @@ def _current(repo: RealRepo, ref: str) -> Sha | None:
     return Sha(found[0]) if found else None
 
 
-def update_ref(repo: RealRepo, ref: str, new: str, expected: str | None) -> RefUpdate:
+def update_ref(repo: RunningRepo, ref: str, new: str, expected: str | None) -> RefUpdate:
     validate_revisions(new, *([expected] if expected is not None else []))
     if not ref.startswith("refs/"):
         msg = f"update_ref needs a full ref name, got {ref!r}"

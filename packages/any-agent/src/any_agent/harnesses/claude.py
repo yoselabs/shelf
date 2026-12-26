@@ -37,7 +37,6 @@ CLAUDE_ERROR_RE = re.compile(
     r"|Request timed out|Error:)",
     re.IGNORECASE,
 )
-BAD_REQUEST_PATTERNS = (r"No conversation found with session ID",)
 FORBIDDEN_FLAGS = ("--bare",)
 SCRUBBED_ENV = ("ANTHROPIC_API_KEY", "CLAUDE_CODE_SIMPLE")
 LANE_ENV = (
