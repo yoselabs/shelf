@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import enum
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from beads_client.errors import BdError
 
 if TYPE_CHECKING:
-    from beads_client.client import Bd
+    from beads_client.records import Bead
 
 
 class CloseOutcome(enum.StrEnum):
@@ -25,7 +25,12 @@ class CloseResult:
     detail: str = ""
 
 
-def close_owned(bd: Bd, bead: str, reason: str, if_assignee: str) -> CloseResult:
+class Closer(Protocol):
+    def show(self, bead: str) -> Bead | None: ...
+    def close(self, bead: str, reason: str, *, if_assignee: str | None = None) -> None: ...
+
+
+def close_owned(bd: Closer, bead: str, reason: str, if_assignee: str) -> CloseResult:
     found = bd.show(bead)
     if found is None:
         return CloseResult(CloseOutcome.MISSING)

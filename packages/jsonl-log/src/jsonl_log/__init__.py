@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Self, TypeVar
 
 from jsonl_log._append import append_line, open_append
 from jsonl_log._errors import JsonlLogError
+from jsonl_log._held import HeldLogs
 from jsonl_log._retention import expire
 from jsonl_log._rewrite import rewrite_file
 from jsonl_log.capped import PRIVATE, TRUNCATED, CappedAppender, truncate_utf8
@@ -252,22 +253,19 @@ class JsonlLog:
         _ = self.prune()
 
 
-def held(path: Path | str, **options: object) -> JsonlLog:
-    from jsonl_log._held import HELD  # noqa: PLC0415
+_HELD = HeldLogs(JsonlLog.open)
 
-    return HELD.get(path, options)
+
+def held(path: Path | str, **options: object) -> JsonlLog:
+    return _HELD.get(path, options)
 
 
 def close_held(path: Path | str | None = None) -> None:
-    from jsonl_log._held import HELD  # noqa: PLC0415
-
-    HELD.close(path)
+    _HELD.close(path)
 
 
 def held_count(path: Path | str | None = None) -> int:
-    from jsonl_log._held import HELD  # noqa: PLC0415
-
-    return HELD.count(path)
+    return _HELD.count(path)
 
 
 __all__ = [

@@ -1,27 +1,15 @@
 from __future__ import annotations
 
-from importlib.metadata import PackageNotFoundError
-from importlib.metadata import version as _pkg_version
 from typing import TYPE_CHECKING
 
 from convert_md.base import ConversionError, ConversionResult
-from convert_md.fidelity import grade, grade_container
+from convert_md.fidelity import grade_container
+from convert_md.html import convert_html
+from convert_md.results import engine_version, graded
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
-
-
-def _ver(pkg: str) -> str:
-    try:
-        return _pkg_version(pkg)
-    except PackageNotFoundError:
-        return "unknown"
-
-
-def _result(markdown: str, engine: str, source_size: int) -> ConversionResult:
-    fidelity, lost, warnings = grade(markdown=markdown, source_size=source_size)
-    return ConversionResult(body_markdown=markdown, engine=engine, fidelity=fidelity, lost=lost, warnings=warnings)
 
 
 def _result_container(markdown: str, engine: str, source_size: int) -> ConversionResult:
@@ -30,7 +18,7 @@ def _result_container(markdown: str, engine: str, source_size: int) -> Conversio
 
 
 class PymupdfLlmEngine:
-    name = f"pymupdf4llm@{_ver('pymupdf4llm')}"
+    name = f"pymupdf4llm@{engine_version('pymupdf4llm')}"
     modules: tuple[str, ...] = ("pymupdf4llm",)
 
     def convert(self, path: Path) -> ConversionResult:
@@ -51,7 +39,7 @@ class PymupdfLlmEngine:
 
 
 class MammothEngine:
-    name = f"mammoth@{_ver('mammoth')}"
+    name = f"mammoth@{engine_version('mammoth')}"
     modules: tuple[str, ...] = ("mammoth",)
 
     def convert(self, path: Path) -> ConversionResult:
@@ -60,8 +48,6 @@ class MammothEngine:
         except ImportError as exc:  # pragma: no cover
             msg = f"mammoth unavailable: {exc}"
             raise ConversionError(msg) from exc
-        from convert_md.html import convert_html  # noqa: PLC0415
-
         try:
             with path.open("rb") as fh:
                 html = mammoth.convert_to_html(fh).value
@@ -82,7 +68,7 @@ class MammothEngine:
 
 
 class MarkitdownEngine:
-    name = f"markitdown@{_ver('markitdown')}"
+    name = f"markitdown@{engine_version('markitdown')}"
     modules: tuple[str, ...] = ("markitdown",)
 
     def convert(self, path: Path) -> ConversionResult:
@@ -104,7 +90,7 @@ class MarkitdownEngine:
 
 
 class OpenpyxlEngine:
-    name = f"openpyxl@{_ver('openpyxl')}"
+    name = f"openpyxl@{engine_version('openpyxl')}"
     modules: tuple[str, ...] = ("openpyxl",)
 
     def convert(self, path: Path) -> ConversionResult:
@@ -128,7 +114,7 @@ class OpenpyxlEngine:
 
 
 class TrafilaturaEngine:
-    name = f"trafilatura@{_ver('trafilatura')}"
+    name = f"trafilatura@{engine_version('trafilatura')}"
     modules: tuple[str, ...] = ("trafilatura",)
 
     def convert(self, path: Path) -> ConversionResult:
@@ -142,11 +128,11 @@ class TrafilaturaEngine:
         if not markdown:
             msg = f"trafilatura extracted nothing from {path.name}"
             raise ConversionError(msg)
-        return _result(markdown, self.name, path.stat().st_size)
+        return graded(markdown, self.name, path.stat().st_size)
 
 
 class Html2TextEngine:
-    name = f"html2text@{_ver('html2text')}"
+    name = f"html2text@{engine_version('html2text')}"
     modules: tuple[str, ...] = ("html2text",)
 
     def convert(self, path: Path) -> ConversionResult:
@@ -159,7 +145,7 @@ class Html2TextEngine:
         converter = html2text.HTML2Text()
         converter.body_width = 0
         markdown = converter.handle(html)
-        return _result(markdown, self.name, path.stat().st_size)
+        return graded(markdown, self.name, path.stat().st_size)
 
 
 def _pptx_notes(path: Path) -> str:
