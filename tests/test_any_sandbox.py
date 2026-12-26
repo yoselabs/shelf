@@ -1,12 +1,17 @@
 from __future__ import annotations
 
+import ast
 import subprocess
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+import any_sandbox
 import pytest
-
 from any_sandbox import Box, UnenforceableError, check, child_env, credential_paths, profile, require, run, wrap
+
+if TYPE_CHECKING:
+    from collections.abc import Sequence
 
 PY = Path(sys.executable).parent
 ENV = {"PATH": str(PY)}
@@ -119,7 +124,7 @@ def test_another_system_is_refused_with_a_typed_error_and_nothing_runs(
 
 
 def test_a_probe_that_fails_is_reported_not_swallowed() -> None:
-    def broken(*args: object, **kwargs: object) -> subprocess.CompletedProcess[str]:
+    def broken(args: Sequence[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         return subprocess.CompletedProcess(args, 71, "", "sandbox_apply: Operation not permitted")
 
     reason = check(platform="darwin", runner=broken)
@@ -152,3 +157,17 @@ def test_credential_paths_are_under_the_given_home() -> None:
 def test_a_box_needs_absolute_folders() -> None:
     with pytest.raises(ValueError, match="absolute"):
         Box(writable=(Path("rel"),))
+
+
+_CONSUMERS = {"a2kay", "a2web", "a2kit", "a2db", "a2atlassian", "lifesim", "taskloop", "delegate", "yosefactory"}
+
+
+def test_imports_no_consumer() -> None:
+    offenders: list[str] = []
+    for source in Path(any_sandbox.__file__).parent.rglob("*.py"):
+        for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
+            if isinstance(node, ast.Import):
+                offenders.extend(alias.name for alias in node.names if alias.name.split(".")[0] in _CONSUMERS)
+            elif isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] in _CONSUMERS:
+                offenders.append(node.module)
+    assert offenders == []
