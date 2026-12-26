@@ -30,6 +30,7 @@ from blueprint import (
     coverage_lint,
     escape_ledger,
     findings_baseline,
+    floor_adoption,
     friction_bead,
     gate_fix,
     gate_hook,
@@ -179,6 +180,10 @@ def _preset(args: argparse.Namespace) -> int:
     return preset.check(args.repo.expanduser().resolve(), args.reference)
 
 
+def _adopt(args: argparse.Namespace) -> int:
+    return floor_adoption.command(args.repo.expanduser().resolve(), approvals.local_today())
+
+
 def _baseline(args: argparse.Namespace) -> int:
     return findings_baseline.baseline(args.repo.expanduser().resolve(), lock_it=args.lock)
 
@@ -285,6 +290,7 @@ _GATE_STEPS = {
     "hook": _hook,
     "clean-reports": _clean_reports,
     "preset": _preset,
+    "adopt": _adopt,
     "baseline": _baseline,
     "comments": _comment_ban,
     "ratchet": _ratchet,

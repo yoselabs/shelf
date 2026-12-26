@@ -155,13 +155,13 @@ def _sort_moved(repo: Path, env: Mapping[str, str], moved: tuple[str, ...], said
     return card
 
 
-def _adopt_floor(repo: Path, ledger: dict[str, float], said: list[str]) -> int:
+def _adopt_floor(repo: Path, env: Mapping[str, str], ledger: dict[str, float], said: list[str]) -> int:
     with progress.stage("adopt the rule floor", sys.stderr, ledger):
-        adopted = floor_adoption.run(repo, approvals.local_today())
-    if adopted.error:
-        sys.stderr.write(f"apply: {adopted.error}\n")
+        error = floor_adoption.apply(repo, env, approvals.local_today())
+    if error:
+        sys.stderr.write(f"apply: {error}\n")
         return 1
-    said.append(f"apply: adopted the rule floor, {len(adopted.written)} files changed\n")
+    said.append("apply: adopted the rule floor\n")
     return 0
 
 
@@ -185,7 +185,7 @@ def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str], diffs:
                 return Applied(1, written=False)
             format_open = "" if fixes else _format_written(repo, env, configs, said, noted)
             lint_open = "; ".join(n for n in (format_open, _lint_covered(repo, env, covered, said)) if n)
-        if rendered := _render_pinned(repo, env, ledger, said, noted) or (adopting and _adopt_floor(repo, ledger, said)):
+        if rendered := _render_pinned(repo, env, ledger, said, noted) or (adopting and _adopt_floor(repo, env, ledger, said)):
             held.restore()
             return Applied(rendered, written=False)
         noted.absorb()

@@ -4,15 +4,28 @@ import contextlib
 import io
 import posixpath
 import subprocess
+import sys
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from blueprint import code_files, comment_ban, escape_ledger, findings, findings_baseline, floor, parts_folder, toolchain
+from blueprint import (
+    code_files,
+    comment_ban,
+    escape_ledger,
+    findings,
+    findings_baseline,
+    floor,
+    parts_folder,
+    pinned_render,
+    toolchain,
+    upgrade_steps,
+)
 from blueprint.floor import adopt, replaced
 from blueprint.tools import biome as biome_tool
 from blueprint.tools import floor_ruff
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from datetime import date
     from pathlib import Path
 
@@ -99,3 +112,20 @@ def run(repo: Path, today: date) -> Adopted:
     if code:
         return Adopted(error=f"the rule floor record cannot be locked: {said.strip()[-_SHOWN:]}")
     return Adopted(tuple(sorted(set(written))))
+
+
+def command(repo: Path, today: date) -> int:
+    adopted = run(repo, today)
+    if adopted.error:
+        sys.stderr.write(f"adopt: {adopted.error}\n")
+        return 1
+    sys.stdout.write(f"adopt: {len(adopted.written)} files changed\n")
+    return 0
+
+
+def apply(repo: Path, env: Mapping[str, str], today: date) -> str:
+    argv = pinned_render.command(repo, "adopt")
+    if argv is None:
+        return run(repo, today).error
+    done = pinned_render.run_check(argv, cwd=repo, env=upgrade_steps.process_environment(env))
+    return "" if done.code == 0 else done.stderr.strip()[-_SHOWN:] or f"adopt exit {done.code}"

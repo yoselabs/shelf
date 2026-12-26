@@ -15,11 +15,11 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 _PACKAGE = "blueprint"
-_TIMEOUT = 300
+_TIMEOUT = 3600
 _SUMMARY = "render: "
 
 
-def command(repo: Path) -> tuple[str, ...] | None:
+def command(repo: Path, step: str = "render") -> tuple[str, ...] | None:
     folder = python_stack_folder(repo)
     manifest = repo / folder / "pyproject.toml"
     if not manifest.is_file():
@@ -31,7 +31,7 @@ def command(repo: Path) -> tuple[str, ...] | None:
     if not any(canonical_name(name) == _PACKAGE for name in shelf_sources.sources(data)):
         return None
     project = () if folder == "." else ("--project", folder)
-    return ("uv", "run", *project, "--frozen", "blueprint", "gate", "render")
+    return ("uv", "run", *project, "--frozen", "blueprint", "gate", step)
 
 
 def run(repo: Path, env: Mapping[str, str]) -> tuple[str, ...] | None:
