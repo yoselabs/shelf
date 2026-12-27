@@ -1,17 +1,18 @@
 from __future__ import annotations
 
 import ast
+import socket
 import subprocess
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 import any_sandbox
 import pytest
-from any_sandbox import Box, UnenforceableError, check, credential_paths, profile, require, run, wrap
+from any_sandbox import Box, Network, UnenforceableError, check, credential_paths, profile, require, run, wrap
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Iterator, Sequence
 
 PY = Path(sys.executable).parent
 ENV = {"PATH": str(PY)}
@@ -29,8 +30,26 @@ def read(path: Path) -> list[str]:
     return py(f"print(open({str(path)!r}).read(), end='')")
 
 
+@pytest.fixture(scope="session")
+def enforcing() -> None:
+    if reason := check():
+        pytest.skip(f"this machine cannot enforce a box, so nothing real can be tested: {reason}")
+
+
 @pytest.fixture
-def world(tmp_path: Path) -> dict[str, Path]:
+def listener() -> Iterator[int]:
+    with socket.socket() as s:
+        s.bind(("127.0.0.1", 0))
+        s.listen()
+        yield s.getsockname()[1]
+
+
+def connect(port: int) -> list[str]:
+    return py(f"import socket; socket.create_connection(('127.0.0.1', {port}), timeout=3)")
+
+
+@pytest.fixture
+def world(tmp_path: Path, enforcing: None) -> dict[str, Path]:
     work, other, home = tmp_path / "work", tmp_path / "other", tmp_path / "home"
     for d in (work, other, home / ".ssh"):
         d.mkdir(parents=True)
@@ -53,7 +72,7 @@ def test_the_writable_folder_is_writable(world: dict[str, Path]) -> None:
 def test_a_write_outside_the_writable_folder_is_denied(world: dict[str, Path]) -> None:
     r = boxed(world, write(world["other"] / "out.txt"))
     assert r.returncode != 0
-    assert "not permitted" in r.stderr
+    assert "PermissionError" in r.stderr or "Read-only" in r.stderr, r.stderr
     assert not (world["other"] / "out.txt").exists()
 
 
@@ -71,9 +90,12 @@ def test_an_env_file_is_denied_but_its_example_is_not(world: dict[str, Path]) ->
     assert boxed(world, read(world["work"] / ".env.example")).stdout == "TOKEN="
 
 
-def test_the_network_is_denied(world: dict[str, Path]) -> None:
-    r = boxed(world, py("import socket; socket.create_connection(('127.0.0.1', 9), timeout=3)"))
-    assert "not permitted" in r.stderr, r.stderr
+def test_the_network_is_off_unless_the_box_turns_it_on(world: dict[str, Path], listener: int) -> None:
+    off = boxed(world, connect(listener))
+    assert off.returncode != 0
+    assert "Error" in off.stderr, off.stderr
+    on = run(Box(writable=(world["work"],), temp=False, network="on"), connect(listener), env=ENV)
+    assert on.returncode == 0, on.stderr
 
 
 def test_a_frozen_folder_inside_a_writable_one_stays_read_only(world: dict[str, Path]) -> None:
@@ -92,7 +114,7 @@ def test_the_child_gets_exactly_the_env_it_is_given(world: dict[str, Path]) -> N
     assert r.stdout.strip() == "['KEEP_ME']"
 
 
-def test_the_machine_here_passes_its_own_probe() -> None:
+def test_the_machine_here_passes_its_own_probe(enforcing: None) -> None:
     assert check() is None
     require()
 
@@ -140,6 +162,17 @@ def test_the_profile_names_what_it_denies(tmp_path: Path) -> None:
     assert str(root / "w") in text
     assert "/private/tmp" not in text
     assert "/private/tmp" in profile(Box(writable=(tmp_path,)))
+
+
+def test_the_profile_denies_the_network_unless_the_box_turns_it_on(tmp_path: Path) -> None:
+    assert "(deny network-outbound (remote ip))" in profile(Box(writable=(tmp_path,), network="off"))
+    assert "network" not in profile(Box(writable=(tmp_path,), network="on"))
+
+
+def test_a_box_refuses_a_network_setting_it_does_not_know(tmp_path: Path) -> None:
+    unknown = cast("Network", "some")
+    with pytest.raises(ValueError, match="network"):
+        Box(writable=(tmp_path,), network=unknown)
 
 
 def test_credential_paths_are_under_the_given_home() -> None:
