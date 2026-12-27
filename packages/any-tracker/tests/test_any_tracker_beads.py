@@ -312,7 +312,7 @@ class LeasedBd:
         rows = [
             self.fake.beads[i] | {"comment_count": 0}
             for i, r in self.fake.beads.items()
-            if r["status"] == "open" and (not label or label in (r.get("labels") or []))
+            if r["status"] == "open" and (not label or (isinstance(r.get("labels"), list) and label in r["labels"]))
         ]
         return BdRun(0, json.dumps(rows) if rows else "", "")
 

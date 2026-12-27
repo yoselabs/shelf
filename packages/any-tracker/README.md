@@ -15,9 +15,9 @@ from beads_client import Bd
 
 tracker = BeadsTracker(Bd("sync", cwd=repo, env=os.environ))
 wanted = [Item("kb:a/b", "Build a/b", "what, why, how, when", labels=("kb",), acceptance="a/b builds and its tests pass")]
-steps = plan(wanted, tracker.list("kb"))          # no I/O in plan: held is plain data
-for done in apply(tracker, steps):                # ApplyError on a stale or failed write, or after every key_held; what landed is in .done
-    print(done.line)                              # "create t-1 kb:a/b"
+steps = plan(wanted, tracker.list("kb"))  # no I/O in plan: held is plain data
+for done in apply(tracker, steps):  # ApplyError on a stale or failed write, or after every key_held; what landed is in .done
+    print(done.line)  # "create t-1 kb:a/b"
 ```
 
 ## Outcomes of `plan`
@@ -39,7 +39,7 @@ A task is the same when the fingerprint of its title, body and acceptance is (`I
 ```python
 from any_tracker.github import GitHubTracker
 
-tracker = GitHubTracker("owner/name")        # every call names the repository; the current directory's git remote is never read
+tracker = GitHubTracker("owner/name")  # every call names the repository; the current directory's git remote is never read
 ```
 
 | rule | behaviour |

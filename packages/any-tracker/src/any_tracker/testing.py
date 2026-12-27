@@ -36,7 +36,7 @@ class FakeTracker:
         self.tasks: dict[str, _Task] = {}
         self._past: dict[str, list[Revision]] = {}
 
-    def _snapshot(self, t: _Task) -> Held:
+    def snapshot(self, t: _Task) -> Held:
         status = "closed" if t.closed else "in_progress" if t.holder else "open"
         touched = bool(t.holder) or t.comments > 0
         return Held(
@@ -51,7 +51,7 @@ class FakeTracker:
 
     def _task(self, held: Held) -> _Task:
         t = self.tasks[held.id]
-        if self._snapshot(t).version != held.version:
+        if self.snapshot(t).version != held.version:
             msg = f"{held.id} changed since it was read"
             raise stale(msg)
         return t
@@ -62,7 +62,7 @@ class FakeTracker:
             self._past[t.id].append(r)
 
     def list(self, label: str, /) -> Sequence[Held]:
-        return [self._snapshot(t) for t in self.tasks.values() if label in t.labels]
+        return [self.snapshot(t) for t in self.tasks.values() if label in t.labels]
 
     def create(self, item: Item, /) -> str:
         if holders := sorted(t.id for t in self.tasks.values() if t.key == item.key):
@@ -84,7 +84,7 @@ class FakeTracker:
         t = self._task(held)
         t.closed, t.reason = True, reason
         self._note(t)
-        return self._snapshot(t)
+        return self.snapshot(t)
 
     def reopen(self, held: Held, /) -> Held:
         t = self._task(held)
@@ -93,7 +93,7 @@ class FakeTracker:
             raise stale(msg)
         t.closed, t.reason = False, ""
         self._note(t)
-        return self._snapshot(t)
+        return self.snapshot(t)
 
     def comment(self, held: Held, _text: str, /) -> None:
         self._task(held).notes += 1
@@ -121,11 +121,7 @@ class FakeDispatch:
         if self.down:
             msg = "the tracker could not be read"
             raise failed(msg)
-        return [
-            self.tracker._snapshot(t)  # noqa: SLF001
-            for t in self.tracker.tasks.values()
-            if label in t.labels and not t.closed and not t.holder
-        ]
+        return [self.tracker.snapshot(t) for t in self.tracker.tasks.values() if label in t.labels and not t.closed and not t.holder]
 
     def claim(self, task: Held, holder: str, /) -> Claim:
         t = self.tracker.tasks[task.id]
@@ -148,7 +144,7 @@ class FakeDispatch:
     def close_claimed(self, claim: Claim, reason: str, /) -> Held:
         t = self._held(claim)
         t.closed, t.reason = True, reason
-        return self.tracker._snapshot(t)  # noqa: SLF001
+        return self.tracker.snapshot(t)
 
     def _held(self, claim: Claim) -> _Task:
         t = self.tracker.tasks[claim.id]
