@@ -68,7 +68,7 @@ test("renders both columns with bars on one shared scale", () => {
   expect(el.textContent).toContain("✅ Landed");
   expect(el.textContent).toContain("❌ Failed at Verify");
   const w = (side: string, i: number) =>
-    (el.querySelectorAll(`[data-side=${side}] .ycmp-m`)[i - 1]?.querySelector(".ycmp-bar i") as HTMLElement).style.width;
+    must(el.querySelectorAll(`[data-side=${side}] .ycmp-m`)[i - 1]?.querySelector<HTMLElement>(".ycmp-bar i")).style.width;
   expect(w("b", 1)).toBe("100%");
   expect(Number.parseFloat(w("a", 1))).toBeCloseTo((14 / 22) * 100, 1);
   expect(w("b", 2)).toBe("100%");

@@ -99,11 +99,11 @@ export function board(el: HTMLElement, opts: BoardOptions): Board {
       const dot = document.createElement("span");
       dot.className = "yb-new";
       dot.dataset.kind = fresh.questions > 0 ? "question" : "failure";
-      const parts = [
+      const news = [
         fresh.failures ? `${fresh.failures} new ${fresh.failures === 1 ? "failure" : "failures"}` : "",
         fresh.questions ? `${fresh.questions} new ${fresh.questions === 1 ? "question" : "questions"}` : "",
       ].filter(Boolean);
-      dot.title = `${parts.join(", ")} since you last looked`;
+      dot.title = `${news.join(", ")} since you last looked`;
       dot.setAttribute("role", "img");
       dot.setAttribute("aria-label", dot.title);
       d.append(dot);

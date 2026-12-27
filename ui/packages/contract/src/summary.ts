@@ -1,4 +1,5 @@
 import type { Health, ToolKind } from "./index";
+import { swallow } from "./must";
 import type { QuotaWait } from "./quota";
 import { waitText } from "./waiting";
 
@@ -110,7 +111,9 @@ export function seenStore(
     mark(id, at) {
       try {
         storage?.setItem(key, JSON.stringify({ ...read(), [id]: at }));
-      } catch {}
+      } catch (error) {
+        swallow(error);
+      }
     },
   };
 }

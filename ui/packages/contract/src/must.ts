@@ -4,3 +4,5 @@ export function must<T>(value: T | null | undefined): T {
   }
   return value;
 }
+
+export const swallow = (error: unknown): boolean => error === undefined;

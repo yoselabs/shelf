@@ -1,6 +1,7 @@
 import type { Trial } from "@shelf/ui-compare";
 import type { CapacityLane, CostRow, FloorSlot, HoldQuestion, RunCard, RunNeed, RunStatus, Ticket } from "@shelf/ui-contract";
 import type { Warning } from "@shelf/ui-contract/briefing";
+import { swallow } from "@shelf/ui-contract/must";
 import type { QuotaWait } from "@shelf/ui-contract/quota";
 import type { LandingState } from "@shelf/ui-landing";
 import type { Stage } from "@shelf/ui-stages";
@@ -65,7 +66,9 @@ export function subscribe(onState: (s: Snapshot) => void): () => void {
       if (Array.isArray(j.cards)) {
         onState({ ...j, warnings: normalizeWarnings(j.warnings) });
       }
-    } catch {}
+    } catch (error) {
+      swallow(error);
+    }
   });
   return () => es.close();
 }

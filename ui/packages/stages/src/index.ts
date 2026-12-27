@@ -133,6 +133,8 @@ export function stages(root: HTMLElement, opts: StagesOptions): Stages {
   const focusStage = (): Stage | undefined =>
     list.find((s) => s.state === "failed") ?? list.find((s) => s.id === selected) ?? list.find((s) => s.state === "running") ?? list.at(-1);
 
+  const toggle = (id: string): void => choose(selected === id ? null : id);
+
   function choose(id: string | null): void {
     selected = id;
     render();
@@ -158,7 +160,7 @@ export function stages(root: HTMLElement, opts: StagesOptions): Stages {
       if (s.attempts > 1) {
         b.append(el("span", "ys2-att", `·${s.attempts}`));
       }
-      b.addEventListener("click", () => choose(selected === s.id ? null : s.id));
+      b.addEventListener("click", () => toggle(s.id));
       row.append(b);
     }
     const sel = list.find((s) => s.id === selected);

@@ -90,7 +90,7 @@ test("base_red shows a banner above the queue", () => {
   const { root } = mk({}, { enabled: true, target: "main", items });
   const banner = q(root, ".yl-banner");
   expect(banner.textContent).toBe("main is red: nothing can land");
-  expect(banner.compareDocumentPosition(q(root, ".yl-queue")) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect(banner.compareDocumentPosition(q(root, ".yl-queue"))).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
   expect(root.textContent).toContain("main is red");
 });
 

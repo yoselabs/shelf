@@ -289,7 +289,12 @@ export function transcript(
         d.hidden = !d.hidden;
       }
     };
-    s.querySelector(".yt-more")?.before(r) ?? s.append(r);
+    const more = s.querySelector(".yt-more");
+    if (more) {
+      more.before(r);
+    } else {
+      s.append(r);
+    }
     s.querySelector(".yt-detail")?.remove();
     const d = document.createElement("span");
     d.className = "yt-detail";
@@ -581,12 +586,12 @@ export function transcript(
     },
     filter(f) {
       hideRes = f === "no-res";
-      el.querySelectorAll<HTMLElement>(".yt-tool").forEach((t) => {
+      for (const t of el.querySelectorAll<HTMLElement>(".yt-tool")) {
         const r = runOfTool.get(t);
         if (r) {
           apply(r);
         }
-      });
+      }
     },
     only(node) {
       onlyNode = node;

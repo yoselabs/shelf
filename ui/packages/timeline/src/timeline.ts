@@ -40,8 +40,7 @@ function btn(cls: string, text: string, on: () => void): HTMLButtonElement {
 }
 
 const LIVE = new Set(["setup", "stage", "answer", "quota", "look"]);
-const planMatches = (run: RunLine, plan: { name: string }): boolean =>
-  run.plan !== undefined && run.plan.toLowerCase().includes(plan.name.toLowerCase());
+const planMatches = (run: RunLine, plan: { name: string }): boolean => run.plan?.toLowerCase().includes(plan.name.toLowerCase()) === true;
 
 export function timeline(root: HTMLElement, opts: TimelineOptions): Timeline {
   let day: Day | undefined;
@@ -60,6 +59,17 @@ export function timeline(root: HTMLElement, opts: TimelineOptions): Timeline {
   const openWarnings = (d: Day, id: string): Warning[] => d.warnings.filter((w) => w.run === id && !w.dismissed);
   const isStuck = (d: Day, r: RunLine): boolean =>
     openWarnings(d, r.id).some((w) => w.kind === "stuck") || (r.waits ?? []).some((w) => w.kind === "silent" && w.to === undefined);
+
+  function choosePreset(k: Preset): void {
+    preset = k;
+    render();
+  }
+
+  function togglePlan(id: string): void {
+    planFilter = planFilter === id ? null : id;
+    opts.onPlan?.(planFilter);
+    render();
+  }
 
   function render(): void {
     root.replaceChildren();
@@ -111,20 +121,17 @@ export function timeline(root: HTMLElement, opts: TimelineOptions): Timeline {
       ...(asking ? [[`${asking} ❓`, "you"] as [string, string]] : []),
       ...(free ? [[`${free} free`] as [string]] : []),
     ];
-    parts.forEach(([t, tone]) => {
+    for (const [t, tone] of parts) {
       const s = el("span", undefined, t);
       if (tone) {
         s.dataset.tone = tone;
       }
       counts.append(s);
-    });
+    }
 
     const controls = el("div", "yt-controls");
     for (const k of Object.keys(PRESETS) as Preset[]) {
-      const b = btn("yt-preset", k, () => {
-        preset = k;
-        render();
-      });
+      const b = btn("yt-preset", k, () => choosePreset(k));
       b.dataset.preset = k;
       b.setAttribute("aria-pressed", String(k === preset));
       controls.append(b);
@@ -146,11 +153,7 @@ export function timeline(root: HTMLElement, opts: TimelineOptions): Timeline {
       const chip = btn(
         "yt-plan",
         `${p.icon} ${p.name} ${p.pct === null ? "?" : `${p.pct}%`}${p.resetsAt ? ` ↻${hhmm(p.resetsAt)}` : ""}`,
-        () => {
-          planFilter = planFilter === p.id ? null : p.id;
-          opts.onPlan?.(planFilter);
-          render();
-        },
+        () => togglePlan(p.id),
       );
       chip.dataset.plan = p.id;
       chip.setAttribute("aria-pressed", String(planFilter === p.id));

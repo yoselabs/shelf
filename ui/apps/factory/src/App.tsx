@@ -34,9 +34,9 @@ import { type Transcript, transcript } from "@shelf/ui-transcript";
 import "@shelf/ui-transcript/src/transcript.css";
 import { compareFixture } from "@shelf/ui-compare/src/fixture";
 import type { Lane } from "@shelf/ui-contract";
-import { must } from "@shelf/ui-contract/must";
+import { must, swallow } from "@shelf/ui-contract/must";
 import { landingFixture, landingNow } from "@shelf/ui-landing/src/fixture";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   baseStatus,
   cards,
@@ -120,6 +120,7 @@ function TicketView({
   stageData?: StageT[] | undefined;
   blocked?: boolean | undefined;
 }) {
+  const [badFile, setBadFile] = useState(false);
   const blockedRef = useRef(Boolean(blocked));
   blockedRef.current = Boolean(blocked);
   const work = useRef<HTMLDivElement>(null);
@@ -169,7 +170,9 @@ function TicketView({
           if (j.lines.length > 0) {
             sb.update(run.status);
           }
-        } catch {}
+        } catch (error) {
+          swallow(error);
+        }
         if (!stop) {
           setTimeout(poll, 700);
         }
@@ -308,7 +311,7 @@ function TicketView({
                 simulate silence
               </button>
               <label className="btn" title="a file made by ui/tools/export_journal.py">
-                load a real journal…
+                {badFile ? "That file is not a journal export." : "load a real journal…"}
                 <input
                   type="file"
                   accept="application/json,.json"
@@ -325,8 +328,9 @@ function TicketView({
                       for (const ev of project(entries)) {
                         t.current?.push(ev);
                       }
+                      setBadFile(false);
                     } catch {
-                      alert("That file is not a journal export.");
+                      setBadFile(true);
                     }
                   }}
                 />
@@ -515,7 +519,7 @@ function TimelineView({ day, onOpen, data }: { day: Day; onOpen: (id: string, f?
       </details>
       <details className="more">
         <summary>Landing queue</summary>
-        <Landing notify={() => {}} data={data} />
+        <Landing notify={() => undefined} data={data} />
       </details>
     </>
   );
@@ -630,20 +634,23 @@ function Workspace({
     window.addEventListener("pointermove", move);
     window.addEventListener("pointerup", up);
   }
-  function openRun(id: string, f?: Focus) {
-    const r = day.runs.find((x) => x.id === id || x.ticket.id === id);
-    const c = data.live ? (data.cards.find((x) => x.id === id || x.id === r?.id) ?? (r && cardFromRun(r))) : r && cardFromRun(r);
-    if (!c) {
-      return;
-    }
-    setLastSeen(seen.get(c.id));
-    seen.mark(c.id, Date.now() / 1000);
-    setSelected(c);
-    setRun(r);
-    setFocus(f?.warning);
-    setTab(f?.stage ? "exec" : "work");
-    setOpen(true);
-  }
+  const openRun = useCallback(
+    (id: string, f?: Focus) => {
+      const r = day.runs.find((x) => x.id === id || x.ticket.id === id);
+      const c = data.live ? (data.cards.find((x) => x.id === id || x.id === r?.id) ?? (r && cardFromRun(r))) : r && cardFromRun(r);
+      if (!c) {
+        return;
+      }
+      setLastSeen(seen.get(c.id));
+      seen.mark(c.id, Date.now() / 1000);
+      setSelected(c);
+      setRun(r);
+      setFocus(f?.warning);
+      setTab(f?.stage ? "exec" : "work");
+      setOpen(true);
+    },
+    [day.runs, data.live, data.cards],
+  );
   useEffect(() => {
     if (pick) {
       openRun(pick);
@@ -755,6 +762,7 @@ function TicketMenu({
   serverMode?: boolean | undefined;
 }) {
   const [steer, setSteer] = useState("");
+  const [sure, setSure] = useState(false);
   const real = Boolean(serverMode);
   const live = card.lane === "run" || card.lane === "gate" || card.lane === "hold";
   return (
@@ -777,13 +785,18 @@ function TicketMenu({
           <button
             type="button"
             className="btn"
+            title="The agent ends and the slot is released"
+            onBlur={() => setSure(false)}
             onClick={() => {
-              if (window.confirm(`Stop ${card.id}? The agent ends and the slot is released.`)) {
+              if (sure) {
+                setSure(false);
                 onControl({ kind: "stop", ticket: card.id });
+              } else {
+                setSure(true);
               }
             }}
           >
-            Stop
+            {sure ? `Stop ${card.id}? Click again` : "Stop"}
           </button>
         )}
         {live && !real && (
@@ -907,7 +920,7 @@ export function App() {
   };
   const [data, setData] = useState<Data>(sample);
   useEffect(() => {
-    let stop = () => {};
+    let stop = (): void => undefined;
     void fetchSnapshot().then((s) => {
       if (!s) {
         return;

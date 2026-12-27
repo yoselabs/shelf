@@ -32,8 +32,7 @@ export interface Day {
 const use = (
   stage: string,
   attempt: number,
-  from: number,
-  to: number | undefined,
+  [from, to]: [number, number | undefined],
   tok: number,
   state: StageUse["state"] = "ok",
 ): StageUse => ({
@@ -42,7 +41,7 @@ const use = (
   state: to === undefined ? "running" : state,
   from,
   to,
-  activeSec: ((to ?? from) - from) | 0,
+  activeSec: Math.trunc((to ?? from) - from),
   freshTokens: tok,
   costUsd: null,
 });
@@ -79,9 +78,9 @@ export function sampleDay(now: number): Day {
       baseline: bl(180_000, 25 * m),
       expectedEndAt: s207 + 25 * m,
       stagesUsed: [
-        use("reproduce", 1, s207, s207 + 6 * m, 38_000),
-        use("fix", 1, s207 + 6 * m, s207 + 20 * m, 190_000, "failed"),
-        use("fix", 2, s207 + 20 * m, undefined, 184_000),
+        use("reproduce", 1, [s207, s207 + 6 * m], 38_000),
+        use("fix", 1, [s207 + 6 * m, s207 + 20 * m], 190_000, "failed"),
+        use("fix", 2, [s207 + 20 * m, undefined], 184_000),
       ],
       waits: [{ kind: "silent", from: now - 11 * m }],
       warnings: ["w-stuck", "w-slow"],
@@ -102,10 +101,10 @@ export function sampleDay(now: number): Day {
       baseline: bl(600_000, 40 * m),
       expectedEndAt: now - 72 * m + 40 * m,
       stagesUsed: [
-        use("implement", 1, now - 72 * m, now - 50 * m, 700_000),
-        use("gate", 1, now - 50 * m, now - 40 * m, 400_000, "failed"),
-        use("gate", 2, now - 40 * m, now - 14 * m, 500_000, "failed"),
-        use("gate", 3, now - 14 * m, undefined, 300_000),
+        use("implement", 1, [now - 72 * m, now - 50 * m], 700_000),
+        use("gate", 1, [now - 50 * m, now - 40 * m], 400_000, "failed"),
+        use("gate", 2, [now - 40 * m, now - 14 * m], 500_000, "failed"),
+        use("gate", 3, [now - 14 * m, undefined], 300_000),
       ],
       warnings: ["w-burn", "w-retry", "w-fail"],
     }),
@@ -124,7 +123,7 @@ export function sampleDay(now: number): Day {
       costUsd: null,
       baseline: bl(170_000, 14 * m),
       expectedEndAt: now - 12 * m + 14 * m,
-      stagesUsed: [use("reproduce", 1, now - 9 * m, now - 6 * m, 30_000), use("fix", 1, now - 6 * m, undefined, 80_000)],
+      stagesUsed: [use("reproduce", 1, [now - 9 * m, now - 6 * m], 30_000), use("fix", 1, [now - 6 * m, undefined], 80_000)],
       waits: [{ kind: "setup", from: now - 12 * m, to: now - 9 * m }],
     }),
     base({
@@ -142,7 +141,7 @@ export function sampleDay(now: number): Day {
       costUsd: null,
       baseline: bl(170_000, 14 * m),
       expectedEndAt: now - 48 * m + 14 * m,
-      stagesUsed: [use("implement", 1, now - 48 * m, now - 42 * m, 52_000)],
+      stagesUsed: [use("implement", 1, [now - 48 * m, now - 42 * m], 52_000)],
       waits: [{ kind: "answer", from: now - 42 * m }],
     }),
     base({
@@ -161,10 +160,10 @@ export function sampleDay(now: number): Day {
       baseline: bl(200_000, 25 * m),
       expectedEndAt: now - 40 * m + 25 * m,
       stagesUsed: [
-        use("reproduce", 1, now - 40 * m, now - 34 * m, 30_000),
-        use("fix", 1, now - 34 * m, now - 26 * m, 90_000),
-        use("gate", 1, now - 26 * m, now - 21 * m, 40_000),
-        use("review", 1, now - 21 * m, now - 18 * m, 20_000),
+        use("reproduce", 1, [now - 40 * m, now - 34 * m], 30_000),
+        use("fix", 1, [now - 34 * m, now - 26 * m], 90_000),
+        use("gate", 1, [now - 26 * m, now - 21 * m], 40_000),
+        use("review", 1, [now - 21 * m, now - 18 * m], 20_000),
       ],
     }),
     base({
@@ -182,7 +181,7 @@ export function sampleDay(now: number): Day {
       costUsd: null,
       baseline: bl(170_000, 14 * m),
       expectedEndAt: now - 9 * m + 14 * m,
-      stagesUsed: [use("implement", 1, now - 5 * m - 2 * m, now - 5 * m, 18_000)],
+      stagesUsed: [use("implement", 1, [now - 5 * m - 2 * m, now - 5 * m], 18_000)],
       waits: [
         { kind: "setup", from: now - 9 * m, to: now - 7 * m },
         { kind: "quota", from: now - 5 * m },
