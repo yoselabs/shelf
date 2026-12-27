@@ -933,7 +933,7 @@
   "ruff:C901 packages/blueprint/src/blueprint/tools/silencers.py": 1,
   "ruff:C901 packages/coupling-report/src/coupling_report/scc.py": 1,
   "ruff:C901 packages/gate-runner-python/src/gate_runner_python/select.py": 2,
-  "ruff:C901 packages/gate-runner/src/gate_runner/cli.py": 2,
+  "ruff:C901 packages/gate-runner/src/gate_runner/cli.py": 1,
   "ruff:C901 packages/gate-runner/src/gate_runner/steps.py": 1,
   "ruff:C901 packages/git-porcelain/src/git_porcelain/errors.py": 1,
   "ruff:C901 packages/git-porcelain/src/git_porcelain/real_parse.py": 1,
