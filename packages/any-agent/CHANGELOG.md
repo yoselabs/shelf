@@ -1,5 +1,7 @@
 # any-agent — changelog
 
+- 0.43.0: sandbox moved to `any-sandbox`: `opencode_sandbox.write_shell` builds the profile with `any_sandbox.profile(Box)` (same rules as before), `preflight()` calls `any_sandbox.check()` and no longer memoizes (each call runs the probe); `opencode_sandbox.SECRETS` is `any_sandbox.CREDENTIALS`; requires any-sandbox>=0.1.0
+
 - 0.42.0: rounded `Evidence.context_k` / `Summary.res["context_k"]` → `Evidence.context` / `Summary.context`, optional `ContextUsage(tokens, peak_tokens, window_tokens, compactions)` in exact tokens; `events.Tokens.context` carries live snapshots and context-only changes stream as `ContextUsage` events. Codex reads per-call input, reported window and paired compaction markers from stream/rollout within the invocation; Claude includes cache input, counts distinct compaction boundaries and retains its reported model window; OpenCode/Pi retain per-call input and peak. Unreported fields stay None; summary-failure recovery retains live context.
 
 - 0.41.0: `Harness.quota(..., refresh=False)` opts into native Codex app-server quota reads when rollout evidence is at least five minutes old or absent. `codex_quota.read_fresh(env)` returns sanitized timestamped windows without inference, with a ten-second deadline, child reaping and saved-evidence fallback. Model-specific limit buckets retain separate safe sources.
