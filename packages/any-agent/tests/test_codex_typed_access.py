@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 import stream_proc
 
-from any_agent import CodexAccess, CodexApproval, CodexGranular, CodexHarness, CodexSandbox, LaunchInputs, probe
+from any_agent import CodexAccess, CodexApproval, CodexGranular, CodexHarness, CodexReviewer, CodexSandbox, LaunchInputs, probe
 from any_agent.probe import ProbeExit
 
 
@@ -84,6 +84,55 @@ def test_an_approval_codex_no_longer_tells_apart_is_refused(approval: object) ->
     assert not hasattr(CodexApproval, "ON_FAILURE")
     with pytest.raises(ValueError, match="not a valid CodexApproval"):
         CodexAccess(approval=approval)  # type: ignore[arg-type]
+
+
+def launched(access: CodexAccess, resume: str | None = None) -> list[str]:
+    inputs = LaunchInputs(exe="codex", cwd="/w", model="", effort="", prompt="p", env={}, access_policy=access, resume=resume)
+    return CodexHarness(env={}).launch_spec(inputs).argv
+
+
+REVIEWED = ["--approvals-reviewer", "auto_review", "-c", 'approval_policy="on-request"']
+
+
+@pytest.mark.parametrize(
+    ("access", "resume", "argv"),
+    [
+        (CodexAccess(reviewer=CodexReviewer.AUTO_REVIEW), None, ["codex", "exec", "-s", "workspace-write", *REVIEWED, "--json", "-"]),
+        (
+            CodexAccess(reviewer=CodexReviewer.AUTO_REVIEW),
+            "th-1",
+            ["codex", "exec", "resume", "-c", 'sandbox_mode="workspace-write"', *REVIEWED, "--json", "th-1", "-"],
+        ),
+        (
+            CodexAccess(sandbox=CodexSandbox.READ_ONLY, reviewer=CodexReviewer.AUTO_REVIEW, approval=CodexApproval.UNTRUSTED),
+            None,
+            ["codex", "exec", "-s", "read-only", "--approvals-reviewer", "auto_review", "-c", 'approval_policy="untrusted"', "--json", "-"],
+        ),
+        (
+            CodexAccess(sandbox=CodexSandbox.DANGER_FULL_ACCESS, reviewer=CodexReviewer.USER),
+            None,
+            ["codex", "exec", "-s", "danger-full-access", "--approvals-reviewer", "user", "--json", "-"],
+        ),
+        (CodexAccess(), None, ["codex", "exec", "-s", "workspace-write", "--json", "-"]),
+    ],
+)
+def test_a_reviewer_is_named_by_its_own_flag_on_fresh_and_resumed_runs(access: CodexAccess, resume: str | None, argv: list[str]) -> None:
+    assert launched(access, resume) == argv
+    assert "--approve-for-me" not in argv
+
+
+@pytest.mark.parametrize(
+    ("chosen", "why"),
+    [
+        ({"sandbox": CodexSandbox.DANGER_FULL_ACCESS}, "read-only or workspace-write sandbox"),
+        ({"approval": CodexApproval.NEVER}, "approval never"),
+    ],
+)
+def test_automatic_review_is_refused_where_nothing_would_be_reviewed(chosen: dict[str, object], why: str) -> None:
+    with pytest.raises(ValueError, match=why):
+        CodexAccess(reviewer=CodexReviewer.AUTO_REVIEW, **chosen)  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="not a valid CodexReviewer"):
+        CodexAccess(reviewer="guardian")  # type: ignore[arg-type]
 
 
 def test_each_typed_field_is_its_own_key() -> None:

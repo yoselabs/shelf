@@ -30,6 +30,11 @@ class CodexApproval(enum.StrEnum):
     UNTRUSTED = "untrusted"
 
 
+class CodexReviewer(enum.StrEnum):
+    USER = "user"
+    AUTO_REVIEW = "auto_review"
+
+
 @record
 class CodexGranular:
     sandbox_approval: bool = True
@@ -117,6 +122,7 @@ class ClaudeAccess:
 class CodexAccess:
     sandbox: CodexSandbox = CodexSandbox.WORKSPACE_WRITE
     approval: CodexApproval | CodexGranular | None = None
+    reviewer: CodexReviewer | None = None
     network: bool | None = None
     writable_roots: tuple[str, ...] | None = None
     exclude_slash_tmp: bool | None = None
@@ -136,6 +142,13 @@ class CodexAccess:
         CodexSandbox(self.sandbox)
         if self.approval is not None and not isinstance(self.approval, CodexGranular):
             CodexApproval(self.approval)
+        if self.reviewer is not None and CodexReviewer(self.reviewer) == CodexReviewer.AUTO_REVIEW:
+            if self.sandbox == CodexSandbox.DANGER_FULL_ACCESS:
+                msg = "codex auto_review needs a read-only or workspace-write sandbox"
+                raise ValueError(msg)
+            if self.approval == CodexApproval.NEVER:
+                msg = "codex auto_review cannot combine with approval never: nothing would be asked, so nothing reviewed"
+                raise ValueError(msg)
         tuned = (self.network, self.exclude_slash_tmp, self.exclude_tmpdir)
         if self.sandbox != CodexSandbox.WORKSPACE_WRITE and (any(t is not None for t in tuned) or self.writable_roots is not None):
             msg = "codex network, writable_roots and the temp-folder exclusions apply to the workspace-write sandbox only"
@@ -160,11 +173,13 @@ class CodexAccess:
             )
             if on
         ]
-        return flags + (["--dangerously-bypass-hook-trust"] if self.policy_hook is not None else [])
+        flags += ["--dangerously-bypass-hook-trust"] if self.policy_hook is not None else []
+        return flags + (["--approvals-reviewer", str(self.reviewer)] if self.reviewer is not None else [])
 
     def config(self) -> list[str]:
-        approval = self.approval.toml() if isinstance(self.approval, CodexGranular) else json.dumps(self.approval)
-        head = [] if self.approval is None else ["-c", "approval_policy=" + approval]
+        chosen = CodexApproval.ON_REQUEST if self.approval is None and self.reviewer == CodexReviewer.AUTO_REVIEW else self.approval
+        approval = chosen.toml() if isinstance(chosen, CodexGranular) else json.dumps(chosen)
+        head = [] if chosen is None else ["-c", "approval_policy=" + approval]
         pairs: list[tuple[str, object]] = []
         pairs += [("sandbox_workspace_write." + k, v) for k, v in self._write_keys()]
         pairs += [(k, v) for k, v in self._tuning() if v is not None]

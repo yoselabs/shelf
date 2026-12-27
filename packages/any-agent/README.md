@@ -232,6 +232,14 @@ request; each defaults to True (the request is asked) and False rejects that kin
 inline table `-c approval_policy={granular={sandbox_approval=true,...}}` with all five keys; a JSON object is refused by Codex.
 Headless `codex exec` has nobody to ask: with the default reviewer every request that is asked is rejected at once.
 
+**Automatic review.** `CodexAccess(reviewer=CodexReviewer.AUTO_REVIEW)` hands every asked request to Codex's reviewing
+subagent instead of rejecting it; `CodexReviewer.USER` names the manual reviewer, and None leaves Codex's own default (eligible
+OpenAI sessions default to automatic review). The launch passes the dedicated `--approvals-reviewer` flag on fresh and resumed
+runs, and with no explicit approval it also sets `approval_policy="on-request"`. Two combinations are refused because nothing
+would reach the reviewer: `DANGER_FULL_ACCESS` (no sandbox, nothing to escalate) and `CodexApproval.NEVER` (nothing is asked).
+`READ_ONLY` and `WORKSPACE_WRITE` both work. `--approve-for-me` is never used: it conflicts with the sandbox flag. A denied
+request arrives as the same `declined` command item as before, so it reads as `Denied`.
+
 ## Synchronous Codex policy hooks (0.30.0)
 
 ```python
