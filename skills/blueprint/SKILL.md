@@ -24,7 +24,7 @@ Prefix every engine command with `sh ${CLAUDE_SKILL_DIR}/trust-first` (`sh ${CLA
 
 `uv run blueprint …` in a repo that pins it. Else the shelf's `packages/blueprint`, first that exists (`$SHELF_HOME`,
 `../shelf`, `~/Workspaces/shelf`, `${CLAUDE_SKILL_DIR}/../..`): `uv run --project <engine>/packages/blueprint
-blueprint …`. `blueprint --help`: every command. `blueprint --list [prefix]`: every checkpoint, its
+blueprint …` (a repo with a `.python-version` newer than the engine's: add `--python <that version>`, or the engine cannot parse its source). `blueprint --help`: every command. `blueprint --list [prefix]`: every checkpoint, its
 statement, the fact that turns it on. A failing row's install fix (ADR 0042; today `stack.node.coverage` and `tools.biome-only`, which removes eslint and prettier and installs Biome) shows as a diff in the Plan, and `apply --approve DIGEST` runs it.
 
 ## 2. Audit (changes nothing tracked)

@@ -31,6 +31,11 @@ _KILL_ALLOWED = {
         "debt: SIGKILL of a worker group by pgid, no Popen in hand (stop_tree needs one)",
         "packages/any-llm/src/any_llm/providers/_agent.py",
     ),
+    **rows(
+        "kept: the temp-root deleter must outlive the gate; blueprint does not depend on stream-proc, and spawn_detached "
+        "raises when the child has already exited",
+        "packages/blueprint/src/blueprint/scratch_root.py",
+    ),
 }
 
 _UNBOUNDED_ALLOWED = {

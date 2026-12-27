@@ -551,3 +551,28 @@ def test_a_path_no_rule_maps_is_named_as_the_one_that_widens_the_selection(repo:
     assert affected.wideners(repo, ["packages/leaf/src/x.py"]) == []
     assert affected.wideners(repo, ["stray.md"]) == ["stray.md"]
     assert affected.wideners(repo, ["stray.md", "other.txt"]) == ["stray.md", "other.txt"]
+
+
+@pytest.mark.parametrize(
+    ("paths", "exported"),
+    [
+        (["packages/middle/tests"], ["base", "middle"]),
+        (["packages/leaf/tests", "tests/test_arch.py"], ["leaf"]),
+        (["tests/test_arch.py"], []),
+    ],
+)
+def test_the_plan_resolves_only_the_packages_its_keys_are_made_of(committed: Path, paths: list[str], exported: list[str]) -> None:
+    asked: list[str] = []
+
+    def recording(repo: Path, packages: list[str]) -> dict[str, str]:
+        asked.extend(packages)
+        return pins_exporter(repo, packages)
+
+    planned = dict(affected.plan(committed, paths, recording, os.environ))
+
+    assert asked == exported
+    graph = affected.workspace(committed)[0]
+    everything = pins_exporter(committed, sorted(graph))
+    for path, key in planned.items():
+        if path.startswith("packages/"):
+            assert key == select.fingerprint(committed, graph, path.split("/")[1], everything, Rules.load(committed), env=os.environ)

@@ -90,7 +90,7 @@ from gate_runner.pre_push import PrePush, run_pre_push
 from gate_runner.receipts import Receipts
 from gate_runner.recorder import recorder
 from gate_runner.runlog import RunLog, open_run
-from gate_runner.runner import RunResult, run_runner
+from gate_runner.runner import RUNNER_IDLE_S, RunResult, run_runner
 from gate_runner.scope import scope_steps
 from gate_runner.state import GateState, common_dir
 from gate_runner.steps import Step, run_and_report
@@ -461,7 +461,7 @@ def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None) -> i
     test.add_argument("--lease-root", help="the lease folder (default $GATE_LEASE_ROOT, else ~/.cache/gate-leases)")
     test.add_argument("--slots", type=int, default=1, help="runs allowed at once on this box (default 1)")
     test.add_argument("--wall", type=float, default=3600.0, help="seconds the runner may take before its tree is stopped")
-    test.add_argument("--idle", type=float, default=600.0, help="seconds the runner may stay silent before its tree is stopped")
+    test.add_argument("--idle", type=float, default=RUNNER_IDLE_S, help="seconds the runner may stay silent before its tree is stopped")
     test.add_argument("--cwd", default=".", help="where the runner runs (default: here)")
     test.add_argument("runner", nargs=argparse.REMAINDER, metavar="-- RUNNER", help="the command; the units are appended to it")
     for verb, help_text in (

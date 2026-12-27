@@ -60,7 +60,9 @@ class _Lines:
         max_line: int,
         quit_: threading.Event,
         count_cut: Callable[[], None],
+        tap: _Guard | None = None,
     ) -> None:
+        self.tap = tap
         self.stream, self.cb, self.touch, self.max_line, self.quit, self.count_cut = stream, cb, touch, max_line, quit_, count_cut
 
     def emit(self, raw: bytes) -> None:
@@ -84,6 +86,8 @@ class _Lines:
                 return
             if self.touch is not None:
                 self.touch(chunk)
+            if self.tap is not None:
+                self.tap(chunk)
             yield chunk
 
     def run(self) -> None:
@@ -109,6 +113,7 @@ class Pump:
         touch: Callable[[], None] | None = None,
         max_line: int = MAX_LINE,
         stuck_after: float = 30.0,
+        on_stdout_chunk: Callable[[bytes], None] | None = None,
     ) -> None:
         check_max_line(max_line)
         self._p = p
@@ -123,7 +128,10 @@ class Pump:
         touch_guard = None if touch is None else self._guard("touch", lambda _chunk, fn=touch: fn())
         for stream, name, cb in ((p.stdout, "on_stdout", on_stdout), (p.stderr, "on_stderr", on_stderr)):
             if stream is not None:
-                reader = _Lines(stream, self._guard(name, cb), touch_guard, max_line=max_line, quit_=self._quit, count_cut=self._count_cut)
+                tap = self._guard("on_stdout_chunk", on_stdout_chunk) if name == "on_stdout" else None
+                reader = _Lines(
+                    stream, self._guard(name, cb), touch_guard, max_line=max_line, quit_=self._quit, count_cut=self._count_cut, tap=tap
+                )
                 self._plan.append(self._kept(reader.run))
         if stdin is not None and p.stdin is not None:
             self._plan.append(self._kept(self._feeder(p.stdin, stdin)))

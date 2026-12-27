@@ -14,13 +14,16 @@ from gate_runner.plan import workers as plan_workers
 from stream_proc import run as run_process
 
 from gate_runner_python._toml import items, strs, table
+from gate_runner_python.forward import Forward
 from gate_runner_python.lanes_plugin import LANES
 from gate_runner_python.toolchain import argv
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
-__all__ = ["Outcome", "Stage", "run_tests"]
+__all__ = ["STAGE_IDLE_S", "Outcome", "Stage", "run_tests"]
+
+STAGE_IDLE_S = 1200.0
 
 _NO_TESTS = 5
 _UNKNOWN_SIZE = 1200
@@ -147,7 +150,7 @@ def run_tests(
     cwd: Path,
     workers: int | None = 1,
     wall: float = 3600.0,
-    idle: float = 600.0,
+    idle: float = STAGE_IDLE_S,
     env: Mapping[str, str],
     on_output: Callable[[str], None] | None = None,
     extra: Sequence[str] = (),
@@ -182,9 +185,18 @@ def run_tests(
             cmd.append(f"--gate-runner-lanes={scratch.name}/lanes.json")
         if pool > 1 and not alone:
             cmd += ["-n", str(pool)]
+        forward = None if on_output is None else Forward(on_output)
         result = run_process(
-            _niced([*cmd, *paths], nice, env), cwd=cwd, env=env, on_stdout=on_output, on_stderr=on_output, timeout=wall, idle=idle
+            _niced([*cmd, *paths], nice, env),
+            cwd=cwd,
+            env=env,
+            on_stdout_chunk=None if forward is None else forward.feed,
+            on_stderr=on_output,
+            timeout=wall,
+            idle=idle,
         )
+        if forward is not None:
+            forward.close()
         stages.append(Stage(name, result.returncode, result.secs, result.timed_out))
         seconds.update(_read(f"{scratch.name}/{name}.json"))
         if name == "parallel":
