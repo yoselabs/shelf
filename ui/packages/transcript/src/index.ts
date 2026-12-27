@@ -154,464 +154,548 @@ interface Run {
   open: boolean;
 }
 
+interface Settings {
+  max: number;
+  ellipsisAt: number;
+  head: number;
+  tail: number;
+  heavyMs: number;
+  focus: boolean;
+  newSince: number | undefined;
+}
+
+interface Ctx {
+  el: HTMLElement;
+  hdr: HTMLElement;
+  jump: HTMLButtonElement;
+  o: Settings;
+  paused: boolean;
+  pinned: boolean;
+  hideRes: boolean;
+  unseen: number;
+  buf: TranscriptEvent[];
+  groups: Map<string, Group>;
+  toolsById: Map<string, HTMLElement>;
+  runOfTool: WeakMap<HTMLElement, Run>;
+  current: WeakMap<HTMLElement, Run>;
+  lastTool: HTMLElement | null;
+  curNode: string | undefined;
+  onlyNode: string | null;
+  divider: HTMLElement | null;
+  dSteps: number;
+  dFailed: number;
+  lastEnd: number | null;
+}
+
+function mk<K extends keyof HTMLElementTagNameMap>(tagName: K, cls: string, text?: string): HTMLElementTagNameMap[K] {
+  const e = document.createElement(tagName);
+  e.className = cls;
+  if (text !== undefined) {
+    e.textContent = text;
+  }
+  return e;
+}
+
+function tag(c: Ctx, s: HTMLElement, ev: TranscriptEvent): void {
+  if (ev.node !== undefined) {
+    c.curNode = ev.node;
+  }
+  if (c.curNode === undefined) {
+    return;
+  }
+  s.dataset.node = c.curNode;
+  if (c.onlyNode !== null && c.curNode !== c.onlyNode) {
+    s.classList.add("yt-off");
+  }
+}
+
+const plural = (n: number, word: string): string => `${n} ${n === 1 ? word : `${word}s`}`;
+
+function dividerText(c: Ctx): string {
+  const at = new Date((c.o.newSince ?? 0) * 1000);
+  const hm = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
+  const failed = c.dFailed ? `, ${c.dFailed} failed` : "";
+  return `— new since ${hm}${c.dSteps ? ` · ${plural(c.dSteps, "step")}${failed}` : ""} —`;
+}
+
+function markFolded(c: Ctx, r: Run, folded: boolean): void {
+  const n = r.lines.length;
+  const capped = r.open || n <= c.o.head + c.o.tail ? 0 : n - c.o.head - c.o.tail;
+  r.lines.forEach((l, i) => {
+    const mid = capped > 0 && i >= c.o.head && i < n - c.o.tail;
+    l.hidden = c.hideRes || folded || mid;
+  });
+  if (r.marker) {
+    r.marker.hidden = c.hideRes || folded || (capped === 0 && !r.open);
+    r.marker.textContent = r.open ? "▾ show less" : `… +${capped} ${capped === 1 ? "line" : "lines"}`;
+  }
+}
+
+function apply(c: Ctx, r: Run): void {
+  const folded = r.tool?.dataset.folded === "1";
+  markFolded(c, r, folded);
+  r.tool?.querySelector(".yt-sum")?.remove();
+  if (folded && r.lines.length > 0 && r.tool) {
+    r.tool.append(mk("span", "yt-sum", ` · ${plural(r.lines.length, "line")}`));
+  }
+}
+
+function applyTool(c: Ctx, t: HTMLElement): void {
+  const r = c.runOfTool.get(t);
+  if (r) {
+    apply(c, r);
+  }
+}
+
+function detailText(ev: TranscriptEvent): string {
+  const rows: string[] = [];
+  if (ev.ms !== undefined) {
+    rows.push(`took ${fmtMs(ev.ms)}`);
+  }
+  if (ev.tokens !== undefined) {
+    rows.push(`${ev.tokens.toLocaleString("en-US")} tokens`);
+  }
+  if (ev.cost !== undefined && ev.cost !== null) {
+    rows.push(`$${ev.cost.toFixed(2)}`);
+  }
+  if (ev.exit !== undefined) {
+    rows.push(`exit ${ev.exit}`);
+  }
+  return `${rows.join(" · ")}\n${ev.text}`;
+}
+
+function endButton(s: HTMLElement, ev: TranscriptEvent): HTMLButtonElement {
+  const r = mk("button", "yt-end");
+  r.type = "button";
+  r.dataset.ok = String(ev.ok !== false);
+  const ms = mk("span", "yt-ms", ev.ms === undefined ? "" : fmtMsShort(ev.ms));
+  const usd = mk("span", "yt-usd", typeof ev.cost === "number" && ev.cost >= 0.01 ? `$${ev.cost.toFixed(2)}` : "");
+  r.append(ms, usd, mk("span", "yt-ok", ev.ok === false ? "❌" : "✅"));
+  r.title = "details";
+  r.setAttribute("aria-label", "show details of this command");
+  r.onclick = (e) => {
+    e.stopPropagation();
+    const d = s.querySelector<HTMLElement>(".yt-detail");
+    if (d) {
+      d.hidden = !d.hidden;
+    }
+  };
+  return r;
+}
+
+function endBadge(c: Ctx, s: HTMLElement, ev: TranscriptEvent): void {
+  if (ev.ok === undefined && ev.ms === undefined) {
+    return;
+  }
+  s.querySelector(".yt-end")?.remove();
+  s.querySelector(".yt-live")?.remove();
+  s.classList.remove("yt-running");
+  const r = endButton(s, ev);
+  if (ev.ms !== undefined && ev.ms >= c.o.heavyMs) {
+    r.dataset.heavy = "1";
+    s.classList.add("yt-heavy");
+  }
+  if (ev.ms !== undefined) {
+    s.dataset.dur = String(ev.ms);
+  }
+  if (ev.ts !== undefined) {
+    c.lastEnd = ev.ts;
+  }
+  const more = s.querySelector(".yt-more");
+  if (more) {
+    more.before(r);
+  } else {
+    s.append(r);
+  }
+  s.querySelector(".yt-detail")?.remove();
+  const d = mk("span", "yt-detail", detailText(ev));
+  d.hidden = true;
+  s.append(d);
+}
+
+function rank(c: Ctx): void {
+  const cols: [string, string, number][] = [
+    ["lat", ".yt-lat", 5000],
+    ["dur", ".yt-ms", 10_000],
+    ["in", ".yt-tok", 20_000],
+  ];
+  const tools = [...c.el.querySelectorAll<HTMLElement>(".yt-tool")];
+  for (const [key, sel, floor] of cols) {
+    const withVal = tools.map((t) => ({ t, v: Number(t.dataset[key] ?? Number.NaN) })).filter((x) => Number.isFinite(x.v));
+    for (const t of tools) {
+      t.querySelector(sel)?.classList.remove("yt-top", "yt-worst");
+    }
+    withVal.sort((a, b) => b.v - a.v);
+    withVal
+      .slice(0, 3)
+      .filter((x) => x.v >= floor)
+      .forEach((x, i) => {
+        const cell = x.t.querySelector(sel);
+        cell?.classList.add("yt-top");
+        if (i === 0) {
+          cell?.classList.add("yt-worst");
+        }
+      });
+  }
+}
+
+function cachedShare(t: NonNullable<TranscriptEvent["tok"]>): number {
+  const all = (t.in ?? 0) + (t.cached ?? 0);
+  return all > 0 && t.cached !== null ? Math.round((t.cached / all) * 100) : 0;
+}
+
+function setTok(c: Ctx, s: HTMLElement, t: NonNullable<TranscriptEvent["tok"]>): void {
+  const cell = s.querySelector<HTMLElement>(".yt-tok");
+  if (!cell) {
+    return;
+  }
+  const spent = (t.in ?? 0) + (t.out ?? 0);
+  cell.textContent = t.in === null && t.out === null ? "" : fmtTok(spent);
+  cell.title = `paid input ${t.in ?? "?"} · cached ${t.cached ?? "?"} · output ${t.out ?? "?"}`;
+  cell.style.setProperty("--cache", `${cachedShare(t)}%`);
+  s.dataset.in = String(spent);
+  rank(c);
+}
+
+function latEl(c: Ctx, s: HTMLElement, ev: TranscriptEvent): HTMLElement {
+  const lat = mk("span", "yt-lat");
+  const finishedOnly = ev.ok !== undefined && ev.ms !== undefined;
+  const start = ev.ts !== undefined && finishedOnly ? ev.ts - (ev.ms ?? 0) / 1000 : ev.ts;
+  if (start !== undefined && c.lastEnd !== null) {
+    const gap = Math.max(0, start - c.lastEnd) * 1000;
+    s.dataset.lat = String(gap);
+    lat.textContent = gap >= 1000 ? fmtMsShort(gap) : "";
+  }
+  return lat;
+}
+
+function moreButton(label: HTMLElement, short: string, full: string): HTMLButtonElement {
+  const more = mk("button", "yt-more", "⋯");
+  more.type = "button";
+  more.setAttribute("aria-label", "show full command");
+  more.onclick = (e) => {
+    e.stopPropagation();
+    const open = label.dataset.full === "1";
+    label.textContent = open ? short : full;
+    label.dataset.full = open ? "0" : "1";
+  };
+  return more;
+}
+
+function toolLine(c: Ctx, ev: TranscriptEvent): HTMLElement {
+  const s = mk("span", "yt-ln yt-tool");
+  tag(c, s, ev);
+  const full = ev.text;
+  const short = smartEllipsis(full, c.o.ellipsisAt);
+  const label = mk("span", "yt-cmd", short);
+  label.title = full;
+  s.append(mk("span", "yt-icon", `${KIND_ICON[ev.kind ?? inferKind(full)]} `), label, latEl(c, s, ev), mk("span", "yt-tok"));
+  if (ev.tok) {
+    setTok(c, s, ev.tok);
+  }
+  if (ev.id && ev.ok === undefined && ev.ms === undefined) {
+    s.append(mk("span", "yt-live", "⏳"));
+    s.classList.add("yt-running");
+  }
+  if (short !== full.replace(/\s+/g, " ").trim()) {
+    s.append(moreButton(label, short, full));
+  }
+  endBadge(c, s, ev);
+  s.onclick = () => {
+    s.dataset.folded = s.dataset.folded === "1" ? "0" : "1";
+    applyTool(c, s);
+  };
+  return s;
+}
+
+function line(c: Ctx, ev: TranscriptEvent): HTMLElement {
+  const s = mk("span", `yt-ln yt-${CLS[ev.type]}`);
+  tag(c, s, ev);
+  s.textContent = PRE[ev.type] + ev.text;
+  return s;
+}
+
+function markerFor(c: Ctx, r: Run): HTMLElement {
+  const m = mk("button", "yt-ln yt-moreln");
+  m.type = "button";
+  m.onclick = () => {
+    r.open = !r.open;
+    apply(c, r);
+  };
+  return m;
+}
+
+function placeResult(c: Ctx, s: HTMLElement, container: HTMLElement): void {
+  let r = c.current.get(container);
+  if (!r) {
+    r = { tool: null, lines: [], open: false };
+    c.current.set(container, r);
+  }
+  r.lines.push(s);
+  if (r.lines.length > c.o.head + c.o.tail && !r.marker) {
+    r.marker = markerFor(c, r);
+  }
+  container.append(s);
+  if (r.marker && !r.marker.isConnected && !container.contains(r.marker)) {
+    r.lines[c.o.head]?.before(r.marker);
+  }
+  apply(c, r);
+}
+
+function newGroup(c: Ctx, ev: TranscriptEvent): Group {
+  const root = mk("div", "yt-group");
+  const h = mk("button", "yt-ghead");
+  h.type = "button";
+  const body = mk("div", "yt-gbody");
+  body.hidden = true;
+  h.onclick = () => {
+    body.hidden = !body.hidden;
+    root.dataset.open = body.hidden ? "0" : "1";
+  };
+  root.append(h, body);
+  c.el.append(root);
+  return { root, head: h, body, title: ev.text };
+}
+
+function group(c: Ctx, ev: TranscriptEvent): void {
+  const id = ev.id ?? ev.text;
+  let g = c.groups.get(id);
+  if (!g) {
+    g = newGroup(c, ev);
+    c.groups.set(id, g);
+  }
+  g.head.textContent = `🤖 ${g.title} ${STATUS_ICON[ev.status ?? "running"]}${costText(ev.cost)}`;
+  g.root.dataset.status = ev.status ?? "running";
+}
+
+function isFresh(c: Ctx, e: TranscriptEvent, isUpdate: boolean): boolean {
+  const since = c.o.newSince;
+  return since !== undefined && !isUpdate && e.ts !== undefined && e.ts > since && e.type !== "result" && !e.parent;
+}
+
+function countFresh(c: Ctx, e: TranscriptEvent, top: DocumentFragment): void {
+  const divider = c.divider ?? mk("div", "yt-new");
+  if (!c.divider) {
+    c.divider = divider;
+    top.append(divider);
+  }
+  c.dSteps += e.type === "tool" ? 1 : 0;
+  c.dFailed += e.type === "error" || (e.type === "tool" && e.ok === false) ? 1 : 0;
+  divider.textContent = dividerText(c);
+}
+
+function trackNew(c: Ctx, e: TranscriptEvent, isUpdate: boolean, top: DocumentFragment): void {
+  if (isFresh(c, e, isUpdate)) {
+    countFresh(c, e, top);
+  } else if (c.divider && isUpdate && e.ok === false) {
+    c.dFailed++;
+    c.divider.textContent = dividerText(c);
+  }
+}
+
+function foldLast(c: Ctx, top: DocumentFragment): void {
+  const last = c.lastTool;
+  if (c.o.focus && last && c.el.contains(last) && last.dataset.folded !== "1") {
+    c.el.append(top);
+    last.dataset.folded = "1";
+    applyTool(c, last);
+  }
+}
+
+function updateKnown(c: Ctx, known: HTMLElement, e: TranscriptEvent): void {
+  if (e.tok) {
+    setTok(c, known, e.tok);
+  }
+  endBadge(c, known, e);
+  rank(c);
+  applyTool(c, known);
+}
+
+function addTool(c: Ctx, e: TranscriptEvent, top: DocumentFragment, target: HTMLElement | undefined): void {
+  const known = e.id ? c.toolsById.get(e.id) : undefined;
+  if (known) {
+    updateKnown(c, known, e);
+    return;
+  }
+  foldLast(c, top);
+  const tl = toolLine(c, e);
+  const run: Run = { tool: tl, lines: [], open: false };
+  c.runOfTool.set(tl, run);
+  c.current.set(target ?? c.el, run);
+  if (e.id) {
+    c.toolsById.set(e.id, tl);
+  }
+  c.lastTool = tl;
+  (target ?? top).append(tl);
+}
+
+function addEvent(c: Ctx, e: TranscriptEvent, top: DocumentFragment): void {
+  if (e.type === "subagent") {
+    c.el.append(top);
+    group(c, e);
+    return;
+  }
+  const target = e.parent ? c.groups.get(e.parent)?.body : undefined;
+  if (e.type === "result") {
+    if (!target) {
+      c.el.append(top);
+    }
+    const s = line(c, e);
+    s.classList.add("yt-res");
+    placeResult(c, s, target ?? c.el);
+  } else if (e.type === "tool") {
+    addTool(c, e, top, target);
+  } else {
+    (target ?? top).append(line(c, e));
+  }
+}
+
+function trim(c: Ctx): void {
+  while (c.el.childElementCount - 1 - (c.jump.parentElement === c.el ? 1 : 0) > c.o.max) {
+    const first = must(c.hdr.nextElementSibling);
+    for (const [k, g] of c.groups) {
+      if (g.root === first) {
+        c.groups.delete(k);
+      }
+    }
+    first.remove();
+  }
+}
+
+function flush(c: Ctx): void {
+  const top = document.createDocumentFragment();
+  const batch = c.buf.splice(0);
+  const isKnown = (e: TranscriptEvent): boolean => e.type === "tool" && e.id !== undefined && c.toolsById.has(e.id);
+  const added = batch.filter((e) => !isKnown(e)).length;
+  for (const e of batch) {
+    trackNew(c, e, isKnown(e), top);
+    addEvent(c, e, top);
+  }
+  c.el.append(top);
+  trim(c);
+  rank(c);
+  c.el.append(c.jump);
+  if (c.pinned) {
+    c.el.scrollTop = c.el.scrollHeight;
+  } else if (added > 0) {
+    c.unseen += added;
+    c.jump.hidden = false;
+    c.jump.textContent = `↓ ${c.unseen} new`;
+  }
+}
+
+const HEADER_CELLS: [string, string][] = [
+  ["", ""],
+  ["", ""],
+  ["wait", "the model's wait before this call started"],
+  ["time", "time the call took"],
+  ["tokens", "tokens the model spent on the turn (paid input + output); the green line under the number is the cached share of input"],
+  ["cost", "cost of the call, shown from one cent"],
+  ["", ""],
+];
+
+function headerEl(): HTMLElement {
+  const hdr = mk("div", "yt-hdr");
+  for (const [g, t] of HEADER_CELLS) {
+    const cell = document.createElement("span");
+    cell.textContent = g;
+    cell.title = t;
+    hdr.append(cell);
+  }
+  return hdr;
+}
+
+function wireJump(c: Ctx): void {
+  c.jump.onclick = () => {
+    c.pinned = true;
+    c.unseen = 0;
+    c.jump.hidden = true;
+    c.el.scrollTop = c.el.scrollHeight;
+  };
+  c.el.addEventListener("scroll", () => {
+    c.pinned = c.el.scrollTop + c.el.clientHeight >= c.el.scrollHeight - 8;
+    if (c.pinned) {
+      c.unseen = 0;
+      c.jump.hidden = true;
+    }
+  });
+}
+
+function reset(c: Ctx): void {
+  c.divider = null;
+  c.dSteps = 0;
+  c.dFailed = 0;
+  c.el.replaceChildren(c.hdr);
+  c.lastEnd = null;
+  c.buf.length = 0;
+  c.groups.clear();
+  c.toolsById.clear();
+  c.lastTool = null;
+}
+
 export function transcript(
   el: HTMLElement,
   { max = 500, ellipsisAt = 80, head = 1, tail = 4, heavyMs = 30_000, focus = false, newSince }: TranscriptOptions = {},
 ): Transcript {
-  let paused = false;
-  let pinned = true;
-  let hideRes = false;
-  const buf: TranscriptEvent[] = [];
-  const groups = new Map<string, Group>();
-  const toolsById = new Map<string, HTMLElement>();
-  const runOfTool = new WeakMap<HTMLElement, Run>();
-  const current = new WeakMap<HTMLElement, Run>();
-  let lastTool: HTMLElement | null = null;
-  let curNode: string | undefined;
-  let onlyNode: string | null = null;
-  let divider: HTMLElement | null = null;
-  let dSteps = 0;
-  let dFailed = 0;
-  function tag(s: HTMLElement, ev: TranscriptEvent): void {
-    if (ev.node !== undefined) {
-      curNode = ev.node;
-    }
-    if (curNode === undefined) {
-      return;
-    }
-    s.dataset.node = curNode;
-    if (onlyNode !== null && curNode !== onlyNode) {
-      s.classList.add("yt-off");
-    }
-  }
-  function dividerText(): string {
-    const at = new Date((newSince ?? 0) * 1000);
-    const hm = `${String(at.getHours()).padStart(2, "0")}:${String(at.getMinutes()).padStart(2, "0")}`;
-    return `— new since ${hm}${dSteps ? ` · ${dSteps} ${dSteps === 1 ? "step" : "steps"}${dFailed ? `, ${dFailed} failed` : ""}` : ""} —`;
-  }
-  let lastEnd: number | null = null;
-  el.classList.add("yt");
-  const hdr = document.createElement("div");
-  hdr.className = "yt-hdr";
-  for (const [g = "", t = ""] of [
-    ["", ""],
-    ["", ""],
-    ["wait", "the model's wait before this call started"],
-    ["time", "time the call took"],
-    ["tokens", "tokens the model spent on the turn (paid input + output); the green line under the number is the cached share of input"],
-    ["cost", "cost of the call, shown from one cent"],
-    ["", ""],
-  ]) {
-    const c = document.createElement("span");
-    c.textContent = g;
-    c.title = t;
-    hdr.append(c);
-  }
-  el.append(hdr);
-  const jump = document.createElement("button");
+  const jump = mk("button", "yt-jump");
   jump.type = "button";
-  jump.className = "yt-jump";
   jump.hidden = true;
-  let unseen = 0;
-  jump.onclick = () => {
-    pinned = true;
-    unseen = 0;
-    jump.hidden = true;
-    el.scrollTop = el.scrollHeight;
+  const c: Ctx = {
+    el,
+    hdr: headerEl(),
+    jump,
+    o: { max, ellipsisAt, head, tail, heavyMs, focus, newSince },
+    paused: false,
+    pinned: true,
+    hideRes: false,
+    unseen: 0,
+    buf: [],
+    groups: new Map(),
+    toolsById: new Map(),
+    runOfTool: new WeakMap(),
+    current: new WeakMap(),
+    lastTool: null,
+    curNode: undefined,
+    onlyNode: null,
+    divider: null,
+    dSteps: 0,
+    dFailed: 0,
+    lastEnd: null,
   };
-  el.addEventListener("scroll", () => {
-    pinned = el.scrollTop + el.clientHeight >= el.scrollHeight - 8;
-    if (pinned) {
-      unseen = 0;
-      jump.hidden = true;
-    }
-  });
-
-  function apply(r: Run): void {
-    const folded = r.tool?.dataset.folded === "1";
-    const n = r.lines.length;
-    const capped = r.open || n <= head + tail ? 0 : n - head - tail;
-    r.lines.forEach((l, i) => {
-      const mid = capped > 0 && i >= head && i < n - tail;
-      l.hidden = hideRes || folded || mid;
-    });
-    if (r.marker) {
-      r.marker.hidden = hideRes || folded || (capped === 0 && !r.open);
-      r.marker.textContent = r.open ? "▾ show less" : `… +${capped} ${capped === 1 ? "line" : "lines"}`;
-    }
-    const sum = r.tool?.querySelector(".yt-sum");
-    sum?.remove();
-    if (folded && n && r.tool) {
-      const m = document.createElement("span");
-      m.className = "yt-sum";
-      m.textContent = ` · ${n} ${n === 1 ? "line" : "lines"}`;
-      r.tool.append(m);
-    }
-  }
-
-  function endBadge(s: HTMLElement, ev: TranscriptEvent): void {
-    if (ev.ok === undefined && ev.ms === undefined) {
-      return;
-    }
-    s.querySelector(".yt-end")?.remove();
-    s.querySelector(".yt-live")?.remove();
-    s.classList.remove("yt-running");
-    const r = document.createElement("button");
-    r.type = "button";
-    r.className = "yt-end";
-    r.dataset.ok = String(ev.ok !== false);
-    if (ev.ms !== undefined && ev.ms >= heavyMs) {
-      r.dataset.heavy = "1";
-      s.classList.add("yt-heavy");
-    }
-    const ms = document.createElement("span");
-    ms.className = "yt-ms";
-    ms.textContent = ev.ms === undefined ? "" : fmtMsShort(ev.ms);
-    if (ev.ms !== undefined) {
-      s.dataset.dur = String(ev.ms);
-    }
-    if (ev.ts !== undefined) {
-      lastEnd = ev.ts;
-    }
-    const usd = document.createElement("span");
-    usd.className = "yt-usd";
-    usd.textContent = typeof ev.cost === "number" && ev.cost >= 0.01 ? `$${ev.cost.toFixed(2)}` : "";
-    const ok = document.createElement("span");
-    ok.className = "yt-ok";
-    ok.textContent = ev.ok === false ? "❌" : "✅";
-    r.append(ms, usd, ok);
-    r.title = "details";
-    r.setAttribute("aria-label", "show details of this command");
-    r.onclick = (e) => {
-      e.stopPropagation();
-      const d = s.querySelector<HTMLElement>(".yt-detail");
-      if (d) {
-        d.hidden = !d.hidden;
-      }
-    };
-    const more = s.querySelector(".yt-more");
-    if (more) {
-      more.before(r);
-    } else {
-      s.append(r);
-    }
-    s.querySelector(".yt-detail")?.remove();
-    const d = document.createElement("span");
-    d.className = "yt-detail";
-    d.hidden = true;
-    const rows: string[] = [];
-    if (ev.ms !== undefined) {
-      rows.push(`took ${fmtMs(ev.ms)}`);
-    }
-    if (ev.tokens !== undefined) {
-      rows.push(`${ev.tokens.toLocaleString("en-US")} tokens`);
-    }
-    if (ev.cost !== undefined && ev.cost !== null) {
-      rows.push(`$${ev.cost.toFixed(2)}`);
-    }
-    if (ev.exit !== undefined) {
-      rows.push(`exit ${ev.exit}`);
-    }
-    d.textContent = `${rows.join(" · ")}\n${ev.text}`;
-    s.append(d);
-  }
-
-  function setTok(s: HTMLElement, t: NonNullable<TranscriptEvent["tok"]>): void {
-    const c = s.querySelector<HTMLElement>(".yt-tok");
-    if (!c) {
-      return;
-    }
-    c.textContent = t.in === null && t.out === null ? "" : fmtTok((t.in ?? 0) + (t.out ?? 0));
-    const all = (t.in ?? 0) + (t.cached ?? 0);
-    c.title = `paid input ${t.in ?? "?"} · cached ${t.cached ?? "?"} · output ${t.out ?? "?"}`;
-    c.style.setProperty("--cache", all > 0 && t.cached !== null ? `${Math.round((t.cached / all) * 100)}%` : "0%");
-    s.dataset.in = String((t.in ?? 0) + (t.out ?? 0));
-    rank();
-  }
-
-  function rank(): void {
-    const cols: [string, string, number][] = [
-      ["lat", ".yt-lat", 5000],
-      ["dur", ".yt-ms", 10_000],
-      ["in", ".yt-tok", 20_000],
-    ];
-    const tools = [...el.querySelectorAll<HTMLElement>(".yt-tool")];
-    for (const [key, sel, floor] of cols) {
-      const withVal = tools.map((t) => ({ t, v: Number(t.dataset[key] ?? Number.NaN) })).filter((x) => Number.isFinite(x.v));
-      for (const t of tools) {
-        t.querySelector(sel)?.classList.remove("yt-top", "yt-worst");
-      }
-      withVal.sort((a, b) => b.v - a.v);
-      withVal.slice(0, 3).forEach((x, i) => {
-        if (x.v < floor) {
-          return;
-        }
-        const c = x.t.querySelector(sel);
-        c?.classList.add("yt-top");
-        if (i === 0) {
-          c?.classList.add("yt-worst");
-        }
-      });
-    }
-  }
-
-  function toolLine(ev: TranscriptEvent): HTMLElement {
-    const s = document.createElement("span");
-    s.className = "yt-ln yt-tool";
-    tag(s, ev);
-    const full = ev.text;
-    const short = smartEllipsis(full, ellipsisAt);
-    const icon = document.createElement("span");
-    icon.className = "yt-icon";
-    icon.textContent = `${KIND_ICON[ev.kind ?? inferKind(full)]} `;
-    const label = document.createElement("span");
-    label.className = "yt-cmd";
-    label.textContent = short;
-    label.title = full;
-    s.append(icon, label);
-    const finishedOnly = ev.ok !== undefined && ev.ms !== undefined;
-    const start = ev.ts !== undefined && finishedOnly ? ev.ts - (ev.ms ?? 0) / 1000 : ev.ts;
-    const lat = document.createElement("span");
-    lat.className = "yt-lat";
-    if (start !== undefined && lastEnd !== null) {
-      const gap = Math.max(0, start - lastEnd) * 1000;
-      s.dataset.lat = String(gap);
-      lat.textContent = gap >= 1000 ? fmtMsShort(gap) : "";
-    }
-    const tok = document.createElement("span");
-    tok.className = "yt-tok";
-    s.append(lat, tok);
-    if (ev.tok) {
-      setTok(s, ev.tok);
-    }
-    if (ev.id && ev.ok === undefined && ev.ms === undefined) {
-      const run = document.createElement("span");
-      run.className = "yt-live";
-      run.textContent = "⏳";
-      s.append(run);
-      s.classList.add("yt-running");
-    }
-    if (short !== full.replace(/\s+/g, " ").trim()) {
-      const more = document.createElement("button");
-      more.type = "button";
-      more.className = "yt-more";
-      more.textContent = "⋯";
-      more.setAttribute("aria-label", "show full command");
-      more.onclick = (e) => {
-        e.stopPropagation();
-        const open = label.dataset.full === "1";
-        label.textContent = open ? short : full;
-        label.dataset.full = open ? "0" : "1";
-      };
-      s.append(more);
-    }
-    endBadge(s, ev);
-    s.onclick = () => {
-      s.dataset.folded = s.dataset.folded === "1" ? "0" : "1";
-      const r = runOfTool.get(s);
-      if (r) {
-        apply(r);
-      }
-    };
-    return s;
-  }
-
-  function line(ev: TranscriptEvent): HTMLElement {
-    const s = document.createElement("span");
-    s.className = `yt-ln yt-${CLS[ev.type]}`;
-    tag(s, ev);
-    s.textContent = PRE[ev.type] + ev.text;
-    return s;
-  }
-
-  function placeResult(s: HTMLElement, container: HTMLElement): void {
-    let r = current.get(container);
-    if (!r) {
-      r = { tool: null, lines: [], open: false };
-      current.set(container, r);
-    }
-    r.lines.push(s);
-    const needMarker = r.lines.length > head + tail && !r.marker;
-    if (needMarker) {
-      const m = document.createElement("button");
-      m.type = "button";
-      m.className = "yt-ln yt-moreln";
-      const run = r;
-      m.onclick = () => {
-        run.open = !run.open;
-        apply(run);
-      };
-      r.marker = m;
-    }
-    container.append(s);
-    if (r.marker && !r.marker.isConnected && !container.contains(r.marker)) {
-      r.lines[head]?.before(r.marker);
-    }
-    apply(r);
-  }
-
-  function group(ev: TranscriptEvent): void {
-    const id = ev.id ?? ev.text;
-    let g = groups.get(id);
-    if (!g) {
-      const root = document.createElement("div");
-      root.className = "yt-group";
-      const h = document.createElement("button");
-      h.type = "button";
-      h.className = "yt-ghead";
-      const body = document.createElement("div");
-      body.className = "yt-gbody";
-      body.hidden = true;
-      h.onclick = () => {
-        body.hidden = !body.hidden;
-        root.dataset.open = body.hidden ? "0" : "1";
-      };
-      root.append(h, body);
-      g = { root, head: h, body, title: ev.text };
-      groups.set(id, g);
-      el.append(root);
-    }
-    const cost = costText(ev.cost);
-    g.head.textContent = `🤖 ${g.title} ${STATUS_ICON[ev.status ?? "running"]}${cost}`;
-    g.root.dataset.status = ev.status ?? "running";
-  }
-
-  function flush(): void {
-    const top = document.createDocumentFragment();
-    const batch = buf.splice(0);
-    const added = batch.filter((e) => !(e.type === "tool" && e.id && toolsById.has(e.id))).length;
-    for (const e of batch) {
-      const isUpdate = e.type === "tool" && e.id !== undefined && toolsById.has(e.id);
-      if (newSince !== undefined && !isUpdate && e.ts !== undefined && e.ts > newSince && e.type !== "result" && !e.parent) {
-        if (!divider) {
-          divider = document.createElement("div");
-          divider.className = "yt-new";
-          top.append(divider);
-        }
-        if (e.type === "tool") {
-          dSteps++;
-        }
-        if (e.type === "error" || (e.type === "tool" && e.ok === false)) {
-          dFailed++;
-        }
-        divider.textContent = dividerText();
-      } else if (divider && isUpdate && e.ok === false) {
-        dFailed++;
-        divider.textContent = dividerText();
-      }
-      if (e.type === "subagent") {
-        el.append(top);
-        group(e);
-        continue;
-      }
-      const target = e.parent ? groups.get(e.parent)?.body : undefined;
-      const dest = target ?? el;
-      if (e.type === "result") {
-        if (!target) {
-          el.append(top);
-        }
-        const s = line(e);
-        s.classList.add("yt-res");
-        placeResult(s, dest);
-        continue;
-      }
-      if (e.type === "tool") {
-        const known = e.id ? toolsById.get(e.id) : undefined;
-        if (known) {
-          if (e.tok) {
-            setTok(known, e.tok);
-          }
-          endBadge(known, e);
-          rank();
-          const r = runOfTool.get(known);
-          if (r) {
-            apply(r);
-          }
-          continue;
-        }
-        if (focus && lastTool && el.contains(lastTool) && lastTool.dataset.folded !== "1") {
-          el.append(top);
-          lastTool.dataset.folded = "1";
-          const r = runOfTool.get(lastTool);
-          if (r) {
-            apply(r);
-          }
-        }
-        const tl = toolLine(e);
-        const run: Run = { tool: tl, lines: [], open: false };
-        runOfTool.set(tl, run);
-        current.set(dest, run);
-        if (e.id) {
-          toolsById.set(e.id, tl);
-        }
-        lastTool = tl;
-        (target ?? top).append(tl);
-        continue;
-      }
-      (target ?? top).append(line(e));
-    }
-    el.append(top);
-    while (el.childElementCount - 1 - (jump.parentElement === el ? 1 : 0) > max) {
-      const first = must(hdr.nextElementSibling);
-      for (const [k, g] of groups) {
-        if (g.root === first) {
-          groups.delete(k);
-        }
-      }
-      first.remove();
-    }
-    rank();
-    el.append(jump);
-    if (pinned) {
-      el.scrollTop = el.scrollHeight;
-    } else if (added > 0) {
-      unseen += added;
-      jump.hidden = false;
-      jump.textContent = `↓ ${unseen} new`;
-    }
-  }
+  el.classList.add("yt");
+  el.append(c.hdr);
+  wireJump(c);
 
   return {
     push(ev) {
-      buf.push(ev);
-      if (!paused) {
-        requestAnimationFrame(flush);
+      c.buf.push(ev);
+      if (!c.paused) {
+        requestAnimationFrame(() => flush(c));
       }
     },
     pause(v) {
-      paused = v;
+      c.paused = v;
       if (!v) {
-        flush();
+        flush(c);
       }
     },
     filter(f) {
-      hideRes = f === "no-res";
+      c.hideRes = f === "no-res";
       for (const t of el.querySelectorAll<HTMLElement>(".yt-tool")) {
-        const r = runOfTool.get(t);
-        if (r) {
-          apply(r);
-        }
+        applyTool(c, t);
       }
     },
     only(node) {
-      onlyNode = node;
+      c.onlyNode = node;
       for (const n of el.querySelectorAll<HTMLElement>("[data-node]")) {
         n.classList.toggle("yt-off", node !== null && n.dataset.node !== node);
       }
     },
     showNew() {
-      divider?.scrollIntoView?.({ block: "center" });
+      c.divider?.scrollIntoView?.({ block: "center" });
     },
     clear() {
-      divider = null;
-      dSteps = 0;
-      dFailed = 0;
-      el.replaceChildren(hdr);
-      lastEnd = null;
-      buf.length = 0;
-      groups.clear();
-      toolsById.clear();
-      lastTool = null;
+      reset(c);
     },
   };
 }
