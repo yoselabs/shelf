@@ -15,52 +15,67 @@ function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string | undefi
   return e;
 }
 
+function headEl(t: Ticket): HTMLElement {
+  const head = el("div", "yk-head");
+  head.append(el("span", "yk-id", t.id), el("span", "yk-status", t.status));
+  for (const l of t.labels ?? []) {
+    head.append(el("span", "yk-label", l));
+  }
+  return head;
+}
+
+function acceptanceEls(t: Ticket): HTMLElement[] {
+  const p = ticketProgress(t);
+  const h = el("h4", "yk-sub", `Done when (${p.done} of ${p.total})`);
+  const bar = el("i", "yk-bar");
+  const fill = el("b");
+  fill.style.width = `${Math.round((p.done / p.total) * 100)}%`;
+  bar.append(fill);
+  const ul = el("ul", "yk-acc");
+  for (const a of t.acceptance) {
+    const li = el("li", undefined, `${a.done ? "☑" : "☐"} ${a.text}`);
+    li.dataset.done = String(a.done);
+    ul.append(li);
+  }
+  return [h, bar, ul];
+}
+
+function linkEl(l: { title: string; url: string }): HTMLElement {
+  const a = el("a", undefined, l.title);
+  a.href = l.url;
+  a.target = "_blank";
+  a.rel = "noreferrer noopener";
+  const li = el("li");
+  li.append(a);
+  return li;
+}
+
+function linkEls(t: Ticket): HTMLElement[] {
+  const links = (t.links ?? []).filter((l) => /^https?:\/\//.test(l.url));
+  if (links.length === 0) {
+    return [];
+  }
+  const ul = el("ul", "yk-links");
+  ul.append(...links.map(linkEl));
+  return [el("h4", "yk-sub", "Links"), ul];
+}
+
+function ticketParts(t: Ticket): HTMLElement[] {
+  const parts: HTMLElement[] = [headEl(t), el("h3", "yk-title", t.title), el("p", "yk-desc", t.description)];
+  if (t.blockedBy?.length) {
+    parts.push(el("div", "yk-blocked", `Blocked by ${t.blockedBy.join(", ")}`));
+  }
+  if (ticketProgress(t).total) {
+    parts.push(...acceptanceEls(t));
+  }
+  parts.push(...linkEls(t));
+  return parts;
+}
+
 export function ticket(root: HTMLElement, initial: Ticket): TicketView {
   function render(t: Ticket): void {
     root.classList.add("yk");
-    const head = el("div", "yk-head");
-    head.append(el("span", "yk-id", t.id), el("span", "yk-status", t.status));
-    for (const l of t.labels ?? []) {
-      head.append(el("span", "yk-label", l));
-    }
-    const title = el("h3", "yk-title", t.title);
-    const desc = el("p", "yk-desc", t.description);
-    const parts: HTMLElement[] = [head, title, desc];
-
-    if (t.blockedBy?.length) {
-      parts.push(el("div", "yk-blocked", `Blocked by ${t.blockedBy.join(", ")}`));
-    }
-
-    const p = ticketProgress(t);
-    if (p.total) {
-      const h = el("h4", "yk-sub", `Done when (${p.done} of ${p.total})`);
-      const bar = el("i", "yk-bar");
-      const fill = el("b");
-      fill.style.width = `${Math.round((p.done / p.total) * 100)}%`;
-      bar.append(fill);
-      const ul = el("ul", "yk-acc");
-      for (const a of t.acceptance) {
-        const li = el("li", undefined, `${a.done ? "☑" : "☐"} ${a.text}`);
-        li.dataset.done = String(a.done);
-        ul.append(li);
-      }
-      parts.push(h, bar, ul);
-    }
-    const links = (t.links ?? []).filter((l) => /^https?:\/\//.test(l.url));
-    if (links.length > 0) {
-      const ul = el("ul", "yk-links");
-      for (const l of links) {
-        const a = el("a", undefined, l.title);
-        a.href = l.url;
-        a.target = "_blank";
-        a.rel = "noreferrer noopener";
-        const li = el("li");
-        li.append(a);
-        ul.append(li);
-      }
-      parts.push(el("h4", "yk-sub", "Links"), ul);
-    }
-    root.replaceChildren(...parts);
+    root.replaceChildren(...ticketParts(t));
   }
   render(initial);
   return { update: render };
