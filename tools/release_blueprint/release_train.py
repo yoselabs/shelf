@@ -42,6 +42,7 @@ if TYPE_CHECKING:
 ROOTS = ("blueprint", "gate-runner", "gate-runner-python")
 LOGS = ".blueprint-replay"
 STEP_TIMEOUT = 14400.0
+REPLAY_TIMEOUT = 12 * STEP_TIMEOUT
 QUERY_TIMEOUT = 300.0
 TAIL_LINES = 20
 _NAME = re.compile(r"[A-Za-z0-9._-]+")
@@ -93,7 +94,8 @@ def run_step(argv: list[str], cwd: Path, log: Path) -> int:
                 sys.stdout.write(text)
                 sys.stdout.flush()
 
-        done = stream_proc.run(argv, cwd=cwd, env=dict(os.environ), on_stdout=hear, on_stderr=hear, timeout=STEP_TIMEOUT)
+        limit = REPLAY_TIMEOUT if dict(GUARDS)["replay"] == tuple(argv) else STEP_TIMEOUT
+        done = stream_proc.run(argv, cwd=cwd, env=dict(os.environ), on_stdout=hear, on_stderr=hear, timeout=limit)
     if done.timed_out:
         return 124
     return done.returncode if done.returncode is not None else 128 + (done.signal or 0)
