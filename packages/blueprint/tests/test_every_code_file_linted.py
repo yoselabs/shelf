@@ -71,7 +71,7 @@ def test_the_changed_form_and_the_commit_hook_read_the_file(repo: Repo, tmp_path
     repo.write(path, _text(path))
     assert gate_py.lint_changed(stack) != 0
     repo.git("add", "-A")
-    assert gate_hook.run(repo.root) != 0
+    assert gate_hook.run(repo.root, repo.env) != 0
 
 
 @pytest.mark.parametrize("path", [*_PLACES[:4], "tools/hooks/run.sh", "web/x.js"])

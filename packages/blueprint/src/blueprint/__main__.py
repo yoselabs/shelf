@@ -151,11 +151,11 @@ def _friction_bead(root: Path, project: str, row_id: str) -> int:
 
 def _guard(args: argparse.Namespace) -> int:
     code = guard.check(committed=args.committed)
-    return code if args.committed else max(code, owner_yes.judge_commit(Path.cwd()))
+    return code if args.committed else max(code, owner_yes.judge_commit(Path.cwd(), os.environ))
 
 
 def _hook(args: argparse.Namespace) -> int:
-    return gate_hook.run(args.repo.expanduser().resolve())
+    return gate_hook.run(args.repo.expanduser().resolve(), os.environ)
 
 
 def _ratchet(args: argparse.Namespace) -> int:

@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import hashlib
 import json
-import os
 import subprocess
 import sys
 import tomllib
@@ -10,7 +8,7 @@ from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING
 
-from blueprint import config, escape_scan, hidden_files, protected
+from blueprint import config, escape_scan, hidden_files, protected, rendered_header
 from blueprint.exemption import day
 
 if TYPE_CHECKING:
@@ -24,7 +22,6 @@ ASK = (
     '`decided_by = "owner"` and `confirmed_on` (no default branch here? `git fetch origin && git remote set-head origin -a`)'
 )
 _TIMEOUT = 120
-_MANIFEST = "pyproject.toml"
 _NOT_IDENTITY = frozenset({"reason", "decided_by", "confirmed_on", "count", "expires", "until", "since", "adr"})
 _NAMING = ("id", "rule", "name", "scope", "path", "file", "project")
 _DEFAULTS = ("refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master")
@@ -52,42 +49,48 @@ def _git(repo: Path, *args: str) -> str | None:
     return done.stdout.decode(errors="replace") if done.returncode == 0 else None  # lossy-ok: detect
 
 
-def _tables(value: object, where: str, renamed: Mapping[str, str]) -> Iterator[tuple[Identity, Claim]]:
+def _claim_tables(value: object, where: str, renamed: Mapping[str, str]) -> Iterator[tuple[Identity, Claim]]:
     if isinstance(value, list):
         for item in value:
-            yield from _tables(item, where, renamed)
+            yield from _claim_tables(item, where, renamed)
         return
     if not isinstance(value, dict):
         return
     if value.get("decided_by") == "owner" and "confirmed_on" in value:
-        fields = {k: json.dumps(v, sort_keys=True, default=str) for k, v in value.items() if k not in _NOT_IDENTITY}
+        fields = {k: v if isinstance(v, str) else repr(v) for k, v in value.items() if k not in _NOT_IDENTITY}
         if isinstance(file := value.get("file"), str):
-            fields["file"] = json.dumps(renamed.get(file, file))
+            fields["file"] = renamed.get(file, file)
         count = value.get("count")
         ends = day(value.get("expires", value.get("until"))) or date.max
         yield (("table", where), *sorted(fields.items())), Claim(count if isinstance(count, int) else 0, ends)
     for key, item in value.items():
-        yield from _tables(item, f"{where}.{key}" if where else str(key), renamed)
+        yield from _claim_tables(item, f"{where}.{key}" if where else str(key), renamed)
+
+
+def _record_data(text: str) -> dict[str, object] | tomllib.TOMLDecodeError:
+    try:
+        return tomllib.loads(text)
+    except tomllib.TOMLDecodeError as exc:
+        return exc
 
 
 def _claims(files: Iterable[str], renamed: Mapping[str, str]) -> dict[Identity, Claim]:
     found: dict[Identity, Claim] = {}
     for text in files:
-        try:
-            data: dict[str, object] = tomllib.loads(text)
-        except tomllib.TOMLDecodeError:
+        data = _record_data(text)
+        if isinstance(data, tomllib.TOMLDecodeError):
             continue
         tool = data.get("tool")
         if isinstance(tool, dict) and isinstance(moved := tool.pop("blueprint", None), dict):
             data = {**data, **{k: v for k, v in moved.items() if k not in data}}
-        for identity, claim in _tables(data, "", renamed):
+        for identity, claim in _claim_tables(data, "", renamed):
             found[identity] = found[identity].plus(claim) if identity in found else claim
     return found
 
 
 def _paths(repo: Path) -> list[str]:
     manifest = config.manifest(repo).relative_to(repo).as_posix()
-    return list(dict.fromkeys((*config.STATE_FILES, hidden_files.ALLOW_FILE, _MANIFEST, manifest)))
+    return list(dict.fromkeys((*config.STATE_FILES, hidden_files.ALLOW_FILE, config.manifest(repo).name, manifest)))
 
 
 def _texts(repo: Path, rev: str) -> Iterator[str]:
@@ -124,10 +127,10 @@ def _unheld(repo: Path, claims: Mapping[Identity, Claim], revs: Iterable[str], e
     for identity, claim in claims.items():
         if identity in held and held[identity].covers(claim):
             continue
-        token = hashlib.sha256(json.dumps([identity, claim.count, str(claim.until)]).encode()).hexdigest()[:12]
+        token = rendered_header.body_digest(json.dumps([identity, claim.count, str(claim.until)]))[:12]
         if token not in accepted:
             fields = dict(identity)
-            names = [f"`{json.loads(fields[k])}`" for k in _NAMING if k in fields]
+            names = [f"`{fields[k]}`" for k in _NAMING if k in fields]
             record = " ".join((fields["table"], *names))
             out.append(f"{record} claims the owner's yes, new or wider than on the default branch (yes-id {token})")
     return out
@@ -149,8 +152,8 @@ def staged(repo: Path, env: Mapping[str, str]) -> list[str]:
     return _unheld(repo, claims, [*_known(repo, "HEAD", "MERGE_HEAD"), *([tip] if tip else [])], env)
 
 
-def judge_commit(repo: Path) -> int:
-    found = staged(repo, os.environ)
+def judge_commit(repo: Path, env: Mapping[str, str]) -> int:
+    found = staged(repo, env)
     if not found:
         return 0
     sys.stderr.write("".join(f"owner's yes: {line}\n" for line in (*found, ASK)))
