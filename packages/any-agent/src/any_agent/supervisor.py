@@ -14,9 +14,11 @@ from stream_proc import Pump
 from any_agent import events as ev
 from any_agent import procs, watch
 from any_agent._json import mutable
+from any_agent.caller import EntrySignal, ParentGone, caller_cause
 from any_agent.errors import AnyAgentError
 from any_agent.problem import AttemptProblem
 from any_agent.protocol import Harness, LaunchSpec, Summary
+from any_agent.rejoin import Rejoin
 from any_agent.stop import StopIntent, StopReason
 from any_agent.watch import Limits
 
@@ -51,7 +53,6 @@ NET_GRACE_S = 15
 POLL_S = 0.5
 LINE_CAP_BYTES = 16 << 20
 DRAIN_S = 5
-
 
 type EndStatus = Literal["done", "error", "killed", "timeout"]
 
@@ -107,27 +108,6 @@ class IntentNotRecordedError(AnyAgentError, RuntimeError):
             f"survivors={len(report.survivors)}) but its intent record failed: {cause!r}"
         )
         self.intent, self.report = intent, report
-
-
-class EntrySignal(SystemExit):
-    def __init__(self, signum: int) -> None:
-        super().__init__(128 + signum)
-        self.signum = signum
-
-
-class ParentGone(SystemExit):
-    def __init__(self) -> None:
-        super().__init__(1)
-
-
-def caller_cause(exc: BaseException) -> tuple[str, int | None]:
-    if isinstance(exc, EntrySignal):
-        return "entry_signal", exc.signum
-    if isinstance(exc, KeyboardInterrupt):
-        return "interrupt", signal.SIGINT
-    if isinstance(exc, ParentGone):
-        return "parent_gone", None
-    return "caller", None
 
 
 @mutable
@@ -215,6 +195,7 @@ class Supervisor:
         self.stop_lock = threading.Lock()
         self.stopped: procs.StopReport | None = None
         self.failure: BaseException | None = None
+        self.flushes: list[Callable[[], None]] = []
 
     def feed(self, events: list[ev.HarnessEvent]) -> bool:
         stop = False
@@ -265,7 +246,7 @@ class Supervisor:
 
     def _line(self, sink: list[str], cb: Callable[[str], bool], p: subprocess.Popen[bytes], killed: list[int]) -> Callable[[bytes], None]:
 
-        def on_line(raw: bytes) -> None:
+        def whole(raw: bytes) -> None:
             # lossy-ok: parse
             line = raw.decode("utf-8", "replace")
             sink.append(line)
@@ -273,7 +254,9 @@ class Supervisor:
                 killed.append(1)
                 self._halt(p, "secret")
 
-        return on_line
+        rejoin = Rejoin(LINE_CAP_BYTES, whole)
+        self.flushes.append(rejoin.flush)
+        return rejoin.add
 
     def _halt(self, p: subprocess.Popen[bytes], reason: str, trigger_signal: int | None = None) -> None:
         with self.stop_lock:
@@ -376,6 +359,8 @@ class Supervisor:
                 self._wait(p, killed, timeout)
                 pump.drain(DRAIN_S)
                 pump.release()
+                for flush in self.flushes:
+                    flush()
                 if self.failure is not None:
                     raise self.failure  # noqa: TRY301
                 return self.finish(p.returncode, "".join(out), "".join(err), bool(killed))

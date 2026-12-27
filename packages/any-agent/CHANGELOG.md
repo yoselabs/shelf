@@ -1,5 +1,7 @@
 # any-agent — changelog
 
+- Unreleased: Claude `Summary.res` carries `answered`, `result_records` (the first result is used, later ones are counted) and `unparsed_lines`; a result without token counts (cost only) is `usage_incomplete: True` instead of complete. The supervisor rejoins a line the pump cut at `LINE_CAP_BYTES` instead of handing the parser JSON fragments.
+
 - 0.42.0: rounded `Evidence.context_k` / `Summary.res["context_k"]` → `Evidence.context` / `Summary.context`, optional `ContextUsage(tokens, peak_tokens, window_tokens, compactions)` in exact tokens; `events.Tokens.context` carries live snapshots and context-only changes stream as `ContextUsage` events. Codex reads per-call input, reported window and paired compaction markers from stream/rollout within the invocation; Claude includes cache input, counts distinct compaction boundaries and retains its reported model window; OpenCode/Pi retain per-call input and peak. Unreported fields stay None; summary-failure recovery retains live context.
 
 - 0.41.0: `Harness.quota(..., refresh=False)` opts into native Codex app-server quota reads when rollout evidence is at least five minutes old or absent. `codex_quota.read_fresh(env)` returns sanitized timestamped windows without inference, with a ten-second deadline, child reaping and saved-evidence fallback. Model-specific limit buckets retain separate safe sources.
