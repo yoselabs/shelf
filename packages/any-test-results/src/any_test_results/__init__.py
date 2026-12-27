@@ -5,7 +5,7 @@ import os
 import re
 from enum import StrEnum
 from pathlib import Path
-from typing import Final, cast
+from typing import Final
 from xml.etree import ElementTree as ET
 
 __all__ = ["PROBE_DIR_ENV", "PROBE_PLUGIN", "PROBE_ROOT_ENV", "Outcome", "Tests", "collect", "from_output"]
@@ -96,11 +96,17 @@ def _json(text: str) -> object:
 
 
 def _table(value: object) -> dict[str, object]:
-    return cast("dict[str, object]", value) if isinstance(value, dict) else {}
+    if not isinstance(value, dict):
+        return {}
+    table: dict[object, object] = value
+    return {str(key): item for key, item in table.items()}
 
 
 def _tables(value: object) -> list[dict[str, object]]:
-    return [_table(item) for item in cast("list[object]", value) if isinstance(item, dict)] if isinstance(value, list) else []
+    if not isinstance(value, list):
+        return []
+    items: list[object] = value
+    return [_table(item) for item in items if isinstance(item, dict)]
 
 
 def _read_lines(file: Path) -> list[str]:
@@ -119,8 +125,10 @@ def _probe(probe_dir: Path) -> Tests:
 
 def _junit_file(file: Path, tests: Tests) -> None:
     try:
-        root = ET.parse(file).getroot()  # noqa: S314
+        root = ET.ElementTree(file=file).getroot()
     except (ET.ParseError, OSError):
+        return
+    if root is None:
         return
     for case in root.iter("testcase"):
         name = "::".join(part for part in (case.get("classname", ""), case.get("name", "")) if part)

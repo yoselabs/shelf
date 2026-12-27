@@ -2,7 +2,7 @@
 
 **Stop carrying a TypeScript code base to serve a web page.** The factory's page as one built file, plus the JSON schemas of what the page reads from the local server, so the server can check what it writes.
 
-**Default view:** `page_dir()` is the folder holding `index.html`; `snapshot_schema()` and `event_schema()` return the schemas as dicts.
+**Default view:** `page_dir()` is a folder holding the unpacked `index.html` (the package stores it gzipped); `snapshot_schema()` and `event_schema()` return the schemas as dicts.
 
 **Opt-ins:** none; `snapshot_schema()` and `event_schema()` are the only other calls.
 

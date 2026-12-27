@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import tomllib
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from any_repo_detect.model import Command
 
@@ -40,7 +40,12 @@ class Proposal:
 
 
 def _table(value: object) -> dict[str, object]:
-    return {str(k): v for k, v in cast("dict[object, object]", value).items()} if isinstance(value, dict) else {}
+    out: dict[str, object] = {}
+    if isinstance(value, dict):
+        table: dict[object, object] = value
+        for key, item in table.items():
+            out[str(key)] = item
+    return out
 
 
 def _toml(path: Path) -> dict[str, object]:

@@ -128,6 +128,7 @@ dev = [
     "zendriver>=0.18,<1",  # any-browser's CDP engine — installed here (NOT patchright, whose vendored Chromium is heavy) so its fake-fidelity contract (`test_fake_config_matches_real_add_argument`) checks the fake against the REAL Config every commit instead of importorskip-ing away. patchright + the browser binaries are installed only in the `just test-browser` lane.
     "pyrefly>=1.5.2,<2",
     "types-openpyxl>=3.1.5.20260827",
+    "types-jsonschema>=4,<5",
     "types-croniter>=6.2.4.20260711",  # due-schedule imports croniter, which ships no types; pyrefly's untyped-import is an error
     "async-scope[asgi]",  # async-scope's uvicorn extra — installed here so the asgi lane serves a REAL server; base async-scope stays dependency-free and imports uvicorn lazily
     "httpx>=0.27,<1",     # the client half of that lane: a real request over the real socket
@@ -993,7 +994,7 @@ search-path = ["tools/exemption", "tools/tag_check", "tools/consumer_smoke", "to
 #
 # docs/thoughts and docs/research are raw evidence (quoted owner words, tool output, notes written in passing), kept as written.
 # Shell activity corpus is captured source: search expressions must retain their original spelling.
-skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache,docs/thoughts/*,docs/research/*,packages/*/bench/corpus/*,packages/*/bench/outputs/*,packages/*/tests/fixtures/*.html,packages/factory-ui/src/factory_ui/page/*,packages/factory-ui/src/factory_ui/contract/*,packages/any-shell-policy/tests/read_only_corpus.jsonl"
+skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache,docs/thoughts/*,docs/research/*,packages/*/bench/corpus/*,packages/*/bench/outputs/*,packages/*/tests/fixtures/*.html,packages/any-shell-policy/tests/read_only_corpus.jsonl"
 # doctrine/glossary coinages the dictionary flags but we mean on purpose.
 ignore-words-list = "notin,wins,ontology,noqa,crate,ba,te,alls,errorprone,haa,statics,uptodate"
 # A glob's case class (`[Ll]ibrary/` in a .gitignore) is not a word.

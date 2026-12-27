@@ -18,16 +18,18 @@ def test_the_schemas_are_valid_and_name_what_the_page_reads() -> None:
 
 
 def test_an_empty_snapshot_the_page_accepts_validates_and_a_wrong_one_does_not() -> None:
+    empty_list: list[object] = []
+    empty_map: dict[str, object] = {}
     snapshot = {
-        "cards": [],
-        "slots": [],
-        "queue": [],
-        "lanes": [],
-        "questions": [],
-        "needRuns": [],
-        "costs": [],
-        "tickets": {},
-        "statuses": {},
+        "cards": empty_list,
+        "slots": empty_list,
+        "queue": empty_list,
+        "lanes": empty_list,
+        "questions": empty_list,
+        "needRuns": empty_list,
+        "costs": empty_list,
+        "tickets": empty_map,
+        "statuses": empty_map,
     }
     jsonschema.validate(snapshot, snapshot_schema())
     assert not jsonschema.Draft7Validator(snapshot_schema()).is_valid({**snapshot, "cards": "none"})
