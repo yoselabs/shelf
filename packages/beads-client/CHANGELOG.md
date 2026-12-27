@@ -2,6 +2,7 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
+- 0.11.0: additive  ⇒  `Bd.has_tracker() -> bool`: read-only probe (`bd where --json`); no workspace (`error: no_beads_directory`) ⇒ False, a workspace ⇒ True even when empty (ask `find()`/`ready()` for emptiness), any other failure raises; `FakeBdRunner` answers `where`; fixtures `where_present.json` (hand-written from the `path` key any-tracker's test reads), `where_absent.json` (recorded, bd 1.3.1)
 - 0.7.0: breaking (types only)  ⇒  `Bead.metadata` `dict[str, Any]` ⇒ `dict[str, object]`
 - 0.1.0: `Bd.show` requires exactly one matching record; empty, multiple or mismatched replies -> `BdError("malformed")`; only issue-absence diagnostics -> None.
 - 0.1.0: present malformed title/description/acceptance/dependencies -> `BdError("malformed")`; omitted optional defaults and dependency kinds remain.

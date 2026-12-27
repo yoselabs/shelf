@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from beads_client import Bd, BdError
+from beads_client.testing import FakeBdRunner
 
 if TYPE_CHECKING:
     from beads_client.testing import Script
@@ -255,3 +256,41 @@ def test_history_reads_the_acceptance_criteria_and_a_change_of_only_that_is_a_st
 
     script.say(json.dumps([row("t1", "new"), row("t0", "old")]))
     assert [r.acceptance_criteria for r in bd.history("z-1")] == ["old", "new"]
+
+
+def test_a_workspace_is_a_tracker(bd: Bd, script: Script) -> None:
+    script.say(fixture("where_present.json"))
+    assert bd.has_tracker() is True
+    assert script.calls == [["bd", "--actor", "tester", "where", "--json"]]
+
+
+def test_no_workspace_is_no_tracker_not_an_error(bd: Bd, script: Script) -> None:
+    script.say(fixture("where_absent.json"), code=1)
+    assert bd.has_tracker() is False
+
+
+def test_an_empty_tracker_is_still_a_tracker(bd: Bd, script: Script) -> None:
+    script.say(fixture("where_present.json")).say("[]")
+    assert bd.has_tracker() is True
+    assert bd.find() == []
+
+
+def test_the_probe_only_ever_asks_where(bd: Bd, script: Script) -> None:
+    script.say(fixture("where_absent.json"), code=1)
+    bd.has_tracker()
+    assert [call[3] for call in script.calls] == ["where"]
+
+
+@pytest.mark.parametrize(
+    ("out", "err", "code"),
+    [("", "Error: database busy", 1), ('{"error": "something_else"}', "", 1), ("", "", 0), ("[]", "", 0), ('{"path": ""}', "", 0)],
+    ids=["busy", "other-error", "empty-ok", "wrong-shape", "empty-path"],
+)
+def test_anything_else_is_a_failure_never_absence(bd: Bd, script: Script, out: str, err: str, code: int) -> None:
+    script.say(out, err=err, code=code)
+    with pytest.raises(BdError):
+        bd.has_tracker()
+
+
+def test_the_fake_runner_has_a_tracker() -> None:
+    assert Bd("tester", exe="bd", run=FakeBdRunner()).has_tracker() is True

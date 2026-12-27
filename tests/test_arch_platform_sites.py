@@ -31,6 +31,11 @@ _ALLOWED: dict[str, dict[str, str]] = {
         "owner": "packages/any-llm/src/any_llm/providers/claude_code_sdk.py",
         "why": "the Claude CLI keeps its OAuth session in the macOS Keychain, in a file elsewhere",
     },
+    "packages/any-sandbox/src/any_sandbox/probe.py": {
+        "fact": "sandbox availability",
+        "owner": "packages/any-sandbox/src/any_sandbox/probe.py",
+        "why": "sandbox-exec exists on macOS only; check() names the platform and refuses elsewhere, so no run is ever open",
+    },
     "packages/stream-proc/src/stream_proc/hold.py": {
         "fact": "rusage unit",
         "owner": "packages/stream-proc/src/stream_proc/hold.py",

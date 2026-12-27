@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "yosefactory"
+software = "any-route"
+why = "The factory runs each workflow node on a paid plan and must choose the license, model and effort from a tier, switch when the vendor refuses a window, wait when a reset is near and never bill usage credits unless configured. delegate holds the same rules a second time. Moved here so both read one copy. Not yet adopted: yosefactory's routing.py is repointed in a later change."
+needs = "routes_from over the factory's routes file, closed(rows, now) from its launch rows, pick(routes, tier, closed, now, spare_on=) returning Pick or Wait, Routes.tier_for(role), spare for weekly quota, License.credits off by default."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"          # active | retired

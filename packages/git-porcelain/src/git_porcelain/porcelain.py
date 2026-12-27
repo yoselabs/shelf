@@ -168,6 +168,31 @@ def merge_in_progress(vault: Path) -> bool:
     return found is not None and (found / "MERGE_HEAD").exists()
 
 
+_OPERATION_MARKERS = (
+    ("rebase", "rebase-merge"),
+    ("rebase", "rebase-apply"),
+    ("merge", "MERGE_HEAD"),
+    ("cherry-pick", "CHERRY_PICK_HEAD"),
+    ("revert", "REVERT_HEAD"),
+    ("sequencer", "sequencer"),
+    ("bisect", "BISECT_LOG"),
+)
+
+
+def operation_in_progress(vault: Path, *, ambient: Mapping[str, str]) -> str | None:
+    argv: list[str] = ["rev-parse", "--path-format=absolute"]
+    for _, marker in _OPERATION_MARKERS:
+        argv += ["--git-path", marker]
+    done = _run(vault, tuple(argv), ambient, None, None)
+    paths = done.stdout.splitlines()
+    if done.returncode != 0 or len(paths) != len(_OPERATION_MARKERS):
+        return None
+    for (name, _), path in zip(_OPERATION_MARKERS, paths, strict=True):
+        if Path(path).exists():
+            return name
+    return None
+
+
 class SyncStatus(TypedDict):
     branch: str
     clean: bool

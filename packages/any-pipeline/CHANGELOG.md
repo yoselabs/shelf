@@ -2,6 +2,13 @@
 
 - 0.4.0: breaking (types only)  ⇒  `Stage.leaves()` `tuple[Stage[Any, Any], ...]` ⇒ `tuple[PipelineLeaf, ...]`; `Fn[I, O]` `Callable[[I], Coroutine[Any, Any, O]]` ⇒ `Callable[[I], Coroutine[None, None, O]]`
 
+## 0.6.0
+
+- ⇒ additive, source-compatible: `Fingerprint(stage, version, input, visit=1)` (visit = which attempt at the same stage/version/input; part of equality); `fingerprint(stage, version, value, visit=1)`; `Entry(run, fingerprint, value, at, state="done", seq=0)` with `state` `"intent" | "done"` and `seq` assigned by the journal on append (strictly increasing, excluded from equality, read-only for callers)
+- + `begin(journal, run, fp, guard=)` appends an intent; `settle(journal, run, fp, value, guard=)` appends the result; `standing(entries, fp) -> Standing(state "absent"|"unknown"|"done", visit)` judges the highest visit of that work; `next_visit(entries, fp)`; `to_record(entry) -> dict` (JSON-ready, carries `seq`) for deriving a JSONL log
+- `Journal` Protocol unchanged; `check_journal` now also checks `seq`, `visit`, `state`: an adapter that drops them fails it (the only adapter in shelf, sqlite-journal, is updated)
+- no hash chain, no separate event stream; `Stage`/`run` do not write to a journal (the consumer drives `begin`/`settle`)
+
 ## 0.5.0
 
 - + `Journal` Protocol (`append(entry, *, guard)`, `read(run) -> tuple[Entry, ...]`), `Entry(run, fingerprint, value, at)`, `Fingerprint(stage, version, input)`, `fingerprint(stage, version, value)`, `MemoryJournal`, `check_journal(make)` (contract for adapters); `guard` raises when the writer's turn passed and runs inside the adapter's write step; nothing else changed.

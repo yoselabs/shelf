@@ -1,0 +1,10 @@
+seq = 233
+date = "2026-12-26"
+event = "delivery"
+software = "any-sandbox"
+release = "any-sandbox-v0.1.0"
+actor = "shelf"
+consumer = "any-agent"
+verdict = ""
+cost = ""
+note = "any-sandbox: Box(writable, hidden, frozen, temp, reopened), profile, check/require (typed UnenforceableError off macOS, nothing runs), wrap, run with child-env's allowlist env. Extracted from any-agent opencode_sandbox; macOS deny-list, no hostile trial yet."
