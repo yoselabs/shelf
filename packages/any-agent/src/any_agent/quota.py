@@ -4,7 +4,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from any_agent._json import Json, obj, opt_str, record
-from any_agent._telemetry import decode, finite, payload, timestamp
+from any_agent._telemetry import decode, finite, opened, payload, timestamp
 from any_agent.usage import count
 
 if TYPE_CHECKING:
@@ -71,7 +71,7 @@ class QuotaReading:
 
 
 def _tail(path: Path) -> Iterable[dict[str, Json]]:
-    with path.open("rb") as stream:
+    with opened(path) as stream:
         stream.seek(0, 2)
         start = max(0, stream.tell() - TAIL_BYTES)
         stream.seek(start)

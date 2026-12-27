@@ -107,7 +107,7 @@ def read(root: Path, days: int) -> tuple[QuotaReading, ...]:
         raise ValueError(msg)
     files: list[tuple[float, Path]] = []
     for day in sorted(path for path in root.glob("*/*/*") if path.is_dir())[-days:]:
-        for path in sorted(day.glob("rollout-*.jsonl")):
+        for path in sorted((*day.glob("rollout-*.jsonl"), *day.glob("rollout-*.jsonl.zst"))):
             try:
                 files.append((path.stat().st_mtime, path))
             except OSError:

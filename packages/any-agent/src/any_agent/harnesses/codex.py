@@ -369,10 +369,7 @@ class CodexHarness(Quiet):
         text = text or e.last
         used = rollout.read(self.sessions or self._home(self.env) / "sessions", e.ref or "", self.began) if e.ref else None
         meta = rollout.meta(self.sessions or self._home(self.env) / "sessions", e.ref or "") if e.ref else rollout.Meta()
-        transcript = self.transcript(e.ref)
-        limits = (
-            tuple(reading.rate_limit() for reading in quota_windows(Path(transcript)) if reading.at >= self.began) if transcript else ()
-        )
+        limits = rollout.limits(self.transcript(e.ref), self.began)
         total = e.tokens or (used.tokens() if used and used.requests else None)
         res: dict[str, Json] = {
             "text": text,
@@ -410,8 +407,8 @@ class CodexHarness(Quiet):
     def transcript(self, ref: str | None) -> str | None:
         if not ref:
             return None
-        hits = sorted((self.sessions or self._home(self.env) / "sessions").rglob(f"*{ref}.jsonl"))
-        return str(hits[0]) if hits else None
+        found = rollout.find(self.sessions or self._home(self.env) / "sessions", ref)
+        return str(found) if found else None
 
     def login_probe(self, timeout: float) -> tuple[bool | None, str]:
         try:

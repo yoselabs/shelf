@@ -1,11 +1,15 @@
 import json
+import os
+import sys
+import types
+import zlib
 from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
 
-from any_agent import ContextUsage
-from any_agent.harnesses import codex_rollout
+from any_agent import ContextUsage, quota_windows, rollout_turns
+from any_agent.harnesses import codex_quota, codex_rollout
 from any_agent.harnesses.codex import CodexHarness
 
 REF = "01a1891e-1155-77b1-af0a-f0d2b004bf08"
@@ -215,3 +219,104 @@ def test_context_recovery_is_invocation_scoped_and_compaction_pairs_count_once(t
         window_tokens=475000,
         compactions=1,
     )
+
+
+STAMP = "rollout-2026-11-14T10-00-00"
+REVERT = "0199a213-81c0-7800-8aa1-bbab2a035a53"
+LIMITED: dict[str, object] = {
+    "timestamp": "2026-11-14T10:00:02.000Z",
+    "type": "event_msg",
+    "payload": {
+        "type": "token_count",
+        "info": None,
+        "rate_limits": {
+            "primary": {"used_percent": 100, "window_minutes": 300, "resets_at": 1800000000},
+            "rate_limit_reached_type": "rate_limit_reached",
+        },
+    },
+}
+
+
+def place(tmp_path: Path, where: str, mtime: int = 100, rows: tuple[dict[str, object], ...] = ()) -> Path:
+    path = tmp_path / where
+    path.parent.mkdir(parents=True, exist_ok=True)
+    lines: tuple[dict[str, object], ...] = rows or (count("2026-11-14T10:00:01.000Z", 100), LIMITED)
+    body = "".join(json.dumps(r) + "\n" for r in lines).encode()
+    path.write_bytes(zlib.compress(body) if path.suffix == ".zst" else body)
+    os.utime(path, (mtime, mtime))
+    return path
+
+
+def zstd(monkeypatch: pytest.MonkeyPatch, *, available: bool) -> None:
+    fake = types.SimpleNamespace(decompress=zlib.decompress, ZstdError=zlib.error) if available else None
+    monkeypatch.setitem(sys.modules, "compression.zstd", fake)
+
+
+@pytest.mark.parametrize(
+    ("files", "expected"),
+    [
+        ([f"sessions/2026/11/14/{STAMP}-{REF}.jsonl"], 0),
+        ([f"sessions/2026/11/14/{STAMP}-{REF}_{REVERT}.jsonl"], 0),
+        ([f"sessions/2026/11/14/{STAMP}-{REF}.jsonl.zst"], 0),
+        ([f"sessions/2026/11/14/{STAMP}-{REF}_{REVERT}.jsonl.zst"], 0),
+        ([f"archived_sessions/{STAMP}-{REF}.jsonl"], 0),
+        ([f"archived_sessions/2026/11/14/{STAMP}-{REF}.jsonl.zst"], 0),
+        ([f"sessions/2026/11/14/{STAMP}-{REF}.jsonl", f"sessions/2026/11/15/{STAMP}-{REF}_{REVERT}.jsonl"], 1),
+        ([f"sessions/2026/11/14/{STAMP}-{REF}_{REVERT}.jsonl", f"sessions/2026/11/14/{STAMP}-{REF}.jsonl"], 1),
+        ([f"sessions/2026/11/14/{STAMP}-{REF}.jsonl", f"sessions/2026/11/15/{STAMP}-{REF}.jsonl.zst"], 0),
+        ([f"sessions/2026/11/14/{STAMP}-{REVERT}.jsonl", f"sessions/2026/11/14/{STAMP}-{REVERT}_{REF}.jsonl"], None),
+    ],
+)
+def test_the_rollout_of_a_thread_is_found_reverted_compressed_or_archived(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, files: list[str], expected: int | None
+) -> None:
+    zstd(monkeypatch, available=True)
+    placed = [place(tmp_path, where, mtime=100 + n) for n, where in enumerate(files)]
+    wanted = placed[expected] if expected is not None else None
+    assert codex_rollout.find(tmp_path / "sessions", REF) == wanted
+    h = CodexHarness(env={})
+    h.sessions = tmp_path / "sessions"
+    assert h.transcript(REF) == (str(wanted) if wanted else None)
+    used = codex_rollout.read(tmp_path / "sessions", REF)
+    assert (used.requests if used else None) == (1 if wanted else None)
+
+
+@pytest.mark.parametrize("codec", ["zstd", "none"])
+def test_a_compressed_rollout_is_read_where_zstd_exists_and_is_found_but_unreadable_elsewhere(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, codec: str
+) -> None:
+    available = codec == "zstd"
+    zstd(monkeypatch, available=available)
+    path = place(tmp_path, f"sessions/2026/11/14/{STAMP}-{REF}.jsonl.zst")
+    h = CodexHarness(env={})
+    h.sessions = tmp_path / "sessions"
+    h.parse_line(json.dumps({"type": "thread.started", "thread_id": REF}))
+    summary = h.summary(1, "", "", None, timed_out=False)
+    assert h.transcript(REF) == str(path)
+    assert (summary.res["requests"], [limit.window for limit in summary.rate_limits]) == ((1, ["primary"]) if available else (None, []))
+    assert len(codex_quota.read(tmp_path / "sessions", 3)) == (1 if available else 0)
+    if available:
+        assert len(rollout_turns(path)) == 1
+        assert len(quota_windows(path)) == 1
+    else:
+        for reader in (rollout_turns, quota_windows):
+            with pytest.raises(OSError, match=r"compression\.zstd"):
+                reader(path)
+
+
+def test_a_corrupt_compressed_rollout_is_unreadable_not_a_crash(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    zstd(monkeypatch, available=True)
+    path = place(tmp_path, f"sessions/2026/11/14/{STAMP}-{REF}.jsonl.zst")
+    path.write_bytes(b"not compressed")
+    assert codex_rollout.read(tmp_path / "sessions", REF) is None
+    assert codex_rollout.meta(tmp_path / "sessions", REF) == codex_rollout.Meta()
+    with pytest.raises(OSError, match="rollout"):
+        quota_windows(path)
+
+
+def test_real_zstd_round_trips_where_the_interpreter_has_it(tmp_path: Path) -> None:
+    real = pytest.importorskip("compression.zstd")
+    path = place(tmp_path, f"sessions/2026/11/14/{STAMP}-{REF}.jsonl")
+    packed = path.with_name(path.name + ".zst")
+    packed.write_bytes(real.compress(path.read_bytes()))
+    assert quota_windows(packed) == quota_windows(path)

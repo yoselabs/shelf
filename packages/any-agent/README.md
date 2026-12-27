@@ -55,6 +55,12 @@ Codex reports leave `on_credits` False and `used` None; read `QuotaWindow.used_p
 Claude's rejected `rate_limit_event` and Codex quota reports with `reached` prove window exhaustion; existing credit-exhausted
 vendor words prove credit exhaustion. Generic HTTP 429, rate-limit text and login failures alone yield `none`.
 Pass `summary.rate_limits` to `classify(..., rate_limits=...)`; `attempt_outcome` does this automatically.
+A Codex rollout is found by thread id under `sessions/` and `archived_sessions/`, also as a reverted thread's
+`rollout-<ts>-<thread>_<rollout>.jsonl` and compressed as `.jsonl.zst`; the newest uncompressed file wins. A `.zst` rollout is read
+through the standard library's `compression.zstd` (Python 3.14); on an older interpreter it is found but unreadable: `transcript`
+names it, summaries carry no rollout usage or limits from it, quota discovery skips it, and `quota_windows` / `rollout_turns` raise
+`OSError`. Quota discovery reads `sessions/` only.
+
 `QuotaReading.rate_limit()` projects parsed Codex telemetry to the same evidence. Codex's `rate_limit_reached_type` is never a
 window name: with a reached type, `window` and `resets_at` come from the window at or above 100 percent (the latest reset when
 both are full) and `status` keeps a known reached type. `workspace_owner_credits_depleted` and `workspace_member_credits_depleted`

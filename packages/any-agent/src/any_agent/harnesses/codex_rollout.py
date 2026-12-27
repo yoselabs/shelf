@@ -1,3 +1,4 @@
+import io
 import json
 from dataclasses import dataclass
 from datetime import datetime
@@ -5,7 +6,9 @@ from pathlib import Path
 
 from any_agent import events as ev
 from any_agent._json import Json, num, obj, opt_int
+from any_agent._telemetry import opened
 from any_agent.context import ContextUsage
+from any_agent.quota import RateLimit, quota_windows
 from any_agent.usage import count
 
 TAIL_EVERY_S = 1.0
@@ -90,7 +93,7 @@ def meta(sessions: Path, ref: str) -> Meta:
         return Meta()
     model = version = effort = ""
     try:
-        with path.open(encoding="utf-8", errors="replace") as f:  # lossy-ok: parse
+        with io.TextIOWrapper(opened(path), encoding="utf-8", errors="replace") as f:  # lossy-ok: parse
             for line in f:
                 try:
                     raw = obj(json.loads(line))
@@ -110,7 +113,26 @@ def meta(sessions: Path, ref: str) -> Meta:
 def find(sessions: Path, ref: str) -> Path | None:
     if not ref:
         return None
-    return next(iter(sorted(sessions.rglob(f"*{ref}.jsonl"))), None)
+    roots = (sessions, sessions.with_name("archived_sessions")) if sessions.name == "sessions" else (sessions,)
+    names = (f"*-{ref}.jsonl", f"*-{ref}_*.jsonl", f"*-{ref}.jsonl.zst", f"*-{ref}_*.jsonl.zst")
+    hits = sorted(path for root in roots for name in names for path in root.rglob(name))
+    return max(hits, key=lambda path: (path.suffix != ".zst", _mtime(path)), default=None)
+
+
+def limits(transcript: str | None, since: float) -> tuple[RateLimit, ...]:
+    if not transcript:
+        return ()
+    try:
+        return tuple(reading.rate_limit() for reading in quota_windows(Path(transcript)) if reading.at >= since)
+    except OSError:
+        return ()
+
+
+def _mtime(path: Path) -> float:
+    try:
+        return path.stat().st_mtime
+    except OSError:
+        return 0.0
 
 
 def _when(raw: Json) -> float:
@@ -160,7 +182,7 @@ def read(sessions: Path, ref: str, since: float = 0.0) -> RolloutUsage | None:
     requests = 0
     context = CodexContext()
     try:
-        with path.open(encoding="utf-8", errors="replace") as f:  # lossy-ok: parse
+        with io.TextIOWrapper(opened(path), encoding="utf-8", errors="replace") as f:  # lossy-ok: parse
             for line in f:
                 try:
                     raw = json.loads(line)
