@@ -18,12 +18,15 @@ export interface SummaryInput {
   withNow?: boolean | undefined;
 }
 
-const dur = (s: number): string =>
-  s < 60
-    ? `${Math.round(s)}s`
-    : s < 3600
-      ? `${Math.floor(s / 60)}m`
-      : `${Math.floor(s / 3600)}h${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m`;
+export function clock(s: number): string {
+  if (s < 60) {
+    return `${Math.round(s)}s`;
+  }
+  if (s < 3600) {
+    return `${Math.floor(s / 60)}m`;
+  }
+  return `${Math.floor(s / 3600)}h${String(Math.floor((s % 3600) / 60)).padStart(2, "0")}m`;
+}
 const cut = (t: string, n: number): string => (t.length > n ? `${t.slice(0, n - 1)}…` : t);
 
 function target(text: string): string {
@@ -35,7 +38,7 @@ function target(text: string): string {
 
 function nowClause(i: SummaryInput): string {
   if (i.health === "done" && i.done) {
-    return `Landed in ${dur(i.done.sec)}${i.done.costUsd === null ? "" : ` · $${i.done.costUsd.toFixed(2)}`}`;
+    return `Landed in ${clock(i.done.sec)}${i.done.costUsd === null ? "" : ` · $${i.done.costUsd.toFixed(2)}`}`;
   }
   if (i.stopped) {
     return `Stopped at ${i.stopped.stage}: ${i.stopped.reason}`;
@@ -47,7 +50,7 @@ function nowClause(i: SummaryInput): string {
     return `Needs you: ${cut(i.hold, 60)}`;
   }
   if (i.health === "stuck") {
-    return `silent for ${dur(i.silentFor ?? 0)}`;
+    return `silent for ${clock(i.silentFor ?? 0)}`;
   }
   const r = i.running;
   if (r) {

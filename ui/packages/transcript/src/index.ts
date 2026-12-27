@@ -1,6 +1,13 @@
 import type { GroupStatus, ToolKind, TranscriptEvent } from "@shelf/ui-contract";
 import { must } from "@shelf/ui-contract";
 
+const costText = (cost: number | null | undefined): string => {
+  if (cost === undefined) {
+    return "";
+  }
+  return cost === null ? " · $?" : ` · $${cost.toFixed(2)}`;
+};
+
 export interface TranscriptOptions {
   max?: number | undefined;
   ellipsisAt?: number | undefined;
@@ -358,7 +365,7 @@ export function transcript(
     label.title = full;
     s.append(icon, label);
     const finishedOnly = ev.ok !== undefined && ev.ms !== undefined;
-    const start = ev.ts === undefined ? undefined : finishedOnly ? ev.ts - (ev.ms ?? 0) / 1000 : ev.ts;
+    const start = ev.ts !== undefined && finishedOnly ? ev.ts - (ev.ms ?? 0) / 1000 : ev.ts;
     const lat = document.createElement("span");
     lat.className = "yt-lat";
     if (start !== undefined && lastEnd !== null) {
@@ -459,7 +466,7 @@ export function transcript(
       groups.set(id, g);
       el.append(root);
     }
-    const cost = ev.cost === undefined ? "" : ev.cost === null ? " · $?" : ` · $${ev.cost.toFixed(2)}`;
+    const cost = costText(ev.cost);
     g.head.textContent = `🤖 ${g.title} ${STATUS_ICON[ev.status ?? "running"]}${cost}`;
     g.root.dataset.status = ev.status ?? "running";
   }

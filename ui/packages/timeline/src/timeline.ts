@@ -49,7 +49,12 @@ export function timeline(root: HTMLElement, opts: TimelineOptions): Timeline {
   let unit: "tokens" | "usd" = "tokens";
   let planFilter: string | null = null;
 
-  const now = (): number => (opts.now ? opts.now() : day ? day.now + (Date.now() - stamp) / 1000 : Date.now() / 1000);
+  const now = (): number => {
+    if (opts.now) {
+      return opts.now();
+    }
+    return day ? day.now + (Date.now() - stamp) / 1000 : Date.now() / 1000;
+  };
   const openWarnings = (d: Day, id: string): Warning[] => d.warnings.filter((w) => w.run === id && !w.dismissed);
   const isStuck = (d: Day, r: RunLine): boolean =>
     openWarnings(d, r.id).some((w) => w.kind === "stuck") || (r.waits ?? []).some((w) => w.kind === "silent" && w.to === undefined);

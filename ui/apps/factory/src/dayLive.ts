@@ -2,6 +2,8 @@ import type { Day } from "@shelf/ui-briefing";
 import type { CapacityLane, RunCard, RunLine, Warning } from "@shelf/ui-contract";
 import type { Snapshot } from "./live";
 
+const LANE_ICON: Record<string, string> = { locked: "🔴", watch: "🟠" };
+
 const GENERIC = { name: "run", version: 1, isDefault: true, stages: [{ id: "work", label: "Work" }] };
 
 export function dayFromSnapshot(d: Snapshot & { runLines?: RunLine[] | undefined; warnings?: Warning[] | undefined }, now: number): Day {
@@ -18,7 +20,7 @@ export function dayFromSnapshot(d: Snapshot & { runLines?: RunLine[] | undefined
     costUsd: c.cost,
   });
   const runs = d.runLines ?? d.cards.filter((c) => c.lane !== "done" && c.lane !== "ready").map(line);
-  const icon = (l: CapacityLane) => (l.state === "locked" ? "🔴" : l.state === "watch" ? "🟠" : "🟢");
+  const icon = (l: CapacityLane) => LANE_ICON[l.state] ?? "🟢";
   const items = d.landing?.items ?? [];
   const costSum = d.costs.reduce((a, r) => a + (r.spent ?? 0), 0);
   return {

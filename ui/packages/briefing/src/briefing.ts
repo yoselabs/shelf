@@ -15,6 +15,19 @@ import { type Hold, hold } from "@shelf/ui-hold";
 import type { Day } from "./fixture";
 import { runLine } from "./runline";
 
+const toneOf = (counts: { running: number; needs: number; off: number }, red: boolean): string => {
+  if (counts.running === 0 && !counts.needs && !counts.off) {
+    return "grey";
+  }
+  if (red) {
+    return "red";
+  }
+  if (counts.off || counts.needs) {
+    return "amber";
+  }
+  return counts.running === 0 ? "grey" : "green";
+};
+
 export interface BriefingOptions {
   onOpen(runId: string, focus?: { warning?: string | undefined; stage?: string | undefined }): void;
   onWarning(w: Warning, verdict: "expected" | "real", action?: WarningAction): void;
@@ -271,18 +284,7 @@ export function briefing(root: HTMLElement, opts: BriefingOptions): Briefing {
     };
     sentenceText.textContent = sentence(counts, opts.sinceLabel);
     const red = open.some((q) => q.since !== undefined && d.now - q.since > 30 * 60) || ranked.some((r) => r.w.severity === "bad");
-    dot.dataset.tone =
-      counts.running === 0 && !counts.needs && !counts.off
-        ? "grey"
-        : red
-          ? "red"
-          : counts.off
-            ? "amber"
-            : counts.needs
-              ? "amber"
-              : counts.running === 0
-                ? "grey"
-                : "green";
+    dot.dataset.tone = toneOf(counts, red);
     if (withNeeds) {
       renderNeeds();
     }

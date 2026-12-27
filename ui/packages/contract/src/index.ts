@@ -297,7 +297,13 @@ export function floorCounts(slots: FloorSlot[]): { running: number; waiting: num
 }
 
 export function laneOf(state: RunState, hasGateNode = false): Lane {
-  return state === "done" ? "done" : state === "failed" || state === "stuck" || state === "hold" ? "hold" : hasGateNode ? "gate" : "run";
+  if (state === "done") {
+    return "done";
+  }
+  if (state === "failed" || state === "stuck" || state === "hold") {
+    return "hold";
+  }
+  return hasGateNode ? "gate" : "run";
 }
 
 export interface RunStatus {

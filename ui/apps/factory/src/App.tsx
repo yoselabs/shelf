@@ -48,7 +48,7 @@ import "@shelf/ui-ticket/src/ticket.css";
 import { type Transcript, transcript } from "@shelf/ui-transcript";
 import "@shelf/ui-transcript/src/transcript.css";
 import { compareFixture } from "@shelf/ui-compare/src/fixture";
-import { must } from "@shelf/ui-contract";
+import { type Lane, must } from "@shelf/ui-contract";
 import { landingFixture, landingNow } from "@shelf/ui-landing/src/fixture";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -68,6 +68,25 @@ import {
   waitingRuns,
 } from "./fixture";
 import { fetchSnapshot, type Snapshot, sendIntent, subscribe } from "./live";
+
+const laneForStop = (stop: string): Lane => {
+  if (stop === "look") {
+    return "hold";
+  }
+  return ["stage", "answer", "quota", "setup"].includes(stop) ? "run" : "ready";
+};
+const winnerOf = (id: string, a: string): "a" | "b" | undefined => {
+  if (id === "") {
+    return undefined;
+  }
+  return id === a ? "a" : "b";
+};
+const intentKind = (action: string): "stop" | "retry" | "confirm_warning" => {
+  if (action === "stop" || action === "retry") {
+    return action;
+  }
+  return "confirm_warning";
+};
 
 const seen = seenStore();
 if (!seen.get("T-101")) {
@@ -358,7 +377,12 @@ function Alive({ data, day }: { data: Data; day?: Day | undefined }) {
   }, [data.live]);
   const newest = Math.max(0, ...Object.values(data.statuses).map((x) => x.lastEventAt));
   const age = Math.max(0, Math.round(now - (data.live && newest > 0 ? newest : last)));
-  const tone = c.stuck > 0 ? "bad" : age > 20 ? "warn" : "ok";
+  let tone = "ok";
+  if (c.stuck > 0) {
+    tone = "bad";
+  } else if (age > 20) {
+    tone = "warn";
+  }
   const bits = [`${c.running} working`, c.stuck ? `${c.stuck} stuck` : "", c.waiting ? `${c.waiting} waiting` : ""].filter(Boolean);
   return (
     <span className="alive" data-tone={tone} title="Everything the factory is doing right now">
@@ -371,7 +395,7 @@ function Alive({ data, day }: { data: Data; day?: Day | undefined }) {
 const cardFromRun = (r: RunLine): RunCard => ({
   id: r.ticket.id,
   title: r.ticket.title,
-  lane: r.position.stop === "look" ? "hold" : ["stage", "answer", "quota", "setup"].includes(r.position.stop) ? "run" : "ready",
+  lane: laneForStop(r.position.stop),
   slot: r.slot,
   cost: r.costUsd,
   elapsedSec: r.activeSec ?? undefined,
@@ -552,7 +576,7 @@ function TrialPair({ title, caseId, a, b, notify }: { title: string; caseId: str
     let data: Compare = { caseId, title, a, b, diffs: makeDiffs(a, b) };
     const c = compare(must(el.current), data, {
       onPick: (id) => {
-        data = { ...data, winner: id === "" ? undefined : id === a.id ? "a" : "b" };
+        data = { ...data, winner: winnerOf(id, a.id) };
         c.update(data);
       },
       onOpen: (id) => notify(`Run ${id}`),
@@ -807,7 +831,7 @@ function CompareView({ onClose, notify }: { onClose: () => void; notify: Notify 
     let data: Compare = compareFixture;
     const c = compare(must(el.current), data, {
       onPick: (id) => {
-        data = { ...data, winner: id === "" ? undefined : id === data.a.id ? "a" : "b" };
+        data = { ...data, winner: winnerOf(id, data.a.id) };
         c.update(data);
         notify(id ? `Picked ${id}.` : "Pick undone.");
       },
@@ -958,7 +982,7 @@ export function App() {
     if (data.live && action) {
       void sendIntent({
         run: w.run ?? "",
-        kind: action === "stop" ? "stop" : action === "retry" ? "retry" : "confirm_warning",
+        kind: intentKind(action),
         id: w.id,
         action,
       }).then(notify);

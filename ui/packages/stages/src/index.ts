@@ -69,13 +69,27 @@ function markOf(s: Stage): string {
   return MARK[s.state];
 }
 
+function afterMark(after: boolean | null | undefined): string {
+  if (after === true) {
+    return "✓";
+  }
+  return after === false ? "✗" : "…";
+}
+
+function stateText(s: Stage): string {
+  if (proofBroken(s)) {
+    return "proof broken";
+  }
+  return s.state === "back" ? "sent back" : s.state;
+}
+
 function proofDetail(s: Stage): string {
   const p = must(s.proof);
   if (p.before === false) {
     return "Test passed before the fix: not a reproduction ✗";
   }
   const b = p.before === true ? "✓" : "…";
-  const a = p.after === true ? "✓" : p.after === false ? "✗" : "…";
+  const a = afterMark(p.after);
   return `Test fails before the fix ${b} · passes after ${a}`;
 }
 
@@ -103,7 +117,7 @@ function detailOf(s: Stage): { text: string; bad: boolean } {
 }
 
 function titleOf(s: Stage): string {
-  const state = proofBroken(s) ? "proof broken" : s.state === "back" ? "sent back" : s.state;
+  const state = stateText(s);
   return `${s.label}: ${state}${s.attempts > 1 ? `, attempt ${s.attempts}` : ""}`;
 }
 

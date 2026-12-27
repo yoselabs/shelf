@@ -1,12 +1,17 @@
 import type { HoldQuestion } from "@shelf/ui-contract";
 
+const KIND_ICON: Record<string, string> = { stuck: "⚠️ stuck", gate: "🚧 gate" };
+
 export interface HoldOptions {
   questions: HoldQuestion[];
   onAnswer: (q: HoldQuestion, answer: string) => void;
 }
 export function fmtWait(sec: number): string {
   const s = Math.max(0, Math.floor(sec));
-  return s < 60 ? `${s}s` : s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h`;
+  if (s < 60) {
+    return `${s}s`;
+  }
+  return s < 3600 ? `${Math.floor(s / 60)}m` : `${Math.floor(s / 3600)}h`;
 }
 
 export interface Hold {
@@ -25,7 +30,7 @@ export function hold(el: HTMLElement, { questions, onAnswer }: HoldOptions): Hol
     p.textContent = q.prompt;
     const m = document.createElement("div");
     m.className = "yh-meta";
-    const icon = q.kind === "stuck" ? "⚠️ stuck" : q.kind === "gate" ? "🚧 gate" : "❓ question";
+    const icon = KIND_ICON[q.kind ?? ""] ?? "❓ question";
     const wait = q.since === undefined ? "" : ` · waiting ${fmtWait(Date.now() / 1000 - q.since)}`;
     m.textContent = `${icon} · ${q.run}${wait}`;
     d.dataset.kind = q.kind ?? "question";

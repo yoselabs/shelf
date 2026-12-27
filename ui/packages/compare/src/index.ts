@@ -1,3 +1,9 @@
+const outcomeText = (t: { outcome: string; failedAt?: string | undefined }): string => {
+  if (t.outcome === "landed") {
+    return "✅ Landed";
+  }
+  return t.outcome === "failed" ? `❌ Failed${t.failedAt ? ` at ${t.failedAt}` : ""}` : (OUT[t.outcome as keyof typeof OUT] ?? "");
+};
 const must = <T>(v: T | null | undefined): T => {
   if (v === null || v === undefined) {
     throw new Error("missing");
@@ -88,7 +94,7 @@ export function suggest(a: Trial, b: Trial): "a" | "b" | null {
 
 const OUT: Record<Trial["outcome"], string> = { landed: "Landed", failed: "Failed", running: "Running", stopped: "Stopped" };
 const retries = (t: Trial) => Math.max(1, t.attempts - 1);
-const times = (n: number) => (n === 1 ? "once" : n === 2 ? "twice" : `${n} times`);
+const times = (n: number): string => ({ 1: "once", 2: "twice" })[n as 1 | 2] ?? `${n} times`;
 
 export function makeDiffs(a: Trial, b: Trial): Diff[] {
   const out: Diff[] = [];
@@ -208,11 +214,7 @@ export function compare(root: HTMLElement, data: Compare, opts: CompareOptions):
       col.dataset.dim = "1";
     }
     col.append(el("div", "ycmp-wf", `${L} · ${t.workflow}`));
-    const out = el(
-      "div",
-      "ycmp-out",
-      t.outcome === "landed" ? "✅ Landed" : t.outcome === "failed" ? `❌ Failed${t.failedAt ? ` at ${t.failedAt}` : ""}` : OUT[t.outcome],
-    );
+    const out = el("div", "ycmp-out", outcomeText(t));
     out.dataset.outcome = t.outcome;
     col.append(out);
     col.append(

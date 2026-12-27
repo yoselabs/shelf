@@ -1,4 +1,6 @@
-import { type Lane, must, type RunCard, unseen, waitText } from "@shelf/ui-contract";
+import { clock, type Lane, must, type RunCard, unseen, waitText } from "@shelf/ui-contract";
+
+const HEALTH_TITLE: Record<string, string> = { stuck: "maybe stuck", quiet: "quiet", blocked: "waiting for you" };
 
 export interface LaneDef {
   id: Lane;
@@ -77,18 +79,11 @@ export function board(el: HTMLElement, opts: BoardOptions): Board {
       h.dataset.health = c.health;
       const dot = document.createElement("span");
       dot.className = "yb-hdot";
-      dot.title =
-        c.health === "stuck" ? "maybe stuck" : c.health === "quiet" ? "quiet" : c.health === "blocked" ? "waiting for you" : "working";
+      dot.title = HEALTH_TITLE[c.health] ?? "working";
       h.append(dot);
       const bits: string[] = [];
       if (c.elapsedSec !== undefined) {
-        bits.push(
-          c.elapsedSec < 60
-            ? `${Math.round(c.elapsedSec)}s`
-            : c.elapsedSec < 3600
-              ? `${Math.floor(c.elapsedSec / 60)}m`
-              : `${Math.floor(c.elapsedSec / 3600)}h${String(Math.floor((c.elapsedSec % 3600) / 60)).padStart(2, "0")}m`,
-        );
+        bits.push(clock(c.elapsedSec));
       }
       if (c.failed) {
         bits.push(`${c.failed} failed`);

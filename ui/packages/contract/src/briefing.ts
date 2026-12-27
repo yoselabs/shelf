@@ -170,7 +170,7 @@ export function trackDots(r: RunLine, stuck = false): Dot[] {
   const ids = r.workflow.stages.map((s) => s.id);
   const nowIdx = p.stage ? ids.indexOf(p.stage) : -1;
   return ids.map((id, i) => {
-    const wait = p.stop === "answer" ? "answer" : p.stop === "quota" ? "quota" : stuck ? "stuck" : undefined;
+    const wait = waitKind(p.stop, stuck);
     if (p.stop === "failed" && i === nowIdx) {
       return { id, mark: "failed" as const, attempt: p.attempt };
     }
@@ -194,8 +194,15 @@ export interface DayCounts {
   costUsd: number | null;
   freshTokens: number | null;
 }
-export const fmtFresh = (n: number | null): string =>
-  n === null ? "?" : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${Math.round(n / 1e3)}k` : `${n}`;
+export function fmtFresh(n: number | null): string {
+  if (n === null) {
+    return "?";
+  }
+  if (n >= 1e6) {
+    return `${(n / 1e6).toFixed(1)}M`;
+  }
+  return n >= 1e3 ? `${Math.round(n / 1e3)}k` : `${n}`;
+}
 export const fmtUsd = (n: number | null): string => (n === null ? "$?" : `$${n.toFixed(2)}`);
 export const fmtDur = (sec: number | null): string => {
   if (sec === null) {
@@ -245,4 +252,11 @@ export function sentence(c: DayCounts, sinceLabel?: string): string {
     p.push("all quiet");
   }
   return p.join(" · ");
+}
+
+function waitKind(stop: string, stuck: boolean): "answer" | "quota" | "stuck" | undefined {
+  if (stop === "answer" || stop === "quota") {
+    return stop;
+  }
+  return stuck ? "stuck" : undefined;
 }

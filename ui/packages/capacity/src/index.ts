@@ -40,14 +40,28 @@ function age(sec: number): string {
 }
 
 const ROLE: Record<string, string> = { "in-use": "● IN USE", next: "NEXT", standby: "STANDBY" };
-const fmtTokens = (n: number | null | undefined) =>
-  n === null || n === undefined
-    ? "?"
-    : n >= 1e6
-      ? `${Number((n / 1e6).toFixed(1))}M`
-      : n >= 1e3
-        ? `${Number((n / 1e3).toFixed(1))}k`
-        : String(n);
+const fmtTokens = (n: number | null | undefined): string => {
+  if (n === null || n === undefined) {
+    return "?";
+  }
+  if (n >= 1e6) {
+    return `${Number((n / 1e6).toFixed(1))}M`;
+  }
+  return n >= 1e3 ? `${Number((n / 1e3).toFixed(1))}k` : String(n);
+};
+const ringText = (l: CapacityLane, now: number): string => {
+  if (l.state === "locked" && l.lockedUntil) {
+    return inUnit(l.lockedUntil - now);
+  }
+  return l.windowPct === null ? "?" : String(Math.round(100 - l.windowPct));
+};
+const resetsText = (l: CapacityLane, t: number): string => {
+  if (l.state === "locked") {
+    return l.lockedUntil ? `unlocks in ${inUnit(l.lockedUntil - t)}` : "locked";
+  }
+  return l.resetsAt ? `resets in ${inUnit(l.resetsAt - t)}` : "";
+};
+const TONE: Record<string, string> = { locked: "bad", watch: "warn" };
 
 function ring(l: CapacityLane, now: number): SVGElement {
   const NS = "http://www.w3.org/2000/svg";
@@ -80,12 +94,7 @@ function ring(l: CapacityLane, now: number): SVGElement {
   for (const [k, v] of Object.entries({ x: "22", y: "26", "text-anchor": "middle", "font-size": "11", class: "yc2-num" })) {
     text.setAttribute(k, v);
   }
-  text.textContent =
-    l.state === "locked" && l.lockedUntil
-      ? inUnit(l.lockedUntil - now)
-      : l.windowPct === null
-        ? "?"
-        : String(Math.round(100 - l.windowPct));
+  text.textContent = ringText(l, now);
   svg.setAttribute("aria-label", l.state === "locked" ? "locked" : `${text.textContent}% left`);
   svg.append(track, arc, text);
   return svg;
@@ -142,15 +151,8 @@ export function capacity(root: HTMLElement, initial: CapacityLane[], opts: Capac
         who.append(badge);
       }
       const mid = el("div", "yc2-mid");
-      const resets =
-        l.state === "locked"
-          ? l.lockedUntil
-            ? `unlocks in ${inUnit(l.lockedUntil - t)}`
-            : "locked"
-          : l.resetsAt
-            ? `resets in ${inUnit(l.resetsAt - t)}`
-            : "";
-      const tone = l.state === "locked" ? "bad" : l.state === "watch" ? "warn" : "";
+      const resets = resetsText(l, t);
+      const tone = TONE[l.state] ?? "";
       const w = el("div", "yc2-win");
       w.append(
         el("span", undefined, `${l.windowLabel ?? "5-hour"} ${pct(l.windowPct)} used`),

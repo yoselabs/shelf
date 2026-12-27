@@ -40,9 +40,16 @@ export const attemptMark = (n: number): string => (n <= 1 ? "" : (SUP[String(n)]
 
 const STOPPING: Wait["kind"][] = ["silent", "answer", "quota"];
 
+function tickStep(span: number): number {
+  if (span <= 5400) {
+    return 900;
+  }
+  return span <= 6 * 3600 ? 3600 : 7200;
+}
+
 export function axisTicks(from: number, to: number): { t: number; label: string }[] {
   const span = to - from;
-  const step = span <= 5400 ? 900 : span <= 6 * 3600 ? 3600 : 7200;
+  const step = tickStep(span);
   const out: { t: number; label: string }[] = [];
   const d = new Date(from * 1000);
   d.setSeconds(0, 0);

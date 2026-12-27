@@ -1,5 +1,16 @@
 import { burnRatio, fmtDur, fmtFresh, fmtUsd, type RunLine, type StageUse, trackDots, type Warning, warningIcon } from "@shelf/ui-contract";
 
+const MARK_CHAR: Record<string, string> = { done: "●", now: "◐", failed: "✕" };
+const WAIT_CHAR: Record<string, string> = { answer: "❓", quota: "💤" };
+const MODE_ICON: Record<string, string> = { fresh: "📦", pool: "♨️" };
+const stageMark = (failed: boolean, now: boolean): string => {
+  if (now) {
+    return "◐";
+  }
+  return failed ? "✕" : "✓";
+};
+const usdRatio = (value: number | null, p50: number | undefined): number | null => (value !== null && p50 ? value / p50 : null);
+
 export interface RunLineOptions {
   now: number;
   unit?: "tokens" | "usd" | undefined;
@@ -82,9 +93,9 @@ export function track(run: RunLine, stuck = false): HTMLElement {
     if (d.mark === "now" && run.position.wentBack) {
       t.append(el("span", "yr-back", "↩"));
     }
-    let ch = d.mark === "done" ? "●" : d.mark === "now" ? "◐" : d.mark === "failed" ? "✕" : "○";
+    let ch = MARK_CHAR[d.mark] ?? "○";
     if (d.mark === "now" && d.wait) {
-      ch = d.wait === "answer" ? "❓" : d.wait === "quota" ? "💤" : "🧊";
+      ch = WAIT_CHAR[d.wait] ?? "🧊";
     }
     const s = el("span", "yr-dot", ch + (d.attempt > 1 && d.mark !== "todo" ? sup(d.attempt) : ""));
     s.dataset.mark = d.mark;
@@ -104,7 +115,7 @@ export function burnMeter(run: RunLine, unit: "tokens" | "usd" = "tokens"): HTML
   const value = unit === "usd" ? run.costUsd : run.freshTokens;
   const u = unit === "usd" ? run.baseline?.run.costUsd : run.baseline?.run.freshTokens;
   const fmt = (n: number | null) => (unit === "usd" ? fmtUsd(n) : fmtFresh(n));
-  const ratio = unit === "usd" ? (value !== null && u?.p50 ? value / u.p50 : null) : burnRatio(run);
+  const ratio = unit === "usd" ? usdRatio(value, u?.p50) : burnRatio(run);
   if (value === null || !u?.p50 || ratio === null) {
     m.dataset.baseline = "none";
     m.append(el("span", "yr-num", `${fmt(value)} ~?`));
@@ -150,7 +161,10 @@ function stageLines(run: RunLine): string {
     const sec = us.reduce<number | null>((a, u) => (u.activeSec === null || a === null ? null : a + u.activeSec), 0);
     const tok = us.reduce<number | null>((a, u) => (u.freshTokens === null || a === null ? null : a + u.freshTokens), 0);
     const att = Math.max(1, ...us.map((u) => u.attempt));
-    const mark = us.some((u) => u.state === "failed") && !now ? "✕" : now ? "◐" : "✓";
+    const mark = stageMark(
+      us.some((u) => u.state === "failed"),
+      now,
+    );
     const usual = run.baseline?.stages[s.id];
     const over: string[] = [];
     if (usual?.activeSec && sec !== null && sec > usual.activeSec.p50) {
@@ -167,29 +181,36 @@ function stageLines(run: RunLine): string {
   return parts.join(" │ ");
 }
 
+function lead_(run: RunLine, label: string): string {
+  const p = run.position;
+  switch (p.stop) {
+    case "stage":
+      return `${label}, attempt ${p.attempt}.`;
+    case "answer":
+      return `Waiting for ${p.waitsOn ?? "your answer"}${label ? ` in ${label}` : ""}.`;
+    case "quota":
+      return `Waiting for ${p.waitsOn ?? "quota"}.`;
+    case "queue":
+      return `Queued${p.waitsOn ? `, waits for ${p.waitsOn}` : ""}.`;
+    case "look":
+      return "Waiting for your approval.";
+    case "landing":
+      return "In the landing queue.";
+    case "landed":
+      return "Landed.";
+    case "failed":
+      return `Failed${label ? ` in ${label}` : ""}.`;
+    case "setup":
+      return "Setting up the sandbox.";
+    default:
+      return "Stopped.";
+  }
+}
+
 export function runSentence(run: RunLine): string {
   const p = run.position;
   const label = run.workflow.stages.find((s) => s.id === p.stage)?.label ?? p.stage ?? "";
-  const lead =
-    p.stop === "stage"
-      ? `${label}, attempt ${p.attempt}.`
-      : p.stop === "answer"
-        ? `Waiting for ${p.waitsOn ?? "your answer"}${label ? ` in ${label}` : ""}.`
-        : p.stop === "quota"
-          ? `Waiting for ${p.waitsOn ?? "quota"}.`
-          : p.stop === "queue"
-            ? `Queued${p.waitsOn ? `, waits for ${p.waitsOn}` : ""}.`
-            : p.stop === "look"
-              ? "Waiting for your approval."
-              : p.stop === "landing"
-                ? "In the landing queue."
-                : p.stop === "landed"
-                  ? "Landed."
-                  : p.stop === "failed"
-                    ? `Failed${label ? ` in ${label}` : ""}.`
-                    : p.stop === "setup"
-                      ? "Setting up the sandbox."
-                      : "Stopped.";
+  const lead = lead_(run, label);
   const when = run.startedAt
     ? ` Started ${hhmm(run.startedAt)}${run.expectedEndAt ? `, usual finish ~${hhmm(run.expectedEndAt)}` : ""}.`
     : "";
@@ -199,7 +220,7 @@ export function runSentence(run: RunLine): string {
 function card(run: RunLine, o: RunLineOptions): HTMLElement {
   const c = el("div", "yr-card");
   c.setAttribute("role", "tooltip");
-  const mode = run.mode === "fresh" ? "📦" : run.mode === "pool" ? "♨️" : "";
+  const mode = MODE_ICON[run.mode ?? ""] ?? "";
   const head = [run.ticket.id, versionTag(run), [run.slot, mode].filter(Boolean).join(" "), run.plan, run.model]
     .filter(Boolean)
     .join(" · ");
