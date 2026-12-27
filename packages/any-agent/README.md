@@ -226,6 +226,23 @@ with `subtype: "error_max_budget_usd"` classifies as reason `budget`, detail its
   `finish_attempt` preserve it in `outcome.detail`. Direct `classify` callers pass `structured={"watchdog": "hung", "msg": out.watch.msg}`.
 - **Sandboxed opencode.** `OpenCodeHarness(profile, root, sandbox=Sandbox(readable=..., scratch=..., runners=...))` writes a
   `sandbox-exec` shell (macOS) and a permission table; the caller names what it adds.
+- **Direct opencode (0.43.0).** `OpenCodeHarness(profile, root, direct=OpenCodeDirect(), env=env)` is the explicit opt-in to an
+  unsandboxed OpenCode (Linux, or a Mac host that must not be confined): no shell wrapper, the caller's `SHELL` and tool caches
+  stay, `supported()` is True and readiness skips the `sandbox-exec` probe. Nothing confines the process: the permission table is
+  the only limit, and OpenCode enforces it itself. `write=True` → `edit` and `bash` `allow` (`engine_only` recipes still denied);
+  `write=False` → both `deny`. Secret and `.env` reads, `task` and `external_directory` keep the sandboxed rules (`read_roots` open
+  outside folders); `webfetch`/`websearch` are `deny` unless `OpenCodeDirect(web=True)`. No rule says `ask`: a headless `run`
+  rejects an ask. An allowed `bash` has the host user's files, processes and network; the caller owns any container around it.
+  The private config root, the `OPENCODE_DISABLE_*` switches, the provider profile and the argv are the sandboxed launch's.
+  `opencode_direct.RULE` is pin text that does not promise a sandbox. Without `direct` nothing changes.
+- **Caller stop (0.43.0).** `run(..., stop=callable)` asks the callable every `POLL_S` (0.5 s); pass `threading.Event().is_set`
+  or any `() -> bool`. True stops the whole tree through the same path as every other stop (intent hook, SIGTERM, 5 s grace,
+  SIGKILL, report) with `StopReason.CALLER`: `out.stop == "caller"`, `attempt_outcome(out)` → state `stopped`, reason `caller`
+  (`classification` keeps what the exit looked like). Counts seen before the stop stay in `Summary.usage()` with
+  `incomplete=True`, whatever the harness counted. The stop reaches descendants by parent link, not only by process group: a
+  child detached into its own session (Pi's bash children) is signalled too; a process re-parented away before the stop is not
+  found. All four CLIs handle the first SIGTERM themselves (Claude 143 without a result, Codex 1 without `turn.completed`, Pi
+  and OpenCode 143). A callable that raises ends the run as any caller exception does. `gone=` stays the lane mark (10 s poll).
 - **Stops, answers, usage, pin.** `StopReason` (what `StopIntent.reason` holds) maps to a `StopCause`; `describe_stop` says a stop in one sentence and
   `stoplog.StopRecord` keeps it durably (intent before the signal, report after, gone once `reconcile` observed it). `Summary.usage()` types the
   counts (unreported is None). `exact_keys`, `RuleBrokenError`, `repair_prompt` and `strict_schema(Model)` / `strict_problems(schema)` serve a strict answer
@@ -511,7 +528,8 @@ the fake calls started, delivers refs, then returns that same raw outcome. It re
 calls and refuses a second invocation. Registration refusal propagates before refs
 or a return. Consumer tests call the same decode_answer afterward, using raw text
 fixtures rather than a fabricated validated answer. The fake supplies no optional
-observers, process state, timing, drainage or descendant-stop proof.
+observers, process state, timing, drainage or descendant-stop proof; it accepts
+`stop=` like `run` and never asks it.
 
 Ref callbacks must be bounded and nonraising: they run in the real output pump,
 where an exception can terminate that thread. Pump joins do not guarantee complete

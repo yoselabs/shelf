@@ -429,3 +429,44 @@ def test_a_stated_reset_on_a_usage_limit_is_an_exhausted_window(monkeypatch: pyt
     h = PiHarness(env={})
     fed(h, "message_end", message={"role": "assistant", "stopReason": "error", "errorMessage": "429 rate limit, try again in 20s"})
     assert h.summary(0, "", "", None, timed_out=False).rate_limits == ()
+
+
+def test_a_refused_run_with_no_reported_cost_has_unknown_cost() -> None:
+    summary, result = settled(
+        told(PiHarness(env={}), ended(stopReason="error", rawStopReason="refusal", errorMessage=REFUSED_WORDS), SETTLED)
+    )
+    assert summary.cost is None
+    assert not summary.rate_limits
+    assert (result.state, result.reason, result.detail) == ("failed", "refused", "refusal")
+
+
+def compaction(**result: object) -> dict[str, object]:
+    return {"type": "compaction_end", "reason": "threshold", "aborted": False, "willRetry": False, "result": result}
+
+
+TRUNCATED = ended(stopReason="length", content=[{"type": "text", "text": "half an answ"}])
+
+
+def test_a_truncated_final_message_after_a_compaction_keeps_both_facts() -> None:
+    h = told(PiHarness(env={}), compaction(summary="s", usage={"cost": {"total": 0.25}}), TRUNCATED, SETTLED)
+    summary, result = settled(h)
+    assert summary.context is not None
+    assert summary.context.compactions == 1
+    assert summary.cost == pytest.approx(0.25)
+    assert not summary.stands
+    assert (result.state, result.reason) == ("failed", "worker_failed")
+
+
+def test_a_compaction_after_a_truncated_final_message_still_does_not_stand() -> None:
+    summary, _ = settled(told(PiHarness(env={}), TRUNCATED, compaction(summary="s"), SETTLED))
+    assert summary.context is not None
+    assert summary.context.compactions == 1
+    assert summary.cost is None
+    assert not summary.stands
+
+
+def test_a_caller_stop_outranks_a_refusal_seen_before_it() -> None:
+    h = told(PiHarness(env={}), ended(stopReason="error", rawStopReason="refusal", errorMessage=REFUSED_WORDS))
+    summary, result = settled(h, rc=-9, stop="caller")
+    assert summary.refusal == "refusal"
+    assert (result.state, result.reason) == ("stopped", "caller")

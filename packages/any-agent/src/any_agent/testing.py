@@ -3,6 +3,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+
     from any_agent.protocol import Harness, LaunchSpec
     from any_agent.supervisor import RunHooks, RunOutcome
 
@@ -24,7 +26,10 @@ class FakeRun:
         spec: LaunchSpec,
         timeout: float,
         hooks: RunHooks | None = None,
+        *,
+        stop: Callable[[], bool] | None = None,
     ) -> RunOutcome:
+        del stop
         if self.calls:
             msg = "FakeRun execution already consumed"
             raise RuntimeError(msg)

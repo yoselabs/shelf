@@ -265,3 +265,18 @@ def test_fake_accepts_matching_or_unspecified_terminal_ref(tmp_path: Path, *, re
     refs: list[str] = []
     assert fake(CodexHarness(env={}), spec_for(tmp_path, "unused", 0, ()), 10, RunHooks(ref=refs.append)) is raw
     assert refs == ["older-session", "observed-session"]
+
+
+def test_fake_accepts_and_ignores_a_caller_stop(tmp_path: Path) -> None:
+    raw = fake_outcome('{"plan":"next"}', 0, ("ref",))
+    fake = FakeRun(raw, refs=("ref",))
+    asked: list[bool] = []
+
+    def stop() -> bool:
+        asked.append(True)
+        return True
+
+    result = fake(CodexHarness(env={}), spec_for(tmp_path, "unused", 0, ()), 10, stop=stop)
+    assert result is raw
+    assert result.stop is None
+    assert asked == []

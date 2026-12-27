@@ -415,3 +415,10 @@ def test_a_stated_reset_on_a_usage_limit_is_an_exhausted_window(monkeypatch: pyt
     assert [(x.window, x.exhausted, x.resets_at) for x in limits] == [(None, True, 1000.0 + 3 * 3600 + 12 * 60)]
     h.evidence.error = "Rate limit reached, please try again in 20s"
     assert h.summary(1, "", "", None, timed_out=False).rate_limits == ()
+
+
+def test_a_refused_run_with_no_reported_cost_has_unknown_cost() -> None:
+    summary, result = settled(told(OpenCodeHarness(env={}), finished("content-filter")))
+    assert (summary.cost, summary.res["cost"]) == (None, None)
+    assert not summary.stands
+    assert (result.state, result.reason) == ("failed", "refused")

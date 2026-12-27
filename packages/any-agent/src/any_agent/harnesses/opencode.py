@@ -12,7 +12,9 @@ from child_env import NotFound, find
 from any_agent import events as ev
 from any_agent._json import Json, num, obj, opt_str, record, text
 from any_agent.context import ContextUsage, context_input
+from any_agent.harnesses import opencode_direct
 from any_agent.harnesses import opencode_sandbox as box
+from any_agent.harnesses.opencode_direct import OpenCodeDirect
 from any_agent.harnesses.opencode_sandbox import Sandbox
 from any_agent.protocol import Evidence, LaunchInputs, LaunchSpec, Quiet, Summary
 from any_agent.quota import stated_limit
@@ -97,9 +99,15 @@ class OpenCodeHarness(Quiet):
     secret_event = (ev.CmdEnd, ev.ToolEnd)
 
     def __init__(
-        self, profile: Profile | None = None, root: Path | None = None, sandbox: Sandbox | None = None, *, env: Mapping[str, str]
+        self,
+        profile: Profile | None = None,
+        root: Path | None = None,
+        sandbox: Sandbox | None = None,
+        *,
+        env: Mapping[str, str],
+        direct: OpenCodeDirect | None = None,
     ) -> None:
-        self.env = env
+        self.env, self.direct = env, direct
         self.profile, self.root, self.sandbox = profile or Profile(), root, sandbox or Sandbox()
         self.evidence = Evidence()
         self.exe = ""
@@ -111,6 +119,8 @@ class OpenCodeHarness(Quiet):
         return str(find("opencode", self.env, [tool_home("opencode", env=self.env) / "bin"]).path)
 
     def supported(self) -> bool:
+        if self.direct is not None:
+            return True
         try:
             find("sandbox-exec", self.env, ["/usr/bin"])
         except NotFound:
@@ -124,6 +134,8 @@ class OpenCodeHarness(Quiet):
         if self.root is None:
             msg = "OpenCodeHarness needs a `root` folder to launch"
             raise ValueError(msg)
+        if self.direct is not None:
+            return self._direct_spec(i, self.direct, self.root)
         self.exe = i.exe
         home = self.root / "opencode-home"
         home.mkdir(parents=True, exist_ok=True)
@@ -143,6 +155,15 @@ class OpenCodeHarness(Quiet):
         config: dict[str, Json] = {
             "permission": box.permissions(self.sandbox, i.write, i.engine_only, i.read_roots, home=box.home_of(i.env))
         }
+        return self._spec(i, env, config)
+
+    def _direct_spec(self, i: LaunchInputs, direct: OpenCodeDirect, root: Path) -> LaunchSpec:
+        self.exe = i.exe
+        env = dict(i.env, XDG_CONFIG_HOME=str(root / "opencode-home"), **ENV_OFF)
+        opencode_direct.make_roots(env, root, own_data=self.profile.own_data)
+        return self._spec(i, env, {"permission": opencode_direct.permissions(direct, self.sandbox, i)})
+
+    def _spec(self, i: LaunchInputs, env: dict[str, str], config: dict[str, Json]) -> LaunchSpec:
         if self.profile.providers:
             for key in SESSION_VARS:
                 env.pop(key, None)

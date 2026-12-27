@@ -20,6 +20,7 @@ from any_agent.context import ContextUsage
 from any_agent.harnesses.claude import ClaudeHarness
 from any_agent.harnesses.codex import CodexHarness
 from any_agent.harnesses.opencode import OpenCodeHarness, Profile
+from any_agent.harnesses.opencode_direct import OpenCodeDirect
 from any_agent.harnesses.pi import PiHarness
 from any_agent.host import HostConversation, host_conversation
 from any_agent.pin import CanaryError, HarnessDriftError, HarnessPin, canary, check_stream, installed_version, require_pin
@@ -88,6 +89,7 @@ __all__ = [
     "LoginState",
     "MissingAnswer",
     "NullSink",
+    "OpenCodeDirect",
     "OpenCodeHarness",
     "Outcome",
     "PiAccess",
