@@ -15,6 +15,10 @@ supervised process.
 replacement text and search patterns never become paths. Native Read/Edit/Write names become `read`/`edit`/`write`;
 MultiEdit and NotebookEdit become `edit`. Unknown extension names retain their spelling. Codex edits preserve every changed path.
 All event constructors are keyword-only. IDs are native tool-use IDs; missing IDs remain None.
+Codex `tool_call` items are `Tool`/`ToolEnd` named by their `tool`. A Codex `error` item is a warning, not the failure:
+`HarnessError(kind="warning")`, which never becomes `Evidence.error`; `model rerouted: A -> B (reason)` sets `Evidence.model` and
+`Summary.model` to B. `function_call_output`, `hook_prompt`, `sub_agent_activity` and `todo_list` items yield no event; only an
+item type this version does not know is `Unknown`.
 
 `Harness.observation_only: bool` is True for every current stream: a start report cannot authorize or prevent execution.
 Pre-execution authorization uses `ClaudeAccess.policy_hook` or `CodexAccess.policy_hook`, independently of stream observation.

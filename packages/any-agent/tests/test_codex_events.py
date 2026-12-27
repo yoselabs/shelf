@@ -139,6 +139,38 @@ class TestFacts:
         e = h.evidence
         assert (e.ref, e.last, e.turns, e.work, e.tokens) == ("th-1", "done", 1, True, {"in": 100, "cached": 40, "out": 7})
 
+    @pytest.mark.parametrize(
+        ("item", "expected"),
+        [
+            ({"type": "tool_call", "tool": "apply_patch"}, [ev.ToolEnd(id="x", name="apply_patch")]),
+            ({"type": "function_call_output", "name": "apply_patch"}, []),
+            ({"type": "hook_prompt"}, []),
+            ({"type": "sub_agent_activity", "kind": "completed"}, []),
+            ({"type": "todo_list", "items": [{"text": "a", "completed": False}]}, []),
+            (
+                {"type": "error", "message": "config warning", "severity": "warning"},
+                [ev.HarnessError(text="config warning", kind="warning")],
+            ),
+            ({"type": "error", "message": "deprecated flag"}, [ev.HarnessError(text="deprecated flag", kind="warning")]),
+            ({"type": "brand_new_item"}, [ev.Unknown(type="item.completed")]),
+        ],
+    )
+    def test_each_known_item_type_is_an_event_or_nothing_and_only_a_new_one_is_unknown(
+        self, item: dict[str, object], expected: list[ev.HarnessEvent]
+    ) -> None:
+        h = CodexHarness(env={})
+        assert h.parse_line(json.dumps({"type": "item.completed", "item": {"id": "x", **item}})) == expected
+        assert (h.evidence.error, h.vendor_error(1), h.evidence.work) == ("", "", False)
+
+    def test_a_reroute_notice_is_a_warning_that_names_the_model_that_ran(self, tmp_path: Path) -> None:
+        h = CodexHarness(env={"HOME": str(tmp_path)})
+        notice = {"id": "e1", "type": "error", "message": "model rerouted: gpt-a -> gpt-b (HighDemand)"}
+        h.parse_line(json.dumps({"type": "item.completed", "item": notice}))
+        h.parse_line(json.dumps({"type": "item.completed", "item": {"id": "m", "type": "agent_message", "text": "done"}}))
+        h.parse_line(json.dumps({"type": "turn.completed", "usage": {"input_tokens": 1, "output_tokens": 1}}))
+        summary = h.summary(0, "", "", None, timed_out=False)
+        assert (h.evidence.model, summary.model, summary.vendor, summary.stands) == ("gpt-b", "gpt-b", "", True)
+
     def test_a_line_that_is_not_json_or_not_an_object_yields_nothing(self):
         h = CodexHarness(env={})
         assert [h.parse_line(x) for x in ("", "oops", "[1]", "3")] == ([[]] * 4)

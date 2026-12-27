@@ -38,7 +38,10 @@ LOGIN_CODE_RE = re.compile(r"\b[A-Z0-9]{4,}-[A-Z0-9]{4,}\b")
 WAITING_RE = re.compile(r"^\s*Reconnecting\.\.\.\s*waiting for network", re.IGNORECASE)
 STATUS_RE = re.compile(r"(?:last status|status|HTTP)\W{0,3}(\d{3})\b")
 SHELL_ITEM = "command_execution"
-TOOL_ITEMS = ("mcp_tool_call", "file_change", "web_search", "collab_tool_call")
+TOOL_ITEMS = ("mcp_tool_call", "file_change", "web_search", "collab_tool_call", "tool_call")
+SAID_ITEMS = ("agent_message", "reasoning", "error")
+QUIET_ITEMS = ("function_call_output", "hook_prompt", "sub_agent_activity", "todo_list")
+REROUTED_RE = re.compile(r"^model rerouted: \S+ -> (\S+)")
 WORK_ITEMS = (SHELL_ITEM, "file_change", "agent_message", "mcp_tool_call")
 
 
@@ -58,6 +61,8 @@ def tool_parts(item: dict[str, Json]) -> tuple[str, str]:
     kind = text(item.get("type"))
     if kind == "mcp_tool_call":
         return text(item.get("server")) + "." + text(item.get("tool")), ""
+    if kind == "tool_call":
+        return text(item.get("tool")), ""
     if kind == "file_change":
         return "edit", ", ".join(text(c.get("path")) for c in objs(item.get("changes")))
     return kind.split("_")[0], text(item.get("query"))
@@ -317,11 +322,17 @@ class CodexHarness(Quiet):
                 else ()
             )
             return [ev.ToolEnd(id=ident, name=name, arg=arg, paths=paths) if done else ev.Tool(id=ident, name=name, arg=arg, paths=paths)]
-        if ity == "agent_message":
-            return [ev.Msg(text=text(item.get("text")), final=False)] if done else []
-        if ity == "reasoning":
-            return [ev.Think(text=text(item.get("text")))] if done else []
-        return [ev.Unknown(type=kind)]
+        if ity in SAID_ITEMS:
+            return [self._said(item)] if done else []
+        return [] if ity in QUIET_ITEMS else [ev.Unknown(type=kind)]
+
+    @staticmethod
+    def _said(item: dict[str, Json]) -> ev.HarnessEvent:
+        if item["type"] == "agent_message":
+            return ev.Msg(text=text(item.get("text")), final=False)
+        if item["type"] == "reasoning":
+            return ev.Think(text=text(item.get("text")))
+        return ev.HarnessError(text=text(item.get("message")), kind="warning")
 
     def _failure(self, text: str) -> ev.HarnessEvent:
         if WAITING_RE.match(text):
@@ -350,6 +361,9 @@ class CodexHarness(Quiet):
                 e.last = x.text
             elif isinstance(x, ev.Denied):
                 e.denials.append(x)
+            elif isinstance(x, ev.HarnessError) and x.kind == "warning":
+                rerouted = REROUTED_RE.match(x.text)
+                e.model = rerouted.group(1) if rerouted else e.model
             elif isinstance(x, ev.HarnessError):
                 e.error = x.text
             elif isinstance(x, (ev.Reconnecting, ev.WaitingForNetwork)):
@@ -394,7 +408,7 @@ class CodexHarness(Quiet):
             work=e.work,
             stands=final and not e.error,
             tail=err or text,
-            model=meta.model,
+            model=e.model or meta.model,
             harness_version=meta.cli_version,
             harness=self.kind,
             effort=meta.effort or e.effort,

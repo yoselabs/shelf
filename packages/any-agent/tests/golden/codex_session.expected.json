@@ -100,6 +100,48 @@
     "final": false
    }
   ],
+  [],
+  [
+   {
+    "event": "Tool",
+    "id": "tc1",
+    "name": "edit",
+    "arg": "",
+    "prov": false,
+    "paths": []
+   }
+  ],
+  [
+   {
+    "event": "ToolEnd",
+    "id": "tc1",
+    "name": "edit",
+    "arg": "",
+    "out": null,
+    "secs": null,
+    "paths": []
+   }
+  ],
+  [],
+  [],
+  [],
+  [],
+  [
+   {
+    "event": "HarnessError",
+    "text": "model rerouted: gpt-a -> gpt-b (HighDemand)",
+    "http_status": null,
+    "kind": "warning"
+   }
+  ],
+  [
+   {
+    "event": "HarnessError",
+    "text": "`-c` is deprecated",
+    "http_status": null,
+    "kind": "warning"
+   }
+  ],
   [
    {
     "event": "Unknown",
@@ -117,10 +159,10 @@
    {
     "event": "TurnDone",
     "usage": {
-     "context": null,
      "in_": 100,
      "cached": 40,
      "out": 7,
+     "context": null,
      "cache_write": null,
      "reasoning": null
     }
@@ -151,7 +193,7 @@
   "net_at": null,
   "denials": [],
   "final": null,
-  "model": "",
+  "model": "gpt-b",
   "harness_version": "",
   "effort": "",
   "steps": []
