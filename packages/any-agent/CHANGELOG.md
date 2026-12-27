@@ -1,5 +1,7 @@
 # any-agent — changelog
 
+- 0.43.0: `RateLimit` gains `on_credits: bool = False` and `used: float | None = None`, read from Claude's `rate_limit_event`: `isUsingOverage` or `overageInUse` exactly `true` → `on_credits` (the request was billed to usage credits, not the plan); a finite `utilization` from 0 to 1 → `used`, anything else (out of range, string, NaN, boolean) → None. Additive: Codex `QuotaReading.rate_limit()` keeps both defaults, and neither field changes `exhausted`, `Outcome.exhaustion` or the reason.
+
 - 0.42.0: rounded `Evidence.context_k` / `Summary.res["context_k"]` → `Evidence.context` / `Summary.context`, optional `ContextUsage(tokens, peak_tokens, window_tokens, compactions)` in exact tokens; `events.Tokens.context` carries live snapshots and context-only changes stream as `ContextUsage` events. Codex reads per-call input, reported window and paired compaction markers from stream/rollout within the invocation; Claude includes cache input, counts distinct compaction boundaries and retains its reported model window; OpenCode/Pi retain per-call input and peak. Unreported fields stay None; summary-failure recovery retains live context.
 
 - 0.41.0: `Harness.quota(..., refresh=False)` opts into native Codex app-server quota reads when rollout evidence is at least five minutes old or absent. `codex_quota.read_fresh(env)` returns sanitized timestamped windows without inference, with a ten-second deadline, child reaping and saved-evidence fallback. Model-specific limit buckets retain separate safe sources.
