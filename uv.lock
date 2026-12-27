@@ -275,7 +275,7 @@ wheels = [
 
 [[package]]
 name = "any-agent"
-version = "0.43.0"
+version = "0.44.0"
 source = { editable = "packages/any-agent" }
 dependencies = [
     { name = "any-printable" },
@@ -1243,7 +1243,7 @@ dev = [
 
 [[package]]
 name = "any-proc"
-version = "0.8.0"
+version = "0.9.0"
 source = { editable = "packages/any-proc" }
 dependencies = [
     { name = "stream-proc" },
@@ -1339,7 +1339,7 @@ dev = [
 
 [[package]]
 name = "any-sandbox"
-version = "0.1.0"
+version = "0.3.0"
 source = { editable = "packages/any-sandbox" }
 
 [package.dev-dependencies]

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 import stream_proc
 from any_proc import fakes
+from any_proc import run as proc_run
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -28,6 +29,20 @@ def test_subprocess_run_and_capture_are_answered_too() -> None:
         done = subprocess.run(["tool", "--x"], capture_output=True, text=True, check=True)
         captured = stream_proc.capture(["tool", "--x"], timeout=5)
     assert (done.stdout, captured.text, captured.exit) == ("hi", "hi", 0)
+
+
+def test_a_call_is_answered_with_its_marked_result_and_stopped_at_its_limit() -> None:
+    with fakes.install() as procs:
+        procs.fake("job", fakes.exits(0, f'{proc_run.RESULT_MARKER} {{"n": 1}}\n'))
+        procs.fake("slow", fakes.takes(120))
+        done = proc_run.call(["job"], args={"k": "v"}, timeout=5)
+        slow = proc_run.call(["slow"], timeout=30)
+        with pytest.raises(proc_run.ArgsError):
+            proc_run.call(["job"], args={"k": "x" * 20}, max_args_bytes=10)
+    assert (done.result, done.returncode, done.timed_out) == ({"n": 1}, 0, False)
+    assert (slow.result, slow.returncode, slow.timed_out) == (None, None, True)
+    assert procs.ran("job") == 1
+    procs.check()
 
 
 def test_a_check_true_run_that_fails_raises_like_the_real_one() -> None:

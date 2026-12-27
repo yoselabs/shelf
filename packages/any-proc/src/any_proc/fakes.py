@@ -11,6 +11,8 @@ from unittest import mock
 
 import stream_proc
 
+from any_proc import run as proc_run
+
 Fake = Callable[[Path, Mapping[str, str]], tuple[int, str] | tuple[int, str, float]]
 
 FOR_EVER = float("inf")
@@ -159,6 +161,31 @@ class Procs:
 
         return capture
 
+    def proc_call(self, real: Callable[..., object]) -> Callable[..., object]:
+
+        def call(
+            argv: Sequence[str],
+            *,
+            args: Mapping[str, object] | None = None,
+            cwd: object = None,
+            env: object = None,
+            timeout: object = None,
+            **kw: object,
+        ) -> object:
+            hit = self._find(argv)
+            if hit is None:
+                return real(argv, args=args, cwd=cwd, env=env, timeout=timeout, **kw)
+            max_bytes = kw.get("max_args_bytes")
+            proc_run.encode_args(args, max_bytes=max_bytes if isinstance(max_bytes, int) else proc_run.DEFAULT_MAX_ARGS_BYTES)
+            code, out, wall = self._answer(hit, cwd, env, timeout)
+            if wall:
+                return proc_run.Outcome(
+                    None, None, "", int(float(timeout) * 1000) if isinstance(timeout, (int, float)) else 0, timed_out=True
+                )
+            return proc_run.Outcome(proc_run.parse_result(out), code, "", 0)
+
+        return call
+
     def guard(self, real_init: Callable[..., None]) -> Callable[..., None]:
 
         def init(popen: subprocess.Popen[bytes], args: object, *a: object, **kw: object) -> None:
@@ -210,6 +237,7 @@ def _patched(procs: Procs) -> Generator[Procs]:
         stack.enter_context(mock.patch.object(subprocess, "run", procs.subprocess_run(subprocess.run)))
         stack.enter_context(mock.patch.object(stream_proc, "run", procs.stream_run(stream_proc.run)))
         stack.enter_context(mock.patch.object(stream_proc, "capture", procs.stream_capture(stream_proc.capture)))
+        stack.enter_context(mock.patch.object(proc_run, "call", procs.proc_call(proc_run.call)))
         stack.enter_context(mock.patch.object(subprocess.Popen, "__init__", procs.guard(subprocess.Popen.__init__)))
         stack.enter_context(mock.patch.object(os, "fork", procs.fork(os.fork)))
         yield procs

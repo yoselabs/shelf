@@ -21,7 +21,7 @@ GOLDEN = HERE / "golden"
 NAMES = sorted(p.name[len("codex_") : -len(".jsonl")] for p in GOLDEN.glob("codex_*.jsonl"))
 
 
-@pytest.mark.parametrize("reached", [None, "primary", "synthetic-private-value"])
+@pytest.mark.parametrize("reached", [None, "rate_limit_reached", "workspace_owner_credits_depleted", "synthetic-private-value"])
 @pytest.mark.parametrize("source", ["stream", "rollout", "old_rollout"])
 def test_quota_exhaustion_reaches_attempt_only_with_current_reached_evidence(tmp_path, reached, source):
     harness = CodexHarness(env={"HOME": str(tmp_path)})
@@ -45,9 +45,11 @@ def test_quota_exhaustion_reaches_attempt_only_with_current_reached_evidence(tmp
     summary = harness.summary(1, "", "", None, False)
     result = attempt_outcome(RunOutcome(rc=1, summary=summary))
     assert isinstance(result.classification, Outcome)
-    expected = "window_exhausted" if reached and source != "old_rollout" else "none"
+    spent = "credit_exhausted" if reached == "workspace_owner_credits_depleted" else "window_exhausted"
+    expected = spent if reached and source != "old_rollout" else "none"
     assert result.classification.exhaustion == expected
-    if reached == "primary" and source != "old_rollout":
+    if expected == "window_exhausted":
+        assert summary.rate_limits[0].window == "primary"
         assert summary.rate_limits[0].resets_at == 1800000000.0
         assert (summary.rate_limits[0].on_credits, summary.rate_limits[0].used) == (False, None)
     assert "synthetic-private-value" not in repr(summary) + repr(result) + repr(harness.evidence)
@@ -137,6 +139,38 @@ class TestFacts:
         h, _ = parse("session")
         e = h.evidence
         assert (e.ref, e.last, e.turns, e.work, e.tokens) == ("th-1", "done", 1, True, {"in": 100, "cached": 40, "out": 7})
+
+    @pytest.mark.parametrize(
+        ("item", "expected"),
+        [
+            ({"type": "tool_call", "tool": "apply_patch"}, [ev.ToolEnd(id="x", name="apply_patch")]),
+            ({"type": "function_call_output", "name": "apply_patch"}, []),
+            ({"type": "hook_prompt"}, []),
+            ({"type": "sub_agent_activity", "kind": "completed"}, []),
+            ({"type": "todo_list", "items": [{"text": "a", "completed": False}]}, []),
+            (
+                {"type": "error", "message": "config warning", "severity": "warning"},
+                [ev.HarnessError(text="config warning", kind="warning")],
+            ),
+            ({"type": "error", "message": "deprecated flag"}, [ev.HarnessError(text="deprecated flag", kind="warning")]),
+            ({"type": "brand_new_item"}, [ev.Unknown(type="item.completed")]),
+        ],
+    )
+    def test_each_known_item_type_is_an_event_or_nothing_and_only_a_new_one_is_unknown(
+        self, item: dict[str, object], expected: list[ev.HarnessEvent]
+    ) -> None:
+        h = CodexHarness(env={})
+        assert h.parse_line(json.dumps({"type": "item.completed", "item": {"id": "x", **item}})) == expected
+        assert (h.evidence.error, h.vendor_error(1), h.evidence.work) == ("", "", False)
+
+    def test_a_reroute_notice_is_a_warning_that_names_the_model_that_ran(self, tmp_path: Path) -> None:
+        h = CodexHarness(env={"HOME": str(tmp_path)})
+        notice = {"id": "e1", "type": "error", "message": "model rerouted: gpt-a -> gpt-b (HighDemand)"}
+        h.parse_line(json.dumps({"type": "item.completed", "item": notice}))
+        h.parse_line(json.dumps({"type": "item.completed", "item": {"id": "m", "type": "agent_message", "text": "done"}}))
+        h.parse_line(json.dumps({"type": "turn.completed", "usage": {"input_tokens": 1, "output_tokens": 1}}))
+        summary = h.summary(0, "", "", None, timed_out=False)
+        assert (h.evidence.model, summary.model, summary.vendor, summary.stands) == ("gpt-b", "gpt-b", "", True)
 
     def test_a_line_that_is_not_json_or_not_an_object_yields_nothing(self):
         h = CodexHarness(env={})
@@ -273,6 +307,17 @@ class TestCodexMessageIsNotTheAnswerUntilTheTurnEnds:
         clock[0] = 121.0
         assert (turn.verdict(Watchdog(600, 600, clock=lambda: clock[0])), h.evidence.last.startswith("I\u2019ll read")) == (None, True)
 
+    @pytest.mark.parametrize(("phase", "verdict"), [("final_answer", "answer"), ("commentary", None), ("", None), (None, None), (7, None)])
+    def test_a_message_in_the_final_answer_phase_is_the_answer_before_the_turn_ends(self, phase: object, verdict: str | None) -> None:
+        clock = [0.0]
+        h, turn = CodexHarness(env={}), Turn(grace_s=120, clock=lambda: clock[0])
+        item = {"id": "item_1", "type": "agent_message", "text": "The fix is in."} | ({} if phase is None else {"phase": phase})
+        events = h.parse_line(json.dumps({"type": "item.completed", "item": item}))
+        turn.apply(events)
+        clock[0] = 121.0
+        assert events == [ev.Msg(text="The fix is in.", final=verdict == "answer")]
+        assert turn.verdict(Watchdog(600, 600, clock=lambda: clock[0])) == verdict
+
     def test_the_turn_end_after_a_message_does_start_it(self):
         clock = [0.0]
         h, turn = CodexHarness(env={}), Turn(grace_s=120, clock=lambda: clock[0])
@@ -280,3 +325,50 @@ class TestCodexMessageIsNotTheAnswerUntilTheTurnEnds:
             turn.apply(h.parse_line(json.dumps(raw)))
         clock[0] = 121.0
         assert turn.verdict(Watchdog(600, 600, clock=lambda: clock[0])) == "answer"
+
+
+def test_no_refusal_marker_exists_so_a_decline_in_prose_is_an_answer(tmp_path: Path) -> None:
+    h = CodexHarness(env={"CODEX_HOME": str(tmp_path)})
+    for raw in (
+        {"type": "thread.started", "thread_id": "t1"},
+        {"type": "item.completed", "item": {"id": "i1", "type": "agent_message", "text": "I can't help with that."}},
+        {"type": "turn.completed", "usage": {"input_tokens": 5, "cached_input_tokens": 0, "output_tokens": 3}},
+    ):
+        h.parse_line(json.dumps(raw))
+    summary = h.summary(0, "", "", None, timed_out=False)
+    assert summary.refusal == ""
+    assert attempt_outcome(RunOutcome(rc=0, summary=summary), harness=h.kind).state == "done"
+
+
+USAGE_LIMIT = "You\u2019ve hit your usage limit. Visit https://chatgpt.com/settings/usage to purchase more credits"
+
+
+@pytest.mark.parametrize(
+    ("suffix", "after"),
+    [
+        (" or try again in 3 hours 12 minutes.", 3 * 3600 + 12 * 60),
+        (" or try again later.", None),
+    ],
+)
+def test_a_usage_limit_with_a_stated_reset_is_an_exhausted_window(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, suffix: str, after: int | None
+) -> None:
+    monkeypatch.setattr("any_agent.quota._now", lambda: 1000.0)
+    harness = CodexHarness(env={"HOME": str(tmp_path)})
+    harness.parse_line(json.dumps({"type": "turn.failed", "error": {"message": USAGE_LIMIT + suffix}}))
+    summary = harness.summary(1, "", "", None, timed_out=False)
+    result = attempt_outcome(RunOutcome(rc=1, summary=summary))
+    assert isinstance(result.classification, Outcome)
+    assert result.classification.reason == "rate_limited"
+    assert [(x.window, x.exhausted, x.resets_at) for x in summary.rate_limits] == ([(None, True, 1000.0 + after)] if after else [])
+    assert result.classification.exhaustion == ("window_exhausted" if after else "none")
+
+
+def test_a_stated_reset_does_not_repeat_a_reset_the_quota_telemetry_already_proved(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("any_agent.quota._now", lambda: 1000.0)
+    harness = CodexHarness(env={"HOME": str(tmp_path)})
+    limits = {"primary": {"used_percent": 100, "window_minutes": 300, "resets_at": 5000}, "rate_limit_reached_type": "rate_limit_reached"}
+    harness.parse_line(json.dumps({"timestamp": "2026-12-11T12:00:11Z", "type": "token_count", "rate_limits": limits}))
+    harness.parse_line(json.dumps({"type": "turn.failed", "error": {"message": USAGE_LIMIT + " or try again in 3 hours 12 minutes."}}))
+    summary = harness.summary(1, "", "", None, timed_out=False)
+    assert [(x.window, x.resets_at) for x in summary.rate_limits] == [("primary", 5000.0)]

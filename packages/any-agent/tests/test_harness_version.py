@@ -25,13 +25,13 @@ def test_version_comparison(installed, latest, behind):
     assert value.upgrade == "codex update"
 
 
-@pytest.mark.parametrize("installed", ["1.8.0", "1.10.0", "1.7.0", None])
-@pytest.mark.parametrize("latest", ["1.10.0", None])
+@pytest.mark.parametrize("installed", ["1.8.0", "1.10.0", "1.12.0", "1.13.0", None])
+@pytest.mark.parametrize("latest", ["1.12.0", None])
 def test_pi_advice_uses_native_update_and_retains_the_readiness_pin(installed, latest):
     value = harness_version("pi", installed, latest)
     assert value.installed == installed
     assert value.latest == latest
-    assert value.pinned == "1.10.0"
+    assert value.pinned == "1.12.0"
     assert value.behind is False
     assert value.upgrade == "pi update"
 
