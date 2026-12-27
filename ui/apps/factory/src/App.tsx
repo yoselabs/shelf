@@ -15,45 +15,24 @@ import "@shelf/ui-floor/src/floor.css";
 import { type Compare, compare, makeDiffs, type Trial } from "@shelf/ui-compare";
 import "@shelf/ui-compare/src/compare.css";
 import type { RunControl } from "@shelf/ui-contract";
-import { floorCounts, health, type JournalEntry, needsYou, project, type RunCard, type Ticket } from "@shelf/ui-contract";
-import { type EventLine, RunFollow } from "@shelf/ui-contract/follow";
-import { seenStore, summary } from "@shelf/ui-contract/summary";
+import { floorCounts, needsYou, type RunCard } from "@shelf/ui-contract";
+import { seenStore } from "@shelf/ui-contract/summary";
 import { type LandingState, landing } from "@shelf/ui-landing";
-import type { Stage as StageT } from "@shelf/ui-stages";
-import { inferKind } from "@shelf/ui-transcript";
 import "@shelf/ui-landing/src/landing.css";
-import { runPlace, stages } from "@shelf/ui-stages";
 import "@shelf/ui-stages/src/stages.css";
 import "@shelf/ui-cost/src/cost.css";
 import "@shelf/ui-hold/src/hold.css";
-import { status } from "@shelf/ui-status";
 import "@shelf/ui-status/src/status.css";
-import { ticket } from "@shelf/ui-ticket";
 import "@shelf/ui-ticket/src/ticket.css";
-import { type Transcript, transcript } from "@shelf/ui-transcript";
 import "@shelf/ui-transcript/src/transcript.css";
 import { compareFixture } from "@shelf/ui-compare/src/fixture";
 import type { Lane } from "@shelf/ui-contract";
-import { must, swallow } from "@shelf/ui-contract/must";
+import { must } from "@shelf/ui-contract/must";
 import { landingFixture, landingNow } from "@shelf/ui-landing/src/fixture";
 import { useCallback, useEffect, useRef, useState } from "react";
-import {
-  baseStatus,
-  cards,
-  costs,
-  demoEvents,
-  journal,
-  lanes,
-  needRuns,
-  places,
-  questions,
-  queue,
-  slots,
-  stagesDemo,
-  ticketFor,
-  waitingRuns,
-} from "./fixture";
+import { cards, costs, lanes, needRuns, questions, queue, slots, waitingRuns } from "./fixture";
 import { fetchSnapshot, type Snapshot, sendIntent, subscribe } from "./live";
+import { TicketMenu, TicketView } from "./TicketView";
 
 const laneForStop = (stop: string): Lane => {
   if (stop === "look") {
@@ -100,248 +79,6 @@ const _SWIM: Record<string, { id: string; title: string; note?: string | undefin
   ],
   sandboxes: [{ id: "sandboxes", title: "New sandbox per task", note: "cold start each" }],
 };
-
-function TicketView({
-  card,
-  tab,
-  onTab,
-  newSince,
-  live,
-  ticketData,
-  stageData,
-  blocked,
-}: {
-  card: RunCard;
-  tab: string;
-  onTab: (t: string) => void;
-  newSince?: number | undefined;
-  live?: boolean | undefined;
-  ticketData?: Ticket | undefined;
-  stageData?: StageT[] | undefined;
-  blocked?: boolean | undefined;
-}) {
-  const [badFile, setBadFile] = useState(false);
-  const blockedRef = useRef(Boolean(blocked));
-  blockedRef.current = Boolean(blocked);
-  const work = useRef<HTMLDivElement>(null);
-  const bar = useRef<HTMLDivElement>(null);
-  const sum = useRef<HTMLDivElement>(null);
-  const stg = useRef<HTMLDivElement>(null);
-  const place = useRef<HTMLSpanElement>(null);
-  const tr = useRef<HTMLDivElement>(null);
-  const t = useRef<Transcript | null>(null);
-  const [paused, setPaused] = useState(false);
-  const silent = useRef(false);
-  const view = useRef<{ update(t: Ticket): void } | null>(null);
-
-  useEffect(() => {
-    view.current = ticket(must(work.current), ticketData ?? ticketFor(card));
-  }, [card, ticketData]);
-
-  useEffect(() => {
-    const tx = transcript(must(tr.current), { focus: true, newSince: newSince && newSince > 0 ? newSince : undefined });
-    t.current = tx;
-    if (live) {
-      const run = new RunFollow(Date.now() / 1000);
-      const sb = status(must(bar.current), run.status, { quietAfter: 60, stuckAfter: 180, blocked: () => blockedRef.current });
-      const holder = sum.current?.parentElement;
-      if (holder) {
-        holder.hidden = true;
-      }
-      if (stageData?.length) {
-        stages(must(stg.current), { stages: stageData, onSelect: (id) => tx.only(id) });
-      }
-      let offset = 0;
-      let stop = false;
-      const poll = async (): Promise<void> => {
-        try {
-          const j = (await (
-            await fetch(`api/runs/${encodeURIComponent(card.id)}/events?offset=${offset}`, { cache: "no-store" })
-          ).json()) as {
-            offset: number;
-            lines: EventLine[];
-          };
-          offset = j.offset;
-          for (const l of j.lines) {
-            for (const e of run.push(l)) {
-              tx.push(e);
-            }
-          }
-          if (j.lines.length > 0) {
-            sb.update(run.status);
-          }
-        } catch (error) {
-          swallow(error);
-        }
-        if (!stop) {
-          setTimeout(poll, 700);
-        }
-      };
-      void poll();
-      const tick = setInterval(() => sb.tick(Date.now() / 1000), 1000);
-      return () => {
-        stop = true;
-        clearInterval(tick);
-        tx.clear();
-      };
-    }
-    const start = Date.now() / 1000;
-    let st = baseStatus(start);
-    const sb = status(must(bar.current), st, { quietAfter: 6, stuckAfter: 15 });
-    const sg = stages(must(stg.current), { stages: stagesDemo, onSelect: (id) => tx.only(id) });
-    place.current?.replaceChildren();
-    const here = places[card.id];
-    if (here) {
-      place.current?.append(runPlace(here));
-    }
-    const events = [...project(journal), ...demoEvents];
-    let i = 0;
-    let vt = start;
-    let calls = 0;
-    const feed = setInterval(() => {
-      if (silent.current || i >= events.length) {
-        return;
-      }
-      const e0 = events[i++];
-      if (!e0) {
-        return;
-      }
-      const gap = [0, 2, 12, 4, 3, 7][Math.min(5, ++calls)] ?? 3;
-      if (e0.type === "tool" && e0.id && e0.ok === undefined) {
-        vt += gap;
-      } else if (e0.type === "tool" && e0.id && e0.ms !== undefined) {
-        vt += e0.ms / 1000;
-      }
-      const e = e0.type === "tool" && e0.id ? { ...e0, ts: vt } : e0;
-      tx.push(e);
-      const now = Date.now() / 1000;
-      st = { ...st, lastEventAt: now };
-      if (e.type === "tool" && e.ok === undefined) {
-        st = { ...st, running: { text: e.text, startedAt: now }, commands: { ...st.commands, total: st.commands.total + 1 } };
-      }
-      if (e.type === "tool" && e.ok !== undefined) {
-        st = { ...st, running: undefined };
-      }
-      if (e.type === "error") {
-        st = { ...st, commands: { ...st.commands, failed: st.commands.failed + 1 } };
-      }
-      st = {
-        ...st,
-        tokens: { ...st.tokens, output: (st.tokens.output ?? 0) + 120, cacheRead: (st.tokens.cacheRead ?? 0) + 4000 },
-        context: { ...st.context, used: (st.context.used ?? 0) + 900 },
-      };
-      sb.update(st);
-    }, 900);
-    const line = () => {
-      const now = Date.now() / 1000;
-      const h = health(st, now, { quietAfter: 6, stuckAfter: 15 });
-      const r = st.running;
-      const text = summary({
-        now,
-        health: h,
-        attempt: 2,
-        maxAttempts: 3,
-        failedNode: "gate",
-        withNow: false,
-        running: r ? { text: r.text, kind: inferKind(r.text), startedAt: r.startedAt } : undefined,
-        silentFor: now - st.lastEventAt,
-      });
-      must(sum.current).textContent = text;
-      const holder = sum.current?.parentElement;
-      if (holder) {
-        holder.hidden = text === "" && !place.current?.childElementCount;
-      }
-    };
-    line();
-    const tick = setInterval(() => {
-      sb.tick(Date.now() / 1000);
-      line();
-    }, 1000);
-    return () => {
-      clearInterval(feed);
-      clearInterval(tick);
-      tx.clear();
-      void sg;
-    };
-  }, [live, newSince, card.id, stageData?.length, stageData]);
-
-  return (
-    <>
-      <div ref={bar} />
-      <div className="summary">
-        <span ref={sum} />
-        <span ref={place} className="place" />
-      </div>
-      <div className="stg" ref={stg} hidden={live && !stageData?.length} />
-      <Tabs.Root className="tabs inner" value={tab} onValueChange={(v) => onTab(String(v))}>
-        <Tabs.List className="tablist">
-          <Tabs.Tab className="tab" value="work">
-            Work
-          </Tabs.Tab>
-          <Tabs.Tab className="tab" value="exec">
-            Execution
-          </Tabs.Tab>
-        </Tabs.List>
-        <Tabs.Panel className="panel" value="work" keepMounted>
-          <div ref={work} />
-        </Tabs.Panel>
-        <Tabs.Panel className="panel" value="exec" keepMounted>
-          <div ref={tr} />
-          {new URLSearchParams(location.search).has("demo") && (
-            <div className="bar demo">
-              <span>demo controls</span>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  const p = !paused;
-                  t.current?.pause(p);
-                  setPaused(p);
-                }}
-              >
-                {paused ? "resume feed" : "pause feed"}
-              </button>
-              <button
-                type="button"
-                className="btn"
-                onClick={() => {
-                  silent.current = !silent.current;
-                }}
-              >
-                simulate silence
-              </button>
-              <label className="btn" title="a file made by ui/tools/export_journal.py">
-                {badFile ? "That file is not a journal export." : "load a real journal…"}
-                <input
-                  type="file"
-                  accept="application/json,.json"
-                  hidden
-                  onChange={async (e) => {
-                    const f = e.target.files?.[0];
-                    if (!f) {
-                      return;
-                    }
-                    try {
-                      const entries = JSON.parse(await f.text()) as JournalEntry[];
-                      silent.current = true;
-                      t.current?.clear();
-                      for (const ev of project(entries)) {
-                        t.current?.push(ev);
-                      }
-                      setBadFile(false);
-                    } catch {
-                      setBadFile(true);
-                    }
-                  }}
-                />
-              </label>
-            </div>
-          )}
-        </Tabs.Panel>
-      </Tabs.Root>
-    </>
-  );
-}
 
 function Alive({ data, day }: { data: Data; day?: Day | undefined }) {
   const c = day
@@ -575,6 +312,181 @@ function TrialPair({ title, caseId, a, b, notify }: { title: string; caseId: str
   return <div ref={el} />;
 }
 
+function LandNeeds({ landNeeds }: { landNeeds: (HoldQuestion & { url?: string | undefined })[] }) {
+  return (
+    <section className="box single land-needs">
+      <h2>Waiting for you on GitHub</h2>
+      {landNeeds.map((q) => (
+        <div key={q.id} className="land-need">
+          👀 {q.prompt}{" "}
+          {q.url && (
+            <a href={q.url} target="_blank" rel="noopener noreferrer">
+              Open the pull request →
+            </a>
+          )}
+        </div>
+      ))}
+    </section>
+  );
+}
+
+const isLive = (card: RunCard): boolean => card.lane === "run" || card.lane === "gate" || card.lane === "hold";
+
+function useDrawerWidth() {
+  const [width, setWidth] = useState(() => Number(localStorage.getItem("yose-drawer")) || 0);
+  const drag = (e: React.PointerEvent) => {
+    e.preventDefault();
+    const move = (m: PointerEvent) => {
+      const w = Math.min(720, Math.max(420, window.innerWidth - m.clientX - 12));
+      setWidth(w);
+      localStorage.setItem("yose-drawer", String(w));
+    };
+    const up = () => {
+      window.removeEventListener("pointermove", move);
+      window.removeEventListener("pointerup", up);
+    };
+    window.addEventListener("pointermove", move);
+    window.addEventListener("pointerup", up);
+  };
+  const reset = () => {
+    setWidth(0);
+    localStorage.removeItem("yose-drawer");
+  };
+  return { width, drag, reset };
+}
+
+function useEscapeAndClock(close: () => void): number {
+  const [now, setNow] = useState(Date.now() / 1000);
+  useEffect(() => {
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        close();
+      }
+    };
+    window.addEventListener("keydown", esc);
+    const t = setInterval(() => setNow(Date.now() / 1000), 1000);
+    return () => {
+      window.removeEventListener("keydown", esc);
+      clearInterval(t);
+    };
+  }, [close]);
+  return now;
+}
+
+interface Opened {
+  selected: RunCard | undefined;
+  run: RunLine | undefined;
+  focus: string | undefined;
+  tab: string;
+  open: boolean;
+  lastSeen: number;
+}
+
+function useOpenRun(day: Day, data: Data, pick: string | undefined) {
+  const [st, setSt] = useState<Opened>({ selected: undefined, run: undefined, focus: undefined, tab: "work", open: false, lastSeen: 0 });
+  const openRun = useCallback(
+    (id: string, f?: Focus) => {
+      const r = day.runs.find((x) => x.id === id || x.ticket.id === id);
+      const fromLive = data.live ? data.cards.find((x) => x.id === id || x.id === r?.id) : undefined;
+      const c = fromLive ?? (r && cardFromRun(r));
+      if (!c) {
+        return;
+      }
+      const lastSeen = seen.get(c.id);
+      seen.mark(c.id, Date.now() / 1000);
+      setSt({ selected: c, run: r, focus: f?.warning, tab: f?.stage ? "exec" : "work", open: true, lastSeen });
+    },
+    [day.runs, data.live, data.cards],
+  );
+  useEffect(() => {
+    if (pick) {
+      openRun(pick);
+    }
+  }, [pick, openRun]);
+  const setOpen = useCallback((open: boolean) => setSt((p) => ({ ...p, open })), []);
+  const setTab = useCallback((tab: string) => setSt((p) => ({ ...p, tab })), []);
+  return { st, openRun, setOpen, setTab };
+}
+
+function controlHandler(data: Data, notify: Notify): (c: RunControl) => void {
+  return (c) => {
+    if (data.live && (c.kind === "stop" || c.kind === "retry")) {
+      void sendIntent({ run: c.ticket, kind: c.kind }).then(notify);
+      return;
+    }
+    notify(`Sent: ${c.kind} ${c.ticket}${"text" in c ? ` "${c.text}"` : ""}. The runner does not take it yet.`);
+  };
+}
+
+function Drawer({
+  o,
+  data,
+  day,
+  now,
+  notify,
+  goto,
+  onWarning,
+  setOpen,
+  setTab,
+  resize,
+}: {
+  o: Opened;
+  data: Data;
+  day: Day;
+  now: number;
+  notify: Notify;
+  goto: (v: string) => void;
+  setOpen: (open: boolean) => void;
+  setTab: (tab: string) => void;
+  resize: ReturnType<typeof useDrawerWidth>;
+} & WarnApi) {
+  const { selected, run } = o;
+  if (!(o.open && selected)) {
+    return null;
+  }
+  const toTrials = data.live
+    ? undefined
+    : () => {
+        setOpen(false);
+        goto("trials");
+      };
+  return (
+    <section className="box drawer">
+      <hr
+        className="grip"
+        aria-orientation="vertical"
+        onPointerDown={resize.drag}
+        onDoubleClick={resize.reset}
+        title="drag to resize, double-click to reset"
+      />
+      <h2>
+        {selected.id} <span className="ttl">{selected.title}</span>
+        <span className="grow" />
+        {isLive(selected) && (
+          <TicketMenu card={selected} onControl={controlHandler(data, notify)} onCompare={toTrials} serverMode={data.live} />
+        )}
+        <button type="button" className="btn" onClick={() => setOpen(false)} aria-label="close">
+          ✕
+        </button>
+      </h2>
+      {run && <RunHeader run={run} warnings={day.warnings} now={now} focus={o.focus} onWarning={onWarning} />}
+      <div className={run && !data.live ? "lean" : undefined}>
+        <TicketView
+          key={selected.id}
+          card={selected}
+          tab={o.tab}
+          onTab={setTab}
+          newSince={o.lastSeen}
+          live={data.live}
+          ticketData={data.tickets[selected.id]}
+          stageData={data.stages?.[selected.id]}
+          blocked={data.runs?.[selected.id]?.health === "blocked"}
+        />
+      </div>
+    </section>
+  );
+}
+
 function Workspace({
   view,
   pick,
@@ -597,85 +509,15 @@ function Workspace({
   onAnswer: (q: HoldQuestion, a: string) => void;
   goto: (v: string) => void;
 } & WarnApi) {
-  const [selected, setSelected] = useState<RunCard | undefined>();
-  const [run, setRun] = useState<RunLine | undefined>();
-  const [focus, setFocus] = useState<string>();
-  const [tab, setTab] = useState("work");
-  const [open, setOpen] = useState(false);
-  const [lastSeen, setLastSeen] = useState(0);
-  const ctl = (c: RunControl) =>
-    notify(`Sent: ${c.kind} ${c.ticket}${"text" in c ? ` "${c.text}"` : ""}. The runner does not take it yet.`);
-  const [width, setWidth] = useState(() => Number(localStorage.getItem("yose-drawer")) || 0);
-  const [now, setNow] = useState(Date.now() / 1000);
-  useEffect(() => {
-    const esc = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        setOpen(false);
-      }
-    };
-    window.addEventListener("keydown", esc);
-    const t = setInterval(() => setNow(Date.now() / 1000), 1000);
-    return () => {
-      window.removeEventListener("keydown", esc);
-      clearInterval(t);
-    };
-  }, []);
-  function drag(e: React.PointerEvent) {
-    e.preventDefault();
-    const move = (m: PointerEvent) => {
-      const w = Math.min(720, Math.max(420, window.innerWidth - m.clientX - 12));
-      setWidth(w);
-      localStorage.setItem("yose-drawer", String(w));
-    };
-    const up = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
-    };
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
-  }
-  const openRun = useCallback(
-    (id: string, f?: Focus) => {
-      const r = day.runs.find((x) => x.id === id || x.ticket.id === id);
-      const c = data.live ? (data.cards.find((x) => x.id === id || x.id === r?.id) ?? (r && cardFromRun(r))) : r && cardFromRun(r);
-      if (!c) {
-        return;
-      }
-      setLastSeen(seen.get(c.id));
-      seen.mark(c.id, Date.now() / 1000);
-      setSelected(c);
-      setRun(r);
-      setFocus(f?.warning);
-      setTab(f?.stage ? "exec" : "work");
-      setOpen(true);
-    },
-    [day.runs, data.live, data.cards],
-  );
-  useEffect(() => {
-    if (pick) {
-      openRun(pick);
-    }
-  }, [pick, openRun]);
-  const warnings = day.warnings;
-  const wrapped = { ...{ onWarning } };
+  const { st, openRun, setOpen, setTab } = useOpenRun(day, data, pick);
+  const resize = useDrawerWidth();
+  const close = useCallback(() => setOpen(false), [setOpen]);
+  const now = useEscapeAndClock(close);
+  const style = resize.width ? ({ "--drawer": `${resize.width}px` } as React.CSSProperties) : undefined;
   return (
-    <div className="split" data-open={open} style={width ? ({ "--drawer": `${width}px` } as React.CSSProperties) : undefined}>
+    <div className="split" data-open={st.open} style={style}>
       <div className="main">
-        {view === "briefing" && landNeeds.length > 0 && (
-          <section className="box single land-needs">
-            <h2>Waiting for you on GitHub</h2>
-            {landNeeds.map((q) => (
-              <div key={q.id} className="land-need">
-                👀 {q.prompt}{" "}
-                {q.url && (
-                  <a href={q.url} target="_blank" rel="noopener noreferrer">
-                    Open the pull request →
-                  </a>
-                )}
-              </div>
-            ))}
-          </section>
-        )}
+        {view === "briefing" && landNeeds.length > 0 && <LandNeeds landNeeds={landNeeds} />}
         {view === "briefing" && (
           <BriefingView
             day={day}
@@ -685,142 +527,26 @@ function Workspace({
             goto={goto}
             notify={notify}
             live={data.live}
-            {...wrapped}
+            onWarning={onWarning}
           />
         )}
         {view === "floor" && <TimelineView day={day} onOpen={openRun} data={data} />}
         {view === "trials" && <Trials day={day} notify={notify} data={data} />}
       </div>
-      {open && <button type="button" className="scrim" aria-label="close the drawer" tabIndex={-1} onClick={() => setOpen(false)} />}
-      {open && selected && (
-        <section className="box drawer">
-          <hr
-            className="grip"
-            aria-orientation="vertical"
-            onPointerDown={drag}
-            onDoubleClick={() => {
-              setWidth(0);
-              localStorage.removeItem("yose-drawer");
-            }}
-            title="drag to resize, double-click to reset"
-          />
-          <h2>
-            {selected.id} <span className="ttl">{selected.title}</span>
-            <span className="grow" />
-            {(selected.lane === "run" || selected.lane === "gate" || selected.lane === "hold") && (
-              <TicketMenu
-                card={selected}
-                onControl={(c) =>
-                  data.live && (c.kind === "stop" || c.kind === "retry")
-                    ? void sendIntent({ run: c.ticket, kind: c.kind }).then(notify)
-                    : ctl(c)
-                }
-                onCompare={
-                  data.live
-                    ? undefined
-                    : () => {
-                        setOpen(false);
-                        goto("trials");
-                      }
-                }
-                serverMode={data.live}
-              />
-            )}
-            <button type="button" className="btn" onClick={() => setOpen(false)} aria-label="close">
-              ✕
-            </button>
-          </h2>
-          {run && <RunHeader run={run} warnings={warnings} now={now} focus={focus} onWarning={onWarning} />}
-          <div className={run && !data.live ? "lean" : undefined}>
-            <TicketView
-              key={selected.id}
-              card={selected}
-              tab={tab}
-              onTab={setTab}
-              newSince={lastSeen}
-              live={data.live}
-              ticketData={data.tickets[selected.id]}
-              stageData={data.stages?.[selected.id]}
-              blocked={data.runs?.[selected.id]?.health === "blocked"}
-            />
-          </div>
-        </section>
-      )}
+      {st.open && <button type="button" className="scrim" aria-label="close the drawer" tabIndex={-1} onClick={close} />}
+      <Drawer
+        o={st}
+        data={data}
+        day={day}
+        now={now}
+        notify={notify}
+        goto={goto}
+        onWarning={onWarning}
+        setOpen={setOpen}
+        setTab={setTab}
+        resize={resize}
+      />
     </div>
-  );
-}
-
-function TicketMenu({
-  card,
-  onControl,
-  onCompare,
-  serverMode,
-}: {
-  card: RunCard;
-  onControl: (c: RunControl) => void;
-  onCompare?: (() => void) | undefined;
-  serverMode?: boolean | undefined;
-}) {
-  const [steer, setSteer] = useState("");
-  const [sure, setSure] = useState(false);
-  const real = Boolean(serverMode);
-  const live = card.lane === "run" || card.lane === "gate" || card.lane === "hold";
-  return (
-    <details className="menu">
-      <summary className="btn" aria-label="more actions">
-        ⋯
-      </summary>
-      <div className="menu-pop">
-        {live && !real && (
-          <button
-            type="button"
-            className="btn"
-            onClick={() => onControl({ kind: "park", ticket: card.id })}
-            title="Pause this run and free its slot"
-          >
-            Park
-          </button>
-        )}
-        {live && (
-          <button
-            type="button"
-            className="btn"
-            title="The agent ends and the slot is released"
-            onBlur={() => setSure(false)}
-            onClick={() => {
-              if (sure) {
-                setSure(false);
-                onControl({ kind: "stop", ticket: card.id });
-              } else {
-                setSure(true);
-              }
-            }}
-          >
-            {sure ? `Stop ${card.id}? Click again` : "Stop"}
-          </button>
-        )}
-        {live && !real && (
-          <input
-            className="steer"
-            value={steer}
-            placeholder="Tell the agent…"
-            aria-label="tell the agent"
-            onChange={(e) => setSteer(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && steer.trim()) {
-                onControl({ kind: "steer", ticket: card.id, text: steer.trim() });
-                setSteer("");
-              }
-            }}
-          />
-        )}
-        {onCompare && (
-          <button type="button" className="btn" onClick={onCompare} title="Same ticket, two workflows, side by side">
-            Compare trials
-          </button>
-        )}
-      </div>
-    </details>
   );
 }
 
@@ -912,12 +638,7 @@ function Capacity({ onOpen, data }: { onOpen: (id: string) => void; data: Data }
   );
 }
 
-export function App() {
-  const [top, setTop] = useState("briefing");
-  const [pick, setPick] = useState<string>();
-  const _open = (id: string) => {
-    setPick(id);
-  };
+function useSnapshot(): Data {
   const [data, setData] = useState<Data>(sample);
   useEffect(() => {
     let stop = (): void => undefined;
@@ -930,35 +651,91 @@ export function App() {
     });
     return () => stop();
   }, []);
+  return data;
+}
+
+function useToast(): [string, Notify] {
   const [toast, setToast] = useState("");
   const notify: Notify = (t) => {
     setToast(t);
     window.setTimeout(() => setToast(""), 4000);
   };
+  return [toast, notify];
+}
 
-  const [demo, _setDemo] = useState<Day>(() => sampleDay(Date.now() / 1000));
+const demoQuestion = (demo: Day): HoldQuestion => ({
+  id: "q-641",
+  run: "shf-641",
+  prompt: "Filter by status only, or by status and label?",
+  options: ["Status only", "Both"],
+  since: demo.now - 42 * 60,
+});
+
+const fmtFresh = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : `${Math.round(n / 1e3)}k`);
+
+function spendLabel(day: Day): string {
+  const cost = day.today.costUsd === null ? "" : `$${day.today.costUsd.toFixed(2)}`;
+  return day.today.freshTokens ? `${cost} · ${fmtFresh(day.today.freshTokens)}` : cost;
+}
+
+function Header({ data, day, needs, off, goHome }: { data: Data; day: Day; needs: number; off: number; goHome: () => void }) {
+  return (
+    <header>
+      Yose factory
+      <Alive data={data} day={day} />
+      <span className="hdr-counts">
+        <button type="button" className="btn need" onClick={goHome} title="Things waiting for you">
+          🙋 {needs} need you
+        </button>
+        <button type="button" className="btn off" onClick={goHome} title="Runs that may be wasting time or tokens">
+          👀 {off} look off
+        </button>
+        <span className="hdr-spend" title="Spent today · fresh tokens">
+          {spendLabel(day)}
+        </span>
+      </span>
+    </header>
+  );
+}
+
+function confirmWarning(data: Data, notify: Notify, w: Warning, action: WarningAction | undefined): void {
+  if (data.live && action) {
+    void sendIntent({ run: w.run ?? "", kind: intentKind(action), id: w.id, action }).then(notify);
+  } else {
+    notify(`Sent: ${action ?? "confirm"}${w.run ? ` ${w.run}` : ""}. Sample data: nothing happened.`);
+  }
+}
+
+function warningHandler(
+  data: Data,
+  notify: Notify,
+  mark: (id: string, m: Warning["dismissed"]) => void,
+): (w: Warning, verdict: "expected" | "real", action?: WarningAction) => void {
+  return (w, verdict, action) => {
+    mark(w.id, { at: Date.now() / 1000, value: w.value, verdict });
+    if (verdict === "real") {
+      confirmWarning(data, notify, w, action);
+    } else if (data.live) {
+      void sendIntent({ run: w.run ?? "", kind: "dismiss_warning", id: w.id });
+    }
+  };
+}
+
+export function App() {
+  const [top, setTop] = useState("briefing");
+  const data = useSnapshot();
+  const [toast, notify] = useToast();
+  const [demo] = useState<Day>(() => sampleDay(Date.now() / 1000));
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [dismissed, setDismissed] = useState<Record<string, Warning["dismissed"]>>({});
   const base = data.live ? dayFromSnapshot(data, Date.now() / 1000) : demo;
   const day: Day = { ...base, warnings: base.warnings.map((w) => (dismissed[w.id] ? { ...w, dismissed: dismissed[w.id] } : w)) };
-  const sampleQuestions = data.live
-    ? data.questions
-    : [
-        {
-          id: "q-641",
-          run: "shf-641",
-          prompt: "Filter by status only, or by status and label?",
-          options: ["Status only", "Both"],
-          since: demo.now - 42 * 60,
-        },
-        ...data.questions.slice(1),
-      ];
+  const sampleQuestions = data.live ? data.questions : [demoQuestion(demo), ...data.questions.slice(1)];
   const needs = needsYou(
     sampleQuestions.map((q) => (answers[q.id] ? { ...q, answer: answers[q.id] } : q)),
     data.live ? data.needRuns : [],
     Date.now() / 1000,
   ).filter((q) => q.kind !== "stuck" && !q.id.startsWith("land-"));
-  const off = rankWarnings(day.warnings).length;
   const landNeeds = data.questions.filter((q) => q.id.startsWith("land-")) as (HoldQuestion & { url?: string | undefined })[];
 
   function onAnswer(q: HoldQuestion, answer: string) {
@@ -969,46 +746,10 @@ export function App() {
     setAnswers((a) => ({ ...a, [q.id]: answer }));
     notify(`Answered "${answer}". Sample data: nothing was sent.`);
   }
-  function onWarning(w: Warning, verdict: "expected" | "real", action?: WarningAction) {
-    const mark = { at: Date.now() / 1000, value: w.value, verdict };
-    setDismissed((d) => ({ ...d, [w.id]: mark }));
-    if (verdict === "expected") {
-      if (data.live) {
-        void sendIntent({ run: w.run ?? "", kind: "dismiss_warning", id: w.id });
-      }
-      return;
-    }
-    if (data.live && action) {
-      void sendIntent({
-        run: w.run ?? "",
-        kind: intentKind(action),
-        id: w.id,
-        action,
-      }).then(notify);
-    } else {
-      notify(`Sent: ${action ?? "confirm"}${w.run ? ` ${w.run}` : ""}. Sample data: nothing happened.`);
-    }
-  }
+  const onWarning = warningHandler(data, notify, (id, m) => setDismissed((d) => ({ ...d, [id]: m })));
   return (
     <>
-      <header>
-        Yose factory
-        <Alive data={data} day={day} />
-        <span className="hdr-counts">
-          <button type="button" className="btn need" onClick={() => setTop("briefing")} title="Things waiting for you">
-            🙋 {needs.length} need you
-          </button>
-          <button type="button" className="btn off" onClick={() => setTop("briefing")} title="Runs that may be wasting time or tokens">
-            👀 {off} look off
-          </button>
-          <span className="hdr-spend" title="Spent today · fresh tokens">
-            {day.today.costUsd === null ? "" : `$${day.today.costUsd.toFixed(2)}`}
-            {day.today.freshTokens
-              ? ` · ${day.today.freshTokens >= 1e6 ? `${(day.today.freshTokens / 1e6).toFixed(1)}M` : `${Math.round(day.today.freshTokens / 1e3)}k`}`
-              : ""}
-          </span>
-        </span>
-      </header>
+      <Header data={data} day={day} needs={needs.length} off={rankWarnings(day.warnings).length} goHome={() => setTop("briefing")} />
       <Tabs.Root className="tabs" value={top} onValueChange={(v) => setTop(String(v))}>
         <Tabs.List className="tablist">
           <Tabs.Tab className="tab" value="briefing">
@@ -1023,7 +764,6 @@ export function App() {
         </Tabs.List>
         <Workspace
           view={top}
-          pick={pick}
           notify={notify}
           data={data}
           day={day}
