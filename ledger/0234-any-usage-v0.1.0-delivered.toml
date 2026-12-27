@@ -1,0 +1,10 @@
+seq = 234
+date = "2026-12-27"
+event = "delivery"
+software = "any-usage"
+release = "any-usage-v0.1.0"
+actor = "shelf"
+consumer = "yosefactory"
+verdict = ""
+cost = ""
+note = "First release: an append-only launch ledger. Row with exact JSON round trip, Ledger.reserve before a launch and settle after, annotate for the gate's verdict, a read that fails closed on any bad line and salvage for repair, spent(rows, license, since) with reservations and unknown cost kept apart, report per license and model. Promoted from delegate's ledger.py and yosefactory PR 45's usage.py; neither has switched yet."

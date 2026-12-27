@@ -1,0 +1,10 @@
+seq = 235
+date = "2026-12-27"
+event = "delivery"
+software = "any-agent"
+release = "any-agent-v0.43.0"
+actor = "shelf"
+consumer = "yosefactory"
+verdict = ""
+cost = ""
+note = "RateLimit gains on_credits (Claude Code's rate-limit event says the request was billed to usage credits) and used (share of the window, 0 to 1). The field names rest on community reports of the stream; no recorded fixture carries them yet."

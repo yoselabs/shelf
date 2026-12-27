@@ -59,6 +59,40 @@ def test_unknown_rate_limit_fields_are_not_retained(reset):
     assert "synthetic-private-value" not in repr(summary) + repr(harness.evidence)
 
 
+@pytest.mark.parametrize(
+    ("info", "on_credits", "used"),
+    [
+        ({}, False, None),
+        ({"isUsingOverage": True}, True, None),
+        ({"overageInUse": True}, True, None),
+        ({"isUsingOverage": False, "overageInUse": True}, True, None),
+        ({"isUsingOverage": False, "overageInUse": False}, False, None),
+        ({"isUsingOverage": "true"}, False, None),
+        ({"isUsingOverage": 1, "overageInUse": 1}, False, None),
+        ({"overageInUse": "synthetic-private-value"}, False, None),
+        ({"utilization": 0}, False, 0.0),
+        ({"utilization": 0.42}, False, 0.42),
+        ({"utilization": 1}, False, 1.0),
+        ({"utilization": 1.5}, False, None),
+        ({"utilization": -0.1}, False, None),
+        ({"utilization": "0.42"}, False, None),
+        ({"utilization": float("nan")}, False, None),
+        ({"utilization": True}, False, None),
+        ({"utilization": False}, False, None),
+        ({"isUsingOverage": True, "utilization": 0.97}, True, 0.97),
+    ],
+)
+def test_rate_limit_event_reports_credit_billing_and_window_share(info: dict[str, object], *, on_credits: bool, used: float | None) -> None:
+    harness = ClaudeHarness(env={})
+    line = json.dumps({"type": "rate_limit_event", "rate_limit_info": {"status": "allowed", "rateLimitType": "five_hour", **info}})
+    harness.parse_line(line)
+    limit = harness.summary(0, line, "", None, timed_out=False).rate_limits[0]
+    assert (limit.on_credits, limit.used) == (on_credits, used)
+    assert used is None or isinstance(limit.used, float)
+    assert not limit.exhausted
+    assert "synthetic-private-value" not in repr(limit)
+
+
 def test_login_diagnostic_discards_raw_output(caplog):
     raw = "sk-test-FAKE123"
     with (

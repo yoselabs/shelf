@@ -1,0 +1,10 @@
+# One MicroSoftware instance; its executable contract lives with the package.
+name = "any-route"
+kind = "any-lib"
+tier = "T1"
+release = "any-route-v0.1.0"
+capability = "Stop hand-writing which model on which paid plan runs the next piece of agent work — a model catalogue with ordered tiers, licenses with their limits and a paid-overage switch that is off by default, and one pure pick that hands over inside the tier, waits, or steps down, from the vendors' own typed exhaustion evidence."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "Promoted from delegate (catalog.py models and tier order, routing.py selectors and tier overrides, routes.py typed-evidence-only lane switching, quota.py pace, lanes.py license kinds and budgets as data) and yosefactory PR 45 (routing.py wait-or-switch, per-model weekly windows, spare weekly quota, step-down after a long wait; usage.py blocked). The public catalogue names no machine-local model: a routes file adds its own under models, and maps the caller's role names to tiers under roles (no role name is built in). Hardened after the factory's security review: a reset is believed only between the row's end and 8 days after it, key_env is an environment variable NAME, exe a bare program name, login_dir an absolute path on a subscription license. Dropped: readiness probes and login hints (any-agent readiness; Routes.where takes a ready callable), dollar admission with reserves (any-budget), provider slots (any-lease), roles to permissions and project rules (delegate), node tiers and attempt escalation (yosefactory). Stdlib only. Born candidate."
