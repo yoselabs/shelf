@@ -273,10 +273,11 @@ wheels = [
 
 [[package]]
 name = "any-agent"
-version = "0.42.0"
+version = "0.43.0"
 source = { editable = "packages/any-agent" }
 dependencies = [
     { name = "any-printable" },
+    { name = "any-sandbox" },
     { name = "app-dirs" },
     { name = "atomic-io" },
     { name = "child-env" },
@@ -294,6 +295,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "any-printable", editable = "packages/any-printable" },
+    { name = "any-sandbox", editable = "packages/any-sandbox" },
     { name = "app-dirs", editable = "packages/app-dirs" },
     { name = "atomic-io", editable = "packages/atomic-io" },
     { name = "child-env", editable = "packages/child-env" },

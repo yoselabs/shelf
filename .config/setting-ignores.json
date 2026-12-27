@@ -72,6 +72,7 @@
   "setting:importlinter.ignore-imports=any_agent.harnesses.opencode%20->%20app_dirs pyproject.toml": 1,
   "setting:importlinter.ignore-imports=any_agent.harnesses.opencode%20->%20child_env pyproject.toml": 1,
   "setting:importlinter.ignore-imports=any_agent.harnesses.opencode%20->%20stream_proc pyproject.toml": 1,
+  "setting:importlinter.ignore-imports=any_agent.harnesses.opencode_sandbox%20->%20any_sandbox pyproject.toml": 1,
   "setting:importlinter.ignore-imports=any_agent.pin%20->%20stream_proc pyproject.toml": 1,
   "setting:importlinter.ignore-imports=any_agent.probe%20->%20stream_proc pyproject.toml": 1,
   "setting:importlinter.ignore-imports=any_agent.procs%20->%20stream_proc pyproject.toml": 1,

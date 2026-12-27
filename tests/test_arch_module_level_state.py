@@ -241,10 +241,6 @@ _ALLOWED = {
         ("a2effect/src/a2effect/raises_registry.py", 3),
     ),
     **_rows(
-        "debt: a once-per-process memo of the sandbox probe (`_probed`); the caller holds the result, or `preflight` takes it",
-        ("any-agent/src/any_agent/harnesses/opencode_sandbox.py", 1),
-    ),
-    **_rows(
         "debt: a process-wide lock table keyed by (checkout, bead, key); an owner object per client holds its own locks",
         ("beads-client/src/beads_client/client.py", 1),
     ),
