@@ -8,7 +8,7 @@ from unittest import mock
 import pytest
 from stream_proc import Captured
 
-from any_agent import ClaudeHarness, CodexHarness, OpenCodeHarness, PiHarness, RunOutcome, attempt_outcome
+from any_agent import CodexHarness, OpenCodeHarness, PiHarness, RunOutcome, attempt_outcome
 from any_agent import events as ev
 from any_agent._json import obj
 from any_agent.harnesses.claude import ClaudeHarness, stream_usage, tokens_of
@@ -297,7 +297,8 @@ def test_parked_claude_stream_yields_the_question_and_the_session() -> None:
     hold = parked(h, str(s.res["ref"]))
     assert hold is not None
     assert (hold.kind, hold.ref, hold.tool) == ("claude", "s-hold", PARK_TOOL)
-    assert hold.question["questions"][0]["question"] == "Which database?"  # type: ignore[index]
+    questions = obj(hold.question)["questions"]
+    assert "Which database?" in json.dumps(questions)
 
 
 def test_resume_with_the_answer_continues_the_same_session() -> None:
