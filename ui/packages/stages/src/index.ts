@@ -141,36 +141,32 @@ export function stages(root: HTMLElement, opts: StagesOptions): Stages {
     opts.onSelect(id);
   }
 
-  function render(): void {
-    if (selected !== null && !list.some((s) => s.id === selected)) {
-      selected = null;
+  function chipEl(s: Stage): HTMLElement {
+    const b = el("button", "ys2-chip");
+    b.type = "button";
+    b.dataset.state = s.state;
+    if (proofBroken(s)) {
+      b.dataset.tone = "bad";
     }
-    row.replaceChildren();
-    for (const s of list) {
-      const broken = proofBroken(s);
-      const b = el("button", "ys2-chip");
-      b.type = "button";
-      b.dataset.state = s.state;
-      if (broken) {
-        b.dataset.tone = "bad";
-      }
-      b.title = titleOf(s);
-      b.setAttribute("aria-pressed", String(selected === s.id));
-      b.append(el("span", "ys2-mark", markOf(s)), el("span", "ys2-label", s.label));
-      if (s.attempts > 1) {
-        b.append(el("span", "ys2-att", `·${s.attempts}`));
-      }
-      b.addEventListener("click", () => toggle(s.id));
-      row.append(b);
+    b.title = titleOf(s);
+    b.setAttribute("aria-pressed", String(selected === s.id));
+    b.append(el("span", "ys2-mark", markOf(s)), el("span", "ys2-label", s.label));
+    if (s.attempts > 1) {
+      b.append(el("span", "ys2-att", `·${s.attempts}`));
     }
-    const sel = list.find((s) => s.id === selected);
-    if (sel) {
-      const pill = el("button", "ys2-pill", `${sel.label} only ✕`);
-      pill.type = "button";
-      pill.title = `Show all stages again (now showing ${sel.label} only)`;
-      pill.addEventListener("click", () => choose(null));
-      row.append(pill);
-    }
+    b.addEventListener("click", () => toggle(s.id));
+    return b;
+  }
+
+  function pillEl(sel: Stage): HTMLElement {
+    const pill = el("button", "ys2-pill", `${sel.label} only ✕`);
+    pill.type = "button";
+    pill.title = `Show all stages again (now showing ${sel.label} only)`;
+    pill.addEventListener("click", () => choose(null));
+    return pill;
+  }
+
+  function showDetail(): void {
     const f = focusStage();
     const d = f ? detailOf(f) : { text: "", bad: false };
     detail.textContent = d.text;
@@ -179,6 +175,18 @@ export function stages(root: HTMLElement, opts: StagesOptions): Stages {
     } else {
       delete detail.dataset.tone;
     }
+  }
+
+  function render(): void {
+    if (selected !== null && !list.some((s) => s.id === selected)) {
+      selected = null;
+    }
+    row.replaceChildren(...list.map(chipEl));
+    const sel = list.find((s) => s.id === selected);
+    if (sel) {
+      row.append(pillEl(sel));
+    }
+    showDetail();
   }
 
   render();
