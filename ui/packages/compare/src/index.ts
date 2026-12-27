@@ -96,32 +96,46 @@ const OUT: Record<Trial["outcome"], string> = { landed: "Landed", failed: "Faile
 const retries = (t: Trial) => Math.max(1, t.attempts - 1);
 const times = (n: number): string => ({ 1: "once", 2: "twice" })[n as 1 | 2] ?? `${n} times`;
 
-export function makeDiffs(a: Trial, b: Trial): Diff[] {
-  const out: Diff[] = [];
-  if (a.outcome !== b.outcome) {
-    const s = suggest(a, b);
-    out.push({
+const outcomeDiff = (a: Trial, b: Trial): Diff[] => {
+  if (a.outcome === b.outcome) {
+    return [];
+  }
+  const s = suggest(a, b);
+  return [
+    {
       label: "Outcome",
       a: OUT[a.outcome],
       b: OUT[b.outcome],
       ...(s && (a.outcome === "landed" || b.outcome === "landed") ? { better: s } : {}),
-    });
+    },
+  ];
+};
+
+const timeDiff = (a: Trial, b: Trial): Diff[] => {
+  if (a.sec === b.sec) {
+    return [];
   }
-  if (a.sec !== b.sec) {
-    const w = a.sec < b.sec ? "a" : "b";
-    out.push({ label: "Time", a: `${fmtTime(Math.abs(a.sec - b.sec))} faster (${w.toUpperCase()})`, b: "", better: w });
+  const w = a.sec < b.sec ? "a" : "b";
+  return [{ label: "Time", a: `${fmtTime(Math.abs(a.sec - b.sec))} faster (${w.toUpperCase()})`, b: "", better: w }];
+};
+
+const costDiff = (a: Trial, b: Trial): Diff[] => {
+  if (a.costUsd === null || b.costUsd === null || a.costUsd === b.costUsd) {
+    return [];
   }
-  if (a.costUsd !== null && b.costUsd !== null && a.costUsd !== b.costUsd) {
-    const w = a.costUsd < b.costUsd ? "a" : "b";
-    out.push({ label: "Cost", a: `${fmtCost(Math.abs(a.costUsd - b.costUsd))} cheaper (${w.toUpperCase()})`, b: "", better: w });
-  }
-  const names = (t: Trial) => t.stages.map((s) => s.name);
+  const w = a.costUsd < b.costUsd ? "a" : "b";
+  return [{ label: "Cost", a: `${fmtCost(Math.abs(a.costUsd - b.costUsd))} cheaper (${w.toUpperCase()})`, b: "", better: w }];
+};
+
+const stageNames = (t: Trial): string[] => t.stages.map((s) => s.name);
+
+function stageNotes(a: Trial, b: Trial): string[] {
   const notes: string[] = [];
   for (const [t, o, L] of [
     [b, a, "B"],
     [a, b, "A"],
   ] as const) {
-    const added = names(t).filter((n) => !names(o).includes(n));
+    const added = stageNames(t).filter((n) => !stageNames(o).includes(n));
     if (added.length > 0) {
       notes.push(`${L} added ${added.join(", ")}`);
     }
@@ -136,20 +150,33 @@ export function makeDiffs(a: Trial, b: Trial): Diff[] {
       }
     }
   }
-  if (notes.length > 0) {
-    out.push({ label: "Stages", a: notes.join("; "), b: "" });
-  }
-  if (a.filesChanged !== undefined && b.filesChanged !== undefined && a.filesChanged !== b.filesChanged) {
-    out.push({ label: "Files", a: `${a.filesChanged} changed`, b: `${b.filesChanged} changed` });
-  }
-  if (a.failedCommands !== b.failedCommands) {
-    out.push({
-      label: "Failed commands",
-      a: String(a.failedCommands),
-      b: String(b.failedCommands),
-      better: a.failedCommands < b.failedCommands ? "a" : "b",
-    });
-  }
+  return notes;
+}
+
+const stagesDiff = (a: Trial, b: Trial): Diff[] => {
+  const notes = stageNotes(a, b);
+  return notes.length > 0 ? [{ label: "Stages", a: notes.join("; "), b: "" }] : [];
+};
+
+const filesDiff = (a: Trial, b: Trial): Diff[] =>
+  a.filesChanged !== undefined && b.filesChanged !== undefined && a.filesChanged !== b.filesChanged
+    ? [{ label: "Files", a: `${a.filesChanged} changed`, b: `${b.filesChanged} changed` }]
+    : [];
+
+const failedDiff = (a: Trial, b: Trial): Diff[] =>
+  a.failedCommands === b.failedCommands
+    ? []
+    : [
+        {
+          label: "Failed commands",
+          a: String(a.failedCommands),
+          b: String(b.failedCommands),
+          better: a.failedCommands < b.failedCommands ? "a" : "b",
+        },
+      ];
+
+export function makeDiffs(a: Trial, b: Trial): Diff[] {
+  const out = [...outcomeDiff(a, b), ...timeDiff(a, b), ...costDiff(a, b), ...stagesDiff(a, b), ...filesDiff(a, b), ...failedDiff(a, b)];
   return out.slice(0, 6);
 }
 
@@ -181,81 +208,129 @@ function stageText(t: Trial): string {
     .join(" · ");
 }
 
+function metric(label: string, v: number | null, other: number | null, fmt: (n: number) => string): HTMLElement {
+  const row = el("div", "ycmp-m");
+  const val = el("span", "ycmp-v", v === null ? "?" : fmt(v));
+  if (v !== null && other !== null && v < other) {
+    val.classList.add("ycmp-best");
+  }
+  const bar = el("div", "ycmp-bar");
+  if (v !== null) {
+    const max = Math.max(v, other ?? 0);
+    const fill = el("i");
+    fill.style.width = `${max > 0 ? (v / max) * 100 : 0}%`;
+    bar.append(fill);
+  }
+  row.append(el("span", "ycmp-k", label), bar, val);
+  return row;
+}
+
+function buttonsEl(
+  opts: CompareOptions,
+  t: Trial,
+  side: "a" | "b",
+  s: { sug: "a" | "b" | null; blocked: string; winner?: "a" | "b" | undefined },
+): HTMLElement {
+  const btns = el("div", "ycmp-btns");
+  const pick = el("button", "ycmp-pick", `Pick ${side.toUpperCase()}`);
+  pick.type = "button";
+  if (s.blocked) {
+    pick.disabled = true;
+    pick.title = s.blocked;
+  } else if (s.sug === side && !s.winner) {
+    pick.dataset.primary = "1";
+  }
+  pick.onclick = () => opts.onPick(t.id);
+  const open = el("button", "ycmp-open", "Open run");
+  open.type = "button";
+  open.onclick = () => opts.onOpen(t.id);
+  btns.append(pick, open);
+  return btns;
+}
+
+function column(
+  opts: CompareOptions,
+  t: Trial,
+  o: Trial,
+  side: "a" | "b",
+  s: { sug: "a" | "b" | null; blocked: string; winner?: "a" | "b" | undefined },
+): HTMLElement {
+  const L = side.toUpperCase();
+  const col = el("section", "ycmp-col");
+  col.dataset.side = side;
+  if (s.winner && s.winner !== side) {
+    col.dataset.dim = "1";
+  }
+  col.append(el("div", "ycmp-wf", `${L} · ${t.workflow}`));
+  const out = el("div", "ycmp-out", outcomeText(t));
+  out.dataset.outcome = t.outcome;
+  col.append(out);
+  col.append(
+    metric("Time", t.sec, o.sec, fmtTime),
+    metric("Cost", t.costUsd, o.costUsd, fmtCost),
+    metric("Tokens", t.freshTokens, o.freshTokens, fmtTokens),
+  );
+  col.append(el("div", "ycmp-fc", `${t.failedCommands} failed command${t.failedCommands === 1 ? "" : "s"}`));
+  col.append(el("div", "ycmp-stages", stageText(t)));
+  const btns = buttonsEl(opts, t, side, s);
+  col.append(btns);
+  return col;
+}
+
+function titleEl(d: Compare): HTMLElement {
+  const head = el("div", "ycmp-title");
+  head.append(el("b", undefined, d.title), el("span", "ycmp-mut", ` · case ${d.caseId} · `));
+  const drifts = [d.a.drift, d.b.drift].filter(Boolean) as string[];
+  if (drifts.length > 0) {
+    const w = el("span", "ycmp-warn", `⚠ Starts differ: ${drifts.join("; ")}. Not a fair comparison.`);
+    w.dataset.drift = "1";
+    head.append(w);
+  } else {
+    head.append(el("span", "ycmp-mut", "same start ✓"));
+  }
+  return head;
+}
+
+function pickedEl(opts: CompareOptions, winner: "a" | "b"): HTMLElement {
+  const bar = el("div", "ycmp-picked", `${winner.toUpperCase()} picked · `);
+  const undo = el("button", "ycmp-undo", "Undo");
+  undo.type = "button";
+  undo.onclick = () => opts.onPick("");
+  bar.append(undo);
+  return bar;
+}
+
+function diffsEl(all: Diff[]): HTMLElement {
+  const diffs = el("div", "ycmp-diffs");
+  diffs.append(el("div", "ycmp-h", "What differed"));
+  if (all.length === 0) {
+    diffs.append(el("div", "ycmp-none", "No meaningful difference."));
+    return diffs;
+  }
+  const ul = el("ul");
+  const list = all.slice(0, 6);
+  const oi = list.findIndex((x) => x.label.toLowerCase() === "outcome");
+  if (oi > 0) {
+    list.unshift(must(list.splice(oi, 1)[0]));
+  }
+  for (const x of list) {
+    const li = el("li");
+    li.append(el("b", undefined, x.label), el("span", undefined, x.b === "" ? ` ${x.a}` : ` ${x.a} vs ${x.b}`));
+    if (x.better) {
+      li.dataset.better = x.better;
+    }
+    ul.append(li);
+  }
+  diffs.append(ul);
+  return diffs;
+}
+
 export function compare(root: HTMLElement, data: Compare, opts: CompareOptions): CompareCube {
   root.classList.add("ycmp");
 
-  function metric(label: string, v: number | null, other: number | null, fmt: (n: number) => string): HTMLElement {
-    const row = el("div", "ycmp-m");
-    const val = el("span", "ycmp-v", v === null ? "?" : fmt(v));
-    if (v !== null && other !== null && v < other) {
-      val.classList.add("ycmp-best");
-    }
-    const bar = el("div", "ycmp-bar");
-    if (v !== null) {
-      const max = Math.max(v, other ?? 0);
-      const fill = el("i");
-      fill.style.width = `${max > 0 ? (v / max) * 100 : 0}%`;
-      bar.append(fill);
-    }
-    row.append(el("span", "ycmp-k", label), bar, val);
-    return row;
-  }
-
-  function column(
-    t: Trial,
-    o: Trial,
-    side: "a" | "b",
-    s: { sug: "a" | "b" | null; blocked: string; winner?: "a" | "b" | undefined },
-  ): HTMLElement {
-    const L = side.toUpperCase();
-    const col = el("section", "ycmp-col");
-    col.dataset.side = side;
-    if (s.winner && s.winner !== side) {
-      col.dataset.dim = "1";
-    }
-    col.append(el("div", "ycmp-wf", `${L} · ${t.workflow}`));
-    const out = el("div", "ycmp-out", outcomeText(t));
-    out.dataset.outcome = t.outcome;
-    col.append(out);
-    col.append(
-      metric("Time", t.sec, o.sec, fmtTime),
-      metric("Cost", t.costUsd, o.costUsd, fmtCost),
-      metric("Tokens", t.freshTokens, o.freshTokens, fmtTokens),
-    );
-    col.append(el("div", "ycmp-fc", `${t.failedCommands} failed command${t.failedCommands === 1 ? "" : "s"}`));
-    col.append(el("div", "ycmp-stages", stageText(t)));
-    const btns = el("div", "ycmp-btns");
-    const pick = el("button", "ycmp-pick", `Pick ${L}`);
-    pick.type = "button";
-    if (s.blocked) {
-      pick.disabled = true;
-      pick.title = s.blocked;
-    } else if (s.sug === side && !s.winner) {
-      pick.dataset.primary = "1";
-    }
-    pick.onclick = () => opts.onPick(t.id);
-    const open = el("button", "ycmp-open", "Open run");
-    open.type = "button";
-    open.onclick = () => opts.onOpen(t.id);
-    btns.append(pick, open);
-    col.append(btns);
-    return col;
-  }
-
   function render(d: Compare): void {
     root.replaceChildren();
-    const head = el("div", "ycmp-title");
-    head.append(el("b", undefined, d.title), el("span", "ycmp-mut", ` · case ${d.caseId} · `));
-    const drifts = [d.a.drift, d.b.drift].filter(Boolean) as string[];
-    if (drifts.length > 0) {
-      const w = el("span", "ycmp-warn", `⚠ Starts differ: ${drifts.join("; ")}. Not a fair comparison.`);
-      w.dataset.drift = "1";
-      head.append(w);
-    } else {
-      head.append(el("span", "ycmp-mut", "same start ✓"));
-    }
-    root.append(head);
-
+    root.append(titleEl(d));
     const running = (
       [
         ["A", d.a],
@@ -267,43 +342,18 @@ export function compare(root: HTMLElement, data: Compare, opts: CompareOptions):
     const blocked = running.length > 0 ? `${running.join(" and ")} still running` : "";
     const sug = suggest(d.a, d.b);
     const cols = el("div", "ycmp-cols");
-    cols.append(column(d.a, d.b, "a", { sug, blocked, winner: d.winner }), column(d.b, d.a, "b", { sug, blocked, winner: d.winner }));
+    cols.append(
+      column(opts, d.a, d.b, "a", { sug, blocked, winner: d.winner }),
+      column(opts, d.b, d.a, "b", { sug, blocked, winner: d.winner }),
+    );
     root.append(cols);
-
     if (blocked) {
       root.append(el("div", "ycmp-note", blocked));
     }
     if (d.winner) {
-      const bar = el("div", "ycmp-picked", `${d.winner.toUpperCase()} picked · `);
-      const undo = el("button", "ycmp-undo", "Undo");
-      undo.type = "button";
-      undo.onclick = () => opts.onPick("");
-      bar.append(undo);
-      root.append(bar);
+      root.append(pickedEl(opts, d.winner));
     }
-
-    const diffs = el("div", "ycmp-diffs");
-    diffs.append(el("div", "ycmp-h", "What differed"));
-    if (d.diffs.length === 0) {
-      diffs.append(el("div", "ycmp-none", "No meaningful difference."));
-    } else {
-      const ul = el("ul");
-      const list = d.diffs.slice(0, 6);
-      const oi = list.findIndex((x) => x.label.toLowerCase() === "outcome");
-      if (oi > 0) {
-        list.unshift(must(list.splice(oi, 1)[0]));
-      }
-      for (const x of list) {
-        const li = el("li");
-        li.append(el("b", undefined, x.label), el("span", undefined, x.b === "" ? ` ${x.a}` : ` ${x.a} vs ${x.b}`));
-        if (x.better) {
-          li.dataset.better = x.better;
-        }
-        ul.append(li);
-      }
-      diffs.append(ul);
-    }
-    root.append(diffs);
+    root.append(diffsEl(d.diffs));
   }
 
   render(data);
