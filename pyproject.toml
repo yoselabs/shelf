@@ -945,7 +945,7 @@ extends = ".config/blueprint/pyrefly.base.toml"
 disable-project-excludes-heuristics = true
 project-includes = ["packages", "tools", "tests", "conftest.py"]
 # tools/ scripts import their siblings by path (onboard.*).
-search-path = ["tools/exemption", "tools/tag_check", "tools/consumer_smoke", "tools/consumer_replay", "packages/git-porcelain/tests", "packages/gate-runner/tests"]
+search-path = ["tools/exemption", "tools/tag_check", "tools/consumer_smoke", "tools/consumer_replay", "tools/release_blueprint", "packages/git-porcelain/tests", "packages/gate-runner/tests"]
 
 # ── codespell — typos across code, docstrings, and docs ───────────────────────
 [tool.codespell]
@@ -1139,6 +1139,7 @@ repo-tests = "tests"
 "test_package_tests_declare_their_dependencies.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*", "tests/*"]
 "test_release_blueprint.py" = ["catalog/*", "packages/*", "tools/*"]
 "test_release_inventory_is_current.py" = ["packages/*", "tools/*"]
+"test_release_train.py" = ["tools/*", "packages/*", "catalog/*", ".gitignore", "tests/test_release_check.py"]
 "test_version_watch.py" = ["tools/*"]
 "test_stale_pins.py" = ["tools/*"]
 "test_fleet_report.py" = [".config/*", "docs/*", "justfile", "tools/*"]
