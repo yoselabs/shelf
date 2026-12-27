@@ -1,0 +1,7 @@
+consumer = "yosefactory"
+software = "ui-status"
+why = "The factory's web page is assembled from these cubes; each one should evolve and be reused on its own."
+needs = "Stop hand-writing an agent header — a one-sentence health, a quiet line of who runs it, context fill, cost and run time, and an all-numbers list; unknown is ?."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"

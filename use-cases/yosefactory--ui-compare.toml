@@ -1,0 +1,7 @@
+consumer = "yosefactory"
+software = "ui-compare"
+why = "The factory's web page is assembled from these cubes; each one should evolve and be reused on its own."
+needs = "Stop hand-building a side-by-side of two trials of one ticket — a shared scale, what differed and a suggested winner."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"

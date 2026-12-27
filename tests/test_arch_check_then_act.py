@@ -108,6 +108,11 @@ def _raced(source: Source) -> Iterator[Hit]:
 
 _ALLOWED = {
     **rows(
+        "outcome: the probe folder holds only the files one test run just wrote and its one collector empties it; "
+        "a folder inside it is left alone",
+        ("packages/any-test-results/src/any_test_results/__init__.py:collect", 1),
+    ),
+    **rows(
         "outcome: the race is closed another way: the act runs under the lock, or the path has one owner for the run "
         "(a vendor install into its own staging name, a record file only this command writes) and the act tolerates absence",
         ("packages/any-mailbox/src/any_mailbox/__init__.py:Mailbox.take", 1),

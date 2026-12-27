@@ -1,0 +1,121 @@
+{
+  "$ref": "#/definitions/EventLine",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "EventLine": {
+      "properties": {
+        "at": {
+          "type": "number"
+        },
+        "attempt": {
+          "type": "number"
+        },
+        "cache_write": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "cached": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "compactions": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "context": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "cost_usd": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "done": {
+          "type": "boolean"
+        },
+        "exit": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "final": {
+          "type": "boolean"
+        },
+        "id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "input": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "model": {
+          "type": "string"
+        },
+        "ms": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "node": {
+          "type": "string"
+        },
+        "ok": {
+          "type": "boolean"
+        },
+        "out": {
+          "type": "string"
+        },
+        "output": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "state": {
+          "enum": [
+            "start",
+            "end"
+          ],
+          "type": "string"
+        },
+        "status": {
+          "type": "string"
+        },
+        "text": {
+          "type": "string"
+        },
+        "type": {
+          "type": "string"
+        },
+        "window": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "at",
+        "type"
+      ],
+      "type": "object"
+    }
+  }
+}

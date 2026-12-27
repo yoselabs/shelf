@@ -45,6 +45,7 @@ _WRAPPERS = (
 _UNSORTED_OK = {
     key: Row(reason)
     for key, reason in {
+        "packages/any-test-results/src/any_test_results/__init__.py::_junit": "os.walk prunes `dirs`; dirs and files are sorted on the way",
         "packages/any-agent/src/any_agent/supervisor.py::__init__": "a dict of log offsets: looked up by path, never iterated for output",
         "packages/any-json-doc/src/any_json_doc/__init__.py::keys": "the names are sorted on the line that returns them",
         "packages/any-proc/src/any_proc/run.py::user_task_count": "only counted",

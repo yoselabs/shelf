@@ -1,6 +1,6 @@
 from any_agent._json import record
 
-PI_PIN = "1.10.0"
+PI_PIN = "1.12.0"
 VERSION_PARTS = 3
 UPGRADES = {
     "codex": "codex update",

@@ -1,5 +1,6 @@
 import dataclasses
 import json
+import os
 import shlex
 import sys
 import tomllib
@@ -9,7 +10,7 @@ from pathlib import Path
 import pytest
 import stream_proc
 
-from any_agent import ClaudeHarness, CodexHarness, LaunchInputs, OpenCodeHarness
+from any_agent import ClaudeHarness, CodexAccess, CodexHarness, LaunchInputs, OpenCodeHarness, PolicyHook
 
 replace_inputs: Callable[..., LaunchInputs] = dataclasses.replace
 
@@ -212,6 +213,82 @@ def test_codex_sealed_runs_in_an_empty_directory_that_cleanup_removes(tmp_path):
     harness.cleanup()
     assert not sealed_cwd.exists()
     assert not out.parent.exists()
+
+
+GENERATED_HOME: dict[str, dict[str, object]] = {
+    "sealed": {"sealed": True},
+    "hooked": {"sealed": False, "access_policy": CodexAccess(policy_hook=PolicyHook(command=("/python", "/hook.py")))},
+}
+
+
+def generated_home(harness: CodexHarness, project: Path, kind: str, env: dict[str, str]) -> Path:
+    return Path(harness.launch_spec(codex_inputs(project, env=env, **GENERATED_HOME[kind])).env["CODEX_HOME"])
+
+
+@pytest.mark.parametrize("kind", list(GENERATED_HOME))
+@pytest.mark.parametrize(
+    ("env", "homes", "root"),
+    [
+        ({"HOME": "{tmp}/home"}, None, "{tmp}/home/.cache/any-agent/codex-homes"),
+        ({"HOME": "{tmp}/home", "XDG_CACHE_HOME": "{tmp}/cache"}, None, "{tmp}/cache/any-agent/codex-homes"),
+        ({"HOME": "{tmp}/home"}, "{tmp}/slots", "{tmp}/slots"),
+    ],
+)
+def test_a_generated_codex_home_is_made_under_a_root_the_caller_chooses(
+    tmp_path: Path, kind: str, env: dict[str, str], homes: str | None, root: str
+) -> None:
+    _, project, _ = hostile(tmp_path)
+    env = {name: value.format(tmp=tmp_path) for name, value in env.items()}
+    harness = CodexHarness(env=env, homes=Path(homes.format(tmp=tmp_path)) if homes else None)
+    made = generated_home(harness, project, kind, env)
+    assert made.parent == Path(root.format(tmp=tmp_path))
+    assert made.is_dir()
+    assert (made / "auth.json").is_symlink()
+    harness.cleanup()
+    assert not made.exists()
+
+
+def login(refreshed: str | None, token: str) -> str:
+    return json.dumps({"tokens": {"refresh_token": token}} | ({"last_refresh": refreshed} if refreshed else {}))
+
+
+@pytest.mark.parametrize("kind", list(GENERATED_HOME))
+@pytest.mark.parametrize(
+    ("real", "written", "kept"),
+    [
+        (login("2026-12-27T10:00:00.123456789Z", "old"), None, "old"),
+        (login("2026-12-27T10:00:00.123456789Z", "old"), (login("2026-12-27T11:00:00.5Z", "new"), 0), "new"),
+        (login("2026-12-27T10:00:00Z", "old"), (login("2026-12-27T09:00:00Z", "stale"), 0), "old"),
+        (login("2026-12-27T10:00:00Z", "old"), (login("2026-12-27T10:00:00Z", "same"), 0), "old"),
+        (login(None, "old"), (login(None, "new"), 60), "new"),
+        (login(None, "old"), (login(None, "stale"), -60), "old"),
+        (login("2026-12-27T10:00:00Z", "old"), ("{cut off", 60), "old"),
+        (login("2026-12-27T10:00:00Z", "old"), ("[]", 60), "old"),
+    ],
+)
+def test_a_login_codex_refreshed_in_a_generated_home_reaches_the_real_home(
+    tmp_path: Path, kind: str, real: str, written: tuple[str, int] | None, kept: str
+) -> None:
+    home, project, _ = hostile(tmp_path)
+    auth = home / ".codex" / "auth.json"
+    auth.parent.mkdir()
+    auth.write_text(real, encoding="utf-8")
+    auth.chmod(0o600)
+    env = {"HOME": str(home)}
+    harness = CodexHarness(env=env)
+    made = generated_home(harness, project, kind, env)
+    if written is not None:
+        fresh = made / "auth.json.tmp"
+        fresh.write_text(written[0], encoding="utf-8")
+        stamp = auth.stat().st_mtime + written[1]
+        os.utime(fresh, (stamp, stamp))
+        fresh.replace(made / "auth.json")
+    harness.cleanup()
+    assert json.loads(auth.read_text(encoding="utf-8"))["tokens"]["refresh_token"] == kept
+    assert not auth.is_symlink()
+    assert auth.stat().st_mode & 0o777 == 0o600
+    assert [entry.name for entry in auth.parent.iterdir() if entry.is_file()] == ["auth.json"]
+    assert not made.exists()
 
 
 def test_codex_unsealed_launch_keeps_project_configuration(tmp_path):

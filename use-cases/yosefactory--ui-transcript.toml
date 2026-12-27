@@ -1,0 +1,7 @@
+consumer = "yosefactory"
+software = "ui-transcript"
+why = "The factory's web page is assembled from these cubes; each one should evolve and be reused on its own."
+needs = "Stop hand-writing an agent transcript — a bounded rolling list pinned to the bottom, output that keeps its first line and live tail, a time on every command, an emoji per action, nested subagent groups; not a terminal."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"

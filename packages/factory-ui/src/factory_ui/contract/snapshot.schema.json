@@ -1,0 +1,1645 @@
+{
+  "$ref": "#/definitions/Snapshot",
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "definitions": {
+    "Snapshot": {
+      "properties": {
+        "cards": {
+          "items": {
+            "properties": {
+              "attention": {
+                "items": {
+                  "properties": {
+                    "at": {
+                      "type": "number"
+                    },
+                    "kind": {
+                      "enum": [
+                        "failure",
+                        "question"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "at"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "budgetUsd": {
+                "type": "number"
+              },
+              "cost": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "elapsedSec": {
+                "type": "number"
+              },
+              "failed": {
+                "type": "number"
+              },
+              "failedNode": {
+                "type": "string"
+              },
+              "health": {
+                "enum": [
+                  "working",
+                  "quiet",
+                  "stuck",
+                  "blocked",
+                  "done"
+                ],
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "lane": {
+                "enum": [
+                  "ready",
+                  "run",
+                  "gate",
+                  "hold",
+                  "done"
+                ],
+                "type": "string"
+              },
+              "slot": {
+                "type": "string"
+              },
+              "swim": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "wait": {
+                "properties": {
+                  "node": {
+                    "type": "string"
+                  },
+                  "plan": {
+                    "type": "string"
+                  },
+                  "retryAt": {
+                    "type": "number"
+                  },
+                  "wakeAt": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "wakeAt",
+                  "plan"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "lane",
+              "cost"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "cases": {
+          "items": {
+            "properties": {
+              "caseId": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "trials": {
+                "items": {
+                  "properties": {
+                    "attempts": {
+                      "type": "number"
+                    },
+                    "costUsd": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "drift": {
+                      "type": "string"
+                    },
+                    "failedAt": {
+                      "type": "string"
+                    },
+                    "failedCommands": {
+                      "type": "number"
+                    },
+                    "filesChanged": {
+                      "type": "number"
+                    },
+                    "freshTokens": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "id": {
+                      "type": "string"
+                    },
+                    "n": {
+                      "type": "number"
+                    },
+                    "outcome": {
+                      "enum": [
+                        "landed",
+                        "failed",
+                        "running",
+                        "stopped"
+                      ],
+                      "type": "string"
+                    },
+                    "sec": {
+                      "type": "number"
+                    },
+                    "stages": {
+                      "items": {
+                        "properties": {
+                          "name": {
+                            "type": "string"
+                          },
+                          "sec": {
+                            "type": "number"
+                          },
+                          "state": {
+                            "enum": [
+                              "ok",
+                              "failed",
+                              "retried",
+                              "skipped"
+                            ],
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "name",
+                          "state",
+                          "sec"
+                        ],
+                        "type": "object"
+                      },
+                      "type": "array"
+                    },
+                    "workflow": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "id",
+                    "n",
+                    "workflow",
+                    "outcome",
+                    "sec",
+                    "costUsd",
+                    "freshTokens",
+                    "failedCommands",
+                    "attempts",
+                    "stages"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "caseId",
+              "title",
+              "trials"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "costs": {
+          "items": {
+            "properties": {
+              "budgetUsd": {
+                "type": "number"
+              },
+              "run": {
+                "type": "string"
+              },
+              "spent": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "run",
+              "spent"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "landing": {
+          "properties": {
+            "enabled": {
+              "type": "boolean"
+            },
+            "items": {
+              "items": {
+                "properties": {
+                  "detail": {
+                    "type": "string"
+                  },
+                  "head": {
+                    "type": "string"
+                  },
+                  "heldFor": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "landedSha": {
+                    "type": "string"
+                  },
+                  "position": {
+                    "type": "number"
+                  },
+                  "pr": {
+                    "type": "number"
+                  },
+                  "reason": {
+                    "enum": [
+                      "conflict",
+                      "red",
+                      "base_red",
+                      "moved",
+                      "rejected",
+                      "refused"
+                    ],
+                    "type": "string"
+                  },
+                  "since": {
+                    "type": "number"
+                  },
+                  "state": {
+                    "enum": [
+                      "landing",
+                      "queued",
+                      "held",
+                      "sent_back",
+                      "landed",
+                      "undone"
+                    ],
+                    "type": "string"
+                  },
+                  "ticket": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "pr",
+                  "title",
+                  "head",
+                  "state",
+                  "since"
+                ],
+                "type": "object"
+              },
+              "type": "array"
+            },
+            "target": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "enabled",
+            "target",
+            "items"
+          ],
+          "type": "object"
+        },
+        "lanes": {
+          "items": {
+            "properties": {
+              "exhaustedUntil": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "forecast": {
+                "type": "string"
+              },
+              "forecastPct": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "launches": {
+                "type": "number"
+              },
+              "lockedUntil": {
+                "type": "number"
+              },
+              "model": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "order": {
+                "type": "number"
+              },
+              "plan": {
+                "type": "string"
+              },
+              "resetsAt": {
+                "type": "number"
+              },
+              "role": {
+                "enum": [
+                  "in-use",
+                  "next",
+                  "standby",
+                  "exhausted"
+                ],
+                "type": "string"
+              },
+              "running": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "slots": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "state": {
+                "enum": [
+                  "ok",
+                  "watch",
+                  "locked"
+                ],
+                "type": "string"
+              },
+              "statusAt": {
+                "type": "number"
+              },
+              "tokens": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "usageKnown": {
+                "type": "boolean"
+              },
+              "waiting": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "weekPct": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "windowLabel": {
+                "type": "string"
+              },
+              "windowPct": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "state",
+              "windowPct",
+              "slots",
+              "running",
+              "waiting"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "needRuns": {
+          "items": {
+            "properties": {
+              "failedGate": {
+                "type": "string"
+              },
+              "gateAt": {
+                "type": "number"
+              },
+              "health": {
+                "enum": [
+                  "working",
+                  "quiet",
+                  "stuck",
+                  "blocked",
+                  "done"
+                ],
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "silentSince": {
+                "type": "number"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "health",
+              "silentSince"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "questions": {
+          "items": {
+            "properties": {
+              "answer": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "question",
+                  "stuck",
+                  "gate"
+                ],
+                "type": "string"
+              },
+              "options": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "prompt": {
+                "type": "string"
+              },
+              "run": {
+                "type": "string"
+              },
+              "since": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "id",
+              "run",
+              "prompt",
+              "options"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "queue": {
+          "items": {
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "runLines": {
+          "items": {
+            "properties": {
+              "activeSec": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "baseline": {
+                "properties": {
+                  "basis": {
+                    "enum": [
+                      "version",
+                      "parent",
+                      "cap",
+                      "none"
+                    ],
+                    "type": "string"
+                  },
+                  "fromVersion": {
+                    "type": "number"
+                  },
+                  "n": {
+                    "type": "number"
+                  },
+                  "run": {
+                    "properties": {
+                      "activeSec": {
+                        "properties": {
+                          "p50": {
+                            "type": "number"
+                          },
+                          "p90": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "p50",
+                          "p90"
+                        ],
+                        "type": "object"
+                      },
+                      "costUsd": {
+                        "properties": {
+                          "p50": {
+                            "type": "number"
+                          },
+                          "p90": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "p50",
+                          "p90"
+                        ],
+                        "type": "object"
+                      },
+                      "freshTokens": {
+                        "properties": {
+                          "p50": {
+                            "type": "number"
+                          },
+                          "p90": {
+                            "type": "number"
+                          }
+                        },
+                        "required": [
+                          "p50",
+                          "p90"
+                        ],
+                        "type": "object"
+                      }
+                    },
+                    "type": "object"
+                  },
+                  "stages": {
+                    "additionalProperties": {
+                      "properties": {
+                        "activeSec": {
+                          "properties": {
+                            "p50": {
+                              "type": "number"
+                            },
+                            "p90": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "p50",
+                            "p90"
+                          ],
+                          "type": "object"
+                        },
+                        "freshTokens": {
+                          "properties": {
+                            "p50": {
+                              "type": "number"
+                            },
+                            "p90": {
+                              "type": "number"
+                            }
+                          },
+                          "required": [
+                            "p50",
+                            "p90"
+                          ],
+                          "type": "object"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "type": "object"
+                  }
+                },
+                "required": [
+                  "basis",
+                  "n",
+                  "run",
+                  "stages"
+                ],
+                "type": "object"
+              },
+              "cap": {
+                "properties": {
+                  "activeSec": {
+                    "type": "number"
+                  },
+                  "attempts": {
+                    "type": "number"
+                  },
+                  "freshTokens": {
+                    "type": "number"
+                  },
+                  "usd": {
+                    "type": "number"
+                  }
+                },
+                "type": "object"
+              },
+              "costUsd": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "expectedEndAt": {
+                "type": "number"
+              },
+              "freshTokens": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "id": {
+                "type": "string"
+              },
+              "mode": {
+                "enum": [
+                  "pool",
+                  "fresh"
+                ],
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
+              "plan": {
+                "type": "string"
+              },
+              "position": {
+                "properties": {
+                  "attempt": {
+                    "type": "number"
+                  },
+                  "done": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "failed": {
+                    "type": "boolean"
+                  },
+                  "maxAttempts": {
+                    "type": "number"
+                  },
+                  "since": {
+                    "type": "number"
+                  },
+                  "stage": {
+                    "type": "string"
+                  },
+                  "stop": {
+                    "enum": [
+                      "queue",
+                      "setup",
+                      "stage",
+                      "answer",
+                      "quota",
+                      "look",
+                      "landing",
+                      "landed",
+                      "failed",
+                      "stopped"
+                    ],
+                    "type": "string"
+                  },
+                  "waitsOn": {
+                    "type": "string"
+                  },
+                  "wentBack": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "stop",
+                  "attempt",
+                  "since"
+                ],
+                "type": "object"
+              },
+              "slot": {
+                "type": "string"
+              },
+              "stagesUsed": {
+                "items": {
+                  "properties": {
+                    "activeSec": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "attempt": {
+                      "type": "number"
+                    },
+                    "costUsd": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "freshTokens": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "from": {
+                      "type": "number"
+                    },
+                    "stage": {
+                      "type": "string"
+                    },
+                    "state": {
+                      "enum": [
+                        "running",
+                        "ok",
+                        "failed",
+                        "skipped"
+                      ],
+                      "type": "string"
+                    },
+                    "to": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "stage",
+                    "attempt",
+                    "state",
+                    "from",
+                    "activeSec",
+                    "freshTokens",
+                    "costUsd"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "startedAt": {
+                "type": "number"
+              },
+              "ticket": {
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "title"
+                ],
+                "type": "object"
+              },
+              "waits": {
+                "items": {
+                  "properties": {
+                    "from": {
+                      "type": "number"
+                    },
+                    "kind": {
+                      "enum": [
+                        "queue",
+                        "setup",
+                        "answer",
+                        "quota",
+                        "silent",
+                        "look",
+                        "landing"
+                      ],
+                      "type": "string"
+                    },
+                    "to": {
+                      "type": "number"
+                    }
+                  },
+                  "required": [
+                    "kind",
+                    "from"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "warnings": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "workflow": {
+                "properties": {
+                  "experiment": {
+                    "properties": {
+                      "arm": {
+                        "type": "string"
+                      },
+                      "id": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "id",
+                      "name",
+                      "arm"
+                    ],
+                    "type": "object"
+                  },
+                  "hash": {
+                    "type": "string"
+                  },
+                  "isDefault": {
+                    "type": "boolean"
+                  },
+                  "name": {
+                    "type": "string"
+                  },
+                  "parent": {
+                    "type": "number"
+                  },
+                  "stages": {
+                    "items": {
+                      "properties": {
+                        "id": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "id",
+                        "label"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "version": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "name",
+                  "version",
+                  "isDefault",
+                  "stages"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "ticket",
+              "workflow",
+              "position",
+              "activeSec",
+              "freshTokens",
+              "costUsd"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "runs": {
+          "additionalProperties": {
+            "properties": {
+              "health": {
+                "type": "string"
+              }
+            },
+            "type": "object"
+          },
+          "type": "object"
+        },
+        "slots": {
+          "items": {
+            "properties": {
+              "doing": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "idleWhy": {
+                "type": "string"
+              },
+              "lane": {
+                "type": "string"
+              },
+              "name": {
+                "type": "string"
+              },
+              "problems": {
+                "type": "number"
+              },
+              "since": {
+                "type": "number"
+              },
+              "startup": {
+                "type": "string"
+              },
+              "state": {
+                "enum": [
+                  "starting",
+                  "running",
+                  "stuck",
+                  "look",
+                  "free",
+                  "idle",
+                  "held",
+                  "waiting"
+                ],
+                "type": "string"
+              },
+              "ticket": {
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "title": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "title"
+                ],
+                "type": "object"
+              },
+              "wait": {
+                "properties": {
+                  "node": {
+                    "type": "string"
+                  },
+                  "plan": {
+                    "type": "string"
+                  },
+                  "retryAt": {
+                    "type": "number"
+                  },
+                  "wakeAt": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "wakeAt",
+                  "plan"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "id",
+              "name",
+              "lane",
+              "state"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "stages": {
+          "additionalProperties": {
+            "items": {
+              "properties": {
+                "attempts": {
+                  "type": "number"
+                },
+                "cost": {
+                  "type": "number"
+                },
+                "fails": {
+                  "type": "number"
+                },
+                "id": {
+                  "type": "string"
+                },
+                "label": {
+                  "type": "string"
+                },
+                "ms": {
+                  "type": "number"
+                },
+                "note": {
+                  "type": "string"
+                },
+                "proof": {
+                  "properties": {
+                    "after": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    },
+                    "before": {
+                      "type": [
+                        "boolean",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "before",
+                    "after"
+                  ],
+                  "type": "object"
+                },
+                "state": {
+                  "enum": [
+                    "pending",
+                    "running",
+                    "done",
+                    "failed",
+                    "back"
+                  ],
+                  "type": "string"
+                }
+              },
+              "required": [
+                "id",
+                "label",
+                "state",
+                "attempts"
+              ],
+              "type": "object"
+            },
+            "type": "array"
+          },
+          "type": "object"
+        },
+        "statuses": {
+          "additionalProperties": {
+            "properties": {
+              "activeSec": {
+                "type": "number"
+              },
+              "budgetUsd": {
+                "type": "number"
+              },
+              "commands": {
+                "properties": {
+                  "failed": {
+                    "type": "number"
+                  },
+                  "failures": {
+                    "items": {
+                      "properties": {
+                        "at": {
+                          "type": "number"
+                        },
+                        "exit": {
+                          "type": "number"
+                        },
+                        "note": {
+                          "type": "string"
+                        },
+                        "text": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "text",
+                        "at"
+                      ],
+                      "type": "object"
+                    },
+                    "type": "array"
+                  },
+                  "recentFailed": {
+                    "type": "number"
+                  },
+                  "total": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "total",
+                  "failed"
+                ],
+                "type": "object"
+              },
+              "compactions": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "context": {
+                "properties": {
+                  "max": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "used": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "used",
+                  "max"
+                ],
+                "type": "object"
+              },
+              "costUsd": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "harness": {
+                "type": "string"
+              },
+              "lastEventAt": {
+                "type": "number"
+              },
+              "license": {
+                "type": "string"
+              },
+              "model": {
+                "type": "string"
+              },
+              "quota": {
+                "items": {
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "remaining": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    },
+                    "resetsAt": {
+                      "type": "number"
+                    },
+                    "total": {
+                      "type": [
+                        "number",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "remaining",
+                    "total"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "running": {
+                "properties": {
+                  "p95": {
+                    "type": "number"
+                  },
+                  "startedAt": {
+                    "type": "number"
+                  },
+                  "text": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "text",
+                  "startedAt"
+                ],
+                "type": "object"
+              },
+              "sessionCostUsd": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "startedAt": {
+                "type": "number"
+              },
+              "tokens": {
+                "properties": {
+                  "cacheCreate": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "cacheRead": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "input": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "output": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "input",
+                  "output",
+                  "cacheRead",
+                  "cacheCreate"
+                ],
+                "type": "object"
+              },
+              "turns": {
+                "properties": {
+                  "last": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  },
+                  "median": {
+                    "type": [
+                      "number",
+                      "null"
+                    ]
+                  }
+                },
+                "required": [
+                  "last",
+                  "median"
+                ],
+                "type": "object"
+              }
+            },
+            "required": [
+              "harness",
+              "model",
+              "startedAt",
+              "lastEventAt",
+              "turns",
+              "tokens",
+              "commands",
+              "costUsd",
+              "compactions",
+              "context"
+            ],
+            "type": "object"
+          },
+          "type": "object"
+        },
+        "tickets": {
+          "additionalProperties": {
+            "properties": {
+              "acceptance": {
+                "items": {
+                  "properties": {
+                    "done": {
+                      "type": "boolean"
+                    },
+                    "text": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "text",
+                    "done"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "blockedBy": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "description": {
+                "type": "string"
+              },
+              "id": {
+                "type": "string"
+              },
+              "labels": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "links": {
+                "items": {
+                  "properties": {
+                    "title": {
+                      "type": "string"
+                    },
+                    "url": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "title",
+                    "url"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "status": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "status",
+              "description",
+              "acceptance"
+            ],
+            "type": "object"
+          },
+          "type": "object"
+        },
+        "waitingRuns": {
+          "items": {
+            "properties": {
+              "node": {
+                "type": "string"
+              },
+              "plan": {
+                "type": "string"
+              },
+              "retryAt": {
+                "type": "number"
+              },
+              "run": {
+                "type": "string"
+              },
+              "wakeAt": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              }
+            },
+            "required": [
+              "plan",
+              "run",
+              "wakeAt"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        },
+        "warnings": {
+          "items": {
+            "properties": {
+              "actions": {
+                "items": {
+                  "enum": [
+                    "stop",
+                    "park",
+                    "retry",
+                    "hold_queue",
+                    "open_workflow"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "dismissed": {
+                "properties": {
+                  "at": {
+                    "type": "number"
+                  },
+                  "value": {
+                    "type": "number"
+                  },
+                  "verdict": {
+                    "enum": [
+                      "expected",
+                      "real"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "at",
+                  "verdict"
+                ],
+                "type": "object"
+              },
+              "evidence": {
+                "items": {
+                  "properties": {
+                    "attempt": {
+                      "type": "number"
+                    },
+                    "chip": {
+                      "enum": [
+                        "time",
+                        "tokens",
+                        "failed",
+                        "attempts",
+                        "usual"
+                      ],
+                      "type": "string"
+                    },
+                    "eventId": {
+                      "type": "string"
+                    },
+                    "label": {
+                      "type": "string"
+                    },
+                    "run": {
+                      "type": "string"
+                    },
+                    "stage": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "label"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "id": {
+                "type": "string"
+              },
+              "kind": {
+                "type": "string"
+              },
+              "p90": {
+                "type": "number"
+              },
+              "plan": {
+                "type": "string"
+              },
+              "run": {
+                "type": "string"
+              },
+              "runs": {
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "scope": {
+                "enum": [
+                  "run",
+                  "workflow",
+                  "plan",
+                  "slot",
+                  "factory"
+                ],
+                "type": "string"
+              },
+              "score": {
+                "type": "number"
+              },
+              "severity": {
+                "enum": [
+                  "warn",
+                  "bad"
+                ],
+                "type": "string"
+              },
+              "since": {
+                "type": "number"
+              },
+              "stage": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "unit": {
+                "enum": [
+                  "tokens",
+                  "usd",
+                  "sec",
+                  "attempts",
+                  "pct",
+                  "count"
+                ],
+                "type": "string"
+              },
+              "usual": {
+                "type": "number"
+              },
+              "value": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "id",
+              "kind",
+              "severity",
+              "scope",
+              "since",
+              "text",
+              "score",
+              "evidence",
+              "actions"
+            ],
+            "type": "object"
+          },
+          "type": "array"
+        }
+      },
+      "required": [
+        "cards",
+        "slots",
+        "queue",
+        "lanes",
+        "questions",
+        "needRuns",
+        "costs",
+        "tickets",
+        "statuses"
+      ],
+      "type": "object"
+    }
+  }
+}

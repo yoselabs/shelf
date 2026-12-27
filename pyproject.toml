@@ -70,6 +70,9 @@ any-drain = { workspace = true }
 any-eventlog = { workspace = true }
 any-question = { workspace = true }
 any-allowlist = { workspace = true }
+any-test-results = { workspace = true }
+any-repo-detect = { workspace = true }
+factory-ui = { workspace = true }
 any-stall = { workspace = true }
 any-budget = { workspace = true }
 any-route = { workspace = true }
@@ -211,6 +214,9 @@ testpaths = [
     "packages/any-eventlog/tests",
     "packages/any-question/tests",
     "packages/any-allowlist/tests",
+    "packages/any-test-results/tests",
+    "packages/any-repo-detect/tests",
+    "packages/factory-ui/tests",
     "packages/any-stall/tests",
     "packages/any-budget/tests",
     "packages/any-route/tests",
@@ -351,6 +357,9 @@ root_packages = [
     "any_eventlog",
     "any_question",
     "any_allowlist",
+    "any_test_results",
+    "any_repo_detect",
+    "factory_ui",
     "any_stall",
     "any_budget",
     "any_route",
@@ -479,6 +488,9 @@ source_modules = [
     "any_eventlog",
     "any_question",
     "any_allowlist",
+    "any_test_results",
+    "any_repo_detect",
+    "factory_ui",
     "any_stall",
     "any_budget",
     "any_route",
@@ -609,6 +621,9 @@ modules = [
     "any_eventlog",
     "any_question",
     "any_allowlist",
+    "any_test_results",
+    "any_repo_detect",
+    "factory_ui",
     "any_stall",
     "any_budget",
     "any_route",
@@ -891,6 +906,10 @@ ignore_imports = [
     "any_agent.version_check -> app_dirs",
     # Disposable release evidence is replaced atomically so concurrent readiness calls never see a torn cache.
     "any_agent.version_check -> atomic_io",
+    # A login Codex refreshed in a generated home replaces the real auth.json atomically, never torn.
+    # A generated Codex home is made under the shared XDG cache convention, beside the caller's own CODEX_HOME.
+    "any_agent.harnesses.codex_overlay -> app_dirs",
+    "any_agent.harnesses.codex_overlay -> atomic_io",
     "any_proc.run -> stream_proc",
     "any_proc.testing -> stream_proc",
     "any_proc.fakes -> stream_proc",
@@ -974,7 +993,7 @@ search-path = ["tools/exemption", "tools/tag_check", "tools/consumer_smoke", "to
 #
 # docs/thoughts and docs/research are raw evidence (quoted owner words, tool output, notes written in passing), kept as written.
 # Shell activity corpus is captured source: search expressions must retain their original spelling.
-skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache,docs/thoughts/*,docs/research/*,packages/*/bench/corpus/*,packages/*/bench/outputs/*,packages/*/tests/fixtures/*.html,packages/any-shell-policy/tests/read_only_corpus.jsonl"
+skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache,docs/thoughts/*,docs/research/*,packages/*/bench/corpus/*,packages/*/bench/outputs/*,packages/*/tests/fixtures/*.html,packages/factory-ui/src/factory_ui/page/*,packages/factory-ui/src/factory_ui/contract/*,packages/any-shell-policy/tests/read_only_corpus.jsonl"
 # doctrine/glossary coinages the dictionary flags but we mean on purpose.
 ignore-words-list = "notin,wins,ontology,noqa,crate,ba,te,alls,errorprone,haa,statics,uptodate"
 # A glob's case class (`[Ll]ibrary/` in a .gitignore) is not a word.
@@ -1141,7 +1160,7 @@ repo-tests = "tests"
 "test_any_sandbox.py" = ["*"]
 "test_blueprint_skill.py" = ["skills/*", ".config/*"]
 "test_catalog_projection.py" = ["catalog/*", "tools/*", "use-cases/*"]
-"test_catalog_release_is_current.py" = ["catalog/*", "packages/*/pyproject.toml", "packages/*/src/*", "skills/*"]
+"test_catalog_release_is_current.py" = ["catalog/*", "packages/*/pyproject.toml", "packages/*/src/*", "skills/*", "ui/*"]
 "test_consumer_smoke.py" = ["tools/*", "packages/*"]
 "test_consumer_replay*.py" = ["tools/*", "packages/*", "tests/test_consumer_smoke.py", "tests/test_consumer_replay.py"]
 "test_release_requires_replay.py" = ["tools/*", "packages/*", "tests/test_release_check.py"]
@@ -1811,6 +1830,9 @@ ancestors = [
     "any_eventlog",
     "any_question",
     "any_allowlist",
+    "any_test_results",
+    "any_repo_detect",
+    "factory_ui",
     "any_stall",
     "any_budget",
     "any_route",

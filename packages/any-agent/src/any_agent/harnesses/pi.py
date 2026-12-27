@@ -11,6 +11,7 @@ from any_agent.access import PiAccess
 from any_agent.context import ContextUsage, context_input
 from any_agent.pin import installed_version
 from any_agent.protocol import Evidence, LaunchInputs, LaunchSpec, Quiet, Summary, word
+from any_agent.quota import stated_limit
 from any_agent.tool_call import file_paths
 from any_agent.watch import Limits
 
@@ -19,6 +20,23 @@ if TYPE_CHECKING:
 
 READ_TOOLS = "read,grep,find,ls"
 WRITE_TOOLS = "read,bash,edit,write,grep,find,ls"
+REFUSAL_WORDS = ("refusal", "sensitive", "content_filter", "safety", "image_safety")
+TRUNCATED = "PI response truncated: final stopReason length"
+QUIET_EVENTS = (
+    "agent_end",
+    "message_start",
+    "message_update",
+    "tool_execution_update",
+    "compaction_start",
+    "queue_update",
+    "entry_appended",
+    "session_info_changed",
+    "thinking_level_changed",
+    "summarization_retry_scheduled",
+    "summarization_retry_attempt_start",
+    "summarization_retry_finished",
+    "bash_execution_update",
+)
 
 
 def content_text(value: Json) -> str | None:
@@ -43,6 +61,7 @@ class PiHarness(Quiet):
         self.aborted = False
         self.cwd: str | None = None
         self.usage: ev.Tokens | None = None
+        self.last_stop = ""
 
     def supported(self) -> bool:
         return False
@@ -63,7 +82,7 @@ class PiHarness(Quiet):
         self.evidence = Evidence(ref=i.resume, effort=i.effort, harness_version=installed_version(i.exe, i.env) or "")
         self.calls.clear()
         self.seen.clear()
-        self.settled, self.aborted, self.usage = False, False, None
+        self.settled, self.aborted, self.usage, self.last_stop = False, False, None, ""
         argv = [i.exe, "--mode", "json", "-p", "--approve" if i.access_policy.trust_project else "--no-approve"]
         argv += ["--no-extensions", "--no-mcp", "--no-skills", "--no-prompt-templates", "--no-themes"]
         argv += ["--tools", WRITE_TOOLS if i.write else READ_TOOLS]
@@ -108,15 +127,27 @@ class PiHarness(Quiet):
         elif kind == "auto_retry_start":
             self.settled = False
             e.transient, e.error = text(raw.get("errorMessage")), ""
-            out = [ev.HarnessError(text=e.transient, kind="transient")]
+            out = [ev.Reconnecting(n=opt_int(raw.get("attempt")) or 0, of=opt_int(raw.get("maxAttempts")) or 0, text=e.transient)]
         elif kind == "auto_retry_end":
             e.transient = ""
             out = [] if raw.get("success") else self._error(text(raw.get("finalError")) or "PI retry failed")
         elif kind in ("error", "extension_error"):
             out = self._error(text(raw.get("message") or raw.get("error")))
-        elif kind not in ("agent_end", "message_start", "message_update", "tool_execution_update"):
+        elif kind == "compaction_end":
+            out = self._compacted(raw)
+        elif kind not in QUIET_EVENTS:
             out = [ev.Unknown(type=kind[:60])]
         return out
+
+    def _compacted(self, raw: dict[str, Json]) -> list[ev.HarnessEvent]:
+        e, result = self.evidence, obj(raw.get("result"))
+        if raw.get("aborted") is True or not result:
+            failed = text(raw.get("errorMessage"))
+            return [ev.HarnessError(text=failed, kind="transient")] if failed else []
+        e.context = (e.context or ContextUsage()).compacted()
+        if isinstance(result.get("usage"), dict):
+            e.steps.append({"usage": obj(result["usage"]), "compaction": True})
+        return [e.context]
 
     def _error(self, message: str) -> list[ev.HarnessEvent]:
         self.evidence.error = message
@@ -177,6 +208,9 @@ class PiHarness(Quiet):
             out.append(ev.Msg(text=answer, final=False))
         if isinstance(message.get("usage"), dict):
             out.append(self._usage(obj(message["usage"])))
+        self.last_stop = text(message.get("stopReason"))
+        raw_stop = text(message.get("rawStopReason"))
+        e.refusal = raw_stop if self.last_stop == "error" and raw_stop.lower() in REFUSAL_WORDS else ""
         if message.get("stopReason") in ("error", "aborted"):
             out += self._error(text(message.get("errorMessage")) or "PI assistant response aborted")
         return out
@@ -202,8 +236,10 @@ class PiHarness(Quiet):
 
     def summary(self, rc: int | None, out: str, err: str, stop: str | None, timed_out: bool) -> Summary:
         e = self.evidence
-        complete = self.settled and not self.aborted and not timed_out and not stop and rc == 0 and not e.error
-        cost = sum(num(obj(obj(step.get("usage")).get("cost")).get("total")) for step in e.steps)
+        truncated = self.last_stop == "length"
+        complete = self.settled and not self.aborted and not timed_out and not stop and rc == 0 and not e.error and not truncated
+        costs = [obj(obj(step.get("usage")).get("cost")).get("total") for step in e.steps]
+        known = [float(c) for c in costs if isinstance(c, int | float) and not isinstance(c, bool)]
         res: dict[str, Json] = {
             "ref": e.ref,
             "tokens": e.tokens,
@@ -215,7 +251,7 @@ class PiHarness(Quiet):
             "usage_incomplete": not complete,
             "steps": e.steps,
         }
-        vendor = e.error or (err if rc != 0 and not stop else "")
+        vendor = e.error or (err if rc != 0 and not stop else "") or (TRUNCATED if truncated else "")
         if not complete and not vendor and not stop and not timed_out:
             vendor = "PI stream did not settle successfully"
         return Summary(
@@ -227,11 +263,13 @@ class PiHarness(Quiet):
             work=e.work,
             stands=complete and bool(e.last),
             tail=err or e.last,
-            cost=float(cost),
+            cost=sum(known) if known else None,
+            rate_limits=stated_limit(vendor),
             model=e.model,
             harness_version=e.harness_version,
             harness=self.kind,
             effort=e.effort,
+            refusal=e.refusal,
         )
 
     def vendor_error(self, rc: int | None) -> str:

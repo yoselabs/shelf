@@ -1,0 +1,10 @@
+seq = 240
+date = "2026-12-27"
+event = "delivery"
+software = "ui-contract"
+release = "ui-contract-v0.1.0"
+actor = "shelf"
+consumer = "yosefactory"
+verdict = ""
+cost = ""
+note = "First UI package: CostRow and totalSpent, proving the ui/ pnpm workspace. Git-subpath install tested from a clean folder."
