@@ -16,7 +16,7 @@ from tools.consumer_replay import consumer_replay as cr
 if TYPE_CHECKING:
     from pathlib import Path
 
-LIMIT = 15.0
+LIMIT = 4.0
 
 OWN_SESSION = """\
 import pathlib, subprocess, sys
