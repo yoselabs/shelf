@@ -58,44 +58,54 @@ export function floor(root: HTMLElement, opts: FloorOptions): Floor {
     return PILL[s.state];
   }
 
+  function detailBit(s: FloorSlot): string {
+    if (s.state === "starting") {
+      const age = s.since === undefined ? "" : ` ${fmtAge(now() - s.since)}`;
+      return `starting${age}${s.startup ? ` · ${s.startup}` : ""}`;
+    }
+    if (s.state === "waiting") {
+      return s.wait ? waitText(s.wait, now()) : (s.doing ?? "Waiting");
+    }
+    if (!s.doing) {
+      return "";
+    }
+    return `${s.doing}${s.since !== undefined && s.state !== "held" ? ` · ${fmtAge(now() - s.since)}` : ""}`;
+  }
+
+  function subBits(s: FloorSlot, ticket: { id: string }): string[] {
+    return [ticket.id, detailBit(s), s.state === "held" ? (s.idleWhy ?? "") : ""].filter(Boolean);
+  }
+
+  function ticketRow(art: HTMLElement, s: FloorSlot, ticket: NonNullable<FloorSlot["ticket"]>): void {
+    art.append(el("div", "yf-title", ticket.title), el("div", "yf-sub", subBits(s, ticket).join(" · ")));
+    art.tabIndex = 0;
+    const open = () => opts.onSelect?.(ticket.id);
+    art.onclick = open;
+    art.onkeydown = (e) => {
+      if (e.key === "Enter") {
+        open();
+      }
+    };
+  }
+
+  function headEl(s: FloorSlot): HTMLElement {
+    const head = el("div", "yf-head");
+    head.append(el("b", undefined, s.name), el("span", "yf-lane", s.lane), el("span", "yf-pill", pill(s)));
+    if (s.problems) {
+      head.append(el("span", "yf-warn", `⚠ ${s.problems}`));
+    }
+    return head;
+  }
+
   function row(s: FloorSlot): HTMLElement {
     const art = el("article", "yf-slot");
     art.dataset.state = s.state;
     if (s.state === "waiting" && s.wait) {
       art.dataset.tone = waitTone(s.wait, now());
     }
-    const head = el("div", "yf-head");
-    head.append(el("b", undefined, s.name), el("span", "yf-lane", s.lane), el("span", "yf-pill", pill(s)));
-    if (s.problems) {
-      head.append(el("span", "yf-warn", `⚠ ${s.problems}`));
-    }
-    art.append(head);
+    art.append(headEl(s));
     if (s.ticket) {
-      const t = el("div", "yf-title", s.ticket.title);
-      const bits = [s.ticket.id];
-      if (s.state === "starting") {
-        bits.push(`starting${s.since === undefined ? "" : ` ${fmtAge(now() - s.since)}`}${s.startup ? ` · ${s.startup}` : ""}`);
-      } else if (s.state === "waiting") {
-        bits.push(s.wait ? waitText(s.wait, now()) : (s.doing ?? "Waiting"));
-      } else if (s.doing) {
-        bits.push(`${s.doing}${s.since !== undefined && s.state !== "held" ? ` · ${fmtAge(now() - s.since)}` : ""}`);
-      }
-      if (s.state === "held" && s.idleWhy) {
-        bits.push(s.idleWhy);
-      }
-      art.append(t, el("div", "yf-sub", bits.join(" · ")));
-      art.tabIndex = 0;
-      const open = () => {
-        if (s.ticket) {
-          opts.onSelect?.(s.ticket.id);
-        }
-      };
-      art.onclick = open;
-      art.onkeydown = (e) => {
-        if (e.key === "Enter") {
-          open();
-        }
-      };
+      ticketRow(art, s, s.ticket);
     } else {
       art.append(el("div", "yf-title", s.state === "free" ? "Free" : "Idle"), el("div", "yf-sub", s.idleWhy ?? ""));
     }

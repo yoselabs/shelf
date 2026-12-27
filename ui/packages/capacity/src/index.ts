@@ -120,6 +120,96 @@ function bar(used: number | null | undefined, forecast: number | null | undefine
   return wrap;
 }
 
+function whoEl(l: CapacityLane, t: number): HTMLElement {
+  const who = el("div", "yc2-who");
+  const title = el("b", undefined, l.name);
+  if (l.order !== undefined) {
+    title.prepend(el("span", "yc2-order", `${l.order} `));
+  }
+  who.append(title, el("small", undefined, [l.plan, l.model].filter(Boolean).join(" · ")));
+  if (l.role) {
+    const badge = el("span", "yc2-role", roleText(l, l.role, t));
+    badge.dataset.role = l.role;
+    who.append(badge);
+  }
+  return who;
+}
+
+function roleText(l: CapacityLane, role: NonNullable<CapacityLane["role"]>, t: number): string {
+  if (role !== "exhausted") {
+    return ROLE[role] ?? "";
+  }
+  return `✕ USED UP${l.exhaustedUntil ? ` · back at ${fmtClock(l.exhaustedUntil, t)}` : ""}`;
+}
+
+function usageEls(l: CapacityLane, t: number): HTMLElement[] {
+  if (l.usageKnown === false) {
+    return [el("div", "yc2-mut yc2-nousage", `usage not reported · ${l.launches ?? 0} launches · ${fmtTokens(l.tokens)}`)];
+  }
+  if (l.role === "exhausted") {
+    const full = bar(100, null, "");
+    full.classList.add("yc2-hatched");
+    return [full];
+  }
+  const tone = TONE[l.state] ?? "";
+  const w = el("div", "yc2-win");
+  w.append(
+    el("span", undefined, `${l.windowLabel ?? "5-hour"} ${pct(l.windowPct)} used`),
+    bar(l.windowPct, l.forecastPct, tone),
+    el("span", "yc2-mut", resetsText(l, t)),
+  );
+  const wk = el("div", "yc2-win");
+  wk.append(el("span", undefined, `week ${pct(l.weekPct)} used`), bar(l.weekPct, l.weekPct, (l.weekPct ?? 0) >= 100 ? "bad" : ""));
+  return [w, wk];
+}
+
+function chipEls(l: CapacityLane, onTicket: ((id: string) => void) | undefined): HTMLElement[] {
+  const chips: HTMLElement[] = [];
+  for (const [ids, wait] of [
+    [l.running, false],
+    [l.waiting, true],
+  ] as const) {
+    for (const id of ids) {
+      const b = el("button", "yc2-chip", `${wait ? "▷" : "▶"} ${id}${wait ? " waits" : ""}`);
+      b.type = "button";
+      b.onclick = () => onTicket?.(id);
+      chips.push(b);
+    }
+  }
+  return chips;
+}
+
+function midEl(l: CapacityLane, t: number, onTicket: ((id: string) => void) | undefined): HTMLElement {
+  const mid = el("div", "yc2-mid");
+  mid.append(...usageEls(l, t));
+  if (l.forecast) {
+    mid.append(el("div", "yc2-fx", l.forecast));
+  }
+  if (laneStale(l, t)) {
+    mid.append(el("div", "yc2-mut", `numbers are ${age(t - must(l.statusAt))} old · refresh the usage feed`));
+  }
+  const use = el("div", "yc2-use yc2-mut");
+  if (l.slots.length > 0) {
+    use.append(el("span", undefined, `slots: ${l.slots.join(", ")}`));
+  }
+  use.append(...chipEls(l, onTicket));
+  mid.append(use);
+  return mid;
+}
+
+function laneRow(l: CapacityLane, t: number, onTicket: ((id: string) => void) | undefined): HTMLElement {
+  const r = el("div", "yc2-lane");
+  r.dataset.state = l.state;
+  if (l.role) {
+    r.dataset.role = l.role;
+  }
+  if (laneStale(l, t)) {
+    r.dataset.stale = "true";
+  }
+  r.append(ring(l, t), whoEl(l, t), midEl(l, t, onTicket));
+  return r;
+}
+
 export function capacity(root: HTMLElement, initial: CapacityLane[], opts: CapacityOptions = {}): Capacity {
   let lanes = initial;
   const now = opts.now ?? (() => Date.now() / 1000);
@@ -128,76 +218,7 @@ export function capacity(root: HTMLElement, initial: CapacityLane[], opts: Capac
   function render(): void {
     const t = now();
     const ordered = lanes.some((l) => l.order !== undefined);
-    const rows = lanesSorted(lanes).map((l) => {
-      const stale = laneStale(l, t);
-      const r = el("div", "yc2-lane");
-      r.dataset.state = l.state;
-      if (l.role) {
-        r.dataset.role = l.role;
-      }
-      if (stale) {
-        r.dataset.stale = "true";
-      }
-      const who = el("div", "yc2-who");
-      const title = el("b", undefined, l.name);
-      if (l.order !== undefined) {
-        title.prepend(el("span", "yc2-order", `${l.order} `));
-      }
-      who.append(title, el("small", undefined, [l.plan, l.model].filter(Boolean).join(" · ")));
-      if (l.role) {
-        const badge = el(
-          "span",
-          "yc2-role",
-          l.role === "exhausted" ? `✕ USED UP${l.exhaustedUntil ? ` · back at ${fmtClock(l.exhaustedUntil, t)}` : ""}` : ROLE[l.role],
-        );
-        badge.dataset.role = l.role;
-        who.append(badge);
-      }
-      const mid = el("div", "yc2-mid");
-      const resets = resetsText(l, t);
-      const tone = TONE[l.state] ?? "";
-      const w = el("div", "yc2-win");
-      w.append(
-        el("span", undefined, `${l.windowLabel ?? "5-hour"} ${pct(l.windowPct)} used`),
-        bar(l.windowPct, l.forecastPct, tone),
-        el("span", "yc2-mut", resets),
-      );
-      const wk = el("div", "yc2-win");
-      wk.append(el("span", undefined, `week ${pct(l.weekPct)} used`), bar(l.weekPct, l.weekPct, (l.weekPct ?? 0) >= 100 ? "bad" : ""));
-      if (l.usageKnown === false) {
-        mid.append(el("div", "yc2-mut yc2-nousage", `usage not reported · ${l.launches ?? 0} launches · ${fmtTokens(l.tokens)}`));
-      } else if (l.role === "exhausted") {
-        const full = bar(100, null, "");
-        full.classList.add("yc2-hatched");
-        mid.append(full);
-      } else {
-        mid.append(w, wk);
-      }
-      if (l.forecast) {
-        mid.append(el("div", "yc2-fx", l.forecast));
-      }
-      if (stale) {
-        mid.append(el("div", "yc2-mut", `numbers are ${age(t - must(l.statusAt))} old · refresh the usage feed`));
-      }
-      const use = el("div", "yc2-use yc2-mut");
-      if (l.slots.length > 0) {
-        use.append(el("span", undefined, `slots: ${l.slots.join(", ")}`));
-      }
-      for (const [ids, wait] of [
-        [l.running, false],
-        [l.waiting, true],
-      ] as const) {
-        for (const id of ids) {
-          const b = el("button", "yc2-chip", `${wait ? "▷" : "▶"} ${id}${wait ? " waits" : ""}`);
-          b.type = "button";
-          b.onclick = () => opts.onTicket?.(id);
-          use.append(b);
-        }
-      }
-      mid.append(use);
-      r.append(ring(l, t), who, mid);
-      return r;
-    });
+    const rows = lanesSorted(lanes).map((l) => laneRow(l, t, opts.onTicket));
     const kids: HTMLElement[] = [];
     if (ordered) {
       kids.push(el("p", "yc2-summary", capacitySummary(lanes, t, opts.waitingRuns ?? [])));

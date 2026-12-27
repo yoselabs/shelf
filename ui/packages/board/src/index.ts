@@ -3,6 +3,7 @@ import { must } from "@shelf/ui-contract/must";
 import { clock, unseen } from "@shelf/ui-contract/summary";
 import { waitText } from "@shelf/ui-contract/waiting";
 
+const newCount = (n: number, word: string): string => (n ? `${n} new ${word}${n === 1 ? "" : "s"}` : "");
 const HEALTH_TITLE: Record<string, string> = { stuck: "maybe stuck", quiet: "quiet", blocked: "waiting for you" };
 
 export interface LaneDef {
@@ -45,16 +46,7 @@ export function board(el: HTMLElement, opts: BoardOptions): Board {
     }
   }
 
-  function cardEl(c: RunCard, l: LaneDef): HTMLElement {
-    const d = document.createElement("div");
-    d.className = "yb-card";
-    d.draggable = true;
-    d.tabIndex = 0;
-    d.dataset.id = c.id;
-    d.style.setProperty("--yb-c", l.color);
-    const t = document.createElement("div");
-    t.className = "yb-title";
-    t.textContent = c.title;
+  function metaEl(c: RunCard): HTMLElement {
     const m = document.createElement("div");
     m.className = "yb-meta";
     const hot = c.budgetUsd !== undefined && c.cost !== null && c.cost >= c.budgetUsd * 0.8;
@@ -66,62 +58,94 @@ export function board(el: HTMLElement, opts: BoardOptions): Board {
         m.append(s);
       }
     }
-    if (c.budgetUsd !== undefined && c.cost !== null && c.cost >= c.budgetUsd) {
-      d.dataset.overBudget = "true";
+    return m;
+  }
+
+  function healthEl(c: RunCard, health: string): HTMLElement {
+    const h = document.createElement("div");
+    h.className = "yb-health";
+    h.dataset.health = health;
+    const dot = document.createElement("span");
+    dot.className = "yb-hdot";
+    dot.title = HEALTH_TITLE[health] ?? "working";
+    h.append(dot);
+    const bits: string[] = [];
+    if (c.elapsedSec !== undefined) {
+      bits.push(clock(c.elapsedSec));
     }
-    d.append(t, m);
+    if (c.failed) {
+      bits.push(`${c.failed} failed`);
+    }
+    h.append(bits.join(" · "));
+    return h;
+  }
+
+  function waitEl(wait: NonNullable<RunCard["wait"]>): HTMLElement {
+    const w = document.createElement("div");
+    w.className = "yb-wait";
+    w.textContent = waitText(wait, (opts.now ?? (() => Date.now() / 1000))());
+    return w;
+  }
+
+  function newDot(fresh: { failures: number; questions: number }): HTMLElement {
+    const dot = document.createElement("span");
+    dot.className = "yb-new";
+    dot.dataset.kind = fresh.questions > 0 ? "question" : "failure";
+    const news = [newCount(fresh.failures, "failure"), newCount(fresh.questions, "question")].filter(Boolean);
+    dot.title = `${news.join(", ")} since you last looked`;
+    dot.setAttribute("role", "img");
+    dot.setAttribute("aria-label", dot.title);
+    return dot;
+  }
+
+  function statusEls(c: RunCard): HTMLElement[] {
+    const out: HTMLElement[] = [];
     if (c.wait) {
-      d.dataset.waiting = "true";
-      const w = document.createElement("div");
-      w.className = "yb-wait";
-      w.textContent = waitText(c.wait, (opts.now ?? (() => Date.now() / 1000))());
-      d.append(w);
+      out.push(waitEl(c.wait));
     } else if (c.health && c.lane !== "ready" && c.lane !== "done") {
-      const h = document.createElement("div");
-      h.className = "yb-health";
-      h.dataset.health = c.health;
-      const dot = document.createElement("span");
-      dot.className = "yb-hdot";
-      dot.title = HEALTH_TITLE[c.health] ?? "working";
-      h.append(dot);
-      const bits: string[] = [];
-      if (c.elapsedSec !== undefined) {
-        bits.push(clock(c.elapsedSec));
-      }
-      if (c.failed) {
-        bits.push(`${c.failed} failed`);
-      }
-      h.append(bits.join(" · "));
-      d.append(h);
+      out.push(healthEl(c, c.health));
     }
     const fresh = unseen(c.attention, opts.seenAt?.(c.id) ?? Number.POSITIVE_INFINITY);
     if (fresh.failures + fresh.questions > 0) {
-      const dot = document.createElement("span");
-      dot.className = "yb-new";
-      dot.dataset.kind = fresh.questions > 0 ? "question" : "failure";
-      const news = [
-        fresh.failures ? `${fresh.failures} new ${fresh.failures === 1 ? "failure" : "failures"}` : "",
-        fresh.questions ? `${fresh.questions} new ${fresh.questions === 1 ? "question" : "questions"}` : "",
-      ].filter(Boolean);
-      dot.title = `${news.join(", ")} since you last looked`;
-      dot.setAttribute("role", "img");
-      dot.setAttribute("aria-label", dot.title);
-      d.append(dot);
+      out.push(newDot(fresh));
     }
+    return out;
+  }
+
+  function cardKey(c: RunCard, e: KeyboardEvent): void {
+    const i = lanes.findIndex((x) => x.id === c.lane);
+    const next = lanes[i + 1];
+    const prev = lanes[i - 1];
+    if (e.key === "ArrowRight" && next) {
+      move(c.id, next.id, true);
+    } else if (e.key === "ArrowLeft" && prev) {
+      move(c.id, prev.id, true);
+    } else if (e.key === "Enter") {
+      onSelect?.(c);
+    }
+  }
+
+  function cardEl(c: RunCard, l: LaneDef): HTMLElement {
+    const d = document.createElement("div");
+    d.className = "yb-card";
+    d.draggable = true;
+    d.tabIndex = 0;
+    d.dataset.id = c.id;
+    d.style.setProperty("--yb-c", l.color);
+    const t = document.createElement("div");
+    t.className = "yb-title";
+    t.textContent = c.title;
+    if (c.budgetUsd !== undefined && c.cost !== null && c.cost >= c.budgetUsd) {
+      d.dataset.overBudget = "true";
+    }
+    d.append(t, metaEl(c));
+    if (c.wait) {
+      d.dataset.waiting = "true";
+    }
+    d.append(...statusEls(c));
     d.ondragstart = (e) => e.dataTransfer?.setData("text/plain", c.id);
     d.onclick = () => onSelect?.(c);
-    d.onkeydown = (e) => {
-      const i = lanes.findIndex((x) => x.id === c.lane);
-      const next = lanes[i + 1];
-      const prev = lanes[i - 1];
-      if (e.key === "ArrowRight" && next) {
-        move(c.id, next.id, true);
-      } else if (e.key === "ArrowLeft" && prev) {
-        move(c.id, prev.id, true);
-      } else if (e.key === "Enter") {
-        onSelect?.(c);
-      }
-    };
+    d.onkeydown = (e) => cardKey(c, e);
     return d;
   }
 
