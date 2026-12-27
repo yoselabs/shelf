@@ -3,15 +3,12 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "definitions": {
     "Snapshot": {
-      "additionalProperties": false,
       "properties": {
         "cards": {
           "items": {
-            "additionalProperties": false,
             "properties": {
               "attention": {
                 "items": {
-                  "additionalProperties": false,
                   "properties": {
                     "at": {
                       "type": "number"
@@ -83,7 +80,6 @@
                 "type": "string"
               },
               "wait": {
-                "additionalProperties": false,
                 "properties": {
                   "node": {
                     "type": "string"
@@ -120,7 +116,6 @@
         },
         "cases": {
           "items": {
-            "additionalProperties": false,
             "properties": {
               "caseId": {
                 "type": "string"
@@ -130,7 +125,6 @@
               },
               "trials": {
                 "items": {
-                  "additionalProperties": false,
                   "properties": {
                     "attempts": {
                       "type": "number"
@@ -179,7 +173,6 @@
                     },
                     "stages": {
                       "items": {
-                        "additionalProperties": false,
                         "properties": {
                           "name": {
                             "type": "string"
@@ -238,7 +231,6 @@
         },
         "costs": {
           "items": {
-            "additionalProperties": false,
             "properties": {
               "budgetUsd": {
                 "type": "number"
@@ -262,14 +254,12 @@
           "type": "array"
         },
         "landing": {
-          "additionalProperties": false,
           "properties": {
             "enabled": {
               "type": "boolean"
             },
             "items": {
               "items": {
-                "additionalProperties": false,
                 "properties": {
                   "detail": {
                     "type": "string"
@@ -348,7 +338,6 @@
         },
         "lanes": {
           "items": {
-            "additionalProperties": false,
             "properties": {
               "exhaustedUntil": {
                 "type": [
@@ -467,7 +456,6 @@
         },
         "needRuns": {
           "items": {
-            "additionalProperties": false,
             "properties": {
               "failedGate": {
                 "type": "string"
@@ -507,7 +495,6 @@
         },
         "questions": {
           "items": {
-            "additionalProperties": false,
             "properties": {
               "answer": {
                 "type": "string"
@@ -551,7 +538,6 @@
         },
         "queue": {
           "items": {
-            "additionalProperties": false,
             "properties": {
               "id": {
                 "type": "string"
@@ -570,7 +556,6 @@
         },
         "runLines": {
           "items": {
-            "additionalProperties": false,
             "properties": {
               "activeSec": {
                 "type": [
@@ -579,7 +564,6 @@
                 ]
               },
               "baseline": {
-                "additionalProperties": false,
                 "properties": {
                   "basis": {
                     "enum": [
@@ -597,10 +581,8 @@
                     "type": "number"
                   },
                   "run": {
-                    "additionalProperties": false,
                     "properties": {
                       "activeSec": {
-                        "additionalProperties": false,
                         "properties": {
                           "p50": {
                             "type": "number"
@@ -616,7 +598,6 @@
                         "type": "object"
                       },
                       "costUsd": {
-                        "additionalProperties": false,
                         "properties": {
                           "p50": {
                             "type": "number"
@@ -632,7 +613,6 @@
                         "type": "object"
                       },
                       "freshTokens": {
-                        "additionalProperties": false,
                         "properties": {
                           "p50": {
                             "type": "number"
@@ -652,10 +632,8 @@
                   },
                   "stages": {
                     "additionalProperties": {
-                      "additionalProperties": false,
                       "properties": {
                         "activeSec": {
-                          "additionalProperties": false,
                           "properties": {
                             "p50": {
                               "type": "number"
@@ -671,7 +649,6 @@
                           "type": "object"
                         },
                         "freshTokens": {
-                          "additionalProperties": false,
                           "properties": {
                             "p50": {
                               "type": "number"
@@ -701,7 +678,6 @@
                 "type": "object"
               },
               "cap": {
-                "additionalProperties": false,
                 "properties": {
                   "activeSec": {
                     "type": "number"
@@ -750,7 +726,6 @@
                 "type": "string"
               },
               "position": {
-                "additionalProperties": false,
                 "properties": {
                   "attempt": {
                     "type": "number"
@@ -807,7 +782,6 @@
               },
               "stagesUsed": {
                 "items": {
-                  "additionalProperties": false,
                   "properties": {
                     "activeSec": {
                       "type": [
@@ -866,7 +840,6 @@
                 "type": "number"
               },
               "ticket": {
-                "additionalProperties": false,
                 "properties": {
                   "id": {
                     "type": "string"
@@ -883,7 +856,6 @@
               },
               "waits": {
                 "items": {
-                  "additionalProperties": false,
                   "properties": {
                     "from": {
                       "type": "number"
@@ -919,10 +891,8 @@
                 "type": "array"
               },
               "workflow": {
-                "additionalProperties": false,
                 "properties": {
                   "experiment": {
-                    "additionalProperties": false,
                     "properties": {
                       "arm": {
                         "type": "string"
@@ -955,7 +925,6 @@
                   },
                   "stages": {
                     "items": {
-                      "additionalProperties": false,
                       "properties": {
                         "id": {
                           "type": "string"
@@ -1000,7 +969,6 @@
         },
         "runs": {
           "additionalProperties": {
-            "additionalProperties": false,
             "properties": {
               "health": {
                 "type": "string"
@@ -1012,7 +980,6 @@
         },
         "slots": {
           "items": {
-            "additionalProperties": false,
             "properties": {
               "doing": {
                 "type": "string"
@@ -1052,7 +1019,6 @@
                 "type": "string"
               },
               "ticket": {
-                "additionalProperties": false,
                 "properties": {
                   "id": {
                     "type": "string"
@@ -1068,7 +1034,6 @@
                 "type": "object"
               },
               "wait": {
-                "additionalProperties": false,
                 "properties": {
                   "node": {
                     "type": "string"
@@ -1106,7 +1071,6 @@
         "stages": {
           "additionalProperties": {
             "items": {
-              "additionalProperties": false,
               "properties": {
                 "attempts": {
                   "type": "number"
@@ -1130,7 +1094,6 @@
                   "type": "string"
                 },
                 "proof": {
-                  "additionalProperties": false,
                   "properties": {
                     "after": {
                       "type": [
@@ -1176,7 +1139,6 @@
         },
         "statuses": {
           "additionalProperties": {
-            "additionalProperties": false,
             "properties": {
               "activeSec": {
                 "type": "number"
@@ -1185,14 +1147,12 @@
                 "type": "number"
               },
               "commands": {
-                "additionalProperties": false,
                 "properties": {
                   "failed": {
                     "type": "number"
                   },
                   "failures": {
                     "items": {
-                      "additionalProperties": false,
                       "properties": {
                         "at": {
                           "type": "number"
@@ -1235,7 +1195,6 @@
                 ]
               },
               "context": {
-                "additionalProperties": false,
                 "properties": {
                   "max": {
                     "type": [
@@ -1276,7 +1235,6 @@
               },
               "quota": {
                 "items": {
-                  "additionalProperties": false,
                   "properties": {
                     "label": {
                       "type": "string"
@@ -1307,7 +1265,6 @@
                 "type": "array"
               },
               "running": {
-                "additionalProperties": false,
                 "properties": {
                   "p95": {
                     "type": "number"
@@ -1335,7 +1292,6 @@
                 "type": "number"
               },
               "tokens": {
-                "additionalProperties": false,
                 "properties": {
                   "cacheCreate": {
                     "type": [
@@ -1371,7 +1327,6 @@
                 "type": "object"
               },
               "turns": {
-                "additionalProperties": false,
                 "properties": {
                   "last": {
                     "type": [
@@ -1411,11 +1366,9 @@
         },
         "tickets": {
           "additionalProperties": {
-            "additionalProperties": false,
             "properties": {
               "acceptance": {
                 "items": {
-                  "additionalProperties": false,
                   "properties": {
                     "done": {
                       "type": "boolean"
@@ -1452,7 +1405,6 @@
               },
               "links": {
                 "items": {
-                  "additionalProperties": false,
                   "properties": {
                     "title": {
                       "type": "string"
@@ -1489,7 +1441,6 @@
         },
         "waitingRuns": {
           "items": {
-            "additionalProperties": false,
             "properties": {
               "node": {
                 "type": "string"
@@ -1521,7 +1472,6 @@
         },
         "warnings": {
           "items": {
-            "additionalProperties": false,
             "properties": {
               "actions": {
                 "items": {
@@ -1537,7 +1487,6 @@
                 "type": "array"
               },
               "dismissed": {
-                "additionalProperties": false,
                 "properties": {
                   "at": {
                     "type": "number"
@@ -1561,7 +1510,6 @@
               },
               "evidence": {
                 "items": {
-                  "additionalProperties": false,
                   "properties": {
                     "attempt": {
                       "type": "number"
@@ -1600,23 +1548,7 @@
                 "type": "string"
               },
               "kind": {
-                "anyOf": [
-                  {
-                    "type": "string"
-                  },
-                  {
-                    "enum": [
-                      "burn",
-                      "slow",
-                      "retry_loop",
-                      "stuck",
-                      "quota",
-                      "same_failure",
-                      "preflight"
-                    ],
-                    "type": "string"
-                  }
-                ]
+                "type": "string"
               },
               "p90": {
                 "type": "number"

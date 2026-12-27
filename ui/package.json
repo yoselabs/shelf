@@ -11,7 +11,7 @@
     "coverage": "vitest run --coverage",
     "unused": "knip",
     "arch": "depcruise packages apps --config .dependency-cruiser.cjs",
-    "schemas": "ts-json-schema-generator --path packages/contract/src/follow.ts --type EventLine --tsconfig tsconfig.json -o ../packages/factory-ui/src/factory_ui/contract/event.schema.json && ts-json-schema-generator --path apps/factory/src/live.ts --type Snapshot --expose none --tsconfig tsconfig.json -o ../packages/factory-ui/src/factory_ui/contract/snapshot.schema.json"
+    "schemas": "ts-json-schema-generator --additional-properties --path packages/contract/src/follow.ts --type EventLine --tsconfig tsconfig.json -o ../packages/factory-ui/src/factory_ui/contract/event.schema.json && ts-json-schema-generator --additional-properties --path apps/factory/src/live.ts --type Snapshot --expose none --tsconfig tsconfig.json -o ../packages/factory-ui/src/factory_ui/contract/snapshot.schema.json"
   },
   "packageManager": "pnpm@10.28.0",
   "engines": {
