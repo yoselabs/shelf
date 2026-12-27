@@ -1048,6 +1048,7 @@ no-effect = [
     "LICENSE",
     "README.md",
     "AGENTS.md",
+    "CONTEXT.md",
 ]
 repo-tests = "tests"
 
@@ -1055,7 +1056,7 @@ repo-tests = "tests"
 # dependents instead of every package; a root file named nowhere here (and not in `no-effect`) still selects every package.
 # Evidence per entry (2026-11-27, grep over `packages/*/tests`, tests/, the root conftest and the plugins it loads) is in the commit that added it;
 # the arch-scans step (`tools/scan_rules`, gate_runner_python.reads_audit) fails when a test names a mapped file its package is not mapped for.
-# Left unmapped on purpose: `pyproject.toml`/`uv.lock` (the lock rule), `conftest.py` (loads into every suite), CONTEXT.md, .codex/, .task-loop.json.
+# Left unmapped on purpose: `pyproject.toml`/`uv.lock` (the lock rule), `conftest.py` (loads into every suite), .codex/, .task-loop.json.
 [tool.gate-runner.python.reads]
 "test-vectors/repo_paths.toml" = ["any-file", "git-porcelain"]
 "justfile" = ["blueprint", "gate-runner", "gate-runner-python"]

@@ -110,7 +110,7 @@ def test_the_onboarding_tests_run_only_when_an_onboarding_input_changes(repo: Pa
     [
         (["packages/leaf/src/leaf/x.py"], {"leaf"}),
         (["packages/base/src/base/x.py"], {"base", "middle", "top"}),
-        (["packages/top/README.md"], {"top"}),
+        (["packages/top/README.md"], set()),
         (["docs/x.md", "tests/test_x.py", "tools/x.py", "AGENTS.md"], set()),
         (["uv.lock"], {"base", "middle", "top", "leaf", "plug"}),
         (["justfile"], {"base", "middle", "top", "leaf", "plug"}),
@@ -576,3 +576,13 @@ def test_the_plan_resolves_only_the_packages_its_keys_are_made_of(committed: Pat
     for path, key in planned.items():
         if path.startswith("packages/"):
             assert key == select.fingerprint(committed, graph, path.split("/")[1], everything, Rules.load(committed), env=os.environ)
+
+
+@pytest.mark.parametrize("path", ["packages/base/README.md", "packages/base/CHANGELOG.md"])
+def test_a_packages_own_readme_or_changelog_selects_no_suite(repo: Path, path: str) -> None:
+    assert _pkgs(select.affected(repo, [path])) == set()
+
+
+@pytest.mark.parametrize("path", ["packages/base/src/base/templates/README.md", "packages/base/tests/CHANGELOG.md"])
+def test_markdown_deeper_in_a_package_still_selects_it_and_its_dependents(repo: Path, path: str) -> None:
+    assert _pkgs(select.affected(repo, [path])) == {"base", "middle", "top"}

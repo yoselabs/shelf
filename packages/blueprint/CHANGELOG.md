@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `just preflight` runs `typecheck` (the packages the change reaches), so a type error shows before the full gate. `apply` renders it into every Python repo.
 - `gate test` deletes its temporary test root in a detached process, so a large tree no longer holds the step open; a later run removes what a killed delete left.
 - `stack.hidden-files` reads what is hidden once, not three times, so an audit starts fewer `git` processes; `blueprint.testing.Repo` writes its empty git repo itself, with no `git init` and no auto-maintenance.
 - **`apply` adopts the rule floor itself when it moves the pin** (also `blueprint gate adopt`): it cuts the settings the floor replaces, pins the missing tools and the floor's Biome, declares modules for code no module holds, strips banned comments, runs the safe fixes and formatters, rebuilds a declared build output and writes the shrink-only records. It also freezes, shrink-only, the oversize files and folders and the schema docstrings it cannot move, and the banned comments in fixture files, which it never edits. The comments row names the call that keeps every docstring before the docstrings it keeps. A Python fixture is linted and never formatted.
