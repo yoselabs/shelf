@@ -6,7 +6,7 @@ write carries the state it was planned from, so a stale read fails loudly instea
 
 **Default view:** `plan(wanted, held)` then `apply(tracker, plan)`; each `Done.line` is one line of the sync's log.
 
-**Opt-ins:** `Policy` (never create, leave tasks no item names, reopen instead of warn); `any_tracker.beads.BeadsTracker` (the `beads` extra brings beads-client); `any_tracker.github.GitHubTracker` (GitHub Issues through the signed-in `gh` CLI); `any_tracker.testing` (`FakeTracker`, `tracker_contract`).
+**Opt-ins:** `Policy` (never create, leave tasks no item names, reopen instead of warn); `any_tracker.beads.BeadsTracker` (the `beads` extra brings beads-client); `any_tracker.github.GitHubTracker` (GitHub Issues through the signed-in `gh` CLI); `Dispatch` (ready, claim, renew, release, close-if-still-held; `BeadsTracker` only, over bd leases); `any_tracker.testing` (`FakeTracker`, `tracker_contract`, `FakeDispatch`, `dispatch_contract`).
 
 ```python
 from any_tracker import Item, apply, plan

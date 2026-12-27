@@ -10,9 +10,9 @@ import pytest
 from beads_client import Bd, BdError, BdRun, NewBead
 from beads_client.testing import FakeBdRunner
 
-from any_tracker import Close, Item, TrackerError, apply, plan
+from any_tracker import Close, Held, Item, TrackerError, apply, plan
 from any_tracker.beads import BeadsTracker
-from any_tracker.testing import Rig, tracker_contract
+from any_tracker.testing import DispatchRig, FakeDispatch, FakeTracker, Rig, dispatch_contract, tracker_contract
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -285,3 +285,92 @@ def test_a_real_bd_closes_a_done_item_equal_to_its_task_with_no_refresh(real_bd:
     assert step.refresh is None
     apply(tracker, plan([replace(owed, owed=False)], tracker.list(LABEL)))
     assert tracker.list(LABEL)[0].closed
+
+
+class LeasedBd:
+    def __init__(self) -> None:
+        self.fake = FakeBdRunner()
+        self.dark = False
+
+    def expire(self, bead_id: str) -> None:
+        self.fake.beads[bead_id]["lease_expires_at"] = "2000-01-01T00:00:00Z"
+
+    def __call__(self, argv: list[str], cwd: str | None) -> BdRun:
+        actor, verb, rest = argv[2], argv[3], argv[4:-1]
+        if verb in {"ready", "heartbeat", "unclaim", "reclaim"} and self.dark:
+            return BdRun(1, "", "dolt server unavailable")
+        handler = {"ready": self._ready, "heartbeat": self._heartbeat, "unclaim": self._unclaim, "reclaim": self._reclaim}.get(verb)
+        if handler is not None:
+            return handler(actor, rest)
+        out = self.fake(argv, cwd)
+        if verb == "update" and "--claim" in rest and out.code == 0:
+            self.fake.beads[rest[0]]["lease_expires_at"] = "2999-01-01T00:00:00Z"
+        return out
+
+    def _ready(self, _actor: str, rest: list[str]) -> BdRun:
+        label = rest[rest.index("--label") + 1] if "--label" in rest else ""
+        rows = [
+            self.fake.beads[i] | {"comment_count": 0}
+            for i, r in self.fake.beads.items()
+            if r["status"] == "open" and (not label or label in (r.get("labels") or []))
+        ]
+        return BdRun(0, json.dumps(rows) if rows else "", "")
+
+    def _heartbeat(self, actor: str, rest: list[str]) -> BdRun:
+        row = self.fake.beads.get(rest[0])
+        if row is None or row["status"] != "in_progress" or row.get("assignee") != actor:
+            return BdRun(1, "", f"cannot heartbeat {rest[0]}: not held by {actor}")
+        row["lease_expires_at"] = "2999-01-01T00:00:00Z"
+        return BdRun(0, json.dumps([row]), "")
+
+    def _unclaim(self, _actor: str, rest: list[str]) -> BdRun:
+        row = self.fake.beads[rest[0]]
+        want = rest[rest.index("--if-assignee") + 1]
+        if row.get("assignee") != want:
+            return BdRun(13, "", f"assignee mismatch: {rest[0]} is held by {row.get('assignee')!r}")
+        row.update(assignee="", status="open", lease_expires_at="")
+        return BdRun(0, json.dumps([row]), "")
+
+    def _reclaim(self, _actor: str, rest: list[str]) -> BdRun:
+        wanted = rest[rest.index("--id") + 1]
+        row = self.fake.beads[wanted]
+        lapsed = row["status"] == "in_progress" and str(row.get("lease_expires_at", "")).startswith("2000")
+        if lapsed:
+            row.update(assignee="", status="open", lease_expires_at="")
+        return BdRun(0, json.dumps({"reclaimed": [{"id": wanted}] if lapsed else []}), "")
+
+
+def test_the_beads_dispatch_meets_the_contract() -> None:
+    def make() -> DispatchRig:
+        leased = LeasedBd()
+        run = leased
+        mine, theirs = Bd("w1", exe="bd", run=run), Bd("w2", exe="bd", run=run)
+        admin = Bd("sync", exe="bd", run=run)
+
+        def go_dark() -> None:
+            leased.dark = True
+
+        return DispatchRig(BeadsTracker(admin), BeadsTracker(mine), BeadsTracker(theirs), LABEL, ("w1", "w2"), leased.expire, go_dark)
+
+    dispatch_contract(make)
+
+
+def test_the_fake_dispatch_meets_the_contract() -> None:
+    def make() -> DispatchRig:
+        fake = FakeTracker()
+        dispatch = FakeDispatch(fake)
+
+        def go_dark() -> None:
+            dispatch.down = True
+
+        return DispatchRig(fake, dispatch, dispatch, LABEL, ("w1", "w2"), dispatch.expire, go_dark)
+
+    dispatch_contract(make)
+
+
+def test_a_tracker_claims_only_as_the_actor_it_runs_as() -> None:
+    tracker = BeadsTracker(Bd("w1", exe="bd", run=LeasedBd()))
+    held = Held("x-1", "k:a", "f")
+    with pytest.raises(TrackerError) as refused:
+        tracker.claim(held, "w2")
+    assert refused.value.kind == "failed"

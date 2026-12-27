@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import json
+import time
+from contextlib import suppress
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from beads_client import Bd, BdError, NewBead
+from beads_client import Bd, BdError, CloseOutcome, NewBead
 
-from any_tracker.model import Held, Item, Revision, fingerprint
+from any_tracker.model import Claim, Held, Item, Revision, fingerprint
 from any_tracker.tracker import TrackerError, failed, key_held, stale
 
 if TYPE_CHECKING:
@@ -146,6 +148,70 @@ class BeadsTracker:
         except BdError as error:
             raise _failed(error) from error
         return [s for i, s in enumerate(states) if i == 0 or _shown(s) != _shown(states[i - 1])]
+
+    def ready(self, label: str, /) -> Sequence[Held]:
+        try:
+            return [_held(b, written_in=self._written_in(b)) for b in self._bd.ready(label)]
+        except BdError as error:
+            raise _failed(error) from error
+
+    def claim(self, task: Held, holder: str, /) -> Claim:
+        self._acts_as(holder)
+        try:
+            if not self._bd.claim(task.id) and not self._retaken(task.id):
+                msg = f"{task.id} is not free to claim"
+                raise stale(msg)
+        except BdError as error:
+            raise _failed(error) from error
+        return Claim(task.id, holder)
+
+    def renew(self, claim: Claim, /) -> None:
+        self._acts_as(claim.holder)
+        try:
+            self._still_held(claim)
+            self._bd.heartbeat(claim.id)
+        except BdError as error:
+            with suppress(BdError):
+                self._still_held(claim)
+            raise _failed(error) from error
+
+    def release(self, claim: Claim, /) -> None:
+        self._acts_as(claim.holder)
+        try:
+            if not self._bd.unclaim(claim.id, if_assignee=claim.holder):
+                msg = f"{claim.id} is no longer held by {claim.holder}"
+                raise stale(msg)
+        except BdError as error:
+            raise _failed(error) from error
+
+    def close_claimed(self, claim: Claim, reason: str, /) -> Held:
+        self._acts_as(claim.holder)
+        try:
+            result = self._bd.close_owned(claim.id, reason, if_assignee=claim.holder)
+            bead = self._bd.show(claim.id) if result.outcome is CloseOutcome.CLOSED else None
+        except BdError as error:
+            raise _failed(error) from error
+        if bead is None:
+            msg = f"{claim.id} was not closed: {result.outcome.value} {result.detail}".strip()
+            raise stale(msg) if result.outcome in {CloseOutcome.CLAIM_LOST, CloseOutcome.ALREADY_CLOSED} else failed(msg)
+        return _held(bead, written_in=True)
+
+    def _acts_as(self, holder: str) -> None:
+        if holder != self._bd.actor:
+            msg = f"this tracker acts as {self._bd.actor!r} and cannot claim for {holder!r}; use one tracker per holder"
+            raise failed(msg)
+
+    def _retaken(self, bead_id: str) -> bool:
+        found = self._bd.show(bead_id)
+        if found is None or found.status != "in_progress" or not found.lease_expired(time.time()):
+            return False
+        return bead_id in self._bd.reclaim(ids=[bead_id]) and self._bd.claim(bead_id)
+
+    def _still_held(self, claim: Claim) -> None:
+        found = self._bd.show(claim.id)
+        if found is None or found.status != "in_progress" or found.assignee != claim.holder:
+            msg = f"{claim.id} is no longer held by {claim.holder}"
+            raise stale(msg)
 
     def _written_in(self, bead: Bead) -> bool:
         if bead.comment_count == 0:

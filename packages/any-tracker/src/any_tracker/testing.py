@@ -6,9 +6,9 @@ from typing import TYPE_CHECKING
 
 from any_tracker.apply import ApplyError, apply
 from any_tracker.github import GhError, GitHubTracker
-from any_tracker.model import Held, Item, Revision, fingerprint
+from any_tracker.model import Claim, Held, Item, Revision, fingerprint
 from any_tracker.plan import Close, plan
-from any_tracker.tracker import Tracker, TrackerError, key_held, stale
+from any_tracker.tracker import Dispatch, Tracker, TrackerError, failed, key_held, stale
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -108,6 +108,67 @@ class FakeTracker:
         self.tasks[task_id].comments += 1
 
 
+class FakeDispatch:
+    def __init__(self, tracker: FakeTracker) -> None:
+        self.tracker = tracker
+        self.down = False
+        self._lapsed: set[str] = set()
+
+    def expire(self, task_id: str) -> None:
+        self._lapsed.add(task_id)
+
+    def ready(self, label: str, /) -> Sequence[Held]:
+        if self.down:
+            msg = "the tracker could not be read"
+            raise failed(msg)
+        return [
+            self.tracker._snapshot(t)  # noqa: SLF001
+            for t in self.tracker.tasks.values()
+            if label in t.labels and not t.closed and not t.holder
+        ]
+
+    def claim(self, task: Held, holder: str, /) -> Claim:
+        t = self.tracker.tasks[task.id]
+        if t.holder and t.id in self._lapsed:
+            t.holder = ""
+        if t.closed or t.holder:
+            msg = f"{task.id} is not free to claim"
+            raise stale(msg)
+        t.holder = holder
+        self._lapsed.discard(t.id)
+        return Claim(t.id, holder)
+
+    def renew(self, claim: Claim, /) -> None:
+        self._held(claim)
+        self._lapsed.discard(claim.id)
+
+    def release(self, claim: Claim, /) -> None:
+        self._held(claim).holder = ""
+
+    def close_claimed(self, claim: Claim, reason: str, /) -> Held:
+        t = self._held(claim)
+        t.closed, t.reason = True, reason
+        return self.tracker._snapshot(t)  # noqa: SLF001
+
+    def _held(self, claim: Claim) -> _Task:
+        t = self.tracker.tasks[claim.id]
+        if t.closed or t.holder != claim.holder:
+            msg = f"{claim.id} is no longer held by {claim.holder}"
+            raise stale(msg)
+        return t
+
+
+@dataclass(frozen=True)
+class DispatchRig:
+    tracker: Tracker
+    dispatch: Dispatch
+    rival: Dispatch
+    label: str
+    holders: tuple[str, str]
+    expire: Callable[[str], None]
+    go_dark: Callable[[], None]
+
+
 @dataclass(frozen=True)
 class Rig:
     tracker: Tracker
@@ -199,6 +260,38 @@ def tracker_contract(make: Callable[[], Rig]) -> None:
     _expect([type(s).__name__ for s in plan(reworded, t.list(label)).steps], ["Rewrite"], "plan after an acceptance-only edit")
     apply(t, plan(reworded, t.list(label)))
     _check(not plan(reworded, t.list(label)), "not settled after an acceptance-only rewrite")
+
+
+def dispatch_contract(make: Callable[[], DispatchRig]) -> None:
+    rig = make()
+    t, d, other, label = rig.tracker, rig.dispatch, rig.rival, rig.label
+    mine, theirs = rig.holders
+    _expect(list(d.ready(label)), [], "no ready task is an empty answer, not an error")
+    for key, title in (("k:a", "Alpha"), ("k:b", "Beta")):
+        t.create(Item(key, title, "", (label,), acceptance=f"{title} holds"))
+    _expect(sorted(h.key for h in d.ready(label)), ["k:a", "k:b"], "both open tasks are ready")
+    a, b = sorted(d.ready(label), key=lambda h: h.key)
+
+    claim = d.claim(a, mine)
+    _expect(sorted(h.key for h in d.ready(label)), ["k:b"], "a claimed task is no longer ready")
+    _refused("stale", lambda: other.claim(a, theirs))
+    d.renew(claim)
+
+    rig.expire(a.id)
+    won = other.claim(a, theirs)
+    _refused("stale", lambda: d.renew(claim))
+    _refused("stale", lambda: d.close_claimed(claim, "done by the old holder"))
+    _refused("stale", lambda: d.release(claim))
+    _check(not next(h for h in t.list(label) if h.id == a.id).closed, "a stale close closed the task")
+    other.renew(won)
+    _check(other.close_claimed(won, "done by the new holder").closed, "the live claim did not close the task")
+    _refused("stale", lambda: other.close_claimed(won, "again"))
+
+    d.release(d.claim(b, mine))
+    _expect([h.key for h in d.ready(label)], ["k:b"], "a released task is ready again")
+
+    rig.go_dark()
+    _refused("failed", lambda: d.ready(label))
 
 
 def apply_one(tracker: Tracker, p: Plan) -> None:

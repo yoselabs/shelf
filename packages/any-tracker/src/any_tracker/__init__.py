@@ -1,12 +1,14 @@
 from any_tracker.apply import ApplyError, Done, apply
-from any_tracker.model import Held, Item, Revision, fingerprint
+from any_tracker.model import Claim, Held, Item, Revision, fingerprint
 from any_tracker.plan import Close, Create, Plan, Policy, Reopen, Rewrite, Step, Warn, WarnKind, line, plan
-from any_tracker.tracker import ErrorKind, Tracker, TrackerError
+from any_tracker.tracker import Dispatch, ErrorKind, Tracker, TrackerError
 
 __all__ = [
     "ApplyError",
+    "Claim",
     "Close",
     "Create",
+    "Dispatch",
     "Done",
     "ErrorKind",
     "Held",
