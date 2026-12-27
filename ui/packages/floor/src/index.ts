@@ -45,76 +45,81 @@ export function fmtAge(sec: number): string {
   return `${Math.floor(s / 3600)}h ${Math.floor((s % 3600) / 60)}m`;
 }
 
+function pill(s: FloorSlot, now: () => number): string {
+  if (s.state === "stuck") {
+    return `stuck${s.since === undefined ? "" : ` ${fmtAge(now() - s.since)}`}`;
+  }
+  return PILL[s.state];
+}
+
+function startingBit(s: FloorSlot, now: () => number): string {
+  const age = s.since === undefined ? "" : ` ${fmtAge(now() - s.since)}`;
+  return `starting${age}${s.startup ? ` · ${s.startup}` : ""}`;
+}
+
+function detailBit(s: FloorSlot, now: () => number): string {
+  if (s.state === "starting") {
+    return startingBit(s, now);
+  }
+  if (s.state === "waiting") {
+    return s.wait ? waitText(s.wait, now()) : (s.doing ?? "Waiting");
+  }
+  if (!s.doing) {
+    return "";
+  }
+  return `${s.doing}${s.since !== undefined && s.state !== "held" ? ` · ${fmtAge(now() - s.since)}` : ""}`;
+}
+
+function subBits(s: FloorSlot, ticket: { id: string }, now: () => number): string[] {
+  return [ticket.id, detailBit(s, now), s.state === "held" ? (s.idleWhy ?? "") : ""].filter(Boolean);
+}
+
+function ticketRow(
+  art: HTMLElement,
+  s: FloorSlot,
+  ticket: NonNullable<FloorSlot["ticket"]>,
+  ctx: { now: () => number; opts: FloorOptions },
+): void {
+  art.append(el("div", "yf-title", ticket.title), el("div", "yf-sub", subBits(s, ticket, ctx.now).join(" · ")));
+  art.tabIndex = 0;
+  const open = () => ctx.opts.onSelect?.(ticket.id);
+  art.onclick = open;
+  art.onkeydown = (e) => {
+    if (e.key === "Enter") {
+      open();
+    }
+  };
+}
+
+function headEl(s: FloorSlot, now: () => number): HTMLElement {
+  const head = el("div", "yf-head");
+  head.append(el("b", undefined, s.name), el("span", "yf-lane", s.lane), el("span", "yf-pill", pill(s, now)));
+  if (s.problems) {
+    head.append(el("span", "yf-warn", `⚠ ${s.problems}`));
+  }
+  return head;
+}
+
+function row(s: FloorSlot, ctx: { now: () => number; opts: FloorOptions }): HTMLElement {
+  const art = el("article", "yf-slot");
+  art.dataset.state = s.state;
+  if (s.state === "waiting" && s.wait) {
+    art.dataset.tone = waitTone(s.wait, ctx.now());
+  }
+  art.append(headEl(s, ctx.now));
+  if (s.ticket) {
+    ticketRow(art, s, s.ticket, ctx);
+  } else {
+    art.append(el("div", "yf-title", s.state === "free" ? "Free" : "Idle"), el("div", "yf-sub", s.idleWhy ?? ""));
+  }
+  return art;
+}
+
 export function floor(root: HTMLElement, opts: FloorOptions): Floor {
   let slots = opts.slots;
   let queue = opts.queue ?? [];
   const now = opts.now ?? (() => Date.now() / 1000);
   root.classList.add("yf");
-
-  function pill(s: FloorSlot): string {
-    if (s.state === "stuck") {
-      return `stuck${s.since === undefined ? "" : ` ${fmtAge(now() - s.since)}`}`;
-    }
-    return PILL[s.state];
-  }
-
-  function startingBit(s: FloorSlot): string {
-    const age = s.since === undefined ? "" : ` ${fmtAge(now() - s.since)}`;
-    return `starting${age}${s.startup ? ` · ${s.startup}` : ""}`;
-  }
-
-  function detailBit(s: FloorSlot): string {
-    if (s.state === "starting") {
-      return startingBit(s);
-    }
-    if (s.state === "waiting") {
-      return s.wait ? waitText(s.wait, now()) : (s.doing ?? "Waiting");
-    }
-    if (!s.doing) {
-      return "";
-    }
-    return `${s.doing}${s.since !== undefined && s.state !== "held" ? ` · ${fmtAge(now() - s.since)}` : ""}`;
-  }
-
-  function subBits(s: FloorSlot, ticket: { id: string }): string[] {
-    return [ticket.id, detailBit(s), s.state === "held" ? (s.idleWhy ?? "") : ""].filter(Boolean);
-  }
-
-  function ticketRow(art: HTMLElement, s: FloorSlot, ticket: NonNullable<FloorSlot["ticket"]>): void {
-    art.append(el("div", "yf-title", ticket.title), el("div", "yf-sub", subBits(s, ticket).join(" · ")));
-    art.tabIndex = 0;
-    const open = () => opts.onSelect?.(ticket.id);
-    art.onclick = open;
-    art.onkeydown = (e) => {
-      if (e.key === "Enter") {
-        open();
-      }
-    };
-  }
-
-  function headEl(s: FloorSlot): HTMLElement {
-    const head = el("div", "yf-head");
-    head.append(el("b", undefined, s.name), el("span", "yf-lane", s.lane), el("span", "yf-pill", pill(s)));
-    if (s.problems) {
-      head.append(el("span", "yf-warn", `⚠ ${s.problems}`));
-    }
-    return head;
-  }
-
-  function row(s: FloorSlot): HTMLElement {
-    const art = el("article", "yf-slot");
-    art.dataset.state = s.state;
-    if (s.state === "waiting" && s.wait) {
-      art.dataset.tone = waitTone(s.wait, now());
-    }
-    art.append(headEl(s));
-    if (s.ticket) {
-      ticketRow(art, s, s.ticket);
-    } else {
-      art.append(el("div", "yf-title", s.state === "free" ? "Free" : "Idle"), el("div", "yf-sub", s.idleWhy ?? ""));
-    }
-    return art;
-  }
 
   function render(): void {
     const c = floorCounts(slots);
@@ -131,7 +136,7 @@ export function floor(root: HTMLElement, opts: FloorOptions): Floor {
     add("bad", c.stuck, "stuck");
     add("you", c.look, "your look");
     add("mut", c.free, "free", true);
-    const parts: HTMLElement[] = [counts, ...slots.map(row)];
+    const parts: HTMLElement[] = [counts, ...slots.map((s) => row(s, { now, opts }))];
     if (queue.length > 0) {
       const q = el("div", "yf-queue");
       q.append(el("b", undefined, `Up next (${queue.length})`));
