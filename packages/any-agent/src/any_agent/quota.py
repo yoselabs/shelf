@@ -11,6 +11,9 @@ if TYPE_CHECKING:
     from collections.abc import Iterable
 
 TAIL_BYTES = 262144
+FULL_PERCENT = 100
+CREDIT_REACHED = ("workspace_owner_credits_depleted", "workspace_member_credits_depleted")
+REACHED = ("rate_limit_reached", "workspace_owner_usage_limit_reached", "workspace_member_usage_limit_reached", *CREDIT_REACHED)
 
 
 @record
@@ -57,11 +60,13 @@ class QuotaReading:
     source: str = "codex"
 
     def rate_limit(self) -> RateLimit:
-        window = next((w for w in self.windows if w.name == self.reached), None)
+        spent = bool(self.reached) and self.reached not in CREDIT_REACHED
+        full = max((w for w in self.windows if spent and w.used_percent >= FULL_PERCENT), key=lambda w: w.resets_at or 0, default=None)
         return RateLimit(
-            window=window.name if window and window.name in ("primary", "secondary") else None,
+            window=full.name if full else None,
             exhausted=bool(self.reached),
-            resets_at=window.resets_at if window else None,
+            resets_at=full.resets_at if full else None,
+            status=self.reached if self.reached in REACHED else None,
         )
 
 

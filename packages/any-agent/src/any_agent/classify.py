@@ -5,7 +5,7 @@ from typing import Literal, NamedTuple
 
 from any_agent import bad_request, drops, vendors
 from any_agent._json import Json
-from any_agent.quota import RateLimit
+from any_agent.quota import CREDIT_REACHED, RateLimit
 from any_agent.version import harness_version
 
 type Exhaustion = Literal["window_exhausted", "credit_exhausted", "none"]
@@ -159,6 +159,10 @@ def classify(
     exhaustion: Exhaustion = "none"
     if words.credit.search(text):
         exhaustion = "credit_exhausted"
+    elif any(limit.status in CREDIT_REACHED for limit in rate_limits):
+        exhaustion = "credit_exhausted"
+        if result.reason == "rate_limited":
+            return result._replace(reason="credit_exhausted", exhaustion=exhaustion)
     elif any(limit.exhausted for limit in rate_limits):
         exhaustion = "window_exhausted"
     return result._replace(exhaustion=exhaustion)

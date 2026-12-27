@@ -5,6 +5,7 @@ import pytest
 
 from any_agent import classify
 from any_agent.classify import Outcome, UnsupportedModel, limit_words, network_stop, says_login, says_spend, with_network
+from any_agent.quota import RateLimit
 
 FIXTURES = sorted((Path(__file__).parent / "fixtures").glob("*.json"))
 
@@ -23,6 +24,26 @@ def test_exhaustion_requires_positive_evidence(message, status, expected):
     result = classify(1, message, structured={"http_status": status})
     assert isinstance(result, Outcome)
     assert result.exhaustion == expected
+
+
+@pytest.mark.parametrize(
+    ("message", "status", "reason", "exhaustion"),
+    [
+        ("You\u2019ve hit your usage limit.", "workspace_owner_credits_depleted", "credit_exhausted", "credit_exhausted"),
+        ("You\u2019ve hit your usage limit.", "workspace_member_credits_depleted", "credit_exhausted", "credit_exhausted"),
+        ("You\u2019ve hit your usage limit.", "rate_limit_reached", "rate_limited", "window_exhausted"),
+        ("You\u2019ve hit your usage limit.", "workspace_owner_usage_limit_reached", "rate_limited", "window_exhausted"),
+        ("You\u2019ve hit your usage limit.", "rejected", "rate_limited", "window_exhausted"),
+        ("Not logged in", "workspace_owner_credits_depleted", "logged_out", "credit_exhausted"),
+    ],
+)
+def test_a_reported_credit_depletion_is_credit_exhaustion_not_a_spent_window(
+    message: str, status: str, reason: str, exhaustion: str
+) -> None:
+    limit = RateLimit(window=None, exhausted=True, status=status)
+    result = classify(1, message, rate_limits=(limit,))
+    assert isinstance(result, Outcome)
+    assert (result.reason, result.exhaustion) == (reason, exhaustion)
 
 
 def test_captured_codex_unsupported_model_is_actionable():

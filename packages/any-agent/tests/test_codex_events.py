@@ -21,7 +21,7 @@ GOLDEN = HERE / "golden"
 NAMES = sorted(p.name[len("codex_") : -len(".jsonl")] for p in GOLDEN.glob("codex_*.jsonl"))
 
 
-@pytest.mark.parametrize("reached", [None, "primary", "synthetic-private-value"])
+@pytest.mark.parametrize("reached", [None, "rate_limit_reached", "workspace_owner_credits_depleted", "synthetic-private-value"])
 @pytest.mark.parametrize("source", ["stream", "rollout", "old_rollout"])
 def test_quota_exhaustion_reaches_attempt_only_with_current_reached_evidence(tmp_path, reached, source):
     harness = CodexHarness(env={"HOME": str(tmp_path)})
@@ -45,9 +45,11 @@ def test_quota_exhaustion_reaches_attempt_only_with_current_reached_evidence(tmp
     summary = harness.summary(1, "", "", None, False)
     result = attempt_outcome(RunOutcome(rc=1, summary=summary))
     assert isinstance(result.classification, Outcome)
-    expected = "window_exhausted" if reached and source != "old_rollout" else "none"
+    spent = "credit_exhausted" if reached == "workspace_owner_credits_depleted" else "window_exhausted"
+    expected = spent if reached and source != "old_rollout" else "none"
     assert result.classification.exhaustion == expected
-    if reached == "primary" and source != "old_rollout":
+    if expected == "window_exhausted":
+        assert summary.rate_limits[0].window == "primary"
         assert summary.rate_limits[0].resets_at == 1800000000.0
     assert "synthetic-private-value" not in repr(summary) + repr(result) + repr(harness.evidence)
 

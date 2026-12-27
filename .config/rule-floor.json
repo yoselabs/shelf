@@ -2235,7 +2235,7 @@
   "ruff:PLR6201 packages/any-agent/src/any_agent/harnesses/pi.py": 5,
   "ruff:PLR6201 packages/any-agent/src/any_agent/host.py": 1,
   "ruff:PLR6201 packages/any-agent/src/any_agent/policy_hook.py": 2,
-  "ruff:PLR6201 packages/any-agent/src/any_agent/quota.py": 3,
+  "ruff:PLR6201 packages/any-agent/src/any_agent/quota.py": 2,
   "ruff:PLR6201 packages/any-agent/src/any_agent/reset_parse.py": 2,
   "ruff:PLR6201 packages/any-agent/src/any_agent/tool_call.py": 2,
   "ruff:PLR6201 packages/any-agent/tests/test_codex_typed_access.py": 1,

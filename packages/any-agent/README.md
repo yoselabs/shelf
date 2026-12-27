@@ -55,7 +55,11 @@ Codex reports leave `on_credits` False and `used` None; read `QuotaWindow.used_p
 Claude's rejected `rate_limit_event` and Codex quota reports with `reached` prove window exhaustion; existing credit-exhausted
 vendor words prove credit exhaustion. Generic HTTP 429, rate-limit text and login failures alone yield `none`.
 Pass `summary.rate_limits` to `classify(..., rate_limits=...)`; `attempt_outcome` does this automatically.
-`QuotaReading.rate_limit()` projects parsed Codex telemetry to the same evidence. Codex summaries read only the current invocation's
+`QuotaReading.rate_limit()` projects parsed Codex telemetry to the same evidence. Codex's `rate_limit_reached_type` is never a
+window name: with a reached type, `window` and `resets_at` come from the window at or above 100 percent (the latest reset when
+both are full) and `status` keeps a known reached type. `workspace_owner_credits_depleted` and `workspace_member_credits_depleted`
+name no window and prove credit exhaustion: `exhaustion` is `credit_exhausted` and a `rate_limited` reason becomes
+`credit_exhausted`. Codex summaries read only the current invocation's
 rollout reports on resume; quota utilization alone never proves exhaustion. Successful runs still classify as None.
 
 `host_conversation(env: Mapping[str, str], kind: str = "", parent_id: str = "") -> HostConversation | None`
