@@ -437,6 +437,7 @@ class Supervisor:
                 harness_version=e.harness_version,
                 harness=self.hx.kind,
                 effort=e.effort,
+                refusal=e.refusal,
             )
         if self.now.why or self.turn.stop or o.timed_out or o.problems:
             o.stream_tail = watch.tail(out)

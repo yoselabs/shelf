@@ -98,6 +98,16 @@ def _by_text(text: str, src: str, work_seen: bool, w: vendors.Words) -> Outcome 
     return None
 
 
+def _refused(category: str, text: str, src: str, w: vendors.Words) -> Outcome:
+    if w.credit.search(text):
+        return Outcome("credit_exhausted", text, src)
+    if w.limit.search(text):
+        return Outcome("rate_limited", text, src)
+    if w.login.search(text):
+        return Outcome("logged_out", text, src)
+    return Outcome("refused", category, "harness")
+
+
 def _by_exit(rc: int, vendor_event: str, stderr: str | None, work_seen: bool) -> Outcome | None:
     if rc < 0 and not vendor_event:
         return Outcome("killed", f"signal {-rc}", "exit")
@@ -126,11 +136,15 @@ def _classify_reason(
     ours = _ours(s, timed_out, w)
     if ours:
         return ours
+    if s.get("budget"):
+        return Outcome("budget", str(s["budget"]), "harness")
     text = vendor_event + ("\n" + (stderr or "") if code != 0 else "")
     src = "event" if vendor_event else "stderr"
     status = s.get("http_status")
     if status in (401, 403, 429):
         return _by_status(status, text, src)
+    if s.get("refusal"):
+        return _refused(str(s["refusal"]), text, src, w)
     unsupported = None if w.credit.search(text) or w.limit.search(text) or w.login.search(text) else _unsupported(text, src, harness)
     return (
         unsupported or _by_status(status, text, src) or _by_text(text, src, work_seen, w) or _by_exit(code, vendor_event, stderr, work_seen)

@@ -19,6 +19,7 @@ from any_agent.tool_call import file_paths
 from any_agent.watch import Limits
 
 FINAL_REASONS = ("stop", "end_turn", "end-turn")
+REFUSAL_REASON = "content-filter"
 SHELL_TOOLS = ("bash", "shell")
 ARG_KEYS = ("file_path", "filePath", "path", "pattern", "url", "query", "description", "command")
 PERMISSION_RE = re.compile(r'evaluated permission=(\S+) pattern=("(?:[^"\\]|\\.)*"|\S+)')
@@ -222,14 +223,20 @@ class OpenCodeHarness(Quiet):
         elif kind == "reasoning" and part.get("text"):
             out.append(ev.Think(text=text(part["text"])))
         elif kind == "step_finish":
+            e.refusal = REFUSAL_REASON if part.get("reason") == REFUSAL_REASON else ""
             out += self._step(part)
         elif kind == "error":
-            err = obj(raw.get("error"))
-            e.error = text(obj(err.get("data")).get("message") or err.get("name") or err)
-            out.append(ev.HarnessError(text=e.error))
+            out.append(self._failed(obj(raw.get("error"))))
         elif kind not in ("step_start", "text", "reasoning"):
             out.append(ev.Unknown(type=kind[:60]))
         return out
+
+    def _failed(self, err: dict[str, Json]) -> ev.HarnessError:
+        e = self.evidence
+        if err.get("type") == "provider." + REFUSAL_REASON:
+            e.refusal = REFUSAL_REASON
+        e.error = text(obj(err.get("data")).get("message") or err.get("message") or err.get("name") or err)
+        return ev.HarnessError(text=e.error)
 
     def _step(self, part: dict[str, Json]) -> list[ev.HarnessEvent]:
         e, u = self.evidence, part.get("tokens")
@@ -356,13 +363,14 @@ class OpenCodeHarness(Quiet):
             vendor=why,
             stderr="",
             work=e.work,
-            stands=bool(text) and not e.error,
+            stands=bool(text) and not e.error and not e.refusal,
             cost=float(cost),
             tail=err or text,
             model=e.model,
             harness_version=e.harness_version,
             harness=self.kind,
             effort=e.effort,
+            refusal=e.refusal,
         )
 
     def vendor_error(self, rc: int | None) -> str:

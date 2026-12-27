@@ -9,11 +9,12 @@ import stream_proc
 from child_env import NotFound
 from stream_proc import Captured
 
+from any_agent import AttemptOutcome, RunOutcome, attempt_outcome
 from any_agent import events as ev
-from any_agent._json import obj
+from any_agent._json import Json, obj
 from any_agent.harnesses import opencode_sandbox as box
 from any_agent.harnesses.opencode import OpenCodeHarness, Profile
-from any_agent.protocol import LaunchInputs
+from any_agent.protocol import LaunchInputs, Summary
 
 HERE = Path(__file__).resolve().parent
 
@@ -340,3 +341,42 @@ class TestReadRoots:
         h = OpenCodeHarness(env={})
         events = h._denials("bash", {"command": "x"}, "Operation not permitted: /etc/x")
         assert [e.reason for e in events if isinstance(e, ev.Denied)] == ["Operation not permitted: /etc/x"]
+
+
+def told(h: OpenCodeHarness, *events: dict[str, Json]) -> OpenCodeHarness:
+    for event in events:
+        h.parse_line(json.dumps(event))
+    return h
+
+
+def settled(h: OpenCodeHarness, rc: int = 0) -> tuple[Summary, AttemptOutcome]:
+    summary = h.summary(rc, "", "", None, timed_out=False)
+    return summary, attempt_outcome(RunOutcome(rc=rc, summary=summary), harness=h.kind)
+
+
+def finished(reason: str, **part: Json) -> dict[str, Json]:
+    return {"type": "step_finish", "sessionID": "ses_1", "part": {"type": "step-finish", "reason": reason, **part}}
+
+
+def test_content_filter_step_is_refused() -> None:
+    h = told(OpenCodeHarness(env={}), finished("content-filter", tokens={"input": 5, "output": 0}))
+    summary, result = settled(h)
+    assert (summary.refusal, h.evidence.refusal) == ("content-filter", "content-filter")
+    assert not summary.stands
+    assert (result.state, result.reason, result.detail) == ("failed", "refused", "content-filter")
+
+
+def test_content_filter_error_type_is_refused() -> None:
+    error: dict[str, Json] = {"type": "provider.content-filter", "message": "blocked by the provider"}
+    h = told(OpenCodeHarness(env={}), {"type": "error", "sessionID": "ses_1", "error": error})
+    summary, result = settled(h, rc=1)
+    assert summary.refusal == "content-filter"
+    assert result.reason == "refused"
+
+
+def test_later_step_that_stops_normally_is_not_a_refusal() -> None:
+    part: dict[str, Json] = {"type": "text", "text": "I would rather not, content-filter"}
+    h = told(OpenCodeHarness(env={}), finished("content-filter"), {"type": "text", "sessionID": "ses_1", "part": part}, finished("stop"))
+    summary, result = settled(h)
+    assert summary.refusal == ""
+    assert result.state == "done"

@@ -5,11 +5,11 @@ from unittest import mock
 
 import pytest
 
-from any_agent import PiAccess, PiHarness
+from any_agent import AttemptOutcome, PiAccess, PiHarness, RunOutcome, attempt_outcome
 from any_agent import events as ev
 from any_agent.activity import Timeline
 from any_agent.command import CommandReason
-from any_agent.protocol import Harness, LaunchInputs
+from any_agent.protocol import Harness, LaunchInputs, Summary
 
 GOLD = Path(__file__).parent / "golden"
 
@@ -228,3 +228,63 @@ def test_a_later_empty_assistant_reply_cannot_reuse_an_earlier_answer():
     assert s.text == ""
     assert not s.res["answered"]
     assert not s.stands
+
+
+def told(h: PiHarness, *events: dict[str, object]) -> PiHarness:
+    for event in events:
+        h.parse_line(json.dumps(event))
+    return h
+
+
+def settled(h: PiHarness, rc: int = 0, stop: str | None = None) -> tuple[Summary, AttemptOutcome]:
+    summary = h.summary(rc, "", "", stop, timed_out=False)
+    return summary, attempt_outcome(RunOutcome(rc=rc, stop=stop, summary=summary), harness=h.kind)
+
+
+def ended(**fields: object) -> dict[str, object]:
+    message: dict[str, object] = {"role": "assistant", "content": [], **fields}
+    return {"type": "message_end", "message": message}
+
+
+SETTLED: dict[str, object] = {"type": "agent_settled", "aborted": False}
+REFUSED_WORDS = "The model refused to complete the request"
+
+
+@pytest.mark.parametrize("word", ["refusal", "sensitive", "content_filter"])
+def test_error_stop_with_a_provider_refusal_word_is_refused(word: str) -> None:
+    h = told(PiHarness(env={}), ended(stopReason="error", rawStopReason=word, errorMessage=REFUSED_WORDS), SETTLED)
+    summary, result = settled(h)
+    assert (summary.refusal, h.evidence.refusal) == (word, word)
+    assert not summary.stands
+    assert (result.state, result.reason, result.detail) == ("failed", "refused", word)
+
+
+def test_error_stop_without_a_refusal_word_stays_a_failure() -> None:
+    h = told(PiHarness(env={}), ended(stopReason="error", errorMessage="500 the model refused the connection"))
+    summary, result = settled(h)
+    assert summary.refusal == ""
+    assert (result.state, result.reason) == ("failed", "vendor_blip")
+
+
+def test_refusal_followed_by_an_answer_is_not_a_refusal() -> None:
+    h = told(
+        PiHarness(env={}),
+        ended(stopReason="error", rawStopReason="refusal", errorMessage=REFUSED_WORDS),
+        {"type": "auto_retry_start", "errorMessage": REFUSED_WORDS},
+        ended(stopReason="stop", content=[{"type": "text", "text": "OK"}], timestamp=2),
+        SETTLED,
+    )
+    summary, result = settled(h)
+    assert summary.refusal == ""
+    assert summary.stands
+    assert result.state == "done"
+
+
+def test_truncated_final_message_does_not_stand() -> None:
+    h = told(PiHarness(env={}), ended(stopReason="length", content=[{"type": "text", "text": "half an answ"}]), SETTLED)
+    summary, result = settled(h)
+    assert not summary.stands
+    assert summary.res["answered"] is False
+    assert summary.refusal == ""
+    assert (result.state, result.reason) == ("failed", "worker_failed")
+    assert "length" in result.detail

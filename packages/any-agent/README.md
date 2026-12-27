@@ -121,13 +121,48 @@ vendoring consumer copies both. POSIX only. No consumer's names (lanes, routers,
 from any_agent import ClaudeHarness, LaunchInputs, RunHooks, classify, run
 
 h = ClaudeHarness()
-spec = h.launch_spec(LaunchInputs(exe="claude", cwd=".", model="m", effort="high", prompt="brief", env=env,
-                                  session=uuid, system="rules", settings=guard_json, write=False))
+spec = h.launch_spec(
+    LaunchInputs(
+        exe="claude",
+        cwd=".",
+        model="m",
+        effort="high",
+        prompt="brief",
+        env=env,
+        session=uuid,
+        system="rules",
+        settings=guard_json,
+        write=False,
+    )
+)
 out = run(h, spec, timeout=3600, hooks=RunHooks(ref=save_ref, beat=stamp_lease), policy=secret_path_of, gone=lane_marked_out)
 
-s = out.summary                                   # text, rc, res (ref, tokens, turns, acct...), vendor, stderr, work
+s = out.summary  # text, rc, res (ref, tokens, turns, acct...), vendor, stderr, work
 why = classify(s.rc, s.vendor, s.stderr, out.timed_out, s.work, {"watchdog": out.watch.why, "msg": out.watch.msg})
 ```
+
+## Model refusals (0.43.0)
+
+`Summary.refusal: str` and `Evidence.refusal: str` hold the vendor's own word for a refused run, or `""` when none was seen.
+`attempt_outcome` then returns `AttemptOutcome(state="failed", reason="refused", detail=<that word>)` with
+`classification == Outcome("refused", <that word>, "harness")`, also when the CLI exited 0. Our own facts (secret, watchdog,
+timeout), a measured 401/403/429 and the vendor's credit, limit and login words win over it. Only typed fields decide; the
+answer text never does, so a decline written as prose is still an answer.
+
+| Harness | Typed marker read | Value |
+|---|---|---|
+| Claude | result or assistant `stop_reason: "refusal"`; `system` `model_refusal_no_fallback` | `api_refusal_category` when an event carried one, else `refusal` |
+| OpenCode | `step_finish` `part.reason: "content-filter"`; `error.type: "provider.content-filter"` | `content-filter` |
+| Pi | final assistant `message_end` with `stopReason: "error"` and `rawStopReason` `refusal`, `sensitive`, `content_filter`, `SAFETY`, `IMAGE_SAFETY` | the `rawStopReason` |
+| Codex | none: `exec --json` has no refusal field, a decline in prose exits 0 | always `""` |
+
+Claude `model_refusal_fallback` followed by an answer is not a refusal; a result whose `stop_reason` is another word clears one.
+OpenCode and Pi let the last step or assistant message decide. Pi sets `rawStopReason` in its Anthropic adapter; other providers
+are unverified, and an OpenAI Responses refusal folded into text is not seen. These shapes come from SDK types, docs and
+source reading, not from captured refusals.
+
+A Pi final `stopReason: "length"` does not stand (`stands` and `res["answered"]` false, reason `worker_failed`). A Claude result
+with `subtype: "error_max_budget_usd"` classifies as reason `budget`, detail its `errors[]`.
 
 ## Rules
 
@@ -634,11 +669,19 @@ Fresh and resumed nonsealed launches both use declared LaunchInputs choices:
 
 ```python
 harness = CodexHarness()
-spec = harness.launch_spec(LaunchInputs(
-    exe="/path/to/codex", cwd="/worktree", model="chosen-model", effort="high",
-    sandbox="workspace-write", prompt="plan the task", env=credential_environment,
-    schema="/artifacts/plan-schema.json", out_file="/artifacts/answer.txt",
-))
+spec = harness.launch_spec(
+    LaunchInputs(
+        exe="/path/to/codex",
+        cwd="/worktree",
+        model="chosen-model",
+        effort="high",
+        sandbox="workspace-write",
+        prompt="plan the task",
+        env=credential_environment,
+        schema="/artifacts/plan-schema.json",
+        out_file="/artifacts/answer.txt",
+    )
+)
 ```
 
 The harness builds `exec` or explicit `exec resume`; callers do not build vendor

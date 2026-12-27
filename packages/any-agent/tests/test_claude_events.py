@@ -8,11 +8,11 @@ from unittest import mock
 import pytest
 from stream_proc import Captured
 
-from any_agent import RunOutcome, attempt_outcome
+from any_agent import AttemptOutcome, Outcome, RunOutcome, attempt_outcome
 from any_agent import events as ev
 from any_agent._json import Json, obj
 from any_agent.harnesses.claude import ClaudeHarness, stream_usage, tokens_of
-from any_agent.protocol import LaunchInputs
+from any_agent.protocol import LaunchInputs, Summary
 from any_agent.quota import RateLimit, rate_limit
 
 HERE = Path(__file__).resolve().parent
@@ -302,3 +302,99 @@ class TestWorld:
             assert ClaudeHarness(env={"PATH": d, "FAKE_IN": "true"}).login_probe(5)[0]
             assert not ClaudeHarness(env={"PATH": d, "FAKE_IN": "false"}).login_probe(5)[0]
             assert ClaudeHarness(env={"PATH": "/nonexistent"}).login_probe(5)[0] is None
+
+
+def told(h: ClaudeHarness, *events: dict[str, Json]) -> ClaudeHarness:
+    for event in events:
+        h.parse_line(json.dumps(event))
+    return h
+
+
+def settled(h: ClaudeHarness, rc: int = 0) -> tuple[Summary, AttemptOutcome]:
+    summary = h.summary(rc, "", "", None, timed_out=False)
+    return summary, attempt_outcome(RunOutcome(rc=rc, summary=summary), harness=h.kind)
+
+
+def claude_result(**fields: Json) -> dict[str, Json]:
+    return {
+        "type": "result",
+        "subtype": "success",
+        "is_error": False,
+        "num_turns": 1,
+        "result": "I can't help with that.",
+        "stop_reason": "end_turn",
+        "total_cost_usd": 0.01,
+        "session_id": "s1",
+        **fields,
+    }
+
+
+def refusal_event(subtype: str, **fields: Json) -> dict[str, Json]:
+    return {"type": "system", "subtype": subtype, "api_refusal_category": "cyber", "api_refusal_explanation": "policy", **fields}
+
+
+def assistant(ident: str, stop_reason: str, words: str) -> dict[str, Json]:
+    message: dict[str, Json] = {"id": ident, "model": "claude-x", "stop_reason": stop_reason, "content": [{"type": "text", "text": words}]}
+    return {"type": "assistant", "message": message}
+
+
+def test_result_stop_reason_refusal_is_refused_though_the_subtype_is_success() -> None:
+    h = told(ClaudeHarness(env={}), claude_result(stop_reason="refusal"))
+    summary, result = settled(h)
+    assert (summary.refusal, h.evidence.refusal) == ("refusal", "refusal")
+    assert (result.state, result.reason, result.detail) == ("failed", "refused", "refusal")
+    assert result.classification == Outcome("refused", "refusal", "harness")
+
+
+def test_refusal_without_fallback_carries_the_api_category() -> None:
+    h = told(ClaudeHarness(env={}), refusal_event("model_refusal_no_fallback"), claude_result(stop_reason="refusal"))
+    summary, result = settled(h)
+    assert summary.refusal == "cyber"
+    assert (result.state, result.reason, result.detail) == ("failed", "refused", "cyber")
+
+
+def test_refusal_event_alone_stands_when_no_result_arrives() -> None:
+    h = told(ClaudeHarness(env={}), refusal_event("model_refusal_no_fallback"))
+    summary, result = settled(h, rc=1)
+    assert summary.refusal == "cyber"
+    assert result.reason == "refused"
+
+
+def test_assistant_message_refusal_is_refused() -> None:
+    h = told(ClaudeHarness(env={}), assistant("m1", "refusal", "No."))
+    summary, result = settled(h, rc=1)
+    assert summary.refusal == "refusal"
+    assert result.reason == "refused"
+
+
+def test_fallback_that_then_answered_is_not_a_refusal() -> None:
+    retried = refusal_event("model_refusal_fallback", direction="retry", retracted_message_uuids=["u1"])
+    h = told(ClaudeHarness(env={}), retried, assistant("m2", "end_turn", "Done."), claude_result(result="Done."))
+    summary, result = settled(h)
+    assert summary.refusal == ""
+    assert (result.state, result.reason) == ("done", "")
+
+
+def test_fallback_that_refused_again_keeps_the_category() -> None:
+    h = told(ClaudeHarness(env={}), refusal_event("model_refusal_fallback", direction="retry"), claude_result(stop_reason="refusal"))
+    summary, result = settled(h)
+    assert summary.refusal == "cyber"
+    assert result.reason == "refused"
+
+
+def test_answer_text_never_decides_a_refusal() -> None:
+    h = told(ClaudeHarness(env={}), claude_result(result="refusal: I refuse, content-filter, stop_reason refusal"))
+    summary, result = settled(h)
+    assert summary.refusal == ""
+    assert result.state == "done"
+
+
+def test_budget_result_is_budget_and_keeps_its_errors() -> None:
+    raw = claude_result(subtype="error_max_budget_usd", is_error=True, errors=["Reached maximum budget ($0.5)"], stop_reason=None)
+    del raw["result"]
+    h = told(ClaudeHarness(env={}), raw)
+    summary, result = settled(h, rc=1)
+    assert summary.text == "Reached maximum budget ($0.5)"
+    assert (result.state, result.reason, result.detail) == ("failed", "budget", "Reached maximum budget ($0.5)")
+    assert result.classification is not None
+    assert result.classification.source == "harness"

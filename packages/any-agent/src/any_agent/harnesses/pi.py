@@ -19,6 +19,8 @@ if TYPE_CHECKING:
 
 READ_TOOLS = "read,grep,find,ls"
 WRITE_TOOLS = "read,bash,edit,write,grep,find,ls"
+REFUSAL_WORDS = ("refusal", "sensitive", "content_filter", "safety", "image_safety")
+TRUNCATED = "PI response truncated: final stopReason length"
 
 
 def content_text(value: Json) -> str | None:
@@ -43,6 +45,7 @@ class PiHarness(Quiet):
         self.aborted = False
         self.cwd: str | None = None
         self.usage: ev.Tokens | None = None
+        self.last_stop = ""
 
     def supported(self) -> bool:
         return False
@@ -63,7 +66,7 @@ class PiHarness(Quiet):
         self.evidence = Evidence(ref=i.resume, effort=i.effort, harness_version=installed_version(i.exe, i.env) or "")
         self.calls.clear()
         self.seen.clear()
-        self.settled, self.aborted, self.usage = False, False, None
+        self.settled, self.aborted, self.usage, self.last_stop = False, False, None, ""
         argv = [i.exe, "--mode", "json", "-p", "--approve" if i.access_policy.trust_project else "--no-approve"]
         argv += ["--no-extensions", "--no-mcp", "--no-skills", "--no-prompt-templates", "--no-themes"]
         argv += ["--tools", WRITE_TOOLS if i.write else READ_TOOLS]
@@ -177,6 +180,9 @@ class PiHarness(Quiet):
             out.append(ev.Msg(text=answer, final=False))
         if isinstance(message.get("usage"), dict):
             out.append(self._usage(obj(message["usage"])))
+        self.last_stop = text(message.get("stopReason"))
+        raw_stop = text(message.get("rawStopReason"))
+        e.refusal = raw_stop if self.last_stop == "error" and raw_stop.lower() in REFUSAL_WORDS else ""
         if message.get("stopReason") in ("error", "aborted"):
             out += self._error(text(message.get("errorMessage")) or "PI assistant response aborted")
         return out
@@ -202,7 +208,8 @@ class PiHarness(Quiet):
 
     def summary(self, rc: int | None, out: str, err: str, stop: str | None, timed_out: bool) -> Summary:
         e = self.evidence
-        complete = self.settled and not self.aborted and not timed_out and not stop and rc == 0 and not e.error
+        truncated = self.last_stop == "length"
+        complete = self.settled and not self.aborted and not timed_out and not stop and rc == 0 and not e.error and not truncated
         cost = sum(num(obj(obj(step.get("usage")).get("cost")).get("total")) for step in e.steps)
         res: dict[str, Json] = {
             "ref": e.ref,
@@ -215,7 +222,7 @@ class PiHarness(Quiet):
             "usage_incomplete": not complete,
             "steps": e.steps,
         }
-        vendor = e.error or (err if rc != 0 and not stop else "")
+        vendor = e.error or (err if rc != 0 and not stop else "") or (TRUNCATED if truncated else "")
         if not complete and not vendor and not stop and not timed_out:
             vendor = "PI stream did not settle successfully"
         return Summary(
@@ -232,6 +239,7 @@ class PiHarness(Quiet):
             harness_version=e.harness_version,
             harness=self.kind,
             effort=e.effort,
+            refusal=e.refusal,
         )
 
     def vendor_error(self, rc: int | None) -> str:

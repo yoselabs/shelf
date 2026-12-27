@@ -324,3 +324,16 @@ class TestCodexMessageIsNotTheAnswerUntilTheTurnEnds:
             turn.apply(h.parse_line(json.dumps(raw)))
         clock[0] = 121.0
         assert turn.verdict(Watchdog(600, 600, clock=lambda: clock[0])) == "answer"
+
+
+def test_no_refusal_marker_exists_so_a_decline_in_prose_is_an_answer(tmp_path: Path) -> None:
+    h = CodexHarness(env={"CODEX_HOME": str(tmp_path)})
+    for raw in (
+        {"type": "thread.started", "thread_id": "t1"},
+        {"type": "item.completed", "item": {"id": "i1", "type": "agent_message", "text": "I can't help with that."}},
+        {"type": "turn.completed", "usage": {"input_tokens": 5, "cached_input_tokens": 0, "output_tokens": 3}},
+    ):
+        h.parse_line(json.dumps(raw))
+    summary = h.summary(0, "", "", None, timed_out=False)
+    assert summary.refusal == ""
+    assert attempt_outcome(RunOutcome(rc=0, summary=summary), harness=h.kind).state == "done"
