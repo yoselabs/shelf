@@ -80,73 +80,104 @@ export function resetTick(t: number, a: Pick<Axis, "from" | "to">): HTMLElement 
   return e;
 }
 
+function overEl(from: number, to: number, a: Axis, level: string): HTMLElement | null {
+  const sp = span(from, to, a);
+  if (!sp || a.now <= from) {
+    return null;
+  }
+  const e = place(el("div", "yt-over"), sp);
+  e.dataset.level = level;
+  return e;
+}
+
+function p90Els(a: Axis, startedAt: number, p90: number, usual: number): HTMLElement[] {
+  const p90End = startedAt + p90;
+  const redAt = startedAt + 2 * usual;
+  const out: HTMLElement[] = [];
+  const tp = pct(p90End, a);
+  if (tp >= 0 && tp <= 100) {
+    const t = el("div", "yt-p90");
+    t.style.left = `${r3(tp)}%`;
+    out.push(t);
+  }
+  for (const e of [overEl(p90End, Math.min(a.now, redAt), a, "warn"), overEl(redAt, a.now, a, "bad")]) {
+    if (e) {
+      out.push(e);
+    }
+  }
+  return out;
+}
+
+function usualEls(run: RunLine, a: Axis): HTMLElement[] {
+  const bl = run.baseline;
+  if (!bl || bl.basis === "none" || run.startedAt === undefined || run.expectedEndAt === undefined) {
+    return [];
+  }
+  const out: HTMLElement[] = [];
+  const o = span(run.startedAt, run.expectedEndAt, a);
+  if (o) {
+    out.push(place(el("div", "yt-usual"), o));
+  }
+  const p90 = bl.run.activeSec?.p90;
+  if (p90 !== undefined) {
+    out.push(...p90Els(a, run.startedAt, p90, run.expectedEndAt - run.startedAt));
+  }
+  return out;
+}
+
+function waitText(w: NonNullable<RunLine["waits"]>[number], run: RunLine): string | undefined {
+  if (w.kind === "answer") {
+    return "❓";
+  }
+  if (w.kind === "setup" && run.mode === "fresh" && w.to !== undefined) {
+    return fmtDur(w.to - w.from);
+  }
+  return undefined;
+}
+
+function waitEl(w: NonNullable<RunLine["waits"]>[number], run: RunLine, a: Axis): HTMLElement | null {
+  if (w.kind === "queue") {
+    return null;
+  }
+  const end = w.kind === "quota" ? (w.to ?? a.wakeAt ?? a.now) : (w.to ?? a.now);
+  const s = span(w.from, end, a);
+  if (!s) {
+    return null;
+  }
+  const e = place(el("div", "yt-wait"), s);
+  e.dataset.kind = w.kind;
+  const text = waitText(w, run);
+  if (text !== undefined) {
+    e.textContent = text;
+  }
+  return e;
+}
+
+function stageEls(run: RunLine, a: Axis, stopAt: number): HTMLElement[] {
+  const ids = run.workflow.stages.map((s) => s.id);
+  const out: HTMLElement[] = [];
+  for (const u of run.stagesUsed ?? []) {
+    const s = span(u.from, u.state === "running" || u.to === undefined ? stopAt : u.to, a);
+    if (s) {
+      out.push(segment(u, s, Math.max(0, ids.indexOf(u.stage))));
+    }
+  }
+  return out;
+}
+
 export function laneBar(run: RunLine, a: Axis): HTMLElement {
   const bar = el("div", "yt-bar");
   bar.dataset.run = run.id;
   const waits = run.waits ?? [];
   const stopAt = Math.min(a.now, ...waits.filter((w) => STOPPING.includes(w.kind) && w.to === undefined).map((w) => w.from));
-
-  const bl = run.baseline;
-  if (bl && bl.basis !== "none" && run.startedAt !== undefined && run.expectedEndAt !== undefined) {
-    const usual = run.expectedEndAt - run.startedAt;
-    const o = span(run.startedAt, run.expectedEndAt, a);
-    if (o) {
-      const e = place(el("div", "yt-usual"), o);
+  bar.append(...usualEls(run, a));
+  for (const w of waits) {
+    const e = waitEl(w, run, a);
+    if (e) {
       bar.append(e);
     }
-    const p90 = bl.run.activeSec?.p90;
-    if (p90 !== undefined) {
-      const p90End = run.startedAt + p90;
-      const tp = pct(p90End, a);
-      if (tp >= 0 && tp <= 100) {
-        const t = el("div", "yt-p90");
-        t.style.left = `${r3(tp)}%`;
-        bar.append(t);
-      }
-      const redAt = run.startedAt + 2 * usual;
-      const amber = span(p90End, Math.min(a.now, redAt), a);
-      if (amber && a.now > p90End) {
-        const e = place(el("div", "yt-over"), amber);
-        e.dataset.level = "warn";
-        bar.append(e);
-      }
-      const red = span(redAt, a.now, a);
-      if (red && a.now > redAt) {
-        const e = place(el("div", "yt-over"), red);
-        e.dataset.level = "bad";
-        bar.append(e);
-      }
-    }
   }
-
-  for (const w of waits) {
-    if (w.kind === "queue") {
-      continue;
-    }
-    const end = w.kind === "quota" ? (w.to ?? a.wakeAt ?? a.now) : (w.to ?? a.now);
-    const s = span(w.from, end, a);
-    if (!s) {
-      continue;
-    }
-    const e = place(el("div", "yt-wait"), s);
-    e.dataset.kind = w.kind;
-    if (w.kind === "answer") {
-      e.textContent = "❓";
-    } else if (w.kind === "setup" && run.mode === "fresh" && w.to !== undefined) {
-      e.textContent = fmtDur(w.to - w.from);
-    }
-    bar.append(e);
-  }
-
-  const ids = run.workflow.stages.map((s) => s.id);
-  for (const u of run.stagesUsed ?? []) {
-    const end = u.state === "running" || u.to === undefined ? stopAt : u.to;
-    const s = span(u.from, end, a);
-    if (!s) {
-      continue;
-    }
-    bar.append(segment(u, s, Math.max(0, ids.indexOf(u.stage))));
-  }
+  bar.append(...stageEls(run, a, stopAt));
   return bar;
 }
 
