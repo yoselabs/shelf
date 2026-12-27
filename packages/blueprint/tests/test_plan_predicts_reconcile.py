@@ -3,12 +3,16 @@ from __future__ import annotations
 import hashlib
 from typing import TYPE_CHECKING
 
-from blueprint import status
+from blueprint import predicted, status
+from blueprint.runner import run_audit
 from blueprint.testing import run_cli
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
+    from blueprint.audit_memory import Answers
+    from blueprint.tally import Run
     from blueprint.testing import Repo
 
 PY = '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n'
@@ -70,3 +74,19 @@ def test_a_blocked_part_stays_blocked_and_is_judged_as_it_is(repo: Repo) -> None
     assert any(line.lstrip().startswith(_PARTS[0]) and "reconcile then render" in line for line in found.drift)
     assert "Next: blocked" in status.text(found)
     assert (repo.root / _PARTS[0]).read_text() == _LEGACY
+
+
+def test_the_plans_copy_is_judged_as_trusted_as_the_repo(repo: Repo) -> None:
+    _legacy(repo)
+    repo.write(".config/mise.toml", "[tools]\n")
+    repo.commit()
+    repo.fake_tool(repo.bin_dir / "mise", f"{repo.root}/.config/mise.toml: trusted")
+    seen: list[tuple[Path, str]] = []
+
+    def judge_at(at: Path, env: Mapping[str, str], memory: Answers | None) -> Run:
+        seen.append((at, env.get("MISE_TRUSTED_CONFIG_PATHS", "")))
+        return run_audit(at, env=dict(env), memory=memory)
+
+    predicted.judge(repo.root, repo.env, frozenset(), (), judge_at)
+    assert seen
+    assert all(str(at.resolve()) in trusted for at, trusted in seen)

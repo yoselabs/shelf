@@ -43,7 +43,7 @@ Before the tag, never after. Blueprint changes the verdict of every repository t
    `.config/consumer-replay/consumers.toml` (fda-docs-agent, ogy, a2kay) it makes a throwaway worktree of the consumer's `origin/main`, then with the
    candidate engine: plan, `apply --approve DIGEST`, plan empty and a shelf pin on the candidate tag, then the consumer's own `just check`
    (minutes per consumer). The candidate is tagged only in a scratch clone of this repo; a scratch `XDG_CONFIG_HOME` git config rewrites the
-   shelf's github URL to that clone, so nothing is pushed or tagged for real. Every deviation, a consumer missing on this machine included, is a
+   shelf's github URL to that clone, so nothing is pushed or tagged for real. A loaded machine only makes it slower: a step over 30\n   minutes warns and keeps running; the 4-hour hang limit stops it and leaves the record red. Every deviation, a consumer missing on this machine included, is a
    flag in `.blueprint-replay/<sha>.json` (git-ignored) and makes the record red. `release_blueprint.py tag` refuses a commit without a green record
    and prints the flags. Fix the engine or the consumer, rerun; never tag past a red one.
 8. Adoption by repositories is a separate step, with the diff from 2 as its list.
