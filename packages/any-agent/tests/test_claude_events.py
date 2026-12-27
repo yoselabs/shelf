@@ -10,9 +10,10 @@ from stream_proc import Captured
 
 from any_agent import RunOutcome, attempt_outcome
 from any_agent import events as ev
-from any_agent._json import obj
+from any_agent._json import Json, obj
 from any_agent.harnesses.claude import ClaudeHarness, stream_usage, tokens_of
 from any_agent.protocol import LaunchInputs
+from any_agent.quota import RateLimit, rate_limit
 
 HERE = Path(__file__).resolve().parent
 
@@ -56,6 +57,52 @@ def test_unknown_rate_limit_fields_are_not_retained(reset):
     assert summary.rate_limits[0].window is None
     assert summary.rate_limits[0].resets_at is None
     assert "synthetic-private-value" not in repr(summary) + repr(harness.evidence)
+
+
+@pytest.mark.parametrize(
+    ("info", "on_credits"),
+    [
+        ({}, False),
+        ({"isUsingOverage": True}, True),
+        ({"overageInUse": True}, True),
+        ({"isUsingOverage": False, "overageInUse": True}, True),
+        ({"isUsingOverage": False, "overageInUse": False}, False),
+        ({"isUsingOverage": "true"}, False),
+        ({"isUsingOverage": 1}, False),
+        ({"overageInUse": None}, False),
+        ({"overageEnabled": True, "overageStatus": "allowed"}, False),
+    ],
+)
+def test_a_rate_limit_report_says_when_the_request_ran_on_credits(info: dict[str, Json], *, on_credits: bool) -> None:
+    harness = ClaudeHarness(env={})
+    harness.parse_line(json.dumps({"type": "rate_limit_event", "rate_limit_info": {"status": "allowed", **info}}))
+    assert harness.summary(0, "", "", None, timed_out=False).rate_limits[0].on_credits is on_credits
+
+
+@pytest.mark.parametrize(
+    ("utilization", "used"),
+    [
+        (0, 0.0),
+        (0.42, 0.42),
+        (1, 1.0),
+        (1.01, None),
+        (42, None),
+        (-0.1, None),
+        (float("nan"), None),
+        (float("inf"), None),
+        (True, None),
+        ("0.42", None),
+        (None, None),
+    ],
+)
+def test_a_rate_limit_report_keeps_the_share_used_only_inside_zero_to_one(utilization: Json, used: float | None) -> None:
+    assert rate_limit({"status": "allowed_warning", "rateLimitType": "seven_day", "utilization": utilization}).used == used
+
+
+def test_a_rate_limit_report_without_a_share_leaves_it_unknown() -> None:
+    assert rate_limit({"status": "rejected", "rateLimitType": "five_hour"}) == RateLimit(
+        window="five_hour", exhausted=True, status="rejected", on_credits=False, used=None
+    )
 
 
 def test_login_diagnostic_discards_raw_output(caplog):

@@ -19,6 +19,8 @@ class RateLimit:
     exhausted: bool
     resets_at: float | None = None
     status: str | None = None
+    on_credits: bool = False
+    used: float | None = None
 
 
 def rate_limit(info: dict[str, Json]) -> RateLimit:
@@ -29,6 +31,8 @@ def rate_limit(info: dict[str, Json]) -> RateLimit:
         exhausted=status == "rejected",
         resets_at=finite(info.get("resetsAt")),
         status=status if isinstance(status, str) and status in ("allowed", "allowed_warning", "rejected") else None,
+        on_credits=info.get("isUsingOverage") is True or info.get("overageInUse") is True,
+        used=used if (used := finite(info.get("utilization"))) is not None and 0 <= used <= 1 else None,
     )
 
 

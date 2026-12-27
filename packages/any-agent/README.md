@@ -47,7 +47,11 @@ unknown buckets and account/credit fields are discarded. Existing callers remain
 
 `Outcome.exhaustion: Exhaustion` is `window_exhausted`, `credit_exhausted` or `none`, independently of the existing reason.
 `Summary.rate_limits` and `Evidence.rate_limits` hold `tuple[RateLimit, ...]`: `window: str | None`, `exhausted: bool`,
-`resets_at: float | None` (epoch seconds), `status: str | None`. Unknown vendor strings are discarded.
+`resets_at: float | None` (epoch seconds), `status: str | None`, `on_credits: bool`, `used: float | None`. Unknown vendor strings are discarded.
+`on_credits` is True when Claude's report says the request was billed to paid usage credits instead of the plan
+(`isUsingOverage` or `overageInUse` is the JSON value true); absent or any other value gives False. `used` is the share of
+the window used, 0.0 to 1.0, from Claude's `utilization`; absent, non-numeric, non-finite or outside that range gives None.
+Codex reports leave `on_credits` False and `used` None; read `QuotaWindow.used_percent` for Codex.
 Claude's rejected `rate_limit_event` and Codex quota reports with `reached` prove window exhaustion; existing credit-exhausted
 vendor words prove credit exhaustion. Generic HTTP 429, rate-limit text and login failures alone yield `none`.
 Pass `summary.rate_limits` to `classify(..., rate_limits=...)`; `attempt_outcome` does this automatically.
