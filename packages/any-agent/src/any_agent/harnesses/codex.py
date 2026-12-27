@@ -353,8 +353,7 @@ class CodexHarness(Quiet):
             elif isinstance(x, ev.Denied):
                 e.denials.append(x)
             elif isinstance(x, ev.HarnessError) and x.kind == "warning":
-                rerouted = REROUTED_RE.match(x.text)
-                e.model = rerouted.group(1) if rerouted else e.model
+                e.model = hit.group(1) if (hit := REROUTED_RE.match(x.text)) else e.model
             elif isinstance(x, ev.HarnessError):
                 e.error = x.text
             elif isinstance(x, (ev.Reconnecting, ev.WaitingForNetwork)):
