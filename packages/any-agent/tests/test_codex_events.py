@@ -306,6 +306,17 @@ class TestCodexMessageIsNotTheAnswerUntilTheTurnEnds:
         clock[0] = 121.0
         assert (turn.verdict(Watchdog(600, 600, clock=lambda: clock[0])), h.evidence.last.startswith("I\u2019ll read")) == (None, True)
 
+    @pytest.mark.parametrize(("phase", "verdict"), [("final_answer", "answer"), ("commentary", None), ("", None), (None, None), (7, None)])
+    def test_a_message_in_the_final_answer_phase_is_the_answer_before_the_turn_ends(self, phase: object, verdict: str | None) -> None:
+        clock = [0.0]
+        h, turn = CodexHarness(env={}), Turn(grace_s=120, clock=lambda: clock[0])
+        item = {"id": "item_1", "type": "agent_message", "text": "The fix is in."} | ({} if phase is None else {"phase": phase})
+        events = h.parse_line(json.dumps({"type": "item.completed", "item": item}))
+        turn.apply(events)
+        clock[0] = 121.0
+        assert events == [ev.Msg(text="The fix is in.", final=verdict == "answer")]
+        assert turn.verdict(Watchdog(600, 600, clock=lambda: clock[0])) == verdict
+
     def test_the_turn_end_after_a_message_does_start_it(self):
         clock = [0.0]
         h, turn = CodexHarness(env={}), Turn(grace_s=120, clock=lambda: clock[0])

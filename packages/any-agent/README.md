@@ -19,6 +19,9 @@ Codex `tool_call` items are `Tool`/`ToolEnd` named by their `tool`. A Codex `err
 `HarnessError(kind="warning")`, which never becomes `Evidence.error`; `model rerouted: A -> B (reason)` sets `Evidence.model` and
 `Summary.model` to B. `function_call_output`, `hook_prompt`, `sub_agent_activity` and `todo_list` items yield no event; only an
 item type this version does not know is `Unknown`.
+A Codex `agent_message` whose `phase` is `final_answer` is `Msg(final=True)`, so the answer timer starts at the message; without a
+`phase` the turn's end still starts it. Codex `cache_write_input_tokens` is read into `Tokens.cache_write` from `turn.completed`
+and the rollout, and `res["tokens"]` / `res["cumulative"]` carry `cache_write` when the CLI reports it (`Usage` has no such field).
 
 `Harness.observation_only: bool` is True for every current stream: a start report cannot authorize or prevent execution.
 Pre-execution authorization uses `ClaudeAccess.policy_hook` or `CodexAccess.policy_hook`, independently of stream observation.

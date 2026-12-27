@@ -24,7 +24,6 @@ from any_agent.protocol import Evidence, LaunchInputs, LaunchSpec, Quiet, Summar
 from any_agent.quota import quota_windows
 from any_agent.rollout import RolloutTurn, rollout_turns
 from any_agent.sealed import SealedDir
-from any_agent.usage import count
 from any_agent.watch import Limits
 
 if TYPE_CHECKING:
@@ -72,18 +71,9 @@ def tokens_of(u: ev.Tokens) -> dict[str, Json]:
     t: dict[str, Json] = {"in": u.in_, "cached": u.cached, "out": u.out}
     if u.reasoning is not None:
         t["reasoning"] = u.reasoning
+    if u.cache_write is not None:
+        t["cache_write"] = u.cache_write
     return t
-
-
-def _invocation_tokens(total: dict[str, Json] | None, used: rollout.RolloutUsage | None, since: float) -> dict[str, Json] | None:
-    if total is None or since == 0:
-        return total
-    delta: dict[str, Json] = {}
-    for key, vendor_key in zip(("in", "cached", "out", "reasoning"), rollout.KEYS, strict=True):
-        after = count(total.get(key))
-        before = used.before[vendor_key] if used else None
-        delta[key] = after - before if after is not None and before is not None and after >= before else None
-    return delta
 
 
 class CodexHarness(Quiet):
@@ -282,6 +272,7 @@ class CodexHarness(Quiet):
                         cached=opt_int(u.get("cached_input_tokens")),
                         out=opt_int(u.get("output_tokens")),
                         reasoning=opt_int(u.get("reasoning_output_tokens")),
+                        cache_write=opt_int(u.get("cache_write_input_tokens")),
                     )
                 )
             ]
@@ -329,7 +320,7 @@ class CodexHarness(Quiet):
     @staticmethod
     def _said(item: dict[str, Json]) -> ev.HarnessEvent:
         if item["type"] == "agent_message":
-            return ev.Msg(text=text(item.get("text")), final=False)
+            return ev.Msg(text=text(item.get("text")), final=item.get("phase") == "final_answer")
         if item["type"] == "reasoning":
             return ev.Think(text=text(item.get("text")))
         return ev.HarnessError(text=text(item.get("message")), kind="warning")
@@ -388,7 +379,7 @@ class CodexHarness(Quiet):
         res: dict[str, Json] = {
             "text": text,
             "ref": e.ref,
-            "tokens": _invocation_tokens(total, used, self.began),
+            "tokens": rollout.invocation_tokens(total, used, self.began),
             "turns": e.turns or None,
             "requests": used.requests if used and used.requests else e.requests or e.turns or None,
             "usage_incomplete": not e.turns,

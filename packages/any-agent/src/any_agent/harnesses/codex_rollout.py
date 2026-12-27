@@ -12,7 +12,7 @@ from any_agent.quota import RateLimit, quota_windows
 from any_agent.usage import count
 
 TAIL_EVERY_S = 1.0
-KEYS = ("input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens")
+KEYS = ("input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens", "cache_write_input_tokens")
 
 
 class CodexContext:
@@ -59,6 +59,7 @@ def request_usage(raw: dict[str, Json], previous: list[int], context: ContextUsa
         cached=opt_int(last.get("cached_input_tokens")),
         out=opt_int(last.get("output_tokens")),
         reasoning=opt_int(last.get("reasoning_output_tokens")),
+        cache_write=opt_int(last.get("cache_write_input_tokens")),
     ), key
 
 
@@ -77,7 +78,22 @@ class RolloutUsage:
         }
         if self.total["reasoning_output_tokens"] is not None:
             t["reasoning"] = self.total["reasoning_output_tokens"]
+        if self.total["cache_write_input_tokens"] is not None:
+            t["cache_write"] = self.total["cache_write_input_tokens"]
         return t
+
+
+def invocation_tokens(total: dict[str, Json] | None, used: RolloutUsage | None, since: float) -> dict[str, Json] | None:
+    if total is None or since == 0:
+        return total
+    delta: dict[str, Json] = {}
+    for key, vendor_key in zip(("in", "cached", "out", "reasoning", "cache_write"), KEYS, strict=True):
+        if key == "cache_write" and key not in total:
+            continue
+        after = count(total.get(key))
+        before = used.before[vendor_key] if used else None
+        delta[key] = after - before if after is not None and before is not None and after >= before else None
+    return delta
 
 
 @dataclass(frozen=True)

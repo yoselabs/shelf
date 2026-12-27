@@ -9,6 +9,7 @@ from pathlib import Path
 import pytest
 
 from any_agent import ContextUsage, quota_windows, rollout_turns
+from any_agent import events as ev
 from any_agent.harnesses import codex_quota, codex_rollout
 from any_agent.harnesses.codex import CodexHarness
 
@@ -320,3 +321,55 @@ def test_real_zstd_round_trips_where_the_interpreter_has_it(tmp_path: Path) -> N
     packed = path.with_name(path.name + ".zst")
     packed.write_bytes(real.compress(path.read_bytes()))
     assert quota_windows(packed) == quota_windows(path)
+
+
+@pytest.mark.parametrize(
+    ("usage", "written"),
+    [
+        ({"input_tokens": 9, "cached_input_tokens": 1, "cache_write_input_tokens": 4, "output_tokens": 5}, 4),
+        ({"input_tokens": 9, "cached_input_tokens": 1, "cache_write_input_tokens": 0, "output_tokens": 5}, 0),
+        ({"input_tokens": 9, "cached_input_tokens": 1, "output_tokens": 5}, None),
+    ],
+)
+def test_cache_write_tokens_come_from_the_stream_turn_and_the_rollout_and_are_absent_when_unreported(
+    tmp_path: Path, usage: dict[str, int], written: int | None
+) -> None:
+    extra = {} if written is None else {"cache_write": written}
+    h = CodexHarness(env={})
+    (done,) = h.parse_line(json.dumps({"type": "turn.completed", "usage": usage}))
+    assert isinstance(done, ev.TurnDone)
+    assert done.usage is not None
+    assert (done.usage.cache_write, h.evidence.tokens) == (usage.get("cache_write_input_tokens"), {"in": 9, "cached": 1, "out": 5} | extra)
+    row: dict[str, object] = {
+        "timestamp": "2026-11-14T10:00:01.000Z",
+        "type": "event_msg",
+        "payload": {"type": "token_count", "info": {"total_token_usage": usage, "last_token_usage": usage}},
+    }
+    used = codex_rollout.read(rollout(tmp_path, [row]), REF)
+    assert used is not None
+    assert used.tokens() == {"in": 9, "cached": 1, "out": 5} | extra
+    (request,) = CodexHarness(env={}).parse_line(json.dumps(row))
+    assert isinstance(request, ev.Tokens)
+    assert request.cache_write == usage.get("cache_write_input_tokens")
+
+
+@pytest.mark.parametrize(("before", "after", "delta"), [(4, 10, 6), (None, 10, None), (None, None, "absent")])
+def test_a_resumed_run_reports_the_cache_writes_of_this_invocation_only(
+    tmp_path: Path, before: int | None, after: int | None, delta: int | str | None
+) -> None:
+    def row(at: str, total: int, written: int | None) -> dict[str, object]:
+        usage = {"input_tokens": total, "cached_input_tokens": 0, "output_tokens": 1, "reasoning_output_tokens": 0}
+        usage |= {} if written is None else {"cache_write_input_tokens": written}
+        return {
+            "timestamp": at,
+            "type": "event_msg",
+            "payload": {"type": "token_count", "info": {"total_token_usage": usage, "last_token_usage": usage}},
+        }
+
+    h = CodexHarness(env={})
+    h.sessions = rollout(tmp_path, [row("2026-11-14T10:00:01Z", 100, before), row("2026-11-14T11:00:01Z", 300, after)])
+    h.began = datetime(2026, 11, 14, 10, 30, tzinfo=UTC).timestamp()
+    h.parse_line(json.dumps({"type": "thread.started", "thread_id": REF}))
+    tokens = h.summary(-15, "", "", None, timed_out=True).res["tokens"]
+    assert isinstance(tokens, dict)
+    assert (tokens["in"], tokens.get("cache_write", "absent")) == (200, delta)
