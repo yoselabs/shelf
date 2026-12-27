@@ -1,6 +1,6 @@
 import type { Day } from "@shelf/ui-briefing";
 import { runLine } from "@shelf/ui-briefing";
-import { type RunLine, type Warning, warningIcon } from "@shelf/ui-contract";
+import { must, type RunLine, type Warning, warningIcon } from "@shelf/ui-contract";
 import { type Axis, axisTicks, hhmm, laneBar, nowLine, pct, resetTick } from "./lane";
 
 export interface TimelineOptions {
@@ -80,7 +80,7 @@ export function timeline(root: HTMLElement, opts: TimelineOptions): Timeline {
     const runBySlot = new Map<string, RunLine>();
     for (const r of d.runs) {
       if (slotKey(r) && LIVE.has(r.position.stop)) {
-        runBySlot.set(slotKey(r)!, r);
+        runBySlot.set(must(slotKey(r)), r);
       }
     }
     const poolSlots = d.slots.filter((s) => s.mode === "pool");
@@ -164,10 +164,10 @@ export function timeline(root: HTMLElement, opts: TimelineOptions): Timeline {
     };
     const poolItems = poolRuns
       .filter((x) => (x.run ? keep(x.run) : !(only || plan)))
-      .map((x) => (x.run ? runRow(d, x.run, axis, wakeOf(x.run)) : freeRow(x.slot!, axis)));
+      .map((x) => (x.run ? runRow(d, x.run, axis, wakeOf(x.run)) : freeRow(must(x.slot), axis)));
     const freshItems = freshRuns.filter(keep).map((r) => runRow(d, r, axis, wakeOf(r)));
     const startup = median(
-      freshRuns.flatMap((r) => (r.waits ?? []).filter((w) => w.kind === "setup" && w.to !== undefined).map((w) => w.to! - w.from)),
+      freshRuns.flatMap((r) => (r.waits ?? []).filter((w) => w.kind === "setup" && w.to !== undefined).map((w) => must(w.to) - w.from)),
     );
     group(`♨️ Slot pool · ${poolSlots.length} slots`, poolItems);
     group(

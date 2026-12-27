@@ -1,3 +1,9 @@
+const must = <T>(v: T | null | undefined): T => {
+  if (v === null || v === undefined) {
+    throw new Error("missing");
+  }
+  return v;
+};
 export type StageState = "pending" | "running" | "done" | "failed" | "back";
 export interface Stage {
   id: string;
@@ -64,7 +70,7 @@ function markOf(s: Stage): string {
 }
 
 function proofDetail(s: Stage): string {
-  const p = s.proof!;
+  const p = must(s.proof);
   if (p.before === false) {
     return "Test passed before the fix: not a reproduction ✗";
   }

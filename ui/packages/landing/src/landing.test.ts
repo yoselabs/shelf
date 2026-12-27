@@ -1,3 +1,10 @@
+const must = <T>(v: T | null | undefined): T => {
+  if (v === null || v === undefined) {
+    throw new Error("missing");
+  }
+  return v;
+};
+
 // @vitest-environment jsdom
 import { expect, test, vi } from "vitest";
 import { landingFixture, landingNow } from "./fixture";
@@ -10,7 +17,7 @@ const mk = (extra: Partial<Parameters<typeof landing>[1]> = {}, state: LandingSt
   return { root, api, ...o };
 };
 const q = (root: HTMLElement, sel: string) => root.querySelector(sel) as HTMLElement;
-const btnByText = (root: HTMLElement, t: string) => [...root.querySelectorAll("button")].find((b) => b.textContent === t)!;
+const btnByText = (root: HTMLElement, t: string) => must([...root.querySelectorAll("button")].find((b) => b.textContent === t));
 
 test("sections come in order: landing, queue, needs approval, sent back, landed", () => {
   const { root } = mk();

@@ -1,3 +1,10 @@
+const must = <T>(v: T | null | undefined): T => {
+  if (v === null || v === undefined) {
+    throw new Error("missing");
+  }
+  return v;
+};
+
 // @vitest-environment jsdom
 import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -61,7 +68,7 @@ test("click selects, shows pill, pill and second click clear", () => {
   chips()[2]?.click();
   expect(onSelect).toHaveBeenLastCalledWith("fix");
   expect(chips()[2]?.getAttribute("aria-pressed")).toBe("true");
-  const pill = root.querySelector<HTMLButtonElement>(".ys2-pill")!;
+  const pill = must(root.querySelector<HTMLButtonElement>(".ys2-pill"));
   expect(pill.textContent).toBe("Fix only ✕");
   pill.click();
   expect(onSelect).toHaveBeenLastCalledWith(null);

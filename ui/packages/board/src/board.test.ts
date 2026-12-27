@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import type { RunCard } from "@shelf/ui-contract";
+import { must } from "@shelf/ui-contract";
 import { expect, test, vi } from "vitest";
 import { board, type LaneDef } from "./index";
 
@@ -52,7 +53,7 @@ test("swim lanes: cards land in their row; dropping on another row reassigns swi
   });
   expect(el.querySelector('[data-swim="slot-2"][data-lane="ready"] [data-id="A"]')).not.toBeNull();
   expect(el.querySelector('[data-swim="slot-1"][data-lane="ready"] [data-id="B"]')).not.toBeNull();
-  const drop = el.querySelector<HTMLElement>('[data-swim="slot-1"][data-lane="ready"]')!;
+  const drop = must(el.querySelector<HTMLElement>('[data-swim="slot-1"][data-lane="ready"]'));
   const ev = new Event("drop", { bubbles: true, cancelable: true }) as Event & { dataTransfer?: unknown | undefined };
   ev.dataTransfer = { getData: () => "A" };
   drop.dispatchEvent(ev);

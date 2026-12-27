@@ -1,3 +1,10 @@
+const must = <T>(v: T | null | undefined): T => {
+  if (v === null || v === undefined) {
+    throw new Error("missing");
+  }
+  return v;
+};
+
 // @vitest-environment jsdom
 import { expect, test, vi } from "vitest";
 import { compareFixture } from "./fixture";
@@ -70,7 +77,7 @@ test("renders both columns with bars on one shared scale", () => {
 
 test("unknown cost shows ? and no bar", () => {
   const { el } = mount({ ...compareFixture, a: { ...compareFixture.a, costUsd: null } });
-  const row = el.querySelectorAll("[data-side=a] .ycmp-m")[1]!;
+  const row = must(el.querySelectorAll("[data-side=a] .ycmp-m")[1]);
   expect(row.textContent).toContain("?");
   expect(row.querySelector(".ycmp-bar i")).toBeNull();
 });

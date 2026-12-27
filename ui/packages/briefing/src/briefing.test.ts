@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import type { HoldQuestion } from "@shelf/ui-contract";
+import { must } from "@shelf/ui-contract";
 import { expect, test, vi } from "vitest";
 import { briefing } from "./briefing";
 import { type Day, sampleDay } from "./fixture";
@@ -25,7 +26,7 @@ function mount(day: Day = sampleDay(NOW), n = needs) {
   b.update(day, n);
   return { root, o, b };
 }
-const q = (r: HTMLElement, s: string) => r.querySelector<HTMLElement>(s)!;
+const q = (r: HTMLElement, s: string) => must(r.querySelector<HTMLElement>(s));
 
 test("sentence, red dot (old need and bad warning), and sections shown", () => {
   const { root } = mount();
@@ -68,7 +69,7 @@ test("strip buttons fire the right intents", () => {
   expect(o.onWarning).toHaveBeenCalledWith(expect.objectContaining({ id: "w-stuck" }), "expected");
   q(first, ".yb-confirm").click();
   expect(o.onWarning).toHaveBeenCalledWith(expect.objectContaining({ id: "w-stuck" }), "real", "stop");
-  const second = root.querySelectorAll<HTMLElement>(".yb-off-row")[1]!;
+  const second = must(root.querySelectorAll<HTMLElement>(".yb-off-row")[1]);
   expect(second.querySelector(".yb-expected")?.textContent).toBe("✓ Expected");
 });
 
@@ -90,7 +91,7 @@ test("moving: sorted by burn ratio, nulls last, queue chips, landed, sent back a
 
 test("moving caps at 8 with a link to the Floor", () => {
   const d = sampleDay(NOW);
-  d.runs = Array.from({ length: 11 }, (_, i) => ({ ...d.runs[0]!, id: `r${i}` }));
+  d.runs = Array.from({ length: 11 }, (_, i) => ({ ...must(d.runs[0]), id: `r${i}` }));
   const { root, o } = mount(d);
   expect(root.querySelectorAll(".yr").length).toBe(8);
   q(root, ".yb-floor").click();

@@ -3,6 +3,7 @@ import { status } from "@shelf/ui-status";
 import "@shelf/ui-status/src/status.css";
 import { transcript } from "@shelf/ui-transcript";
 import "@shelf/ui-transcript/src/transcript.css";
+import { must } from "@shelf/ui-contract";
 import { useEffect, useRef, useState } from "react";
 
 export function Follow() {
@@ -15,8 +16,8 @@ export function Follow() {
     const quietAfter = Number(q.get("quiet") ?? 60);
     const stuckAfter = Number(q.get("stuck") ?? 180);
     const run = new RunFollow(Date.now() / 1000);
-    const tx = transcript(tr.current!, { focus: true });
-    const sb = status(bar.current!, run.status, { quietAfter, stuckAfter });
+    const tx = transcript(must(tr.current), { focus: true });
+    const sb = status(must(bar.current), run.status, { quietAfter, stuckAfter });
     let offset = 0;
     let stop = false;
 

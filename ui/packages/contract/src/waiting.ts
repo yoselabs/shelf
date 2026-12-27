@@ -1,4 +1,5 @@
 import type { CapacityLane } from "./index";
+import { must } from "./must";
 
 export interface QuotaWait {
   wakeAt: number | null;
@@ -48,16 +49,16 @@ export function capacitySummary(lanes: CapacityLane[], now: number, waitingRuns:
   const live = ordered.filter((l) => l.role !== "exhausted");
   if (live.length === 0) {
     const n = waitingRuns.length;
-    const wakes = waitingRuns.filter((w) => w.wakeAt !== null).sort((a, b) => a.wakeAt! - b.wakeAt!);
+    const wakes = waitingRuns.filter((w) => w.wakeAt !== null).sort((a, b) => must(a.wakeAt) - must(b.wakeAt));
     const first = wakes[0];
-    return `All plans used up. ${n === 0 ? "No runs waiting." : `${n} run${n === 1 ? "" : "s"} waiting${first ? `; first wake ${fmtClock(first.wakeAt!, now)} (${first.plan})` : ""}.`}`;
+    return `All plans used up. ${n === 0 ? "No runs waiting." : `${n} run${n === 1 ? "" : "s"} waiting${first ? `; first wake ${fmtClock(must(first.wakeAt), now)} (${first.plan})` : ""}.`}`;
   }
   const cur = live.find((l) => l.role === "in-use") ?? live[0];
   if (!cur) {
     return "No plan is available.";
   }
   if (used.length > 0) {
-    const u = used[0]!;
+    const u = must(used[0]);
     return `Now: ${cur.name} (${u.name} used up${u.exhaustedUntil ? `, back at ${fmtClock(u.exhaustedUntil, now)}` : ""}).`;
   }
   const next = live.find((l) => l !== cur && l.role === "next") ?? live.find((l) => l !== cur);

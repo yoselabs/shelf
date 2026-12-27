@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { sampleDay } from "@shelf/ui-briefing";
 import type { RunLine } from "@shelf/ui-contract";
+import { must } from "@shelf/ui-contract";
 import { expect, test, vi } from "vitest";
 import { timeline } from "./index";
 import { axisTicks, laneBar, pct, span } from "./lane";
@@ -45,7 +46,7 @@ test("percent math: clip to the window, started before it, running ends at now",
     run({ stagesUsed: [{ stage: "a", attempt: 1, state: "running", from: 1400, activeSec: 0, freshTokens: null, costUsd: null }] }),
     AX,
   );
-  const seg = bar.querySelector<HTMLElement>(".yt-seg")!;
+  const seg = must(bar.querySelector<HTMLElement>(".yt-seg"));
   expect(seg.style.left).toBe("40%");
   expect(seg.style.width).toBe("40%");
 });
@@ -66,7 +67,7 @@ test("a repeated stage is a new notched segment with its attempt; silence stops 
   expect(segs.map((s) => s.textContent)).toEqual(["a", "a²"]);
   expect(segs[1]?.classList.contains("yt-notch")).toBe(true);
   expect(segs[1]?.style.width).toBe("30%");
-  const tail = bar.querySelector<HTMLElement>('.yt-wait[data-kind="silent"]')!;
+  const tail = must(bar.querySelector<HTMLElement>('.yt-wait[data-kind="silent"]'));
   expect([tail.style.left, tail.style.width]).toEqual(["50%", "30%"]);
 });
 
@@ -82,7 +83,7 @@ test("waits: cold start hatched with duration on fresh, answer carries ❓, quot
     }),
     { ...AX, wakeAt: 1600 },
   );
-  const w = (k: string) => bar.querySelector<HTMLElement>(`.yt-wait[data-kind="${k}"]`)!;
+  const w = (k: string) => must(bar.querySelector<HTMLElement>(`.yt-wait[data-kind="${k}"]`));
   expect(w("setup").textContent).toBe("2m");
   expect(w("answer").textContent).toBe("❓");
   expect(w("quota").style.width).toBe("30%");
@@ -113,7 +114,7 @@ test("rows are grouped slot pool then fresh sandboxes, with a free slot showing 
   expect(heads[1]).toMatch(/^📦 Fresh sandboxes · 2 live/);
   expect(ids(el).length).toBe(6);
   expect(ids(el).slice(-2)).toEqual(["shf-644", "shf-646"]);
-  const free = el.querySelector(".yt-freerow")!;
+  const free = must(el.querySelector(".yt-freerow"));
   expect(free.textContent).toContain("free");
   expect(free.textContent).toContain("next OGY-215 waits for 🟢 Pro");
   expect(el.querySelector(".yt-counts")?.textContent).toContain("1 free");
@@ -137,10 +138,10 @@ test("only off keeps warnings and answers; plan chip filters and calls onPlan, s
 
 test("intents: row, bar segment with stage and attempt, warning emoji", () => {
   const { el, onOpen } = mount();
-  const row = el.querySelector<HTMLElement>('.yt-run[data-run="ogy-207"]')!;
+  const row = must(el.querySelector<HTMLElement>('.yt-run[data-run="ogy-207"]'));
   row.click();
   expect(onOpen).toHaveBeenLastCalledWith("ogy-207");
-  const seg = [...row.querySelectorAll<HTMLElement>(".yt-seg")].find((s) => s.dataset.attempt === "2")!;
+  const seg = must([...row.querySelectorAll<HTMLElement>(".yt-seg")].find((s) => s.dataset.attempt === "2"));
   seg.click();
   expect(onOpen).toHaveBeenLastCalledWith("ogy-207", { stage: "fix", attempt: 2 });
   row.querySelector<HTMLElement>('[data-warning="w-stuck"]')?.click();
@@ -159,7 +160,7 @@ test("presets change the axis; tick moves the now-line; unit toggle", () => {
   expect(ticks()).not.toBe(t3);
   expect(el.querySelector('[data-preset="1h"]')?.getAttribute("aria-pressed")).toBe("true");
   el.querySelector<HTMLElement>('[data-preset="12h"]')?.click();
-  const seg = el.querySelector<HTMLElement>('.yt-run[data-run="ogy-207"] .yt-seg')!;
+  const seg = must(el.querySelector<HTMLElement>('.yt-run[data-run="ogy-207"] .yt-seg'));
   expect(Number.parseFloat(seg.style.width)).toBeLessThan(20);
   n += 600;
   const before = el.querySelector<HTMLElement>('.yt-run[data-run="tdp-58"] .yt-seg[data-attempt="3"]')?.style.width;

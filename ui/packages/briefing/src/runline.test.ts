@@ -1,12 +1,13 @@
 // @vitest-environment jsdom
 import type { RunLine } from "@shelf/ui-contract";
+import { must } from "@shelf/ui-contract";
 import { afterEach, expect, test, vi } from "vitest";
 import { sampleDay } from "./fixture";
 import { ellipsis, runLine } from "./runline";
 
 const NOW = 1_800_000_000;
 const day = sampleDay(NOW);
-const run = (id: string): RunLine => day.runs.find((r) => r.id === id)!;
+const run = (id: string): RunLine => must(day.runs.find((r) => r.id === id));
 const txt = (e: HTMLElement, c: string) => e.querySelector(c)?.textContent ?? "";
 afterEach(() => vi.useRealTimers());
 
@@ -68,7 +69,7 @@ test("hover card opens after 150 ms, on focus, and shows the stages and warnings
   e.dispatchEvent(new Event("mouseenter"));
   expect(e.querySelector(".yr-card")).toBeNull();
   vi.advanceTimersByTime(160);
-  const c = e.querySelector<HTMLElement>(".yr-card")!;
+  const c = must(e.querySelector<HTMLElement>(".yr-card"));
   expect(c.hidden).toBe(false);
   expect(c.textContent).toContain("bugfix@v3 · ogy-2 ♨️ · ChatGPT Pro · codex-high");
   expect(c.textContent).toContain("reproduce ✓ 6m 38k");

@@ -1,4 +1,4 @@
-import { type Lane, type RunCard, unseen, waitText } from "@shelf/ui-contract";
+import { type Lane, must, type RunCard, unseen, waitText } from "@shelf/ui-contract";
 
 export interface LaneDef {
   id: Lane;
@@ -193,8 +193,8 @@ export function board(el: HTMLElement, opts: BoardOptions): Board {
         const items = state.filter((c) => c.lane === l.id);
         const h = document.createElement("h3");
         h.innerHTML = "<span></span><span></span>";
-        h.children[0]!.textContent = l.title;
-        h.children[1]!.textContent = String(items.length);
+        must(h.children[0]).textContent = l.title;
+        must(h.children[1]).textContent = String(items.length);
         const drop = document.createElement("div");
         drop.className = "yb-drop";
         drop.dataset.lane = l.id;

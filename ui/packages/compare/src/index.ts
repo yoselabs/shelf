@@ -1,3 +1,9 @@
+const must = <T>(v: T | null | undefined): T => {
+  if (v === null || v === undefined) {
+    throw new Error("missing");
+  }
+  return v;
+};
 export interface Stage {
   name: string;
   state: "ok" | "failed" | "retried" | "skipped";
@@ -283,7 +289,7 @@ export function compare(root: HTMLElement, data: Compare, opts: CompareOptions):
       const list = d.diffs.slice(0, 6);
       const oi = list.findIndex((x) => x.label.toLowerCase() === "outcome");
       if (oi > 0) {
-        list.unshift(list.splice(oi, 1)[0]!);
+        list.unshift(must(list.splice(oi, 1)[0]));
       }
       for (const x of list) {
         const li = el("li");

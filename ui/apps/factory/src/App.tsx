@@ -48,6 +48,7 @@ import "@shelf/ui-ticket/src/ticket.css";
 import { type Transcript, transcript } from "@shelf/ui-transcript";
 import "@shelf/ui-transcript/src/transcript.css";
 import { compareFixture } from "@shelf/ui-compare/src/fixture";
+import { must } from "@shelf/ui-contract";
 import { landingFixture, landingNow } from "@shelf/ui-landing/src/fixture";
 import { useEffect, useRef, useState } from "react";
 import {
@@ -128,21 +129,21 @@ function TicketView({
   const view = useRef<{ update(t: Ticket): void } | null>(null);
 
   useEffect(() => {
-    view.current = ticket(work.current!, ticketData ?? ticketFor(card));
+    view.current = ticket(must(work.current), ticketData ?? ticketFor(card));
   }, [card, ticketData]);
 
   useEffect(() => {
-    const tx = transcript(tr.current!, { focus: true, newSince: newSince && newSince > 0 ? newSince : undefined });
+    const tx = transcript(must(tr.current), { focus: true, newSince: newSince && newSince > 0 ? newSince : undefined });
     t.current = tx;
     if (live) {
       const run = new RunFollow(Date.now() / 1000);
-      const sb = status(bar.current!, run.status, { quietAfter: 60, stuckAfter: 180, blocked: () => blockedRef.current });
+      const sb = status(must(bar.current), run.status, { quietAfter: 60, stuckAfter: 180, blocked: () => blockedRef.current });
       const holder = sum.current?.parentElement;
       if (holder) {
         holder.hidden = true;
       }
       if (stageData?.length) {
-        stages(stg.current!, { stages: stageData, onSelect: (id) => tx.only(id) });
+        stages(must(stg.current), { stages: stageData, onSelect: (id) => tx.only(id) });
       }
       let offset = 0;
       let stop = false;
@@ -178,8 +179,8 @@ function TicketView({
     }
     const start = Date.now() / 1000;
     let st = baseStatus(start);
-    const sb = status(bar.current!, st, { quietAfter: 6, stuckAfter: 15 });
-    const sg = stages(stg.current!, { stages: stagesDemo, onSelect: (id) => tx.only(id) });
+    const sb = status(must(bar.current), st, { quietAfter: 6, stuckAfter: 15 });
+    const sg = stages(must(stg.current), { stages: stagesDemo, onSelect: (id) => tx.only(id) });
     place.current?.replaceChildren();
     const here = places[card.id];
     if (here) {
@@ -237,7 +238,7 @@ function TicketView({
         running: r ? { text: r.text, kind: inferKind(r.text), startedAt: r.startedAt } : undefined,
         silentFor: now - st.lastEventAt,
       });
-      sum.current!.textContent = text;
+      must(sum.current).textContent = text;
       const holder = sum.current?.parentElement;
       if (holder) {
         holder.hidden = text === "" && !place.current?.childElementCount;
@@ -457,7 +458,7 @@ function BriefingView({
   const cb = useRef({ onOpen, onWarning, onAnswer });
   cb.current = { onOpen, onWarning, onAnswer };
   useEffect(() => {
-    cube.current = briefing(el.current!, {
+    cube.current = briefing(must(el.current), {
       onOpen: (id, f) => cb.current.onOpen(id, f),
       onWarning: (w, v, a) => cb.current.onWarning(w, v, a),
       onAnswer: (q, a) => cb.current.onAnswer(q, a),
@@ -485,7 +486,7 @@ function TimelineView({ day, onOpen, data }: { day: Day; onOpen: (id: string, f?
   const cb = useRef(onOpen);
   cb.current = onOpen;
   useEffect(() => {
-    cube.current = timeline(el.current!, { onOpen: (id, f) => cb.current(id, f) });
+    cube.current = timeline(must(el.current), { onOpen: (id, f) => cb.current(id, f) });
     const t = setInterval(() => cube.current?.tick(), 1000);
     return () => clearInterval(t);
   }, []);
@@ -549,7 +550,7 @@ function TrialPair({ title, caseId, a, b, notify }: { title: string; caseId: str
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let data: Compare = { caseId, title, a, b, diffs: makeDiffs(a, b) };
-    const c = compare(el.current!, data, {
+    const c = compare(must(el.current), data, {
       onPick: (id) => {
         data = { ...data, winner: id === "" ? undefined : id === a.id ? "a" : "b" };
         c.update(data);
@@ -804,7 +805,7 @@ function CompareView({ onClose, notify }: { onClose: () => void; notify: Notify 
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let data: Compare = compareFixture;
-    const c = compare(el.current!, data, {
+    const c = compare(must(el.current), data, {
       onPick: (id) => {
         data = { ...data, winner: id === "" ? undefined : id === data.a.id ? "a" : "b" };
         c.update(data);
@@ -831,7 +832,7 @@ function Landing({ notify, data }: { notify: Notify; data: Data }) {
     const shift = Date.now() / 1000 - landingNow();
     const real = data.live ? data.landing : undefined;
     let state: LandingState = real ?? { ...landingFixture, items: landingFixture.items.map((i) => ({ ...i, since: i.since + shift })) };
-    const l = landing(el.current!, {
+    const l = landing(must(el.current), {
       ...state,
       onApprove: (i) => {
         state = {
@@ -872,7 +873,10 @@ function Capacity({ onOpen, data }: { onOpen: (id: string) => void; data: Data }
   const c = useRef<ReturnType<typeof capacity> | null>(null);
   useEffect(() => {
     el.current?.replaceChildren();
-    c.current = capacity(el.current!, data.lanes, { onTicket: onOpen, waitingRuns: data.live ? (data.waitingRuns ?? []) : waitingRuns });
+    c.current = capacity(must(el.current), data.lanes, {
+      onTicket: onOpen,
+      waitingRuns: data.live ? (data.waitingRuns ?? []) : waitingRuns,
+    });
   }, [data.waitingRuns?.length, data.live, onOpen, data.waitingRuns, data.lanes]);
   useEffect(() => {
     c.current?.update(data.lanes);

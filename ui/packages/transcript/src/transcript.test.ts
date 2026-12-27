@@ -1,4 +1,6 @@
 // @vitest-environment jsdom
+
+import { must } from "@shelf/ui-contract";
 import { beforeEach, expect, test, vi } from "vitest";
 import { inferKind, smartEllipsis, transcript } from "./index";
 
@@ -69,7 +71,7 @@ test("subagent group is collapsed, nests its events and shows status and cost", 
   t.push({ type: "subagent", id: "s1", text: "review diff", status: "running", cost: 0.1 });
   t.push({ type: "assistant", text: "inner", parent: "s1" });
   t.push({ type: "subagent", id: "s1", text: "review diff", status: "done", cost: 0.25 });
-  const g = el.querySelector(".yt-group")!;
+  const g = must(el.querySelector(".yt-group"));
   expect(g.querySelector<HTMLElement>(".yt-gbody")?.hidden).toBe(true);
   expect(g.querySelector(".yt-gbody")?.textContent).toBe("inner");
   expect(g.querySelector(".yt-ghead")?.textContent).toBe("🤖 review diff ✅ · $0.25");
@@ -83,7 +85,7 @@ test("output past the cap collapses to a '… +N lines' marker that expands and 
   for (let i = 0; i < 6; i++) {
     t.push({ type: "result", text: `r${i}` });
   }
-  const marker = el.querySelector<HTMLElement>(".yt-moreln")!;
+  const marker = must(el.querySelector<HTMLElement>(".yt-moreln"));
   expect(marker.textContent).toBe("… +3 lines");
   const visible = () => [...el.querySelectorAll<HTMLElement>(".yt-res")].filter((n) => !n.hidden).map((n) => n.textContent);
   expect(visible()).toEqual(["r0", "r4", "r5"]);
@@ -143,11 +145,11 @@ test("a running call gets its end time later, by id; heavy calls are flagged and
   t.push({ type: "result", text: "x" });
   t.push({ type: "tool", text: "just test", id: "c1", ok: true, ms: 95_000, tokens: 4200, cost: 0.12, exit: 0 });
   expect(el.querySelectorAll(".yt-tool")).toHaveLength(1);
-  const line = el.querySelector<HTMLElement>(".yt-tool")!;
+  const line = must(el.querySelector<HTMLElement>(".yt-tool"));
   expect(line.classList.contains("yt-heavy")).toBe(true);
   expect(line.querySelector(".yt-ms")?.textContent).toBe("1m35s");
   expect(line.querySelector(".yt-usd")?.textContent).toBe("$0.12");
-  const d = line.querySelector<HTMLElement>(".yt-detail")!;
+  const d = must(line.querySelector<HTMLElement>(".yt-detail"));
   expect(d.hidden).toBe(true);
   line.querySelector<HTMLElement>(".yt-end")?.click();
   expect(d.hidden).toBe(false);
@@ -165,7 +167,7 @@ test("scrolling up stops following and shows how many new rows arrived; the pill
   el.dispatchEvent(new Event("scroll"));
   t.push({ type: "assistant", text: "b" });
   t.push({ type: "assistant", text: "c" });
-  const jump = el.querySelector<HTMLElement>(".yt-jump")!;
+  const jump = must(el.querySelector<HTMLElement>(".yt-jump"));
   expect(jump.hidden).toBe(false);
   expect(jump.textContent).toBe("↓ 2 new");
   expect(el.lastElementChild).toBe(jump);
@@ -199,7 +201,7 @@ test("a divider marks what is new since the last look, with its steps and failur
   t.push({ type: "tool", text: "ls", id: "a", ts: 110 });
   t.push({ type: "tool", text: "ls", id: "a", ts: 111, ok: false, ms: 1000, exit: 1 });
   t.push({ type: "tool", text: "just test", id: "b", ts: 120 });
-  const d = el.querySelector(".yt-new")!;
+  const d = must(el.querySelector(".yt-new"));
   expect(d.textContent).toMatch(/^— new since \d\d:\d\d · 2 steps, 1 failed —$/);
   expect(el.querySelectorAll(".yt-new")).toHaveLength(1);
   expect(d.previousElementSibling?.textContent).toContain("old");

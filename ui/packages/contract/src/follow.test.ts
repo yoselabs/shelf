@@ -1,6 +1,7 @@
 import { expect, test } from "vitest";
 import { type EventLine, RunFollow } from "./follow";
 import { contextShare, health, problems } from "./index";
+import { must } from "./must";
 
 const lines: EventLine[] = [
   { at: 100, type: "node", node: "implement", attempt: 1, state: "start" },
@@ -24,15 +25,15 @@ const lines: EventLine[] = [
 
 test("a command running, then failing, shows up as events and as counts", () => {
   const f = new RunFollow(0);
-  const a = f.push(lines[0]!);
-  const b = f.push(lines[1]!);
+  const a = f.push(must(lines[0]));
+  const b = f.push(must(lines[1]));
   expect(a[0]?.text).toBe("implement (attempt 1)");
   expect(b).toEqual([]);
   expect(f.status.model).toBe("sonnet-5.5");
-  f.push(lines[2]!);
+  f.push(must(lines[2]));
   expect(f.status.running).toEqual({ text: "just test", startedAt: 101 });
   expect(f.status.commands.total).toBe(1);
-  const end = f.push(lines[3]!);
+  const end = f.push(must(lines[3]));
   expect(end[0]).toMatchObject({ type: "tool", id: "t1", ok: false, ms: 30_000, exit: 1 });
   expect(end.slice(1).map((e) => e.text)).toEqual(["a", "FAILED b"]);
   expect(f.status.running).toBeUndefined();

@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import type { RunStatus } from "@shelf/ui-contract";
+import { must } from "@shelf/ui-contract";
 import { expect, test } from "vitest";
 import { doing, fmtCount, fmtDuration, status } from "./index";
 
@@ -49,7 +50,7 @@ test("health, sentence and context are visible; the rest is behind the problems 
   expect(el.querySelector<HTMLElement>(".ys-meter")?.title).toBe("context window: 180000 of 200000 tokens");
   expect(el.textContent).not.toContain("cache");
   expect(el.querySelector(".ys-problems")).toBeNull();
-  const warn = el.querySelector<HTMLButtonElement>(".ys-warn")!;
+  const warn = must(el.querySelector<HTMLButtonElement>(".ys-warn"));
   expect(warn.textContent).toBe("⚠ 2");
   warn.click();
   expect(el.querySelector(".ys-problems")?.textContent).toContain("4 of 10 commands failed");

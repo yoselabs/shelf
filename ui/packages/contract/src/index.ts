@@ -1,3 +1,4 @@
+import { must } from "./must";
 import type { QuotaWait } from "./waiting";
 
 export interface Quota {
@@ -126,7 +127,7 @@ export function needsYou(questions: HoldQuestion[], runs: RunNeed[], now: number
   }
   const order = { stuck: 0, gate: 1, question: 2 } as const;
   const qs = questions.filter((q) => q.answer === undefined).map((q) => ({ ...q, kind: q.kind ?? ("question" as const) }));
-  return [...out, ...qs].sort((a, b) => order[a.kind!] - order[b.kind!] || (a.since ?? now) - (b.since ?? now));
+  return [...out, ...qs].sort((a, b) => order[must(a.kind)] - order[must(b.kind)] || (a.since ?? now) - (b.since ?? now));
 }
 
 export interface CostRow {
@@ -374,5 +375,6 @@ export function health(
 export * from "./briefing";
 export * from "./controls";
 export * from "./follow";
+export * from "./must";
 export * from "./summary";
 export * from "./waiting";

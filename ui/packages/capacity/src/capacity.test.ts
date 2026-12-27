@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 import type { CapacityLane } from "@shelf/ui-contract";
+import { must } from "@shelf/ui-contract";
 import { expect, test, vi } from "vitest";
 import { capacity, inUnit } from "./index";
 
@@ -56,8 +57,8 @@ test("worst lane first; ring shows what is left, or the time to unlock when lock
 test("a forecast hatch runs from used to forecast; week shows used", () => {
   const el = document.createElement("div");
   capacity(el, lanes, { now: () => NOW });
-  const claude = el.querySelectorAll<HTMLElement>(".yc2-lane")[1]!;
-  const hatch = claude.querySelector<HTMLElement>(".yc2-bar b")!;
+  const claude = must(el.querySelectorAll<HTMLElement>(".yc2-lane")[1]);
+  const hatch = must(claude.querySelector<HTMLElement>(".yc2-bar b"));
   expect(hatch.style.left).toBe("62%");
   expect(hatch.style.width).toBe("16%");
   expect(claude.textContent).toContain("week 41% used");
@@ -68,7 +69,7 @@ test("numbers older than an hour grey the lane and say how old; tickets on the l
   const el = document.createElement("div");
   const onTicket = vi.fn();
   capacity(el, lanes, { now: () => NOW, onTicket });
-  const old = el.querySelectorAll<HTMLElement>(".yc2-lane")[2]!;
+  const old = must(el.querySelectorAll<HTMLElement>(".yc2-lane")[2]);
   expect(old.dataset.stale).toBe("true");
   expect(old.textContent).toContain("numbers are 2h old");
   el.querySelector<HTMLElement>(".yc2-chip")?.click();

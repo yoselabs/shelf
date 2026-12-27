@@ -1,4 +1,5 @@
 import type { GroupStatus, ToolKind, TranscriptEvent } from "@shelf/ui-contract";
+import { must } from "@shelf/ui-contract";
 
 export interface TranscriptOptions {
   max?: number | undefined;
@@ -539,7 +540,7 @@ export function transcript(
     }
     el.append(top);
     while (el.childElementCount - 1 - (jump.parentElement === el ? 1 : 0) > max) {
-      const first = hdr.nextElementSibling!;
+      const first = must(hdr.nextElementSibling);
       for (const [k, g] of groups) {
         if (g.root === first) {
           groups.delete(k);

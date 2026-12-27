@@ -1,4 +1,4 @@
-import { type CapacityLane, capacitySummary, fmtClock, laneStale, lanesSorted, type QuotaWait } from "@shelf/ui-contract";
+import { type CapacityLane, capacitySummary, fmtClock, laneStale, lanesSorted, must, type QuotaWait } from "@shelf/ui-contract";
 
 export interface Capacity {
   update(lanes: CapacityLane[]): void;
@@ -172,7 +172,7 @@ export function capacity(root: HTMLElement, initial: CapacityLane[], opts: Capac
         mid.append(el("div", "yc2-fx", l.forecast));
       }
       if (stale) {
-        mid.append(el("div", "yc2-mut", `numbers are ${age(t - l.statusAt!)} old · refresh the usage feed`));
+        mid.append(el("div", "yc2-mut", `numbers are ${age(t - must(l.statusAt))} old · refresh the usage feed`));
       }
       const use = el("div", "yc2-use yc2-mut");
       if (l.slots.length > 0) {
