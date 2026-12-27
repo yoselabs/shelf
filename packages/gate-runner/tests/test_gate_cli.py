@@ -275,7 +275,7 @@ def test_a_terminated_test_verb_takes_the_suite_runner_tree_with_it(tmp_path: Pa
             reader.read()
         gate.send_signal(signal.SIGTERM)
         gate.wait(timeout=30)
-        ready, _, _ = select.select([watcher], [], [], 10)
+        ready, _, _ = select.select([watcher], (), (), 10)
         assert ready, "the sleeper outlived the terminated gate"
         assert os.read(watcher, 1) == b""
     finally:
