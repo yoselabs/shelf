@@ -57,8 +57,10 @@ def _proc_cwds() -> list[Path] | None:
     for process in sorted(PROC.glob("[0-9]*")):
         try:
             cwds.append((process / "cwd").readlink())
-        except OSError:
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
             continue
+        except OSError:
+            return None
     return cwds or None
 
 

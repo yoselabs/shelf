@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 
 PY = Path(sys.executable).parent
 ENV = {"PATH": str(PY)}
+_MAC = sys.platform == "darwin"
 
 
 def py(code: str) -> list[str]:
@@ -40,7 +41,7 @@ def world(tmp_path: Path) -> dict[str, Path]:
 
 
 def attempt(box: Box, command: list[str], *, env: dict[str, str] = ENV, cwd: Path | None = None) -> subprocess.CompletedProcess[str] | None:
-    if check() is None:
+    if _MAC:
         return run(box, command, env=env, cwd=cwd)
     with pytest.raises(UnenforceableError):
         run(box, command, env=env, cwd=cwd)
@@ -125,7 +126,7 @@ def test_the_child_gets_exactly_the_env_it_is_given(world: dict[str, Path]) -> N
 
 
 def test_only_macos_passes_its_own_probe_and_every_other_machine_is_refused() -> None:
-    assert (check() is None) == (sys.platform == "darwin")
+    assert (check() is None) == _MAC
     if check() is None:
         require()
         return
