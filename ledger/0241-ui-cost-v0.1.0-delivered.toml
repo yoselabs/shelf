@@ -1,0 +1,10 @@
+seq = 241
+date = "2026-12-27"
+event = "delivery"
+software = "ui-cost"
+release = "ui-cost-v0.1.0"
+actor = "shelf"
+consumer = "yosefactory"
+verdict = ""
+cost = ""
+note = "Second UI package, the first cube: cost strip over @shelf/ui-contract."

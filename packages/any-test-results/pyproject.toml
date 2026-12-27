@@ -1,0 +1,22 @@
+[project]
+name = "any-test-results"
+version = "0.1.0"
+description = "Which tests passed, failed or were skipped in a test run, read from what the run leaves behind: a pytest probe file, JUnit XML, Jest JSON, or its output (go test -json, cargo, TAP)."
+readme = "README.md"
+authors = [{ name = "yoselabs" }]
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=8,<10", "pytest-asyncio>=1.3,<2", "hypothesis>=6.100,<7"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/any_test_results"]
+
+[tool.ruff]
+extend = "../../pyproject.toml"

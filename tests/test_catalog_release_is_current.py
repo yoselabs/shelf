@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import tomllib
 from pathlib import Path
 
@@ -9,6 +10,8 @@ _PACKAGES = _ROOT / "packages"
 _SKILLS = _ROOT / "skills"
 
 _SKILL_KIND = "skill"
+_UI_KIND = "ui-lib"
+_UI = _ROOT / "ui" / "packages"
 
 _MIN_ENTRIES = 20
 
@@ -26,22 +29,26 @@ def test_the_walk_found_the_catalog() -> None:
     assert len(entries) >= _MIN_ENTRIES, f"only {len(entries)} catalog entries found under {_CATALOG} — expected at least {_MIN_ENTRIES}"
 
 
+def _ui_manifest(name: str) -> Path:
+    return _UI / name.removeprefix("ui-") / "package.json"
+
+
+def _present(name: str, cfg: dict[str, object]) -> bool:
+    if cfg.get("kind") == _SKILL_KIND:
+        return (_SKILLS / str(cfg.get("unit", name)) / "SKILL.md").is_file()
+    if cfg.get("kind") == _UI_KIND:
+        return _ui_manifest(name).is_file()
+    return (_PACKAGES / name / "pyproject.toml").is_file()
+
+
 def test_every_catalog_entry_names_a_real_package_or_skill() -> None:
-    missing = [
-        name
-        for name, cfg, _ in _entries()
-        if not (
-            (_SKILLS / str(cfg.get("unit", name)) / "SKILL.md").is_file()
-            if cfg.get("kind") == _SKILL_KIND
-            else (_PACKAGES / name / "pyproject.toml").is_file()
-        )
-    ]
+    missing = [name for name, cfg, _ in _entries() if not _present(name, cfg)]
     assert not missing, f"catalog entries with no package/skill on disk: {missing}"
 
 
 def test_every_package_has_a_catalog_entry() -> None:
     catalogued = {name for name, _, _ in _entries()}
-    on_disk = {p.parent.name for p in _PACKAGES.glob("*/pyproject.toml")}
+    on_disk = {p.parent.name for p in _PACKAGES.glob("*/pyproject.toml")} | {f"ui-{p.parent.name}" for p in _UI.glob("*/package.json")}
     assert on_disk, "no packages found — the walk is vacuous"
     uncatalogued = sorted(on_disk - catalogued)
     assert not uncatalogued, f"package(s) with no catalog entry, so no consumer can find them: {uncatalogued}"
@@ -52,7 +59,10 @@ def test_catalog_release_matches_the_package_version() -> None:
     for name, cfg, path in _entries():
         if cfg.get("kind") == _SKILL_KIND:
             continue
-        version = tomllib.loads((_PACKAGES / name / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+        if cfg.get("kind") == _UI_KIND:
+            version = json.loads(_ui_manifest(name).read_text(encoding="utf-8"))["version"]
+        else:
+            version = tomllib.loads((_PACKAGES / name / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
         expected = f"{name}-v{version}"
         actual = cfg.get("release")
         if actual != expected:

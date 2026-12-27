@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=432f8bdb95060d71: never edit
+# rendered by `blueprint gate render` sha256=08ff9c463f7d1c99: never edit
 # The files each gate step reads (gate-runner):
 # a step none of whose inputs changed is not started.
 # The repo's .config/gate-inputs.toml holds only its exceptions: a list there widens a step, `[narrow]` with a reason narrows it.
@@ -13,6 +13,13 @@ stdlib-shadow = ["*.py", "*.config/stdlib-shadow/*"]
 dep-audit = ["*uv.lock", "*pyproject.toml", "*.config/dep-audit/*"]
 arch = ["*.py", "*.pyi", "*pyproject.toml", "*uv.lock", "*.importlinter"]
 scripts = ["*.sh", "*.bash", "*.bats", "*.ksh", "*.shellcheckrc", ".config/blueprint/workspace-init", "packages/blueprint/src/blueprint/data/workspace-init", "skills/blueprint/trust-first"]
+"ui::lint" = ["ui/*", "mise.*", "*config/mise.*", "*.config/rule-floor.json", "*.config/blueprint.toml", "*.config/blueprint/*.base.json", "*biome.json*", "*tsconfig*.json", "*package.json"]
+"ui::types" = ["ui/*", "mise.*", "*config/mise.*", "*.config/rule-floor.json", "*.config/blueprint.toml", "*.config/blueprint/*.base.json", "*tsconfig*.json"]
+"ui::deps" = ["ui/*", "mise.*", "*config/mise.*"]
+"ui::arch" = ["ui/*", "mise.*", "*config/mise.*"]
+"ui::test" = ["ui/*", "mise.*", "*config/mise.*"]
+"ui::dep-audit" = ["ui/pnpm-lock.yaml", "ui/package.json", "ui/pnpm-workspace.yaml", "ui/.npmrc", "*.config/dep-audit/*", "mise.*", "*config/mise.*"]
+"ui::build-check" = ["ui/*", "packages/factory-ui/src/factory_ui/page/*", "mise.*", "*config/mise.*"]
 size = ["*.py", "*pyproject.toml"]
 
 [wide]

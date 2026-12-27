@@ -1,3 +1,5 @@
+import '.config/blueprint/node.just'
+
 import '.config/blueprint/js.just'
 import '.config/blueprint/shell.just'
 

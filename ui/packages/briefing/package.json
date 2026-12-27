@@ -1,0 +1,24 @@
+{
+  "name": "@shelf/ui-briefing",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@shelf/ui-contract": "github:yoselabs/shelf#ui-contract-v0.1.0&path:/ui/packages/contract",
+    "@shelf/ui-hold": "github:yoselabs/shelf#ui-hold-v0.1.0&path:/ui/packages/hold"
+  },
+  "devDependencies": {
+    "typescript": "^5.7.0",
+    "vitest": "^5.1.2",
+    "jsdom": "^31.3.0"
+  },
+  "exports": {
+    ".": "./src/briefing.ts",
+    "./fixture": "./src/fixture.ts",
+    "./runline": "./src/runline.ts",
+    "./src/*.css": "./src/*.css"
+  }
+}

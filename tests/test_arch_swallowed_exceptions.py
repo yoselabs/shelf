@@ -47,6 +47,10 @@ def _rows(reason: str, *paths: tuple[str, int]) -> dict[str, Row]:
 
 _ALLOWED = {
     **_rows(
+        "outcome: a torn, foreign or undecodable line or item is skipped; the rest of the input is the answer",
+        ("any-test-results/src/any_test_results/__init__.py", 1),
+    ),
+    **_rows(
         "outcome: a quoted annotation that is not an expression holds no construct; the type checker reports it",
         ("blueprint/src/blueprint/constructs.py", 1),
     ),

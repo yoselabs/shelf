@@ -70,6 +70,9 @@ any-drain = { workspace = true }
 any-eventlog = { workspace = true }
 any-question = { workspace = true }
 any-allowlist = { workspace = true }
+any-test-results = { workspace = true }
+any-repo-detect = { workspace = true }
+factory-ui = { workspace = true }
 any-stall = { workspace = true }
 any-budget = { workspace = true }
 any-route = { workspace = true }
@@ -125,6 +128,7 @@ dev = [
     "zendriver>=0.18,<1",  # any-browser's CDP engine — installed here (NOT patchright, whose vendored Chromium is heavy) so its fake-fidelity contract (`test_fake_config_matches_real_add_argument`) checks the fake against the REAL Config every commit instead of importorskip-ing away. patchright + the browser binaries are installed only in the `just test-browser` lane.
     "pyrefly>=1.5.2,<2",
     "types-openpyxl>=3.1.5.20260827",
+    "types-jsonschema>=4,<5",
     "types-croniter>=6.2.4.20260711",  # due-schedule imports croniter, which ships no types; pyrefly's untyped-import is an error
     "async-scope[asgi]",  # async-scope's uvicorn extra — installed here so the asgi lane serves a REAL server; base async-scope stays dependency-free and imports uvicorn lazily
     "httpx>=0.27,<1",     # the client half of that lane: a real request over the real socket
@@ -211,6 +215,9 @@ testpaths = [
     "packages/any-eventlog/tests",
     "packages/any-question/tests",
     "packages/any-allowlist/tests",
+    "packages/any-test-results/tests",
+    "packages/any-repo-detect/tests",
+    "packages/factory-ui/tests",
     "packages/any-stall/tests",
     "packages/any-budget/tests",
     "packages/any-route/tests",
@@ -351,6 +358,9 @@ root_packages = [
     "any_eventlog",
     "any_question",
     "any_allowlist",
+    "any_test_results",
+    "any_repo_detect",
+    "factory_ui",
     "any_stall",
     "any_budget",
     "any_route",
@@ -479,6 +489,9 @@ source_modules = [
     "any_eventlog",
     "any_question",
     "any_allowlist",
+    "any_test_results",
+    "any_repo_detect",
+    "factory_ui",
     "any_stall",
     "any_budget",
     "any_route",
@@ -609,6 +622,9 @@ modules = [
     "any_eventlog",
     "any_question",
     "any_allowlist",
+    "any_test_results",
+    "any_repo_detect",
+    "factory_ui",
     "any_stall",
     "any_budget",
     "any_route",
@@ -1141,7 +1157,7 @@ repo-tests = "tests"
 "test_any_sandbox.py" = ["*"]
 "test_blueprint_skill.py" = ["skills/*", ".config/*"]
 "test_catalog_projection.py" = ["catalog/*", "tools/*", "use-cases/*"]
-"test_catalog_release_is_current.py" = ["catalog/*", "packages/*/pyproject.toml", "packages/*/src/*", "skills/*"]
+"test_catalog_release_is_current.py" = ["catalog/*", "packages/*/pyproject.toml", "packages/*/src/*", "skills/*", "ui/*"]
 "test_consumer_smoke.py" = ["tools/*", "packages/*"]
 "test_consumer_replay*.py" = ["tools/*", "packages/*", "tests/test_consumer_smoke.py", "tests/test_consumer_replay.py"]
 "test_release_requires_replay.py" = ["tools/*", "packages/*", "tests/test_release_check.py"]
@@ -1811,6 +1827,9 @@ ancestors = [
     "any_eventlog",
     "any_question",
     "any_allowlist",
+    "any_test_results",
+    "any_repo_detect",
+    "factory_ui",
     "any_stall",
     "any_budget",
     "any_route",

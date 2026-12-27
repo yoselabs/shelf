@@ -1,0 +1,7 @@
+consumer = "yosefactory"
+software = "any-repo-detect"
+why = "Before a repository joins the factory, onboarding must say how to install, build and test it and where each answer came from, so a person can correct a wrong guess and a later check can run the same commands."
+needs = "detect(root) returning install, build and test commands with their source file, alternatives, missing tools and CI evidence; override() for commands a person gives; SOURCE_SUFFIXES per kind for choosing files to break."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"

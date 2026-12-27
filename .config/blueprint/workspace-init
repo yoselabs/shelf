@@ -36,7 +36,7 @@ for candidate in .config/mise.lock mise.lock; do
     [ -f "$candidate" ] && lock=$candidate && break
 done
 uv_folder='.'
-node_folders=''
+node_folders='ui'
 
 marker=$(git rev-parse --git-path blueprint-workspace-init)
 inputs=".config/blueprint/workspace-init $mise_config $lock $uv_folder/uv.lock $uv_folder/pyproject.toml .beads/config.yaml .config/pre-commit-config.yaml"
@@ -87,7 +87,45 @@ if [ -f "$uv_folder/uv.lock" ]; then
     stage "uv sync" sync_in "$uv_folder"
 fi
 
-
+node_install() (
+    name=$1
+    root="$PWD"
+    lock="$root/.node-install.lock"
+    node_stamp=node_modules/.blueprint-install
+    key() { { cat pnpm-lock.yaml package.json 2>/dev/null || true; } | cksum; }
+    up_to_date() { [ -f "$node_stamp" ] && [ "$(cat "$node_stamp")" = "$(key)" ]; }
+    if up_to_date; then exit 0; fi
+    limit="${BLUEPRINT_INSTALL_WAIT:-600}"
+    waited=0
+    until mkdir "$lock" 2>/dev/null; do
+        holder="$(cat "$lock/pid" 2>/dev/null || true)"
+        if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null && mkdir "$lock.reclaim" 2>/dev/null; then
+            # One reclaimer at a time, and the holder read again: a second waiter must not delete the lock the first just took.
+            if [ "$(cat "$lock/pid" 2>/dev/null || true)" = "$holder" ]; then
+                echo "$name: reclaiming $lock, its holder pid $holder is dead" >&2
+                rm -rf "$lock"
+            fi
+            rmdir "$lock.reclaim"
+            continue
+        fi
+        if [ "$waited" -ge "$limit" ]; then
+            echo "$name: waited ${limit}s for $lock, held by pid ${holder:-unknown}; delete it if no install runs" >&2
+            exit 1
+        fi
+        if [ "$waited" -eq "${BLUEPRINT_INSTALL_NOTICE:-10}" ]; then
+            echo "$name: waiting for $lock, held by pid ${holder:-unknown}; fails after ${limit}s" >&2
+        fi
+        waited=$((waited + 1))
+        sleep 1
+    done
+    trap 'rm -rf "$lock"' EXIT
+    echo "$$" > "$lock/pid"
+    if up_to_date; then exit 0; fi
+    rm -f "$node_stamp"
+    want="$(key)"
+    pnpm install --frozen-lockfile || exit $?
+    mkdir -p node_modules && echo "$want" > "$node_stamp.tmp" && mv "$node_stamp.tmp" "$node_stamp"
+)
 install_in() ( cd "$1" && node_install "workspace-init: pnpm install $1" )
 for folder in $node_folders; do
     if [ -f "$folder/pnpm-lock.yaml" ]; then

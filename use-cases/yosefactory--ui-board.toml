@@ -1,0 +1,7 @@
+consumer = "yosefactory"
+software = "ui-board"
+why = "The factory's web page is assembled from these cubes; each one should evolve and be reused on its own."
+needs = "Stop hand-writing a kanban — cards by lane with optional swim-lane rows (slots, a sandbox pool, a license), drag and drop and arrow keys, unknown cost drawn as $?, over-budget cards marked; data in, onMove and onSelect out."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"

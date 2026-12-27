@@ -15,6 +15,19 @@ stack = "python"
 path = "."
 stack = "node"
 
+# The factory's web page and its cubes: one pnpm workspace, built into the factory-ui Python package.
+[[module]]
+path = "ui"
+stack = "node"
+build = "packages/factory-ui/src/factory_ui/page"
+
+# The one contact between the two: the JSON schemas that the UI's contract types generate, shipped in factory-ui and checked by the server.
+[[edge]]
+from = "node"
+to = "python-uv"
+via = "ui/packages/contract/src/index.ts"
+reason = "yosefactory.serve writes the snapshot and event lines the UI reads; the schemas in factory-ui come from the contract types"
+
 # An eval fixture whose two files import each other by bare name: declared so the type check finds the sibling.
 [[module]]
 path = "evals/architecture-review/review-leaves-repo-alone/fixture/src"

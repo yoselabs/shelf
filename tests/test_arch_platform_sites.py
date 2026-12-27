@@ -34,7 +34,7 @@ _ALLOWED: dict[str, dict[str, str]] = {
     "packages/any-sandbox/src/any_sandbox/probe.py": {
         "fact": "sandbox availability",
         "owner": "packages/any-sandbox/src/any_sandbox/probe.py",
-        "why": "sandbox-exec exists on macOS only; check() names the platform and refuses elsewhere, so no run is ever open",
+        "why": "sandbox-exec on macOS, bwrap on Linux: enforcer() probes the one tool and refuses elsewhere, so no run is open",
     },
     "packages/stream-proc/src/stream_proc/hold.py": {
         "fact": "rusage unit",

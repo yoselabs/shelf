@@ -1,0 +1,10 @@
+seq = 246
+date = "2026-12-27"
+event = "delivery"
+software = "ui-floor"
+release = "ui-floor-v0.1.0"
+actor = "shelf"
+consumer = "yosefactory"
+verdict = ""
+cost = ""
+note = "First release, moved from yosefactory ui/src/packages/floor with its tests; exact optional property types added to meet the shelf's strict tsconfig floor."

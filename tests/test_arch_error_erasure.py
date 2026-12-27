@@ -90,6 +90,16 @@ _OUTCOME_ABSENT = "outcome: a file, record or value that is absent or unreadable
 
 _ALLOWED = {
     **rows(
+        _OUTCOME_PARSE,
+        ("packages/any-test-results/src/any_test_results/__init__.py:_json", 1),
+        ("packages/any-test-results/src/any_test_results/__init__.py:_number", 1),
+        ("packages/any-repo-detect/src/any_repo_detect/ecosystems.py:_toml", 1),
+    ),
+    **rows(
+        _OUTCOME_ABSENT,
+        ("packages/any-repo-detect/src/any_repo_detect/detect.py:_read", 1),
+    ),
+    **rows(
         "outcome: owner-requested best-effort native quota probe; refused, malformed, timed-out or absent live evidence "
         "means no new reading, so the caller retains timestamped rollout evidence (shelf-kea1)",
         ("packages/any-agent/src/any_agent/harnesses/codex_quota.py:read_fresh", 1),

@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=5d604d4583333213: never edit
+# rendered by `blueprint gate render` sha256=038a79541af94257: never edit
 # Rendered by `blueprint gate render` -- never edit this file; `blueprint gate render` rewrites it and `just render` fails on any difference.
 # The base of this repo's gate. The repo's own `justfile` imports it and owns everything else: `check-extra` is the extension point
 # for one more step, and `[tool.blueprint.gate]` in pyproject.toml holds its paths and extra steps. A recipe of the same name replaces one here only
@@ -13,12 +13,12 @@ set script-interpreter := ['bash', '-euo', 'pipefail']
 # The gate: every step at once (`steps`), one timing line, a warning for a step over its budget. A green run records the tree it
 # checked (gate-runner), so the pre-push hook does not run it again on that tree.
 [group('gate')]
-check: gate-start beads-lint (steps "blueprint" "secrets" "js-lint" "lint-changed" "typecheck" "deps" "test" "stdlib-shadow" "dep-audit" "arch" "scripts" "size" "tag-check" "arch-scans") check-extra
+check: gate-start beads-lint (steps "blueprint" "secrets" "js-lint" "lint-changed" "typecheck" "deps" "test" "stdlib-shadow" "dep-audit" "arch" "scripts" "ui::lint" "ui::types" "ui::deps" "ui::arch" "ui::test" "ui::dep-audit" "ui::build-check" "size" "tag-check" "arch-scans") check-extra
     uv run python -m gate_runner passed --gate check
 
 # Opt-in release gate (`[tool.blueprint.gate] release-gate = true`): every step over everything before a tag.
 [group('gate')]
-check-all: beads-lint (steps-all "blueprint" "secrets-all" "js-lint-all" "lint" "typecheck-all" "deps-all" "test-all" "stdlib-shadow" "dep-audit" "arch" "scripts-all" "size-all" "tag-check" "arch-scans") check-extra
+check-all: beads-lint (steps-all "blueprint" "secrets-all" "js-lint-all" "lint" "typecheck-all" "deps-all" "test-all" "stdlib-shadow" "dep-audit" "arch" "scripts-all" "ui::lint" "ui::types" "ui::deps" "ui::arch" "ui::test-all" "ui::dep-audit" "ui::build-check" "size-all" "tag-check" "arch-scans") check-extra
 
 # Extension point: a repo defines `check-extra` in its own justfile to run one more thing in the gate (after the steps, before the record).
 [private]
@@ -50,19 +50,19 @@ beads-lint:
 # own, so `check` does not run that step again on the same inputs. No gate slot: it is cheap, and a queue behind running gates defeats it.
 [group('gate')]
 preflight:
-    uv run python -m gate_runner steps --gate-slots 0 --runner {{ just_executable() }} "blueprint" "lint-changed" "arch" "size" "stdlib-shadow" "scripts" "arch-scans"
+    uv run python -m gate_runner steps --gate-slots 0 --runner {{ just_executable() }} --invoked-from {{ invocation_directory() }} --label blueprint=repo:blueprint --label secrets=repo:secrets --label js-lint=repo:js-lint --label lint-changed=root:lint-changed --label typecheck=root:typecheck --label deps=root:deps --label test=root:test --label stdlib-shadow=root:stdlib-shadow --label dep-audit=root:dep-audit --label arch=root:arch --label scripts=repo:scripts --label ui::lint=ui:ui::lint --label ui::types=ui:ui::types --label ui::deps=ui:ui::deps --label ui::arch=ui:ui::arch --label ui::test=ui:ui::test --label ui::dep-audit=ui:ui::dep-audit --label ui::build-check=ui:ui::build-check --label size=repo:size --label tag-check=repo:tag-check --label arch-scans=repo:arch-scans --label secrets-all=repo:secrets-all --label js-lint-all=repo:js-lint-all --label lint=root:lint --label typecheck-all=root:typecheck-all --label deps-all=root:deps-all --label test-all=root:test-all --label scripts-all=repo:scripts-all --label ui::test-all=ui:ui::test-all --label size-all=repo:size-all "blueprint" "lint-changed" "arch" "size" "stdlib-shadow" "scripts" "arch-scans"
 
 # Runs the gate's steps at once (`gate-runner steps`): each into its own log, then one timing line and the log of every step that
 # failed. Each name is a recipe, so the gate graph still reads the edges. Budgets, in seconds: GATE_STEP_BUDGET (default 60) per
 # step, GATE_BUDGET (default 180) for the whole gate.
 [private]
 steps +names:
-    uv run python -m gate_runner steps --runner {{ just_executable() }} {{ names }}
+    uv run python -m gate_runner steps --runner {{ just_executable() }} --invoked-from {{ invocation_directory() }} --label blueprint=repo:blueprint --label secrets=repo:secrets --label js-lint=repo:js-lint --label lint-changed=root:lint-changed --label typecheck=root:typecheck --label deps=root:deps --label test=root:test --label stdlib-shadow=root:stdlib-shadow --label dep-audit=root:dep-audit --label arch=root:arch --label scripts=repo:scripts --label ui::lint=ui:ui::lint --label ui::types=ui:ui::types --label ui::deps=ui:ui::deps --label ui::arch=ui:ui::arch --label ui::test=ui:ui::test --label ui::dep-audit=ui:ui::dep-audit --label ui::build-check=ui:ui::build-check --label size=repo:size --label tag-check=repo:tag-check --label arch-scans=repo:arch-scans --label secrets-all=repo:secrets-all --label js-lint-all=repo:js-lint-all --label lint=root:lint --label typecheck-all=root:typecheck-all --label deps-all=root:deps-all --label test-all=root:test-all --label scripts-all=repo:scripts-all --label ui::test-all=ui:ui::test-all --label size-all=repo:size-all {{ names }}
 
 # `steps` for the release gate: every step runs, whatever changed (a step otherwise skips when `.config/gate-inputs.toml` says its inputs did not change).
 [private]
 steps-all +names:
-    uv run python -m gate_runner steps --all --runner {{ just_executable() }} {{ names }}
+    uv run python -m gate_runner steps --all --runner {{ just_executable() }} --invoked-from {{ invocation_directory() }} --label blueprint=repo:blueprint --label secrets=repo:secrets --label js-lint=repo:js-lint --label lint-changed=root:lint-changed --label typecheck=root:typecheck --label deps=root:deps --label test=root:test --label stdlib-shadow=root:stdlib-shadow --label dep-audit=root:dep-audit --label arch=root:arch --label scripts=repo:scripts --label ui::lint=ui:ui::lint --label ui::types=ui:ui::types --label ui::deps=ui:ui::deps --label ui::arch=ui:ui::arch --label ui::test=ui:ui::test --label ui::dep-audit=ui:ui::dep-audit --label ui::build-check=ui:ui::build-check --label size=repo:size --label tag-check=repo:tag-check --label arch-scans=repo:arch-scans --label secrets-all=repo:secrets-all --label js-lint-all=repo:js-lint-all --label lint=root:lint --label typecheck-all=root:typecheck-all --label deps-all=root:deps-all --label test-all=root:test-all --label scripts-all=repo:scripts-all --label ui::test-all=ui:ui::test-all --label size-all=repo:size-all {{ names }}
 
 # The blueprint's gate step, one process: the commit guard (HEAD), the linter preset, the render check, then every per-commit
 # checkpoint, one line per one that is not passing. `guard`, `preset` and `render` below are the same checks one at a time.
@@ -116,6 +116,7 @@ doctor:
 tools:
     mise trust --yes .
     MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" MISE_SYSTEM_CONFIG_FILE=/nonexistent/mise/config.toml mise install --locked
+    cd ui && pnpm install --frozen-lockfile
 
 # The beads backlog as a live local web page (blueprint's tasks board): just tasks starts it once and opens the browser, just tasks-stop stops it.
 # The board binds its own port: a number stable per worktree path, or the next free one when taken (never a fixed one), so worktrees do not collide.

@@ -1,0 +1,7 @@
+consumer = "yosefactory"
+software = "ui-landing"
+why = "The factory's web page is assembled from these cubes; each one should evolve and be reused on its own."
+needs = "Stop hand-drawing a merge queue — held for approval, sent back with a reason, landed with undo; intents only."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"
