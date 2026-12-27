@@ -217,6 +217,7 @@ _ALLOWED = {
     **rows(
         _OUTCOME_ABSENT,
         ("packages/any-agent/src/any_agent/harnesses/codex_rollout.py:read", 1),
+        ("packages/any-agent/src/any_agent/harnesses/codex_rollout.py:limits", 1),
         ("packages/gate-runner/src/gate_runner/notice.py:descriptor", 1),
         ("packages/gate-runner/src/gate_runner/load.py:one_minute", 1),
         ("packages/any-agent/src/any_agent/harnesses/codex.py:CodexHarness.effort_levels", 1),

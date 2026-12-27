@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import contextlib
 import datetime as dt
 import json
 import shutil
@@ -10,6 +9,8 @@ from typing import TYPE_CHECKING
 
 from app_dirs import cache_dir, tool_home
 from atomic_io import atomic_replace_bytes
+
+from any_agent._telemetry import decode
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -39,10 +40,7 @@ def keep_refreshed_login(used: Path, real: Path) -> bool:
     if used.is_symlink() or not used.is_file():
         return False
     fresh = used.read_bytes()
-    try:
-        if not isinstance(json.loads(fresh), dict):
-            return False
-    except ValueError:
+    if not decode(fresh):
         return False
     if not _newer(used, fresh, real):
         return False
@@ -51,7 +49,7 @@ def keep_refreshed_login(used: Path, real: Path) -> bool:
 
 
 class CodexOverlay:
-    def __init__(self, real_home: Path, root: Path, *, sessions: bool = True) -> None:
+    def __init__(self, real_home: Path, root: Path, *, sessions: bool) -> None:
         root.mkdir(parents=True, exist_ok=True)
         self.root = Path(tempfile.mkdtemp(prefix="codex-exec-", dir=root))
         self._login = real_home / "auth.json"
@@ -67,8 +65,7 @@ class CodexOverlay:
 
     def cleanup(self) -> None:
         try:
-            with contextlib.suppress(OSError):
-                keep_refreshed_login(self.root / "auth.json", self._login)
+            keep_refreshed_login(self.root / "auth.json", self._login)
         finally:
             shutil.rmtree(self.root, ignore_errors=True)
 
@@ -83,15 +80,15 @@ class CodexHomes:
 
     def launch(self, env: Mapping[str, str]) -> Path:
         env = {**env, **self.pin}
-        home = tool_home("codex", "CODEX_HOME", env=env, home=_user(env))
+        home = tool_home("codex", "CODEX_HOME", env=env, home=_home_of(env))
         if self.pin:
             home.mkdir(parents=True, exist_ok=True)
         return home
 
     def overlay(self, env: Mapping[str, str], *, sessions: bool) -> CodexOverlay:
-        root = self.generated or cache_dir("any-agent", env=env, home=_user(env)) / "codex-homes"
+        root = self.generated or cache_dir("any-agent", env=env, home=_home_of(env)) / "codex-homes"
         return CodexOverlay(self.launch(env), root, sessions=sessions)
 
 
-def _user(env: Mapping[str, str]) -> Path | None:
+def _home_of(env: Mapping[str, str]) -> Path | None:
     return Path(env["HOME"]) if env.get("HOME") else None

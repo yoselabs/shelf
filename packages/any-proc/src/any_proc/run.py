@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import contextlib
 import json
 import os
 import resource
@@ -147,10 +146,9 @@ def call(
             stream_proc.stop_tree(tree, grace=grace)
             raise
     finally:
-        for pipe in (proc.stdin, proc.stdout, proc.stderr):
+        for pipe in (proc.stdout, proc.stderr):
             if pipe is not None:
-                with contextlib.suppress(OSError):
-                    pipe.close()
+                pipe.close()
     return Outcome(result=parse_result(stdout), returncode=proc.returncode, stderr=stderr, duration_ms=_ms_since(started))
 
 

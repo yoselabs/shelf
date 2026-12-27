@@ -6,7 +6,7 @@ from pathlib import Path
 
 from any_agent import events as ev
 from any_agent._json import Json, num, obj, opt_int
-from any_agent._telemetry import opened
+from any_agent._telemetry import decode, opened
 from any_agent.context import ContextUsage
 from any_agent.quota import RateLimit, quota_windows
 from any_agent.usage import count
@@ -132,7 +132,7 @@ def find(sessions: Path, ref: str) -> Path | None:
     roots = (sessions, sessions.with_name("archived_sessions")) if sessions.name == "sessions" else (sessions,)
     names = (f"*-{ref}.jsonl", f"*-{ref}_*.jsonl", f"*-{ref}.jsonl.zst", f"*-{ref}_*.jsonl.zst")
     hits = sorted(path for root in roots for name in names for path in root.rglob(name))
-    return max(hits, key=lambda path: (path.suffix != ".zst", _mtime(path)), default=None)
+    return max(hits, key=lambda path: (path.suffix != ".zst", path.stat().st_mtime), default=None)
 
 
 def limits(transcript: str | None, since: float) -> tuple[RateLimit, ...]:
@@ -142,13 +142,6 @@ def limits(transcript: str | None, since: float) -> tuple[RateLimit, ...]:
         return tuple(reading.rate_limit() for reading in quota_windows(Path(transcript)) if reading.at >= since)
     except OSError:
         return ()
-
-
-def _mtime(path: Path) -> float:
-    try:
-        return path.stat().st_mtime
-    except OSError:
-        return 0.0
 
 
 def _when(raw: Json) -> float:
@@ -172,20 +165,14 @@ class Tail:
         self.path = self.path or find(sessions, ref)
         if self.path is None:
             return
-        try:
-            with self.path.open("rb") as f:
-                f.seek(self.offset)
-                new = f.read()
-        except OSError:
-            return
+        with self.path.open("rb") as f:
+            f.seek(self.offset)
+            new = f.read()
         whole = new[: new.rfind(b"\n") + 1]
         self.offset += len(whole)
         for line in whole.splitlines():
-            try:
-                raw = obj(json.loads(line))
-            except ValueError:
-                continue
-            if _when(raw.get("timestamp")) >= since:
+            raw = decode(line)
+            if raw and _when(raw.get("timestamp")) >= since:
                 self.context.feed(raw)
 
 

@@ -32,11 +32,11 @@ def _ok(at: float | None, t: float) -> float | None:
 
 
 def _dated(m: re.Match[str], t: float) -> tuple[float | None, str | None]:
-    at = None
-    with contextlib.suppress(ValueError):
-        hour = int(m.group(4)) % 12 + (12 if m.group(6).upper() == "PM" else 0)
-        month = MONTHS.index(m.group(1).lower()) + 1
-        at = _ok(time.mktime((int(m.group(3)), month, int(m.group(2)), hour, int(m.group(5)), 0, 0, 0, -1)), t)
+    name = m.group(1).lower()
+    if name not in MONTHS:
+        return None, None
+    hour = int(m.group(4)) % 12 + (12 if m.group(6).upper() == "PM" else 0)
+    at = _ok(time.mktime((int(m.group(3)), MONTHS.index(name) + 1, int(m.group(2)), hour, int(m.group(5)), 0, 0, 0, -1)), t)
     return (at, "local " + (time.tzname[time.localtime(at).tm_isdst > 0] or "")) if at else (None, None)
 
 

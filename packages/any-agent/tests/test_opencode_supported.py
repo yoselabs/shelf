@@ -14,13 +14,13 @@ from any_agent.protocol import LaunchInputs, LaunchSpec
 from any_agent.readiness import readiness
 
 INPUTS = LaunchInputs(
-    exe="/bin/oc",
+    exe="/w/oc",
     cwd="/w",
     model="m",
     effort="high",
     prompt="brief",
     system="pin",
-    env={"A": "1", "SHELL": "/bin/bash", "OPENCODE_AUTH_JSON": "x", "HOME": "/h"},
+    env={"A": "1", "SHELL": "/w/bash", "OPENCODE_AUTH_JSON": "x", "HOME": "/h"},
     session="rid12345",
 )
 WRITING = replace(INPUTS, write=True)
@@ -75,7 +75,7 @@ def test_a_direct_launch_writes_no_shell_wrapper_and_keeps_the_callers_shell(tmp
     shell.assert_not_called()
     assert h.shell is None
     assert list(tmp_path.glob("opencode-shell-*")) == []
-    assert spec.env["SHELL"] == "/bin/bash"
+    assert spec.env["SHELL"] == "/w/bash"
     assert "sandbox-exec" not in json.dumps([spec.argv, spec.env])
     assert not {"UV_CACHE_DIR", "MISE_CACHE_DIR", "MISE_STATE_DIR", "XDG_STATE_HOME"} & set(spec.env)
     h.cleanup()
@@ -86,7 +86,7 @@ def test_a_direct_launch_keeps_the_argv_the_private_config_root_and_the_switches
         _h, boxed = launch(tmp_path, replace(WRITING, resume="ref"))
     _h, spec = launch(tmp_path, replace(WRITING, resume="ref"), OpenCodeDirect())
     assert spec.argv == boxed.argv
-    assert spec.argv[:5] == ["/bin/oc", "run", "--pure", "--format", "json"]
+    assert spec.argv[:5] == ["/w/oc", "run", "--pure", "--format", "json"]
     assert (spec.cwd, spec.stdin) == ("/w", "brief\npin")
     assert spec.env["XDG_CONFIG_HOME"] == str(tmp_path / "opencode-home")
     assert (tmp_path / "opencode-home").is_dir()
@@ -159,7 +159,7 @@ def test_direct_readiness_skips_the_sandbox_probe(tmp_path: Path, monkeypatch: p
     exe = tmp_path / "opencode"
     exe.write_text("#!/bin/sh\necho '1.2.3'\n")
     exe.chmod(0o755)
-    env = {"PATH": f"{tmp_path}:/usr/bin:/bin", "HOME": str(tmp_path)}
+    env = {"PATH": str(tmp_path), "HOME": str(tmp_path)}
     monkeypatch.setattr("any_agent.readiness.preflight", lambda: "sandbox-exec could not run")
     boxed = readiness(OpenCodeHarness(env=env), env)
     direct = readiness(OpenCodeHarness(env=env, direct=OpenCodeDirect()), env)

@@ -3,6 +3,8 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from hypothesis import given
+from hypothesis import strategies as st
 
 from any_agent import Summary, Usage, quota_windows, rollout_turns, sum_usage
 from any_agent.quota import QuotaReading, QuotaWindow
@@ -193,3 +195,10 @@ def test_a_codex_reading_names_the_full_window_only_when_the_vendor_says_a_limit
 ) -> None:
     limit = QuotaReading(at=1.0, windows=windows, reached=reached).rate_limit()
     assert (limit.window, limit.exhausted, limit.resets_at, limit.status) == expected
+
+
+@given(st.lists(st.dictionaries(st.text(max_size=5), st.none() | st.integers() | st.text(max_size=5), max_size=3), max_size=8))
+def test_quota_windows_reads_at_most_one_reading_per_event(events: list[dict[str, int | str | None]]) -> None:
+    readings = quota_windows(list(events))
+    assert len(readings) <= len(events)
+    assert all(reading.windows for reading in readings)

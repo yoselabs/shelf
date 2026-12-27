@@ -440,24 +440,17 @@ def test_a_caller_stop_marks_usage_incomplete_even_where_the_harness_counted_a_w
 
 def test_a_caller_stop_reaches_a_grandchild_detached_into_its_own_session(tmp_path: Path) -> None:
     note = tmp_path / "grandchild.pid"
-    asked = threading.Event()
-
-    def watch() -> None:
-        while not note.exists() or not note.read_text():
-            time.sleep(0.02)
-        asked.set()
-
-    threading.Thread(target=watch, daemon=True).start()
     launch = LaunchSpec(argv=[sys.executable, "-c", DETACHING, str(note)], env=dict(os.environ), cwd=str(tmp_path), stdin="")
     hooks = RunHooks()
-    out = run(ClaudeHarness(env={}), launch, 60, hooks, limits=FAST, stop=asked.is_set)
+    out = run(ClaudeHarness(env={}), launch, 60, hooks, limits=FAST, stop=lambda: note.exists() and bool(note.read_text()))
     grandchild = int(note.read_text())
     assert out.worker is not None
     assert grandchild != out.worker.pid
     assert not hooks.stops[0].survivors
+    gone = threading.Event()
     end = time.monotonic() + 2
     while alive(grandchild) and time.monotonic() < end:
-        time.sleep(0.02)
+        gone.wait(0.02)
     assert not alive(grandchild)
 
 

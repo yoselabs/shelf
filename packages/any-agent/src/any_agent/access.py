@@ -195,13 +195,13 @@ class CodexAccess:
         pairs: list[tuple[str, object]] = []
         pairs += [("sandbox_workspace_write." + k, v) for k, v in self._write_keys()]
         pairs += [(k, v) for k, v in self._tuning() if v is not None]
-        pairs += [("shell_environment_policy." + k, v) for k, v in self._shell() if v is not None]
+        pairs += [("shell_environment_policy." + k, v) for k, v in self._shell_policy() if v is not None]
         pairs += [("shell_environment_policy.set." + k, v) for k, v in self.shell_env]
         return [*head, *(part for k, v in pairs for part in ("-c", f"{k}={json.dumps(v)}"))] + (
             self.policy_hook.config() if self.policy_hook is not None else []
         )
 
-    def _shell(self) -> list[tuple[str, object]]:
+    def _shell_policy(self) -> list[tuple[str, object]]:
         return [
             ("inherit", self.shell_inherit),
             ("ignore_default_excludes", self.shell_ignore_default_excludes),
