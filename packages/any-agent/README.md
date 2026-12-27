@@ -68,15 +68,21 @@ Codex subtracts the resume baseline once; callers use these counts directly. Mis
 All counts are exact integers; unreported fields stay None. Read `RunOutcome.summary.context` or
 `AttemptResult.summary.context` after a run, `harness.evidence.context` during it, and `events.Tokens.context`
 (also `TurnDone.usage.context`) in the live stream. Context-only changes emit a `ContextUsage` event.
+A `LiveSink.feed` caller sees both while the run is going; `Activity` lines carry no context.
 Peaks cover observed calls only and remain useful lower bounds after interruption; a compaction boundary does not
 replace the latest call's count with the summary's size. Paid/cumulative usage is separate.
 
-| Harness | Latest and peak input | Window | Compactions |
-| --- | --- | --- | --- |
-| Codex | `last_token_usage.input_tokens`; rollout recovery scoped to the invocation on resume | `info.model_context_window` | `compacted` / `context_compacted` paired once |
-| Claude | Message input plus cache read/write | Answering model's `modelUsage.contextWindow` when reported | Distinct `system/compact_boundary` entries |
-| OpenCode | Step input plus cache read/write | None | None |
-| Pi | Completed message input plus cache read/write | None | None |
+| Harness | Latest and peak input | Window | Compactions | During the run |
+| --- | --- | --- | --- | --- |
+| Codex | `last_token_usage.input_tokens`; rollout recovery scoped to the invocation on resume | `info.model_context_window` | `compacted` / `context_compacted` paired once | All three, read from the rollout file |
+| Claude | Main-loop message input plus cache read/write | Answering model's `modelUsage.contextWindow` when reported | Distinct `system/compact_boundary` entries | Tokens and compactions; the window stays None until the result |
+| OpenCode | Step input plus cache read/write | None | None | Tokens |
+| Pi | Completed message input plus cache read/write | None | None | Tokens |
+
+Codex `--json` stdout never carries token counts or compactions. Once `thread.started` names the thread, the harness reads the
+new whole lines of its rollout file as stdout lines arrive, at most once every `codex_rollout.TAIL_EVERY_S` seconds, so a
+Codex context reading is as fresh as the last stdout line. No rollout file yet, or a sealed run that writes none, leaves context None.
+A Claude message with `parent_tool_use_id` is a subagent's call and never moves the main context.
 
 No window is inferred from a model name. Codex's turn-wide `turn.completed.usage` is accounting, so it cannot
 supply per-call context without native token-count evidence. Claude result-wide totals are likewise never context.

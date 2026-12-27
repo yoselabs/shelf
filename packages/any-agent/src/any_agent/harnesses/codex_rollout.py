@@ -8,6 +8,7 @@ from any_agent._json import Json, num, obj, opt_int
 from any_agent.context import ContextUsage
 from any_agent.usage import count
 
+TAIL_EVERY_S = 1.0
 KEYS = ("input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens")
 
 
@@ -117,6 +118,37 @@ def _when(raw: Json) -> float:
         return datetime.fromisoformat(str(raw)).timestamp()
     except ValueError:
         return 0.0
+
+
+class Tail:
+    def __init__(self, context: CodexContext) -> None:
+        self.context = context
+        self.path: Path | None = None
+        self.offset = 0
+        self.due: float | None = None
+
+    def poll(self, sessions: Path, ref: str, now: float, since: float = 0.0) -> None:
+        if not ref or (self.due is not None and now < self.due):
+            return
+        self.due = now + TAIL_EVERY_S
+        self.path = self.path or find(sessions, ref)
+        if self.path is None:
+            return
+        try:
+            with self.path.open("rb") as f:
+                f.seek(self.offset)
+                new = f.read()
+        except OSError:
+            return
+        whole = new[: new.rfind(b"\n") + 1]
+        self.offset += len(whole)
+        for line in whole.splitlines():
+            try:
+                raw = obj(json.loads(line))
+            except ValueError:
+                continue
+            if _when(raw.get("timestamp")) >= since:
+                self.context.feed(raw)
 
 
 def read(sessions: Path, ref: str, since: float = 0.0) -> RolloutUsage | None:

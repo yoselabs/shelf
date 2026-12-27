@@ -277,7 +277,7 @@ class ClaudeHarness(Quiet):
             self.evidence.model = answered
         u = msg.get("usage")
         if isinstance(u, dict):
-            if not answered.startswith("<"):
+            if not answered.startswith("<") and raw.get("parent_tool_use_id") is None:
                 self.context_model = answered or self.context_model
                 self.evidence.context = (self.evidence.context or ContextUsage(compactions=0)).observe(
                     context_input(u, "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")

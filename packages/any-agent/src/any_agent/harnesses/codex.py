@@ -92,6 +92,7 @@ class CodexHarness(Quiet):
         self.clock = clock
         self.evidence = Evidence(ref=resume)
         self.context = rollout.CodexContext()
+        self.tail = rollout.Tail(self.context)
         self.out_file = ""
         self.overlay: CodexOverlay | None = None
         self.sealed_dir: SealedDir | None = None
@@ -240,6 +241,8 @@ class CodexHarness(Quiet):
             return []
         previous_context = self.context.value
         self.context.feed(raw)
+        if self.evidence.ref and self.sealed_home is None:
+            self.tail.poll(self.sessions or self._home(self.env) / "sessions", self.evidence.ref, self.clock(), self.began)
         self.evidence.context = self.context.value
         self.evidence.rate_limits += tuple(reading.rate_limit() for reading in quota_windows([raw]))
         usage, self.evidence.last_total = rollout.request_usage(raw, self.evidence.last_total, self.evidence.context)
