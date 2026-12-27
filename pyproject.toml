@@ -157,6 +157,8 @@ target-version = "py311"
 # import-linter's `forbidden` contract covers src; this covers packages/*/tests, which the
 # import graph does not see. A submodule import (`import a2kay.x`) is matched by the same entry.
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
+"signal.setitimer".msg = "Bound a test with @pytest.mark.timeout: a self-armed SIGALRM cancels that timeout and can deadlock coverage's tracer."
+"signal.alarm".msg = "Bound a test with @pytest.mark.timeout: a self-armed SIGALRM cancels that timeout and can deadlock coverage's tracer."
 "a2kay".msg = "A shelf package must not import a consumer app (the arrow points up into the apps); see AGENTS.md, The one invariant."
 "a2web".msg = "A shelf package must not import a consumer app (the arrow points up into the apps); see AGENTS.md, The one invariant."
 "a2kit".msg = "A shelf package must not import a consumer app (the arrow points up into the apps); see AGENTS.md, The one invariant."
@@ -165,6 +167,8 @@ target-version = "py311"
 
 [tool.pytest.ini_options]
 timeout = 900
+# `thread`, not the default signal: an exception raised by SIGALRM inside coverage's tracer leaves its lock held and the run hangs for good.
+timeout_method = "thread"
 # A leaked process, file or stream fails the test that leaked it. Two known ignores, each for a third party's own warning.
 filterwarnings = [
     "error",

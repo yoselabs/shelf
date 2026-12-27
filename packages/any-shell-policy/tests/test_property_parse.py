@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 import shlex
-import signal
 
+import pytest
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -62,24 +62,14 @@ def test_no_shell_shaped_input_raises(parts: list[str]) -> None:
     read_only_check(text)
 
 
-def timed_out(signum: int, frame: object) -> None:
-    message = "shell parser did not terminate"
-    raise TimeoutError(message)
-
-
+@pytest.mark.timeout(30)
 @given(st.lists(_WORD, max_size=12))
 @settings(derandomize=True, max_examples=100)
 def test_reader_transforms_terminate_and_keep_operands(words: list[str]) -> None:
-    previous = signal.signal(signal.SIGALRM, timed_out)
-    signal.setitimer(signal.ITIMER_REAL, 0.1)
-    try:
-        assert len(git_args(words)) <= len(words)
-        assert git_problem(words) is None or isinstance(git_problem(words), str)
-        assert isinstance(sed_print_only(words), bool)
-        assert len(search_paths(words)) <= len(words)
-        assert len(path_arguments("cat", words, ())) <= len(words)
-        text = shlex.join(words)
-        assert git_write(text) is None or isinstance(git_write(text), str)
-    finally:
-        signal.setitimer(signal.ITIMER_REAL, 0)
-        signal.signal(signal.SIGALRM, previous)
+    assert len(git_args(words)) <= len(words)
+    assert git_problem(words) is None or isinstance(git_problem(words), str)
+    assert isinstance(sed_print_only(words), bool)
+    assert len(search_paths(words)) <= len(words)
+    assert len(path_arguments("cat", words, ())) <= len(words)
+    text = shlex.join(words)
+    assert git_write(text) is None or isinstance(git_write(text), str)
