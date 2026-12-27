@@ -1,5 +1,6 @@
-import type { Day } from "@shelf/ui-briefing";
-import type { CapacityLane, RunCard, RunLine, Warning } from "@shelf/ui-contract";
+import type { Day } from "@shelf/ui-briefing/fixture";
+import type { CapacityLane, RunCard } from "@shelf/ui-contract";
+import type { RunLine, Warning } from "@shelf/ui-contract/briefing";
 import type { Snapshot } from "./live";
 
 const LANE_ICON: Record<string, string> = { locked: "🔴", watch: "🟠" };

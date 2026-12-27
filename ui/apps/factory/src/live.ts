@@ -1,16 +1,7 @@
 import type { Trial } from "@shelf/ui-compare";
-import type {
-  CapacityLane,
-  CostRow,
-  FloorSlot,
-  HoldQuestion,
-  QuotaWait,
-  RunCard,
-  RunNeed,
-  RunStatus,
-  Ticket,
-  Warning,
-} from "@shelf/ui-contract";
+import type { CapacityLane, CostRow, FloorSlot, HoldQuestion, RunCard, RunNeed, RunStatus, Ticket } from "@shelf/ui-contract";
+import type { Warning } from "@shelf/ui-contract/briefing";
+import type { QuotaWait } from "@shelf/ui-contract/quota";
 import type { LandingState } from "@shelf/ui-landing";
 import type { Stage } from "@shelf/ui-stages";
 
@@ -28,8 +19,8 @@ export interface Snapshot {
   stages?: Record<string, Stage[]> | undefined;
   waitingRuns?: (QuotaWait & { run: string })[] | undefined;
   landing?: LandingState | undefined;
-  runLines?: import("@shelf/ui-contract").RunLine[] | undefined;
-  warnings?: import("@shelf/ui-contract").Warning[] | undefined;
+  runLines?: import("@shelf/ui-contract/briefing").RunLine[] | undefined;
+  warnings?: import("@shelf/ui-contract/briefing").Warning[] | undefined;
   cases?: { caseId: string; title: string; trials: Trial[] }[] | undefined;
 }
 

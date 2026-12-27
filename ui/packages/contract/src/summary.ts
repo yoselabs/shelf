@@ -1,5 +1,5 @@
 import type { Health, ToolKind } from "./index";
-import type { QuotaWait } from "./waiting";
+import type { QuotaWait } from "./quota";
 import { waitText } from "./waiting";
 
 export interface SummaryInput {

@@ -1,5 +1,5 @@
 import type { GroupStatus, ToolKind, TranscriptEvent } from "@shelf/ui-contract";
-import { must } from "@shelf/ui-contract";
+import { must } from "@shelf/ui-contract/must";
 
 const costText = (cost: number | null | undefined): string => {
   if (cost === undefined) {

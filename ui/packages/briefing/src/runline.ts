@@ -1,4 +1,14 @@
-import { burnRatio, fmtDur, fmtFresh, fmtUsd, type RunLine, type StageUse, trackDots, type Warning, warningIcon } from "@shelf/ui-contract";
+import {
+  burnRatio,
+  fmtDur,
+  fmtFresh,
+  fmtUsd,
+  type RunLine,
+  type StageUse,
+  trackDots,
+  type Warning,
+  warningIcon,
+} from "@shelf/ui-contract/briefing";
 
 const MARK_CHAR: Record<string, string> = { done: "●", now: "◐", failed: "✕" };
 const WAIT_CHAR: Record<string, string> = { answer: "❓", quota: "💤" };

@@ -1,4 +1,7 @@
-import { clock, type Lane, must, type RunCard, unseen, waitText } from "@shelf/ui-contract";
+import type { Lane, RunCard } from "@shelf/ui-contract";
+import { must } from "@shelf/ui-contract/must";
+import { clock, unseen } from "@shelf/ui-contract/summary";
+import { waitText } from "@shelf/ui-contract/waiting";
 
 const HEALTH_TITLE: Record<string, string> = { stuck: "maybe stuck", quiet: "quiet", blocked: "waiting for you" };
 

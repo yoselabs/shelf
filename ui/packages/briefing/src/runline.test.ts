@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
-import type { RunLine } from "@shelf/ui-contract";
-import { must } from "@shelf/ui-contract";
+import type { RunLine } from "@shelf/ui-contract/briefing";
+import { must } from "@shelf/ui-contract/must";
 import { afterEach, expect, test, vi } from "vitest";
 import { sampleDay } from "./fixture";
 import { ellipsis, runLine } from "./runline";

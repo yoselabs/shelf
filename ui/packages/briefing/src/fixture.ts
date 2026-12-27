@@ -1,4 +1,4 @@
-import type { RunLine, StageUse, Warning, WorkflowRef } from "@shelf/ui-contract";
+import type { RunLine, StageUse, Warning, WorkflowRef } from "@shelf/ui-contract/briefing";
 
 const wf = (name: string, version: number, ids: string[], o: Partial<WorkflowRef> = {}): WorkflowRef => ({
   name,

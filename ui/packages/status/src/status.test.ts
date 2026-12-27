@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { RunStatus } from "@shelf/ui-contract";
-import { must } from "@shelf/ui-contract";
+import { must } from "@shelf/ui-contract/must";
 import { expect, test } from "vitest";
 import { doing, fmtCount, fmtDuration, status } from "./index";
 

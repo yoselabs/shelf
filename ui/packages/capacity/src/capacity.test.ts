@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { CapacityLane } from "@shelf/ui-contract";
-import { must } from "@shelf/ui-contract";
+import { must } from "@shelf/ui-contract/must";
 import { expect, test, vi } from "vitest";
 import { capacity, inUnit } from "./index";
 

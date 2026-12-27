@@ -1,4 +1,7 @@
-import { type CapacityLane, capacitySummary, fmtClock, laneStale, lanesSorted, must, type QuotaWait } from "@shelf/ui-contract";
+import { type CapacityLane, laneStale, lanesSorted } from "@shelf/ui-contract";
+import { must } from "@shelf/ui-contract/must";
+import type { QuotaWait } from "@shelf/ui-contract/quota";
+import { capacitySummary, fmtClock } from "@shelf/ui-contract/waiting";
 
 export interface Capacity {
   update(lanes: CapacityLane[]): void;

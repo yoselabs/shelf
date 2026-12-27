@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 
-import { must } from "@shelf/ui-contract";
+import { must } from "@shelf/ui-contract/must";
 import { beforeEach, expect, test, vi } from "vitest";
 import { inferKind, smartEllipsis, transcript } from "./index";
 

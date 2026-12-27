@@ -2,7 +2,6 @@
   "name": "@shelf/ui-briefing",
   "version": "0.1.0",
   "type": "module",
-  "main": "src/index.ts",
   "scripts": {
     "typecheck": "tsc -p .",
     "test": "vitest run"
@@ -15,5 +14,11 @@
     "typescript": "^5.7.0",
     "vitest": "^5.1.2",
     "jsdom": "^31.3.0"
+  },
+  "exports": {
+    ".": "./src/briefing.ts",
+    "./fixture": "./src/fixture.ts",
+    "./runline": "./src/runline.ts",
+    "./src/*.css": "./src/*.css"
   }
 }

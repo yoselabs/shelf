@@ -2,37 +2,22 @@ import { Tabs } from "@base-ui/react/tabs";
 import "@shelf/ui-board/src/board.css";
 import { capacity } from "@shelf/ui-capacity";
 import "@shelf/ui-capacity/src/capacity.css";
-import { briefing, type Day, runLine, sampleDay } from "@shelf/ui-briefing";
+import { briefing } from "@shelf/ui-briefing";
+import { type Day, sampleDay } from "@shelf/ui-briefing/fixture";
+import { runLine } from "@shelf/ui-briefing/runline";
 import "@shelf/ui-briefing/src/briefing.css";
 import { timeline } from "@shelf/ui-timeline";
 import "@shelf/ui-timeline/src/timeline.css";
-import {
-  ACTION_LABEL,
-  type HoldQuestion,
-  type RunLine,
-  rankWarnings,
-  type Warning,
-  type WarningAction,
-  warningIcon,
-} from "@shelf/ui-contract";
+import type { HoldQuestion } from "@shelf/ui-contract";
+import { ACTION_LABEL, type RunLine, rankWarnings, type Warning, type WarningAction, warningIcon } from "@shelf/ui-contract/briefing";
 import { dayFromSnapshot } from "./dayLive";
 import "@shelf/ui-floor/src/floor.css";
 import { type Compare, compare, makeDiffs, type Trial } from "@shelf/ui-compare";
 import "@shelf/ui-compare/src/compare.css";
-import {
-  type EventLine,
-  floorCounts,
-  health,
-  type JournalEntry,
-  needsYou,
-  project,
-  type RunCard,
-  type RunControl,
-  RunFollow,
-  seenStore,
-  summary,
-  type Ticket,
-} from "@shelf/ui-contract";
+import type { RunControl } from "@shelf/ui-contract";
+import { floorCounts, health, type JournalEntry, needsYou, project, type RunCard, type Ticket } from "@shelf/ui-contract";
+import { type EventLine, RunFollow } from "@shelf/ui-contract/follow";
+import { seenStore, summary } from "@shelf/ui-contract/summary";
 import { type LandingState, landing } from "@shelf/ui-landing";
 import type { Stage as StageT } from "@shelf/ui-stages";
 import { inferKind } from "@shelf/ui-transcript";
@@ -48,7 +33,8 @@ import "@shelf/ui-ticket/src/ticket.css";
 import { type Transcript, transcript } from "@shelf/ui-transcript";
 import "@shelf/ui-transcript/src/transcript.css";
 import { compareFixture } from "@shelf/ui-compare/src/fixture";
-import { type Lane, must } from "@shelf/ui-contract";
+import type { Lane } from "@shelf/ui-contract";
+import { must } from "@shelf/ui-contract/must";
 import { landingFixture, landingNow } from "@shelf/ui-landing/src/fixture";
 import { useEffect, useRef, useState } from "react";
 import {

@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 
 import type { RunCard } from "@shelf/ui-contract";
-import { must } from "@shelf/ui-contract";
+import { must } from "@shelf/ui-contract/must";
 import { expect, test, vi } from "vitest";
 import { board, type LaneDef } from "./index";
 

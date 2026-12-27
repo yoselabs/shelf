@@ -1,9 +1,9 @@
-import { type EventLine, RunFollow } from "@shelf/ui-contract";
+import { type EventLine, RunFollow } from "@shelf/ui-contract/follow";
 import { status } from "@shelf/ui-status";
 import "@shelf/ui-status/src/status.css";
 import { transcript } from "@shelf/ui-transcript";
 import "@shelf/ui-transcript/src/transcript.css";
-import { must } from "@shelf/ui-contract";
+import { must } from "@shelf/ui-contract/must";
 import { useEffect, useRef, useState } from "react";
 
 export function Follow() {

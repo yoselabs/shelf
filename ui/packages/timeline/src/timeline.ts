@@ -1,6 +1,8 @@
-import type { Day } from "@shelf/ui-briefing";
-import { runLine } from "@shelf/ui-briefing";
-import { must, type RunLine, type Warning, warningIcon } from "@shelf/ui-contract";
+import "./timeline.css";
+import type { Day } from "@shelf/ui-briefing/fixture";
+import { runLine } from "@shelf/ui-briefing/runline";
+import { type RunLine, type Warning, warningIcon } from "@shelf/ui-contract/briefing";
+import { must } from "@shelf/ui-contract/must";
 import { type Axis, axisTicks, hhmm, laneBar, nowLine, pct, resetTick } from "./lane";
 
 export interface TimelineOptions {

@@ -1,5 +1,6 @@
 import { expect, test } from "vitest";
-import { type CapacityLane, capacitySummary, fmtClock, laneOf, waitText, waitTone } from "./index";
+import { type CapacityLane, laneOf } from "./index";
+import { capacitySummary, fmtClock, waitText, waitTone } from "./waiting";
 
 const NOW = Math.floor(new Date(2026, 5, 1, 13, 47, 0).getTime() / 1000);
 const at = (h: number, m: number, dayOff = 0) => Math.floor(new Date(2026, 5, 1 + dayOff, h, m, 0).getTime() / 1000);

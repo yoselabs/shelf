@@ -2,7 +2,6 @@
   "name": "@shelf/ui-contract",
   "version": "0.1.0",
   "type": "module",
-  "main": "src/index.ts",
   "scripts": {
     "typecheck": "tsc -p .",
     "test": "vitest run"
@@ -10,5 +9,14 @@
   "devDependencies": {
     "typescript": "^5.7.0",
     "vitest": "^5.1.2"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./briefing": "./src/briefing.ts",
+    "./follow": "./src/follow.ts",
+    "./must": "./src/must.ts",
+    "./summary": "./src/summary.ts",
+    "./waiting": "./src/waiting.ts",
+    "./quota": "./src/quota.ts"
   }
 }

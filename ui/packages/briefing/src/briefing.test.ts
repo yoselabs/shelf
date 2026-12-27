@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import type { HoldQuestion } from "@shelf/ui-contract";
-import { must } from "@shelf/ui-contract";
+import { must } from "@shelf/ui-contract/must";
 import { expect, test, vi } from "vitest";
 import { briefing } from "./briefing";
 import { type Day, sampleDay } from "./fixture";

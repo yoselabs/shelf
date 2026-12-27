@@ -1,10 +1,10 @@
 // @vitest-environment jsdom
-import { sampleDay } from "@shelf/ui-briefing";
-import type { RunLine } from "@shelf/ui-contract";
-import { must } from "@shelf/ui-contract";
+import { sampleDay } from "@shelf/ui-briefing/fixture";
+import type { RunLine } from "@shelf/ui-contract/briefing";
+import { must } from "@shelf/ui-contract/must";
 import { expect, test, vi } from "vitest";
-import { timeline } from "./index";
 import { axisTicks, laneBar, pct, span } from "./lane";
+import { timeline } from "./timeline";
 
 const NOW = Math.floor(new Date(2026, 5, 1, 9, 0, 0).getTime() / 1000);
 const mount = (o: Partial<Parameters<typeof timeline>[1]> = {}) => {

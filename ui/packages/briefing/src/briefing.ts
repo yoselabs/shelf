@@ -1,16 +1,16 @@
+import type { HoldQuestion } from "@shelf/ui-contract";
 import {
   ACTION_LABEL,
   burnRatio,
   type DayCounts,
   fmtDur,
-  type HoldQuestion,
   type RunLine,
   rankWarnings,
   sentence,
   type Warning,
   type WarningAction,
   warningIcon,
-} from "@shelf/ui-contract";
+} from "@shelf/ui-contract/briefing";
 import { type Hold, hold } from "@shelf/ui-hold";
 import type { Day } from "./fixture";
 import { runLine } from "./runline";

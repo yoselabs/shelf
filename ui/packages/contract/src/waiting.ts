@@ -1,12 +1,6 @@
 import type { CapacityLane } from "./index";
 import { must } from "./must";
-
-export interface QuotaWait {
-  wakeAt: number | null;
-  plan: string;
-  node?: string | undefined;
-  retryAt?: number | undefined;
-}
+import type { QuotaWait } from "./quota";
 
 const pad = (n: number) => String(n).padStart(2, "0");
 

@@ -1,4 +1,4 @@
-import { fmtDur, type RunLine, type StageUse, type Wait } from "@shelf/ui-contract";
+import { fmtDur, type RunLine, type StageUse, type Wait } from "@shelf/ui-contract/briefing";
 
 export interface Axis {
   from: number;

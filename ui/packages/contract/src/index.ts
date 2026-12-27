@@ -1,5 +1,5 @@
 import { must } from "./must";
-import type { QuotaWait } from "./waiting";
+import type { QuotaWait } from "./quota";
 
 export interface Quota {
   label: string;
@@ -252,7 +252,7 @@ export interface FloorSlot {
   idleWhy?: string | undefined;
   startup?: string | undefined;
   problems?: number | undefined;
-  wait?: import("./waiting").QuotaWait | undefined;
+  wait?: QuotaWait | undefined;
 }
 
 export interface CapacityLane {
@@ -378,9 +378,13 @@ export function health(
   return "working";
 }
 
-export * from "./briefing";
-export * from "./controls";
-export * from "./follow";
-export * from "./must";
-export * from "./summary";
-export * from "./waiting";
+export type RunControl =
+  | { kind: "stop"; ticket: string }
+  | { kind: "park"; ticket: string }
+  | { kind: "resume"; ticket: string }
+  | { kind: "retry"; ticket: string }
+  | { kind: "steer"; ticket: string; text: string };
+
+export interface ControlSink {
+  send(control: RunControl): void;
+}

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { burnRatio, type RunLine, rankWarnings, reopened, sentence, trackDots, type Warning } from "./index";
+import { burnRatio, type RunLine, rankWarnings, reopened, sentence, trackDots, type Warning } from "./briefing";
 
 const w = (o: Partial<Warning>): Warning => ({
   id: "a",

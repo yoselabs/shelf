@@ -1,4 +1,5 @@
-import { type FloorSlot, floorCounts, type SlotState, waitText, waitTone } from "@shelf/ui-contract";
+import { type FloorSlot, floorCounts, type SlotState } from "@shelf/ui-contract";
+import { waitText, waitTone } from "@shelf/ui-contract/waiting";
 
 export interface FloorOptions {
   slots: FloorSlot[];
