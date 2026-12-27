@@ -5,7 +5,17 @@ from pathlib import Path
 import pytest
 import stream_proc
 
-from any_agent import CodexAccess, CodexApproval, CodexGranular, CodexHarness, CodexReviewer, CodexSandbox, LaunchInputs, probe
+from any_agent import (
+    CodexAccess,
+    CodexApproval,
+    CodexGranular,
+    CodexHarness,
+    CodexReviewer,
+    CodexSandbox,
+    CodexShellInherit,
+    LaunchInputs,
+    probe,
+)
 from any_agent.probe import ProbeExit
 
 
@@ -133,6 +143,37 @@ def test_automatic_review_is_refused_where_nothing_would_be_reviewed(chosen: dic
         CodexAccess(reviewer=CodexReviewer.AUTO_REVIEW, **chosen)  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="not a valid CodexReviewer"):
         CodexAccess(reviewer="guardian")  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("access", "argv"),
+    [
+        (CodexAccess(shell_inherit=CodexShellInherit.CORE), ["-c", 'shell_environment_policy.inherit="core"']),
+        (CodexAccess(shell_inherit=CodexShellInherit.NONE), ["-c", 'shell_environment_policy.inherit="none"']),
+        (CodexAccess(shell_inherit=CodexShellInherit.ALL), ["-c", 'shell_environment_policy.inherit="all"']),
+        (CodexAccess(shell_ignore_default_excludes=False), ["-c", "shell_environment_policy.ignore_default_excludes=false"]),
+        (CodexAccess(shell_ignore_default_excludes=True), ["-c", "shell_environment_policy.ignore_default_excludes=true"]),
+        (CodexAccess(shell_exclude=("AWS_*", "*SECRET*")), ["-c", 'shell_environment_policy.exclude=["AWS_*", "*SECRET*"]']),
+        (CodexAccess(shell_include_only=("PATH", "HOME")), ["-c", 'shell_environment_policy.include_only=["PATH", "HOME"]']),
+        (CodexAccess(shell_include_only=()), ["-c", "shell_environment_policy.include_only=[]"]),
+        (
+            CodexAccess(shell_inherit=CodexShellInherit.CORE, shell_include_only=("PATH",), shell_env=(("TMPDIR", "/t"),)),
+            [
+                *("-c", 'shell_environment_policy.inherit="core"'),
+                *("-c", 'shell_environment_policy.include_only=["PATH"]'),
+                *("-c", 'shell_environment_policy.set.TMPDIR="/t"'),
+            ],
+        ),
+        (CodexAccess(shell_env=(("TMPDIR", "/t"),)), ["-c", 'shell_environment_policy.set.TMPDIR="/t"']),
+    ],
+)
+def test_the_shell_environment_the_model_sees_is_chosen_key_by_key(access: CodexAccess, argv: list[str]) -> None:
+    assert access.config() == argv
+
+
+def test_a_shell_inheritance_codex_does_not_know_is_refused() -> None:
+    with pytest.raises(ValueError, match="not a valid CodexShellInherit"):
+        CodexAccess(shell_inherit="some")  # type: ignore[arg-type]
 
 
 def test_each_typed_field_is_its_own_key() -> None:

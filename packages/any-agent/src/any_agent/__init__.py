@@ -8,6 +8,7 @@ from any_agent.access import (
     CodexGranular,
     CodexReviewer,
     CodexSandbox,
+    CodexShellInherit,
     PiAccess,
 )
 from any_agent.answer import Answer, DecodedAnswer, InvalidAnswer, MissingAnswer, RuleBrokenError, decode_answer, exact_keys, repair_prompt
@@ -66,6 +67,7 @@ __all__ = [
     "CodexHarness",
     "CodexReviewer",
     "CodexSandbox",
+    "CodexShellInherit",
     "ContextUsage",
     "DecodedAnswer",
     "Evidence",

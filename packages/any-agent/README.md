@@ -240,6 +240,16 @@ would reach the reviewer: `DANGER_FULL_ACCESS` (no sandbox, nothing to escalate)
 `READ_ONLY` and `WORKSPACE_WRITE` both work. `--approve-for-me` is never used: it conflicts with the sandbox flag. A denied
 request arrives as the same `declined` command item as before, so it reads as `Denied`.
 
+**Shell environment.** By default Codex hands the model's commands the whole environment of the `codex` process
+(`inherit="all"`, `ignore_default_excludes=true`), names containing `KEY`, `SECRET` or `TOKEN` included. Four optional fields
+narrow it, each emitted as its own `-c shell_environment_policy.<key>` and omitted when None:
+`shell_inherit` (`CodexShellInherit.ALL`, `CORE`, `NONE`), `shell_ignore_default_excludes` (False restores Codex's own
+`*KEY*`/`*SECRET*`/`*TOKEN*` filter), `shell_exclude` and `shell_include_only` (tuples of case-insensitive glob patterns; an
+empty `shell_include_only` is emitted as `[]`, which Codex treats as no filter). Codex applies them in one order: inherit,
+default excludes, `shell_exclude`, `shell_env`, then `shell_include_only`, so a variable set through `shell_env` must also match
+`shell_include_only` when one is given. A clean shell: `CodexAccess(shell_inherit=CodexShellInherit.CORE, shell_ignore_default_excludes=False)`. This
+narrows what the model's commands see, not what the `codex` process itself receives: scrub `LaunchInputs.env` as well.
+
 ## Synchronous Codex policy hooks (0.30.0)
 
 ```python
