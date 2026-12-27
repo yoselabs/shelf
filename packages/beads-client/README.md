@@ -32,6 +32,7 @@ if bd.claim(bead_id):                    # False: someone else holds it
 | situation | result |
 |---|---|
 | `bd` not installed / no answer in time | `BdError` kind `missing_binary` / `timeout` |
+| `has_tracker()` | read-only `bd where`: False = no workspace here (never creates one), True = one exists, empty or not |
 | nonzero exit | `BdError` classified by bd's words: `not_found`, `not_claimable`, `precondition`, `lint`, `other` |
 | exit 13, or "assignee/status mismatch" | `precondition`: a stale `--if-assignee`/`--if-status`; nothing was written |
 | non-JSON, wrong-shaped or id-less reply | `malformed` (a read never turns into "no such bead") |

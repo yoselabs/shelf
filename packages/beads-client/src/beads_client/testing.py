@@ -66,6 +66,7 @@ class FakeBdRunner:
         "close": frozenset({"--reason", "--force"}),
         "comments": frozenset(),
         "history": frozenset(),
+        "where": frozenset(),
     }
 
     def __init__(self) -> None:
@@ -88,6 +89,7 @@ class FakeBdRunner:
             "close": partial(self._close, actor=actor),
             "comments": partial(self._comments_verb, actor=actor),
             "history": self._history_of,
+            "where": self._where,
         }
         handler = handlers.get(verb)
         if handler is None:
@@ -96,6 +98,10 @@ class FakeBdRunner:
         if unknown := sorted(set(flags) - self._KNOWN[verb]):
             return BdRun(1, "", f"unknown flag: {unknown[0]}")
         return handler(rest)
+
+    @staticmethod
+    def _where(_rest: list[str]) -> BdRun:
+        return BdRun(0, json.dumps({"path": "/fake/.beads/embeddeddolt", "schema_version": 1}), "")
 
     @classmethod
     def _flags(cls, args: list[str]) -> tuple[list[str], dict[str, list[str]]]:

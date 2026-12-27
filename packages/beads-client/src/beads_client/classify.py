@@ -15,6 +15,7 @@ _ISSUE_ABSENCE = re.compile(
     r"|resolving\s+\S+:\s+no issue found matching\s+\"[^\"]*\")",
     re.IGNORECASE,
 )
+NO_TRACKER = "no_beads_directory"
 CLOSE_REFUSED = "cannot close"
 UNCLAIM_CLOSED = "cannot unclaim closed issue"
 

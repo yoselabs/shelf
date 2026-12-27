@@ -6,7 +6,7 @@ write carries the state it was planned from, so a stale read fails loudly instea
 
 **Default view:** `plan(wanted, held)` then `apply(tracker, plan)`; each `Done.line` is one line of the sync's log.
 
-**Opt-ins:** `Policy` (never create, leave tasks no item names, reopen instead of warn); `any_tracker.beads.BeadsTracker` (the `beads` extra brings beads-client); `any_tracker.github.GitHubTracker` (GitHub Issues through the signed-in `gh` CLI); `any_tracker.testing` (`FakeTracker`, `tracker_contract`).
+**Opt-ins:** `Policy` (never create, leave tasks no item names, reopen instead of warn); `any_tracker.beads.BeadsTracker` (the `beads` extra brings beads-client); `any_tracker.github.GitHubTracker` (GitHub Issues through the signed-in `gh` CLI); `Dispatch` (ready, claim, renew, release, close-if-still-held; `BeadsTracker` only, over bd leases); `any_tracker.testing` (`FakeTracker`, `tracker_contract`, `FakeDispatch`, `dispatch_contract`).
 
 ```python
 from any_tracker import Item, apply, plan
@@ -15,9 +15,9 @@ from beads_client import Bd
 
 tracker = BeadsTracker(Bd("sync", cwd=repo, env=os.environ))
 wanted = [Item("kb:a/b", "Build a/b", "what, why, how, when", labels=("kb",), acceptance="a/b builds and its tests pass")]
-steps = plan(wanted, tracker.list("kb"))          # no I/O in plan: held is plain data
-for done in apply(tracker, steps):                # ApplyError on a stale or failed write, or after every key_held; what landed is in .done
-    print(done.line)                              # "create t-1 kb:a/b"
+steps = plan(wanted, tracker.list("kb"))  # no I/O in plan: held is plain data
+for done in apply(tracker, steps):  # ApplyError on a stale or failed write, or after every key_held; what landed is in .done
+    print(done.line)  # "create t-1 kb:a/b"
 ```
 
 ## Outcomes of `plan`
@@ -39,7 +39,7 @@ A task is the same when the fingerprint of its title, body and acceptance is (`I
 ```python
 from any_tracker.github import GitHubTracker
 
-tracker = GitHubTracker("owner/name")        # every call names the repository; the current directory's git remote is never read
+tracker = GitHubTracker("owner/name")  # every call names the repository; the current directory's git remote is never read
 ```
 
 | rule | behaviour |

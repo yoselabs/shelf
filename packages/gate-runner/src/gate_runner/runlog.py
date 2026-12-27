@@ -11,9 +11,9 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from gate_runner import history
+from gate_runner import history, summary
 from gate_runner.load import LoadWatch
-from gate_runner.state import head_sha, worktree_path
+from gate_runner.state import git_out, worktree_path
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -52,6 +52,10 @@ class RunLog:
     clock: float = field(default_factory=time.monotonic)
     watch: LoadWatch = field(default_factory=LoadWatch)
     sha: str = ""
+    commit: str = ""
+    tree: str = ""
+    head_tree: str = ""
+    examined: bool = False
 
     def log(self, name: str) -> Path:
         return self.folder / f"{name}.log"
@@ -106,13 +110,34 @@ class RunLog:
         ran = sorted(name for name, info in done.items() if info["status"] != "skipped")
         history.append(self.root, [*rows, line(history.RUN, self.state, self.total, ran=ran)])
 
+    def judged(self, noted: str | None) -> None:
+        if noted:
+            self.tree, self.examined = noted.split()[0], True
+            self.write()
+
+    def _outcomes(self) -> dict[str, str]:
+        return {name: summary.outcome(str(info["status"]), str(info["why"])) for name, info in self.steps.items()}
+
+    @property
+    def verdict(self) -> str:
+        return summary.verdict(self.state, self._outcomes())
+
+    def skipped_unproven(self) -> list[str]:
+        return [name for name, found in self._outcomes().items() if found == "skipped"]
+
+    @property
+    def missing(self) -> list[str]:
+        return [name for name, found in self._outcomes().items() if found not in {"pass", "reused"}]
+
     def write(self) -> None:
         try:
             load = list(os.getloadavg())
         except OSError:
             load = list[float]()
         self.watch.sample()
+        outcomes = self._outcomes()
         body = {
+            "schema": summary.SCHEMA,
             "run": self.run,
             "state": self.state,
             "worktree": str(self.repo),
@@ -124,7 +149,15 @@ class RunLog:
             "load_end": self.watch.end,
             "load_max": self.watch.top,
             "rerun": shlex.join(self.argv),
-            "steps": {name: {"step": name, **info} for name, info in self.steps.items()},
+            "commit": self.commit,
+            "tree": self.tree,
+            "dirty": self.tree != self.head_tree if self.examined else None,
+            "verdict": self.verdict,
+            "expected": list(self.steps),
+            "executed": [name for name, found in outcomes.items() if found in {"pass", "fail"}],
+            "reused": [name for name, found in outcomes.items() if found == "reused"],
+            "missing": self.missing,
+            "steps": {name: {"step": name, "outcome": outcomes[name], **info} for name, info in self.steps.items()},
         }
         text = json.dumps(body, indent=2) + "\n"
         for target in (self.folder / SUMMARY, self.root / SUMMARY):
@@ -154,7 +187,13 @@ def open_run(repo: Path, env: Mapping[str, str], *, argv: Sequence[str], runner:
         except OSError:
             continue
         _prune(root, folder)
-        log = RunLog(folder, root, run, repo, list(argv), runner, degraded=number > 0, sha=head_sha(repo, env))
+        log = RunLog(folder, root, run, repo, list(argv), runner, degraded=number > 0, sha="")
+        _name_the_commit(log, env)
         log.watch.begin()
         return log
     return None
+
+
+def _name_the_commit(log: RunLog, env: Mapping[str, str]) -> None:
+    commit, _, head = git_out(log.repo, env, "rev-parse", "HEAD", "HEAD^{tree}").partition("\n")
+    log.sha, log.commit, log.head_tree, log.tree = commit[:7], commit, head, head

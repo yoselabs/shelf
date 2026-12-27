@@ -54,3 +54,9 @@ class Revision:
     body: str
     closed: bool
     acceptance: str = ""
+
+
+@dataclass(frozen=True)
+class Claim:
+    id: str
+    holder: str

@@ -10,11 +10,11 @@ whatever its result depends on (file hashes, tool versions, a resolved dependenc
 from pathlib import Path
 from gate_runner import Receipts, key
 
-receipts = Receipts(Path(".git/gate-receipts.json"))          # plain JSON, any language can read it
+receipts = Receipts(Path(".git/gate-receipts.json"))  # plain JSON, any language can read it
 k = key(tests=files_hash, python="3.12.4", resolved=lock_hash)
 if not receipts.has("tests", k):
-    run_the_tests()                                            # raises on red: nothing is recorded
-    receipts.record("tests", k)                                # newest first, 50 kept per name
+    run_the_tests()  # raises on red: nothing is recorded
+    receipts.record("tests", k)  # newest first, 50 kept per name
 ```
 
 | call | job |
@@ -30,8 +30,8 @@ if not receipts.has("tests", k):
 from gate_runner import Claim, Command, DoneDoor, DoneGate
 
 gate = DoneGate(required=["tests", "tree"], checks=[Command("tests", ["pytest", "-q"], cwd=repo, timeout=600), Command("tree", [...])])
-door = DoneDoor(gate, write_done)          # write_done(verdict) is the only writer of `done`
-verdict = door.finish(Claim(run_id))       # written only if every required check passed; returned either way
+door = DoneDoor(gate, write_done)  # write_done(verdict) is the only writer of `done`
+verdict = door.finish(Claim(run_id))  # written only if every required check passed; returned either way
 ```
 
 | call | job |
@@ -93,3 +93,18 @@ is pushed (`PRE_COMMIT_TO_REF`) and the key is recorded; anything else runs the 
 
 A failure is never recorded. A missing or damaged file remembers nothing and is repaired by the next `record`. Two writers at once
 may lose one record (the file is replaced whole, atomically): the cost is one rerun, never a false pass.
+
+## The run summary
+
+`steps` writes `summary.json` (run folder, and the newest one in the log root). `schema` 2 adds what a CI job or a factory needs to
+judge a run without parsing logs:
+
+| field | meaning |
+|---|---|
+| `commit`, `tree`, `dirty` | the commit and the working tree the verdict is about (empty outside git; `dirty` is null when no `start` noted the tree, then `tree` is HEAD's) |
+| `verdict` | `pass` only when something was expected and every expected step passed or was reused; else `fail`, `incomplete`, or `running` |
+| `expected`, `executed`, `reused`, `missing` | step ids: planned; ran; skipped on a receipt; neither passed nor reused |
+| `steps.<id>.outcome` | `pass`, `fail`, `skipped`, `reused`, `unknown` |
+
+Skipped checks are never a pass: a run where every expected step was skipped is `incomplete`. `status` and `state` keep their
+schema-1 words (`FAIL` in capitals); filter on `outcome` or `verdict`. Readers ignore keys they do not know; no `schema` means 1.

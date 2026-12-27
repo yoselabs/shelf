@@ -2,8 +2,10 @@ import json
 import os
 import signal
 import subprocess
+import sys
 import threading
 import time
+from pathlib import Path
 from typing import override
 
 import pytest
@@ -11,7 +13,7 @@ import pytest
 from any_agent import ClaudeHarness, CodexHarness, LaunchSpec, Limits, LogWatcher, NullSink, RunHooks, attempt_outcome, run
 from any_agent import events as ev
 from any_agent.procs import StopReport, Worker
-from any_agent.supervisor import IntentNotRecordedError, StopIntent, Supervisor, end_status
+from any_agent.supervisor import LINE_CAP_BYTES, IntentNotRecordedError, StopIntent, Supervisor, end_status
 
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="fake CLIs are shell scripts")
 
@@ -85,6 +87,26 @@ def test_a_worker_that_exits_is_summarised_by_its_harness(tmp_path):
     assert out.worker is not None
     assert seen == [out.worker]
     assert hooks.stops == []
+
+
+def test_a_result_record_longer_than_the_line_cap_is_rejoined_not_dropped(tmp_path: Path) -> None:
+    words = "x" * (LINE_CAP_BYTES + 100)
+    long = j(
+        type="result",
+        result=words,
+        session_id="s1",
+        is_error=False,
+        num_turns=1,
+        total_cost_usd=0.3,
+        usage={"input_tokens": 5, "output_tokens": 6},
+    )
+    script = tmp_path / "cli.py"
+    script.write_text(f"import sys\nsys.stdout.write({long!r} + '\\n')\n")
+    launch = LaunchSpec(argv=[sys.executable, str(script)], env=dict(os.environ), cwd=str(tmp_path), stdin="")
+    out = run(ClaudeHarness(env={}), launch, 60, RunHooks(), limits=FAST)
+    assert out.summary.text == words
+    assert out.summary.cost == pytest.approx(0.3)
+    assert (out.summary.res["result_records"], out.summary.res["unparsed_lines"]) == (1, 0)
 
 
 def test_the_prompt_goes_in_on_stdin(tmp_path):

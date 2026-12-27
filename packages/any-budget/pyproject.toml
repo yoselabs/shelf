@@ -1,6 +1,6 @@
 [project]
 name = "any-budget"
-version = "0.1.0"
+version = "0.2.0"
 description = "A typed per-run spend ledger (one row per turn, unknown spend kept apart from zero) and a ceiling that refuses the next turn or stops the run, per turn and per run: a typed verdict with an enum cause, an injected clock, rates supplied by the caller."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]
