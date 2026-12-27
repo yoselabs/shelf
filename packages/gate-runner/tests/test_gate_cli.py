@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import io
 import os
+import select
+import shlex
 import signal
 import subprocess
 import sys
@@ -251,37 +253,33 @@ def test_a_notice_is_dropped_to_stderr_when_its_descriptor_number_names_another_
     assert "reused number" in capfd.readouterr().err
 
 
-SLEEPING_RUNNER = "sleep 300 & echo $! > pid; wait"
-
-
-def _alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    return True
-
-
 def test_a_terminated_test_verb_takes_the_suite_runner_tree_with_it(tmp_path: Path) -> None:
+    pid_pipe, alive_pipe = tmp_path / "pid", tmp_path / "alive"
+    os.mkfifo(pid_pipe)
+    os.mkfifo(alive_pipe)
+    watcher = os.open(alive_pipe, os.O_RDONLY | os.O_NONBLOCK)
+    runner = f"sleep 300 > {shlex.quote(str(alive_pipe))} & echo $! > {shlex.quote(str(pid_pipe))}; wait"
     gate = subprocess.Popen(
-        [sys.executable, "-m", "gate_runner", "test", "--receipts", str(tmp_path / "r"), "--", "/bin/sh", "-c", SLEEPING_RUNNER],
+        [sys.executable, "-m", "gate_runner", "test", "--receipts", str(tmp_path / "r"), "--", "/bin/sh", "-c", runner],
         cwd=tmp_path,
         stdin=subprocess.PIPE,
         stdout=subprocess.DEVNULL,
         stderr=subprocess.DEVNULL,
         text=True,
     )
-    assert gate.stdin is not None
-    gate.stdin.write("a.py\n")
-    gate.stdin.close()
-    pid_file = tmp_path / "pid"
-    deadline = time.monotonic() + 30
-    while not pid_file.exists() and time.monotonic() < deadline:
-        time.sleep(0.1)
-    pid = int(pid_file.read_text())
-    gate.send_signal(signal.SIGTERM)
-    gate.wait(timeout=30)
-    deadline = time.monotonic() + 10
-    while _alive(pid) and time.monotonic() < deadline:
-        time.sleep(0.1)
-    assert not _alive(pid)
+    try:
+        assert gate.stdin is not None
+        gate.stdin.write("a.py\n")
+        gate.stdin.close()
+        with pid_pipe.open() as reader:
+            reader.read()
+        gate.send_signal(signal.SIGTERM)
+        gate.wait(timeout=30)
+        ready, _, _ = select.select([watcher], [], [], 10)
+        assert ready, "the sleeper outlived the terminated gate"
+        assert os.read(watcher, 1) == b""
+    finally:
+        os.close(watcher)
+        if gate.poll() is None:
+            gate.kill()
+            gate.wait()
