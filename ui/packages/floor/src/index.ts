@@ -58,10 +58,14 @@ export function floor(root: HTMLElement, opts: FloorOptions): Floor {
     return PILL[s.state];
   }
 
+  function startingBit(s: FloorSlot): string {
+    const age = s.since === undefined ? "" : ` ${fmtAge(now() - s.since)}`;
+    return `starting${age}${s.startup ? ` · ${s.startup}` : ""}`;
+  }
+
   function detailBit(s: FloorSlot): string {
     if (s.state === "starting") {
-      const age = s.since === undefined ? "" : ` ${fmtAge(now() - s.since)}`;
-      return `starting${age}${s.startup ? ` · ${s.startup}` : ""}`;
+      return startingBit(s);
     }
     if (s.state === "waiting") {
       return s.wait ? waitText(s.wait, now()) : (s.doing ?? "Waiting");
