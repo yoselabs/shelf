@@ -178,6 +178,32 @@ Use `ClaudeAccess(policy_hook=PolicyHook(command=(absolute_python, absolute_poli
 hook input and uses Claude's exit-2 refusal protocol. Codex's `hook_input`/`deny` and `onFailure` encoding apply to Codex only.
 Typed hooks refuse raw `hooks` settings; other settings and existing additional directories are preserved.
 
+`ClaudeAccess(sandbox=ClaudeSandbox())` turns on Claude Code's own Bash sandbox, closed: `sandbox.enabled`,
+`failIfUnavailable` (Claude Code exits at startup when the sandbox cannot start, instead of running commands unsandboxed),
+`allowUnsandboxedCommands: false` (the `dangerouslyDisableSandbox` retry is ignored) and `network.strictAllowlist` with an empty
+`allowedDomains` (no host is reachable, and no permission mode or classifier can add one). Each opening is a named field:
+
+| field | default | setting | effect |
+|---|---|---|---|
+| `allowed_domains` | `()` | `network.allowedDomains` | hosts sandboxed commands may reach: `example.com`, `*.example.com`, `host:443` |
+| `allow_write` | `()` | `filesystem.allowWrite` | writable paths beyond cwd and Claude's temp folder; `/abs` or `~/x` only |
+| `excluded_commands` | `()` | `excludedCommands` | patterns that run **outside** the sandbox, e.g. `docker compose *` |
+| `allow_unsandboxed` | `False` | `allowUnsandboxedCommands` | lets Claude rerun a command unsandboxed; in `auto` mode nobody is asked |
+| `fail_if_unavailable` | `True` | `failIfUnavailable` | `False` → commands run unsandboxed when the sandbox cannot start |
+
+The block merges into `--settings` beside caller settings, the typed hook and `read_roots`; a raw `sandbox` key next to the
+typed option is refused. Limits, from Claude Code's docs (checked 2026-12-27):
+
+- Not a security boundary. It covers Bash commands and their children only: Read/Edit/Write, command hooks and MCP servers run
+  outside it. To bound the whole CLI, run it in a container or VM.
+- macOS, Linux and WSL2 only. Linux and WSL2 need `bubblewrap` and `socat` installed; any-agent does not probe for them, the
+  failed start is the signal. Native Windows never starts with `fail_if_unavailable`.
+- `failIfUnavailable` checks at startup. A sandbox that passes the check and later fails to initialise keeps the session alive
+  and refuses each sandboxed command.
+- Sandboxed commands can still read most files. `WebFetch(domain:...)` allow rules and `Edit(...)` allow rules in the caller's
+  settings widen the network and write lists; `--restricted` keeps user and project settings out.
+- A sealed launch has no tools, so it carries no sandbox block.
+
 `CodexAccess(skip_git_repo_check=True)` accepts cwd outside trusted Git repositories. Approval, network, compaction,
 user-config/rules isolation and hooks already have typed fields. Pi requires explicit `PiAccess(trust_project=False)`;
 OpenCode retains its constructor's sandbox. Generic callers pass `system`, `session`, `read_roots` and `access_policy`

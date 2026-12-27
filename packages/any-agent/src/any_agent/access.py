@@ -6,6 +6,7 @@ from typing import NoReturn
 
 from any_agent import probe
 from any_agent._json import Json, record
+from any_agent.claude_sandbox import ClaudeSandbox
 from any_agent.policy_hook import PolicyHook
 
 
@@ -35,9 +36,13 @@ class ClaudeAccess:
     permission_mode: ClaudePermissionMode = ClaudePermissionMode.AUTO
     settings: str = ""
     policy_hook: PolicyHook | None = None
+    sandbox: ClaudeSandbox | None = None
 
     def __post_init__(self) -> None:
         ClaudePermissionMode(self.permission_mode)
+        if self.sandbox is not None and not isinstance(self.sandbox, ClaudeSandbox):
+            msg = "claude sandbox must be a ClaudeSandbox"
+            raise TypeError(msg)
         if self.settings:
             try:
                 parsed = json.loads(self.settings)
@@ -50,7 +55,7 @@ class ClaudeAccess:
 
     def settings_json(self, read_roots: tuple[str, ...] = (), fallback: str = "") -> str:
         raw = self.settings or fallback
-        if self.policy_hook is None and not read_roots:
+        if self.policy_hook is None and self.sandbox is None and not read_roots:
             return raw
         value: Json = json.loads(raw or "{}")
         if not isinstance(value, dict):
@@ -71,6 +76,11 @@ class ClaudeAccess:
                     }
                 ]
             }
+        if self.sandbox is not None:
+            if "sandbox" in value:
+                msg = "typed Claude sandbox cannot combine with a raw sandbox block"
+                raise ValueError(msg)
+            value["sandbox"] = self.sandbox.settings()
         if read_roots:
             permissions = value.get("permissions", {})
             if not isinstance(permissions, dict):
