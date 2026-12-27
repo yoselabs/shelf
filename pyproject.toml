@@ -72,6 +72,8 @@ any-question = { workspace = true }
 any-allowlist = { workspace = true }
 any-stall = { workspace = true }
 any-budget = { workspace = true }
+any-route = { workspace = true }
+any-usage = { workspace = true }
 any-machine = { workspace = true }
 any-fence = { workspace = true }
 beads-client = { workspace = true }
@@ -211,6 +213,8 @@ testpaths = [
     "packages/any-allowlist/tests",
     "packages/any-stall/tests",
     "packages/any-budget/tests",
+    "packages/any-route/tests",
+    "packages/any-usage/tests",
     "packages/any-machine/tests",
     "packages/any-fence/tests",
     "packages/convert-md/tests",
@@ -349,6 +353,8 @@ root_packages = [
     "any_allowlist",
     "any_stall",
     "any_budget",
+    "any_route",
+    "any_usage",
     "any_machine",
     "any_fence",
     "content_extract",
@@ -475,6 +481,8 @@ source_modules = [
     "any_allowlist",
     "any_stall",
     "any_budget",
+    "any_route",
+    "any_usage",
     "any_machine",
     "any_fence",
     "content_extract",
@@ -603,6 +611,8 @@ modules = [
     "any_allowlist",
     "any_stall",
     "any_budget",
+    "any_route",
+    "any_usage",
     "any_machine",
     "any_fence",
     "content_extract",
@@ -1807,6 +1817,8 @@ ancestors = [
     "any_allowlist",
     "any_stall",
     "any_budget",
+    "any_route",
+    "any_usage",
     "any_machine",
     "any_fence",
     "content_extract",

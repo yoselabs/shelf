@@ -1,0 +1,10 @@
+seq = 233
+date = "2026-12-27"
+event = "delivery"
+software = "any-route"
+release = "any-route-v0.1.0"
+actor = "shelf"
+consumer = "yosefactory"
+verdict = ""
+cost = ""
+note = "First release: a model catalogue with ordered tiers (delegate's order; Opus and Sonnet at 5.6), licenses with kind, key variable name, budget and a paid-overage switch that is off by default, routes_from for the caller's own configuration (local models, tier overrides, roles), closed() from typed exhaustion rows with clamped resets, and one pure pick that hands over inside the tier, waits or steps down. Promoted from delegate and yosefactory PR 45; neither has switched yet."

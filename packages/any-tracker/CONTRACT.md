@@ -17,4 +17,11 @@ same-value fence update then a forced close (two bd calls; bd refuses a non-assi
 in progress, or a comment the adapter did not write (its own end in `[any-tracker]`). `Held.close_reason` is bd's; the sync's own reasons
 plan a `Reopen` when the work is owed again. Of two creates racing for a key the earlier by (created_at, id) keeps it.
 
+`Dispatch` is a separate, optional protocol (a tracker that cannot lease work, GitHubTracker today, does not implement it). `ready(label)` returns the
+tasks free to claim; none is `[]`, an unreadable tracker raises `TrackerError("failed")`. `claim(task, holder)` returns `Claim(id, holder)` or raises
+`stale` (taken, closed, or a lapsed lease it could not reclaim). `renew`, `release` and `close_claimed` raise `stale` when the claim was lost
+(released, closed, or expired and reclaimed by another holder) and write nothing. `BeadsTracker` holds the lease in bd itself: `claim` takes bd's lease, `renew` is
+`heartbeat`, expiry is `lease_expires_at`, `claim` reclaims a lapsed lease (`bd reclaim --id`, a no-op unless it is stale) and retries once, `close_claimed` is
+`Bd.close_owned`. The holder is the `Bd`'s actor: one `BeadsTracker` per holder. A lapsed lease nobody reclaimed is still the holder's, so its renew and close succeed.
+
 `any_tracker.testing.tracker_contract(make)` runs every tracker, the fake and real bd alike: tests/test_any_tracker_apply.py, tests/test_any_tracker_beads.py.

@@ -14,7 +14,6 @@ from any_agent._json import Json, obj
 from any_agent.harnesses.claude import ClaudeHarness, stream_usage, tokens_of
 from any_agent.hold import CAPABILITIES, PARK_TOOL, Support, capability, parked
 from any_agent.protocol import LaunchInputs, Summary
-from any_agent.quota import RateLimit, rate_limit
 
 HERE = Path(__file__).resolve().parent
 
@@ -61,49 +60,37 @@ def test_unknown_rate_limit_fields_are_not_retained(reset):
 
 
 @pytest.mark.parametrize(
-    ("info", "on_credits"),
+    ("info", "on_credits", "used"),
     [
-        ({}, False),
-        ({"isUsingOverage": True}, True),
-        ({"overageInUse": True}, True),
-        ({"isUsingOverage": False, "overageInUse": True}, True),
-        ({"isUsingOverage": False, "overageInUse": False}, False),
-        ({"isUsingOverage": "true"}, False),
-        ({"isUsingOverage": 1}, False),
-        ({"overageInUse": None}, False),
-        ({"overageEnabled": True, "overageStatus": "allowed"}, False),
+        ({}, False, None),
+        ({"isUsingOverage": True}, True, None),
+        ({"overageInUse": True}, True, None),
+        ({"isUsingOverage": False, "overageInUse": True}, True, None),
+        ({"isUsingOverage": False, "overageInUse": False}, False, None),
+        ({"isUsingOverage": "true"}, False, None),
+        ({"isUsingOverage": 1, "overageInUse": 1}, False, None),
+        ({"overageInUse": "synthetic-private-value"}, False, None),
+        ({"utilization": 0}, False, 0.0),
+        ({"utilization": 0.42}, False, 0.42),
+        ({"utilization": 1}, False, 1.0),
+        ({"utilization": 1.5}, False, None),
+        ({"utilization": -0.1}, False, None),
+        ({"utilization": "0.42"}, False, None),
+        ({"utilization": float("nan")}, False, None),
+        ({"utilization": True}, False, None),
+        ({"utilization": False}, False, None),
+        ({"isUsingOverage": True, "utilization": 0.97}, True, 0.97),
     ],
 )
-def test_a_rate_limit_report_says_when_the_request_ran_on_credits(info: dict[str, Json], *, on_credits: bool) -> None:
+def test_rate_limit_event_reports_credit_billing_and_window_share(info: dict[str, object], *, on_credits: bool, used: float | None) -> None:
     harness = ClaudeHarness(env={})
-    harness.parse_line(json.dumps({"type": "rate_limit_event", "rate_limit_info": {"status": "allowed", **info}}))
-    assert harness.summary(0, "", "", None, timed_out=False).rate_limits[0].on_credits is on_credits
-
-
-@pytest.mark.parametrize(
-    ("utilization", "used"),
-    [
-        (0, 0.0),
-        (0.42, 0.42),
-        (1, 1.0),
-        (1.01, None),
-        (42, None),
-        (-0.1, None),
-        (float("nan"), None),
-        (float("inf"), None),
-        (True, None),
-        ("0.42", None),
-        (None, None),
-    ],
-)
-def test_a_rate_limit_report_keeps_the_share_used_only_inside_zero_to_one(utilization: Json, used: float | None) -> None:
-    assert rate_limit({"status": "allowed_warning", "rateLimitType": "seven_day", "utilization": utilization}).used == used
-
-
-def test_a_rate_limit_report_without_a_share_leaves_it_unknown() -> None:
-    assert rate_limit({"status": "rejected", "rateLimitType": "five_hour"}) == RateLimit(
-        window="five_hour", exhausted=True, status="rejected", on_credits=False, used=None
-    )
+    line = json.dumps({"type": "rate_limit_event", "rate_limit_info": {"status": "allowed", "rateLimitType": "five_hour", **info}})
+    harness.parse_line(line)
+    limit = harness.summary(0, line, "", None, timed_out=False).rate_limits[0]
+    assert (limit.on_credits, limit.used) == (on_credits, used)
+    assert used is None or isinstance(limit.used, float)
+    assert not limit.exhausted
+    assert "synthetic-private-value" not in repr(limit)
 
 
 def test_login_diagnostic_discards_raw_output(caplog):

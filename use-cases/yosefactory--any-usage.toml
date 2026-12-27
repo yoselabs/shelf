@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "yosefactory"
+software = "any-usage"
+why = "The factory writes one row per agent launch and reads it back to know which license is closed and what was spent; a crash between launch and write lost the spend, and a bad line was skipped silently. Moved here so the row, the reserve-then-settle order and the fail-closed read have one owner. Not yet adopted: yosefactory's usage.py is repointed in a later change."
+needs = "Row with to_json for any-route's closed, Ledger.reserve before a launch and settle after, annotate with the gate's verdict, read that refuses a bad line, spent per license since a time, report per license and model."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"          # active | retired

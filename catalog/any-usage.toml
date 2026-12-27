@@ -1,0 +1,10 @@
+# One MicroSoftware instance; its executable contract lives with the package.
+name = "any-usage"
+kind = "any-lib"
+tier = "T1"
+release = "any-usage-v0.1.0"
+capability = "Stop hand-writing the usage ledger for agent launches — an append-only file of one JSON line per record that the caller names: a reservation written before the launch so a crash does not lose the spend, the settled row after it, the gate's verdict as its own line, a read that fails closed on a damaged or torn line, conflicting evidence refused, unknown cost kept apart from zero, and a spend per license and a report per license and model folded from the rows."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "Promoted from delegate's ledger.py (reserve at admission, settle after the attempt, unknown cost never silently lowers spend and keeps its reservation, unreadable accounting fails closed, conflicting attempt evidence fails) and yosefactory PR 45's usage.py (one row per launch in an appended JSONL file, null for a count the CLI did not report, the report per license and model). Dropped: delegate's directory-scan storage (a state file and an attempt file per session, replaced by one appended file under flock), the admission lock over a registry, the lane and period lookup (since is an argument), blocked (it is any-route's closed, which reads Row.to_json), dollar ceilings and session caps (any-budget's). Changed from yosefactory: a torn or garbage line fails read instead of being skipped (salvage lists the skipped lines), rows are typed and strict, the file is created 0600 and a symlink is refused. New here: annotate records the gate's disposition as its own line. Not any-budget (a ceiling per turn and per run, in memory), any-route (routing and what is closed), any-agent (produces the facts). Stdlib only, POSIX only (fcntl). Born candidate."

@@ -51,6 +51,7 @@ def test_quota_exhaustion_reaches_attempt_only_with_current_reached_evidence(tmp
     if expected == "window_exhausted":
         assert summary.rate_limits[0].window == "primary"
         assert summary.rate_limits[0].resets_at == 1800000000.0
+        assert (summary.rate_limits[0].on_credits, summary.rate_limits[0].used) == (False, None)
     assert "synthetic-private-value" not in repr(summary) + repr(result) + repr(harness.evidence)
 
 

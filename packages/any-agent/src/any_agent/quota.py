@@ -33,13 +33,14 @@ class RateLimit:
 def rate_limit(info: dict[str, Json]) -> RateLimit:
     window = info.get("rateLimitType")
     status = info.get("status")
+    used = finite(info.get("utilization"))
     return RateLimit(
         window=window if isinstance(window, str) and window in ("five_hour", "seven_day", "seven_day_opus", "seven_day_sonnet") else None,
         exhausted=status == "rejected",
         resets_at=finite(info.get("resetsAt")),
         status=status if isinstance(status, str) and status in ("allowed", "allowed_warning", "rejected") else None,
         on_credits=info.get("isUsingOverage") is True or info.get("overageInUse") is True,
-        used=used if (used := finite(info.get("utilization"))) is not None and 0 <= used <= 1 else None,
+        used=used if used is not None and 0 <= used <= 1 else None,
     )
 
 
