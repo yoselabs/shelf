@@ -45,6 +45,46 @@ export function emptyStatus(startedAt: number): RunStatus {
 
 const add = (a: number | null, b: number | null | undefined): number | null => (b === null || b === undefined ? a : (a ?? 0) + b);
 
+function paidInput(fresh: number | null, written: number | null): number | null {
+  return fresh === null && written === null ? null : (fresh ?? 0) + (written ?? 0);
+}
+
+function addTokens(
+  t: RunStatus["tokens"],
+  l: EventLine,
+  fresh: number | null,
+  cached: number | null,
+  written: number | null,
+): RunStatus["tokens"] {
+  return {
+    input: add(t.input, fresh),
+    output: add(t.output, l.output),
+    cacheRead: add(t.cacheRead, cached),
+    cacheCreate: add(t.cacheCreate, written),
+  };
+}
+
+function freshInput(input: number | null | undefined, cached: number | null, written: number | null): number | null {
+  return input === null || input === undefined ? null : Math.max(0, input - (cached ?? 0) - (written ?? 0));
+}
+
+function failedOne(commands: RunStatus["commands"], f: { text: string; at: number; exit: number | undefined }): RunStatus["commands"] {
+  return { ...commands, failed: commands.failed + 1, failures: [...(commands.failures ?? []), f], recentFailed: undefined };
+}
+
+function resultLines(l: EventLine): TranscriptEvent[] {
+  const lines = (l.out ?? "").split("\n").filter((x) => x !== "");
+  return lines.slice(-MAX_OUT_LINES).map((r): TranscriptEvent => ({ type: "result", text: r, ts: l.at, parent: undefined }));
+}
+
+function onNode(l: EventLine, out: TranscriptEvent[]): void {
+  if (l.state === "start") {
+    out.push({ type: "tool", text: `${l.node} (attempt ${l.attempt})`, ts: l.at, node: l.node, attempt: l.attempt, kind: "run" });
+  } else if (l.ok === false) {
+    out.push({ type: "error", text: `${l.node} failed (attempt ${l.attempt})`, ts: l.at, node: l.node, attempt: l.attempt });
+  }
+}
+
 export class RunFollow {
   status: RunStatus;
   private readonly counted = new Set<string>();
@@ -57,7 +97,6 @@ export class RunFollow {
   push(l: EventLine): TranscriptEvent[] {
     let s: RunStatus = { ...this.status, lastEventAt: l.at };
     const out: TranscriptEvent[] = [];
-    const at = l.at;
     if (this.firstLine) {
       s = { ...s, startedAt: l.at };
       this.firstLine = false;
@@ -69,99 +108,27 @@ export class RunFollow {
         }
         break;
       case "end":
-        s = { ...s, running: undefined };
-        if (l.cost_usd !== null && l.cost_usd !== undefined) {
-          s.costUsd = (s.costUsd ?? 0) + l.cost_usd;
-        }
-        if (l.status && l.status !== "done") {
-          out.push({ type: "error", text: `agent run ${l.status}`, ts: at, node: l.node, attempt: l.attempt });
-        }
+        s = this.onEnd(s, l, out);
         break;
       case "node":
-        if (l.state === "start") {
-          out.push({ type: "tool", text: `${l.node} (attempt ${l.attempt})`, ts: at, node: l.node, attempt: l.attempt, kind: "run" });
-        } else if (l.ok === false) {
-          out.push({ type: "error", text: `${l.node} failed (attempt ${l.attempt})`, ts: at, node: l.node, attempt: l.attempt });
-        }
+        onNode(l, out);
         break;
-      case "tool": {
-        const text = l.text ?? "";
-        const id = l.id ?? undefined;
-        const key = id ?? `${l.node}:${l.attempt}:${text}`;
-        if (l.done) {
-          if (!this.counted.has(key)) {
-            s.commands = { ...s.commands, total: s.commands.total + 1 };
-            this.counted.add(key);
-          }
-          const ok = l.ok !== false;
-          const ms = l.ms ?? undefined;
-          if (s.running?.text === text) {
-            s.running = undefined;
-          }
-          if (!ok) {
-            const f = { text, at, exit: l.exit ?? undefined };
-            s.commands = {
-              ...s.commands,
-              failed: s.commands.failed + 1,
-              failures: [...(s.commands.failures ?? []), f],
-              recentFailed: undefined,
-            };
-          }
-          out.push({ type: "tool", text, id, ts: at, node: l.node, attempt: l.attempt, ok, ms, exit: l.exit ?? undefined });
-          const lines = (l.out ?? "").split("\n").filter((x) => x !== "");
-          for (const r of lines.slice(-MAX_OUT_LINES)) {
-            out.push({ type: "result", text: r, ts: at, parent: undefined });
-          }
-        } else {
-          this.counted.add(key);
-          s.commands = { ...s.commands, total: s.commands.total + 1 };
-          s.running = { text, startedAt: at };
-          out.push({ type: "tool", text, id, ts: at, node: l.node, attempt: l.attempt });
-          this.lastCall = id ? { id, text } : null;
-        }
+      case "tool":
+        this.onTool(s, l, out);
         break;
-      }
       case "assistant":
         if (l.text) {
-          out.push({ type: "assistant", text: l.text, ts: at, node: l.node, attempt: l.attempt });
+          out.push({ type: "assistant", text: l.text, ts: l.at, node: l.node, attempt: l.attempt });
         }
         break;
-      case "tokens": {
-        const cached = l.cached ?? null;
-        const written = l.cache_write ?? null;
-        const fresh = l.input === null || l.input === undefined ? null : Math.max(0, l.input - (cached ?? 0) - (written ?? 0));
-        s.tokens = {
-          input: add(s.tokens.input, fresh),
-          output: add(s.tokens.output, l.output),
-          cacheRead: add(s.tokens.cacheRead, cached),
-          cacheCreate: add(s.tokens.cacheCreate, written),
-        };
-        if (l.context !== null && l.context !== undefined) {
-          s.context = { ...s.context, used: l.context };
-        }
-        if (l.window !== null && l.window !== undefined) {
-          s.context = { ...s.context, max: l.window };
-        }
-        if (l.compactions !== null && l.compactions !== undefined) {
-          s.compactions = l.compactions;
-        }
-        if (this.lastCall) {
-          out.push({
-            type: "tool",
-            text: this.lastCall.text,
-            id: this.lastCall.id,
-            ts: at,
-            tok: { in: fresh === null && written === null ? null : (fresh ?? 0) + (written ?? 0), cached, out: l.output ?? null },
-          });
-        }
-        this.lastCall = null;
+      case "tokens":
+        this.onTokens(s, l, out);
         break;
-      }
       case "error":
-        out.push({ type: "error", text: l.text ?? "error", ts: at });
+        out.push({ type: "error", text: l.text ?? "error", ts: l.at });
         break;
       case "system":
-        out.push({ type: "system", text: l.text ?? "", ts: at });
+        out.push({ type: "system", text: l.text ?? "", ts: l.at });
         break;
       default:
         break;
@@ -169,5 +136,78 @@ export class RunFollow {
     this.status = s;
     return out;
   }
+
+  private onEnd(status: RunStatus, l: EventLine, out: TranscriptEvent[]): RunStatus {
+    const s: RunStatus = { ...status, running: undefined };
+    if (l.cost_usd !== null && l.cost_usd !== undefined) {
+      s.costUsd = (s.costUsd ?? 0) + l.cost_usd;
+    }
+    if (l.status && l.status !== "done") {
+      out.push({ type: "error", text: `agent run ${l.status}`, ts: l.at, node: l.node, attempt: l.attempt });
+    }
+    return s;
+  }
+
+  private onTool(s: RunStatus, l: EventLine, out: TranscriptEvent[]): void {
+    const text = l.text ?? "";
+    const id = l.id ?? undefined;
+    const key = id ?? `${l.node}:${l.attempt}:${text}`;
+    if (l.done) {
+      this.onToolDone(s, l, out, key);
+      return;
+    }
+    this.counted.add(key);
+    s.commands = { ...s.commands, total: s.commands.total + 1 };
+    s.running = { text, startedAt: l.at };
+    out.push({ type: "tool", text, id, ts: l.at, node: l.node, attempt: l.attempt });
+    this.lastCall = id ? { id, text } : null;
+  }
+
+  private onToolDone(s: RunStatus, l: EventLine, out: TranscriptEvent[], key: string): void {
+    const text = l.text ?? "";
+    if (!this.counted.has(key)) {
+      s.commands = { ...s.commands, total: s.commands.total + 1 };
+      this.counted.add(key);
+    }
+    if (s.running?.text === text) {
+      s.running = undefined;
+    }
+    if (l.ok === false) {
+      s.commands = failedOne(s.commands, { text, at: l.at, exit: l.exit ?? undefined });
+    }
+    out.push({
+      type: "tool",
+      text,
+      id: l.id ?? undefined,
+      ts: l.at,
+      node: l.node,
+      attempt: l.attempt,
+      ok: l.ok !== false,
+      ms: l.ms ?? undefined,
+      exit: l.exit ?? undefined,
+    });
+    out.push(...resultLines(l));
+  }
+
+  private onTokens(s: RunStatus, l: EventLine, out: TranscriptEvent[]): void {
+    const cached = l.cached ?? null;
+    const written = l.cache_write ?? null;
+    const fresh = freshInput(l.input, cached, written);
+    s.tokens = addTokens(s.tokens, l, fresh, cached, written);
+    s.context = { ...s.context, used: l.context ?? s.context.used, max: l.window ?? s.context.max };
+    s.compactions = l.compactions ?? s.compactions;
+    if (this.lastCall) {
+      const paid = paidInput(fresh, written);
+      out.push({
+        type: "tool",
+        text: this.lastCall.text,
+        id: this.lastCall.id,
+        ts: l.at,
+        tok: { in: paid, cached, out: l.output ?? null },
+      });
+    }
+    this.lastCall = null;
+  }
+
   private firstLine = true;
 }

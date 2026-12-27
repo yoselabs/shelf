@@ -37,15 +37,41 @@ function target(text: string): string {
   return cut(name, 28);
 }
 
-function nowClause(i: SummaryInput): string {
+function runningClause(r: NonNullable<SummaryInput["running"]>, again: boolean): string {
+  switch (r.kind) {
+    case "test":
+      return again ? "re-running tests" : "running tests";
+    case "edit":
+      return `editing ${target(r.text)}`;
+    case "read":
+    case "search":
+      return "reading code";
+    case "git":
+      return "committing";
+    default:
+      return `running ${cut(r.text.trim().split(/\s+/)[0] ?? "a command", 24)}`;
+  }
+}
+
+function landedClause(i: SummaryInput, done: NonNullable<SummaryInput["done"]>): string {
+  void i;
+  return `Landed in ${clock(done.sec)}${done.costUsd === null ? "" : ` · $${done.costUsd.toFixed(2)}`}`;
+}
+
+function stoppedClause(i: SummaryInput): string | undefined {
   if (i.health === "done" && i.done) {
-    return `Landed in ${clock(i.done.sec)}${i.done.costUsd === null ? "" : ` · $${i.done.costUsd.toFixed(2)}`}`;
+    return landedClause(i, i.done);
   }
   if (i.stopped) {
     return `Stopped at ${i.stopped.stage}: ${i.stopped.reason}`;
   }
-  if (i.wait) {
-    return waitText(i.wait, i.now);
+  return i.wait ? waitText(i.wait, i.now) : undefined;
+}
+
+function nowClause(i: SummaryInput): string {
+  const early = stoppedClause(i);
+  if (early !== undefined) {
+    return early;
   }
   if (i.health === "blocked" && i.hold) {
     return `Needs you: ${cut(i.hold, 60)}`;
@@ -53,24 +79,7 @@ function nowClause(i: SummaryInput): string {
   if (i.health === "stuck") {
     return `silent for ${clock(i.silentFor ?? 0)}`;
   }
-  const r = i.running;
-  if (r) {
-    const again = (i.attempt ?? 1) > 1;
-    switch (r.kind) {
-      case "test":
-        return again ? "re-running tests" : "running tests";
-      case "edit":
-        return `editing ${target(r.text)}`;
-      case "read":
-      case "search":
-        return "reading code";
-      case "git":
-        return "committing";
-      default:
-        return `running ${cut(r.text.trim().split(/\s+/)[0] ?? "a command", 24)}`;
-    }
-  }
-  return "thinking";
+  return i.running ? runningClause(i.running, (i.attempt ?? 1) > 1) : "thinking";
 }
 
 export function summary(i: SummaryInput): string {

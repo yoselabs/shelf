@@ -169,17 +169,19 @@ export function trackDots(r: RunLine, stuck = false): Dot[] {
   }
   const ids = r.workflow.stages.map((s) => s.id);
   const nowIdx = p.stage ? ids.indexOf(p.stage) : -1;
-  return ids.map((id, i) => {
-    const wait = waitKind(p.stop, stuck);
-    if (p.stop === "failed" && i === nowIdx) {
-      return { id, mark: "failed" as const, attempt: p.attempt };
-    }
-    if (i === nowIdx && ["stage", "answer", "quota"].includes(p.stop)) {
-      return { id, mark: "now" as const, attempt: p.attempt, wait };
-    }
-    const reached = ["look", "landing", "landed"].includes(p.stop) || (nowIdx >= 0 && i < nowIdx) || done.has(id);
-    return { id, mark: reached ? ("done" as const) : ("todo" as const), attempt: done.get(id) ?? 1 };
-  });
+  return ids.map((id, i) => dotFor(p, id, { isNow: i === nowIdx, before: nowIdx >= 0 && i < nowIdx, stuck }, done));
+}
+
+function dotFor(p: RunLine["position"], id: string, at: { isNow: boolean; before: boolean; stuck: boolean }, done: Map<string, number>) {
+  const { isNow, before, stuck } = at;
+  if (p.stop === "failed" && isNow) {
+    return { id, mark: "failed" as const, attempt: p.attempt };
+  }
+  if (isNow && ["stage", "answer", "quota"].includes(p.stop)) {
+    return { id, mark: "now" as const, attempt: p.attempt, wait: waitKind(p.stop, stuck) };
+  }
+  const reached = ["look", "landing", "landed"].includes(p.stop) || before || done.has(id);
+  return { id, mark: reached ? ("done" as const) : ("todo" as const), attempt: done.get(id) ?? 1 };
 }
 
 export interface DayCounts {
@@ -220,38 +222,30 @@ export const fmtDur = (sec: number | null): string => {
   return `${h}h ${String(m % 60).padStart(2, "0")}m`;
 };
 
+const quotaText = (c: DayCounts): string =>
+  `${c.waitingQuota} 💤${c.wakeAt ? ` until ${new Date(c.wakeAt * 1000).toTimeString().slice(0, 5)}` : ""}`;
+
+function landedText(c: DayCounts, sinceLabel: string | undefined): string {
+  const bits = [c.landed ? `${c.landed} ✅` : "", c.sentBack ? `${c.sentBack} ↩` : ""].filter(Boolean).join(", ");
+  return `${sinceLabel ? `since ${sinceLabel}: ` : ""}${bits}`;
+}
+
+function spentText(c: DayCounts): string {
+  return [c.costUsd === null ? "" : fmtUsd(c.costUsd), c.freshTokens === null ? "" : fmtFresh(c.freshTokens)].filter(Boolean).join(" · ");
+}
+
 export function sentence(c: DayCounts, sinceLabel?: string): string {
-  const p: string[] = [];
-  if (c.running) {
-    p.push(`${c.running} running`);
-  }
-  if (c.needs) {
-    p.push(`${c.needs} need you`);
-  }
-  if (c.off) {
-    p.push(`${c.off} look off`);
-  }
-  if (c.waitingQuota) {
-    p.push(`${c.waitingQuota} 💤${c.wakeAt ? ` until ${new Date(c.wakeAt * 1000).toTimeString().slice(0, 5)}` : ""}`);
-  }
-  if (c.queued) {
-    p.push(`${c.queued} ⏳`);
-  }
-  if (c.landed || c.sentBack) {
-    p.push(
-      `${sinceLabel ? `since ${sinceLabel}: ` : ""}${[c.landed ? `${c.landed} ✅` : "", c.sentBack ? `${c.sentBack} ↩` : ""].filter(Boolean).join(", ")}`,
-    );
-  }
-  const spent = [c.costUsd === null ? "" : fmtUsd(c.costUsd), c.freshTokens === null ? "" : fmtFresh(c.freshTokens)]
-    .filter(Boolean)
-    .join(" · ");
-  if (spent) {
-    p.push(spent);
-  }
-  if (!(c.needs || c.off)) {
-    p.push("all quiet");
-  }
-  return p.join(" · ");
+  const parts = [
+    c.running ? `${c.running} running` : "",
+    c.needs ? `${c.needs} need you` : "",
+    c.off ? `${c.off} look off` : "",
+    c.waitingQuota ? quotaText(c) : "",
+    c.queued ? `${c.queued} ⏳` : "",
+    c.landed || c.sentBack ? landedText(c, sinceLabel) : "",
+    spentText(c),
+    c.needs || c.off ? "" : "all quiet",
+  ];
+  return parts.filter(Boolean).join(" · ");
 }
 
 function waitKind(stop: string, stuck: boolean): "answer" | "quota" | "stuck" | undefined {

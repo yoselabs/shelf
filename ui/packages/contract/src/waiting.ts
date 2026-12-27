@@ -33,6 +33,16 @@ export function waitTone(w: QuotaWait, now: number): "calm" | "amber" {
   return w.wakeAt !== null && w.wakeAt < now ? "amber" : "calm";
 }
 
+function allUsedUp(waitingRuns: QuotaWait[], now: number): string {
+  const n = waitingRuns.length;
+  if (n === 0) {
+    return "All plans used up. No runs waiting.";
+  }
+  const first = waitingRuns.filter((w) => w.wakeAt !== null).sort((a, b) => must(a.wakeAt) - must(b.wakeAt))[0];
+  const wake = first ? `; first wake ${fmtClock(must(first.wakeAt), now)} (${first.plan})` : "";
+  return `All plans used up. ${n} run${n === 1 ? "" : "s"} waiting${wake}.`;
+}
+
 export function capacitySummary(lanes: CapacityLane[], now: number, waitingRuns: QuotaWait[] = []): string {
   void now;
   const ordered = [...lanes].sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9));
@@ -42,10 +52,7 @@ export function capacitySummary(lanes: CapacityLane[], now: number, waitingRuns:
   const used = ordered.filter((l) => l.role === "exhausted");
   const live = ordered.filter((l) => l.role !== "exhausted");
   if (live.length === 0) {
-    const n = waitingRuns.length;
-    const wakes = waitingRuns.filter((w) => w.wakeAt !== null).sort((a, b) => must(a.wakeAt) - must(b.wakeAt));
-    const first = wakes[0];
-    return `All plans used up. ${n === 0 ? "No runs waiting." : `${n} run${n === 1 ? "" : "s"} waiting${first ? `; first wake ${fmtClock(must(first.wakeAt), now)} (${first.plan})` : ""}.`}`;
+    return allUsedUp(waitingRuns, now);
   }
   const cur = live.find((l) => l.role === "in-use") ?? live[0];
   if (!cur) {

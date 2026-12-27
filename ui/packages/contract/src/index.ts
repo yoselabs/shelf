@@ -57,6 +57,19 @@ export interface JournalEntry {
 
 export const SLOT_NODE = "__slot__";
 
+function jobEvents(e: JournalEntry, node: string, attempt: number): TranscriptEvent[] {
+  try {
+    const v = JSON.parse(e.value) as { ok: boolean; output: string };
+    const head: TranscriptEvent = { type: "tool", text: `${node} (attempt ${attempt})`, ts: e.at, node, attempt };
+    const lines = String(v.output)
+      .split("\n")
+      .map((line): TranscriptEvent => ({ type: v.ok ? "result" : "error", text: line, ts: e.at, node, attempt }));
+    return [head, ...lines];
+  } catch {
+    return [{ type: "system", text: `${node}: ${e.value}`, ts: e.at }];
+  }
+}
+
 export function project(entries: JournalEntry[]): TranscriptEvent[] {
   const out: TranscriptEvent[] = [];
   const seen = new Map<string, number>();
@@ -68,15 +81,7 @@ export function project(entries: JournalEntry[]): TranscriptEvent[] {
     }
     const attempt = (seen.get(node) ?? 0) + 1;
     seen.set(node, attempt);
-    try {
-      const v = JSON.parse(e.value) as { ok: boolean; output: string };
-      out.push({ type: "tool", text: `${node} (attempt ${attempt})`, ts: e.at, node, attempt });
-      for (const line of String(v.output).split("\n")) {
-        out.push({ type: v.ok ? "result" : "error", text: line, ts: e.at, node, attempt });
-      }
-    } catch {
-      out.push({ type: "system", text: `${node}: ${e.value}`, ts: e.at });
-    }
+    out.push(...jobEvents(e, node, attempt));
   }
   return out;
 }
@@ -157,8 +162,17 @@ export interface Problem {
   items?: string[] | undefined;
 }
 
-export function problems(s: RunStatus, now: number, h: Health): Problem[] {
-  const out: Problem[] = [];
+function failureLine(v: FailedCommand[]): string {
+  const c = v.at(-1);
+  if (!c) {
+    return "";
+  }
+  const times = v.length > 1 ? ` ×${v.length}` : "";
+  const exit = c.exit === undefined ? "" : ` (exit ${c.exit})`;
+  return `${c.text}${times}${exit}${c.note ? ` · ${c.note}` : ""}`;
+}
+
+function failedCommands(s: RunStatus): Problem[] {
   const f = s.commands.failed;
   const rate = failureRate(s.commands);
   const byText = new Map<string, FailedCommand[]>();
@@ -166,44 +180,52 @@ export function problems(s: RunStatus, now: number, h: Health): Problem[] {
     byText.set(c.text, [...(byText.get(c.text) ?? []), c]);
   }
   const repeated = [...byText.values()].some((v) => v.length >= 2);
-  if (f > 0 && rate !== null && ((rate > 0.3 && s.commands.total >= 10) || (s.commands.recentFailed ?? 0) >= 3 || repeated)) {
-    out.push({
+  const streak = (rate ?? 0) > 0.3 && s.commands.total >= 10;
+  if (f === 0 || rate === null || !(streak || (s.commands.recentFailed ?? 0) >= 3 || repeated)) {
+    return [];
+  }
+  return [
+    {
       id: "failed-commands",
       severity: rate > 0.3 ? "bad" : "warn",
       title: `${f} of ${s.commands.total} commands failed`,
       detail:
         "A command that exits with an error. Some failures are normal while testing; a streak or the same command failing again means the agent is guessing.",
-      items: [...byText.values()].map((v) => {
-        const c = v.at(-1);
-        if (!c) {
-          return "";
-        }
-        return `${c.text}${v.length > 1 ? ` ×${v.length}` : ""}${c.exit === undefined ? "" : ` (exit ${c.exit})`}${c.note ? ` · ${c.note}` : ""}`;
-      }),
-    });
-  }
-  if (h === "stuck") {
-    out.push({
+      items: [...byText.values()].map(failureLine),
+    },
+  ];
+}
+
+function stuckProblem(s: RunStatus, now: number): Problem[] {
+  return [
+    {
       id: "stuck",
       severity: "bad",
       title: "No activity for a long time",
       detail: `Nothing for ${Math.round(now - s.lastEventAt)} s${s.running ? ` while running ${s.running.text}` : ""}. It may be waiting on something that never finishes.`,
-    });
-  }
+    },
+  ];
+}
+
+function contextProblem(s: RunStatus): Problem[] {
   const ctx = contextShare(s.context);
-  if (ctx !== null && ctx > 0.9) {
-    out.push({
+  if (ctx === null || ctx <= 0.9) {
+    return [];
+  }
+  return [
+    {
       id: "context",
       severity: "bad",
       title: `Context ${Math.round(ctx * 100)}% full`,
       detail: `${s.context.used} of ${s.context.max} tokens. Near the limit the harness compacts the conversation and the agent forgets detail.`,
-    });
-  }
+    },
+  ];
+}
+
+function quotaProblems(s: RunStatus): Problem[] {
+  const out: Problem[] = [];
   for (const q of s.quota ?? []) {
-    if (q.remaining === null || !q.total) {
-      continue;
-    }
-    const left = q.remaining / q.total;
+    const left = q.remaining === null || !q.total ? 1 : q.remaining / q.total;
     if (left < 0.25) {
       out.push({
         id: `quota-${q.label}`,
@@ -213,14 +235,31 @@ export function problems(s: RunStatus, now: number, h: Health): Problem[] {
       });
     }
   }
-  if (s.budgetUsd !== undefined && s.costUsd !== null && s.costUsd >= s.budgetUsd * 0.8) {
-    out.push({
+  return out;
+}
+
+function budgetProblem(s: RunStatus): Problem[] {
+  if (s.budgetUsd === undefined || s.costUsd === null || s.costUsd < s.budgetUsd * 0.8) {
+    return [];
+  }
+  return [
+    {
       id: "budget",
       severity: s.costUsd >= s.budgetUsd ? "bad" : "warn",
       title: `Spent $${s.costUsd.toFixed(2)} of $${s.budgetUsd.toFixed(2)}`,
       detail: "Run budget.",
-    });
-  }
+    },
+  ];
+}
+
+export function problems(s: RunStatus, now: number, h: Health): Problem[] {
+  const out = [
+    ...failedCommands(s),
+    ...(h === "stuck" ? stuckProblem(s, now) : []),
+    ...contextProblem(s),
+    ...quotaProblems(s),
+    ...budgetProblem(s),
+  ];
   return out.sort((a, b) => Number(b.severity === "bad") - Number(a.severity === "bad"));
 }
 
