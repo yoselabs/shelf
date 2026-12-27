@@ -1,0 +1,13 @@
+[[service]]
+name = "api"
+cwd = "."
+command = ["uv", "run", "--frozen", "python", "-m", "http.server", "{port}", "--bind", "127.0.0.1", "--directory", "packages/factory-ui/src/factory_ui/contract"]
+ready = "/"
+
+[[service]]
+name = "web"
+cwd = "ui"
+command = ["pnpm", "exec", "vite", "--host", "127.0.0.1", "--port", "{port}", "--strictPort"]
+ready = "/"
+needs = ["api"]
+primary = true
