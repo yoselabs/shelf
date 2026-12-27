@@ -6,7 +6,7 @@ import pytest
 from hypothesis import given
 from hypothesis import strategies as st
 
-from any_route import DEFAULT, License, Model, Pick, Routes, Wait, closed, pace, pick, routes_from, spare, up
+from any_route import DEFAULT, License, Model, Pick, Routes, Wait, closed, pace, pick, pick_model, routes_from, spare, up
 
 NOW = 1_800_000_000.0
 HOUR, DAY, WEEK = 3600, 86400, 7 * 86400
@@ -88,6 +88,72 @@ def test_where_keeps_what_is_ready_and_a_licenses_own_list_filters_the_offers() 
             Routes(licenses=(License("x", "claude", only=(alias,)),))
     with pytest.raises(ValueError, match="unknown tier"):
         pick(BOTH, "huge", {}, NOW)
+
+
+KEY = License("claude-key", "claude", kind="api_key", key_env="WORK_KEY")
+NAMED = Routes(licenses=(CLAUDE, CODEX, KEY, License("box", "pi")), step_down=True)
+
+
+@pytest.mark.parametrize(
+    ("selector", "shut", "expected"),
+    [
+        ("opus", {}, ("claude-plan", "opus", "high", "high")),
+        (" Opus ", {}, ("claude-plan", "opus", "high", "high")),
+        ("claude-sonnet-5-6", {}, ("claude-plan", "sonnet", "medium", "mid")),
+        ("codex:gpt-6-luna", {}, ("codex-plan", "luna", "low", "low")),
+        ("sol", {}, ("codex-plan", "sol", "high", "high")),
+        ("claude:claude-next", {}, ("claude-plan", "claude-next", "", "")),
+        ("pi", {}, ("box", "pi", "", "")),
+        ("pi:box/some-model", {}, ("box", "box/some-model", "", "")),
+        ("opus", {"claude-plan": NOW + DAY}, ("claude-key", "opus", "high", "high")),
+        ("opus", {"claude-plan/opus": NOW + DAY}, ("claude-key", "opus", "high", "high")),
+        ("opus", {"claude-plan/fable": NOW + DAY, "codex-plan": NOW + DAY}, ("claude-plan", "opus", "high", "high")),
+        ("opus", {"claude-plan": NOW - 1}, ("claude-plan", "opus", "high", "high")),
+        ("opus", {"claude-key": NOW + 300}, ("claude-plan", "opus", "high", "high")),
+    ],
+)
+def test_a_named_model_runs_on_the_first_open_license_of_its_provider(
+    selector: str, shut: dict[str, float], expected: tuple[str, str, str, str]
+) -> None:
+    result = pick_model(NAMED, selector, shut, NOW)
+    assert _got(result) == expected
+    assert isinstance(result, Pick)
+    assert result.why == ("the model was named" if result.license.name != "claude-key" else "the model was named; claude-plan is closed")
+
+
+@pytest.mark.parametrize(
+    ("shut", "until"),
+    [
+        ({"claude-plan": NOW + 3 * DAY, "claude-key": NOW + 2 * DAY}, NOW + 2 * DAY),
+        ({"claude-plan/opus": NOW + DAY, "claude-key": NOW + 2 * DAY}, NOW + DAY),
+        ({"claude-plan": NOW + 300}, NOW + 300),
+        ({"claude-plan": NOW + 900, "claude-key": NOW + 2 * DAY}, NOW + 900),
+    ],
+)
+def test_a_named_model_waits_and_never_runs_as_another_model_or_a_lower_tier(shut: dict[str, float], until: float) -> None:
+    result = pick_model(NAMED, "opus", shut, NOW)
+    assert isinstance(result, Wait)
+    assert result.until == until
+    assert ("reopens soon" in result.why) == (until - NOW <= NAMED.wait_under_s)
+    assert _got(pick(NAMED, "high", shut, NOW))[1] != "opus"
+
+
+@pytest.mark.parametrize(
+    ("routes", "selector", "problem"),
+    [
+        (Routes(licenses=(CODEX,)), "opus", "no license can run model 'opus'"),
+        (Routes(licenses=(License("claude-plan", "claude", only=("fable",)),)), "opus", "no license can run model 'opus'"),
+        (Routes(licenses=(License("claude-plan", "claude", only=("fable",)),)), "claude:claude-next", "no license can run model"),
+        (BOTH.where(lambda _lic, model: model.alias != "opus"), "opus", "no license can run model 'opus'"),
+        (BOTH.where(lambda lic, _model: lic.provider != "claude"), "sonnet", "no license can run model 'sonnet'"),
+        (BOTH, "pi", "no license can run model 'pi'"),
+        (BOTH, "gpt-0", "unknown model"),
+        (BOTH, "local:tiny", "unknown model"),
+    ],
+)
+def test_a_named_model_no_license_can_run_is_refused(routes: Routes, selector: str, problem: str) -> None:
+    with pytest.raises(ValueError, match=problem):
+        pick_model(routes, selector, {}, NOW)
 
 
 def test_only_typed_evidence_closes_and_only_a_finished_launch_reopens() -> None:

@@ -1,17 +1,22 @@
 from __future__ import annotations
 
 from decimal import Decimal, InvalidOperation
+from itertools import starmap
 from typing import TYPE_CHECKING
 
 from any_route.catalog import DEFAULT, Catalog, Model
-from any_route.route import License, Routes
+from any_route.route import License, Project, Route, Routes
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
 __all__ = ["routes_from"]
 
-_TOP = frozenset({"license", "models", "tiers", "training", "roles", "wait_under_s", "max_wait_s", "retry_unknown_s", "step_down"})
+_TOP = frozenset(
+    {"license", "models", "tiers", "training", "roles", "wait_under_s", "max_wait_s", "retry_unknown_s", "step_down", "route", "project"}
+)
+_ROUTE = frozenset({"licenses", "allow_training", "step_down", "roles", "tiers"})
+_PROJECT = frozenset({"root", "route"})
 _MODEL = frozenset({"alias", "provider", "id", "explicit", "premium", "note"})
 _LICENSE = frozenset(
     {
@@ -51,7 +56,35 @@ def routes_from(raw: Mapping[str, object], catalog: Catalog = DEFAULT) -> Routes
         retry_unknown_s=_whole(raw.get("retry_unknown_s", base.retry_unknown_s), "routes: retry_unknown_s"),
         step_down=_flag(raw, "step_down", "routes"),
         roles=_word_table(raw.get("roles", {}), "routes: roles"),
+        routes=tuple(starmap(_route, _table(raw.get("route", {}), "routes: route").items())),
+        projects=tuple(_project(item) for item in _tables(raw.get("project", []), "routes: project")),
     )
+
+
+def _route(name: str, value: object) -> Route:
+    where = f"routes: route {name!r}"
+    item = _table(value, where)
+    _only(item, _ROUTE, where)
+    licenses = _words(item.get("licenses"), f"{where}: licenses")
+    if not licenses:
+        message = f"{where}: licenses must list one license or more"
+        raise ValueError(message)
+    return Route(
+        name=name,
+        licenses=licenses,
+        allow_training=_flag(item, "allow_training", where),
+        step_down=_flag(item, "step_down", where) if "step_down" in item else None,
+        roles=_word_table(item.get("roles", {}), f"{where}: roles"),
+        tiers={
+            tier: _words(aliases, f"{where}: tier {tier}") for tier, aliases in _table(item.get("tiers", {}), f"{where}: tiers").items()
+        },
+    )
+
+
+def _project(item: dict[str, object]) -> Project:
+    where = f"routes: project {item.get('root')!r}"
+    _only(item, _PROJECT, where)
+    return Project(root=_named(item, "root", where), route=_named(item, "route", where) if "route" in item else "")
 
 
 def _model(item: dict[str, object]) -> Model:

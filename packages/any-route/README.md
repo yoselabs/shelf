@@ -8,7 +8,8 @@ supplies the time.
 Default view: `routes_from(mapping)` checks a routes file, `closed(rows, now)` reads the launch rows, and
 `pick(routes, tier, closed, now)` returns a `Pick` (license, model, effort) or a `Wait` (until, why).
 Opt-ins: `Routes.step_down` for a lower tier after a long wait, `pick(spare_on=)` with `spare` for unused weekly quota,
-`Catalog.override` and `routes.where` to add or drop models, `pace` to word a window for a display.
+`Catalog.override` and `routes.where` to add or drop models, `pick_model(routes, selector, closed, now)` for a model asked for
+by name, `routes.for_project(path)` and `routes.route(name)` for a named route per project, `pace` to word a window for a display.
 
 ```python
 import time, tomllib
@@ -25,8 +26,8 @@ else:
 
 ## The routes file
 
-Account names, personal limits and login folders belong in the caller's local configuration file, never in this package. Every
-field is checked; an unknown one fails. Only `[[license]]` is required.
+Account names, personal limits, login folders and project roots belong in the caller's local configuration file, never in this
+package; the names and paths below are made up. Every field is checked; an unknown one fails. Only `[[license]]` is required.
 
 ```toml
 wait_under_s = 900        # the defaults, shown
@@ -67,13 +68,40 @@ explicit = false          # the default, as are premium = false and note = ""
 [tiers]                   # replaces whole tiers; may name an added alias
 low = ["local", "luna", "haiku"]
 
-[training]                # per provider: no, yes or unknown
+[training]                # per provider: no, yes or unknown; what your own plan's terms say
 pi = "no"
+claude = "no"
 
 [roles]                   # the caller's own role names, each to a tier
 scout = "low"
 build = "mid"
 think = "high"
+
+[route.work]              # a named route: some of the licenses, in its own order
+licenses = ["claude-key", "claude-plan"]
+allow_training = false    # the default: keep only providers whose training fact is "no"
+step_down = false         # overrides the top-level value
+
+[route.work.roles]        # overrides entries of [roles]
+build = "high"
+
+[route.work.tiers]        # replaces whole tiers for this route
+high = ["opus", "fable"]
+
+[route.play]
+licenses = ["box", "codex-plan"]
+allow_training = true
+
+[[project]]               # the longest matching root decides
+root = "/srv/repos/acme"
+route = "work"
+
+[[project]]
+root = "/srv/repos/acme/vendor/toy"
+route = "play"
+
+[[project]]               # no route: every license, as without projects
+root = "/srv/repos/notes"
 ```
 
 ## Rules
@@ -98,6 +126,18 @@ think = "high"
   (`[A-Z_][A-Z0-9_]*`), never a value. `exe` is a bare program name: no `/` or `\`, no leading `-`, no space or control
   character. `login_dir` is an absolute path with no `..` part and no `~`, on a subscription license only; nothing is resolved or
   read. `License(...)` built directly is held to the same.
+- **A named model runs as itself or waits.** `pick_model(routes, selector, closed, now)` resolves the selector as
+  `Catalog.resolve` does and offers the model's own provider's licenses in order, `only` and `where` respected. The first open one
+  is the `Pick`; its tier is the model's own, `""` with effort `""` for a model in no tier. It never runs as another model and
+  never steps down: every license closed is a `Wait` for the soonest. No license able to run it is a `ValueError`. An
+  explicit-only model is allowed here.
+- **A route per project.** `[route.<name>]` lists licenses by name in its own order, with at most one subscription per provider
+  (a second is a second account of the same plan). `routes.route(name)` is a `Routes` narrowed to it, with its tiers, roles and
+  `step_down` applied, ready for `pick`, `pick_model` and `closed`. Unless the route sets `allow_training`, only providers whose
+  training fact is "no" stay: state it in `[training]`, since most are "unknown". `routes.for_project(path)` compares paths
+  only (resolve symlinks first) and the longest matching `[[project]]` root wins. With projects configured a path under none is a
+  `ValueError`, so an unlisted repository never runs on a default; with none configured it returns the same `Routes`. Project
+  roots, account names and personal limits are local configuration, never in this package.
 - **Never a lower tier, unless asked.** `Routes.step_down` is off by default. With it on, a wait longer than `max_wait_s` tries the
   next tier down.
 - **Wait rather than switch when the wait is short.** A first choice that reopens within `wait_under_s` yields `Wait`: a switch

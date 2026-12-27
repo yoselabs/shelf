@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Iterable, Mapping
     from decimal import Decimal
 
-__all__ = ["KINDS", "License", "Pick", "Routes", "Wait", "closed", "pace", "pick", "spare", "up"]
+__all__ = ["KINDS", "License", "Pick", "Project", "Route", "Routes", "Wait", "closed", "pace", "pick", "pick_model", "spare", "up"]
 
 KINDS = ("subscription", "api_key")
 _PLAN_WINDOWS = ("five_hour", "seven_day", "primary", "secondary")
@@ -66,6 +66,27 @@ class License:
 
 
 @dataclass(frozen=True, slots=True)
+class Route:
+    name: str
+    licenses: tuple[str, ...]
+    allow_training: bool = False
+    step_down: bool | None = None
+    roles: Mapping[str, str] = field(default_factory=dict)
+    tiers: Mapping[str, tuple[str, ...]] = field(default_factory=dict)
+
+
+@dataclass(frozen=True, slots=True)
+class Project:
+    root: str
+    route: str = ""
+
+    def __post_init__(self) -> None:
+        if not _plain_absolute(self.root):
+            message = f"project {self.root!r}: root must be an absolute path with no '..' part and no '~'"
+            raise ValueError(message)
+
+
+@dataclass(frozen=True, slots=True)
 class Routes:
     licenses: tuple[License, ...]
     catalog: Catalog = DEFAULT
@@ -74,6 +95,8 @@ class Routes:
     retry_unknown_s: int = 1800
     step_down: bool = False
     roles: Mapping[str, str] = field(default_factory=dict)
+    routes: tuple[Route, ...] = ()
+    projects: tuple[Project, ...] = ()
 
     def __post_init__(self) -> None:
         names = [lic.name for lic in self.licenses]
@@ -91,6 +114,65 @@ class Routes:
         if wrong:
             message = f"a role names a tier, one of {', '.join(TIERS)}: {', '.join(wrong)}"
             raise ValueError(message)
+        for route in self.routes:
+            self._check(route)
+        _check_projects(self.projects, {route.name for route in self.routes})
+
+    def _check(self, route: Route) -> None:
+        held = {lic.name: lic for lic in self.licenses}
+        plans = [held[name].provider for name in route.licenses if name in held and held[name].kind == "subscription"]
+        problem = (
+            "a route has a name"
+            if not route.name
+            else "a route is named once"
+            if sum(other.name == route.name for other in self.routes) > 1
+            else f"unknown license {', '.join(sorted(set(route.licenses) - set(held)))}"
+            if set(route.licenses) - set(held)
+            else "a license is listed once"
+            if len(set(route.licenses)) != len(route.licenses)
+            else "one subscription license per provider; a second is a second account of the same plan"
+            if len(set(plans)) != len(plans)
+            else ""
+        )
+        if problem:
+            message = f"route {route.name!r}: {problem}"
+            raise ValueError(message)
+        try:
+            self._narrowed(route)
+        except ValueError as error:
+            message = f"route {route.name!r}: {error}"
+            raise ValueError(message) from error
+
+    def _narrowed(self, route: Route) -> Routes:
+        held = {lic.name: lic for lic in self.licenses}
+        return replace(
+            self,
+            licenses=tuple(held[name] for name in route.licenses),
+            catalog=self.catalog.override(tiers=route.tiers),
+            step_down=self.step_down if route.step_down is None else route.step_down,
+            roles={**self.roles, **route.roles},
+            routes=(),
+            projects=(),
+        )
+
+    def route(self, name: str) -> Routes:
+        for route in self.routes:
+            if route.name == name:
+                leaf = self._narrowed(route)
+                return leaf if route.allow_training else _untrained(leaf)
+        message = f"unknown route {name!r}; one of {', '.join(route.name for route in self.routes) or 'none'}"
+        raise ValueError(message)
+
+    def for_project(self, path: str) -> Routes:
+        if not self.projects:
+            return self
+        here = PurePath(path)
+        inside = [project for project in self.projects if here.is_relative_to(project.root)]
+        if not inside:
+            message = f"no project rule for {path}"
+            raise ValueError(message)
+        nearest = max(inside, key=lambda project: len(PurePath(project.root).parts))
+        return self.route(nearest.route) if nearest.route else self
 
     def tier_for(self, role: str, default: str = "mid") -> str:
         tier = self.roles.get(role, default)
@@ -106,7 +188,24 @@ class Routes:
             able = tuple(m.alias for m in mine if ready(lic, m))
             if able:
                 kept.append(lic if len(able) == len(mine) else replace(lic, only=able))
-        return replace(self, licenses=tuple(kept))
+        names = {lic.name for lic in kept}
+        routes = tuple(replace(route, licenses=tuple(name for name in route.licenses if name in names)) for route in self.routes)
+        return replace(self, licenses=tuple(kept), routes=routes)
+
+
+def _untrained(routes: Routes) -> Routes:
+    return routes.where(lambda _lic, model: routes.catalog.trains(model.provider) == "no")
+
+
+def _check_projects(projects: tuple[Project, ...], routes: set[str]) -> None:
+    roots = [PurePath(project.root) for project in projects]
+    if len(set(roots)) != len(roots):
+        message = "project roots must be unique"
+        raise ValueError(message)
+    for project in projects:
+        if project.route and project.route not in routes:
+            message = f"project {project.root!r}: unknown route {project.route!r}"
+            raise ValueError(message)
 
 
 def _plain_absolute(folder: str) -> bool:
@@ -196,11 +295,11 @@ def pick(
         offers = _offers(routes, want, spare_on if want == tier else ())
         if not offers:
             continue
-        until = [max(closed.get(lic.name, 0.0), closed.get(f"{lic.name}/{model.alias}", 0.0)) for lic, model, _ in offers]
-        until = [u if u > now else 0.0 for u in until]
+        until = _until(offers, closed, now)
         first = offers[0][0]
-        if want == tier and 0 < until[0] - now <= routes.wait_under_s:
-            return Wait(until[0], f"{first.name} reopens soon; waiting keeps its prompt cache")
+        soon = _soon(first, until[0], now, routes.wait_under_s)
+        if want == tier and soon:
+            return soon
         for (lic, model, ran_as), shut in zip(offers, until, strict=True):
             if not shut:
                 why = "first choice" if (lic, model) == offers[0][:2] else f"{first.name}/{offers[0][1].alias} is closed"
@@ -227,3 +326,33 @@ def _offers(routes: Routes, tier: str, spare_on: Collection[str]) -> list[tuple[
         for lic in licenses
         if lic.provider == model.provider and (not lic.only or model.alias in lic.only)
     ]
+
+
+def pick_model(routes: Routes, selector: str, closed: Mapping[str, float], now: float) -> Pick | Wait:
+    model = routes.catalog.resolve(selector, providers=[lic.provider for lic in routes.licenses])
+    tier = routes.catalog.tier_of(model.alias)
+    offers = [(lic, model, tier) for lic in routes.licenses if lic.provider == model.provider and (not lic.only or model.alias in lic.only)]
+    if not offers:
+        message = f"no license can run model {model.alias!r}"
+        raise ValueError(message)
+    until = _until(offers, closed, now)
+    first = offers[0][0]
+    soon = _soon(first, until[0], now, routes.wait_under_s)
+    if soon:
+        return soon
+    for (lic, _, _), shut in zip(offers, until, strict=True):
+        if not shut:
+            why = "the model was named" if lic == first else f"the model was named; {first.name} is closed"
+            return Pick(lic, model, TIER_EFFORT.get(tier, ""), tier, why)
+    return Wait(min(until), f"every license for {model.alias} is closed; a named model runs on no other")
+
+
+def _until(offers: list[tuple[License, Model, str]], closed: Mapping[str, float], now: float) -> list[float]:
+    until = [max(closed.get(lic.name, 0.0), closed.get(f"{lic.name}/{model.alias}", 0.0)) for lic, model, _ in offers]
+    return [u if u > now else 0.0 for u in until]
+
+
+def _soon(first: License, until: float, now: float, wait_under_s: int) -> Wait | None:
+    if 0 < until - now <= wait_under_s:
+        return Wait(until, f"{first.name} reopens soon; waiting keeps its prompt cache")
+    return None
