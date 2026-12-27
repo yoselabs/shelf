@@ -5,6 +5,7 @@ from any_agent.access import (
     ClaudePermissionMode,
     CodexAccess,
     CodexApproval,
+    CodexGranular,
     CodexSandbox,
     PiAccess,
 )
@@ -60,6 +61,7 @@ __all__ = [
     "ClaudeSandbox",
     "CodexAccess",
     "CodexApproval",
+    "CodexGranular",
     "CodexHarness",
     "CodexSandbox",
     "ContextUsage",

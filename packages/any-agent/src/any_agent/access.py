@@ -27,8 +27,26 @@ class CodexSandbox(enum.StrEnum):
 class CodexApproval(enum.StrEnum):
     NEVER = "never"
     ON_REQUEST = "on-request"
-    ON_FAILURE = "on-failure"
     UNTRUSTED = "untrusted"
+
+
+@record
+class CodexGranular:
+    sandbox_approval: bool = True
+    rules: bool = True
+    skill_approval: bool = True
+    request_permissions: bool = True
+    mcp_elicitations: bool = True
+
+    def toml(self) -> str:
+        asked = (
+            ("sandbox_approval", self.sandbox_approval),
+            ("rules", self.rules),
+            ("skill_approval", self.skill_approval),
+            ("request_permissions", self.request_permissions),
+            ("mcp_elicitations", self.mcp_elicitations),
+        )
+        return "{granular={" + ",".join(f"{name}={json.dumps(on)}" for name, on in asked) + "}}"
 
 
 @record
@@ -98,7 +116,7 @@ class ClaudeAccess:
 @record
 class CodexAccess:
     sandbox: CodexSandbox = CodexSandbox.WORKSPACE_WRITE
-    approval: CodexApproval | None = None
+    approval: CodexApproval | CodexGranular | None = None
     network: bool | None = None
     writable_roots: tuple[str, ...] | None = None
     exclude_slash_tmp: bool | None = None
@@ -116,7 +134,7 @@ class CodexAccess:
 
     def __post_init__(self) -> None:
         CodexSandbox(self.sandbox)
-        if self.approval is not None:
+        if self.approval is not None and not isinstance(self.approval, CodexGranular):
             CodexApproval(self.approval)
         tuned = (self.network, self.exclude_slash_tmp, self.exclude_tmpdir)
         if self.sandbox != CodexSandbox.WORKSPACE_WRITE and (any(t is not None for t in tuned) or self.writable_roots is not None):
@@ -145,13 +163,13 @@ class CodexAccess:
         return flags + (["--dangerously-bypass-hook-trust"] if self.policy_hook is not None else [])
 
     def config(self) -> list[str]:
+        approval = self.approval.toml() if isinstance(self.approval, CodexGranular) else json.dumps(self.approval)
+        head = [] if self.approval is None else ["-c", "approval_policy=" + approval]
         pairs: list[tuple[str, object]] = []
-        if self.approval is not None:
-            pairs.append(("approval_policy", str(self.approval)))
         pairs += [("sandbox_workspace_write." + k, v) for k, v in self._write_keys()]
         pairs += [(k, v) for k, v in self._tuning() if v is not None]
         pairs += [("shell_environment_policy.set." + k, v) for k, v in self.shell_env]
-        return [part for k, v in pairs for part in ("-c", f"{k}={json.dumps(v)}")] + (
+        return [*head, *(part for k, v in pairs for part in ("-c", f"{k}={json.dumps(v)}"))] + (
             self.policy_hook.config() if self.policy_hook is not None else []
         )
 

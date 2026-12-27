@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 import stream_proc
 
-from any_agent import CodexAccess, CodexApproval, CodexHarness, CodexSandbox, LaunchInputs, probe
+from any_agent import CodexAccess, CodexApproval, CodexGranular, CodexHarness, CodexSandbox, LaunchInputs, probe
 from any_agent.probe import ProbeExit
 
 
@@ -54,6 +54,36 @@ def test_system_and_typed_access_on_fresh_and_resume(resume, model, effort):
     assert spec.stdin == "brief"
     if resume:
         assert spec.argv[-2:] == [resume, "-"]
+
+
+GRANULAR_ALL = (
+    "approval_policy={granular={sandbox_approval=true,rules=true,skill_approval=true,request_permissions=true,mcp_elicitations=true}}"
+)
+GRANULAR_SOME = (
+    "approval_policy={granular={sandbox_approval=true,rules=false,skill_approval=false,request_permissions=true,mcp_elicitations=false}}"
+)
+
+
+@pytest.mark.parametrize(
+    ("approval", "argv"),
+    [
+        (None, []),
+        (CodexApproval.NEVER, ["-c", 'approval_policy="never"']),
+        (CodexApproval.ON_REQUEST, ["-c", 'approval_policy="on-request"']),
+        (CodexApproval.UNTRUSTED, ["-c", 'approval_policy="untrusted"']),
+        (CodexGranular(), ["-c", GRANULAR_ALL]),
+        (CodexGranular(rules=False, skill_approval=False, mcp_elicitations=False), ["-c", GRANULAR_SOME]),
+    ],
+)
+def test_an_approval_is_one_config_value_codex_parses(approval: CodexApproval | CodexGranular | None, argv: list[str]) -> None:
+    assert CodexAccess(approval=approval).config() == argv
+
+
+@pytest.mark.parametrize("approval", ["on-failure", "sometimes", {"rules": True}])
+def test_an_approval_codex_no_longer_tells_apart_is_refused(approval: object) -> None:
+    assert not hasattr(CodexApproval, "ON_FAILURE")
+    with pytest.raises(ValueError, match="not a valid CodexApproval"):
+        CodexAccess(approval=approval)  # type: ignore[arg-type]
 
 
 def test_each_typed_field_is_its_own_key() -> None:

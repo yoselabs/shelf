@@ -219,6 +219,19 @@ user-config/rules isolation and hooks already have typed fields. Pi requires exp
 OpenCode retains its constructor's sandbox. Generic callers pass `system`, `session`, `read_roots` and `access_policy`
 without editing argv or building native settings JSON.
 
+## Codex access on Codex CLI 0.180.0
+
+Checked against the 0.180.0 binary without a login: each value below passes its configuration load.
+
+**Approval.** `CodexAccess.approval` takes `CodexApproval.NEVER`, `ON_REQUEST`, `UNTRUSTED` or a `CodexGranular` record.
+`ON_FAILURE` is removed: Codex now reads `on-failure` as an alias of `on-request`, so the name promised a policy that no
+longer exists; callers pass `ON_REQUEST`. `UNTRUSTED` stays because Codex still applies it as its own policy (every command
+needs approval unless an exec-policy rule allows it), though Codex documents it as internal to projects marked untrusted.
+`CodexGranular(sandbox_approval, rules, skill_approval, request_permissions, mcp_elicitations)` names the five kinds of
+request; each defaults to True (the request is asked) and False rejects that kind without asking. It is emitted as the TOML
+inline table `-c approval_policy={granular={sandbox_approval=true,...}}` with all five keys; a JSON object is refused by Codex.
+Headless `codex exec` has nobody to ask: with the default reviewer every request that is asked is rejected at once.
+
 ## Synchronous Codex policy hooks (0.30.0)
 
 ```python
