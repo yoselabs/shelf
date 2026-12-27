@@ -135,18 +135,18 @@ class FakeDispatch:
         return Claim(t.id, holder)
 
     def renew(self, claim: Claim, /) -> None:
-        self._held(claim)
+        self._task_for(claim)
         self._lapsed.discard(claim.id)
 
     def release(self, claim: Claim, /) -> None:
-        self._held(claim).holder = ""
+        self._task_for(claim).holder = ""
 
     def close_claimed(self, claim: Claim, reason: str, /) -> Held:
-        t = self._held(claim)
+        t = self._task_for(claim)
         t.closed, t.reason = True, reason
         return self.tracker.snapshot(t)
 
-    def _held(self, claim: Claim) -> _Task:
+    def _task_for(self, claim: Claim) -> _Task:
         t = self.tracker.tasks[claim.id]
         if t.closed or t.holder != claim.holder:
             msg = f"{claim.id} is no longer held by {claim.holder}"
