@@ -63,16 +63,19 @@ def test_uv_run_keeps_the_descriptor(yard: Yard) -> None:
     assert yard.get(sock.getsockname()[1]) == "holder-ok"
 
 
-def test_pnpm_exec_drops_the_descriptor_so_a_service_behind_it_gets_a_port_not_a_socket(yard: Yard, tmp_path: Path) -> None:
+def test_pnpm_exec_keeps_the_descriptor_only_from_pnpm_12_so_a_service_behind_it_gets_a_port_not_a_socket(
+    yard: Yard, tmp_path: Path
+) -> None:
     pnpm = runnable_tool("pnpm")
     if pnpm is None:
         pytest.skip("pnpm does not start in a plain folder here")
     (tmp_path / "package.json").write_text('{"name": "any-dev-probe", "version": "1.0.0"}\n', encoding="utf-8")
+    version = subprocess.run([pnpm, "--version"], cwd=tmp_path, capture_output=True, text=True, timeout=120, check=True).stdout
     sock = yard.keep(hold(preferred_port("any-dev-tests", "pnpm", "handoff")))
     child = spawn_with_socket([pnpm, "exec", sys.executable, yard.child_server, "fds", FD], sock, cwd=tmp_path, stdout=subprocess.PIPE)
     yard.child(child)
     out, _ = child.communicate(timeout=120)
-    assert out.decode().strip() == "[]"
+    assert out.decode().strip() == ("[]" if int(version.split(".")[0]) < 12 else f"[{sock.fileno()}]")
 
 
 def test_node_child_process_with_inherited_stdio_drops_the_descriptor_which_is_why_pnpm_does(yard: Yard, tmp_path: Path) -> None:
