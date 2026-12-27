@@ -175,6 +175,7 @@ class ClaudeHarness(Quiet):
         self.evidence = Evidence()
         self.open: dict[str | None, tuple[bool, str, str, tuple[str, ...]]] = {}
         self.seen_usage: set[str | None] = set()
+        self.results = self.unparsed = 0
         self.seen_compactions: set[str] = set()
         self.context_model = ""
         self.refusal_category = ""
@@ -206,6 +207,7 @@ class ClaudeHarness(Quiet):
             raw = json.loads(line)
         except ValueError:
             raw = None
+            self.unparsed += bool(line.strip())
         if not isinstance(raw, dict):
             return []
         kind, e = text(raw.get("type")), self.evidence
@@ -308,6 +310,7 @@ class ClaudeHarness(Quiet):
 
     def _result(self, raw: dict[str, Json]) -> list[ev.HarnessEvent]:
         e = self.evidence
+        self.results += 1
         if e.final is not None:
             return []
         e.final = raw
@@ -349,19 +352,22 @@ class ClaudeHarness(Quiet):
         usage = j.get("usage")
         u = usage if isinstance(usage, dict) else stream_usage(e.steps)
         failed = rc != 0 or bool(j.get("is_error"))
+        tokens = tokens_of(u)
         res: dict[str, Json] = {
             "text": text,
             "ref": j.get("session_id") or e.ref,
             "cost": cost,
-            "tokens": tokens_of(u),
+            "tokens": tokens,
             "acct": acct_of(u, j.get("total_cost_usd")),
             "turns": j.get("num_turns"),
             "requests": e.requests or None,
-            "usage_incomplete": not e.final,
+            "usage_incomplete": not e.final or tokens is None,
+            "answered": bool(e.final) and not j.get("is_error"),
+            "result_records": self.results,
+            "unparsed_lines": self.unparsed,
             "started": e.work,
             "partial": e.work,
         }
-        warn = ["answer_done_process_alive"] if by_message else ["net_after_answer"] if e.final and drops.looks_dropped(err) else []
         return Summary(
             context=e.context,
             text=text,
@@ -372,7 +378,7 @@ class ClaudeHarness(Quiet):
             stderr=err,
             work=num(j.get("num_turns")) > 1,
             check=failed or timed_out,
-            warnings=warn,
+            warnings=["answer_done_process_alive"] if by_message else ["net_after_answer"] if e.final and drops.looks_dropped(err) else [],
             cost=cost,
             tail=text,
             data=container(j.get("structured_output")),

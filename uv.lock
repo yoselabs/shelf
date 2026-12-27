@@ -54,6 +54,7 @@ members = [
     "any-proc",
     "any-question",
     "any-recorded-fixture",
+    "any-sandbox",
     "any-shell-policy",
     "any-stall",
     "any-stt",
@@ -272,7 +273,7 @@ wheels = [
 
 [[package]]
 name = "any-agent"
-version = "0.43.0"
+version = "0.44.0"
 source = { editable = "packages/any-agent" }
 dependencies = [
     { name = "any-printable" },
@@ -441,7 +442,7 @@ dev = [
 
 [[package]]
 name = "any-budget"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "packages/any-budget" }
 
 [package.dev-dependencies]
@@ -1109,7 +1110,7 @@ dev = [
 
 [[package]]
 name = "any-pipeline"
-version = "0.5.0"
+version = "0.6.0"
 source = { editable = "packages/any-pipeline" }
 dependencies = [
     { name = "atomic-io" },
@@ -1296,6 +1297,27 @@ dev = [
 name = "any-recorded-fixture"
 version = "0.2.0"
 source = { editable = "packages/any-recorded-fixture" }
+
+[package.dev-dependencies]
+dev = [
+    { name = "hypothesis" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+]
+
+[package.metadata]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "hypothesis", specifier = ">=6.100,<7" },
+    { name = "pytest", specifier = ">=8,<10" },
+    { name = "pytest-asyncio", specifier = ">=1.3,<2" },
+]
+
+[[package]]
+name = "any-sandbox"
+version = "0.1.0"
+source = { editable = "packages/any-sandbox" }
 
 [package.dev-dependencies]
 dev = [
@@ -1958,7 +1980,7 @@ dev = [
 
 [[package]]
 name = "beads-client"
-version = "0.10.0"
+version = "0.11.0"
 source = { editable = "packages/beads-client" }
 dependencies = [
     { name = "child-env" },
@@ -3616,7 +3638,7 @@ wheels = [
 
 [[package]]
 name = "git-porcelain"
-version = "0.36.2"
+version = "0.37.0"
 source = { editable = "packages/git-porcelain" }
 dependencies = [
     { name = "any-printable" },
@@ -4638,7 +4660,7 @@ wheels = [
 
 [[package]]
 name = "lean-wire"
-version = "0.6.0"
+version = "0.7.0"
 source = { editable = "packages/lean-wire" }
 dependencies = [
     { name = "pydantic" },
@@ -8096,7 +8118,7 @@ dev = [
 
 [[package]]
 name = "sqlite-journal"
-version = "0.1.0"
+version = "0.2.0"
 source = { editable = "packages/sqlite-journal" }
 dependencies = [
     { name = "any-pipeline" },

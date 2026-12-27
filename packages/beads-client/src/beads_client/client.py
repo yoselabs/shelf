@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 
 from child_env import find
 
-from beads_client.classify import LOCKED, PUSH_REJECTED, error_of, loads
+from beads_client.classify import LOCKED, NO_TRACKER, PUSH_REJECTED, error_of, loads
 from beads_client.closing import CloseResult, close_owned
 from beads_client.errors import BdError, malformed, version_mismatch
 from beads_client.records import Bead, Comment, NewBead, Revision, beads_of, comments_of, revisions_of
@@ -106,6 +106,19 @@ class Bd:
             msg = f"bd {v} is outside the tested range >={low},<{high}"
             raise version_mismatch(msg)
         return v
+
+    def has_tracker(self) -> bool:
+        r = self.call("where")
+        if r.code == 0:
+            found = loads(r.out)
+            if isinstance(found, dict) and isinstance(found.get("path"), str) and found["path"]:
+                return True
+            msg = "bd where answered without a path"
+            raise malformed(msg)
+        said = loads(r.out)
+        if isinstance(said, dict) and said.get("error") == NO_TRACKER:
+            return False
+        raise error_of(r)
 
     def show(self, bead: str) -> Bead | None:
         r = self.call("show", bead)

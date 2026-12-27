@@ -2203,7 +2203,6 @@
   "ruff:PLR2004 packages/json-in-html/src/json_in_html/__init__.py": 1,
   "ruff:PLR2004 packages/jsonl-log/src/jsonl_log/capped.py": 1,
   "ruff:PLR2004 packages/jsonl-log/src/jsonl_log/follow.py": 1,
-  "ruff:PLR2004 packages/lean-wire/src/lean_wire/_fence.py": 1,
   "ruff:PLR2004 packages/mutation-prune/src/mutation_prune/report.py": 1,
   "ruff:PLR2004 packages/mutation-prune/src/mutation_prune/runs.py": 1,
   "ruff:PLR2004 packages/page-tsv/src/page_tsv/inference.py": 1,

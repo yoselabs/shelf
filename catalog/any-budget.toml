@@ -2,7 +2,7 @@
 name = "any-budget"
 kind = "any-lib"
 tier = "T1"
-release = "any-budget-v0.1.0"
+release = "any-budget-v0.2.0"
 capability = "Stop hand-writing the spend ledger and the cost ceiling — one typed row of spend per turn per run, judged against a ceiling per turn and per run: a typed verdict with an enum cause (turn ceiling, run ceiling, unpriced), unknown spend kept apart from zero, an injected clock, and rates supplied by the caller so no price table is baked in."
 implementation = "ours"
 status = "candidate"

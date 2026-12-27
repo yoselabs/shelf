@@ -84,6 +84,7 @@ atomic-io = { workspace = true }
 sqlite-sidecar = { workspace = true }
 sqlite-backup = { workspace = true }
 any-workflow = { workspace = true }
+any-sandbox = { workspace = true }
 sqlite-journal = { workspace = true }
 # any-agent composes stream-proc, child-env and app-dirs.
 stream-proc = { workspace = true }
@@ -419,6 +420,7 @@ root_packages = [
     "record_mine",
     "sqlite_backup",
     "any_workflow",
+    "any_sandbox",
     "sqlite_journal",
     "sqlite_resource",
     "sqlite_sidecar",
@@ -544,6 +546,7 @@ source_modules = [
     "record_mine",
     "sqlite_backup",
     "any_workflow",
+    "any_sandbox",
     "sqlite_journal",
     "sqlite_resource",
     "sqlite_sidecar",
@@ -671,6 +674,7 @@ modules = [
     "record_mine",
     "sqlite_backup",
     "any_workflow",
+    "any_sandbox",
     "sqlite_journal",
     "sqlite_resource",
     "sqlite_sidecar",
@@ -1128,6 +1132,7 @@ repo-tests = "tests"
 "test_arch_threads.py" = ["packages/*/src/*", "tools/*"]
 "test_arch_time_json.py" = ["packages/*/src/*", "tools/*"]
 "test_arch_ttl_cache.py" = ["packages/*/src/*"]
+"test_any_sandbox.py" = ["*"]
 "test_blueprint_skill.py" = ["skills/*", ".config/*"]
 "test_catalog_projection.py" = ["catalog/*", "tools/*", "use-cases/*"]
 "test_catalog_release_is_current.py" = ["catalog/*", "packages/*/pyproject.toml", "packages/*/src/*", "skills/*"]
@@ -1873,6 +1878,7 @@ ancestors = [
     "record_mine",
     "sqlite_backup",
     "any_workflow",
+    "any_sandbox",
     "sqlite_journal",
     "sqlite_resource",
     "sqlite_sidecar",

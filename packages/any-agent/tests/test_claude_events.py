@@ -8,10 +8,11 @@ from unittest import mock
 import pytest
 from stream_proc import Captured
 
-from any_agent import AttemptOutcome, Outcome, RunOutcome, attempt_outcome
+from any_agent import AttemptOutcome, CodexHarness, OpenCodeHarness, Outcome, PiHarness, RunOutcome, attempt_outcome
 from any_agent import events as ev
 from any_agent._json import Json, obj
 from any_agent.harnesses.claude import ClaudeHarness, stream_usage, tokens_of
+from any_agent.hold import CAPABILITIES, PARK_TOOL, Support, capability, parked
 from any_agent.protocol import LaunchInputs, Summary
 from any_agent.quota import RateLimit, rate_limit
 
@@ -398,3 +399,69 @@ def test_budget_result_is_budget_and_keeps_its_errors() -> None:
     assert (result.state, result.reason, result.detail) == ("failed", "budget", "Reached maximum budget ($0.5)")
     assert result.classification is not None
     assert result.classification.source == "harness"
+
+
+_HARNESSES = {"claude": ClaudeHarness, "codex": CodexHarness, "opencode": OpenCodeHarness, "pi": PiHarness}
+
+
+def feed_hold(name: str) -> tuple[ClaudeHarness, list[ev.HarnessEvent]]:
+    h = ClaudeHarness(env={})
+    out: list[ev.HarnessEvent] = []
+    for ln in (HERE / "golden" / name).read_text().splitlines():
+        out += h.parse_line(ln)
+    return h, out
+
+
+def test_every_harness_answers_both_questions_explicitly() -> None:
+    assert set(CAPABILITIES) == set(_HARNESSES)
+    for kind, cap in CAPABILITIES.items():
+        assert cap.kind == kind
+        assert isinstance(cap.park, Support)
+        assert isinstance(cap.resume, Support)
+        assert cap.evidence
+
+
+def test_an_unprobed_harness_is_unknown_not_guessed() -> None:
+    cap = capability("future-cli")
+    assert (cap.park, cap.resume) == (Support.UNKNOWN, Support.UNKNOWN)
+
+
+def test_only_a_proven_park_signal_claims_support() -> None:
+    assert [k for k, c in CAPABILITIES.items() if c.park is Support.SUPPORTED] == ["claude"]
+    assert capability("codex").park is Support.UNKNOWN
+    assert capability("pi").park is Support.UNSUPPORTED
+
+
+def test_parked_claude_stream_yields_the_question_and_the_session() -> None:
+    h, events = feed_hold("claude_2_1_358_hold_parked.synthetic.jsonl")
+    assert any(isinstance(e, ev.Tool) and e.name == PARK_TOOL for e in events)
+    s = h.summary(0, "", "", None, timed_out=False)
+    assert s.harness_version == "2.1.358"
+    hold = parked(h, str(s.res["ref"]))
+    assert hold is not None
+    assert (hold.kind, hold.ref, hold.tool) == ("claude", "s-hold", PARK_TOOL)
+    questions = obj(hold.question)["questions"]
+    assert "Which database?" in json.dumps(questions)
+
+
+def test_resume_with_the_answer_continues_the_same_session() -> None:
+    h, _ = feed_hold("claude_2_1_358_hold_parked.synthetic.jsonl")
+    hold = parked(h, "s-hold")
+    assert hold is not None
+    base = LaunchInputs(exe="claude", cwd="/w", model="", effort="", prompt="start", env={}, session="")
+    inp = hold.resume_inputs(base, "sqlite")
+    assert (inp.resume, inp.prompt) == ("s-hold", "sqlite")
+    argv = ClaudeHarness(env={}).launch_spec(inp).argv
+    assert argv[argv.index("--resume") + 1] == "s-hold"
+    r, _ = feed_hold("claude_2_1_358_hold_resumed.synthetic.jsonl")
+    s = r.summary(0, "", "", None, timed_out=False)
+    assert (s.res["ref"], s.res["answered"], s.text) == ("s-hold", True, "Using sqlite.")
+    assert parked(r, "s-hold") is None
+
+
+@pytest.mark.parametrize("kind", ["codex", "opencode", "pi"])
+def test_unproven_harnesses_never_report_a_hold(kind: str) -> None:
+    h = ClaudeHarness(env={})
+    h.kind = kind
+    h.evidence.denials.append(ev.Denied(tool=PARK_TOOL, input={}))
+    assert parked(h, "x") is None

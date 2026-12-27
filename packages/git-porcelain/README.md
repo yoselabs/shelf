@@ -505,7 +505,7 @@ operation: both omit ignored files by default. Explicit `inputs` extends that de
 ignored inputs; ordinary snapshots retain `tree_of` semantics.
 
 `run_git`, `try_git`, `git_returncode`, `is_repo`, `git_dir`, `has_upstream`, `upstream`, `head`,
-`merge_in_progress`, `sync_status`, `readiness`, `status`, `dirty_rels`, `unmerged_paths`,
+`merge_in_progress`, `operation_in_progress` (`"rebase"`, `"merge"`, `"cherry-pick"`, `"revert"`, `"sequencer"`, `"bisect"` or `None`; per-worktree), `sync_status`, `readiness`, `status`, `dirty_rels`, `unmerged_paths`,
 `has_conflict_markers`, `show_stage`, `show_at`, `commit_paths`, `log_grep`, `push`,
 `fetch`, `merge`, `finish_merge`, `is_ancestor`, `classify_remote_failure`, `lfs_available`,
 `lfs_setup`, `lfs_checkout`, `lfs_paths`, `lfs_push`, `lfs_fetch`, and the types

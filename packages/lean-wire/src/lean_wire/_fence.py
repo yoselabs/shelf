@@ -14,11 +14,23 @@ def fence(label: str, text: str, *, notice: str = "") -> str:
 
 
 def fence_tail(label: str, text: str, *, cap_bytes: int, notice: str = "", cut_notice: str) -> str:
-    data = escape_unprintable(text).encode("utf-8")
-    if len(data) <= cap_bytes:
-        return fence(label, text, notice=notice)
-    start = len(data) - cap_bytes
-    while start < len(data) and data[start] & 0xC0 == 0x80:
-        start += 1
-    kept = data[start:].decode("utf-8")
-    return fence(label, kept, notice=f"{notice}\n{cut_notice}" if notice else cut_notice)
+    whole = fence(label, text, notice=notice)
+    if _size(whole) <= cap_bytes:
+        return whole
+    cut = f"{notice}\n{cut_notice}" if notice else cut_notice
+    if _size(fence(label, "", notice=cut)) > cap_bytes:
+        msg = f"cap_bytes={cap_bytes} cannot hold the fence frame and cut notice"
+        raise ValueError(msg)
+    tail = text[-cap_bytes:]
+    low, high = 0, len(tail)
+    while low < high:
+        mid = (low + high) // 2
+        if _size(fence(label, tail[mid:], notice=cut)) <= cap_bytes:
+            high = mid
+        else:
+            low = mid + 1
+    return fence(label, tail[low:], notice=cut)
+
+
+def _size(text: str) -> int:
+    return len(text.encode("utf-8"))

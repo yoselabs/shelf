@@ -27,6 +27,10 @@ def _git(repo: Path, env: Mapping[str, str], *args: str) -> str | None:
     return done.text.strip() if done.exit == 0 else None
 
 
+def git_out(repo: Path, env: Mapping[str, str], *args: str) -> str:
+    return _git(repo, env, *args) or ""
+
+
 def head_sha(repo: Path, env: Mapping[str, str]) -> str:
     return _git(repo, env, "rev-parse", "--short", "HEAD") or ""
 
@@ -129,10 +133,10 @@ class GateState:
         path = _own_path(self._repo, self._env, START)
         return _read_note(path) if path is not None else None
 
-    def holding(self, was: str | None) -> None:
+    def holding(self, was: str | None) -> str | None:
         path = _own_path(self._repo, self._env, START) if was is not None and HELD not in was else None
         if path is None or _read_note(path) != was:
-            return
+            return was
         key = working_key(self._repo, self._env)
         try:
             if key is None:
@@ -141,6 +145,7 @@ class GateState:
                 path.write_text(f"{key}\n{HELD}\n")
         except OSError:
             path.unlink(missing_ok=True)
+        return key
 
     def unjudged(self, reason: str) -> None:
         marker = _own_path(self._repo, self._env, UNJUDGED)

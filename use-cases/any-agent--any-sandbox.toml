@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "any-agent"
+software = "any-sandbox"
+why = "The opencode harness built the sandbox-exec profile and its probe inside harnesses/opencode_sandbox.py, generic substrate with no agent in it."
+needs = "profile(Box) for the shell wrapper script it writes, check() for readiness, Box(writable, hidden, frozen, reopened)."
+sponsor = "yoselabs"
+requester = "any-agent"
+status = "active" # active | retired
