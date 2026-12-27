@@ -17,6 +17,7 @@ from any_agent.harnesses.claude import ClaudeHarness
 from any_agent.harnesses.codex import CodexHarness
 from any_agent.harnesses.opencode import OpenCodeHarness, Profile
 from any_agent.harnesses.pi import PiHarness
+from any_agent.hold import Hold, HoldCapability, Support, capability, parked
 from any_agent.host import HostConversation, host_conversation
 from any_agent.pin import CanaryError, HarnessDriftError, HarnessPin, canary, check_stream, installed_version, require_pin
 from any_agent.policy_hook import HookCall, PolicyHook, deny, hook_input
@@ -68,6 +69,8 @@ __all__ = [
     "HarnessDriftError",
     "HarnessPin",
     "HarnessVersion",
+    "Hold",
+    "HoldCapability",
     "HookCall",
     "HostConversation",
     "IntentNotRecordedError",
@@ -101,6 +104,7 @@ __all__ = [
     "StopReason",
     "Summary",
     "Supervisor",
+    "Support",
     "Transcript",
     "UnsupportedModel",
     "Usage",
@@ -108,6 +112,7 @@ __all__ = [
     "activity",
     "attempt_outcome",
     "canary",
+    "capability",
     "check_stream",
     "check_version",
     "classify",
@@ -122,6 +127,7 @@ __all__ = [
     "hook_input",
     "host_conversation",
     "installed_version",
+    "parked",
     "probe",
     "quota_windows",
     "readiness",
