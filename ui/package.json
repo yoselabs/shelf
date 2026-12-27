@@ -1,0 +1,16 @@
+{
+  "name": "shelf-ui",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "vitest run"
+  },
+  "packageManager": "pnpm@10.28.0",
+  "engines": { "node": ">=22" },
+  "devDependencies": {
+    "jsdom": "^26.0.0",
+    "typescript": "^5.9.3",
+    "vitest": "^3.2.7"
+  }
+}
