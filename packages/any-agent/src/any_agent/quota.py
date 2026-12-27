@@ -80,14 +80,10 @@ class QuotaReading:
         return max(full, key=lambda w: w.resets_at or 0, default=None)
 
 
-def _now() -> float:
-    return time.time()
-
-
 def stated_limit(message: str | None, known: tuple[RateLimit, ...] = ()) -> tuple[RateLimit, ...]:
     if not message or not USAGE_LIMIT_RE.search(message) or any(limit.exhausted and limit.resets_at for limit in known):
         return ()
-    at, _zone = parse_reset(message, _now())
+    at, _zone = parse_reset(message, time.time())
     return (RateLimit(window=None, exhausted=True, resets_at=at),) if at else ()
 
 

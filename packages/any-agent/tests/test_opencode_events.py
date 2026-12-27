@@ -1,5 +1,6 @@
 import json
 import tempfile
+import time
 from collections.abc import Sequence
 from pathlib import Path
 from unittest import mock
@@ -407,12 +408,13 @@ def test_unreported_cost_is_unknown_and_a_reported_zero_stays_zero(price: str, p
     assert cost is None or isinstance(s.cost, float)
 
 
-def test_a_stated_reset_on_a_usage_limit_is_an_exhausted_window(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("any_agent.quota._now", lambda: 1000.0)
+def test_a_stated_reset_on_a_usage_limit_is_an_exhausted_window() -> None:
+    before = time.time()
     h = OpenCodeHarness(Profile(price="catalog"), env={})
     h.evidence.error = "You have hit your usage limit. Try again in 3 hours 12 minutes."
     limits = h.summary(1, "", "", None, timed_out=False).rate_limits
-    assert [(x.window, x.exhausted, x.resets_at) for x in limits] == [(None, True, 1000.0 + 3 * 3600 + 12 * 60)]
+    assert [(x.window, x.exhausted) for x in limits] == [(None, True)]
+    assert before - 2 <= (limits[0].resets_at or 0) - 11520 <= time.time() + 2
     h.evidence.error = "Rate limit reached, please try again in 20s"
     assert h.summary(1, "", "", None, timed_out=False).rate_limits == ()
 

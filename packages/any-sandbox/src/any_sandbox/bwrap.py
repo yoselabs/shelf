@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -10,8 +11,12 @@ if TYPE_CHECKING:
 
     from any_sandbox.box import Box
 
+
+def temp_dirs() -> tuple[str, ...]:
+    return (tempfile.gettempdir(),)
+
+
 BWRAP_PLACES = ("/usr/bin/bwrap", "/usr/local/bin/bwrap", "/bin/bwrap")
-TEMP_DIRS = ("/tmp", "/var/tmp")  # noqa: S108
 ISOLATION = (
     "--unshare-all",
     "--cap-drop",
@@ -59,7 +64,7 @@ def _bind(kind: str, path: Path) -> list[str]:
 def bwrap_args(box: Box) -> list[str]:
     writable, frozen, reopened, hidden = (_present(x) for x in (box.writable, box.frozen, box.reopened, box.hidden))
     out = [*ISOLATION, *(("--share-net",) if box.network == "on" else ())]
-    for x in TEMP_DIRS if box.temp else ():
+    for x in temp_dirs() if box.temp else ():
         out += _bind("--bind-try", Path(x))
     for kind, paths in (("--bind", reopened), ("--ro-bind", frozen), ("--bind", writable)):
         for x in paths:

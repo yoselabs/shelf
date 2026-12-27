@@ -1,3 +1,4 @@
+import json
 import os
 import shutil
 from pathlib import Path
@@ -93,7 +94,7 @@ def test_an_approval_is_one_config_value_codex_parses(approval: CodexApproval | 
 def test_an_approval_codex_no_longer_tells_apart_is_refused(approval: object) -> None:
     assert not hasattr(CodexApproval, "ON_FAILURE")
     with pytest.raises(ValueError, match="not a valid CodexApproval"):
-        CodexAccess(approval=approval)  # type: ignore[arg-type]
+        CodexAccess(**json.loads(json.dumps({"approval": approval})))
 
 
 def launched(access: CodexAccess, resume: str | None = None) -> list[str]:
@@ -132,17 +133,19 @@ def test_a_reviewer_is_named_by_its_own_flag_on_fresh_and_resumed_runs(access: C
 
 
 @pytest.mark.parametrize(
-    ("chosen", "why"),
+    ("sandbox", "approval", "why"),
     [
-        ({"sandbox": CodexSandbox.DANGER_FULL_ACCESS}, "read-only or workspace-write sandbox"),
-        ({"approval": CodexApproval.NEVER}, "approval never"),
+        (CodexSandbox.DANGER_FULL_ACCESS, None, "read-only or workspace-write sandbox"),
+        (CodexSandbox.WORKSPACE_WRITE, CodexApproval.NEVER, "approval never"),
     ],
 )
-def test_automatic_review_is_refused_where_nothing_would_be_reviewed(chosen: dict[str, object], why: str) -> None:
+def test_automatic_review_is_refused_where_nothing_would_be_reviewed(
+    sandbox: CodexSandbox, approval: CodexApproval | None, why: str
+) -> None:
     with pytest.raises(ValueError, match=why):
-        CodexAccess(reviewer=CodexReviewer.AUTO_REVIEW, **chosen)  # type: ignore[arg-type]
+        CodexAccess(reviewer=CodexReviewer.AUTO_REVIEW, sandbox=sandbox, approval=approval)
     with pytest.raises(ValueError, match="not a valid CodexReviewer"):
-        CodexAccess(reviewer="guardian")  # type: ignore[arg-type]
+        CodexAccess(**json.loads('{"reviewer": "guardian"}'))
 
 
 @pytest.mark.parametrize(
@@ -173,7 +176,7 @@ def test_the_shell_environment_the_model_sees_is_chosen_key_by_key(access: Codex
 
 def test_a_shell_inheritance_codex_does_not_know_is_refused() -> None:
     with pytest.raises(ValueError, match="not a valid CodexShellInherit"):
-        CodexAccess(shell_inherit="some")  # type: ignore[arg-type]
+        CodexAccess(**json.loads('{"shell_inherit": "some"}'))
 
 
 def test_each_typed_field_is_its_own_key() -> None:

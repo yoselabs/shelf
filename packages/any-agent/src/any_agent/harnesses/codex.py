@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, override
 
 import stream_proc
 from any_printable import one_line, strip_ansi
-from app_dirs import tool_home
+from app_dirs import cache_dir, tool_home
 from child_env import NotFound, find
 
 from any_agent import events as ev
@@ -76,6 +76,10 @@ def tokens_of(u: ev.Tokens) -> dict[str, Json]:
     return t
 
 
+def _cache(env: Mapping[str, str]) -> Path:
+    return cache_dir("any-agent", env=env, home=Path(env["HOME"]) if env.get("HOME") else None)
+
+
 class CodexHarness(Quiet):
     kind = "codex"
     limits = Limits.for_harness("codex")
@@ -91,7 +95,7 @@ class CodexHarness(Quiet):
         homes: Path | None = None,
         home: Path | None = None,
     ) -> None:
-        self.homes = CodexHomes(home, homes)
+        self.homes = CodexHomes(home, homes, self._home, _cache)
         self.env = {**env, **self.homes.pin} if home is not None else env
         self.clock = clock
         self.evidence = Evidence(ref=resume)
@@ -179,18 +183,15 @@ class CodexHarness(Quiet):
         sandbox = str(access.sandbox) if access is not None else i.sandbox
         argv = [i.exe, "exec", *(["resume"] if i.resume is not None else [])]
         argv += ["-c", "developer_instructions=" + json.dumps(i.system)] if i.system else []
-        if i.model:
-            argv += ["-m", i.model]
+        argv += ["-m", i.model] if i.model else []
         if i.effort:
             argv += ["-c", "model_reasoning_effort=" + json.dumps(i.effort)]
         self.evidence.effort = i.effort
         if sandbox:
             argv += ["-c", "sandbox_mode=" + json.dumps(sandbox)] if i.resume is not None else ["-s", sandbox]
         argv += (access.flags() + access.config() if access is not None else []) + i.access + i.isolation + ["--json"]
-        if i.out_file:
-            argv += ["-o", i.out_file]
-        if i.schema:
-            argv += ["--output-schema", i.schema]
+        argv += ["-o", i.out_file] if i.out_file else []
+        argv += ["--output-schema", i.schema] if i.schema else []
         if i.resume is not None:
             argv.append(i.resume)
         argv.append("-")
