@@ -28,6 +28,7 @@ if TYPE_CHECKING:
 
 LOCK_FILES_HASHED = ("uv.lock", "pyproject.toml", "conftest.py")
 GIT_TIMEOUT = 600.0
+PACKAGE_DOCS = (["README.md"], ["CHANGELOG.md"])
 
 
 def _fitness(repo: Path, changed: list[str], rules: Rules) -> list[str]:
@@ -66,6 +67,10 @@ def _in_package(path: str, graph: dict[str, set[str]]) -> bool:
     return parts[0] == "packages" and len(parts) > 2 and parts[1] in graph
 
 
+def _package_doc(path: str, graph: dict[str, set[str]]) -> bool:
+    return _in_package(path, graph) and path.split("/")[2:] in PACKAGE_DOCS
+
+
 def _mapped(path: str, graph: dict[str, set[str]], rules: Rules) -> set[str] | None:
     readers = rules.readers(path)
     return readers if readers is not None and readers <= graph.keys() else None
@@ -77,7 +82,7 @@ def _reached(repo: Path, changed: list[str], lock: Callable[[], set[str] | None]
     touched: set[str] = set()
     from_lock: set[str] | None = None
     asked = False
-    for path in changed:
+    for path in (p for p in changed if not _package_doc(p, graph)):
         if _in_package(path, graph):
             touched.add(path.split("/")[1])
         elif not rules.observable(path):

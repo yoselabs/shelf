@@ -35,7 +35,7 @@ def _backend(repo: Repo, pyproject: str = '[project]\nname = "x"\n') -> None:
     repo.commit()
 
 
-def test_preflight_runs_the_six_quick_steps_in_their_own_order_then_the_repos(repo: Repo) -> None:
+def test_preflight_runs_the_quick_steps_in_their_own_order_then_the_repos(repo: Repo) -> None:
     repo.write(
         "pyproject.toml",
         '[project]\nname = "x"\n[tool.importlinter]\nroot_package = "x"\n[tool.shelf-size]\ncode-file = 400\n'
@@ -43,12 +43,12 @@ def test_preflight_runs_the_six_quick_steps_in_their_own_order_then_the_repos(re
     )
     repo.write("uv.lock", "")
     repo.write("tools/run.sh", "#!/usr/bin/env bash\n" + "echo hi\n" * 10)
-    assert _preflight(repo) == ["blueprint", "lint-changed", "arch", "size", "stdlib-shadow", "scripts", "scans"]
+    assert _preflight(repo) == ["blueprint", "lint-changed", "arch", "size", "stdlib-shadow", "scripts", "typecheck", "scans"]
 
 
 def test_a_repos_own_step_with_a_standard_name_counts_as_that_step(repo: Repo) -> None:
     _backend(repo, '[project]\nname = "x"\n[tool.blueprint.gate]\nsteps = ["size", "arch"]\n')
-    assert _preflight(repo) == ["blueprint", "lint-changed", "arch", "size", "stdlib-shadow", "scripts"]
+    assert _preflight(repo) == ["blueprint", "lint-changed", "arch", "size", "stdlib-shadow", "scripts", "typecheck"]
     assert _inputs(repo)["arch"] == [f"backend/{g}" for g in ("*.py", "*.pyi", "*pyproject.toml", "*uv.lock", "*.importlinter")]
 
 
