@@ -1,0 +1,22 @@
+[project]
+name = "any-repo-detect"
+version = "0.1.0"
+description = "How a repository is installed, built and tested, read from its files without running anything, each answer carrying the file that made it believable."
+readme = "README.md"
+authors = [{ name = "yoselabs" }]
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = []
+
+[dependency-groups]
+dev = ["pytest>=8,<10", "pytest-asyncio>=1.3,<2", "hypothesis>=6.100,<7"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/any_repo_detect"]
+
+[tool.ruff]
+extend = "../../pyproject.toml"

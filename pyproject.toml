@@ -70,6 +70,8 @@ any-drain = { workspace = true }
 any-eventlog = { workspace = true }
 any-question = { workspace = true }
 any-allowlist = { workspace = true }
+any-test-results = { workspace = true }
+any-repo-detect = { workspace = true }
 any-stall = { workspace = true }
 any-budget = { workspace = true }
 any-route = { workspace = true }
@@ -211,6 +213,8 @@ testpaths = [
     "packages/any-eventlog/tests",
     "packages/any-question/tests",
     "packages/any-allowlist/tests",
+    "packages/any-test-results/tests",
+    "packages/any-repo-detect/tests",
     "packages/any-stall/tests",
     "packages/any-budget/tests",
     "packages/any-route/tests",
@@ -351,6 +355,8 @@ root_packages = [
     "any_eventlog",
     "any_question",
     "any_allowlist",
+    "any_test_results",
+    "any_repo_detect",
     "any_stall",
     "any_budget",
     "any_route",
@@ -479,6 +485,8 @@ source_modules = [
     "any_eventlog",
     "any_question",
     "any_allowlist",
+    "any_test_results",
+    "any_repo_detect",
     "any_stall",
     "any_budget",
     "any_route",
@@ -609,6 +617,8 @@ modules = [
     "any_eventlog",
     "any_question",
     "any_allowlist",
+    "any_test_results",
+    "any_repo_detect",
     "any_stall",
     "any_budget",
     "any_route",
@@ -1815,6 +1825,8 @@ ancestors = [
     "any_eventlog",
     "any_question",
     "any_allowlist",
+    "any_test_results",
+    "any_repo_detect",
     "any_stall",
     "any_budget",
     "any_route",

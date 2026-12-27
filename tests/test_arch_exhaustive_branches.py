@@ -15,6 +15,10 @@ _STATES = "debt: a state-machine guard that lists states by hand; a new State mu
 
 _ROWS = {
     **rows(
+        "outcome: the rank table is keyed by Outcome and indexed directly, so a member without a rank raises at first use",
+        f"{_P}/any-test-results/src/any_test_results/__init__.py:<module>:Outcome",
+    ),
+    **rows(
         "outcome: the outcome table is keyed by Effect classes the caller may override per effect; "
         "any-plan's test_the_default_outcomes_cover_every_effect pins its keys to the members",
         f"{_P}/any-plan/src/any_plan/model.py:<module>:Effect",
