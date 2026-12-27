@@ -21,20 +21,22 @@ export function Follow() {
     let offset = 0;
     let stop = false;
 
+    async function pull(): Promise<void> {
+      const r = await fetch(`events?offset=${offset}`);
+      const j = (await r.json()) as { offset: number; lines: EventLine[]; name: string };
+      offset = j.offset;
+      setInfo(`${j.name} · ${offset} bytes read`);
+      for (const e of j.lines.flatMap((l) => run.push(l))) {
+        tx.push(e);
+      }
+      if (j.lines.length > 0) {
+        sb.update(run.status);
+      }
+    }
+
     async function poll(): Promise<void> {
       try {
-        const r = await fetch(`events?offset=${offset}`);
-        const j = (await r.json()) as { offset: number; lines: EventLine[]; name: string };
-        offset = j.offset;
-        setInfo(`${j.name} · ${offset} bytes read`);
-        for (const l of j.lines) {
-          for (const e of run.push(l)) {
-            tx.push(e);
-          }
-        }
-        if (j.lines.length > 0) {
-          sb.update(run.status);
-        }
+        await pull();
       } catch {
         setInfo("the follow command is not answering");
       }

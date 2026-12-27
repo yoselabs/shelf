@@ -25,6 +25,27 @@ export interface Snapshot {
   cases?: { caseId: string; title: string; trials: Trial[] }[] | undefined;
 }
 
+function snapshotOf(j: Partial<Snapshot>, cards: RunCard[]): Snapshot {
+  return {
+    cards,
+    slots: j.slots ?? [],
+    queue: j.queue ?? [],
+    lanes: j.lanes ?? [],
+    questions: j.questions ?? [],
+    needRuns: j.needRuns ?? [],
+    costs: j.costs ?? [],
+    tickets: j.tickets ?? {},
+    statuses: j.statuses ?? {},
+    stages: j.stages,
+    waitingRuns: j.waitingRuns,
+    landing: j.landing,
+    cases: j.cases,
+    runs: j.runs,
+    runLines: j.runLines,
+    warnings: normalizeWarnings(j.warnings),
+  };
+}
+
 export async function fetchSnapshot(): Promise<Snapshot | null> {
   try {
     const r = await fetch("api/state", { cache: "no-store" });
@@ -35,24 +56,7 @@ export async function fetchSnapshot(): Promise<Snapshot | null> {
     if (!Array.isArray(j.cards)) {
       return null;
     }
-    return {
-      cards: j.cards,
-      slots: j.slots ?? [],
-      queue: j.queue ?? [],
-      lanes: j.lanes ?? [],
-      questions: j.questions ?? [],
-      needRuns: j.needRuns ?? [],
-      costs: j.costs ?? [],
-      tickets: j.tickets ?? {},
-      statuses: j.statuses ?? {},
-      stages: j.stages,
-      waitingRuns: j.waitingRuns,
-      landing: j.landing,
-      cases: j.cases,
-      runs: j.runs,
-      runLines: j.runLines,
-      warnings: normalizeWarnings(j.warnings),
-    };
+    return snapshotOf(j, j.cards);
   } catch {
     return null;
   }
@@ -143,27 +147,34 @@ function normalizeWarnings(ws: unknown): Warning[] | undefined {
   if (!Array.isArray(ws)) {
     return undefined;
   }
-  return ws.map((w): Warning => {
-    if (!("code" in w)) {
-      return w as Warning;
-    }
-    const x = w as ServerWarning;
-    return {
-      id: x.id,
-      kind: !x.run && x.code === "quota" ? "preflight" : (KIND[x.code] ?? x.code),
-      severity: x.level === "warn" ? "bad" : "warn",
-      scope: x.run ? "run" : "factory",
-      run: x.run || undefined,
-      stage: x.node,
-      since: x.at,
-      value: x.observed,
-      usual: x.expected,
-      unit: x.unit ? UNIT[x.unit] : undefined,
-      text: x.title,
-      score: x.level === "warn" ? 2 : 1,
-      evidence: x.detail ? [{ label: x.detail, run: x.run || undefined, stage: x.node }] : [],
-      actions: x.run && x.level === "warn" ? ["stop"] : [],
-      dismissed: x.dismissed ? { at: x.dismissed.at, value: x.observed, verdict: x.dismissed.verdict } : undefined,
-    };
-  });
+  return ws.map((w): Warning => ("code" in w ? fromServer(w as ServerWarning) : (w as Warning)));
+}
+
+const kindOf = (x: ServerWarning): string => (!x.run && x.code === "quota" ? "preflight" : (KIND[x.code] ?? x.code));
+
+const evidenceOf = (x: ServerWarning): Warning["evidence"] =>
+  x.detail ? [{ label: x.detail, run: x.run || undefined, stage: x.node }] : [];
+
+const dismissedOf = (x: ServerWarning): Warning["dismissed"] =>
+  x.dismissed ? { at: x.dismissed.at, value: x.observed, verdict: x.dismissed.verdict } : undefined;
+
+function fromServer(x: ServerWarning): Warning {
+  const hard = x.level === "warn";
+  return {
+    id: x.id,
+    kind: kindOf(x),
+    severity: hard ? "bad" : "warn",
+    scope: x.run ? "run" : "factory",
+    run: x.run || undefined,
+    stage: x.node,
+    since: x.at,
+    value: x.observed,
+    usual: x.expected,
+    unit: x.unit ? UNIT[x.unit] : undefined,
+    text: x.title,
+    score: hard ? 2 : 1,
+    evidence: evidenceOf(x),
+    actions: x.run && hard ? ["stop"] : [],
+    dismissed: dismissedOf(x),
+  };
 }
