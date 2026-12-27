@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 from typing import TYPE_CHECKING
 
 from blueprint.model import Context, walk_cache
@@ -11,6 +12,14 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 EXIT = 3
+TRUSTED_PATHS = "MISE_TRUSTED_CONFIG_PATHS"
+
+
+def for_copy(env: Mapping[str, str], repo: Path, copy: Path) -> dict[str, str]:
+    if diagnosis(repo, env) is not None:
+        return dict(env)
+    held = [path for path in env.get(TRUSTED_PATHS, "").split(os.pathsep) if path]
+    return {**env, TRUSTED_PATHS: os.pathsep.join((*held, str(copy.resolve())))}
 
 
 def diagnosis(repo: Path, env: Mapping[str, str]) -> str | None:

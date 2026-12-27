@@ -20,7 +20,7 @@ In order:
 4. `consumer_smoke`: a2kay's `origin/main` on this tree; an engine break that still renders is found here.
 5. `just check-all`.
 6. `consumer_replay` (owner ruling 2026-12-22: no blueprint tag without a green record): every consumer of
-   `.config/consumer-replay/consumers.toml`, record in `.blueprint-replay/<sha>.json`.
+   `.config/consumer-replay/consumers.toml`, record in `.blueprint-replay/<sha>.json`. A loaded machine only makes it slower: a step over 30 minutes warns and keeps running; the 4-hour hang limit stops it and leaves the record red.
 7. `release_blueprint.py check`, then the annotated tags, all on that commit; `tag` still refuses without the green record.
 
 After a red: fix, commit, rerun the same command. A version with no tag is not bumped again, and the inventory is re-emitted. Step output is

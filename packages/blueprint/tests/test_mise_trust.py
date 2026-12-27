@@ -98,3 +98,17 @@ def test_a_folder_listed_by_mise_is_named_by_its_config_file(repo: Repo) -> None
     line = mise_trust.diagnosis(repo.root, repo.env)
     assert line is not None
     assert line.endswith(f"mise trust --yes {repo.root}/.config/mise.toml")
+
+
+def test_the_throwaway_copy_of_a_trusted_repo_is_trusted(repo: Repo, tmp_path: Path) -> None:
+    repo.write(".config/mise.toml", "[tools]\n")
+    repo.fake_tool(repo.bin_dir / "mise", f"{repo.root}/.config/mise.toml: trusted")
+    env = {**repo.env, "MISE_TRUSTED_CONFIG_PATHS": "/kept"}
+    trusted = mise_trust.for_copy(env, repo.root, tmp_path)["MISE_TRUSTED_CONFIG_PATHS"].split(os.pathsep)
+    assert trusted[0] == "/kept"
+    assert str(tmp_path.resolve()) in trusted
+
+
+def test_the_throwaway_copy_of_an_untrusted_repo_stays_untrusted(repo: Repo, tmp_path: Path) -> None:
+    _untrusted(repo)
+    assert mise_trust.for_copy(repo.env, repo.root, tmp_path) == repo.env
