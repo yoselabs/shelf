@@ -12,7 +12,9 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
-__all__ = ["CappedError", "CappedResult", "RunResult", "run_capped_tree", "run_runner"]
+__all__ = ["RUNNER_IDLE_S", "CappedError", "CappedResult", "RunResult", "run_capped_tree", "run_runner"]
+
+RUNNER_IDLE_S = 1500.0
 
 
 @dataclass(frozen=True)

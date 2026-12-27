@@ -293,6 +293,10 @@ def held(hits: list[Hit]) -> bool:
     return any(h.rule in _REGISTERING for h in hits)
 
 
+def blocking_first(hits: list[Hit]) -> list[Hit]:
+    return sorted(hits, key=lambda h: h.rule not in _REGISTERING)
+
+
 def fix(repo: Path, targets: dict[str, str], *, records_published: bool) -> list[str]:
     touched: set[str] = set()
     for _ in range(3):
@@ -320,7 +324,8 @@ def fix(repo: Path, targets: dict[str, str], *, records_published: bool) -> list
 def judge(repo: Path, files: Sequence[str] | None = None) -> int:
     try:
         today = approvals.local_today()
-        found = comment_frozen.unfrozen(repo, over(repo, scan(repo, code(repo, files), records_published=True), today), today)
+        hits = over(repo, scan(repo, code(repo, files), records_published=True), today)
+        found = blocking_first(comment_frozen.unfrozen(repo, hits, today))
     except ValueError as exc:
         sys.stderr.write(f"comments: {exc}\n")
         return 2
