@@ -3,6 +3,11 @@
   "version": "0.1.0",
   "type": "module",
   "main": "src/index.ts",
-  "dependencies": { "@shelf/ui-contract": "workspace:*" },
-  "devDependencies": { "vitest": "^3.2.7", "jsdom": "^26.0.0" }
+  "dependencies": {
+    "@shelf/ui-contract": "github:yoselabs/shelf#claude/project-thread-tg3i62-ui&path:/ui/packages/contract"
+  },
+  "devDependencies": {
+    "vitest": "^3.2.7",
+    "jsdom": "^26.0.0"
+  }
 }
