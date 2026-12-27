@@ -5,7 +5,7 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING
 
-from blueprint import code_files, comment_ban, gate_py, guard, preset, secret_scan, toolchain
+from blueprint import code_files, comment_ban, gate_py, guard, owner_yes, preset, secret_scan, toolchain
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -67,7 +67,7 @@ def run(repo: Path) -> int:
     except (secret_scan.ScanError, OSError, subprocess.SubprocessError) as error:
         sys.stderr.write(f"hook: git diff --cached failed ({error}): the staged files are unknown, so the commit is refused\n")
         return 2
-    codes = [_secrets(repo), guard.check(committed=False)]
+    codes = [_secrets(repo), guard.check(committed=False), owner_yes.judge_commit(repo)]
     folder = gate_py.manifest(repo).parent
     base = folder.relative_to(repo).as_posix()
     if ("pyproject.toml" if base == "." else f"{base}/pyproject.toml") in staged:

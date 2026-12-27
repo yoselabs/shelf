@@ -20,6 +20,7 @@ import os
 import shlex
 import sys
 from datetime import date
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from blueprint import (
@@ -43,6 +44,7 @@ from blueprint import (
     import_cycles,
     mise_trust,
     node_lint,
+    owner_yes,
     preset,
     ratchet,
     receipt_report,
@@ -61,7 +63,6 @@ from blueprint.runner import run, scoped
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable
-    from pathlib import Path
 
 TEMPLATES_EXIT = 3
 
@@ -149,7 +150,8 @@ def _friction_bead(root: Path, project: str, row_id: str) -> int:
 
 
 def _guard(args: argparse.Namespace) -> int:
-    return guard.check(committed=args.committed)
+    code = guard.check(committed=args.committed)
+    return code if args.committed else max(code, owner_yes.judge_commit(Path.cwd()))
 
 
 def _hook(args: argparse.Namespace) -> int:
