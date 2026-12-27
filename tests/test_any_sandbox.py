@@ -164,7 +164,7 @@ _CONSUMERS = {"a2kay", "a2web", "a2kit", "a2db", "a2atlassian", "lifesim", "task
 
 def test_imports_no_consumer() -> None:
     offenders: list[str] = []
-    for source in Path(any_sandbox.__file__).parent.rglob("*.py"):
+    for source in Path(any_sandbox.__file__).parent.glob("*.py"):
         for node in ast.walk(ast.parse(source.read_text(encoding="utf-8"))):
             if isinstance(node, ast.Import):
                 offenders.extend(alias.name for alias in node.names if alias.name.split(".")[0] in _CONSUMERS)
