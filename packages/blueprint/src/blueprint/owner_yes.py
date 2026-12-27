@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 from blueprint import config, escape_scan, hidden_files, protected, rendered_header
 from blueprint.exemption import day
+from blueprint.model_walk import as_list, toml_table
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Mapping
@@ -50,21 +51,18 @@ def _git(repo: Path, *args: str) -> str | None:
 
 
 def _claim_tables(value: object, where: str, renamed: Mapping[str, str]) -> Iterator[tuple[Identity, Claim]]:
-    if isinstance(value, list):
-        for item in value:
-            yield from _claim_tables(item, where, renamed)
-        return
-    if not isinstance(value, dict):
-        return
-    if value.get("decided_by") == "owner" and "confirmed_on" in value:
-        fields = {k: v if isinstance(v, str) else repr(v) for k, v in value.items() if k not in _NOT_IDENTITY}
-        if isinstance(file := value.get("file"), str):
+    for item in as_list(value):
+        yield from _claim_tables(item, where, renamed)
+    table = toml_table(value)
+    if table.get("decided_by") == "owner" and "confirmed_on" in table:
+        fields = {k: v if isinstance(v, str) else repr(v) for k, v in table.items() if k not in _NOT_IDENTITY}
+        if isinstance(file := table.get("file"), str):
             fields["file"] = renamed.get(file, file)
-        count = value.get("count")
-        ends = day(value.get("expires", value.get("until"))) or date.max
+        count = table.get("count")
+        ends = day(table.get("expires", table.get("until"))) or date.max
         yield (("table", where), *sorted(fields.items())), Claim(count if isinstance(count, int) else 0, ends)
-    for key, item in value.items():
-        yield from _claim_tables(item, f"{where}.{key}" if where else str(key), renamed)
+    for key, item in table.items():
+        yield from _claim_tables(item, f"{where}.{key}" if where else key, renamed)
 
 
 def _record_data(text: str) -> dict[str, object] | tomllib.TOMLDecodeError:
@@ -80,8 +78,7 @@ def _claims(files: Iterable[str], renamed: Mapping[str, str]) -> dict[Identity, 
         data = _record_data(text)
         if isinstance(data, tomllib.TOMLDecodeError):
             continue
-        tool = data.get("tool")
-        if isinstance(tool, dict) and isinstance(moved := tool.pop("blueprint", None), dict):
+        if moved := toml_table(toml_table(data, "tool").pop("blueprint", None)):
             data = {**data, **{k: v for k, v in moved.items() if k not in data}}
         for identity, claim in _claim_tables(data, "", renamed):
             found[identity] = found[identity].plus(claim) if identity in found else claim

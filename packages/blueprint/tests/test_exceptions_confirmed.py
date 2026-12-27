@@ -179,7 +179,8 @@ def _judged(repo: Repo) -> Row:
 
 
 def _ids(evidence: str) -> str:
-    return ",".join(re.findall(r"yes-id ([0-9a-f]{12})", evidence))
+    found: list[str] = re.findall(r"yes-id ([0-9a-f]{12})", evidence)
+    return ",".join(found)
 
 
 def _counted(count: int) -> str:

@@ -160,7 +160,8 @@ def _program(path: str, data: bytes) -> object:
         return data
     tree = ast.parse(data)
     for node in ast.walk(tree):
-        if isinstance(body := getattr(node, "body", None), list):
+        body: list[ast.stmt] | ast.expr | None = getattr(node, "body", None)
+        if isinstance(body, list):
             body[:] = [statement for statement in body if not _does_nothing(statement)]
     return ast.dump(tree)
 
