@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import importlib
-import io
 import json
 import math
 from datetime import datetime
@@ -12,26 +10,10 @@ from any_agent._json import Json, obj
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
-    from typing import IO
-
-
-def opened(path: Path) -> IO[bytes]:
-    if path.suffix != ".zst":
-        return path.open("rb")
-    try:
-        zstd = importlib.import_module("compression.zstd")
-    except ImportError as exc:
-        msg = f"compressed rollout {path.name} needs compression.zstd (Python 3.14)"
-        raise OSError(msg) from exc
-    try:
-        return io.BytesIO(zstd.decompress(path.read_bytes()))
-    except (zstd.ZstdError, EOFError) as exc:
-        msg = f"compressed rollout {path.name} is corrupt"
-        raise OSError(msg) from exc
 
 
 def records(path: Path) -> Iterator[dict[str, Json]]:
-    with opened(path) as stream:
+    with path.open("rb") as stream:
         for line in stream:
             if line.endswith(b"\n"):
                 yield decode(line)

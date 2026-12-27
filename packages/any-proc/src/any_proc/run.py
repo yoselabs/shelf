@@ -8,7 +8,7 @@ import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, TextIO, cast
+from typing import TYPE_CHECKING, TextIO
 
 import stream_proc
 
@@ -38,7 +38,6 @@ class Outcome:
     stderr: str
     duration_ms: int
     timed_out: bool = False
-    survivors: tuple[int, ...] = ()
 
 
 def encode_args(args: Mapping[str, object] | None, *, max_bytes: int = DEFAULT_MAX_ARGS_BYTES) -> str | None:
@@ -111,53 +110,28 @@ def call(
     timeout: float | None = None,
     limits: Limits | None = None,
     max_args_bytes: int = DEFAULT_MAX_ARGS_BYTES,
-    grace: float = 5.0,
-    drain: float = 2.0,
 ) -> Outcome:
     stdin_json = encode_args(args, max_bytes=max_args_bytes)
     preexec_fn = _preexec(limits) if limits is not None else None
     started = time.monotonic()
-    proc = subprocess.Popen(
-        list(argv),
-        stdin=subprocess.DEVNULL if stdin_json is None else subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        env=dict(env) if env is not None else None,
-        cwd=cwd,
-        preexec_fn=preexec_fn,  # noqa: PLW1509
-        start_new_session=True,
-    )
-    tree = cast("subprocess.Popen[bytes]", proc)
     try:
-        try:
-            stdout, stderr = proc.communicate(stdin_json, timeout=timeout)
-        except subprocess.TimeoutExpired:
-            survivors = stream_proc.stop_tree(tree, grace=grace)
-            return Outcome(
-                result=None,
-                returncode=None,
-                stderr=_read_after_stop(proc, drain),
-                duration_ms=_ms_since(started),
-                timed_out=True,
-                survivors=survivors,
-            )
-        except BaseException:
-            stream_proc.stop_tree(tree, grace=grace)
-            raise
-    finally:
-        for pipe in (proc.stdout, proc.stderr):
-            if pipe is not None:
-                pipe.close()
-    return Outcome(result=parse_result(stdout), returncode=proc.returncode, stderr=stderr, duration_ms=_ms_since(started))
-
-
-def _read_after_stop(proc: subprocess.Popen[str], drain: float) -> str:
-    try:
-        return proc.communicate(timeout=drain)[1]
+        proc = subprocess.run(
+            list(argv),
+            check=False,
+            capture_output=True,
+            text=True,
+            env=dict(env) if env is not None else None,
+            cwd=cwd,
+            timeout=timeout,
+            input=stdin_json,
+            stdin=subprocess.DEVNULL if stdin_json is None else None,
+            preexec_fn=preexec_fn,
+        )
     except subprocess.TimeoutExpired as exc:
         # lossy-ok: display
-        return exc.stderr.decode("utf-8", "replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+        stderr = exc.stderr.decode("utf-8", "replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+        return Outcome(result=None, returncode=None, stderr=stderr, duration_ms=_ms_since(started), timed_out=True)
+    return Outcome(result=parse_result(proc.stdout), returncode=proc.returncode, stderr=proc.stderr, duration_ms=_ms_since(started))
 
 
 def _ms_since(started: float) -> int:

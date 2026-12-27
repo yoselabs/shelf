@@ -1,15 +1,12 @@
 from __future__ import annotations
 
-import contextlib
 import io
 import json
 import os
-import signal
 import sys
 from typing import TYPE_CHECKING, cast
 
 import pytest
-import stream_proc
 from any_proc.run import (
     DEFAULT_MAX_ARGS_BYTES,
     RESULT_MARKER,
@@ -92,38 +89,6 @@ def test_a_timeout_kills_the_child_and_says_so() -> None:
     assert out.returncode is None
     assert out.result is None
     assert out.duration_ms < 10_000
-
-
-_GRANDCHILD = """
-import subprocess, sys, time
-from pathlib import Path
-quiet = sys.argv[2] == "quiet"
-streams = {"stdout": subprocess.DEVNULL, "stderr": subprocess.DEVNULL} if quiet else {}
-grandchild = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(60)"], stdin=subprocess.DEVNULL, **streams)
-pid_file = Path(sys.argv[1])
-pid_file.with_suffix(".tmp").write_text(str(grandchild.pid))
-pid_file.with_suffix(".tmp").rename(pid_file)
-sys.stderr.write("started")
-sys.stderr.flush()
-time.sleep(60)
-"""
-
-
-@pytest.mark.parametrize("streams", ["quiet", "holding_the_pipes"])
-def test_a_timeout_stops_what_the_child_started(tmp_path: Path, streams: str) -> None:
-    pid_file = tmp_path / "grandchild.pid"
-    out = call([sys.executable, "-c", _GRANDCHILD, str(pid_file), streams], timeout=2)
-    grandchild = int(pid_file.read_text())
-    try:
-        assert out.timed_out
-        assert out.returncode is None
-        assert out.stderr == "started"
-        assert out.survivors == ()
-        assert out.duration_ms < 20_000
-        assert not stream_proc.alive(grandchild)
-    finally:
-        with contextlib.suppress(OSError):
-            os.kill(grandchild, signal.SIGKILL)
 
 
 def test_the_child_observes_its_limits() -> None:

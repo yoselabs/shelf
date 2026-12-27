@@ -1,48 +1,13 @@
 import json
-from collections.abc import Mapping
-from datetime import UTC, datetime
-from pathlib import Path
-from typing import override
 
 import pytest
 
 from any_agent import ContextUsage, Summary
 from any_agent import events as ev
-from any_agent.harnesses import codex_rollout
 from any_agent.harnesses.claude import ClaudeHarness
 from any_agent.harnesses.codex import CodexHarness
 from any_agent.harnesses.opencode import OpenCodeHarness
 from any_agent.harnesses.pi import PiHarness
-from any_agent.supervisor import NullSink, Supervisor
-
-GOLDEN = Path(__file__).resolve().parent / "golden"
-REF = "0199a213-81c0-7800-8aa1-bbab2a035a53"
-
-
-class Seen(NullSink):
-    def __init__(self) -> None:
-        self.events: list[ev.HarnessEvent] = []
-
-    @override
-    def feed(self, e: ev.HarnessEvent) -> None:
-        self.events.append(e)
-
-    def contexts(self) -> list[ContextUsage]:
-        found = [e.context if isinstance(e, ev.Tokens) else e for e in self.events if isinstance(e, (ev.Tokens, ContextUsage))]
-        return [c for c in found if c is not None]
-
-
-def stamped(row: Mapping[str, object], second: int) -> dict[str, object]:
-    return {"timestamp": f"2026-11-14T10:00:{second:02d}Z", **row}
-
-
-def write_rollout(tmp_path: Path, rows: list[dict[str, object]]) -> Path:
-    folder = tmp_path / "sessions" / "2026" / "11" / "14"
-    folder.mkdir(parents=True, exist_ok=True)
-    path = folder / f"rollout-2026-11-14T10-00-00-{REF}.jsonl"
-    with path.open("a") as f:
-        f.write("".join(json.dumps(r) + "\n" for r in rows))
-    return path
 
 
 def send(harness, row):
@@ -208,77 +173,3 @@ def test_codex_single_marker_formats_and_repeated_calls(marker):
     send(h, row)
     assert send(h, row) == []
     assert h.evidence.context == ContextUsage(tokens=100, peak_tokens=100, window_tokens=475000, compactions=2)
-
-
-def test_a_live_sink_reads_claude_context_before_the_run_ends() -> None:
-    h, seen = ClaudeHarness(env={}), Seen()
-    sup = Supervisor(h, live=seen, clock=lambda: 0.0)
-    lines = (GOLDEN / "claude_session.jsonl").read_text().splitlines()
-    for line in lines[:3]:
-        sup.feed(h.parse_line(line))
-    assert seen.contexts() == [ContextUsage(tokens=55, peak_tokens=55, compactions=0)]
-    sup.feed(
-        h.parse_line(json.dumps({"type": "system", "subtype": "compact_boundary", "uuid": "b1", "compact_metadata": {"trigger": "auto"}}))
-    )
-    assert seen.contexts()[-1] == ContextUsage(tokens=55, peak_tokens=55, compactions=1)
-    assert seen.contexts()[-1].window_tokens is None
-
-
-def test_claude_subagent_calls_never_move_the_main_context() -> None:
-    h = ClaudeHarness(env={})
-    send(h, {"type": "assistant", "message": {"id": "main", "model": "main-model", "usage": {"input_tokens": 100}}})
-    sub = {"type": "assistant", "parent_tool_use_id": "tu1", "message": {"id": "sub", "model": "sub-model", "usage": {"input_tokens": 900}}}
-    events = h.parse_line(json.dumps(sub))
-    expected = ContextUsage(tokens=100, peak_tokens=100, compactions=0)
-    assert h.evidence.context == expected
-    assert next(e for e in events if isinstance(e, ev.Tokens)).context == expected
-    send(h, {"type": "result", "modelUsage": {"main-model": {"contextWindow": 200000}, "sub-model": {"contextWindow": 475000}}})
-    assert h.evidence.context == ContextUsage(tokens=100, peak_tokens=100, window_tokens=200000, compactions=0)
-
-
-def test_a_live_sink_reads_codex_context_from_the_rollout_while_stdout_stays_silent_about_it(tmp_path: Path) -> None:
-    now = [0.0]
-    h, seen = CodexHarness(env={}, clock=lambda: now[0]), Seen()
-    h.sessions = tmp_path / "sessions"
-    sup = Supervisor(h, live=seen, clock=lambda: 0.0)
-
-    def line(row: Mapping[str, object]) -> None:
-        now[0] += codex_rollout.TAIL_EVERY_S
-        sup.feed(h.parse_line(json.dumps(row)))
-
-    line({"type": "thread.started", "thread_id": REF})
-    line({"type": "turn.started"})
-    assert seen.contexts() == []
-    assert h.evidence.context is None
-    path = write_rollout(tmp_path, [stamped(codex_count(249000, 249000), 1)])
-    line({"type": "item.started", "item": {"id": "i1", "type": "command_execution", "command": "ls"}})
-    assert seen.contexts() == [ContextUsage(tokens=249000, peak_tokens=249000, window_tokens=475000, compactions=0)]
-    write_rollout(tmp_path, [stamped({"type": "compacted", "payload": {"message": ""}}, 2)])
-    with path.open("a") as f:
-        f.write(json.dumps(stamped(codex_count(42000, 291000), 3))[:40])
-    line({"type": "item.completed", "item": {"id": "i1", "type": "command_execution", "command": "ls", "exit_code": 0}})
-    assert seen.contexts()[-1] == ContextUsage(tokens=249000, peak_tokens=249000, window_tokens=475000, compactions=1)
-    with path.open("a") as f:
-        f.write(json.dumps(stamped(codex_count(42000, 291000), 3))[40:] + "\nnot json\n")
-    line({"type": "turn.started"})
-    expected = ContextUsage(tokens=42000, peak_tokens=249000, window_tokens=475000, compactions=1)
-    assert seen.contexts()[-1] == expected
-    line({"type": "turn.started"})
-    assert len(seen.contexts()) == 3
-    assert h.summary(0, "", "", None, timed_out=False).context == expected
-
-
-def test_the_codex_rollout_tail_waits_between_reads_and_skips_lines_older_than_the_resume(tmp_path: Path) -> None:
-    write_rollout(tmp_path, [stamped(codex_count(900, 900), 1), stamped({"type": "compacted"}, 2), stamped(codex_count(100, 1000), 30)])
-    context = codex_rollout.CodexContext()
-    tail = codex_rollout.Tail(context)
-    since = datetime(2026, 11, 14, 10, 0, 10, tzinfo=UTC).timestamp()
-    tail.poll(tmp_path / "sessions", "", 0.0, since)
-    assert context.value is None
-    tail.poll(tmp_path / "sessions", REF, 0.0, since)
-    assert context.value == ContextUsage(tokens=100, peak_tokens=100, window_tokens=475000, compactions=0)
-    write_rollout(tmp_path, [stamped(codex_count(200, 1200), 31)])
-    tail.poll(tmp_path / "sessions", REF, codex_rollout.TAIL_EVERY_S / 2, since)
-    assert context.value == ContextUsage(tokens=100, peak_tokens=100, window_tokens=475000, compactions=0)
-    tail.poll(tmp_path / "sessions", REF, codex_rollout.TAIL_EVERY_S, since)
-    assert context.value == ContextUsage(tokens=200, peak_tokens=200, window_tokens=475000, compactions=0)

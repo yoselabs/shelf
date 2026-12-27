@@ -5,13 +5,11 @@ from unittest import mock
 
 import pytest
 
-from any_agent import AttemptOutcome, PiAccess, PiHarness, RunOutcome, attempt_outcome
+from any_agent import PiAccess, PiHarness
 from any_agent import events as ev
 from any_agent.activity import Timeline
-from any_agent.classify import classify
 from any_agent.command import CommandReason
-from any_agent.context import ContextUsage
-from any_agent.protocol import Harness, LaunchInputs, Summary
+from any_agent.protocol import Harness, LaunchInputs
 
 GOLD = Path(__file__).parent / "golden"
 
@@ -47,7 +45,7 @@ def test_launch_requires_explicit_unsandboxed_access_and_resume_is_explicit():
     h: Harness = PiHarness(env={})
     with pytest.raises(ValueError, match="no built-in sandbox"):
         h.launch_spec(inputs())
-    with mock.patch("any_agent.harnesses.pi.installed_version", return_value="1.12.0"):
+    with mock.patch("any_agent.harnesses.pi.installed_version", return_value="1.10.0"):
         spec = h.launch_spec(inputs(access_policy=PiAccess(), resume="session-1"))
     assert spec.argv == [
         "pi",
@@ -70,7 +68,7 @@ def test_launch_requires_explicit_unsandboxed_access_and_resume_is_explicit():
         "session-1",
     ]
     assert (spec.stdin, spec.cwd, spec.env) == ("OK", "/work", {})
-    assert h.evidence.harness_version == "1.12.0"
+    assert h.evidence.harness_version == "1.10.0"
     assert not PiHarness(env={}).supported()
 
 
@@ -230,243 +228,3 @@ def test_a_later_empty_assistant_reply_cannot_reuse_an_earlier_answer():
     assert s.text == ""
     assert not s.res["answered"]
     assert not s.stands
-
-
-def told(h: PiHarness, *events: dict[str, object]) -> PiHarness:
-    for event in events:
-        h.parse_line(json.dumps(event))
-    return h
-
-
-def settled(h: PiHarness, rc: int = 0, stop: str | None = None) -> tuple[Summary, AttemptOutcome]:
-    summary = h.summary(rc, "", "", stop, timed_out=False)
-    return summary, attempt_outcome(RunOutcome(rc=rc, stop=stop, summary=summary), harness=h.kind)
-
-
-def ended(**fields: object) -> dict[str, object]:
-    message: dict[str, object] = {"role": "assistant", "content": [], **fields}
-    return {"type": "message_end", "message": message}
-
-
-SETTLED: dict[str, object] = {"type": "agent_settled", "aborted": False}
-REFUSED_WORDS = "The model refused to complete the request"
-
-
-@pytest.mark.parametrize("word", ["refusal", "sensitive", "content_filter"])
-def test_error_stop_with_a_provider_refusal_word_is_refused(word: str) -> None:
-    h = told(PiHarness(env={}), ended(stopReason="error", rawStopReason=word, errorMessage=REFUSED_WORDS), SETTLED)
-    summary, result = settled(h)
-    assert (summary.refusal, h.evidence.refusal) == (word, word)
-    assert not summary.stands
-    assert (result.state, result.reason, result.detail) == ("failed", "refused", word)
-
-
-def test_error_stop_without_a_refusal_word_stays_a_failure() -> None:
-    h = told(PiHarness(env={}), ended(stopReason="error", errorMessage="500 the model refused the connection"))
-    summary, result = settled(h)
-    assert summary.refusal == ""
-    assert (result.state, result.reason) == ("failed", "vendor_blip")
-
-
-def test_refusal_followed_by_an_answer_is_not_a_refusal() -> None:
-    h = told(
-        PiHarness(env={}),
-        ended(stopReason="error", rawStopReason="refusal", errorMessage=REFUSED_WORDS),
-        {"type": "auto_retry_start", "errorMessage": REFUSED_WORDS},
-        ended(stopReason="stop", content=[{"type": "text", "text": "OK"}], timestamp=2),
-        SETTLED,
-    )
-    summary, result = settled(h)
-    assert summary.refusal == ""
-    assert summary.stands
-    assert result.state == "done"
-
-
-def test_truncated_final_message_does_not_stand() -> None:
-    h = told(PiHarness(env={}), ended(stopReason="length", content=[{"type": "text", "text": "half an answ"}]), SETTLED)
-    summary, result = settled(h)
-    assert not summary.stands
-    assert summary.res["answered"] is False
-    assert summary.refusal == ""
-    assert (result.state, result.reason) == ("failed", "worker_failed")
-    assert "length" in result.detail
-
-
-def fed(h: PiHarness, kind: str, **fields: object) -> list[ev.HarnessEvent]:
-    return h.parse_line(json.dumps({"type": kind, **fields}))
-
-
-def reply(h: PiHarness, usage: dict[str, object]) -> list[ev.HarnessEvent]:
-    return fed(h, "message_end", message={"role": "assistant", "content": [{"type": "text", "text": "a"}], "usage": usage})
-
-
-def cost_of(h: PiHarness, rc: int = 0) -> float | None:
-    return h.summary(rc, "", "", None, timed_out=False).cost
-
-
-def test_unreported_cost_is_unknown_and_a_reported_zero_stays_zero() -> None:
-    assert cost_of(PiHarness(env={}), rc=1) is None
-    h = PiHarness(env={})
-    reply(h, {"input": 1, "output": 1})
-    assert cost_of(h) is None
-    h = PiHarness(env={})
-    reply(h, {"input": 1, "output": 1, "cost": {"input": 0, "output": 0, "total": 0}})
-    cost = cost_of(h)
-    assert cost == pytest.approx(0.0)
-    assert isinstance(cost, float)
-
-
-COMPACTED: dict[str, object] = {
-    "summary": "Summary of conversation...",
-    "firstKeptEntryId": "abc123",
-    "tokensBefore": 150000,
-    "estimatedTokensAfter": 32000,
-    "usage": {"input": 10, "output": 5, "cost": {"total": 0.02}},
-    "details": {},
-}
-
-
-def test_a_finished_compaction_is_counted_and_its_summary_cost_is_added() -> None:
-    h = PiHarness(env={})
-    reply(h, {"input": 100, "output": 1, "cost": {"total": 0.01}})
-    assert fed(h, "compaction_start", reason="threshold") == []
-    events = fed(h, "compaction_end", reason="threshold", result=COMPACTED, aborted=False, willRetry=False)
-    assert events == [ContextUsage(tokens=100, peak_tokens=100, compactions=1)]
-    fed(h, "compaction_end", reason="overflow", result=COMPACTED, aborted=False, willRetry=True)
-    s = h.summary(0, "", "", None, timed_out=False)
-    assert s.context == ContextUsage(tokens=100, peak_tokens=100, compactions=2)
-    assert s.cost == pytest.approx(0.05)
-    tokens = s.res["tokens"]
-    assert isinstance(tokens, dict)
-    assert (s.res["requests"], tokens["in"]) == (1, 100)
-
-
-@pytest.mark.parametrize(
-    "fields",
-    [
-        {"aborted": True, "result": COMPACTED},
-        {"aborted": False},
-        {"aborted": False, "willRetry": True, "errorMessage": "summarizer failed"},
-    ],
-)
-def test_an_aborted_or_failed_compaction_is_not_counted(fields: dict[str, object]) -> None:
-    h = PiHarness(env={})
-    reply(h, {"input": 100, "output": 1})
-    events = fed(h, "compaction_end", reason="threshold", **fields)
-    assert not any(isinstance(x, ev.Unknown | ContextUsage) for x in events)
-    s = h.summary(0, "", "", None, timed_out=False)
-    assert s.context == ContextUsage(tokens=100, peak_tokens=100)
-    assert s.cost is None
-    assert h.evidence.error == ""
-
-
-@pytest.mark.parametrize(
-    "kind",
-    [
-        "compaction_start",
-        "queue_update",
-        "entry_appended",
-        "session_info_changed",
-        "thinking_level_changed",
-        "summarization_retry_scheduled",
-        "summarization_retry_attempt_start",
-        "summarization_retry_finished",
-        "bash_execution_update",
-    ],
-)
-def test_known_lifecycle_events_are_not_unknown(kind: str) -> None:
-    assert fed(PiHarness(env={}), kind) == []
-
-
-def test_auto_retry_is_a_reconnect_and_its_outcome_settles_the_error() -> None:
-    h = PiHarness(env={})
-    start = fed(h, "auto_retry_start", attempt=1, maxAttempts=3, delayMs=2000, errorMessage="529 overloaded")
-    assert start == [ev.Reconnecting(n=1, of=3, text="529 overloaded")]
-    assert (h.vendor_error(1), h.vendor_error(0)) == ("529 overloaded", "")
-    assert fed(h, "auto_retry_end", success=True, attempt=2) == []
-    assert h.vendor_error(1) == ""
-    assert fed(h, "auto_retry_end", success=False, attempt=3, finalError="529 overloaded") == [ev.HarnessError(text="529 overloaded")]
-    assert fed(h, "auto_retry_start", errorMessage="x") == [ev.Reconnecting(n=0, of=0, text="x")]
-
-
-NO_KEY = "No API key found for openai.\n\nUse /login to log into a provider via OAuth or API key. See:\n  /x/docs/providers.md\n"
-
-
-def why(stderr: str, harness: str) -> str | None:
-    result = classify(1, "", stderr, harness=harness)
-    return result.reason if result else None
-
-
-def test_a_missing_provider_key_is_logged_out_for_pi_only() -> None:
-    h = PiHarness(env={})
-    h.parse_line((GOLD / "pi_no_credentials.jsonl").read_text().splitlines()[0])
-    s = h.summary(1, "", NO_KEY, None, timed_out=False)
-    result = classify(s.rc, s.vendor, s.stderr, timed_out=False, work_seen=s.work, structured={}, harness="pi")
-    assert result is not None
-    assert (result.reason, result.exhaustion) == ("logged_out", "none")
-    assert why("No API key found for anthropic.", "pi") == "logged_out"
-    assert why("No API key found for openai.", "codex") == "worker_failed"
-    assert why("No API key found", "pi") == "worker_failed"
-
-
-def test_a_stated_reset_on_a_usage_limit_is_an_exhausted_window(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("any_agent.quota._now", lambda: 1000.0)
-    h = PiHarness(env={})
-    fed(
-        h,
-        "message_end",
-        message={
-            "role": "assistant",
-            "stopReason": "error",
-            "errorMessage": "You have hit your usage limit. Try again in 3 hours 12 minutes.",
-        },
-    )
-    s = h.summary(0, "", "", None, timed_out=False)
-    assert [(x.window, x.exhausted, x.resets_at) for x in s.rate_limits] == [(None, True, 1000.0 + 3 * 3600 + 12 * 60)]
-    result = classify(s.rc, s.vendor, s.stderr, timed_out=False, work_seen=s.work, structured={}, harness="pi", rate_limits=s.rate_limits)
-    assert result is not None
-    assert (result.reason, result.exhaustion) == ("rate_limited", "window_exhausted")
-    h = PiHarness(env={})
-    fed(h, "message_end", message={"role": "assistant", "stopReason": "error", "errorMessage": "429 rate limit, try again in 20s"})
-    assert h.summary(0, "", "", None, timed_out=False).rate_limits == ()
-
-
-def test_a_refused_run_with_no_reported_cost_has_unknown_cost() -> None:
-    summary, result = settled(
-        told(PiHarness(env={}), ended(stopReason="error", rawStopReason="refusal", errorMessage=REFUSED_WORDS), SETTLED)
-    )
-    assert summary.cost is None
-    assert not summary.rate_limits
-    assert (result.state, result.reason, result.detail) == ("failed", "refused", "refusal")
-
-
-def compaction(**result: object) -> dict[str, object]:
-    return {"type": "compaction_end", "reason": "threshold", "aborted": False, "willRetry": False, "result": result}
-
-
-TRUNCATED = ended(stopReason="length", content=[{"type": "text", "text": "half an answ"}])
-
-
-def test_a_truncated_final_message_after_a_compaction_keeps_both_facts() -> None:
-    h = told(PiHarness(env={}), compaction(summary="s", usage={"cost": {"total": 0.25}}), TRUNCATED, SETTLED)
-    summary, result = settled(h)
-    assert summary.context is not None
-    assert summary.context.compactions == 1
-    assert summary.cost == pytest.approx(0.25)
-    assert not summary.stands
-    assert (result.state, result.reason) == ("failed", "worker_failed")
-
-
-def test_a_compaction_after_a_truncated_final_message_still_does_not_stand() -> None:
-    summary, _ = settled(told(PiHarness(env={}), TRUNCATED, compaction(summary="s"), SETTLED))
-    assert summary.context is not None
-    assert summary.context.compactions == 1
-    assert summary.cost is None
-    assert not summary.stands
-
-
-def test_a_caller_stop_outranks_a_refusal_seen_before_it() -> None:
-    h = told(PiHarness(env={}), ended(stopReason="error", rawStopReason="refusal", errorMessage=REFUSED_WORDS))
-    summary, result = settled(h, rc=-9, stop="caller")
-    assert summary.refusal == "refusal"
-    assert (result.state, result.reason) == ("stopped", "caller")

@@ -5,13 +5,12 @@ from collections.abc import Callable
 
 import pytest
 
-from any_agent import ClaudeAccess, ClaudeSandbox, PolicyHook
+from any_agent import ClaudeAccess, PolicyHook
 from any_agent.harnesses import claude
 from any_agent.harnesses.claude import ClaudeHarness, launch_argv, launch_env
 from any_agent.protocol import LaunchInputs
 
 replace_inputs: Callable[..., LaunchInputs] = dataclasses.replace
-replace_access: Callable[..., ClaudeAccess] = dataclasses.replace
 
 INPUTS = LaunchInputs(
     exe="/bin/claude",
@@ -202,80 +201,3 @@ def test_read_roots_preserve_settings_and_existing_permissions():
 def test_invalid_typed_read_root_settings_fail_loud(settings):
     with pytest.raises(TypeError):
         ClaudeHarness(env={}).launch_spec(make(read_roots=("/brief",), settings=settings))
-
-
-CLOSED: dict[str, object] = {
-    "enabled": True,
-    "failIfUnavailable": True,
-    "allowUnsandboxedCommands": False,
-    "network": {"allowedDomains": [], "strictAllowlist": True},
-}
-HOOK = PolicyHook(command=("/guard",))
-
-
-@pytest.mark.parametrize(
-    ("sandbox", "expected"),
-    [
-        (ClaudeSandbox(), CLOSED),
-        (
-            ClaudeSandbox(allowed_domains=("github.com", "*.npmjs.org", "api.example.com:443")),
-            CLOSED | {"network": {"allowedDomains": ["github.com", "*.npmjs.org", "api.example.com:443"], "strictAllowlist": True}},
-        ),
-        (
-            ClaudeSandbox(allow_write=("/srv/build", "~/.cache/tool")),
-            CLOSED | {"filesystem": {"allowWrite": ["/srv/build", "~/.cache/tool"]}},
-        ),
-        (ClaudeSandbox(excluded_commands=("docker compose *",)), CLOSED | {"excludedCommands": ["docker compose *"]}),
-        (ClaudeSandbox(allow_unsandboxed=True), CLOSED | {"allowUnsandboxedCommands": True}),
-        (ClaudeSandbox(fail_if_unavailable=False), CLOSED | {"failIfUnavailable": False}),
-    ],
-)
-def test_typed_sandbox_serializes_closed_unless_asked(sandbox: ClaudeSandbox, expected: dict[str, object]) -> None:
-    spec = ClaudeHarness(env={}).launch_spec(make(access_policy=ClaudeAccess(sandbox=sandbox), settings=""))
-    assert json.loads(spec.argv[spec.argv.index("--settings") + 1]) == {"sandbox": expected}
-
-
-@pytest.mark.parametrize("resume", [None, "opaque-ref"])
-@pytest.mark.parametrize(
-    ("access", "inputs", "rest"),
-    [
-        ({}, {"settings": ""}, {}),
-        ({}, {"settings": '{"model": "m"}'}, {"model": "m"}),
-        ({"settings": '{"own": 1}'}, {"settings": '{"model": "m"}'}, {"own": 1}),
-        ({}, {"settings": "", "read_roots": ("/brief",)}, {"permissions": {"additionalDirectories": ["/brief"]}}),
-        (
-            {"policy_hook": HOOK, "settings": '{"own": 1}'},
-            {"read_roots": ("/brief",)},
-            {
-                "own": 1,
-                "permissions": {"additionalDirectories": ["/brief"]},
-                "hooks": {"PreToolUse": [{"matcher": "", "hooks": [{"type": "command", "command": "/guard", "timeout": 10}]}]},
-            },
-        ),
-    ],
-)
-def test_typed_sandbox_reaches_argv_beside_every_other_settings_source(
-    access: dict[str, object], inputs: dict[str, object], rest: dict[str, object], resume: str | None
-) -> None:
-    policy = replace_access(ClaudeAccess(sandbox=ClaudeSandbox()), **access)
-    spec = ClaudeHarness(env={}).launch_spec(make(access_policy=policy, resume=resume, **inputs))
-    assert json.loads(spec.argv[spec.argv.index("--settings") + 1]) == rest | {"sandbox": CLOSED}
-
-
-@pytest.mark.parametrize(
-    ("access", "inputs"),
-    [
-        ({"settings": '{"sandbox": {"enabled": false}}'}, {}),
-        ({}, {"settings": '{"sandbox": {}}'}),
-        ({"policy_hook": HOOK}, {"settings": '{"sandbox": {"allowUnsandboxedCommands": true}}', "read_roots": ("/brief",)}),
-    ],
-)
-def test_typed_sandbox_refuses_a_raw_sandbox_block(access: dict[str, object], inputs: dict[str, object]) -> None:
-    with pytest.raises(ValueError, match="sandbox"):
-        ClaudeHarness(env={}).launch_spec(make(access_policy=replace_access(ClaudeAccess(sandbox=ClaudeSandbox()), **access), **inputs))
-
-
-def test_a_raw_sandbox_block_passes_untouched_without_the_typed_option() -> None:
-    raw = '{"sandbox": {"enabled": true}}'
-    spec = ClaudeHarness(env={}).launch_spec(make(settings=raw))
-    assert spec.argv[spec.argv.index("--settings") + 1] == raw

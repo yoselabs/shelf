@@ -3,13 +3,12 @@ from collections.abc import Callable
 
 import pytest
 
-from any_agent import ClaudeAccess, ClaudePermissionMode, ClaudeSandbox, CodexAccess, CodexApproval, CodexSandbox
+from any_agent import ClaudeAccess, ClaudePermissionMode, CodexAccess, CodexApproval, CodexSandbox
 from any_agent.harnesses.claude import ClaudeHarness, launch_argv
 from any_agent.harnesses.codex import CodexHarness
 from any_agent.protocol import LaunchInputs
 
 replace_inputs: Callable[..., LaunchInputs] = dataclasses.replace
-sandbox: Callable[..., ClaudeSandbox] = ClaudeSandbox
 
 INPUTS = LaunchInputs(
     exe="/bin/x",
@@ -53,54 +52,6 @@ def test_claude_refuses_what_is_not_in_the_vocabulary():
         ClaudeAccess(settings="{")
     with pytest.raises(ValueError, match="JSON object"):
         ClaudeAccess(settings="[]")
-
-
-@pytest.mark.parametrize(
-    ("field", "value", "message"),
-    [
-        ("allowed_domains", "github.com", "tuple"),
-        ("allowed_domains", ("",), "allowed_domains"),
-        ("allowed_domains", ("https://github.com",), "allowed_domains"),
-        ("allowed_domains", ("github.com/x",), "allowed_domains"),
-        ("allowed_domains", ("git hub.com",), "allowed_domains"),
-        ("allowed_domains", ("*",), "allowed_domains"),
-        ("allowed_domains", ("example.*",), "allowed_domains"),
-        ("allowed_domains", ("api.*.example.com",), "allowed_domains"),
-        ("allow_write", "/srv", "tuple"),
-        ("allow_write", ("",), "allow_write"),
-        ("allow_write", ("build",), "allow_write"),
-        ("allow_write", ("./build",), "allow_write"),
-        ("allow_write", ("/",), "allow_write"),
-        ("allow_write", ("~",), "allow_write"),
-        ("allow_write", ("~/",), "allow_write"),
-        ("excluded_commands", "docker *", "tuple"),
-        ("excluded_commands", ("",), "excluded_commands"),
-        ("excluded_commands", (" ",), "excluded_commands"),
-        ("excluded_commands", ("*",), "excluded_commands"),
-        ("fail_if_unavailable", 0, "fail_if_unavailable"),
-        ("allow_unsandboxed", "no", "allow_unsandboxed"),
-    ],
-)
-def test_claude_sandbox_refuses_what_would_widen_or_be_ignored(field: str, value: object, message: str) -> None:
-    with pytest.raises((TypeError, ValueError), match=message):
-        sandbox(**{field: value})
-
-
-@pytest.mark.parametrize(
-    ("field", "value"),
-    [
-        ("allowed_domains", ("github.com", "*.github.com", "localhost:8080", "[::1]:443", "10.0.0.1")),
-        ("allow_write", ("/srv/build", "~/.cache/tool", "//srv/out")),
-        ("excluded_commands", ("docker compose *", "docker")),
-    ],
-)
-def test_claude_sandbox_accepts_the_documented_shapes(field: str, value: tuple[str, ...]) -> None:
-    assert getattr(sandbox(**{field: value}), field) == value
-
-
-def test_claude_refuses_a_sandbox_that_is_not_the_typed_record() -> None:
-    with pytest.raises(TypeError, match="ClaudeSandbox"):
-        ClaudeAccess(sandbox={"enabled": True})  # type: ignore[arg-type]
 
 
 def test_a_harness_refuses_another_harnesss_policy():

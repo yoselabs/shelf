@@ -39,8 +39,6 @@ class Readiness:
 
 
 def _sandbox_problem(harness: OpenCodeHarness) -> tuple[Literal["sandbox", "preflight"], str] | None:
-    if harness.direct is not None:
-        return None
     if not harness.supported():
         return "sandbox", "command sandbox unavailable"
     if problem := preflight():

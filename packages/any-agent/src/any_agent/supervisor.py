@@ -7,6 +7,7 @@ import time
 from collections.abc import Callable, Generator
 from dataclasses import field
 from pathlib import Path
+from typing import Literal, Protocol
 
 from stream_proc import Pump
 
@@ -18,7 +19,6 @@ from any_agent.errors import AnyAgentError
 from any_agent.problem import AttemptProblem
 from any_agent.protocol import Harness, LaunchSpec, Summary
 from any_agent.rejoin import Rejoin
-from any_agent.sink import EndStatus, LiveSink, NullSink
 from any_agent.stop import StopIntent, StopReason
 from any_agent.watch import Limits
 
@@ -54,11 +54,37 @@ POLL_S = 0.5
 LINE_CAP_BYTES = 16 << 20
 DRAIN_S = 5
 
+type EndStatus = Literal["done", "error", "killed", "timeout"]
+
+
+class LiveSink(Protocol):
+    def started(self, pid: int) -> None: ...
+
+    def feed(self, e: ev.HarnessEvent) -> None: ...
+
+    def poll(self, idle_s: float) -> None: ...
+
+    def end(self, status: EndStatus, cost_usd: float | None = None) -> None: ...
+
+
+class NullSink:
+    def started(self, pid: int) -> None:
+        pass
+
+    def feed(self, e: ev.HarnessEvent) -> None:
+        pass
+
+    def poll(self, idle_s: float) -> None:
+        pass
+
+    def end(self, status: EndStatus, cost_usd: float | None = None) -> None:
+        pass
+
 
 def end_status(timed_out: bool, hung: str | None, stop: str | None, rc: int | None) -> EndStatus:
     if timed_out:
         return "timeout"
-    if hung or stop in {"stall", "caller"}:
+    if hung or stop == "stall":
         return "killed"
     return "done" if stop == "answer" or rc == 0 else "error"
 
@@ -157,7 +183,6 @@ class Supervisor:
         policy: Callable[[ev.HarnessEvent], str | None] | None = None,
         net_up: Callable[[], bool] | None = None,
         clock: Callable[[], float] = time.monotonic,
-        stop: Callable[[], bool] | None = None,
     ) -> None:
         lim, hooks = limits or harness.limits, hooks or RunHooks()
         self.hx, self.hooks, self.live, self.policy, self.net_up, self.clock = harness, hooks, live or NullSink(), policy, net_up, clock
@@ -167,7 +192,6 @@ class Supervisor:
         self.log, self.lock, self.out = log, threading.RLock(), RunOutcome()
         self.now = Stop()
         self.asked = False
-        self.stop_asked, self.called = stop, False
         self.stop_lock = threading.Lock()
         self.stopped: procs.StopReport | None = None
         self.failure: BaseException | None = None
@@ -199,9 +223,6 @@ class Supervisor:
             return self.feed(self.hx.parse_log_line(line))
 
     def poll(self) -> bool:
-        if self.stop_asked is not None and self.stop_asked():
-            self.called = True
-            return True
         for w in (self.gone, self.log):
             s = w.poll() if w else None
             if s:
@@ -280,8 +301,6 @@ class Supervisor:
         return error
 
     def _why(self) -> str:
-        if self.called:
-            return "caller"
         n = self.now
         if n.why == "hung":
             return f"hung:{n.kind}"
@@ -378,12 +397,9 @@ class Supervisor:
         o = self.out
         if killed and rc == 0:
             rc = -signal.SIGKILL
-        stop = "caller" if self.called else self.turn.stop
-        o.rc, o.out, o.err, o.stop, o.watch = rc, out, err, stop, self.now
+        o.rc, o.out, o.err, o.stop, o.watch = rc, out, err, self.turn.stop, self.now
         try:
-            o.summary = self.hx.summary(rc, out, err, stop, o.timed_out)
-            if self.called:
-                o.summary.res["usage_incomplete"] = True
+            o.summary = self.hx.summary(rc, out, err, self.turn.stop, o.timed_out)
         except Exception as exc:
             o.problems = (AttemptProblem(stage="summary", error=exc),)
             e = self.hx.evidence
@@ -406,11 +422,10 @@ class Supervisor:
                 harness_version=e.harness_version,
                 harness=self.hx.kind,
                 effort=e.effort,
-                refusal=e.refusal,
             )
-        if self.now.why or stop or o.timed_out or o.problems:
+        if self.now.why or self.turn.stop or o.timed_out or o.problems:
             o.stream_tail = watch.tail(out)
-        self.live.end(end_status(o.timed_out, self.now.why if self.now.why == "hung" else None, stop, rc), o.summary.cost)
+        self.live.end(end_status(o.timed_out, self.now.why if self.now.why == "hung" else None, self.turn.stop, rc), o.summary.cost)
         return o
 
 
@@ -427,7 +442,6 @@ def run(
     policy: Callable[[ev.HarnessEvent], str | None] | None = None,
     net_up: Callable[[], bool] | None = None,
     clock: Callable[[], float] = time.monotonic,
-    stop: Callable[[], bool] | None = None,
 ) -> RunOutcome:
-    sup = Supervisor(harness, hooks, live, limits=limits, gone=gone, log=log, policy=policy, net_up=net_up, clock=clock, stop=stop)
+    sup = Supervisor(harness, hooks, live, limits=limits, gone=gone, log=log, policy=policy, net_up=net_up, clock=clock)
     return sup.run(spec, timeout)

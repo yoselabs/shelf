@@ -20,9 +20,8 @@ def profile(box: Box) -> str:
     allowed = [*box.writable, *box.reopened, *(TEMP_DIRS if box.temp else ())]
     keep = " ".join(f"(require-not (subpath {_q(x)}))" for x in allowed)
     back = "".join(f"(allow file-read* file-write* (subpath {_q(x)}))" for x in box.reopened)
-    network = "" if box.network == "on" else "(deny network-outbound (remote ip))"
     out = (
-        f"(version 1)(allow default){network}"
+        "(version 1)(allow default)(deny network-outbound (remote ip))"
         f'(deny file-read* file-write* {hidden} (regex #"/\\.env$") (regex #"/\\.env\\.[^/]*$")){back}'
         f'(allow file-read* (regex #"/\\.env\\.({ENV_EXAMPLES})$"))'
         f'(deny file-write* (require-all {keep} (require-not (regex #"^/dev/"))))'

@@ -26,11 +26,6 @@ _KILL_ALLOWED = {
         "stream_proc.run owns the pipes and wants callbacks, it hands back no raw Popen for a test to hold",
         "packages/any-proc/src/any_proc/testing.py",
     ),
-    **rows(
-        "kept: call() owns text pipes, stdin arguments and an rlimit preexec that stream_proc.run does not take; "
-        "the session is what lets stream_proc.stop_tree stop the whole tree on a timeout",
-        "packages/any-proc/src/any_proc/run.py",
-    ),
     **rows("debt: session spawn only: wait4 alone gives ru_maxrss", "packages/any-stt/src/any_stt/adapters/_child.py"),
     **rows(
         "debt: SIGKILL of a worker group by pgid, no Popen in hand (stop_tree needs one)",

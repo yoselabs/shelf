@@ -12,17 +12,13 @@ from child_env import NotFound, find
 from any_agent import events as ev
 from any_agent._json import Json, num, obj, opt_str, record, text
 from any_agent.context import ContextUsage, context_input
-from any_agent.harnesses import opencode_direct
 from any_agent.harnesses import opencode_sandbox as box
-from any_agent.harnesses.opencode_direct import OpenCodeDirect
 from any_agent.harnesses.opencode_sandbox import Sandbox
 from any_agent.protocol import Evidence, LaunchInputs, LaunchSpec, Quiet, Summary
-from any_agent.quota import stated_limit
 from any_agent.tool_call import file_paths
 from any_agent.watch import Limits
 
 FINAL_REASONS = ("stop", "end_turn", "end-turn")
-REFUSAL_REASON = "content-filter"
 SHELL_TOOLS = ("bash", "shell")
 ARG_KEYS = ("file_path", "filePath", "path", "pattern", "url", "query", "description", "command")
 PERMISSION_RE = re.compile(r'evaluated permission=(\S+) pattern=("(?:[^"\\]|\\.)*"|\S+)')
@@ -99,15 +95,9 @@ class OpenCodeHarness(Quiet):
     secret_event = (ev.CmdEnd, ev.ToolEnd)
 
     def __init__(
-        self,
-        profile: Profile | None = None,
-        root: Path | None = None,
-        sandbox: Sandbox | None = None,
-        *,
-        env: Mapping[str, str],
-        direct: OpenCodeDirect | None = None,
+        self, profile: Profile | None = None, root: Path | None = None, sandbox: Sandbox | None = None, *, env: Mapping[str, str]
     ) -> None:
-        self.env, self.direct = env, direct
+        self.env = env
         self.profile, self.root, self.sandbox = profile or Profile(), root, sandbox or Sandbox()
         self.evidence = Evidence()
         self.exe = ""
@@ -119,8 +109,6 @@ class OpenCodeHarness(Quiet):
         return str(find("opencode", self.env, [tool_home("opencode", env=self.env) / "bin"]).path)
 
     def supported(self) -> bool:
-        if self.direct is not None:
-            return True
         try:
             find("sandbox-exec", self.env, ["/usr/bin"])
         except NotFound:
@@ -134,8 +122,6 @@ class OpenCodeHarness(Quiet):
         if self.root is None:
             msg = "OpenCodeHarness needs a `root` folder to launch"
             raise ValueError(msg)
-        if self.direct is not None:
-            return self._direct_spec(i, self.direct, self.root)
         self.exe = i.exe
         home = self.root / "opencode-home"
         home.mkdir(parents=True, exist_ok=True)
@@ -155,15 +141,6 @@ class OpenCodeHarness(Quiet):
         config: dict[str, Json] = {
             "permission": box.permissions(self.sandbox, i.write, i.engine_only, i.read_roots, home=box.home_of(i.env))
         }
-        return self._spec(i, env, config)
-
-    def _direct_spec(self, i: LaunchInputs, direct: OpenCodeDirect, root: Path) -> LaunchSpec:
-        self.exe = i.exe
-        env = dict(i.env, XDG_CONFIG_HOME=str(root / "opencode-home"), **ENV_OFF)
-        opencode_direct.make_roots(env, root, own_data=self.profile.own_data)
-        return self._spec(i, env, {"permission": opencode_direct.permissions(direct, self.sandbox, i)})
-
-    def _spec(self, i: LaunchInputs, env: dict[str, str], config: dict[str, Json]) -> LaunchSpec:
         if self.profile.providers:
             for key in SESSION_VARS:
                 env.pop(key, None)
@@ -245,20 +222,14 @@ class OpenCodeHarness(Quiet):
         elif kind == "reasoning" and part.get("text"):
             out.append(ev.Think(text=text(part["text"])))
         elif kind == "step_finish":
-            e.refusal = REFUSAL_REASON if part.get("reason") == REFUSAL_REASON else ""
             out += self._step(part)
         elif kind == "error":
-            out.append(self._failed(obj(raw.get("error"))))
+            err = obj(raw.get("error"))
+            e.error = text(obj(err.get("data")).get("message") or err.get("name") or err)
+            out.append(ev.HarnessError(text=e.error))
         elif kind not in ("step_start", "text", "reasoning"):
             out.append(ev.Unknown(type=kind[:60]))
         return out
-
-    def _failed(self, err: dict[str, Json]) -> ev.HarnessError:
-        e = self.evidence
-        if err.get("type") == "provider." + REFUSAL_REASON:
-            e.refusal = REFUSAL_REASON
-        e.error = text(obj(err.get("data")).get("message") or err.get("message") or err.get("name") or err)
-        return ev.HarnessError(text=e.error)
 
     def _step(self, part: dict[str, Json]) -> list[ev.HarnessEvent]:
         e, u = self.evidence, part.get("tokens")
@@ -363,8 +334,7 @@ class OpenCodeHarness(Quiet):
         e = self.evidence
         text = e.last.strip()
         acct = acct_close(acct_fold(e.steps), self.profile.price)
-        paid = (acct or {}).get("cost_usd")
-        cost = float(paid) if isinstance(paid, int | float) else None
+        cost = num((acct or {}).get("cost_usd"))
         res: dict[str, Json] = {
             "text": text,
             "ref": e.ref,
@@ -386,15 +356,13 @@ class OpenCodeHarness(Quiet):
             vendor=why,
             stderr="",
             work=e.work,
-            stands=bool(text) and not e.error and not e.refusal,
-            cost=cost,
-            rate_limits=stated_limit(why),
+            stands=bool(text) and not e.error,
+            cost=float(cost),
             tail=err or text,
             model=e.model,
             harness_version=e.harness_version,
             harness=self.kind,
             effort=e.effort,
-            refusal=e.refusal,
         )
 
     def vendor_error(self, rc: int | None) -> str:

@@ -12,15 +12,6 @@
 {"type": "item.started", "item": {"id": "a0", "type": "agent_message", "text": ""}}
 {"type": "item.completed", "item": {"id": "a1", "type": "agent_message", "text": "done"}}
 {"type": "item.completed", "item": {"id": "t1", "type": "todo_list", "items": []}}
-{"type": "item.started", "item": {"id": "tc1", "type": "tool_call", "tool": "apply_patch"}}
-{"type": "item.completed", "item": {"id": "tc1", "type": "tool_call", "tool": "apply_patch"}}
-{"type": "item.completed", "item": {"id": "fo1", "type": "function_call_output", "name": "apply_patch"}}
-{"type": "item.completed", "item": {"id": "hp1", "type": "hook_prompt"}}
-{"type": "item.completed", "item": {"id": "sa1", "type": "sub_agent_activity", "kind": "completed"}}
-{"type": "item.started", "item": {"id": "e1", "type": "error", "message": "model rerouted: gpt-a -> gpt-b (HighDemand)"}}
-{"type": "item.completed", "item": {"id": "e1", "type": "error", "message": "model rerouted: gpt-a -> gpt-b (HighDemand)"}}
-{"type": "item.completed", "item": {"id": "e2", "type": "error", "message": "`-c` is deprecated", "severity": "warning"}}
-{"type": "item.completed", "item": {"id": "z1", "type": "brand_new_item"}}
 {"type": "weird.event", "payload": "secret"}
 not json at all
 {"type": "turn.completed", "usage": {"input_tokens": 100, "cached_input_tokens": 40, "output_tokens": 7}}

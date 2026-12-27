@@ -13,8 +13,7 @@ import pytest
 from any_agent import ClaudeHarness, CodexHarness, LaunchSpec, Limits, LogWatcher, NullSink, RunHooks, attempt_outcome, run
 from any_agent import events as ev
 from any_agent.procs import StopReport, Worker
-from any_agent.stop import StopReason
-from any_agent.supervisor import LINE_CAP_BYTES, POLL_S, IntentNotRecordedError, StopIntent, Supervisor, end_status
+from any_agent.supervisor import LINE_CAP_BYTES, IntentNotRecordedError, StopIntent, Supervisor, end_status
 
 pytestmark = pytest.mark.skipif(os.name == "nt", reason="fake CLIs are shell scripts")
 
@@ -366,107 +365,3 @@ def test_end_status_names_how_a_run_ended():
     assert end_status(False, None, "answer", -9) == "done"
     assert end_status(False, None, None, 0) == "done"
     assert end_status(False, None, None, 1) == "error"
-
-
-CLAUDE_TURN = j(
-    type="assistant",
-    message={
-        "id": "m1",
-        "stop_reason": "tool_use",
-        "usage": {"input_tokens": 5, "output_tokens": 7},
-        "content": [{"type": "text", "text": "working on it"}],
-    },
-)
-DETACHING = """
-import subprocess, sys, time
-child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(300)"], start_new_session=True)
-open(sys.argv[1], "w").write(str(child.pid))
-print("started", flush=True)
-time.sleep(300)
-"""
-
-
-def shell(tmp_path: Path, script: str) -> LaunchSpec:
-    return LaunchSpec(argv=["sh", "-c", script], env=dict(os.environ), cwd=str(tmp_path), stdin="")
-
-
-def alive(pid: int) -> bool:
-    try:
-        os.kill(pid, 0)
-    except ProcessLookupError:
-        return False
-    return True
-
-
-def test_the_caller_is_asked_at_least_once_a_second() -> None:
-    assert POLL_S <= 1
-
-
-def test_a_caller_stop_ends_a_running_worker_within_two_seconds_as_stopped(tmp_path: Path) -> None:
-    asked = threading.Event()
-    intents: list[StopIntent] = []
-    hooks = RunHooks(started=lambda _worker: threading.Timer(0.3, asked.set).start(), before_stop=intents.append)
-    t0 = time.monotonic()
-    out = run(ClaudeHarness(env={}), shell(tmp_path, f"echo '{CLAUDE_TURN}'; sleep 300"), 60, hooks, limits=FAST, stop=asked.is_set)
-    assert time.monotonic() - t0 < 0.3 + 2
-    assert [i.reason for i in intents] == [StopReason.CALLER]
-    assert [r.reason for r in hooks.stops] == ["caller"]
-    assert hooks.stops[0].term_delivered
-    assert not hooks.stops[0].survivors
-    assert out.stop == "caller"
-    assert not out.timed_out
-    assert not out.watch.why
-    outcome = attempt_outcome(out, harness="claude")
-    assert (outcome.state, outcome.reason) == ("stopped", "caller")
-
-
-def test_a_caller_stop_keeps_the_usage_seen_so_far_and_marks_it_incomplete(tmp_path: Path) -> None:
-    asked = threading.Event()
-    hooks = RunHooks(started=lambda _worker: threading.Timer(0.3, asked.set).start())
-    out = run(ClaudeHarness(env={}), shell(tmp_path, f"echo '{CLAUDE_TURN}'; sleep 300"), 60, hooks, limits=FAST, stop=asked.is_set)
-    usage = out.summary.usage()
-    assert usage is not None
-    assert (usage.input, usage.output, usage.incomplete) == (5, 7, True)
-
-
-def test_a_caller_stop_marks_usage_incomplete_even_where_the_harness_counted_a_whole_turn(tmp_path: Path) -> None:
-    done = j(type="turn.completed", usage={"input_tokens": 3, "cached_input_tokens": 0, "output_tokens": 2})
-    out = run(CodexHarness(env={}), shell(tmp_path, f"echo '{done}'; sleep 300"), 60, limits=FAST, stop=lambda: True)
-    usage = out.summary.usage()
-    assert usage is not None
-    assert usage.incomplete is True
-    assert attempt_outcome(out, harness="codex").state == "stopped"
-
-
-def test_a_caller_stop_reaches_a_grandchild_detached_into_its_own_session(tmp_path: Path) -> None:
-    note = tmp_path / "grandchild.pid"
-    launch = LaunchSpec(argv=[sys.executable, "-c", DETACHING, str(note)], env=dict(os.environ), cwd=str(tmp_path), stdin="")
-    hooks = RunHooks()
-    out = run(ClaudeHarness(env={}), launch, 60, hooks, limits=FAST, stop=lambda: note.exists() and bool(note.read_text()))
-    grandchild = int(note.read_text())
-    assert out.worker is not None
-    assert grandchild != out.worker.pid
-    assert not hooks.stops[0].survivors
-    gone = threading.Event()
-    end = time.monotonic() + 2
-    while alive(grandchild) and time.monotonic() < end:
-        gone.wait(0.02)
-    assert not alive(grandchild)
-
-
-def test_a_run_nobody_stops_is_unchanged_by_a_stop_callable(tmp_path: Path) -> None:
-    asks: list[int] = []
-
-    def never() -> bool:
-        asks.append(1)
-        return False
-
-    script = f"echo '{CLAUDE_TURN}'; sleep 1.2"
-    hooks = RunHooks()
-    watched = run(ClaudeHarness(env={}), shell(tmp_path, script), 60, hooks, limits=FAST, stop=never)
-    plain = run(ClaudeHarness(env={}), shell(tmp_path, script), 60, limits=FAST)
-    assert asks
-    assert hooks.stops == []
-    assert (watched.rc, watched.stop, watched.out) == (plain.rc, plain.stop, plain.out) == (0, None, CLAUDE_TURN + "\n")
-    assert watched.summary.res == plain.summary.res
-    assert attempt_outcome(watched, harness="claude") == attempt_outcome(plain, harness="claude")

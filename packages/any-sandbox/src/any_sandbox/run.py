@@ -3,8 +3,7 @@ from __future__ import annotations
 import subprocess
 from typing import TYPE_CHECKING
 
-from any_sandbox.bwrap import bwrap_args
-from any_sandbox.probe import SANDBOX_EXEC, enforcer
+from any_sandbox.probe import SANDBOX_EXEC, require
 from any_sandbox.sbpl import profile
 
 if TYPE_CHECKING:
@@ -15,10 +14,8 @@ if TYPE_CHECKING:
 
 
 def wrap(box: Box, command: Sequence[str]) -> list[str]:
-    tool = enforcer()
-    if tool == SANDBOX_EXEC:
-        return [tool, "-p", profile(box), *command]
-    return [tool, *bwrap_args(box), "--", *command]
+    require()
+    return [SANDBOX_EXEC, "-p", profile(box), *command]
 
 
 def run(

@@ -18,12 +18,13 @@ from any_agent._json import Json, obj, objs, opt_int, opt_str, text
 from any_agent.access import CodexAccess, refuse
 from any_agent.harnesses import codex_quota
 from any_agent.harnesses import codex_rollout as rollout
-from any_agent.harnesses.codex_overlay import CodexHomes, CodexOverlay
+from any_agent.harnesses.codex_overlay import CodexOverlay
 from any_agent.policy_hook import PolicyHook, deny
 from any_agent.protocol import Evidence, LaunchInputs, LaunchSpec, Quiet, Summary
-from any_agent.quota import quota_windows, stated_limit
+from any_agent.quota import quota_windows
 from any_agent.rollout import RolloutTurn, rollout_turns
 from any_agent.sealed import SealedDir
+from any_agent.usage import count
 from any_agent.watch import Limits
 
 if TYPE_CHECKING:
@@ -37,10 +38,7 @@ LOGIN_CODE_RE = re.compile(r"\b[A-Z0-9]{4,}-[A-Z0-9]{4,}\b")
 WAITING_RE = re.compile(r"^\s*Reconnecting\.\.\.\s*waiting for network", re.IGNORECASE)
 STATUS_RE = re.compile(r"(?:last status|status|HTTP)\W{0,3}(\d{3})\b")
 SHELL_ITEM = "command_execution"
-TOOL_ITEMS = ("mcp_tool_call", "file_change", "web_search", "collab_tool_call", "tool_call")
-SAID_ITEMS = ("agent_message", "reasoning", "error")
-QUIET_ITEMS = ("function_call_output", "hook_prompt", "sub_agent_activity", "todo_list")
-REROUTED_RE = re.compile(r"^model rerouted: \S+ -> (\S+)")
+TOOL_ITEMS = ("mcp_tool_call", "file_change", "web_search", "collab_tool_call")
 WORK_ITEMS = (SHELL_ITEM, "file_change", "agent_message", "mcp_tool_call")
 
 
@@ -60,8 +58,6 @@ def tool_parts(item: dict[str, Json]) -> tuple[str, str]:
     kind = text(item.get("type"))
     if kind == "mcp_tool_call":
         return text(item.get("server")) + "." + text(item.get("tool")), ""
-    if kind == "tool_call":
-        return text(item.get("tool")), ""
     if kind == "file_change":
         return "edit", ", ".join(text(c.get("path")) for c in objs(item.get("changes")))
     return kind.split("_")[0], text(item.get("query"))
@@ -71,9 +67,18 @@ def tokens_of(u: ev.Tokens) -> dict[str, Json]:
     t: dict[str, Json] = {"in": u.in_, "cached": u.cached, "out": u.out}
     if u.reasoning is not None:
         t["reasoning"] = u.reasoning
-    if u.cache_write is not None:
-        t["cache_write"] = u.cache_write
     return t
+
+
+def _invocation_tokens(total: dict[str, Json] | None, used: rollout.RolloutUsage | None, since: float) -> dict[str, Json] | None:
+    if total is None or since == 0:
+        return total
+    delta: dict[str, Json] = {}
+    for key, vendor_key in zip(("in", "cached", "out", "reasoning"), rollout.KEYS, strict=True):
+        after = count(total.get(key))
+        before = used.before[vendor_key] if used else None
+        delta[key] = after - before if after is not None and before is not None and after >= before else None
+    return delta
 
 
 class CodexHarness(Quiet):
@@ -82,25 +87,15 @@ class CodexHarness(Quiet):
     secret_event = (ev.Cmd, ev.Tool, ev.ToolEnd)
     EXE = "codex"
 
-    def __init__(
-        self,
-        resume: str | None = None,
-        clock: Callable[[], float] = time.monotonic,
-        *,
-        env: Mapping[str, str],
-        homes: Path | None = None,
-        home: Path | None = None,
-    ) -> None:
-        self.homes = CodexHomes(home, homes)
-        self.env = {**env, **self.homes.pin} if home is not None else env
+    def __init__(self, resume: str | None = None, clock: Callable[[], float] = time.monotonic, *, env: Mapping[str, str]) -> None:
+        self.env = env
         self.clock = clock
         self.evidence = Evidence(ref=resume)
         self.context = rollout.CodexContext()
-        self.tail = rollout.Tail(self.context)
         self.out_file = ""
         self.overlay: CodexOverlay | None = None
         self.sealed_dir: SealedDir | None = None
-        self.sealed_home: CodexOverlay | None = None
+        self.sealed_home: SealedDir | None = None
         self.sessions: Path | None = None
         self.began = time.time() if resume is not None else 0.0
 
@@ -110,7 +105,6 @@ class CodexHarness(Quiet):
 
     @override
     def quota(self, env: Mapping[str, str], days: int, *, refresh: bool = False) -> tuple[QuotaReading, ...]:
-        env = {**env, **self.homes.pin}
         saved = codex_quota.read(self._home(env) / "sessions", days)
         if refresh and (not saved or codex_quota.time.time() - max(r.at for r in saved) >= 300):
             return codex_quota.read_fresh(env) or saved
@@ -174,7 +168,7 @@ class CodexHarness(Quiet):
             msg = "Codex resume must name an explicit session"
             raise ValueError(msg)
         self.out_file = i.out_file
-        self.sessions = self.homes.launch({**self.env, **i.env}) / "sessions"
+        self.sessions = self._home({**self.env, **i.env}) / "sessions"
         self.began = time.time() if i.resume is not None else 0.0
         sandbox = str(access.sandbox) if access is not None else i.sandbox
         argv = [i.exe, "exec", *(["resume"] if i.resume is not None else [])]
@@ -194,17 +188,18 @@ class CodexHarness(Quiet):
         if i.resume is not None:
             argv.append(i.resume)
         argv.append("-")
-        env = {**i.env, **self.homes.pin}
+        env = dict(i.env)
         if hook is not None:
             self.cleanup()
-            self.overlay = self.homes.overlay({**self.env, **i.env}, sessions=True)
+            self.overlay = CodexOverlay(self._home({**self.env, **i.env}))
             env["CODEX_HOME"] = str(self.overlay.root)
         return LaunchSpec(argv=argv, env=env, cwd=i.cwd, stdin=i.prompt)
 
     def _sealed_spec(self, i: LaunchInputs) -> LaunchSpec:
         self.cleanup()
         self.sealed_dir = SealedDir("codex-sealed-")
-        self.sealed_home = self.homes.overlay({**self.env, **i.env}, sessions=False)
+        self.sealed_home = SealedDir("codex-sealed-home-")
+        (self.sealed_home.path / "auth.json").symlink_to(self._home({**self.env, **i.env}) / "auth.json")
         self.out_file = str(self.sealed_dir.path / "answer.txt")
         argv = [i.exe, "exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules", "--ephemeral"]
         argv += ["--model", i.model] if i.model else []
@@ -234,7 +229,7 @@ class CodexHarness(Quiet):
         argv += ["-c", 'web_search="disabled"', "-c", "skills.include_instructions=false", "-c", "tools.update_plan.enabled=false"]
         argv += ["--output-schema", i.schema] if i.schema else []
         argv += ["--json", "-o", self.out_file, "-"]
-        return LaunchSpec(argv=argv, env={**i.env, "CODEX_HOME": str(self.sealed_home.root)}, cwd=str(self.sealed_dir.path), stdin=i.prompt)
+        return LaunchSpec(argv=argv, env={**i.env, "CODEX_HOME": str(self.sealed_home.path)}, cwd=str(self.sealed_dir.path), stdin=i.prompt)
 
     def parse_line(self, line: str) -> list[ev.HarnessEvent]:
         try:
@@ -245,8 +240,6 @@ class CodexHarness(Quiet):
             return []
         previous_context = self.context.value
         self.context.feed(raw)
-        if self.evidence.ref and self.sealed_home is None:
-            self.tail.poll(self.sessions or self._home(self.env) / "sessions", self.evidence.ref, self.clock(), self.began)
         self.evidence.context = self.context.value
         self.evidence.rate_limits += tuple(reading.rate_limit() for reading in quota_windows([raw]))
         usage, self.evidence.last_total = rollout.request_usage(raw, self.evidence.last_total, self.evidence.context)
@@ -272,7 +265,6 @@ class CodexHarness(Quiet):
                         cached=opt_int(u.get("cached_input_tokens")),
                         out=opt_int(u.get("output_tokens")),
                         reasoning=opt_int(u.get("reasoning_output_tokens")),
-                        cache_write=opt_int(u.get("cache_write_input_tokens")),
                     )
                 )
             ]
@@ -313,17 +305,11 @@ class CodexHarness(Quiet):
                 else ()
             )
             return [ev.ToolEnd(id=ident, name=name, arg=arg, paths=paths) if done else ev.Tool(id=ident, name=name, arg=arg, paths=paths)]
-        if ity in SAID_ITEMS:
-            return [self._said(item)] if done else []
-        return [] if ity in QUIET_ITEMS else [ev.Unknown(type=kind)]
-
-    @staticmethod
-    def _said(item: dict[str, Json]) -> ev.HarnessEvent:
-        if item["type"] == "agent_message":
-            return ev.Msg(text=text(item.get("text")), final=item.get("phase") == "final_answer")
-        if item["type"] == "reasoning":
-            return ev.Think(text=text(item.get("text")))
-        return ev.HarnessError(text=text(item.get("message")), kind="warning")
+        if ity == "agent_message":
+            return [ev.Msg(text=text(item.get("text")), final=False)] if done else []
+        if ity == "reasoning":
+            return [ev.Think(text=text(item.get("text")))] if done else []
+        return [ev.Unknown(type=kind)]
 
     def _failure(self, text: str) -> ev.HarnessEvent:
         if WAITING_RE.match(text):
@@ -352,8 +338,6 @@ class CodexHarness(Quiet):
                 e.last = x.text
             elif isinstance(x, ev.Denied):
                 e.denials.append(x)
-            elif isinstance(x, ev.HarnessError) and x.kind == "warning":
-                e.model = hit.group(1) if (hit := REROUTED_RE.match(x.text)) else e.model
             elif isinstance(x, ev.HarnessError):
                 e.error = x.text
             elif isinstance(x, (ev.Reconnecting, ev.WaitingForNetwork)):
@@ -373,12 +357,15 @@ class CodexHarness(Quiet):
         text = text or e.last
         used = rollout.read(self.sessions or self._home(self.env) / "sessions", e.ref or "", self.began) if e.ref else None
         meta = rollout.meta(self.sessions or self._home(self.env) / "sessions", e.ref or "") if e.ref else rollout.Meta()
-        limits = rollout.limits(self.transcript(e.ref), self.began)
+        transcript = self.transcript(e.ref)
+        limits = (
+            tuple(reading.rate_limit() for reading in quota_windows(Path(transcript)) if reading.at >= self.began) if transcript else ()
+        )
         total = e.tokens or (used.tokens() if used and used.requests else None)
         res: dict[str, Json] = {
             "text": text,
             "ref": e.ref,
-            "tokens": rollout.invocation_tokens(total, used, self.began),
+            "tokens": _invocation_tokens(total, used, self.began),
             "turns": e.turns or None,
             "requests": used.requests if used and used.requests else e.requests or e.turns or None,
             "usage_incomplete": not e.turns,
@@ -390,7 +377,7 @@ class CodexHarness(Quiet):
         return Summary(
             context=used.context if used and used.context is not None else e.context,
             text=text,
-            rate_limits=e.rate_limits + limits + stated_limit(e.error, e.rate_limits + limits),
+            rate_limits=e.rate_limits + limits,
             rc=rc,
             res=res,
             vendor=self.vendor_error(rc),
@@ -398,7 +385,7 @@ class CodexHarness(Quiet):
             work=e.work,
             stands=final and not e.error,
             tail=err or text,
-            model=e.model or meta.model,
+            model=meta.model,
             harness_version=meta.cli_version,
             harness=self.kind,
             effort=meta.effort or e.effort,
@@ -411,8 +398,8 @@ class CodexHarness(Quiet):
     def transcript(self, ref: str | None) -> str | None:
         if not ref:
             return None
-        found = rollout.find(self.sessions or self._home(self.env) / "sessions", ref)
-        return str(found) if found else None
+        hits = sorted((self.sessions or self._home(self.env) / "sessions").rglob(f"*{ref}.jsonl"))
+        return str(hits[0]) if hits else None
 
     def login_probe(self, timeout: float) -> tuple[bool | None, str]:
         try:

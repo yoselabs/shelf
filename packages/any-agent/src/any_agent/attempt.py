@@ -42,7 +42,7 @@ class AttemptResult:
 
 def attempt_outcome(raw: RunOutcome, *, harness: str = "") -> AttemptOutcome:
     summary = raw.summary
-    facts = summary.facts | {"secret": raw.secret, "net_up": not raw.net, "refusal": summary.refusal}
+    facts = summary.facts | {"secret": raw.secret, "net_up": not raw.net}
     if raw.watch.why or raw.stop == "stall":
         facts.update(watchdog=raw.watch.why or "hung", msg=raw.watch.msg)
     why = (
@@ -56,7 +56,7 @@ def attempt_outcome(raw: RunOutcome, *, harness: str = "") -> AttemptOutcome:
             harness=harness,
             rate_limits=summary.rate_limits,
         )
-        if summary.check or summary.refusal
+        if summary.check
         else None
     )
     if raw.stop == "answer" and why and why.reason == "killed" and summary.stands and not raw.timed_out:

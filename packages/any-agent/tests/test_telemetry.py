@@ -3,11 +3,8 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
-from hypothesis import given
-from hypothesis import strategies as st
 
 from any_agent import Summary, Usage, quota_windows, rollout_turns, sum_usage
-from any_agent.quota import QuotaReading, QuotaWindow
 
 GOLDEN = Path(__file__).parent / "golden" / "rollout_telemetry.jsonl"
 
@@ -170,35 +167,3 @@ def test_quota_preserves_reports_over_one_hundred_percent_and_unknown_reset():
 def test_usage_aggregation_does_not_add_cumulative_thread_history():
     used = Usage(input=5, cumulative=Usage(input=100), incomplete=False)
     assert sum_usage([used, used]) == Usage(input=10, incomplete=False)
-
-
-FIVE_HOUR = QuotaWindow(name="primary", used_percent=100, window_minutes=300, resets_at=1800000000.0)
-WEEKLY = QuotaWindow(name="secondary", used_percent=104, window_minutes=10080, resets_at=1800500000.0)
-PARTLY = QuotaWindow(name="secondary", used_percent=40, window_minutes=10080, resets_at=1800500000.0)
-
-
-@pytest.mark.parametrize(
-    ("windows", "reached", "expected"),
-    [
-        ((FIVE_HOUR, PARTLY), "rate_limit_reached", ("primary", True, 1800000000.0, "rate_limit_reached")),
-        ((FIVE_HOUR, WEEKLY), "rate_limit_reached", ("secondary", True, 1800500000.0, "rate_limit_reached")),
-        ((PARTLY,), "rate_limit_reached", (None, True, None, "rate_limit_reached")),
-        ((FIVE_HOUR,), "workspace_member_usage_limit_reached", ("primary", True, 1800000000.0, "workspace_member_usage_limit_reached")),
-        ((FIVE_HOUR,), "workspace_owner_credits_depleted", (None, True, None, "workspace_owner_credits_depleted")),
-        ((PARTLY,), "workspace_member_credits_depleted", (None, True, None, "workspace_member_credits_depleted")),
-        ((FIVE_HOUR,), "synthetic-private-value", ("primary", True, 1800000000.0, None)),
-        ((FIVE_HOUR, WEEKLY), None, (None, False, None, None)),
-    ],
-)
-def test_a_codex_reading_names_the_full_window_only_when_the_vendor_says_a_limit_was_reached(
-    windows: tuple[QuotaWindow, ...], reached: str | None, expected: tuple[str | None, bool, float | None, str | None]
-) -> None:
-    limit = QuotaReading(at=1.0, windows=windows, reached=reached).rate_limit()
-    assert (limit.window, limit.exhausted, limit.resets_at, limit.status) == expected
-
-
-@given(st.lists(st.dictionaries(st.text(max_size=5), st.none() | st.integers() | st.text(max_size=5), max_size=3), max_size=8))
-def test_quota_windows_reads_at_most_one_reading_per_event(events: list[dict[str, int | str | None]]) -> None:
-    readings = quota_windows(list(events))
-    assert len(readings) <= len(events)
-    assert all(reading.windows for reading in readings)
