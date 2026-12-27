@@ -1,0 +1,7 @@
+consumer = "yosefactory"
+software = "ui-capacity"
+why = "The factory's web page is assembled from these cubes; each one should evolve and be reused on its own."
+needs = "Stop hand-drawing license capacity — one row per license worst first, the amount left, the 5-hour and week bars with a hatched forecast, numbers older than an hour greyed and dated."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"

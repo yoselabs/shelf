@@ -1,24 +1,16 @@
-# ui: TypeScript cubes of the shelf
+# ui
 
-One pnpm workspace, one folder per package under `packages/`, npm name `@shelf/ui-<name>`, catalog name `ui-<name>` (kind `ui-lib`), tag `ui-<name>-vX.Y.Z`. A package ships its TypeScript source (`"main": "src/index.ts"`); there is no build, the consumer's bundler compiles it.
+TypeScript workspace of the factory's web page, one folder per package, like `packages/` for Python.
 
-Here: `just ui` installs, typechecks and tests the workspace. It is not part of `just check` until node and pnpm are pinned in `.config/mise.toml`.
+- `packages/<name>`: the cubes, npm name `@shelf/ui-<name>`, kind `ui-lib`, tagged `ui-<name>-vX.Y.Z`. Each ships its own source and has no build step. `contract` holds the shared types; the other cubes are framework-free.
+- `apps/factory`: the page that assembles the cubes (React and Base UI live here only). `pnpm build` writes one `index.html` into `packages/factory-ui`; `pnpm schemas` writes the JSON schemas of the snapshot and event lines there too.
 
-## Consuming
+Use one cube from another repository:
 
     pnpm add "github:yoselabs/shelf#ui-cost-v0.1.0&path:/ui/packages/cost"
 
-Tested from a clean folder (pnpm 10.28, node 22): the package installs from the git subfolder, and so does its dependency. Under vitest add `test: { server: { deps: { inline: [/@shelf\//] } } }`, since vitest does not compile TypeScript inside node_modules; Vite builds are fine.
+Cubes name each other by git ref; the workspace root maps them back to `workspace:*` for local work. In a consumer's vitest, add `test: { server: { deps: { inline: [/@shelf\//] } } }`.
 
-## Depending on a sibling
+`just ui` runs install, typecheck, tests, dependency rules, unused code, schemas, the build and a check that the page and schemas checked in are current. It is opt-in and needs node 22 and pnpm.
 
-`workspace:*` cannot be installed from a git subfolder, so a package names its sibling by the same git form, pinned to that sibling's tag, and the workspace root links it to the local copy:
-
-- `packages/cost/package.json`: `"@shelf/ui-contract": "github:yoselabs/shelf#ui-contract-v0.1.0&path:/ui/packages/contract"`
-- `ui/package.json`: `"pnpm": { "overrides": { "@shelf/ui-contract": "workspace:*" } }`
-
-At release the ref is the sibling's tag (it is a branch name in the first commit only because no tag exists yet).
-
-## Rules
-
-No React or Base UI in a package; CSS through `--yose-*` custom properties; strictness comes from `.config/blueprint/tsconfig.base.json`, which every tsconfig here extends.
+`pnpm lint` (biome on the shelf's floor, `biome.jsonc` extends it) still reports findings in code moved as it was (non-null assertions, nested ternaries, cognitive complexity, descending CSS specificity); `just ui` leaves it out until they are fixed.

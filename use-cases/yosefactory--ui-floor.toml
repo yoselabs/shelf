@@ -1,0 +1,7 @@
+consumer = "yosefactory"
+software = "ui-floor"
+why = "The factory's web page is assembled from these cubes; each one should evolve and be reused on its own."
+needs = "Stop hand-drawing the slot floor — one row per slot with its state, ticket, what it is doing and for how long, why it is free or waiting, and a strip of tickets waiting for a slot."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"

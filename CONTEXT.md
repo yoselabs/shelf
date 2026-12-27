@@ -21,7 +21,7 @@ One entry per term: a one-line definition, `_Avoid_:` names where a near-synonym
 - **Shelf**: the repo; the corpus of shared software pieces.
 - **MicroSoftware**: one reusable, ownable unit; its directory is its identity.
   _Avoid_: Implementation (a MicroSoftware is a Contract plus whichever Implementation currently wins its tests).
-- **Kind**: what sort of MicroSoftware it is: primitive, any-lib, composite, cli, framework, config-preset, skill, ui-lib (TypeScript source under `ui/packages`, tagged `ui-<name>-vX`) or tool (a meta package for tooling, not an importable app library; named descriptively, ADR 0008).
+- **Kind**: what sort of MicroSoftware it is: primitive, any-lib, composite, cli, framework, config-preset, skill, ui-lib (TypeScript source under `ui/packages`, tagged `ui-<name>-vX`; allowed by Deni on 2026-12-27) or tool (a meta package for tooling, not an importable app library; named descriptively, ADR 0008).
 - **Tier**: T0 primitive, T1 any-*, T2 composite; T3 Product is out of the shelf (the apps).
 - **Release**: a tag in the repo, namespaced per package (`anyllm-v0.2.0`); the version.
 - **Capability**: the stable "stop-caring" promise a MicroSoftware provides; what an app no longer must care about.

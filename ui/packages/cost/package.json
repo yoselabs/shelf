@@ -3,11 +3,16 @@
   "version": "0.1.0",
   "type": "module",
   "main": "src/index.ts",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
   "dependencies": {
-    "@shelf/ui-contract": "github:yoselabs/shelf#claude/project-thread-tg3i62-ui&path:/ui/packages/contract"
+    "@shelf/ui-contract": "github:yoselabs/shelf#ui-contract-v0.1.0&path:/ui/packages/contract"
   },
   "devDependencies": {
-    "vitest": "^3.2.7",
-    "jsdom": "^26.0.0"
+    "typescript": "^5.7.0",
+    "vitest": "^5.1.2",
+    "jsdom": "^31.3.0"
   }
 }

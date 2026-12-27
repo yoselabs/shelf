@@ -1,0 +1,7 @@
+consumer = "yosefactory"
+software = "factory-ui"
+why = "yosefactory.serve serves the factory's page and must not keep a node code base beside its Python one; it also checks what it writes against the page's schemas."
+needs = "page_dir() with index.html, snapshot_schema() and event_schema()."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"

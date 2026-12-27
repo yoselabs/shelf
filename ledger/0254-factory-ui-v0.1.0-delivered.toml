@@ -1,0 +1,10 @@
+seq = 254
+date = "2026-12-27"
+event = "delivery"
+software = "factory-ui"
+release = "factory-ui-v0.1.0"
+actor = "shelf"
+consumer = "yosefactory"
+verdict = ""
+cost = ""
+note = "The factory page built to one file plus the JSON schemas of the server snapshot and event lines, generated from the UI contract."

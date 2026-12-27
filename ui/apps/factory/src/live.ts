@@ -1,0 +1,175 @@
+import type { Trial } from "@shelf/ui-compare";
+import type {
+  CapacityLane,
+  CostRow,
+  FloorSlot,
+  HoldQuestion,
+  QuotaWait,
+  RunCard,
+  RunNeed,
+  RunStatus,
+  Ticket,
+  Warning,
+} from "@shelf/ui-contract";
+import type { LandingState } from "@shelf/ui-landing";
+import type { Stage } from "@shelf/ui-stages";
+
+export interface Snapshot {
+  cards: RunCard[];
+  slots: FloorSlot[];
+  queue: { id: string; title: string }[];
+  lanes: CapacityLane[];
+  questions: HoldQuestion[];
+  needRuns: RunNeed[];
+  costs: CostRow[];
+  tickets: Record<string, Ticket>;
+  statuses: Record<string, RunStatus>;
+  runs?: Record<string, { health?: string | undefined }> | undefined;
+  stages?: Record<string, Stage[]> | undefined;
+  waitingRuns?: (QuotaWait & { run: string })[] | undefined;
+  landing?: LandingState | undefined;
+  runLines?: import("@shelf/ui-contract").RunLine[] | undefined;
+  warnings?: import("@shelf/ui-contract").Warning[] | undefined;
+  cases?: { caseId: string; title: string; trials: Trial[] }[] | undefined;
+}
+
+export async function fetchSnapshot(): Promise<Snapshot | null> {
+  try {
+    const r = await fetch("api/state", { cache: "no-store" });
+    if (!r.ok) {
+      return null;
+    }
+    const j = (await r.json()) as Partial<Snapshot>;
+    if (!Array.isArray(j.cards)) {
+      return null;
+    }
+    return {
+      cards: j.cards,
+      slots: j.slots ?? [],
+      queue: j.queue ?? [],
+      lanes: j.lanes ?? [],
+      questions: j.questions ?? [],
+      needRuns: j.needRuns ?? [],
+      costs: j.costs ?? [],
+      tickets: j.tickets ?? {},
+      statuses: j.statuses ?? {},
+      stages: j.stages,
+      waitingRuns: j.waitingRuns,
+      landing: j.landing,
+      cases: j.cases,
+      runs: j.runs,
+      runLines: j.runLines,
+      warnings: normalizeWarnings(j.warnings),
+    };
+  } catch {
+    return null;
+  }
+}
+
+export function subscribe(onState: (s: Snapshot) => void): () => void {
+  const es = new EventSource("api/stream");
+  es.addEventListener("state", (e) => {
+    try {
+      const j = JSON.parse((e as MessageEvent<string>).data) as Snapshot;
+      if (Array.isArray(j.cards)) {
+        onState({ ...j, warnings: normalizeWarnings(j.warnings) });
+      }
+    } catch {}
+  });
+  return () => es.close();
+}
+
+export async function sendIntent(body: {
+  run: string;
+  kind: "answer" | "approve" | "stop" | "retry" | "dismiss_warning" | "confirm_warning";
+  id?: string | undefined;
+  action?: string | undefined;
+  question?: string | undefined;
+  value?: string | undefined;
+}): Promise<string> {
+  try {
+    const { token } = (await (await fetch("api/session")).json()) as { token: string };
+    const r = await fetch("api/intents", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Yose-Token": token },
+      body: JSON.stringify(body),
+    });
+    return r.ok ? "Sent. Waiting for the runner to confirm." : `The server refused it (${r.status}).`;
+  } catch {
+    return "The server is not answering.";
+  }
+}
+
+interface ServerWarning {
+  id: string;
+  code: string;
+  level: "notice" | "warn";
+  run: string;
+  node?: string | undefined;
+  at: number;
+  title: string;
+  detail?: string | undefined;
+  observed?: number | undefined;
+  expected?: number | undefined;
+  unit?: string | undefined;
+  dismissed?: { at: number; verdict: "expected" | "real" } | undefined;
+}
+const UNIT: Record<string, "tokens" | "usd" | "sec" | "attempts" | "pct" | "count"> = {
+  times: "count",
+  usd: "usd",
+  seconds: "sec",
+  tokens: "tokens",
+  attempts: "attempts",
+  percent: "pct",
+  commands: "count",
+};
+const KIND: Record<string, string> = {
+  repeat: "retry_loop",
+  fail_streak: "retry_loop",
+  tries: "retry_loop",
+  retry_blind: "preflight",
+  tool_hung: "stuck",
+  node_time: "stuck",
+  dead_agent: "stuck",
+  time_vs_usual: "slow",
+  over_budget: "burn",
+  near_budget: "burn",
+  cost_blind: "burn",
+  cost_vs_usual: "burn",
+  tokens_vs_usual: "burn",
+  context: "burn",
+  compactions: "burn",
+  quota: "quota",
+  loop_bound: "preflight",
+  missing_tool: "preflight",
+  budget_low: "preflight",
+  harness: "preflight",
+};
+function normalizeWarnings(ws: unknown): Warning[] | undefined {
+  if (!Array.isArray(ws)) {
+    return undefined;
+  }
+  return ws.map((w): Warning => {
+    if (!("code" in w)) {
+      return w as Warning;
+    }
+    const x = w as ServerWarning;
+    return {
+      id: x.id,
+      kind: !x.run && x.code === "quota" ? "preflight" : (KIND[x.code] ?? x.code),
+      severity: x.level === "warn" ? "bad" : "warn",
+      scope: x.run ? "run" : "factory",
+      run: x.run || undefined,
+      stage: x.node,
+      since: x.at,
+      value: x.observed,
+      usual: x.expected,
+      unit: x.unit ? UNIT[x.unit] : undefined,
+      text: x.title,
+      score: x.level === "warn" ? 2 : 1,
+      evidence: x.detail ? [{ label: x.detail, run: x.run || undefined, stage: x.node }] : [],
+      actions: x.run && x.level === "warn" ? ["stop"] : [],
+      dismissed: x.dismissed ? { at: x.dismissed.at, value: x.observed, verdict: x.dismissed.verdict } : undefined,
+    };
+  });
+}

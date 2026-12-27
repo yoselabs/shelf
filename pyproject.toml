@@ -72,6 +72,7 @@ any-question = { workspace = true }
 any-allowlist = { workspace = true }
 any-test-results = { workspace = true }
 any-repo-detect = { workspace = true }
+factory-ui = { workspace = true }
 any-stall = { workspace = true }
 any-budget = { workspace = true }
 any-route = { workspace = true }
@@ -215,6 +216,7 @@ testpaths = [
     "packages/any-allowlist/tests",
     "packages/any-test-results/tests",
     "packages/any-repo-detect/tests",
+    "packages/factory-ui/tests",
     "packages/any-stall/tests",
     "packages/any-budget/tests",
     "packages/any-route/tests",
@@ -357,6 +359,7 @@ root_packages = [
     "any_allowlist",
     "any_test_results",
     "any_repo_detect",
+    "factory_ui",
     "any_stall",
     "any_budget",
     "any_route",
@@ -487,6 +490,7 @@ source_modules = [
     "any_allowlist",
     "any_test_results",
     "any_repo_detect",
+    "factory_ui",
     "any_stall",
     "any_budget",
     "any_route",
@@ -619,6 +623,7 @@ modules = [
     "any_allowlist",
     "any_test_results",
     "any_repo_detect",
+    "factory_ui",
     "any_stall",
     "any_budget",
     "any_route",
@@ -988,7 +993,7 @@ search-path = ["tools/exemption", "tools/tag_check", "tools/consumer_smoke", "to
 #
 # docs/thoughts and docs/research are raw evidence (quoted owner words, tool output, notes written in passing), kept as written.
 # Shell activity corpus is captured source: search expressions must retain their original spelling.
-skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache,docs/thoughts/*,docs/research/*,packages/*/bench/corpus/*,packages/*/bench/outputs/*,packages/*/tests/fixtures/*.html,packages/any-shell-policy/tests/read_only_corpus.jsonl"
+skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache,docs/thoughts/*,docs/research/*,packages/*/bench/corpus/*,packages/*/bench/outputs/*,packages/*/tests/fixtures/*.html,packages/factory-ui/src/factory_ui/page/*,packages/factory-ui/src/factory_ui/contract/*,packages/any-shell-policy/tests/read_only_corpus.jsonl"
 # doctrine/glossary coinages the dictionary flags but we mean on purpose.
 ignore-words-list = "notin,wins,ontology,noqa,crate,ba,te,alls,errorprone,haa,statics,uptodate"
 # A glob's case class (`[Ll]ibrary/` in a .gitignore) is not a word.
@@ -1827,6 +1832,7 @@ ancestors = [
     "any_allowlist",
     "any_test_results",
     "any_repo_detect",
+    "factory_ui",
     "any_stall",
     "any_budget",
     "any_route",

@@ -1,0 +1,7 @@
+consumer = "yosefactory"
+software = "ui-ticket"
+why = "The factory's web page is assembled from these cubes; each one should evolve and be reused on its own."
+needs = "Stop hand-drawing a ticket's work view — what we are doing, what blocks it, the acceptance list with progress, safe links; read-only."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"

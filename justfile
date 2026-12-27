@@ -35,7 +35,7 @@ adr-check:
 # could not pin it). A release is bump, merge, tag, so the next gate after an untagged merge is the one that stops. Offline it reads local tags.
 [group('gate')]
 ui:
-    cd ui && pnpm install --frozen-lockfile && pnpm typecheck && pnpm test
+    cd ui && pnpm install --frozen-lockfile && pnpm typecheck && pnpm test && pnpm arch && pnpm unused && pnpm schemas && pnpm build && git diff --exit-code -- ../packages/factory-ui/src
 
 [group('gate')]
 tag-check:

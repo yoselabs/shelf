@@ -27,7 +27,9 @@ export function cost(el: HTMLElement, rows: CostRow[]): Cost {
         const fill = document.createElement("i");
         fill.style.width = `${ceil > 0 ? Math.min(100, (r.spent / ceil) * 100) : 0}%`;
         bar.append(fill);
-        if (ceil > 0 && r.spent >= ceil) d.dataset.over = "true";
+        if (ceil > 0 && r.spent >= ceil) {
+          d.dataset.over = "true";
+        }
         val.textContent = `$${r.spent.toFixed(2)}${ceil > 0 ? ` / $${ceil.toFixed(2)}` : ""}`;
       }
       d.append(name, bar, val);
