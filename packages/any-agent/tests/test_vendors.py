@@ -23,6 +23,39 @@ def test_a_vendor_adds_words_to_the_common_ones():
     assert reason("Invalid schema for response_format", only=("openai",)) == "bad_request"
 
 
+@pytest.mark.parametrize("only", [(), ("openai",)])
+@pytest.mark.parametrize(
+    ("message", "expected", "exhaustion"),
+    [
+        ("Your workspace is out of credits. Add credits to continue.", "credit_exhausted", "credit_exhausted"),
+        (
+            "Your workspace is out of credits. Ask your workspace owner to refill in order to continue.",
+            "credit_exhausted",
+            "credit_exhausted",
+        ),
+        ("You hit your spend cap set in your workspace. Increase your spend cap to continue.", "credit_exhausted", "credit_exhausted"),
+        (
+            "You hit your spend cap set by the owner of your workspace. Ask an owner to increase your spend cap to continue.",
+            "credit_exhausted",
+            "credit_exhausted",
+        ),
+        ("You exceeded your current quota, please check your plan and billing details", "credit_exhausted", "credit_exhausted"),
+        ('{"error":{"type":"insufficient_quota","code":"insufficient_quota"}}', "credit_exhausted", "credit_exhausted"),
+        ("You\u2019ve hit your usage limit. Visit https://chatgpt.com/settings/usage to purchase more credits", "rate_limited", "none"),
+        ("You\u2019ve hit your usage limit.", "rate_limited", "none"),
+        ("exceeded retry limit, last status: 429 Too Many Requests", "rate_limited", "none"),
+        ("quota exceeded for this minute", "rate_limited", "none"),
+    ],
+)
+def test_codex_spend_cap_and_spent_quota_messages_are_credit_exhaustion(
+    message: str, expected: str, exhaustion: str, only: tuple[str, ...]
+) -> None:
+    outcome = classify(1, message, only=only, harness="codex")
+    assert outcome is not None
+    assert (outcome.reason, outcome.exhaustion) == (expected, exhaustion)
+    assert vendors.words(only).spend.search(message) or expected == "rate_limited"
+
+
 def test_the_common_words_hold_for_any_vendor_choice():
     for only in ((), ("anthropic",), ("openai",), ("xai",)):
         assert reason("429 too many requests", only=only) == "rate_limited"
