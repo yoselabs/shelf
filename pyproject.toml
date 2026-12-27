@@ -955,6 +955,8 @@ ignore_imports = [
 # counted. A run must end at `0 errors` with no warning tail.
 [tool.pyrefly]
 extends = ".config/blueprint/pyrefly.base.toml"
+# The frozen counts in .config/rule-floor.json are macOS counts: every host checks the macOS branches.
+python-platform = "darwin"
 # Editable workspace sources appear on the interpreter search path; they are still project code.
 disable-project-excludes-heuristics = true
 project-includes = ["packages", "tools", "tests", "conftest.py"]
