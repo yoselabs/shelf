@@ -84,7 +84,6 @@ atomic-io = { workspace = true }
 sqlite-sidecar = { workspace = true }
 sqlite-backup = { workspace = true }
 any-workflow = { workspace = true }
-# any-sandbox composes child-env.
 any-sandbox = { workspace = true }
 sqlite-journal = { workspace = true }
 # any-agent composes stream-proc, child-env and app-dirs.
@@ -924,7 +923,6 @@ ignore_imports = [
     "sqlite_backup -> atomic_io",
     "any_workflow.load -> any_yaml",
     "any_workflow.load -> content_digest",
-    "any_sandbox.run -> child_env",
     "sqlite_journal -> any_pipeline",
     "sqlite_journal -> sqlite_sidecar",
     "any_mailbox -> atomic_io",

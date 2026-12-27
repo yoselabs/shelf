@@ -5,19 +5,21 @@ credential paths you name, cannot reach the network, and gets only the environme
 cannot enforce that, it refuses with `UnenforceableError` and runs nothing: there is no open fallback.
 
 ```python
+from child_env import build_env
+
 from any_sandbox import Box, UnenforceableError, credential_paths, run
 
-box = Box(writable=(work,), hidden=credential_paths(Path.home()), env_allow=("GIT_*",))
+box = Box(writable=(work,), hidden=credential_paths(Path.home()))
 try:
-    done = run(box, ["make", "test"], parent_env=os.environ, cwd=work)
+    done = run(box, ["make", "test"], env=build_env(os.environ, allow=("GIT_*",)), cwd=work)
 except UnenforceableError as e:
     print("cannot sandbox here:", e.reason)
 ```
 
-Default view: `run(Box(writable=..., hidden=...), argv, parent_env=...)`: write only there, no network, hidden paths unreadable.
-Opt-ins: `frozen` (read-only inside a writable parent), `reopened` (a cache kept under a hidden folder), `temp=False`, `env_allow` / `env_extra`.
+Default view: `run(Box(writable=..., hidden=...), argv, env=...)`: write only there, no network, hidden paths unreadable.
+Opt-ins: `frozen` (read-only inside a writable parent), `reopened` (a cache kept under a hidden folder), `temp=False`.
 
-- `Box(writable, hidden=(), frozen=(), temp=True, reopened=(), env_allow=(), env_extra={})`: absolute folders. `frozen` stays
+- `Box(writable, hidden=(), frozen=(), temp=True, reopened=())`: absolute folders. `frozen` stays
   read-only even under a writable parent or the temp folders (except inside `writable`). `temp=False` makes the shared temp
   folders read-only too. `reopened` is read-write even inside a hidden folder. `.env` and `.env.*` files are always hidden;
   `.env.example`, `.sample`, `.template`, `.dist` stay readable. The network is always off.
@@ -25,9 +27,8 @@ Opt-ins: `frozen` (read-only inside a writable parent), `reopened` (a cache kept
   is cached, hold the answer. `require()` raises `UnenforceableError` instead.
 - `wrap(box, command) -> argv` (checks the machine first) for a caller that spawns itself; `profile(box) -> str` for one that
   writes the profile into a script: it is pure and runs nothing, so pair it with `check()`.
-- `run(box, command, *, parent_env, cwd, timeout)` captures output. The child's env is `child_env(box, parent_env)`:
-  `child_env.build_env` with `env_allow` and `env_extra` (the default inherit list plus the allowed names; credential-looking
-  names never pass a pattern; `env_extra` is added last). The caller's own env never leaks past that.
+- `run(box, command, *, env, cwd, timeout)` captures output and gives the child exactly `env`. Build it with
+  `child_env.build_env` (an allow-list); this package does not import child-env, so the caller's own env never leaks by accident.
 - Who gets which folders and credentials is the caller's policy. `credential_paths(home)` is only a starting list.
 
 ## Known limits (read before trusting it)

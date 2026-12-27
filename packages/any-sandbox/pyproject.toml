@@ -1,13 +1,12 @@
 [project]
 name = "any-sandbox"
 version = "0.1.0"
-description = "Run a command with one writable folder set, no credential files and no network, or say plainly that this machine cannot enforce that: a macOS sandbox-exec profile built from a Box, a probe that the sandbox really runs, a typed Unenforceable refusal elsewhere (never an open run), and the allowlist env from child-env."
+description = "Run a command with one writable folder set, no credential files and no network, or say plainly that this machine cannot enforce that: a macOS sandbox-exec profile built from a Box, a probe that the sandbox really runs, a typed Unenforceable refusal elsewhere (never an open run)."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]
 requires-python = ">=3.12"
 license = "Apache-2.0"
 dependencies = [
-    "child-env>=0.5.0,<1",
 ]
 
 [dependency-groups]

@@ -1,11 +1,7 @@
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING
-
-if TYPE_CHECKING:
-    from collections.abc import Mapping
 
 CREDENTIALS = (
     ".ssh",
@@ -36,8 +32,6 @@ class Box:
     frozen: tuple[Path, ...] = ()
     temp: bool = True
     reopened: tuple[Path, ...] = ()
-    env_allow: tuple[str, ...] = ()
-    env_extra: Mapping[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
         for p in (*self.writable, *self.hidden, *self.frozen, *self.reopened):

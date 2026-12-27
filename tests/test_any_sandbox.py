@@ -8,7 +8,7 @@ from typing import TYPE_CHECKING
 
 import any_sandbox
 import pytest
-from any_sandbox import Box, UnenforceableError, check, child_env, credential_paths, profile, require, run, wrap
+from any_sandbox import Box, UnenforceableError, check, credential_paths, profile, require, run, wrap
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -41,7 +41,7 @@ def world(tmp_path: Path) -> dict[str, Path]:
 
 def boxed(w: dict[str, Path], command: list[str]) -> subprocess.CompletedProcess[str]:
     box = Box(writable=(w["work"],), hidden=credential_paths(w["home"]), temp=False)
-    return run(box, command, parent_env=ENV, cwd=w["work"])
+    return run(box, command, env=ENV, cwd=w["work"])
 
 
 def test_the_writable_folder_is_writable(world: dict[str, Path]) -> None:
@@ -80,27 +80,21 @@ def test_a_frozen_folder_inside_a_writable_one_stays_read_only(world: dict[str, 
     scratch = world["work"] / ".scratch"
     scratch.mkdir()
     box = Box(writable=(scratch,), frozen=(world["work"],), temp=False)
-    assert run(box, write(scratch / "a"), parent_env=ENV).returncode == 0
-    assert run(box, write(world["work"] / "b"), parent_env=ENV).returncode != 0
+    assert run(box, write(scratch / "a"), env=ENV).returncode == 0
+    assert run(box, write(world["work"] / "b"), env=ENV).returncode != 0
 
 
-def test_the_child_gets_the_allowlist_env_not_the_callers(world: dict[str, Path]) -> None:
-    parent = {**ENV, "HOME": str(world["home"]), "GITHUB_TOKEN": "t", "KEEP_ME": "k", "OTHER": "o"}
-    box = Box(writable=(world["work"],), temp=False, env_allow=("KEEP_ME",), env_extra={"ADDED": "a"})
-    code = "import os; print(sorted(k for k in os.environ if k in {'KEEP_ME','ADDED','GITHUB_TOKEN','OTHER'}))"
-    r = run(box, py(code), parent_env=parent)
-    assert r.stdout.strip() == "['ADDED', 'KEEP_ME']"
+def test_the_child_gets_exactly_the_env_it_is_given(world: dict[str, Path]) -> None:
+    env = {**ENV, "HOME": str(world["home"]), "KEEP_ME": "k"}
+    box = Box(writable=(world["work"],), temp=False)
+    code = "import os; print(sorted(k for k in os.environ if k in {'KEEP_ME','GITHUB_TOKEN','OTHER'}))"
+    r = run(box, py(code), env=env)
+    assert r.stdout.strip() == "['KEEP_ME']"
 
 
 def test_the_machine_here_passes_its_own_probe() -> None:
     assert check() is None
     require()
-
-
-def test_the_env_is_the_allowlist_one_without_running_anything(tmp_path: Path) -> None:
-    box = Box(writable=(tmp_path,), env_allow=("KEEP_ME",), env_extra={"ADDED": "a"})
-    env = child_env(box, {"PATH": "/p", "KEEP_ME": "k", "OTHER": "o", "AWS_SECRET_ACCESS_KEY": "s"})
-    assert env == {"PATH": "/p", "KEEP_ME": "k", "ADDED": "a"}
 
 
 @pytest.mark.parametrize("system", ["linux", "win32", "freebsd14"])
@@ -120,7 +114,7 @@ def test_another_system_is_refused_with_a_typed_error_and_nothing_runs(
     with pytest.raises(UnenforceableError, match=system):
         wrap(box, ["true"])
     with pytest.raises(UnenforceableError, match=system):
-        run(box, ["true"], parent_env={})
+        run(box, ["true"], env={})
 
 
 def test_a_probe_that_fails_is_reported_not_swallowed() -> None:

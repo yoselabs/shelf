@@ -7,4 +7,4 @@ capability = "Stop re-deriving the sandbox profile — run a command that writes
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Extracted from any-agent harnesses/opencode_sandbox.py (profile builder and probe), paired with child-env's build_env. Policy (who gets which folders and credentials) stays with the caller. Known limit: a macOS deny-list that has not had a hostile trial; do not trust it with publish credentials yet. Born candidate; no release tag created by this change."
+notes = "Extracted from any-agent harnesses/opencode_sandbox.py (profile builder and probe). The caller builds the child env (child-env's build_env) and passes it to run. Policy (who gets which folders and credentials) stays with the caller. Known limit: a macOS deny-list that has not had a hostile trial; do not trust it with publish credentials yet. Born candidate; no release tag created by this change."
