@@ -380,3 +380,38 @@ def test_later_step_that_stops_normally_is_not_a_refusal() -> None:
     summary, result = settled(h)
     assert summary.refusal == ""
     assert result.state == "done"
+
+
+def stepped(h: OpenCodeHarness, **part: Json) -> None:
+    tokens: dict[str, Json] = {"input": 5, "output": 2, "reasoning": 0, "cache": {"read": 0, "write": 0}}
+    h.parse_line(json.dumps({"type": "step_finish", "sessionID": "ses_1", "part": {"reason": "stop", "tokens": tokens, **part}}))
+
+
+@pytest.mark.parametrize(
+    ("price", "part", "cost"),
+    [
+        ("catalog", {}, None),
+        ("catalog", {"cost": 0}, 0.0),
+        ("catalog", {"cost": 0.25}, 0.25),
+        ("unknown", {"cost": 0.25}, None),
+        ("free", {}, 0.0),
+    ],
+)
+def test_unreported_cost_is_unknown_and_a_reported_zero_stays_zero(price: str, part: dict[str, Json], cost: float | None) -> None:
+    assert OpenCodeHarness(Profile(price=price), env={}).summary(1, "", "", None, timed_out=False).cost is None
+    h = OpenCodeHarness(Profile(price=price), env={})
+    stepped(h, **part)
+    s = h.summary(0, "", "", None, timed_out=False)
+    assert s.cost == cost
+    assert s.res["cost"] == cost
+    assert cost is None or isinstance(s.cost, float)
+
+
+def test_a_stated_reset_on_a_usage_limit_is_an_exhausted_window(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("any_agent.quota._now", lambda: 1000.0)
+    h = OpenCodeHarness(Profile(price="catalog"), env={})
+    h.evidence.error = "You have hit your usage limit. Try again in 3 hours 12 minutes."
+    limits = h.summary(1, "", "", None, timed_out=False).rate_limits
+    assert [(x.window, x.exhausted, x.resets_at) for x in limits] == [(None, True, 1000.0 + 3 * 3600 + 12 * 60)]
+    h.evidence.error = "Rate limit reached, please try again in 20s"
+    assert h.summary(1, "", "", None, timed_out=False).rate_limits == ()

@@ -48,3 +48,21 @@ def test_try_again_at_on_a_day_the_clocks_change_keeps_the_offset_of_the_time_na
     finally:
         monkeypatch.undo()
         time.tzset()
+
+
+def test_codex_usage_limit_retry_suffixes_give_the_reset() -> None:
+    wall = dt.datetime.fromtimestamp(T).astimezone().replace(tzinfo=None)
+    later = (wall + dt.timedelta(hours=3)).replace(second=0, microsecond=0)
+    clock = later.strftime("%I:%M %p").lstrip("0")
+    assert parse_reset(f"You\u2019ve hit your usage limit. Try again at {clock}.", T)[0] == later.astimezone().timestamp()
+    assert parse_reset("or try again in 3 hours 12 minutes.", T)[0] == T + 3 * 3600 + 12 * 60
+    assert parse_reset("You\u2019ve hit your usage limit. Try again later.", T) == (None, None)
+
+
+def test_codex_dated_retry_suffix_gives_the_reset() -> None:
+    for day, stamp in ((26, "Oct 26th"), (31, "Oct 31st"), (2, "Nov 2nd"), (3, "Nov 3rd")):
+        month = 10 if day > 25 else 11
+        text = f"purchase more credits or try again at {stamp}, 2026 3:12 PM."
+        assert parse_reset(text, T)[0] == time.mktime((2026, month, day, 15, 12, 0, 0, 0, -1))
+    assert parse_reset("try again at Foo 26th, 2026 3:12 PM.", T) == (None, None)
+    assert parse_reset("try again at Oct 26th, 2020 3:12 PM.", T) == (None, None)

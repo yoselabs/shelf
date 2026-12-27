@@ -57,6 +57,14 @@ def _unsupported(text: str, src: str, harness: str) -> UnsupportedModel | None:
     return UnsupportedModel("model_unsupported", f"{advice}\n{text}", src, harness, version.upgrade)
 
 
+HARNESS_LOGIN = {"pi": r"No API key found for \S+"}
+
+
+def _login(text: str, harness: str, w: vendors.Words) -> bool:
+    own = HARNESS_LOGIN.get(harness)
+    return bool(w.login.search(text) or (own and re.search(own, text, re.IGNORECASE)))
+
+
 def _ours(s: Mapping[str, Json], timed_out: bool, w: vendors.Words) -> Outcome | None:
     if s.get("secret"):
         return Outcome("secrets", str(s["secret"]), "ours")
@@ -84,12 +92,12 @@ def _by_status(http: Json, text: str, src: str) -> Outcome | None:
     return Outcome("bad_request", text, src)
 
 
-def _by_text(text: str, src: str, work_seen: bool, w: vendors.Words) -> Outcome | None:
+def _by_text(text: str, src: str, work_seen: bool, w: vendors.Words, harness: str) -> Outcome | None:
     if w.credit.search(text):
         return Outcome("credit_exhausted", text, src)
     if w.limit.search(text):
         return Outcome("rate_limited", text, src)
-    if w.login.search(text):
+    if _login(text, harness, w):
         return Outcome("logged_out", text, src)
     if w.bad_request.search(text):
         return Outcome("bad_request", text, src)
@@ -98,12 +106,12 @@ def _by_text(text: str, src: str, work_seen: bool, w: vendors.Words) -> Outcome 
     return None
 
 
-def _refused(category: str, text: str, src: str, w: vendors.Words) -> Outcome:
+def _refused(category: str, text: str, src: str, w: vendors.Words, harness: str) -> Outcome:
     if w.credit.search(text):
         return Outcome("credit_exhausted", text, src)
     if w.limit.search(text):
         return Outcome("rate_limited", text, src)
-    if w.login.search(text):
+    if _login(text, harness, w):
         return Outcome("logged_out", text, src)
     return Outcome("refused", category, "harness")
 
@@ -144,10 +152,13 @@ def _classify_reason(
     if status in (401, 403, 429):
         return _by_status(status, text, src)
     if s.get("refusal"):
-        return _refused(str(s["refusal"]), text, src, w)
-    unsupported = None if w.credit.search(text) or w.limit.search(text) or w.login.search(text) else _unsupported(text, src, harness)
+        return _refused(str(s["refusal"]), text, src, w, harness)
+    unsupported = None if w.credit.search(text) or w.limit.search(text) or _login(text, harness, w) else _unsupported(text, src, harness)
     return (
-        unsupported or _by_status(status, text, src) or _by_text(text, src, work_seen, w) or _by_exit(code, vendor_event, stderr, work_seen)
+        unsupported
+        or _by_status(status, text, src)
+        or _by_text(text, src, work_seen, w, harness)
+        or _by_exit(code, vendor_event, stderr, work_seen)
     )
 
 

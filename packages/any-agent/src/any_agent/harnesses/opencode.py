@@ -15,6 +15,7 @@ from any_agent.context import ContextUsage, context_input
 from any_agent.harnesses import opencode_sandbox as box
 from any_agent.harnesses.opencode_sandbox import Sandbox
 from any_agent.protocol import Evidence, LaunchInputs, LaunchSpec, Quiet, Summary
+from any_agent.quota import stated_limit
 from any_agent.tool_call import file_paths
 from any_agent.watch import Limits
 
@@ -341,7 +342,8 @@ class OpenCodeHarness(Quiet):
         e = self.evidence
         text = e.last.strip()
         acct = acct_close(acct_fold(e.steps), self.profile.price)
-        cost = num((acct or {}).get("cost_usd"))
+        paid = (acct or {}).get("cost_usd")
+        cost = float(paid) if isinstance(paid, int | float) else None
         res: dict[str, Json] = {
             "text": text,
             "ref": e.ref,
@@ -364,7 +366,8 @@ class OpenCodeHarness(Quiet):
             stderr="",
             work=e.work,
             stands=bool(text) and not e.error and not e.refusal,
-            cost=float(cost),
+            cost=cost,
+            rate_limits=stated_limit(why),
             tail=err or text,
             model=e.model,
             harness_version=e.harness_version,

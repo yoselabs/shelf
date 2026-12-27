@@ -21,7 +21,7 @@ from any_agent.harnesses import codex_rollout as rollout
 from any_agent.harnesses.codex_overlay import CodexHomes, CodexOverlay
 from any_agent.policy_hook import PolicyHook, deny
 from any_agent.protocol import Evidence, LaunchInputs, LaunchSpec, Quiet, Summary
-from any_agent.quota import quota_windows
+from any_agent.quota import quota_windows, stated_limit
 from any_agent.rollout import RolloutTurn, rollout_turns
 from any_agent.sealed import SealedDir
 from any_agent.watch import Limits
@@ -390,7 +390,7 @@ class CodexHarness(Quiet):
         return Summary(
             context=used.context if used and used.context is not None else e.context,
             text=text,
-            rate_limits=e.rate_limits + limits,
+            rate_limits=e.rate_limits + limits + stated_limit(e.error, e.rate_limits + limits),
             rc=rc,
             res=res,
             vendor=self.vendor_error(rc),

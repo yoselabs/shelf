@@ -61,6 +61,14 @@ the window used, 0.0 to 1.0, from Claude's `utilization`; absent, non-numeric, n
 Codex reports leave `on_credits` False and `used` None; read `QuotaWindow.used_percent` for Codex.
 Claude's rejected `rate_limit_event` and Codex quota reports with `reached` prove window exhaustion; existing credit-exhausted
 vendor words prove credit exhaustion. Generic HTTP 429, rate-limit text and login failures alone yield `none`.
+`reached` is Codex's `rate_limit_reached_type`, never a window name: `QuotaReading.rate_limit()` names the window at or
+above 100 % used (the later reset when both are); a credit-depleted type names no
+window, and any type with no full window keeps `window` and `resets_at` None. A Codex, OpenCode or Pi error that says `usage limit` and states a
+reset `parse_reset` reads (`try again in 3 hours 12 minutes`, `Try again at 3:12 PM.`, `try again at Dec 28th, 2026 3:12 PM.`)
+adds `RateLimit(window=None, exhausted=True, resets_at=...)` unless quota telemetry already proved a reset; a limit
+message without a stated reset adds nothing.
+OpenAI words (`vendors/openai.py`): `spend cap`, `insufficient_quota`, `exceeded your current quota` and Codex's
+`Quota exceeded. Check your plan and billing details.` are credit exhaustion; `You’ve hit your usage limit ...` stays a limit.
 Pass `summary.rate_limits` to `classify(..., rate_limits=...)`; `attempt_outcome` does this automatically.
 A Codex rollout is found by thread id under `sessions/` and `archived_sessions/`, also as a reverted thread's
 `rollout-<ts>-<thread>_<rollout>.jsonl` and compressed as `.jsonl.zst`; the newest uncompressed file wins. A `.zst` rollout is read
@@ -98,7 +106,7 @@ replace the latest call's count with the summary's size. Paid/cumulative usage i
 | Codex | `last_token_usage.input_tokens`; rollout recovery scoped to the invocation on resume | `info.model_context_window` | `compacted` / `context_compacted` paired once | All three, read from the rollout file |
 | Claude | Main-loop message input plus cache read/write | Answering model's `modelUsage.contextWindow` when reported | Distinct `system/compact_boundary` entries | Tokens and compactions; the window stays None until the result |
 | OpenCode | Step input plus cache read/write | None | None | Tokens |
-| Pi | Completed message input plus cache read/write | None | None | Tokens |
+| Pi | Completed message input plus cache read/write | None | `compaction_end` with a result and not aborted | Tokens and compactions |
 
 Codex `--json` stdout never carries token counts or compactions. Once `thread.started` names the thread, the harness reads the
 new whole lines of its rollout file as stdout lines arrive, at most once every `codex_rollout.TAIL_EVERY_S` seconds, so a
@@ -411,6 +419,7 @@ validate the returned answer. Keep the raw outcome alongside answer validity:
 valid JSON does not establish execution success, and existing answer-grace/stands
 facts must not be replaced with an rc-only decision. Usage absent from the harness
 remains unknown; `Summary.cost` defaults to None, while a reported zero remains 0.0.
+This holds for Claude, OpenCode and Pi: no step with a cost is None, never 0.0 (OpenCode's free profile is a known 0.0).
 
 If harness summary construction fails, `RunOutcome.problems` retains an
 `AttemptProblem(stage="summary")` with the original exception. The result keeps
@@ -559,7 +568,7 @@ Persist that marker per attempt when projecting records for later aggregation.
 
 ## PI JSON harness (0.26.0)
 
-`PiHarness(env=environment)` implements the same Harness protocol for PI 1.10.0.
+`PiHarness(env=environment)` implements the same Harness protocol for PI 1.12.0.
 Pass `access_policy=PiAccess()` in LaunchInputs to explicitly accept an unsandboxed
 process. PI has **no built-in sandbox**: `supported()` returns False for constrained
 lanes, and sandbox flags, read roots and other harness access policies are refused.
@@ -579,6 +588,13 @@ Completed assistant `message_end` records supply text, thinking, model and usage
 streaming updates and repeated usage in `turn_end` are not counted. Input includes
 fresh input plus cache reads and writes; cached and cache_write remain separate.
 Raw usage including provider cost is retained in evidence steps and summary steps.
+`Summary.cost` sums `usage.cost.total` over completed assistant messages and compaction summaries
+(`compaction_end.result.usage`, kept as a step marked `compaction`); None when no step carried a cost.
+Usage on tool-result messages is not counted. A `compaction_end` with a result and `aborted` false adds one to
+`ContextUsage.compactions` and emits the `ContextUsage` event; an aborted or failed one does not.
+`auto_retry_start` emits `Reconnecting(n=attempt, of=maxAttempts, text=errorMessage)`. PI's other lifecycle events
+(`compaction_start`, `queue_update`, `entry_appended`, `session_info_changed`, `thinking_level_changed`,
+`summarization_retry_*`, `bash_execution_update`) are silent rather than `Unknown`.
 `turn_end` counts turns; only successful `agent_settled` establishes `answered` and
 `stands`. Aborted, interrupted or unsettled streams report incomplete usage.
 `agent_end` alone is insufficient ([PI JSON reference](https://github.com/earendil-works/pi/blob/main/packages/coding-agent/docs/json.md)).
@@ -589,14 +605,15 @@ unreported exit/output remain None. Other tools retain their complete JSON argum
 PI_CODING_AGENT_SESSION_DIR, PI_CODING_AGENT_DIR/sessions, or HOME/.pi/agent/sessions;
 an explicit existing JSONL path also works. No authentication files are inspected.
 `login_probe` returns `(None, "Cannot tell: ...")`: use provider readiness plus
-`require_pin(HarnessPin("pi", "1.10.0"), exe, env)` and a cheap canary to establish
+`require_pin(HarnessPin("pi", "1.12.0"), exe, env)` and a cheap canary to establish
 readiness. Launch queries `--version`; a session header's version is a storage
 format version, never a CLI version. Deadlines are conservative initial values,
 not measured authenticated performance.
 
 The golden `pi_no_credentials.jsonl` is a real PI 1.8.0 tool-free gpt-4o-mini attempt:
 stdout contained only the session header, stderr said `No API key found for openai.`,
-and exit status was 1. The successful `pi_session.jsonl` fixture uses documented
+and exit status was 1; PI 1.12.0 printed the same. `classify(..., harness="pi")` reads `No API key found for <provider>.`
+as `logged_out` (a PI word in `classify.HARNESS_LOGIN`, not a vendor word). The successful `pi_session.jsonl` fixture uses documented
 event shapes; it is not an authenticated capture. No working credentials were found
 by readiness checks for OpenAI, Anthropic, OpenAI Codex or Google.
 
@@ -654,7 +671,7 @@ never implicitly admitted: callers may admit PI with a visible warning while
 requiring verified login for other harnesses. This API performs the harness's
 existing login probe; it does not establish an authenticated canary.
 
-PI requires the documented 1.10.0 exact pin by default; pass a HarnessPin to name
+PI requires the documented 1.12.0 exact pin by default; pass a HarnessPin to name
 another verified contract. A pin's kind must match. Other CLIs report version
 evidence without claiming compatibility unless given a pin; a missing report
 is None. OpenCode also requires its sandbox and vendor preflight, and free
@@ -711,7 +728,7 @@ Offline misses are cached too. Missing curl, offline, malformed metadata and cac
 Exact pins still fail on drift. A cold check adds at most about one second per harness; cached evidence lasts one hour.
 Grok and ZAI profiles report the OpenCode release and share that cache.
 
-PI is pinned by any-agent to 1.10.0; a newer pi fails readiness. Its `pinned` field names the readiness pin,
+PI is pinned by any-agent to 1.12.0; a newer pi fails readiness. Its `pinned` field names the readiness pin,
 `latest` remains upstream evidence, and `behind` is always False: latest is not its target. Compare `installed` with
 `pinned` for drift, including a newer installation; readiness rejects it. `pi update` is the native upgrade hint;
 it can install a newer release, which still needs adapter verification before moving the exact pin.
@@ -742,10 +759,17 @@ the adapter using the existing configuration and `m5/qwen4-oq4e` completed in 6.
 (exit 0, reply `ok`). The JSON stream ended with `turn_end`, `agent_end`, `agent_settled`; the adapter emitted
 `Started`, `Msg`, `Tokens`, `TurnDone` and recognized a settled answer. No tool events occurred.
 
+PI 1.10.0 → 1.12.0 assessment (2026-12-27): read the `CHANGELOG.md` entries for 1.11.0 and 1.12.0 in the upstream
+repository at 1.12.0 (a changelog reading, not a source diff). 1.11.0 adds classifier/image models, new models, billing
+labels, `read` image result text, `@` and Unicode-space path handling and an Anthropic `schema_enforcement_failed` retry;
+1.12.0 is a `semver` fix and a bash timeout message fix. Neither lists a change to JSON event shapes or CLI flags. An
+installed 1.12.0 binary reproduced the no-credentials output (header only, `No API key found for openai.`, exit 1).
+No authenticated 1.12.0 run was made. Keep an exact pin.
+
 `classify(..., harness="codex") -> Outcome | UnsupportedModel | None` recognizes terminal model errors before generic 4xx.
 `UnsupportedModel(reason="model_unsupported", detail, source, harness, upgrade)` retains the error and adds
 `model unsupported: upgrade <harness> (<command>)`. Authentication, quota and supervisor facts keep priority.
-PI uses `pi update` and appends `pinned by any-agent 1.10.0; a newer pi fails readiness`.
+PI uses `pi update` and appends `pinned by any-agent 1.12.0; a newer pi fails readiness`.
 `finish_attempt` and `canary` supply the harness kind. Advice does not assert the model exists or the account has access.
 No automatic upgrade or new MCP tool.
 

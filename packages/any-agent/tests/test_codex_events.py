@@ -337,3 +337,37 @@ def test_no_refusal_marker_exists_so_a_decline_in_prose_is_an_answer(tmp_path: P
     summary = h.summary(0, "", "", None, timed_out=False)
     assert summary.refusal == ""
     assert attempt_outcome(RunOutcome(rc=0, summary=summary), harness=h.kind).state == "done"
+
+
+USAGE_LIMIT = "You\u2019ve hit your usage limit. Visit https://chatgpt.com/settings/usage to purchase more credits"
+
+
+@pytest.mark.parametrize(
+    ("suffix", "after"),
+    [
+        (" or try again in 3 hours 12 minutes.", 3 * 3600 + 12 * 60),
+        (" or try again later.", None),
+    ],
+)
+def test_a_usage_limit_with_a_stated_reset_is_an_exhausted_window(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, suffix: str, after: int | None
+) -> None:
+    monkeypatch.setattr("any_agent.quota._now", lambda: 1000.0)
+    harness = CodexHarness(env={"HOME": str(tmp_path)})
+    harness.parse_line(json.dumps({"type": "turn.failed", "error": {"message": USAGE_LIMIT + suffix}}))
+    summary = harness.summary(1, "", "", None, timed_out=False)
+    result = attempt_outcome(RunOutcome(rc=1, summary=summary))
+    assert isinstance(result.classification, Outcome)
+    assert result.classification.reason == "rate_limited"
+    assert [(x.window, x.exhausted, x.resets_at) for x in summary.rate_limits] == ([(None, True, 1000.0 + after)] if after else [])
+    assert result.classification.exhaustion == ("window_exhausted" if after else "none")
+
+
+def test_a_stated_reset_does_not_repeat_a_reset_the_quota_telemetry_already_proved(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr("any_agent.quota._now", lambda: 1000.0)
+    harness = CodexHarness(env={"HOME": str(tmp_path)})
+    limits = {"primary": {"used_percent": 100, "window_minutes": 300, "resets_at": 5000}, "rate_limit_reached_type": "rate_limit_reached"}
+    harness.parse_line(json.dumps({"timestamp": "2026-12-11T12:00:11Z", "type": "token_count", "rate_limits": limits}))
+    harness.parse_line(json.dumps({"type": "turn.failed", "error": {"message": USAGE_LIMIT + " or try again in 3 hours 12 minutes."}}))
+    summary = harness.summary(1, "", "", None, timed_out=False)
+    assert [(x.window, x.resets_at) for x in summary.rate_limits] == [("primary", 5000.0)]
