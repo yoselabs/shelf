@@ -105,10 +105,6 @@
   opacity: 0.5;
   cursor: not-allowed;
 }
-.ycmp-btns button:focus-visible,
-.ycmp-undo:focus-visible {
-  outline: 2px solid var(--yose-acc, #7aa2f7);
-}
 .ycmp-note {
   color: var(--yose-warn, #e0af68);
   font-size: 12px;
@@ -119,6 +115,10 @@
 .ycmp-undo {
   padding: 0 8px;
   margin-left: 4px;
+}
+.ycmp-btns button:focus-visible,
+.ycmp-undo:focus-visible {
+  outline: 2px solid var(--yose-acc, #7aa2f7);
 }
 .ycmp-h {
   font-weight: 700;

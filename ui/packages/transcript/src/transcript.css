@@ -53,14 +53,6 @@
 .yt-tool:hover {
   background: var(--yose-hover, rgba(127, 127, 127, 0.1));
 }
-.yt-tool > .yt-icon,
-.yt-tool > .yt-cmd,
-.yt-tool > .yt-lat,
-.yt-tool > .yt-tok,
-.yt-tool > .yt-end > *,
-.yt-tool > .yt-live {
-  grid-row: 1;
-}
 .yt-icon {
   grid-column: 1;
   text-align: center;
@@ -270,4 +262,12 @@
   font-size: 11px;
   padding: 6px 12px 2px;
   border-top: 1px dashed var(--yose-acc, #3b5bdb);
+}
+.yt-tool > .yt-icon,
+.yt-tool > .yt-cmd,
+.yt-tool > .yt-lat,
+.yt-tool > .yt-tok,
+.yt-tool > .yt-end > *,
+.yt-tool > .yt-live {
+  grid-row: 1;
 }

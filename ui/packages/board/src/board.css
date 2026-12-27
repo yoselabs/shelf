@@ -46,9 +46,6 @@
   flex-direction: column;
   gap: 3px;
 }
-.yb-card:focus-visible {
-  outline: 2px solid var(--yose-acc, #7aa2f7);
-}
 .yb-card[data-over-budget="true"] {
   border-color: var(--yose-err, #f7768e);
 }
@@ -93,6 +90,9 @@
 }
 .yb-card {
   position: relative;
+}
+.yb-card:focus-visible {
+  outline: 2px solid var(--yose-acc, #7aa2f7);
 }
 .yb-health {
   display: flex;

@@ -251,13 +251,6 @@ header {
   font-size: 13px;
   border-bottom: 1px solid var(--yose-line);
 }
-.summary > span:first-child {
-  flex: 1;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
 .controls {
   padding: 2px 12px;
   border-bottom: 1px solid var(--yose-line);
@@ -431,16 +424,23 @@ header {
   flex: 1;
   min-width: 0;
 }
+.summary > span:first-child {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
 .run-quiet {
   font-size: 11px;
   color: var(--yose-mut);
 }
+.stg {
+  overflow-x: auto;
+}
 .lean .summary,
 .lean .stg {
   display: none;
-}
-.stg {
-  overflow-x: auto;
 }
 .land-needs {
   padding-bottom: 6px;
