@@ -877,6 +877,8 @@ ignore_imports = [
     "any_agent.version_check -> app_dirs",
     # Disposable release evidence is replaced atomically so concurrent readiness calls never see a torn cache.
     "any_agent.version_check -> atomic_io",
+    # A login Codex refreshed in a generated home replaces the real auth.json atomically, never torn.
+    "any_agent.harnesses.codex_overlay -> atomic_io",
     "any_proc.run -> stream_proc",
     "any_proc.testing -> stream_proc",
     "any_proc.fakes -> stream_proc",

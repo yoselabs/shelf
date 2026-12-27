@@ -250,6 +250,16 @@ default excludes, `shell_exclude`, `shell_env`, then `shell_include_only`, so a 
 `shell_include_only` when one is given. A clean shell: `CodexAccess(shell_inherit=CodexShellInherit.CORE, shell_ignore_default_excludes=False)`. This
 narrows what the model's commands see, not what the `codex` process itself receives: scrub `LaunchInputs.env` as well.
 
+**Generated homes.** A sealed launch and a policy-hook launch each run in a generated `CODEX_HOME`. Codex 0.180 degrades
+under the system temp folder (it cannot create its helper binaries there), so the home is made under
+`<XDG_CACHE_HOME or HOME/.cache>/any-agent/codex-homes/`, read from the injected env, or under `CodexHarness(env=..., homes=path)`
+when the caller names a root; choose one outside the temp folder. `harness.cleanup()` removes it, so a killed supervisor leaves
+its folder behind in that root. The home links the real `auth.json`. Codex saves a refreshed login by renaming a new file over
+`auth.json`, which replaces the link; on cleanup a login that is no longer the link is written back over the real one,
+atomically and with the real file's mode, only when it is a JSON object and newer (a later `last_refresh`, or a later
+modification time when either side has none). A failed write-back does not fail cleanup. Two generated homes that refresh
+at the same moment still race at OpenAI's end: keep one job stream per login.
+
 ## Synchronous Codex policy hooks (0.30.0)
 
 ```python
@@ -279,7 +289,7 @@ User configuration and hooks are not copied; project configuration stays untrust
 The supplied script and interpreter must remain available at their absolute paths.
 Sealed launches, `sandbox_argv` probes and raw access/isolation flags (except
 `--skip-git-repo-check`) refuse this combination. The old CodexOverlay shim/rule
-constructor is removed; `CodexOverlay(real_home)` owns the isolated home only.
+constructor is removed; `CodexOverlay(real_home, root)` owns the isolated home only.
 
 Captured inputs use `tool_name="Bash"` or `"apply_patch"`, with the shell command
 or patch text in `tool_input.command`. Intercepted shell patches also carry

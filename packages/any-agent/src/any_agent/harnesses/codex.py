@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, override
 
 import stream_proc
 from any_printable import one_line, strip_ansi
-from app_dirs import tool_home
+from app_dirs import cache_dir, tool_home
 from child_env import NotFound, find
 
 from any_agent import events as ev
@@ -87,8 +87,11 @@ class CodexHarness(Quiet):
     secret_event = (ev.Cmd, ev.Tool, ev.ToolEnd)
     EXE = "codex"
 
-    def __init__(self, resume: str | None = None, clock: Callable[[], float] = time.monotonic, *, env: Mapping[str, str]) -> None:
+    def __init__(
+        self, resume: str | None = None, clock: Callable[[], float] = time.monotonic, *, env: Mapping[str, str], homes: Path | None = None
+    ) -> None:
         self.env = env
+        self.homes = homes
         self.clock = clock
         self.evidence = Evidence(ref=resume)
         self.context = rollout.CodexContext()
@@ -96,13 +99,17 @@ class CodexHarness(Quiet):
         self.out_file = ""
         self.overlay: CodexOverlay | None = None
         self.sealed_dir: SealedDir | None = None
-        self.sealed_home: SealedDir | None = None
+        self.sealed_home: CodexOverlay | None = None
         self.sessions: Path | None = None
         self.began = time.time() if resume is not None else 0.0
 
     @staticmethod
     def _home(env: Mapping[str, str]) -> Path:
         return tool_home("codex", "CODEX_HOME", env=env, home=Path(env["HOME"]) if env.get("HOME") else None)
+
+    def _generated(self, env: Mapping[str, str], *, sessions: bool) -> CodexOverlay:
+        root = self.homes or cache_dir("any-agent", env=env, home=Path(env["HOME"]) if env.get("HOME") else None) / "codex-homes"
+        return CodexOverlay(self._home(env), root, sessions=sessions)
 
     @override
     def quota(self, env: Mapping[str, str], days: int, *, refresh: bool = False) -> tuple[QuotaReading, ...]:
@@ -192,15 +199,14 @@ class CodexHarness(Quiet):
         env = dict(i.env)
         if hook is not None:
             self.cleanup()
-            self.overlay = CodexOverlay(self._home({**self.env, **i.env}))
+            self.overlay = self._generated({**self.env, **i.env}, sessions=True)
             env["CODEX_HOME"] = str(self.overlay.root)
         return LaunchSpec(argv=argv, env=env, cwd=i.cwd, stdin=i.prompt)
 
     def _sealed_spec(self, i: LaunchInputs) -> LaunchSpec:
         self.cleanup()
         self.sealed_dir = SealedDir("codex-sealed-")
-        self.sealed_home = SealedDir("codex-sealed-home-")
-        (self.sealed_home.path / "auth.json").symlink_to(self._home({**self.env, **i.env}) / "auth.json")
+        self.sealed_home = self._generated({**self.env, **i.env}, sessions=False)
         self.out_file = str(self.sealed_dir.path / "answer.txt")
         argv = [i.exe, "exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules", "--ephemeral"]
         argv += ["--model", i.model] if i.model else []
@@ -230,7 +236,7 @@ class CodexHarness(Quiet):
         argv += ["-c", 'web_search="disabled"', "-c", "skills.include_instructions=false", "-c", "tools.update_plan.enabled=false"]
         argv += ["--output-schema", i.schema] if i.schema else []
         argv += ["--json", "-o", self.out_file, "-"]
-        return LaunchSpec(argv=argv, env={**i.env, "CODEX_HOME": str(self.sealed_home.path)}, cwd=str(self.sealed_dir.path), stdin=i.prompt)
+        return LaunchSpec(argv=argv, env={**i.env, "CODEX_HOME": str(self.sealed_home.root)}, cwd=str(self.sealed_dir.path), stdin=i.prompt)
 
     def parse_line(self, line: str) -> list[ev.HarnessEvent]:
         try:
