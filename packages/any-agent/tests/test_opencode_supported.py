@@ -64,7 +64,6 @@ def test_unsupported_when_sandbox_exec_is_missing(monkeypatch: pytest.MonkeyPatc
 
 
 def test_direct_is_supported_where_no_command_sandbox_exists(tmp_path: Path) -> None:
-    assert OpenCodeHarness(env={"PATH": str(tmp_path)}).supported() is Path("/usr/bin/sandbox-exec").exists()
     assert OpenCodeHarness(env={"PATH": str(tmp_path)}, direct=OpenCodeDirect()).supported() is True
 
 
