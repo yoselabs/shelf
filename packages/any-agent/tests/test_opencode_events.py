@@ -1,5 +1,6 @@
 import json
 import tempfile
+import time
 from collections.abc import Sequence
 from pathlib import Path
 from unittest import mock
@@ -9,11 +10,12 @@ import stream_proc
 from child_env import NotFound
 from stream_proc import Captured
 
+from any_agent import AttemptOutcome, RunOutcome, attempt_outcome
 from any_agent import events as ev
-from any_agent._json import obj
+from any_agent._json import Json, obj
 from any_agent.harnesses import opencode_sandbox as box
 from any_agent.harnesses.opencode import OpenCodeHarness, Profile
-from any_agent.protocol import LaunchInputs
+from any_agent.protocol import LaunchInputs, Summary
 
 HERE = Path(__file__).resolve().parent
 
@@ -340,3 +342,85 @@ class TestReadRoots:
         h = OpenCodeHarness(env={})
         events = h._denials("bash", {"command": "x"}, "Operation not permitted: /etc/x")
         assert [e.reason for e in events if isinstance(e, ev.Denied)] == ["Operation not permitted: /etc/x"]
+
+
+def told(h: OpenCodeHarness, *events: dict[str, Json]) -> OpenCodeHarness:
+    for event in events:
+        h.parse_line(json.dumps(event))
+    return h
+
+
+def settled(h: OpenCodeHarness, rc: int = 0) -> tuple[Summary, AttemptOutcome]:
+    summary = h.summary(rc, "", "", None, timed_out=False)
+    return summary, attempt_outcome(RunOutcome(rc=rc, summary=summary), harness=h.kind)
+
+
+def finished(reason: str, **part: Json) -> dict[str, Json]:
+    return {"type": "step_finish", "sessionID": "ses_1", "part": {"type": "step-finish", "reason": reason, **part}}
+
+
+def test_content_filter_step_is_refused() -> None:
+    h = told(OpenCodeHarness(env={}), finished("content-filter", tokens={"input": 5, "output": 0}))
+    summary, result = settled(h)
+    assert (summary.refusal, h.evidence.refusal) == ("content-filter", "content-filter")
+    assert not summary.stands
+    assert (result.state, result.reason, result.detail) == ("failed", "refused", "content-filter")
+
+
+def test_content_filter_error_type_is_refused() -> None:
+    error: dict[str, Json] = {"type": "provider.content-filter", "message": "blocked by the provider"}
+    h = told(OpenCodeHarness(env={}), {"type": "error", "sessionID": "ses_1", "error": error})
+    summary, result = settled(h, rc=1)
+    assert summary.refusal == "content-filter"
+    assert result.reason == "refused"
+
+
+def test_later_step_that_stops_normally_is_not_a_refusal() -> None:
+    part: dict[str, Json] = {"type": "text", "text": "I would rather not, content-filter"}
+    h = told(OpenCodeHarness(env={}), finished("content-filter"), {"type": "text", "sessionID": "ses_1", "part": part}, finished("stop"))
+    summary, result = settled(h)
+    assert summary.refusal == ""
+    assert result.state == "done"
+
+
+def stepped(h: OpenCodeHarness, **part: Json) -> None:
+    tokens: dict[str, Json] = {"input": 5, "output": 2, "reasoning": 0, "cache": {"read": 0, "write": 0}}
+    h.parse_line(json.dumps({"type": "step_finish", "sessionID": "ses_1", "part": {"reason": "stop", "tokens": tokens, **part}}))
+
+
+@pytest.mark.parametrize(
+    ("price", "part", "cost"),
+    [
+        ("catalog", {}, None),
+        ("catalog", {"cost": 0}, 0.0),
+        ("catalog", {"cost": 0.25}, 0.25),
+        ("unknown", {"cost": 0.25}, None),
+        ("free", {}, 0.0),
+    ],
+)
+def test_unreported_cost_is_unknown_and_a_reported_zero_stays_zero(price: str, part: dict[str, Json], cost: float | None) -> None:
+    assert OpenCodeHarness(Profile(price=price), env={}).summary(1, "", "", None, timed_out=False).cost is None
+    h = OpenCodeHarness(Profile(price=price), env={})
+    stepped(h, **part)
+    s = h.summary(0, "", "", None, timed_out=False)
+    assert s.cost == cost
+    assert s.res["cost"] == cost
+    assert cost is None or isinstance(s.cost, float)
+
+
+def test_a_stated_reset_on_a_usage_limit_is_an_exhausted_window() -> None:
+    before = time.time()
+    h = OpenCodeHarness(Profile(price="catalog"), env={})
+    h.evidence.error = "You have hit your usage limit. Try again in 3 hours 12 minutes."
+    limits = h.summary(1, "", "", None, timed_out=False).rate_limits
+    assert [(x.window, x.exhausted) for x in limits] == [(None, True)]
+    assert before - 2 <= (limits[0].resets_at or 0) - 11520 <= time.time() + 2
+    h.evidence.error = "Rate limit reached, please try again in 20s"
+    assert h.summary(1, "", "", None, timed_out=False).rate_limits == ()
+
+
+def test_a_refused_run_with_no_reported_cost_has_unknown_cost() -> None:
+    summary, result = settled(told(OpenCodeHarness(env={}), finished("content-filter")))
+    assert (summary.cost, summary.res["cost"]) == (None, None)
+    assert not summary.stands
+    assert (result.state, result.reason) == ("failed", "refused")

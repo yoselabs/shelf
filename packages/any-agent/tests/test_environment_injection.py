@@ -1,5 +1,8 @@
+import json
 import os
 import stat
+from collections.abc import Callable
+from dataclasses import replace
 from pathlib import Path
 
 import pytest
@@ -8,7 +11,7 @@ from child_env import NotFound
 import any_agent.harnesses.claude as c
 import any_agent.harnesses.codex as x
 import any_agent.harnesses.opencode as o
-from any_agent import procs
+from any_agent import CodexAccess, LaunchInputs, PolicyHook, procs
 from any_agent.harnesses.claude import ClaudeHarness
 from any_agent.harnesses.codex import CodexHarness
 from any_agent.harnesses.opencode import OpenCodeHarness
@@ -41,6 +44,56 @@ def test_the_codex_rollout_folder_is_the_injected_codex_home(tmp_path, monkeypat
     assert found is not None
     assert found.endswith("rollout-th-7.jsonl")
     assert CodexHarness(env={}).transcript("th-7") is None
+
+
+QUOTA_LINE = {
+    "timestamp": "2026-10-21T12:00:01Z",
+    "type": "event_msg",
+    "payload": {"type": "token_count", "rate_limits": {"primary": {"used_percent": 40, "window_minutes": 10080, "resets_at": 1797557833}}},
+}
+
+SLOT_LAUNCHES: dict[str, Callable[[LaunchInputs], LaunchInputs]] = {
+    "plain": lambda i: i,
+    "resumed": lambda i: replace(i, resume="th-7"),
+    "hooked": lambda i: replace(i, access_policy=CodexAccess(policy_hook=PolicyHook(command=("/python", "/hook.py")))),
+    "sealed": lambda i: replace(i, sealed=True),
+}
+
+
+@pytest.mark.parametrize("kind", list(SLOT_LAUNCHES))
+def test_a_codex_home_of_the_callers_own_is_where_the_launch_and_every_reader_look(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, kind: str
+) -> None:
+    slot, elsewhere = tmp_path / "slots" / "a", tmp_path / "elsewhere"
+    (elsewhere / "sessions").mkdir(parents=True)
+    (elsewhere / "auth.json").write_text("{}")
+    env = {"HOME": str(tmp_path / "home"), "CODEX_HOME": str(elsewhere)}
+    harness = CodexHarness(env=env, home=slot)
+    inputs = SLOT_LAUNCHES[kind](LaunchInputs(exe="codex", cwd=str(tmp_path), model="", effort="", prompt="p", env=dict(env)))
+    try:
+        launched = Path(harness.launch_spec(inputs).env["CODEX_HOME"])
+        assert slot.is_dir()
+        assert sorted(slot.iterdir()) == ([slot / "archived_sessions", slot / "sessions"] if kind == "hooked" else [])
+        if kind in {"hooked", "sealed"}:
+            assert launched.parent == tmp_path / "home" / ".cache" / "any-agent" / "codex-homes"
+            assert (launched / "auth.json").readlink() == slot / "auth.json"
+        else:
+            assert launched == slot
+        day = slot / "sessions" / "2026" / "10" / "21"
+        day.mkdir(parents=True, exist_ok=True)
+        (day / "rollout-th-7.jsonl").write_text(json.dumps(QUOTA_LINE) + "\n")
+        (slot / "models_cache.json").write_text(json.dumps({"models": [{"slug": "m", "supported_reasoning_levels": [{"effort": "low"}]}]}))
+        assert harness.transcript("th-7") == str(day / "rollout-th-7.jsonl")
+        assert harness.effort_levels("m") == ("low",)
+        readings = harness.quota({"CODEX_HOME": str(elsewhere)}, 3)
+        assert [window.used_percent for reading in readings for window in reading.windows] == [40.0]
+    finally:
+        harness.cleanup()
+
+
+def test_a_codex_home_must_be_an_absolute_folder() -> None:
+    with pytest.raises(ValueError, match="Codex home must be absolute"):
+        CodexHarness(env={}, home=Path("slots/a"))
 
 
 def test_opencode_data_folders_follow_the_injected_xdg_data_home(tmp_path, monkeypatch):

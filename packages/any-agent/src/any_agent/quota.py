@@ -1,16 +1,23 @@
 from __future__ import annotations
 
+import re
+import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from any_agent._json import Json, obj, opt_str, record
-from any_agent._telemetry import decode, finite, payload, timestamp
+from any_agent._telemetry import decode, finite, opened, payload, timestamp
+from any_agent.reset_parse import parse_reset
 from any_agent.usage import count
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
 TAIL_BYTES = 262144
+FULL_PERCENT = 100
+CREDIT_REACHED = ("workspace_owner_credits_depleted", "workspace_member_credits_depleted")
+REACHED = ("rate_limit_reached", "workspace_owner_usage_limit_reached", "workspace_member_usage_limit_reached", *CREDIT_REACHED)
+USAGE_LIMIT_RE = re.compile(r"usage limit", re.IGNORECASE)
 
 
 @record
@@ -58,16 +65,30 @@ class QuotaReading:
     source: str = "codex"
 
     def rate_limit(self) -> RateLimit:
-        window = next((w for w in self.windows if w.name == self.reached), None)
+        window = self._spent()
         return RateLimit(
-            window=window.name if window and window.name in ("primary", "secondary") else None,
+            window=window.name if window else None,
             exhausted=bool(self.reached),
             resets_at=window.resets_at if window else None,
+            status=self.reached if self.reached in REACHED else None,
         )
+
+    def _spent(self) -> QuotaWindow | None:
+        if not self.reached or self.reached in CREDIT_REACHED:
+            return None
+        full = [w for w in self.windows if w.used_percent >= FULL_PERCENT]
+        return max(full, key=lambda w: w.resets_at or 0, default=None)
+
+
+def stated_limit(message: str | None, known: tuple[RateLimit, ...] = ()) -> tuple[RateLimit, ...]:
+    if not message or not USAGE_LIMIT_RE.search(message) or any(limit.exhausted and limit.resets_at for limit in known):
+        return ()
+    at, _zone = parse_reset(message, time.time())
+    return (RateLimit(window=None, exhausted=True, resets_at=at),) if at else ()
 
 
 def _tail(path: Path) -> Iterable[dict[str, Json]]:
-    with path.open("rb") as stream:
+    with opened(path) as stream:
         stream.seek(0, 2)
         start = max(0, stream.tell() - TAIL_BYTES)
         stream.seek(start)

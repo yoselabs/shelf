@@ -35,6 +35,10 @@ emit({"status": "success", "result": do(args)})
   (Linux) of the user, not the child's own, so a fixed total fails any fork on a busy
   machine. The cap is the user's count at spawn plus `process_headroom`; the count is read
   in the parent before the fork. If it cannot be read, the limit is left as inherited.
+- **Limits are set by a small launcher, not in the forked parent.** With `limits`, the child starts as
+  `python -I -c <launcher> <caps> <argv...>`: the launcher sets the limits and then replaces itself with the command
+  (`exec`), so the command keeps the child's pid. A command that does not exist then fails inside the child (non-zero
+  exit, the reason on stderr) instead of raising `FileNotFoundError` in the caller. Without `limits` nothing is added.
 - **Limits are best-effort where the OS refuses them.** macOS reports `RLIMIT_AS`'s hard cap
   as infinite and refuses a finite one; the spawn goes ahead without it. A limit never
   raises a hard cap.

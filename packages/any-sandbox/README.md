@@ -39,6 +39,8 @@ Opt-ins: `frozen` (read-only inside a writable parent), `reopened` (a cache kept
 - **Network**: remote IP traffic is denied. Local sockets (Unix domain, loopback to a listening local service) are not part
   of that rule; a sandboxed command can talk to a local daemon such as the ssh agent socket if the env hands it the path
   (the allowlist env drops `SSH_AUTH_SOCK`).
+- **Temp folders**: macOS opens `/private/tmp` and `/private/var/folders`. Linux opens one folder, the caller's own temp
+  folder (`tempfile.gettempdir()`, so `TMPDIR` when set, else `/tmp`), read when the box is built; `/var/tmp` is not opened.
 - **Writes**: with `temp=True` the shared temp folders are writable by every process on the machine, so a sandboxed command
   can leave files there that others read. `/dev` stays writable.
 - **Not hostile-tested.** The tests prove the profile denies what it names for ordinary commands. It has not had an
