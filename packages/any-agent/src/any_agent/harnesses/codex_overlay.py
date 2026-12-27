@@ -6,8 +6,13 @@ import json
 import shutil
 import tempfile
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+from app_dirs import cache_dir, tool_home
 from atomic_io import atomic_replace_bytes
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
 
 
 def _refreshed(raw: bytes) -> dt.datetime | None:
@@ -66,3 +71,27 @@ class CodexOverlay:
                 keep_refreshed_login(self.root / "auth.json", self._login)
         finally:
             shutil.rmtree(self.root, ignore_errors=True)
+
+
+class CodexHomes:
+    def __init__(self, own: Path | None, generated: Path | None) -> None:
+        if own is not None and not own.is_absolute():
+            msg = f"Codex home must be absolute: {own}"
+            raise ValueError(msg)
+        self.pin: dict[str, str] = {"CODEX_HOME": str(own)} if own is not None else {}
+        self.generated = generated
+
+    def launch(self, env: Mapping[str, str]) -> Path:
+        env = {**env, **self.pin}
+        home = tool_home("codex", "CODEX_HOME", env=env, home=_user(env))
+        if self.pin:
+            home.mkdir(parents=True, exist_ok=True)
+        return home
+
+    def overlay(self, env: Mapping[str, str], *, sessions: bool) -> CodexOverlay:
+        root = self.generated or cache_dir("any-agent", env=env, home=_user(env)) / "codex-homes"
+        return CodexOverlay(self.launch(env), root, sessions=sessions)
+
+
+def _user(env: Mapping[str, str]) -> Path | None:
+    return Path(env["HOME"]) if env.get("HOME") else None

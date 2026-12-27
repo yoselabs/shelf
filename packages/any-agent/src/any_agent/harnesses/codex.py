@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, override
 
 import stream_proc
 from any_printable import one_line, strip_ansi
-from app_dirs import cache_dir, tool_home
+from app_dirs import tool_home
 from child_env import NotFound, find
 
 from any_agent import events as ev
@@ -18,7 +18,7 @@ from any_agent._json import Json, obj, objs, opt_int, opt_str, text
 from any_agent.access import CodexAccess, refuse
 from any_agent.harnesses import codex_quota
 from any_agent.harnesses import codex_rollout as rollout
-from any_agent.harnesses.codex_overlay import CodexOverlay
+from any_agent.harnesses.codex_overlay import CodexHomes, CodexOverlay
 from any_agent.policy_hook import PolicyHook, deny
 from any_agent.protocol import Evidence, LaunchInputs, LaunchSpec, Quiet, Summary
 from any_agent.quota import quota_windows
@@ -88,10 +88,16 @@ class CodexHarness(Quiet):
     EXE = "codex"
 
     def __init__(
-        self, resume: str | None = None, clock: Callable[[], float] = time.monotonic, *, env: Mapping[str, str], homes: Path | None = None
+        self,
+        resume: str | None = None,
+        clock: Callable[[], float] = time.monotonic,
+        *,
+        env: Mapping[str, str],
+        homes: Path | None = None,
+        home: Path | None = None,
     ) -> None:
-        self.env = env
-        self.homes = homes
+        self.homes = CodexHomes(home, homes)
+        self.env = {**env, **self.homes.pin} if home is not None else env
         self.clock = clock
         self.evidence = Evidence(ref=resume)
         self.context = rollout.CodexContext()
@@ -107,12 +113,9 @@ class CodexHarness(Quiet):
     def _home(env: Mapping[str, str]) -> Path:
         return tool_home("codex", "CODEX_HOME", env=env, home=Path(env["HOME"]) if env.get("HOME") else None)
 
-    def _generated(self, env: Mapping[str, str], *, sessions: bool) -> CodexOverlay:
-        root = self.homes or cache_dir("any-agent", env=env, home=Path(env["HOME"]) if env.get("HOME") else None) / "codex-homes"
-        return CodexOverlay(self._home(env), root, sessions=sessions)
-
     @override
     def quota(self, env: Mapping[str, str], days: int, *, refresh: bool = False) -> tuple[QuotaReading, ...]:
+        env = {**env, **self.homes.pin}
         saved = codex_quota.read(self._home(env) / "sessions", days)
         if refresh and (not saved or codex_quota.time.time() - max(r.at for r in saved) >= 300):
             return codex_quota.read_fresh(env) or saved
@@ -176,7 +179,7 @@ class CodexHarness(Quiet):
             msg = "Codex resume must name an explicit session"
             raise ValueError(msg)
         self.out_file = i.out_file
-        self.sessions = self._home({**self.env, **i.env}) / "sessions"
+        self.sessions = self.homes.launch({**self.env, **i.env}) / "sessions"
         self.began = time.time() if i.resume is not None else 0.0
         sandbox = str(access.sandbox) if access is not None else i.sandbox
         argv = [i.exe, "exec", *(["resume"] if i.resume is not None else [])]
@@ -196,17 +199,17 @@ class CodexHarness(Quiet):
         if i.resume is not None:
             argv.append(i.resume)
         argv.append("-")
-        env = dict(i.env)
+        env = {**i.env, **self.homes.pin}
         if hook is not None:
             self.cleanup()
-            self.overlay = self._generated({**self.env, **i.env}, sessions=True)
+            self.overlay = self.homes.overlay({**self.env, **i.env}, sessions=True)
             env["CODEX_HOME"] = str(self.overlay.root)
         return LaunchSpec(argv=argv, env=env, cwd=i.cwd, stdin=i.prompt)
 
     def _sealed_spec(self, i: LaunchInputs) -> LaunchSpec:
         self.cleanup()
         self.sealed_dir = SealedDir("codex-sealed-")
-        self.sealed_home = self._generated({**self.env, **i.env}, sessions=False)
+        self.sealed_home = self.homes.overlay({**self.env, **i.env}, sessions=False)
         self.out_file = str(self.sealed_dir.path / "answer.txt")
         argv = [i.exe, "exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ignore-user-config", "--ignore-rules", "--ephemeral"]
         argv += ["--model", i.model] if i.model else []

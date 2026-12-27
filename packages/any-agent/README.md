@@ -260,6 +260,21 @@ atomically and with the real file's mode, only when it is a JSON object and newe
 modification time when either side has none). A failed write-back does not fail cleanup. Two generated homes that refresh
 at the same moment still race at OpenAI's end: keep one job stream per login.
 
+**A Codex home per slot.** `CodexHarness(env=..., home=Path("/abs/slots/a/codex-home"))` runs Codex in a persistent home
+of the caller's own: every launch sets `CODEX_HOME` to it (over any `CODEX_HOME` in the harness env or `LaunchInputs.env`),
+and the rollout lookup, `summary`, `transcript`, `quota`, `effort_levels` and `login_probe` read the same folder. The path
+must be absolute and should sit outside the system temp folder; the launch creates the folder when it is missing (Codex
+itself refuses a `CODEX_HOME` that does not exist). Sealed and policy-hook launches still run in a generated home, linked to
+this one's `auth.json` and, for hooks, its session folders. Without `home` nothing changes: `CODEX_HOME` in the injected env,
+else `HOME/.codex`, as before.
+
+any-agent copies no credentials into a home. A fresh home is not logged in, so it needs one of: a copy of an `auth.json`
+made by `codex login` (placed by the caller, mode 0600), or `CODEX_API_KEY` in `LaunchInputs.env`. A copied `auth.json`
+is a second holder of one refresh token: OpenAI's guidance is one job stream per auth file, so two slots that share a copy
+and refresh at once can invalidate each other. The caller serialises that (one lock around refresh, or one slot per login)
+and writes a refreshed copy back where it keeps the original. A thread resumes only from the home that holds its rollout,
+so record the home with the thread id.
+
 ## Synchronous Codex policy hooks (0.30.0)
 
 ```python
