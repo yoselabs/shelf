@@ -2,9 +2,8 @@ from __future__ import annotations
 
 import json
 import time
-from contextlib import suppress
 from dataclasses import replace
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, assert_never
 
 from beads_client import Bd, BdError, CloseOutcome, NewBead
 
@@ -67,6 +66,16 @@ def _fence(held: Held) -> tuple[str, str]:
 def _failed(error: BdError) -> TrackerError:
     text = f"{error.kind}: {error.text}"
     return stale(text) if error.kind == "precondition" else failed(text)
+
+
+def _close_refusal(outcome: CloseOutcome, msg: str) -> TrackerError:
+    match outcome:
+        case CloseOutcome.CLAIM_LOST | CloseOutcome.ALREADY_CLOSED:
+            return stale(msg)
+        case CloseOutcome.CLOSED | CloseOutcome.BLOCKED | CloseOutcome.MISSING:
+            return failed(msg)
+        case _:
+            assert_never(outcome)
 
 
 class BeadsTracker:
@@ -171,8 +180,6 @@ class BeadsTracker:
             self._still_held(claim)
             self._bd.heartbeat(claim.id)
         except BdError as error:
-            with suppress(BdError):
-                self._still_held(claim)
             raise _failed(error) from error
 
     def release(self, claim: Claim, /) -> None:
@@ -193,7 +200,7 @@ class BeadsTracker:
             raise _failed(error) from error
         if bead is None:
             msg = f"{claim.id} was not closed: {result.outcome.value} {result.detail}".strip()
-            raise stale(msg) if result.outcome in {CloseOutcome.CLAIM_LOST, CloseOutcome.ALREADY_CLOSED} else failed(msg)
+            raise _close_refusal(result.outcome, msg)
         return _held(bead, written_in=True)
 
     def _acts_as(self, holder: str) -> None:
