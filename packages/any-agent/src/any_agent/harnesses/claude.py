@@ -14,6 +14,7 @@ from any_agent import events as ev
 from any_agent._json import Json, container, num, obj, objs, opt_int, opt_str, text
 from any_agent.access import ClaudeAccess, refuse
 from any_agent.context import ContextUsage, context_input
+from any_agent.harnesses.claude_acct import acct_of
 from any_agent.protocol import Evidence, LaunchInputs, LaunchSpec, Quiet, Summary
 from any_agent.quota import rate_limit
 from any_agent.sealed import SealedDir
@@ -51,7 +52,7 @@ LANE_ENV = (
 )
 LOGIN_ENV = ("CLAUDE_CODE_OAUTH_TOKEN", "CLAUDE_CODE_OAUTH_TOKEN_FILE_DESCRIPTOR")
 OFF = ("", "0", "false")
-SUBSCRIPTION_TTL_S = 3600
+REFUSAL_EVENTS = ("model_refusal_no_fallback", "model_refusal_fallback")
 
 
 def main_arg(inp: dict[str, Json]) -> str:
@@ -76,28 +77,6 @@ def tokens_of(u: dict[str, Json] | None) -> dict[str, Json] | None:
 
 def stream_usage(requests: list[dict[str, Json]]) -> dict[str, Json]:
     return {k: sum(num(r.get(k)) for r in requests) for k in STREAM_USAGE} if requests else {}
-
-
-def acct_of(u: dict[str, Json] | None, cost: Json) -> dict[str, Json] | None:
-    paid = float(cost) if isinstance(cost, int | float) else None
-    if not u and paid is None:
-        return None
-    u = u or {}
-    by_ttl = obj(u.get("cache_creation"))
-    a: dict[str, Json] = {
-        "in_fresh": num(u.get("input_tokens")),
-        "cache_read": num(u.get("cache_read_input_tokens")),
-        "cache_write": num(u.get("cache_creation_input_tokens")),
-        "out": num(u.get("output_tokens")),
-        "cost_usd": paid,
-        "cost_source": "unknown" if paid is None else "harness",
-        "accounting": "estimated" if paid is not None else "unknown",
-        "ttl_s": SUBSCRIPTION_TTL_S,
-        "ttl_source": "vendor_default",
-    }
-    if by_ttl:
-        a["cache_write_by_ttl"] = {"5m": num(by_ttl.get("ephemeral_5m_input_tokens")), "1h": num(by_ttl.get("ephemeral_1h_input_tokens"))}
-    return a
 
 
 def vendor_error(j: dict[str, Json]) -> str:
@@ -199,6 +178,7 @@ class ClaudeHarness(Quiet):
         self.results = self.unparsed = 0
         self.seen_compactions: set[str] = set()
         self.context_model = ""
+        self.refusal_category = ""
         self.sealed_dir: SealedDir | None = None
 
     @override
@@ -256,6 +236,9 @@ class ClaudeHarness(Quiet):
                 self.seen_compactions.add(ident)
             e.context = (e.context or ContextUsage()).compacted()
             return [e.context]
+        if kind == "system" and raw.get("subtype") in REFUSAL_EVENTS:
+            self.refusal_category = text(raw.get("api_refusal_category")) or self.refusal_category
+            e.refusal = "" if raw.get("subtype") == "model_refusal_fallback" else self.refusal_category or "refusal"
         if kind == "system" and raw.get("subtype") == "init":
             e.model = text(raw.get("model")) or e.model
             e.harness_version = text(raw.get("claude_code_version")) or e.harness_version
@@ -265,6 +248,8 @@ class ClaudeHarness(Quiet):
         out: list[ev.HarnessEvent] = []
         tools = any(b.get("type") == "tool_use" for b in blocks)
         done = msg.get("stop_reason") == "end_turn" and not tools
+        if isinstance(msg.get("stop_reason"), str):
+            self.evidence.refusal = (self.refusal_category or "refusal") if msg["stop_reason"] == "refusal" else ""
         for b in blocks:
             kind = b.get("type")
             if kind == "text" and b.get("text"):
@@ -279,7 +264,7 @@ class ClaudeHarness(Quiet):
             self.evidence.model = answered
         u = msg.get("usage")
         if isinstance(u, dict):
-            if not answered.startswith("<"):
+            if not answered.startswith("<") and raw.get("parent_tool_use_id") is None:
                 self.context_model = answered or self.context_model
                 self.evidence.context = (self.evidence.context or ContextUsage(compactions=0)).observe(
                     context_input(u, "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
@@ -329,6 +314,8 @@ class ClaudeHarness(Quiet):
         if e.final is not None:
             return []
         e.final = raw
+        if isinstance(raw.get("stop_reason"), str):
+            e.refusal = (self.refusal_category or "refusal") if raw["stop_reason"] == "refusal" else ""
         previous_context = e.context
         models = obj(raw.get("modelUsage"))
         reported = models.get(self.context_model or e.model)
@@ -357,7 +344,9 @@ class ClaudeHarness(Quiet):
         if (e.final and not j.get("is_error")) or by_message:
             rc = 0
         result = j.get("result")
-        text = result if isinstance(result, str) else e.last if by_message or e.rate_limits else out.strip()[-2000:]
+        errors = "\n".join(x for x in j.get("errors") or [] if isinstance(x, str)) if isinstance(j.get("errors"), list) else ""
+        text = result if isinstance(result, str) else errors or (e.last if by_message or e.rate_limits else out.strip()[-2000:])
+        budget = (errors or "error_max_budget_usd") if j.get("subtype") == "error_max_budget_usd" else ""
         reported_cost = j.get("total_cost_usd")
         cost = float(reported_cost) if isinstance(reported_cost, int | float) else None
         usage = j.get("usage")
@@ -379,7 +368,6 @@ class ClaudeHarness(Quiet):
             "started": e.work,
             "partial": e.work,
         }
-        warn = ["answer_done_process_alive"] if by_message else ["net_after_answer"] if e.final and drops.looks_dropped(err) else []
         return Summary(
             context=e.context,
             text=text,
@@ -390,15 +378,16 @@ class ClaudeHarness(Quiet):
             stderr=err,
             work=num(j.get("num_turns")) > 1,
             check=failed or timed_out,
-            warnings=warn,
+            warnings=["answer_done_process_alive"] if by_message else ["net_after_answer"] if e.final and drops.looks_dropped(err) else [],
             cost=cost,
             tail=text,
             data=container(j.get("structured_output")),
-            facts={"http_status": j.get("api_error_status")},
+            facts={"http_status": j.get("api_error_status"), "budget": budget},
             model=e.model,
             harness_version=e.harness_version,
             harness=self.kind,
             effort=e.effort,
+            refusal=e.refusal,
         )
 
     def vendor_error(self, rc: int | None) -> str:

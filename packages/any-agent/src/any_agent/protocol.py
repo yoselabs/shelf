@@ -84,6 +84,7 @@ class Evidence:
     harness_version: str = ""
     effort: str = ""
     steps: list[dict[str, Json]] = field(default_factory=list)
+    refusal: str = ""
 
 
 @mutable
@@ -107,6 +108,7 @@ class Summary:
     harness_version: str = ""
     harness: str = ""
     effort: str = ""
+    refusal: str = ""
 
     def usage(self) -> Usage | None:
         return usage_of(self.res)

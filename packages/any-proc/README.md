@@ -13,9 +13,11 @@ out = call(
     args={"path": "raw/x.pdf"},          # a JSON object on stdin, at most 64 KiB encoded
     env=env, timeout=600,
     limits=Limits(memory_bytes=2 << 30, file_size_bytes=512 << 20, process_headroom=256),
+    grace=5,                             # SIGTERM to SIGKILL at the timeout
 )
 out.result      # the JSON object on the child's last marked line, or None
-out.timed_out   # True: killed at the timeout, returncode is None
+out.timed_out   # True: its whole tree was stopped at the timeout, returncode is None
+out.survivors   # pids of its tree still alive after that stop (normally ())
 out.returncode, out.stderr, out.duration_ms
 ```
 
@@ -42,6 +44,14 @@ emit({"status": "success", "result": do(args)})
 - **Limits are best-effort where the OS refuses them.** macOS reports `RLIMIT_AS`'s hard cap
   as infinite and refuses a finite one; the spawn goes ahead without it. A limit never
   raises a hard cap.
+- **A timeout stops everything the command started.** The child leads a session of its own
+  (`start_new_session`); at the timeout, or when an exception unwinds the wait (Ctrl-C), its
+  whole tree is stopped with `stream_proc.stop_tree`: SIGTERM to the group and to descendants
+  that left it, `grace` seconds, SIGKILL, a proof nothing lives. A grandchild holding the
+  pipes open cannot keep `call` waiting; `stderr` is what was written until the stop, read for
+  at most `drain` seconds (2). What still lives comes back in `Outcome.survivors`. As a
+  session leader the child has no controlling terminal and gets no Ctrl-C of its own. A
+  command that exits in time is not swept: what it left running stays.
 - **A child's failure is a value.** No result, a non-zero code or a timeout come back in the
   `Outcome`; only bad arguments raise.
 
@@ -53,7 +63,7 @@ from any_proc.supervise import Health, State, Supervisor, rotate_log
 sup = Supervisor(spawn, probe, classify_exit=classify, startup_timeout=300)
 sup.start()      # spawn, poll the probe until up, or settle down with a reason
 sup.supervise()  # the timer step: read health, respawn a recoverable death
-sup.stop()       # SIGTERM, SIGKILL after the wait
+sup.stop()       # terminate(), kill() after the wait: the child `spawn` returned, not its tree
 sup.state, sup.reason, sup.version, sup.terminal
 ```
 
@@ -70,6 +80,10 @@ sup.state, sup.reason, sup.version, sup.terminal
   respawns per `restart_window`; an exhausted budget settles `down` with the count. A
   healthy `up` forgives the past.
 - **`start` never raises** and never spawns over a live child.
+- **`stop` reaches only the child `spawn` returned.** The supervisor calls `terminate()`, then `kill()`
+  after `stop(timeout=10.0)` seconds, on that one process. For a child that starts others, `spawn` owns the
+  group: start it as a session leader and return a `Child` whose `terminate` and `kill` signal
+  the group (`os.killpg`), or stop the tree afterwards with `stream_proc.stop_tree`.
 - `rotate_log(path, keep=2)` rolls `log` to `log.1`, `log.2` before a run opens it fresh.
 
 ## `any_proc.testing` — a test's child dies with the test
@@ -142,7 +156,7 @@ with fakes.install() as procs:                       # a real spawn now fails th
     procs.check()                                    # fails with every real spawn seen
 ```
 
-`install()` replaces `stream_proc.run`, `stream_proc.capture` and `subprocess.run`, and guards `Popen` and `os.fork`.
-Reach the spawns through the module (`stream_proc.run(...)`): a `from` import taken before `install` keeps the real function.
+`install()` replaces `stream_proc.run`, `stream_proc.capture`, `subprocess.run` and `any_proc.run.call`, and guards `Popen` and `os.fork`.
+Reach the spawns through the module (`stream_proc.run(...)`, `run.call(...)` after `from any_proc import run`): a `from` import taken before `install` keeps the real function.
 `install_real()` is for a test whose subject is the process itself: an unregistered command runs for real and
 `procs.check_spawned()` fails a test that never spawned. Not included: a capability ratchet (a repo rule) and a git simulator.

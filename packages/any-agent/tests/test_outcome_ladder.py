@@ -4,7 +4,9 @@ from pathlib import Path
 import pytest
 
 from any_agent import classify
+from any_agent._json import Json
 from any_agent.classify import Outcome, UnsupportedModel, limit_words, network_stop, says_login, says_spend, with_network
+from any_agent.quota import RateLimit
 
 FIXTURES = sorted((Path(__file__).parent / "fixtures").glob("*.json"))
 
@@ -25,6 +27,26 @@ def test_exhaustion_requires_positive_evidence(message, status, expected):
     assert result.exhaustion == expected
 
 
+@pytest.mark.parametrize(
+    ("message", "status", "reason", "exhaustion"),
+    [
+        ("You\u2019ve hit your usage limit.", "workspace_owner_credits_depleted", "credit_exhausted", "credit_exhausted"),
+        ("You\u2019ve hit your usage limit.", "workspace_member_credits_depleted", "credit_exhausted", "credit_exhausted"),
+        ("You\u2019ve hit your usage limit.", "rate_limit_reached", "rate_limited", "window_exhausted"),
+        ("You\u2019ve hit your usage limit.", "workspace_owner_usage_limit_reached", "rate_limited", "window_exhausted"),
+        ("You\u2019ve hit your usage limit.", "rejected", "rate_limited", "window_exhausted"),
+        ("Not logged in", "workspace_owner_credits_depleted", "logged_out", "credit_exhausted"),
+    ],
+)
+def test_a_reported_credit_depletion_is_credit_exhaustion_not_a_spent_window(
+    message: str, status: str, reason: str, exhaustion: str
+) -> None:
+    limit = RateLimit(window=None, exhausted=True, status=status)
+    result = classify(1, message, rate_limits=(limit,))
+    assert isinstance(result, Outcome)
+    assert (result.reason, result.exhaustion) == (reason, exhaustion)
+
+
 def test_captured_codex_unsupported_model_is_actionable():
     lines = (Path(__file__).parent / "fixtures" / "codex_unsupported_model.jsonl").read_text().splitlines()
     for line in lines:
@@ -43,7 +65,7 @@ def test_pi_unsupported_model_advice_respects_the_readiness_pin(message):
     result = classify(1, message, harness="pi")
     assert isinstance(result, UnsupportedModel)
     assert result.upgrade == "pi update"
-    assert "pinned by any-agent 1.10.0; a newer pi fails readiness" in result.detail
+    assert "pinned by any-agent 1.12.0; a newer pi fails readiness" in result.detail
     assert message in result.detail
 
 
@@ -183,3 +205,27 @@ def test_a_fact_the_caller_measured_is_a_reason_without_words(fact, want):
 def test_a_measured_fact_outranks_the_vendors_words():
     assert reason(1, "429 rate limit", structured={"crashed": "boom"}) == "crash"
     assert reason(0, structured={"secret": "cat ~/.ssh/id", "setup_failed": "x"}) == "secrets"
+
+
+@pytest.mark.parametrize(
+    ("structured", "vendor", "timed_out", "reason"),
+    [
+        ({"refusal": "cyber", "secret": "token"}, "", False, "secrets"),
+        ({"refusal": "cyber", "watchdog": "hung", "msg": "silent"}, "", False, "hung"),
+        ({"refusal": "cyber"}, "", True, "timeout"),
+        ({"refusal": "cyber", "http_status": 401}, "", False, "logged_out"),
+        ({"refusal": "cyber"}, "Not logged in", False, "logged_out"),
+        ({"refusal": "cyber"}, "rate limit exceeded", False, "rate_limited"),
+        ({"refusal": "cyber"}, "Credit balance is too low", False, "credit_exhausted"),
+        ({"refusal": "cyber"}, "invalid_request_error: blocked", False, "refused"),
+        ({"refusal": "cyber"}, "", False, "refused"),
+        ({"refusal": ""}, "", False, None),
+    ],
+)
+def test_refusal_sits_below_our_facts_login_limit_and_credit(
+    structured: dict[str, Json], vendor: str, reason: str | None, *, timed_out: bool
+) -> None:
+    result = classify(0, vendor, "", timed_out, structured=structured)
+    assert (result.reason if result else None) == reason
+    if reason == "refused":
+        assert result == Outcome("refused", "cyber", "harness")

@@ -1,3 +1,4 @@
+import io
 import json
 from dataclasses import dataclass
 from datetime import datetime
@@ -5,10 +6,13 @@ from pathlib import Path
 
 from any_agent import events as ev
 from any_agent._json import Json, num, obj, opt_int
+from any_agent._telemetry import decode, opened
 from any_agent.context import ContextUsage
+from any_agent.quota import RateLimit, quota_windows
 from any_agent.usage import count
 
-KEYS = ("input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens")
+TAIL_EVERY_S = 1.0
+KEYS = ("input_tokens", "cached_input_tokens", "output_tokens", "reasoning_output_tokens", "cache_write_input_tokens")
 
 
 class CodexContext:
@@ -55,6 +59,7 @@ def request_usage(raw: dict[str, Json], previous: list[int], context: ContextUsa
         cached=opt_int(last.get("cached_input_tokens")),
         out=opt_int(last.get("output_tokens")),
         reasoning=opt_int(last.get("reasoning_output_tokens")),
+        cache_write=opt_int(last.get("cache_write_input_tokens")),
     ), key
 
 
@@ -73,7 +78,22 @@ class RolloutUsage:
         }
         if self.total["reasoning_output_tokens"] is not None:
             t["reasoning"] = self.total["reasoning_output_tokens"]
+        if self.total["cache_write_input_tokens"] is not None:
+            t["cache_write"] = self.total["cache_write_input_tokens"]
         return t
+
+
+def invocation_tokens(total: dict[str, Json] | None, used: RolloutUsage | None, since: float) -> dict[str, Json] | None:
+    if total is None or since == 0:
+        return total
+    delta: dict[str, Json] = {}
+    for key, vendor_key in zip(("in", "cached", "out", "reasoning", "cache_write"), KEYS, strict=True):
+        if key == "cache_write" and key not in total:
+            continue
+        after = count(total.get(key))
+        before = used.before[vendor_key] if used else None
+        delta[key] = after - before if after is not None and before is not None and after >= before else None
+    return delta
 
 
 @dataclass(frozen=True)
@@ -89,7 +109,7 @@ def meta(sessions: Path, ref: str) -> Meta:
         return Meta()
     model = version = effort = ""
     try:
-        with path.open(encoding="utf-8", errors="replace") as f:  # lossy-ok: parse
+        with io.TextIOWrapper(opened(path), encoding="utf-8", errors="replace") as f:  # lossy-ok: parse
             for line in f:
                 try:
                     raw = obj(json.loads(line))
@@ -109,7 +129,19 @@ def meta(sessions: Path, ref: str) -> Meta:
 def find(sessions: Path, ref: str) -> Path | None:
     if not ref:
         return None
-    return next(iter(sorted(sessions.rglob(f"*{ref}.jsonl"))), None)
+    roots = (sessions, sessions.with_name("archived_sessions")) if sessions.name == "sessions" else (sessions,)
+    names = (f"*-{ref}.jsonl", f"*-{ref}_*.jsonl", f"*-{ref}.jsonl.zst", f"*-{ref}_*.jsonl.zst")
+    hits = sorted(path for root in roots for name in names for path in root.rglob(name))
+    return max(hits, key=lambda path: (path.suffix != ".zst", path.stat().st_mtime), default=None)
+
+
+def limits(transcript: str | None, since: float) -> tuple[RateLimit, ...]:
+    if not transcript:
+        return ()
+    try:
+        return tuple(reading.rate_limit() for reading in quota_windows(Path(transcript)) if reading.at >= since)
+    except OSError:
+        return ()
 
 
 def _when(raw: Json) -> float:
@@ -117,6 +149,31 @@ def _when(raw: Json) -> float:
         return datetime.fromisoformat(str(raw)).timestamp()
     except ValueError:
         return 0.0
+
+
+class Tail:
+    def __init__(self, context: CodexContext) -> None:
+        self.context = context
+        self.path: Path | None = None
+        self.offset = 0
+        self.due: float | None = None
+
+    def poll(self, sessions: Path, ref: str, now: float, since: float = 0.0) -> None:
+        if not ref or (self.due is not None and now < self.due):
+            return
+        self.due = now + TAIL_EVERY_S
+        self.path = self.path or find(sessions, ref)
+        if self.path is None:
+            return
+        with self.path.open("rb") as f:
+            f.seek(self.offset)
+            new = f.read()
+        whole = new[: new.rfind(b"\n") + 1]
+        self.offset += len(whole)
+        for line in whole.splitlines():
+            raw = decode(line)
+            if raw and _when(raw.get("timestamp")) >= since:
+                self.context.feed(raw)
 
 
 def read(sessions: Path, ref: str, since: float = 0.0) -> RolloutUsage | None:
@@ -128,7 +185,7 @@ def read(sessions: Path, ref: str, since: float = 0.0) -> RolloutUsage | None:
     requests = 0
     context = CodexContext()
     try:
-        with path.open(encoding="utf-8", errors="replace") as f:  # lossy-ok: parse
+        with io.TextIOWrapper(opened(path), encoding="utf-8", errors="replace") as f:  # lossy-ok: parse
             for line in f:
                 try:
                     raw = json.loads(line)

@@ -228,3 +228,11 @@ def test_cancellation_and_cleanup_failure_both_propagate_after_persistence(tmp_p
     assert caught.value.exceptions == (cancellation, cleanup_error)
     assert saved[0].outcome.state == "interrupted"
     assert saved[0].problems[0].error is cleanup_error
+
+
+def test_refused_summary_classifies_even_when_the_harness_asked_for_no_check() -> None:
+    raw = RunOutcome(rc=0, summary=Summary(rc=0, text="No.", check=False, refusal="bio"))
+    result = attempt_outcome(raw)
+    assert (result.state, result.reason, result.detail) == ("failed", "refused", "bio")
+    watched = RunOutcome(rc=0, watch=Stop(why="credit", msg="spent"), summary=Summary(rc=0, check=False, refusal="bio"))
+    assert attempt_outcome(watched).reason == "credit_exhausted"
