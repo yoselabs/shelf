@@ -15,6 +15,9 @@ import { type Hold, hold } from "@shelf/ui-hold";
 import type { Day } from "./fixture";
 import { runLine } from "./runline";
 
+const queueChipText = (c: Day["queue"][number], i: number, more: boolean): string =>
+  `${i === 0 ? "⏳ " : ""}${c.id}${c.waitsOn && c.waitsOn !== "slot" ? ` (waits ${c.waitsOn})` : ""}${c.preflight ? " 🛫" : ""}${more ? " ·" : ""}`;
+
 const toneOf = (counts: { running: number; needs: number; off: number }, red: boolean): string => {
   if (counts.running === 0 && !counts.needs && !counts.off) {
     return "grey";
@@ -201,15 +204,11 @@ export function briefing(root: HTMLElement, opts: BriefingOptions): Briefing {
     }
     if (d.queue.length > 0) {
       const q = el("div", "yb-queue");
-      d.queue.forEach((c, i) => {
-        const chip = el(
-          "span",
-          "yb-chip",
-          `${i === 0 ? "⏳ " : ""}${c.id}${c.waitsOn && c.waitsOn !== "slot" ? ` (waits ${c.waitsOn})` : ""}${c.preflight ? " 🛫" : ""}${i < d.queue.length - 1 ? " ·" : ""}`,
-        );
+      for (const [i, c] of d.queue.entries()) {
+        const chip = el("span", "yb-chip", queueChipText(c, i, i < d.queue.length - 1));
         chip.title = c.title;
         q.append(chip, document.createTextNode(" "));
-      });
+      }
       out.push(q);
     }
     void ranked;
@@ -217,32 +216,40 @@ export function briefing(root: HTMLElement, opts: BriefingOptions): Briefing {
     movingSec.replaceChildren(...out);
   }
 
+  function landedLine(d: Day): HTMLElement {
+    const line = el("div", "yb-line");
+    line.append(el("span", undefined, `✅ ${d.landed.length} landed${opts.sinceLabel ? ` since ${opts.sinceLabel}` : ""}:`));
+    for (const l of d.landed) {
+      const s = el("span", "yb-landed");
+      s.append(el("span", undefined, l.id));
+      if (opts.onUndo) {
+        s.append(button("Undo", () => opts.onUndo?.(l.pr), "yb-undo"));
+      }
+      line.append(" ", s);
+    }
+    return line;
+  }
+
+  function experimentLine(experiment: NonNullable<Day["experiment"]>): HTMLElement {
+    const line = el("div", "yb-line");
+    line.append(
+      el("span", undefined, `🧪 ${experiment.name}: ${experiment.text}`),
+      " ",
+      button("→ Open", () => opts.onTrials?.(), "yb-link"),
+    );
+    return line;
+  }
+
   function renderLanded(d: Day): void {
     const rows: HTMLElement[] = [];
     if (d.landed.length > 0) {
-      const line = el("div", "yb-line");
-      line.append(el("span", undefined, `✅ ${d.landed.length} landed${opts.sinceLabel ? ` since ${opts.sinceLabel}` : ""}:`));
-      for (const l of d.landed) {
-        const s = el("span", "yb-landed");
-        s.append(el("span", undefined, l.id));
-        if (opts.onUndo) {
-          s.append(button("Undo", () => opts.onUndo?.(l.pr), "yb-undo"));
-        }
-        line.append(" ", s);
-      }
-      rows.push(line);
+      rows.push(landedLine(d));
     }
     if (d.sentBack.length > 0) {
       rows.push(el("div", "yb-line", `↩ ${d.sentBack.length} sent back (${d.sentBack.map((s) => s.reason).join("; ")})`));
     }
     if (d.experiment) {
-      const line = el("div", "yb-line");
-      line.append(
-        el("span", undefined, `🧪 ${d.experiment.name}: ${d.experiment.text}`),
-        " ",
-        button("→ Open", () => opts.onTrials?.(), "yb-link"),
-      );
-      rows.push(line);
+      rows.push(experimentLine(d.experiment));
     }
     landedSec.hidden = rows.length === 0;
     landedSec.replaceChildren(...rows);

@@ -88,32 +88,39 @@ const REACHED: Record<string, number> = {
   landed: 4,
 };
 
+function bookend(ch: string, reached: boolean): HTMLElement {
+  const b = el("span", "yr-bk", ch);
+  b.dataset.reached = reached ? "1" : "0";
+  return b;
+}
+
+function dotChar(d: ReturnType<typeof trackDots>[number]): string {
+  if (d.mark === "now" && d.wait) {
+    return WAIT_CHAR[d.wait] ?? "🧊";
+  }
+  return MARK_CHAR[d.mark] ?? "○";
+}
+
+function dotEl(run: RunLine, d: ReturnType<typeof trackDots>[number]): HTMLElement {
+  const s = el("span", "yr-dot", dotChar(d) + (d.attempt > 1 && d.mark !== "todo" ? sup(d.attempt) : ""));
+  s.dataset.mark = d.mark;
+  if (d.wait) {
+    s.dataset.wait = d.wait;
+  }
+  s.title = run.workflow.stages.find((x) => x.id === d.id)?.label ?? d.id;
+  return s;
+}
+
 export function track(run: RunLine, stuck = false): HTMLElement {
   const t = el("span", "yr-track");
   t.setAttribute("role", "img");
   const at = REACHED[run.position.stop] ?? 1;
-  const bookend = (ch: string, reached: boolean): HTMLElement => {
-    const b = el("span", "yr-bk", ch);
-    b.dataset.reached = reached ? "1" : "0";
-    return b;
-  };
   t.append(bookend("⏳", true));
-  const dots = trackDots(run, stuck);
-  for (const d of dots) {
+  for (const d of trackDots(run, stuck)) {
     if (d.mark === "now" && run.position.wentBack) {
       t.append(el("span", "yr-back", "↩"));
     }
-    let ch = MARK_CHAR[d.mark] ?? "○";
-    if (d.mark === "now" && d.wait) {
-      ch = WAIT_CHAR[d.wait] ?? "🧊";
-    }
-    const s = el("span", "yr-dot", ch + (d.attempt > 1 && d.mark !== "todo" ? sup(d.attempt) : ""));
-    s.dataset.mark = d.mark;
-    if (d.wait) {
-      s.dataset.wait = d.wait;
-    }
-    s.title = run.workflow.stages.find((x) => x.id === d.id)?.label ?? d.id;
-    t.append(s);
+    t.append(dotEl(run, d));
   }
   t.append(bookend("👀", at >= 2), bookend("🚦", at >= 3), bookend("✅", at >= 4));
   t.setAttribute("aria-label", `${run.ticket.id} at ${run.position.stage ?? run.position.stop}`);
@@ -151,41 +158,47 @@ export function burnMeter(run: RunLine, unit: "tokens" | "usd" = "tokens"): HTML
 
 export const versionTag = (run: RunLine): string => `${run.workflow.name}@v${run.workflow.version}`;
 
+function sumOf(us: StageUse[], key: "activeSec" | "freshTokens"): number | null {
+  return us.reduce<number | null>((a, u) => (u[key] === null || a === null ? null : a + u[key]), 0);
+}
+
+function overText(usual: NonNullable<RunLine["baseline"]>["stages"][string] | undefined, sec: number | null, tok: number | null): string {
+  const over: string[] = [];
+  if (usual?.activeSec && sec !== null && sec > usual.activeSec.p50) {
+    over.push(`~${fmtDur(usual.activeSec.p50)}`);
+  }
+  if (usual?.freshTokens && tok !== null && tok > usual.freshTokens.p50) {
+    over.push(`~${fmtFresh(usual.freshTokens.p50)}`);
+  }
+  return over.length > 0 ? ` (${over.join(", ")})` : "";
+}
+
+function stageLine(run: RunLine, id: string, us: StageUse[]): string {
+  const now = run.position.stage === id && ["stage", "answer", "quota"].includes(run.position.stop);
+  if (!(us.length > 0 || now)) {
+    return `${id} ○`;
+  }
+  const sec = sumOf(us, "activeSec");
+  const tok = sumOf(us, "freshTokens");
+  const att = Math.max(1, ...us.map((u) => u.attempt));
+  const mark = stageMark(
+    us.some((u) => u.state === "failed"),
+    now,
+  );
+  return `${id} ${mark}${att > 1 ? sup(att) : ""} ${fmtDur(sec)} ${fmtFresh(tok)}${overText(run.baseline?.stages[id], sec, tok)}`;
+}
+
 function stageLines(run: RunLine): string {
-  const parts: string[] = [];
   const queued = (run.waits ?? [])
     .filter((w) => w.kind === "queue" || w.kind === "setup")
     .reduce((a, w) => a + ((w.to ?? run.position.since) - w.from), 0);
-  parts.push(`⏳${queued > 0 ? ` ${fmtDur(queued)}` : ""}`);
+  const parts: string[] = [`⏳${queued > 0 ? ` ${fmtDur(queued)}` : ""}`];
   const by = new Map<string, StageUse[]>();
   for (const u of run.stagesUsed ?? []) {
     by.set(u.stage, [...(by.get(u.stage) ?? []), u]);
   }
   for (const s of run.workflow.stages) {
-    const us = by.get(s.id) ?? [];
-    const now = run.position.stage === s.id && ["stage", "answer", "quota"].includes(run.position.stop);
-    if (!(us.length > 0 || now)) {
-      parts.push(`${s.id} ○`);
-      continue;
-    }
-    const sec = us.reduce<number | null>((a, u) => (u.activeSec === null || a === null ? null : a + u.activeSec), 0);
-    const tok = us.reduce<number | null>((a, u) => (u.freshTokens === null || a === null ? null : a + u.freshTokens), 0);
-    const att = Math.max(1, ...us.map((u) => u.attempt));
-    const mark = stageMark(
-      us.some((u) => u.state === "failed"),
-      now,
-    );
-    const usual = run.baseline?.stages[s.id];
-    const over: string[] = [];
-    if (usual?.activeSec && sec !== null && sec > usual.activeSec.p50) {
-      over.push(`~${fmtDur(usual.activeSec.p50)}`);
-    }
-    if (usual?.freshTokens && tok !== null && tok > usual.freshTokens.p50) {
-      over.push(`~${fmtFresh(usual.freshTokens.p50)}`);
-    }
-    parts.push(
-      `${s.id} ${mark}${att > 1 ? sup(att) : ""} ${fmtDur(sec)} ${fmtFresh(tok)}${over.length > 0 ? ` (${over.join(", ")})` : ""}`,
-    );
+    parts.push(stageLine(run, s.id, by.get(s.id) ?? []));
   }
   parts.push("👀", "🚦");
   return parts.join(" │ ");
