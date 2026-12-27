@@ -1,4 +1,5 @@
 import json
+import time
 from dataclasses import replace
 from pathlib import Path
 from unittest import mock
@@ -409,8 +410,8 @@ def test_a_missing_provider_key_is_logged_out_for_pi_only() -> None:
     assert why("No API key found", "pi") == "worker_failed"
 
 
-def test_a_stated_reset_on_a_usage_limit_is_an_exhausted_window(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("any_agent.quota._now", lambda: 1000.0)
+def test_a_stated_reset_on_a_usage_limit_is_an_exhausted_window() -> None:
+    before = time.time()
     h = PiHarness(env={})
     fed(
         h,
@@ -422,7 +423,8 @@ def test_a_stated_reset_on_a_usage_limit_is_an_exhausted_window(monkeypatch: pyt
         },
     )
     s = h.summary(0, "", "", None, timed_out=False)
-    assert [(x.window, x.exhausted, x.resets_at) for x in s.rate_limits] == [(None, True, 1000.0 + 3 * 3600 + 12 * 60)]
+    assert [(x.window, x.exhausted) for x in s.rate_limits] == [(None, True)]
+    assert before - 2 <= (s.rate_limits[0].resets_at or 0) - 11520 <= time.time() + 2
     result = classify(s.rc, s.vendor, s.stderr, timed_out=False, work_seen=s.work, structured={}, harness="pi", rate_limits=s.rate_limits)
     assert result is not None
     assert (result.reason, result.exhaustion) == ("rate_limited", "window_exhausted")

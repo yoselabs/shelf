@@ -1,16 +1,17 @@
 from __future__ import annotations
 
 import ast
+import json
 import socket
 import subprocess
 import sys
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import any_sandbox
 import pytest
-from any_sandbox import Box, Network, UnenforceableError, bwrap_args, check, credential_paths, profile, require, run, wrap
-from any_sandbox.bwrap import TEMP_DIRS
+from any_sandbox import Box, UnenforceableError, bwrap_args, check, credential_paths, profile, require, run, wrap
+from any_sandbox.bwrap import temp_dirs
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Sequence
@@ -33,8 +34,7 @@ def read(path: Path) -> list[str]:
 
 @pytest.fixture(scope="session")
 def enforcing() -> None:
-    if reason := check():
-        pytest.skip(f"this machine cannot enforce a box, so nothing real can be tested: {reason}")
+    assert check() is None
 
 
 @pytest.fixture
@@ -246,9 +246,8 @@ def test_the_profile_denies_the_network_unless_the_box_turns_it_on(tmp_path: Pat
 
 
 def test_a_box_refuses_a_network_setting_it_does_not_know(tmp_path: Path) -> None:
-    unknown = cast("Network", "some")
     with pytest.raises(ValueError, match="network"):
-        Box(writable=(tmp_path,), network=unknown)
+        Box(writable=(tmp_path,), **json.loads('{"network": "some"}'))
 
 
 def pairs(args: list[str], flag: str) -> list[str]:
@@ -285,7 +284,7 @@ def test_the_bwrap_arguments_name_what_the_box_opens_and_hides(tmp_path: Path) -
 def test_the_bwrap_arguments_keep_temp_and_share_the_network_only_when_the_box_says_so(tmp_path: Path) -> None:
     args = bwrap_args(Box(writable=(tmp_path,), network="on"))
     assert "--share-net" in args
-    assert pairs(args, "--bind-try") == list(TEMP_DIRS)
+    assert pairs(args, "--bind-try") == list(temp_dirs())
 
 
 def test_a_reopened_folder_in_a_frozen_one_comes_back_read_only(tmp_path: Path) -> None:

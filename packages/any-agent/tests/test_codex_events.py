@@ -3,6 +3,7 @@ import json
 import stat
 import sys
 import tempfile
+import time
 from pathlib import Path
 from typing import ClassVar
 from unittest import mock
@@ -350,22 +351,20 @@ USAGE_LIMIT = "You\u2019ve hit your usage limit. Visit https://chatgpt.com/setti
         (" or try again later.", None),
     ],
 )
-def test_a_usage_limit_with_a_stated_reset_is_an_exhausted_window(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, suffix: str, after: int | None
-) -> None:
-    monkeypatch.setattr("any_agent.quota._now", lambda: 1000.0)
+def test_a_usage_limit_with_a_stated_reset_is_an_exhausted_window(tmp_path: Path, suffix: str, after: int | None) -> None:
+    before = time.time()
     harness = CodexHarness(env={"HOME": str(tmp_path)})
     harness.parse_line(json.dumps({"type": "turn.failed", "error": {"message": USAGE_LIMIT + suffix}}))
     summary = harness.summary(1, "", "", None, timed_out=False)
     result = attempt_outcome(RunOutcome(rc=1, summary=summary))
     assert isinstance(result.classification, Outcome)
     assert result.classification.reason == "rate_limited"
-    assert [(x.window, x.exhausted, x.resets_at) for x in summary.rate_limits] == ([(None, True, 1000.0 + after)] if after else [])
+    assert [(x.window, x.exhausted) for x in summary.rate_limits] == ([(None, True)] if after else [])
+    assert all(before - 2 <= (x.resets_at or 0) - (after or 0) <= time.time() + 2 for x in summary.rate_limits)
     assert result.classification.exhaustion == ("window_exhausted" if after else "none")
 
 
-def test_a_stated_reset_does_not_repeat_a_reset_the_quota_telemetry_already_proved(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("any_agent.quota._now", lambda: 1000.0)
+def test_a_stated_reset_does_not_repeat_a_reset_the_quota_telemetry_already_proved(tmp_path: Path) -> None:
     harness = CodexHarness(env={"HOME": str(tmp_path)})
     limits = {"primary": {"used_percent": 100, "window_minutes": 300, "resets_at": 5000}, "rate_limit_reached_type": "rate_limit_reached"}
     harness.parse_line(json.dumps({"timestamp": "2026-12-11T12:00:11Z", "type": "token_count", "rate_limits": limits}))

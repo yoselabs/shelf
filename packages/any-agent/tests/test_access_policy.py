@@ -1,4 +1,5 @@
 import dataclasses
+import json
 from collections.abc import Callable
 
 import pytest
@@ -100,7 +101,7 @@ def test_claude_sandbox_accepts_the_documented_shapes(field: str, value: tuple[s
 
 def test_claude_refuses_a_sandbox_that_is_not_the_typed_record() -> None:
     with pytest.raises(TypeError, match="ClaudeSandbox"):
-        ClaudeAccess(sandbox={"enabled": True})  # type: ignore[arg-type]
+        ClaudeAccess(**json.loads('{"sandbox": {"enabled": true}}'))
 
 
 def test_a_harness_refuses_another_harnesss_policy():

@@ -909,7 +909,7 @@
   "ruff:BLE001 packages/any-local-service/src/any_local_service/health.py": 1,
   "ruff:C901 packages/a2effect/src/a2effect/_lint/uncovered.py": 1,
   "ruff:C901 packages/any-agent/src/any_agent/attempt.py": 1,
-  "ruff:C901 packages/any-agent/src/any_agent/harnesses/codex.py": 2,
+  "ruff:C901 packages/any-agent/src/any_agent/harnesses/codex.py": 1,
   "ruff:C901 packages/any-agent/src/any_agent/reset_parse.py": 1,
   "ruff:C901 packages/any-agent/tests/test_attempt.py": 1,
   "ruff:C901 packages/any-arch/src/any_arch/finders/enum_values.py": 1,

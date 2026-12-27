@@ -2,18 +2,17 @@ from __future__ import annotations
 
 import json
 import os
-import resource
 import subprocess
 import sys
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, TextIO, cast
+from typing import TYPE_CHECKING, TextIO
 
 import stream_proc
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Mapping, Sequence
 
 RESULT_MARKER = "__ANY_PROC_RESULT__"
 
@@ -76,30 +75,30 @@ def user_task_count() -> int | None:
     return sum(1 for row in rows.values() if row.uid == uid) if rows else None
 
 
-def _set_limit(res: int, want: int) -> None:
+LIMITED = """
+import json, os, resource, sys
+for name, want in json.loads(sys.argv[1]).items():
+    res = getattr(resource, name)
     try:
-        _soft, hard = resource.getrlimit(res)
-        target = want if hard == resource.RLIM_INFINITY else min(want, hard)
-        resource.setrlimit(res, (target, hard))
+        hard = resource.getrlimit(res)[1]
+        resource.setrlimit(res, (want if hard == resource.RLIM_INFINITY else min(want, hard), hard))
     except (ValueError, OSError):
         pass
+os.execvp(sys.argv[2], sys.argv[2:])
+"""
 
 
-def _preexec(limits: Limits) -> Callable[[], None]:
-    nproc = None
-    if limits.process_headroom is not None:
-        running = user_task_count()
-        nproc = None if running is None else running + limits.process_headroom
-
-    def _in_child() -> None:  # pragma: no cover
-        if limits.memory_bytes is not None:
-            _set_limit(resource.RLIMIT_AS, limits.memory_bytes)
-        if limits.file_size_bytes is not None:
-            _set_limit(resource.RLIMIT_FSIZE, limits.file_size_bytes)
-        if nproc is not None:
-            _set_limit(resource.RLIMIT_NPROC, nproc)
-
-    return _in_child
+def limited(argv: Sequence[str], limits: Limits | None) -> list[str]:
+    if limits is None:
+        return list(argv)
+    running = user_task_count() if limits.process_headroom is not None else None
+    wanted = {
+        "RLIMIT_AS": limits.memory_bytes,
+        "RLIMIT_FSIZE": limits.file_size_bytes,
+        "RLIMIT_NPROC": None if running is None or limits.process_headroom is None else running + limits.process_headroom,
+    }
+    caps = json.dumps({name: want for name, want in wanted.items() if want is not None})
+    return [sys.executable, "-I", "-c", LIMITED, caps, *argv]
 
 
 def call(
@@ -115,25 +114,23 @@ def call(
     drain: float = 2.0,
 ) -> Outcome:
     stdin_json = encode_args(args, max_bytes=max_args_bytes)
-    preexec_fn = _preexec(limits) if limits is not None else None
     started = time.monotonic()
     proc = subprocess.Popen(
-        list(argv),
+        limited(argv, limits),
         stdin=subprocess.DEVNULL if stdin_json is None else subprocess.PIPE,
         stdout=subprocess.PIPE,
         stderr=subprocess.PIPE,
-        text=True,
         env=dict(env) if env is not None else None,
         cwd=cwd,
-        preexec_fn=preexec_fn,  # noqa: PLW1509
         start_new_session=True,
     )
-    tree = cast("subprocess.Popen[bytes]", proc)
+    settled = False
     try:
         try:
-            stdout, stderr = proc.communicate(stdin_json, timeout=timeout)
+            out, err = proc.communicate(None if stdin_json is None else stdin_json.encode(), timeout=timeout)
         except subprocess.TimeoutExpired:
-            survivors = stream_proc.stop_tree(tree, grace=grace)
+            survivors = stream_proc.stop_tree(proc, grace=grace)
+            settled = True
             return Outcome(
                 result=None,
                 returncode=None,
@@ -142,22 +139,26 @@ def call(
                 timed_out=True,
                 survivors=survivors,
             )
-        except BaseException:
-            stream_proc.stop_tree(tree, grace=grace)
-            raise
+        settled = True
     finally:
+        if not settled:
+            stream_proc.stop_tree(proc, grace=grace)
         for pipe in (proc.stdout, proc.stderr):
             if pipe is not None:
                 pipe.close()
-    return Outcome(result=parse_result(stdout), returncode=proc.returncode, stderr=stderr, duration_ms=_ms_since(started))
+    return Outcome(result=parse_result(_shown(out)), returncode=proc.returncode, stderr=_shown(err), duration_ms=_ms_since(started))
 
 
-def _read_after_stop(proc: subprocess.Popen[str], drain: float) -> str:
+def _shown(raw: bytes | None) -> str:
+    # lossy-ok: display
+    return (raw or b"").decode("utf-8", "replace")
+
+
+def _read_after_stop(proc: subprocess.Popen[bytes], drain: float) -> str:
     try:
-        return proc.communicate(timeout=drain)[1]
+        return _shown(proc.communicate(timeout=drain)[1])
     except subprocess.TimeoutExpired as exc:
-        # lossy-ok: display
-        return exc.stderr.decode("utf-8", "replace") if isinstance(exc.stderr, bytes) else (exc.stderr or "")
+        return _shown(exc.stderr)
 
 
 def _ms_since(started: float) -> int:

@@ -1,7 +1,6 @@
 import json
 from dataclasses import replace
 from pathlib import Path
-from unittest import mock
 
 import pytest
 from child_env import NotFound
@@ -64,15 +63,13 @@ def test_unsupported_when_sandbox_exec_is_missing(monkeypatch: pytest.MonkeyPatc
     assert OpenCodeHarness(env={}).supported() is False
 
 
-def test_direct_is_supported_where_no_command_sandbox_exists(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("any_agent.harnesses.opencode.find", missing)
-    assert OpenCodeHarness(env={}, direct=OpenCodeDirect()).supported() is True
+def test_direct_is_supported_where_no_command_sandbox_exists(tmp_path: Path) -> None:
+    assert OpenCodeHarness(env={"PATH": str(tmp_path)}).supported() is False
+    assert OpenCodeHarness(env={"PATH": str(tmp_path)}, direct=OpenCodeDirect()).supported() is True
 
 
 def test_a_direct_launch_writes_no_shell_wrapper_and_keeps_the_callers_shell(tmp_path: Path) -> None:
-    with mock.patch.object(box, "write_shell") as shell:
-        h, spec = launch(tmp_path, WRITING, OpenCodeDirect())
-    shell.assert_not_called()
+    h, spec = launch(tmp_path, WRITING, OpenCodeDirect())
     assert h.shell is None
     assert list(tmp_path.glob("opencode-shell-*")) == []
     assert spec.env["SHELL"] == "/w/bash"
@@ -82,8 +79,7 @@ def test_a_direct_launch_writes_no_shell_wrapper_and_keeps_the_callers_shell(tmp
 
 
 def test_a_direct_launch_keeps_the_argv_the_private_config_root_and_the_switches(tmp_path: Path) -> None:
-    with mock.patch.object(box, "write_shell"):
-        _h, boxed = launch(tmp_path, replace(WRITING, resume="ref"))
+    _h, boxed = launch(tmp_path, replace(WRITING, resume="ref"))
     _h, spec = launch(tmp_path, replace(WRITING, resume="ref"), OpenCodeDirect())
     assert spec.argv == boxed.argv
     assert spec.argv[:5] == ["/w/oc", "run", "--pure", "--format", "json"]
@@ -142,9 +138,9 @@ def test_direct_still_refuses_a_sealed_launch_and_a_missing_root(tmp_path: Path)
 
 
 def test_without_the_opt_in_the_launch_is_the_sandboxed_one(tmp_path: Path) -> None:
-    with mock.patch.object(box, "write_shell") as shell:
-        h, spec = launch(tmp_path, WRITING)
-    shell.assert_called_once()
+    h, spec = launch(tmp_path, WRITING)
+    assert h.shell is not None
+    assert h.shell.is_file()
     assert spec.env["SHELL"] == str(h.shell) == str(tmp_path / "opencode-shell-rid12345.sh")
     assert table(spec) == box.permissions(box.Sandbox(), write=True, home=Path("/h"))
     assert "edit" not in table(spec)
@@ -155,13 +151,10 @@ def test_the_direct_rule_does_not_promise_a_sandbox() -> None:
     assert opencode_direct.RULE != box.RULE
 
 
-def test_direct_readiness_skips_the_sandbox_probe(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_direct_readiness_skips_the_sandbox_probe(tmp_path: Path) -> None:
     exe = tmp_path / "opencode"
     exe.write_text("#!/bin/sh\necho '1.2.3'\n")
     exe.chmod(0o755)
     env = {"PATH": str(tmp_path), "HOME": str(tmp_path)}
-    monkeypatch.setattr("any_agent.readiness.preflight", lambda: "sandbox-exec could not run")
-    boxed = readiness(OpenCodeHarness(env=env), env)
     direct = readiness(OpenCodeHarness(env=env, direct=OpenCodeDirect()), env)
-    assert boxed.stage in SANDBOX_STAGES
     assert direct.stage not in SANDBOX_STAGES

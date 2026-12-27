@@ -7,13 +7,12 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from app_dirs import cache_dir, tool_home
 from atomic_io import atomic_replace_bytes
 
 from any_agent._telemetry import decode
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
 
 
 def _refreshed(raw: bytes) -> dt.datetime | None:
@@ -71,24 +70,27 @@ class CodexOverlay:
 
 
 class CodexHomes:
-    def __init__(self, own: Path | None, generated: Path | None) -> None:
+    def __init__(
+        self,
+        own: Path | None,
+        generated: Path | None,
+        real: Callable[[Mapping[str, str]], Path],
+        cache: Callable[[Mapping[str, str]], Path],
+    ) -> None:
         if own is not None and not own.is_absolute():
             msg = f"Codex home must be absolute: {own}"
             raise ValueError(msg)
         self.pin: dict[str, str] = {"CODEX_HOME": str(own)} if own is not None else {}
         self.generated = generated
+        self.real = real
+        self.cache = cache
 
     def launch(self, env: Mapping[str, str]) -> Path:
-        env = {**env, **self.pin}
-        home = tool_home("codex", "CODEX_HOME", env=env, home=_home_of(env))
+        home = self.real({**env, **self.pin})
         if self.pin:
             home.mkdir(parents=True, exist_ok=True)
         return home
 
     def overlay(self, env: Mapping[str, str], *, sessions: bool) -> CodexOverlay:
-        root = self.generated or cache_dir("any-agent", env=env, home=_home_of(env)) / "codex-homes"
+        root = self.generated or self.cache(env) / "codex-homes"
         return CodexOverlay(self.launch(env), root, sessions=sessions)
-
-
-def _home_of(env: Mapping[str, str]) -> Path | None:
-    return Path(env["HOME"]) if env.get("HOME") else None

@@ -16,7 +16,6 @@
   "fmt-skip packages/test-lineage/src/test_lineage/shape.py": 3,
   "fmt-skip tools/consumer_replay/consumer_replay.py": 2,
   "fmt-skip tools/scan_rules/stack_literals.py": 2,
-  "no-cover packages/any-proc/src/any_proc/run.py": 1,
   "no-cover packages/anyembed/src/anyembed/local.py": 1,
   "no-cover packages/async-scope/tests/test_property_async_scope.py": 1,
   "no-cover packages/async-scope/tests/test_spawn.py": 1,

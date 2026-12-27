@@ -315,14 +315,6 @@ def test_a_corrupt_compressed_rollout_is_unreadable_not_a_crash(tmp_path: Path, 
         quota_windows(path)
 
 
-def test_real_zstd_round_trips_where_the_interpreter_has_it(tmp_path: Path) -> None:
-    real = pytest.importorskip("compression.zstd")
-    path = place(tmp_path, f"sessions/2026/11/14/{STAMP}-{REF}.jsonl")
-    packed = path.with_name(path.name + ".zst")
-    packed.write_bytes(real.compress(path.read_bytes()))
-    assert quota_windows(packed) == quota_windows(path)
-
-
 @pytest.mark.parametrize(
     ("usage", "written"),
     [

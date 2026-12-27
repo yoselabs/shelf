@@ -907,8 +907,6 @@ ignore_imports = [
     # Disposable release evidence is replaced atomically so concurrent readiness calls never see a torn cache.
     "any_agent.version_check -> atomic_io",
     # A login Codex refreshed in a generated home replaces the real auth.json atomically, never torn.
-    # A generated Codex home is made under the shared XDG cache convention, beside the caller's own CODEX_HOME.
-    "any_agent.harnesses.codex_overlay -> app_dirs",
     "any_agent.harnesses.codex_overlay -> atomic_io",
     "any_proc.run -> stream_proc",
     "any_proc.testing -> stream_proc",
