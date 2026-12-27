@@ -1,5 +1,18 @@
 # blueprint-next roadmap
 
+## Current order (owner approved 2026-12-27: "Go with it")
+
+| # | stage | beads | done when |
+|---|---|---|---|
+| 1 | Release what is merged, apply to a2kay, ogy, fda-docs-agent | `shelf-qoh5.7` | all three run the new version |
+| 2 | Exceptions that expire 2027-01-31 (a2kay: Base UI, service structure) | `shelf-nbmm.216.4`, `shelf-7me5` | each one fixed, or renewed by the owner |
+| 3 | Cheap releases | `shelf-81y4.2`, `shelf-e4lv`, `shelf-xy11` | a release takes minutes and `main` stays green |
+| 4 | Strict rules with no holes | `shelf-qoh5.4`, `.6`, `.14`, `.17` | every file linted, no quiet loosening |
+| 5 | Faster checks | `shelf-qoh5.5` | a small change checks in minutes |
+| 6 | More repos, homelab first | `shelf-nbmm.221.10`, `shelf-nbmm.221.7` | each repo is in or explicitly out |
+
+Cut: the logging-strategy work (`shelf-nbmm.220`, except no-silent-fallbacks) and the upgrade tasks for the deprecated lifesim and a2web. Stage 2 is the only one with a date: it goes before stage 3 if stage 3 runs long. The sections below are the earlier record.
+
 Written 2026-12-17 from the open beads under epic `shelf-nbmm`. The beads are the truth; this orders them. A bead id is a pointer, never a copy of its text (`tl task show ID`).
 
 Direction (ADR 0042): blueprint enforces. A missing tool is installed, a foreign tool replaced, every repo has one shape, and each exception is the owner's confirmed, dated decision.
