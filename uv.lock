@@ -1316,7 +1316,7 @@ dev = [
 
 [[package]]
 name = "any-sandbox"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "packages/any-sandbox" }
 
 [package.dev-dependencies]

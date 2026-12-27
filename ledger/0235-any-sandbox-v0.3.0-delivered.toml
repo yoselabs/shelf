@@ -1,0 +1,10 @@
+seq = 235
+date = "2026-12-27"
+event = "delivery"
+software = "any-sandbox"
+release = "any-sandbox-v0.3.0"
+actor = "shelf"
+consumer = "yosefactory"
+verdict = ""
+cost = ""
+note = "Linux backend through bwrap: the same Box, wrap and check; check() runs a real no-op under bwrap and gives its reason where namespaces are off. The Linux box is mounts fixed at launch, so .env hiding covers only the writable and reopened folders and a hidden file replaced from outside reappears (README Known limits)."
