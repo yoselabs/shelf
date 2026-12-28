@@ -345,7 +345,8 @@ def test_the_blueprint_floor_wins_over_coverage_report_fail_under(repo: Repo) ->
     assert seen[-1][0][-1] == "--fail-under=80"
 
 
-def test_the_configured_environment_reaches_every_test_run(repo: Repo) -> None:
+@pytest.mark.parametrize("whole", [False, True])
+def test_the_configured_environment_reaches_every_test_run(repo: Repo, *, whole: bool) -> None:
     repo.write("pyproject.toml", _WORKSPACE + '[tool.blueprint.test]\nenv = { COVERAGE_CORE = "sysmon" }\n')
     envs: list[dict[str, str]] = []
 
@@ -353,11 +354,11 @@ def test_the_configured_environment_reaches_every_test_run(repo: Repo) -> None:
         envs.append(env)
         return 0, "tests\t\n" if stdin is None else ""
 
-    assert gate_test.run(repo.root, receipts=None, lease_root=None, execute=fake, env={"INHERITED": "yes"}, whole=True) == 0
+    assert gate_test.run(repo.root, receipts=None, lease_root=None, execute=fake, env={"INHERITED": "yes"}, whole=whole) == 0
     seen = dict(envs[-1])
     assert "PYTEST_DEBUG_TEMPROOT" in seen
     del seen["PYTEST_DEBUG_TEMPROOT"]
-    assert seen == {"INHERITED": "yes", "COVERAGE_CORE": "sysmon"}
+    assert seen == {"INHERITED": "yes", "COVERAGE_CORE": "sysmon", "GATE_TEST_BUDGET": "strict" if whole else "warn"}
 
 
 _SLOW = _WORKSPACE + '[tool.blueprint.test]\nmarks = "not slow"\n'

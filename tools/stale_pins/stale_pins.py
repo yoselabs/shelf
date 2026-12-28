@@ -16,9 +16,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Protocol, cast
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from gate_runner_python.graph import package_path, repository
+
 ROOT = Path(__file__).resolve().parents[2]
-FLOORS = ROOT / "packages" / "blueprint" / "src" / "blueprint" / "tool_versions.toml"
-REPORT = ROOT / ".cache" / "stale-pins.md"
+REPORT = repository(ROOT) / ".cache" / "stale-pins.md"
 MAJOR_BEHIND = 99
 sys.path.insert(0, str(ROOT / "tools" / "version_watch"))
 import version_watch as watch  # type: ignore[import-not-found]  # noqa: E402
@@ -77,7 +79,7 @@ def render(rows: list[Row]) -> str:
 
 def main(argv: list[str] | None = None, fetch: Fetcher | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--floors", type=Path, default=FLOORS)
+    parser.add_argument("--floors", type=Path, default=package_path(ROOT, "blueprint") / "src/blueprint/tool_versions.toml")
     parser.add_argument("--out", type=Path, default=REPORT)
     args = parser.parse_args(argv)
     text = render(check(floors(args.floors), fetch or watch.Web()))

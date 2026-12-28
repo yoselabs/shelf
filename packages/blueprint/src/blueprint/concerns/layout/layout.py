@@ -6,8 +6,10 @@ from typing import TYPE_CHECKING
 from blueprint.concerns.stacks.profile_data import load_profiles
 from blueprint.model import SKIP_DIRS, Context, Finding, FixedBy, check, failing, not_applicable, passing
 from blueprint.profile import load_state
+from blueprint.projects import discover, python_members
 from blueprint.tools import biome as biome_tool
 from blueprint.tools import knip as knip_tool
+from blueprint.tools import node_commands as node_tool
 from blueprint.tools import ruff as ruff_tool
 from blueprint.tools import typescript as typescript_tool
 from blueprint.tools import uv as uv_tool
@@ -18,16 +20,19 @@ if TYPE_CHECKING:
 
 _ID = "layout.stacks-in-own-folders"
 _STATEMENT = (
-    "one code base is the repo root; two or more each live in backend/ or frontend/, the root holding repo-level files only (ADR 0034)"
+    "one code base is the repo root; several live in python/ and typescript/ for libraries, backend/ and frontend/ for apps (ADR 0034)"
 )
-_NODE = frozenset({"node"})
+_NODE = frozenset({node_tool.LANGUAGE})
 _TOOLS = frozenset({"node-tooling"})
-_REPO_LEVEL = frozenset({"docs", "deploy", "packaging", "contract", "scripts", "tools", "backend", "frontend", "packages"})
-_PYTHON_FILES = ("pyproject.toml", uv_tool.LOCK, ".python-version", PYREFLY_FILE, ruff_tool.PLAIN)
+_REPO_LEVEL = frozenset(
+    {"docs", "deploy", "packaging", "contract", "scripts", "tools", "backend", "frontend", "packages", uv_tool.LANGUAGE, node_tool.FOLDER}
+)
+_PYTHON_FILES = (uv_tool.PROJECT, uv_tool.LOCK, ".python-version", PYREFLY_FILE, ruff_tool.PLAIN)
 _NODE_FILES = (
-    "package.json",
+    node_tool.PROJECT,
     "package-lock.json",
     "pnpm-lock.yaml",
+    node_tool.WORKSPACE,
     "yarn.lock",
     typescript_tool.TSCONFIG,
     biome_tool.JSON,
@@ -56,7 +61,9 @@ def code_bases(profile: Profile) -> list[tuple[str, str]]:
     ]
 
 
-def _wanted(stack: str) -> str:
+def _wanted(stack: str, kind: str) -> str:
+    if kind == "library":
+        return node_tool.FOLDER if stack in _NODE else uv_tool.LANGUAGE
     return "frontend" if stack in _NODE else "backend"
 
 
@@ -79,19 +86,31 @@ def _source_folders(repo: Path, suffixes: tuple[str, ...], skip: set[str]) -> li
 
 
 def _root_move(ctx: Context, stack: str, taken: set[str]) -> str:
-    target = _wanted(stack)
-    files = _NODE_FILES if target == "frontend" else _PYTHON_FILES
+    target = _wanted(stack, ctx.profile.kind)
+    node = stack in _NODE
+    files = _NODE_FILES if node else _PYTHON_FILES
     names = [f for f in files if (ctx.repo / f).is_file()]
-    if target == "frontend":
+    if node:
         names += sorted(p.name for p in ctx.repo.iterdir() if p.is_file() and p.name.endswith(_NODE_SUFFIXES) and p.name not in names)
-    names += _source_folders(ctx.repo, _CODE_SUFFIX[target], taken)
+    members = (
+        {
+            project.folder: project.folder
+            for project in discover(ctx.repo, ctx.profile.ignore)
+            if project.workspace == "." and node_tool.LANGUAGE in project.languages
+        }
+        if node
+        else python_members(ctx.repo)
+    )
+    names += sorted(members.values())
+    names += _source_folders(ctx.repo, _CODE_SUFFIX["frontend" if node else "backend"], taken | set(members.values()))
     return f"git mv {' '.join(names)} {target}/"
 
 
 def _fix_for(ctx: Context, stack: str, folder: str, taken: set[str], bases: list[tuple[str, str]]) -> str:
-    if (stack, _wanted(stack)) in bases:
-        return f"make {folder}/ a package of the {_wanted(stack)}/ workspace (a stack has one folder, ADR 0034)"
-    return f"git mv {folder} {_wanted(stack)}" if folder != "." else _root_move(ctx, stack, taken)
+    target = _wanted(stack, ctx.profile.kind)
+    if (stack, target) in bases:
+        return f"make {folder}/ a package of the {target}/ workspace (a stack has one folder, ADR 0034)"
+    return f"git mv {folder} {target}" if folder != "." else _root_move(ctx, stack, taken)
 
 
 def judge(ctx: Context) -> Finding:
@@ -104,17 +123,18 @@ def judge(ctx: Context) -> Finding:
             return failing(
                 f"one code base ({stack}) in {folder}/: with one stack the repo root is the service, a folder is a layer for nothing",
                 f"move {folder}/'s contents to the repo root (`git mv {folder}/<each> .`), then `uv run blueprint gate render` and fix "
-                "each path the move breaks; two code bases would each live in backend/ and frontend/",
+                f"each path the move breaks; two code bases would each live in {_wanted(uv_tool.LANGUAGE, ctx.profile.kind)}/ "
+                f"and {_wanted(node_tool.LANGUAGE, ctx.profile.kind)}/",
                 FixedBy.OWNER,
             )
         return passing(f"one code base ({stack}), at {'the repo root' if folder == '.' else folder + '/'}")
-    if len({_wanted(s) for s, _ in bases}) == 1 and any(f == "." for _, f in bases):
+    if len({_wanted(s, ctx.profile.kind) for s, _ in bases}) == 1 and any(f == "." for _, f in bases):
         return passing(f"one stack ({bases[0][0]}) with its root service and {len(bases) - 1} more package(s) in folders")
-    misplaced = [(s, f) for s, f in bases if f != _wanted(s)]
+    misplaced = [(s, f) for s, f in bases if f != _wanted(s, ctx.profile.kind)]
     if not misplaced:
         return passing("; ".join(f"{s} in {f}/" for s, f in bases))
     taken = {f for _, f in bases if f != "."} | set(load_state(ctx.repo).shared)
-    notes = [f"{s} {'at the repo root' if f == '.' else f'in {f}/'}, not {_wanted(s)}/" for s, f in misplaced]
+    notes = [f"{s} {'at the repo root' if f == '.' else f'in {f}/'}, not {_wanted(s, ctx.profile.kind)}/" for s, f in misplaced]
     moves = [_fix_for(ctx, s, f, taken, bases) for s, f in misplaced]
     return failing(
         f"{len(bases)} code bases ({', '.join(s for s, _ in bases)}) and " + "; ".join(notes),

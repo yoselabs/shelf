@@ -10,12 +10,14 @@ from typing import TYPE_CHECKING
 
 from blueprint.model import as_list, toml_table, walk, without_git_location
 from blueprint.sample_data import position
+from blueprint.tools import node_commands as node_tool
+from blueprint.tools import uv as uv_tool
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
-MANIFESTS = (("python", "pyproject.toml"), ("node", "package.json"), ("rust", "Cargo.toml"), ("go", "go.mod"))
+MANIFESTS = ((uv_tool.LANGUAGE, uv_tool.PROJECT), (node_tool.LANGUAGE, node_tool.PROJECT), ("rust", "Cargo.toml"), ("go", "go.mod"))
 _NOT_PROJECT = frozenset({"tests", "test", "examples", "example", "docs", "vendor", "third_party", "testdata"})
 _DEPTH = 3
 _YAML_ITEM = re.compile(r"""^\s+-\s+['"]?([^'"#\s]+)['"]?\s*(?:#.*)?$""")
@@ -33,10 +35,10 @@ def _members(folder: Path) -> tuple[list[str], list[str]]:
     exclude: list[str] = []
     data: dict[str, object]
     try:
-        data = tomllib.loads((folder / "pyproject.toml").read_text(encoding="utf-8"))
+        data = tomllib.loads((folder / uv_tool.PROJECT).read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError):
         data = {}
-    uv = toml_table(toml_table(toml_table(data, "tool"), "uv"), "workspace")
+    uv = toml_table(toml_table(toml_table(data, "tool"), uv_tool.TABLE), "workspace")
     include += [str(m) for m in as_list(uv.get("members"))]
     exclude += [str(m) for m in as_list(uv.get("exclude"))]
     cargo: dict[str, object]
@@ -48,18 +50,18 @@ def _members(folder: Path) -> tuple[list[str], list[str]]:
     exclude += [str(m) for m in as_list(cargo.get("exclude"))]
     package: object
     try:
-        package = json.loads((folder / "package.json").read_text(encoding="utf-8"))
+        package = json.loads((folder / node_tool.PROJECT).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         package = {"name": ""}
     declared = package.get("workspaces") if isinstance(package, dict) else None
     if isinstance(declared, dict):
         declared = declared.get("packages")
     include += [str(m) for m in declared] if isinstance(declared, list) else []
-    include += _pnpm_packages(folder / "pnpm-workspace.yaml")
+    include += pnpm_packages(folder / node_tool.WORKSPACE)
     return include, exclude
 
 
-def _pnpm_packages(path: Path) -> list[str]:
+def pnpm_packages(path: Path) -> list[str]:
     if not path.is_file():
         return []
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()  # lossy-ok: parse
@@ -68,11 +70,33 @@ def _pnpm_packages(path: Path) -> list[str]:
     for line in lines:
         if re.match(r"^packages\s*:", line):
             inside = True
+            value = line.partition(":")[2].strip()
+            if value.startswith("[") and "]" in value:
+                found.extend(
+                    item.strip().strip("'\"")
+                    for item in value[1 : value.index("]")].split(",")
+                    if item.strip().strip("'\"") and not item.strip().strip("'\"").startswith("!")
+                )
+                inside = False
         elif inside and line.strip() and not line.startswith((" ", "\t", "#")):
             inside = False
         elif inside and (m := _YAML_ITEM.match(line)) and not m.group(1).startswith("!"):
             found.append(m.group(1))
     return found
+
+
+def python_members(folder: Path) -> dict[str, str]:
+    path = folder / uv_tool.PROJECT
+    data = tomllib.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    uv = toml_table(data, "tool", uv_tool.TABLE, "workspace")
+    include = [str(m) for m in as_list(uv.get("members"))] if "workspace" in toml_table(data, "tool", uv_tool.TABLE) else ["packages/*"]
+    exclude = [str(m) for m in as_list(uv.get("exclude"))]
+    return {
+        p.parent.name: p.parent.relative_to(folder).as_posix()
+        for pattern in include
+        for p in sorted(folder.glob(f"{pattern}/pyproject.toml"))
+        if p.parent != folder and not _matches(p.parent.relative_to(folder).as_posix(), exclude)
+    }
 
 
 def _matches(folder: str, globs: list[str]) -> bool:

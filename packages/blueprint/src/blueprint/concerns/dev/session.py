@@ -61,6 +61,8 @@ def has_dependency(ctx: Context, pyproject: str) -> bool:
     fix="blueprint.fixes.dev_session:add_any_dev",
 )
 def judge(ctx: Context) -> Finding:
+    if ctx.profile.kind == "library":
+        return not_applicable("a library does not require a server session")
     vite = sorted({root for name, root in ctx.profile.frameworks if name == "vite"})
     if not vite or not _PYTHON_STACKS & set(ctx.profile.stacks):
         return not_applicable("no Python module together with a Vite module")

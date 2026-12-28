@@ -3,6 +3,8 @@ from __future__ import annotations
 import ast
 from typing import TYPE_CHECKING
 
+from gate_runner_python.graph import member_paths
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -38,8 +40,12 @@ def _imports_httpx_names(tree: ast.Module) -> set[str]:
 
 def bare_client_files(packages: Path) -> set[str]:
     found: set[str] = set()
-    for path in sorted(packages.glob("*/**/*.py")):
-        rel = path.relative_to(packages).as_posix()
+    files = {
+        f"{owner}/{path.relative_to(packages / directory).as_posix()}": path
+        for owner, directory in member_paths(packages).items()
+        for path in sorted((packages / directory).rglob("*.py"))
+    }
+    for rel, path in sorted(files.items()):
         if "/src/" not in rel and "/tests/" not in rel:
             continue
         tree = ast.parse(path.read_text())

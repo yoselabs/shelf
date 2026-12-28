@@ -10,6 +10,10 @@ if TYPE_CHECKING:
 
 
 def _member(repo: Path, name: str, deps: tuple[str, ...] = (), test: str = "") -> None:
+    manifest = repo / "pyproject.toml"
+    text = manifest.read_text() if manifest.exists() else ""
+    if "[tool.uv.workspace]" not in text:
+        manifest.write_text(text + '\n[tool.uv.workspace]\nmembers = ["packages/*"]\n')
     pkg = repo / "packages" / name
     (pkg / "tests").mkdir(parents=True)
     listed = ", ".join(f'"{d}>=0.1"' for d in deps)
@@ -85,11 +89,13 @@ def test_a_reader_that_is_no_package_fails(tmp_path: Path) -> None:
 
 def _repo_tests(tmp_path: Path, keys: str, **tests: str) -> Path:
     (tmp_path / "pyproject.toml").write_text(
-        f'[tool.gate-runner.python]\nrepo-tests = "tests"\n[tool.gate-runner.python.repo-reads]\n{keys}'
+        '[tool.uv.workspace]\nmembers=["packages/*"]\n[tool.gate-runner.python]\n'
+        f'repo-tests = "tests"\n[tool.gate-runner.python.repo-reads]\n{keys}'
     )
     (tmp_path / "tests").mkdir()
     for name in ("docs", "tools", "packages/p/src/p"):
         (tmp_path / name).mkdir(parents=True)
+    (tmp_path / "packages/p/pyproject.toml").write_text('[project]\nname="p"\n')
     for name, text in tests.items():
         (tmp_path / "tests" / name).write_text(text)
     return tmp_path
@@ -126,10 +132,25 @@ def test_a_star_key_covers_every_test_and_a_bang_pattern_counts_as_covered(tmp_p
     assert reads_audit.audit_repo_tests(repo) == []
 
 
+@pytest.mark.parametrize(
+    ("expression", "reported"),
+    [
+        ("write_text('fixture')", False),
+        ("read_text()", True),
+        ("write_text((ROOT / 'pyproject.toml').read_text())", True),
+    ],
+)
+def test_fixture_writes_do_not_add_package_metadata_reads(tmp_path: Path, expression: str, *, reported: bool) -> None:
+    source = f'import p\n(tmp_path / "pyproject.toml").{expression}'
+    repo = _repo_tests(tmp_path, '"test_a.py" = ["packages/*/src/*"]\n', **{"test_a.py": source})
+    problems = reads_audit.audit_repo_tests(repo)
+    assert any("pyproject.toml" in problem for problem in problems) is reported
+
+
 def test_a_package_folder_beside_src_needs_its_own_pattern(tmp_path: Path) -> None:
     repo = _repo_tests(tmp_path, '"test_a.py" = ["packages/*/src/*", "tests/*"]\n', **{"test_a.py": 'p / "packages" / "src"; q = "tests"'})
     [problem] = reads_audit.audit_repo_tests(repo)
-    assert "packages/x/tests/x.py" in problem
+    assert "packages/p/tests/x.py" in problem
 
 
 def test_a_package_test_reading_a_no_effect_path_is_reported(tmp_path: Path) -> None:

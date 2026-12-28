@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 _ROOT = Path(__file__).resolve().parent.parent
 _MODULES = {"time", "asyncio", "anyio"}
-_SCOPE = ("packages/*/tests/**/*.py", "tests/**/*.py")
+_SCOPE = ("{member}/tests/**/*.py", "tests/**/*.py")
 
 
 def _from_sleep(tree: ast.AST) -> set[str]:

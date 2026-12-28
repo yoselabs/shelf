@@ -6,7 +6,8 @@ from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import TYPE_CHECKING
 
-from blueprint import approvals, constructs, escape_scan, ratchet, setting_record, setting_scan
+from blueprint import approvals, constructs, escape_scan, ratchet, setting_moves, setting_record, setting_scan
+from blueprint.escape_scan import Key
 from blueprint.tools import floor_biome, floor_pyrefly, floor_ruff, floor_tsc, setting_ignores
 
 if TYPE_CHECKING:
@@ -15,7 +16,6 @@ if TYPE_CHECKING:
     from datetime import date
     from pathlib import Path
 
-    from blueprint.escape_scan import Key
     from blueprint.listing import FileListing
 
 RECORD = ".config/escapes.json"
@@ -65,6 +65,8 @@ class Ledger:
     at_commit: Callable[[Path, str, Iterable[str]], Counter[Key]] | None
     owns: Callable[[str], bool]
     unbounded: Callable[[Path, str, Mapping[Key, int]], Callable[[Key], bool]] = field(default=lambda _r, _b, _h: lambda _k: False)
+    exempt: Callable[[Path, Iterable[Key]], frozenset[Key]] = field(default=lambda _r, _k: frozenset())
+    relocated: Callable[[Path, str, Mapping[str, str]], Mapping[Key, Key]] = field(default=lambda _r, _b, _m: dict[Key, Key]())
 
 
 SILENCERS = Ledger(
@@ -89,6 +91,8 @@ SETTINGS = Ledger(
     setting_scan.measure,
     setting_scan.at_commit,
     lambda rule: rule.startswith(setting_ignores.PREFIX),
+    exempt=setting_scan.sample_only,
+    relocated=setting_moves.renamed,
 )
 
 
@@ -120,9 +124,12 @@ class Judged:
         return (*self.added, *self.grown, *self.stale)
 
 
-def _ceiling(ledger: Ledger, repo: Path, base: str, moved: Mapping[str, str], keys: set[Key]) -> dict[Key, int]:
+def _ceiling(ledger: Ledger, repo: Path, view: View, keys: set[Key]) -> dict[Key, int]:
+    history = view.history or History(repo)
+    base = history.base or ""
+    moved = history.moved
     left = set(moved.values()) - set(moved)
-    old = {key: (key[0], moved.get(key[1], "" if key[1] in left else key[1])) for key in keys}
+    old = {key: view.relocated.get(key, (key[0], moved.get(key[1], "" if key[1] in left else key[1]))) for key in keys}
     text = escape_scan.file_at(repo, base, ledger.record)
     if text is None and ledger.at_commit is None:
         return dict.fromkeys(old, _ADOPTED)
@@ -137,6 +144,7 @@ class View:
     files: FileListing | None = None
     scope: Callable[[Key], bool] | None = None
     history: History | None = None
+    relocated: Mapping[Key, Key] = field(default_factory=dict)
 
     def holds(self, key: Key) -> bool:
         return self.scope is None or self.scope(key)
@@ -146,31 +154,35 @@ def judge(repo: Path, today: date, ledger: Ledger = SILENCERS, view: View | None
     view = view or View()
     found = ledger.measure(repo, view.files)
     granted = approvals.granted(repo, today)
+    path = repo / ledger.record
+    written = recorded_counts(ledger.record, path.read_text(encoding="utf-8")) if path.is_file() else {}
+    history = view.history or History(repo)
+    relocated = ledger.relocated(repo, history.base, history.moved) if history.base else {}
+    free = ledger.exempt(repo, {*written, *granted, *relocated})
+    free |= {old for new, old in relocated.items() if new in free}
+    written = {key: n for key, n in written.items() if key not in free}
     debt = {key: n - granted.get(key, 0) for key, n in sorted(found.items()) if n > granted.get(key, 0)}
     unused = tuple(
         f"approval of {_pair_text(key)} grants {n}, the file holds {found[key]}: lower its count"
         for key, n in sorted(granted.items())
-        if ledger.owns(key[0]) and n > found[key] and view.holds(key)
+        if ledger.owns(key[0]) and key not in free and n > found[key] and view.holds(key)
     )
-    path = repo / ledger.record
-    written = recorded_counts(ledger.record, path.read_text(encoding="utf-8")) if path.is_file() else {}
     plain = Judged(debt, stale=unused, total=found.total(), recorded=path.is_file())
-    history = view.history or History(repo)
     if history.base is None:
         if not debt and not written:
             return plain
         return replace(plain, grown=("no base to compare with (no default branch or upstream): fetch it",))
-    compared = _compare(repo, ledger, replace(view, history=history), debt, written)
+    compared = _compare(repo, ledger, replace(view, history=history, relocated=relocated), debt, written)
     return replace(compared, stale=compared.stale + unused, total=plain.total, recorded=plain.recorded)
 
 
 def _compare(repo: Path, ledger: Ledger, view: View, debt: dict[Key, int], written: dict[Key, int]) -> Judged:
     history = view.history or History(repo)
-    base = history.base or ""
     moved = history.moved
     new_of = {old: new for new, old in moved.items()}
-    record = {(rule, new_of.get(file, file)): n for (rule, file), n in written.items()}
-    ceiling = _ceiling(ledger, repo, base, moved, set(record) | set(debt))
+    new_keys = {old: new for new, old in view.relocated.items()}
+    record = {new_keys.get((rule, file), (rule, new_of.get(file, file))): n for (rule, file), n in written.items()}
+    ceiling = _ceiling(ledger, repo, view, set(record) | set(debt))
     more = {k: n for k, n in debt.items() if n > record.get(k, 0)}
     added = tuple(f"{_pair_text(k)}: {n}, allowed {record.get(k, 0)}" for k, n in more.items())
     grown = tuple(f"{_pair_text(k)}: record {n}, the base allows {ceiling[k]}" for k, n in sorted(record.items()) if n > ceiling[k])

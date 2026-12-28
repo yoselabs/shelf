@@ -53,7 +53,7 @@ def test_deps_checks_the_packages_the_change_reaches_and_deps_all_every_package(
     python = render.parts(repo.root)[".config/blueprint/python.just"]
     assert "deps scope=" in python
     assert "gate_runner_python packages" in python
-    assert "pkgs=$every" in python
+    assert "reached=$names" in python
     assert 'deps-all: (deps "all")' in python
 
 

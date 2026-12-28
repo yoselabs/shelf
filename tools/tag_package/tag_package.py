@@ -36,7 +36,7 @@ SELF = "tools/tag_package/tag_package.py"
 def introducing_commit(repo: Path, rev: str, name: str, version: str) -> str | None:
     pattern = rf'^version[[:space:]]*=[[:space:]]*"{re.escape(version)}"'
     listing = tag_check.git(
-        repo, "log", "--first-parent", "--reverse", "--format=%H", f"-G{pattern}", rev, "--", f"packages/{name}/pyproject.toml"
+        repo, "log", "--first-parent", "--reverse", "--format=%H", f"-G{pattern}", rev, "--", ":(glob)**/pyproject.toml"
     )
     for commit in (listing or "").split():
         now = tag_check.versions_at(repo, [(commit, name), (f"{commit}^", name)])

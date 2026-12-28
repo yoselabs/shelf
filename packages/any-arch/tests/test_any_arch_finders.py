@@ -27,10 +27,13 @@ def _enums(table: dict[str, Row], codecs: tuple[str, ...] = ()) -> Rule:
 
 
 def _tree(root: Path, files: dict[str, str]) -> None:
+    root.mkdir(parents=True, exist_ok=True)
+    (root / "pyproject.toml").write_text('[tool.uv.workspace]\nmembers=["packages/*"]\n')
     for name, text in files.items():
         path = root / "packages/pkg/src/pkg" / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text, encoding="utf-8")
+    (root / "packages/pkg/pyproject.toml").write_text('[project]\nname="pkg"\n')
 
 
 def _enum_keys(root: Path, files: dict[str, str], codecs: tuple[str, ...] = ()) -> dict[str, list[int]]:

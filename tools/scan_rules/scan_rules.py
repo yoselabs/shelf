@@ -26,7 +26,7 @@ def _atomic_writes(root: Path) -> list[str]:
 
 
 def _http_clients(root: Path) -> list[str]:
-    packages = root / "packages"
+    packages = root
     problems = [
         f"bare httpx client outside mcp-call/verbs: use http-fetch or list it with a reason: {rel}"
         for rel in sorted(http_clients.violations(packages))

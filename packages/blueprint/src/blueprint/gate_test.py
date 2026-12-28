@@ -11,6 +11,7 @@ from pathlib import Path
 from blueprint import config, gate_py, gate_units, toolchain, unit_runner
 from blueprint.config import tool as blueprint_tool
 from blueprint.model import without_git_location
+from blueprint.projects import python_members
 from blueprint.scratch_root import scratch_root
 
 DEFAULT_PYTEST_ARGS = "-p no:cov"
@@ -56,7 +57,7 @@ def whole_suite_plan() -> str:
 
 
 def is_workspace(repo: Path) -> bool:
-    return any(repo.glob("packages/*/pyproject.toml"))
+    return bool(python_members(repo))
 
 
 def shared_git_dir(repo: Path) -> Path:
@@ -211,6 +212,7 @@ def run(
         else:
             plan = gate_units.with_settings(plan, gate_units.read_config(repo))
     test_env = {**env, **gate_units.read_config(repo).env}
+    test_env["GATE_TEST_BUDGET"] = "strict" if whole else test_env.get("GATE_TEST_BUDGET", "warn")
     passes = [{"argv": test_cmd[3:], "plan": plan}]
     if not blank and leaves_slow_out(repo) and (slow_plan := _slow_plan(repo, config, plan, unit_keys)):
         slow = commands(

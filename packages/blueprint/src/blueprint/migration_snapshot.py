@@ -8,10 +8,12 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import rename_edits, shelf_requirement, shelf_sources
+from blueprint import rename_edits, shelf_requirement, shelf_snapshot, shelf_sources
 from blueprint.errors import BlueprintError
+from blueprint.names import canonical_name
 from blueprint.shelf_manifest_scan import MAX_MANIFEST_BYTES
 from blueprint.snapshot_patch import PatchError, edits_from_entries
+from blueprint.tools import uv as uv_tool
 
 if TYPE_CHECKING:
     from blueprint.migration import Entry
@@ -121,7 +123,7 @@ def _tag_reason(entry: Entry, target: str, data: bytes) -> str | None:
             return None if moved == entry.after and found == entry.before else "not the shelf requirement move to the target tag"
     except (PatchError, UnicodeError, tomllib.TOMLDecodeError) as error:
         return f"cannot read the source table: {error}"
-    field = entry.selector.startswith("tool.uv.sources.") and entry.selector.endswith(".tag") and entry.after == target
+    field = entry.selector.startswith(uv_tool.SOURCE_PREFIX) and entry.selector.endswith(".tag") and entry.after == target
     if not field:
         return "not a dependency source tag edit to the target tag"
     if isinstance(held, dict) and held.get("git") == shelf_sources.canonical_url():
@@ -130,6 +132,14 @@ def _tag_reason(entry: Entry, target: str, data: bytes) -> str | None:
 
 
 def unsupported_reason(entry: Entry, target: str, data: bytes) -> str | None:
+    if entry.kind == "dependency" and entry.selector.startswith(uv_tool.SOURCE_PREFIX) and entry.selector.endswith(".subdirectory"):
+        name = canonical_name(entry.selector.removeprefix(uv_tool.SOURCE_PREFIX).removesuffix(".subdirectory"))
+        if (
+            name in shelf_snapshot.packaged_versions()
+            and entry.after == shelf_snapshot.subdirectory(name)
+            and shelf_snapshot.accepts_subdirectory(name, entry.before)
+        ):
+            return _rename_reason(entry, "subdirectory", data)
     found = rename_edits.kind(entry)
     return _tag_reason(entry, target, data) if found is None else _rename_reason(entry, found, data)
 

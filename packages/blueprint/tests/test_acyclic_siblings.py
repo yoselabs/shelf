@@ -257,3 +257,12 @@ def test_cycles_reports_only_closed_import_chains_and_none_only_when_acyclic(edg
         for n in sinks:
             del remaining[n]
     assert bool(found) == bool(remaining)
+
+
+def test_an_excluded_folder_of_a_flat_workspace_is_no_member_to_cover(repo: Repo) -> None:
+    repo.write("base/pyproject.toml", _PROJECT)
+    repo.write("base/src/base/__init__.py", "")
+    repo.write("tools/pyproject.toml", _PROJECT)
+    repo.write("tools/helper/__init__.py", "")
+    workspace = '[tool.uv.workspace]\nmembers = ["*"]\nexclude = ["tools"]\n'
+    assert _row(repo, workspace + _contract("base").replace('root_package = "app"', 'root_package = "base"')).verdict is Verdict.PASSING

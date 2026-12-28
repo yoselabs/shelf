@@ -2,13 +2,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from gate_runner_python.graph import package_path
+
 from tools.tool_versions import tool_versions as export
 
 _ROOT = Path(__file__).resolve().parent.parent
 
 
 def test_the_committed_advertised_versions_equal_a_fresh_export_of_the_lock() -> None:
-    committed = (_ROOT / export.OUTPUT).read_text(encoding="utf-8")
+    committed = (package_path(_ROOT, "blueprint") / export.OUTPUT).read_text(encoding="utf-8")
     assert committed == export.render(_ROOT / "uv.lock"), (
         "run `uv run python -I tools/tool_versions/tool_versions.py` and commit the result"
     )

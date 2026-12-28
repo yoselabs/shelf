@@ -25,6 +25,46 @@ if TYPE_CHECKING:
 _LOWEST_PRIORITY = 19
 
 
+@pytest.mark.parametrize("strict", [False, True])
+@pytest.mark.parametrize("workers", [0, 2])
+def test_cpu_overruns_warn_everyday_and_fail_in_release(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, *, strict: bool, workers: int
+) -> None:
+    monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+    monkeypatch.setenv("GATE_TEST_BUDGET", "strict" if strict else "warn")
+    pytester.makeini("[pytest]\ntest_budget_s = 1\n")
+    pytester.makeconftest(
+        "from gate_runner_python import cli_budget\ndef pytest_configure():\n    cli_budget._cpu_seconds = iter([0., 2.5]).__next__\n"
+    )
+    pytester.makepyfile("def test_costly():\n    pass\n")
+    result = pytester.runpytest_subprocess("-p", "gate_runner_python.lanes_plugin", "-p", "xdist.plugin", "-n", str(workers), "-W", "error")
+    result.assert_outcomes(**({"failed": 1} if strict else {"passed": 1}))
+    result.stdout.fnmatch_lines(["*test_costly*2.5s*1s*"])
+
+
+@pytest.mark.parametrize("strict", [False, True])
+@pytest.mark.parametrize("broken", [False, True])
+def test_hypothesis_deadlines_are_disabled_only_everyday_and_assertions_still_fail(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, *, strict: bool, broken: bool
+) -> None:
+    monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+    monkeypatch.setenv("GATE_TEST_BUDGET", "strict" if strict else "warn")
+    pytester.makepyfile(
+        "import time\nfrom hypothesis import given, settings, strategies as st\n"
+        "@settings(deadline=1, max_examples=1, derandomize=True)\n@given(st.just(0))\n"
+        "def test_example(value):\n"
+        "    end = time.process_time() + .01\n"
+        "    while time.process_time() < end:\n        pass\n"
+        f"    assert {not broken!r}, 'real assertion'\n"
+    )
+    result = pytester.runpytest_subprocess("-p", "gate_runner_python.lanes_plugin", "-p", "_hypothesis_pytestplugin")
+    result.assert_outcomes(**({"failed": 1} if strict or broken else {"passed": 1}))
+    if broken:
+        result.stdout.fnmatch_lines(["*real assertion*"])
+    elif strict:
+        result.stdout.fnmatch_lines(["*DeadlineExceeded*"])
+
+
 @pytest.mark.slow(budget=60, reason="runs real pytest to observe whether xdist workers were started")
 def test_explicit_serial_pytest_argument_overrides_the_repo_pool(project: Callable[..., Path]) -> None:
     root = project(a="\n".join(f'def test_{i}(request):\n    assert not hasattr(request.config, "workerinput")\n' for i in range(40)))

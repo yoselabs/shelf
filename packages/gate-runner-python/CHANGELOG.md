@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Selection, fingerprints, read auditing and duration grouping follow uv workspace members; nested workspace selection accepts git paths relative to the repository root. Historical lock inputs resolve their own workspace layout.
+
+- A test has a CPU time budget only where `test_budget_s` is set in the pytest config (or its `slow` mark names one), so a project that had none gets no new failure at release.
+- Every pytest lane warns with the test name, CPU seconds and budget on overruns; `GATE_TEST_BUDGET=strict` fails them. Everyday runs disable Hypothesis deadlines, including explicit per-test settings, while strict runs retain them. Assertion failures and process timeouts remain failures.
 - `run --pytest-args=--gate-runner-skip-long` deselects `long` independently of pytest's mark expression in every lane, without requiring marker registration in projects that do not use it. Clean fully deselected suites can receive receipts for that selection.
 - Root test references and source globs no longer select package suites for private test edits; package test imports, paths and globs, shared helpers and concrete source readers remain effective, as do root test glob reads.
 - additive ⇒ `run --stall S`, `run_tests(stall=300)`: stop stages without output or CPU progress, 0 disables; `Stage.stopped == "stall"` prevents pass receipts and reports the duration; wall/idle limits remain.

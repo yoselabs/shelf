@@ -21,7 +21,10 @@ import sys
 import tomllib
 from pathlib import Path
 
-_ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from gate_runner_python.graph import repository
+
+_ROOT = repository(Path(__file__).resolve().parents[2])
 _CATALOG_DIR = _ROOT / "catalog"
 _USECASE_DIR = _ROOT / "use-cases"
 _LEDGER_DIR = _ROOT / "ledger"

@@ -40,6 +40,7 @@ from blueprint.names import canonical_name
 from blueprint.profile import detect, load_state
 from blueprint.tools import biome as biome_tool
 from blueprint.tools import floor_ruff, node_commands
+from blueprint.tools import ruff as ruff_tool
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -111,13 +112,60 @@ def _tool(repo: Path, argv: list[str]) -> None:
 
 
 def _python_fixes(repo: Path) -> None:
-    files = code_files.listed(repo, code_files.PYTHON) or []
-    files = [f for f in files if (repo / f).is_file() and not floor.under(f, (parts_folder.FOLDER,))]
+    files = _python_targets(repo)
     ruff = [*toolchain.for_stack(floor_ruff.STACK).argv(floor_ruff.NAME, repo)]
     for at in range(0, len(files), _BATCH):
         batch = files[at : at + _BATCH]
         _tool(repo, [*ruff, "check", "--fix", "--exit-zero", "--quiet", "--no-force-exclude", *batch])
         _tool(repo, [*ruff, "format", "--no-force-exclude", "--quiet", *batch])
+
+
+def _python_targets(repo: Path) -> list[str]:
+    files = code_files.listed(repo, code_files.PYTHON) or []
+    return [f for f in files if (repo / f).is_file() and not floor.under(f, (parts_folder.FOLDER,))]
+
+
+def remove_unused(repo: Path, today: date, env: Mapping[str, str]) -> str:
+    files = _python_targets(repo)
+    if not files:
+        return ""
+    project = config.manifest(repo).parent
+    files = [posixpath.relpath(repo / name, project) for name in files]
+    context = coverage_lint.context(repo, env)
+    reports = []
+    for group in ruff_tool.groups(repo, project, files):
+        for at in range(0, len(group), _BATCH):
+            argv = ruff_tool.uv_run(
+                str(project),
+                ruff_tool.CHECK,
+                "--no-cache",
+                "--fix",
+                "--no-unsafe-fixes",
+                "--fixable",
+                "RUF100",
+                "--extend-select",
+                "RUF100",
+                "--exit-zero",
+                "--quiet",
+                "--no-force-exclude",
+                "--output-format=json",
+                *group[at : at + _BATCH],
+            )
+            done = context.run_fresh(*argv, timeout=_TIMEOUT, cwd=project, env=upgrade_steps.process_environment(env))
+            if done is None:
+                return f"the consumer's {floor_ruff.NAME} could not run in {project} (runner missing or timed out)"
+            if done.returncode:
+                return f"{floor_ruff.NAME} failed in {project}: {(done.stdout + done.stderr).strip()[-_SHOWN:]}"
+            reports.append(findings.read_report(findings.RUFF, repo, project, done, findings.ruff_rows))
+    found = findings.merged(findings.RUFF, reports)
+    if found.failed or found.warnings:
+        return found.failed or "\n".join(found.warnings)
+    if not findings.lower(repo, found, today, _python_targets(repo)):
+        return f"the rule floor record refuses to lower: {findings.RECORD}"
+    error = _freeze(repo, today)
+    if not error:
+        freeze_sizes(repo, env)
+    return error
 
 
 def _node_projects(repo: Path) -> list[Path]:
