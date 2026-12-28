@@ -55,7 +55,6 @@ from __future__ import annotations
 import argparse
 import getpass
 import os
-import signal
 import socket
 import sys
 import tempfile
@@ -94,6 +93,7 @@ from gate_runner.runner import RUNNER_IDLE_S, RunResult, run_runner
 from gate_runner.scope import scope_steps
 from gate_runner.state import GateState, common_dir
 from gate_runner.steps import Step, run_and_report
+from gate_runner.stop import stop_on_terminate
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -180,7 +180,7 @@ def _run_under_lease(
 
 
 def _test(args: argparse.Namespace, stdin: TextIO) -> int:
-    _stop_on_terminate()
+    stop_on_terminate()
     if not args.runner:
         notice("test: give the runner command after --")
         return 2
@@ -243,18 +243,6 @@ def _say(line: str) -> None:
     sys.stderr.flush()
 
 
-def _stop_on_signal(_number: int, _frame: object) -> None:
-    raise KeyboardInterrupt
-
-
-def _stop_on_terminate() -> None:
-    for number in (signal.SIGTERM, signal.SIGHUP):
-        try:
-            signal.signal(number, _stop_on_signal)
-        except ValueError:
-            break
-
-
 def _decide(
     args: argparse.Namespace, repo: Path, receipts: Receipts | None, files: dict[str, str] | None
 ) -> tuple[dict[str, str], dict[str, str]]:
@@ -295,7 +283,7 @@ def _steps(args: argparse.Namespace) -> int:
     if refusal := _refused(args, fail_fast=fail_fast):
         notice(refusal)
         return 2
-    _stop_on_terminate()
+    stop_on_terminate()
     repo = Path(args.repo).resolve()
     labels = dict(args.label)
     names, project = scope_steps(args.names, labels, repo, Path(args.invoked_from)) if args.invoked_from else (list(args.names), None)
