@@ -39,3 +39,8 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/any_stt"]
+
+[tool.deptry.package_module_name_map]
+parakeet-mlx = "parakeet_mlx"
+mlx = "mlx"
+sherpa-onnx = "sherpa_onnx"
