@@ -10,7 +10,7 @@ from concurrent.futures import TimeoutError as FutureTimeoutError
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
-from unittest.mock import Mock
+from unittest.mock import DEFAULT, Mock
 
 import pytest
 from gate_runner import gate_lease
@@ -391,18 +391,17 @@ def test_serial_lanes_wait_outside_the_process_timeouts_and_announce_the_holder(
     released = threading.Event()
     asked = threading.Event()
     launched: dict[bool, bool] = {}
-    real_run, real_slot = run_module.run_process, run_module.serial_slot
 
-    def spy(cmd: list[str], **kw: object) -> object:
+    def launching(cmd: list[str], **_: object) -> object:
         launched[f"--gate-runner-lane={lane}" in cmd] = released.is_set()
-        return real_run(cmd, **kw)  # type: ignore[arg-type]
+        return DEFAULT
 
-    def slot(**kw: object) -> object:
+    def asking(**_: object) -> object:
         asked.set()
-        return real_slot(**kw)  # type: ignore[arg-type]
+        return DEFAULT
 
-    monkeypatch.setattr(run_module, "run_process", spy)
-    monkeypatch.setattr(run_module, "serial_slot", slot)
+    monkeypatch.setattr(run_module, "run_process", Mock(wraps=run_module.run_process, side_effect=launching))
+    monkeypatch.setattr(run_module, "serial_slot", Mock(wraps=run_module.serial_slot, side_effect=asking))
     with ThreadPoolExecutor(max_workers=1) as pool:
         with leases.acquire("serial", gate_lease.OwnLimit(1), label="other project's serial tests"):
             pending = pool.submit(_run, folder)
