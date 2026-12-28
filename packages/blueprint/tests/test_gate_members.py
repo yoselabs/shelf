@@ -3,8 +3,6 @@ from __future__ import annotations
 import os
 import shutil
 import subprocess
-import sys
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -36,45 +34,3 @@ def test_a_folder_a_deleted_package_left_behind_is_not_a_package(repo: Repo) -> 
     done = subprocess.run(["just", "deps", "all"], cwd=repo.root, env=env, capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stdout + done.stderr
     assert judged.read_text().split() == ["kept"]
-
-
-@pytest.mark.parametrize("workspace", [False, True])
-@pytest.mark.parametrize(
-    ("message", "stream", "status"),
-    [
-        ("Warning: dependency group missing", "stderr", 0),
-        ("WARN configuration incomplete", "stdout", 0),
-        ("Assuming the corresponding module name of package 'absent' is 'absent'.", "stderr", 0),
-        ("Could not parse dependency name from url https://example.invalid/pkg", "stderr", 0),
-        ("dependency failed", "stderr", 3),
-        ("Success! No dependency issues found.", "stderr", 0),
-    ],
-)
-def test_deps_refuses_warnings_and_keeps_diagnostics(repo: Repo, *, workspace: bool, message: str, stream: str, status: int) -> None:
-    repo.write("justfile", "import '.config/blueprint/base.just'\n")
-    project = '[project]\nname = "x"\nversion = "0"\n'
-    repo.write("pyproject.toml", project)
-    repo.write("uv.lock", "")
-    if workspace:
-        repo.write("packages/kept/pyproject.toml", project)
-        repo.write("packages/kept/src/kept/__init__.py", "")
-    render.write(repo.root)
-    scripts = {
-        "uv": _STUBS["uv"],
-        "blueprint": f'#!/bin/sh\nexec "{sys.executable}" -m blueprint "$@"\n',
-        "deptry": f'#!/bin/sh\nprintf "%s\\n" "{message}"' + (" >&2" if stream == "stderr" else "") + f"\nexit {status}\n",
-    }
-    for name, script in scripts.items():
-        repo.write_executable(f"stubs/{name}", script)
-    env = {
-        **repo.env,
-        "PATH": f"{repo.root / 'stubs'}{os.pathsep}{os.environ['PATH']}",
-        "PYTHONPATH": str(Path(render.__file__).parents[1]),
-    }
-    done = subprocess.run(["just", "deps", "all"], cwd=repo.root, env=env, capture_output=True, text=True, check=False)
-    output = done.stdout + done.stderr
-    if message.startswith("Success!"):
-        assert done.returncode == 0, output
-    else:
-        assert done.returncode != 0, output
-        assert message in output

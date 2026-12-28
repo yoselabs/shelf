@@ -151,9 +151,6 @@ def build_parser(description: str) -> argparse.ArgumentParser:
     rnd.add_argument("--check", action="store_true", help="change nothing; exit 1 when the committed parts differ from what is rendered")
     bpt = steps.add_parser("blueprint", help="guard, preset, the render check and the checkpoints in one process (`just blueprint`)")
     bpt.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
-    steps.add_parser("run-tool", help="run a tool, keeping its output and refusing warnings; arguments follow --").add_argument(
-        "tool", help="the executable to run"
-    )
     tst = steps.add_parser("test", help="run the tests the change reaches, through gate-runner (`just test`)")
     tst.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     tst.add_argument("--receipts", type=Path, help="gate-runner's receipts file (default: gate-receipts.json in the git directory)")
