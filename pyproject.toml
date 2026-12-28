@@ -902,7 +902,6 @@ ignore_imports = [
     "git_porcelain.real -> child_env",
     "git_porcelain.porcelain -> child_env",
     "git_porcelain.lfs -> child_env",
-    "gate_runner.cli -> any_lease",
     "gate_runner.gate_lease -> any_agent_session",
     "gate_runner.gate_lease -> any_lease",
     "gate_runner.gate_lease -> child_env",

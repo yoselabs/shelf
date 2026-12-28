@@ -151,7 +151,7 @@ def test_a_run_waits_for_a_free_slot_and_says_who_holds_it(
     held = Leases(root / "leases").acquire("tests", 1, label="another gate")
     threading.Timer(1.0, held.release).start()
     began = time.monotonic()
-    code, _out, err = _go(root, "a\t\n", capsys=capsys)
+    code, _out, err = _go(root, "a\t\n", "--slots", "1", capsys=capsys)
     assert code == 0
     assert time.monotonic() - began >= 0.9
     assert "waiting for a test slot" in err
@@ -170,7 +170,7 @@ def test_a_gate_that_waited_for_the_slot_skips_what_the_holder_passed_meanwhile(
         held.release()
 
     threading.Timer(1.0, finish).start()
-    code, _out, err = _go(root, "a\tk1\nb\tk2\n", capsys=capsys)
+    code, _out, err = _go(root, "a\tk1\nb\tk2\n", "--slots", "1", capsys=capsys)
     assert code == 0
     assert _ran(root) == ["b"]
     assert "skipped, unchanged since they passed" in err
@@ -254,3 +254,70 @@ def test_a_notice_is_dropped_to_stderr_when_its_descriptor_number_names_another_
         for fd in (read, write, other_read, other_write):
             os.close(fd)
     assert "reused number" in capfd.readouterr().err
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        (3, "4", True, 24, 3),
+        (2, "invalid", True, 24, 2),
+        (None, "3", True, 24, 3),
+        (None, None, True, 24, 1),
+        (None, None, False, None, 1),
+        (None, None, False, 1, 1),
+        (None, None, False, 6, 1),
+        (None, None, False, 11, 1),
+        (None, None, False, 12, 2),
+        (None, None, False, 48, 2),
+    ],
+)
+def test_test_slots_follow_the_flag_environment_scanner_and_cpu_count(
+    root: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+    case: tuple[int | None, str | None, bool, int | None, int],
+) -> None:
+    slots, configured, scanned, cpus, expected = case
+    bin_dir = root / "bin"
+    bin_dir.mkdir()
+    if scanned:
+        scanner = bin_dir / "mdatp"
+        scanner.write_text("#!/bin/sh\n")
+        scanner.chmod(0o755)
+    monkeypatch.setenv("PATH", str(bin_dir))
+    if configured is not None:
+        monkeypatch.setenv("GATE_TEST_SLOTS", configured)
+    monkeypatch.setattr(os, "cpu_count", lambda: cpus)
+    (root / "runner.py").write_text(SLOT_RUNNER.replace("EXPECTED", str(expected)), encoding="utf-8")
+    code, out, err = _go(root, "a\t\n", *([] if slots is None else ["--slots", str(slots)]), capsys=capsys)
+    assert code == 0, out + err
+
+
+def test_two_test_slots_run_beside_an_older_runner_without_reading_its_limit(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    leases = Leases(root / "leases")
+    with leases.acquire("tests", 1, label="older gate"):
+        assert _go(root, "a\t\n", "--slots", "2", capsys=capsys)[0] == 0
+    assert (root / "leases" / "tests.limit").read_text() == "1"
+
+
+SLOT_RUNNER = """
+import os
+from contextlib import ExitStack
+from pathlib import Path
+from any_lease import Leases, OwnLimit, LeaseTimeoutError
+
+root = Path(os.environ["GATE_LEASE_ROOT"])
+assert root == Path.cwd() / "leases"
+leases = Leases(root)
+assert len(leases.holders("tests", OwnLimit(EXPECTED))) == 1
+assert not (root / "tests.limit").exists()
+with ExitStack() as stack:
+    for _ in range(EXPECTED - 1):
+        stack.enter_context(leases.acquire("tests", OwnLimit(EXPECTED), timeout=0))
+    try:
+        leases.acquire("tests", OwnLimit(EXPECTED), timeout=0)
+    except LeaseTimeoutError:
+        pass
+    else:
+        raise AssertionError("more test slots than requested")
+"""
