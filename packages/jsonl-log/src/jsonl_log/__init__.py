@@ -5,7 +5,7 @@ import json
 import os
 import threading
 from pathlib import Path
-from typing import TYPE_CHECKING, Self, TypeVar
+from typing import TYPE_CHECKING, Self
 
 from jsonl_log._append import append_line, open_append
 from jsonl_log._errors import JsonlLogError
@@ -19,7 +19,6 @@ from jsonl_log.follow import START, TAIL_ENTRIES, Cursor, Page, ScanLimitError, 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
-_T = TypeVar("_T")
 
 ROTATE_BYTES = 5 * 1024 * 1024
 
@@ -58,7 +57,7 @@ def read_lines(path: Path) -> Iterator[bytes]:
             yield line
 
 
-def read(path: Path, decode: Callable[[bytes], _T]) -> Iterator[_T]:
+def read[T](path: Path, decode: Callable[[bytes], T]) -> Iterator[T]:
     for line in read_lines(path):
         with contextlib.suppress(ValueError):
             yield decode(line)
@@ -83,7 +82,7 @@ class JsonlReader:
     def files(self) -> list[Path]:
         return [self._path, *(_rotated(self._path, n) for n in range(1, self._keep))]
 
-    def records(self, decode: Callable[[bytes], _T]) -> Iterator[_T]:
+    def records[T](self, decode: Callable[[bytes], T]) -> Iterator[T]:
         for path in self.files():
             yield from read(path, decode)
 
@@ -183,7 +182,7 @@ class JsonlLog:
     def files(self) -> list[Path]:
         return JsonlReader(self._path, keep=self._keep).files()
 
-    def records(self, decode: Callable[[bytes], _T]) -> Iterator[_T]:
+    def records[T](self, decode: Callable[[bytes], T]) -> Iterator[T]:
         return JsonlReader(self._path, keep=self._keep).records(decode)
 
     def prune(self, *, now: float | None = None) -> list[Path]:

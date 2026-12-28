@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Rule floor: a Ruff target or pyrefly Python version below requires-python now needs owner approval, including standalone configs and virtual workspaces; generic annotations use Python 3.12 syntax.
+- Fix: typecheck receipts include rule-floor records, blueprint settings, `.pyw` files and discovered Python shebang scripts named at render time; scripts receipts include blueprint settings (shelf-qoh5.5).
 - Temp folders of a killed gate run or clean clone no longer stay in `/tmp` for good: the next run removes them (a run holds a lock on its own folder; an unmarked one goes after a day).
 - Main and slow test passes → one `gate-runner test-series` call holding one test slot, acquired only when a pass has uncached work; receipt keys and test selection unchanged. Fresh-clone gates use `$GATE_BACKGROUND=1`; original hang limits remain active.
 - Docstring classification property → serial test lane after a loaded gate exceeded Hypothesis's 200 ms deadline; assertions and deadline retained.
@@ -9,9 +11,7 @@
 ## 0.47.0
 
 - Unused waiver cleanup preserves earlier apply-stage configuration edits, matching unchanged planned tables by checkpoint id and project.
-
 - Plan and apply deletion of unused waiver tables after upgrades, preserving unrelated configuration bytes and retaining waivers whose checkpoints were not judged passing.
-
 - Gate: warnings from `ruff format` and codespell fail even with exit 0; both output streams are kept, including codespell's uppercase decoding warnings (shelf-qoh5.14).
 - Shellcheck's rule floor refuses rc settings that narrow or redirect checks. The scripts step rejects `SHELLCHECK_OPTS` and diagnostics on either output stream even when shellcheck exits zero; disable directives remain governed by the escapes check.
 

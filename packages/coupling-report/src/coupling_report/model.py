@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Generic, Literal, TypeAlias, TypedDict, TypeVar
+from typing import Literal, TypedDict, TypeVar
 
 
 @dataclass(frozen=True)
@@ -90,12 +90,12 @@ class LayersContract(TypedDict):
     offenders: list[Offender]
 
 
-Contract: TypeAlias = IndependenceContract | LayersContract
+Contract = IndependenceContract | LayersContract
 
 T = TypeVar("T")
 
 
-class Section(TypedDict, Generic[T]):
+class Section[T](TypedDict):
     basis: str
     count: int
     items: list[T]

@@ -1,12 +1,10 @@
 from __future__ import annotations
 
-from typing import TypeAlias
-
 from ruamel.yaml.error import YAMLError
 
 from any_yaml.read import load
 
-PlainValue: TypeAlias = dict[str, "PlainValue"] | list["PlainValue"] | str | int | float | bool | None
+PlainValue = dict[str, "PlainValue"] | list["PlainValue"] | str | int | float | bool | None
 
 
 class PlainValueError(YAMLError):

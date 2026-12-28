@@ -5,7 +5,7 @@ import secrets
 from collections.abc import Awaitable, Callable, Iterable, MutableMapping
 from fnmatch import fnmatchcase
 from ipaddress import IPv4Address, IPv6Address, ip_address
-from typing import TYPE_CHECKING, Generic, Protocol, TypeVar, cast
+from typing import TYPE_CHECKING, Protocol, cast
 from urllib.parse import SplitResult, urlsplit
 
 if TYPE_CHECKING:
@@ -16,7 +16,6 @@ Receive = Callable[[], Awaitable[MutableMapping[str, object]]]
 Send = Callable[[MutableMapping[str, object]], Awaitable[None]]
 ASGIApp = Callable[[Scope, Receive, Send], Awaitable[None]]
 
-_P = TypeVar("_P")
 _TOKEN_BYTES = 32
 
 
@@ -66,11 +65,11 @@ class StaticTokenGate(TokenGate):
         super().__init__(app, header=header, accepts=lambda given: secrets.compare_digest(given, token), deny_message=deny_message)
 
 
-class LeaseSet(Generic[_P]):
+class LeaseSet[P]:
     def __init__(self) -> None:
-        self._leases: dict[str, _P] = {}
+        self._leases: dict[str, P] = {}
 
-    def mint(self, holder: _P) -> str:
+    def mint(self, holder: P) -> str:
         token = secrets.token_urlsafe(_TOKEN_BYTES)
         self._leases[token] = holder
         return token
@@ -78,8 +77,8 @@ class LeaseSet(Generic[_P]):
     def revoke(self, token: str) -> None:
         self._leases.pop(token, None)
 
-    def resolve(self, token: str) -> _P | None:
-        found: _P | None = None
+    def resolve(self, token: str) -> P | None:
+        found: P | None = None
         for known, holder in self._leases.items():
             if secrets.compare_digest(known, token):
                 found = holder

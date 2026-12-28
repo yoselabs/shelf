@@ -149,7 +149,7 @@ async def test_memoized_returns_the_same_instance_after_first_use() -> None:
 T = TypeVar("T")
 
 
-async def _identity(value: T) -> T:
+async def _identity[T](value: T) -> T:
     return value
 
 

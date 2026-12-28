@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import json
-from typing import TYPE_CHECKING, Final, Protocol, TypeAlias, cast
+from typing import TYPE_CHECKING, Final, Protocol, cast
 
 if TYPE_CHECKING:
     import asyncio
@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
 __all__ = ["AGENT", "SOMEONE_ELSE", "ClientSlice", "JsonObject", "McpSessions", "McpWorld", "refusal_of", "result_of"]
 
-JsonObject: TypeAlias = dict[str, object]
+JsonObject = dict[str, object]
 AGENT: Final = "the agent"
 SOMEONE_ELSE: Final = "someone else"
 

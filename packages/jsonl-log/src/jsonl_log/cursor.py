@@ -5,23 +5,22 @@ import json
 import os
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, BinaryIO, Generic, TypeVar
+from typing import TYPE_CHECKING, BinaryIO
 
 from jsonl_log._append import append_line, open_append
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-_T = TypeVar("_T")
 
 CHUNK = 1 << 16
 
 
 @dataclass(frozen=True)
-class Entry(Generic[_T]):
+class Entry[T]:
     start: int
     end: int
-    data: _T
+    data: T
 
 
 def decode_object(line: bytes) -> dict[str, object]:
@@ -39,9 +38,9 @@ def size(path: Path) -> int:
         return 0
 
 
-def read_from(
-    path: Path, decode: Callable[[bytes], _T], offset: int = 0, limit: int | None = None, *, max_bytes: int | None = None
-) -> tuple[list[Entry[_T]], int]:
+def read_from[T](
+    path: Path, decode: Callable[[bytes], T], offset: int = 0, limit: int | None = None, *, max_bytes: int | None = None
+) -> tuple[list[Entry[T]], int]:
     try:
         with path.open("rb") as handle:
             if offset > os.fstat(handle.fileno()).st_size:
@@ -62,9 +61,9 @@ def read_from(
         return [], offset
 
 
-def read_window(
-    handle: BinaryIO, offset: int, decode: Callable[[bytes], _T], max_bytes: int, limit: int | None = None
-) -> tuple[list[Entry[_T]], int]:
+def read_window[T](
+    handle: BinaryIO, offset: int, decode: Callable[[bytes], T], max_bytes: int, limit: int | None = None
+) -> tuple[list[Entry[T]], int]:
     _ = handle.seek(offset)
     chunk = handle.read(max_bytes)
     entries, cursor = _parse(chunk, offset, limit, decode)
@@ -73,7 +72,7 @@ def read_window(
     return entries, cursor
 
 
-def tail(path: Path, decode: Callable[[bytes], _T], n: int, before: int | None = None, *, max_bytes: int | None = None) -> list[Entry[_T]]:
+def tail[T](path: Path, decode: Callable[[bytes], T], n: int, before: int | None = None, *, max_bytes: int | None = None) -> list[Entry[T]]:
     end = size(path) if before is None else min(before, size(path))
     if n <= 0 or end == 0:
         return []
@@ -81,7 +80,7 @@ def tail(path: Path, decode: Callable[[bytes], _T], n: int, before: int | None =
         return tail_of(handle, end, decode, n, max_bytes)[0]
 
 
-def tail_of(handle: BinaryIO, end: int, decode: Callable[[bytes], _T], n: int, max_bytes: int | None) -> tuple[list[Entry[_T]], int]:
+def tail_of[T](handle: BinaryIO, end: int, decode: Callable[[bytes], T], n: int, max_bytes: int | None) -> tuple[list[Entry[T]], int]:
     floor = 0 if max_bytes is None else max(0, end - max_bytes)
     low, raw = end, b""
     while low > floor and raw.count(b"\n") <= n:
@@ -118,8 +117,8 @@ class Jsonl:
         return tail(self.path, decode_object, n, before)
 
 
-def _parse(raw: bytes, base: int, limit: int | None, decode: Callable[[bytes], _T]) -> tuple[list[Entry[_T]], int]:
-    entries: list[Entry[_T]] = []
+def _parse[T](raw: bytes, base: int, limit: int | None, decode: Callable[[bytes], T]) -> tuple[list[Entry[T]], int]:
+    entries: list[Entry[T]] = []
     pos = 0
     while limit is None or len(entries) < limit:
         newline = raw.find(b"\n", pos)

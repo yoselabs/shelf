@@ -43,7 +43,7 @@ def measured(hits: Sequence[Placed]) -> findings.Found:
     return findings.Found(TOOL, {key: tuple(found) for key, found in lines.items()})
 
 
-def unfrozen(repo: Path, hits: list[H], today: date) -> list[H]:
+def unfrozen[H: Placed](repo: Path, hits: list[H], today: date) -> list[H]:
     record = escape_ledger.recorded_counts(findings.RECORD, findings.text_of(repo, findings.RECORD))
     if not any(rule.startswith(_PREFIX) for rule, _ in record):
         return hits

@@ -1,4 +1,5 @@
 import sys
+import types
 from pathlib import Path
 
 import pytest
@@ -61,3 +62,12 @@ def test_union_passes_only_when_every_test_passed() -> None:
     assert union([one, one]).passed
     assert union([one, two]) == Reach(frozenset({"a.py", "b.py"}), frozenset({("a.py", "f"), ("b.py", "g")}), False)
     assert not union([]).passed
+
+
+def test_a_loaded_module_with_an_unlistable_path_is_left_alone(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    odd = types.ModuleType("reach_probe_odd_path")
+    monkeypatch.setattr(odd, "__path__", object(), raising=False)
+    monkeypatch.setitem(sys.modules, odd.__name__, odd)
+    write(tmp_path, {"tests/test_one.py": "def test_one():\n    assert True\n"})
+    assert run(tmp_path, ["tests/test_one.py::test_one"])["tests/test_one.py::test_one"].passed
+    assert sys.modules[odd.__name__] is odd

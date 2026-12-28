@@ -10,7 +10,7 @@ T = TypeVar("T")
 _Mapping = dict[type[BaseException], type[AppError] | Callable[[BaseException], AppError]]
 
 
-async def raises_as(awaitable: Awaitable[T], mapping: _Mapping) -> T:
+async def raises_as[T](awaitable: Awaitable[T], mapping: _Mapping) -> T:
     try:
         return await awaitable
     except BaseException as exc:
