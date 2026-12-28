@@ -2,9 +2,11 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
-## 0.15.0
+## Unreleased
 
 - additive ⇒ `test --stall S`, `run_runner(stall=300)`: stop silent trees without CPU progress, 0 disables; stopped runs record no passes and release their slot; `REPEAT_WAIT_NOTICE` 300 -> 120, so a run waiting on a lease is never silent as long as the stall window.
+
+## 0.15.0
 
 - additive ⇒ per-box `gate-runner/runs.jsonl` beside the lease cache (`XDG_CACHE_HOME`, override `GATE_RUN_HISTORY`): one bounded, best-effort append per gate with commit, verdict, step and slot timings, load, suite counts and slow-test detail; rotate at 4 MiB, keeping one archive.
 - `test --slots` defaults to `$GATE_TEST_SLOTS`, else 1 with `mdatp` on PATH, else `min(2, max(1, CPUs // 6))`; `OwnLimit` leaves `tests.limit` untouched beside older runners; the runner inherits the test slot's lease root.
