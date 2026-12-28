@@ -4,6 +4,12 @@
 
 - Library repos with several code bases use `python/` and `typescript/`, keeping each workspace and its member packages in that folder. Detection checks every code base, including pnpm workspaces; libraries need no server session.
 - Shelf upgrades take package subdirectories from the target engine's release inventory, moving uv sources and direct Git requirements together with their tag when packages move from `packages/<name>` to `python/<name>`.
+- **Gate-breaking on upgrade:** sample data is recognised only in each manifest project's `tests/fixtures/**` or `evals/**/fixtures/**` (including workspace members). Other `fixtures` and `_fixtures` folders are ordinary code. Comments there are no longer held by a frozen record; comments in sample data are not judged. `layout.sample-data` rejects inbound imports and `conftest.py` or `__init__.py` directly in a fixtures folder; sample-only exclusions need no approval and their allow entries are removed by apply. `evals/` remains optional (shelf-qoh5.25).
+- `blueprint exception list/add/yes/no` records overrides, waivers, hidden-files entries and approvals, including import-linter settings, without hand-written records. The owner approves in chat; the agent records their actual words with `yes --said`. New or widened owner claims require that quote; command confirmations bind count and expiry. Existing default-branch approvals remain valid. No environment-variable approval step (shelf-qoh5.23).
+- Hidden-files checks recognise generated outputs, declared node builds with a rendered build-check, and `components.json` without an allow entry or the owner's yes. After a successful hidden-file scan, `blueprint apply` deletes redundant and stale allow entries while preserving unrelated bytes; stale entries keep failing until deleted, and mixed entries and builds without a build-check retain their existing requirements (shelf-qoh5.22).
+- **Gate-breaking on upgrade:** `BLUEPRINT_OWNER_YES` is gone. A new or widened owner claim needs the owner's words and the claim they approved, recorded by `blueprint exception yes`.
+- Rule floor: a Ruff target or pyrefly Python version below requires-python now needs owner approval, including standalone configs and virtual workspaces; generic annotations use Python 3.12 syntax.
+- Fix: typecheck receipts include rule-floor records, blueprint settings, `.pyw` files and discovered Python shebang scripts named at render time; scripts receipts include blueprint settings (shelf-qoh5.5).
 - Temp folders of a killed gate run or clean clone no longer stay in `/tmp` for good: the next run removes them (a run holds a lock on its own folder; an unmarked one goes after a day).
 - Main and slow test passes → one `gate-runner test-series` call holding one test slot, acquired only when a pass has uncached work; receipt keys and test selection unchanged. Fresh-clone gates use `$GATE_BACKGROUND=1`; original hang limits remain active.
 - Docstring classification property → serial test lane after a loaded gate exceeded Hypothesis's 200 ms deadline; assertions and deadline retained.
@@ -11,9 +17,7 @@
 ## 0.47.0
 
 - Unused waiver cleanup preserves earlier apply-stage configuration edits, matching unchanged planned tables by checkpoint id and project.
-
 - Plan and apply deletion of unused waiver tables after upgrades, preserving unrelated configuration bytes and retaining waivers whose checkpoints were not judged passing.
-
 - Gate: warnings from `ruff format` and codespell fail even with exit 0; both output streams are kept, including codespell's uppercase decoding warnings (shelf-qoh5.14).
 - Shellcheck's rule floor refuses rc settings that narrow or redirect checks. The scripts step rejects `SHELLCHECK_OPTS` and diagnostics on either output stream even when shellcheck exits zero; disable directives remain governed by the escapes check.
 

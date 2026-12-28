@@ -8,12 +8,13 @@ from typing import TYPE_CHECKING
 
 import pytest
 import stream_proc
-from contract_support import needs_raw_names
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from git_porcelain import GitUnavailable, Identity, MissingRevision, NotRegularFile, RealRepo, Repo, unsafe_repo_path
 from git_porcelain.testing import FakeRepo, apply_hermetic_env
+
+from .contract_support import needs_raw_names
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

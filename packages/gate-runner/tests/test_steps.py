@@ -10,8 +10,9 @@ import threading
 from pathlib import Path
 
 import pytest
-from cli_support import run_gate_cli
 from gate_runner.steps import INTERNAL, _run_threads, run_steps
+
+from .cli_support import run_gate_cli
 
 FAKE = textwrap.dedent(
     """\

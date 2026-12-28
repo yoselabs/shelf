@@ -3,11 +3,12 @@ from __future__ import annotations
 import logging
 
 import pytest
-from _fixture_surface.widget_alpha import Widget
 from plugin_surface import PluginManifest, Unavailable, load_surface, load_surface_sorted
 
+from ._fixture_surface.widget_alpha import Widget
+
 _CTX = object()
-_SURFACE = "_fixture_surface"
+_SURFACE = f"{__package__}._fixture_surface"
 
 
 def test_load_surface_returns_available_plugins_only() -> None:

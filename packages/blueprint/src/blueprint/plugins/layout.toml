@@ -2,5 +2,5 @@ id = "layout"
 title = "Repo layout: one code base at the root; libraries use python/ and typescript/, apps backend/ and frontend/ (ADR 0034)"
 default = "on"
 requires = ["stacks"]
-rows = ["layout.stacks-in-own-folders", "layout.root-files-in-config", "layout.one-config-per-tool", "layout.blueprint-parts-in-config", "layout.no-stale-twin", "layout.blueprint-toml-in-config", "layout.exceptions-confirmed", "layout.no-stray-pyproject", "layout.no-stray-tool-config", "layout.service-structure"]
-modules = ["layout.layout", "layout.root_files", "layout.one_config", "layout.blueprint_parts", "layout.stale_twin", "layout.blueprint_toml", "layout.exceptions", "layout.stray_pyproject", "layout.stray_tool_config", "layout.structure", "layout.grouping"]
+rows = ["layout.stacks-in-own-folders", "layout.root-files-in-config", "layout.one-config-per-tool", "layout.blueprint-parts-in-config", "layout.no-stale-twin", "layout.blueprint-toml-in-config", "layout.exceptions-confirmed", "layout.no-stray-pyproject", "layout.no-stray-tool-config", "layout.service-structure", "layout.sample-data"]
+modules = ["layout.layout", "layout.root_files", "layout.one_config", "layout.blueprint_parts", "layout.stale_twin", "layout.blueprint_toml", "layout.exceptions", "layout.stray_pyproject", "layout.stray_tool_config", "layout.structure", "layout.grouping", "layout.sample_data"]

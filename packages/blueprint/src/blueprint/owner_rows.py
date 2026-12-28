@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import shlex
 from datetime import date
 from typing import TYPE_CHECKING
 
@@ -24,7 +25,7 @@ def _more(items: Sequence[str]) -> tuple[str, ...]:
 
 
 def _waive_row(row: Row, today: date, consequence: str) -> Option:
-    return owner_card.Option("waive with an expiry", consequence, f"add to {_WAIVER_FILE}:\n{owner_card.waiver(row.id, today)}")
+    return owner_card.Option("waive with an expiry", consequence, owner_card.waiver(row.id, today))
 
 
 def _structure(row: Row, repo: Path, env: Mapping[str, str], today: date) -> Card:
@@ -60,14 +61,16 @@ def _hidden(row: Row, repo: Path, today: date) -> Card:
     hiders = hidden_files.unreasoned(repo)
     issues = [line for line in hidden_files.problems(repo, today) if line.startswith(hidden_files.ALLOW_FILE) or "cannot judge" in line]
     seen = [f"{h.subject} ({h.kind})" for h in hiders] + issues
-    entries = [f'"{h.subject}" = {{ reason = "<why this is not code>" }}  # `until = YYYY-MM-DD` makes it expire' for h in hiders[:_SHOWN]]
+    entries = [
+        shlex.join(["blueprint", "exception", "add", "allow", h.subject, "--reason", "<why this is not code>"]) for h in hiders[:_SHOWN]
+    ]
     options = []
     if entries:
         options.append(
             owner_card.Option(
                 "allow it, with a reason",
                 "the files stay outside the lint and type gates, on record",
-                f"add to {hidden_files.ALLOW_FILE}:\n[allow]\n" + "\n".join(entries),
+                "\n".join(entries) + '; ask the owner in chat, then `blueprint exception yes <id> --said "<their words>"`',
             )
         )
         options.append(
@@ -80,7 +83,7 @@ def _hidden(row: Row, repo: Path, today: date) -> Card:
     if issues:
         options.append(
             owner_card.Option(
-                "fix the allow file", "the row reads the entry again", f"edit or delete the entry in {hidden_files.ALLOW_FILE}"
+                "fix the allow file", "the row reads the entry again", "blueprint exception list; blueprint exception no <id>"
             )
         )
     return owner_card.Card(

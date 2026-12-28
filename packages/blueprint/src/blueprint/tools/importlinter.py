@@ -10,6 +10,9 @@ from blueprint.model_walk import as_list, as_tables, toml_table
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+SECTION = "importlinter"
+IGNORE_SETTING = f"{SECTION}.ignore-imports"
+CONTRACTS_PATH = ("tool", SECTION, "contracts")
 FILE = ".importlinter"
 ACYCLIC = "acyclic_siblings"
 _INI_FILES = ("setup.cfg", FILE)

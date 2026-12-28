@@ -151,7 +151,7 @@ dev = [
 [tool.ruff]
 extend = ".config/blueprint/ruff.base.toml"
 cache-dir = ".cache/ruff"
-target-version = "py311"
+target-version = "py312"
 
 # The shelf sits below its consumers: a package (its tests included) never imports an app.
 # import-linter's `forbidden` contract covers src; this covers packages/*/tests, which the
@@ -166,6 +166,7 @@ target-version = "py311"
 "a2atlassian".msg = "A shelf package must not import a consumer app (the arrow points up into the apps); see AGENTS.md, The one invariant."
 
 [tool.pytest.ini_options]
+consider_namespace_packages = true
 timeout = 900
 # `thread`, not the default signal: an exception raised by SIGALRM inside coverage's tracer leaves its lock held and the run hangs for good.
 timeout_method = "thread"

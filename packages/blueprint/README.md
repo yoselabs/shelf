@@ -56,6 +56,34 @@ Bare `blueprint` is read-only: it prints State (new/current/stale), Detected, th
 uv run --project ../shelf/packages/blueprint blueprint --repo .
 ```
 
+`.config/hidden-files/allow.toml` records reasons and the owner's dated yes for hidden code. Declared generated outputs,
+declared node builds with a rendered build-check, and exact tool config files such as `components.json` need no entry.
+After a successful hidden-file scan, `blueprint apply` deletes entries covering only proved outputs, naming one exact existing
+non-code file, or no longer hiding anything, preserving comments and other entries. Stale entries keep failing until deleted.
+Folder and glob entries covering other paths still need their reason and the owner's yes.
+
+Use `blueprint exception` to record exceptions; nobody types an exception record. Every verb accepts `--repo <path>`:
+
+```bash
+blueprint exception list
+blueprint exception add override gate.hooks-recipe --reason "hooks are installed by hand" --adr 0003
+blueprint exception add waiver gate.hooks-recipe --reason "waiting for upstream" --until 2027-01-15
+blueprint exception add allow 'vendor/*' --reason "vendored source" --until 2027-01-15
+blueprint exception add approval noqa:S608 --file src/app/query.py --count 1 --reason "constant table name"
+blueprint exception add approval 'setting:importlinter.ignore-imports=app.a -> app.b' --file pyproject.toml --contract siblings --reason "temporary cycle"
+blueprint exception yes <id> --said "<the owner's actual words>"
+blueprint exception no <id>
+```
+
+`add` records an agent's pending request and prints its stable id and the question to ask. Ask the owner in chat,
+one question per exception; record only what they actually said. `yes` accepts several ids, records today's date,
+quotes the answer in `said`, and binds it to the claim's count and expiry. `no` removes records.
+Comments, ordering and newlines outside the edited fields stay intact; existing records are edited in their current file.
+Waivers retain the 90-day limit from `since` (defaults to today). Overrides require `--expires` or `--adr`.
+A new or widened claim needs a non-empty quote; a stale quote cannot cover a wider count or expiry.
+Records already on the default branch without a quote remain valid. The quote is an agent's assertion of what happened
+in chat, not authentication: an agent can still fabricate the words or the confirmation binding.
+
 In a clone whose mise config is untrusted, `uv` and `python3` are mise shims that refuse with raw errors before blueprint starts; run the command through the skill's launcher, `sh <shelf>/skills/blueprint/trust-first <command>`, which prints the one-line diagnosis (`mise trust --yes <config>`, exit 3) first and never trusts for you.
 
 | flag | effect |
@@ -191,39 +219,18 @@ godot = "src/Game.Godot"
 clean-clone-seconds = 120 # gate.clean-clone's budget
 allow = ["Bash(just check:*)"] # added to the allow rules computed from tool_manifest.toml (the read class of the detected stacks)
 
-# Every exception to a checkpoint is one [[override]] (ADR 0026); nothing else excuses a row.
-[[override]]              # counts as passing while it is justified
-id = "gate.hooks-recipe"   # a checkpoint id (`blueprint --list`)
-reason = "the owner installs hooks by hand on each machine"
-decided_by = "owner"      # owner | agent; missing reads "unknown" in the report
-adr = "0003"              # cites the decision record that makes the exception durable (not read by blueprint); no expiry needed
-# expires = 2027-04-01    # a temporary exception instead of adr
-# code = "not-applicable" # optional, legacy: test-data | remediated | not-applicable | not-supported | not-detected
-
-[[override]]              # with a scope the check still runs; only the offenders the scope names are dropped
-id = "stack.python-uv.tests"
-scope = "tools/legacy_tests"   # a path glob, "path:line", or "service:<compose service>"
-reason = "vendored suite, run by its owner"
-expires = 2027-04-01
-
-[[override]]              # `project = "<folder>"` (also on a waiver) limits an entry to the rows of one project folder (ADR 0036)
-id = "stack.node.tests"
-project = "frontend"
-reason = "the suite is being ported"
-expires = 2027-04-01
-
-[[override]]              # a throwaway or vendored path: stack detection and role globs skip it
-id = "detection"
-scope = "prototype"
-reason = "throwaway spikes bind nothing"
-expires = 2027-04-01
 ```
+
+Use `blueprint exception add override <row>` for a checkpoint exception. `--scope` limits it to a path glob,
+`path:line`, or `service:<compose service>`; the check still runs elsewhere. `--project <folder>` limits an override
+or waiver to one project. A detection fact uses `blueprint exception add override detection --scope prototype
+--reason "throwaway spikes bind nothing" --expires 2027-04-01`.
 
 Excusing a file or folder from detection (`id = "detection"`) is also how to except a whole stack for it: a script kept out of detection is judged by no `stack.shell.*` row.
 
-Replaced shapes: `[[profile.ignore]]` still works and is reported with the `[[override]]` to write instead;
+Replaced shapes: `[[profile.ignore]]` still works and is reported with the `blueprint exception add override` command;
 the compose policy's `x-policy-exempt` still
-works for now, reported (a notice, a conftest warning) with the override to paste; they will stop being honoured. The compose policy reads this same file:
+works for now, reported (a notice, a conftest warning) with the command to run; they will stop being honoured. The compose policy reads this same file:
 `conftest test --combine --policy policy .config/blueprint.toml <compose files>` with ids `compose.<rule>`
 (`privileged`, `host_network`, `docker_socket`, `unbound_port`, `default_network`, `healthcheck`) and
 `scope = "service:<name>"`. A scoped override is only read by a check that asks for it (`Context.excused`).
@@ -236,15 +243,11 @@ Every report starts, after its header, with the list of all overrides (id, scope
 `blueprint gate escapes --lock`; shrinks only, judged against the merge-base with the default branch). The same holds for an ignore in a tool's own settings (codespell, coverage, import-linter, shellcheckrc, gitleaks, deptry), counted per
 (entry, file) in `.config/setting-ignores.json` as `setting:<tool>.<key>=<value>`. Or an owner's approval:
 
-```toml
-[[approval]]
-rule = "noqa:S608"   # also plugin-off:<plugin>, preset:<axis>:<item> (those need no count)
-file = "src/app/query.py"
-count = 1
-reason = "the table name is a constant"
-decided_by = "owner"
-confirmed_on = 2026-12-25
+```bash
+blueprint exception add approval noqa:S608 --file src/app/query.py --count 1 --reason "the table name is a constant"
 ```
+
+The rule can also be `plugin-off:<plugin>` or `preset:<axis>:<item>`.
 
 **Comment markers** are comments a program of the repo reads, declared in the same file; `gate comments` leaves them and
 removes every other comment. A marker is `# <name>`, followed by one of `values`, or by `names = true` (a comma list of
@@ -259,8 +262,8 @@ values = ["display", "parse"]
 That row and `layout.exceptions-confirmed` are sealed: no override, waiver or `[plugins]` switch reaches them.
 
 **Three kinds of record, only two are exceptions** ([ADR 0042](../../docs/adr/0042-blueprint-installs-the-standard-and-restructures-to-it.md)):
-an `[[override]]` or waiver is a disagreement with a row, and only the owner grants it (`decided_by = "owner"`, `confirmed_on`; an
-agent never writes them). A declared shape fact (`id = "detection"`: a fixture folder, committed build output) and a ratchet
+an override or waiver is a disagreement with a row, and only the owner grants it in chat; the agent records that answer with
+`blueprint exception yes <id> --said "<their words>"`. A declared shape fact (`id = "detection"`: a fixture folder, committed build output) and a ratchet
 baseline (`[[ratchet]]` with `baseline = true`, a count that only shrinks) are not exceptions: an agent may write them with no owner
 fields, and a row checks them (`gate.ratchets` judges the number; `layout.exceptions-confirmed` skips facts). Bare `blueprint` prints
 an `Exceptions:` table of all of them: kind, id, scope, who decided, until, and live or dead (the row passes without it, names no
@@ -276,7 +279,9 @@ One code base (node only as a tool) stays at the repo root. Two code bases (own 
 when a stack gets its second package, never for one; `packages/` holds libraries, never an app; the contract between stacks is a
 committed file (an `[[edge]]`).
 
-The engine finds each stack's root, from its manifest at the repo root or one folder down (never `packages/*`, `tests`, `fixtures`,
+Sample data belongs only in a manifest project's `tests/fixtures/**` or optional `evals/**/fixtures/**`, including workspace members; it needs no exception or owner's yes. Other `fixtures` and `_fixtures` folders are ordinary code. `layout.sample-data` rejects imports into sample data and `conftest.py` or `__init__.py` directly in its fixtures folder; launching a sample repo by path is allowed.
+
+The engine finds each stack's root, from its manifest at the repo root or one folder down (never `packages/*`, `tests`,
 `examples`, dependency folders, or a second folder with its own `pyproject.toml`: two Python folders are two projects, not a backend):
 
 - A stack is judged with its own profile; the python-uv profile's file paths use `{py}` for the Python stack's folder, so a stack in `backend/`

@@ -9,6 +9,7 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 from blueprint import config, escape_scan, hidden_files, protected, rendered_header
+from blueprint.exception_help import ASK
 from blueprint.exemption import day
 from blueprint.model_walk import as_list, toml_table
 
@@ -16,14 +17,9 @@ if TYPE_CHECKING:
     from collections.abc import Iterable, Iterator, Mapping
     from pathlib import Path
 
-ENV = "BLUEPRINT_OWNER_YES"
-ASK = (
-    f"only the owner accepts it: they run the commit and `just check` with {ENV}=<yes-id>,<yes-id> in their own shell, "
-    "or put the record on the default branch themselves; an agent never sets that variable, it gives the record without "
-    '`decided_by = "owner"` and `confirmed_on` (no default branch here? `git fetch origin && git remote set-head origin -a`)'
-)
 _TIMEOUT = 120
-_NOT_IDENTITY = frozenset({"reason", "decided_by", "confirmed_on", "count", "expires", "until", "since", "adr"})
+__all__ = ["ASK", "confirmation_token", "in_tree", "judge_commit"]
+_NOT_IDENTITY = frozenset({"reason", "decided_by", "confirmed_on", "count", "expires", "until", "since", "adr", "said", "approved_claim"})
 _NAMING = ("id", "rule", "name", "scope", "path", "file", "project")
 _DEFAULTS = ("refs/remotes/origin/HEAD", "refs/remotes/origin/main", "refs/remotes/origin/master")
 
@@ -34,15 +30,19 @@ Identity = tuple[tuple[str, str], ...]
 class Claim:
     count: int
     until: date
+    proofs: frozenset[str] = frozenset()
 
     def plus(self, other: Claim) -> Claim:
-        return Claim(self.count + other.count, max(self.until, other.until))
+        return Claim(self.count + other.count, max(self.until, other.until), self.proofs | other.proofs)
 
     def widest(self, other: Claim) -> Claim:
-        return Claim(max(self.count, other.count), max(self.until, other.until))
+        return Claim(max(self.count, other.count), max(self.until, other.until), self.proofs | other.proofs)
 
     def covers(self, other: Claim) -> bool:
         return other.count <= self.count and other.until <= self.until
+
+    def token(self, identity: Identity) -> str:
+        return rendered_header.body_digest(json.dumps([identity, self.count, str(self.until)]))[:12]
 
 
 def _git(repo: Path, *args: str) -> str | None:
@@ -60,7 +60,17 @@ def _claim_tables(value: object, where: str, renamed: Mapping[str, str]) -> Iter
             fields["file"] = renamed.get(file, file)
         count = table.get("count")
         ends = day(table.get("expires", table.get("until"))) or date.max
-        yield (("table", where), *sorted(fields.items())), Claim(count if isinstance(count, int) else 0, ends)
+        said = table.get("said")
+        proof = table.get("approved_claim")
+        proofs = frozenset({proof}) if isinstance(said, str) and said.strip() and isinstance(proof, str) else frozenset()
+        yield (
+            (("table", where), *sorted(fields.items())),
+            Claim(
+                count if isinstance(count, int) else 0,
+                ends,
+                proofs,
+            ),
+        )
     for key, item in table.items():
         yield from _claim_tables(item, f"{where}.{key}" if where else key, renamed)
 
@@ -83,6 +93,13 @@ def _claims(files: Iterable[str], renamed: Mapping[str, str]) -> dict[Identity, 
         for identity, claim in _claim_tables(data, "", renamed):
             found[identity] = found[identity].plus(claim) if identity in found else claim
     return found
+
+
+def confirmation_token(files: Iterable[str], table: Mapping[str, object], where: str) -> str:
+    normalized = where.removeprefix("tool.blueprint.")
+    identity, _ = next(_claim_tables(dict(table), normalized, {}))
+    claim = _claims(files, {})[identity]
+    return claim.token(identity)
 
 
 def _paths(repo: Path) -> list[str]:
@@ -110,7 +127,7 @@ def _known(repo: Path, *revs: str) -> list[str]:
     return [rev for rev in revs if _git(repo, "rev-parse", "--verify", "-q", rev)]
 
 
-def _unheld(repo: Path, claims: Mapping[Identity, Claim], revs: Iterable[str], env: Mapping[str, str]) -> list[str]:
+def _unheld(repo: Path, claims: Mapping[Identity, Claim], revs: Iterable[str]) -> list[str]:
     held: dict[Identity, Claim] = {}
     renamed: dict[str, str] = {}
     revs = list(dict.fromkeys(revs))
@@ -119,38 +136,40 @@ def _unheld(repo: Path, claims: Mapping[Identity, Claim], revs: Iterable[str], e
     for rev in revs:
         for identity, claim in _claims(_texts(repo, rev), renamed).items():
             held[identity] = held[identity].widest(claim) if identity in held else claim
-    accepted = {token.strip() for token in env.get(ENV, "").split(",")}
     out: list[str] = []
     for identity, claim in claims.items():
         if identity in held and held[identity].covers(claim):
             continue
-        token = rendered_header.body_digest(json.dumps([identity, claim.count, str(claim.until)]))[:12]
-        if token not in accepted:
+        token = claim.token(identity)
+        if token not in claim.proofs:
             fields = dict(identity)
             names = [f"`{fields[k]}`" for k in _NAMING if k in fields]
             record = " ".join((fields["table"], *names))
-            out.append(f"{record} claims the owner's yes, new or wider than on the default branch (yes-id {token})")
+            out.append(
+                f"{record} claims the owner's yes, new or wider than on the default branch; "
+                f"needs said and approved_claim matching its current claim (yes-id {token})"
+            )
     return out
 
 
-def in_tree(repo: Path, env: Mapping[str, str]) -> list[str]:
+def in_tree(repo: Path) -> list[str]:
     claims = _claims(_working_texts(repo), {})
     if not claims:
         return []
     bases = [rev for rev in (protected.widest_base_of(repo), _default_tip(repo)) if rev]
-    return _unheld(repo, claims, bases or _known(repo, "HEAD"), env)
+    return _unheld(repo, claims, bases or _known(repo, "HEAD"))
 
 
-def staged(repo: Path, env: Mapping[str, str]) -> list[str]:
+def staged(repo: Path) -> list[str]:
     claims = _claims(_texts(repo, ""), {})
     if not claims:
         return []
     tip = _default_tip(repo)
-    return _unheld(repo, claims, [*_known(repo, "HEAD", "MERGE_HEAD"), *([tip] if tip else [])], env)
+    return _unheld(repo, claims, [*_known(repo, "HEAD", "MERGE_HEAD"), *([tip] if tip else [])])
 
 
-def judge_commit(repo: Path, env: Mapping[str, str]) -> int:
-    found = staged(repo, env)
+def judge_commit(repo: Path) -> int:
+    found = staged(repo)
     if not found:
         return 0
     sys.stderr.write("".join(f"owner's yes: {line}\n" for line in (*found, ASK)))

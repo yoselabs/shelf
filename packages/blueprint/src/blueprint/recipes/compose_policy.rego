@@ -4,13 +4,6 @@
 # --combine hands the policy every file at once as input[i] = {path, contents}. .config/blueprint.toml is one of
 # them: its [[override]] tables are the exemptions, the same file and format every blueprint exception uses. (conftest
 # 0.71.1 loads only .json and .yaml through --data, so the TOML cannot arrive as data.override; as an input it parses.)
-# A service is excused from one rule by an override with a reason:
-#   [[override]]
-#   id = "compose.privileged"          # compose.<rule>: privileged, host_network, docker_socket, unbound_port, default_network, healthcheck
-#   scope = "service:cadvisor"
-#   reason = "reads host counters"
-#   decided_by = "owner"
-#   expires = 2027-04-01               # or adr = "NNNN"
 # An override past its `expires` excuses nothing.
 # Still honoured, with a warning that names the move: the old `x-policy-exempt` key (per service, or one top-level block
 # {<service>: {<rule>: "why"}}) with a non-blank reason, and a run without --combine (the old command line; no overrides
@@ -194,4 +187,4 @@ warn contains msg if {
 	msg := moved(f.path, name, rule)
 }
 
-moved(path, name, rule) := sprintf("%s: service %q: x-policy-exempt still excuses %s but is the old shape; move it to .config/blueprint.toml: [[override]] id = \"compose.%s\" scope = \"service:%s\" reason = \"...\" decided_by = \"owner\" expires = <date> (or adr = \"NNNN\")", [path, name, rule, rule, name])
+moved(path, name, rule) := sprintf("%s: service %q: x-policy-exempt still excuses %s but is the old shape; run blueprint exception add override compose.%s --scope service:%s --reason <why> --expires <date> (or --adr <decision>); ask the owner in chat, then blueprint exception yes <id> --said <their-words>", [path, name, rule, rule, name])

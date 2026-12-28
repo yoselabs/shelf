@@ -4,17 +4,12 @@ import asyncio
 import contextlib
 from collections import Counter
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Generic, Protocol, TypeAlias, TypeVar
+from typing import TYPE_CHECKING, Protocol, TypeVar
 
 if TYPE_CHECKING:
     from collections.abc import AsyncGenerator, AsyncIterator, Awaitable, Callable, Hashable, Iterable, Mapping
 
-_T = TypeVar("_T")
 _T_contra = TypeVar("_T_contra", contravariant=True)
-_A = TypeVar("_A")
-_B = TypeVar("_B")
-_K = TypeVar("_K", bound="Hashable")
-_V = TypeVar("_V")
 
 
 class _Closed:
@@ -50,7 +45,7 @@ class Resync:
     pass
 
 
-Event: TypeAlias = Upsert | Gone | Row | Error | Resync
+Event = Upsert | Gone | Row | Error | Resync
 
 
 class EventBusError(Exception):
@@ -71,11 +66,11 @@ class Differ(Protocol[_T_contra]):
     def forget(self) -> None: ...
 
 
-class Keyed(Generic[_K, _V]):
+class Keyed[K: Hashable, V]:
     def __init__(self) -> None:
-        self._known: dict[_K, _V] | None = None
+        self._known: dict[K, V] | None = None
 
-    def compare(self, value: Mapping[_K, _V]) -> list[Event]:
+    def compare(self, value: Mapping[K, V]) -> list[Event]:
         known, self._known = self._known, dict(value)
         if known is None:
             return []
@@ -86,16 +81,16 @@ class Keyed(Generic[_K, _V]):
         self._known = None
 
 
-class Tail(Generic[_K]):
+class Tail[K: Hashable]:
     def __init__(self) -> None:
-        self._seen: Counter[_K] | None = None
+        self._seen: Counter[K] | None = None
 
-    def compare(self, value: Iterable[_K]) -> list[Event]:
+    def compare(self, value: Iterable[K]) -> list[Event]:
         rows = tuple(value)
         before, self._seen = self._seen, Counter(rows)
         if before is None:
             return []
-        running: Counter[_K] = Counter()
+        running: Counter[K] = Counter()
         found: list[Event] = []
         for row in rows:
             running[row] += 1
@@ -107,11 +102,11 @@ class Tail(Generic[_K]):
         self._seen = None
 
 
-class Together(Generic[_A, _B]):
-    def __init__(self, first: Differ[_A], second: Differ[_B]) -> None:
+class Together[A, B]:
+    def __init__(self, first: Differ[A], second: Differ[B]) -> None:
         self._first, self._second = first, second
 
-    def compare(self, value: tuple[_A, _B]) -> list[Event]:
+    def compare(self, value: tuple[A, B]) -> list[Event]:
         return [*self._first.compare(value[0]), *self._second.compare(value[1])]
 
     def forget(self) -> None:
@@ -149,9 +144,9 @@ class Subscription:
             yield event
 
 
-class Snapshots(Generic[_T]):
+class Snapshots[T]:
     def __init__(
-        self, read: Callable[[], Awaitable[_T]], diff: Differ[_T], *, interval: float = 2.0, max_subscribers: int = 16, depth: int = 256
+        self, read: Callable[[], Awaitable[T]], diff: Differ[T], *, interval: float = 2.0, max_subscribers: int = 16, depth: int = 256
     ) -> None:
         self._read, self._diff = read, diff
         self._interval, self._max, self._depth = interval, max_subscribers, depth

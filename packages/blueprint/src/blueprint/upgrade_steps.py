@@ -9,7 +9,7 @@ import tomllib
 from contextlib import ExitStack
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, TypeVar
+from typing import TYPE_CHECKING, Protocol
 from urllib.parse import parse_qs, urlsplit
 
 from blueprint import agents_block, agents_docs, config, module_parts, node_gate, parts_folder, render, runner, shelf_sources, values
@@ -21,8 +21,6 @@ from blueprint.tools import uv as uv_tool
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
-
-_EngineValue = TypeVar("_EngineValue")
 
 
 class Process(Protocol):
@@ -319,7 +317,7 @@ def verify_upgrade(repo: Path, env: Mapping[str, str]) -> runner.Run:
     return _steps_engine_call("verify", lambda: runner.run_audit(repo, env=environment))
 
 
-def _steps_engine_call(stage: str, action: Callable[[], _EngineValue]) -> _EngineValue:
+def _steps_engine_call[EngineValue](stage: str, action: Callable[[], EngineValue]) -> EngineValue:
     try:
         return action()
     except (TypeError, KeyError, AttributeError) as error:

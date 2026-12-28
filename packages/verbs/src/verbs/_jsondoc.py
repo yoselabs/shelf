@@ -1,8 +1,8 @@
 from __future__ import annotations
 
-from typing import TypeAlias, cast
+from typing import cast
 
-JsonObject: TypeAlias = dict[str, object]
+JsonObject = dict[str, object]
 
 
 def obj(value: object) -> JsonObject:

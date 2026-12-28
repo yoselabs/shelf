@@ -2,11 +2,10 @@ from __future__ import annotations
 
 import sqlite3
 from collections.abc import Callable
-from typing import TypeAlias
 
 from sqlite_sidecar import transaction
 
-Step: TypeAlias = Callable[[sqlite3.Connection], None]
+Step = Callable[[sqlite3.Connection], None]
 
 
 class SchemaError(sqlite3.DatabaseError):

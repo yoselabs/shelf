@@ -6,7 +6,7 @@ import time
 from contextlib import contextmanager, suppress
 from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, TypeAlias
+from typing import TYPE_CHECKING
 
 from sqlite_sidecar import is_busy, transaction
 
@@ -24,7 +24,7 @@ if TYPE_CHECKING:
     from sqlite_store.cas import SqlValue
     from sqlite_store.migrate import Step
 
-Identity: TypeAlias = tuple[int, Path, int, int]
+Identity = tuple[int, Path, int, int]
 
 DEFAULT_BUSY_MS = 5000
 

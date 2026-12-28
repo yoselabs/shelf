@@ -48,7 +48,7 @@ def test_a_bare_folder_under_a_root_package_fails_and_names_it(repo: Repo, files
     assert row.verdict is Verdict.FAILING
     assert bare in row.evidence
     assert f"{bare}/__init__.py" in row.remediation
-    assert f'id = "{_ROW}"' in row.remediation
+    assert f"blueprint exception add override {_ROW}" in row.remediation
 
 
 def test_an_untracked_folder_is_judged_and_an_ignored_one_is_not(repo: Repo) -> None:
@@ -77,11 +77,23 @@ def test_an_import_linter_root_package_is_judged(repo: Repo, key: str) -> None:
     assert "extra" in _row(repo).evidence
 
 
-@pytest.mark.parametrize("folder", ["tests/fixtures/tool/", "evals/case/", "testdata/tool/"])
-def test_a_project_is_judged_wherever_it_sits(repo: Repo, folder: str) -> None:
+@pytest.mark.parametrize(
+    ("folder", "sample"),
+    [
+        ("tests/fixtures/tool/", True),
+        ("evals/case/fixtures/tool/", True),
+        ("evals/case/", False),
+        ("testdata/tool/", False),
+        ("fixtures/tool/", False),
+    ],
+)
+def test_a_project_is_judged_unless_it_is_sample_data(repo: Repo, folder: str, *, sample: bool) -> None:
     _project(repo, "src/app/__init__.py")
     _project(repo, "src/lib/m.py", folder=folder)
     row = _row(repo)
+    if sample:
+        assert row.verdict is Verdict.PASSING
+        return
     assert row.verdict is Verdict.FAILING
     assert f"{folder}src/lib" in row.evidence
 

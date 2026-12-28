@@ -5,11 +5,13 @@ import subprocess
 import tomllib
 from typing import TYPE_CHECKING
 
-from blueprint import approvals, listing, setting_record
+from blueprint import approvals, listing, sample_data, setting_record
 from blueprint.exemption import DETECTION
 from blueprint.model import as_list, toml_table
+from blueprint.model_walk import listed_once
 from blueprint.profile import load_state
-from blueprint.tools import floor_biome, floor_ruff, setting_ignores
+from blueprint.projects import fixture_roots
+from blueprint.tools import floor_biome, floor_python, floor_ruff, setting_ignores
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -37,15 +39,22 @@ def _flat(table: Settings, prefix: str = "") -> Iterator[tuple[str, object]]:
             yield dotted, value
 
 
-def paths(repo: Path) -> list[str]:
+def _floor_file_listing(repo: Path) -> listing.FileListing:
     done = subprocess.run(
         ["git", *listing.LS_FILES], cwd=repo, capture_output=True, text=True, errors="surrogateescape", check=False, timeout=_TIMEOUT
     )
     if done.returncode != 0:
         message = f"git cannot list the files: {done.stderr.strip()}"
         raise ValueError(message)
-    found = listing.parse(done.stdout)
-    return sorted({*found.tracked, *found.untracked})
+    return listing.parse(done.stdout)
+
+
+def paths(repo: Path) -> list[str]:
+    found = listed_once(repo, lambda: _floor_file_listing(repo))
+    if found is None:
+        message = "git cannot list the files of this repository"
+        raise ValueError(message)
+    return sorted(set(found.visible))
 
 
 def toml_file(repo: Path, rel: str) -> Settings | None:
@@ -92,6 +101,8 @@ class Judge:
             )
 
     def settings(self, file: str, tool: str, settings: Settings, weakens: Allowed) -> None:
+        if lowered := floor_python.weakness(self.repo, file, tool, settings):
+            self.refuse(file, *lowered)
         for key, value in _flat(settings):
             if key.endswith("per-file-ignores") and tool == floor_ruff.NAME:
                 self.per_file_ignores(file, f"{tool}.{key}", value)
@@ -102,11 +113,14 @@ class Judge:
 
 
 def fixtures(repo: Path, today: date) -> tuple[str, ...]:
-    return tuple(
+    roots = fixture_roots(repo)
+    samples = {folder for rel in paths(repo) if (folder := sample_data.position(rel, roots)) is not None}
+    recorded = (
         o.scope.rstrip("/")
         for o in load_state(repo, today).overrides
         if o.id == DETECTION and o.scope and o.decided_by == "owner" and o.confirmed_on and o.problem(today) is None
     )
+    return (*sorted(samples), *recorded)
 
 
 def under(path: str, folders: tuple[str, ...]) -> bool:

@@ -19,12 +19,14 @@ def _repo(repo: Repo, folder: str) -> None:
 
 
 @pytest.mark.parametrize("folder", ["", "backend/"])
-@pytest.mark.parametrize("path", ["tools/hooks/hook.py", ".a2kay/jobs/job.py", ".hidden/h.py"])
+@pytest.mark.parametrize(
+    "path", ["tools/hooks/hook.py", ".a2kay/jobs/job.py", ".hidden/h.py", "hook", ".hidden/hooks/job", "tools/job.pyw", "tools/job.custom"]
+)
 def test_a_type_error_in_any_folder_fails(repo: Repo, capfd: pytest.CaptureFixture[str], folder: str, path: str) -> None:
     _repo(repo, folder)
     stack = repo.root / folder
     assert gate_types.typecheck(stack, whole=True) == 0
-    repo.write(path, _WRONG)
+    repo.write_executable(path, "#!/usr/bin/env python3\n" + _WRONG)
     assert gate_types.typecheck(stack, whole=True) != 0
     shown = capfd.readouterr()
     assert path in shown.out + shown.err

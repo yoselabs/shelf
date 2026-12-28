@@ -6,13 +6,13 @@ import sqlite3
 import threading
 from contextlib import suppress
 from pathlib import Path
-from typing import TYPE_CHECKING, TypeAlias
+from typing import TYPE_CHECKING
 from weakref import WeakSet
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
-Key: TypeAlias = tuple[int, int, Path, int, int]
+Key = tuple[int, int, Path, int, int]
 
 
 class ThreadOwner(threading.local):

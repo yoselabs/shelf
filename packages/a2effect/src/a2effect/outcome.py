@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Generic, NoReturn, TypeVar
+from typing import TYPE_CHECKING, NoReturn, TypeVar
 
 from a2effect.errors import AppError
 
@@ -16,7 +16,7 @@ E = TypeVar("E", bound=AppError)
 
 
 @dataclass(frozen=True, slots=True)
-class Refused(Generic[E]):
+class Refused[E: AppError]:
     error: E
 
     @property
@@ -49,14 +49,14 @@ def exit_code(outcome: object) -> int:
     return outcome.exit_code if isinstance(outcome, Refused) else 0
 
 
-def refusal_of(call: Callable[[], T], *errors: type[E]) -> T | Refused[E]:
+def refusal_of[T, E: AppError](call: Callable[[], T], *errors: type[E]) -> T | Refused[E]:
     try:
         return call()
     except errors as error:
         return Refused(error)
 
 
-async def refusal_of_async(awaitable: Awaitable[T], *errors: type[E]) -> T | Refused[E]:
+async def refusal_of_async[T, E: AppError](awaitable: Awaitable[T], *errors: type[E]) -> T | Refused[E]:
     try:
         return await awaitable
     except errors as error:
