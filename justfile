@@ -46,6 +46,9 @@ tag-package *args:
 release-blueprint *args:
     uv run python -I tools/release_blueprint/release_train.py {{ args }}
 
+consumer-preview *args:
+    python3 -I tools/consumer_replay/consumer_replay.py --preview {{ args }}
+
 # Merge branches (agent work) one at a time into an integration branch, stop at a conflict naming its files, then run the preflight: private-name
 # collisions and size overruns show in about a minute, not after the long gate. Never resolves, never pushes. Needs a clean tree and a branch.
 integrate *branches:
