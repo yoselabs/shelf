@@ -202,8 +202,8 @@ def write_plan(
         if rendered := _render_pinned(repo, env, ledger, said, noted) or (adopting and _adopt_floor(repo, env, ledger, said)):
             held.restore()
             return Applied(rendered, written=False)
-        waiver_cleanup.write(repo, changes.deletions)
-        noted.mark("waivers.delete-unused")
+        cleaned = waiver_cleanup.write(repo, changes.deletions)
+        noted.mark("waivers.delete-unused", cleaned)
         said.extend(f"apply: {step}\n" for deletion in changes.deletions for step in deletion.steps)
         noted.absorb()
         noted.finish()

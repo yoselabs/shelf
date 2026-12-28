@@ -5,7 +5,7 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import apply_write, report, status, waiver_cleanup
+from blueprint import apply_write, floor_adoption, receipt, report, status, waiver_cleanup
 from blueprint.errors import BlueprintError
 from blueprint.fix import Fix
 from blueprint.model import REGISTRY, Context, Finding, Verdict, check, failing, not_applicable, not_checked, passing
@@ -375,6 +375,42 @@ def test_apply_keeps_config_edits_from_earlier_stages_when_deleting_a_waiver(rep
         ).encode()
     finally:
         REGISTRY[:] = before
+
+
+@pytest.mark.usefixtures("red_check")
+@pytest.mark.parametrize("delete", [False, True], ids=["shelf-qoh5.24-no-waivers", "shelf-qoh5.24-delete-waiver"])
+def test_apply_receipts_only_the_waiver_cleanup_writes(repo: Repo, monkeypatch: pytest.MonkeyPatch, *, delete: bool) -> None:
+    fake_the_cli_tools(repo, monkeypatch)
+    repo.write("pyproject.toml", '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n')
+    repo.write(".config/mise.toml", "[tools]\n")
+    unmarked = repo.write("tests/test_forbidden_word.py", "value = 1\n")
+    if delete:
+        _waive(repo, 'reason = "r"\nuntil = "2026-12-31"')
+        row = replace(_scratch(repo).rows[0], verdict=Verdict.PASSING, excused="")
+        deletions = waiver_cleanup.plan(repo.root, (row,))
+        assert deletions
+    else:
+        deletions = ()
+
+    def adopt(*_args: object) -> str:
+        unmarked.write_text("value = 2\n", encoding="utf-8")
+        manifest = repo.root / "pyproject.toml"
+        manifest.write_text(manifest.read_text(encoding="utf-8") + "\n", encoding="utf-8")
+        return ""
+
+    monkeypatch.setattr(floor_adoption, "due", lambda *_args: True)
+    monkeypatch.setattr(floor_adoption, "apply", adopt)
+    applied = apply_write.write_plan(repo.root, repo.env, frozenset(), apply_write.Changes({}, deletions), {})
+    assert applied.written
+    assert unmarked.read_text(encoding="utf-8") == "value = 2\n"
+    recorded = receipt.load(repo.root)
+    assert {rel for rel, entry in recorded.items() if entry.row == "waivers.delete-unused"} == (
+        {".config/blueprint.toml"} if delete else set()
+    )
+    assert "tests/test_forbidden_word.py" not in recorded
+    assert "tests/test_forbidden_word.py" not in (repo.root / receipt.FILE).read_text(encoding="utf-8")
+    assert recorded["pyproject.toml"].row == "init.write-files"
+    assert all(entry.sha256 == receipt.digest(repo.root, rel) for rel, entry in recorded.items())
 
 
 @pytest.mark.usefixtures("red_check")
