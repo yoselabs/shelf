@@ -87,7 +87,7 @@ def test_spelling_reads_every_code_file(repo: Repo, capfd: pytest.CaptureFixture
         repo.write(path, "# a " + "re" + "cie" + "ve typo\n")
     assert gate_py.spell(stack) != 0
     shown = capfd.readouterr().out
-    assert shown.count("==>") == 1
+    assert shown.count("==>") == len(paths)
     assert all(path in shown for path in paths)
 
 
