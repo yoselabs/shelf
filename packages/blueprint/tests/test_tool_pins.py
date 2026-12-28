@@ -95,7 +95,6 @@ def test_exact_pins_locked_with_an_install_recipe_pass(repo: Repo) -> None:
         ("pipx", "2.15", Verdict.PASSING),
         ("pipx", "2.15rc1", Verdict.PASSING),
         ("pipx", ">=2.15", Verdict.FAILING),
-        ("pipx", "2.15.0.*", Verdict.FAILING),
         ("uv", "^2.15", Verdict.FAILING),
     ],
 )

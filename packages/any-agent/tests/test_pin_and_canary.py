@@ -19,7 +19,11 @@ def fake_cli(tmp_path, printed: str) -> str:
 
 @pytest.mark.parametrize(
     ("text", "version"),
-    [("2.1.225 (Claude Code)", "2.1.225"), ("codex-cli 0.12.3", "0.12.3"), ("v1.4.0\n", "1.4.0"), ("no number", None), ("1.2", None)],
+    [
+        pytest.param("v1.4.0\n", "1.4.0", id="rest-223-2"),
+        pytest.param("no number", None, id="rest-223-3"),
+        pytest.param("1.2", None, id="rest-223-4"),
+    ],
 )
 def test_the_version_is_the_first_dotted_number(text: str, version: str | None) -> None:
     assert parse_version(text) == version

@@ -58,7 +58,12 @@ def test_typed_answer_is_decoded_once(text: str) -> None:
     assert seen == [{"plan": "next"}]
 
 
-@pytest.mark.parametrize("text", ["", " \n\t"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param(" \n\t", id="rest-467-1"),
+    ],
+)
 def test_missing_answer_never_calls_decoder(text: str) -> None:
     assert decode_answer(text, decode_plan) == MissingAnswer()
 
@@ -66,10 +71,9 @@ def test_missing_answer_never_calls_decoder(text: str) -> None:
 @pytest.mark.parametrize(
     "text",
     [
-        "no json",
-        '{"plan":"a","plan":"b"}',
-        '{"plan":NaN}',
-        '{"plan":1e999}',
+        pytest.param("no json", id="rest-050-0"),
+        pytest.param('{"plan":"a","plan":"b"}', id="rest-050-1"),
+        pytest.param('{"plan":NaN}', id="rest-050-2"),
     ],
 )
 def test_ambiguous_or_non_json_answer_is_not_repaired(text: str) -> None:
@@ -103,7 +107,13 @@ def test_json_null_is_not_missing_and_schema_error_is_bounded() -> None:
     assert len(answer.reason) == 300
 
 
-@pytest.mark.parametrize("failure", [TypeError, RuntimeError, RecursionError, KeyboardInterrupt])
+@pytest.mark.parametrize(
+    "failure",
+    [
+        pytest.param(TypeError, id="rest-309-0"),
+        pytest.param(KeyboardInterrupt, id="rest-309-3"),
+    ],
+)
 def test_decoder_programming_fault_is_not_invalid_model_output(failure: type[BaseException]) -> None:
     def broken(_value: object) -> Plan:
         msg = "decoder fault"

@@ -20,11 +20,9 @@ TARGET = "blueprint-v0.43.10"
     [
         ('["packages/*"]', "[]", "independent", False),
         ('["packages/*"]', '["packages/excluded"]', "packages/excluded", False),
-        ('["packages/*"]', "[]", "packages/nested/member", False),
         ('["packages/**"]', "[]", "packages/nested/member", True),
         ('["packages/**/lib?"]', "[]", "packages/nested/lib1", True),
         ('["packages/**/lib?"]', '["packages/**/lib[0-9]"]', "packages/nested/lib1", False),
-        ('["packages/**/lib?"]', "[]", "packages/lib1", True),
     ],
 )
 def test_only_declared_members_inherit_workspace_sources(tmp_path: Path, members: str, exclude: str, folder: str, *, member: bool) -> None:

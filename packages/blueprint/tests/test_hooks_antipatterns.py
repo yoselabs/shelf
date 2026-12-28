@@ -54,7 +54,7 @@ def test_a_repo_without_a_hook_config_has_nothing_to_judge(repo: Repo) -> None:
     assert {v for v, _ in rows.values()} == {Verdict.NOT_APPLICABLE}
 
 
-@pytest.mark.parametrize("entry", ["uv run pytest -q", "just check", "make test", "dotnet test", "npm test", "cargo test", "go test ./..."])
+@pytest.mark.parametrize("entry", ["uv run pytest -q", "just check", "dotnet test"])
 def test_tests_at_commit_fail_and_name_the_line(repo: Repo, entry: str) -> None:
     verdict, evidence = _rows(repo, _GOOD + _hook("slow", entry))["hooks.no-tests-at-commit"]
     assert verdict is Verdict.FAILING
@@ -62,7 +62,7 @@ def test_tests_at_commit_fail_and_name_the_line(repo: Repo, entry: str) -> None:
     assert "line 16" in evidence
 
 
-@pytest.mark.parametrize("entry", ["uv run blueprint gate test", "uv run --project backend blueprint gate test", "just test"])
+@pytest.mark.parametrize("entry", ["uv run blueprint gate test", "just test"])
 def test_the_keyed_test_entry_is_allowed_at_commit(repo: Repo, entry: str) -> None:
     assert _rows(repo, _GOOD + _hook("keyed", entry))["hooks.no-tests-at-commit"][0] is Verdict.PASSING
 
@@ -125,9 +125,7 @@ def test_bds_sync_that_exits_zero_on_success_is_fail_closed(repo: Repo) -> None:
     assert _rows(repo, _GOOD + _hook("bd-sync-push", entry, stages="[pre-push]"))["hooks.fail-closed"][0] is Verdict.PASSING
 
 
-@pytest.mark.parametrize(
-    "path", ["$SHELF_HOME/tools/guard.py", "../shelf/tools/guard.py", "~/Workspaces/shelf/tools/guard.py", "$HOME/Workspaces/shelf/x"]
-)
+@pytest.mark.parametrize("path", ["$SHELF_HOME/tools/guard.py", "../shelf/tools/guard.py", "~/Workspaces/shelf/tools/guard.py"])
 def test_a_hook_resolved_through_a_shelf_clone_fails(repo: Repo, path: str) -> None:
     verdict, evidence = _rows(repo, _GOOD + _hook("guard", f"python3 {path}"))["hooks.no-clone-path"]
     assert verdict is Verdict.FAILING

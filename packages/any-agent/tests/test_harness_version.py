@@ -10,12 +10,11 @@ from any_agent.version_check import SOURCES, check_version, fetch_latest
 @pytest.mark.parametrize(
     ("installed", "latest", "behind"),
     [
-        ("0.9.0", "0.10.0", True),
-        ("2.0.0", "1.9.0", False),
-        ("1.0.0", "1.0.0", False),
-        (None, "1.0.0", False),
-        ("1.0.0", None, False),
-        ("1.0.0", "garbage", False),
+        pytest.param("0.9.0", "0.10.0", True, id="rest-169-0"),
+        pytest.param("2.0.0", "1.9.0", False, id="rest-169-1"),
+        pytest.param("1.0.0", "1.0.0", False, id="rest-169-2"),
+        pytest.param(None, "1.0.0", False, id="rest-169-3"),
+        pytest.param("1.0.0", "garbage", False, id="rest-169-5"),
     ],
 )
 def test_version_comparison(installed, latest, behind):

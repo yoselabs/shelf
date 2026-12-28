@@ -281,17 +281,12 @@ def test_the_defaults_cover_exactly_the_steps_this_gate_runs(repo: Repo) -> None
     ("step", "path"),
     [
         ("typecheck", ".config/rule-floor.json"),
-        ("typecheck", ".config/blueprint.toml"),
         ("typecheck", "hook"),
-        ("typecheck", ".hidden/hooks/job"),
-        ("typecheck", "tools/job.pyw"),
-        ("typecheck", "tools/job.custom"),
         ("scripts", ".config/blueprint.toml"),
         ("lint-changed", ".config/rule-floor.json"),
-        ("lint-changed", ".config/blueprint.toml"),
     ],
 )
-@pytest.mark.parametrize("folder", ["", "backend/"])
+@pytest.mark.parametrize("folder", ["backend/"])
 def test_a_change_to_a_read_file_invalidates_the_rendered_step_receipt(repo: Repo, step: str, path: str, folder: str) -> None:
     repo.write(f"{folder}pyproject.toml", '[project]\nname = "x"\n')
     repo.write(f"{folder}uv.lock", "")

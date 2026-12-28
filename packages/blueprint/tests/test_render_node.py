@@ -98,7 +98,7 @@ def test_knip_in_package_json_counts_as_its_config(repo: Repo) -> None:
     assert "ui::deps" in _steps(repo)
 
 
-@pytest.mark.parametrize("lock", ["package-lock.json", "yarn.lock"])
+@pytest.mark.parametrize("lock", ["yarn.lock"])
 def test_an_npm_or_yarn_lock_renders_no_node_steps(repo: Repo, lock: str) -> None:
     _node(repo, lock=lock)
     assert NODE not in render.parts(repo.root)

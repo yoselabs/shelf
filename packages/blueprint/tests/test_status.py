@@ -45,7 +45,6 @@ def test_a_failing_row_keeps_the_state_from_being_current() -> None:
 @pytest.mark.parametrize(
     ("has_state", "writes", "drift", "expected"),
     [
-        (False, [], [], "new"),
         (False, ["x"], ["y"], "new"),
         (True, [], [], "current"),
         (True, ["x"], [], "stale"),

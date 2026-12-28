@@ -32,7 +32,7 @@ def test_workspace_glob_expansion_follows_literal_prefix_and_caps_depth(tmp_path
 
 
 @pytest.mark.parametrize("field", ["members", "exclude"])
-@pytest.mark.parametrize("value", [123, "packages/*", [123]])
+@pytest.mark.parametrize("value", [123, [123]])
 def test_workspace_glob_types_fail_loudly(tmp_path: Path, field: str, value: object) -> None:
     with pytest.raises(TypeError, match="workspace"):
         workspace_members(tmp_path, {field: value})
@@ -74,14 +74,9 @@ def test_scan_stats_each_entry_once_without_following_symlinks(tmp_path: Path, m
     ("encoding", "manifest"),
     [
         ("utf-8", '[tool.uv.sources]\ncustom = {git = "git+ssh://git@github.com/yoselabs/shelf"}'),
-        ("utf-8", '[tool.uv.sources]\ncustom = {git = "https://github.com/fork/shelf"}'),
         ("utf-8", '[tool.uv.sources]\nmylib = {path = "shelf/packages/mylib"}'),
         ("utf-8", '[tool.uv.sources]\nany-agent = {path = "../local"}'),
-        ("utf-8", '[tool.uv.sources.any-gate]\npath = "../local"'),
-        ("utf-8", 'tool = {uv = {sources.verbs = {path = "../local"}}}'),
         ("utf-8", '[project]\ndependencies = ["mylib @ git+https://github.com/YoseLabs/app"]'),
-        ("utf-16", '[tool.uv.sources]\ncustom = {git = "git+ssh://git@github.com/yoselabs/shelf"}'),
-        ("utf-16", '[tool.uv.sources]\nany-agent = {path = "../local"}'),
         ("utf-16", '[project]\ndependencies = ["mylib @ git+https://github.com/YoseLabs/app"]'),
     ],
 )

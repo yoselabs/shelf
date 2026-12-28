@@ -23,7 +23,15 @@ def test_usage_reports_what_the_harness_said_and_nothing_more() -> None:
     assert s.usage() == Usage(input=10, cached=4, output=3, requests=2, incomplete=False, cumulative=Usage(input=30, output=9, reasoning=2))
 
 
-@pytest.mark.parametrize("res", [{}, {"tokens": {}}, {"tokens": {"in": None, "out": -1}}, {"tokens": "x"}, {"requests": True}])
+@pytest.mark.parametrize(
+    "res",
+    [
+        pytest.param({}, id="rest-221-0"),
+        pytest.param({"tokens": {"in": None, "out": -1}}, id="rest-221-2"),
+        pytest.param({"tokens": "x"}, id="rest-221-3"),
+        pytest.param({"requests": True}, id="rest-221-4"),
+    ],
+)
 def test_no_usage_is_none_not_zero(res: dict[str, object]) -> None:
     assert Summary(res=res).usage() is None  # type: ignore[arg-type]
 

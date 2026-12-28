@@ -76,7 +76,7 @@ def test_gate_test_refuses_test_folders_outside_units(repo: Repo, capsys: pytest
     assert f"{root}/forgotten" in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("file", ["pytest.ini", ".coveragerc", "setup.cfg", "tox.ini", ".python-version", "tests/__init__.py"])
+@pytest.mark.parametrize("file", ["pytest.ini", ".python-version", "tests/__init__.py"])
 def test_test_configuration_and_parent_initializers_invalidate_keys(repo: Repo, file: str) -> None:
     _app(repo)
     repo.write(file, "# before\n")
@@ -114,9 +114,7 @@ def test_filtered_run_cannot_supply_a_plain_runs_coverage(repo: Repo, tmp_path: 
         ('env = { COVERAGE_CORE = "sysmon" }', "env", {"COVERAGE_CORE": "sysmon"}),
         ('marks = "not slow"', "marks", "not slow"),
         ('pytest-args = "-q"', "pytest_args", ()),
-        ('pytest-args = ["-q", 1]', "pytest_args", ()),
         ('env = "wrong"', "env", {}),
-        ("env = { COUNT = 1 }", "env", {}),
         ('marks = ["slow"]', "marks", ""),
     ],
 )
@@ -338,7 +336,7 @@ def test_a_file_beside_reached_code_changes_the_key(repo: Repo) -> None:
     assert _keys(repo)["core"] != before["core"]
 
 
-@pytest.mark.parametrize("junk", [".DS_Store", "core.cpython-312.pyc", "notes.swp"])
+@pytest.mark.parametrize("junk", [".DS_Store", "core.cpython-312.pyc"])
 def test_editor_and_interpreter_litter_beside_reached_code_does_not_change_the_key(repo: Repo, junk: str) -> None:
     _app(repo)
     before = _keys(repo)

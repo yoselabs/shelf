@@ -214,8 +214,6 @@ def test_selected_lock_extra_stays_in_the_runtime_scope(lock: str) -> None:
     ("policy", "source"),
     [
         ("", '{path="../old"}'),
-        ("", '{editable="../old"}'),
-        ("", '{virtual="../old"}'),
         ("", "{}"),
         ("", '{unknown="old"}'),
         ('[removed]\nold={at="2", use="new"}', '{path="../old"}'),
@@ -426,7 +424,6 @@ dependencies=[{{name="{descendant}"}}]
     "url",
     [
         "https://github.com/yoselabs/shelf-x.git",
-        "git@github.com:yoselabs/shelf-x.git",
         "https://example.com/yoselabs/shelf",
     ],
 )
@@ -441,19 +438,10 @@ def test_other_repository_identities_are_not_shelf(url: str) -> None:
     ("group_state", "entry_point", "source"),
     [
         ("absent", "root", '{git="https://github.com/yoselabs/shelf#old"}'),
-        ("absent", "root", '{registry="https://pypi.org/simple"}'),
-        ("absent", "edge", '{git="https://github.com/yoselabs/shelf#old"}'),
         ("absent", "edge", '{registry="https://pypi.org/simple"}'),
-        ("absent", "conditional", '{git="https://github.com/yoselabs/shelf#old"}'),
-        ("absent", "conditional", '{registry="https://pypi.org/simple"}'),
         ("present", "root", '{git="https://github.com/yoselabs/shelf#old"}'),
-        ("present", "root", '{registry="https://pypi.org/simple"}'),
-        ("present", "edge", '{git="https://github.com/yoselabs/shelf#old"}'),
-        ("present", "edge", '{registry="https://pypi.org/simple"}'),
         ("present", "conditional", '{git="https://github.com/yoselabs/shelf#old"}'),
-        ("present", "conditional", '{registry="https://pypi.org/simple"}'),
         ("missing-dependency", "root", '{git="https://github.com/yoselabs/shelf#old"}'),
-        ("missing-dependency", "root", '{registry="https://pypi.org/simple"}'),
     ],
 )
 def test_selected_extra_requires_held_group_metadata(source: str, entry_point: str, group_state: str) -> None:

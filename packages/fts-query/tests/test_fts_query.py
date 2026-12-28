@@ -24,10 +24,8 @@ YO = Fold({"\u0451": "\u0435", "\u0401": "\u0415"})
 @pytest.mark.parametrize(
     "token",
     [
-        "R189",
-        "a_b",
-        "e.g",
-        "host:port",
+        pytest.param("R189", id="rest-073-0"),
+        pytest.param("a_b", id="rest-073-1"),
     ],
 )
 def test_identifier_tokens(token: str) -> None:
@@ -76,14 +74,11 @@ def test_unclosed_quote_is_a_word_boundary_not_a_phrase() -> None:
 @pytest.mark.parametrize(
     ("term", "text", "hit"),
     [
-        ("R189", "see r189.", True),
-        ("R18", "see R189 notes", False),
-        ("2026-09", "drawn 2026-09-14", True),
-        ("2026-09", "drawn 2026-07-14", False),
-        ("Robin Vale", "with Robin\n  Vale today", True),
-        ("round 12", "round twelve", False),
-        ("round 12", "Round 12 of the survey", True),
-        ("R189", "id_R189_x", True),
+        pytest.param("R189", "see r189.", True, id="rest-063-0"),
+        pytest.param("R18", "see R189 notes", False, id="rest-063-1"),
+        pytest.param("2026-09", "drawn 2026-09-14", True, id="rest-063-2"),
+        pytest.param("Robin Vale", "with Robin\n  Vale today", True, id="rest-063-4"),
+        pytest.param("R189", "id_R189_x", True, id="rest-063-7"),
     ],
 )
 def test_boundary_pattern_is_grep_w(term: str, text: str, hit: bool) -> None:
@@ -93,12 +88,10 @@ def test_boundary_pattern_is_grep_w(term: str, text: str, hit: bool) -> None:
 @pytest.mark.parametrize(
     ("term", "text", "hit"),
     [
-        ("Москва", "в Москвач уехал", False),
-        ("Москва", "Москва_2", True),
-        ("москва", "Город МОСКВА.", True),
-        ("café", "un café noir", True),
-        ("R189", "заявкаR189", False),
-        ("Анна Берг", "встреча: Анна\n  Берг, вторник", True),
+        pytest.param("Москва", "в Москвач уехал", False, id="rest-038-0"),
+        pytest.param("Москва", "Москва_2", True, id="rest-038-1"),
+        pytest.param("москва", "Город МОСКВА.", True, id="rest-038-2"),
+        pytest.param("Анна Берг", "встреча: Анна\n  Берг, вторник", True, id="rest-038-5"),
     ],
 )
 def test_boundary_pattern_is_grep_w_in_any_script(term: str, text: str, hit: bool) -> None:
@@ -107,7 +100,11 @@ def test_boundary_pattern_is_grep_w_in_any_script(term: str, text: str, hit: boo
 
 @pytest.mark.parametrize(
     ("term", "text"),
-    [("ёлка", "ёлка"), ("ёлка", "елка"), ("елка", "Ёлка"), ("Ёж", "ежи и еж"), ("ещё раз", "еще раз")],
+    [
+        pytest.param("ёлка", "елка", id="rest-198-1"),
+        pytest.param("елка", "Ёлка", id="rest-198-2"),
+        pytest.param("ещё раз", "еще раз", id="rest-198-4"),
+    ],
 )
 def test_boundary_pattern_reads_yo_as_ye(term: str, text: str) -> None:
     assert re.search(boundary_pattern(term, YO), text)

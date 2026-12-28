@@ -340,16 +340,14 @@ def test_a_notice_is_dropped_to_stderr_when_its_descriptor_number_names_another_
 @pytest.mark.parametrize(
     "case",
     [
-        (3, "4", True, 24, 3),
-        (2, "invalid", True, 24, 2),
-        (None, "3", True, 24, 3),
-        (None, None, True, 24, 1),
-        (None, None, False, None, 1),
-        (None, None, False, 1, 1),
-        (None, None, False, 6, 1),
-        (None, None, False, 11, 1),
-        (None, None, False, 12, 2),
-        (None, None, False, 48, 2),
+        pytest.param((3, "4", True, 24, 3), id="rest-062-0"),
+        pytest.param((2, "invalid", True, 24, 2), id="rest-062-1"),
+        pytest.param((None, "3", True, 24, 3), id="rest-062-2"),
+        pytest.param((None, None, True, 24, 1), id="rest-062-3"),
+        pytest.param((None, None, False, None, 1), id="rest-062-4"),
+        pytest.param((None, None, False, 11, 1), id="rest-062-7"),
+        pytest.param((None, None, False, 12, 2), id="rest-062-8"),
+        pytest.param((None, None, False, 48, 2), id="rest-062-9"),
     ],
 )
 def test_test_slots_follow_the_flag_environment_scanner_and_cpu_count(

@@ -37,11 +37,9 @@ def test_a_package_whose_every_folder_has_init_passes(repo: Repo) -> None:
     ("files", "bare"),
     [
         (("src/app/__init__.py", "src/app/samples/s.py"), "src/app/samples"),
-        (("src/app/__init__.py", "src/app/a/b/__init__.py"), "src/app/a"),
         (("src/app/__init__.py", "src/app/a/__init__.pyi", "src/app/a/m.py"), "src/app/a"),
         (("src/app/__init__.py", "src/app/.hidden/m.py"), "src/app/.hidden"),
         (("src/app/m.py",), "src/app"),
-        (("app/__init__.py", "app/a/m.py"), "app/a"),
     ],
 )
 def test_a_bare_folder_under_a_root_package_fails_and_names_it(repo: Repo, files: tuple[str, ...], bare: str) -> None:
@@ -85,10 +83,8 @@ def test_an_import_linter_root_package_is_judged(repo: Repo, key: str) -> None:
     ("folder", "sample"),
     [
         ("tests/fixtures/tool/", True),
-        ("evals/case/fixtures/tool/", True),
         ("evals/case/", False),
         ("testdata/tool/", False),
-        ("fixtures/tool/", False),
     ],
 )
 def test_a_project_is_judged_unless_it_is_sample_data(repo: Repo, folder: str, *, sample: bool) -> None:

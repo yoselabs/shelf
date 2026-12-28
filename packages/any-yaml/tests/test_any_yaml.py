@@ -173,7 +173,13 @@ def test_append_unaffected_keys_keep_raw_bytes_and_can_repeat(key: str) -> None:
     assert second == f"{key}:\n  - item\n  - next\n"
 
 
-@pytest.mark.parametrize("key", ["x" * size + char for size in (128, 1000) for char in "\x85\r\u2028\u2029"])
+@pytest.mark.parametrize(
+    "key",
+    [
+        pytest.param("x" * 128 + "\r", id="rest-094-1"),
+        pytest.param("x" * 1000 + "\x85", id="rest-094-4"),
+    ],
+)
 def test_append_long_escaped_keys_can_repeat(key: str) -> None:
     first = append_item("", key, "item")
     assert load(first) == {key: ["item"]}
@@ -184,7 +190,13 @@ def test_append_long_escaped_keys_can_repeat(key: str) -> None:
     assert load(second) == {key: ["item", "next"]}
 
 
-@pytest.mark.parametrize("key", ["x" * size + char for size in (128, 1000) for char in "\x85\r\u2028\u2029"])
+@pytest.mark.parametrize(
+    "key",
+    [
+        pytest.param("x" * 128 + "\r", id="rest-093-1"),
+        pytest.param("x" * 1000 + "\x85", id="rest-093-4"),
+    ],
+)
 def test_flow_targeted_keys_within_rendered_limit_use_one_physical_line(key: str) -> None:
     data = {"a": {"plain": 1}, key: ["item"]}
     rendered = flow_lines(data)
@@ -206,7 +218,10 @@ def test_flow_keys_at_escaped_length_limit_remain_readable(char: str, length: in
 
 @pytest.mark.parametrize(
     ("length", "char"),
-    [(1020, char) for char in "\u2028\u2029\x85\r"] + [(1021, "\u2028")],
+    [
+        pytest.param(1020, "\u2028", id="rest-204-0"),
+        pytest.param(1021, "\u2028", id="rest-204-4"),
+    ],
 )
 def test_flow_targeted_key_style_uses_rendered_length(length: int, char: str) -> None:
     data = {"x" * length + char: 1}

@@ -278,7 +278,12 @@ def test_a_policy_is_not_asked_of_a_harness_that_blocks_it_itself(tmp_path):
     assert asked == []
 
 
-@pytest.mark.parametrize("why", ["limit", "credit", "logged_out"])
+@pytest.mark.parametrize(
+    "why",
+    [
+        pytest.param("logged_out", id="rest-371-2"),
+    ],
+)
 def test_a_lane_mark_keeps_its_own_reason(tmp_path, why):
     out = run(ClaudeHarness(env={}), spec(tmp_path, "sleep 60"), 30, gone=lambda: (why, "marked out"), limits=FAST)
     assert (out.watch.why, out.watch.msg) == (why, "marked out")

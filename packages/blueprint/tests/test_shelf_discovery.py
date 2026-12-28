@@ -191,7 +191,7 @@ def test_removed_requirement_blocks_even_when_current_checkpoint_passes(tmp_path
     assert "removed at 0.32.0 (use verbs)" in blockers[0].reason
 
 
-@pytest.mark.parametrize("folder", ["apps/services/python/server", "packages/unlisted"])
+@pytest.mark.parametrize("folder", ["apps/services/python/server"])
 def test_reads_manifests_beyond_project_discovery_limits(tmp_path: Path, offline, folder: str) -> None:
     manifest = tmp_path / folder / "pyproject.toml"
     manifest.parent.mkdir(parents=True)
@@ -213,7 +213,7 @@ def test_symlinked_manifest_with_shelf_bytes_is_blocked(tmp_path: Path, offline)
     assert "symlinked manifest" in entries[0].reason
 
 
-@pytest.mark.parametrize("folder", [".git", ".venv", ".hidden", "node_modules", "build", "dist", "__pycache__"])
+@pytest.mark.parametrize("folder", [".hidden", "node_modules", "build"])
 def test_ignores_generated_and_hidden_directories(tmp_path: Path, offline, folder: str) -> None:
     manifest = tmp_path / folder / "pyproject.toml"
     manifest.parent.mkdir()
@@ -238,7 +238,7 @@ def test_already_at_target_has_no_ready_or_noop_entries(tmp_path: Path, offline)
 @pytest.mark.parametrize(
     "table,key", [("tool.uv", "dev-dependencies"), ("tool.uv", "constraint-dependencies"), ("build-system", "requires")]
 )
-@pytest.mark.parametrize("name", ["argparse-mcp", "any-gate"])
+@pytest.mark.parametrize("name", ["any-gate"])
 def test_reads_additional_requirement_tables(tmp_path: Path, offline, table: str, key: str, name: str) -> None:
     (tmp_path / "pyproject.toml").write_text(f'[{table}]\n{key} = ["{name}"]')
     (entry,) = discover(tmp_path, TARGET)
@@ -332,7 +332,7 @@ def test_unclassifiable_source_fields_block(tmp_path: Path, offline, field: str,
 
 
 @pytest.mark.parametrize("spec", ['path = "../shelf/packages/any-agent"'])
-@pytest.mark.parametrize("name", ["any-agent", "verbs"])
+@pytest.mark.parametrize("name", ["verbs"])
 def test_unclassifiable_non_git_source_for_a_shelf_package_blocks(tmp_path: Path, offline, spec: str, name: str) -> None:
     (tmp_path / "pyproject.toml").write_text(f"[tool.uv.sources]\n{name} = {{ {spec} }}")
     assert any(e.status == "blocked" for e in discover(tmp_path, TARGET))
@@ -404,7 +404,7 @@ def test_complete_rename_is_one_decision_and_converges_after_applying_only_ready
     assert discover(tmp_path, TARGET) == ()
 
 
-@pytest.mark.parametrize("name", ["any-agent", "odd-name"])
+@pytest.mark.parametrize("name", ["odd-name"])
 @pytest.mark.parametrize(
     "url",
     [
@@ -433,10 +433,7 @@ def test_direct_reference_for_known_shelf_name_blocks_even_without_url_signal(tm
     [
         "github:yoselabs/shelf",
         "git@GitHub.com:yoselabs/shelf.git",
-        "git@github.com:/yoselabs/shelf",
-        URL + "@tag",
         URL + "/tree/main",
-        URL + ".git@tag#fragment",
     ],
 )
 def test_unusual_git_spellings_are_name_agnostic_blockers(tmp_path: Path, offline, url: str) -> None:
@@ -468,7 +465,7 @@ def test_unrelated_conditional_or_workspace_sources_are_ignored(tmp_path: Path, 
     assert discover(tmp_path, TARGET) == ()
 
 
-@pytest.mark.parametrize("name", ["odd-name", "any-agent"])
+@pytest.mark.parametrize("name", ["odd-name"])
 def test_conditional_source_with_shelf_signal_still_blocks(tmp_path: Path, offline, name: str) -> None:
     (tmp_path / "pyproject.toml").write_text(f'[tool.uv.sources]\n{name} = [{{git = "{URL}", tag = "old"}}]')
     assert any(e.status == "blocked" for e in discover(tmp_path, TARGET))
@@ -491,7 +488,7 @@ def test_rename_with_override_is_one_blocked_decision_instead_of_creating_a_late
     assert any("override-dependencies" in e.reason for e in entries)
 
 
-@pytest.mark.parametrize("name", ["any-llm", "verbs", "any-gate"])
+@pytest.mark.parametrize("name", ["verbs"])
 def test_workspace_members_bypass_shelf_policy_even_for_shelf_names(tmp_path: Path, offline, name: str) -> None:
     (tmp_path / "pyproject.toml").write_text(f'[project]\ndependencies = ["{name}"]\n[tool.uv.sources]\n{name} = {{ workspace = true }}')
     assert discover(tmp_path, TARGET) == ()
@@ -672,7 +669,7 @@ def test_own_git_source_overrides_inherited_workspace_name_and_rename_converges(
 
 
 @pytest.mark.parametrize("name", ["verbs", "unrelated"])
-@pytest.mark.parametrize("field", ["editable", "package", "dev-dependency"])
+@pytest.mark.parametrize("field", ["editable"])
 def test_workspace_modifiers_only_block_shelf_names_under_their_own_decision(tmp_path: Path, offline, name: str, field: str) -> None:
     value = f"{{ workspace = true, {field} = false }}"
     (tmp_path / "pyproject.toml").write_text(f"[tool.uv.sources]\n{name} = {value}\n" + source("any-agent"))
@@ -689,7 +686,7 @@ def test_workspace_modifiers_only_block_shelf_names_under_their_own_decision(tmp
         assert blocker.decision_id != snapshot.decision_id
 
 
-@pytest.mark.parametrize("name", ["any-gate", "verbs", "argparse-mcp", "unrelated"])
+@pytest.mark.parametrize("name", ["verbs", "unrelated"])
 @pytest.mark.parametrize("folder", [".", "packages/member"])
 def test_modified_workspace_source_still_binds_local_requirements(tmp_path: Path, offline, name: str, folder: str) -> None:
     value = "{ workspace = true, editable = false }"

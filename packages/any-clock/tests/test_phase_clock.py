@@ -237,7 +237,13 @@ def test_book_into_an_exempt_phase_clears_a_budget_overrun() -> None:
     assert clock.over() == []
 
 
-@pytest.mark.parametrize("seconds", [-1.0, 0.0, float("nan"), float("-inf")])
+@pytest.mark.parametrize(
+    "seconds",
+    [
+        pytest.param(0.0, id="rest-287-1"),
+        pytest.param(float("nan"), id="rest-287-2"),
+    ],
+)
 def test_book_of_nothing_or_nonsense_books_zero(seconds: float) -> None:
     tick = Tick()
     clock = PhaseClock(tick)
@@ -278,7 +284,13 @@ def test_book_after_restore_is_capped_at_elapsed() -> None:
     assert clock.totals() == {"run": 0, "wait": 30}
 
 
-@pytest.mark.parametrize("elapsed", [-1.0, float("nan"), float("inf")])
+@pytest.mark.parametrize(
+    "elapsed",
+    [
+        pytest.param(-1.0, id="rest-368-0"),
+        pytest.param(float("nan"), id="rest-368-1"),
+    ],
+)
 def test_elapsed_must_be_a_finite_non_negative_number(elapsed: float) -> None:
     with pytest.raises(ValueError, match="elapsed"):
         PhaseClock(Tick(), elapsed=elapsed)

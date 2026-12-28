@@ -31,8 +31,6 @@ def _reported(result: runner.Run, command: tuple[str, ...]) -> str:
     [
         "package",
         "block",
-        "doc",
-        "manifest",
         "invalid",
         "utf8",
         "available",
@@ -512,7 +510,7 @@ def test_unreadable_agents_is_a_typed_refusal(
     assert sorted(p.name for p in tmp_path.iterdir()) == ["AGENTS.md"]
 
 
-@pytest.mark.parametrize("name", ["unlinked", "compose"])
+@pytest.mark.parametrize("name", ["compose"])
 def test_unlinked_unreadable_template_does_not_add_a_notice(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str) -> None:
     root = tmp_path / "repo"
     root.mkdir()

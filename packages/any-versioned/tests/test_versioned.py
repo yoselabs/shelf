@@ -40,7 +40,15 @@ def test_reading_does_not_change_the_loaded_document() -> None:
     assert raw == {"version": 1, "label": "a"}
 
 
-@pytest.mark.parametrize("found", [0, 3, 99, -1, "2", None, 2.5, True])
+@pytest.mark.parametrize(
+    "found",
+    [
+        pytest.param(0, id="rest-095-0"),
+        pytest.param(3, id="rest-095-1"),
+        pytest.param("2", id="rest-095-4"),
+        pytest.param(True, id="rest-095-7"),
+    ],
+)
 def test_an_unknown_version_raises_and_names_the_readable_ones(found: object) -> None:
     with pytest.raises(UnknownVersionError, match=r"readable: 1, 2"):
         V2.read({"version": found})

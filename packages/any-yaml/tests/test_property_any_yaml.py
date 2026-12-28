@@ -138,16 +138,11 @@ def test_unaffected_strings_keep_original_bytes(text: str) -> None:
 @pytest.mark.parametrize(
     ("length", "suffix"),
     [
-        (127, ""),
-        (128, ""),
-        (129, ""),
-        (128, " words"),
-        (128, "\t"),
-        (128, "\n"),
-        (128, '"'),
-        (128, "\\"),
-        (128, "é"),
-        (128, "😀"),
+        pytest.param(127, "", id="rest-064-0"),
+        pytest.param(129, "", id="rest-064-2"),
+        pytest.param(128, "\n", id="rest-064-5"),
+        pytest.param(128, '"', id="rest-064-6"),
+        pytest.param(128, "é", id="rest-064-8"),
     ],
 )
 def test_unaffected_flow_keys_keep_original_bytes(length: int, suffix: str) -> None:

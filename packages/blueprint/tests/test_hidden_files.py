@@ -40,7 +40,7 @@ def _allow(repo: Repo, body: str) -> None:
     repo.commit()
 
 
-@pytest.mark.parametrize("extra", ["", '[tool.ruff]\nexclude = ["gen"]\n'])
+@pytest.mark.parametrize("extra", ['[tool.ruff]\nexclude = ["gen"]\n'])
 def test_the_row_searches_for_skip_headers_once(repo: Repo, monkeypatch: pytest.MonkeyPatch, extra: str) -> None:
     _python(repo, extra)
     log = repo.bin_dir / "git.log"

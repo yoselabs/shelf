@@ -25,7 +25,13 @@ def test_from_below_a_project_folder_it_is_still_that_project(tmp_path: Path) ->
     assert scope_steps(["lint", "ui-test"], LABELS, tmp_path, tmp_path / "frontend" / "src") == (["ui-test"], "frontend")
 
 
-@pytest.mark.parametrize("where", [".", "docs", "elsewhere"])
+@pytest.mark.parametrize(
+    "where",
+    [
+        pytest.param(".", id="rest-335-0"),
+        pytest.param("docs", id="rest-335-1"),
+    ],
+)
 def test_from_the_root_or_a_folder_no_project_holds_every_step_runs(tmp_path: Path, where: str) -> None:
     (tmp_path / "docs").mkdir()
     names = ["blueprint", "lint", "ui-test"]

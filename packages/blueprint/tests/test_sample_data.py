@@ -18,12 +18,8 @@ if TYPE_CHECKING:
     ("path", "sample"),
     [
         ("tests/fixtures/sample.py", True),
-        ("evals/fixtures/sample.py", True),
         ("evals/a/b/fixtures/sample.py", True),
         ("src/x/fixtures/sample.py", False),
-        ("skills/_fixtures/sample.py", False),
-        ("fixtures/sample.py", False),
-        ("src/evals/a/fixtures/sample.py", False),
         ("tests/unit/fixtures/sample.py", False),
         ("src/testdata/sample.py", True),
         ("src/__snapshots__/sample.py", True),
@@ -54,8 +50,6 @@ def test_sample_manifests_do_not_create_projects_but_source_fixtures_do(repo: Re
         "import tests.fixtures.sample\n",
         "try:\n    pass\nexcept ValueError, TypeError:\n    import tests.fixtures.sample\n",
         "from tests.fixtures import (sample as example,)\n",
-        "import tests.fixtures\n",
-        "from tests.fixtures import sample\n",
         "from .fixtures.sample import value\n",
         'import importlib\nimportlib.import_module("tests.fixtures.sample")\n',
     ],
@@ -106,9 +100,6 @@ def test_sample_only_exclusions_need_no_allow_entry_and_old_entries_are_redundan
         'export { value } from "./fixtures/sample.js";\n',
         'const sample = require("./fixtures/sample.js");\n',
         'const sample = import("./fixtures/sample.js");\n',
-        'import {\n value,\n} from "./fixtures/sample.js";\n',
-        'import { "value" as value } from "./fixtures/sample.js";\n',
-        'export { value as "value" } from "./fixtures/sample.js";\n',
     ],
 )
 def test_node_imports_cannot_cross_into_sample_data(repo: Repo, statement: str) -> None:

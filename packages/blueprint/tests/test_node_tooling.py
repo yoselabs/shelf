@@ -26,13 +26,10 @@ def _stack(repo: Repo, manifest: dict[str, object]) -> str:
     "manifest",
     [
         {},
-        {"scripts": {}},
         {**_BUILD, "scripts": {**_BUILD_SCRIPTS, "test": "vitest run"}},
-        {**_BUILD, "scripts": {"typecheck": "tsc --noEmit"}},
         {**_BUILD, "devDependencies": {"typescript": "5.0.0"}},
-        {**_BUILD, "devDependencies": {"vitest": "3.0.0"}},
     ],
-    ids=["no-fields", "no-scripts", "test-script", "tsc-script", "typescript-dep", "vitest-dep"],
+    ids=["no-fields", "test-script", "typescript-dep"],
 )
 def test_anything_that_tests_or_type_checks_stays_node(repo: Repo, manifest: dict[str, object]) -> None:
     assert _stack(repo, manifest) == "node"

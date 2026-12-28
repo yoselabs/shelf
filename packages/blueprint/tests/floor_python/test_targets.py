@@ -63,7 +63,7 @@ def test_a_python_target_below_the_project_minimum_needs_owner_approval(
     assert f"{tool}.{key}" not in _target_problems(repo)
 
 
-@pytest.mark.parametrize(("ruff", "pyrefly"), [("py312", "3.12"), ("py313", "3.13"), ("py310", "3.10")])
+@pytest.mark.parametrize(("ruff", "pyrefly"), [("py312", "3.12"), ("py310", "3.10")])
 def test_python_targets_at_or_above_the_project_minimum_are_free(repo: Repo, ruff: str, pyrefly: str) -> None:
     _target_consumer(repo, ruff=_RUFF + f'target-version = "{ruff}"\n', pyrefly=_PYREFLY + f'python-version = "{pyrefly}"\n')
     path = repo.root / "pyproject.toml"

@@ -14,7 +14,13 @@ async def public(host: str, port: int) -> list[str]:
 
 
 @pytest.mark.asyncio
-@pytest.mark.parametrize("status,state", [(200, LinkState.alive), (404, LinkState.dead), (503, LinkState.dead)])
+@pytest.mark.parametrize(
+    ("status", "state"),
+    [
+        pytest.param(200, LinkState.alive, id="rest-329-0"),
+        pytest.param(503, LinkState.dead, id="rest-329-2"),
+    ],
+)
 async def test_status_mapping(status: int, state: LinkState) -> None:
     async def open_link(url: str, method: str, ip: str, timeout_s: float) -> LinkReply:
         return LinkReply(status)

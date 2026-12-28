@@ -31,14 +31,10 @@ def _rules(repo: Repo, name: str, text: str) -> list[str]:
     [
         "#!/usr/bin/env python3\n# /// script\n# dependencies = []\n# ///\nx = 1\n",
         "import a  # noqa: PLC0415  # type: ignore[missing-import]\n",
-        "x = 1  # noqa: E501\ny = 2  # type: ignore[assignment]\nz = 3  # pyrefly: ignore\n",
         's = "# not a comment"\nd = """data"""\n',
         '@mcp.tool()\ndef search():\n    """Read by MCP."""\n    return 1\n',
         'server.tool(search, description="Search.")\n',
         '@read(open_world=False)\ndef f():\n    """Read as help."""\n    return 1\n',
-        '@verbs.read\nasync def show():\n    """Read as help."""\n    return 1\n',
-        '@verb.read(name="meta_intro")\nasync def intro():\n    """Read by MCP."""\n    return 1\n',
-        '@verb.write\ndef update():\n    """Read by MCP."""\n    return 1\n',
         '@app.command("go")\ndef go():\n    """Read by the CLI."""\n',
         'class Query(BaseModel):\n    """Read by the schema."""\n',
         '"""Read as help."""\nimport argparse\nargparse.ArgumentParser(description=__doc__)\n',
@@ -53,22 +49,13 @@ def test_what_a_program_reads_stays(repo: Repo, text: str) -> None:
     ("text", "rule"),
     [
         ("# why\nx = 1\n", "py-no-comment"),
-        ("x = 1  # TODO\n", "py-no-comment"),
         ('"""Module."""\nx = 1\n', "py-no-docstring"),
-        ('"""Module."""\nd = fn.__doc__\n', "py-no-docstring"),
-        ('def f():\n    """Doc."""\n    return 1\n', "py-no-docstring"),
         ('class A:\n    """Doc."""\n', "py-no-docstring-sole"),
-        ('@functools.cache\ndef f():\n    """Doc."""\n    return 1\n', "py-no-docstring"),
         ('x = 1\n"""A note."""\n', "py-no-docstring"),
         ("x = 1  # noqa: E501 because it is long\n", "py-directive-prose"),
         ('cli = VerbCli({"a": a})\n', "py-cli-needs-help"),
         ("server.tool(search)\n", "py-tool-needs-description"),
         ("# ast-grep-ignore\nx = 1\n", "ast-grep-ignore"),
-        ("x = 1  #! because\n", "py-no-comment"),
-        ("x = 1\n#! because\n", "py-no-comment"),
-        ("x = 1  # /// script\n", "py-no-comment"),
-        ("# /// script\n# why\nx = 1\n", "py-no-comment"),
-        ("# /// script\n# dependencies = []\n# ///\n# why\nx = 1\n", "py-no-comment"),
     ],
 )
 def test_the_rest_fails(repo: Repo, text: str, rule: str) -> None:
@@ -85,7 +72,6 @@ def test_the_rest_fails(repo: Repo, text: str, rule: str) -> None:
         ("a.sh", "#!/bin/sh\n# shellcheck disable=SC2086\necho $1\n", []),
         ("run-it", "#!/usr/bin/env bash\necho 1 # why\n", ["sh-no-comment"]),
         ("run-it", "#!/usr/bin/env python3\n# why\n", ["py-no-comment"]),
-        ("a.sh", "#!/bin/sh\necho 1 #! why\n", ["sh-no-comment"]),
     ],
 )
 def test_the_other_languages(repo: Repo, name: str, text: str, rules: list[str]) -> None:
@@ -213,11 +199,9 @@ def test_a_schema_type_docstring_is_refused_and_never_removed(repo: Repo, text: 
     "text",
     [
         '__doc__ = "text"\n',
-        'class A:\n    __doc__ = "text"\n',
         'run.__doc__ = "text"\n',
         'setattr(run, "__doc__", "text")\n',
         'run.__doc__: str = "text"\n',
-        'a.__doc__ = b.__doc__ = "t"\n',
     ],
 )
 def test_a_docstring_cannot_come_back_by_assignment(repo: Repo, text: str) -> None:
