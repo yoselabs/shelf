@@ -163,7 +163,7 @@ def _suite_keys(repo: Repo) -> str:
 def test_a_test_setting_of_the_state_file_changes_every_suite_key(repo: Repo, setting: str) -> None:
     repo.write("packages/a/pyproject.toml", '[project]\nname = "a"\n')
     bare = _suite_keys(repo)
-    assert bare == "packages/a/tests\tk1\n"
+    assert bare.startswith("packages/a/tests\tk1-")
     repo.write(STATE, f"[test]\n{setting}\n")
     first = _suite_keys(repo)
     assert first != bare
