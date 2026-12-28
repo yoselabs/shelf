@@ -1,5 +1,6 @@
 import re
 import tomllib
+from graphlib import CycleError, TopologicalSorter
 from pathlib import Path
 from typing import TypedDict
 
@@ -93,14 +94,16 @@ def _roots_problems(root: Path) -> list[str]:
     return found
 
 
-def _independence_problems(root: Path) -> list[str]:
-    independence = next(c for c in _importlinter_config(root)["contracts"] if c.get("type") == "independence")
-    pairs = (edge.split("->") for edge in independence.get("ignore_imports", []))
-    allowed = {(importer.strip().split(".")[0], imported.strip().split(".")[0]) for importer, imported in pairs}
-    declared = _declared_workspace_edges(root)
-    if allowed == declared:
-        return []
-    return [f"ignore_imports vs declared deps: only ignored {sorted(allowed - declared)}, only declared {sorted(declared - allowed)}"]
+def _cycle_problems(root: Path) -> list[str]:
+    edges: dict[str, set[str]] = {}
+    for importer, imported in _declared_workspace_edges(root):
+        if importer != imported:
+            edges.setdefault(importer, set()).add(imported)
+    try:
+        TopologicalSorter(edges).prepare()
+    except CycleError as error:
+        return [f"shelf packages declare a dependency cycle: {' -> '.join(error.args[1])}"]
+    return []
 
 
 def _allowlist(allowlist: dict[str, object], section: str) -> dict[str, str]:
@@ -170,7 +173,7 @@ def scan(root: Path) -> list[str]:
     allowlist = arch_rules.load_allowlist(root)
     return [
         *_roots_problems(root),
-        *_independence_problems(root),
+        *_cycle_problems(root),
         *_bound_problems(root, allowlist),
         *_duplication_problems(facts, allowlist),
         *_collision_problems(facts, allowlist),
@@ -221,8 +224,7 @@ _HELPER = "def _helper(items):\n    return [item for item in items]\n"
 
 def _seeded_repo(tmp_path: Path, modules: dict[str, str], allowlist: str = "") -> Path:
     (tmp_path / "pyproject.toml").write_text(
-        '[tool.uv.workspace]\nmembers=["packages/*"]\n[tool.importlinter]\nroot_packages = ["pa"]\n[[tool.importlinter.contracts]]\n'
-        'name = "independent"\ntype = "independence"\nmodules = ["pa"]\nignore_imports = []\n'
+        '[tool.uv.workspace]\nmembers=["packages/*"]\n[tool.importlinter]\nroot_packages = ["pa"]\ncontracts = []\n'
     )
     package = tmp_path / "packages" / "pa"
     (package / "src" / "pa").mkdir(parents=True)
@@ -270,3 +272,16 @@ def test_a_narrowed_rule_file_rejects_an_unscanned_real_tree_test(tmp_path: Path
     (tmp_path / "tests/test_arch_new.py").write_text(source)
     (tmp_path / "pyproject.toml").write_text('[tool.gate-runner.python.repo-reads]\n"test_arch_new.py" = ["!packages/*/src/*"]\n')
     assert bool(arch_tests.self_test_problems(tmp_path, "test_arch_new")) is expected
+
+
+@pytest.mark.parametrize(("back_edge", "cycles"), [("", 0), ('"pa"', 1)])
+def test_scan_lets_packages_import_each_other_but_not_in_a_cycle(tmp_path: Path, back_edge: str, cycles: int) -> None:
+    repo = _seeded_repo(tmp_path, {})
+    (repo / "pyproject.toml").write_text(
+        '[tool.uv.workspace]\nmembers = ["packages/*"]\n[tool.importlinter]\nroot_packages = ["pa", "pb"]\ncontracts = []\n'
+    )
+    for name, deps in (("pa", '"pb"'), ("pb", back_edge)):
+        package = repo / "packages" / name
+        (package / "src" / name).mkdir(parents=True, exist_ok=True)
+        (package / "pyproject.toml").write_text(f'[project]\nname = "{name}"\ndependencies = [{deps}]\n')
+    assert len([p for p in scan(repo) if "dependency cycle" in p]) == cycles
