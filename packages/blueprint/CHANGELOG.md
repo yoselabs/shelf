@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Ruff checks group files by effective configuration so changed-file lint, whole-repo lint and baseline locks agree (shelf-q8ff). On pin upgrades, apply safely removes unused directives and lowers repaired records automatically using the consumer environment.
 - Library repos with several code bases use `python/` and `typescript/`, keeping each workspace and its member packages in that folder. Detection checks every code base, including pnpm workspaces; libraries need no server session.
 - Shelf upgrades take package subdirectories from the target engine's release inventory, moving uv sources and direct Git requirements together with their tag when packages move from `packages/<name>` to `python/<name>`.
 - Fix: a finishing gate run keeps the lock on its temp folder until the folder is gone, so another run's cleanup cannot remove it first and fail the finished run.
