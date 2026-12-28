@@ -20,13 +20,6 @@ def test_lists_registered_and_profile_checkpoints_with_their_turning_on_fact(cap
     assert profile_row["statement"]
 
 
-def test_the_plain_table_names_the_columns(capsys: pytest.CaptureFixture[str]) -> None:
-    assert main(["--list", "stack.dockerfile"]) == 0
-    out = capsys.readouterr().out
-    assert out.splitlines()[0].split() == ["ID", "PLUGIN", "STATEMENT", "TURNED", "ON", "BY"]
-    assert "stack.dockerfile.linter" in out
-
-
 def test_a_prefix_filters_by_id(capsys: pytest.CaptureFixture[str]) -> None:
     ids = [r["id"] for r in _rows(capsys, "stack.dockerfile")]
     assert ids

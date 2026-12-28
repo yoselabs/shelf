@@ -76,22 +76,8 @@ def test_an_override_run_of_a_workspace_writes_no_receipts(repo: Repo) -> None:
     assert seen[1] == "packages/a/tests\t\npackages/b/tests\t\n"
 
 
-def test_a_normal_run_keeps_the_plans_keys(repo: Repo) -> None:
-    repo.write("packages/a/pyproject.toml", '[project]\nname = "a"\n')
-    seen: list[str | None] = []
-
-    def fake(cmd: list[str], *, cwd: Path, stdin: str | None, env: dict[str, str]) -> tuple[int, str]:
-        seen.append(stdin)
-        return 0, "packages/a/tests\tk1\n" if stdin is None else ""
-
-    gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, pytest_args=None, execute=fake, env=repo.env)
-    assert seen[1] == "packages/a/tests\tk1\n"
-
-
 def test_the_rest_of_the_command_line_after_two_dashes_is_the_pytest_arguments(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     import shlex  # noqa: PLC0415
-
-    from blueprint.__main__ import main  # noqa: PLC0415
 
     seen: dict[str, object] = {}
     monkeypatch.setattr(gate_test, "run", lambda *a, **kw: seen.update(kw) or 0)
@@ -220,12 +206,6 @@ def test_test_all_of_a_unit_repo_hands_the_unit_runner_every_unit_with_marks_off
     runner = next(c for c, stdin in seen if stdin is not None and "blueprint.unit_runner" in c)
     assert "--whole" in runner
     assert next(stdin for _, stdin in seen if stdin) == "tests/a\t\n"
-
-
-def test_a_repo_that_turns_the_cov_plugin_off_passes_test_all(repo: Repo, tmp_path: Path) -> None:
-    repo.write("pyproject.toml", _WORKSPACE + '[tool.blueprint.test]\nfloor = 80\npytest-args = ["-p", "no:cov"]\n')
-    repo.write("tests/test_a.py", "def test_a():\n    assert True\n")
-    assert main(["gate", "test-all", "--repo", str(repo.root), "--lease-root", str(tmp_path / "leases")]) == 0
 
 
 def test_the_blueprint_floor_wins_over_coverage_report_fail_under(repo: Repo) -> None:

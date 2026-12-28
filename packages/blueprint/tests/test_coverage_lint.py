@@ -87,7 +87,7 @@ def test_a_red_lint_on_the_widened_folders_is_a_card_with_the_autofix_and_a_waiv
     code, lines = _apply(repo, capsys)
     text = "\n".join(lines)
     assert "3 errors in 2 files" in text
-    assert "pnpm exec biome check --write dev tests" in text
+    assert "pnpm exec biome check --write dev tests biome.jsonc" in text
     assert "until = 20" in text
     assert ".config/hidden-files/allow.toml" in text
     assert re.search(r'"ui/dev/\*" = ', text)
@@ -97,15 +97,6 @@ def test_a_red_lint_on_the_widened_folders_is_a_card_with_the_autofix_and_a_waiv
     assert "nothing left" not in lines[-1]
     assert "lint" in lines[-1]
     assert code != 0
-
-
-def test_a_green_lint_on_the_widened_folders_is_one_line_and_changes_nothing_else(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
-    _ui(repo)
-    _pnpm(repo, out="", code=0)
-    _, lines = _apply(repo, capsys)
-    (said,) = (ln for ln in lines if "newly covered" in ln)
-    assert "lint clean" in said
-    assert "biome check --write" not in "\n".join(lines)
 
 
 def test_a_lint_that_could_not_run_is_not_checked_with_the_install_fix_never_green(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:

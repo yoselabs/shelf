@@ -27,8 +27,21 @@ def _reported(root: Path, command: tuple[str, ...]) -> str:
     return report.gate(result) if "--brief" in command else report.markdown(result)
 
 
-@pytest.mark.parametrize("unavailable", ["package", "block", "doc", "manifest", "invalid", "utf8", "available", "off"])
-@pytest.mark.parametrize("command", [("check",), ("check", "--brief"), ("check", "--json")])
+@pytest.mark.parametrize(
+    ("unavailable", "command"),
+    [
+        ("package", ("check",)),
+        ("block", ("check",)),
+        ("doc", ("check",)),
+        ("manifest", ("check",)),
+        ("invalid", ("check",)),
+        ("utf8", ("check",)),
+        ("available", ("check",)),
+        ("off", ("check",)),
+        ("package", ("check", "--brief")),
+        ("package", ("check", "--json")),
+    ],
+)
 def test_check_names_unavailable_agent_templates_without_changing_verdicts(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

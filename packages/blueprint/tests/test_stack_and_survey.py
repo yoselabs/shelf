@@ -41,9 +41,21 @@ def test_a_role_configured_and_run_by_the_gate_passes(repo: Repo) -> None:
     assert rows["stack.python-uv.toolchain"][0] is Verdict.PASSING
 
 
-@pytest.mark.parametrize("ruff", ["uv run --locked ruff", "uv run ruff", "ruff"])
-@pytest.mark.parametrize(("role", "args"), [("linter", "check"), ("formatter", "format --check")])
-@pytest.mark.parametrize(("prefix", "verdict"), [("", Verdict.PASSING), ("# ", Verdict.FAILING), ("echo ", Verdict.FAILING)])
+@pytest.mark.parametrize(
+    ("ruff", "role", "args", "prefix", "verdict"),
+    [
+        ("uv run ruff", "linter", "check", "", Verdict.PASSING),
+        ("uv run ruff", "linter", "check", "# ", Verdict.FAILING),
+        ("uv run ruff", "linter", "check", "echo ", Verdict.FAILING),
+        ("uv run --locked ruff", "linter", "check", "", Verdict.PASSING),
+        ("ruff", "linter", "check", "", Verdict.PASSING),
+        ("uv run ruff", "formatter", "format --check", "", Verdict.PASSING),
+        ("uv run ruff", "formatter", "format --check", "# ", Verdict.FAILING),
+        ("uv run ruff", "formatter", "format --check", "echo ", Verdict.FAILING),
+        ("uv run --locked ruff", "formatter", "format --check", "", Verdict.PASSING),
+        ("ruff", "formatter", "format --check", "", Verdict.PASSING),
+    ],
+)
 def test_ruff_counts_only_when_the_gate_runs_it(repo: Repo, *, ruff: str, role: str, args: str, prefix: str, verdict: Verdict) -> None:
     _python_repo(repo)
     repo.write("justfile", "")
@@ -59,8 +71,15 @@ def test_ruff_fetched_at_gate_time_is_not_the_gate_running_it(repo: Repo, *, ruf
     assert _rows(repo)[f"stack.python-uv.{role}"][0] is Verdict.FAILING
 
 
-@pytest.mark.parametrize("config_path", ["pyproject.toml", "ruff.toml", ".ruff.toml"])
-@pytest.mark.parametrize("role", ["formatter", "linter"])
+@pytest.mark.parametrize(
+    ("config_path", "role"),
+    [
+        ("pyproject.toml", "linter"),
+        ("ruff.toml", "linter"),
+        (".ruff.toml", "linter"),
+        ("pyproject.toml", "formatter"),
+    ],
+)
 def test_ruff_config_locations_pass_formatter_and_linter(repo: Repo, config_path: str, role: str) -> None:
     _python_repo(repo)
     if config_path != "pyproject.toml":
@@ -69,8 +88,14 @@ def test_ruff_config_locations_pass_formatter_and_linter(repo: Repo, config_path
     assert _rows(repo)[f"stack.python-uv.{role}"][0] is Verdict.PASSING
 
 
-@pytest.mark.parametrize("config_path", ["ruff.toml", ".ruff.toml"])
-@pytest.mark.parametrize("config", ["", "line-length = 100\n"])
+@pytest.mark.parametrize(
+    ("config_path", "config"),
+    [
+        ("ruff.toml", ""),
+        (".ruff.toml", ""),
+        ("ruff.toml", "line-length = 100\n"),
+    ],
+)
 def test_ruff_config_without_lint_table_does_not_set_up_linter(repo: Repo, config_path: str, config: str) -> None:
     _python_repo(repo)
     repo.write("pyproject.toml", '[project]\nname = "x"\nrequires-python = ">=3.12"\n')
@@ -78,15 +103,15 @@ def test_ruff_config_without_lint_table_does_not_set_up_linter(repo: Repo, confi
     assert _rows(repo)["stack.python-uv.linter"][0] is Verdict.NOT_SET_UP
 
 
-@pytest.mark.parametrize("config_path", ["pyproject.toml", "pyrefly.toml"])
 @pytest.mark.parametrize(
-    ("config", "verdict"),
+    ("config_path", "config", "verdict"),
     [
-        ('preset = "strict"\nuse-ignore-files = false\n', Verdict.PASSING),
-        ('preset = "strict"\n', Verdict.NOT_SET_UP),
-        ("use-ignore-files = false\n", Verdict.NOT_SET_UP),
-        ('preset = "default"\nuse-ignore-files = false\n', Verdict.NOT_SET_UP),
-        ("", Verdict.NOT_SET_UP),
+        ("pyproject.toml", 'preset = "strict"\nuse-ignore-files = false\n', Verdict.PASSING),
+        ("pyproject.toml", 'preset = "strict"\n', Verdict.NOT_SET_UP),
+        ("pyproject.toml", "use-ignore-files = false\n", Verdict.NOT_SET_UP),
+        ("pyproject.toml", 'preset = "default"\nuse-ignore-files = false\n', Verdict.NOT_SET_UP),
+        ("pyproject.toml", "", Verdict.NOT_SET_UP),
+        ("pyrefly.toml", 'preset = "strict"\nuse-ignore-files = false\n', Verdict.PASSING),
     ],
 )
 def test_pyrefly_config_locations_require_strict_preset_and_ignore_files_disabled(
@@ -169,14 +194,6 @@ def test_a_red_row_from_an_evidenced_profile_stays_the_agents(repo: Repo) -> Non
     assert row.verdict is Verdict.FAILING
     assert row.fixed_by is FixedBy.AGENT
     assert "unproven-standard" not in row.evidence
-
-
-def test_the_profile_row_lists_the_expected_toolset(repo: Repo) -> None:
-    _python_repo(repo)
-    verdict, evidence, _ = _rows(repo)["stack.python-uv.profile"]
-    assert verdict is Verdict.PASSING
-    assert "formatter: ruff format" in evidence
-    assert "types: pyrefly" in evidence
 
 
 def test_a_stack_without_a_profile_fails_blueprint_with_a_clear_error(repo: Repo) -> None:

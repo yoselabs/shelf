@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import shutil
-import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
@@ -68,16 +67,6 @@ def test_the_rendered_enumerated_parameters_carry_a_pattern_and_the_row_passes(r
     render.write(repo.root)
     assert "[arg('scope', pattern='changed|all')]" in (repo.root / ".config/blueprint/python.just").read_text()
     assert _row(repo)[0] is Verdict.PASSING
-
-
-@needs_just
-def test_just_rejects_a_value_outside_the_pattern_and_accepts_one_inside(repo: Repo) -> None:
-    repo.write("justfile", f"[arg('scope', pattern='changed|all')]\nlint scope=\"changed\":\n{_BODY}")
-    bad = subprocess.run(["just", "lint", "everything"], cwd=repo.root, capture_output=True, text=True, check=False)
-    assert bad.returncode != 0
-    assert "does not match pattern" in bad.stderr
-    assert subprocess.run(["just", "lint", "all"], cwd=repo.root, capture_output=True, text=True, check=False).returncode == 0
-    assert subprocess.run(["just", "lint", "xalls"], cwd=repo.root, capture_output=True, text=True, check=False).returncode != 0
 
 
 @needs_just

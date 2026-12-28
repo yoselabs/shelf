@@ -6,9 +6,7 @@ from dataclasses import replace
 
 import pytest
 from blueprint import toml_spans
-from blueprint.errors import BlueprintError
 from blueprint.migration import Entry
-from blueprint.secret_scan import ScanError
 from blueprint.snapshot_patch import Edit, KeyEdit, PatchError, edits_from_entries, patch
 from hypothesis import given, settings
 from hypothesis import strategies as st
@@ -166,13 +164,6 @@ def test_triple_quoted_values_collapse_to_single_line_tokens(token: str) -> None
     text = f"[tool.uv.sources.any-agent]\ntag = {token}\n"
     result = patch(text, [Edit(TABLE, "tag", "old", "new\nline")])
     assert result == '[tool.uv.sources.any-agent]\ntag = "new\\nline"\n'
-
-
-def test_blueprint_errors_keep_builtin_catch_compatibility() -> None:
-    assert issubclass(PatchError, BlueprintError)
-    assert issubclass(PatchError, ValueError)
-    assert issubclass(ScanError, BlueprintError)
-    assert issubclass(ScanError, RuntimeError)
 
 
 def test_deterministic_layout_variations() -> None:

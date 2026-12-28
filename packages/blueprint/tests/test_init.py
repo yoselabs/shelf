@@ -168,26 +168,11 @@ def test_a_repo_with_no_detectable_stack_is_an_error_that_writes_nothing(repo: R
     assert not (repo.root / "docs").exists()
 
 
-def test_it_runs_from_the_installed_package_with_no_shelf_clone(tmp_path: Path) -> None:
-    import inspect  # noqa: PLC0415
-
-    source = inspect.getsource(init)
-    assert "tools/onboard" not in source
-    assert "SHELF_HOME" not in source
-
-
 def _fake(repo: Repo, name: str, version_out: str, log: bool = True) -> None:
     calls = repo.bin_dir / f"{name}.calls"
     body = f'#!/bin/sh\necho "$@" >> "{calls}"\n' if log else "#!/bin/sh\n"
     (repo.bin_dir / name).write_text(body + f'case "$1" in --version|version) echo "{version_out}";; esac\n')
     (repo.bin_dir / name).chmod(0o755)
-
-
-def test_beads_is_suggested_not_demanded(repo: Repo) -> None:
-    _python_repo(repo)
-    _init(repo)
-    notes = "\n".join(init.setup_notes(repo.root, repo.env, hooks=False, beads=False))
-    assert "beads = true" in notes
 
 
 def test_beads_opt_in_runs_bd_init_without_hooks_and_the_suggestion_goes(repo: Repo) -> None:

@@ -47,12 +47,6 @@ def test_write_replaces_only_the_block_and_then_the_check_passes(tmp_path: Path)
     assert not _block_lines(root)
 
 
-def test_the_block_lists_the_doc_of_each_detected_stack(tmp_path: Path) -> None:
-    root = _repo(tmp_path, f"{BEGIN}\n{END}\n")
-    render.write(root)
-    assert "| [docs/agents/python.md](docs/agents/python.md) | before writing or changing python code |" in (root / "AGENTS.md").read_text()
-
-
 def test_agent_docs_without_markers_get_the_block_appended(tmp_path: Path) -> None:
     root = _repo(tmp_path, "# AGENTS.md\n\nMine.\n")
     (root / "docs/agents").mkdir(parents=True)

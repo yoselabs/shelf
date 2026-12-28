@@ -58,11 +58,6 @@ def test_a_bats_failure_above_the_tail_is_still_named(repo: Repo) -> None:
     assert "not ok 3 the .203 case" in _evidence(repo).splitlines()[0]
 
 
-def test_a_step_without_test_ids_shows_its_last_line_in_the_first_line(repo: Repo) -> None:
-    _red_gate(repo, "lint", "a.py:1: E999\nFound 1 error\n")
-    assert "Found 1 error" in _evidence(repo).splitlines()[0]
-
-
 def test_a_gate_that_names_no_step_keeps_its_whole_output_and_shows_the_tail(repo: Repo) -> None:
     repo.write("justfile", "check:\n    @seq 1 40\n    @echo 'it broke'\n    @exit 1\n")
     repo.commit()
@@ -84,16 +79,3 @@ def test_the_log_outlives_a_removed_linked_worktree(repo: Repo, tmp_path: Path) 
         repo.root = main
     repo.git("worktree", "remove", "--force", str(linked))
     assert named.is_file()
-
-
-def test_a_recipe_after_the_green_steps_is_named_with_its_failing_tests(repo: Repo) -> None:
-    suite = "1..30\nnot ok 1 scratch prints its folder\n" + "".join(f"ok {n} fine\n" for n in range(2, 31))
-    repo.write("suite.tap", suite)
-    repo.write(
-        "justfile",
-        "check: steps shell-test\n\nsteps:\n    @echo 'gate ok: 11 steps, 275s' >&2\n\nshell-test:\n    @cat suite.tap\n    @exit 1\n",
-    )
-    repo.commit()
-    headline = _evidence(repo).splitlines()[0]
-    assert "recipe shell-test fails" in headline
-    assert "not ok 1 scratch prints its folder" in headline

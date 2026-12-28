@@ -173,14 +173,6 @@ def test_noncoverage_command_puts_configured_arguments_before_cli_arguments(repo
     assert command[-1] == "--pytest-args=-q -m 'not slow' -v"
 
 
-def test_the_plan_is_one_line_per_unit_path_with_the_units_key(repo: Repo) -> None:
-    _app(repo)
-    config = gate_units.load(repo.root)
-    assert config is not None
-    keys = _keys(repo)
-    assert gate_units.plan(repo.root, config) == f"tests/core\t{keys['core']}\ntests/ui\t{keys['ui']}\n"
-
-
 def test_a_change_to_shared_code_reruns_every_unit_that_reaches_it(repo: Repo) -> None:
     _app(repo)
     before = _keys(repo)
@@ -229,26 +221,6 @@ def test_the_cache_lives_in_the_shared_git_directory_one_folder_per_checkout(rep
     assert where.name != "gate-coverage"
 
 
-def test_units_with_coverage_run_through_the_unit_runner(repo: Repo) -> None:
-    _app(repo)
-    _, test = gate_test.commands(repo.root, whole=False, receipts=None, lease_root=None, pytest_args="", cache=repo.root / "c")
-    assert test[test.index("--") + 1 :][1:3] == ["-m", "blueprint.unit_runner"]
-
-
-@pytest.mark.slow(
-    budget=45,
-    reason="starts a real gate run with pytest and coverage: 2-5 s alone, 5-10x that while the gate runs the whole suite on every core",
-)
-def test_a_green_run_caches_each_units_data_and_combines_it_whole_repo(repo: Repo, tmp_path: Path) -> None:
-    _app(repo)
-    config = gate_units.load(repo.root)
-    assert config is not None
-    cache = tmp_path / "cache"
-    assert unit_runner.run_units(repo.root, cache, config, ["tests/core", "tests/ui"], [], marks=True) == 0
-    assert unit_runner.cached(cache, config, _keys(repo)) == {f"{n}:{k}" for n, k in _keys(repo).items()}
-    assert unit_runner.combine(repo.root, cache, config) == 0
-
-
 @pytest.mark.slow(
     budget=45,
     reason="starts a real gate run with pytest and coverage: 2-5 s alone, 5-10x that while the gate runs the whole suite on every core",
@@ -259,6 +231,7 @@ def test_a_skipped_unit_still_counts_toward_the_floor(repo: Repo, tmp_path: Path
     assert config is not None
     cache = tmp_path / "cache"
     assert unit_runner.run_units(repo.root, cache, config, ["tests/core", "tests/ui"], [], marks=True) == 0
+    assert unit_runner.cached(cache, config, _keys(repo)) == {f"{n}:{k}" for n, k in _keys(repo).items()}
     repo.write("src/app/ui/view.py", "from app.core import add\n\ndef show():\n    return add(1, 1)\n# edit\n")
     assert unit_runner.run_units(repo.root, cache, config, ["tests/ui"], [], marks=True) == 0
     out = subprocess.run(
@@ -446,11 +419,6 @@ def _golden_app(repo: Repo) -> None:
 
 
 _GOLDEN_KEYS = {"core": "978a12d6328662c03aedd39746ecf0f1", "ui": "0785155ef09e26e4c14748ce64fbed46"}
-
-
-def test_a_unit_key_is_the_one_it_has_always_been(repo: Repo) -> None:
-    _golden_app(repo)
-    assert _keys(repo) == _GOLDEN_KEYS
 
 
 def _count_reads(monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:

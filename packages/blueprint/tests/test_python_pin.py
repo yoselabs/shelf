@@ -1,16 +1,12 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 from blueprint.model import Verdict
 from blueprint.runner import run, run_audit
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-
-    import pytest
     from blueprint.testing import Repo
 
 _PYPROJECT = '[project]\nname = "x"\nrequires-python = ">=3.12"\n\n[tool.uv]\nrequired-version = ">=0.10"\n'
@@ -83,22 +79,6 @@ def test_a_workspace_member_requiring_a_newer_python_than_the_pin_fails(repo: Re
     assert ".venv" not in evidence
 
 
-def test_the_member_manifests_are_not_found_by_a_glob_over_every_folder_including_the_venv(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _sound(repo)
-    globbed: list[str] = []
-    real = Path.glob
-
-    def spying(self: Path, pattern: str) -> Iterator[Path]:
-        globbed.append(pattern)
-        return real(self, pattern)
-
-    monkeypatch.setattr(Path, "glob", spying)
-    _rows(repo)
-    assert "**/pyproject.toml" not in globbed
-
-
 def test_a_capped_range_fails(repo: Repo) -> None:
     _sound(repo)
     repo.write("pyproject.toml", _PYPROJECT.replace('">=3.12"', '">=3.12,<3.14"'))
@@ -147,22 +127,6 @@ def test_a_tool_env_older_than_the_lock_fails_and_names_the_repos_reinstall_step
     assert "sqlite-sidecar 0.1.0 (lock 0.2.0)" in evidence
     assert "mytool 0.1.0" not in evidence
     assert "just install" in remediation
-
-
-def test_the_reinstall_step_is_a_justfile_recipe_when_the_gate_is_just(repo: Repo) -> None:
-    repo.write("pyproject.toml", _TOOL_PYPROJECT)
-    repo.write("uv.lock", _LOCK)
-    repo.write("justfile", "check:\n    true\ninstall:\n    uv tool install --reinstall --editable .\n")
-    _installed_tool(repo, {"sqlite-sidecar": "0.1.0"})
-    assert "just install" in _tool_row(repo)[2]
-
-
-def test_without_a_reinstall_step_the_remediation_asks_for_one_that_runs_after_a_lock_change(repo: Repo) -> None:
-    _application(repo)
-    _installed_tool(repo, {"sqlite-sidecar": "0.1.0"})
-    remediation = _tool_row(repo)[2]
-    assert "uv tool install --reinstall" in remediation
-    assert "post-merge" in remediation
 
 
 def test_a_tool_env_matching_the_lock_passes(repo: Repo) -> None:

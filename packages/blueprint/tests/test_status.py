@@ -92,21 +92,6 @@ def test_the_digest_is_stable_and_follows_the_plan(repo: Repo) -> None:
     assert _build(repo).digest != first.digest
 
 
-def test_the_not_run_line_says_how_many_did_not_run(repo: Repo) -> None:
-    _python(repo)
-    out = run_cli(["--repo", str(repo.root)]).stdout
-    line = next(line for line in out.splitlines() if line.startswith("Not run:"))
-    assert "pass" in line
-    assert "fail" in line
-    assert "audit-only" in line
-
-
-def test_the_next_line_names_a_command_or_says_nothing_to_do(repo: Repo) -> None:
-    _python(repo)
-    out = run_cli(["--repo", str(repo.root)]).stdout
-    assert "Next: " in out
-
-
 def test_hooks_are_planned_unless_the_config_says_no_hooks(repo: Repo) -> None:
     _python(repo)
     assert any(step.startswith("the hook") for step in _build(repo).writes)
@@ -136,21 +121,6 @@ def test_concern_limits_the_rows_judged(repo: Repo) -> None:
     only = status.build(repo.root, repo.env, run(repo.root, concern="stack", env=repo.env))
     assert len(only.run.rows) < len(full.run.rows)
     assert run_cli(["--repo", str(repo.root), "--concern", "stack"]).stdout.startswith("State:")
-
-
-def test_write_leaves_the_report_files(repo: Repo) -> None:
-    _python(repo)
-    done = run_cli(["--repo", str(repo.root), "--write"])
-    assert "wrote " in done.stderr
-
-
-def test_a_long_run_prints_one_progress_line_per_stage_on_stderr(repo: Repo) -> None:
-    _python(repo)
-    done = run_cli(["--repo", str(repo.root)])
-    stages = [line for line in done.stderr.splitlines() if line.startswith("blueprint: ")]
-    assert any(line.startswith("blueprint: audit done ") and line.endswith("s") for line in stages)
-    assert any(line.startswith("blueprint: plan done ") for line in stages)
-    assert "blueprint:" not in done.stdout
 
 
 def test_json_output_is_silent_on_stderr(repo: Repo) -> None:

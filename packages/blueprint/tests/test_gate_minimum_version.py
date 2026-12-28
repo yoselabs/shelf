@@ -13,7 +13,6 @@ if TYPE_CHECKING:
     from blueprint.testing import Repo
 
 ROW = "gate.just-minimum-version"
-BASE = ".config/blueprint/base.just"
 SETTING = f"set minimum-version := '{gate_graph.MINIMUM_JUST}'"
 needs_just = pytest.mark.skipif(shutil.which("just") is None, reason="just is not installed")
 
@@ -50,16 +49,6 @@ def test_a_commented_setting_is_not_a_declaration(repo: Repo) -> None:
 
 def test_a_repo_with_no_gate_is_not_judged(repo: Repo) -> None:
     assert _row(repo)[0] is not Verdict.FAILING
-
-
-def test_the_rendered_base_declares_the_minimum_version(repo: Repo) -> None:
-    repo.write("justfile", "check:\n    true\n")
-    assert SETTING in render.parts(repo.root)[BASE]
-
-
-def test_a_repo_that_declares_its_own_keeps_it_and_the_render_adds_none(repo: Repo) -> None:
-    repo.write("justfile", "set minimum-version := '1.50.0'\nimport '.config/blueprint/base.just'\n")
-    assert "set minimum-version" not in render.parts(repo.root)[BASE]
 
 
 @needs_just

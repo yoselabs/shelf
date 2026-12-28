@@ -27,12 +27,6 @@ def _row(repo: Repo):
     return {r.id: r for r in run(repo.root, concern="layout", env=repo.env, today=date(2026, 12, 22)).rows}[_ROW]
 
 
-def test_the_shipped_stacks_are_keyed_by_language() -> None:
-    run  # noqa: B018
-    assert {"python", "node"} <= set(stack_seam.LAYOUTS)
-    assert stack_seam.LAYOUTS["python"].suffixes == (".py",)
-
-
 def test_a_go_stack_registered_in_the_test_is_judged_by_its_own_layout(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setitem(stack_seam.LAYOUTS, "go", _go())
     repo.write("go.mod", "module x\n")

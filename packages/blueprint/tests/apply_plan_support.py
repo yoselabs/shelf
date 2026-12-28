@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hashlib
 import shutil
 from contextlib import contextmanager
 from typing import TYPE_CHECKING
@@ -37,3 +38,11 @@ def plan_cli_env(repo: Repo) -> Generator[None]:
 def copy_of(source: Repo, into: Path) -> Repo:
     shutil.copytree(source.root.parent, into, symlinks=True)
     return Repo(into / source.root.name, into / source.bin_dir.name)
+
+
+def tree_digest(root: Path) -> dict[str, str]:
+    return {
+        p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
+        for p in sorted(root.rglob("*"))
+        if p.is_file() and ".git/" not in p.as_posix()
+    }

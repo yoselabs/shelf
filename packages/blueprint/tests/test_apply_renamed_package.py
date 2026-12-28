@@ -72,22 +72,19 @@ def _tree(root: Path) -> dict[str, str]:
     }
 
 
-def test_the_plan_shows_the_import_edit_and_the_pin_move_is_not_blocked(repo: Repo) -> None:
+def test_apply_renames_the_source_the_dependency_and_the_folder_and_moves_the_import_in_one_apply_and_the_second_plan_is_empty(
+    repo: Repo,
+) -> None:
     _a2kay(repo)
-    shown = status.text(_found(repo))
+    found = _found(repo)
+    shown = status.text(found)
     assert "needs_manual" not in shown
     assert "blocked: shelf pins" not in shown
     assert f"--- a/{_CONFIG}" in shown
     assert "-from settings_base import SecretsFileModeError, SecretsFileSource" in shown
     assert "+from layered_config.env import SecretsFileModeError, SecretsFileSource" in shown
     assert "would write: shelf pins to blueprint-v2" in shown
-
-
-def test_apply_renames_the_source_the_dependency_and_the_folder_and_moves_the_import_in_one_apply_and_the_second_plan_is_empty(
-    repo: Repo,
-) -> None:
-    _a2kay(repo)
-    status.apply(repo.root, repo.env, _found(repo).digest)
+    status.apply(repo.root, repo.env, found.digest)
     manifest = (repo.root / "backend/pyproject.toml").read_text()
     assert 'dependencies = ["any-agent", "layered-config", "pydantic-settings>=2.5,<3"]' in manifest
     assert f'layered-config = {{ {_GIT}, subdirectory = "packages/layered-config", tag = "blueprint-v2" }}' in manifest
@@ -171,21 +168,6 @@ _UNSORTED_AFTER_MOVE = "from pathlib import Path\n\nfrom pydantic import BaseMod
 _SORTED_AFTER_MOVE = "from pathlib import Path\n\nfrom layered_config.env import SecretsFileSource\nfrom pydantic import BaseModel\n"
 
 
-def test_the_moved_import_lands_in_its_sorted_place_so_the_repos_own_lint_stays_green(repo: Repo) -> None:
-    _a2kay(repo, _UNSORTED_AFTER_MOVE)
-    status.apply(repo.root, repo.env, _found(repo).digest)
-    assert (repo.root / _CONFIG).read_text() == _SORTED_AFTER_MOVE
-
-
-def test_only_the_files_the_rename_touched_are_sorted(repo: Repo) -> None:
-    _a2kay(repo, _UNSORTED_AFTER_MOVE)
-    untouched = "import sys\nimport os\n"
-    repo.write("backend/src/app/other.py", untouched)
-    repo.commit()
-    status.apply(repo.root, repo.env, _found(repo).digest)
-    assert (repo.root / "backend/src/app/other.py").read_text() == untouched
-
-
 def test_when_ruff_cannot_run_the_apply_puts_everything_back_and_prints_the_command(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
     _a2kay(repo, _UNSORTED_AFTER_MOVE)
     _uv_that_runs_only_ruff(repo, runs=False)
@@ -205,8 +187,12 @@ def test_the_sort_runs_from_the_repo_when_the_process_stands_in_another_checkout
     repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _a2kay(repo, _UNSORTED_AFTER_MOVE)
+    untouched = "import sys\nimport os\n"
+    repo.write("backend/src/app/other.py", untouched)
+    repo.commit()
     elsewhere = tmp_path / "scratch-checkout"
     elsewhere.mkdir()
     monkeypatch.chdir(elsewhere)
     status.apply(repo.root, repo.env, _found(repo).digest)
     assert (repo.root / _CONFIG).read_text() == _SORTED_AFTER_MOVE
+    assert (repo.root / "backend/src/app/other.py").read_text() == untouched

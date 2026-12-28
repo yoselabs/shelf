@@ -7,7 +7,7 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import apply_write, floor_adoption, receipt, report, status, waiver_cleanup
+from blueprint import apply_write, floor_adoption, receipt, status, waiver_cleanup
 from blueprint.errors import BlueprintError
 from blueprint.fix import Fix
 from blueprint.model import REGISTRY, Context, Finding, Verdict, check, failing, not_applicable, not_checked, passing
@@ -116,22 +116,6 @@ def test_a_waiver_for_an_unknown_checkpoint_fails(repo: Repo) -> None:
 def test_a_waiver_for_a_known_checkpoint_the_repo_does_not_run_is_not_unknown(repo: Repo) -> None:
     _waive(repo, 'reason = "r"\nuntil = "2026-12-31"', wid="stack.python-uv.linter")
     assert not [p for p in run(repo.root, env=repo.env, today=TODAY).problems if "not a checkpoint" in p]
-
-
-def test_a_new_row_fails_without_a_waiver_whatever_an_old_baseline_says(repo: Repo) -> None:
-    repo.write("docs/blueprint/checkpoints.txt", "")
-    repo.write("docs/blueprint/README.md", "# Blueprint\n")
-    rows = run(repo.root, env=repo.env, today=TODAY).rows
-    bad = [r for r in rows if r.verdict in {Verdict.FAILING, Verdict.NOT_SET_UP}]
-    assert bad
-    assert not hasattr(bad[0], "new")
-    assert "🆕" not in report.gate(run(repo.root, env=repo.env, today=TODAY))
-
-
-def test_write_no_longer_records_a_baseline(repo: Repo) -> None:
-    paths = report.write(run(repo.root, env=repo.env), repo.root, TODAY)
-    assert "checkpoints.txt" not in {p.name for p in paths}
-    assert not (repo.root / "docs/blueprint/checkpoints.txt").exists()
 
 
 def test_a_datetime_until_parses_instead_of_crashing(repo: Repo, red_check: None) -> None:

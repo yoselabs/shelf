@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import json
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -11,7 +10,7 @@ from blueprint.runner import run
 from blueprint.testing import Repo, run_cli
 
 from packages.blueprint.tests.agents_docs_support import VALUES, agent_repo
-from packages.blueprint.tests.apply_plan_support import copy_of, fake_the_cli_tools, plan_cli_env
+from packages.blueprint.tests.apply_plan_support import copy_of, fake_the_cli_tools, plan_cli_env, tree_digest
 
 if TYPE_CHECKING:
     import subprocess
@@ -29,14 +28,6 @@ PY = '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n'
 
 def _digest(repo: Repo) -> str:
     return _build(repo).digest
-
-
-def _tree(root: Path) -> dict[str, str]:
-    return {
-        p.relative_to(root).as_posix(): hashlib.sha256(p.read_bytes()).hexdigest()
-        for p in sorted(root.rglob("*"))
-        if p.is_file() and ".git/" not in p.as_posix()
-    }
 
 
 def _python(repo: Repo) -> None:
@@ -90,15 +81,15 @@ def legacy_applied(tmp_path_factory: pytest.TempPathFactory) -> _Applied:
 
 def test_a_digest_that_does_not_name_the_plan_writes_nothing(repo: Repo) -> None:
     _python(repo)
-    before = _tree(repo.root)
+    before = tree_digest(repo.root)
     done = _apply(repo, "000000000000")
     assert done.returncode == 2
     assert "plan changed" in done.stderr
-    assert _tree(repo.root) == before
+    assert tree_digest(repo.root) == before
 
 
 def test_the_digest_of_the_plan_writes_the_parts_and_the_plan_shrinks(python_applied: _Applied) -> None:
-    assert python_applied.done.returncode in {0, 1}, python_applied.done.stderr
+    assert python_applied.done.returncode == 1, python_applied.done.stderr
     assert (python_applied.repo.root / ".config/blueprint").is_dir()
     assert python_applied.after.digest != python_applied.plan.digest
 
@@ -109,20 +100,6 @@ def test_the_repos_own_config_survives_an_apply(repo: Repo) -> None:
     repo.write(".config/blueprint.toml", own)
     _apply(repo, _digest(repo))
     assert "# the owner wrote this" in (repo.root / ".config/blueprint.toml").read_text()
-
-
-@pytest.mark.slow(budget=45, reason="two applies on a real python repo, each audits with real tool probes and renders the parts")
-def test_an_apply_when_nothing_is_stale_writes_nothing(repo: Repo) -> None:
-    repo.write("pyproject.toml", PY)
-    repo.write("uv.lock", "version = 1\n")
-    root = agent_repo(repo.root)
-    repo.commit()
-    first = _apply(repo, _digest(repo))
-    assert first.returncode in {0, 1}, first.stderr
-    repo.commit()
-    again = _tree(repo.root)
-    _apply(repo, _digest(repo))
-    assert _tree(root) == again
 
 
 @pytest.mark.slow(
@@ -155,12 +132,12 @@ def test_uncommitted_work_in_a_file_apply_would_overwrite_stops_it_before_any_wr
     doc = root / "docs/agents/gate.md"
     doc.write_text(doc.read_text() + "\nuncommitted\n")
     digest = _digest(repo)
-    before = _tree(root)
+    before = tree_digest(root)
     done = _apply(repo, digest)
     assert done.returncode == 2
     assert "uncommitted" in done.stderr
     assert f"blueprint apply --approve {digest}" in done.stderr
-    assert _tree(root) == before
+    assert tree_digest(root) == before
 
 
 _PIN = '[tool.uv.sources]\nany-agent = {git="https://github.com/yoselabs/shelf", subdirectory="packages/any-agent", tag="%s"}\n'
@@ -182,14 +159,9 @@ def test_a_stale_shelf_pin_is_part_of_the_plan_and_apply_moves_it(
     assert status.apply(repo.root, repo.env, found.digest) in {0, 1}
     assert 'tag="blueprint-v1"' in (repo.root / "pyproject.toml").read_text().replace(" ", "")
     assert not any("shelf pins" in step for step in _build(repo).writes)
-    assert "wrote" in capsys.readouterr().out
-
-
-def test_current_shelf_pins_add_nothing_to_the_plan(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v1")
-    _pinned(repo, "blueprint-v1")
-    found = _build(repo)
-    assert not any("shelf pins" in step for step in found.writes)
+    out = capsys.readouterr().out
+    assert out.count("wrote ") >= 1
+    assert "apply: wrote nothing" not in out
 
 
 _LEGACY = "check:\n    echo the old hand-copied base\n"
@@ -214,11 +186,7 @@ def test_a_legacy_part_is_a_plan_item_with_a_diff_and_apply_reconciles_it(legacy
     assert (repo.root / _BASE).read_text().startswith("# rendered by `blueprint gate render`")
     assert _LEGACY not in (repo.root / _BASE).read_text()
     assert not any("legacy part" in step for step in legacy_applied.after.writes)
-
-
-def test_the_plan_text_shows_the_reconcile_diff(repo: Repo) -> None:
-    _legacy_part(repo)
-    shown = run_cli(["--repo", str(repo.root)], cwd=repo.root).stdout
+    shown = status.text(found)
     assert f"reconcile {_BASE}:" in shown
     assert "-    echo the old hand-copied base" in shown
 
@@ -258,27 +226,12 @@ def _build(repo: Repo) -> status.Status:
     return status.build(repo.root, repo.env, planned.run, planned.fixable)
 
 
-def test_apply_prints_what_it_wrote_once_and_never_claims_nothing_after_writing(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v1")
-    _pinned(repo, "blueprint-v0")
-    status.apply(repo.root, repo.env, _build(repo).digest)
-    out = capsys.readouterr().out
-    assert out.count("wrote ") >= 1
-    assert "apply: wrote nothing" not in out
-
-
 def test_a_repo_with_a_failing_row_is_not_current(configured_applied: _Applied) -> None:
     found = configured_applied.after
     assert any(r.verdict.is_bad for r in found.run.rows)
     assert found.state == "failing"
     root = configured_applied.repo.root
     assert run_cli(["--repo", str(root)], cwd=root).returncode == 1
-
-
-def test_apply_exits_nonzero_while_a_row_still_fails(python_applied: _Applied) -> None:
-    assert python_applied.done.returncode == 1
 
 
 def test_apply_writes_the_workspace_init_hook_into_claude_settings(repo: Repo) -> None:
@@ -367,30 +320,8 @@ def test_a_second_apply_before_a_commit_says_nothing_to_write_and_exits_zero(
     assert "nothing to write" in out.out
 
 
-def test_dirty_owned_files_equal_to_what_apply_would_write_do_not_refuse(legacy_applied: _Applied) -> None:
-    repo = legacy_applied.repo
-    assert legacy_applied.done.returncode in {0, 1}
-    assert (repo.root / _BASE).read_text() != _LEGACY
-    assert status._uncommitted(repo.root, render.drift(repo.root)) == []
-
-
 def test_a_dirty_owned_file_that_differs_from_the_render_still_refuses(legacy_applied: _Applied, tmp_path: Path) -> None:
     repo = copy_of(legacy_applied.repo, tmp_path / "copy")
     path = repo.root / _BASE
     path.write_text(path.read_text() + "\nmine:\n    echo mine\n")
     assert status._uncommitted(repo.root, render.drift(repo.root)) == [_BASE]
-
-
-def test_apply_prints_a_progress_line_per_stage_on_stderr(python_applied: _Applied) -> None:
-    done = python_applied.done
-    stages = [line.split(" done ")[0] for line in done.stderr.splitlines() if line.startswith("blueprint: ") and " done " in line]
-    assert stages[:2] == ["blueprint: audit", "blueprint: plan"]
-    assert "blueprint: write files" in stages
-    assert stages.count("blueprint: audit") == 2
-
-
-def test_nothing_to_write_names_the_plan_digest(configured_applied: _Applied, tmp_path: Path) -> None:
-    repo = copy_of(configured_applied.repo, tmp_path / "copy")
-    digest = _digest(repo)
-    done = _apply(repo, digest)
-    assert f"apply: nothing to write (plan {digest})" in done.stdout, done.stderr

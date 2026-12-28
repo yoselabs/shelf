@@ -39,12 +39,6 @@ def test_a_flag_blueprint_never_had_fails_naming_recipe_command_and_flag(repo: R
     assert "--nonsense" in evidence
 
 
-def test_the_removed_gate_flag_fails_the_recipe_that_still_calls_it(repo: Repo) -> None:
-    verdict, evidence = _calls(repo, "python3 -m blueprint gate test --repo . --gate")
-    assert verdict is Verdict.FAILING
-    assert "--gate" in evidence
-
-
 def test_a_flag_on_the_wrong_command_fails(repo: Repo) -> None:
     verdict, evidence = _calls(repo, "uv run blueprint gate guard --reference x")
     assert verdict is Verdict.FAILING

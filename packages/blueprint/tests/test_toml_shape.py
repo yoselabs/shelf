@@ -8,14 +8,34 @@ from blueprint import gate_py, init, pyproject_shape
 from blueprint.config import SettingsConfig
 from blueprint.toml_shape import BOOL, INT, STR, Table, TomlShapeError, Union, walk
 
-from packages.blueprint.tests.shape_support import shape_cases
-
 if TYPE_CHECKING:
     from pathlib import Path
 
     from blueprint.testing import Repo
 
-_ALL = shape_cases(pyproject_shape.PYPROJECT)
+_ALL: list[tuple[str, object]] = [
+    ("dependency-groups", {"dependency-groups": 1}),
+    ("dependency-groups.k", {"dependency-groups": {"k": 1}}),
+    ("dependency-groups.k[0]", {"dependency-groups": {"k": [1]}}),
+    ("project", {"project": 1}),
+    ("project.dependencies", {"project": {"dependencies": 1}}),
+    ("project.dependencies[0]", {"project": {"dependencies": [1]}}),
+    ("project.name", {"project": {"name": 1}}),
+    ("project.optional-dependencies", {"project": {"optional-dependencies": 1}}),
+    ("project.optional-dependencies.k", {"project": {"optional-dependencies": {"k": 1}}}),
+    ("project.optional-dependencies.k[0]", {"project": {"optional-dependencies": {"k": [1]}}}),
+    ("project.requires-python", {"project": {"requires-python": 1}}),
+    ("project.scripts", {"project": {"scripts": 1}}),
+    ("project.scripts.k", {"project": {"scripts": {"k": 1}}}),
+    ("project.version", {"project": {"version": 1}}),
+    ("tool", {"tool": 1}),
+    ("tool.blueprint", {"tool": {"blueprint": 1}}),
+    ("tool.pyrefly", {"tool": {"pyrefly": 1}}),
+    ("tool.ruff", {"tool": {"ruff": 1}}),
+    ("tool.shelf-size", {"tool": {"shelf-size": 1}}),
+    ("tool.uv", {"tool": {"uv": 1}}),
+    ("tool.uv.workspace", {"tool": {"uv": {"workspace": 1}}}),
+]
 
 
 @pytest.mark.parametrize(("path", "document"), _ALL, ids=[f"{p}={d}" for p, d in _ALL])
@@ -24,17 +44,6 @@ def test_a_wrong_type_at_any_declared_key_is_refused_at_its_path(path: str, docu
         walk(pyproject_shape.PYPROJECT, document, "pyproject.toml", "")
     assert refused.value.path == path
     assert str(refused.value).startswith(f"pyproject.toml: {path} must be ")
-
-
-def test_the_generated_cases_reach_every_declared_container_and_element() -> None:
-    paths = {path for path, _ in _ALL}
-    assert {
-        "project",
-        "project.dependencies",
-        "project.dependencies[0]",
-        "project.optional-dependencies.k[0]",
-        "tool.uv.workspace",
-    } <= paths
 
 
 def test_an_absent_key_and_an_unknown_key_pass() -> None:

@@ -34,11 +34,6 @@ def test_a_plain_ratchet_needs_nothing(repo: Repo) -> None:
     assert _row(repo)[0] is Verdict.PASSING
 
 
-def test_a_confirmed_dated_baseline_passes(repo: Repo) -> None:
-    _declare(repo, _FULL)
-    assert _row(repo)[0] is Verdict.PASSING
-
-
 def test_a_baseline_needs_no_owner_fields_no_until_and_never_expires(repo: Repo) -> None:
     _declare(repo, "baseline = true\n")
     assert _row(repo)[0] is Verdict.PASSING

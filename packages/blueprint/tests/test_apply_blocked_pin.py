@@ -52,23 +52,19 @@ def _tree(root: Path) -> dict[str, str]:
     }
 
 
-def test_the_plan_names_the_removed_package_and_its_replacement_not_the_snapshot(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    _repo_with(repo, _BLOCKED, monkeypatch)
-    shown = status.text(_found(repo))
-    blocked = next(line for line in shown.splitlines() if line.lstrip().startswith("blocked: shelf pins"))
-    assert "argparse-mcp" in blocked
-    assert "use verbs" in blocked
-    assert "drop the dependency or waive it" in blocked
-    assert "any-agent" in blocked
-    assert "Next: blocked" in shown
-
-
 def test_apply_with_a_blocked_pin_refuses_as_a_whole_naming_the_decision_and_writes_nothing(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _repo_with(repo, _BLOCKED, monkeypatch)
     before = _tree(repo.root)
     found = _found(repo)
+    shown = status.text(found)
+    blocked = next(line for line in shown.splitlines() if line.lstrip().startswith("blocked: shelf pins"))
+    assert "argparse-mcp" in blocked
+    assert "use verbs" in blocked
+    assert "drop the dependency or waive it" in blocked
+    assert "any-agent" in blocked
+    assert "Next: blocked" in shown
     capsys.readouterr()
     assert status.apply(repo.root, repo.env, found.digest) == 2
     err = capsys.readouterr().err

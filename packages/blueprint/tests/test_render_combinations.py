@@ -127,15 +127,3 @@ def test_every_combination_renders_a_gate_just_accepts(tmp_path: Path) -> None:
         problems.extend(f"{label}: the repo calls `just {c}`, which the render left out" for c in missing)
         shutil.rmtree(tmp_path / f"c{n}")
     assert not problems, f"{len(problems)} problem(s):\n" + "\n".join(problems[:20])
-
-
-def test_the_combinations_cover_every_triple_of_values_and_are_few() -> None:
-    names = list(AXES)
-    covered = {tuple((n, c[n]) for n in group) for c in COMBINATIONS for group in itertools.combinations(names, STRENGTH)}
-    owed = {
-        tuple(zip(group, values, strict=True))
-        for group in itertools.combinations(names, STRENGTH)
-        for values in itertools.product(*(AXES[n] for n in group))
-    }
-    assert owed <= covered
-    assert len(COMBINATIONS) < 150

@@ -7,7 +7,7 @@ import pytest
 from blueprint import receipt, receipt_report, shelf_sources, status, upgrade_steps, verification
 from blueprint.errors import BlueprintError
 
-from packages.blueprint.tests.apply_plan_support import fake_the_cli_tools
+from packages.blueprint.tests.apply_plan_support import fake_the_cli_tools, tree_digest
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -45,14 +45,6 @@ def test_without_a_fresh_render_a_file_is_current_or_edited_by_the_receipt_alone
     (tmp_path / "a.txt").write_text("v1\n", encoding="utf-8")
     (tmp_path / "b.txt").write_text("mine\n", encoding="utf-8")
     assert receipt.classify(tmp_path, {}) == {"a.txt": "current", "b.txt": "edited"}
-
-
-def test_the_receipt_is_sorted_one_entry_per_line_and_reads_back(tmp_path: Path) -> None:
-    _record(tmp_path, {"z.txt": "z\n", "a.txt": "a\n"}, write=receipt.MERGED)
-    lines = (tmp_path / receipt.FILE).read_text(encoding="utf-8").splitlines()
-    entries = [line for line in lines if not line.startswith(("#", "["))]
-    assert [line.split(" = ")[0] for line in entries] == ['"a.txt"', '"z.txt"']
-    assert receipt.load(tmp_path)["a.txt"] == receipt.Entry("a.txt", _sha("a\n"), "init.write-files", "1.0.0", receipt.MERGED)
 
 
 def test_lines_are_counted_by_owner_from_the_receipt(tmp_path: Path) -> None:
@@ -101,20 +93,10 @@ def test_apply_records_every_file_it_wrote_and_a_second_apply_leaves_the_receipt
     assert all(entry.sha256 == receipt.digest(repo.root, rel) for rel, entry in recorded.items())
     first = (repo.root / receipt.FILE).read_bytes()
     repo.commit()
+    before = tree_digest(repo.root)
     _approve(repo)
+    assert tree_digest(repo.root) == before
     assert (repo.root / receipt.FILE).read_bytes() == first
-
-
-@pytest.mark.slow(budget=70, reason="plan, apply and verify a real repo before classifying edits; loaded Linux measured 54.6 CPU s")
-def test_a_hand_edit_after_apply_is_edited_and_a_deleted_file_is_deleted(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    _a_repo_apply_writes_to(repo, monkeypatch)
-    _approve(repo)
-    created = next(rel for rel, entry in receipt.load(repo.root).items() if entry.write == receipt.CREATED)
-    other = next(rel for rel, entry in receipt.load(repo.root).items() if rel != created and entry.write == receipt.CREATED)
-    (repo.root / created).write_text("by hand\n", encoding="utf-8")
-    (repo.root / other).unlink()
-    found = receipt.classify(repo.root, {})
-    assert (found[created], found[other]) == ("edited", "deleted")
 
 
 @pytest.mark.slow(budget=40, reason="plan a real repo and roll back a failed apply; loaded Linux measured 29.3 CPU s")

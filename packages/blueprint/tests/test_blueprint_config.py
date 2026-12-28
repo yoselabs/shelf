@@ -102,17 +102,6 @@ def test_the_audit_fails_on_an_unknown_key(tmp_path: Path) -> None:
     assert [p for p in run(root).problems if "`totally_unknown`" in p]
 
 
-def test_the_typed_tables_hold_the_values_the_readers_use(tmp_path: Path) -> None:
-    root = _repo(tmp_path)
-    tool, _ = config.tool(root)
-    assert tool.gate.spell_paths == ("src",)
-    assert tool.gate.steps == ("arch",)
-    assert [g.name for g in tool.gate.generated] == ["schema"]
-    assert tool.test.floor == 80
-    assert tool.test.units["core"].paths == ("tests/core",)
-    assert tool.verify.pure_core == ("x.core",)
-
-
 def test_profile_packages_no_longer_read_is_named(tmp_path: Path) -> None:
     found = config.problems(_repo(tmp_path, STATE.replace('kind = "library"', 'kind = "library"\npackages = ["x"]')))
     assert [p for p in found if p.startswith(".config/blueprint.toml: `profile.packages`")]

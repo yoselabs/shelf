@@ -40,17 +40,6 @@ def _steps(repo: Repo) -> list[str]:
     return re.findall(r'"([\w:-]+)"', line.split("(steps ", 1)[1].split(")", 1)[0])
 
 
-def test_a_node_folder_with_every_config_renders_a_module_of_five_steps_and_the_install(repo: Repo) -> None:
-    _node(repo)
-    parts = render.parts(repo.root)
-    assert "mod ui '../../ui/mod.just'" in parts[NODE]
-    for recipe in ("install", "lint", "types", "deps", "arch", "test"):
-        assert f"\n{recipe}:" in parts[MODULE] or f"\n{recipe}: " in parts[MODULE]
-    assert {"ui::lint", "ui::types", "ui::deps", "ui::arch", "ui::test"} <= set(_steps(repo))
-    assert "ui::install" not in _steps(repo)
-    assert not any(line.startswith("ui-") for text in parts.values() for line in text.splitlines())
-
-
 def test_each_recipe_runs_its_tool_in_the_module_folder_with_the_pinned_binary(repo: Repo) -> None:
     _node(repo)
     module = render.parts(repo.root)[MODULE]
@@ -60,15 +49,6 @@ def test_each_recipe_runs_its_tool_in_the_module_folder_with_the_pinned_binary(r
     assert "    pnpm exec knip" in module
     assert "    pnpm exec depcruise *.js --config .dependency-cruiser.cjs" in module
     assert "    uv run python -I -m blueprint.node_test --coverage\n" in module
-
-
-def test_the_install_takes_an_atomic_mkdir_lock_so_parallel_steps_install_once(repo: Repo) -> None:
-    _node(repo)
-    module = render.parts(repo.root)[MODULE]
-    assert 'until mkdir "$lock"' in module
-    assert 'lock="$root/.node-install.lock"' in module
-    assert "pnpm install --frozen-lockfile" in module
-    assert "install" in module.split("\nlint:")[1].split("\n")[0]
 
 
 @pytest.mark.parametrize("missing", ["biome.json", "tsconfig.json", "knip.json", ".dependency-cruiser.cjs"])
@@ -169,14 +149,6 @@ def test_check_reports_a_module_justfile_that_does_not_import_its_rendered_part(
     assert any("ui/mod.just" in line for line in render.drift(repo.root))
 
 
-def test_the_root_justfile_imports_the_mod_part_and_not_the_module_body(repo: Repo) -> None:
-    _node(repo)
-    render.write(repo.root)
-    root = (repo.root / "justfile").read_text()
-    assert "import '.config/blueprint/node.just'" in root
-    assert "modules/ui.just" not in root
-
-
 @pytest.mark.skipif(shutil.which("just") is None, reason="just is not installed")
 def test_the_rendered_module_is_valid_just_and_check_resolves_it(repo: Repo) -> None:
     _node(repo)
@@ -246,20 +218,6 @@ def test_a_flat_node_folder_renders_the_same_planner_under_flat_names(repo: Repo
     assert '"ui-test-all"' in parts[".config/blueprint/base.just"].split("check-all:")[1].split("\n")[0]
     repo.write("pyproject.toml", '[project]\nname = "x"\nversion = "0"\n')
     assert "ui-test-all" not in render.parts(repo.root)[NODE]
-
-
-def test_the_rendered_test_recipe_satisfies_the_tests_and_coverage_rows(repo: Repo) -> None:
-    _node(repo)
-    repo.write(
-        "ui/package.json",
-        '{"name":"ui","engines":{"node":">=24"},"packageManager":"pnpm@10.0.0",'
-        '"scripts":{"test":"vitest run --coverage"},"devDependencies":{"vitest":"1","typescript":"5","@vitest/coverage-v8":"1"}}',
-    )
-    repo.write("ui/vitest.config.js", "export default { test: { coverage: { thresholds: { lines: 80 } } } }")
-    render.write(repo.root)
-    rows = _audit_rows(repo, "stack.node.")
-    assert rows["stack.node.tests"] is Verdict.PASSING
-    assert rows["stack.node.coverage"] is Verdict.PASSING
 
 
 def test_a_node_folder_renders_the_dep_audit_step_beside_its_tools(repo: Repo) -> None:

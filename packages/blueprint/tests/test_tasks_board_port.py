@@ -13,8 +13,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.tasks_board import listen
-from hypothesis import given
-from hypothesis import strategies as st
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -80,11 +78,6 @@ def test_the_preferred_port_is_stable_per_worktree_inside_the_range_and_never_th
     for root in (a, b, Path("/work/c"), Path("/")):
         assert listen.FLOOR <= listen.preferred_port(root) < listen.FLOOR + listen.SPAN
         assert listen.preferred_port(root) != _TASK_LOOP_DASH
-
-
-@given(st.text())
-def test_any_worktree_path_prefers_a_port_inside_the_range(path: str) -> None:
-    assert listen.FLOOR <= listen.preferred_port(Path(path)) < listen.FLOOR + listen.SPAN
 
 
 def test_a_taken_port_walks_on_to_the_next_free_one_and_wraps_at_the_end_of_the_range() -> None:

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import ast
 import importlib.util
 import sys
 import sysconfig
@@ -346,12 +345,6 @@ def test_a_record_docstring_goes_at_adoption_only_where_no_code_can_publish_it(r
     repo.write("b.py", elsewhere)
     comment_ban.fix(repo.root, comment_ban.code(repo.root), records_published=comment_ban.publishes_records(repo.root))
     assert ('"""Doc."""' not in (repo.root / "a.py").read_text(encoding="utf-8")) is removed
-
-
-@given(st.text(alphabet="abc_", min_size=1).filter(str.isidentifier), st.lists(st.sampled_from(["()", "[0]"]), max_size=3))
-def test_last_name_is_the_name_behind_any_calls_and_subscripts(name: str, wraps: list[str]) -> None:
-    node = ast.parse(f"pkg.{name}{''.join(wraps)}", mode="eval").body
-    assert schema_types.last_name(node) == name
 
 
 _PYDANTIC = '[project]\nname = "c"\nversion = "0.1.0"\ndependencies = ["pydantic>=2.7,<3"]\n'

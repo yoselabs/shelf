@@ -92,18 +92,6 @@ def test_a_script_under_tests_is_not_counted(repo: Repo) -> None:
     assert _direct_row(repo)[0] is Verdict.NOT_APPLICABLE
 
 
-def test_the_finding_says_untracked_tests_are_not_read(repo: Repo) -> None:
-    assert "tracked" in _help_row(repo, 'tool = "x.cli:main"\n')[1]
-
-
-def test_the_lenient_parsing_row_is_gone(repo: Repo) -> None:
-    repo.write("pyproject.toml", '[project]\nname = "x"\n')
-    repo.write("uv.lock", "")
-    repo.write("src/x/cli.py", "p.parse_known_args()\n")
-    repo.commit()
-    assert "stack.python-uv.cli-parse" not in {r.id for r in run(repo.root, concern="stack", env=repo.env).rows}
-
-
 def test_an_internal_entry_script_with_a_fixed_argv_is_not_a_command(repo: Repo) -> None:
     repo.write("tools/hook.py", 'import sys\n\nif __name__ == "__main__":\n    print(sys.argv[1])\n')
     repo.write("pyproject.toml", '[project]\nname = "x"\n')

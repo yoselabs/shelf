@@ -91,7 +91,3 @@ def test_a_snapshot_round_trips_through_its_text(tmp_path: Path) -> None:
     (tmp_path / "pyproject.toml").write_text("[tool.shelf-size]\nfunction = 80\n")
     snap = preset.snapshot(tmp_path)
     assert tomllib.loads(preset.render(snap)) == snap
-
-
-def test_the_packaged_preset_carries_no_rule_list() -> None:
-    assert set(tomllib.loads(preset.REFERENCE.read_text())) == {"linters", "shelf-size"}

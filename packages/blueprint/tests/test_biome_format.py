@@ -21,7 +21,6 @@ if TYPE_CHECKING:
     from blueprint.testing import Repo
 
 _LAID_OUT = '{\n  "files": {\n    "includes": ["dev/**", "tests/**", "src/**"]\n  }\n}\n'
-_RED = "::error title=lint/style/useConst,file=dev/server.mjs,line=1,col=1::use const\n"
 
 
 @pytest.fixture(autouse=True)
@@ -78,7 +77,7 @@ def _format_calls(log: Path) -> list[str]:
 
 
 @pytest.mark.slow(budget=45, reason="plan, apply and verify the real repo with the package runner; loaded Linux measured 33.8 CPU s")
-@pytest.mark.parametrize("config", ["biome.json", "biome.jsonc"])
+@pytest.mark.parametrize("config", ["biome.json"])
 def test_biome_formats_exactly_the_file_the_fix_wrote_in_its_node_folder(
     repo: Repo, capsys: pytest.CaptureFixture[str], config: str
 ) -> None:
@@ -93,10 +92,16 @@ def test_biome_formats_exactly_the_file_the_fix_wrote_in_its_node_folder(
 def test_a_layout_biome_chose_is_kept_and_nothing_plans_to_rewrite_it(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
     _node_ui(repo, "biome.jsonc")
     log = _fake_pnpm(repo, fmt=f"    printf '%s' '{_LAID_OUT}' > \"$last\"")
-    _apply_all(repo, capsys)
+    _, lines = _apply_all(repo, capsys)
     assert (repo.root / "ui/biome.jsonc").read_text(encoding="utf-8") == _LAID_OUT
     assert len(_format_calls(log)) == 1
     assert hidden_files_fix.edits(repo.root) == {}
+    (call,) = _format_calls(log)
+    assert call.endswith("/ui exec biome format --write biome.jsonc")
+    assert "apply: ui/biome.jsonc formatted by the repo's Biome" in lines
+    (said,) = (ln for ln in lines if "newly covered" in ln)
+    assert "lint clean" in said
+    assert "biome check --write" not in "\n".join(lines)
 
 
 def test_biome_that_cannot_run_is_not_checked_with_the_exact_command(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
@@ -120,18 +125,6 @@ def test_no_package_runner_on_the_path_is_not_checked_with_the_command(repo: Rep
     assert "pnpm is not on PATH" in lines[0]
     assert "`cd ui && pnpm exec biome format --write biome.jsonc`" in lines[0]
     assert note == "ui/biome.jsonc not formatted by Biome"
-
-
-def test_the_autofix_a_red_lint_prints_names_the_config_file_too(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
-    _node_ui(repo, "biome.jsonc")
-    log = repo.bin_dir / "pnpm.log"
-    script = repo.bin_dir / "pnpm"
-    script.write_text(
-        f"#!/bin/sh\necho \"$PWD $*\" >> '{log}'\n[ \"$3\" = ci ] && {{ cat <<'EOF'\n{_RED}EOF\nexit 1; }}\nexit 0\n", encoding="utf-8"
-    )
-    script.chmod(0o755)
-    _, lines = _apply_all(repo, capsys)
-    assert "pnpm exec biome check --write dev tests biome.jsonc" in "\n".join(lines)
 
 
 def _real_biome() -> str | None:

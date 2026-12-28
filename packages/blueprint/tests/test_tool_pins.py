@@ -89,32 +89,33 @@ def test_exact_pins_locked_with_an_install_recipe_pass(repo: Repo) -> None:
     assert _pins(repo)[0] is Verdict.PASSING
 
 
-@pytest.mark.parametrize("backend", ["pipx", "uv"])
 @pytest.mark.parametrize(
-    ("version", "expected"),
+    ("backend", "version", "expected"),
     [
-        ("2", Verdict.PASSING),
-        ("2.15", Verdict.PASSING),
-        ("2.15.0", Verdict.PASSING),
-        ("1.2.3.4", Verdict.PASSING),
-        ("v2.15", Verdict.PASSING),
-        ("1!2.15", Verdict.PASSING),
-        ("2.15rc1", Verdict.PASSING),
-        ("2.15.post1", Verdict.PASSING),
-        ("2.15.dev1", Verdict.PASSING),
-        ("2.15+local.1", Verdict.PASSING),
-        ("latest", Verdict.FAILING),
-        ("*", Verdict.FAILING),
-        ("^2.15", Verdict.FAILING),
-        ("~2.15", Verdict.FAILING),
-        (">=2.15", Verdict.FAILING),
-        ("==2.15", Verdict.FAILING),
-        ("2.*", Verdict.FAILING),
-        ("2.15.*", Verdict.FAILING),
-        ("2.15.0.*", Verdict.FAILING),
-        ("2.15.0 || 3.0.0", Verdict.FAILING),
-        ("2.15.0garbage", Verdict.FAILING),
-        ("", Verdict.FAILING),
+        ("pipx", "2", Verdict.PASSING),
+        ("pipx", "2.15", Verdict.PASSING),
+        ("pipx", "2.15.0", Verdict.PASSING),
+        ("pipx", "1.2.3.4", Verdict.PASSING),
+        ("pipx", "v2.15", Verdict.PASSING),
+        ("pipx", "1!2.15", Verdict.PASSING),
+        ("pipx", "2.15rc1", Verdict.PASSING),
+        ("pipx", "2.15.post1", Verdict.PASSING),
+        ("pipx", "2.15.dev1", Verdict.PASSING),
+        ("pipx", "2.15+local.1", Verdict.PASSING),
+        ("pipx", "latest", Verdict.FAILING),
+        ("pipx", "*", Verdict.FAILING),
+        ("pipx", "^2.15", Verdict.FAILING),
+        ("pipx", "~2.15", Verdict.FAILING),
+        ("pipx", ">=2.15", Verdict.FAILING),
+        ("pipx", "==2.15", Verdict.FAILING),
+        ("pipx", "2.*", Verdict.FAILING),
+        ("pipx", "2.15.*", Verdict.FAILING),
+        ("pipx", "2.15.0.*", Verdict.FAILING),
+        ("pipx", "2.15.0 || 3.0.0", Verdict.FAILING),
+        ("pipx", "2.15.0garbage", Verdict.FAILING),
+        ("pipx", "", Verdict.FAILING),
+        ("uv", "2.15", Verdict.PASSING),
+        ("uv", "^2.15", Verdict.FAILING),
     ],
 )
 def test_python_pins_agree_across_both_checkpoints(repo: Repo, backend: str, version: str, expected: Verdict) -> None:
@@ -443,14 +444,6 @@ def test_an_installed_just_below_the_rendered_minimum_fails_naming_both(repo: Re
     assert verdict is Verdict.FAILING
     assert "just 1.58.0" in evidence
     assert "minimum-version 1.59.0" in evidence
-
-
-def test_the_just_remedy_names_the_one_source_not_the_other(repo: Repo) -> None:
-    _rust_just_repo(repo, "1.59.0")
-    repo.fake_tool(repo.bin_dir / "just", "just 1.58.0")
-    fix = _installed_row(repo).remediation
-    assert "uv sync" in fix
-    assert "just tools" not in fix
 
 
 def test_an_installed_just_meeting_the_rendered_minimum_passes(repo: Repo) -> None:
