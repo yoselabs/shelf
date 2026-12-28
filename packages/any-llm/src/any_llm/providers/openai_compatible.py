@@ -41,7 +41,7 @@ class OpenAICompatibleAdapter:
         if not key:
             msg = f"no OpenAI-compatible API key (env {self._api_key_env})"
             raise AnyLLMError(msg, retryable=False, hint="set the key or configure another provider")
-        from openai import AsyncOpenAI  # noqa: PLC0415
+        from openai import AsyncOpenAI
 
         endpoint = (self._base_url or "").strip()
         if endpoint:
@@ -59,7 +59,7 @@ class OpenAICompatibleAdapter:
         thinking_disabled: bool = True,  # noqa: ARG002
         parts: PromptParts | None = None,
     ) -> Completion:
-        from openai import APIError  # noqa: PLC0415
+        from openai import APIError
 
         client = self._client()
         model_id = model or self.default_model
