@@ -1,14 +1,109 @@
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
 import pytest
 from any_lease import Leases, OwnLimit
-from gate_runner.gate_lease import GATE_LEASE, LEASED_ENV, default_gate_slots, default_root, gate_holder, hold
+from gate_runner.gate_lease import GATE_LEASE, LEASED_ENV, default_gate_slots, default_root, gate_holder, hold, queue_order, suite_slot
+
+
+@pytest.mark.parametrize(
+    ("age", "background", "expected"),
+    [(0, False, ["short", "long"]), (301, False, ["long", "short"]), (0, True, ["short", "long"]), (301, True, ["long", "short"])],
+)
+def test_test_queue_prefers_short_interactive_runs_until_an_older_run_ages(
+    tmp_path: Path, age: int, expected: list[str], *, background: bool
+) -> None:
+    for name, created, seconds, low in (("long", 1000 - age, 600, background), ("short", 1000, 2, False)):
+        (tmp_path / f"{name}.json").write_text(json.dumps({"pid": os.getpid(), "created": created, "seconds": seconds, "background": low}))
+    (tmp_path / "dead.json").write_text(json.dumps({"pid": 999999999, "created": 0, "seconds": 1, "background": False}))
+    (tmp_path / "broken.json").write_text("{")
+    assert [p.stem for p in queue_order(tmp_path, now=1000)] == expected
+
+
+def test_background_test_runs_leave_one_slot_for_interactive_work(tmp_path: Path) -> None:
+    with suite_slot(tmp_path, slots=2, env={"GATE_BACKGROUND": "1"}, label="trial", say=lambda _: None):
+        held = Leases(tmp_path).holders("tests", OwnLimit(2))
+        assert [one.slot for one in held] == [0]
+        with suite_slot(tmp_path, slots=2, env={}, label="interactive", say=lambda _: None):
+            assert len(Leases(tmp_path).holders("tests", OwnLimit(2))) == 2
+
+
+def test_an_unusable_queue_falls_back_to_the_test_lease(tmp_path: Path) -> None:
+    (tmp_path / "test-queue").write_text("blocked")
+    said: list[str] = []
+    with suite_slot(tmp_path, slots=2, env={}, label="interactive", say=said.append):
+        assert len(Leases(tmp_path).holders("tests", OwnLimit(2))) == 1
+    assert any("queue unavailable" in line for line in said)
+
+
+@pytest.mark.parametrize("slots", [0, -1])
+def test_invalid_test_slot_counts_are_refused_before_joining_the_queue(tmp_path: Path, slots: int) -> None:
+    with pytest.raises(ValueError, match="at least 1"), suite_slot(tmp_path, slots=slots, env={}, label="invalid", say=lambda _: None):
+        pytest.fail("invalid capacity was accepted")
+
+
+def test_short_waiters_go_first_beside_a_runner_that_ignores_the_queue(tmp_path: Path) -> None:
+    queued = {name: threading.Event() for name in ("long", "short")}
+    ran: list[str] = []
+
+    def run(name: str, seconds: int) -> None:
+        with suite_slot(tmp_path, slots=1, env={"GATE_TEST_ESTIMATE": str(seconds)}, label=name, say=lambda _: queued[name].set()):
+            ran.append(name)
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        with Leases(tmp_path).acquire("tests", 1, label="older version"):
+            long = pool.submit(run, "long", 600)
+            assert queued["long"].wait(5)
+            short = pool.submit(run, "short", 1)
+            assert queued["short"].wait(5)
+        short.result(timeout=5)
+        long.result(timeout=5)
+    assert ran == ["short", "long"]
+
+
+def test_a_short_background_run_queues_behind_a_long_interactive_run(tmp_path: Path) -> None:
+    now = 1000
+    for name, seconds, background in (("trial", 1, True), ("interactive", 600, False)):
+        (tmp_path / f"{name}.json").write_text(
+            json.dumps({"pid": os.getpid(), "created": now, "seconds": seconds, "background": background})
+        )
+    assert [path.stem for path in queue_order(tmp_path, now=now)] == ["interactive", "trial"]
+
+
+def test_a_second_background_run_waits_while_interactive_work_uses_the_reserved_slot(tmp_path: Path) -> None:
+    waiting = threading.Event()
+
+    def trial() -> None:
+        with suite_slot(tmp_path, slots=2, env={"GATE_BACKGROUND": "1"}, label="second trial", say=lambda _: waiting.set()):
+            assert len(Leases(tmp_path).holders("tests", OwnLimit(2))) == 1
+
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with suite_slot(tmp_path, slots=2, env={"GATE_BACKGROUND": "1"}, label="first trial", say=lambda _: None):
+            second = pool.submit(trial)
+            assert waiting.wait(5)
+            with suite_slot(tmp_path, slots=2, env={}, label="interactive", say=lambda _: None):
+                assert len(Leases(tmp_path).holders("tests", OwnLimit(2))) == 2
+        second.result(timeout=5)
+
+
+def test_background_gates_leave_an_outer_gate_slot_for_interactive_work(tmp_path: Path) -> None:
+    waiting = threading.Event()
+    background = {"GATE_BACKGROUND": "1"}
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with hold(tmp_path, slots=2, wait_limit=5, label="trial", env=background, say=lambda _: None):
+            second = pool.submit(_hold, tmp_path, background, slots=2, once_said=waiting.set)
+            assert waiting.wait(5)
+            _, said = _hold(tmp_path, slots=2)
+            assert not said
+        second.result(timeout=5)
+
 
 if TYPE_CHECKING:
     from collections.abc import Callable

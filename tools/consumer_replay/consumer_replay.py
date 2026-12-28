@@ -164,7 +164,7 @@ def redirect_env(xdg: Path, scratch: Path) -> dict[str, str]:
     config = xdg / "git" / "config"
     config.parent.mkdir(parents=True, exist_ok=True)
     config.write_text(f'[url "file://{scratch}"]\n\tinsteadOf = {SHELF_URL}\n\tinsteadOf = {SHELF_URL}.git\n', encoding="utf-8")
-    return {"XDG_CONFIG_HOME": str(xdg), "UV_NO_GITHUB_FAST_PATH": "1"}
+    return {"XDG_CONFIG_HOME": str(xdg), "UV_NO_GITHUB_FAST_PATH": "1", "GATE_BACKGROUND": "1"}
 
 
 def redirect_works(env: dict[str, str], found: Candidate, cwd: Path) -> bool:

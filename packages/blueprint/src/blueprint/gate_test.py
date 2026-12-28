@@ -209,23 +209,25 @@ def run(
         else:
             plan = gate_units.with_settings(plan, gate_units.read_config(repo))
     test_env = {**env, **gate_units.read_config(repo).env}
+    passes = [{"argv": test_cmd[3:], "plan": plan}]
+    if not blank and leaves_slow_out(repo) and (slow_plan := _slow_plan(repo, config, plan, unit_keys)):
+        slow = commands(
+            repo,
+            receipts=slow_receipts(repo, receipts),
+            lease_root=lease_root,
+            pytest_args="",
+            cache=where,
+            whole=False,
+            unit_keys=unit_keys,
+            only="slow",
+        )[1]
+        passes.append({"argv": slow[3:], "plan": slow_plan})
+    test_cmd, plan = ([sys.executable, "-m", "gate_runner", "test-series"], json.dumps(passes)) if len(passes) > 1 else (test_cmd, plan)
     with scratch_root() as tmp:
         test_env.setdefault("PYTEST_DEBUG_TEMPROOT", tmp)
         if floor is not None:
             test_env["COVERAGE_FILE"] = str(Path(tmp) / "data")
         code = execute(test_cmd, cwd=repo, stdin=plan, env=test_env)[0]
-        if code == 0 and not blank and leaves_slow_out(repo) and (slow_plan := _slow_plan(repo, config, plan, unit_keys)):
-            slow = commands(
-                repo,
-                receipts=slow_receipts(repo, receipts),
-                lease_root=lease_root,
-                pytest_args="",
-                cache=where,
-                whole=False,
-                unit_keys=unit_keys,
-                only="slow",
-            )[1]
-            code = execute(slow, cwd=repo, stdin=slow_plan, env=test_env)[0]
         if code == 0 and floor is not None:
             report = [*toolchain.for_stack("python").argv("coverage", repo), "report", "--show-missing", f"--fail-under={floor:g}"]
             code = execute(report, cwd=repo, stdin="", env=test_env)[0]

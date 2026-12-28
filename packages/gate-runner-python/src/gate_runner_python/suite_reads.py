@@ -1,0 +1,129 @@
+from __future__ import annotations
+
+import ast
+from dataclasses import replace
+from pathlib import PurePosixPath
+from typing import TYPE_CHECKING
+
+from gate_runner_python.rules import SKIPPED_DIRS, Rules, _glob
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+def _owner(path: str, packages: set[str]) -> str | None:
+    match path.split("/"):
+        case ["packages", owner, *rest] if rest and owner in packages:
+            return owner
+        case _:
+            return None
+
+
+def _imports(tree: ast.AST, path: str) -> set[str]:
+    found: set[str] = set()
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Import):
+            found.update(alias.name.replace(".", "/") for alias in node.names)
+        elif isinstance(node, ast.ImportFrom):
+            prefix: list[str] = list(PurePosixPath(path).parent.parts)
+            prefix = prefix[: len(prefix) - node.level + 1] if node.level else []
+            base = "/".join([*prefix, *(node.module or "").split(".")]).rstrip("/")
+            found.add(base)
+            found.update(f"{base}/{alias.name}" for alias in node.names)
+        elif (
+            isinstance(node, ast.Constant)
+            and isinstance(node.value, str)
+            and (node.value.startswith("packages/") or all(part.isidentifier() for part in node.value.split(".")))
+        ):
+            found.add(node.value.replace(".", "/") if "/" not in node.value else node.value)
+    return found
+
+
+def _test_modules(test_files: set[str]) -> dict[str, set[str]]:
+    modules: dict[str, set[str]] = {}
+    for rel in test_files:
+        if rel.endswith(".py"):
+            module = rel[:-3].removesuffix("/__init__")
+            modules.setdefault(module, set()).add(rel)
+            modules.setdefault(PurePosixPath(module).name, set()).add(rel)
+            modules.setdefault("/".join(PurePosixPath(module).parts[2:]), set()).add(rel)
+    return modules
+
+
+def _test_imports(repo: Path, files: list[str], test_files: set[str], packages: set[str]) -> dict[str, set[str]] | SyntaxError | OSError:
+    modules = _test_modules(test_files)
+    imports: dict[str, set[str]] = {}
+    for rel in (path for path in files if path.endswith(".py")):
+        owner = _owner(rel, packages)
+        try:
+            tree = ast.parse((repo / rel).read_text(encoding="utf-8"), filename=rel)
+        except (SyntaxError, OSError) as error:
+            return error
+        for reference in _imports(tree, rel):
+            candidates = modules.get(reference, set()) | ({reference} if reference in test_files else set())
+            if reference.startswith("packages/") and "/tests/" in reference:
+                candidates |= {reference + ".py"}
+            if not reference.startswith("packages/") and owner and any(p.startswith(f"packages/{owner}/tests/") for p in candidates):
+                candidates = {p for p in candidates if p.startswith(f"packages/{owner}/tests/")}
+            for target in candidates:
+                imports.setdefault(rel, set()).add(target)
+                imports[rel].update(
+                    p for p in test_files if p.endswith("/__init__.py") and target.startswith(p.removesuffix("__init__.py"))
+                )
+    return imports
+
+
+def _root_reads(rules: Rules, imports: dict[str, set[str]]) -> dict[str, tuple[str, ...]]:
+    reads = {key: set(paths) for key, paths in rules.repo_reads.items()}
+    for rel, targets in imports.items():
+        if not rules.repo_tests or not rel.startswith(f"{rules.repo_tests}/"):
+            continue
+        name = PurePosixPath(rel).name
+        if name.startswith("test_") and not rules.keyed(name):
+            continue
+        seen: set[str] = set()
+        pending = list(targets)
+        while pending:
+            target = pending.pop()
+            if target not in seen:
+                seen.add(target)
+                pending.extend(imports.get(target, ()))
+        reads.setdefault(name if name.startswith("test_") else "*", set()).update(seen)
+    return {key: tuple(sorted(paths)) for key, paths in reads.items()}
+
+
+def with_test_readers(repo: Path, rules: Rules, packages: set[str], plugins: set[str]) -> Rules:
+    files = Rules(reads={"*": ("*",)}).read_files(repo, "*")
+    files = [rel for rel in files if not SKIPPED_DIRS & set(rel.split("/"))]
+    test_files = {rel for rel in files if (owner := _owner(rel, packages)) and rel.startswith(f"packages/{owner}/tests/")}
+    imports = _test_imports(repo, files, test_files, packages)
+    if isinstance(imports, SyntaxError | OSError):
+        return replace(
+            rules,
+            reads={**rules.reads, "packages/*/tests/*": tuple(sorted(packages))},
+            repo_reads={**rules.repo_reads, "*": (*rules.repo_reads.get("*", ()), "packages/*/tests/*")},
+            known_files=tuple(files),
+        )
+    reads = {pattern: set(names) for pattern, names in rules.reads.items()}
+    for plugin in plugins:
+        reads.setdefault(f"packages/{plugin}/tests/*", set()).update(packages)
+    for rel, targets in imports.items():
+        owner = _owner(rel, packages)
+        for target in targets:
+            if _owner(target, packages) != owner or rel not in test_files:
+                reads.setdefault(target, set()).update({owner} if owner and rel in test_files else packages)
+    pending = [rel for rel in imports if rel in test_files]
+    while pending:
+        rel = pending.pop()
+        readers = {name for pattern, names in reads.items() if _glob(rel, pattern) for name in names}
+        for target in imports[rel]:
+            before = set(reads.get(target, ()))
+            reads.setdefault(target, set()).update(readers)
+            if reads[target] != before and target in imports:
+                pending.append(target)
+    return replace(
+        rules,
+        reads={pattern: tuple(sorted(names)) for pattern, names in reads.items()},
+        repo_reads=_root_reads(rules, imports),
+        known_files=tuple(files),
+    )

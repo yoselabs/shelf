@@ -68,6 +68,70 @@ def _ran(root: Path) -> list[str]:
     return log.read_text().splitlines() if log.exists() else []
 
 
+@pytest.mark.parametrize("cached", [(), ("main",), ("main", "slow")])
+def test_two_passes_share_one_slot_and_cached_passes_take_none(root: Path, cached: tuple[str, ...]) -> None:
+    (root / "runner.py").write_text(
+        "import os\nfrom pathlib import Path\nfrom any_lease import Leases, OwnLimit\n"
+        'held = Leases(Path(os.environ["GATE_LEASE_ROOT"])).holders("tests", OwnLimit(2))\n'
+        "assert len(held) == 1 and held[0].holder is not None\n"
+        'Path("slots.log").open("a").write(str(held[0].holder.created) + "\\n")\n' + RUNNER
+    )
+    passes = []
+    for name in ("main", "slow"):
+        receipts = root / f"{name}.json"
+        if name in cached:
+            Receipts(receipts).record(name, "key")
+        passes.append(
+            {
+                "argv": [
+                    "test",
+                    "--receipts",
+                    str(receipts),
+                    "--lease-root",
+                    str(root / "leases"),
+                    "--cwd",
+                    str(root),
+                    "--",
+                    sys.executable,
+                    "runner.py",
+                ],
+                "plan": f"{name}\tkey\n",
+            }
+        )
+    assert main(["test-series"], stdin=io.StringIO(json.dumps(passes))) == 0
+    slots = root / "slots.log"
+    assert (set(slots.read_text().splitlines()) if slots.exists() else set()) == (
+        set() if len(cached) == 2 else {slots.read_text().splitlines()[0]}
+    )
+    assert not Leases(root / "leases").holders("tests", 1)
+    assert _ran(root) == [name for name in ("main", "slow") if name not in cached]
+    assert all(Receipts(root / f"{name}.json").has(name, "key") for name in ("main", "slow"))
+
+
+def test_a_series_stops_after_a_failed_pass_and_keeps_the_slot_until_the_runner_exits(root: Path) -> None:
+    passes = [
+        {
+            "argv": [
+                "test",
+                "--receipts",
+                str(root / "r.json"),
+                "--lease-root",
+                str(root / "leases"),
+                "--cwd",
+                str(root),
+                "--",
+                sys.executable,
+                "runner.py",
+            ],
+            "plan": f"{name}\tkey\n",
+        }
+        for name in ("bad", "slow")
+    ]
+    assert main(["test-series"], stdin=io.StringIO(json.dumps(passes))) == 1
+    assert _ran(root) == ["bad"]
+    assert not Leases(root / "leases").holders("tests", 1)
+
+
 def test_a_unit_runs_and_its_green_result_is_not_run_again_under_the_same_key(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert _go(root, "a\tk1\n", capsys=capsys)[0] == 0
     assert _ran(root) == ["a"]
@@ -126,7 +190,11 @@ def test_the_runners_output_reaches_the_caller(root: Path, capsys: pytest.Captur
     assert "output from the runner" in _go(root, "chatty\t\n", capsys=capsys)[1]
 
 
-def test_a_runner_that_outlives_the_wall_limit_is_stopped_and_named(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
+@pytest.mark.parametrize("background", ["0", "1"])
+def test_a_runner_that_outlives_the_wall_limit_is_stopped_and_named(
+    root: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, background: str
+) -> None:
+    monkeypatch.setenv("GATE_BACKGROUND", background)
     code, _out, err = _go(root, "hang\tk\n", "--wall", "1", capsys=capsys)
     assert code == 1
     assert "wall limit" in err

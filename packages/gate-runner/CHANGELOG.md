@@ -6,6 +6,10 @@ AI-facing only: one line per contract-shape change, arrow notation.
 
 - additive ⇒ `test --stall S`, `run_runner(stall=300)`: stop silent trees without CPU progress, 0 disables; stopped runs record no passes and release their slot; `REPEAT_WAIT_NOTICE` 300 -> 120, so a run waiting on a lease is never silent as long as the stall window.
 
+- Production slot coordination modules are `slot_queue` and `slot_session`, with `SlotSession` and `RunArguments`; background runs retain every original hang limit.
+- `test-series` reads JSON `{argv, plan}` passes, retaining one lazily acquired test slot across them; each pass keeps its own receipts. Test waiters run short-first from plan size and machine history, become FIFO after 300 s, ignore dead waiters and fall back to ordinary leases if the queue is unusable. `$GATE_BACKGROUND=1` queues behind interactive work until aged, uses at most `test slots - 1` slots (one on a single-slot box), and retains the original runner and step hang limits.
+- Background gates also leave one outer gate slot free where there are two or more, so interactive runs can reach the reserved test slot.
+
 ## 0.15.0
 
 - additive ⇒ per-box `gate-runner/runs.jsonl` beside the lease cache (`XDG_CACHE_HOME`, override `GATE_RUN_HISTORY`): one bounded, best-effort append per gate with commit, verdict, step and slot timings, load, suite counts and slow-test detail; rotate at 4 MiB, keeping one archive.
