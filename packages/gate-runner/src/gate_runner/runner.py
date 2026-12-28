@@ -12,15 +12,16 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
-__all__ = ["RUNNER_IDLE_S", "CappedError", "CappedResult", "RunResult", "run_capped_tree", "run_runner"]
+__all__ = ["RUNNER_IDLE_S", "RUNNER_STALL_S", "CappedError", "CappedResult", "RunResult", "run_capped_tree", "run_runner"]
 
 RUNNER_IDLE_S = 1500.0
+RUNNER_STALL_S = 300.0
 
 
 @dataclass(frozen=True)
 class RunResult:
     returncode: int | None
-    stopped: Literal["wall", "idle", "stopped", "rss"] | None
+    stopped: Literal["wall", "idle", "stall", "stopped", "rss"] | None
 
     @property
     def ok(self) -> bool:
@@ -34,10 +35,13 @@ def run_runner(
     cwd: Path,
     wall: float,
     idle: float,
+    stall: float = RUNNER_STALL_S,
     on_output: Callable[[str], None] | None = None,
     env: Mapping[str, str] | None = None,
 ) -> RunResult:
-    result = run_process([*runner, *units], cwd=cwd, env=env, on_stdout=on_output, on_stderr=on_output, timeout=wall, idle=idle)
+    result = run_process(
+        [*runner, *units], cwd=cwd, env=env, on_stdout=on_output, on_stderr=on_output, timeout=wall, idle=idle, stall=stall or None
+    )
     return RunResult(result.returncode, result.timed_out)
 
 

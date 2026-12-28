@@ -93,6 +93,21 @@ def test_a_run_that_goes_silent_is_stopped_by_the_idle_limit(project: Callable[.
     assert outcome.stages[0].stopped == "idle"
 
 
+def test_stall_never_awards_a_pass_even_with_a_zero_exit_code() -> None:
+    outcome = run_module.Outcome((run_module.Stage("parallel", 0, 0.2, "stall"),))
+    assert not outcome.ok
+    assert outcome.passed == ()
+
+
+def test_the_cli_names_the_stall_and_its_duration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "pytest.py").write_text("import time\ntime.sleep(30)\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["run", "--stall", "0.2", "."]) == 1
+    assert "no output and no CPU for 0.2 s; process tree stopped" in capsys.readouterr().err
+
+
 @pytest.mark.slow(budget=60, reason="starts real pytest with the installed sandbox plugins: 18 s at load 38 for a 0.2 s test (2026-12-16)")
 def test_the_output_of_every_stage_reaches_the_caller(project: Callable[..., Path]) -> None:
     root = project(a="def test_a():\n    print('hello from a test')\n")

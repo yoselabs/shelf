@@ -89,7 +89,7 @@ from gate_runner.pre_push import PrePush, run_pre_push
 from gate_runner.receipts import Receipts
 from gate_runner.recorder import recorder
 from gate_runner.runlog import RunLog, open_run
-from gate_runner.runner import RUNNER_IDLE_S, RunResult, run_runner
+from gate_runner.runner import RUNNER_IDLE_S, RUNNER_STALL_S, RunResult, run_runner
 from gate_runner.scope import scope_steps
 from gate_runner.state import GateState, common_dir
 from gate_runner.steps import Step, run_and_report
@@ -165,7 +165,8 @@ def _run_under_lease(
         if not todo:
             return todo, None
         env = {**scrub(os.environ), PASSED_ENV: str(passed), "GATE_LEASE_ROOT": str(root)}
-        return todo, run_runner(args.runner, [path for path, _ in todo], cwd=cwd, wall=args.wall, idle=args.idle, on_output=_show, env=env)
+        limits = {"wall": args.wall, "idle": args.idle, "stall": args.stall}
+        return todo, run_runner(args.runner, [path for path, _ in todo], cwd=cwd, env=env, on_output=_show, **limits)
 
 
 def _test(args: argparse.Namespace, stdin: TextIO) -> int:
@@ -213,7 +214,10 @@ def _run_planned(args: argparse.Namespace, plan: list[tuple[str, str]], receipts
     skipped, secs = len(plan) - len(todo), time.monotonic() - began
     notice(f"test: ran {len(todo)} of {len(plan)} suite(s), {skipped} unchanged since they passed -- {secs:.0f}s")
     if outcome.stopped:
-        notice(f"the runner was stopped by the {outcome.stopped} limit")
+        if outcome.stopped == "stall":
+            notice(f"no output and no CPU for {args.stall:g} s; process tree stopped")
+        else:
+            notice(f"the runner was stopped by the {outcome.stopped} limit")
     for path, key in todo:
         if key and (outcome.ok or (not outcome.stopped and path in named)):
             receipts.record(path, key)
@@ -460,6 +464,7 @@ def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None) -> i
     )
     test.add_argument("--wall", type=float, default=3600.0, help="seconds the runner may take before its tree is stopped")
     test.add_argument("--idle", type=float, default=RUNNER_IDLE_S, help="seconds the runner may stay silent before its tree is stopped")
+    test.add_argument("--stall", type=float, default=RUNNER_STALL_S, help="seconds without output or CPU progress (0 disables)")
     test.add_argument("--cwd", default=".", help="where the runner runs (default: here)")
     test.add_argument("runner", nargs=argparse.REMAINDER, metavar="-- RUNNER", help="the command; the units are appended to it")
     for verb, help_text in (

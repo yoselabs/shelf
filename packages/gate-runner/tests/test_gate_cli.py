@@ -12,9 +12,10 @@ from typing import TYPE_CHECKING
 import pytest
 from any_lease import Leases
 from gate_runner import notice as descriptors
-from gate_runner.cli import main
+from gate_runner.cli import REPEAT_WAIT_NOTICE, main
 from gate_runner.cli import notice as cli_notice
 from gate_runner.receipts import Receipts
+from gate_runner.runner import RUNNER_STALL_S
 from gate_runner.state import GateState
 
 if TYPE_CHECKING:
@@ -136,6 +137,18 @@ def test_a_runner_that_goes_silent_is_stopped_by_the_idle_limit(root: Path, caps
     code, _out, err = _go(root, "hang\tk\n", "--idle", "1", capsys=capsys)
     assert code == 1
     assert "idle limit" in err
+
+
+def test_a_stalled_runner_records_no_pass_and_releases_its_slot(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    code, out, err = _go(root, "hang\tk\n", "--stall", "0.2", capsys=capsys)
+    assert code == 1
+    assert "no output and no CPU for 0.2 s; process tree stopped" in out + err
+    assert not (root / "receipts.json").exists()
+    assert not Leases(root / "leases").holders("tests", 1)
+
+
+def test_a_lease_waiter_speaks_well_inside_the_stall_window() -> None:
+    assert 2 * REPEAT_WAIT_NOTICE < RUNNER_STALL_S
 
 
 def test_no_runner_is_a_usage_error(root: Path, capsys: pytest.CaptureFixture[str]) -> None:

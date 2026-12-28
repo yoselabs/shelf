@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- additive ⇒ `run --stall S`, `run_tests(stall=300)`: stop stages without output or CPU progress, 0 disables; `Stage.stopped == "stall"` prevents pass receipts and reports the duration; wall/idle limits remain.
+
 - A change to a package's own `README.md` or `CHANGELOG.md` selects no package suite; markdown anywhere deeper in the package still does.
 - Serial and quarantine pytest processes share one box-wide `serial` lease under `$GATE_LEASE_ROOT`; waits use gate notices outside stage timeouts, and a live `GATE_RUNNER_SERIAL` parent waives the lease for nested runs.
 - A stage's stdout reaches the caller as pytest writes it, progress marks included (needs stream-proc with `on_stdout_chunk`); `--idle` and `run_tests(idle=)` default 600 -> 1200, above a 900 s test timeout.

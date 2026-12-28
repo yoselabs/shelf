@@ -23,9 +23,10 @@ from gate_runner_python.toolchain import argv
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
-__all__ = ["STAGE_IDLE_S", "Outcome", "Stage", "run_tests"]
+__all__ = ["STAGE_IDLE_S", "STAGE_STALL_S", "Outcome", "Stage", "run_tests"]
 
 STAGE_IDLE_S = 1200.0
+STAGE_STALL_S = 300.0
 
 _NO_TESTS = 5
 _UNKNOWN_SIZE = 1200
@@ -41,7 +42,7 @@ class Stage:
     name: str
     returncode: int | None
     seconds: float
-    stopped: Literal["wall", "idle", "stopped", "rss"] | None
+    stopped: Literal["wall", "idle", "stall", "stopped", "rss"] | None
 
 
 @dataclass(frozen=True)
@@ -158,6 +159,7 @@ def run_tests(
     workers: int | None = 1,
     wall: float = 3600.0,
     idle: float = STAGE_IDLE_S,
+    stall: float = STAGE_STALL_S,
     env: Mapping[str, str],
     on_output: Callable[[str], None] | None = None,
     extra: Sequence[str] = (),
@@ -203,6 +205,7 @@ def run_tests(
                 on_stderr=on_output,
                 timeout=wall,
                 idle=idle,
+                stall=stall or None,
             )
         if forward is not None:
             forward.close()
