@@ -4,11 +4,12 @@ from pathlib import Path
 
 import pytest
 from blueprint.concerns.git_hooks.hooks import hooks_in
+from gate_runner_python.graph import package_path
 
 _ROOT = Path(__file__).resolve().parents[1]
 _CONFIGS = {
     "the shelf's own hook config": _ROOT / ".config" / "pre-commit-config.yaml",
-    "the recipe blueprint writes": _ROOT / "packages" / "blueprint" / "src" / "blueprint" / "recipes" / "pre-commit-config.yaml",
+    "the recipe blueprint writes": package_path(_ROOT, "blueprint") / "src" / "blueprint" / "recipes" / "pre-commit-config.yaml",
 }
 
 

@@ -155,6 +155,10 @@ def test_upgrade_checks_apply_plan_and_pin_but_never_gate(tmp_path: Path) -> Non
 
 
 def test_upgrade_commands_use_the_preview_verification_seam(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text('[tool.uv.workspace]\nmembers = ["packages/*"]\n')
+    for name in ("blueprint", "any-knowledge"):
+        (tmp_path / "packages" / name).mkdir(parents=True)
+        (tmp_path / "packages" / name / "pyproject.toml").write_text("")
     candidate = cr.Candidate(tmp_path, "a" * 40, "1.0.0", "blueprint-v1.0.0")
     assert cr.real_commands(mode="upgrade").engine(candidate)[-1].endswith("preview_apply.py")
 

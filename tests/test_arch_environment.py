@@ -3,8 +3,9 @@ from __future__ import annotations
 import ast
 from pathlib import Path
 
+from gate_runner_python.graph import member_paths
+
 _ROOT = Path(__file__).resolve().parent.parent
-_PACKAGES = _ROOT / "packages"
 
 _OWNER_PACKAGES = frozenset({"app-dirs"})
 _OWNER_MODULES = frozenset({"layered-config/src/layered_config/env.py"})
@@ -18,14 +19,9 @@ _ALLOWLIST = {
 }
 
 
-def _is_edge(path: Path) -> bool:
-    rel = path.relative_to(_PACKAGES)
-    return (
-        rel.parts[0] in _OWNER_PACKAGES
-        or rel.as_posix() in _OWNER_MODULES
-        or path.name in {"__main__.py", "cli.py"}
-        or path.name.startswith("cli_")
-    )
+def _is_edge(rel: str) -> bool:
+    name = rel.rsplit("/", 1)[-1]
+    return rel.split("/", 1)[0] in _OWNER_PACKAGES or rel in _OWNER_MODULES or name in {"__main__.py", "cli.py"} or name.startswith("cli_")
 
 
 def _reads_in(source: str) -> list[tuple[int, str]]:
@@ -47,21 +43,22 @@ def _reads(path: Path) -> list[tuple[int, str]]:
 
 
 def scan(root: Path) -> list[str]:
-    packages = root / "packages"
+    directories = member_paths(root)
     found = {}
-    for path in sorted(packages.glob("*/src/**/*.py")):
-        if hits := _reads(path):
-            found[path.relative_to(packages).as_posix()] = hits
+    for name, directory in directories.items():
+        for path in sorted((root / directory / "src").rglob("*.py")):
+            if hits := _reads(path):
+                found[f"{name}/{path.relative_to(root / directory).as_posix()}"] = hits
     problems = [
         f"{rel}: os.environ / os.getenv / Path.home() belong to __main__, cli modules, layered_config.env and app-dirs; "
         f"take `env: Mapping[str, str]` (and `home: Path`) instead: {hits}"
         for rel, hits in found.items()
-        if not _is_edge(packages / rel) and rel not in _ALLOWLIST
+        if not _is_edge(rel) and rel not in _ALLOWLIST
     ]
     problems += [
         f"{rel}: no longer reads the environment, remove it from _ALLOWLIST"
         for rel in sorted(_ALLOWLIST)
-        if _is_edge(path := packages / rel) or not path.is_file() or not _reads(path)
+        if _is_edge(rel) or not (path := root / directories[rel.split("/")[0]] / rel.split("/", 1)[1]).is_file() or not _reads(path)
     ]
     problems += [
         f"{rel}: each allowlisted file needs a one-line reason" for rel, reason in sorted(_ALLOWLIST.items()) if not reason.strip()
@@ -89,11 +86,11 @@ def test_the_detector_sees_every_read_shape() -> None:
 def test_the_edge_is_main_cli_and_the_owners() -> None:
     edge = ("a/src/a/__main__.py", "a/src/a/cli.py", "a/src/a/cli_run.py", "layered-config/src/layered_config/env.py", "app-dirs/src/x.py")
     for rel in edge:
-        assert _is_edge(_PACKAGES / rel), rel
+        assert _is_edge(rel), rel
     for rel in (
         "a/src/a/core.py",
         "a/src/a/client.py",
         "child-env/src/child_env/__init__.py",
         "layered-config/src/layered_config/layers.py",
     ):
-        assert not _is_edge(_PACKAGES / rel), rel
+        assert not _is_edge(rel), rel

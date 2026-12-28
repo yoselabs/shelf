@@ -215,8 +215,9 @@ def test_comparing_an_untyped_string_is_clean(tmp_path: Path) -> None:
 
 
 def test_the_closed_set_is_resolved_across_modules(tmp_path: Path) -> None:
+    plant(exhaustive_rule(tmp_path), tmp_path, "")
     src = tmp_path / "packages/pkg/src/pkg"
-    src.mkdir(parents=True)
+    src.mkdir(parents=True, exist_ok=True)
     (src / "kinds.py").write_text(_ENUM, encoding="utf-8")
     (src / "use.py").write_text(
         "from pkg.kinds import Verdict\ndef f(v: Verdict) -> bool:\n    return v in (Verdict.PASS, Verdict.FAIL)\n", encoding="utf-8"

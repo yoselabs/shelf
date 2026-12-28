@@ -8,6 +8,8 @@ from importlib.metadata import packages_distributions
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from gate_runner_python.graph import member_paths
+
 from tests.python_imports import imported_modules
 
 if TYPE_CHECKING:
@@ -49,11 +51,19 @@ def _declared(pyproject: Path) -> set[str]:
 
 
 def _workspace_modules(repo: Path) -> set[str]:
-    return {entry.stem for src in repo.glob("packages/*/src") for entry in src.iterdir() if entry.is_dir() or entry.suffix == ".py"}
+    return {
+        entry.stem
+        for directory in member_paths(repo).values()
+        for src in [repo / directory / "src"]
+        for entry in src.iterdir()
+        if entry.is_dir() or entry.suffix == ".py"
+    }
 
 
 def _with_tests(repo: Path) -> list[Path]:
-    return [package for package in sorted(repo.glob("packages/*")) if any((package / "tests").rglob("*.py"))]
+    return [
+        package for package in (repo / directory for directory in member_paths(repo).values()) if any((package / "tests").rglob("*.py"))
+    ]
 
 
 @cache
@@ -101,6 +111,7 @@ def test_every_packages_dev_group_carries_what_the_root_pytest_configuration_nee
 
 
 def test_the_check_sees_a_missing_declaration_and_a_missing_baseline(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text('[tool.uv.workspace]\nmembers = ["packages/*"]\n')
     pkg = tmp_path / "packages" / "demo"
     (pkg / "tests").mkdir(parents=True)
     (pkg / "src" / "demo").mkdir(parents=True)

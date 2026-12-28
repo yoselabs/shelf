@@ -6,17 +6,17 @@ import sys
 from typing import TYPE_CHECKING
 
 from blueprint import code_files, findings, gate_py
+from blueprint.projects import python_members
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-_PACKAGES = "packages"
 _TIMEOUT = 3600.0
 
 
 def _reached_packages(folder: Path) -> list[str] | None:
     done = subprocess.run(
-        [sys.executable, "-m", "gate_runner_python", _PACKAGES], cwd=folder, capture_output=True, text=True, check=False, timeout=_TIMEOUT
+        [sys.executable, "-m", "gate_runner_python", "packages"], cwd=folder, capture_output=True, text=True, check=False, timeout=_TIMEOUT
     )
     return done.stdout.split() if done.returncode == 0 else None
 
@@ -27,14 +27,15 @@ def _changed(folder: Path) -> list[str] | None:
 
 def selected(folder: Path) -> list[str] | None:
     files = gate_py.code(folder, code_files.PYTHON)
-    if files is None or not (folder / _PACKAGES).is_dir():
+    members = python_members(folder)
+    if files is None or not members:
         return files
     reached = _reached_packages(folder)
-    every = {p.parent.name for p in sorted((folder / _PACKAGES).glob("*/pyproject.toml"))}
+    every = set(members)
     if reached is None or every <= set(reached):
         return files
-    prefixes = tuple(f"{_PACKAGES}/{name}/" for name in reached)
-    outside = [f for f in files if not f.startswith(f"{_PACKAGES}/")]
+    prefixes = tuple(f"{members[name]}/" for name in reached if name in members)
+    outside = [f for f in files if not f.startswith(tuple(f"{path}/" for path in members.values()))]
     if not reached:
         picked = _changed(folder)
         if picked is not None and not set(outside) & set(picked):

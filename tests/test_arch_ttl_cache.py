@@ -5,6 +5,7 @@ import re
 from pathlib import Path
 
 import pytest
+from gate_runner_python.graph import member_paths
 
 _ROOT = Path(__file__).resolve().parent.parent
 _OWNER = "any_ttl_cache"
@@ -39,7 +40,7 @@ def _offending_statements(source: str) -> list[str]:
 
 @pytest.mark.slow(budget=60, reason="Parses and walks every package source AST to find SQL expiry ownership violations.")
 def test_sql_on_an_expiry_column_lives_only_in_the_ttl_cache_package() -> None:
-    sources = [p for p in (_ROOT / "packages").glob("*/src/**/*.py") if _OWNER not in p.parts]
+    sources = [p for directory in member_paths(_ROOT).values() for p in (_ROOT / directory / "src").rglob("*.py") if _OWNER not in p.parts]
     assert sources, "no package sources found; the walk is vacuous"
     offenders = {str(p.relative_to(_ROOT)): hits for p in sources if (hits := _offending_statements(p.read_text(encoding="utf-8")))}
     assert not offenders, (

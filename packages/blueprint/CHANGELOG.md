@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Library repos with several code bases use `python/` and `typescript/`, keeping each workspace and its member packages in that folder. Detection checks every code base, including pnpm workspaces; libraries need no server session.
+- Shelf upgrades take package subdirectories from the target engine's release inventory, moving uv sources and direct Git requirements together with their tag when packages move from `packages/<name>` to `python/<name>`.
 - Fix: a finishing gate run keeps the lock on its temp folder until the folder is gone, so another run's cleanup cannot remove it first and fail the finished run.
 - Everyday tests and hooks inherit gate-runner-python's CPU budget warnings and disabled Hypothesis deadlines. Full-suite and release runs set `GATE_TEST_BUDGET=strict`, retaining both failures; hard process timeouts are unchanged.
 - Counted path exclusions matching only project sample data need no approval and their records no longer fail the escapes check; recorded settings follow git renames only when matched files and rule codes stay the same (shelf-qoh5.26).

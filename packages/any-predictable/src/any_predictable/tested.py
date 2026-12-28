@@ -10,7 +10,7 @@ if TYPE_CHECKING:
 
     from any_arch import Source
 
-TESTS_SCOPE = ("packages/*/tests/**/*.py",)
+TESTS_SCOPE = ("{member}/tests/**/*.py",)
 _GIVEN = {"hypothesis.given", "hypothesis.core.given"}
 
 

@@ -3,10 +3,11 @@ from __future__ import annotations
 import tomllib
 from pathlib import Path
 
+from gate_runner_python.graph import member_paths, package_path, repository
+
 _ROOT = Path(__file__).resolve().parents[1]
-_CATALOG = _ROOT / "catalog"
-_PACKAGES = _ROOT / "packages"
-_SKILLS = _ROOT / "skills"
+_CATALOG = repository(_ROOT) / "catalog"
+_SKILLS = repository(_ROOT) / "skills"
 
 _SKILL_KIND = "skill"
 
@@ -31,9 +32,7 @@ def test_every_catalog_entry_names_a_real_package_or_skill() -> None:
         name
         for name, cfg, _ in _entries()
         if not (
-            (_SKILLS / str(cfg.get("unit", name)) / "SKILL.md").is_file()
-            if cfg.get("kind") == _SKILL_KIND
-            else (_PACKAGES / name / "pyproject.toml").is_file()
+            (_SKILLS / str(cfg.get("unit", name)) / "SKILL.md").is_file() if cfg.get("kind") == _SKILL_KIND else name in member_paths(_ROOT)
         )
     ]
     assert not missing, f"catalog entries with no package/skill on disk: {missing}"
@@ -41,7 +40,7 @@ def test_every_catalog_entry_names_a_real_package_or_skill() -> None:
 
 def test_every_package_has_a_catalog_entry() -> None:
     catalogued = {name for name, _, _ in _entries()}
-    on_disk = {p.parent.name for p in _PACKAGES.glob("*/pyproject.toml")}
+    on_disk = set(member_paths(_ROOT))
     assert on_disk, "no packages found — the walk is vacuous"
     uncatalogued = sorted(on_disk - catalogued)
     assert not uncatalogued, f"package(s) with no catalog entry, so no consumer can find them: {uncatalogued}"
@@ -52,7 +51,7 @@ def test_catalog_release_matches_the_package_version() -> None:
     for name, cfg, path in _entries():
         if cfg.get("kind") == _SKILL_KIND:
             continue
-        version = tomllib.loads((_PACKAGES / name / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
+        version = tomllib.loads((package_path(_ROOT, name) / "pyproject.toml").read_text(encoding="utf-8"))["project"]["version"]
         expected = f"{name}-v{version}"
         actual = cfg.get("release")
         if actual != expected:

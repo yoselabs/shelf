@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 import tomllib
 from typing import TYPE_CHECKING
 
@@ -38,6 +37,6 @@ def equivalent(old: str, new: str, versions: dict[str, tuple[str, str, str]], fl
             path, old_version, new_version = versions[name]
             if workspace == path and previous.get("version") == old_version and current.get("version") == new_version:
                 current["version"] = old_version
-        if isinstance(workspace, str) and re.fullmatch(r"packages/[^/]+", workspace):
+        if isinstance(workspace, str):
             _requires_dist(previous.get("metadata", {}), current.get("metadata", {}), floor)
     return before == after

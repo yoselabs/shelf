@@ -2,10 +2,9 @@ from __future__ import annotations
 
 import ast
 from collections import defaultdict
-from typing import TYPE_CHECKING
+from pathlib import Path
 
-if TYPE_CHECKING:
-    from pathlib import Path
+from gate_runner_python.graph import member_paths
 
 _ALLOWED: dict[str, str] = {
     "Outcome": (
@@ -49,8 +48,9 @@ def _clashes(sources: dict[str, str]) -> dict[str, list[str]]:
 
 def _shelf_sources(root: Path) -> dict[str, str]:
     sources: dict[str, list[str]] = defaultdict(list)
-    for path in (root / "packages").glob("*/src/**/*.py"):
-        sources[path.relative_to(root / "packages").parts[0]].append(path.read_text(encoding="utf-8"))
+    for directory in member_paths(root).values():
+        for path in (root / directory / "src").rglob("*.py"):
+            sources[Path(directory).name].append(path.read_text(encoding="utf-8"))
     return {package: "\n".join(texts) for package, texts in sources.items()}
 
 
