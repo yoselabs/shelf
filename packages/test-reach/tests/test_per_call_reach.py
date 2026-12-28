@@ -1,3 +1,4 @@
+import sys
 from pathlib import Path
 
 import pytest
@@ -15,14 +16,15 @@ def test_reach_names_executed_functions_not_imports_or_tests(tmp_path: Path) -> 
     write(
         tmp_path,
         {
-            "src/app/fee.py": "def late_fee(days):\n    return days * 2\n\n\ndef unused():\n    return 0\n",
-            "tests/test_fee.py": "from app.fee import late_fee\n\n\ndef test_late_fee():\n    assert late_fee(3) == 6\n",
+            "src/reach_probe_namespace/fee.py": "def late_fee(days):\n    return days * 2\n\n\ndef unused():\n    return 0\n",
+            "tests/test_fee.py": "from reach_probe_namespace.fee import late_fee\n\n\ndef test_late_fee():\n    assert late_fee(3) == 6\n",
         },
     )
     ran = run(tmp_path, ["tests/test_fee.py::test_late_fee", "tests/test_none.py::test_missing"])
-    fee = "src/app/fee.py"
+    fee = "src/reach_probe_namespace/fee.py"
     assert ran["tests/test_fee.py::test_late_fee"] == Reach(frozenset({fee}), frozenset({(fee, "late_fee")}), True)
     assert not ran["tests/test_none.py::test_missing"].passed
+    assert "reach_probe_namespace" not in sys.modules
 
 
 @pytest.mark.slow(budget=150, reason="a real pytest session with tmp_path under coverage: 26 s alone, 71 s beside other gates")

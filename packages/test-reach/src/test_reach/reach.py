@@ -62,7 +62,10 @@ def _importable(root: Path, folders: Iterable[str]) -> Generator[None]:
     def purge() -> None:
         for name, module in list(sys.modules.items()):
             origin = getattr(module, "__file__", None)
-            if isinstance(origin, str) and Path(origin).is_relative_to(root):
+            locations: Iterable[str] = getattr(module, "__path__", ())
+            if (isinstance(origin, str) and Path(origin).is_relative_to(root)) or any(
+                Path(path).is_relative_to(root) for path in locations
+            ):
                 del sys.modules[name]
 
     importlib.invalidate_caches()

@@ -211,11 +211,11 @@ def _row(chk: Check, sub: Sub, state: State, today: date, dead: list[str], *, ro
         ),
         None,
     )
-    if waiver is not None and verdict.is_quiet:
+    if waiver is not None and verdict is Verdict.PASSING and not excused:
         dead.append(f"waiver `{waiver.id}` is unused: its checkpoint passes without it; delete it")
     elif waiver is not None and verdict is Verdict.NOT_CHECKED:
         evidence = f"waiver ignored: a waiver cannot excuse a check that could not judge ({evidence})"
-    elif waiver is not None:
+    elif waiver is not None and verdict.is_bad:
         evidence = (
             f"waived until {waiver.until.isoformat()} ({waiver.days_left(today)} days left): {waiver.reason.strip()} (saw: {evidence})"  # type: ignore[union-attr]
         )
