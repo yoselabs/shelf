@@ -715,3 +715,58 @@ def test_workspace_members_select_dependents_from_git_paths(tmp_path: Path, *, n
     assert affected.affected(root, [shared]) == [f"{prefix}app/tests", f"{prefix}base/tests"]
     private = (root / prefix / "app/tests/test_reader.py").relative_to(tmp_path).as_posix()
     assert affected.affected(root, [private]) == [f"{prefix}app/tests"]
+
+
+@pytest.mark.parametrize(
+    "reference",
+    [
+        "from packages.base.tests.test_case import value",
+        'path = "packages/base/tests/test_case.py"',
+        'path = "packages/*/tests/*.py"',
+    ],
+)
+def test_root_test_references_select_the_root_test_without_selecting_package_readers(repo: Path, reference: str) -> None:
+    (repo / "tests").mkdir()
+    (repo / "tests/test_shared.py").write_text(reference)
+    (repo / "tests/test_other.py").write_text("")
+    (repo / "packages/base/tests/test_case.py").write_text("value = 1\n")
+    (repo / "pyproject.toml").write_text(
+        RULES + '[tool.gate-runner.python.repo-reads]\n"test_shared.py" = ["docs/*"]\n"test_other.py" = ["docs/*"]\n'
+    )
+    changed = ["packages/base/tests/test_case.py"]
+    assert affected.affected_packages(repo, changed) == {"base"}
+    assert [p for p in affected.affected(repo, changed) if p.startswith("tests/")] == ["tests/test_shared.py"]
+
+
+@pytest.mark.parametrize("suffix", ["*", "*.py", "test_?", "test_?.py", "test_[ab]", "test_[ab].py"])
+def test_source_globs_do_not_create_package_test_readers(repo: Path, suffix: str) -> None:
+    source = repo / "packages/leaf/src/leaf/scan.py"
+    source.parent.mkdir(parents=True)
+    pattern = f"packages/base/tests/{suffix}"
+    source.write_text(f"path = {pattern!r}\n")
+    (repo / "packages/base/tests/test_a.py").write_text("")
+    assert affected.affected_packages(repo, ["packages/base/tests/test_a.py"]) == {"base"}
+
+
+@pytest.mark.parametrize(
+    "reference",
+    [
+        "from packages.base.tests.test_case import value",
+        'path = "packages/base/tests/test_case.py"',
+        'path = "packages/base/tests/test_*.py"',
+    ],
+)
+def test_package_tests_keep_import_literal_and_glob_readers(repo: Path, reference: str) -> None:
+    (repo / "packages/leaf/tests/test_reader.py").write_text(reference)
+    (repo / "packages/base/tests/test_case.py").write_text("value = 1\n")
+    assert affected.affected_packages(repo, ["packages/base/tests/test_case.py"]) == {"base", "leaf"}
+
+
+@pytest.mark.parametrize("reader", ["conftest.py", "tests/shared.py", "packages/leaf/src/leaf/read.py"])
+@pytest.mark.parametrize("reference", ["from packages.base.tests.test_case import value", 'path = "packages/base/tests/test_case.py"'])
+def test_shared_helpers_and_concrete_source_references_keep_package_readers(repo: Path, reader: str, reference: str) -> None:
+    source = repo / reader
+    source.parent.mkdir(parents=True, exist_ok=True)
+    source.write_text(reference)
+    (repo / "packages/base/tests/test_case.py").write_text("value = 1\n")
+    assert affected.affected_packages(repo, ["packages/base/tests/test_case.py"]) == {"base", "middle", "top", "leaf", "plug"}
