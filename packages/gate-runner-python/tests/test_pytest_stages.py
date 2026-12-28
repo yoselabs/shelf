@@ -557,3 +557,9 @@ def test_probe():
     assert Leases(Path(os.environ["GATE_LEASE_ROOT"])).holders("serial", OwnLimit(1))
     Path("ran").write_text("LANE", encoding="utf-8")
 """
+
+
+def test_the_budget_plugin_loads_where_hypothesis_is_not_installed() -> None:
+    script = "import sys; sys.modules['hypothesis'] = None; import gate_runner_python.cli_budget"
+    done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
