@@ -124,7 +124,7 @@ class ClaudeCodeSdkAdapter:
                 msg = "claude-agent-sdk: a `claude` CLI is present but no logged-in session was found"
                 hint = "run `claude` once to log in, set CLAUDE_CODE_OAUTH_TOKEN, or use another backend"
             raise AnyLLMError(msg, retryable=False, hint=hint)
-        from claude_agent_sdk import (  # noqa: PLC0415
+        from claude_agent_sdk import (
             AssistantMessage,
             ClaudeAgentOptions,
             CLIConnectionError,
@@ -176,7 +176,7 @@ class ClaudeCodeSdkAdapter:
 
 
 def _options_kwargs(*, model: str, system: str, thinking_disabled: bool) -> dict[str, Any]:  # pyrefly: ignore[explicit-any]
-    from claude_agent_sdk import ThinkingConfigDisabled  # noqa: PLC0415
+    from claude_agent_sdk import ThinkingConfigDisabled
 
     kwargs: dict[str, Any] = {  # pyrefly: ignore[explicit-any]
         "model": model,
