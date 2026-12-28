@@ -64,7 +64,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, TextIO
 
-from gate_runner import budget, history, inputs, machine_history, reads
+from gate_runner import budget, history, inputs, reads
 from gate_runner import changed as changed_files
 from gate_runner import opens as step_opens
 from gate_runner.capped import capped_parser, run_capped
@@ -81,21 +81,21 @@ from gate_runner.gate_lease import (
     heavy_slot,
     hold,
     lease_label,
-    suite_slot,
     wait_message,
 )
-from gate_runner.notice import descriptor, scrub
+from gate_runner.notice import descriptor
 from gate_runner.pre_push import PrePush, run_pre_push
 from gate_runner.receipts import Receipts
 from gate_runner.recorder import recorder
 from gate_runner.runlog import RunLog, open_run
-from gate_runner.runner import RUNNER_IDLE_S, RUNNER_STALL_S, RunResult, run_runner
+from gate_runner.runner import RUNNER_IDLE_S, RUNNER_STALL_S
 from gate_runner.scope import scope_steps
+from gate_runner.slot_session import RunArguments, SlotSession, run_series
 from gate_runner.state import GateState, common_dir
 from gate_runner.steps import Step, run_and_report
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Sequence
 
 __all__ = ["REPEAT_WAIT_NOTICE", "main", "notice", "parse_plan", "wait_message"]
 
@@ -104,6 +104,19 @@ GATE = "check"
 
 class PlanError(GateError, ValueError):
     pass
+
+
+def parse_plan(text: str) -> list[tuple[str, str]]:
+    plan: list[tuple[str, str]] = []
+    for number, line in enumerate(text.splitlines(), start=1):
+        if not line.strip():
+            continue
+        fields = line.split("\t")
+        if len(fields) > 2:
+            message = f"plan line {number} has {len(fields)} fields, want path or path<TAB>key"
+            raise PlanError(message)
+        plan.append((fields[0], fields[1] if len(fields) == 2 else ""))
+    return plan
 
 
 def notice(text: str) -> None:
@@ -118,19 +131,6 @@ def notice(text: str) -> None:
             return
     sys.stderr.buffer.write(line)
     sys.stderr.flush()
-
-
-def parse_plan(text: str) -> list[tuple[str, str]]:
-    plan: list[tuple[str, str]] = []
-    for number, line in enumerate(text.splitlines(), start=1):
-        if not line.strip():
-            continue
-        fields = line.split("\t")
-        if len(fields) > 2:
-            message = f"plan line {number} has {len(fields)} fields, want path or path<TAB>key"
-            raise PlanError(message)
-        plan.append((fields[0], fields[1] if len(fields) == 2 else ""))
-    return plan
 
 
 def _receipts(given: str | None, repo: Path) -> Receipts | None:
@@ -151,25 +151,7 @@ def _lease_root(given: str | None) -> Path:
     return default_root(os.environ)
 
 
-PASSED_ENV = "GATE_RUNNER_PASSED"
-
-
-def _run_under_lease(
-    args: argparse.Namespace, left: Callable[[], list[tuple[str, str]]], passed: Path, total: int
-) -> tuple[list[tuple[str, str]], RunResult | None]:
-    cwd = Path(args.cwd).resolve()
-    root = _lease_root(args.lease_root).resolve()
-    with suite_slot(root, slots=args.slots, env=os.environ, label=f"gate in {cwd}", say=notice) as waited:
-        todo = left()
-        machine_history.record_metrics(os.environ, wait=waited, ran=len(todo), total=total)
-        if not todo:
-            return todo, None
-        env = {**scrub(os.environ), PASSED_ENV: str(passed), "GATE_LEASE_ROOT": str(root)}
-        limits = {"wall": args.wall, "idle": args.idle, "stall": args.stall}
-        return todo, run_runner(args.runner, [path for path, _ in todo], cwd=cwd, env=env, on_output=_show, **limits)
-
-
-def _test(args: argparse.Namespace, stdin: TextIO) -> int:
+def _test(args: RunArguments, stdin: TextIO, session: SlotSession) -> int:
     if not args.runner:
         notice("test: give the runner command after --")
         return 2
@@ -182,13 +164,13 @@ def _test(args: argparse.Namespace, stdin: TextIO) -> int:
     if receipts is None:
         notice("not in a git repository: give --receipts")
         return 2
-    if not plan:
+    if not plan and not session.planned:
         notice("test: the plan holds 0 suites: nothing judged, so this run records no pass")
         GateState(Path(args.cwd).resolve(), receipts, os.environ).unjudged("test planned 0 suites")
-    return _run_planned(args, plan, receipts)
+    return _run_planned(args, plan, receipts, session)
 
 
-def _run_planned(args: argparse.Namespace, plan: list[tuple[str, str]], receipts: Receipts) -> int:
+def _run_planned(args: RunArguments, plan: list[tuple[str, str]], receipts: Receipts, session: SlotSession) -> int:
     reported = 0
 
     def left() -> list[tuple[str, str]]:
@@ -200,13 +182,13 @@ def _run_planned(args: argparse.Namespace, plan: list[tuple[str, str]], receipts
         return todo
 
     if not left():
-        machine_history.record_metrics(os.environ, wait=0.0, ran=0, total=len(plan))
+        session.record(wait=0.0, ran=0, total=len(plan))
         notice("nothing to run")
         return 0
     began = time.monotonic()
     with tempfile.TemporaryDirectory() as scratch:
         passed = Path(scratch) / "passed"
-        todo, outcome = _run_under_lease(args, left, passed, len(plan))
+        todo, outcome = session.run(args, left, passed, len(plan))
         named = set(passed.read_text(encoding="utf-8").splitlines()) if passed.is_file() else set[str]()
     if outcome is None:
         notice("nothing to run")
@@ -452,6 +434,7 @@ def _state(args: argparse.Namespace, stdin: TextIO) -> int:
 def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None) -> int:
     parser = argparse.ArgumentParser(prog="gate-runner", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
+    sub.add_parser("test-series", help="run JSON {argv, plan} test passes from stdin, sharing one lazily acquired test slot")
     test = sub.add_parser("test", help="run the planned suites that have not passed on this input")
     test.add_argument(
         "--receipts", help="the receipts file (JSON; default: gate-receipts.json in the git directory); recorded suites are skipped"
@@ -502,7 +485,14 @@ def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None) -> i
         return run_history(args)
     if args.command == "capped":
         return run_capped(args)
-    if args.command != "test":
+    if args.command not in {"test", "test-series"}:
         return _state(args, stdin if stdin is not None else sys.stdin)
-    args.runner = args.runner[1:] if args.runner[:1] == ["--"] else args.runner
-    return _test(args, stdin if stdin is not None else sys.stdin)
+    return _testing(args, parser, stdin if stdin is not None else sys.stdin)
+
+
+def _testing(args: argparse.Namespace, parser: argparse.ArgumentParser, stdin: TextIO) -> int:
+    with SlotSession(notice, _show, dict(os.environ)) as session:
+        if args.command == "test-series":
+            return run_series(parser.parse_args, stdin, _test, session)
+        args.runner = args.runner[1:] if args.runner[:1] == ["--"] else args.runner
+        return _test(args, stdin, session)

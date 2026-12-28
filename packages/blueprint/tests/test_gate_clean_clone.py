@@ -69,7 +69,7 @@ def test_clean_clone_is_audit_only_and_left_out_of_the_gate_run(repo: Repo) -> N
 
 
 def test_clean_clone_passes_within_its_budget(repo: Repo) -> None:
-    repo.write("justfile", "check:\n\ttrue\n")
+    repo.write("justfile", 'check:\n\ttest "$GATE_BACKGROUND" = 1\n')
     repo.write(".config/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
     repo.commit()
     assert verdict_of(repo, "gate.clean-clone", audit=True)[0] is Verdict.PASSING
