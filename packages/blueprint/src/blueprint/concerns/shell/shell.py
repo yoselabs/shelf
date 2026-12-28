@@ -62,7 +62,8 @@ def _strict_mode(ctx: Context) -> Finding:
         return failing(
             f"{len(loose)} of {judged} scripts not in strict mode: {shown}",
             "`set -euo pipefail` after the header (a /bin/sh script: `set -eu`); a script that must run on after a failure "
-            f'is excused by an [[override]] id = "{_ID}" with scope = "<script path>" in .config/blueprint.toml',
+            f"uses `blueprint exception add override {_ID} --scope <script-path> --reason <why> --expires <date>`; "
+            'ask the owner in chat, then `blueprint exception yes <id> --said "<their words>"`',
         )
     note = f", {len(excused)} excused: {'; '.join(excused)}" if excused else ""
     return passing(f"{judged} executable scripts, each in strict mode{note}")

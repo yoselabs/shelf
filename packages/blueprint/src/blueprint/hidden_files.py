@@ -7,11 +7,12 @@ from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint import gate_py, node_gate
+from blueprint import gate_py, node_gate, sample_data
 from blueprint.config_at import GIT_TIMEOUT, as_table, files_under, grep, norm, reaches, read_toml
 from blueprint.exemption import Shape
 from blueprint.model_walk import python_folder, walk
 from blueprint.profile import load_state
+from blueprint.projects import fixture_roots
 from blueprint.tools import At, Hider, Tool, serving
 from blueprint.tools import pyrefly as pyrefly_tool
 from blueprint.tools import ruff as ruff_tool
@@ -84,11 +85,14 @@ def redundant(repo: Path) -> frozenset[str]:
     if not allow:
         return frozenset()
     outputs = _proved_outputs(repo)
+    roots = fixture_roots(repo)
     files = files_under(repo, ".", ("",))
     out = set()
     for key in allow:
         covered = [f for f in files if reaches(key, f) or allowed(key, f)]
-        derived = _under_output(key, outputs) or (bool(covered) and all(_under_output(f, outputs) for f in covered))
+        derived = _under_output(key, outputs) or (
+            bool(covered) and all(_under_output(f, outputs) or sample_data.position(f, roots) is not None for f in covered)
+        )
         if derived or (covered == [key] and _not_code(key)):
             out.add(key)
     return frozenset(out)
@@ -96,7 +100,8 @@ def redundant(repo: Path) -> frozenset[str]:
 
 def found(repo: Path) -> list[Hider]:
     outputs = _proved_outputs(repo)
-    files = {f for f in files_under(repo, ".", ("",)) if not _under_output(f, outputs)}
+    roots = fixture_roots(repo)
+    files = {f for f in files_under(repo, ".", ("",)) if not _under_output(f, outputs) and sample_data.position(f, roots) is None}
     python = {f for f in files if f.endswith(_PYTHON_CODE)}
     folders = sorted({m.path for m in load_state(repo).modules if m.stack == "node"})
     seen: set[tuple[str, str]] = set()
@@ -178,19 +183,24 @@ def judged(repo: Path, today: date) -> tuple[list[str], int]:
         return [f"{exc}; fix the file, the audit cannot judge what is hidden"], 0
     hiders = list(observed.hiders)
     missing = _with_no_reason(hiders, allow)
-    out = [f"{h.subject}: {h.kind}; write its reason in {ALLOW_FILE}, or remove the ignore" for h in missing]
+    out = [f"{h.subject}: {h.kind}; use `blueprint exception add allow <path> --reason <why>`, or remove the ignore" for h in missing]
     for key, entry in sorted(allow.items()):
         if key in observed.redundant:
             continue
         record = Shape.ALLOW.parse(entry, subject=key)
         reason = record.reason
         if not reason.strip():
-            out.append(f"{ALLOW_FILE}: {key} has no reason; every entry needs a one-line reason")
+            out.append(
+                f"{ALLOW_FILE}: {key} has no reason; replace it with `blueprint exception no <id>` and `blueprint exception add allow`"
+            )
         elif not any(allowed(key, h.subject) for h in hiders):
-            action = "blueprint apply deletes its entry" if key in observed.unused else "delete its entry"
+            action = "blueprint apply deletes its entry" if key in observed.unused else "blueprint exception no <id> removes its entry"
             out.append(f"{ALLOW_FILE}: {key} no longer hides anything; {action} ({reason})")
         elif (late := record.lapsed(today)) is not None:
-            out.append(f"{ALLOW_FILE}: {key} {late}; close the gap, or extend `until` with the reason it still stands")
+            out.append(
+                f"{ALLOW_FILE}: {key} {late}; close the gap, or replace it with "
+                "`blueprint exception no <id>` and `blueprint exception add allow --until <date> --reason <why>`"
+            )
     return out, len(hiders)
 
 

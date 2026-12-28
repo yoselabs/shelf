@@ -136,9 +136,7 @@ def dockerfiles(root: Path, skip: tuple[str, ...] = ()) -> list[Path]:
     return sorted(found)
 
 
-_NOT_STACK_FOLDERS = frozenset(
-    {"packages", "tests", "test", "fixtures", "examples", "example", "docs", "vendor", "third_party", "testdata"}
-)
+_NOT_STACK_FOLDERS = frozenset({"packages", "tests", "test", "examples", "example", "docs", "vendor", "third_party", "testdata"})
 
 
 def python_folder(repo: Path, skip: tuple[str, ...] = ()) -> str | None:

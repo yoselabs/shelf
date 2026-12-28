@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint.model import Verdict
 from blueprint.runner import run, run_audit
+from blueprint.testing import run_exception_cli
 
 if TYPE_CHECKING:
     from blueprint.tally import Row
@@ -21,7 +22,6 @@ _FACT = '[[override]]\nid = "detection"\nscope = "evals"\nreason = "fixtures"\ne
 
 
 _SIGNED = 'decided_by = "owner"\nconfirmed_on = 2026-12-10\n'
-_YES_ENV = "BLUEPRINT_OWNER_YES"
 
 
 def _publish(repo: Repo) -> None:
@@ -52,7 +52,7 @@ def test_an_override_with_no_confirmation_fails_naming_it(repo: Repo) -> None:
     assert row is not None
     assert row.verdict is Verdict.FAILING
     assert "override `stack.example`" in row.evidence
-    assert "confirmed_on" in row.remediation
+    assert "blueprint exception yes" in row.remediation
 
 
 def test_a_waiver_with_no_confirmation_fails_naming_it(repo: Repo) -> None:
@@ -148,11 +148,11 @@ def test_a_hidden_files_entry_needs_the_owners_yes(repo: Repo, entry: str, verdi
     assert row.verdict is verdict, row.evidence
 
 
-def test_the_fix_says_an_agent_never_writes_the_yes(repo: Repo) -> None:
+def test_the_fix_says_an_agent_records_only_the_owners_actual_words(repo: Repo) -> None:
     repo.write(_STATE, _OVERRIDE)
     row = _row(repo, audit=False)
     assert row is not None
-    assert "never writes" in row.remediation
+    assert "record only what they actually said" in row.remediation
 
 
 def test_a_declared_fact_needs_no_confirmation(repo: Repo) -> None:
@@ -172,7 +172,6 @@ def test_a_fact_beside_an_unconfirmed_override_names_only_the_override(repo: Rep
 
 
 def _judged(repo: Repo) -> Row:
-    repo.env.pop(_YES_ENV, None)
     row = _row(repo, audit=False)
     assert row is not None
     return row
@@ -197,17 +196,24 @@ def test_a_yes_the_default_branch_does_not_hold_fails_and_says_who_can_accept_it
     assert row.verdict is Verdict.FAILING
     assert "override `stack.example`" in row.evidence
     assert _ids(row.evidence)
-    assert _YES_ENV in row.remediation
+    assert "blueprint exception yes" in row.remediation
 
 
 def test_the_owner_accepts_one_record_as_it_reads(repo: Repo) -> None:
     _land(repo, "")
-    repo.write(_STATE, _counted(1))
-    repo.env[_YES_ENV] = _ids(_judged(repo).evidence)
+    repo.write(_STATE, _counted(1) + 'said = "yes to one occurrence"\n')
+    assert _judged(repo).verdict is Verdict.FAILING
+    listed = run_exception_cli(repo.root, ["list"], _TODAY)
+    record = re.search(r"\b[0-9a-f]{12}\b", listed.stdout)
+    assert record is not None
+    result = run_exception_cli(repo.root, ["yes", record[0], "--said", "yes to one occurrence"], _TODAY)
+    assert result.returncode == 0, result.stderr
     accepted = _row(repo, audit=False)
     assert accepted is not None
     assert accepted.verdict is Verdict.PASSING, accepted.evidence
-    repo.write(_STATE, _counted(9))
+    confirmed = (repo.root / _STATE).read_text()
+    _publish(repo)
+    repo.write(_STATE, confirmed.replace("count = 1", "count = 9"))
     widened = _row(repo, audit=False)
     assert widened is not None
     assert widened.verdict is Verdict.FAILING

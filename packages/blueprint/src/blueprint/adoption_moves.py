@@ -33,8 +33,8 @@ def _python_texts(repo: Path) -> dict[str, str]:
     files = code_files.listed(repo, code_files.PYTHON) or []
     return {
         rel: (repo / rel).read_text(encoding="utf-8", errors="surrogateescape")
-        for rel in files
-        if (repo / rel).is_file() and not code_files.is_fixture(rel)
+        for rel in code_files.laid_out(files, repo)
+        if (repo / rel).is_file()
     }
 
 
@@ -154,11 +154,9 @@ def move_schema_docstrings(repo: Path) -> list[str]:
 def protected(repo: Path) -> dict[str, bytes]:
     hidden = [h.subject for h in hidden_files.found(repo)]
     tracked = subprocess.run(["git", "ls-files", "-z"], cwd=repo, capture_output=True, text=True, check=False, timeout=_TIMEOUT)
-    return {
-        rel: (repo / rel).read_bytes()
-        for rel in tracked.stdout.split("\0")
-        if rel and (repo / rel).is_file() and (code_files.is_fixture(rel) or rel in hidden)
-    }
+    paths = [rel for rel in tracked.stdout.split("\0") if rel]
+    samples = set(paths) - set(code_files.laid_out(paths, repo))
+    return {rel: (repo / rel).read_bytes() for rel in paths if (repo / rel).is_file() and (rel in samples or rel in hidden)}
 
 
 def restore(repo: Path, held: Mapping[str, bytes]) -> list[str]:

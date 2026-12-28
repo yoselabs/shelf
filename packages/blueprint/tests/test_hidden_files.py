@@ -167,6 +167,7 @@ def test_the_include_gap_is_justified_like_the_rest(repo: Repo) -> None:
 
 def test_a_biome_negation_and_a_tsconfig_exclude_are_listed(repo: Repo) -> None:
     repo.declare_module("ui")
+    repo.write("ui/package.json", '{"name":"app"}\n')
     repo.write("ui/biome.json", '{ // comments are legal\n  "files": { "includes": ["src/**", "!tests/fixtures",], },\n}\n')
     repo.write("ui/tsconfig.json", '{"compilerOptions": {}, /* c */ "include": ["src"], "exclude": ["src/legacy"]}\n')
     repo.write("ui/src/a.ts", "export {}\n")
@@ -174,7 +175,7 @@ def test_a_biome_negation_and_a_tsconfig_exclude_are_listed(repo: Repo) -> None:
     repo.write("ui/src/legacy/old.ts", "export {}\n")
     repo.commit()
     text = "\n".join(_problems(repo))
-    assert "ui/tests/fixtures" in text
+    assert "ui/tests/fixtures" not in text
     assert "ui/src/legacy" in text
 
 
@@ -264,7 +265,7 @@ def test_a_biome_includes_gap_never_lists_a_tool_config_or_a_lock_file(repo: Rep
         },
     )
     assert _problems(repo) == [
-        "ui/dev/*: biome includes does not reach it; write its reason in " + hidden_files.ALLOW_FILE + ", or remove the ignore"
+        "ui/dev/*: biome includes does not reach it; use `blueprint exception add allow <path> --reason <why>`, or remove the ignore"
     ]
 
 
@@ -363,6 +364,7 @@ def test_apply_deletes_recognised_allow_entries_preserving_every_other_byte(
     repo.write("frontend/vite.config.ts", "export default {}\n")
     repo.write("frontend/dist/x.js", "export {}\n")
     repo.write("frontend/src/gen/api.ts", "export {}\n")
+    repo.write("frontend/tests/fixtures/sample.ts", "export {}\n")
     repo.write("frontend/src/own.ts", "export {}\n")
     repo.write("frontend/components.json", "{}\n")
     repo.write("frontend/biome.json", '{"files":{"includes":["**", "!dist", "!src/gen", "!components.json", "!src/own.ts"]}}\n')
@@ -376,6 +378,7 @@ def test_apply_deletes_recognised_allow_entries_preserving_every_other_byte(
         '"frontend/dist" = { reason = "old" }\n'
         '"frontend/dist/*" = ""\n'
         '"frontend/components.json" = "config"\n'
+        '"frontend/tests/fixtures" = "samples"\n'
     )
     suffix = '\n# keep this comment\n"frontend/src/own.ts" = "owner still needed"\n'
     if spelling == "table":
@@ -384,6 +387,7 @@ def test_apply_deletes_recognised_allow_entries_preserving_every_other_byte(
             '[allow."frontend/dist"]\nreason = "old"\n'
             '[allow."frontend/dist/*"]\nreason = ""\n'
             '[allow."frontend/components.json"]\nreason = "config"\n'
+            '[allow."frontend/tests/fixtures"]\nreason = "samples"\n'
         )
         suffix = '\n# keep this comment\n[allow."frontend/src/own.ts"]\nreason = "owner still needed"\n'
     elif spelling == "dotted":

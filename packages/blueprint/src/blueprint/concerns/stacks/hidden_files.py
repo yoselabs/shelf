@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date
 from typing import TYPE_CHECKING
 
-from blueprint import hidden_files
+from blueprint import approvals, hidden_files
 from blueprint.model import FixedBy, check, failing, not_applicable, passing
 from blueprint.profile import load_state
 
@@ -26,8 +26,7 @@ def hidden_files_row(ctx: Context) -> Finding:
         return passing(f"{hidden} hidden by an ignore, each with a reason in {hidden_files.ALLOW_FILE}")
     return failing(
         hidden_files.summary(lines),
-        f"blueprint apply deletes unused entries; otherwise close the exclusion, or give it a reason in {hidden_files.ALLOW_FILE}; "
-        "the entry counts only with the owner's yes "
-        "(decided_by and confirmed_on), which an agent never writes for them",
+        "blueprint apply deletes unused entries; otherwise close the exclusion, or use "
+        f"`blueprint exception add allow <path> --reason <why>`; {approvals.ASK}",
         FixedBy.OWNER,
     )

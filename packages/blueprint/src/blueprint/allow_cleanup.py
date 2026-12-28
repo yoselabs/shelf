@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from blueprint import hidden_files
 from blueprint.config_at import as_table
 from blueprint.errors import BlueprintError
-from blueprint.toml_spans import Token, lex
+from blueprint.toml_spans import lex, statements
 from blueprint.waiver_deletion import Deletion, Table
 
 if TYPE_CHECKING:
@@ -14,28 +14,10 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-def _allow_statements(tokens: list[Token]) -> list[list[Token]]:
-    statements: list[list[Token]] = []
-    current: list[Token] = []
-    depth = 0
-    for token in tokens:
-        if token.kind in {"\n", "end"} and not depth:
-            if current:
-                statements.append(current)
-            current = []
-            continue
-        current.append(token)
-        if token.kind in {"[", "{"}:
-            depth += 1
-        elif token.kind in {"]", "}"}:
-            depth -= 1
-    return statements
-
-
 def _allow_cuts(text: str, keys: frozenset[str]) -> dict[str, list[tuple[int, int]]]:
     table: tuple[str, ...] = ()
     cuts: dict[str, list[tuple[int, int]]] = {}
-    for statement in _allow_statements(lex(text)):
+    for statement in statements(lex(text)):
         if statement[0].kind == "[":
             table = tuple(t.key() for t in statement[1:-1] if t.kind != ".")
             path = table

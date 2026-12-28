@@ -920,24 +920,24 @@ def test_a_biome_negation_that_skips_hand_written_files_is_cut_and_one_for_gener
 
 def test_a_fixture_is_linted_but_its_layout_is_never_judged(repo: Repo) -> None:
     _js_consumer(repo)
+    repo.write("package.json", '{"name":"app"}\n')
+    repo.write("tests/fixtures/parity.json", '{"a":1,\n\n\n     "b":2}\n')
     repo.write("src/fixtures/parity.json", '{"a":1,\n\n\n     "b":2}\n')
     repo.write("src/fixtures/a.js", "export const a   =   1 == 2\n")
     repo.write("src/kept.json", '{"a":1,\n\n\n     "b":2}\n')
-    done = subprocess.run(
-        [_biome(), "ci", "--colors=off", "--reporter=json", "--max-diagnostics=none", "src"],
-        cwd=repo.root,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    found = {(d["category"], str(d["location"]["path"])) for d in json.loads(done.stdout)["diagnostics"]}
-    assert not {path for category, path in found if category in {"format", "assist/source/organizeImports"} and "fixtures" in path}
-    assert ("format", "src/kept.json") in found
-    assert ("lint/suspicious/noDoubleEquals", "src/fixtures/a.js") in found
+    found = node_lint.biome(repo.root, repo.root, [_biome()], ["src", "tests"])
+    assert not found.failed
+    assert ("biome:format", "tests/fixtures/parity.json") not in found.lines
+    assert ("biome:format", "src/fixtures/parity.json") in found.lines
+    assert ("biome:format", "src/kept.json") in found.lines
+    assert ("biome:lint/suspicious/noDoubleEquals", "src/fixtures/a.js") in found.lines
 
 
 def test_a_python_fixture_is_linted_but_never_formatted() -> None:
-    assert code_files.laid_out(["tests/fixtures/a.py", "skills/_fixtures/b.py", "src/fixtures_loader.py"]) == ["src/fixtures_loader.py"]
+    assert code_files.laid_out(["tests/fixtures/a.py", "skills/_fixtures/b.py", "src/fixtures_loader.py"]) == [
+        "skills/_fixtures/b.py",
+        "src/fixtures_loader.py",
+    ]
 
 
 def test_adoption_freezes_an_oversize_file_and_it_only_shrinks(repo: Repo) -> None:

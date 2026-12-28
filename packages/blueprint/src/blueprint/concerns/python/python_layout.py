@@ -4,9 +4,11 @@ import configparser
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint import stack_seam
+from blueprint import sample_data, stack_seam
 from blueprint.concerns.python.folder_imports import folder_imports
-from blueprint.model import FixedBy, check, failing, not_applicable, override_toml, passing, toml_table
+from blueprint.exception_help import override_command
+from blueprint.model import FixedBy, check, failing, not_applicable, passing, toml_table
+from blueprint.projects import fixture_roots
 from blueprint.tools import importlinter
 
 if TYPE_CHECKING:
@@ -76,7 +78,12 @@ def _linter_roots(ctx: Context, project: PurePosixPath, folders: set[PurePosixPa
 
 def bare_folders(ctx: Context) -> tuple[set[PurePosixPath], list[str], list[str]]:
     listing = ctx.listing()
-    files = [PurePosixPath(f) for f in (listing.visible if listing else ()) if (ctx.repo / f).is_file()]
+    sample_roots = fixture_roots(ctx.repo)
+    files = [
+        PurePosixPath(f)
+        for f in (listing.visible if listing else ())
+        if (ctx.repo / f).is_file() and sample_data.position(f, sample_roots) is None
+    ]
     sources = [f for f in files if f.suffix == ".py"]
     folders = {folder for f in sources for folder in f.parents if folder.parts}
     packages = {f.parent for f in sources if f.name == "__init__.py"}
@@ -117,7 +124,7 @@ def package_folders(ctx: Context) -> Finding:
         "add an empty file: "
         + ", ".join(f"{f}/__init__.py" for f in open_)
         + "\nA folder that must stay bare is an exception of blueprint's own, one per folder, with the owner's yes, in "
-        + ".config/blueprint.toml:\n"
-        + override_toml(_ID, open_[0], "<why this folder is no package>", expires=ctx.expiry_hint()),
+        + ".config/blueprint.toml; run:\n"
+        + override_command(_ID, open_[0], "<why this folder is no package>", ctx.expiry_hint(), ""),
         FixedBy.AGENT,
     )

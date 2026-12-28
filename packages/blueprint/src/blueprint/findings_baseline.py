@@ -42,7 +42,7 @@ def _everything(repo: Path, folder: Path) -> list[findings.Found] | None:
     if python is None:
         return None
     hits = comment_ban.scan(repo, comment_ban.code(repo), records_published=True)
-    return [*python, *scripted, comment_frozen.measured(comment_ban.over(repo, hits, approvals.local_today()))]
+    return [*python, *scripted, comment_frozen.measured(comment_ban.over(repo, hits, approvals.local_today()), repo)]
 
 
 def _python_findings(repo: Path, folder: Path) -> list[findings.Found] | None:

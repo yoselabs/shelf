@@ -77,12 +77,49 @@ def lex(text: str) -> list[Token]:
     return tokens
 
 
+def statements(tokens: list[Token]) -> list[list[Token]]:
+    out: list[list[Token]] = []
+    current: list[Token] = []
+    depth = 0
+    for token in tokens:
+        if token.kind in {"\n", "end"} and not depth:
+            if current:
+                out.append(current)
+            current = []
+            continue
+        current.append(token)
+        if token.kind in {"[", "{"}:
+            depth += 1
+        elif token.kind in {"]", "}"}:
+            depth -= 1
+    return out
+
+
+def headers(tokens: list[Token]) -> list[tuple[int, tuple[str, ...], bool]]:
+    out = []
+    depth = 0
+    for at, token in enumerate(tokens):
+        if token.kind == "[" and depth == 0 and (at == 0 or tokens[at - 1].kind == "\n"):
+            end = next(i for i in range(at, len(tokens)) if tokens[i].kind in {"\n", "end"})
+            parts = tokens[at:end]
+            array = len(parts) > 1 and parts[1].kind == "["
+            width = 2 if array else 1
+            path = tuple(t.key() for t in parts[width:-width] if t.kind != ".")
+            out.append((at, path, array))
+        if token.kind in {"[", "{"}:
+            depth += 1
+        elif token.kind in {"]", "}"}:
+            depth -= 1
+    return out
+
+
 class Spans:
     def __init__(self, text: str) -> None:
         self.tokens = lex(text)
         self.cursor = 0
         self.values: dict[tuple[str | int, ...], list[Token]] = {}
         self.keys: dict[tuple[str | int, ...], list[Token]] = {}
+        self.ranges: dict[tuple[str | int, ...], list[tuple[int, int]]] = {}
         self.spelled: tuple[tuple[str, ...], list[Token]] = ((), [])
         table: tuple[str, ...] = ()
         while self.current.kind != "end":
@@ -143,7 +180,7 @@ class Spans:
                 self.values.setdefault((*path, index), []).append(self.current)
                 self.cursor += 1
             else:
-                self.skip_element()
+                self.value((*path, index))
             while self.current.kind == "\n":
                 self.cursor += 1
             if self.current.kind == ",":
@@ -153,21 +190,6 @@ class Spans:
                 raise PatchError(message)
             index += 1
 
-    def skip_element(self) -> None:
-        depth = 0
-        while True:
-            kind = self.current.kind
-            if kind == "end":
-                message = "unterminated TOML array"
-                raise PatchError(message)
-            if depth == 0 and kind in (",", "]", "\n"):
-                return
-            if kind in ("[", "{"):
-                depth += 1
-            elif kind in ("]", "}"):
-                depth -= 1
-            self.cursor += 1
-
     def assignment(self, table: tuple[str | int, ...]) -> None:
         path = table + self.path()
         self.note_keys(table)
@@ -176,6 +198,7 @@ class Spans:
 
     def value(self, path: tuple[str | int, ...]) -> None:
         token = self.current
+        start = token.start
         if token.kind == "{":
             self.cursor += 1
             while self.current.kind != "}":
@@ -191,3 +214,4 @@ class Spans:
         else:
             while self.current.kind not in ("\n", ",", "}", "]", "end"):
                 self.cursor += 1
+        self.ranges.setdefault(path, []).append((start, self.tokens[self.cursor - 1].end))

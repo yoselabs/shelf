@@ -418,7 +418,6 @@
   "type-ignore:type-arg packages/any-lease/tests/conftest.py": 1,
   "type-ignore:type-var packages/git-porcelain/tests/contract_support.py": 1,
   "type-ignore:union-attr packages/blueprint/src/blueprint/runner.py": 1,
-  "type-ignore:union-attr packages/blueprint/tests/test_owner_cards.py": 1,
   "type-ignore:union-attr packages/blueprint/tests/test_ruff_resolution.py": 2,
   "type-ignore:union-attr packages/sqlite-resource/tests/test_schema_resource.py": 1,
   "type-ignore:union-attr packages/stream-proc/tests/test_pump.py": 3,

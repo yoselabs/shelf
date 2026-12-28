@@ -95,6 +95,8 @@ class OverrideEntry:
     project: str
     code: str
     confirmed_on: object = None
+    said: str = ""
+    approved_claim: str = ""
 
 
 @dataclass(frozen=True)
@@ -247,6 +249,8 @@ def parse_state(data: object) -> tuple[StateConfig, list[Unknown]]:
                 o.text("project"),
                 o.text("code"),
                 o.raw("confirmed_on"),
+                o.text("said"),
+                o.text("approved_claim"),
             )
             for o in t.tables("override")
         ),

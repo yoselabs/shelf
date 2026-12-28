@@ -48,7 +48,7 @@ def test_a_bare_folder_under_a_root_package_fails_and_names_it(repo: Repo, files
     assert row.verdict is Verdict.FAILING
     assert bare in row.evidence
     assert f"{bare}/__init__.py" in row.remediation
-    assert f'id = "{_ROW}"' in row.remediation
+    assert f"blueprint exception add override {_ROW}" in row.remediation
 
 
 def test_an_untracked_folder_is_judged_and_an_ignored_one_is_not(repo: Repo) -> None:

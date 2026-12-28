@@ -2,18 +2,21 @@ from __future__ import annotations
 
 import configparser
 import posixpath
+from collections import Counter
 from typing import TYPE_CHECKING
 
-from blueprint import ruff_rules
+from blueprint import approvals, ruff_rules
 from blueprint.concerns.stacks import stack
 from blueprint.config import VerifyConfig, tool
 from blueprint.model import FixedBy, as_list, as_tables, check, failing, not_applicable, passing, toml_table
 from blueprint.profile import load_state
 from blueprint.tools.importlinter import ACYCLIC, partial_runs, read_config
 from blueprint.tools.pyrefly import FILE as PYREFLY_FILE
+from blueprint.tools.setting_ignores import rule as setting_rule
 
 if TYPE_CHECKING:
     from blueprint.model import Context, Finding, Profile
+    from blueprint.tools.importlinter import Config
 
 PYREFLY_KINDS = (
     "unused-coroutine",
@@ -27,8 +30,10 @@ RUFF_CODES = ("B023", "B006", "RUF012", "PLW0603", "PLW2901", "A001", "F811", "A
 AMBIENT_MODULES = ("time", "os", "socket", "random", "datetime")
 _EVERY = frozenset({"*", "**"})
 _AFTER = (
-    "then break the cycles `lint-imports` names; layers stay as they are. A cycle is never silenced with a setting of the tool: an "
-    "exception is an `[[override]]` of `stack.python-uv.acyclic-siblings` in .config/blueprint.toml, with the owner's yes"
+    "then break the cycles `lint-imports` names; layers stay as they are. If the owner requests an import exception, use "
+    "`blueprint exception add approval 'setting:importlinter.ignore-imports=source -> target' --file <config> "
+    '--contract "<name>" --reason "<why>"`; ask one question in chat, then record their actual words with '
+    '`blueprint exception yes <id> --said "<their words>"`'
 )
 _NOT_PACKAGES = frozenset({"tests", "test", "docs", "scripts"})
 _PYTHON = frozenset({"python", "python-uv"})
@@ -200,6 +205,19 @@ def _service_packages(ctx: Context, folder: str) -> list[str]:
     return sorted(found)
 
 
+def _import_narrowings(ctx: Context, config: Config) -> list[str]:
+    narrowings = config.narrowings()
+    counts: Counter[str] = Counter()
+    for contract in config.acyclic:
+        value = contract.get("ignore_imports", [])
+        edges = value.splitlines() if isinstance(value, str) else [str(v) for v in as_list(value)]
+        counts.update(edge.strip() for edge in edges if edge.strip())
+    granted = approvals.granted(ctx.repo, ctx.today or approvals.local_today())
+    if counts and all(granted.get((setting_rule("importlinter.ignore-imports", edge), config.file), 0) >= n for edge, n in counts.items()):
+        narrowings = [value for value in narrowings if value != "`ignore_imports`"]
+    return narrowings
+
+
 @check(
     "stack.python-uv.acyclic-siblings",
     "import cycles between sibling folders are refused: an import-linter `acyclic_siblings` contract names each service package",
@@ -229,7 +247,7 @@ def acyclic_siblings(ctx: Context) -> Finding:
         if unread := [p for p in claimed if p not in config.roots]:
             gaps.append(f"{config.file}: {', '.join(unread)} is no `root_package`, so the `{ACYCLIC}` contract never reads it")
             fixes.append(f"name {', '.join(unread)} in `root_packages` of {config.file}")
-        if narrowings := config.narrowings():
+        if narrowings := _import_narrowings(ctx, config):
             gaps.append(f"{config.file} narrows the `{ACYCLIC}` contract: {', '.join(narrowings)}")
             fixes.append(f"remove from {config.file}: {', '.join(narrowings)}")
         covered += claimed

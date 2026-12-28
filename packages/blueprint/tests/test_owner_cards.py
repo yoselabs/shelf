@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 from datetime import date
 from typing import TYPE_CHECKING
 
@@ -60,17 +61,16 @@ def test_service_structure_prints_the_layout_problem_and_offers_no_move(repo: Re
     card = _card(_plan(repo), "layout.service-structure")
     assert "app/" in card
     assert "git mv" not in card
-    assert "[[tool.blueprint.waivers]]" in card
-    assert 'id = "layout.service-structure"' in card
+    assert "blueprint exception add waiver layout.service-structure" in card
     assert len(_OPTION.findall(card)) in {2, 3, 4}
     assert len(card.encode()) <= _BUDGET
 
 
-def test_hidden_files_prints_the_hidden_path_and_the_allow_line_to_paste(repo: Repo) -> None:
+def test_hidden_files_prints_the_hidden_path_and_the_command(repo: Repo) -> None:
     _hiding_fixtures(repo)
     card = _card(_plan(repo), "stack.hidden-files")
     assert "ui/tests/fixtures" in card
-    assert '"ui/tests/fixtures" = ' in card
+    assert "blueprint exception add allow ui/tests/fixtures" in card
     assert ".config/hidden-files/allow.toml" in card
     assert "!tests/fixtures" in card
     assert "ui/biome.jsonc" in card
@@ -100,8 +100,9 @@ def test_every_owner_card_has_the_same_shape(repo: Repo) -> None:
 
 def test_a_waiver_never_runs_longer_than_the_ninety_days_the_standard_allows() -> None:
     text = owner_card.waiver("some.row", date(2026, 12, 20))
-    assert 'since = "2026-12-20"' in text
-    until = date.fromisoformat(re.search(r'until = "(\d{4}-\d{2}-\d{2})"', text).group(1))  # type: ignore[union-attr]
+    words = shlex.split(text)
+    assert words[words.index("--since") + 1] == "2026-12-20"
+    until = date.fromisoformat(words[words.index("--until") + 1])
     assert (until - date(2026, 12, 20)).days <= 90
 
 

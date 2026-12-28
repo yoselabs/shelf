@@ -5,10 +5,11 @@ import subprocess
 import tomllib
 from typing import TYPE_CHECKING
 
-from blueprint import approvals, listing, setting_record
+from blueprint import approvals, listing, sample_data, setting_record
 from blueprint.exemption import DETECTION
 from blueprint.model import as_list, toml_table
 from blueprint.profile import load_state
+from blueprint.projects import fixture_roots
 from blueprint.tools import floor_biome, floor_ruff, setting_ignores
 
 if TYPE_CHECKING:
@@ -102,11 +103,14 @@ class Judge:
 
 
 def fixtures(repo: Path, today: date) -> tuple[str, ...]:
-    return tuple(
+    roots = fixture_roots(repo)
+    samples = {folder for rel in paths(repo) if (folder := sample_data.position(rel, roots)) is not None}
+    recorded = (
         o.scope.rstrip("/")
         for o in load_state(repo, today).overrides
         if o.id == DETECTION and o.scope and o.decided_by == "owner" and o.confirmed_on and o.problem(today) is None
     )
+    return (*sorted(samples), *recorded)
 
 
 def under(path: str, folders: tuple[str, ...]) -> bool:

@@ -26,7 +26,7 @@ def _plugins_off(repo: Path, state: State, granted: dict[tuple[str, str], int]) 
     where = next(iter(config.state_files(repo)), STATE_FILE)
     off = [name for name, on in state.plugins if not on and known[name].default != "off"]
     return [
-        f'[plugins] {name} = false: no [[approval]] rule = "plugin-off:{name}", file = "{where}"'
+        f"[plugins] {name} = false: use `blueprint exception add approval plugin-off:{name} --file {where} --reason <why>`"
         for name in off
         if (f"plugin-off:{name}", where) not in granted
     ]
