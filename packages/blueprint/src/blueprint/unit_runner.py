@@ -21,6 +21,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from blueprint import gate_units, toolchain
@@ -76,6 +77,82 @@ def _prune(cache: Path, unit: str) -> None:
         old.unlink(missing_ok=True)
 
 
+def failure_limit(env: dict[str, str], *, whole: bool) -> str:
+    disabled = env.get("GATE_TEST_FAIL_FAST", "1").lower() in {"0", "false", "no"}
+    return "--maxfail=0" if whole or disabled else "--maxfail=1"
+
+
+@dataclass
+class _UnitReports:
+    passed_path: str | None
+    failed_path: str | None
+    passed: list[str] = field(default_factory=list)
+    failed: dict[str, list[str]] = field(default_factory=dict)
+
+    def failures(self, paths: tuple[str, ...], outcomes: Path) -> None:
+        if outcomes.is_file():
+            nodeids: list[str] = json.loads(outcomes.read_text(encoding="utf-8"))["failed"]
+            for path in paths:
+                ids = [nodeid for nodeid in nodeids if gate_units.within(nodeid.partition("::")[0], path)]
+                if ids:
+                    self.failed[path] = ids
+        if self.failed_path:
+            Path(self.failed_path).write_text(json.dumps(self.failed), encoding="utf-8")
+
+    def completed(self, paths: tuple[str, ...], *, partial: bool) -> None:
+        if not partial:
+            self.passed.extend(paths)
+            if self.passed_path:
+                Path(self.passed_path).write_text("".join(f"{path}\n" for path in self.passed), encoding="utf-8")
+
+
+@dataclass
+class _Units:
+    repo: Path
+    cache: Path
+    config: gate_units.Config
+    pytest_args: list[str]
+    marks: bool
+    only: str
+    reports: _UnitReports
+
+    def run(self, unit: gate_units.Unit, todo: tuple[str, ...], key: str) -> int:
+        partial = not {posixpath.normpath(p) for p in unit.paths} <= {posixpath.normpath(p) for p in todo}
+        with tempfile.TemporaryDirectory(dir=self.cache) as tmp:
+            target, outcomes = Path(tmp) / "data", Path(tmp) / "outcomes.json"
+            env = {
+                k: v
+                for k, v in {**os.environ, **self.config.env, "COVERAGE_FILE": str(target)}.items()
+                if k not in {"GATE_RUNNER_PASSED", "GATE_RUNNER_FAILURES"}
+            }
+            options = [
+                *_selection(self.config, marks=self.marks, only=self.only),
+                *self.pytest_args,
+                failure_limit(env, whole=not self.marks),
+                f"--gate-runner-outcomes={outcomes}",
+            ]
+            command = _command(self.repo, self.config.coverage, options, todo)
+            done = subprocess.run(command, cwd=self.repo, env=env, check=False, timeout=RUN_TIMEOUT)
+            self.reports.failures(todo, outcomes)
+            if done.returncode != 0 and not (done.returncode == _NO_TESTS and (self.marks or self.only)):
+                return done.returncode
+            filtered = any(arg not in {"--gate-runner-skip-long", "--maxfail=0", "--maxfail=1"} for arg in self.pytest_args)
+            if self.only or filtered:
+                self.reports.completed(todo, partial=partial)
+                return 0
+            if partial:
+                return 0
+            if (problem := _gather(self.repo, target)) is not None:
+                sys.stderr.write(
+                    f"blueprint: unit {unit.name} passed but {problem} ({self.config.coverage}); is it installed and enabled?\n"
+                )
+                return 1
+            target.replace(data_file(self.cache, unit.name, key))
+            self.reports.completed(todo, partial=False)
+        _prune(self.cache, unit.name)
+        return 0
+
+
 def run_units(
     repo: Path,
     cache: Path,
@@ -89,31 +166,20 @@ def run_units(
 ) -> int:
     cache.mkdir(parents=True, exist_ok=True)
     unit_keys = unit_keys if unit_keys is not None else gate_units.keys(repo, config)
-    os.environ.pop("GATE_RUNNER_PASSED", None)
+    reports = _UnitReports(os.environ.get("GATE_RUNNER_PASSED"), os.environ.get("GATE_RUNNER_FAILURES"))
+    runner = _Units(repo, cache, config, pytest_args, marks, only, reports)
+    code = 0
     for unit in config.units:
         declared = [posixpath.normpath(p) for p in unit.paths]
         todo = tuple(p for p in paths if any(gate_units.within(p, folder) for folder in declared))
         if not todo:
             continue
-        partial = not set(declared) <= {posixpath.normpath(p) for p in todo}
-        unit_key = unit_keys[unit.name]
-        with tempfile.TemporaryDirectory(dir=cache) as tmp:
-            target = Path(tmp) / "data"
-            env = {**os.environ, **config.env, "COVERAGE_FILE": str(target)}
-            command = _command(repo, config.coverage, [*_selection(config, marks=marks, only=only), *pytest_args], todo)
-            done = subprocess.run(command, cwd=repo, env=env, check=False, timeout=RUN_TIMEOUT)
-            if only and done.returncode in (0, _NO_TESTS):
-                continue
-            if done.returncode != 0 and not (marks and done.returncode == _NO_TESTS):
-                return done.returncode
-            if any(arg != "--gate-runner-skip-long" for arg in pytest_args) or partial:
-                continue
-            if (problem := _gather(repo, target)) is not None:
-                sys.stderr.write(f"blueprint: unit {unit.name} passed but {problem} ({config.coverage}); is it installed and enabled?\n")
-                return 1
-            target.replace(data_file(cache, unit.name, unit_key))
-        _prune(cache, unit.name)
-    return 0
+        if failed := runner.run(unit, todo, unit_keys[unit.name]):
+            code = failed
+            if failure_limit({**os.environ, **config.env}, whole=not marks) == "--maxfail=1":
+                sys.stderr.write("blueprint: stopped early after the first test failure (GATE_TEST_FAIL_FAST=0 runs to the end)\n")
+                return code
+    return code
 
 
 def combine(repo: Path, cache: Path, config: gate_units.Config, unit_keys: dict[str, str] | None = None) -> int:

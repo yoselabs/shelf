@@ -20,6 +20,22 @@ if TYPE_CHECKING:
     from blueprint.testing import Repo
 
 
+@pytest.mark.parametrize(("whole", "disabled"), [(False, False), (False, True), (True, False), (True, True)])
+def test_only_the_normal_gate_stops_at_the_first_test_failure(tmp_path: Path, *, whole: bool, disabled: bool) -> None:
+    (tmp_path / "packages/a").mkdir(parents=True)
+    (tmp_path / "packages/a/pyproject.toml").write_text('[project]\nname = "a"\n')
+    commands: list[list[str]] = []
+
+    def execute(cmd: list[str], **_kwargs: object) -> tuple[int, str]:
+        commands.append(cmd)
+        return 0, "packages/a/tests\tk1\n"
+
+    env = {"GATE_TEST_FAIL_FAST": "0"} if disabled else {}
+    assert gate_test.run(tmp_path, env=env, receipts=None, lease_root=None, whole=whole, execute=execute) == 0
+    assert any("--maxfail=1" in word for cmd in commands for word in cmd) is not (whole or disabled)
+    assert any("--maxfail=0" in word for cmd in commands for word in cmd) is (whole or disabled)
+
+
 def test_a_workspace_repo_plans_with_the_adapter_and_runs_what_the_plan_names(repo: Repo) -> None:
     repo.write("packages/a/pyproject.toml", '[project]\nname = "a"\n')
     plan, test = gate_test.commands(repo.root, whole=False, receipts=None, lease_root=None, pytest_args="")

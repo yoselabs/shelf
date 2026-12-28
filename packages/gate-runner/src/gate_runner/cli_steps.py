@@ -23,7 +23,7 @@ def steps_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
         help="run the gate's steps (recipes) at once, with one timing line and the log of each failure",
         epilog="exit codes: 0 every step passed; 1 a check failed; 2 usage; 70 the gate itself failed; 75 the gate slot is held, --wait 0",
     )
-    st.add_argument("--runner", default="just", help="the command run as `RUNNER NAME` for each step (default: just)")
+    _test_options(st)
     st.add_argument(
         "--step-budget", type=float, default=float(os.environ.get("GATE_STEP_BUDGET") or STEP_BUDGET), help="seconds a step may take"
     )
@@ -40,7 +40,6 @@ def steps_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
         default=float(os.environ.get("GATE_STEP_LIMIT") or STEP_LIMIT),
         help="seconds before a step's whole process tree is stopped (a hang guard; default 3600)",
     )
-    st.add_argument("--fail-fast", action="store_true", help="on the first failure stop the other steps (reported as not judged)")
     st.add_argument(
         "--opens", action="store_true", help="count each step's file opens and process starts (python only; see gate_runner.opens)"
     )
@@ -97,3 +96,10 @@ def steps_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> No
     st.add_argument("--all", action="store_true", help="run every step, whatever changed (the release gate)")
     st.add_argument("--repo", default=".", help="the repo whose .config/gate-inputs.toml and changes decide what is skipped")
     st.add_argument("names", nargs="+", metavar="STEP")
+
+
+def _test_options(st: argparse.ArgumentParser) -> None:
+    st.add_argument("--runner", default="just", help="the command run as `RUNNER NAME` for each step (default: just)")
+    st.add_argument("--test-step", action="append", default=[], help="test step cancelled by a static failure (repeatable)")
+    st.add_argument("--static-step", action="append", default=[], help="lint or type step whose failure cancels tests (repeatable)")
+    st.add_argument("--fail-fast", action="store_true", help="on the first failure stop the other steps (reported as not judged)")

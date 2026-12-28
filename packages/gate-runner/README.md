@@ -69,6 +69,11 @@ starts and ends, heartbeats, the head and tail of each failed log, one line per 
 goes to its log through the descriptor in `GATE_NOTICE_FD` (a test slot's "waiting" line uses it). Because each name stays a recipe in the
 justfile, the gate graph still reads its edges.
 
+Pass `--test-step test --static-step lint --static-step typecheck` to cancel tests on lint/type failures while keeping green runs
+parallel. The cancelled step says `not run` and names the failed checks. Repeat either option for multiple steps.
+Runners may write completed suite names to `$GATE_RUNNER_PASSED` and a JSON map of suite names to failing IDs to
+`$GATE_RUNNER_FAILURES`. A later pass with the same key reports the suite and its prior failures as a flake.
+
 ### Changed files for per-file linters
 
 ```bash

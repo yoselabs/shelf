@@ -23,12 +23,13 @@ from gate_runner_python.toolchain import argv
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
 
-__all__ = ["STAGE_IDLE_S", "STAGE_STALL_S", "Outcome", "Stage", "run_tests"]
+__all__ = ["STAGE_IDLE_S", "STAGE_STALL_S", "Outcome", "Stage", "failed_suites", "run_tests"]
 
 STAGE_IDLE_S = 1200.0
 STAGE_STALL_S = 300.0
 
 _NO_TESTS = 5
+_INTERRUPTED = 2
 _UNKNOWN_SIZE = 1200
 _SERIAL_SIZE = 50
 _CASES_PER_FUNCTION = 1.5
@@ -52,6 +53,7 @@ class Outcome:
     tests: int = 0
     durations: Mapping[str, float] = field(default_factory=dict)
     passed: tuple[str, ...] = ()
+    failed: tuple[str, ...] = ()
 
     @property
     def ok(self) -> bool:
@@ -99,7 +101,8 @@ def _bad_files(found: Mapping[str, object] | None, returncode: int | None) -> li
     if found is None:
         return None
     bad = [Path(str(name)).resolve() for name in items(found.get("bad"))]
-    if not found.get("clean") or returncode not in {0, 1, _NO_TESTS} or (returncode == 1 and not bad):
+    allowed = returncode in {0, 1, _NO_TESTS} or (returncode == _INTERRUPTED and found.get("maxfail") is True)
+    if not found.get("clean") or not allowed or (returncode in {1, _INTERRUPTED} and not bad):
         return None
     return bad
 
@@ -109,6 +112,16 @@ def _passed(paths: Sequence[str], cwd: Path, bad: Sequence[Path]) -> tuple[str, 
     if any(not any(f.is_relative_to(s) or s.is_relative_to(f) for s in suites.values()) for f in bad):
         return ()
     return tuple(path for path, s in suites.items() if not any(f.is_relative_to(s) or s.is_relative_to(f) for f in bad))
+
+
+def failed_suites(paths: Sequence[str], cwd: Path, nodeids: Sequence[str]) -> dict[str, list[str]]:
+    suites: dict[str, list[str]] = {}
+    for path in paths:
+        suite = (cwd / path.split("::")[0]).resolve()
+        ids = [nodeid for nodeid in nodeids if (cwd / nodeid.split("::")[0]).resolve().is_relative_to(suite)]
+        if ids:
+            suites[path] = ids
+    return suites
 
 
 def _test_files(folder: Path) -> list[Path]:
@@ -133,11 +146,11 @@ def _size(paths: Sequence[str], cwd: Path) -> int:
     return round(functions * _CASES_PER_FUNCTION) + scenarios or _UNKNOWN_SIZE
 
 
-def _lanes(path: str) -> set[str]:
-    try:
-        return set(strs(json.loads(Path(path).read_text(encoding="utf-8"))))
-    except FileNotFoundError:
-        return set(LANES)
+def _lanes(path: str) -> tuple[set[str], tuple[str, ...] | None]:
+    found = _outcomes(path)
+    if found is None or not isinstance(found.get("lanes"), list):
+        return set(LANES), None
+    return set(strs(found.get("lanes"))), strs(found.get("deferred")) if "deferred" in found else None
 
 
 def _sized_pool(paths: Sequence[str], cwd: Path, workers: int | None, on_output: Callable[[str], None] | None) -> int:
@@ -156,6 +169,50 @@ def _say(line: str) -> None:
     sys.stderr.flush()
 
 
+@dataclass
+class _Results:
+    seconds: dict[str, float] = field(default_factory=dict)
+    bad: list[Path] = field(default_factory=list)
+    failed: set[str] = field(default_factory=set)
+    judged: bool = True
+    tests: int = 0
+
+    def reporting(self, path: Path, paths: Sequence[str], cwd: Path) -> str:
+        suites = {name: str((cwd / name).resolve()) for name in paths}
+        return json.dumps(
+            {"passed": str(path), "suites": suites, "blocked": list(map(str, self.bad)) if self.judged else list(suites.values())}
+        )
+
+    def record(self, stage: Stage, folder: str, output: Callable[[str], None] | None) -> tuple[set[str], bool]:
+        self.seconds.update(_read(f"{folder}/{stage.name}.json"))
+        seen, deferred = _lanes(f"{folder}/{stage.name}.lanes.json")
+        outcomes = _outcomes(f"{folder}/{stage.name}.outcomes.json")
+        self.tests += _selected(outcomes)
+        if stage.name == "quarantine":
+            return seen, False
+        self.failed.update(strs(outcomes.get("failed")) if outcomes is not None else ())
+        found = None if stage.stopped else _bad_files(outcomes, stage.returncode)
+        self.judged = self.judged and found is not None
+        self.bad += found or []
+        if outcomes is None or outcomes.get("maxfail") is not True:
+            return seen, False
+        pending = seen if stage.name == "parallel" else seen & {"quarantine"}
+        self.judged = self.judged and (not pending or deferred is not None)
+        self.bad.extend(Path(path).resolve() for path in deferred or ())
+        self.bad.extend(Path(path).resolve() for path in strs(outcomes.get("long_deselected")))
+        manifest = _outcomes(f"{folder}/{stage.name}.lanes.json")
+        if manifest is not None:
+            self.bad.extend(Path(path).resolve() for path in strs(manifest.get("long_deselected")))
+        if output is not None:
+            output("gate-runner-python: stopped early after the first test failure (GATE_TEST_FAIL_FAST=0 runs to the end)\n")
+        return seen, True
+
+    def outcome(self, stages: list[Stage], paths: Sequence[str], cwd: Path) -> Outcome:
+        return Outcome(
+            tuple(stages), self.tests, self.seconds, _passed(paths, cwd, self.bad) if self.judged else (), tuple(sorted(self.failed))
+        )
+
+
 def run_tests(
     paths: Sequence[str],
     *,
@@ -168,15 +225,13 @@ def run_tests(
     on_output: Callable[[str], None] | None = None,
     extra: Sequence[str] = (),
     nice: int = 0,
+    progress: Path | None = None,
 ) -> Outcome:
     env = {k: v for k, v in env.items() if k != "PYTHONDONTWRITEBYTECODE"}
     lanes = set(LANES)
     pool = _sized_pool(paths, cwd, workers, on_output)
     stages: list[Stage] = []
-    seconds: dict[str, float] = {}
-    bad: list[Path] = []
-    judged = True
-    tests = 0
+    results = _Results()
     scratch = tempfile.TemporaryDirectory()
     env = {"PYTEST_DEBUG_TEMPROOT": scratch.name, **env}
     for name, alone in _STAGES:
@@ -192,12 +247,13 @@ def run_tests(
             f"--gate-runner-lane={name}",
             f"--gate-runner-durations={scratch.name}/{name}.json",
             f"--gate-runner-outcomes={scratch.name}/{name}.outcomes.json",
+            f"--gate-runner-lanes={scratch.name}/{name}.lanes.json",
             *extra,
         ]
-        if name == "parallel":
-            cmd.append(f"--gate-runner-lanes={scratch.name}/lanes.json")
         if pool > 1 and not alone and not any(word == "-n" or word.startswith(("-n", "--numprocesses")) for word in extra):
             cmd += ["-n", str(pool)]
+        if progress is not None:
+            cmd.append(f"--gate-runner-progress={results.reporting(progress, paths, cwd)}")
         forward = None if on_output is None else Forward(on_output)
         slot = serial_slot(env=env, label=f"gate in {cwd}: {name}", say=_say) if alone else nullcontext(env)
         with slot as child:
@@ -214,16 +270,10 @@ def run_tests(
         if forward is not None:
             forward.close()
         stages.append(Stage(name, result.returncode, result.secs, result.timed_out))
-        seconds.update(_read(f"{scratch.name}/{name}.json"))
+        seen, early = results.record(stages[-1], scratch.name, on_output)
         if name == "parallel":
-            lanes = _lanes(f"{scratch.name}/lanes.json")
-        outcomes = _outcomes(f"{scratch.name}/{name}.outcomes.json")
-        tests += _selected(outcomes)
-        if name != "quarantine":
-            found = None if result.timed_out else _bad_files(outcomes, result.returncode)
-            judged = judged and found is not None
-            bad += found or []
-        if result.timed_out and name == "parallel":
+            lanes = seen
+        if early or (result.timed_out and name == "parallel"):
             break
     scratch.cleanup()
-    return Outcome(tuple(stages), tests, seconds, _passed(paths, cwd, bad) if judged else ())
+    return results.outcome(stages, paths, cwd)
