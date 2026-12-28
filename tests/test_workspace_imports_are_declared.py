@@ -23,10 +23,11 @@ def _module_owners(repo: Path) -> dict[str, str]:
 def undeclared(repo: Path) -> list[str]:
     graph, _plugins = workspace(repo)
     owners = _module_owners(repo)
+    members = member_paths(repo)
     found: set[str] = set()
     for package, declared in graph.items():
         for folder in ("src", "tests"):
-            for source in sorted((repo / member_paths(repo)[package] / folder).rglob("*.py")):
+            for source in sorted((repo / members[package] / folder).rglob("*.py")):
                 for name in imported_modules(source):
                     owner = owners.get(name)
                     if owner and owner != package and owner not in declared:

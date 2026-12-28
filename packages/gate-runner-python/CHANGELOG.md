@@ -1,6 +1,6 @@
 # gate-runner-python — changelog (formerly any-gate-python)
 
-## Unreleased
+## 0.6.0
 
 - Worker caps also respect available cores and RAM; a busy box can reduce a configured four-worker pool to one. Automatic sizing uses gate-runner's one-minute load budget; explicit pytest `-n` / `--numprocesses` still wins. Needs the load-aware gate-runner planner.
 - Selection, fingerprints, read auditing and duration grouping follow uv workspace members; nested workspace selection accepts git paths relative to the repository root. Historical lock inputs resolve their own workspace layout.

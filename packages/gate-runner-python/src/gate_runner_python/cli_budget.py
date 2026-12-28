@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib.util
 import math
 import os
 import resource
@@ -7,7 +8,9 @@ import time
 from typing import TYPE_CHECKING
 
 import pytest
-from hypothesis import settings
+
+if importlib.util.find_spec("hypothesis"):
+    from hypothesis import settings
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -44,7 +47,7 @@ def _cpu_seconds() -> float:
 def pytest_runtest_call(item: pytest.Item) -> Generator[None, object, None]:
     test = getattr(item, "obj", None)
     current = getattr(test, _HYPOTHESIS_SETTINGS, None)
-    if isinstance(current, settings) and os.environ.get("GATE_TEST_BUDGET") != "strict":
+    if current is not None and os.environ.get("GATE_TEST_BUDGET") != "strict" and isinstance(current, settings):
         setattr(test, _HYPOTHESIS_SETTINGS, settings(parent=current, deadline=None))
     start = _cpu_seconds()
     try:

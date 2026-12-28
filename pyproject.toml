@@ -783,6 +783,7 @@ repo-tests = "tests"
 "test_consumer_replay*.py" = ["tools/*", "packages/*", "tests/*", ".config/*", "justfile", ".blueprint-replay", ".blueprint-replay/*"]
 "test_release_requires_replay.py" = ["tools/*", "packages/*", "tests/test_release_check.py"]
 "test_corpus_diff.py" = ["tools/*"]
+"test_tools_run_on_system_python.py" = ["tools/*"]
 "test_gate_covers_every_package.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*"]
 "test_gate_covers_every_skill.py" = ["evals/*", "skills/*"]
 "test_skill_fitness.py" = ["catalog/*", "evals/*", "skills/*", ".claude-plugin/*"]
