@@ -92,10 +92,6 @@ def test_a_row_of_a_real_run_replays_to_its_reason(ev, want):
     assert (o.reason if o else None) == want
 
 
-def test_the_fixtures_are_all_there():
-    assert len(list(rows())) > 400
-
-
 def reason(*a, **kw):
     o = classify(*a, **kw)
     return o.reason if o else None

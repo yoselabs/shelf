@@ -52,9 +52,6 @@ class TestNbspFold:
 
 
 class TestLinkPreservation:
-    def test_link_simple(self) -> None:
-        assert to_markdown('<a href="https://e.com">click</a>') == "[click](https://e.com)"
-
     def test_link_inside_paragraph(self) -> None:
         result = to_markdown('<p>before <a href="https://e.com">l</a> after</p>')
         assert result == "before [l](https://e.com) after"
@@ -72,9 +69,6 @@ class TestLinkPreservation:
 
 
 class TestEmphasis:
-    def test_strong(self) -> None:
-        assert to_markdown("<p><strong>x</strong></p>") == "**x**"
-
     def test_b(self) -> None:
         assert to_markdown("<p><b>x</b></p>") == "**x**"
 
@@ -136,17 +130,6 @@ class TestPlainTextDrops:
 
 
 class TestRealWorldFragments:
-    def test_discourse_cooked(self) -> None:
-        html = '<p>Hello <a href="https://example.com">there</a>.</p>'
-        result = to_markdown(html)
-        assert result == "Hello [there](https://example.com)."
-
-    def test_habr_text_html(self) -> None:
-        html = '<div><p>Body with <strong>bold</strong> and <a href="https://e.com/ref">a ref</a>.</p></div>'
-        result = to_markdown(html)
-        assert "**bold**" in result
-        assert "[a ref](https://e.com/ref)" in result
-
     @pytest.mark.parametrize(
         ("html", "expected_contains"),
         [

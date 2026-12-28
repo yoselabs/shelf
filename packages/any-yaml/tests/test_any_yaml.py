@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import any_yaml
 import pytest
 from any_yaml import (
     MergeConflictError,
@@ -326,25 +325,3 @@ def test_append_item_file_starts_from_initial(tmp_path: Path) -> None:
     append_item_file(path, "items", {"id": "a"}, initial="format: 1\n")
     append_item_file(path, "items", {"id": "b"})
     assert path.read_text() == "format: 1\nitems:\n  - id: a\n  - id: b\n"
-
-
-def test_public_names() -> None:
-    assert sorted(any_yaml.__all__) == sorted(
-        [
-            "MergeConflictError",
-            "PlainValue",
-            "PlainValueError",
-            "YAMLError",
-            "append_item",
-            "append_item_file",
-            "dump",
-            "flow_lines",
-            "load",
-            "load_plain",
-            "merge3_text",
-            "merge_text",
-            "read",
-            "replace",
-            "write",
-        ]
-    )

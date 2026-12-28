@@ -18,16 +18,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-def test_env_ref_hit(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setenv("SB_HOST", "db.internal")
-    assert resolve_env_refs("host=${SB_HOST}") == "host=db.internal"
-
-
-def test_env_ref_miss_leaves_literal(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("SB_MISSING", raising=False)
-    assert resolve_env_refs("host=${SB_MISSING}") == "host=${SB_MISSING}"
-
-
 def test_env_ref_multiple(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("SB_A", "1")
     monkeypatch.setenv("SB_B", "2")

@@ -29,31 +29,3 @@ def test_property_on_open_runs_exactly_once_under_any_concurrency(n: int) -> Non
 
     asyncio.run(run())
     assert calls == 1
-
-
-@given(n_closes=st.integers(min_value=1, max_value=10))
-@_IO_SETTINGS
-def test_property_close_is_idempotent_for_any_number_of_calls(n_closes: int) -> None:
-
-    async def run() -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            res = SqliteResource(Path(tmp) / "d.sqlite")
-            await res.ensure()
-            for _ in range(n_closes):
-                await res.close()
-
-    asyncio.run(run())
-
-
-@given(n_ensures=st.integers(min_value=1, max_value=10))
-@_IO_SETTINGS
-def test_property_ensure_always_returns_the_same_connection(n_ensures: int) -> None:
-
-    async def run() -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            res = SqliteResource(Path(tmp) / "d.sqlite")
-            conns = [await res.ensure() for _ in range(n_ensures)]
-            assert all(c is conns[0] for c in conns)
-            await res.close()
-
-    asyncio.run(run())

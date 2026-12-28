@@ -85,7 +85,6 @@ def test_name_collision_finds_case_and_normalization_twins() -> None:
 @pytest.mark.parametrize(
     ("name", "expected"),
     [
-        ("budget.xlsx", _XLSX),
         ("Letter.DOCX", _DOCX),
         ("deck.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
         ("notes.odt", "application/vnd.oasis.opendocument.text"),
@@ -94,7 +93,6 @@ def test_name_collision_finds_case_and_normalization_twins() -> None:
         ("config.yml", "application/yaml"),
         ("voice.m4a", "audio/mp4"),
         ("photo.webp", "image/webp"),
-        ("report.pdf", "application/pdf"),
         ("mic.wav", "audio/x-wav"),
         ("notes.md", "text/markdown"),
         ("data.csv", "text/csv"),

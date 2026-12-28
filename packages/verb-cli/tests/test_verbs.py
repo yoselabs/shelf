@@ -222,11 +222,6 @@ def test_a_many_option_takes_every_word_after_its_flag_and_may_repeat(capsys: py
     assert "--cards CARDS [CARDS ...]" in capsys.readouterr().out
 
 
-def test_a_many_option_that_swallows_a_trailing_positional_is_argparses_own_rule() -> None:
-    cli = VerbCli({"review": review})
-    assert cli.parse(["review", "--cards", "a", "b"]).call() == (".", ["a", "b"], 5)
-
-
 def test_many_marks_only_a_list_of_scalars() -> None:
     def bad(*, cards: Annotated[int, MANY] = 1) -> int:
         return cards

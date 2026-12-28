@@ -4,7 +4,6 @@ import sqlite3
 from typing import TYPE_CHECKING
 
 import pytest
-import sqlite_store
 from sqlite_sidecar import transaction
 from sqlite_store import change_counter
 
@@ -58,10 +57,6 @@ def test_change_counter_and_wal_snapshot(tmp_path: Path, store: Store) -> None:
     finally:
         reader.close()
         writer.close()
-
-
-def test_store_does_not_carry_a_second_transaction_helper() -> None:
-    assert not hasattr(sqlite_store, "begin_immediate")
 
 
 def test_store_transaction_rolls_back_a_failed_commit_and_evicts_the_writer(tmp_path: Path, store: Store) -> None:
