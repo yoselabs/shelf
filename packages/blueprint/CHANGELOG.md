@@ -8,12 +8,15 @@
 - `blueprint exception list/add/yes/no` records overrides, waivers, hidden-files entries and approvals, including import-linter settings, without hand-written records. The owner approves in chat; the agent records their actual words with `yes --said`. New or widened owner claims require that quote; command confirmations bind count and expiry. Existing default-branch approvals remain valid. No environment-variable approval step (shelf-qoh5.23).
 - Hidden-files checks recognise generated outputs, declared node builds with a rendered build-check, and `components.json` without an allow entry or the owner's yes. After a successful hidden-file scan, `blueprint apply` deletes redundant and stale allow entries while preserving unrelated bytes; stale entries keep failing until deleted, and mixed entries and builds without a build-check retain their existing requirements (shelf-qoh5.22).
 - **Gate-breaking on upgrade:** `BLUEPRINT_OWNER_YES` is gone. A new or widened owner claim needs the owner's words and the claim they approved, recorded by `blueprint exception yes`.
-- Linked-worktree hooks preserve frozen findings for Python subprojects; root discovery, the shelf-source guard and test children ignore inherited git locations, while staged checks retain the hook's index.
 - Rule floor: a Ruff target or pyrefly Python version below requires-python now needs owner approval, including standalone configs and virtual workspaces; generic annotations use Python 3.12 syntax.
 - Fix: typecheck receipts include rule-floor records, blueprint settings, `.pyw` files and discovered Python shebang scripts named at render time; scripts receipts include blueprint settings (shelf-qoh5.5).
 - Temp folders of a killed gate run or clean clone no longer stay in `/tmp` for good: the next run removes them (a run holds a lock on its own folder; an unmarked one goes after a day).
 - Main and slow test passes → one `gate-runner test-series` call holding one test slot, acquired only when a pass has uncached work; receipt keys and test selection unchanged. Fresh-clone gates use `$GATE_BACKGROUND=1`; original hang limits remain active.
 - Docstring classification property → serial test lane after a loaded gate exceeded Hypothesis's 200 ms deadline; assertions and deadline retained.
+
+## 0.47.1
+
+- Linked-worktree hooks preserve frozen findings for Python subprojects; root discovery, the shelf-source guard and test children ignore inherited git locations, while staged checks retain the hook's index.
 
 ## 0.47.0
 
