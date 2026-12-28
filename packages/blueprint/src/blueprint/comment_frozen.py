@@ -3,7 +3,7 @@ from __future__ import annotations
 from collections import Counter
 from typing import TYPE_CHECKING, Protocol, TypeVar
 
-from blueprint import code_files, escape_ledger, findings
+from blueprint import escape_ledger, findings
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -28,7 +28,7 @@ H = TypeVar("H", bound=Placed)
 
 
 def _freezable(hit: Placed) -> bool:
-    return hit.rule == _SCHEMA_RULE or code_files.is_fixture(hit.path)
+    return hit.rule == _SCHEMA_RULE
 
 
 def _counted_as(hit: Placed) -> tuple[str, str]:

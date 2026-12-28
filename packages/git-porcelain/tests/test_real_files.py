@@ -6,11 +6,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from contract_support import needs_raw_names
 
 from git_porcelain import GitUnavailable, RealRepo
 from git_porcelain.real_files import ls_files
 from git_porcelain.testing import apply_hermetic_env, git
+
+from .contract_support import needs_raw_names
 
 if TYPE_CHECKING:
     from collections.abc import Callable

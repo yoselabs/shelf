@@ -7,7 +7,8 @@ _ID = "stack.comments-banned"
 _STATEMENT = "no comment or docstring in Python, JavaScript, TypeScript or shell unless a program reads it"
 _FIX = (
     "run `blueprint gate comments --fix`. Make the code self-explanatory; if you wanted a comment because it is convoluted, rewrite or "
-    f"rethink it. Only the owner can keep one, as an [[approval]] with rule `ban:<rule>`, file, count and reason: {approvals.ASK}"
+    "rethink it. Only the owner can keep one: "
+    f"`blueprint exception add approval ban:<rule> --file <file> --count <n> --reason <why>`; {approvals.ASK}"
 )
 
 

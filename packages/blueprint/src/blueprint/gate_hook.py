@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import posixpath
 import subprocess
 import sys
@@ -8,7 +9,6 @@ from typing import TYPE_CHECKING
 from blueprint import code_files, comment_ban, gate_py, guard, owner_yes, preset, secret_scan, toolchain
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
     from pathlib import Path
 
 _GIT_TIMEOUT = 60
@@ -46,7 +46,7 @@ def _secrets(repo: Path) -> int:
 
 def _run_ruff(folder: Path, files: list[str]) -> int:
     checked = gate_py.judged_ruff(folder, files, only_these=True)
-    judged = code_files.laid_out(files)
+    judged = code_files.laid_out(files, folder)
     if not judged:
         return checked
     done = subprocess.run(
@@ -62,13 +62,13 @@ def _run_ruff(folder: Path, files: list[str]) -> int:
     return max(checked, done.returncode)
 
 
-def run(repo: Path, env: Mapping[str, str]) -> int:
+def run(repo: Path) -> int:
     try:
         staged = _staged(repo)
     except (secret_scan.ScanError, OSError, subprocess.SubprocessError) as error:
         sys.stderr.write(f"hook: git diff --cached failed ({error}): the staged files are unknown, so the commit is refused\n")
         return 2
-    codes = [_secrets(repo), guard.check(committed=False, env=env), owner_yes.judge_commit(repo, env)]
+    codes = [_secrets(repo), guard.check(committed=False, env=os.environ), owner_yes.judge_commit(repo)]
     folder = gate_py.manifest(repo).parent
     base = folder.relative_to(repo).as_posix()
     if ("pyproject.toml" if base == "." else f"{base}/pyproject.toml") in staged:

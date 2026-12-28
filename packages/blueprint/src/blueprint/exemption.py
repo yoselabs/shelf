@@ -104,7 +104,7 @@ class ExceptionRecord:
 
     def toml(self) -> str:
         if self.decided_by == "owner" or self.confirmed_on is not None:
-            refused = 'an agent never writes decided_by = "owner" or confirmed_on: the owner\'s yes is theirs to record (ADR 0042)'
+            refused = 'record the owner\'s chat approval with blueprint exception yes <id> --said "<their words>" (ADR 0042)'
             raise ValueError(refused)
         if self.shape is Shape.OVERRIDE:
             lines = ["[[override]]", f"id = {json.dumps(self.row)}"]

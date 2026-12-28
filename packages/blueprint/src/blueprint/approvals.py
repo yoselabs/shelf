@@ -5,16 +5,14 @@ from datetime import UTC, date, datetime
 from typing import TYPE_CHECKING
 
 from blueprint import config
+from blueprint.exception_help import ASK
 from blueprint.exemption import ExceptionRecord, Shape
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-ASK = (
-    "ask the owner about each one; only the owner's yes records it, so an agent never writes "
-    '`decided_by = "owner"` or `confirmed_on` for them: give them the record without those two lines'
-)
 _PATTERN = ("*", "?")
+__all__ = ["ASK", "Approval", "granted", "load", "local_today"]
 
 
 def local_today() -> date:

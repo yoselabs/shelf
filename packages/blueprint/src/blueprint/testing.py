@@ -6,27 +6,42 @@ import json
 import os
 import subprocess
 from pathlib import Path
+from typing import TYPE_CHECKING
 
+from blueprint import exception_cli
+from blueprint.cli_args import build_parser
 from blueprint.tools.mise import NO_AUTO_INSTALL
+
+if TYPE_CHECKING:
+    from collections.abc import Callable, Sequence
+    from datetime import date
+
+
+def _captured_cli(arguments: list[str], invoke: Callable[[], int]) -> subprocess.CompletedProcess[str]:
+    stdout, stderr = io.StringIO(), io.StringIO()
+    with contextlib.redirect_stdout(stdout), contextlib.redirect_stderr(stderr):
+        try:
+            code = invoke()
+        except SystemExit as error:
+            code = error.code if isinstance(error.code, int) else 1
+    return subprocess.CompletedProcess(arguments, code, stdout.getvalue(), stderr.getvalue())
+
+
+def run_exception_cli(repo: Path, words: Sequence[str], today: date) -> subprocess.CompletedProcess[str]:
+    arguments = ["exception", *words, "--repo", str(repo)]
+    return _captured_cli(arguments, lambda: exception_cli.execute(build_parser("").parse_args(arguments), today))
 
 
 def run_cli(argv: list[str], *, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
     from blueprint.__main__ import main  # noqa: PLC0415
 
-    out, err = io.StringIO(), io.StringIO()
     before = Path.cwd()
-    code = 0
     try:
         if cwd is not None:
             os.chdir(cwd)
-        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
-            try:
-                code = main(argv)
-            except SystemExit as stop:
-                code = stop.code if isinstance(stop.code, int) else 1
+        return _captured_cli(["blueprint", *argv], lambda: main(argv))
     finally:
         os.chdir(before)
-    return subprocess.CompletedProcess(["blueprint", *argv], code, out.getvalue(), err.getvalue())
 
 
 _GIT_CONFIG = """[core]

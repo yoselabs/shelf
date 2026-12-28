@@ -60,7 +60,7 @@ def test_a_lone_node_tool_at_the_root_is_the_node_tooling_stack(repo: Repo) -> N
     assert dict(_profile(repo).stack_roots) == {"python-uv": ".", "node-tooling": "."}
 
 
-@pytest.mark.parametrize("folder", ["packages/lib/", "tests/fixtures/sample/", "node_modules/dep/", ".venv/lib/", "examples/", "fixtures/"])
+@pytest.mark.parametrize("folder", ["packages/lib/", "tests/fixtures/sample/", "node_modules/dep/", ".venv/lib/", "examples/"])
 def test_workspace_members_fixtures_and_dependencies_are_not_stack_roots(repo: Repo, folder: str) -> None:
     repo.write("README.md", "x\n")
     _python(repo, folder)

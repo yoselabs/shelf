@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING
 
-from blueprint import apply as row_fixes
 from blueprint import (
+    allow_cleanup,
     apply_transaction,
     approvals,
     biome_format,
@@ -25,6 +25,7 @@ from blueprint import (
     verification,
     waiver_cleanup,
 )
+from blueprint import apply as row_fixes
 from blueprint.concerns.stacks import shelf_renamed_imports
 from blueprint.errors import BlueprintError
 
@@ -47,6 +48,7 @@ class Applied:
 class Changes:
     diffs: Mapping[str, str]
     deletions: tuple[waiver_cleanup.Deletion, ...] = ()
+    allows: tuple[waiver_cleanup.Deletion, ...] = ()
 
 
 def closing(applied: Applied, left: int) -> str:
@@ -204,7 +206,9 @@ def write_plan(
             return Applied(rendered, written=False)
         cleaned = waiver_cleanup.write(repo, changes.deletions)
         noted.mark("waivers.delete-unused", cleaned)
-        said.extend(f"apply: {step}\n" for deletion in changes.deletions for step in deletion.steps)
+        dropped = allow_cleanup.write(repo, changes.allows)
+        noted.mark("hidden-files.delete-redundant", dropped)
+        said.extend(f"apply: {step}\n" for deletion in (*changes.deletions, *changes.allows) for step in deletion.steps)
         noted.absorb()
         noted.finish()
         if wrong := noted.disagreeing():

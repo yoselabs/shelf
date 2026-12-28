@@ -9,13 +9,14 @@ from fnmatch import fnmatch
 from typing import TYPE_CHECKING
 
 from blueprint.model import as_list, toml_table, walk, without_git_location
+from blueprint.sample_data import position
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
 MANIFESTS = (("python", "pyproject.toml"), ("node", "package.json"), ("rust", "Cargo.toml"), ("go", "go.mod"))
-_NOT_PROJECT = frozenset({"tests", "test", "fixtures", "examples", "example", "docs", "vendor", "third_party", "testdata"})
+_NOT_PROJECT = frozenset({"tests", "test", "examples", "example", "docs", "vendor", "third_party", "testdata"})
 _DEPTH = 3
 _YAML_ITEM = re.compile(r"""^\s+-\s+['"]?([^'"#\s]+)['"]?\s*(?:#.*)?$""")
 
@@ -85,6 +86,8 @@ def discover(repo: Path, skip: tuple[str, ...] = ()) -> tuple[Project, ...]:
             rel = path.parent.relative_to(repo).as_posix() or "."
             if not _NOT_PROJECT & set(rel.split("/")):
                 languages.setdefault(rel, []).append(language)
+    roots = tuple(languages)
+    languages = {folder: langs for folder, langs in languages.items() if position(folder, roots) is None}
     members: dict[str, str] = {}
     for root in languages:
         include, exclude = _members(repo / root)
@@ -100,6 +103,10 @@ def discover(repo: Path, skip: tuple[str, ...] = ()) -> tuple[Project, ...]:
         for folder, langs in sorted(languages.items())
         if "packages" not in folder.split("/")[:1] or folder in members
     )
+
+
+def fixture_roots(repo: Path) -> tuple[str, ...]:
+    return tuple(project.folder for project in discover(repo))
 
 
 def locate(path: Path, env: Mapping[str, str]) -> tuple[Path, str]:

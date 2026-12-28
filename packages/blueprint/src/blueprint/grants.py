@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from blueprint import approvals, config
+from blueprint import approvals, config, hidden_files
 from blueprint.config_at import as_table, read_toml
 from blueprint.exemption import Shape
 from blueprint.hidden_files import ALLOW_FILE
@@ -26,7 +26,7 @@ def _plugins_off(repo: Path, state: State, granted: dict[tuple[str, str], int]) 
     where = next(iter(config.state_files(repo)), STATE_FILE)
     off = [name for name, on in state.plugins if not on and known[name].default != "off"]
     return [
-        f'[plugins] {name} = false: no [[approval]] rule = "plugin-off:{name}", file = "{where}"'
+        f"[plugins] {name} = false: use `blueprint exception add approval plugin-off:{name} --file {where} --reason <why>`"
         for name in off
         if (f"plugin-off:{name}", where) not in granted
     ]
@@ -34,9 +34,11 @@ def _plugins_off(repo: Path, state: State, granted: dict[tuple[str, str], int]) 
 
 def _allow_entries(repo: Path, today: date) -> list[str]:
     allow = as_table(read_toml(repo / ALLOW_FILE).get("allow"))
+    obsolete = hidden_files.redundant(repo)
     return [
         f"{ALLOW_FILE} {key!r}: {why}"
         for key, entry in sorted(allow.items())
+        if key not in obsolete
         if (why := Shape.ALLOW.parse(entry, subject=key).lacks_yes(today))
     ]
 

@@ -3,7 +3,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING, Protocol
 
 import pytest
-from cli_support import run_gate_cli
+
+from .cli_support import run_gate_cli
 
 if TYPE_CHECKING:
     import subprocess

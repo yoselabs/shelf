@@ -1,15 +1,21 @@
 from __future__ import annotations
 
 import re
+import subprocess
+from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint.config_at import as_table, files_under, grep, reaches, read_toml
+from blueprint import gate_py, node_gate, sample_data
+from blueprint.config_at import GIT_TIMEOUT, as_table, files_under, grep, norm, reaches, read_toml
 from blueprint.exemption import Shape
-from blueprint.model_walk import python_folder
+from blueprint.model_walk import python_folder, walk
 from blueprint.profile import load_state
+from blueprint.projects import fixture_roots
 from blueprint.tools import At, Hider, Tool, serving
+from blueprint.tools import pyrefly as pyrefly_tool
+from blueprint.tools import ruff as ruff_tool
 
 if TYPE_CHECKING:
     from datetime import date
@@ -20,6 +26,7 @@ __all__ = ["ALLOW_FILE", "Hider", "allowed", "found", "problems", "reaches", "su
 ALLOW_FILE = ".config/hidden-files/allow.toml"
 _MORE = 8
 _PYTHON_CODE = (".py", ".pyi", ".pyw", ".ipynb")
+_NODE_CODE = (".ts", ".tsx", ".js", ".mjs")
 
 
 def _header_of(tools: list[Tool]) -> str:
@@ -42,11 +49,11 @@ def _node(repo: Path, folder: str) -> list[Hider]:
     at = At(repo, folder, {})
     out = [h for t in serving("node") for h in t.hidden(at)]
     pattern = f"^[[:space:]]*(//|/\\*)[[:space:]]*({_header_of(serving('node'))})"
-    return out + [Hider("file header ignores every error", p) for p in grep(repo, pattern, folder, (".ts", ".tsx", ".js", ".mjs"))]
+    return out + [Hider("file header ignores every error", p) for p in grep(repo, pattern, folder, _NODE_CODE)]
 
 
 _LOCK = re.compile(r"(?:[-.]lock\.(?:json|ya?ml|toml)|\.lockb?)$")
-_TOOL_CONFIG = re.compile(r"(?:biome|knip|package|tsconfig[\w.-]*)\.jsonc?$|\.config\.")
+_TOOL_CONFIG = re.compile(r"(?:biome|components|knip|package|tsconfig[\w.-]*)\.jsonc?$|\.config\.")
 
 
 def _not_code(subject: str) -> bool:
@@ -60,8 +67,41 @@ def _worth_listing(hider: Hider, files: set[str]) -> bool:
     return any(reaches(hider.subject, f) for f in files)
 
 
+def _proved_outputs(repo: Path) -> tuple[str, ...]:
+    node = node_gate.plan(repo)
+    build = (
+        (node.build,) if node and node.build and any(s.rsplit("::", 1)[-1] in {"build-check", "ui-build-check"} for s in node.steps) else ()
+    )
+    return tuple(norm(p) for p in (*build, *(p for g in gate_py.generated(repo) for p in g.outputs)))
+
+
+def _under_output(subject: str, outputs: tuple[str, ...]) -> bool:
+    path = norm(subject)
+    return any(path == output or path.startswith(f"{output}/") for output in outputs)
+
+
+def redundant(repo: Path) -> frozenset[str]:
+    allow = as_table(read_toml(repo / ALLOW_FILE).get("allow"))
+    if not allow:
+        return frozenset()
+    outputs = _proved_outputs(repo)
+    roots = fixture_roots(repo)
+    files = files_under(repo, ".", ("",))
+    out = set()
+    for key in allow:
+        covered = [f for f in files if reaches(key, f) or allowed(key, f)]
+        derived = _under_output(key, outputs) or (
+            bool(covered) and all(_under_output(f, outputs) or sample_data.position(f, roots) is not None for f in covered)
+        )
+        if derived or (covered == [key] and _not_code(key)):
+            out.add(key)
+    return frozenset(out)
+
+
 def found(repo: Path) -> list[Hider]:
-    files = set(files_under(repo, ".", ("",)))
+    outputs = _proved_outputs(repo)
+    roots = fixture_roots(repo)
+    files = {f for f in files_under(repo, ".", ("",)) if not _under_output(f, outputs) and sample_data.position(f, roots) is None}
     python = {f for f in files if f.endswith(_PYTHON_CODE)}
     folders = sorted({m.path for m in load_state(repo).modules if m.stack == "node"})
     seen: set[tuple[str, str]] = set()
@@ -72,6 +112,48 @@ def found(repo: Path) -> list[Hider]:
             seen.add((hider.kind, hider.subject))
             out.append(hider)
     return out
+
+
+@dataclass(frozen=True)
+class _HiddenScan:
+    hiders: tuple[Hider, ...]
+    redundant: frozenset[str]
+    unused: frozenset[str]
+    error: str
+
+
+def _hidden_listing_trusted(repo: Path) -> bool:
+    state = load_state(repo)
+    if state.problems or any(not (repo / m.path).is_dir() for m in state.modules):
+        return False
+    configs = (*ruff_tool.CONFIG_FILES, pyrefly_tool.FILE)
+    if python_folder(repo) is None and (walk(repo, gate_py.manifest(repo).name, 2) or any((repo / name).is_file() for name in configs)):
+        return False
+    commands = (
+        ("ls-files", "-z", "--cached", "--others", "--exclude-standard"),
+        ("grep", "-z", "-l", "--untracked", "-E", "^$", "--", *(f"*{s}" for s in (_PYTHON_CODE[0], *_NODE_CODE))),
+    )
+    return all(
+        subprocess.run(["git", *args], cwd=repo, capture_output=True, check=False, timeout=GIT_TIMEOUT).returncode
+        in ({0, 1} if args[0] == "grep" else {0})
+        for args in commands
+    )
+
+
+def _allow_scan(repo: Path, allow: dict[str, object], hiders: tuple[Hider, ...]) -> _HiddenScan:
+    if not allow or not _hidden_listing_trusted(repo):
+        return _HiddenScan(hiders, frozenset(), frozenset(), "")
+    unused = frozenset(key for key in allow if not any(allowed(key, h.subject) for h in hiders))
+    return _HiddenScan(hiders, redundant(repo), unused, "")
+
+
+def scan(repo: Path) -> _HiddenScan:
+    try:
+        allow = as_table(read_toml(repo / ALLOW_FILE).get("allow"))
+        hiders = tuple(found(repo))
+        return _allow_scan(repo, allow, hiders)
+    except (ValueError, OSError, subprocess.SubprocessError) as exc:
+        return _HiddenScan((), frozenset(), frozenset(), f"{exc}; fix the scan, the audit cannot judge what is hidden")
 
 
 def allowed(key: str, subject: str) -> bool:
@@ -92,22 +174,33 @@ def problems(repo: Path, today: date) -> list[str]:
 
 
 def judged(repo: Path, today: date) -> tuple[list[str], int]:
+    observed = scan(repo)
+    if observed.error:
+        return [observed.error], 0
     try:
         allow = as_table(read_toml(repo / ALLOW_FILE).get("allow"))
-        hiders = found(repo)
     except ValueError as exc:
         return [f"{exc}; fix the file, the audit cannot judge what is hidden"], 0
+    hiders = list(observed.hiders)
     missing = _with_no_reason(hiders, allow)
-    out = [f"{h.subject}: {h.kind}; write its reason in {ALLOW_FILE}, or remove the ignore" for h in missing]
+    out = [f"{h.subject}: {h.kind}; use `blueprint exception add allow <path> --reason <why>`, or remove the ignore" for h in missing]
     for key, entry in sorted(allow.items()):
+        if key in observed.redundant:
+            continue
         record = Shape.ALLOW.parse(entry, subject=key)
         reason = record.reason
         if not reason.strip():
-            out.append(f"{ALLOW_FILE}: {key} has no reason; every entry needs a one-line reason")
+            out.append(
+                f"{ALLOW_FILE}: {key} has no reason; replace it with `blueprint exception no <id>` and `blueprint exception add allow`"
+            )
         elif not any(allowed(key, h.subject) for h in hiders):
-            out.append(f"{ALLOW_FILE}: {key} no longer hides anything; delete its entry ({reason})")
+            action = "blueprint apply deletes its entry" if key in observed.unused else "blueprint exception no <id> removes its entry"
+            out.append(f"{ALLOW_FILE}: {key} no longer hides anything; {action} ({reason})")
         elif (late := record.lapsed(today)) is not None:
-            out.append(f"{ALLOW_FILE}: {key} {late}; close the gap, or extend `until` with the reason it still stands")
+            out.append(
+                f"{ALLOW_FILE}: {key} {late}; close the gap, or replace it with "
+                "`blueprint exception no <id>` and `blueprint exception add allow --until <date> --reason <why>`"
+            )
     return out, len(hiders)
 
 

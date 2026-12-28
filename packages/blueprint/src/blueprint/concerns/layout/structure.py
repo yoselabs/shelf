@@ -3,11 +3,12 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from blueprint import generated, ratchet, stack_seam
+from blueprint import generated, ratchet, sample_data, stack_seam
 from blueprint.concerns.layout.grouping import proposal
 from blueprint.concerns.layout.layout import code_bases
 from blueprint.model import Context, Finding, FixedBy, check, failing, is_skipped, not_applicable, passing, walk
 from blueprint.profile import load_state
+from blueprint.projects import fixture_roots
 from blueprint.tools.languages import PYTHON
 
 ROW = "layout.service-structure"
@@ -15,7 +16,7 @@ _STATEMENT = "each service has its stack's layout; a folder holds at most 25 fil
 FOLDER_FILES = 25
 FILE_WARN = 500
 FILE_FAIL = 800
-_DATA = frozenset({"fixtures", "testdata", "vendor", "__snapshots__", "migrations"})
+_DATA = frozenset({"testdata", "vendor", "__snapshots__", "migrations"})
 
 
 @dataclass(frozen=True)
@@ -46,9 +47,15 @@ def _sizes(ctx: Context, service: stack_seam.Service) -> list[_Item]:
     folders: dict[str, list[str]] = {}
     suffixes = stack_seam.sized_suffixes()
     written = tuple(out.rstrip("/") for entry in generated.entries(ctx.repo).values() for out in entry.outputs)
+    roots = fixture_roots(ctx.repo)
     for f in service.files:
         rel = service.at(f)
-        if Path(f).suffix in suffixes and not _DATA & set(PurePosixPath(f).parts) and not is_skipped(rel, written):
+        if (
+            Path(f).suffix in suffixes
+            and not _DATA & set(PurePosixPath(f).parts)
+            and sample_data.position(rel, roots) is None
+            and not is_skipped(rel, written)
+        ):
             folders.setdefault(PurePosixPath(f).parent.as_posix(), []).append(rel)
             if (ctx.repo / rel).stat().st_size > FILE_WARN and ctx.excused(ROW, rel) is None:
                 lines = (ctx.repo / rel).read_bytes().count(b"\n")

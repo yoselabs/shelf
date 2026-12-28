@@ -6,17 +6,18 @@ from datetime import UTC, date, datetime
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint import listing
+from blueprint import listing, sample_data
 from blueprint.model_walk import listed_once
 from blueprint.parts_folder import FOLDER
 from blueprint.profile import load_state
+from blueprint.projects import fixture_roots
 from blueprint.tools.languages import ENDINGS, INTERPRETERS, NODE, PYTHON, SHELL, UNKNOWN
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
 ROW = "gate.code-owned"
-FIXTURE_FOLDERS = frozenset({"fixtures", "_fixtures", "__snapshots__", "testdata"})
+FIXTURE_FOLDERS = frozenset({"__snapshots__", "testdata"})
 __all__ = ["NODE", "PYTHON", "ROW", "SHELL", "UNKNOWN", "CodeFile", "blueprint_owned", "code_files", "exceptions", "listed", "owned"]
 _REGULAR = ("100644", "100755")
 _HEAD = 256
@@ -69,12 +70,13 @@ def _git_paths(repo: Path, found: listing.FileListing | None) -> list[str] | Non
     return sorted({*paths, *found.untracked})
 
 
-def is_fixture(rel: str) -> bool:
-    return not FIXTURE_FOLDERS.isdisjoint(PurePosixPath(rel).parts)
+def is_fixture(rel: str, roots: tuple[str, ...] = (".",)) -> bool:
+    return sample_data.position(rel, roots) is not None or not FIXTURE_FOLDERS.isdisjoint(PurePosixPath(rel).parts)
 
 
-def laid_out(files: list[str]) -> list[str]:
-    return [rel for rel in files if not is_fixture(rel)]
+def laid_out(files: list[str], repo: Path | None = None) -> list[str]:
+    roots = fixture_roots(repo) if repo is not None else (".",)
+    return [rel for rel in files if not is_fixture(rel, roots)]
 
 
 def built(repo: Path) -> tuple[str, ...]:
