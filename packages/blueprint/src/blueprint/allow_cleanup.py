@@ -71,7 +71,11 @@ def _without_allow_entries(text: str, keys: frozenset[str]) -> str:
 
 def plan(repo: Path) -> tuple[Deletion, ...]:
     path = repo / hidden_files.ALLOW_FILE
-    if not path.is_file() or path.is_symlink() or not (keys := hidden_files.redundant(repo)):
+    if not path.is_file() or path.is_symlink():
+        return ()
+    observed = hidden_files.scan(repo)
+    keys = observed.redundant | observed.unused
+    if observed.error or not keys:
         return ()
     before = path.read_bytes()
     text = before.decode("utf-8")
@@ -83,10 +87,18 @@ def plan(repo: Path) -> tuple[Deletion, ...]:
 
 
 def write(repo: Path, deletions: Sequence[Deletion]) -> frozenset[str]:
+    if not deletions:
+        return frozenset()
+    observed = hidden_files.scan(repo)
+    if observed.error:
+        raise BlueprintError(observed.error)
     for deletion in deletions:
         path = repo / deletion.path
         text = path.read_bytes().decode("utf-8")
         keys = frozenset(deletion.ids)
+        if not keys <= observed.redundant | observed.unused:
+            message = f"planned allow entries in {deletion.path} now hide files; plan again before deleting them"
+            raise BlueprintError(message)
         cuts = _allow_cuts(text, keys)
         for table in deletion.tables:
             if "".join(text[start:end] for start, end in cuts.get(table.id, [])) != table.text:

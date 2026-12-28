@@ -1,9 +1,17 @@
 from __future__ import annotations
 
+import shutil
 from datetime import date
+from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import apply, hidden_files
+import pytest
+from blueprint import allow_cleanup, apply, hidden_files, status
+from blueprint.errors import BlueprintError
+from blueprint.model import Verdict
+from blueprint.runner import run
+
+from packages.blueprint.tests.apply_plan_support import fake_the_cli_tools
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -81,3 +89,104 @@ def test_the_includes_array_is_written_compactly_for_biome_to_lay_out(repo: Repo
     assert _apply(repo, yes=True).applied is True
     text = (repo.root / "ui/biome.jsonc").read_text(encoding="utf-8")
     assert f'"includes": ["dev/**", "tests/**", {long[1:]}' in text
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_apply_deletes_stale_allow_entries_preserving_the_live_entries_and_comments(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, newline: str
+) -> None:
+    fake_the_cli_tools(repo, monkeypatch)
+    repo.write("pyproject.toml", _PYPROJECT + '[tool.ruff]\nexclude = ["live"]\n')
+    repo.write("uv.lock", "version = 1\n")
+    repo.write("live/x.py", "value = 1\n")
+    repo.write(".config/mise.toml", "[tools]\n")
+    prefix = "# café\n[allow]\n"
+    dead = '"backend/**/.[!/.]*" = "old data"\n'
+    suffix = '\n# keep this\n"live" = "still needed"\n'
+    path = repo.write(hidden_files.ALLOW_FILE, "")
+    before = (prefix + dead + suffix).replace("\n", newline).encode()
+    path.write_bytes(before)
+    row = next(r for r in run(repo.root, env=repo.env).rows if r.id == _ROW)
+    assert row.verdict is Verdict.FAILING
+    assert "no longer hides anything" in row.evidence
+    assert "blueprint apply" in row.evidence
+    planned = status.judged(repo.root, repo.env, audit=False, concern=None)
+    found = status.build(repo.root, repo.env, planned.run, planned.fixable)
+    assert planned.run.allow_deletions[0].ids == ("backend/**/.[!/.]*",)
+    assert "backend/**/.[!/.]*" in status.text(found)
+    assert path.read_bytes() == before
+    assert status.apply(repo.root, repo.env, found.digest) in {0, 1}
+    assert path.read_bytes() == (prefix + suffix).replace("\n", newline).encode()
+
+
+@pytest.mark.parametrize("failure", ["ruff", "pyrefly", "biome", "typescript", "unreadable", "missing-module", "ls-files", "grep"])
+def test_allow_cleanup_keeps_every_entry_when_the_hidden_file_scan_cannot_complete(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, failure: str
+) -> None:
+    repo.write("pyproject.toml", _PYPROJECT + '[tool.ruff]\nexclude = ["live"]\n')
+    repo.write("uv.lock", "version = 1\n")
+    repo.write("live/x.py", "value = 1\n")
+    repo.write("components.json", "{}\n")
+    path = repo.write(hidden_files.ALLOW_FILE, '[allow]\n"live" = "needed"\n"gone" = "old"\n"components.json" = "config"\n')
+    if failure in {"ruff", "pyrefly"}:
+        repo.write(f"{failure}.toml", "[not valid\n")
+    elif failure in {"biome", "typescript"}:
+        repo.declare_module("ui")
+        repo.write("ui/biome.json" if failure == "biome" else "ui/tsconfig.json", "{not valid\n")
+    elif failure == "missing-module":
+        repo.declare_module("missing")
+    elif failure == "unreadable":
+        repo.write("ruff.toml", 'exclude = ["live"]\n')
+        read = Path.read_text
+
+        def cannot_read_tool_config(at: Path, encoding: str | None = None, errors: str | None = None) -> str:
+            if at.name == "ruff.toml":
+                message = "tool config is unreadable"
+                raise PermissionError(message)
+            return read(at, encoding=encoding, errors=errors)
+
+        monkeypatch.setattr(Path, "read_text", cannot_read_tool_config)
+    else:
+        real = shutil.which("git")
+        repo.write_executable(str(repo.bin_dir / "git"), f'#!/bin/sh\nif [ "$1" = "{failure}" ]; then exit 128; fi\nexec \'{real}\' "$@"\n')
+        monkeypatch.setenv("PATH", repo.env["PATH"])
+    before = path.read_bytes()
+    assert allow_cleanup.plan(repo.root) == ()
+    assert path.read_bytes() == before
+
+
+def test_two_python_services_keep_the_existing_row_behavior_and_allow_entries(repo: Repo) -> None:
+    repo.write(".config/blueprint.toml", '[profile]\nstacks = ["python-uv"]\n')
+    for folder in ("one", "two"):
+        repo.declare_module(folder, "python")
+        repo.write(f"{folder}/pyproject.toml", _PYPROJECT + '[tool.ruff]\nexclude = ["gen"]\n')
+        repo.write(f"{folder}/uv.lock", "version = 1\n")
+        repo.write(f"{folder}/gen/x.py", "value = 1\n")
+    row = next(r for r in run(repo.root, env=repo.env).rows if r.id == _ROW)
+    assert row.verdict is Verdict.PASSING
+    path = repo.write(hidden_files.ALLOW_FILE, '# keep\n[allow]\n"one/gen" = "generated data"\n')
+    before = path.read_bytes()
+    row = next(r for r in run(repo.root, env=repo.env).rows if r.id == _ROW)
+    assert row.verdict is Verdict.FAILING
+    assert "no longer hides anything; delete its entry" in row.evidence
+    assert "blueprint apply" not in row.evidence
+    assert allow_cleanup.write(repo.root, allow_cleanup.plan(repo.root)) == frozenset()
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("changed", ["broken-scan", "live-entry"])
+def test_writing_allow_cleanup_refuses_a_failed_scan_or_a_newly_live_entry(repo: Repo, changed: str) -> None:
+    repo.write("pyproject.toml", _PYPROJECT)
+    repo.write("uv.lock", "version = 1\n")
+    path = repo.write(hidden_files.ALLOW_FILE, '[allow]\n"gone" = "old"\n')
+    before = path.read_bytes()
+    deletions = allow_cleanup.plan(repo.root)
+    assert deletions
+    if changed == "broken-scan":
+        repo.write("ruff.toml", "[not valid\n")
+    else:
+        repo.write("gone/x.py", "value = 1\n")
+        repo.write("ruff.toml", 'exclude = ["gone"]\n')
+    with pytest.raises(BlueprintError):
+        allow_cleanup.write(repo.root, deletions)
+    assert path.read_bytes() == before

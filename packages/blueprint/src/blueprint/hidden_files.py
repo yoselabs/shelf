@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import re
+import subprocess
+from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
@@ -8,9 +10,11 @@ from typing import TYPE_CHECKING
 from blueprint import gate_py, node_gate
 from blueprint.config_at import as_table, files_under, grep, norm, reaches, read_toml
 from blueprint.exemption import Shape
-from blueprint.model_walk import python_folder
+from blueprint.model_walk import python_folder, walk
 from blueprint.profile import load_state
 from blueprint.tools import At, Hider, Tool, serving
+from blueprint.tools import pyrefly as pyrefly_tool
+from blueprint.tools import ruff as ruff_tool
 
 if TYPE_CHECKING:
     from datetime import date
@@ -90,10 +94,16 @@ def redundant(repo: Path) -> frozenset[str]:
 
 
 def found(repo: Path) -> list[Hider]:
+    state = load_state(repo)
+    if state.problems:
+        raise ValueError("; ".join(state.problems))
+    if missing := [m.path for m in state.modules if not (repo / m.path).is_dir()]:
+        message = f"declared module folders are missing: {', '.join(missing)}; what is hidden cannot be listed"
+        raise ValueError(message)
     outputs = _proved_outputs(repo)
     files = {f for f in files_under(repo, ".", ("",)) if not _under_output(f, outputs)}
     python = {f for f in files if f.endswith(_PYTHON_CODE)}
-    folders = sorted({m.path for m in load_state(repo).modules if m.stack == "node"})
+    folders = sorted({m.path for m in state.modules if m.stack == "node"})
     seen: set[tuple[str, str]] = set()
     out: list[Hider] = []
     hiders = [(h, python) for h in _python(repo)] + [(h, files) for folder in folders for h in _node(repo, folder)]
@@ -102,6 +112,32 @@ def found(repo: Path) -> list[Hider]:
             seen.add((hider.kind, hider.subject))
             out.append(hider)
     return out
+
+
+@dataclass(frozen=True)
+class _HiddenScan:
+    hiders: tuple[Hider, ...]
+    redundant: frozenset[str]
+    unused: frozenset[str]
+    error: str
+
+
+def _unused_allow_entries(repo: Path, allow: dict[str, object], hiders: tuple[Hider, ...]) -> frozenset[str]:
+    configs = (*ruff_tool.CONFIG_FILES, pyrefly_tool.FILE)
+    if python_folder(repo) is None and (walk(repo, gate_py.manifest(repo).name, 2) or any((repo / name).is_file() for name in configs)):
+        return frozenset()
+    return frozenset(key for key in allow if not any(allowed(key, h.subject) for h in hiders))
+
+
+def scan(repo: Path) -> _HiddenScan:
+    try:
+        allow = as_table(read_toml(repo / ALLOW_FILE).get("allow"))
+        hiders = tuple(found(repo))
+        obsolete = redundant(repo)
+        unused = _unused_allow_entries(repo, allow, hiders)
+        return _HiddenScan(hiders, obsolete, unused, "")
+    except (ValueError, OSError, subprocess.SubprocessError) as exc:
+        return _HiddenScan((), frozenset(), frozenset(), f"{exc}; fix the scan, the audit cannot judge what is hidden")
 
 
 def allowed(key: str, subject: str) -> bool:
@@ -122,23 +158,26 @@ def problems(repo: Path, today: date) -> list[str]:
 
 
 def judged(repo: Path, today: date) -> tuple[list[str], int]:
+    observed = scan(repo)
+    if observed.error:
+        return [observed.error], 0
     try:
         allow = as_table(read_toml(repo / ALLOW_FILE).get("allow"))
-        hiders = found(repo)
-        obsolete = redundant(repo)
     except ValueError as exc:
         return [f"{exc}; fix the file, the audit cannot judge what is hidden"], 0
+    hiders = list(observed.hiders)
     missing = _with_no_reason(hiders, allow)
     out = [f"{h.subject}: {h.kind}; write its reason in {ALLOW_FILE}, or remove the ignore" for h in missing]
     for key, entry in sorted(allow.items()):
-        if key in obsolete:
+        if key in observed.redundant:
             continue
         record = Shape.ALLOW.parse(entry, subject=key)
         reason = record.reason
         if not reason.strip():
             out.append(f"{ALLOW_FILE}: {key} has no reason; every entry needs a one-line reason")
         elif not any(allowed(key, h.subject) for h in hiders):
-            out.append(f"{ALLOW_FILE}: {key} no longer hides anything; delete its entry ({reason})")
+            action = "blueprint apply deletes its entry" if key in observed.unused else "delete its entry"
+            out.append(f"{ALLOW_FILE}: {key} no longer hides anything; {action} ({reason})")
         elif (late := record.lapsed(today)) is not None:
             out.append(f"{ALLOW_FILE}: {key} {late}; close the gap, or extend `until` with the reason it still stands")
     return out, len(hiders)

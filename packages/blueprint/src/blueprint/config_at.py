@@ -18,6 +18,9 @@ _JSONC_TOKEN = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*(?:.*?\*/|.*)', re.DOT
 
 def git_lines(repo: Path, *args: str) -> list[str]:
     done = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=False, timeout=GIT_TIMEOUT)
+    if done.returncode not in ({0, 1} if args[0] == "grep" else {0}):
+        message = f"git {args[0]} failed ({done.returncode}): {done.stderr.strip()}; what is hidden cannot be listed"
+        raise ValueError(message)
     return [p for p in done.stdout.split("\0") if p]
 
 

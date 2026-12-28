@@ -58,8 +58,9 @@ uv run --project ../shelf/packages/blueprint blueprint --repo .
 
 `.config/hidden-files/allow.toml` records reasons and the owner's dated yes for hidden code. Declared generated outputs,
 declared node builds with a rendered build-check, and exact tool config files such as `components.json` need no entry.
-`blueprint apply` deletes entries covering only proved outputs or naming one exact existing non-code file, preserving comments
-and other entries. Folder and glob entries covering other paths still need their reason and the owner's yes.
+After a successful hidden-file scan, `blueprint apply` deletes entries covering only proved outputs, naming one exact existing
+non-code file, or no longer hiding anything, preserving comments and other entries. Stale entries keep failing until deleted.
+Folder and glob entries covering other paths still need their reason and the owner's yes.
 
 In a clone whose mise config is untrusted, `uv` and `python3` are mise shims that refuse with raw errors before blueprint starts; run the command through the skill's launcher, `sh <shelf>/skills/blueprint/trust-first <command>`, which prints the one-line diagnosis (`mise trust --yes <config>`, exit 3) first and never trusts for you.
 

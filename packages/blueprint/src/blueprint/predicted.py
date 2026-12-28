@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import allow_cleanup, apply, audit_clone, hidden_files, init, mise_trust, reconcile, waiver_cleanup
+from blueprint import allow_cleanup, apply, audit_clone, init, mise_trust, reconcile, waiver_cleanup
 from blueprint.audit_memory import Answers
 from blueprint.model import Context
 from blueprint.profile import detect, load_state
@@ -40,7 +40,7 @@ def judge(
     drift: Sequence[str],
     judge_at: Callable[[Path, Mapping[str, str], Answers | None], Run],
 ) -> Planned:
-    if not _has_writes(repo, env, drift) and not load_state(repo).waivers and not hidden_files.redundant(repo):
+    if not _has_writes(repo, env, drift) and not load_state(repo).waivers and not allow_cleanup.plan(repo):
         return _as_it_is(judge_at(repo, env, None))
     context = Context(repo=repo, profile=detect(repo, load_state(repo)), env=dict(env))
     with tempfile.TemporaryDirectory(prefix="blueprint-plan-") as tmp:
