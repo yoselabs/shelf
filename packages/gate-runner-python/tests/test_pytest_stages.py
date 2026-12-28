@@ -25,6 +25,28 @@ if TYPE_CHECKING:
 _LOWEST_PRIORITY = 19
 
 
+@pytest.mark.slow(budget=60, reason="runs real pytest to observe whether xdist workers were started")
+def test_explicit_serial_pytest_argument_overrides_the_repo_pool(project: Callable[..., Path]) -> None:
+    root = project(a="\n".join(f'def test_{i}(request):\n    assert not hasattr(request.config, "workerinput")\n' for i in range(40)))
+    outcome = _run(root, workers=4, extra=("-n", "0"))
+    assert outcome.ok
+    assert outcome.tests == 40
+
+
+@pytest.mark.parametrize(("functions", "parallel"), [(5, False), (40, True)])
+@pytest.mark.slow(budget=60, reason="runs real pytest to observe the worker pool and preserve the selected test count")
+def test_small_selections_avoid_the_pool_without_changing_the_paths(
+    project: Callable[..., Path], functions: int, *, parallel: bool
+) -> None:
+    root = project(
+        a="\n".join(f'def test_{i}(request):\n    assert hasattr(request.config, "workerinput") is {parallel}\n' for i in range(functions)),
+        outside="def test_outside():\n    assert False\n",
+    )
+    outcome = _run(root, "test_a.py", workers=4)
+    assert outcome.ok
+    assert outcome.tests == functions
+
+
 def _run(root: Path, *paths: str, **kw: object):
     return run_tests(list(paths) or ["."], cwd=root, **{"env": os.environ, **kw})  # type: ignore[arg-type]
 

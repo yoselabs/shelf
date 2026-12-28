@@ -586,3 +586,103 @@ def test_a_packages_own_readme_or_changelog_selects_no_suite(repo: Path, path: s
 @pytest.mark.parametrize("path", ["packages/base/src/base/templates/README.md", "packages/base/tests/CHANGELOG.md"])
 def test_markdown_deeper_in_a_package_still_selects_it_and_its_dependents(repo: Path, path: str) -> None:
     assert _pkgs(select.affected(repo, [path])) == {"base", "middle", "top"}
+
+
+@pytest.mark.parametrize("rel", ["test_case.py", "conftest.py", "support.py"])
+def test_private_test_edits_select_only_the_owner_and_keep_dependent_receipts(repo: Path, rel: str) -> None:
+    _write_pins(repo, PINS)
+    path = repo / "packages/base/tests" / rel
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text("before")
+    paths = [f"packages/{name}/tests" for name in PINS]
+    before = dict(affected.plan(repo, paths, pins_exporter))
+    path.write_text("after")
+    after = dict(affected.plan(repo, paths, pins_exporter))
+    assert _pkgs(affected.affected(repo, [path.relative_to(repo).as_posix()])) == {"base"}
+    assert {p for p in paths if before[p] != after[p]} == {"packages/base/tests"}
+
+
+def test_test_data_edits_keep_selecting_dependents_and_invalidating_their_receipts(repo: Path) -> None:
+    _write_pins(repo, PINS)
+    path = repo / "packages/base/tests/input.json"
+    path.write_text("1")
+    paths = [f"packages/{name}/tests" for name in PINS]
+    before = dict(affected.plan(repo, paths, pins_exporter))
+    path.write_text("2")
+    after = dict(affected.plan(repo, paths, pins_exporter))
+    assert _pkgs(affected.affected(repo, [path.relative_to(repo).as_posix()])) == {"base", "middle", "top"}
+    assert {p.split("/")[1] for p in paths if before[p] != after[p]} == {"base", "middle", "top"}
+
+
+@pytest.mark.parametrize("reader", ["middle", "leaf", "root"])
+@pytest.mark.parametrize("chain", [False, True])
+def test_imported_test_helpers_select_readers_and_invalidate_their_receipts(repo: Path, reader: str, *, chain: bool) -> None:
+    _write_pins(repo, PINS)
+    helper = repo / "packages/base/tests/support.py"
+    helper.write_text("value = 1\n")
+    if chain:
+        helper.write_text("from .nested import value\n")
+        helper = helper.with_name("nested.py")
+        helper.write_text("value = 1\n")
+    where = repo / ("conftest.py" if reader == "root" else f"packages/{reader}/tests/test_case.py")
+    where.write_text("from packages.base.tests.support import value\n")
+    paths = [f"packages/{name}/tests" for name in PINS]
+    before = dict(affected.plan(repo, paths, pins_exporter))
+    helper.write_text("value = 2\n")
+    after = dict(affected.plan(repo, paths, pins_exporter))
+    expected = set(PINS) if reader == "root" else {"base", reader} | ({"top"} if reader == "middle" else set())
+    assert _pkgs(affected.affected(repo, [helper.relative_to(repo).as_posix()])) == expected
+    assert {p.split("/")[1] for p in paths if before[p] != after[p]} == expected
+
+
+def test_declared_test_data_readers_reach_dependents_and_their_receipts(repo: Path) -> None:
+    _write_pins(repo, PINS)
+    (repo / "pyproject.toml").write_text(RULES + '[tool.gate-runner.python.reads]\n"packages/base/tests/fixture.json" = ["middle"]\n')
+    fixture = repo / "packages/base/tests/fixture.json"
+    fixture.write_text("1")
+    paths = [f"packages/{name}/tests" for name in PINS]
+    before = dict(affected.plan(repo, paths, pins_exporter))
+    fixture.write_text("2")
+    after = dict(affected.plan(repo, paths, pins_exporter))
+    assert _pkgs(affected.affected(repo, [fixture.relative_to(repo).as_posix()])) == {"base", "middle", "top"}
+    assert {p.split("/")[1] for p in paths if before[p] != after[p]} == {"base", "middle", "top"}
+
+
+def test_plugin_test_edits_reach_every_suite_and_invalidate_every_receipt(repo: Path) -> None:
+    _write_pins(repo, PINS)
+    fixture = repo / "packages/plug/tests/conftest.py"
+    fixture.write_text("value = 1\n")
+    paths = [f"packages/{name}/tests" for name in PINS]
+    before = dict(affected.plan(repo, paths, pins_exporter))
+    fixture.write_text("value = 2\n")
+    after = dict(affected.plan(repo, paths, pins_exporter))
+    assert _pkgs(affected.affected(repo, [fixture.relative_to(repo).as_posix()])) == set(PINS)
+    assert all(before[p] != after[p] for p in paths)
+
+
+def test_snapshot_receipts_exclude_private_tests_and_include_externally_imported_helpers(committed: Path) -> None:
+    helper = committed / "packages/base/tests/support.py"
+    helper.write_text("value = 1\n")
+    paths = [f"packages/{name}/tests" for name in PINS]
+    before = _plan(committed, paths)
+    helper.write_text("value = 2\n")
+    after = _plan(committed, paths)
+    assert {p.split("/")[1] for p in paths if before[p] != after[p]} == {"base"}
+    (committed / "packages/leaf/tests/test_case.py").write_text("from packages.base.tests.support import value\n")
+    before = _plan(committed, paths)
+    helper.write_text("value = 3\n")
+    after = _plan(committed, paths)
+    assert {p.split("/")[1] for p in paths if before[p] != after[p]} == {"base", "leaf"}
+
+
+def test_a_root_test_importing_a_package_test_helper_is_selected_when_that_helper_changes(repo: Path) -> None:
+    (repo / "tests").mkdir()
+    (repo / "tests/test_shared.py").write_text("from packages.base.tests.support import value\n")
+    (repo / "packages/base/tests/support.py").write_text("value = 1\n")
+    (repo / "pyproject.toml").write_text(RULES + '[tool.gate-runner.python.repo-reads]\n"test_shared.py" = ["docs/*"]\n')
+    assert "tests/test_shared.py" in affected.affected(repo, ["packages/base/tests/support.py"])
+
+
+def test_unparseable_python_fixtures_keep_selection_conservative(repo: Path) -> None:
+    (repo / "packages/leaf/tests/invalid_fixture.py").write_text("def broken(")
+    assert _pkgs(affected.affected(repo, ["packages/base/tests/test_case.py"])) == set(PINS)

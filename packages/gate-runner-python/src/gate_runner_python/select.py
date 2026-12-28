@@ -22,6 +22,7 @@ from gate_runner_python.graph import (
     workspace,
 )
 from gate_runner_python.rules import SKIPPED_DIRS, Rules, matches
+from gate_runner_python.suite_reads import with_test_readers
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -76,15 +77,26 @@ def _mapped(path: str, graph: dict[str, set[str]], rules: Rules) -> set[str] | N
     return readers if readers is not None and readers <= graph.keys() else None
 
 
+def _package_change(path: str, plugins: set[str], rules: Rules) -> tuple[set[str], set[str]]:
+    owner = path.split("/")[1]
+    if path.startswith(f"packages/{owner}/tests/") and path.endswith(".py"):
+        return (rules.readers(path) or set()) | ({owner} if owner in plugins else set()), {owner}
+    return {owner}, set()
+
+
 def _reached(repo: Path, changed: list[str], lock: Callable[[], set[str] | None] | None, rules: Rules) -> set[str]:
     graph, plugins = workspace(repo)
+    rules = rules if rules.known_files is not None else with_test_readers(repo, rules, set(graph), plugins)
     every = sorted(graph)
     touched: set[str] = set()
+    private: set[str] = set()
     from_lock: set[str] | None = None
     asked = False
     for path in (p for p in changed if not _package_doc(p, graph)):
         if _in_package(path, graph):
-            touched.add(path.split("/")[1])
+            propagated, isolated = _package_change(path, plugins, rules)
+            touched.update(propagated if propagated <= graph.keys() else every)
+            private.update(isolated)
         elif not rules.observable(path):
             continue
         elif path in LOCK_FILES and lock is not None:
@@ -107,7 +119,7 @@ def _reached(repo: Path, changed: list[str], lock: Callable[[], set[str] | None]
         for d in dependents[queue.pop()] - seen:
             seen.add(d)
             queue.append(d)
-    return seen
+    return seen | private
 
 
 def wideners(repo: Path, changed: list[str], rules: Rules | None = None) -> list[str]:
@@ -124,6 +136,8 @@ def affected(
     rules = rules or Rules.load(repo)
     if changed is None:
         return everything(repo, rules)
+    graph, plugins = workspace(repo)
+    rules = with_test_readers(repo, rules, set(graph), plugins)
     seen = affected_packages(repo, changed, lock, rules)
     tests = (f"packages/{d}/tests" for d in sorted(seen) if (repo / "packages" / d / "tests").is_dir())
     return [*_fitness(repo, changed, rules), *tests]
@@ -163,8 +177,10 @@ def _closure(graph: dict[str, set[str]], start: str) -> set[str]:
     return seen
 
 
-def _hash_tree(digest: hashlib._Hash, root: Path, base: Path) -> None:
+def _hash_tree(digest: hashlib._Hash, root: Path, base: Path, *, private_tests: Path | None = None) -> None:
     for path in sorted(p for p in root.rglob("*") if p.is_file() and "__pycache__" not in p.parts):
+        if private_tests is not None and path.is_relative_to(private_tests) and path.suffix == ".py":
+            continue
         digest.update(str(path.relative_to(base)).encode())
         digest.update(path.read_bytes())
 
@@ -189,7 +205,7 @@ def _tree_ids(repo: Path, wanted: list[str], env: Mapping[str, str] | None) -> d
     tree = working_tree(repo, env)
     if tree is None:
         return None
-    done = capture(["git", "ls-tree", "-z", tree, "--", *wanted], cwd=repo, env=env, timeout=GIT_TIMEOUT)
+    done = capture(["git", "ls-tree", "-r", "-z", tree, "--", *wanted], cwd=repo, env=env, timeout=GIT_TIMEOUT)
     if done.exit != 0:
         return None
     ids: dict[str, str] = {}
@@ -209,6 +225,7 @@ def fingerprint(
     *,
     env: Mapping[str, str] | None = None,
 ) -> str:
+    rules = with_test_readers(repo, rules or Rules.load(repo), set(graph), workspace(repo)[1])
     return _fingerprint(repo, graph, package, exports, rules, ids=_tree_ids(repo, _wanted(graph, rules, repo), env))
 
 
@@ -224,10 +241,15 @@ def _fingerprint(
             digest.update((repo / rel).read_bytes())
 
     for name in sorted(_closure(graph, package)):
+        prefix = f"packages/{name}/"
         if ids is not None:
-            digest.update(f"{name}@{ids.get(f'packages/{name}', '')}".encode())
+            for rel, oid in sorted(ids.items()):
+                if rel.startswith(prefix) and (name == package or not rel.startswith(f"{prefix}tests/") or not rel.endswith(".py")):
+                    digest.update(f"{rel}@{oid}".encode())
         else:
-            _hash_tree(digest, repo / "packages" / name, repo)
+            _hash_tree(
+                digest, repo / "packages" / name, repo, private_tests=repo / "packages" / name / "tests" if name != package else None
+            )
         if exports is not None:
             digest.update(f"{name}:{exports[name]}".encode())
         for rel in rules.read_files(repo, name) if rules else ():
@@ -248,10 +270,10 @@ def _fingerprint(
 
 
 def plan(repo: Path, paths: list[str], exporter: Exporter = package_exports, env: Mapping[str, str] | None = None) -> list[tuple[str, str]]:
-    graph, _ = workspace(repo)
+    graph, plugins = workspace(repo)
     keyed = {name for p in paths if p.startswith("packages/") for name in _closure(graph, p.split("/")[1])}
     exports = _exports(repo, keyed, exporter)
-    rules = Rules.load(repo)
+    rules = with_test_readers(repo, Rules.load(repo), set(graph), plugins)
     ids = _tree_ids(repo, _wanted(graph, rules, repo), env) if any(p.startswith("packages/") for p in paths) else None
     return [(p, _fingerprint(repo, graph, p.split("/")[1], exports, rules, ids=ids) if p.startswith("packages/") else "") for p in paths]
 
