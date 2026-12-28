@@ -16,7 +16,7 @@ from tools.consumer_replay import consumer_replay as cr
 if TYPE_CHECKING:
     from pathlib import Path
 
-LIMIT = 15.0
+LIMIT = 3.0
 
 OWN_SESSION = """\
 import pathlib, subprocess, sys
@@ -39,7 +39,7 @@ def test_a_timed_out_command_leaves_nothing_of_its_process_group_running(tmp_pat
 
 def test_a_process_that_ignores_the_polite_stop_is_killed(tmp_path: Path) -> None:
     script = "trap '' TERM; sleep 300 & echo $! > pid; wait"
-    code, _ = cr.run_limited(("/bin/sh", "-c", script), tmp_path, {}, cr.Limit(LIMIT, grace=1.0))
+    code, _ = cr.run_limited(("/bin/sh", "-c", script), tmp_path, {}, cr.Limit(LIMIT, grace=0.1))
     assert code == 124
     assert not proctable.alive(_started(tmp_path))
 

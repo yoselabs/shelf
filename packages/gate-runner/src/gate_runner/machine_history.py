@@ -1,0 +1,71 @@
+from __future__ import annotations
+
+import fcntl
+import json
+from dataclasses import dataclass
+from pathlib import Path
+from typing import IO, TYPE_CHECKING
+
+from gate_runner.gate_lease import default_root
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+MAX_BYTES = 4 * 1024 * 1024
+
+
+@dataclass(frozen=True)
+class Unwritten:
+    error: str
+
+
+def path(env: Mapping[str, str]) -> Path:
+    override = env.get("GATE_RUN_HISTORY")
+    return Path(override) if override else default_root(env).parent / "gate-runner" / "runs.jsonl"
+
+
+def append(target: Path, row: Mapping[str, object]) -> Unwritten | None:
+    try:
+        _append_locked(target, json.dumps(row, sort_keys=True) + "\n")
+    except (OSError, ValueError, TypeError) as error:
+        return Unwritten(str(error))
+    return None
+
+
+def _append_locked(target: Path, line: str) -> None:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with target.with_suffix(target.suffix + ".lock").open("a") as lock, target.open("a", encoding="utf-8") as sink:
+        if _lock_now(lock) is None and sink.tell() >= MAX_BYTES:
+            target.replace(target.with_suffix(target.suffix + ".1"))
+            with target.open("a", encoding="utf-8") as fresh:
+                fresh.write(line)
+        else:
+            sink.write(line)
+
+
+def _lock_now(lock: IO[str]) -> Unwritten | None:
+    try:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError as error:
+        return Unwritten(str(error))
+    return None
+
+
+def metrics(folder: Path) -> dict[str, object] | Unwritten:
+    try:
+        value = json.loads((folder / "test.metrics.json").read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        return Unwritten(str(error))
+    return value if isinstance(value, dict) else Unwritten("test metrics are not an object")
+
+
+def record_metrics(env: Mapping[str, str], *, wait: float, ran: int, total: int) -> Unwritten | None:
+    if not (folder := env.get("GATE_DETAIL_DIR")):
+        return None
+    try:
+        (Path(folder) / "test.metrics.json").write_text(
+            json.dumps({"wait_seconds": wait, "suites_run": ran, "suites_total": total}), encoding="utf-8"
+        )
+    except OSError as error:
+        return Unwritten(str(error))
+    return None

@@ -146,3 +146,19 @@ def test_a_node_service_still_obeys_the_folder_cap(repo: Repo) -> None:
     row, _ = _result(repo)
     assert row.verdict is Verdict.FAILING
     assert "dev/ holds 26 files" in row.evidence
+
+
+def test_files_under_a_declared_generator_output_are_not_counted(repo: Repo) -> None:
+    _python(repo)
+    repo.write("src/app/gen/types.py", "x = 1\n" * 801)
+    for i in range(26):
+        repo.write(f"src/app/gen/m{i}.py", "")
+    row, _ = _result(repo)
+    assert row.verdict is Verdict.FAILING
+    repo.write(
+        "pyproject.toml",
+        '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n'
+        '[[tool.blueprint.gate.generated]]\nname = "api"\ncommand = "gen {out}"\noutputs = ["src/app/gen"]\n',
+    )
+    row, _ = _result(repo)
+    assert row.verdict is Verdict.PASSING, row.evidence

@@ -66,7 +66,7 @@ from typing import TYPE_CHECKING, TextIO
 
 from any_lease import Leases
 
-from gate_runner import budget, history, inputs, reads
+from gate_runner import budget, history, inputs, machine_history, reads
 from gate_runner import changed as changed_files
 from gate_runner import opens as step_opens
 from gate_runner.capped import capped_parser, run_capped
@@ -157,7 +157,7 @@ PASSED_ENV = "GATE_RUNNER_PASSED"
 
 
 def _run_under_lease(
-    args: argparse.Namespace, left: Callable[[], list[tuple[str, str]]], passed: Path
+    args: argparse.Namespace, left: Callable[[], list[tuple[str, str]]], passed: Path, total: int
 ) -> tuple[list[tuple[str, str]], RunResult | None]:
     cwd = Path(args.cwd).resolve()
     told = -1.0
@@ -172,6 +172,7 @@ def _run_under_lease(
         if held.waited >= 1:
             notice(f"got a test slot after {held.waited:.0f}s")
         todo = left()
+        machine_history.record_metrics(os.environ, wait=held.waited, ran=len(todo), total=total)
         if not todo:
             return todo, None
         env = {**scrub(os.environ), PASSED_ENV: str(passed)}
@@ -209,12 +210,13 @@ def _run_planned(args: argparse.Namespace, plan: list[tuple[str, str]], receipts
         return todo
 
     if not left():
+        machine_history.record_metrics(os.environ, wait=0.0, ran=0, total=len(plan))
         notice("nothing to run")
         return 0
     began = time.monotonic()
     with tempfile.TemporaryDirectory() as scratch:
         passed = Path(scratch) / "passed"
-        todo, outcome = _run_under_lease(args, left, passed)
+        todo, outcome = _run_under_lease(args, left, passed, len(plan))
         named = set(passed.read_text(encoding="utf-8").splitlines()) if passed.is_file() else set[str]()
     if outcome is None:
         notice("nothing to run")
@@ -335,6 +337,7 @@ def _steps(args: argparse.Namespace) -> int:
     except LeaseBusyError as busy:
         _say(f"gate: busy: {busy}")
         if run is not None:
+            run.gate_wait_seconds = time.monotonic() - queued_at
             run.finish("busy")
         return BUSY
 
@@ -359,6 +362,8 @@ def _gate_held(
     queued: float,
 ) -> int:
     receipts = args.receipts
+    if run is not None:
+        run.gate_wait_seconds = queued
     files, held = _judged_files(repo, receipts, args.entered)
     skip, why = _decide(args, repo, receipts, files)
     if run is not None:

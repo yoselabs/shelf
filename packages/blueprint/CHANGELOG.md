@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix: mise's tool locks under `.config/mise/locks/` are read by no detection or layout row, so a locked npm tool is no longer a node package the repo must spell-check or lay out.
+- Fix: `layout.service-structure` no longer counts files under a `[[tool.blueprint.gate.generated]]` output against the folder and line limits; the `generated-<name>` step already holds them equal to what the generator writes.
 - Fix: a tasks board stopped right after it printed its url removes its pid and url files.
 
 - **Gate-breaking on upgrade: an owner's yes that the default branch does not hold is refused.** `layout.exceptions-confirmed`, `gate hook` and `gate guard` fail a record carrying `decided_by = "owner"` and `confirmed_on` that is new, or wider (higher count, later or no expiry), than on the default branch. Records already there pass. The finding prints a `yes-id`; the owner, not an agent, accepts it with `BLUEPRINT_OWNER_YES=<yes-id>,...` or lands the record on the default branch. This is a tripwire, not proof of who wrote a line: an agent that sets the variable, commits with `--no-verify` and skips `just check`, or moves `refs/remotes/origin/*` gets past it.
