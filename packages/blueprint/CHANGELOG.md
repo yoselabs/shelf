@@ -6,6 +6,7 @@
 
 - Plan and apply deletion of unused waiver tables after upgrades, preserving unrelated configuration bytes and retaining waivers whose checkpoints were not judged passing.
 
+- Fix: typecheck receipts include rule-floor records, blueprint settings, `.pyw` files and discovered Python shebang scripts named at render time; scripts receipts include blueprint settings (shelf-qoh5.5).
 - Gate: warnings from `ruff format` and codespell fail even with exit 0; both output streams are kept, including codespell's uppercase decoding warnings (shelf-qoh5.14).
 - Shellcheck's rule floor refuses rc settings that narrow or redirect checks. The scripts step rejects `SHELLCHECK_OPTS` and diagnostics on either output stream even when shellcheck exits zero; disable directives remain governed by the escapes check.
 
