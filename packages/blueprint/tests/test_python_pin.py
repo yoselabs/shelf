@@ -129,6 +129,14 @@ def test_a_tool_env_older_than_the_lock_fails_and_names_the_repos_reinstall_step
     assert "just install" in remediation
 
 
+def test_without_a_reinstall_step_the_remediation_asks_for_one_that_runs_after_a_lock_change(repo: Repo) -> None:
+    _application(repo)
+    _installed_tool(repo, {"sqlite-sidecar": "0.1.0"})
+    remediation = _tool_row(repo)[2]
+    assert "uv tool install --reinstall" in remediation
+    assert "post-merge" in remediation
+
+
 def test_a_tool_env_matching_the_lock_passes(repo: Repo) -> None:
     _application(repo)
     _installed_tool(repo, {"sqlite-sidecar": "0.2.0", "mytool": "0.1.0", "extra-only-in-env": "9.9"})
