@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.47.0
 
 - Unused waiver cleanup preserves earlier apply-stage configuration edits, matching unchanged planned tables by checkpoint id and project.
 

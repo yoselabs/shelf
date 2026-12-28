@@ -1,6 +1,6 @@
 # gate-runner-python — changelog (formerly any-gate-python)
 
-## Unreleased
+## 0.5.0
 
 - additive ⇒ `run --stall S`, `run_tests(stall=300)`: stop stages without output or CPU progress, 0 disables; `Stage.stopped == "stall"` prevents pass receipts and reports the duration; wall/idle limits remain.
 

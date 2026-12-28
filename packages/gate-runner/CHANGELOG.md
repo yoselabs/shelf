@@ -2,7 +2,7 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
-## Unreleased
+## 0.15.0
 
 - additive ⇒ `test --stall S`, `run_runner(stall=300)`: stop silent trees without CPU progress, 0 disables; stopped runs record no passes and release their slot; `REPEAT_WAIT_NOTICE` 300 -> 120, so a run waiting on a lease is never silent as long as the stall window.
 
