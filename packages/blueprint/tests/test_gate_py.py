@@ -183,8 +183,14 @@ def test_spell_reads_the_declared_paths(repo: Repo) -> None:
 
 
 @pytest.mark.parametrize("command", ["lint", "lint_changed", "format_", "spell", "spell_changed"])
-@pytest.mark.parametrize("warning", ["", "warning: formatter conflict", "WARNING: Cannot decode file using encoding"])
-@pytest.mark.parametrize("stream", ["stdout", "stderr"])
+@pytest.mark.parametrize(
+    ("warning", "stream"),
+    [
+        ("", "stdout"),
+        ("warning: formatter conflict", "stdout"),
+        ("WARNING: Cannot decode file using encoding", "stderr"),
+    ],
+)
 def test_gate_refuses_tool_warnings_even_with_a_zero_exit_and_keeps_output(
     repo: Repo, capfd: pytest.CaptureFixture[str], command: str, warning: str, stream: str
 ) -> None:

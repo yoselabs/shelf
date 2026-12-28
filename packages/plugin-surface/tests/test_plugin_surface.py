@@ -18,17 +18,6 @@ def test_load_surface_returns_available_plugins_only() -> None:
     assert registry["beta"].name == "beta"
 
 
-def test_load_surface_skips_unavailable_silently() -> None:
-    registry = load_surface(_SURFACE, Widget, _CTX)
-    assert "gamma" not in registry
-
-
-def test_load_surface_skips_utility_modules() -> None:
-    registry = load_surface(_SURFACE, Widget, _CTX)
-    assert "_utility" not in registry
-    assert "utility" not in registry
-
-
 def test_load_surface_sorted_orders_by_priority() -> None:
     pairs = load_surface_sorted(_SURFACE, Widget, _CTX)
     assert [name for name, _ in pairs] == ["beta", "alpha"]

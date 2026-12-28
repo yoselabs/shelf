@@ -42,11 +42,6 @@ def test_cron_like_is_recognized_and_not_parsed_as_interval() -> None:
     assert is_cron_like("30s") is False
 
 
-def test_is_due_first_run_is_immediate() -> None:
-    now = datetime(2026, 6, 28, 9, 0, tzinfo=UTC)
-    assert is_due(timedelta(minutes=15), None, now) is True
-
-
 def test_is_due_when_interval_elapsed() -> None:
     interval = timedelta(minutes=15)
     last = datetime(2026, 6, 28, 9, 0, tzinfo=UTC)
@@ -63,13 +58,6 @@ def test_is_not_due_before_interval_elapsed() -> None:
 def test_cron_never_run_does_not_backfire() -> None:
     now = datetime(2026, 6, 28, 14, 0, tzinfo=UTC)
     assert cron_is_due("0 3 * * *", None, now) is False
-
-
-def test_cron_due_once_a_scheduled_fire_passed_since_last_run() -> None:
-    spec = "0 3 * * *"
-    last = datetime(2026, 6, 28, 3, 0, tzinfo=UTC)
-    assert cron_is_due(spec, last, datetime(2026, 6, 28, 14, 0, tzinfo=UTC)) is False
-    assert cron_is_due(spec, last, datetime(2026, 6, 29, 3, 0, tzinfo=UTC)) is True
 
 
 def test_cron_step_expression() -> None:

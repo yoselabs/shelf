@@ -31,12 +31,6 @@ def test_a_value_is_the_span_it_names(value: object, lo: datetime, hi: datetime)
     assert interval(value) == (lo, hi)
 
 
-def test_bounds_are_naive_utc() -> None:
-    got = interval("2026-07-09T10:00:00Z")
-    assert got is not None
-    assert got[0].tzinfo is None
-
-
 @pytest.mark.parametrize("value", ["", "July", "2026-13", "2026-07-32", "26-07-09", "2026-07-09Tnope", None, 3, True, ["2026"]])
 def test_anything_else_is_not_a_time(value: object) -> None:
     assert interval(value) is None

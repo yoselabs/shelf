@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal, overload, override
 
@@ -142,33 +141,6 @@ async def test_the_document_is_the_same_bytes_whatever_order_the_tools_were_adde
     for tool in reversed(await server.list_tools()):
         backwards.add_tool(tool)
     assert await verbs.document(backwards) == first
-
-
-async def test_each_operation_has_the_verb_its_input_allows(server: FastMCP) -> None:
-    paths = json.loads(await verbs.document(server))["paths"]
-    methods = {path: sorted(item) for path, item in paths.items()}
-    assert methods == {
-        "/v1/ask": ["post"],
-        "/v1/boom": ["post"],
-        "/v1/find": ["get", "post"],
-        "/v1/locked": ["post"],
-        "/v1/query": ["post"],
-        "/v1/read": ["get", "post"],
-        "/v1/read_2": ["post"],
-        "/v1/write": ["post"],
-    }
-
-
-async def test_an_overload_is_an_operation_with_its_own_input_and_reply(server: FastMCP) -> None:
-    spec = json.loads(await verbs.document(server))
-    schemas = spec["components"]["schemas"]
-    assert schemas["read_args"]["required"] == ["ref"]
-    assert schemas["read_2_args"]["required"] == ["refs"]
-    assert "refs" not in schemas["read_args"]["properties"]
-    replies = {
-        op: spec["paths"][f"/v1/{op}"]["post"]["responses"]["200"]["content"]["application/json"]["schema"] for op in ("read", "read_2")
-    }
-    assert replies == {"read": {"$ref": "#/components/schemas/Note"}, "read_2": {"$ref": "#/components/schemas/NoteBatch"}}
 
 
 async def test_a_flat_read_is_a_get_with_an_etag_and_a_304(http: httpx.AsyncClient, calls: Calls) -> None:

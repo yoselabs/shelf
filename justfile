@@ -71,6 +71,9 @@ stale-pins *args:
 fleet-report *args:
     uv run python tools/fleet_report/fleet_report.py {{ args }}
 
+test-impact package target:
+    uv run python -m test_reach impact {{ quote(package) }} {{ quote(target) }}
+
 # The real-launch browser gate (any-browser), deselected from the default `test`.
 # Launches each real engine against a local JS page and asserts a render. Run
 # this with SHELF_REQUIRE_BROWSER=1 (after installing Chromium: `patchright

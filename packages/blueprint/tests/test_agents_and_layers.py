@@ -185,9 +185,10 @@ def test_a_missing_session_hook_is_not_set_up(repo: Repo) -> None:
     assert _verdicts(repo)["agents.session-hooks"] is Verdict.NOT_SET_UP
 
 
-def test_rows_carry_their_layer_and_the_summary_groups_by_it(repo: Repo) -> None:
+def test_write_adds_a_summary_index_and_one_file_per_concern(repo: Repo) -> None:
     _sound(repo)
     repo.write("pyproject.toml", '[project]\nname = "x"\n')
+    repo.write("package.json", "{}")
     result = run(repo.root, env=repo.env)
     layers = {r.concern: r.layer for r in result.rows}
     assert layers["gate"] == "generic"
@@ -195,12 +196,7 @@ def test_rows_carry_their_layer_and_the_summary_groups_by_it(repo: Repo) -> None
     assert layers["agents"] == "agent"
     text = report.summary(result)
     assert text.index("Generic") < text.index("Stack-specific") < text.index("Agent harness")
-
-
-def test_write_adds_a_summary_index_and_one_file_per_concern(repo: Repo) -> None:
-    _sound(repo)
-    repo.write("package.json", "{}")
-    paths = {p.name for p in report.write(run(repo.root, env=repo.env), repo.root, date(2026, 10, 10))}
+    paths = {p.name for p in report.write(result, repo.root, date(2026, 10, 10))}
     assert {"README.md", "gate.md", "backlog.md", "stack-node.md", "agents.md"} <= paths
     readme = (repo.root / ".config/blueprint/reports/README.md").read_text()
     assert "Written by `blueprint check --write`" in readme
@@ -278,7 +274,3 @@ def test_an_unreadable_gitignore_is_reported_not_checked_instead_of_raising(repo
     assert "crashed" not in evidence
     assert verdict is Verdict.NOT_CHECKED
     assert ".gitignore" in evidence
-
-
-def test_the_pocock_skills_row_is_gone(repo: Repo) -> None:
-    assert "agents.pocock-skills" not in _verdicts(repo)

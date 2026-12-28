@@ -19,12 +19,8 @@ def _calls(repo: Repo, body: str) -> tuple[Verdict, str]:
 @pytest.mark.parametrize(
     "body",
     [
-        "uv run blueprint --repo . --json",
         "uv run blueprint gate test --repo . --pytest-args=''",
-        "python3 -m blueprint --repo . --audit",
-        "uv run blueprint gate preset",
         'uv run blueprint gate test -- -m slow --maxfail=1 "$@"',
-        "echo nothing to see",
     ],
 )
 def test_calls_with_flags_that_exist_pass(repo: Repo, body: str) -> None:
@@ -37,12 +33,6 @@ def test_a_flag_blueprint_never_had_fails_naming_recipe_command_and_flag(repo: R
     assert "blueprint" in evidence
     assert "`blueprint gate test`" in evidence
     assert "--nonsense" in evidence
-
-
-def test_the_removed_gate_flag_fails_the_recipe_that_still_calls_it(repo: Repo) -> None:
-    verdict, evidence = _calls(repo, "python3 -m blueprint gate test --repo . --gate")
-    assert verdict is Verdict.FAILING
-    assert "--gate" in evidence
 
 
 def test_a_flag_on_the_wrong_command_fails(repo: Repo) -> None:

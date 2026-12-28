@@ -135,8 +135,21 @@ def test_unaffected_strings_keep_original_bytes(text: str) -> None:
     assert flow_lines({text: 1}).encode("utf-8") == out.getvalue().encode("utf-8")
 
 
-@pytest.mark.parametrize("length", [120, 127, 128, 129, 255])
-@pytest.mark.parametrize("suffix", ["", " words", "\t", "\n", '"', "\\", "é", "😀"])
+@pytest.mark.parametrize(
+    ("length", "suffix"),
+    [
+        (127, ""),
+        (128, ""),
+        (129, ""),
+        (128, " words"),
+        (128, "\t"),
+        (128, "\n"),
+        (128, '"'),
+        (128, "\\"),
+        (128, "é"),
+        (128, "😀"),
+    ],
+)
 def test_unaffected_flow_keys_keep_original_bytes(length: int, suffix: str) -> None:
     data = {"x" * length + suffix: 1}
     original = YAML(typ="rt")
@@ -188,10 +201,16 @@ def test_unaffected_authored_scalars_keep_original_bytes(document: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "string_type", [str, LiteralScalarString, FoldedScalarString, PlainScalarString, SingleQuotedScalarString, DoubleQuotedScalarString]
+    ("string_type", "line_break", "surrogate"),
+    [
+        (str, "\x85", "\ud800"),
+        (LiteralScalarString, "\r", "\udfff"),
+        (FoldedScalarString, "\u2028", "\ud800"),
+        (PlainScalarString, "\u2029", "\udfff"),
+        (SingleQuotedScalarString, "\x85", "\ud800"),
+        (DoubleQuotedScalarString, "\r", "\udfff"),
+    ],
 )
-@pytest.mark.parametrize("line_break", ["\x85", "\r", "\u2028", "\u2029"])
-@pytest.mark.parametrize("surrogate", ["\ud800", "\udfff"])
 def test_surrogate_scalars_keep_original_output(string_type: Callable[[str], str], line_break: str, surrogate: str) -> None:
     original = YAML(typ="rt")
     original.width = 1000

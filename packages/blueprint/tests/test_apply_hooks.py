@@ -58,11 +58,6 @@ def test_a_foreign_hook_tool_fails_by_name_with_the_replace_fix(repo: Repo, name
     assert "prek install" in row.remediation
 
 
-def test_a_pre_commit_dependency_fails(repo: Repo) -> None:
-    repo.write("pyproject.toml", '[project]\nname = "x"\nversion = "0"\ndependencies = ["pre-commit>=3"]\n')
-    assert _verdict(repo, _ROW) is Verdict.FAILING
-
-
 def test_the_fix_removes_a_python_pre_commit_dependency_with_uv_at_its_place(repo: Repo) -> None:
     repo.write(
         "pyproject.toml",
@@ -97,13 +92,8 @@ def test_the_plan_shows_removals_the_config_and_the_install_and_dry_run_writes_n
     assert f"create: {hook_config.MOVED}" in shown.diff
     assert runner.calls == []
     assert (repo.root / ".husky/pre-commit").exists()
-
-
-def test_apply_replaces_the_tool_with_prek_hooks(repo: Repo) -> None:
-    _husky(repo)
-    runner = _Runner()
     done = apply.apply(repo.root, _ROW, yes=True, runner=runner, env=repo.env)
-    assert done.applied is True
+    assert done.applied
     assert not (repo.root / ".husky/pre-commit").exists()
     assert (repo.root / hook_config.MOVED).is_file()
     assert runner.calls[-1] == ["prek", "install", "-c", hook_config.MOVED]
@@ -124,12 +114,7 @@ def test_a_hooks_path_in_the_repo_config_gets_an_unset_fix_at_its_scope(repo: Re
     assert "git config --local --unset core.hooksPath" in row.remediation
     shown = apply.apply(repo.root, _HOOKS, yes=False, runner=_Runner(), env=repo.env)
     assert "run: git config --local --unset core.hooksPath" in shown.diff
-
-
-def test_apply_unsets_the_hooks_path(repo: Repo) -> None:
-    prek_hook(repo)
-    repo.git("config", "core.hooksPath", ".husky/_")
     done = apply.apply(repo.root, _HOOKS, yes=True, runner=_Runner(), env=repo.env)
-    assert done.applied is True
+    assert done.applied
     held = subprocess.run(["git", "config", "--get", "core.hooksPath"], cwd=repo.root, check=False, capture_output=True, text=True)
     assert held.stdout.strip() == ""

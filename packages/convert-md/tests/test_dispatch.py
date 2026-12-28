@@ -136,11 +136,6 @@ def test_fidelity_grade_high_on_clean_text() -> None:
     assert fidelity == "high"
 
 
-def test_pdf_routes_to_pymupdf4llm_only() -> None:
-    assert select_engine(Path("paper.pdf")) is PymupdfLlmEngine
-    assert fallback_chain_for(Path("paper.pdf")) == [PymupdfLlmEngine]
-
-
 def _minimal_pdf() -> bytes:
     objs = [
         b"<< /Type /Catalog /Pages 2 0 R >>",

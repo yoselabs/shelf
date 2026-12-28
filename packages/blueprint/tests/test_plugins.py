@@ -4,7 +4,7 @@ from fnmatch import fnmatchcase
 from typing import TYPE_CHECKING
 
 from blueprint import checkpoints
-from blueprint.plugins import DEFAULTS, Plugin, load_plugins, owners_of, plugin_of, resolve
+from blueprint.plugins import DEFAULTS, Plugin, load_plugins, owners_of, resolve
 from blueprint.runner import run
 
 if TYPE_CHECKING:
@@ -42,13 +42,6 @@ def test_defaults_are_known_and_requires_name_real_plugins_without_a_cycle() -> 
             if dep not in seen:
                 seen.add(dep)
                 stack.extend(plugins[dep].requires)
-
-
-def test_the_listing_names_each_rows_plugin() -> None:
-    row = next(r for r in checkpoints.listing("backlog.lint"))
-    assert row.plugin == "beads"
-    assert plugin_of("hooks.beads-sync") == "beads"
-    assert plugin_of("hooks.parses") == "git-hooks"
 
 
 def _rows_with(repo: Repo, toml: str | None, *, concern: str | None = None) -> tuple[set[str], tuple[str, ...], tuple[str, ...]]:

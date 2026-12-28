@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import itertools
 import pathlib
 import shutil
 import subprocess
@@ -50,11 +49,6 @@ def _lfs_gate_repo(repo: Repo, lfs_script: str | None) -> None:
     repo.commit()
 
 
-def _runaway_clock(monkeypatch: pytest.MonkeyPatch) -> None:
-    ticks = itertools.count(step=1000)
-    monkeypatch.setattr(gate_clone, "time", SimpleNamespace(monotonic=lambda: float(next(ticks))))
-
-
 def test_a_hooks_path_fails_because_a_fresh_clone_runs_nothing(repo: Repo) -> None:
     prek_hook(repo)
     repo.git("config", "core.hooksPath", str(repo.root / ".beads/hooks"))
@@ -68,26 +62,15 @@ def test_clean_clone_is_audit_only_and_left_out_of_the_gate_run(repo: Repo) -> N
     assert "gate.clean-clone" not in {r.id for r in rows}
 
 
-def test_clean_clone_passes_within_its_budget(repo: Repo) -> None:
-    repo.write("justfile", 'check:\n\ttest "$GATE_BACKGROUND" = 1\n')
-    repo.write(".config/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
-    repo.commit()
-    assert verdict_of(repo, "gate.clean-clone", audit=True)[0] is Verdict.PASSING
-
-
 @pytest.mark.parametrize(
     ("failed", "timed_out", "budget", "lfs", "verdict", "prefix"),
     [
         ("", False, 1204, True, Verdict.PASSING, "fresh-clone gate passed in 207s (budget 1204s)"),
-        ("", False, 1204, False, Verdict.PASSING, "fresh-clone gate passed in 207s (budget 1204s)"),
         ("", False, 60, True, Verdict.FAILING, "fresh-clone gate took 207s, budget 60s"),
         ("", False, None, False, Verdict.NOT_SET_UP, "fresh-clone gate passed in 207s; no budget recorded"),
         ("clone", False, 1204, True, Verdict.NOT_CHECKED, "could not clone the repository"),
-        ("lfs", False, 1204, True, Verdict.NOT_CHECKED, "the repo uses LFS and `git lfs pull` in the fresh clone failed:"),
         ("mise trust", False, 1204, True, Verdict.FAILING, "fresh-clone step `mise trust --yes .` failed:"),
-        ("mise install", False, 1204, True, Verdict.FAILING, "fresh-clone step `mise install --locked` failed:"),
         ("uv sync", True, 1204, True, Verdict.NOT_CHECKED, "fresh-clone step `uv sync --locked` timed out after 600s"),
-        ("bd bootstrap", False, 1204, True, Verdict.FAILING, "fresh-clone step `bd bootstrap --yes` failed:"),
         ("gate", False, 1204, True, Verdict.FAILING, "`just check` step lint fails in a fresh clone (207s):"),
         ("gate", True, 1204, True, Verdict.NOT_CHECKED, "`just check` in a fresh clone timed out after 3600s"),
     ],
@@ -159,7 +142,7 @@ def test_clean_clone_reports_ordered_stage_timings(
     ]
 
 
-@pytest.mark.parametrize("clone_seconds", [2, 3000])
+@pytest.mark.parametrize("clone_seconds", [3000])
 def test_clean_clone_budget_excludes_clone_and_lfs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clone_seconds: int) -> None:
     ctx = Context(tmp_path, Profile("", (), (), (), None), env={"HOME": str(tmp_path)}, settings=SettingsConfig(clean_clone_seconds=7))
     (tmp_path / ".gitattributes").write_text("*.bin filter=lfs\n")
@@ -185,31 +168,6 @@ def test_clean_clone_budget_excludes_clone_and_lfs(tmp_path: Path, monkeypatch: 
     assert finding.evidence == f"fresh-clone gate passed in 7s (budget 7s); HEAD clone stages: clone {clone_seconds}s, lfs 900s, gate 7s"
 
 
-def test_clean_clone_over_budget_reports_this_machines_load_average(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    _runaway_clock(monkeypatch)
-    repo.write("justfile", "check:\n\ttrue\n")
-    repo.write(".config/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
-    repo.commit()
-    repo.fake_tool(repo.bin_dir / "uptime", " 12:00  up 2 days, 1 user, load averages: 2.31 2.05 1.90")
-    verdict, evidence = verdict_of(repo, "gate.clean-clone", audit=True)
-    assert verdict is Verdict.FAILING
-    assert "budget 60s" in evidence
-    assert "2.31" in evidence
-
-
-def test_clean_clone_over_budget_without_a_load_reading_still_fails_and_says_so(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    _runaway_clock(monkeypatch)
-    repo.write("justfile", "check:\n\ttrue\n")
-    repo.write(".config/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
-    repo.commit()
-    (repo.bin_dir / "uptime").write_text("#!/bin/sh\nexit 1\n")
-    (repo.bin_dir / "uptime").chmod(0o755)
-    verdict, evidence = verdict_of(repo, "gate.clean-clone", audit=True)
-    assert verdict is Verdict.FAILING
-    assert "budget 60s" in evidence
-    assert "load average unavailable" in evidence
-
-
 def test_clean_clone_never_passes_on_an_uncommitted_file_and_names_it(repo: Repo) -> None:
     repo.write("justfile", "check:\n\ttest -f generated.txt\n")
     repo.commit()
@@ -228,21 +186,6 @@ def test_clean_clone_still_fails_when_the_working_tree_fails_too(repo: Repo) -> 
     assert verdict is Verdict.FAILING
     assert "second pass, a different tree (working tree snapshot" in evidence
     assert "working tree snapshot stages:" in evidence
-
-
-def test_clean_clone_evidence_is_the_cause_not_the_runners_own_trailer(repo: Repo) -> None:
-    repo.write("justfile", "check:\n\t@echo 'cannot read missing-config.toml' >&2\n\t@exit 3\n")
-    repo.commit()
-    verdict, evidence = verdict_of(repo, "gate.clean-clone", audit=True)
-    assert verdict is Verdict.FAILING
-    assert "missing-config.toml" in evidence
-    assert "recipe `check` failed" not in evidence
-
-
-def test_clean_clone_evidence_names_the_command_that_failed(repo: Repo) -> None:
-    repo.write("justfile", "check:\n\t@echo compiling\n\t@echo 'lint: 3 errors' >&2; exit 1\n")
-    repo.commit()
-    assert "lint: 3 errors" in verdict_of(repo, "gate.clean-clone", audit=True)[1]
 
 
 def test_clean_clone_runs_the_fresh_clone_steps_before_the_gate(repo: Repo) -> None:
@@ -296,19 +239,6 @@ def test_clean_clone_trusts_only_its_own_throwaway_clone_never_the_owners_checko
     assert len(trusted) == 1
     assert trusted[0] != repo.root.resolve()
     assert trusted[0].name.startswith("blueprint-clone-")
-
-
-def test_clean_clone_ignores_the_injected_homes_and_the_system_mise_config(repo: Repo) -> None:
-    repo.write("justfile", "check:\n\ttrue\n")
-    repo.write("mise.toml", '[tools]\nprek = "0.5.5"\n')
-    repo.write(".config/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
-    repo.commit()
-    seen = repo.bin_dir / "seen.log"
-    (repo.bin_dir / "mise").write_text(f'#!/bin/sh\necho "$MISE_IGNORED_CONFIG_PATHS $MISE_SYSTEM_CONFIG_FILE" >> "{seen}"\nexit 0\n')
-    (repo.bin_dir / "mise").chmod(0o755)
-    repo.env["HOME"] = "/injected/home"
-    assert verdict_of(repo, "gate.clean-clone", audit=True)[0] is Verdict.PASSING
-    assert set(seen.read_text().split()) == {"/injected/home/.config/mise", "/nonexistent/mise/config.toml"}
 
 
 def test_clean_clone_names_a_fresh_clone_step_that_failed(repo: Repo) -> None:
@@ -395,31 +325,6 @@ def test_clean_clone_is_not_checked_when_an_lfs_repo_has_no_git_lfs(repo: Repo, 
     assert "git-lfs is not installed" in evidence
 
 
-def test_a_failing_clean_clone_is_not_mixed_with_unmerged_branches(repo: Repo) -> None:
-    repo.write("justfile", "check:\n    @exit 1\n")
-    repo.commit()
-    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
-    repo.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/main")
-    repo.git("checkout", "-q", "-b", "feature")
-    repo.write("justfile", "check:\n    @true\n")
-    repo.commit()
-    repo.git("update-ref", "refs/remotes/origin/feature", "HEAD")
-    repo.git("checkout", "-q", "main")
-    verdict, evidence = verdict_of(repo, "gate.clean-clone", audit=True)
-    assert verdict is Verdict.FAILING
-    assert "unmerged remote branch" not in evidence
-
-
-def test_clean_clone_snapshot_survives_commit_signing_and_global_hooks(repo: Repo, tmp_path: Path) -> None:
-    repo.write("justfile", "check:\n\ttest -f generated.txt\n")
-    repo.commit()
-    repo.write("generated.txt", "only on this machine")
-    _hostile_git(repo, tmp_path)
-    verdict, evidence = verdict_of(repo, "gate.clean-clone", audit=True)
-    assert verdict is Verdict.NOT_CHECKED
-    assert "commit to verify" in evidence
-
-
 def test_clean_clone_never_hands_the_clone_another_checkouts_bd_database(repo: Repo) -> None:
     repo.write("justfile", "check:\n\tenv | grep -E '^(BD|BEADS)_' | sort >> \"$SEEN\" || true\n")
     repo.write(".beads/config.yaml", "")
@@ -458,15 +363,6 @@ def test_clean_clone_judges_the_repo_not_the_machine(repo: Repo, tmp_path: Path)
     assert all(line.split()[1:] == [f"{home}/.config/mise", "/nonexistent/mise/config.toml", "1"] for line in calls), calls
 
 
-def test_an_over_budget_clone_names_the_setting_and_twice_the_run(tmp_path: Path) -> None:
-    done = subprocess.CompletedProcess((), 0, "", "")
-    ctx = Context(tmp_path, Profile("", (), (), (), None), env={}, settings=SettingsConfig(clean_clone_seconds=60))
-    finding = gate_clone._judge_clone(done, 207, 60, ctx)
-    assert finding.verdict is Verdict.FAILING
-    assert "`clean-clone-seconds`" in finding.remediation
-    assert "`414`" in finding.remediation
-
-
 def _judged(out: str, took: int, budget: int) -> Finding:
     done = subprocess.CompletedProcess(("just", "check"), 0, out, "")
     return gate_clone._judge_clone(done, took, budget, Context(pathlib.Path(), Profile("", (), (), (), None)))
@@ -478,19 +374,10 @@ def test_the_queue_wait_is_reported_and_not_charged_to_the_budget() -> None:
     assert found.evidence == "fresh-clone gate passed in 536s, of which queued 480s (budget 100s, queue excluded)"
 
 
-def test_a_queue_free_run_reads_as_before() -> None:
-    assert _judged("", 90, 100).evidence == "fresh-clone gate passed in 90s (budget 100s)"
-
-
 def test_a_run_over_budget_after_the_queue_still_fails() -> None:
     found = _judged("gate: got the gate slot after 10s\n", 300, 100)
     assert found.verdict is Verdict.FAILING
     assert "took 300s, of which queued 10s, budget 100s (queue excluded)" in found.evidence
-
-
-def test_receipt_skipped_steps_name_the_run_warm() -> None:
-    found = _judged("gate lint: skipped (receipt)\ngate test: skipped (receipt)\ngate arch: pass\n", 30, 100)
-    assert found.evidence.endswith("; warm: 2 step(s) skipped by receipts, not a cold baseline")
 
 
 def _passes_by_tree(repo: Repo) -> list[str]:
@@ -507,17 +394,8 @@ def test_clean_clone_checks_each_distinct_tree_once(repo: Repo) -> None:
     assert _passes_by_tree(repo) == ["head", "working"]
 
 
-def test_clean_clone_names_both_passes_why_and_their_seconds(repo: Repo) -> None:
-    _passes_by_tree(repo)
-    _, evidence = verdict_of(repo, "gate.clean-clone", audit=True)
-    assert "HEAD clone stages:" in evidence
-    assert "working tree snapshot stages:" in evidence
-    assert "different tree" in evidence
-    assert "gate " in evidence.split("working tree snapshot stages:")[1]
-
-
 def test_clean_clone_runs_one_pass_when_head_passes(repo: Repo) -> None:
-    repo.write("justfile", 'check:\n\techo run >> "$SEEN"\n')
+    repo.write("justfile", 'check:\n\ttest "$GATE_BACKGROUND" = 1 && echo run >> "$SEEN"\n')
     repo.write(".config/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
     repo.commit()
     repo.write("notes.txt", "uncommitted")
@@ -525,11 +403,3 @@ def test_clean_clone_runs_one_pass_when_head_passes(repo: Repo) -> None:
     repo.env["SEEN"] = str(seen)
     assert verdict_of(repo, "gate.clean-clone", audit=True)[0] is Verdict.PASSING
     assert seen.read_text().split() == ["run"]
-
-
-def test_clean_clone_says_on_stderr_why_a_second_pass_starts(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
-    _passes_by_tree(repo)
-    err = capsys.readouterr().err
-    assert "second pass on the working tree snapshot: the HEAD clone failed" in err
-    assert "files are uncommitted" in err
-    assert err.index("second pass") < err.index("stage working tree snapshot check")

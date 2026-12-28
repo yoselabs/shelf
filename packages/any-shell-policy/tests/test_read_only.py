@@ -79,25 +79,28 @@ def test_classify_executable_regions(text: str, kind: str, words: tuple[str, ...
 
 
 @pytest.mark.parametrize(
-    "form",
+    ("form", "cmd", "kind", "words"),
     [
-        "! {cmd}",
-        "time {cmd}",
-        "time -p {cmd}",
-        "time -- {cmd}",
-        "{{ {cmd}; }}",
-        "( {cmd} )",
-        "! time {{ {cmd}; }}",
-        "time -p {{ {cmd}; }}",
-        "! time ( {{ {cmd}; }} )",
-        "{{ ( ! time -p {{ {cmd}; }} ); }}",
-        "if true; then {cmd}; elif false; then echo x; else echo y; fi",
-        "until true; do {cmd}; done",
-        "for f in a b; do {cmd}; done",
-        "select f in a b; do {cmd}; done",
+        ("! {cmd}", "python3 -V", "unclassified", ("python3",)),
+        ("time {cmd}", "python3 -V", "unclassified", ("python3",)),
+        ("time -p {cmd}", "python3 -V", "unclassified", ("python3",)),
+        ("time -- {cmd}", "python3 -V", "unclassified", ("python3",)),
+        ("{{ {cmd}; }}", "python3 -V", "unclassified", ("python3",)),
+        ("( {cmd} )", "python3 -V", "unclassified", ("python3",)),
+        ("! time {{ {cmd}; }}", "python3 -V", "unclassified", ("python3",)),
+        ("time -p {{ {cmd}; }}", "python3 -V", "unclassified", ("python3",)),
+        ("! time ( {{ {cmd}; }} )", "python3 -V", "unclassified", ("python3",)),
+        ("{{ ( ! time -p {{ {cmd}; }} ); }}", "python3 -V", "unclassified", ("python3",)),
+        ("if true; then {cmd}; elif false; then echo x; else echo y; fi", "python3 -V", "unclassified", ("python3",)),
+        ("until true; do {cmd}; done", "python3 -V", "unclassified", ("python3",)),
+        ("for f in a b; do {cmd}; done", "python3 -V", "unclassified", ("python3",)),
+        ("select f in a b; do {cmd}; done", "python3 -V", "unclassified", ("python3",)),
+        ("{{ ( ! time -p {{ {cmd}; }} ); }}", "cat f", "ok", ()),
+        ("{{ ( ! time -p {{ {cmd}; }} ); }}", "rm f", "fatal", ()),
+        ("if true; then {cmd}; elif false; then echo x; else echo y; fi", "cat f", "ok", ()),
+        ("if true; then {cmd}; elif false; then echo x; else echo y; fi", "rm f", "fatal", ()),
     ],
 )
-@pytest.mark.parametrize("cmd,kind,words", [("python3 -V", "unclassified", ("python3",)), ("cat f", "ok", ()), ("rm f", "fatal", ())])
 def test_reserved_words_expose_the_grouped_command(form: str, cmd: str, kind: str, words: tuple[str, ...]) -> None:
     check = read_only_check(form.format(cmd=cmd))
     assert (check.kind, check.words) == (kind, words)

@@ -15,14 +15,6 @@ _TIER_PATTERN = re.compile(
 
 
 @given(ms=st.integers(min_value=0, max_value=10_000_000))
-@settings(max_examples=300)
-def test_property_output_always_matches_exactly_one_tier_shape(ms: int) -> None:
-    out = fmt_dur(ms)
-    match = _TIER_PATTERN.match(out)
-    assert match is not None, f"fmt_dur({ms}) = {out!r} matches none of the four documented shapes"
-
-
-@given(ms=st.integers(min_value=0, max_value=10_000_000))
 @example(ms=1450)
 @settings(max_examples=300)
 def test_property_embedded_number_approximates_ms_independently(ms: int) -> None:

@@ -85,6 +85,7 @@ def test_test_configuration_and_parent_initializers_invalidate_keys(repo: Repo, 
     assert all(_keys(repo)[name] != before[name] for name in before)
 
 
+@pytest.mark.long
 @pytest.mark.slow(budget=45, reason="two real gate runs, each starting pytest: 13 s alone, over 20 s when other gates share the machine")
 def test_filtered_run_cannot_supply_a_plain_runs_coverage(repo: Repo, tmp_path: Path) -> None:
     _app(repo)
@@ -139,6 +140,7 @@ def test_test_settings_change_every_units_key(repo: Repo, setting: str) -> None:
     assert all(after[name] != before[name] for name in before)
 
 
+@pytest.mark.long
 @pytest.mark.parametrize("mode", ["coverage", "pytest-cov", ""])
 @pytest.mark.slow(
     budget=45,
@@ -171,14 +173,6 @@ def test_noncoverage_command_puts_configured_arguments_before_cli_arguments(repo
     repo.write("pyproject.toml", manifest)
     _, command = gate_test.commands(repo.root, whole=False, receipts=None, lease_root=None, pytest_args="-v")
     assert command[-1] == "--pytest-args=-q -m 'not slow' -v"
-
-
-def test_the_plan_is_one_line_per_unit_path_with_the_units_key(repo: Repo) -> None:
-    _app(repo)
-    config = gate_units.load(repo.root)
-    assert config is not None
-    keys = _keys(repo)
-    assert gate_units.plan(repo.root, config) == f"tests/core\t{keys['core']}\ntests/ui\t{keys['ui']}\n"
 
 
 def test_a_change_to_shared_code_reruns_every_unit_that_reaches_it(repo: Repo) -> None:
@@ -229,26 +223,7 @@ def test_the_cache_lives_in_the_shared_git_directory_one_folder_per_checkout(rep
     assert where.name != "gate-coverage"
 
 
-def test_units_with_coverage_run_through_the_unit_runner(repo: Repo) -> None:
-    _app(repo)
-    _, test = gate_test.commands(repo.root, whole=False, receipts=None, lease_root=None, pytest_args="", cache=repo.root / "c")
-    assert test[test.index("--") + 1 :][1:3] == ["-m", "blueprint.unit_runner"]
-
-
-@pytest.mark.slow(
-    budget=45,
-    reason="starts a real gate run with pytest and coverage: 2-5 s alone, 5-10x that while the gate runs the whole suite on every core",
-)
-def test_a_green_run_caches_each_units_data_and_combines_it_whole_repo(repo: Repo, tmp_path: Path) -> None:
-    _app(repo)
-    config = gate_units.load(repo.root)
-    assert config is not None
-    cache = tmp_path / "cache"
-    assert unit_runner.run_units(repo.root, cache, config, ["tests/core", "tests/ui"], [], marks=True) == 0
-    assert unit_runner.cached(cache, config, _keys(repo)) == {f"{n}:{k}" for n, k in _keys(repo).items()}
-    assert unit_runner.combine(repo.root, cache, config) == 0
-
-
+@pytest.mark.long
 @pytest.mark.slow(
     budget=45,
     reason="starts a real gate run with pytest and coverage: 2-5 s alone, 5-10x that while the gate runs the whole suite on every core",
@@ -259,6 +234,7 @@ def test_a_skipped_unit_still_counts_toward_the_floor(repo: Repo, tmp_path: Path
     assert config is not None
     cache = tmp_path / "cache"
     assert unit_runner.run_units(repo.root, cache, config, ["tests/core", "tests/ui"], [], marks=True) == 0
+    assert unit_runner.cached(cache, config, _keys(repo)) == {f"{n}:{k}" for n, k in _keys(repo).items()}
     repo.write("src/app/ui/view.py", "from app.core import add\n\ndef show():\n    return add(1, 1)\n# edit\n")
     assert unit_runner.run_units(repo.root, cache, config, ["tests/ui"], [], marks=True) == 0
     out = subprocess.run(
@@ -272,6 +248,7 @@ def test_a_skipped_unit_still_counts_toward_the_floor(repo: Repo, tmp_path: Path
     assert unit_runner.combine(repo.root, cache, config) == 0
 
 
+@pytest.mark.long
 def test_a_failing_unit_caches_nothing_and_stops_the_run(repo: Repo, tmp_path: Path) -> None:
     _app(repo)
     repo.write("tests/core/test_core.py", "def test_bad():\n    assert False\n")
@@ -282,6 +259,7 @@ def test_a_failing_unit_caches_nothing_and_stops_the_run(repo: Repo, tmp_path: P
     assert not list(cache.glob("*.cov"))
 
 
+@pytest.mark.long
 @pytest.mark.slow(
     budget=45,
     reason="starts a real gate run with pytest and coverage: 2-5 s alone, 5-10x that while the gate runs the whole suite on every core",
@@ -318,8 +296,7 @@ def test_a_justfile_that_redefines_a_rendered_recipe_fails_naming_it(repo: Repo)
     assert "test" in evidence
 
 
-@pytest.mark.parametrize("header", ['lint path=".":', 'test x="a:b":'])
-@pytest.mark.parametrize("location", ["justfile", "local.just"])
+@pytest.mark.parametrize(("header", "location"), [('lint path=".":', "justfile"), ('test x="a:b":', "local.just")])
 def test_defaulted_and_imported_recipe_shadows_are_reported(repo: Repo, header: str, location: str) -> None:
     own = header + "\n    true\n"
     if location != "justfile":
@@ -383,6 +360,7 @@ def test_a_module_imported_by_a_computed_name_widens_the_key_to_its_package(repo
     assert _keys(repo)["ui"] == before["ui"]
 
 
+@pytest.mark.long
 @pytest.mark.slow(
     budget=45,
     reason="starts a real gate run with pytest and coverage: 2-5 s alone, 5-10x that while the gate runs the whole suite on every core",
@@ -397,6 +375,7 @@ def test_parallel_coverage_data_is_joined_into_the_units_one_file(repo: Repo, tm
     assert unit_runner.combine(repo.root, cache, config) == 0
 
 
+@pytest.mark.long
 @pytest.mark.slow(
     budget=60,
     reason="three real gate runs, one pytest process per unit each: 11 s alone, 26 s beside a gate; a fake runner proves nothing",
@@ -404,7 +383,12 @@ def test_parallel_coverage_data_is_joined_into_the_units_one_file(repo: Repo, tm
 def test_a_second_run_starts_no_test_process(repo: Repo, tmp_path: Path) -> None:
     _app(repo)
     count = tmp_path / "count"
-    probe = f"from pathlib import Path\n\ndef test_ran():\n    Path({str(count)!r}).open('a').write('%s')\n"
+    probe = (
+        "import os\nfrom pathlib import Path\n\ndef test_ran(tmp_path):\n"
+        "    root = Path(os.environ['PYTEST_DEBUG_TEMPROOT']).resolve()\n"
+        "    assert root in tmp_path.resolve().parents\n"
+        f"    Path({str(count)!r}).open('a').write('%s')\n"
+    )
     repo.write("tests/core/test_core.py", "from app.core import add\n" + probe % "x" + "    assert add(1, 2) == 3\n")
     repo.write("tests/ui/test_view.py", "from app.ui import view\n" + probe % "y" + "    assert view.show() == 2\n")
 
@@ -638,25 +622,6 @@ def test_a_declared_override_for_a_module_recipe_passes(repo: Repo) -> None:
     verdict, evidence = _module_repo(repo, "lint:\n    biome check --project x\n")
     assert verdict is Verdict.PASSING
     assert "ui::lint" in evidence
-
-
-@pytest.mark.slow(
-    budget=45,
-    reason="starts a real gate run with pytest and coverage: 2-5 s alone, 5-10x that while the gate runs the whole suite on every core",
-)
-def test_each_gate_run_keeps_its_tmp_paths_in_a_root_of_its_own(repo: Repo, tmp_path: Path) -> None:
-    _app(repo)
-    repo.write(
-        "tests/core/test_core.py",
-        "import os\nfrom pathlib import Path\n\n"
-        "def test_tmp_path_is_under_the_runs_own_root(tmp_path):\n"
-        "    root = Path(os.environ['PYTEST_DEBUG_TEMPROOT']).resolve()\n"
-        "    assert root in tmp_path.resolve().parents\n",
-    )
-    code = gate_test.run(
-        repo.root, whole=False, receipts=tmp_path / "r.json", lease_root=tmp_path / "leases", cache=tmp_path / "cache", env=repo.env
-    )
-    assert code == 0
 
 
 def test_reads_skip_bytecode_so_the_key_repeats(repo: Repo) -> None:

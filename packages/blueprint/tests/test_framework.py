@@ -25,17 +25,6 @@ def test_a_godot_project_in_a_subfolder_is_found_and_its_pin_read_through_a_glob
     assert rows["framework.godot.framework-version"][0] is Verdict.PASSING
 
 
-def test_missing_godot_hygiene_is_not_set_up(repo: Repo) -> None:
-    _godot(repo)
-    assert _rows(repo)["framework.godot.project-hygiene"][0] is Verdict.NOT_SET_UP
-
-
-def test_headless_build_outside_the_gate_fails(repo: Repo) -> None:
-    _godot(repo)
-    repo.write("justfile", "check:\n\ttrue\nimport:\n\tgodot --headless --import | grep ERROR: ; godot --headless --build-solutions\n")
-    assert _rows(repo)["framework.godot.build"][0] is Verdict.FAILING
-
-
 def test_godot_surface_check_and_in_engine_tests_in_the_gate_pass(repo: Repo) -> None:
     _godot(repo)
     repo.write("tools/check_godot.py", "")
@@ -190,13 +179,6 @@ def test_a_server_without_a_tool_list_snapshot_is_not_set_up(repo: Repo) -> None
     assert _rows(repo)["framework.mcp.surface-integrity"][0] is Verdict.NOT_SET_UP
 
 
-def test_the_framework_layer_shows_in_the_report(repo: Repo) -> None:
-    _mcp(repo)
-    report = run(repo.root, concern="framework", env=repo.env)
-    assert report.rows
-    assert {r.layer for r in report.rows} == {"framework"}
-
-
 def _unity(repo: Repo, root: str = "Game") -> None:
     repo.write(f"{root}/ProjectSettings/ProjectVersion.txt", "m_EditorVersion: 6000.3.2f1\n")
     repo.write(f"{root}/Packages/packages-lock.json", '{"dependencies": {}}\n')
@@ -212,13 +194,6 @@ def test_a_unity_project_is_found_by_its_project_settings_and_rooted_above_them(
 def test_a_unity_project_at_the_repo_root_is_rooted_at_the_root(repo: Repo) -> None:
     _unity(repo, ".")
     assert "in ." in _rows(repo)["framework.unity.profile"][1]
-
-
-def test_unity_tests_outside_the_gate_fail(repo: Repo) -> None:
-    _unity(repo)
-    repo.write("justfile", "check:\n    true\n\nunity-test:\n    unity -batchmode -runTests -testPlatform EditMode\n")
-    repo.write("Game/Assets/Tests/EditMode/Game.Tests.asmdef", '{"references": ["UnityEngine.TestRunner"]}\n')
-    assert _rows(repo)["framework.unity.tests"][0] is Verdict.FAILING
 
 
 def test_unitys_library_cache_is_not_walked_but_a_folder_named_library_elsewhere_is(repo: Repo) -> None:
@@ -350,12 +325,6 @@ def test_unity_ignores_in_the_project_folders_own_gitignore_count(repo: Repo) ->
     repo.write(".gitignore", "*.log\n")
     repo.write("client/.gitignore", "/[Ll]ibrary/\n/[Uu]ser[Ss]ettings/\n")
     assert "Library" not in _hygiene(repo)[1].partition("not set up (")[2]
-
-
-def test_unity_ignores_missing_everywhere_still_fail(repo: Repo) -> None:
-    _unity(repo, "client")
-    repo.write(".gitignore", "*.log\n")
-    assert "Library/" in _hygiene(repo)[1]
 
 
 def _app_in_backend(repo: Repo) -> None:

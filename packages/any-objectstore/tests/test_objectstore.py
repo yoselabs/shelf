@@ -5,7 +5,7 @@ import io
 from typing import TYPE_CHECKING
 
 import pytest
-from any_objectstore import HashMismatchError, KeyExistsDifferentError, ObjectMissingError, ObjectStore
+from any_objectstore import HashMismatchError, KeyExistsDifferentError, LocalStore, ObjectMissingError, ObjectStore
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -80,6 +80,7 @@ def test_verify_of_an_absent_key_raises(store: ObjectStore) -> None:
 
 
 @pytest.mark.parametrize("key", ["", "/abs", "a//b", "../x", "a/../b", "a/./b", "a\\b", "x.sha256"])
-def test_unsafe_keys_are_refused(store: ObjectStore, key: str) -> None:
+def test_unsafe_keys_are_refused(tmp_path: Path, key: str) -> None:
+    store = LocalStore(tmp_path / "objects")
     with pytest.raises(ValueError, match="key"):
         store.put(key, b"x")

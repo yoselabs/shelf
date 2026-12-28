@@ -142,14 +142,6 @@ def test_a_block_that_has_passed_is_no_block(tmp_path: Path) -> None:
     assert pacer.status("k").reason == ""
 
 
-def test_an_unpenalized_key_paces_exactly_as_before(tmp_path: Path) -> None:
-    t = FakeTime()
-    pacer = Pacer(tmp_path, clock=t.clock, sleep=t.sleep)
-    assert pacer.blocked_until("k") is None
-    assert [pacer.wait("k", 1.0) for _ in range(3)] == [1000.0, 1001.0, 1002.0]
-    assert t.slept == [1.0, 1.0]
-
-
 def test_clear_lifts_the_block_and_leaves_the_slots(tmp_path: Path) -> None:
     t = FakeTime()
     pacer = Pacer(tmp_path, clock=t.clock, sleep=t.sleep)

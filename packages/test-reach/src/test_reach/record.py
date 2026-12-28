@@ -1,14 +1,20 @@
+from __future__ import annotations
+
 import contextlib
 import io
 import json
 import warnings
-from collections.abc import Iterable, Mapping
+from collections.abc import Mapping
 from dataclasses import dataclass
-from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
 
 from test_reach.reach import Reach, _importable, run
+
+if TYPE_CHECKING:
+    from collections.abc import Iterable
+    from pathlib import Path
 
 FileMap = Mapping[str, frozenset[str]]
 
@@ -32,25 +38,29 @@ def to_file_map(reaches: Mapping[str, Reach]) -> dict[str, frozenset[str]]:
 @dataclass(eq=False)
 class _Collect:
     ids: list[str]
+    exit_code: int = 0
+    output: str = ""
 
     def pytest_collection_modifyitems(self, items: list[pytest.Item]) -> None:
         self.ids.extend(item.nodeid for item in items)
 
 
-def _collect(root: Path, test_files: list[str], import_roots: Iterable[str]) -> list[str]:
-    collected: list[str] = []
+def _collect(root: Path, test_files: list[str], import_roots: Iterable[str]) -> _Collect:
+    collected = _Collect([])
     args = ["-q", "--collect-only", "-p", "no:cacheprovider", "-o", "addopts=", "--import-mode=importlib", "--rootdir", str(root)]
-    with _importable(root, import_roots), contextlib.redirect_stdout(io.StringIO()), warnings.catch_warnings():
+    output = io.StringIO()
+    with _importable(root, import_roots), contextlib.redirect_stdout(output), warnings.catch_warnings():
         warnings.resetwarnings()
-        pytest.main([*args, *(str(root / name) for name in test_files)], plugins=[_Collect(collected)])
+        collected.exit_code = pytest.main([*args, *(str(root / name) for name in test_files)], plugins=[collected])
+    collected.output = output.getvalue()
     return collected
 
 
 def record(root: Path, test_files: Iterable[str], *, import_roots: Iterable[str] = ("src",)) -> dict[str, frozenset[str]]:
     names = sorted(set(test_files))
     root = root.resolve()
-    ids = _collect(root, [name for name in names if (root / name).is_file()], import_roots)
-    got = to_file_map(run(root, ids, import_roots=import_roots))
+    collected = _collect(root, [name for name in names if (root / name).is_file()], import_roots)
+    got = to_file_map(run(root, collected.ids, import_roots=import_roots))
     return {name: got.get(name, frozenset()) for name in names}
 
 

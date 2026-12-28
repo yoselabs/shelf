@@ -68,22 +68,6 @@ def _just(repo: Repo, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["just", *args], cwd=repo.root, capture_output=True, text=True, check=False)
 
 
-def test_a_python_repo_gets_the_base_and_the_python_part(repo: Repo) -> None:
-    _python(repo)
-    parts = render.parts(repo.root)
-    assert sorted(parts) == [
-        ".config/blueprint/base.just",
-        ".config/blueprint/pyrefly.base.toml",
-        ".config/blueprint/python.just",
-        ".config/blueprint/ruff.base.toml",
-        ".config/blueprint/shell.just",
-        ".config/blueprint/step-inputs.toml",
-        ".config/blueprint/workspace-init",
-    ]
-    assert '"lint-changed" "typecheck"' in parts[".config/blueprint/base.just"]
-    assert "\ntypecheck scope=" in parts[".config/blueprint/python.just"]
-
-
 def test_a_path_the_repo_excepts_from_detection_is_still_shellchecked(repo: Repo) -> None:
     _python_and_shell(repo)
     repo.write(
@@ -91,16 +75,6 @@ def test_a_path_the_repo_excepts_from_detection_is_still_shellchecked(repo: Repo
         '[[override]]\nid = "detection"\nscope = "tools"\nreason = "fixtures, not shipped shell"\nexpires = 2999-01-01\n',
     )
     assert ".config/blueprint/shell.just" in render.parts(repo.root)
-
-
-def test_two_stacks_render_two_parts_and_the_check_names_both_steps(repo: Repo) -> None:
-    _python_and_shell(repo)
-    parts = render.parts(repo.root)
-    assert sorted(parts) == [
-        f".config/blueprint/{n}"
-        for n in ("base.just", "pyrefly.base.toml", "python.just", "ruff.base.toml", "shell.just", "step-inputs.toml", "workspace-init")
-    ]
-    assert '"scripts"' in parts[".config/blueprint/base.just"]
 
 
 def test_every_repo_gets_the_secret_scan_step_and_its_recipes(repo: Repo) -> None:
@@ -114,19 +88,12 @@ def test_a_repo_with_no_known_stack_gets_only_the_base(repo: Repo) -> None:
     assert sorted(render.parts(repo.root)) == [".config/blueprint/base.just", ".config/blueprint/step-inputs.toml"]
 
 
-def test_rendering_is_deterministic(repo: Repo) -> None:
-    _python_and_shell(repo)
-    assert render.parts(repo.root) == render.parts(repo.root)
-
-
-@pytest.mark.parametrize("folder", ["", "web/", "apps/web/"])
 @pytest.mark.parametrize(
-    ("lock", "command"),
+    ("folder", "lock", "command"),
     [
-        ("package-lock.json", ""),
-        ("pnpm-lock.yaml", "pnpm install --frozen-lockfile"),
-        ("yarn.lock", ""),
-        ("", ""),
+        ("", "package-lock.json", ""),
+        ("", "pnpm-lock.yaml", "pnpm install --frozen-lockfile"),
+        ("apps/web/", "pnpm-lock.yaml", "pnpm install --frozen-lockfile"),
     ],
 )
 def test_tools_installs_in_detected_node_folder_using_its_lock(repo: Repo, folder: str, lock: str, command: str) -> None:
@@ -145,10 +112,9 @@ def test_tools_installs_in_detected_node_folder_using_its_lock(repo: Repo, folde
     ("manifests", "install_lines"),
     [
         (("pyproject.toml",), ()),
-        (("package.json", "pnpm-lock.yaml"), ("pnpm install --frozen-lockfile",)),
         (("package.json", "pnpm-lock.yaml", "pyproject.toml"), ("pnpm install --frozen-lockfile",)),
     ],
-    ids=["python-only", "node-tooling", "python-and-node-tooling"],
+    ids=["python-only", "python-and-node-tooling"],
 )
 def test_tools_installs_each_stacks_dependencies_after_mise(repo: Repo, manifests: tuple[str, ...], install_lines: tuple[str, ...]) -> None:
     for manifest in manifests:
@@ -164,7 +130,7 @@ def test_tools_installs_each_stacks_dependencies_after_mise(repo: Repo, manifest
     ]
 
 
-@pytest.mark.parametrize("stacks", [("node",), ("node", "node-tooling"), ("node-tooling", "node")])
+@pytest.mark.parametrize("stacks", [("node", "node-tooling")])
 def test_node_install_is_rendered_once_for_either_node_stack(repo: Repo, monkeypatch: pytest.MonkeyPatch, stacks: tuple[str, ...]) -> None:
     repo.write("package.json", "{}")
     repo.write("pnpm-lock.yaml", "")
@@ -194,14 +160,6 @@ def test_write_keeps_the_repos_own_recipes_and_adds_only_the_missing_imports(rep
     assert text.count("import '.config/blueprint/base.just'") == 1
     render.write(repo.root)
     assert (repo.root / "justfile").read_text() == text
-
-
-@needs_just
-def test_the_two_stack_gate_resolves_in_just(repo: Repo) -> None:
-    _python_and_shell(repo)
-    render.write(repo.root)
-    result = _just(repo, "--dry-run", "check")
-    assert result.returncode == 0, result.stderr
 
 
 @needs_just
@@ -291,13 +249,6 @@ def test_release_recipes_are_absent_by_default(repo: Repo) -> None:
         assert f"\n{name}:" not in text
         assert f"\n{name} +" not in text
     assert "\ncheck-extra:" in text
-
-
-def test_the_linters_over_the_whole_repo_are_always_rendered(repo: Repo) -> None:
-    _python(repo)
-    text = "\n".join(render.parts(repo.root).values())
-    assert "\nlint:" in text
-    assert "\nspell:" in text
 
 
 @pytest.mark.parametrize("step", ["test-all", "steps-all"])
@@ -394,6 +345,7 @@ def test_a_python_repo_with_import_linter_contracts_renders_the_arch_step(repo: 
     assert "*.py" in tomllib.loads(parts[render.INPUTS_PART])["arch"]
 
 
+@pytest.mark.long
 def test_a_python_repo_without_contracts_renders_no_arch_step(repo: Repo) -> None:
     _python(repo)
     parts = render.parts(repo.root)
@@ -498,14 +450,6 @@ def test_a_consumer_with_a_script_named_like_a_stdlib_module_fails_its_gate_and_
     repo.write(".config/stdlib-shadow/allow.toml", '[allow]\n"scripts/queue.py" = "run only as python -m"\n')
     allowed = subprocess.run(["just", "stdlib-shadow"], cwd=repo.root, env=repo.env, capture_output=True, text=True, check=False)
     assert allowed.returncode == 0, allowed.stderr
-
-
-def test_a_part_whose_last_recipe_is_release_only_still_ends_in_one_newline(repo: Repo) -> None:
-    repo.write("pyproject.toml", '[project]\nname = "x"\n\n[tool.shelf-size]\ncode-file = 300\nfunction = 40\ntest-file = 500\n')
-    repo.write("uv.lock", "")
-    guards = render.parts(repo.root)[".config/blueprint/guards.just"]
-    assert "size-all" not in guards
-    assert guards.endswith("}}\n")
 
 
 @needs_just

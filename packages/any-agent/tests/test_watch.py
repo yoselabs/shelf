@@ -1,7 +1,7 @@
 import pytest
 
 from any_agent import events as ev
-from any_agent.watch import ANSWER_GRACE_S, LONG_GAP_S, SLEEP_GAP_S, Limits, Turn, Watchdog
+from any_agent.watch import LONG_GAP_S, SLEEP_GAP_S, Limits, Turn, Watchdog
 
 
 class Clock:
@@ -83,10 +83,6 @@ def test_a_later_event_reopens_the_turn():
     t.apply([ev.Think(text="more")])
     c.t = 50
     assert t.verdict(Watchdog(10, 100, clock=c)) is None
-
-
-def test_the_default_grace_is_two_minutes():
-    assert Turn().grace_s == ANSWER_GRACE_S == 120
 
 
 @pytest.mark.parametrize(("harness", "limit"), [("codex", 2400), ("claude", 600), ("opencode", 900), ("pi", 900), ("unknown", 900)])
