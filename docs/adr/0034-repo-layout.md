@@ -1,7 +1,7 @@
 ---
 id: 0034
 title: Repo layout: one code base at the root, several in app or language folders
-statement: One code base stays at the repo root; several use backend/ and frontend/ for apps, python/ and typescript/ for libraries; each workspace stays in its language folder; the stacks' contract is a committed file.
+statement: One code base sits at the root; apps use backend/ and frontend/, libraries python/ and typescript/; each workspace stays in its language folder; the stack contract is a committed file.
 concerns: [gate, packaging]
 status: accepted
 decided_by: owner
