@@ -86,8 +86,10 @@ def apply(root: Path, row_id: str, *, yes: bool, env: Mapping[str, str], runner:
     fixer = fix_of(row_id)
     if fixer is None:
         return Result(applied=False, message=f"{row_id}: no fix Blueprint can apply; the row's install text says what to do")
+    producer = next(chk for chk in REGISTRY if chk.fix is not None and (chk.id == row_id or row_id in chk.fix_rows))
     concern = next((chk.concern for chk in REGISTRY if chk.id == row_id), None)
-    row = next((r for r in run_audit(root, concern=concern, env=dict(env), skip=_VERIFIED_AT_THE_END).rows if r.id == row_id), None)
+    skip = _VERIFIED_AT_THE_END | frozenset(chk.id for chk in REGISTRY if chk is not producer)
+    row = next((r for r in run_audit(root, concern=concern, env=dict(env), skip=skip).rows if r.id == row_id), None)
     if row is None or not row.verdict.is_bad:
         return Result(applied=False, message=f"{row_id}: nothing to apply, the row is not failing")
     fix = fixer(_context(root, env))
