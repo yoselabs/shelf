@@ -22,29 +22,17 @@ def _row(repo: Repo) -> tuple[Verdict, str]:
     return row.verdict, f"{row.evidence} {row.remediation}"
 
 
-def test_a_gate_that_declares_the_minimum_version_passes(repo: Repo) -> None:
-    repo.write("justfile", f"{SETTING}\ncheck:\n    true\n")
-    verdict, evidence = _row(repo)
-    assert verdict is Verdict.PASSING
-    assert gate_graph.MINIMUM_JUST in evidence
-
-
 def test_the_setting_in_an_imported_part_counts(repo: Repo) -> None:
     repo.write("justfile", "import 'base.just'\n")
     repo.write("base.just", f"{SETTING}\ncheck:\n    true\n")
     assert _row(repo)[0] is Verdict.PASSING
 
 
-def test_a_gate_without_it_fails_and_names_the_line_to_add(repo: Repo) -> None:
-    repo.write("justfile", "check:\n    true\n")
+def test_a_commented_setting_is_not_a_declaration(repo: Repo) -> None:
+    repo.write("justfile", f"# {SETTING}\ncheck:\n    true\n")
     verdict, evidence = _row(repo)
     assert verdict is Verdict.FAILING
     assert SETTING in evidence
-
-
-def test_a_commented_setting_is_not_a_declaration(repo: Repo) -> None:
-    repo.write("justfile", f"# {SETTING}\ncheck:\n    true\n")
-    assert _row(repo)[0] is Verdict.FAILING
 
 
 def test_a_repo_with_no_gate_is_not_judged(repo: Repo) -> None:

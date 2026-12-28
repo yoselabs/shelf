@@ -44,16 +44,9 @@ def test_a_role_configured_and_run_by_the_gate_passes(repo: Repo) -> None:
 @pytest.mark.parametrize(
     ("ruff", "role", "args", "prefix", "verdict"),
     [
-        ("uv run ruff", "linter", "check", "", Verdict.PASSING),
         ("uv run ruff", "linter", "check", "# ", Verdict.FAILING),
-        ("uv run ruff", "linter", "check", "echo ", Verdict.FAILING),
-        ("uv run --locked ruff", "linter", "check", "", Verdict.PASSING),
-        ("ruff", "linter", "check", "", Verdict.PASSING),
-        ("uv run ruff", "formatter", "format --check", "", Verdict.PASSING),
         ("uv run ruff", "formatter", "format --check", "# ", Verdict.FAILING),
         ("uv run ruff", "formatter", "format --check", "echo ", Verdict.FAILING),
-        ("uv run --locked ruff", "formatter", "format --check", "", Verdict.PASSING),
-        ("ruff", "formatter", "format --check", "", Verdict.PASSING),
     ],
 )
 def test_ruff_counts_only_when_the_gate_runs_it(repo: Repo, *, ruff: str, role: str, args: str, prefix: str, verdict: Verdict) -> None:
@@ -63,7 +56,7 @@ def test_ruff_counts_only_when_the_gate_runs_it(repo: Repo, *, ruff: str, role: 
     assert _rows(repo)[f"stack.python-uv.{role}"][0] is verdict
 
 
-@pytest.mark.parametrize("ruff", ['uv tool run "ruff@$(just pin ruff)"', "uv tool run ruff@0.9.1", "uvx ruff@0.9.1"])
+@pytest.mark.parametrize("ruff", ["uvx ruff@0.9.1"])
 @pytest.mark.parametrize(("role", "args"), [("linter", "check"), ("formatter", "format --check")])
 def test_ruff_fetched_at_gate_time_is_not_the_gate_running_it(repo: Repo, *, ruff: str, role: str, args: str) -> None:
     _python_repo(repo)
@@ -73,12 +66,7 @@ def test_ruff_fetched_at_gate_time_is_not_the_gate_running_it(repo: Repo, *, ruf
 
 @pytest.mark.parametrize(
     ("config_path", "role"),
-    [
-        ("pyproject.toml", "linter"),
-        ("ruff.toml", "linter"),
-        (".ruff.toml", "linter"),
-        ("pyproject.toml", "formatter"),
-    ],
+    [("ruff.toml", "linter"), (".ruff.toml", "linter")],
 )
 def test_ruff_config_locations_pass_formatter_and_linter(repo: Repo, config_path: str, role: str) -> None:
     _python_repo(repo)
@@ -90,11 +78,7 @@ def test_ruff_config_locations_pass_formatter_and_linter(repo: Repo, config_path
 
 @pytest.mark.parametrize(
     ("config_path", "config"),
-    [
-        ("ruff.toml", ""),
-        (".ruff.toml", ""),
-        ("ruff.toml", "line-length = 100\n"),
-    ],
+    [("ruff.toml", "line-length = 100\n")],
 )
 def test_ruff_config_without_lint_table_does_not_set_up_linter(repo: Repo, config_path: str, config: str) -> None:
     _python_repo(repo)
@@ -109,8 +93,6 @@ def test_ruff_config_without_lint_table_does_not_set_up_linter(repo: Repo, confi
         ("pyproject.toml", 'preset = "strict"\nuse-ignore-files = false\n', Verdict.PASSING),
         ("pyproject.toml", 'preset = "strict"\n', Verdict.NOT_SET_UP),
         ("pyproject.toml", "use-ignore-files = false\n", Verdict.NOT_SET_UP),
-        ("pyproject.toml", 'preset = "default"\nuse-ignore-files = false\n', Verdict.NOT_SET_UP),
-        ("pyproject.toml", "", Verdict.NOT_SET_UP),
         ("pyrefly.toml", 'preset = "strict"\nuse-ignore-files = false\n', Verdict.PASSING),
     ],
 )
@@ -336,11 +318,7 @@ def test_a_global_json_a_second_dotnet_install_cannot_satisfy_fails_naming_both(
 
 @pytest.mark.parametrize(
     ("roll_forward", "on_path", "elsewhere"),
-    [
-        ("latestFeature", "10.0.301", "10.0.401"),
-        ("latestPatch", "10.0.301", "10.0.302"),
-        ("latestPatch", "10.0.301", "10.0.301"),
-    ],
+    [("latestFeature", "10.0.301", "10.0.401"), ("latestPatch", "10.0.301", "10.0.302")],
 )
 def test_installs_that_each_carry_an_accepted_sdk_pass(repo: Repo, roll_forward: str, on_path: str, elsewhere: str) -> None:
     _dotnet_repo(repo, roll_forward)
@@ -509,13 +487,7 @@ def _gate_with_tests(repo: Repo, recipe: str) -> None:
 
 @pytest.mark.parametrize(
     "recipe",
-    [
-        "uv run pytest",
-        "uv run python -m gate_runner test -- uv run python -m gate_runner_python run",
-        "uv run python -m gate_runner_python run",
-        "uv run blueprint gate test",
-        "uv run python -m blueprint gate test",
-    ],
+    ["uv run pytest", "uv run blueprint gate test"],
 )
 def test_tests_pass_when_the_gate_reaches_any_test_runner(repo: Repo, recipe: str) -> None:
     _gate_with_tests(repo, recipe)

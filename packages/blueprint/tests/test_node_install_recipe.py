@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint import render
 
 if TYPE_CHECKING:
@@ -43,6 +44,7 @@ def _finish(run: subprocess.Popen[str]) -> tuple[int, str]:
     return run.returncode, err
 
 
+@pytest.mark.long
 def test_two_concurrent_callers_install_once_in_the_folder_and_leave_no_lock(repo: Repo, tmp_path: Path) -> None:
     (repo.bin_dir / "pnpm").write_text(FAKE_PNPM)
     (repo.bin_dir / "pnpm").chmod(0o755)
@@ -82,6 +84,7 @@ def test_a_lock_whose_owner_is_dead_is_reclaimed(repo: Repo, tmp_path: Path) -> 
     assert not lock.exists()
 
 
+@pytest.mark.long
 def test_a_lock_held_by_a_live_process_times_out_naming_the_lock_and_its_pid(repo: Repo, tmp_path: Path) -> None:
     (repo.bin_dir / "pnpm").write_text(FAKE_PNPM)
     (repo.bin_dir / "pnpm").chmod(0o755)

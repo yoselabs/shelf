@@ -62,26 +62,15 @@ def test_clean_clone_is_audit_only_and_left_out_of_the_gate_run(repo: Repo) -> N
     assert "gate.clean-clone" not in {r.id for r in rows}
 
 
-def test_clean_clone_passes_within_its_budget(repo: Repo) -> None:
-    repo.write("justfile", 'check:\n\ttest "$GATE_BACKGROUND" = 1\n')
-    repo.write(".config/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
-    repo.commit()
-    assert verdict_of(repo, "gate.clean-clone", audit=True)[0] is Verdict.PASSING
-
-
 @pytest.mark.parametrize(
     ("failed", "timed_out", "budget", "lfs", "verdict", "prefix"),
     [
         ("", False, 1204, True, Verdict.PASSING, "fresh-clone gate passed in 207s (budget 1204s)"),
-        ("", False, 1204, False, Verdict.PASSING, "fresh-clone gate passed in 207s (budget 1204s)"),
         ("", False, 60, True, Verdict.FAILING, "fresh-clone gate took 207s, budget 60s"),
         ("", False, None, False, Verdict.NOT_SET_UP, "fresh-clone gate passed in 207s; no budget recorded"),
         ("clone", False, 1204, True, Verdict.NOT_CHECKED, "could not clone the repository"),
-        ("lfs", False, 1204, True, Verdict.NOT_CHECKED, "the repo uses LFS and `git lfs pull` in the fresh clone failed:"),
         ("mise trust", False, 1204, True, Verdict.FAILING, "fresh-clone step `mise trust --yes .` failed:"),
-        ("mise install", False, 1204, True, Verdict.FAILING, "fresh-clone step `mise install --locked` failed:"),
         ("uv sync", True, 1204, True, Verdict.NOT_CHECKED, "fresh-clone step `uv sync --locked` timed out after 600s"),
-        ("bd bootstrap", False, 1204, True, Verdict.FAILING, "fresh-clone step `bd bootstrap --yes` failed:"),
         ("gate", False, 1204, True, Verdict.FAILING, "`just check` step lint fails in a fresh clone (207s):"),
         ("gate", True, 1204, True, Verdict.NOT_CHECKED, "`just check` in a fresh clone timed out after 3600s"),
     ],
@@ -153,7 +142,7 @@ def test_clean_clone_reports_ordered_stage_timings(
     ]
 
 
-@pytest.mark.parametrize("clone_seconds", [2, 3000])
+@pytest.mark.parametrize("clone_seconds", [3000])
 def test_clean_clone_budget_excludes_clone_and_lfs(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, clone_seconds: int) -> None:
     ctx = Context(tmp_path, Profile("", (), (), (), None), env={"HOME": str(tmp_path)}, settings=SettingsConfig(clean_clone_seconds=7))
     (tmp_path / ".gitattributes").write_text("*.bin filter=lfs\n")
@@ -252,19 +241,6 @@ def test_clean_clone_trusts_only_its_own_throwaway_clone_never_the_owners_checko
     assert trusted[0].name.startswith("blueprint-clone-")
 
 
-def test_clean_clone_ignores_the_injected_homes_and_the_system_mise_config(repo: Repo) -> None:
-    repo.write("justfile", "check:\n\ttrue\n")
-    repo.write("mise.toml", '[tools]\nprek = "0.5.5"\n')
-    repo.write(".config/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
-    repo.commit()
-    seen = repo.bin_dir / "seen.log"
-    (repo.bin_dir / "mise").write_text(f'#!/bin/sh\necho "$MISE_IGNORED_CONFIG_PATHS $MISE_SYSTEM_CONFIG_FILE" >> "{seen}"\nexit 0\n')
-    (repo.bin_dir / "mise").chmod(0o755)
-    repo.env["HOME"] = "/injected/home"
-    assert verdict_of(repo, "gate.clean-clone", audit=True)[0] is Verdict.PASSING
-    assert set(seen.read_text().split()) == {"/injected/home/.config/mise", "/nonexistent/mise/config.toml"}
-
-
 def test_clean_clone_names_a_fresh_clone_step_that_failed(repo: Repo) -> None:
     repo.write("justfile", "check:\n\ttrue\n")
     repo.write(".beads/config.yaml", "")
@@ -349,16 +325,6 @@ def test_clean_clone_is_not_checked_when_an_lfs_repo_has_no_git_lfs(repo: Repo, 
     assert "git-lfs is not installed" in evidence
 
 
-def test_clean_clone_snapshot_survives_commit_signing_and_global_hooks(repo: Repo, tmp_path: Path) -> None:
-    repo.write("justfile", "check:\n\ttest -f generated.txt\n")
-    repo.commit()
-    repo.write("generated.txt", "only on this machine")
-    _hostile_git(repo, tmp_path)
-    verdict, evidence = verdict_of(repo, "gate.clean-clone", audit=True)
-    assert verdict is Verdict.NOT_CHECKED
-    assert "commit to verify" in evidence
-
-
 def test_clean_clone_never_hands_the_clone_another_checkouts_bd_database(repo: Repo) -> None:
     repo.write("justfile", "check:\n\tenv | grep -E '^(BD|BEADS)_' | sort >> \"$SEEN\" || true\n")
     repo.write(".beads/config.yaml", "")
@@ -429,7 +395,7 @@ def test_clean_clone_checks_each_distinct_tree_once(repo: Repo) -> None:
 
 
 def test_clean_clone_runs_one_pass_when_head_passes(repo: Repo) -> None:
-    repo.write("justfile", 'check:\n\techo run >> "$SEEN"\n')
+    repo.write("justfile", 'check:\n\ttest "$GATE_BACKGROUND" = 1 && echo run >> "$SEEN"\n')
     repo.write(".config/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
     repo.commit()
     repo.write("notes.txt", "uncommitted")

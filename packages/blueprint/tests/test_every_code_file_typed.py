@@ -18,20 +18,29 @@ def _repo(repo: Repo, folder: str) -> None:
     repo.write(f"{folder}src/a.py", "x = 1\n")
 
 
+@pytest.mark.long
 @pytest.mark.parametrize("folder", ["", "backend/"])
-@pytest.mark.parametrize(
-    "path", ["tools/hooks/hook.py", ".a2kay/jobs/job.py", ".hidden/h.py", "hook", ".hidden/hooks/job", "tools/job.pyw", "tools/job.custom"]
-)
-def test_a_type_error_in_any_folder_fails(repo: Repo, capfd: pytest.CaptureFixture[str], folder: str, path: str) -> None:
+def test_a_type_error_in_any_folder_fails(repo: Repo, capfd: pytest.CaptureFixture[str], folder: str) -> None:
     _repo(repo, folder)
     stack = repo.root / folder
     assert gate_types.typecheck(stack, whole=True) == 0
-    repo.write_executable(path, "#!/usr/bin/env python3\n" + _WRONG)
+    paths = (
+        "tools/hooks/hook.py",
+        ".a2kay/jobs/job.py",
+        ".hidden/h.py",
+        "hook",
+        ".hidden/hooks/job",
+        "tools/job.pyw",
+        "tools/job.custom",
+    )
+    for path in paths:
+        repo.write_executable(path, "#!/usr/bin/env python3\n" + _WRONG)
     assert gate_types.typecheck(stack, whole=True) != 0
     shown = capfd.readouterr()
-    assert path in shown.out + shown.err
+    assert all(path in shown.out + shown.err for path in paths)
 
 
+@pytest.mark.long
 def test_a_module_without_a_project_file_resolves_its_sibling_imports(repo: Repo) -> None:
     _repo(repo, "backend/")
     repo.write("tools/hooks/helper.py", "y: int = 1\n")
@@ -40,6 +49,7 @@ def test_a_module_without_a_project_file_resolves_its_sibling_imports(repo: Repo
     assert gate_types.typecheck(repo.root / "backend", whole=True) == 0
 
 
+@pytest.mark.long
 def test_in_a_workspace_only_the_reached_packages_and_the_outside_files_are_read(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     _repo(repo, "")
     for name in ("one", "two"):

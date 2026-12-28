@@ -142,6 +142,7 @@ Feature: One Repo and Worktree, real or fake
     And "r" tries ls_remote("origin")
     Then the call raises GitUnavailable
 
+  @real_only
   Scenario: Remote advertisements use the repository's injected environment
     Given an origin "o"
     And the origin "o" holds a="root"
@@ -151,6 +152,7 @@ Feature: One Repo and Worktree, real or fake
     Then the name of each result entry is ["refs/heads/main"]
     And the oid of each result entry is ["<head:r>"]
 
+  @real_only
   Scenario: Staging and fast forward merging stay pinned under stray configuration
     Given a repository "r"
     And "r" commits "root" with a="root"
@@ -1963,6 +1965,7 @@ Feature: One Repo and Worktree, real or fake
     When "r" calls push("main")
     Then the result is a HookRejected
 
+  @real_only
   Scenario: The hook sees the environment it is given
     Given an origin "o"
     And the origin "o" holds a.txt="1\n"
@@ -2250,6 +2253,7 @@ Feature: One Repo and Worktree, real or fake
     When "r" calls worktrees()
     Then the path of each result entry is ["<root>/r", "<root>/pool \"quoted\"\té\nslot"]
 
+  @real_only
   Scenario: Pool operations and state stay pinned under a stray core.worktree
     Given a repository "r"
     And "r" commits "one" with a.txt="1\n"

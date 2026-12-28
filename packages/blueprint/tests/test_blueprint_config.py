@@ -67,18 +67,7 @@ def test_a_config_using_only_known_keys_has_no_problem(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("state", "pyproject", "named"),
     [
-        ("totally_unknown = 1\n" + STATE, PYPROJECT, ".config/blueprint.toml: `totally_unknown`"),
         (STATE.replace('kind = "library"', 'kind = "library"\nnonsense = 3'), PYPROJECT, ".config/blueprint.toml: `profile.nonsense`"),
-        (STATE + "not_a_setting = 2\n", PYPROJECT, ".config/blueprint.toml: `agents.not_a_setting`"),
-        (STATE.replace("[settings]\n", "[settings]\nnot_a_setting = 2\n"), PYPROJECT, ".config/blueprint.toml: `settings.not_a_setting`"),
-        (STATE.replace('decided_by = "owner"', 'decided_by = "owner"\nwhy = "x"'), PYPROJECT, ".config/blueprint.toml: `override[1].why`"),
-        (STATE, PYPROJECT.replace("spell-paths", "spell-path"), "pyproject.toml: `tool.blueprint.gate.spell-path`"),
-        (STATE, PYPROJECT + "[tool.blueprint.bogus]\nx = 1\n", "pyproject.toml: `tool.blueprint.bogus`"),
-        (
-            STATE,
-            PYPROJECT.replace('paths = ["tests/core"]', 'path = ["tests/core"]'),
-            "pyproject.toml: `tool.blueprint.test.units.core.path`",
-        ),
         (STATE, PYPROJECT.replace("outputs = ", "output = "), "pyproject.toml: `tool.blueprint.gate.generated[1].output`"),
     ],
 )

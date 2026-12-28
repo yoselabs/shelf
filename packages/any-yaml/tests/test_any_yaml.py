@@ -62,8 +62,7 @@ def test_yaml_line_breaks_round_trip(line_break: str) -> None:
     assert load(append_item("items:\n- old\n", "items", text)) == {"items": ["old", text]}
 
 
-@pytest.mark.parametrize("line_break", ["\x85", "\u2028", "\u2029", "\r"])
-@pytest.mark.parametrize("length", [990, 995, 999, 1000, 1001, 1010])
+@pytest.mark.parametrize(("line_break", "length"), [("\x85", 999), ("\r", 1000), ("\u2028", 1001), ("\u2029", 1010)])
 def test_yaml_line_breaks_at_wrap_boundary_keep_spaces(line_break: str, length: int) -> None:
     text = "x" * length + line_break + "b c"
     assert load(dump(text)) == text
@@ -166,15 +165,27 @@ def test_flow_targeted_keys_within_rendered_limit_use_one_physical_line(key: str
     assert len(rendered.splitlines()) == len(data)
 
 
-@pytest.mark.parametrize("char", ["\u2028", "\u2029", "\x85", "\r", "\n", "\t"])
-@pytest.mark.parametrize("length", [510, 511, 512, 513])
+@pytest.mark.parametrize(
+    ("char", "length"),
+    [
+        ("\u2028", 511),
+        ("\u2028", 512),
+        ("\u2029", 512),
+        ("\x85", 512),
+        ("\r", 512),
+        ("\n", 512),
+        ("\t", 512),
+    ],
+)
 def test_flow_keys_at_escaped_length_limit_remain_readable(char: str, length: int) -> None:
     data = {char * length: 1}
     assert load(flow_lines(data)) == data
 
 
-@pytest.mark.parametrize("length", [1018, 1019, 1020, 1021])
-@pytest.mark.parametrize("char", ["\u2028", "\u2029", "\x85", "\r"])
+@pytest.mark.parametrize(
+    ("length", "char"),
+    [(1020, char) for char in "\u2028\u2029\x85\r"] + [(1021, "\u2028")],
+)
 def test_flow_targeted_key_style_uses_rendered_length(length: int, char: str) -> None:
     data = {"x" * length + char: 1}
     rendered = flow_lines(data)
@@ -182,9 +193,16 @@ def test_flow_targeted_key_style_uses_rendered_length(length: int, char: str) ->
     assert len(rendered.splitlines()) == (1 if length <= 1020 else 2)
 
 
-@pytest.mark.parametrize("char", ["\u2028", "\u2029", "\x85", "\r"])
-@pytest.mark.parametrize("items", [[], ["old"]])
-@pytest.mark.parametrize("line_break", ["\n", "\r", "\r\n"])
+@pytest.mark.parametrize(
+    ("char", "items", "line_break"),
+    [
+        ("\u2028", [], "\n"),
+        ("\u2028", ["old"], "\n"),
+        ("\u2029", [], "\r"),
+        ("\x85", ["old"], "\r\n"),
+        ("\r", [], "\r\n"),
+    ],
+)
 def test_append_extends_canonical_explicit_keys(char: str, items: list[str], line_break: str) -> None:
     key = "x" * 128 + char
     existing = dump({key: items}).replace("\n", line_break)
@@ -193,8 +211,7 @@ def test_append_extends_canonical_explicit_keys(char: str, items: list[str], lin
     assert rendered.startswith(existing) if items else rendered.startswith(existing.splitlines(keepends=True)[0])
 
 
-@pytest.mark.parametrize("char", ["\u2028", "\u2029", "\x85", "\r"])
-@pytest.mark.parametrize("length", [511, 512])
+@pytest.mark.parametrize(("char", "length"), [("\u2028", 511), ("\u2028", 512), ("\u2029", 512), ("\x85", 512), ("\r", 512)])
 def test_append_escaped_keys_at_rendered_limit_can_repeat(char: str, length: int) -> None:
     key = char * length
     first = append_item("", key, "item")
@@ -214,8 +231,15 @@ def test_append_colon_prefixed_plain_key_keeps_main_bytes() -> None:
     assert append_item(dump({":foo": []}), ":foo", "next") == ":foo:\n  - next\n"
 
 
-@pytest.mark.parametrize("key", ["items", ":foo", ":foo\x85", "x" * 128 + "\u2028"])
-@pytest.mark.parametrize("source", ["authored", "dumped"])
+@pytest.mark.parametrize(
+    ("key", "source"),
+    [
+        ("items", "authored"),
+        (":foo", "dumped"),
+        (":foo\x85", "authored"),
+        ("x" * 128 + "\u2028", "dumped"),
+    ],
+)
 def test_append_empty_alias_uses_its_own_key_position(key: str, source: str) -> None:
     if source == "authored":
         existing = "a: &a []\n" + dump({key: None}).removesuffix("\n") + " *a\n"

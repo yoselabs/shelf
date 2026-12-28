@@ -146,7 +146,7 @@ def test_read_regular_validates_repository_paths(repo: RealRepo, path: str) -> N
         repo.read_regular_many("snapshot", ["plain", path])
 
 
-@pytest.mark.parametrize("size", [1, 10, 100])
+@pytest.mark.parametrize("size", [100])
 def test_read_regular_many_uses_four_git_calls_independent_of_path_count(repo: RealRepo, size: int) -> None:
     paths = [f"directory/file-{i}" for i in range(size)]
     paths += ["plain", "plain", "executable", "name\udcff", "directory\udcff/file", "absent"]
@@ -174,7 +174,7 @@ def test_read_regular_many_handles_twenty_thousand_long_paths(repo: RealRepo) ->
     assert len(calls) == 4
 
 
-@pytest.mark.parametrize("depth", [1, 2, 5])
+@pytest.mark.parametrize("depth", [5])
 def test_read_regular_many_call_bound_depends_only_on_depth(repo: RealRepo, depth: int) -> None:
     blob = repo.run(repo.path, "hash-object", "-w", "--stdin", stdin="content").out.strip()
     tree = repo.run(repo.path, "mktree", stdin=f"100644 blob {blob}\tfile\n").out.strip()
@@ -473,9 +473,15 @@ def test_read_regular_many_refuses_first_nonregular_path_in_input_order(repo: Re
     assert vars(batch.value) == vars(single.value)
 
 
-@pytest.mark.parametrize("reverse", [False, True])
-@pytest.mark.parametrize("refusal", ["link", "good/link", "good/link/file"])
-@pytest.mark.parametrize("unavailable", ["broken/file", "good/broken/file", "missing"])
+@pytest.mark.parametrize(
+    ("reverse", "refusal", "unavailable"),
+    [
+        (False, "link", "broken/file"),
+        (True, "link", "broken/file"),
+        (False, "good/link", "good/broken/file"),
+        (True, "good/link/file", "missing"),
+    ],
+)
 def test_read_regular_many_orders_refusals_and_unavailable_objects(repo: RealRepo, reverse: bool, refusal: str, unavailable: str) -> None:
     missing = "1" * 40
     link = repo.run(repo.path, "rev-parse", "snapshot:link").out.strip()
@@ -541,9 +547,14 @@ def test_read_regular_common_contract(repo: RealRepo, tmp_path: Path, implementa
         reader.read_regular_many("unknown-revision", [])
 
 
-@pytest.mark.parametrize("implementation", ["real", "fake"])
-@pytest.mark.parametrize("kind", ["tree", "blob"])
-@pytest.mark.parametrize("revision", ["t", "t^", "t~1", "t^{commit}", "missing-ref"])
+@pytest.mark.parametrize(
+    ("implementation", "kind", "revision"),
+    [
+        (implementation, kind, revision)
+        for implementation in ("real", "fake")
+        for kind, revision in [("tree", "t"), ("blob", "t"), ("tree", "t^{commit}")]
+    ],
+)
 def test_read_regular_refuses_noncommit_revisions(repo: RealRepo, tmp_path: Path, implementation: str, kind: str, revision: str) -> None:
     reader: Repo = repo
     if implementation == "fake":

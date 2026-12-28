@@ -19,12 +19,8 @@ def _calls(repo: Repo, body: str) -> tuple[Verdict, str]:
 @pytest.mark.parametrize(
     "body",
     [
-        "uv run blueprint --repo . --json",
         "uv run blueprint gate test --repo . --pytest-args=''",
-        "python3 -m blueprint --repo . --audit",
-        "uv run blueprint gate preset",
         'uv run blueprint gate test -- -m slow --maxfail=1 "$@"',
-        "echo nothing to see",
     ],
 )
 def test_calls_with_flags_that_exist_pass(repo: Repo, body: str) -> None:

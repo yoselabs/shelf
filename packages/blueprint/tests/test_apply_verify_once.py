@@ -7,15 +7,15 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint import shelf_sources, status, verification, workspace_init
 from blueprint.model import REGISTRY, Context, Finding, FixedBy, failing, passing
+from blueprint.testing import Repo
 
-from packages.blueprint.tests.apply_plan_support import fake_the_cli_tools
+from packages.blueprint.tests.apply_plan_support import copy_of, fake_the_cli_tools, plan_cli_env
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping
     from pathlib import Path
 
     from blueprint.tally import Run
-    from blueprint.testing import Repo
 
 _CLONE = "gate.clean-clone"
 _PY = '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n'
@@ -60,11 +60,30 @@ def _pins_and_a_row_fix(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> str:
     return found.digest
 
 
+@pytest.fixture(scope="module")
+def pending_pins(tmp_path_factory: pytest.TempPathFactory) -> tuple[Repo, str]:
+    where = tmp_path_factory.mktemp("pending-pins")
+    repo = Repo.create(where / "repo", where / "bin")
+    with plan_cli_env(repo), pytest.MonkeyPatch.context() as patch:
+        digest = _pins_and_a_row_fix(repo, patch)
+    return repo, digest
+
+
+@pytest.fixture
+def pending_repo(pending_pins: tuple[Repo, str], tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Repo, str]:
+    source, digest = pending_pins
+    repo = copy_of(source, tmp_path / "pins-copy")
+    fake_the_cli_tools(repo, monkeypatch)
+    monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v1")
+    return repo, digest
+
+
+@pytest.mark.long
 def test_apply_runs_the_clean_clone_check_once_for_pins_and_row_fixes(
-    repo: Repo, _registry: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    pending_repo: tuple[Repo, str], _registry: None, capsys: pytest.CaptureFixture[str]
 ) -> None:
     calls = _clone_check_answers(passing("a fresh clone passes"))
-    digest = _pins_and_a_row_fix(repo, monkeypatch)
+    repo, digest = pending_repo
     status.apply(repo.root, repo.env, digest)
     assert calls == [_CLONE]
     commands = [
@@ -99,8 +118,9 @@ def _listed(out: str, label: str) -> list[str]:
     return [] if names == "none" else names.split(", ")
 
 
+@pytest.mark.long
 def test_a_red_gate_in_the_fresh_clone_makes_apply_exit_1_and_the_last_line_says_so(
-    repo: Repo, _registry: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    pending_repo: tuple[Repo, str], _registry: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     told = (
         "PLANTED: a fresh clone fails `just check`; second pass, a different tree "
@@ -116,7 +136,7 @@ def test_a_red_gate_in_the_fresh_clone_makes_apply_exit_1_and_the_last_line_says
         return found
 
     monkeypatch.setattr(verification, "once", record)
-    digest = _pins_and_a_row_fix(repo, monkeypatch)
+    repo, digest = pending_repo
     assert status.apply(repo.root, repo.env, digest) == 1
     out = capsys.readouterr().out
     last = out.splitlines()[-1]
@@ -141,6 +161,7 @@ _OVERRIDE = '\n[[override]]\nid = "gate.clean-clone"\nreason = "the gate is slow
 _WAIVER = '\n[[tool.blueprint.waivers]]\nid = "gate.clean-clone"\nreason = "later"\nsince = "2026-12-01"\nuntil = "2027-01-31"\n'
 
 
+@pytest.mark.long
 @pytest.mark.parametrize(("pyproject", "state"), [(_PY + _PIN, _OVERRIDE), (_PY + _PIN + _WAIVER, "")], ids=["override", "waiver"])
 def test_an_excused_clean_clone_row_never_hides_a_red_fresh_clone_from_apply(
     repo: Repo, _registry: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], pyproject: str, state: str
@@ -160,10 +181,11 @@ def test_an_excused_clean_clone_row_never_hides_a_red_fresh_clone_from_apply(
     assert "the fresh clone's gate is red" in last
 
 
+@pytest.mark.long
 def test_an_over_budget_clone_alone_is_not_a_red_gate(
-    repo: Repo, _registry: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    pending_repo: tuple[Repo, str], _registry: None, capsys: pytest.CaptureFixture[str]
 ) -> None:
     _clone_check_answers(failing("fresh-clone gate took 300s, budget 120s", "raise the budget", fixed_by=FixedBy.OWNER))
-    digest = _pins_and_a_row_fix(repo, monkeypatch)
+    repo, digest = pending_repo
     status.apply(repo.root, repo.env, digest)
     assert "gate is red" not in capsys.readouterr().out

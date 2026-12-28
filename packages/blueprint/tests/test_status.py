@@ -60,19 +60,14 @@ def test_the_state_follows_the_config_the_writes_and_the_drift(
 
 def test_a_repo_with_no_blueprint_config_is_new_and_the_sections_come_in_order(repo: Repo) -> None:
     _python(repo)
+    before = _tree(repo.root)
     out = run_cli(["--repo", str(repo.root)]).stdout
+    assert _tree(repo.root) == before
     positions = [out.index(f"{name}:") for name in SECTIONS]
     assert positions == sorted(positions)
     assert "State: new" in out
     assert "python-uv" in out
     assert "pyproject.toml" in out
-
-
-def test_it_writes_nothing(repo: Repo) -> None:
-    _python(repo)
-    before = _tree(repo.root)
-    run_cli(["--repo", str(repo.root)])
-    assert _tree(repo.root) == before
 
 
 def test_a_repo_with_config_and_missing_parts_is_stale_and_names_what_would_be_written(repo: Repo) -> None:
@@ -127,12 +122,7 @@ def test_json_output_is_silent_on_stderr(repo: Repo) -> None:
     _python(repo)
     done = run_cli(["--repo", str(repo.root), "--json"])
     assert "blueprint:" not in done.stderr
-    json.loads(done.stdout)
-
-
-def test_the_json_names_the_next_command(repo: Repo) -> None:
-    _python(repo)
-    loaded = json.loads(run_cli(["--repo", str(repo.root), "--json"]).stdout)
+    loaded = json.loads(done.stdout)
     assert loaded["next"] == f"blueprint apply --approve {loaded['digest']}"
 
 

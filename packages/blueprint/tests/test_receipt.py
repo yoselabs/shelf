@@ -4,7 +4,7 @@ import hashlib
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import receipt, receipt_report, shelf_sources, status, upgrade_steps, verification
+from blueprint import receipt, receipt_report, shelf_sources, status, verification
 from blueprint.errors import BlueprintError
 
 from packages.blueprint.tests.apply_plan_support import fake_the_cli_tools, tree_digest
@@ -80,6 +80,7 @@ def _approve(repo: Repo) -> int:
     return status.apply(repo.root, repo.env, status.build(repo.root, repo.env, planned.run, planned.fixable).digest)
 
 
+@pytest.mark.long
 @pytest.mark.slow(budget=60, reason="two complete plan/apply cycles prove receipt idempotence; loaded Linux measured 47.8 CPU s")
 def test_apply_records_every_file_it_wrote_and_a_second_apply_leaves_the_receipt_byte_identical(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
@@ -99,25 +100,13 @@ def test_apply_records_every_file_it_wrote_and_a_second_apply_leaves_the_receipt
     assert (repo.root / receipt.FILE).read_bytes() == first
 
 
-@pytest.mark.slow(budget=40, reason="plan a real repo and roll back a failed apply; loaded Linux measured 29.3 CPU s")
-def test_a_failed_apply_leaves_the_receipt_as_it_was(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    _a_repo_apply_writes_to(repo, monkeypatch)
-    _record(repo.root, {"old.txt": "old\n"})
-    before = (repo.root / receipt.FILE).read_bytes()
-
-    def dead_index(argv: tuple[str, ...], **_kwargs: object) -> None:
-        message = f"{' '.join(argv)}: no route to the index"
-        raise BlueprintError(message)
-
-    monkeypatch.setattr(upgrade_steps, "run_process", dead_index)
-    assert _approve(repo) != 0
-    assert (repo.root / receipt.FILE).read_bytes() == before
-
-
+@pytest.mark.long
 def test_a_receipt_written_before_a_failed_verification_is_taken_back_with_the_other_files(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _a_repo_apply_writes_to(repo, monkeypatch)
+    _record(repo.root, {"old.txt": "old\n"})
+    before = tree_digest(repo.root)
 
     def cannot_verify(*_args: object, **_kwargs: object) -> None:
         message = "the audit cannot run"
@@ -125,4 +114,4 @@ def test_a_receipt_written_before_a_failed_verification_is_taken_back_with_the_o
 
     monkeypatch.setattr(verification, "once", cannot_verify)
     assert _approve(repo) != 0
-    assert not (repo.root / receipt.FILE).exists()
+    assert tree_digest(repo.root) == before

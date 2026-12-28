@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import asyncio
 import threading
 from pathlib import Path as _Path
 from typing import TYPE_CHECKING
@@ -101,3 +102,10 @@ async def test_the_parent_folder_is_made_off_the_event_loop(tmp_path: Path, monk
         pass
     assert made_on
     assert threading.get_ident() not in made_on
+
+
+async def test_concurrent_first_callers_share_one_connection(tmp_path: Path) -> None:
+    res = SqliteResource(tmp_path / "d.sqlite")
+    conns = await asyncio.gather(*(res.ensure() for _ in range(8)))
+    assert all(c is conns[0] for c in conns)
+    await res.close()

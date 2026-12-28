@@ -307,6 +307,7 @@ def test_a_unit_repo_runs_its_slow_pass_through_the_unit_runner_without_keeping_
     assert any(a.startswith("--keys=") for a in slow)
 
 
+@pytest.mark.long
 @pytest.mark.slow(
     budget=60,
     reason="five real gate runs, one pytest process per unit each: 16 s alone, 21 s on clean main; a fake runner proves nothing",
@@ -432,6 +433,7 @@ def test_a_named_path_no_unit_holds_is_refused(repo: Repo, capsys: pytest.Captur
     assert "elsewhere/test_e.py" in capsys.readouterr().err
 
 
+@pytest.mark.long
 def test_the_unit_runner_runs_a_named_file_and_stores_no_data_for_it(repo: Repo) -> None:
     _units(repo)
     repo.write("tests/a/test_other.py", "def test_other():\n    assert False\n")

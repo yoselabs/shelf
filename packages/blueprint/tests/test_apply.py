@@ -185,15 +185,20 @@ def test_a_recipe_line_that_still_runs_the_foreign_tool_is_named_not_edited(repo
     assert "pnpm exec eslint ." in (repo.root / "justfile").read_text(encoding="utf-8")
 
 
-@pytest.mark.parametrize("stack", ["node", "python"])
-def test_apply_judges_each_fix_with_only_its_registered_function(repo: Repo, monkeypatch: pytest.MonkeyPatch, stack: str) -> None:
+@pytest.mark.parametrize(
+    ("stack", "row_id"), [("node", _ROW), ("python", "agents.workspace-init-hook")], ids=["node-sub-row", "python-direct-row"]
+)
+def test_apply_judges_each_fix_with_only_its_registered_function(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, stack: str, row_id: str
+) -> None:
     if stack == "node":
         _node_script_project(repo)
     else:
         repo.write("pyproject.toml", '[project]\nname = "sample"\nversion = "0"\n')
         repo.write("uv.lock", "version = 1\n")
     today = date(2026, 12, 28)
-    baseline = run_audit(repo.root, env=repo.env, today=today, skip=frozenset({"gate.clean-clone"}))
+    owner = next(check for check in REGISTRY if check.fix is not None and (check.id == row_id or row_id in check.fix_rows))
+    baseline = run_audit(repo.root, concern=owner.concern, env=repo.env, today=today, skip=frozenset({"gate.clean-clone"}))
     judged: list[str] = []
     observed: list[Run] = []
 
@@ -221,35 +226,51 @@ def test_apply_judges_each_fix_with_only_its_registered_function(repo: Repo, mon
     monkeypatch.setattr(apply, "REGISTRY", checks)
     monkeypatch.setattr(apply, "run_audit", audit)
     monkeypatch.setattr(apply, "fix_of", fix_of)
-    for check in REGISTRY:
-        if check.fix is None:
-            continue
-        for row_id in (check.id, *check.fix_rows):
-            judged.clear()
-            observed.clear()
-            apply.apply(repo.root, row_id, yes=False, env=repo.env)
-            assert len(observed) == 1
-            expected = next((row for row in baseline.rows if row.id == row_id), None)
-            actual = next((row for row in observed[0].rows if row.id == row_id), None)
-            assert actual == expected, row_id
-            active = check.id in active_ids
-            assert judged == ([check.id] if active else []), row_id
+    apply.apply(repo.root, row_id, yes=False, env=repo.env)
+    assert len(observed) == 1
+    expected = next(row for row in baseline.rows if row.id == row_id)
+    actual = next(row for row in observed[0].rows if row.id == row_id)
+    assert actual == expected
+    assert owner.id in active_ids
+    assert judged == [owner.id]
 
 
 @pytest.mark.parametrize(
-    "finding",
+    ("finding", "excuse"),
     [
-        passing("passes"),
-        failing("fails", "repair"),
-        not_set_up("missing", "install"),
-        not_applicable("not needed"),
-        not_checked("cannot judge"),
-        failing("", "repair"),
+        (passing("passes"), "none"),
+        (failing("fails", "repair"), "none"),
+        (not_set_up("missing", "install"), "none"),
+        (not_applicable("not needed"), "none"),
+        (not_checked("cannot judge"), "none"),
+        (failing("", "repair"), "none"),
+        (failing("fails", "repair"), "override"),
+        (failing("fails", "repair"), "expired"),
+        (failing("fails", "repair"), "scoped"),
+        (failing("fails", "repair"), "waiver"),
+        (failing("fails", "repair"), "other-project"),
+        (failing("fails", "repair"), "disabled"),
+        (failing("fails", "repair"), "inapplicable"),
+        (failing("fails", "repair"), "crashed"),
+        (not_checked("cannot judge"), "waiver"),
     ],
-)
-@pytest.mark.parametrize(
-    "excuse",
-    ["none", "override", "expired", "scoped", "waiver", "other-project", "disabled", "inapplicable", "crashed"],
+    ids=[
+        "passing",
+        "failing",
+        "not-set-up",
+        "not-applicable",
+        "not-checked",
+        "empty-evidence",
+        "override",
+        "expired-override",
+        "scoped-override",
+        "waiver",
+        "other-project",
+        "disabled",
+        "inapplicable",
+        "crashed",
+        "not-checked-waiver",
+    ],
 )
 def test_apply_preserves_project_exceptions_and_refusals(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, finding: Finding, excuse: str

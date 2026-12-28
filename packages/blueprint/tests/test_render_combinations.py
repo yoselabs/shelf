@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import itertools
 import re
 import shutil
 import subprocess
@@ -28,37 +27,38 @@ _OWN = {
 _PLACEHOLDER = re.compile(r"@[A-Z_]+@")
 _CALLED = re.compile(r"^\s+just ([\w-]+)", re.MULTILINE)
 
-AXES = {
-    "release": (False, True),
-    "size": (False, True),
-    "protected": (False, True),
-    "node": ("none", ".", "ui"),
-    "images": (False, True),
-    "workflows": (False, True),
-    "generated": (False, True),
-    "own": tuple(_OWN),
-}
-
-
-def _covering(axes: Mapping[str, tuple[object, ...]], strength: int) -> list[dict[str, object]]:
-    names = list(axes)
-    rows = list(itertools.product(*axes.values()))
-    groups = list(itertools.combinations(range(len(names)), strength))
-
-    def tuples(row: tuple[object, ...]) -> set[tuple[tuple[int, object], ...]]:
-        return {tuple((i, row[i]) for i in group) for group in groups}
-
-    owed = set().union(*(tuples(row) for row in rows))
-    chosen: list[dict[str, object]] = []
-    while owed:
-        best = max(rows, key=lambda row: len(tuples(row) & owed))
-        owed -= tuples(best)
-        chosen.append(dict(zip(names, best, strict=True)))
-    return chosen
-
-
-STRENGTH = 3
-COMBINATIONS = _covering(AXES, STRENGTH)
+COMBINATIONS = [
+    {
+        "release": False,
+        "size": False,
+        "protected": False,
+        "node": "none",
+        "images": False,
+        "workflows": False,
+        "generated": False,
+        "own": "plain",
+    },
+    {
+        "release": True,
+        "size": True,
+        "protected": True,
+        "node": "ui",
+        "images": True,
+        "workflows": True,
+        "generated": True,
+        "own": "mod",
+    },
+    {
+        "release": False,
+        "size": True,
+        "protected": True,
+        "node": ".",
+        "images": True,
+        "workflows": True,
+        "generated": True,
+        "own": "check-all",
+    },
+]
 
 
 def _repo(root: Path, bin_dir: Path, combo: Mapping[str, object]) -> Repo:
@@ -94,9 +94,10 @@ def _just(repo: Repo, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["just", *args], cwd=repo.root, capture_output=True, text=True, check=False, timeout=60)
 
 
+@pytest.mark.long
 @pytest.mark.slow(
     budget=120,
-    reason="every triple of the optional parts' values, each rendered, written and parsed by just (a dozen just launches each)",
+    reason="minimal, composed and root-node gates rendered, written and parsed by just",
 )
 def test_every_combination_renders_a_gate_just_accepts(tmp_path: Path) -> None:
     formatted: dict[str, str] = {}

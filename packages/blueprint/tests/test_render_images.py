@@ -190,20 +190,13 @@ def _pin_repo(repo: Repo, *, exempt: str = "") -> None:
     repo.commit()
 
 
-def test_an_exemption_with_a_dollar_stays_literal_and_needs_no_shellcheck_disable(repo: Repo) -> None:
-    repo.write("compose.yml", COMPOSE)
-    _pin_repo(repo, exempt='image-pin-exempt = ["ghcr.io/org/app:${IMAGE_TAG:?"]\n')
-    images = _images(repo)
-    assert '--exempt "ghcr.io/org/app:\\${IMAGE_TAG:?"' in images
-    assert "shellcheck disable" not in images
-
-
 def test_image_pins_true_renders_one_compose_pin_pass_with_the_exemptions(repo: Repo) -> None:
     repo.write("compose.yml", COMPOSE)
     _pin_repo(repo, exempt='image-pin-exempt = ["ghcr.io/org/app:${IMAGE_TAG:?"]\n')
     images = _images(repo)
     assert images.count("blueprint.compose_pins") == 1
     assert '--exempt "ghcr.io/org/app:\\${IMAGE_TAG:?"' in images
+    assert "shellcheck disable" not in images
 
 
 def test_the_compose_pin_pass_is_off_without_image_pins(repo: Repo) -> None:

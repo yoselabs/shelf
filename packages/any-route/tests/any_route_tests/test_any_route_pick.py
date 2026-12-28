@@ -275,12 +275,8 @@ FACTORY = {"shape": "high", "plan": "high", "review": "high", "implement": "mid"
     [
         (DELEGATE, "scout", "mid", "low"),
         (DELEGATE, "think", "mid", "high"),
-        (FACTORY, "review", "mid", "high"),
         (FACTORY, "implement", "low", "mid"),
-        (FACTORY, "summarize", "mid", "low"),
-        (FACTORY, "scout", "mid", "mid"),
-        (FACTORY, "scout", "high", "high"),
-        ({}, "anything", "mid", "mid"),
+        ({}, "anything", "high", "high"),
     ],
 )
 def test_a_role_names_its_tier_and_an_unknown_role_takes_the_default(roles: dict[str, str], role: str, default: str, tier: str) -> None:

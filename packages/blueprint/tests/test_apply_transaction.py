@@ -52,6 +52,7 @@ def _approve(repo: Repo) -> int:
     return status.apply(repo.root, repo.env, status.build(repo.root, repo.env, planned.run, planned.fixable).digest)
 
 
+@pytest.mark.long
 def test_an_apply_that_fails_at_uv_lock_leaves_the_whole_tree_as_it_was(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -73,6 +74,7 @@ def test_an_apply_that_fails_at_uv_lock_leaves_the_whole_tree_as_it_was(
     assert "reconciled" not in seen.out + seen.err
 
 
+@pytest.mark.long
 @pytest.mark.slow(budget=35, reason="plan a real repo and roll back a failing pinned render; loaded Linux measured 27.4 CPU s")
 def test_an_apply_restores_files_it_deleted_and_folders_it_made(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
@@ -92,6 +94,7 @@ def test_an_apply_restores_files_it_deleted_and_folders_it_made(
     assert "wrote" not in capsys.readouterr().out
 
 
+@pytest.mark.long
 def test_a_repo_that_pins_no_blueprint_is_not_rendered_by_a_second_engine(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -142,38 +145,26 @@ def _plan(repo: Repo) -> status.Status:
     return status.build(repo.root, repo.env, planned.run, planned.fixable)
 
 
-def test_after_an_apply_the_plan_does_not_list_what_the_pinned_engine_rendered(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    _pin_differs_from_the_running_engine(repo, monkeypatch)
-    assert any(".config/blueprint/base.just" in line for line in _plan(repo).drift)
-    assert _approve(repo) in {0, 1}
-    found = _plan(repo)
-    assert found.drift == ()
-    assert not found.writes, (found.state, found.writes)
-    assert "running engine" not in status.text(found).splitlines()[0]
-
-
-def test_an_apply_that_moves_the_pin_also_leaves_a_plan_with_nothing_to_write(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.long
+def test_an_apply_that_moves_the_pin_also_leaves_a_plan_with_nothing_to_write(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     _pin_differs_from_the_running_engine(repo, monkeypatch, pinned_tag="blueprint-v0")
     assert any("shelf pins to blueprint-v1" in step for step in _plan(repo).writes)
     assert _approve(repo) in {0, 1}
     found = _plan(repo)
     assert (found.drift, found.writes) == ((), ())
-
-
-def test_a_second_apply_writes_no_file_and_is_not_refused_for_what_the_first_wrote(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    _pin_differs_from_the_running_engine(repo, monkeypatch)
-    assert _approve(repo) in {0, 1}
+    assert "running engine" not in status.text(found).splitlines()[0]
     after_the_first = _tree(repo.root)
     capsys.readouterr()
-    assert _approve(repo) in {0, 1}
+    assert status.apply(repo.root, repo.env, found.digest) in {0, 1}
     seen = capsys.readouterr()
     assert _tree(repo.root) == after_the_first
     assert "nothing to write" in seen.out
     assert "uncommitted changes" not in seen.err
 
 
+@pytest.mark.long
 def test_a_pinned_engine_that_cannot_answer_prints_its_stderr_and_the_report_exits_non_zero(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

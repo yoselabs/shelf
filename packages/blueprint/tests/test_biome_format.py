@@ -12,7 +12,7 @@ from blueprint.model import REGISTRY, Context, passing
 from blueprint.profile import detect, load_state
 from blueprint.tools import Covered
 
-from packages.blueprint.tests.apply_plan_support import fake_the_cli_tools
+from packages.blueprint.tests.apply_plan_support import copy_of, fake_the_cli_tools
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -21,6 +21,13 @@ if TYPE_CHECKING:
     from blueprint.testing import Repo
 
 _LAID_OUT = '{\n  "files": {\n    "includes": ["dev/**", "tests/**", "src/**"]\n  }\n}\n'
+
+
+@pytest.fixture
+def ui_repo(prepared_node: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Repo:
+    repo = copy_of(prepared_node, tmp_path / "node-copy")
+    fake_the_cli_tools(repo, monkeypatch)
+    return repo
 
 
 @pytest.fixture(autouse=True)
@@ -38,19 +45,6 @@ def _registry() -> Generator[None]:
 def _fresh_clone_passes() -> None:
     index = next(i for i, chk in enumerate(REGISTRY) if chk.id == "gate.clean-clone")
     REGISTRY[index] = dataclasses.replace(REGISTRY[index], run=lambda _ctx: passing("a fresh clone passes"))
-
-
-def _node_ui(repo: Repo, config: str) -> None:
-    repo.write("pyproject.toml", '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n')
-    repo.write("uv.lock", "version = 1\n")
-    repo.write(".config/mise.toml", "[tools]\n")
-    repo.write("ui/package.json", '{"name": "ui"}')
-    repo.declare_module("ui")
-    repo.write(f"ui/{config}", '{\n  "files": {\n    "includes": ["src/**"]\n  }\n}\n')
-    repo.write("ui/pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
-    for path in ("src/a.ts", "dev/server.mjs", "tests/a_checks.mjs"):
-        repo.write(f"ui/{path}", "export {}\n")
-    repo.commit()
 
 
 def _fake_pnpm(repo: Repo, *, fmt: str) -> Path:
@@ -76,36 +70,31 @@ def _format_calls(log: Path) -> list[str]:
     return [ln for ln in log.read_text(encoding="utf-8").splitlines() if " exec biome format " in ln]
 
 
-@pytest.mark.slow(budget=45, reason="plan, apply and verify the real repo with the package runner; loaded Linux measured 33.8 CPU s")
-@pytest.mark.parametrize("config", ["biome.json"])
-def test_biome_formats_exactly_the_file_the_fix_wrote_in_its_node_folder(
-    repo: Repo, capsys: pytest.CaptureFixture[str], config: str
+@pytest.mark.long
+@pytest.mark.parametrize("config", ["biome.json", "biome.jsonc"])
+def test_a_layout_biome_chose_is_kept_and_nothing_plans_to_rewrite_it(
+    ui_repo: Repo, capsys: pytest.CaptureFixture[str], config: str
 ) -> None:
-    _node_ui(repo, config)
-    log = _fake_pnpm(repo, fmt="    :")
-    _, lines = _apply_all(repo, capsys)
-    (call,) = _format_calls(log)
-    assert call.endswith(f"/ui exec biome format --write {config}")
-    assert f"apply: ui/{config} formatted by the repo's Biome" in lines
-
-
-def test_a_layout_biome_chose_is_kept_and_nothing_plans_to_rewrite_it(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
-    _node_ui(repo, "biome.jsonc")
+    repo = ui_repo
+    if config != "biome.jsonc":
+        (repo.root / "ui/biome.jsonc").rename(repo.root / "ui" / config)
+        repo.commit()
     log = _fake_pnpm(repo, fmt=f"    printf '%s' '{_LAID_OUT}' > \"$last\"")
     _, lines = _apply_all(repo, capsys)
-    assert (repo.root / "ui/biome.jsonc").read_text(encoding="utf-8") == _LAID_OUT
+    assert (repo.root / "ui" / config).read_text(encoding="utf-8") == _LAID_OUT
     assert len(_format_calls(log)) == 1
     assert hidden_files_fix.edits(repo.root) == {}
     (call,) = _format_calls(log)
-    assert call.endswith("/ui exec biome format --write biome.jsonc")
-    assert "apply: ui/biome.jsonc formatted by the repo's Biome" in lines
+    assert call.endswith(f"/ui exec biome format --write {config}")
+    assert f"apply: ui/{config} formatted by the repo's Biome" in lines
     (said,) = (ln for ln in lines if "newly covered" in ln)
     assert "lint clean" in said
     assert "biome check --write" not in "\n".join(lines)
 
 
-def test_biome_that_cannot_run_is_not_checked_with_the_exact_command(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
-    _node_ui(repo, "biome.jsonc")
+@pytest.mark.long
+def test_biome_that_cannot_run_is_not_checked_with_the_exact_command(ui_repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+    repo = ui_repo
     _fake_pnpm(repo, fmt="    echo 'Command \"biome\" not found' >&2; exit 1")
     code, lines = _apply_all(repo, capsys)
     said = next(ln for ln in lines if "not checked against Biome's format" in ln)
@@ -115,8 +104,8 @@ def test_biome_that_cannot_run_is_not_checked_with_the_exact_command(repo: Repo,
     assert code != 0
 
 
-def test_no_package_runner_on_the_path_is_not_checked_with_the_command(repo: Repo, tmp_path: Path) -> None:
-    _node_ui(repo, "biome.jsonc")
+def test_no_package_runner_on_the_path_is_not_checked_with_the_command(ui_repo: Repo, tmp_path: Path) -> None:
+    repo = ui_repo
     empty = tmp_path / "empty"
     empty.mkdir()
     state = load_state(repo.root)
@@ -131,12 +120,13 @@ def _real_biome() -> str | None:
     return runnable_tool(os.environ.get("BLUEPRINT_REAL_BIOME") or "biome")
 
 
+@pytest.mark.long
 @pytest.mark.slow(budget=40, reason="plan, apply, format with real Biome and verify the repo; loaded Linux measured 30.9 CPU s")
 @pytest.mark.skipif(
     _real_biome() is None, reason="no real Biome offline: set BLUEPRINT_REAL_BIOME to a biome binary (nothing is installed)"
 )
-def test_real_biome_lays_out_the_long_array_it_would_accept(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
-    _node_ui(repo, "biome.jsonc")
+def test_real_biome_lays_out_the_long_array_it_would_accept(ui_repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+    repo = ui_repo
     long = '["src/**", "!src/generated/api", "!src/generated/schemas", "!src/vendor/legacy"]'
     repo.write("ui/biome.jsonc", f'{{\n  "files": {{\n    "includes": {long}\n  }}\n}}\n')
     repo.commit()

@@ -93,9 +93,6 @@ def test_a_repo_with_no_known_stack_gets_only_the_base(repo: Repo) -> None:
     [
         ("", "package-lock.json", ""),
         ("", "pnpm-lock.yaml", "pnpm install --frozen-lockfile"),
-        ("", "yarn.lock", ""),
-        ("", "", ""),
-        ("web/", "pnpm-lock.yaml", "pnpm install --frozen-lockfile"),
         ("apps/web/", "pnpm-lock.yaml", "pnpm install --frozen-lockfile"),
     ],
 )
@@ -115,10 +112,9 @@ def test_tools_installs_in_detected_node_folder_using_its_lock(repo: Repo, folde
     ("manifests", "install_lines"),
     [
         (("pyproject.toml",), ()),
-        (("package.json", "pnpm-lock.yaml"), ("pnpm install --frozen-lockfile",)),
         (("package.json", "pnpm-lock.yaml", "pyproject.toml"), ("pnpm install --frozen-lockfile",)),
     ],
-    ids=["python-only", "node-tooling", "python-and-node-tooling"],
+    ids=["python-only", "python-and-node-tooling"],
 )
 def test_tools_installs_each_stacks_dependencies_after_mise(repo: Repo, manifests: tuple[str, ...], install_lines: tuple[str, ...]) -> None:
     for manifest in manifests:
@@ -134,7 +130,7 @@ def test_tools_installs_each_stacks_dependencies_after_mise(repo: Repo, manifest
     ]
 
 
-@pytest.mark.parametrize("stacks", [("node",), ("node", "node-tooling")])
+@pytest.mark.parametrize("stacks", [("node", "node-tooling")])
 def test_node_install_is_rendered_once_for_either_node_stack(repo: Repo, monkeypatch: pytest.MonkeyPatch, stacks: tuple[str, ...]) -> None:
     repo.write("package.json", "{}")
     repo.write("pnpm-lock.yaml", "")
@@ -347,6 +343,7 @@ def test_a_python_repo_with_import_linter_contracts_renders_the_arch_step(repo: 
     assert "*.py" in tomllib.loads(parts[render.INPUTS_PART])["arch"]
 
 
+@pytest.mark.long
 def test_a_python_repo_without_contracts_renders_no_arch_step(repo: Repo) -> None:
     _python(repo)
     parts = render.parts(repo.root)

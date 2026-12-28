@@ -165,6 +165,7 @@ def _audit_rows(repo: Repo, prefix: str) -> dict[str, Verdict]:
     return {r.id: r.verdict for r in run_audit(repo.root, env=repo.env).rows if r.id.startswith(prefix)}
 
 
+@pytest.mark.long
 def test_the_stack_node_rows_accept_what_the_render_wrote(repo: Repo) -> None:
     _node(repo)
     repo.write(
@@ -233,6 +234,7 @@ def test_a_node_folder_with_no_tool_config_still_gets_the_dep_audit_step(repo: R
     assert "ui::lint" not in _steps(repo)
 
 
+@pytest.mark.long
 def test_a_flat_node_folder_names_the_dep_audit_recipe_with_the_prefix(repo: Repo) -> None:
     _node(repo, folder=".")
     assert "\nui-dep-audit:\n    uv run python -I -m blueprint.node_audit --repo .\n" in render.parts(repo.root)[NODE]
@@ -264,6 +266,7 @@ def test_the_flat_dep_audit_inputs_are_the_root_files(repo: Repo) -> None:
     assert inputs[:4] == ["pnpm-lock.yaml", "package.json", "pnpm-workspace.yaml", ".npmrc"]
 
 
+@pytest.mark.long
 def test_the_dep_audit_row_passes_on_the_render_and_fails_without_the_step(repo: Repo) -> None:
     _node(repo)
     assert _audit_rows(repo, "stack.node.dep-audit")["stack.node.dep-audit"] is not Verdict.PASSING
