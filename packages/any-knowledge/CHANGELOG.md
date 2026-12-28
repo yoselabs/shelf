@@ -2,7 +2,7 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
-## Unreleased
+## 0.5.0
 
 - agent template gate.md: preflight quick steps → now include types
 - agent templates: comments and docstrings banned unless a program reads them, the gate table sends an inline suppression to `[[approval]]`; a tool directive is bare, its reason in `[[approval]]` (was: comments say why; an inline suppression carries its reason)
