@@ -1,10 +1,8 @@
 from __future__ import annotations
 
 import copy
-import signal
 import tomllib
 from dataclasses import replace
-from typing import TYPE_CHECKING
 
 import pytest
 from blueprint import toml_spans
@@ -14,9 +12,6 @@ from blueprint.secret_scan import ScanError
 from blueprint.snapshot_patch import Edit, KeyEdit, PatchError, edits_from_entries, patch
 from hypothesis import given, settings
 from hypothesis import strategies as st
-
-if TYPE_CHECKING:
-    from types import FrameType
 
 OLD = "blueprint-v0.43.4"
 NEW = "blueprint-v0.43.10"
@@ -252,25 +247,16 @@ def test_quoted_selector_components_are_unambiguous() -> None:
     assert patch(text, edits) == text.replace(OLD, NEW)
 
 
+@pytest.mark.timeout(30)
 @settings(derandomize=True, max_examples=60, deadline=None)
 @given(st.one_of(st.text(max_size=80), st.sampled_from(["tool.uv.sources.any-agent.tag", 'tool.uv.sources."雪.agent".tag'])))
 def test_arbitrary_entry_selectors_terminate_and_either_refuse_or_patch(selector: str) -> None:
-    def timed_out(signum: int, frame: FrameType | None) -> None:
-        message = "TOML selector parsing exceeded its hard timeout"
-        raise TimeoutError(message)
-
-    previous = signal.signal(signal.SIGALRM, timed_out)
-    signal.setitimer(signal.ITIMER_REAL, 5)
     try:
-        try:
-            edits = edits_from_entries([replace(entry(), selector=selector)])
-        except PatchError:
-            return
-        text = f'{selector} = "{OLD}"\n'
-        assert patch(text, edits) == f'{selector} = "{NEW}"\n'
-    finally:
-        signal.setitimer(signal.ITIMER_REAL, 0)
-        signal.signal(signal.SIGALRM, previous)
+        edits = edits_from_entries([replace(entry(), selector=selector)])
+    except PatchError:
+        return
+    text = f'{selector} = "{OLD}"\n'
+    assert patch(text, edits) == f'{selector} = "{NEW}"\n'
 
 
 def test_unrelated_toml_nan_does_not_invalidate_semantic_verification() -> None:

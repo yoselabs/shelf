@@ -10,6 +10,9 @@ that is missing on this machine is a flag, never a skip. `release_blueprint.py t
 Consumers run at the same time, each with its own copy of the candidate clone (so no two share an environment), no more at once than
 this box runs gates (`GATE_SLOTS`, else 2 under Defender, else 5); every gate still takes its own lease.
 
+Load is not a verdict: a step over half an hour prints a warning and keeps running, and only the four-hour hang limit stops it (the
+engine's own limits are raised to it too). A stopped step is flagged, so the record stays red.
+
 A run of another consumer list (`--config`) writes `<sha>.partial.json`, which the tag never reads. The candidate is never tagged in the
 shelf: it is cloned into a scratch folder (declaring the next patch version there when `blueprint-v<version>` already names another
 commit), tagged `blueprint-v<version>` there, and a git config in a
@@ -56,6 +59,8 @@ PLAN_EMPTY = re.compile(r"^State: (?:current|failing)\b.*^\s+nothing to write$",
 RECORD_DIR = ".blueprint-replay"
 TAIL_LINES = 30
 STOP_GRACE = 30.0
+SLOW_AFTER = consumer_smoke.TIMEOUT
+HANG_LIMIT = 8 * SLOW_AFTER
 TIMED_OUT = 124
 STOPPED = 130
 FAILED_STEP = re.compile(r"^FAIL (\S.*?) \(exit -?\d+\)", re.MULTILINE)
@@ -209,8 +214,9 @@ def _step(name: str, argv: Sequence[str], tree: Path, env: dict[str, str], kept_
     start = time.monotonic()
     log = kept_by.log
     before = _verify_marks(tree)
-    code, out = run_limited(argv, tree, env, Limit(consumer_smoke.TIMEOUT, stop=kept_by.stop))
-    step: dict[str, object] = {"name": name, "cmd": " ".join(argv), "exit": code, "seconds": round(time.monotonic() - start, 1)}
+    code, out = run_limited(argv, tree, env, Limit(HANG_LIMIT, stop=kept_by.stop, warn_every=SLOW_AFTER))
+    spent = round(time.monotonic() - start, 1)
+    step: dict[str, object] = {"name": name, "cmd": " ".join(argv), "exit": code, "seconds": spent, "load": _load()}
     if code:
         step["tail"] = out.splitlines()[-TAIL_LINES:]
         if log is not None:
@@ -254,6 +260,34 @@ class Limit:
     seconds: float
     grace: float = STOP_GRACE
     stop: threading.Event | None = None
+    warn_every: float | None = None
+
+
+def _load() -> str:
+    return f"load average {os.getloadavg()[0]:.1f}"
+
+
+@contextmanager
+def _warning_while_slow(what: str, every: float | None) -> Generator[None]:
+    if every is None:
+        yield
+        return
+    over = threading.Event()
+
+    def warn() -> None:
+        passed = 0.0
+        while not over.wait(every):
+            passed += every
+            sys.stdout.write(f"consumer-replay: WARNING {what} still running after {passed:g}s ({_load()}): slow, not failed\n")
+            sys.stdout.flush()
+
+    warner = threading.Thread(target=warn, daemon=True)
+    warner.start()
+    try:
+        yield
+    finally:
+        over.set()
+        warner.join()
 
 
 def run_limited(argv: Sequence[str], tree: Path, env: dict[str, str], limit: Limit) -> tuple[int, str]:
@@ -261,15 +295,16 @@ def run_limited(argv: Sequence[str], tree: Path, env: dict[str, str], limit: Lim
         return STOPPED, "the replay is stopping"
     out: list[str] = []
     err: list[str] = []
-    done = stream_proc.run(
-        list(argv), cwd=tree, env={**consumer_smoke.clean_env(), **env}, on_stdout=out.append, on_stderr=err.append,
-        timeout=limit.seconds, grace=limit.grace, stop=limit.stop,
-    )  # fmt: skip
+    with _warning_while_slow(" ".join(argv), limit.warn_every):
+        done = stream_proc.run(
+            list(argv), cwd=tree, env={**consumer_smoke.clean_env(), **env}, on_stdout=out.append, on_stderr=err.append,
+            timeout=limit.seconds, grace=limit.grace, stop=limit.stop,
+        )  # fmt: skip
     said = "".join(out) + "".join(err)
     if done.survivors:
         said += f"\nprocesses left running after the stop: {' '.join(map(str, done.survivors))}"
     if done.timed_out == "wall":
-        return TIMED_OUT, f"{said}\ntimed out after {limit.seconds:g}s"
+        return TIMED_OUT, f"{said}\nstopped by the {limit.seconds:g}s hang limit ({_load()}): not a verdict on the consumer, rerun"
     if done.timed_out == "stopped":
         return STOPPED, f"{said}\nthe replay is stopping"
     return (done.returncode if done.returncode is not None else 128 + (done.signal or 0)), said
@@ -311,7 +346,7 @@ def _replay_tree(tree: Path, consumer: Consumer, found: Candidate, commands: Com
     steps: list[dict[str, object]] = []
     flags: list[str] = []
     engine = commands.engine(found)
-    engine_env = {**env, **_engine_python(tree, consumer)}
+    engine_env = {**env, "BLUEPRINT_TIMEOUT": str(HANG_LIMIT), **_engine_python(tree, consumer)}
 
     def go(name: str, argv: Sequence[str]) -> str | None:
         step, out = _step(name, argv, tree, engine_env, Kept(_log(commands.logs, found, consumer, name), commands.stop))

@@ -173,3 +173,17 @@ def test_help_exits_zero_and_prints_usage() -> None:
     done = subprocess.run([sys.executable, "-I", "tools/worktrees/worktrees.py", "--help"], capture_output=True, text=True, check=False)
     assert done.returncode == 0
     assert "usage" in done.stdout
+
+
+def test_without_lsof_the_working_folders_come_from_proc_and_without_both_nothing_is_known(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    proc = tmp_path / "proc"
+    (proc / "41").mkdir(parents=True)
+    (proc / "41" / "cwd").symlink_to(tmp_path)
+    (proc / "42").mkdir()
+    monkeypatch.setenv("PATH", str(tmp_path / "no-tools"))
+    monkeypatch.setattr(worktrees, "PROC", proc)
+    assert worktrees.process_cwds() == [tmp_path]
+    monkeypatch.setattr(worktrees, "PROC", tmp_path / "no-proc")
+    assert worktrees.process_cwds() is None
