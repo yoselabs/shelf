@@ -144,12 +144,11 @@ def _sized_pool(paths: Sequence[str], cwd: Path, workers: int | None, on_output:
     count = _size(paths, cwd)
     if count <= _SERIAL_SIZE:
         return 1
-    if workers is not None:
-        return workers
     resources = detect()
+    sizing = {} if workers is None else {"cap": workers, "per_worker_tests": 1}
     if on_output is not None:
-        on_output(pool_line(count, resources) + "\n")
-    return plan_workers(count, resources)
+        on_output(pool_line(count, resources, **sizing) + "\n")
+    return plan_workers(count, resources, **sizing)
 
 
 def _say(line: str) -> None:

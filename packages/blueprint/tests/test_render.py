@@ -239,6 +239,8 @@ def test_the_release_gate_runs_the_whole_form_of_each_step_and_a_floor(repo: Rep
     assert '"test-all"' in parts[".config/blueprint/base.just"]
     assert "blueprint gate test-all" in parts[".config/blueprint/python.just"]
     assert "\ntest-all *args:" in parts[".config/blueprint/python.just"]
+    for part in ("base", "python"):
+        assert "GATE_BACKGROUND=1 GATE_TEST_BUDGET=strict" in parts[f".config/blueprint/{part}.just"]
 
 
 def test_release_recipes_are_absent_by_default(repo: Repo) -> None:
