@@ -1,14 +1,19 @@
 from __future__ import annotations
 
+import fcntl
 import json
 import os
+import shutil
 import subprocess
 import sys
-from typing import TYPE_CHECKING, Protocol
+import threading
+import time
+from typing import TYPE_CHECKING, Protocol, TypedDict
 
 import pytest
 from gate_runner import runlog
 from gate_runner.history import RUN, read, top_steps, trend
+from gate_runner.machine_history import MAX_BYTES
 from gate_runner.runlog import KEEP_RUNS, RunLog, open_run
 
 if TYPE_CHECKING:
@@ -23,9 +28,39 @@ class Git(Protocol):
     def write(self, rel: str, text: str) -> None: ...
 
 
+class MachineRow(TypedDict):
+    repo: str
+    commit: str
+    verdict: str
+    seconds: int
+    at: str
+    steps: dict[str, dict[str, object]]
+    gate_wait_seconds: float
+    test_wait_seconds: float
+    suites_run: int | None
+    suites_total: int | None
+    test_detail: dict[str, object] | None
+    load: dict[str, float]
+    state: str
+
+
+def _machine_rows(target: Path, state: str, count: int = 1) -> list[MachineRow]:
+    until = time.monotonic() + 5
+    rows: list[MachineRow]
+    while time.monotonic() < until:
+        try:
+            rows = [json.loads(line) for line in target.read_text(encoding="utf-8").splitlines() if line.strip()]
+        except (FileNotFoundError, json.JSONDecodeError):
+            rows = []
+        if len(rows) >= count and rows[-1]["state"] == state:
+            return rows
+        threading.Event().wait(0.01)
+    pytest.fail(f"no {state} machine history in {target}")
+
+
 def _run(repo: Path, root: Path, number: int, seconds: dict[str, int], monkeypatch: pytest.MonkeyPatch) -> str:
     monkeypatch.setattr(runlog, "_run_id", lambda: f"20261201-0000{number:02d}-1")
-    log = open_run(repo, {"GATE_LOG_ROOT": str(root)}, argv=["gate"], runner="just")
+    log = open_run(repo, {"GATE_LOG_ROOT": str(root), "GATE_RUN_HISTORY": str(root / "machine.jsonl")}, argv=["gate"], runner="just")
     assert log is not None
     log.plan([*seconds, "lint"], {"lint": "skipped lint: receipt abc"}, {name: f"run {name}: changed" for name in seconds})
     for name, secs in seconds.items():
@@ -93,7 +128,12 @@ def test_the_history_verb_prints_the_slowest_steps_and_a_trend(tmp_path: Path, m
 
 
 def _opened(repo: Git, tmp_path: Path) -> RunLog:
-    log = open_run(repo.root, {"GATE_LOG_ROOT": str(tmp_path / "logs"), "PATH": os.environ["PATH"]}, argv=["gate"], runner="just")
+    log = open_run(
+        repo.root,
+        {"GATE_LOG_ROOT": str(tmp_path / "logs"), "GATE_RUN_HISTORY": str(tmp_path / "runs.jsonl"), "PATH": os.environ["PATH"]},
+        argv=["gate"],
+        runner="just",
+    )
     assert log is not None
     return log
 
@@ -149,7 +189,12 @@ def test_a_noted_tree_equal_to_heads_is_clean(repo: Git, tmp_path: Path) -> None
 
 
 def test_a_summary_outside_git_still_writes_with_empty_commit_and_tree(tmp_path: Path) -> None:
-    log = open_run(tmp_path / "plain", {"GATE_LOG_ROOT": str(tmp_path / "logs")}, argv=["gate"], runner="just")
+    log = open_run(
+        tmp_path / "plain",
+        {"GATE_LOG_ROOT": str(tmp_path / "logs"), "GATE_RUN_HISTORY": str(tmp_path / "runs.jsonl")},
+        argv=["gate"],
+        runner="just",
+    )
     assert log is not None
     _finished(log, ["lint"], results={"lint": "pass"})
     body = _summary(tmp_path)
@@ -237,3 +282,94 @@ def test_the_legacy_top_level_fields_are_kept(repo: Git, tmp_path: Path) -> None
 def test_the_history_reads_both_the_legacy_and_the_lowercase_failure(tmp_path: Path) -> None:
     rows = [{"step": "t", "status": s, "seconds": n} for n, s in enumerate(["pass", "FAIL", "fail", "skipped"], start=1)]
     assert trend(rows, "t") == [1, 2, 3]
+
+
+def test_machine_history_survives_the_worktree_and_keeps_the_complete_run(tmp_path: Path, repo: Git) -> None:
+    cache = tmp_path / "cache"
+    logs = tmp_path / "ephemeral"
+    env = {"GATE_LOG_ROOT": str(logs), "XDG_CACHE_HOME": str(cache)}
+    env["PATH"] = os.environ["PATH"]
+    log = open_run(repo.root, env, argv=["gate"], runner="just")
+    assert log is not None
+    log.plan(["test", "lint"], {}, {})
+    detail = {"slowest": [{"test": "tests/test_a.py::test_a", "seconds": 2.5}]}
+    (log.folder / "test.detail.json").write_text(json.dumps(detail))
+    (log.folder / "test.metrics.json").write_text(json.dumps({"wait_seconds": 1.25, "suites_run": 2, "suites_total": 3}))
+    log.gate_wait_seconds = 0.75
+    log.mark("test", "pass", 4)
+    log.mark("lint", "pass", 1)
+    log.finish("ok")
+    rows = _machine_rows(cache / "gate-runner" / "runs.jsonl", "ok")
+    [row] = rows
+    assert row["repo"] == str(repo.root)
+    assert row["commit"] == repo.git("rev-parse", "HEAD")
+    assert row["verdict"] == "pass"
+    assert row["seconds"] >= 0
+    assert row["at"]
+    assert row["steps"]["test"]["seconds"] == 4
+    assert row["steps"]["lint"]["seconds"] == 1
+    assert row["gate_wait_seconds"] == pytest.approx(0.75)
+    assert row["test_wait_seconds"] == pytest.approx(1.25)
+    assert (row["suites_run"], row["suites_total"]) == (2, 3)
+    assert row["test_detail"] == detail
+    assert set(row["load"]) == {"start", "end", "max"}
+    shutil.rmtree(logs)
+    assert (cache / "gate-runner" / "runs.jsonl").is_file()
+
+
+def test_machine_history_override_rotates_and_records_even_an_empty_run(tmp_path: Path) -> None:
+    target = tmp_path / "private" / "runs.jsonl"
+    env = {"GATE_LOG_ROOT": str(tmp_path / "logs"), "GATE_RUN_HISTORY": str(target)}
+    for state in ("busy", "interrupted"):
+        log = open_run(tmp_path, env, argv=["gate"], runner="just")
+        assert log is not None
+        log.finish(state)
+        _machine_rows(target, state)
+        if state == "busy":
+            with target.open("a") as sink:
+                sink.write(" " * MAX_BYTES)
+    [first] = _machine_rows(target.with_suffix(".jsonl.1"), "busy")
+    [last] = [json.loads(line) for line in target.read_text().splitlines()]
+    assert first["state"] == "busy"
+    assert last["state"] == "interrupted"
+    assert last["suites_run"] is None
+    assert last["test_detail"] is None
+
+
+def test_machine_history_cannot_hold_up_or_fail_the_gate(tmp_path: Path) -> None:
+    target = tmp_path / "runs.jsonl"
+    env = {"GATE_LOG_ROOT": str(tmp_path / "logs"), "GATE_RUN_HISTORY": str(target)}
+    log = open_run(tmp_path, env, argv=["gate"], runner="just")
+    assert log is not None
+    with target.with_suffix(".jsonl.lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        began = time.monotonic()
+        log.finish("ok")
+        assert time.monotonic() - began < 0.5
+        _machine_rows(target, "ok")
+
+
+def test_an_unwritable_machine_history_cannot_change_the_verdict(tmp_path: Path) -> None:
+    target = tmp_path / "a-file"
+    target.touch()
+    log = open_run(
+        tmp_path, {"GATE_LOG_ROOT": str(tmp_path / "logs"), "GATE_RUN_HISTORY": str(target / "runs.jsonl")}, argv=["gate"], runner="just"
+    )
+    assert log is not None
+    _finished(log, ["lint"], results={"lint": "pass"})
+    assert log.verdict == "pass"
+
+
+def test_overlapping_runs_from_separate_repos_append_complete_lines_to_one_machine_history(tmp_path: Path) -> None:
+    target = tmp_path / "runs.jsonl"
+    repos = [tmp_path / f"repo-{number}" for number in range(8)]
+    for repo in repos:
+        repo.mkdir()
+        env = {"GATE_LOG_ROOT": str(repo / "logs"), "GATE_RUN_HISTORY": str(target)}
+        log = open_run(repo, env, argv=["gate"], runner="just")
+        assert log is not None
+        _finished(log, ["lint"], results={"lint": "pass"})
+    rows = _machine_rows(target, "ok", len(repos))
+    assert len(rows) == len(repos)
+    assert {row["repo"] for row in rows} == {str(repo) for repo in repos}
+    assert all(row["verdict"] == "pass" for row in rows)

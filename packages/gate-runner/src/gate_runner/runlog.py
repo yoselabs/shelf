@@ -11,7 +11,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from gate_runner import history, summary
+from gate_runner import history, machine_history, summary
 from gate_runner.load import LoadWatch
 from gate_runner.state import git_out, worktree_path
 
@@ -56,6 +56,8 @@ class RunLog:
     tree: str = ""
     head_tree: str = ""
     examined: bool = False
+    machine_path: Path | None = None
+    gate_wait_seconds: float = 0.0
 
     def log(self, name: str) -> Path:
         return self.folder / f"{name}.log"
@@ -89,6 +91,32 @@ class RunLog:
         self.watch.stop()
         self.write()
         self.remember()
+        self.remember_machine()
+
+    def remember_machine(self) -> machine_history.Unwritten | None:
+        if self.machine_path is None:
+            return None
+        found = machine_history.metrics(self.folder)
+        metrics = found if isinstance(found, dict) else {}
+        return machine_history.append(
+            self.machine_path,
+            {
+                "run": self.run,
+                "at": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(self.began)),
+                "repo": str(self.repo),
+                "commit": self.commit,
+                "state": self.state,
+                "verdict": self.verdict,
+                "seconds": self.total,
+                "steps": self.steps,
+                "gate_wait_seconds": self.gate_wait_seconds,
+                "test_wait_seconds": metrics.get("wait_seconds", 0.0),
+                "suites_run": metrics.get("suites_run"),
+                "suites_total": metrics.get("suites_total"),
+                "load": {"start": self.watch.start, "end": self.watch.end, "max": self.watch.top},
+                "test_detail": self.steps.get("test", {}).get("detail"),
+            },
+        )
 
     @property
     def total(self) -> int:
@@ -187,7 +215,7 @@ def open_run(repo: Path, env: Mapping[str, str], *, argv: Sequence[str], runner:
         except OSError:
             continue
         _prune(root, folder)
-        log = RunLog(folder, root, run, repo, list(argv), runner, degraded=number > 0, sha="")
+        log = RunLog(folder, root, run, repo, list(argv), runner, degraded=number > 0, sha="", machine_path=machine_history.path(env))
         _name_the_commit(log, env)
         log.watch.begin()
         return log

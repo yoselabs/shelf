@@ -23,6 +23,7 @@ class Git:
             "GIT_AUTHOR_EMAIL": "t@example.invalid",
             "GIT_COMMITTER_NAME": "t",
             "GIT_COMMITTER_EMAIL": "t@example.invalid",
+            "GATE_RUN_HISTORY": str(root.parent / "machine" / "runs.jsonl"),
         }
 
     def git(self, *args: str) -> str:
@@ -64,3 +65,4 @@ def _private_gate_lease(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None
     monkeypatch.setenv("GATE_VERBOSE", "1")
     monkeypatch.setenv("GATE_LEASE_ROOT", str(tmp_path / "gate-leases"))
     monkeypatch.setenv("GATE_LOG_ROOT", str(tmp_path / "gate-logs"))
+    monkeypatch.setenv("GATE_RUN_HISTORY", str(tmp_path / "machine" / "runs.jsonl"))
