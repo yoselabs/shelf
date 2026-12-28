@@ -13,6 +13,7 @@ import stream_proc
 from stream_proc import Proc, Result, proctable, run, runner, stop_tree
 from stream_proc import hold as hold_module
 from stream_proc.hold import TermHold, popen_held
+from stream_proc.stall import Stall
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -76,6 +77,60 @@ def test_wall_timeout_stops_the_child() -> None:
 def test_idle_timeout_counts_silence_not_runtime() -> None:
     res = run(py("import time\nprint('x', flush=True)\ntime.sleep(60)"), idle=0.5, grace=1)
     assert res.timed_out == "idle"
+
+
+@needs_proc
+def test_a_silent_sleeping_tree_is_stopped_by_stall() -> None:
+    res = run(py("import time; time.sleep(30)"), stall=0.2, timeout=4, grace=0.1)
+    assert res.timed_out == "stall"
+    assert res.survivors == ()
+
+
+@needs_proc
+def test_partial_output_keeps_a_sleeping_tree_alive() -> None:
+    code = "import time, sys\nfor _ in range(8):\n    sys.stdout.write('.')\n    sys.stdout.flush()\n    time.sleep(0.04)\n"
+    res = run(py(code), stall=0.2, timeout=2, grace=0.1)
+    assert (res.returncode, res.timed_out) == (0, None)
+
+
+@pytest.mark.parametrize(
+    ("snapshots", "expected"),
+    [
+        ([{1: 0.0}, {1: 0.02}, {1: 0.04}, {1: 0.06}], True),
+        ([{1: 0.0}, {1: 0.6}, {1: 1.2}, {1: 1.8}], False),
+        ([{1: 0.0, 2: 8.0}, {1: 0.6}, {1: 1.2}, {1: 1.8}], False),
+        ([{1: 0.0}, {1: 0.0, 2: 0.0}, {1: 0.0, 3: 0.0}, {1: 0.0, 4: 0.0}], False),
+        ([{1: 0.0}, {}, {}, {}], False),
+        ([{1: 0.0}, {1: 0.0}, {}, {1: 0.0}], False),
+    ],
+)
+def test_stall_needs_continuous_evidence_of_negligible_tree_cpu(snapshots: list[dict[int, float]], *, expected: bool) -> None:
+    rows = iter(snapshots)
+    monitor = Stall(
+        1, 0.0, table=lambda: {pid: Proc(pid, 0 if pid == 1 else 1, 1, 1, str(pid), "S", cpu) for pid, cpu in next(rows).items()}
+    )
+    decisions = [monitor.expired(now=float(n), last_output=0.0, seconds=2.5) for n in range(4)]
+    assert decisions[-1] is expected
+
+
+def test_output_resets_the_stall_window() -> None:
+    monitor = Stall(1, 0.0, table=lambda: {1: Proc(1, 0, 1, 1, "1", "S")})
+    assert not monitor.expired(now=0.0, last_output=0.0, seconds=2.5)
+    assert not monitor.expired(now=3.0, last_output=2.0, seconds=2.5)
+    assert monitor.expired(now=5.0, last_output=2.0, seconds=2.5)
+
+
+def test_cpu_is_sampled_every_two_seconds() -> None:
+    sampled: list[int] = []
+
+    def table() -> dict[int, Proc]:
+        sampled.append(1)
+        return {1: Proc(1, 0, 1, 1, "1", "S")}
+
+    monitor = Stall(1, 0.0, table=table)
+    for n in range(301):
+        monitor.sampled(now=n / 100, last_output=0.0, seconds=300)
+    assert len(sampled) == 2
 
 
 def test_steady_output_keeps_an_idle_child_running() -> None:
@@ -491,10 +546,15 @@ def test_tree_rss_of_this_process_is_its_own_resident_set() -> None:
     assert proctable.tree_rss(os.getpid()) > 0
 
 
-def test_a_cap_with_no_process_table_is_refused_before_anything_runs(monkeypatch: pytest.MonkeyPatch) -> None:
+@pytest.mark.parametrize("limit", ["rss", "stall"])
+def test_limits_without_a_process_table_require_evidence(monkeypatch: pytest.MonkeyPatch, limit: str) -> None:
     monkeypatch.setattr(proctable, "has_table", lambda: False)
-    with pytest.raises(stream_proc.StreamProcError):
-        run(py("raise SystemExit(0)"), timeout=5, max_rss=1024)
+    if limit == "rss":
+        with pytest.raises(stream_proc.StreamProcError):
+            run(py("raise SystemExit(0)"), timeout=5, max_rss=1024)
+    else:
+        res = run(py("import time; time.sleep(30)"), stall=0.01, timeout=0.2, grace=0.1)
+        assert res.timed_out == "wall"
 
 
 def test_stdout_reaches_a_chunk_caller_before_its_line_ends(tmp_path: Path) -> None:

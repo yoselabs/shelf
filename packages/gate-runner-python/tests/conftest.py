@@ -11,7 +11,9 @@ if TYPE_CHECKING:
 
 
 @pytest.fixture
-def project(tmp_path: Path) -> Callable[..., Path]:
+def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[..., Path]:
+    monkeypatch.setenv("GATE_LEASE_ROOT", str(tmp_path / "leases"))
+    monkeypatch.delenv("GATE_RUNNER_SERIAL", raising=False)
 
     def make(**tests: str) -> Path:
         (tmp_path / "pytest.ini").write_text("[pytest]\nmarkers =\n    serial: runs alone\n    quarantine: flaky, cannot block\n")
