@@ -21,9 +21,7 @@ from typing import TYPE_CHECKING
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from gate_runner_python.graph import package_path, repository
-
-from tools.workspace import revision_package
+from tools.workspace import package_path, repository, revision_package
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

@@ -6,7 +6,7 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
-from gate_runner_python.graph import repository
+from tools.workspace import repository
 
 SHA = re.compile(r"[0-9a-f]{40}")
 DIRECTORY = ".blueprint-replay"
