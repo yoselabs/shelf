@@ -7,6 +7,7 @@ from blueprint.model import FixedBy, Verdict
 
 if TYPE_CHECKING:
     from blueprint.model_types import Override, Profile
+    from blueprint.waiver_deletion import Deletion
 
 
 MACHINE_ROWS = frozenset(
@@ -46,6 +47,7 @@ class Run:
     skipped_audit: int = 0
     overrides: tuple[Override, ...] = ()
     notices: tuple[str, ...] = ()
+    waiver_deletions: tuple[Deletion, ...] = ()
 
     @property
     def exit_code(self) -> int:

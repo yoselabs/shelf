@@ -1,12 +1,15 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import report
-from blueprint.model import REGISTRY, Finding, Verdict, check, failing, not_checked, passing
+from blueprint import report, status, waiver_cleanup
+from blueprint.model import REGISTRY, Context, Finding, Verdict, check, failing, not_applicable, not_checked, passing
 from blueprint.runner import run
+
+from packages.blueprint.tests.apply_plan_support import fake_the_cli_tools
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -190,3 +193,150 @@ def test_a_waiver_in_a_toml_the_audit_does_not_read_is_named(repo: Repo, red_che
     repo.write("notes/waivers.toml", '[[tool.blueprint.waivers]]\nid = "scratch.red"\n')
     result = run(repo.root, env=repo.env, today=TODAY)
     assert any("notes/waivers.toml" in n and "not read" in n for n in result.notices)
+
+
+@pytest.mark.parametrize("outcome", ["passing", "failing", "not_checked", "not_applicable", "audit_only"])
+def test_the_plan_deletes_only_waivers_proven_unused(repo: Repo, outcome: str) -> None:
+    before = list(REGISTRY)
+    findings = {
+        "passing": passing("fixed"),
+        "failing": failing("still broken", "fix it"),
+        "not_checked": not_checked("tool missing"),
+        "not_applicable": not_applicable("temporarily absent"),
+        "audit_only": passing("fixed"),
+    }
+
+    @check("scratch.cleanup", "upgrade checkpoint", audit_only=outcome == "audit_only")
+    def _checkpoint(_ctx: object) -> Finding:
+        return findings[outcome]
+
+    try:
+        _waive(repo, 'reason = "r"\nuntil = "2026-12-31"', wid="scratch.cleanup")
+        original = (repo.root / ".config/blueprint.toml").read_bytes()
+        planned = status.judged(repo.root, repo.env, audit=False, concern="scratch")
+        found = status.build(repo.root, repo.env, planned.run, planned.fixable)
+        deletion = any("delete unused waiver" in step for step in found.writes)
+        assert deletion is (outcome == "passing")
+        assert (repo.root / ".config/blueprint.toml").read_bytes() == original
+        if outcome != "passing":
+            assert not any("is unused" in notice for notice in planned.run.notices)
+    finally:
+        REGISTRY[:] = before
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+def test_unused_waiver_deletion_preserves_every_other_byte_and_is_digest_bound(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, newline: str
+) -> None:
+    before = list(REGISTRY)
+    fake_the_cli_tools(repo, monkeypatch)
+    repo.write("pyproject.toml", '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n')
+    repo.write(".config/mise.toml", "[tools]\n")
+
+    @check("scratch.green", "fixed after upgrade")
+    def _green(_ctx: object) -> Finding:
+        return passing("fixed")
+
+    @check("scratch.red", "still needs its waiver")
+    def _red(_ctx: object) -> Finding:
+        return failing("broken", "fix it")
+
+    prefix = "# café\n[settings]\nno-hooks = true\n\n"
+    dead = (
+        '[[tool."blueprint".waivers]] # obsolete\nid = "scratch.green"\n'
+        'reason = """old workaround\n[[tool.blueprint.waivers]]\n"""\nsince = 2026-12-01\nuntil = 2026-12-31\n'
+    )
+    suffix = (
+        '\n# retain this\n[[tool.blueprint.waivers]]\nid = "scratch.red"\n'
+        'reason = "still needed"\nsince = 2026-12-01\nuntil = 2026-12-31\n\n'
+        '[[override]]\nid = "scratch.other"\nreason = "keep"\n\n'
+        '[[approval]]\nrule = "keep"\nreason = "untouched"\n'
+    )
+    path = repo.root / ".config/blueprint.toml"
+    repo.write(".config/blueprint.toml", "")
+    path.write_bytes((prefix + dead + suffix).replace("\n", newline).encode())
+    repo.write(".config/blueprint/allow.toml", "# keep\n")
+    original = path.read_bytes()
+    try:
+        planned = status.judged(repo.root, repo.env, audit=False, concern=None)
+        found = status.build(repo.root, repo.env, planned.run, planned.fixable)
+        assert len(planned.run.waiver_deletions) == 1
+        assert planned.run.waiver_deletions[0].ids == ("scratch.green",)
+        assert path.read_bytes() == original
+        assert "delete unused waiver" in status.text(found)
+        assert next(r for r in planned.run.rows if r.id == "layout.exceptions-confirmed").verdict.is_bad
+        path.write_bytes(original.replace(b"old workaround", b"changed workaround"))
+        assert status.apply(repo.root, repo.env, found.digest) == 2
+        assert b"scratch.green" in path.read_bytes()
+        path.write_bytes(original)
+        assert status.apply(repo.root, repo.env, found.digest) in {0, 1}
+        assert path.read_bytes() == (prefix + suffix).replace("\n", newline).encode()
+        assert (repo.root / ".config/blueprint/allow.toml").read_bytes() == b"# keep\n"
+    finally:
+        REGISTRY[:] = before
+
+
+def test_deleting_the_last_unused_waiver_clears_owner_confirmation_in_the_prediction(repo: Repo) -> None:
+    before = list(REGISTRY)
+
+    @check("scratch.green", "fixed")
+    def _green(_ctx: object) -> Finding:
+        return passing("fixed")
+
+    try:
+        _waive(repo, 'reason = "r"\nuntil = "2026-12-31"', wid="scratch.green")
+        raw = run(repo.root, env=repo.env)
+        assert next(r for r in raw.rows if r.id == "layout.exceptions-confirmed").verdict.is_bad
+        planned = status.judged(repo.root, repo.env, audit=False, concern=None)
+        assert next(r for r in planned.run.rows if r.id == "layout.exceptions-confirmed").verdict is Verdict.PASSING
+        assert len(planned.run.waiver_deletions) == 1
+        waiver_cleanup.write(repo.root, planned.run.waiver_deletions)
+        assert not (repo.root / ".config/blueprint.toml").read_bytes()
+    finally:
+        REGISTRY[:] = before
+
+
+def test_a_waiver_needed_before_the_upgrade_is_deleted_by_the_predicted_plan(repo: Repo) -> None:
+    before = list(REGISTRY)
+
+    @check("scratch.upgrade", "the upgraded repo has rendered gate parts")
+    def _upgraded(ctx: Context) -> Finding:
+        return passing("installed") if ctx.path(".config/blueprint/base.just").exists() else failing("old pin", "upgrade")
+
+    try:
+        repo.write("pyproject.toml", '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n')
+        _waive(repo, 'reason = "r"\nuntil = "2026-12-31"', wid="scratch.upgrade")
+        assert _scratch(repo).rows[0].excused == "waiver"
+        planned = status.judged(repo.root, repo.env, audit=False, concern=None)
+        assert planned.run.waiver_deletions[0].ids == ("scratch.upgrade",)
+        assert next(r for r in planned.run.rows if r.id == "layout.exceptions-confirmed").verdict is Verdict.PASSING
+        assert not (repo.root / ".config/blueprint/base.just").exists()
+        assert b"scratch.upgrade" in (repo.root / ".config/blueprint.toml").read_bytes()
+    finally:
+        REGISTRY[:] = before
+
+
+@pytest.mark.usefixtures("red_check")
+@pytest.mark.parametrize(
+    ("project", "other", "excused", "delete"),
+    [
+        ("", Verdict.PASSING, "", True),
+        ("", Verdict.NOT_CHECKED, "", False),
+        ("", Verdict.NOT_APPLICABLE, "", False),
+        ("", Verdict.FAILING, "", False),
+        ("web", Verdict.FAILING, "", True),
+        ("missing", Verdict.PASSING, "", False),
+        ("", Verdict.PASSING, "override", False),
+        ("", Verdict.PASSING, "waiver", False),
+    ],
+)
+def test_waiver_cleanup_requires_every_matching_project_to_pass_without_an_excuse(
+    repo: Repo, project: str, other: Verdict, excused: str, *, delete: bool
+) -> None:
+    _waive(repo, f'reason = "r"\nuntil = "2026-12-31"\nproject = "{project}"')
+    row = _scratch(repo).rows[0]
+    rows = (
+        replace(row, project="web", verdict=Verdict.PASSING, excused=excused),
+        replace(row, project="api", verdict=other, excused=excused),
+    )
+    assert bool(waiver_cleanup.plan(repo.root, rows)) is delete

@@ -23,6 +23,7 @@ from blueprint import (
     reconcile,
     upgrade,
     verification,
+    waiver_cleanup,
 )
 from blueprint.concerns.stacks import shelf_renamed_imports
 from blueprint.errors import BlueprintError
@@ -40,6 +41,12 @@ class Applied:
     written: bool
     gate_red: str = ""
     lint_open: str = ""
+
+
+@dataclass(frozen=True)
+class Changes:
+    diffs: Mapping[str, str]
+    deletions: tuple[waiver_cleanup.Deletion, ...] = ()
 
 
 def closing(applied: Applied, left: int) -> str:
@@ -165,7 +172,14 @@ def _adopt_floor(repo: Path, env: Mapping[str, str], ledger: dict[str, float], s
     return 0
 
 
-def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str], diffs: Mapping[str, str], ledger: dict[str, float]) -> Applied:
+def write_plan(
+    repo: Path,
+    env: Mapping[str, str],
+    taken: frozenset[str],
+    changes: Changes,
+    ledger: dict[str, float],
+) -> Applied:
+    diffs = changes.diffs
     held = apply_transaction.Transaction.begin(repo)
     said: list[str] = []
     adopting = floor_adoption.due(repo, approvals.local_today())
@@ -188,6 +202,9 @@ def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str], diffs:
         if rendered := _render_pinned(repo, env, ledger, said, noted) or (adopting and _adopt_floor(repo, env, ledger, said)):
             held.restore()
             return Applied(rendered, written=False)
+        waiver_cleanup.write(repo, changes.deletions)
+        noted.mark("waivers.delete-unused")
+        said.extend(f"apply: {step}\n" for deletion in changes.deletions for step in deletion.steps)
         noted.absorb()
         noted.finish()
         if wrong := noted.disagreeing():
