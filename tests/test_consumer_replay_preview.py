@@ -26,6 +26,7 @@ def test_preview_cli_help_and_engine_verification_seam() -> None:
         [sys.executable, "-I", "tools/consumer_replay/consumer_replay.py", "--help"], capture_output=True, text=True, check=False
     )
     assert done.returncode == 0
+    assert "--fresh" in done.stdout
     assert "--preview" in done.stdout
     source = Path("packages/blueprint/src/blueprint/apply_write.py").read_text(encoding="utf-8")
     tree = ast.parse(source)

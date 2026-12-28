@@ -7,6 +7,11 @@ DIGEST`, bare `blueprint` again (the plan must be empty, a shelf pin must sit on
 Any deviation is a flag in the record, `.blueprint-replay/<sha>.json`; the record is green only with no flag on any consumer, and a consumer
 that is missing on this machine is a flag, never a skip. `release_blueprint.py tag` refuses a commit without a green record.
 
+A normal full-config run first seeks an original green trial across worktrees. Only release versions, their workspace floors,
+validated inventory and release notes may differ, and every fetched consumer commit must match. A verification-free upgrade
+(plan, apply, empty plan, moved pin) then writes a green record with `reused_from`; any uncertainty runs the full trial.
+`--fresh` forces the full trial. Preview and custom consumer lists never reuse a trial.
+
 Consumers run at the same time, each with its own copy of the candidate clone (so no two share an environment), no more at once than
 this box runs gates (`GATE_SLOTS`, else 2 under Defender, else 5); every gate still takes its own lease.
 
@@ -42,11 +47,14 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "consumer_smoke"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "packages" / "blueprint" / "src"))
 sys.path.append(str(Path(__file__).resolve().parents[2] / "packages" / "stream-proc" / "src"))
 sys.path.append(str(Path(__file__).resolve().parents[2] / "packages" / "async-scope" / "src"))
 import consumer_smoke
 import replay_attribution
+import replay_reuse
 import replay_trial
 import stream_proc
 from replay_model import Candidate, Commands, Consumer, ConsumerResult, Kept, Record, Trial
@@ -105,7 +113,11 @@ def real_commands(logs: Path | None = None, *, mode: str = "trial") -> Commands:
             *("uv", "run", "--project", str(found.path / "packages" / "blueprint")),
             *("--reinstall-package", "blueprint", "--reinstall-package", "any-knowledge"),
             *("--with", str(found.path / "packages" / "any-knowledge")),
-            *(("python", str(SHELF / "tools" / "consumer_replay" / "preview_apply.py")) if mode == "preview" else ("blueprint",)),
+            *(
+                ("python", str(SHELF / "tools" / "consumer_replay" / "preview_apply.py"))
+                if mode in {"preview", "upgrade"}
+                else ("blueprint",)
+            ),
         ),
         check=("just", "check"),
         logs=logs,
@@ -286,7 +298,8 @@ def _replay_consumer(consumer: Consumer, root: Path, found: Candidate, commands:
             trial = Trial(consumer, found, commands, _step, HANG_LIMIT)
             result = replay_trial.run(tree, trial, trusted)
             result["commit"] = commit
-            replay_attribution.attribute(repo, commit, result, trial)
+            if commands.mode != "upgrade":
+                replay_attribution.attribute(repo, commit, result, trial)
             return result
         finally:
             consumer_smoke.git(repo, "worktree", "remove", "--force", str(tree), check=False)
@@ -347,14 +360,24 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--ref", default="HEAD", help="the candidate commit of this shelf (default: HEAD)")
     parser.add_argument("--root", type=Path, default=Path.home() / "Workspaces", help="the consumers' parent folder (default ~/Workspaces)")
     parser.add_argument("--config", type=Path, default=CONFIG, help="the consumer list")
+    parser.add_argument("--fresh", action="store_true", help="force a full trial instead of reusing a green trial")
     parser.add_argument(
         "--preview", action="store_true", help="apply without verification; force non-test gate steps without a gate test slot"
     )
     args = parser.parse_args(argv)
     for number in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, _interrupt)
-    mode = "preview" if args.preview else "trial"
-    record = replay(SHELF, args.ref, load_consumers(args.config), args.root, real_commands(SHELF / RECORD_DIR, mode=mode))
+    consumers = load_consumers(args.config)
+
+    def execute(mode: str) -> Record:
+        return replay(SHELF, args.ref, consumers, args.root, real_commands(SHELF / RECORD_DIR, mode=mode))
+
+    if not args.preview and not args.fresh and args.config.resolve() == CONFIG:
+        record = replay_reuse.run(SHELF, args.ref, consumers, args.root, execute)
+    else:
+        reason = "preview requested" if args.preview else "--fresh requested" if args.fresh else "custom consumer list"
+        sys.stdout.write(f"consumer-replay: {'preview' if args.preview else 'full trial'}: {reason}\n")
+        record = execute("preview" if args.preview else "trial")
     record_mode = "preview" if args.preview else "partial" if args.config.resolve() != CONFIG else "trial"
     path = write_record(SHELF, record, mode=record_mode)
     for name, result in record["consumers"].items():

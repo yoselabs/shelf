@@ -10,7 +10,7 @@ One command, from a clean branch that holds `origin/main`, with its `## Unreleas
     uv run just release-blueprint X.Y.Z --dry-run
     uv run just release-blueprint X.Y.Z
 
-It stops at the first red, tags only after every guard passed on the release commit, and never pushes. Then run what it prints: **push the
+It stops at the first red, tags only after every guard passed or qualified for reuse on the release commit, and never pushes. Then run what it prints: **push the
 tags, then the branch**, open the PR, merge with a merge commit. In that order main never declares an untagged version, so `tag-check` stays
 green for every other branch. Never merge a version bump before its tag is on origin. A red guard leaves main untouched.
 
@@ -23,10 +23,26 @@ In order:
 3. `corpus_diff`: a row that now fails stops the run. Read each one: a false positive is fixed first, a real gap is named in the CHANGELOG
    (ADR 0018: the pin is the rollout, no warn state). Rerun with the `--accept-moves DIGEST` it printed. A repo it could not judge is red.
 4. `consumer_smoke`: a2kay's `origin/main` on this tree; an engine break that still renders is found here.
-5. `just check-all`.
+5. `just check-all`. A successful guard on a clean, unchanged commit records `.blueprint-replay/check-all-<sha>.json`. A previous pass in
+   any worktree can replace this guard only for the release-only changes below. The reused guard still runs `uv lock --check` and
+   `just test tests/test_catalog_release_is_current.py tests/test_release_inventory_is_current.py tests/test_tool_versions_export.py`.
+   Red guards and dirty trees never record a pass; a skipped guard never creates another receipt.
 6. `consumer_replay` (owner ruling 2026-12-22: no blueprint tag without a green record): every consumer of
-   `.config/consumer-replay/consumers.toml`, record in `.blueprint-replay/<sha>.json`. A loaded machine only makes it slower: a step over 30 minutes warns and keeps running; the 4-hour hang limit stops it and leaves the record red.
+   `.config/consumer-replay/consumers.toml`, record in `.blueprint-replay/<sha>.json`. An original green trial from any worktree can be
+   reused for release-only changes when the consumer set and every fetched `origin/main` commit still match. The new candidate must
+   install and upgrade every consumer: plan, apply without verification, empty plan-after, moved pin; no gate steps. A failure or a
+   consumer moving before recording runs the full trial. Success writes a green record with `reused_from`, accepted by the tag guard.
+   Records without consumer commits and records already reused cannot be sources. `--fresh` forces the full trial; preview and custom
+   consumer lists never reuse. A loaded machine only makes it slower: a step over 30 minutes warns and keeps running; the 4-hour hang
+   limit stops it and leaves the record red.
 7. `release_blueprint.py check`, then the annotated tags, all on that commit; `tag` still refuses without the green record.
+
+Reuse permits only in-place changes with the same file mode: package versions and dependency floors raised to a bumped workspace
+package's new version, corresponding catalog releases and catalog rows, package CHANGELOG text, workspace versions and those floors in
+`uv.lock`, and a release inventory matching the new commit's manifests and policy. Every other change forces fresh guards, including
+third-party lock versions, hashes or sources; added or deleted files; code; tools; tests; tool versions; source policy; and the justfile.
+Both commands print whether they reused a pass or ran in full, with the reason. Check-all receipts, preview records and partial records
+never authorize a blueprint tag: it always needs the exact commit's green trial record, original or qualified reuse.
 
 After a red: fix, commit, rerun the same command. A version with no tag is not bumped again, and the inventory is re-emitted. Step output is
 shown live and kept in `.blueprint-replay/release-<step>.log`. Once the tags are pushed, merge the branch as it is.

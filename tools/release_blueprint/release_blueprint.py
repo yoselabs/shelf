@@ -11,7 +11,8 @@ tag locally or on origin) and prints EVERY failure with the command that fixes i
 and again on the merge commit, so a package that moved after `emit` is found while it is still one commit to fix.
 `tag X.Y.Z` cuts the annotated tag `blueprint-vX.Y.Z` on HEAD, only when HEAD declares that version and no version file has an uncommitted
 change, the committed inventory matches that commit's manifests and policy, and a green replay record exists for HEAD
-(`tools/consumer_replay/consumer_replay.py`, owner ruling 2026-12-22); it never pushes. Its refusals name the fix command.
+(`tools/consumer_replay/consumer_replay.py`, owner ruling 2026-12-22). A trial may be reused after release-only version and note changes,
+unchanged consumer commits and a green upgrade without verification. It never pushes. Its refusals name the fix command.
 Run through `uv run python -I` to use the workspace Blueprint engine.
 """
 
@@ -29,7 +30,10 @@ from typing import TYPE_CHECKING
 from blueprint.release_inventory import Inventory, build_inventory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "consumer_replay"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import consumer_replay
+
+from tools.release_blueprint import inventory_check
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -161,9 +165,10 @@ def _verify_release_inventory(repo: Path, commit: str) -> None:
         for path in paths
         if len(PurePosixPath(path).parts) == 3 and PurePosixPath(path).name == "pyproject.toml"
     }
-    current = build_inventory(manifests, {}, removal_map=git(repo, "show", f"{commit}:{POLICY}"))
     try:
-        recorded = Inventory.from_json(git(repo, "show", f"{commit}:{INVENTORY}"))
+        recorded, current = inventory_check.inventories(
+            manifests, git(repo, "show", f"{commit}:{POLICY}"), git(repo, "show", f"{commit}:{INVENTORY}")
+        )
     except (TypeError, ValueError) as error:
         msg = f"release-blueprint: committed release inventory unreadable: {error}; fix: `{EMIT_CMD}`, commit the result"
         raise ReleaseProblem(msg) from error

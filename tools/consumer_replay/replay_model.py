@@ -24,6 +24,7 @@ class Record(TypedDict):
     green: bool
     consumers: dict[str, ConsumerResult]
     at: str
+    reused_from: NotRequired[str]
 
 
 @dataclass(frozen=True)

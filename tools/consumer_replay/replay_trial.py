@@ -37,7 +37,7 @@ def run(tree: Path, trial: Trial, env: dict[str, str]) -> ConsumerResult:
         lines = " | ".join((first or "no output").strip().splitlines()[-4:])
         result["flags"].append(f"no digest in the first plan (exit {result['steps'][0]['exit']}), nothing could be approved: {lines}")
         return result
-    applied = bool(PLAN_EMPTY.search(first or ""))
+    applied = bool(PLAN_EMPTY.search(first or "")) and trial.commands.mode != "upgrade"
     if not applied:
         applied = go("apply", (*engine, "apply", "--approve", digest[1], "--repo", ".")) is not None
         after = go("plan-after", (*engine, "--repo", ".")) if applied and not result["flags"] else None
@@ -51,6 +51,8 @@ def run(tree: Path, trial: Trial, env: dict[str, str]) -> ConsumerResult:
 
 
 def finish(tree: Path, trial: Trial, env: dict[str, str], result: ConsumerResult) -> None:
+    if trial.commands.mode == "upgrade":
+        return
     if trial.commands.mode == "preview":
         try:
             step, out = preview(tree, trial, env)
