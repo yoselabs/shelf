@@ -21,7 +21,7 @@ RECORD = ".config/rule-floor.json"
 LOCK_COMMAND = "blueprint gate baseline --lock"
 RUFF, PYREFLY = floor_ruff.NAME, floor_pyrefly.NAME
 TOOLS = (RUFF, PYREFLY, floor_biome.NAME, floor_tsc.NAME, "comments")
-_WARNING = re.compile(r"(?m)^\s*(?:warning:|WARN\b).*$")
+_WARNING = re.compile(r"(?mi)^\s*(?:warning:|WARN\b).*$")
 _TIMEOUT = 3600.0
 _SHOWN = 40
 _NEVER_FROZEN = frozenset({"invalid-syntax", "E902", "E999", "parse-error", *floor_biome.NEVER_FROZEN, *floor_tsc.NEVER_FROZEN})
@@ -45,15 +45,25 @@ def _repo_path(repo: Path, folder: Path, name: str) -> str:
     return path.relative_to(repo.resolve()).as_posix() if path.is_relative_to(repo.resolve()) else path.as_posix()
 
 
-def _run_tool(folder: Path, argv: list[str]) -> subprocess.CompletedProcess[str]:
+def run_tool(folder: Path, argv: list[str]) -> subprocess.CompletedProcess[str]:
     run = subprocess.run
     return run(argv, cwd=folder, capture_output=True, text=True, errors="replace", check=False, timeout=_TIMEOUT)  # lossy-ok: display
+
+
+def warnings_in(done: subprocess.CompletedProcess[str]) -> tuple[str, ...]:
+    return tuple(m.group(0).strip() for output in (done.stdout, done.stderr) for m in _WARNING.finditer(output))
+
+
+def refuse_warnings(tool: str, warnings: tuple[str, ...]) -> int:
+    for line in warnings:
+        sys.stderr.write(f"{tool}: a warning fails the run: {line}\n")
+    return 1 if warnings else 0
 
 
 def read_report(
     tool: str, repo: Path, folder: Path, done: subprocess.CompletedProcess[str], items: Callable[[str], list[tuple[str, str, int, str]]]
 ) -> Found:
-    warnings = tuple(m.group(0).strip() for m in _WARNING.finditer(done.stderr))
+    warnings = warnings_in(done)
     try:
         entries = items(done.stdout)
     except (ValueError, KeyError, TypeError):
@@ -75,7 +85,7 @@ def ruff(repo: Path, folder: Path, targets: list[str]) -> Found:
         RUFF,
         repo,
         folder,
-        _run_tool(folder, argv),
+        run_tool(folder, argv),
         _ruff_rows,
     )
 
@@ -93,7 +103,7 @@ def pyrefly(repo: Path, folder: Path, args: list[str]) -> Found:
         PYREFLY,
         repo,
         folder,
-        _run_tool(folder, [*argv, *args]),
+        run_tool(folder, [*argv, *args]),
         lambda out: [(d["name"], d["path"], d["line"], d["concise_description"]) for d in json.loads(out)["errors"]],
     )
 
@@ -125,8 +135,7 @@ def counts(found: Found) -> Counter[Key]:
 
 
 def judge(repo: Path, found: Found, read: list[str] | None) -> int:
-    for line in found.warnings:
-        sys.stderr.write(f"{found.tool}: a warning fails the run: {line}\n")
+    warned = refuse_warnings(found.tool, found.warnings)
     if found.failed:
         sys.stderr.write(f"{found.tool}: {found.failed}\n")
         return 2
@@ -151,7 +160,7 @@ def judge(repo: Path, found: Found, read: list[str] | None) -> int:
         sys.stdout.write(f"{found.tool}: {line}\n")
     if judged.stale:
         sys.stdout.write(f"{found.tool}: {escape_ledger.summary(judged.stale)}. Run `{LOCK_COMMAND}` and commit {RECORD}\n")
-    return 1 if over or judged.problems or found.warnings else 0
+    return 1 if over or judged.problems or warned else 0
 
 
 def _over(repo: Path, found: Found) -> list[str]:
