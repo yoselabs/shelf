@@ -189,7 +189,17 @@ def test_an_adopted_repos_pin_upgrade_removes_only_unused_directives(repo: Repo,
         before = "import os\n\ndef load():\n    return missing  # noqa: F821, F401\n"
     before += f"\nvalue = 1  # noqa: {stale}\n"
     repo.write("src/app.py", before)
-    repo.write(findings.RECORD, "{}\n")
+    repo.write(
+        findings.RECORD,
+        json.dumps(
+            {
+                "ruff:RUF100 src/app.py": 3 if stale == "PLC0415" else 2,
+                "ruff:I001 src/app.py": 1,
+                "ruff:F401 src/app.py": 1,
+                "pyrefly:unknown-name src/app.py": 1,
+            }
+        ),
+    )
     counts = {f"{rule} {path}": n for (rule, path), n in escape_scan.measure(repo.root, None).items()}
     repo.write(".config/escapes.json", json.dumps(counts))
     repo.commit()
@@ -199,6 +209,11 @@ def test_an_adopted_repos_pin_upgrade_removes_only_unused_directives(repo: Repo,
     assert after == before.replace(f"{stale}, ", "").replace(f", {stale}", "").replace(f"  # noqa: {stale}\n", "\n")
     held = json.loads((repo.root / ".config/escapes.json").read_text())
     assert held == {f"{rule} {path}": n for (rule, path), n in escape_scan.measure(repo.root, None).items()}
+    assert json.loads((repo.root / findings.RECORD).read_text()) == {
+        "ruff:I001 src/app.py": 1,
+        "ruff:F401 src/app.py": 1,
+        "pyrefly:unknown-name src/app.py": 1,
+    }
 
 
 def test_a_second_apply_writes_no_file_and_is_not_refused_for_what_the_first_wrote(

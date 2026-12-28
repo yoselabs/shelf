@@ -132,31 +132,40 @@ def remove_unused(repo: Path, today: date, env: Mapping[str, str]) -> str:
     project = config.manifest(repo).parent
     files = [posixpath.relpath(repo / name, project) for name in files]
     context = coverage_lint.context(repo, env)
-    for at in range(0, len(files), _BATCH):
-        argv = ruff_tool.uv_run(
-            str(project),
-            ruff_tool.CHECK,
-            "--no-cache",
-            "--fix",
-            "--no-unsafe-fixes",
-            "--fixable",
-            "RUF100",
-            "--extend-select",
-            "RUF100",
-            "--exit-zero",
-            "--quiet",
-            "--no-force-exclude",
-            *files[at : at + _BATCH],
-        )
-        done = context.run_fresh(*argv, timeout=_TIMEOUT, cwd=project)
-        if done is None:
-            return f"the consumer's {floor_ruff.NAME} could not run in {project} (runner missing or timed out)"
-        if done.returncode:
-            return f"{floor_ruff.NAME} failed in {project}: {(done.stdout + done.stderr).strip()[-_SHOWN:]}"
-    if error := _freeze(repo, today):
-        return error
-    freeze_sizes(repo, env)
-    return ""
+    reports = []
+    for group in ruff_tool.groups(repo, project, files):
+        for at in range(0, len(group), _BATCH):
+            argv = ruff_tool.uv_run(
+                str(project),
+                ruff_tool.CHECK,
+                "--no-cache",
+                "--fix",
+                "--no-unsafe-fixes",
+                "--fixable",
+                "RUF100",
+                "--extend-select",
+                "RUF100",
+                "--exit-zero",
+                "--quiet",
+                "--no-force-exclude",
+                "--output-format=json",
+                *group[at : at + _BATCH],
+            )
+            done = context.run_fresh(*argv, timeout=_TIMEOUT, cwd=project)
+            if done is None:
+                return f"the consumer's {floor_ruff.NAME} could not run in {project} (runner missing or timed out)"
+            if done.returncode:
+                return f"{floor_ruff.NAME} failed in {project}: {(done.stdout + done.stderr).strip()[-_SHOWN:]}"
+            reports.append(findings.read_report(findings.RUFF, repo, project, done, findings.ruff_rows))
+    found = findings.merged(findings.RUFF, reports)
+    if found.failed or found.warnings:
+        return found.failed or "\n".join(found.warnings)
+    if not findings.lower(repo, found, today, _python_targets(repo)):
+        return f"the rule floor record refuses to lower: {findings.RECORD}"
+    error = _freeze(repo, today)
+    if not error:
+        freeze_sizes(repo, env)
+    return error
 
 
 def _node_projects(repo: Path) -> list[Path]:

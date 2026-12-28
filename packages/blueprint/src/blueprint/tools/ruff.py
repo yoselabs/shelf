@@ -10,6 +10,7 @@ from blueprint.tools.base import At, Hider, Tool
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
 DOT = ".ruff.toml"
 PLAIN = "ruff.toml"
@@ -46,6 +47,30 @@ def resolve(load: Callable[[str], dict[str, object] | None]) -> Resolved | None:
         if "ruff" in tool:
             return Resolved(name, as_table(tool["ruff"]))
     return None
+
+
+def groups(repo: Path, folder: Path, targets: list[str]) -> list[list[str]]:
+    repo = repo.resolve()
+    nearest: dict[Path, Path | None] = {}
+    grouped: dict[Path | None, list[str]] = {}
+    for target in targets:
+        parent = (folder / target).resolve().parent
+        trail = []
+        while parent not in nearest:
+            found = resolve(lambda name, parent=parent: read_toml(parent / name) if (parent / name).is_file() else None)
+            if found is not None:
+                nearest[parent] = parent / found.source
+                break
+            trail.append(parent)
+            if parent == repo or not parent.is_relative_to(repo):
+                nearest[parent] = None
+                break
+            parent = parent.parent
+        owner = nearest[parent]
+        for visited in trail:
+            nearest[visited] = owner
+        grouped.setdefault(owner, []).append(target)
+    return list(grouped.values())
 
 
 @dataclass(frozen=True)
