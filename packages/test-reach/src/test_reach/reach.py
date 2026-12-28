@@ -3,6 +3,7 @@ import importlib
 import io
 import sys
 import warnings
+from collections import abc
 from collections.abc import Generator, Iterable
 from dataclasses import dataclass, field
 from pathlib import Path
@@ -62,7 +63,8 @@ def _importable(root: Path, folders: Iterable[str]) -> Generator[None]:
     def purge() -> None:
         for name, module in list(sys.modules.items()):
             origin = getattr(module, "__file__", None)
-            locations: Iterable[str] = getattr(module, "__path__", ())
+            path = getattr(module, "__path__", ())
+            locations: Iterable[str] = path if isinstance(path, abc.Iterable) else ()
             if (isinstance(origin, str) and Path(origin).is_relative_to(root)) or any(
                 Path(path).is_relative_to(root) for path in locations
             ):
