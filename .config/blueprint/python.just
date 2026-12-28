@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=012a4da8c7f98e0e: never edit
+# rendered by `blueprint gate render` sha256=c76a5023b7df0830: never edit
 # Rendered by `blueprint gate render` -- never edit; a recipe of the same name in the repo's justfile replaces it only through a declared override (gate.recipe-shadowing).
 # The python+uv stack: its linter (ruff and codespell), type, dependency and test steps.
 
@@ -60,10 +60,10 @@ deps scope="changed":
         echo "gate-note: $(printf '%s\n' "$pkgs" | wc -w | tr -d ' ')/$(printf '%s\n' "$every" | wc -w | tr -d ' ') packages"
         # The inner bash's own variables are escaped here: they expand there, once per package.
         # One `uv run` for the whole fan-out: the project environment is resolved once, not once per package (about 0.2 CPU s each).
-        one="p={}; imp=\$(ls \"\$p/src\"); out=\$(cd \"\$p\" && deptry . --known-first-party \"\$imp\" 2>&1) || { printf -- '-- deptry %s\\n%s\\n' \"\$p\" \"\$out\"; exit 1; }"
+        one="p={}; imp=\$(ls \"\$p/src\"); out=\$(cd \"\$p\" && blueprint gate run-tool deptry -- . --known-first-party \"\$imp\" 2>&1) || { printf -- '-- deptry %s\\n%s\\n' \"\$p\" \"\$out\"; exit 1; }"
         printf '%s\n' "$pkgs" | tr -s ' ' '\n' | sed 's|.*|packages/&/|' | tr '\n' '\0' | uv run xargs -0 -P "$(getconf _NPROCESSORS_ONLN)" -I{} bash -c "$one"
     else
-        uv run deptry .
+        uv run blueprint gate run-tool deptry -- .
     fi
 
 # The release gate's form of `deps`: every package, not only the ones the change reaches.

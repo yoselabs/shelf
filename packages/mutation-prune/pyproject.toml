@@ -30,6 +30,12 @@ packages = ["src/mutation_prune"]
 [tool.ruff]
 extend = "../../pyproject.toml"
 
+[tool.deptry.package_module_name_map]
+mutmut = "mutmut"
+libcst = "libcst"
+setproctitle = "setproctitle"
+textual = "textual"
+
 [tool.deptry.per_rule_ignores]
 # The `mutmut` extra: mutmut's generator imports these at run time (libcst and mutmut are imported by name in mutants.py).
 DEP002 = ["setproctitle", "textual"]

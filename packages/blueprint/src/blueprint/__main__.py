@@ -30,6 +30,7 @@ from blueprint import (
     config,
     coverage_lint,
     escape_ledger,
+    findings,
     findings_baseline,
     floor_adoption,
     friction_bead,
@@ -152,6 +153,14 @@ def _friction_bead(root: Path, project: str, row_id: str) -> int:
 def _guard(args: argparse.Namespace) -> int:
     code = guard.check(committed=args.committed)
     return code if args.committed else max(code, owner_yes.judge_commit(Path.cwd(), os.environ))
+
+
+def _tool_run(args: argparse.Namespace) -> int:
+    done = findings.run_tool(Path.cwd(), [args.tool, *getattr(args, "rest", [])])
+    sys.stdout.write(done.stdout)
+    sys.stderr.write(done.stderr)
+    warned = findings.refuse_warnings(args.tool, findings.warnings_in(done))
+    return done.returncode or warned
 
 
 def _hook(args: argparse.Namespace) -> int:
@@ -286,6 +295,7 @@ def _pytest_args(args: argparse.Namespace) -> str | None:
 
 
 _GATE_STEPS = {
+    "run-tool": _tool_run,
     "blueprint": _blueprint,
     "guard": _guard,
     "escapes": _escapes,

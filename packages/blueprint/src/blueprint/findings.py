@@ -21,7 +21,10 @@ RECORD = ".config/rule-floor.json"
 LOCK_COMMAND = "blueprint gate baseline --lock"
 RUFF, PYREFLY = floor_ruff.NAME, floor_pyrefly.NAME
 TOOLS = (RUFF, PYREFLY, floor_biome.NAME, floor_tsc.NAME, "comments")
-_WARNING = re.compile(r"(?mi)^\s*(?:warning:|WARN\b).*$")
+_WARNING = re.compile(
+    r"^\s*(?:warning:|WARN\b|Assuming the corresponding module name\b|Could not parse dependency name from url\b).*$",
+    re.MULTILINE | re.IGNORECASE,
+)
 _TIMEOUT = 3600.0
 _SHOWN = 40
 _NEVER_FROZEN = frozenset({"invalid-syntax", "E902", "E999", "parse-error", *floor_biome.NEVER_FROZEN, *floor_tsc.NEVER_FROZEN})
