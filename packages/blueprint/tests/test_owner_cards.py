@@ -78,6 +78,7 @@ def test_hidden_files_prints_the_hidden_path_and_the_allow_line_to_paste(repo: R
     assert len(card.encode()) <= _BUDGET
 
 
+@pytest.mark.slow(budget=35, reason="two complete repo audits predict the plan; loaded Linux measured 27.5 CPU s")
 def test_hidden_files_names_an_allow_entry_that_ran_out_without_splitting_its_text(repo: Repo) -> None:
     _hiding_fixtures(repo)
     repo.write(".config/hidden-files/allow.toml", '[allow]\n"ui/tests/fixtures" = { reason = "data", until = 2026-01-01 }\n')
@@ -87,6 +88,7 @@ def test_hidden_files_names_an_allow_entry_that_ran_out_without_splitting_its_te
     assert "ui/tests/fixtures" in card
 
 
+@pytest.mark.slow(budget=45, reason="two complete repo audits predict the plan; loaded Linux measured 32.2 CPU s")
 def test_every_owner_card_has_the_same_shape(repo: Repo) -> None:
     _misplaced_package(repo)
     plan = _plan(repo)

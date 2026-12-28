@@ -102,6 +102,7 @@ def test_the_whole_registry_agrees_with_a_full_judgment_after_a_write(repo: Repo
     assert _rows(second) == _rows(runner.run(repo.root, env=repo.env))
 
 
+@pytest.mark.slow(budget=45, reason="apply a complete plan before counting the next judgment; loaded Linux measured 32.7 CPU s")
 def test_a_plan_that_writes_nothing_judges_once(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     repo.write("pyproject.toml", PY)
     repo.write("uv.lock", "version = 1\n")
