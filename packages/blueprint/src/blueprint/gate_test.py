@@ -172,6 +172,14 @@ def _cov_off(repo: Path, extra: str) -> bool:
     return any(a == "-pno:cov" or (a == "no:cov" and i > 0 and words[i - 1] == "-p") for i, a in enumerate(words))
 
 
+def _environment(repo: Path, env: dict[str, str], *, whole: bool) -> dict[str, str]:
+    child = {**env, **gate_units.read_config(repo).env}
+    child.setdefault("GATE_TEST_BUDGET", "warn")
+    if whole:
+        child.update(GATE_BACKGROUND="1", GATE_TEST_BUDGET="strict")
+    return child
+
+
 def run(
     repo: Path,
     *,
@@ -210,8 +218,7 @@ def run(
             plan = "".join(f"{line.split(chr(9))[0]}\t\n" for line in plan.splitlines() if line)
         else:
             plan = gate_units.with_settings(plan, gate_units.read_config(repo))
-    test_env = {**env, **gate_units.read_config(repo).env}
-    test_env["GATE_TEST_BUDGET"] = "strict" if whole else test_env.get("GATE_TEST_BUDGET", "warn")
+    test_env = _environment(repo, env, whole=whole)
     passes = [{"argv": test_cmd[3:], "plan": plan}]
     if not blank and leaves_slow_out(repo) and (slow_plan := _slow_plan(repo, config, plan, unit_keys)):
         slow = commands(

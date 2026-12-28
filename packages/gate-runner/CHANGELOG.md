@@ -4,6 +4,7 @@ AI-facing only: one line per contract-shape change, arrow notation.
 
 ## Unreleased
 
+- Auto worker planning budgets `max(cores // 4 (at least 2), cores - ceil(one-minute load))` cores, still bounded by RAM, test count and the cap; the pool notice reports cores and load. Explicit worker counts remain the caller's choice.
 - additive ⇒ `test --stall S`, `run_runner(stall=300)`: stop silent trees without CPU progress, 0 disables; stopped runs record no passes and release their slot; `REPEAT_WAIT_NOTICE` 300 -> 120, so a run waiting on a lease is never silent as long as the stall window.
 
 - Production slot coordination modules are `slot_queue` and `slot_session`, with `SlotSession` and `RunArguments`; background runs retain every original hang limit.

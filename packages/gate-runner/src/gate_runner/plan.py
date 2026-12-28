@@ -21,11 +21,17 @@ WIDE_SHARE = 0.5
 class Resources:
     cpus: int
     ram_gb: float
+    load: float = 0.0
+
+    @property
+    def available_cpus(self) -> int:
+        floor = min(self.cpus, max(2, self.cpus // 4))
+        return max(floor, self.cpus - math.ceil(self.load))
 
 
 def detect() -> Resources:
     cpus = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else (os.cpu_count() or 1)
-    return Resources(cpus=cpus, ram_gb=_free_gb())
+    return Resources(cpus=cpus, ram_gb=_free_gb(), load=os.getloadavg()[0])
 
 
 def _free_gb() -> float:
@@ -46,7 +52,7 @@ def workers(
     ram_per_worker_gb: float = RAM_PER_WORKER_GB,
 ) -> int:
     wanted = math.ceil(tests / per_worker_tests)
-    return max(1, min(resources.cpus, int(resources.ram_gb // ram_per_worker_gb), wanted, cap))
+    return max(1, min(resources.available_cpus, int(resources.ram_gb // ram_per_worker_gb), wanted, cap))
 
 
 def limiter(
@@ -58,7 +64,7 @@ def limiter(
     ram_per_worker_gb: float = RAM_PER_WORKER_GB,
 ) -> str:
     terms = {
-        "cpus": resources.cpus,
+        "cpus": resources.available_cpus,
         "ram": int(resources.ram_gb // ram_per_worker_gb),
         "tests": math.ceil(tests / per_worker_tests),
         "cap": cap,
@@ -66,7 +72,10 @@ def limiter(
     size = workers(tests, resources, cap=cap, per_worker_tests=per_worker_tests, ram_per_worker_gb=ram_per_worker_gb)
     held = next((name for name, value in terms.items() if max(1, value) == size), "floor")
     shown = ", ".join(f"{name} {value}" for name, value in terms.items())
-    return f"pool: {size} workers for {tests} tests ({shown}; free RAM {resources.ram_gb:.1f} GB; limited by {held})"
+    return (
+        f"pool: {size} workers for {tests} tests ({shown}; cores {resources.cpus}, load {resources.load:.2f}; "
+        f"free RAM {resources.ram_gb:.1f} GB; limited by {held})"
+    )
 
 
 def too_wide(selected: int, total: int, *, share: float = WIDE_SHARE) -> bool:

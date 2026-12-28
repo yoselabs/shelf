@@ -65,6 +65,28 @@ def test_a_failing_plan_is_not_a_pass(repo: Repo) -> None:
     assert gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, pytest_args="", execute=fake, env=repo.env) == 3
 
 
+@pytest.mark.parametrize(("whole", "background", "expected"), [(True, "0", "1"), (False, "1", "1"), (False, "0", "0")])
+def test_release_tests_reserve_the_interactive_slot(repo: Repo, background: str, expected: str, *, whole: bool) -> None:
+    repo.write("pyproject.toml", '[project]\nname = "x"\n')
+
+    def execute(cmd: list[str], *, cwd: Path, stdin: str | None, env: dict[str, str]) -> tuple[int, str]:
+        assert env["GATE_BACKGROUND"] == expected
+        return 0, ""
+
+    assert (
+        gate_test.run(
+            repo.root,
+            whole=whole,
+            receipts=None,
+            lease_root=None,
+            pytest_args="",
+            execute=execute,
+            env={**repo.env, "GATE_BACKGROUND": background},
+        )
+        == 0
+    )
+
+
 def test_an_override_run_of_a_workspace_writes_no_receipts(repo: Repo) -> None:
     repo.write("packages/a/pyproject.toml", '[project]\nname = "a"\n')
     seen: list[str | None] = []
@@ -366,7 +388,12 @@ def test_the_configured_environment_reaches_every_test_run(repo: Repo, *, whole:
     seen = dict(envs[-1])
     assert "PYTEST_DEBUG_TEMPROOT" in seen
     del seen["PYTEST_DEBUG_TEMPROOT"]
-    assert seen == {"INHERITED": "yes", "COVERAGE_CORE": "sysmon", "GATE_TEST_BUDGET": "strict" if whole else "warn"}
+    assert seen == {
+        "INHERITED": "yes",
+        "COVERAGE_CORE": "sysmon",
+        "GATE_TEST_BUDGET": "strict" if whole else "warn",
+        **({"GATE_BACKGROUND": "1"} if whole else {}),
+    }
 
 
 _SLOW = _WORKSPACE + '[tool.blueprint.test]\nmarks = "not slow"\n'
