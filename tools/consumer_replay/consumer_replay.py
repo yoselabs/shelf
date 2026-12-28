@@ -26,7 +26,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import shutil
 import signal
 import subprocess
@@ -40,13 +39,17 @@ from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import TYPE_CHECKING, TypedDict
+from typing import TYPE_CHECKING
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "consumer_smoke"))
 sys.path.append(str(Path(__file__).resolve().parents[2] / "packages" / "stream-proc" / "src"))
 sys.path.append(str(Path(__file__).resolve().parents[2] / "packages" / "async-scope" / "src"))
 import consumer_smoke
+import replay_attribution
+import replay_trial
 import stream_proc
+from replay_model import Candidate, Commands, Consumer, ConsumerResult, Kept, Record, Trial
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Mapping, Sequence
@@ -54,8 +57,6 @@ if TYPE_CHECKING:
 SHELF = Path(__file__).resolve().parents[2]
 CONFIG = SHELF / ".config" / "consumer-replay" / "consumers.toml"
 SHELF_URL = "https://github.com/yoselabs/shelf"
-DIGEST = re.compile(r"^Digest: (\w+)$", re.MULTILINE)
-PLAN_EMPTY = re.compile(r"^State: (?:current|failing)\b.*^\s+nothing to write$", re.MULTILINE | re.DOTALL)
 RECORD_DIR = ".blueprint-replay"
 TAIL_LINES = 30
 STOP_GRACE = 30.0
@@ -63,8 +64,6 @@ SLOW_AFTER = consumer_smoke.TIMEOUT
 HANG_LIMIT = 8 * SLOW_AFTER
 TIMED_OUT = 124
 STOPPED = 130
-FAILED_STEP = re.compile(r"^FAIL (\S.*?) \(exit -?\d+\)", re.MULTILINE)
-FAILED_IN_CLONE = re.compile(r"`just check` step (.+?) fails in a fresh clone")
 VERIFY_LOGS = "blueprint-verify"
 REPLAY_CMD = "python3 -I tools/consumer_replay/consumer_replay.py"
 
@@ -73,8 +72,9 @@ def record_path(repo: Path, sha: str) -> Path:
     return repo / RECORD_DIR / f"{sha}.json"
 
 
-def write_record(repo: Path, record: Record, *, partial: bool = False) -> Path:
-    path = record_path(repo, f"{record['sha']}.partial" if partial else record["sha"])
+def write_record(repo: Path, record: Record, *, mode: str = "trial") -> Path:
+    suffix = ".preview" if mode == "preview" else ".partial" if mode == "partial" else ""
+    path = record_path(repo, record["sha"] + suffix)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(record, indent=2) + "\n", encoding="utf-8")
     return path
@@ -99,53 +99,17 @@ def record_problem(repo: Path, sha: str) -> str | None:
 IDENTITY = ("-c", "user.name=replay", "-c", "user.email=replay@localhost")
 
 
-class ConsumerResult(TypedDict):
-    steps: list[dict[str, object]]
-    flags: list[str]
-
-
-class Record(TypedDict):
-    sha: str
-    ref: str
-    version: str
-    tag: str
-    green: bool
-    consumers: dict[str, ConsumerResult]
-    at: str
-
-
-@dataclass(frozen=True)
-class Consumer:
-    name: str
-    project: str
-
-
-@dataclass(frozen=True)
-class Candidate:
-    path: Path
-    sha: str
-    version: str
-    tag: str
-
-
-@dataclass(frozen=True)
-class Commands:
-    engine: Callable[[Candidate], tuple[str, ...]]
-    check: tuple[str, ...]
-    logs: Path | None = None
-    stop: threading.Event | None = None
-
-
-def real_commands(logs: Path | None = None) -> Commands:
+def real_commands(logs: Path | None = None, *, mode: str = "trial") -> Commands:
     return Commands(
         engine=lambda found: (
             *("uv", "run", "--project", str(found.path / "packages" / "blueprint")),
             *("--reinstall-package", "blueprint", "--reinstall-package", "any-knowledge"),
             *("--with", str(found.path / "packages" / "any-knowledge")),
-            "blueprint",
+            *(("python", str(SHELF / "tools" / "consumer_replay" / "preview_apply.py")) if mode == "preview" else ("blueprint",)),
         ),
         check=("just", "check"),
         logs=logs,
+        mode=mode,
     )
 
 
@@ -202,12 +166,6 @@ def redirect_works(env: dict[str, str], found: Candidate, cwd: Path) -> bool:
         timeout=60,
     )
     return done.returncode == 0 and found.tag in done.stdout
-
-
-@dataclass(frozen=True)
-class Kept:
-    log: Path | None
-    stop: threading.Event | None
 
 
 def _step(name: str, argv: Sequence[str], tree: Path, env: dict[str, str], kept_by: Kept) -> tuple[dict[str, object], str]:
@@ -310,74 +268,6 @@ def run_limited(argv: Sequence[str], tree: Path, env: dict[str, str], limit: Lim
     return (done.returncode if done.returncode is not None else 128 + (done.signal or 0)), said
 
 
-def _last_line(out: str) -> str:
-    return consumer_smoke.evidence(out).splitlines()[-1] if out.strip() else ""
-
-
-def _failed(command: str, code: object, out: str) -> str:
-    named = [*FAILED_STEP.findall(out), *(n for found in FAILED_IN_CLONE.findall(out) for n in found.split(", "))]
-    steps = f"failing steps: {', '.join(dict.fromkeys(named))}; " if named else ""
-    return f"{command} exit {code}: {steps}{_last_line(out)}"
-
-
-def _seen(out: str) -> str:
-    lines = [line.strip() for line in out.strip().splitlines() if line.strip()]
-    return " | ".join(lines[-4:]) if lines else "no output"
-
-
-def _pin_moved(tree: Path, consumer: Consumer, tag: str) -> bool:
-    pyproject = tree / consumer.project / "pyproject.toml"
-    text = pyproject.read_text(encoding="utf-8") if pyproject.is_file() else ""
-    return any(f'tag = "{tag}"' in line for line in text.splitlines() if "yoselabs/shelf" in line)
-
-
-def _log(logs: Path | None, found: Candidate, consumer: Consumer, name: str) -> Path | None:
-    return logs / f"{found.sha}-{consumer.name}-{name}.log" if logs else None
-
-
-def _engine_python(tree: Path, consumer: Consumer) -> dict[str, str]:
-    for pinned in (tree / consumer.project / ".python-version", tree / ".python-version"):
-        if pinned.is_file() and (wanted := pinned.read_text(encoding="utf-8").strip()):
-            return {"UV_PYTHON": wanted.splitlines()[0]}
-    return {}
-
-
-def _replay_tree(tree: Path, consumer: Consumer, found: Candidate, commands: Commands, env: dict[str, str]) -> ConsumerResult:
-    steps: list[dict[str, object]] = []
-    flags: list[str] = []
-    engine = commands.engine(found)
-    engine_env = {**env, "BLUEPRINT_TIMEOUT": str(HANG_LIMIT), **_engine_python(tree, consumer)}
-
-    def go(name: str, argv: Sequence[str]) -> str | None:
-        step, out = _step(name, argv, tree, engine_env, Kept(_log(commands.logs, found, consumer, name), commands.stop))
-        steps.append(step)
-        if step["exit"] and name != "plan":
-            flags.append(_failed(name, step["exit"], out))
-            return None
-        return out
-
-    first = go("plan", (*engine, "--repo", "."))
-    digest = DIGEST.search(first or "")
-    if not digest:
-        flags.append(f"no digest in the first plan (exit {steps[0]['exit']}), nothing could be approved: {_seen(first or '')}")
-        return {"steps": steps, "flags": flags}
-    if PLAN_EMPTY.search(first or ""):
-        applied = True
-    else:
-        applied = go("apply", (*engine, "apply", "--approve", digest[1], "--repo", ".")) is not None
-        after = go("plan-after", (*engine, "--repo", ".")) if applied else None
-        if after is not None and not PLAN_EMPTY.search(after):
-            flags.append("plan is not empty after apply")
-    if applied:
-        if not _pin_moved(tree, consumer, found.tag):
-            flags.append(f"no shelf pin moved to {found.tag} in {consumer.project}/pyproject.toml")
-        step, out = _step("check", commands.check, tree, env, Kept(_log(commands.logs, found, consumer, "check"), commands.stop))
-        steps.append(step)
-        if step["exit"]:
-            flags.append(_failed(" ".join(commands.check), step["exit"], out))
-    return {"steps": steps, "flags": flags}
-
-
 def trusted_paths(tree: Path, found: Candidate) -> str:
     return os.pathsep.join((str(tree.resolve()), str(found.path.resolve())))
 
@@ -391,8 +281,13 @@ def _replay_consumer(consumer: Consumer, root: Path, found: Candidate, commands:
         tree = Path(tmp) / "tree"
         consumer_smoke.git(repo, "worktree", "add", "--detach", str(tree), "origin/main")
         try:
+            commit = consumer_smoke.git(tree, "rev-parse", "HEAD").stdout.strip()
             trusted = {**env, "MISE_TRUSTED_CONFIG_PATHS": trusted_paths(tree, found)}
-            return _replay_tree(tree, consumer, found, commands, trusted)
+            trial = Trial(consumer, found, commands, _step, HANG_LIMIT)
+            result = replay_trial.run(tree, trial, trusted)
+            result["commit"] = commit
+            replay_attribution.attribute(repo, commit, result, trial)
+            return result
         finally:
             consumer_smoke.git(repo, "worktree", "remove", "--force", str(tree), check=False)
             consumer_smoke.git(repo, "worktree", "prune", check=False)
@@ -417,7 +312,7 @@ def _replay_apart(consumer: Consumer, root: Path, found: Candidate, commands: Co
 
 def replay(shelf: Path, ref: str, consumers: Sequence[Consumer], root: Path, commands: Commands) -> Record:
     stop = commands.stop or threading.Event()
-    commands = replace(commands, stop=stop)
+    commands = replace(commands, stop=stop, logs=commands.logs or shelf / RECORD_DIR)
     with tempfile.TemporaryDirectory(prefix="consumer-replay-shelf-") as tmp, candidate(shelf, ref, Path(tmp) / "shelf") as found:
         env = redirect_env(Path(tmp) / "xdg", found.path)
         results: dict[str, ConsumerResult] = {}
@@ -434,6 +329,8 @@ def replay(shelf: Path, ref: str, consumers: Sequence[Consumer], root: Path, com
                     if len(results) < len(waiting):
                         pool.shutdown(wait=False, cancel_futures=True)
                         stop.set()
+    for result in results.values():
+        result["causes"] = result.get("causes") or [{"failure": flag, "cause": "unknown"} for flag in result["flags"]]
     green = bool(results) and all(not r["flags"] for r in results.values())
     return {
         "sha": found.sha, "ref": ref, "version": found.version, "tag": found.tag, "green": green, "consumers": results,
@@ -450,14 +347,20 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--ref", default="HEAD", help="the candidate commit of this shelf (default: HEAD)")
     parser.add_argument("--root", type=Path, default=Path.home() / "Workspaces", help="the consumers' parent folder (default ~/Workspaces)")
     parser.add_argument("--config", type=Path, default=CONFIG, help="the consumer list")
+    parser.add_argument(
+        "--preview", action="store_true", help="apply without verification; force non-test gate steps without a gate test slot"
+    )
     args = parser.parse_args(argv)
     for number in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, _interrupt)
-    record = replay(SHELF, args.ref, load_consumers(args.config), args.root, real_commands(SHELF / RECORD_DIR))
-    path = write_record(SHELF, record, partial=args.config.resolve() != CONFIG)
+    mode = "preview" if args.preview else "trial"
+    record = replay(SHELF, args.ref, load_consumers(args.config), args.root, real_commands(SHELF / RECORD_DIR, mode=mode))
+    record_mode = "preview" if args.preview else "partial" if args.config.resolve() != CONFIG else "trial"
+    path = write_record(SHELF, record, mode=record_mode)
     for name, result in record["consumers"].items():
         sys.stdout.write(f"consumer-replay: {name}: {'green' if not result['flags'] else 'FLAGGED'}\n")
         sys.stdout.writelines(f"consumer-replay:   flag: {flag}\n" for flag in result["flags"])
+        sys.stdout.writelines(f"consumer-replay:   {cause['failure']}: {cause['cause']}\n" for cause in result.get("causes", []))
     sys.stdout.write(f"consumer-replay: {'GREEN' if record['green'] else 'RED'} record {path}\n")
     return 0 if record["green"] else 1
 

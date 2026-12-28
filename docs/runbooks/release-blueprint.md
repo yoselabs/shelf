@@ -1,5 +1,10 @@
 # Release blueprint
 
+Before merging a change that makes a rule stricter, run `just consumer-preview` (or `just consumer-preview --ref REF`). It applies the
+candidate without verification, then forces the consumers' non-test gate steps, including lint and dependencies, without a gate test slot.
+Any step “new with this release” → hold the change until after the release. Preview records (`<sha>.preview.json`) never authorize a tag.
+Red replay and preview records compare failed steps against an untouched worktree of the same consumer commit; causes do not turn red green.
+
 One command, from a clean branch that holds `origin/main`, with its `## Unreleased` notes written:
 
     uv run just release-blueprint X.Y.Z --dry-run
