@@ -88,6 +88,8 @@ Need a consumer's type → the arrow is backwards.
 - [docs/missions/](docs/missions/): scoped future objectives. [docs/thoughts/](docs/thoughts/): origin exploration, not
   authoritative.
 
+Stricter rule → `just consumer-preview` before merge; any step “new with this release” → hold the change until after the release.
+
 <!-- blueprint:begin -->
 ## Working agreement (managed by blueprint; do not edit between the markers)
 
