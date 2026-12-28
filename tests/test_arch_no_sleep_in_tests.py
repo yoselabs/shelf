@@ -65,7 +65,6 @@ _ALLOWED = {
     ),
     **rows(
         "debt: waits by the clock; wait on an Event, a state poll with a deadline, or a fake clock instead",
-        ("packages/any-agent/tests/test_supervisor.py", 2),
         ("packages/any-browser/tests/test_playwright_backend.py", 7),
         ("packages/any-browser/tests/test_zendriver_backend.py", 1),
         ("packages/any-lease/tests/test_lease_processes.py", 2),
