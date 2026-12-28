@@ -253,7 +253,7 @@ def _cycles(args: argparse.Namespace) -> int:
 
 
 def _shellcheck(args: argparse.Namespace) -> int:
-    return gate_shell.shellcheck(args.repo.expanduser().resolve(), whole=args.scope == "all")
+    return gate_shell.shellcheck(args.repo.expanduser().resolve(), os.environ, whole=args.scope == "all")
 
 
 def _js_lint(args: argparse.Namespace) -> int:

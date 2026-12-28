@@ -2,11 +2,13 @@ from __future__ import annotations
 
 import shutil
 import tomllib
+from datetime import date
 from fnmatch import fnmatchcase
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import gate_shell, render
+from blueprint import floor, gate_shell, render
+from blueprint.testing import run_cli
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -19,9 +21,9 @@ def test_shellcheck_reads_the_file(repo: Repo, capfd: pytest.CaptureFixture[str]
     if not shutil.which("shellcheck"):
         pytest.skip("shellcheck is not installed")
     repo.write("ok.sh", "#!/usr/bin/env bash\necho ok\n")
-    assert gate_shell.shellcheck(repo.root, whole=True) == 0
+    assert gate_shell.shellcheck(repo.root, repo.env, whole=True) == 0
     repo.write(path, _BAD)
-    assert gate_shell.shellcheck(repo.root, whole=True) != 0
+    assert gate_shell.shellcheck(repo.root, repo.env, whole=True) != 0
     assert path in capfd.readouterr().out
 
 
@@ -37,3 +39,46 @@ def test_one_shebang_script_renders_the_step_and_starts_it(repo: Repo) -> None:
 def test_no_shell_file_no_step(repo: Repo) -> None:
     repo.write("a.py", "x = 1\n")
     assert ".config/blueprint/shell.just" not in render.parts(repo.root)
+
+
+@pytest.mark.parametrize("stream", ["stdout", "stderr"])
+def test_shellcheck_diagnostics_fail_even_with_exit_zero(repo: Repo, stream: str) -> None:
+    repo.write("run.sh", _BAD)
+    redirect = " >&2" if stream == "stderr" else ""
+    repo.write_executable("../bin/shellcheck", f"#!/bin/sh\necho 'run.sh:2: warning: quote it [SC2086]'{redirect}\n")
+    assert gate_shell.shellcheck(repo.root, repo.env, whole=True) != 0
+
+
+def test_shellcheck_environment_cannot_hide_findings(repo: Repo) -> None:
+    repo.write("run.sh", "#!/usr/bin/env bash\necho ok\n")
+    env = {**repo.env, "SHELLCHECK_OPTS": "--severity=error --exclude=SC2086"}
+    assert gate_shell.shellcheck(repo.root, env, whole=True) != 0
+
+
+@pytest.mark.parametrize("path", [".shellcheckrc", "nested/.shellcheckrc", "shellcheckrc"])
+@pytest.mark.parametrize("setting", ["severity=error", "source-path=/dev/null", "external-sources=false"])
+def test_shellcheck_settings_cannot_weaken_the_floor(repo: Repo, path: str, setting: str) -> None:
+    repo.write(path, setting + "\n")
+    assert f"shellcheck.{setting.partition('=')[0]}" in "\n".join(floor.problems(repo.root, date(2026, 12, 25)))
+
+
+def test_shellcheck_settings_can_add_checks(repo: Repo) -> None:
+    repo.write(".shellcheckrc", "# full diagnostics\nseverity=style\nenable=all\nexternal-sources=true\n")
+    assert floor.problems(repo.root, date(2026, 12, 25)) == []
+
+
+@pytest.mark.parametrize("stack", ["python", "shell"])
+def test_the_gate_step_refuses_shellcheck_rc_weakening(repo: Repo, stack: str) -> None:
+    if stack == "python":
+        for path, text in floor.rendered().items():
+            repo.write(path, text)
+        repo.write("app.py", "")
+        repo.write(
+            "pyproject.toml",
+            '[tool.ruff]\nextend = ".config/blueprint/ruff.base.toml"\n[tool.pyrefly]\nextends = ".config/blueprint/pyrefly.base.toml"\n',
+        )
+    repo.write("run.sh", "#!/bin/sh\necho ok\n")
+    repo.write(".shellcheckrc", "severity=error\n")
+    result = run_cli(["gate", "preset", "--repo", str(repo.root)])
+    assert result.returncode == 1
+    assert "shellcheck.severity" in result.stderr

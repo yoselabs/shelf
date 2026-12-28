@@ -182,6 +182,34 @@ def test_spell_reads_the_declared_paths(repo: Repo) -> None:
     assert gate_py.spell(repo.root) != 0
 
 
+@pytest.mark.parametrize("command", ["lint", "lint_changed", "format_", "spell", "spell_changed"])
+@pytest.mark.parametrize("warning", ["", "warning: formatter conflict", "WARNING: Cannot decode file using encoding"])
+@pytest.mark.parametrize("stream", ["stdout", "stderr"])
+def test_gate_refuses_tool_warnings_even_with_a_zero_exit_and_keeps_output(
+    repo: Repo, capfd: pytest.CaptureFixture[str], command: str, warning: str, stream: str
+) -> None:
+    _repo(repo)
+    script = (
+        "import sys\n"
+        "if 'check' in sys.argv and 'format' not in sys.argv:\n"
+        "    sys.stdout.write('[]')\n"
+        "else:\n"
+        "    sys.stdout.write('tool output retained\\n')\n"
+        "    sys.stderr.write('tool diagnostic retained\\n')\n"
+        f"    sys.{stream}.write({warning + chr(10)!r})\n"
+    )
+    repo.write("ruff.py", script)
+    repo.write("codespell_lib.py", script)
+    result = getattr(gate_py, command)(repo.root)
+    assert result == (1 if warning else 0)
+    captured = capfd.readouterr()
+    assert "tool output retained" in captured.out
+    assert "tool diagnostic retained" in captured.err
+    if warning:
+        assert warning in captured.out + captured.err
+        assert "a warning fails the run" in captured.err
+
+
 def test_a_test_repo_does_not_inherit_the_developers_blueprint_timeout(monkeypatch: pytest.MonkeyPatch, repo: Repo) -> None:
     monkeypatch.setenv("BLUEPRINT_TIMEOUT", "600")
     from blueprint.testing import Repo as TestRepo  # noqa: PLC0415

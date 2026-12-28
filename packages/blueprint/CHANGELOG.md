@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Gate: warnings from `ruff format` and codespell fail even with exit 0; both output streams are kept, including codespell's uppercase decoding warnings (shelf-qoh5.14).
+- Shellcheck's rule floor refuses rc settings that narrow or redirect checks. The scripts step rejects `SHELLCHECK_OPTS` and diagnostics on either output stream even when shellcheck exits zero; disable directives remain governed by the escapes check.
+
 - Fix: mise's tool locks under `.config/mise/locks/` are read by no detection or layout row, so a locked npm tool is no longer a node package the repo must spell-check or lay out.
 - Fix: `layout.service-structure` no longer counts files under a `[[tool.blueprint.gate.generated]]` output against the folder and line limits; the `generated-<name>` step already holds them equal to what the generator writes.
 - Fix: a tasks board stopped right after it printed its url removes its pid and url files.

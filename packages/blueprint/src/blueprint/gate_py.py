@@ -152,7 +152,11 @@ def changed(repo: Path, globs: list[str], configs: tuple[str, ...], *, scope: st
 
 
 def _call(cmd: list[str], repo: Path) -> int:
-    return subprocess.run(cmd, cwd=repo, check=False, timeout=_TIMEOUT).returncode
+    done = findings.run_tool(repo, cmd)
+    sys.stdout.write(done.stdout)
+    sys.stderr.write(done.stderr)
+    warned = findings.refuse_warnings("gate", findings.warnings_in(done))
+    return done.returncode or warned
 
 
 def lint(repo: Path) -> int:

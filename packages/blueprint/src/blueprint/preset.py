@@ -82,9 +82,6 @@ def check(repo: Path, reference_file: Path | None = None) -> int:
     root = repo
     folder = repo / (python_folder(repo) or ".")
     python = bool(code_files.listed(root, code_files.PYTHON))
-    if not python and not code_files.listed(root, code_files.NODE):
-        sys.stdout.write("rule-floor: no Python or JavaScript code, nothing to judge\n")
-        return 0
     if python and not (folder / "pyproject.toml").is_file():
         sys.stderr.write(f"rule-floor: no pyproject.toml at {folder} -- CANNOT VERIFY, not a pass\n")
         return 2
