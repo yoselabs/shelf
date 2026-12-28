@@ -75,7 +75,7 @@ def test_the_changed_form_and_the_commit_hook_read_the_file(repo: Repo, tmp_path
     shown = capfd.readouterr().out
     assert all(path in shown for path in _PLACES)
     repo.git("add", "-A")
-    assert gate_hook.run(repo.root) != 0
+    assert gate_hook.run(repo.root, repo.env) != 0
     shown = capfd.readouterr().out
     assert all(path in shown for path in _PLACES)
 

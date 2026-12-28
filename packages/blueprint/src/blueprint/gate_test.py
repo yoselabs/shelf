@@ -10,6 +10,7 @@ from pathlib import Path
 
 from blueprint import config, gate_py, gate_units, toolchain, unit_runner
 from blueprint.config import tool as blueprint_tool
+from blueprint.model import without_git_location
 from blueprint.scratch_root import scratch_root
 
 DEFAULT_PYTEST_ARGS = "-p no:cov"
@@ -182,6 +183,7 @@ def run(
     execute: Execute = _execute,
     cache: Path | None = None,
 ) -> int:
+    env = without_git_location(env)
     config = None if is_workspace(repo) else gate_units.load(repo)
     measuring = config is not None and bool(config.coverage)
     filtered = bool(pytest_args and shlex.split(pytest_args))
@@ -215,7 +217,7 @@ def run(
             repo,
             receipts=slow_receipts(repo, receipts),
             lease_root=lease_root,
-            pytest_args="",
+            pytest_args="--gate-runner-skip-long",
             cache=where,
             whole=False,
             unit_keys=unit_keys,
@@ -273,6 +275,8 @@ def _arguments(repo: Path, pytest_args: str | None, *, whole: bool, measuring: b
         sys.stderr.write(f"blueprint: {message}\n")
         floor = None
     own: list[str] = []
+    if not whole and not shlex.split(given):
+        own += ["--gate-runner-skip-long"]
     if whole and config.tool(repo)[0].test.randomize:
         own += ["-p", "randomly"]
     if floor is not None:

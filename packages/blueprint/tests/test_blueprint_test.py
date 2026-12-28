@@ -52,7 +52,8 @@ def test_run_pipes_the_plan_into_the_test_command_and_returns_its_exit_code(repo
         return 0, "packages/a/tests\tk1\n" if stdin is None else ""
 
     assert gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, pytest_args="", execute=fake, env=repo.env) == 0
-    assert [stdin for _, stdin in seen] == [None, "packages/a/tests\tk1\n"]
+    assert seen[0][1] is None
+    assert str(seen[1][1]).startswith("packages/a/tests\tk1-")
 
 
 def test_a_failing_plan_is_not_a_pass(repo: Repo) -> None:
@@ -74,6 +75,18 @@ def test_an_override_run_of_a_workspace_writes_no_receipts(repo: Repo) -> None:
 
     assert gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, pytest_args="-m slow", execute=fake, env=repo.env) == 0
     assert seen[1] == "packages/a/tests\t\npackages/b/tests\t\n"
+
+
+def test_a_normal_run_keeps_the_plans_keys(repo: Repo) -> None:
+    repo.write("packages/a/pyproject.toml", '[project]\nname = "a"\n')
+    seen: list[str | None] = []
+
+    def fake(cmd: list[str], *, cwd: Path, stdin: str | None, env: dict[str, str]) -> tuple[int, str]:
+        seen.append(stdin)
+        return 0, "packages/a/tests\tk1\n" if stdin is None else ""
+
+    gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, pytest_args=None, execute=fake, env=repo.env)
+    assert str(seen[1]).startswith("packages/a/tests\tk1-")
 
 
 def test_the_rest_of_the_command_line_after_two_dashes_is_the_pytest_arguments(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -136,6 +149,123 @@ def test_test_all_runs_the_marks_the_per_commit_run_skips(repo: Repo) -> None:
     seen.clear()
     assert gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, execute=_fake(seen), env=repo.env) == 0
     assert "not slow" in _runner_args(seen)
+
+
+@pytest.mark.parametrize("workspace", [False, True])
+def test_long_is_excluded_from_both_default_passes_but_explicit_and_release_runs_include_it(repo: Repo, *, workspace: bool) -> None:
+    repo.write("pyproject.toml", _SLOW)
+    if workspace:
+        repo.write("packages/a/pyproject.toml", _WORKSPACE)
+    else:
+        repo.write("pyproject.toml", _SLOW + '[tool.blueprint.test.units.a]\npaths = ["tests/a"]\n')
+        repo.write("tests/a/test_a.py", "def test_a():\n    pass\n")
+    seen: list[tuple[list[str], str | None]] = []
+    assert gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, execute=_fake(seen), env=repo.env) == 0
+    normal, slow = _tests(seen)
+    assert "--gate-runner-skip-long" in " ".join(normal[0])
+    assert "--gate-runner-skip-long" in " ".join(slow[0])
+    default_plan = normal[1]
+    seen.clear()
+    assert (
+        gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, pytest_args="-m long", execute=_fake(seen), env=repo.env) == 0
+    )
+    [(explicit, plan)] = _tests(seen)
+    assert "-m long" in " ".join(explicit)
+    assert plan != default_plan
+    assert all(not line.partition("\t")[2] for line in str(plan).splitlines())
+    seen.clear()
+    assert _whole(repo, seen) == 0
+    assert "--gate-runner-skip-long" not in _runner_args(seen)
+
+
+def _long_unit(repo: Repo, coverage: str) -> None:
+    repo.write(
+        "pyproject.toml",
+        _WORKSPACE
+        + "[tool.blueprint.test]\n"
+        + f'coverage = "{coverage}"\n'
+        + ('pytest-args = ["-p", "pytest_cov"]\n' if coverage == "pytest-cov" else "")
+        + '[tool.blueprint.test.units.a]\npaths = ["tests/a"]\n'
+        + '[tool.pytest.ini_options]\naddopts = "--strict-markers"\nmarkers = ["long: opt in", "slow: seconds"]\n',
+    )
+    repo.write("src/app/__init__.py", "")
+    repo.write("src/app/value.py", "VALUE = 1\n")
+    repo.write("conftest.py", "import sys\nsys.path.insert(0, 'src')\n")
+    body = (
+        "from pathlib import Path\nimport pytest\nfrom app.value import VALUE\n"
+        "def test_regular():\n    assert VALUE == 1\n    with Path('runs').open('a') as log:\n        log.write('n')\n"
+        "@pytest.mark.slow\ndef test_slow():\n    with Path('runs').open('a') as log:\n        log.write('s')\n"
+        "@pytest.mark.long\ndef test_long():\n    with Path('runs').open('a') as log:\n        log.write('l')\n"
+        "@pytest.mark.long\n@pytest.mark.slow\ndef test_both():\n"
+        "    with Path('runs').open('a') as log:\n        log.write('b')\n"
+    )
+    repo.write("tests/a/test_a.py", body)
+
+
+def _run_long_unit(repo: Repo, args: str | None = None, *, whole: bool = False) -> int:
+    return gate_test.run(
+        repo.root,
+        whole=whole,
+        receipts=repo.root / "r.json",
+        lease_root=repo.root / "leases",
+        cache=repo.root / "cache",
+        env={**_without_an_outer_temp_root(repo.env), "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"},
+        pytest_args=args,
+    )
+
+
+@pytest.mark.parametrize("coverage", ["", "coverage", "pytest-cov"])
+def test_long_runs_ignore_default_receipts(repo: Repo, coverage: str) -> None:
+    _long_unit(repo, coverage)
+
+    def runs() -> str:
+        return "".join(sorted((repo.root / "runs").read_text()))
+
+    assert _run_long_unit(repo) == 0
+    assert runs() == "ns"
+    assert _run_long_unit(repo) == 0
+    assert runs() == "ns"
+    assert _run_long_unit(repo, "-m long") == 0
+    assert runs() == "blns"
+    assert _run_long_unit(repo, whole=True) == 0
+    assert runs() == "bbllnnss"
+
+
+@pytest.mark.parametrize("coverage", ["", "coverage", "pytest-cov"])
+@pytest.mark.parametrize("file", ["tests/a/test_a.py", "src/app/value.py"])
+def test_source_and_test_edits_rerun_the_selection_that_excludes_long(repo: Repo, coverage: str, file: str) -> None:
+    _long_unit(repo, coverage)
+    assert _run_long_unit(repo) == 0
+    assert "".join(sorted((repo.root / "runs").read_text())) == "ns"
+    repo.write(file, (repo.root / file).read_text() + "\n")
+    assert _run_long_unit(repo) == 0
+    assert "".join(sorted((repo.root / "runs").read_text())) == "nnss"
+
+
+@pytest.mark.parametrize("coverage", ["coverage", "pytest-cov"])
+def test_coverage_slow_pass_runs_slow_tests_and_deselects_long(repo: Repo, coverage: str) -> None:
+    _long_unit(repo, coverage)
+    manifest = (repo.root / "pyproject.toml").read_text()
+    repo.write("pyproject.toml", manifest.replace("[tool.blueprint.test]\n", '[tool.blueprint.test]\nmarks = "not slow"\n'))
+    assert _run_long_unit(repo) == 0
+    assert "".join(sorted((repo.root / "runs").read_text())) == "ns"
+
+
+@pytest.mark.parametrize("coverage", ["", "coverage", "pytest-cov"])
+def test_an_all_long_unit_passes_the_gate_but_its_receipt_cannot_hide_long_failures(repo: Repo, coverage: str) -> None:
+    repo.write(
+        "pyproject.toml",
+        _WORKSPACE
+        + f'[tool.blueprint.test]\ncoverage = "{coverage}"\n'
+        + ('pytest-args = ["-p", "pytest_cov"]\n' if coverage == "pytest-cov" else "")
+        + '[tool.blueprint.test.units.a]\npaths = ["tests/a"]\n'
+        + '[tool.pytest.ini_options]\naddopts = "--strict-markers"\nmarkers = ["long: opt in"]\n',
+    )
+    repo.write("tests/a/test_a.py", "import pytest\n@pytest.mark.long\ndef test_long():\n    assert False\n")
+
+    assert _run_long_unit(repo) == 0
+    assert _run_long_unit(repo) == 0
+    assert _run_long_unit(repo, "-m long") != 0
 
 
 def test_test_all_shuffles_only_when_the_repo_asks_for_it(repo: Repo) -> None:

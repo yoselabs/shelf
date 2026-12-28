@@ -165,7 +165,7 @@ def test_the_commit_hook_lints_a_staged_file_above_the_stack_folder(repo: Repo, 
     backend = _based_backend(repo, tmp_path)
     repo.write("tools/t.py", "import os\n")
     repo.git("add", "-A")
-    assert gate_hook.run(backend.parent) != 0
+    assert gate_hook.run(backend.parent, repo.env) != 0
 
 
 def test_the_lint_step_starts_on_a_change_in_a_path_above_the_stack_folder(repo: Repo, tmp_path: Path) -> None:

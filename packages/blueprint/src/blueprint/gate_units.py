@@ -302,14 +302,12 @@ def _project_part(repo: Path, config: Config, reader: Reader) -> str:
         "coverage": tool.get("coverage", {}),
         "uv": tool.get("uv", {}),
     }
-    seen["blueprint-test"] = {"pytest-args": config.pytest_args, "env": config.env, "marks": config.marks}
+    seen["blueprint-test"] = {"pytest-args": config.pytest_args, "env": config.env, "marks": config.marks, "skip-long": True}
     return json.dumps(seen, sort_keys=True, default=repr)
 
 
 def with_settings(plan: str, settings: Config) -> str:
-    if not (settings.pytest_args or settings.env or settings.marks):
-        return plan
-    seen = json.dumps([settings.pytest_args, settings.env, settings.marks], sort_keys=True)
+    seen = json.dumps([settings.pytest_args, settings.env, settings.marks, "skip-long"], sort_keys=True)
     digest = hashlib.sha256(seen.encode()).hexdigest()[:12]
     lines = (line.partition("\t") for line in plan.splitlines())
     return "".join(f"{path}\t{key}-{digest}\n" if key else f"{path}\t\n" for path, _, key in lines if path)

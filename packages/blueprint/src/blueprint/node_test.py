@@ -32,12 +32,12 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from blueprint import protected
+from blueprint.model_walk import repository_root
 
 SOURCE = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".vue", ".svelte")
 NOTES = (".md", ".txt")
 CONFIG_NAMES = frozenset({"package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".npmrc", ".nvmrc", ".node-version"})
 CONFIG_PREFIXES = ("vitest.config.", "vite.config.", "vitest.workspace.", "vitest.setup.")
-GIT_TIMEOUT = 60.0
 TIMEOUT = 1800.0
 Execute = Callable[[list[str], Path], int]
 
@@ -105,13 +105,6 @@ def run(repo: Path, folder: str, *, coverage: bool, whole: bool, changed: Sequen
     return execute(command(chosen, coverage=coverage, root=repo), repo / folder)
 
 
-def _top(start: Path) -> Path:
-    done = subprocess.run(
-        ["git", "rev-parse", "--show-toplevel"], cwd=start, capture_output=True, text=True, check=False, timeout=GIT_TIMEOUT
-    )
-    return Path(done.stdout.strip()) if done.returncode == 0 and done.stdout.strip() else start
-
-
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", maxsplit=1)[0])
     parser.add_argument("--repo", type=Path, help="the repo root (default: git's top level of the current folder)")
@@ -120,7 +113,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--all", action="store_true", dest="whole", help="the release run: every test, whatever changed")
     args = parser.parse_args(argv)
     here = Path.cwd()
-    repo = (args.repo or _top(here)).resolve()
+    repo = (args.repo or repository_root(here)).resolve()
     folder = args.folder or (os.path.relpath(here.resolve(), repo).replace(os.sep, "/"))
     base = None if args.whole else protected.widest_base_of(repo)
     changed = protected.changed(repo, base) if base else None
