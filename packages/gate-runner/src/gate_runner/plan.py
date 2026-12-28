@@ -7,7 +7,9 @@ from dataclasses import dataclass
 
 from stream_proc import capture
 
-__all__ = ["Resources", "detect", "too_wide", "workers"]
+from gate_runner.gate_lease import serial_slot
+
+__all__ = ["Resources", "detect", "serial_slot", "too_wide", "workers"]
 
 PER_WORKER_TESTS = 150
 RAM_PER_WORKER_GB = 0.5

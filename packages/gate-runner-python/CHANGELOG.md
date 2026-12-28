@@ -1,5 +1,10 @@
 # gate-runner-python — changelog (formerly any-gate-python)
 
+## Unreleased
+
+- additive ⇒ `run --stall S`, `run_tests(stall=300)`: stop stages without output or CPU progress, 0 disables; `Stage.stopped == "stall"` prevents pass receipts and reports the duration; wall/idle limits remain.
+- Serial and quarantine pytest processes share one box-wide `serial` lease under `$GATE_LEASE_ROOT`; waits use gate notices outside stage timeouts, and a live `GATE_RUNNER_SERIAL` parent waives the lease for nested runs. Needs gate-runner with `serial_slot` in `plan` and stream-proc with `stall`.
+
 ## 0.5.0
 
 - A change to a package's own `README.md` or `CHANGELOG.md` selects no package suite; markdown anywhere deeper in the package still does.

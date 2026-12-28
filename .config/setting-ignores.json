@@ -291,7 +291,6 @@
   "setting:importlinter.ignore-imports=dir_trust%20->%20atomic_io pyproject.toml": 1,
   "setting:importlinter.ignore-imports=fts_query%20->%20sqlite_sidecar pyproject.toml": 1,
   "setting:importlinter.ignore-imports=gate_runner.changed%20->%20stream_proc.capture pyproject.toml": 1,
-  "setting:importlinter.ignore-imports=gate_runner.cli%20->%20any_lease pyproject.toml": 1,
   "setting:importlinter.ignore-imports=gate_runner.gate_lease%20->%20any_agent_session pyproject.toml": 1,
   "setting:importlinter.ignore-imports=gate_runner.gate_lease%20->%20any_lease pyproject.toml": 1,
   "setting:importlinter.ignore-imports=gate_runner.gate_lease%20->%20child_env pyproject.toml": 1,

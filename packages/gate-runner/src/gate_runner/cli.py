@@ -37,7 +37,7 @@ A skip still runs the steps whose `[wide]` reason is `change-set` or `outside-fi
 a green tree says nothing about them.
 Outside a git repo `start` and `passed` do nothing and `pre-push` runs CMD.
 
-`python -m gate_runner test [OPTIONS] -- RUNNER...`: run the units a plan lists that have not already passed, one box slot at a time.
+`python -m gate_runner test [OPTIONS] -- RUNNER...`: run the units a plan lists that have not already passed, under a box test slot.
 
 The plan arrives on stdin, one unit per line: `unit<TAB>key`. The unit is what the runner is given; the key says what its result
 depends on (empty: never skip it). A unit whose key is in the receipts file already passed on exactly that input and is skipped. The rest
@@ -64,8 +64,6 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, TextIO
 
-from any_lease import Leases
-
 from gate_runner import budget, history, inputs, machine_history, reads
 from gate_runner import changed as changed_files
 from gate_runner import opens as step_opens
@@ -83,6 +81,7 @@ from gate_runner.gate_lease import (
     heavy_slot,
     hold,
     lease_label,
+    suite_slot,
     wait_message,
 )
 from gate_runner.notice import descriptor, scrub
@@ -90,7 +89,7 @@ from gate_runner.pre_push import PrePush, run_pre_push
 from gate_runner.receipts import Receipts
 from gate_runner.recorder import recorder
 from gate_runner.runlog import RunLog, open_run
-from gate_runner.runner import RUNNER_IDLE_S, RunResult, run_runner
+from gate_runner.runner import RUNNER_IDLE_S, RUNNER_STALL_S, RunResult, run_runner
 from gate_runner.scope import scope_steps
 from gate_runner.state import GateState, common_dir
 from gate_runner.steps import Step, run_and_report
@@ -98,9 +97,8 @@ from gate_runner.steps import Step, run_and_report
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-    from any_lease import Waiting
+__all__ = ["REPEAT_WAIT_NOTICE", "main", "notice", "parse_plan", "wait_message"]
 
-LEASE_NAME = "tests"
 GATE = "check"
 
 
@@ -160,23 +158,15 @@ def _run_under_lease(
     args: argparse.Namespace, left: Callable[[], list[tuple[str, str]]], passed: Path, total: int
 ) -> tuple[list[tuple[str, str]], RunResult | None]:
     cwd = Path(args.cwd).resolve()
-    told = -1.0
-
-    def waiting(wait: Waiting) -> None:
-        nonlocal told
-        if told < 0 or wait.elapsed - told >= REPEAT_WAIT_NOTICE:
-            told = wait.elapsed
-            notice(wait_message(wait))
-
-    with Leases(_lease_root(args.lease_root)).acquire(LEASE_NAME, args.slots, label=f"gate in {cwd}", on_wait=waiting) as held:
-        if held.waited >= 1:
-            notice(f"got a test slot after {held.waited:.0f}s")
+    root = _lease_root(args.lease_root).resolve()
+    with suite_slot(root, slots=args.slots, env=os.environ, label=f"gate in {cwd}", say=notice) as waited:
         todo = left()
-        machine_history.record_metrics(os.environ, wait=held.waited, ran=len(todo), total=total)
+        machine_history.record_metrics(os.environ, wait=waited, ran=len(todo), total=total)
         if not todo:
             return todo, None
-        env = {**scrub(os.environ), PASSED_ENV: str(passed)}
-        return todo, run_runner(args.runner, [path for path, _ in todo], cwd=cwd, wall=args.wall, idle=args.idle, on_output=_show, env=env)
+        env = {**scrub(os.environ), PASSED_ENV: str(passed), "GATE_LEASE_ROOT": str(root)}
+        limits = {"wall": args.wall, "idle": args.idle, "stall": args.stall}
+        return todo, run_runner(args.runner, [path for path, _ in todo], cwd=cwd, env=env, on_output=_show, **limits)
 
 
 def _test(args: argparse.Namespace, stdin: TextIO) -> int:
@@ -224,7 +214,10 @@ def _run_planned(args: argparse.Namespace, plan: list[tuple[str, str]], receipts
     skipped, secs = len(plan) - len(todo), time.monotonic() - began
     notice(f"test: ran {len(todo)} of {len(plan)} suite(s), {skipped} unchanged since they passed -- {secs:.0f}s")
     if outcome.stopped:
-        notice(f"the runner was stopped by the {outcome.stopped} limit")
+        if outcome.stopped == "stall":
+            notice(f"no output and no CPU for {args.stall:g} s; process tree stopped")
+        else:
+            notice(f"the runner was stopped by the {outcome.stopped} limit")
     for path, key in todo:
         if key and (outcome.ok or (not outcome.stopped and path in named)):
             receipts.record(path, key)
@@ -464,9 +457,14 @@ def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None) -> i
         "--receipts", help="the receipts file (JSON; default: gate-receipts.json in the git directory); recorded suites are skipped"
     )
     test.add_argument("--lease-root", help="the lease folder (default $GATE_LEASE_ROOT, else ~/.cache/gate-leases)")
-    test.add_argument("--slots", type=int, default=1, help="runs allowed at once on this box (default 1)")
+    test.add_argument(
+        "--slots",
+        type=int,
+        help="runs allowed at once on this box (default $GATE_TEST_SLOTS, else 1 with mdatp on PATH, else min(2, max(1, CPUs // 6)))",
+    )
     test.add_argument("--wall", type=float, default=3600.0, help="seconds the runner may take before its tree is stopped")
     test.add_argument("--idle", type=float, default=RUNNER_IDLE_S, help="seconds the runner may stay silent before its tree is stopped")
+    test.add_argument("--stall", type=float, default=RUNNER_STALL_S, help="seconds without output or CPU progress (0 disables)")
     test.add_argument("--cwd", default=".", help="where the runner runs (default: here)")
     test.add_argument("runner", nargs=argparse.REMAINDER, metavar="-- RUNNER", help="the command; the units are appended to it")
     for verb, help_text in (

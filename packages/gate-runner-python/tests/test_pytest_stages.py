@@ -4,12 +4,16 @@ import json
 import os
 import subprocess
 import sys
+import threading
+from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import TimeoutError as FutureTimeoutError
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
+from gate_runner import gate_lease
 from gate_runner.runner import RUNNER_IDLE_S
 from gate_runner_python import stages as run_module
 from gate_runner_python.cli import main
@@ -90,6 +94,21 @@ def test_a_run_that_goes_silent_is_stopped_by_the_idle_limit(project: Callable[.
     assert outcome.stages[0].stopped == "idle"
 
 
+def test_stall_never_awards_a_pass_even_with_a_zero_exit_code() -> None:
+    outcome = run_module.Outcome((run_module.Stage("parallel", 0, 0.2, "stall"),))
+    assert not outcome.ok
+    assert outcome.passed == ()
+
+
+def test_the_cli_names_the_stall_and_its_duration(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    (tmp_path / "pytest.py").write_text("import time\ntime.sleep(30)\n")
+    monkeypatch.chdir(tmp_path)
+    assert main(["run", "--stall", "0.2", "."]) == 1
+    assert "no output and no CPU for 0.2 s; process tree stopped" in capsys.readouterr().err
+
+
 @pytest.mark.slow(budget=60, reason="starts real pytest with the installed sandbox plugins: 18 s at load 38 for a 0.2 s test (2026-12-16)")
 def test_the_output_of_every_stage_reaches_the_caller(project: Callable[..., Path]) -> None:
     root = project(a="def test_a():\n    print('hello from a test')\n")
@@ -120,11 +139,12 @@ def test_every_stage_gets_a_temp_root_of_its_own_that_is_gone_after(project: Cal
         return SimpleNamespace(returncode=0, secs=0.0, timed_out=False)
 
     monkeypatch.setattr(run_module, "run_process", fake)
-    _run(root, workers=1, env={"PATH": os.environ["PATH"]})
+    env = {"PATH": os.environ["PATH"], "GATE_LEASE_ROOT": str(root / "leases")}
+    _run(root, workers=1, env=env)
     assert roots
     assert not any(Path(r).exists() for r in roots)
     roots.clear()
-    _run(root, workers=1, env={"PATH": os.environ["PATH"], "PYTEST_DEBUG_TEMPROOT": "/the/callers"})
+    _run(root, workers=1, env={**env, "PYTEST_DEBUG_TEMPROOT": "/the/callers"})
     assert set(roots) == {"/the/callers"}
 
 
@@ -359,3 +379,75 @@ def test_progress_reaches_the_caller_before_its_line_is_complete(project: Callab
 
 def test_a_hung_test_is_named_before_its_stage_is_stopped_and_the_stage_before_the_runner() -> None:
     assert PYTEST_TEST_TIMEOUT_S < run_module.STAGE_IDLE_S < RUNNER_IDLE_S
+
+
+LAUNCH_PROBE = """
+import sys
+from pathlib import Path
+
+if "--gate-runner-lane=LANE" in sys.argv:
+    Path("launched").touch()
+"""
+
+
+@pytest.mark.parametrize("lane", ["serial", "quarantine"])
+@pytest.mark.slow(budget=90, reason="starts real parallel and lane pytest stages against a held serial lease")
+def test_serial_lanes_wait_outside_the_process_timeouts_and_announce_the_holder(
+    project: Callable[..., Path], capsys: pytest.CaptureFixture[str], lane: str
+) -> None:
+    folder = project(a=SERIAL_PROBE.replace("LANE", lane).replace("PARENT", str(os.getpid())))
+    (folder / "conftest.py").write_text(LAUNCH_PROBE.replace("LANE", lane))
+    leases = gate_lease.Leases(folder / "leases")
+    waiting = ""
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        with leases.acquire("serial", gate_lease.OwnLimit(1), label="other project's serial tests"):
+            pending = pool.submit(_run, folder)
+            for _ in range(600):
+                waiting += capsys.readouterr().err
+                if "waiting for a serial slot" in waiting:
+                    break
+                threading.Event().wait(0.1)
+            with pytest.raises(FutureTimeoutError):
+                pending.result(timeout=2)
+            assert not (folder / "launched").exists()
+        outcome = pending.result(timeout=60)
+    assert outcome.ok
+    assert [stage.name for stage in outcome.stages] == ["parallel", lane]
+    assert "waiting for a serial slot" in waiting
+    assert "other project's serial tests" in waiting
+    assert (folder / "launched").exists()
+    assert (folder / "ran").read_text() == lane
+    assert not leases.holders("serial", gate_lease.OwnLimit(1))
+
+
+@pytest.mark.parametrize("inherited", ["live", "dead", "bare", "absent"])
+@pytest.mark.slow(budget=90, reason="starts real parallel, serial and quarantine pytest stages with inherited lease ownership")
+def test_only_a_live_enclosing_serial_stage_waives_the_serial_lease(project: Callable[..., Path], inherited: str) -> None:
+    probe = SERIAL_PROBE.replace("PARENT", str(os.getpid()))
+    folder = project(a=probe.replace("LANE", "serial"), b=probe.replace("LANE", "quarantine"))
+    root = folder / "leases"
+    leases = gate_lease.Leases(root)
+    marker = {"live": str(os.getpid()), "dead": "999999999", "bare": "1", "absent": ""}[inherited]
+    env = {**os.environ, "GATE_RUNNER_SERIAL": marker, "GATE_RUNNER_LEASED": str(os.getpid())}
+    if inherited == "live":
+        with leases.acquire("serial", gate_lease.OwnLimit(1)):
+            outcome = _run(folder, env=env)
+    else:
+        outcome = _run(folder, env=env)
+    assert outcome.ok
+    assert [stage.name for stage in outcome.stages] == ["parallel", "serial", "quarantine"]
+    assert not leases.holders("serial", gate_lease.OwnLimit(1))
+
+
+SERIAL_PROBE = """
+import os
+from pathlib import Path
+import pytest
+from gate_runner.gate_lease import Leases, OwnLimit
+
+@pytest.mark.LANE
+def test_probe():
+    assert os.environ["GATE_RUNNER_SERIAL"] == "PARENT"
+    assert Leases(Path(os.environ["GATE_LEASE_ROOT"])).holders("serial", OwnLimit(1))
+    Path("ran").write_text("LANE", encoding="utf-8")
+"""

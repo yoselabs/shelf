@@ -11,6 +11,7 @@ from stream_proc.errors import StreamProcError
 from stream_proc.hold import popen_held
 from stream_proc.pump import MAX_LINE, Pump, check_max_line
 from stream_proc.registered import popen_registered
+from stream_proc.stall import Stall
 from stream_proc.tree import stop_tree
 
 if TYPE_CHECKING:
@@ -20,7 +21,7 @@ if TYPE_CHECKING:
 
     from stream_proc.owned import OwnedProcess
 
-Kind = Literal["wall", "idle", "stopped", "rss"]
+Kind = Literal["wall", "idle", "stall", "stopped", "rss"]
 _FIRST_NAP_S = 0.001
 _NAP_S = 0.02
 _RSS_EVERY_S = 0.2
@@ -45,6 +46,14 @@ def _text(cb: Callable[[str], None] | None) -> Callable[[bytes], None] | None:
     return None if cb is None else lambda raw: cb(raw.decode("utf-8", "replace"))
 
 
+def _elapsed_limit(now: float, t0: float, last: float, timeout: float | None, idle: float | None) -> Kind | None:
+    if timeout is not None and now >= t0 + timeout:
+        return "wall"
+    if idle is not None and now >= last + idle:
+        return "idle"
+    return None
+
+
 def _wait(
     p: subprocess.Popen[bytes],
     *,
@@ -54,21 +63,23 @@ def _wait(
     idle: float | None,
     stop: threading.Event | None,
     max_rss: int | None = None,
+    stall: float | None = None,
 ) -> Kind | None:
     if p.poll() is not None:
         return None
     nap = _FIRST_NAP_S
     next_rss = time.monotonic() + _RSS_EVERY_S
+    monitor = Stall(p.pid, t0) if stall is not None and stall > 0 and proctable.has_table() else None
     while True:
         now = time.monotonic()
+        if monitor is not None and stall is not None and monitor.sampled(now=now, last_output=last[0], seconds=stall):
+            return "stall"
         if max_rss is not None and now >= next_rss:
             next_rss = now + _RSS_EVERY_S
             if proctable.tree_rss(p.pid) > max_rss:
                 return "rss"
-        if timeout is not None and now >= t0 + timeout:
-            return "wall"
-        if idle is not None and now >= last[0] + idle:
-            return "idle"
+        if (elapsed := _elapsed_limit(now, t0, last[0], timeout, idle)) is not None:
+            return elapsed
         if stop is not None and stop.is_set():
             return "stopped"
         wait = nap
@@ -93,6 +104,7 @@ def run(
     on_stderr: Callable[[str], None] | None = None,
     timeout: float | None = None,
     idle: float | None = None,
+    stall: float | None = None,
     stop: threading.Event | None = None,
     grace: float = 5.0,
     prove: float = 2.0,
@@ -117,7 +129,7 @@ def run(
         start_new_session=True,
         pass_fds=tuple(pass_fds),
     )
-    limits = _Limits(timeout, idle, stop, grace, prove, drain, max_line, max_rss)
+    limits = _Limits(timeout, idle, stop, grace, prove, drain, max_line, max_rss, stall)
     streams = (_text(on_stdout), _text(on_stderr), on_stdout_chunk)
     return _supervise(p, streams, t0=t0, replay=hold.replay, limits=limits)
 
@@ -174,6 +186,7 @@ class _Limits:
     drain: float
     max_line: int = MAX_LINE
     max_rss: int | None = None
+    stall: float | None = None
 
 
 def _supervise(
@@ -200,7 +213,16 @@ def _supervise(
             replay()
             pump.start()
             start = proctable.proc_start(p.pid)
-            kind = _wait(p, t0=t0, last=last, timeout=limits.timeout, idle=limits.idle, stop=limits.stop, max_rss=limits.max_rss)
+            kind = _wait(
+                p,
+                t0=t0,
+                last=last,
+                timeout=limits.timeout,
+                idle=limits.idle,
+                stop=limits.stop,
+                max_rss=limits.max_rss,
+                stall=limits.stall,
+            )
             if kind is not None:
                 survivors = stop_tree(p, grace=limits.grace, prove=limits.prove)
         except BaseException:
