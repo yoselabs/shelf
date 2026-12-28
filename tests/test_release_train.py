@@ -222,6 +222,7 @@ def test_release_steps_keep_their_hang_limits_in_the_background_lane(
     env = seen["env"]
     assert isinstance(env, dict)
     assert env["GATE_BACKGROUND"] == "1"
+    assert env["GATE_TEST_BUDGET"] == "strict"
 
 
 def test_a_row_that_now_fails_needs_the_digest_of_what_was_read(shelf: Path, capsys: pytest.CaptureFixture[str]) -> None:

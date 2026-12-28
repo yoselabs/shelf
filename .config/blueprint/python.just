@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=012a4da8c7f98e0e: never edit
+# rendered by `blueprint gate render` sha256=0f06c22476e9b0cd: never edit
 # Rendered by `blueprint gate render` -- never edit; a recipe of the same name in the repo's justfile replaces it only through a declared override (gate.recipe-shadowing).
 # The python+uv stack: its linter (ruff and codespell), type, dependency and test steps.
 
@@ -100,7 +100,7 @@ test *args:
 [group('gate')]
 [positional-arguments]
 test-all *args:
-    uv run blueprint gate test-all -- "$@"
+    GATE_TEST_BUDGET=strict uv run blueprint gate test-all -- "$@"
 
 # Coverage report only (human view).
 cov:
