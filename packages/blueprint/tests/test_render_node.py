@@ -215,7 +215,7 @@ def test_a_flat_node_folder_renders_the_same_planner_under_flat_names(repo: Repo
     parts = render.parts(repo.root)
     flat = parts[NODE]
     assert "\nui-test: ui-install\n    uv run python -I -m blueprint.node_test --coverage\n" in flat
-    assert "\nui-test-all: ui-install\n    uv run python -I -m blueprint.node_test --coverage --all\n" in flat
+    assert "\nui-test-all: ui-install\n    GATE_BACKGROUND=1 uv run python -I -m blueprint.node_test --coverage --all\n" in flat
     assert '"ui-test-all"' in parts[".config/blueprint/base.just"].split("check-all:")[1].split("\n")[0]
     repo.write("pyproject.toml", '[project]\nname = "x"\nversion = "0"\n')
     assert "ui-test-all" not in render.parts(repo.root)[NODE]

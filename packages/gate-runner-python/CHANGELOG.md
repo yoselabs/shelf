@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Worker caps also respect available cores and RAM; a busy box can reduce a configured four-worker pool to one. Automatic sizing uses gate-runner's one-minute load budget; explicit pytest `-n` / `--numprocesses` still wins. Needs the load-aware gate-runner planner.
 - Selection, fingerprints, read auditing and duration grouping follow uv workspace members; nested workspace selection accepts git paths relative to the repository root. Historical lock inputs resolve their own workspace layout.
 
 - A test has a CPU time budget only where `test_budget_s` is set in the pytest config (or its `slow` mark names one), so a project that had none gets no new failure at release.
