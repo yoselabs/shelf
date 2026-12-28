@@ -218,7 +218,7 @@ def run(
             repo,
             receipts=slow_receipts(repo, receipts),
             lease_root=lease_root,
-            pytest_args="",
+            pytest_args="--gate-runner-skip-long",
             cache=where,
             whole=False,
             unit_keys=unit_keys,
@@ -276,6 +276,8 @@ def _arguments(repo: Path, pytest_args: str | None, *, whole: bool, measuring: b
         sys.stderr.write(f"blueprint: {message}\n")
         floor = None
     own: list[str] = []
+    if not whole and not shlex.split(given):
+        own += ["--gate-runner-skip-long"]
     if whole and config.tool(repo)[0].test.randomize:
         own += ["-p", "randomly"]
     if floor is not None:

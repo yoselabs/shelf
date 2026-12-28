@@ -51,6 +51,8 @@ def _selection(config: gate_units.Config, *, marks: bool, only: str) -> list[str
 
 
 def _command(repo: Path, mode: str, pytest_args: list[str], paths: tuple[str, ...]) -> list[str]:
+    if "--gate-runner-skip-long" in pytest_args:
+        pytest_args = ["-p", "gate_runner_python.lanes_plugin", *pytest_args]
     if mode == "pytest-cov":
         return [*toolchain.for_stack("python").argv("pytest", repo), "--cov", "--cov-fail-under=0", *pytest_args, *paths]
     return [*toolchain.for_stack("python").argv("coverage", repo), "run", "-m", "pytest", *pytest_args, *paths]
@@ -103,9 +105,9 @@ def run_units(
             done = subprocess.run(command, cwd=repo, env=env, check=False, timeout=RUN_TIMEOUT)
             if only and done.returncode in (0, _NO_TESTS):
                 continue
-            if done.returncode != 0:
+            if done.returncode != 0 and not (marks and done.returncode == _NO_TESTS):
                 return done.returncode
-            if pytest_args or partial:
+            if any(arg != "--gate-runner-skip-long" for arg in pytest_args) or partial:
                 continue
             if (problem := _gather(repo, target)) is not None:
                 sys.stderr.write(f"blueprint: unit {unit.name} passed but {problem} ({config.coverage}); is it installed and enabled?\n")
@@ -160,6 +162,7 @@ def main(argv: list[str] | None = None) -> int:
         shlex.split(args.pytest_args),
         marks=not args.whole,
         unit_keys=json.loads(args.keys) if args.keys else None,
+        only=args.only,
     )
 
 

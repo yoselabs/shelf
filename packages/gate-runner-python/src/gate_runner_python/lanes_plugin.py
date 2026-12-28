@@ -20,6 +20,7 @@ def lane_of(item: pytest.Item) -> str:
 
 
 def pytest_addoption(parser: Parser) -> None:
+    parser.addoption("--gate-runner-skip-long", action="store_true", help="deselect long tests independently of the mark expression")
     parser.addoption("--gate-runner-lane", choices=("parallel", *LANES), default=None, help="run only this lane's tests")
     parser.addoption("--gate-runner-durations", default=None, metavar="PATH", help="write each test's seconds to this JSON file")
     parser.addoption("--gate-runner-outcomes", default=None, metavar="PATH", help="write which test files did not pass to this JSON file")
@@ -30,6 +31,11 @@ def pytest_addoption(parser: Parser) -> None:
 
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config: Config, items: list[pytest.Item]) -> None:
+    if config.getoption("--gate-runner-skip-long"):
+        dropped = [item for item in items if item.get_closest_marker("long")]
+        if dropped:
+            config.hook.pytest_deselected(items=dropped)
+            items[:] = [item for item in items if not item.get_closest_marker("long")]
     if path := config.getoption("--gate-runner-lanes"):
         seen = [name for name in LANES if any(lane_of(item) == name for item in items)]
         Path(path).write_text(json.dumps(seen), encoding="utf-8")
