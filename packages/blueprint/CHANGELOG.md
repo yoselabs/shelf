@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.47.1
 
 - Linked-worktree hooks preserve frozen findings for Python subprojects; root discovery, the shelf-source guard and test children ignore inherited git locations, while staged checks retain the hook's index.
 
