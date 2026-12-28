@@ -2,6 +2,8 @@
 
 Arrow-notation, AI-facing: `old shape ⇒ new shape`. One line per contract-shape change.
 
+- Unreleased: typing declarations ⇒ Python 3.12 annotations; generic subscriptions, call arguments and results unchanged.
+
 - 0.3.0: breaking (types only)  ⇒  `ld_entries()`, `microdata_to_ld()` `list[dict[str, Any]]` ⇒ `list[JsonObject]` (`dict[str, object]`); `extract_json_payloads` payload `data` `dict[str, Any] | list[Any]` ⇒ `JsonContainer`
 
 ## json-in-html-v0.2.0

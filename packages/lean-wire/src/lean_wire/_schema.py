@@ -1,11 +1,11 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypeAlias, cast
+from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, MutableMapping
 
-Schema: TypeAlias = dict[str, object]
+Schema = dict[str, object]
 
 
 def _at_least_one(schema: Mapping[str, object], key: str) -> bool:

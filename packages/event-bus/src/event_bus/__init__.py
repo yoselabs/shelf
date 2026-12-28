@@ -1,19 +1,17 @@
 from __future__ import annotations
 
 import contextlib
-from typing import TYPE_CHECKING, Generic, TypeVar
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
 
-_E = TypeVar("_E")
 
-
-class EventBus(Generic[_E]):
+class EventBus[E]:
     def __init__(self) -> None:
-        self._subscribers: list[Callable[[_E], None]] = []
+        self._subscribers: list[Callable[[E], None]] = []
 
-    def subscribe(self, callback: Callable[[_E], None]) -> Callable[[], None]:
+    def subscribe(self, callback: Callable[[E], None]) -> Callable[[], None]:
         self._subscribers.append(callback)
 
         def unsubscribe() -> None:
@@ -23,14 +21,14 @@ class EventBus(Generic[_E]):
         return unsubscribe
 
     @contextlib.contextmanager
-    def subscribed(self, callback: Callable[[_E], None]) -> Generator[None]:
+    def subscribed(self, callback: Callable[[E], None]) -> Generator[None]:
         unsubscribe = self.subscribe(callback)
         try:
             yield
         finally:
             unsubscribe()
 
-    def publish(self, event: _E) -> None:
+    def publish(self, event: E) -> None:
         for callback in tuple(self._subscribers):
             callback(event)
 

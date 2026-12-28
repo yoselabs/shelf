@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Generic, TypeVar
+from typing import TYPE_CHECKING, TypeVar
 
 from pydantic import BaseModel, Field
 
@@ -18,7 +18,7 @@ class Response:
 T = TypeVar("T")
 
 
-class Page(BaseModel, Generic[T]):
+class Page[T](BaseModel):
     """Typed paginated result — the contract a tool returns when it owns pagination.
 
     The renderer reads ``next_cursor`` (an opaque agent-only string — never parsed

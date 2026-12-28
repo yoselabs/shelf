@@ -4,7 +4,7 @@ import importlib
 import logging
 import pkgutil
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Generic, NamedTuple, TypeVar
+from typing import TYPE_CHECKING, NamedTuple, TypeVar
 
 from plugin_surface._static import Described, Problem, describe_directory, describe_file
 
@@ -21,7 +21,7 @@ class Unavailable(NamedTuple):
 
 
 @dataclass(frozen=True, slots=True)
-class PluginManifest(Generic[T]):
+class PluginManifest[T]:
     name: str
 
     protocol: type[T]
@@ -33,7 +33,7 @@ class PluginManifest(Generic[T]):
     priority: int = 0
 
 
-def load_surface(
+def load_surface[T](
     surface_path: str,
     protocol: type[T],
     context: object,
@@ -54,7 +54,7 @@ def load_surface(
     return registry
 
 
-def _try_register(
+def _try_register[T](
     module: object,
     protocol: type[T],
     context: object,
@@ -82,7 +82,7 @@ def _try_register(
     registry[manifest.name] = instance
 
 
-def load_surface_sorted(
+def load_surface_sorted[T](
     surface_path: str,
     protocol: type[T],
     context: object,

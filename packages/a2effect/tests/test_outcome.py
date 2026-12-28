@@ -1,5 +1,7 @@
+from typing import assert_type, get_args
+
 import pytest
-from a2effect import AppError, Refused, exit_code, refusal_of, refusal_of_async
+from a2effect import AppError, Outcome, Refused, exit_code, refusal_of, refusal_of_async
 from a2effect.testing import assert_explained
 
 
@@ -41,6 +43,13 @@ def test_a_result_passes_through_and_exits_zero() -> None:
     outcome = refusal_of(lambda: _step(False), _HeldError)
     assert (outcome, exit_code(outcome)) == ("done", 0)
     assert exit_code(Refused(_GoneError("x"))) == 1
+
+
+def test_a_typed_outcome_keeps_both_generic_parameters() -> None:
+    assert get_args(Outcome[str, _HeldError]) == (str, Refused[_HeldError])
+    outcome = refusal_of(lambda: _step(fail=False), _HeldError)
+    assert_type(outcome, str | Refused[_HeldError])
+    assert outcome == "done"
 
 
 def test_an_error_not_asked_for_still_raises() -> None:

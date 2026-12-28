@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from collections.abc import Awaitable, Callable, Coroutine
-from typing import TYPE_CHECKING, Protocol, Self, TypeAlias, TypeVar, cast
+from typing import TYPE_CHECKING, Protocol, Self, TypeVar, cast
 
 from async_scope.cleanup import cleanup, cleanup_sync, raise_failures
 
@@ -11,7 +11,7 @@ if TYPE_CHECKING:
 
 _T = TypeVar("_T")
 
-Lazy: TypeAlias = Callable[[], Awaitable[_T]]
+Lazy = Callable[[], Awaitable[_T]]
 
 __all__ = ["Lazy", "ResourceScope", "cleanup", "cleanup_sync", "lazy", "memoized", "to_thread_joined"]
 
@@ -25,7 +25,7 @@ class ResourceScope:
         self._entered: list[_Entry] = []
         self._closed = False
 
-    async def enter(self, resource: _T) -> _T:
+    async def enter[T](self, resource: T) -> T:
         aenter = getattr(resource, "__aenter__", None)
         if aenter is None:
             return resource
@@ -33,7 +33,7 @@ class ResourceScope:
         self._entered.append(cast("_Entry", resource))
         return entered  # type: ignore[no-any-return]
 
-    def spawn(self, coro: Coroutine[None, None, _T]) -> asyncio.Task[_T]:
+    def spawn[T](self, coro: Coroutine[None, None, T]) -> asyncio.Task[T]:
         if self._closed:
             coro.close()
             msg = "spawn on a closed ResourceScope"
@@ -78,19 +78,19 @@ class _Spawned:
             raise exc
 
 
-def lazy(value: _T) -> Lazy[_T]:
+def lazy[T](value: T) -> Lazy[T]:
 
-    async def _thunk() -> _T:
+    async def _thunk() -> T:
         return value
 
     return _thunk
 
 
-def memoized(factory: Callable[[], Awaitable[_T]]) -> Lazy[_T]:
+def memoized[T](factory: Callable[[], Awaitable[T]]) -> Lazy[T]:
     lock = asyncio.Lock()
-    slot: list[_T] = []
+    slot: list[T] = []
 
-    async def _thunk() -> _T:
+    async def _thunk() -> T:
         if slot:
             return slot[0]
         async with lock:
@@ -101,7 +101,7 @@ def memoized(factory: Callable[[], Awaitable[_T]]) -> Lazy[_T]:
     return _thunk
 
 
-async def to_thread_joined(fn: Callable[[], _T]) -> _T:
+async def to_thread_joined[T](fn: Callable[[], T]) -> T:
     work = asyncio.ensure_future(asyncio.to_thread(fn))
     try:
         return await asyncio.shield(work)

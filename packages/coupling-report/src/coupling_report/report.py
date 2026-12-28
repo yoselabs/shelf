@@ -31,7 +31,7 @@ def default_test_dirs(roots: Sequence[Path]) -> list[Path]:
     return [found[key] for key in sorted(found)]
 
 
-def _section(items: list[T]) -> Section[T]:
+def _section[T](items: list[T]) -> Section[T]:
     return {"basis": "static", "count": len(items), "items": items}
 
 
