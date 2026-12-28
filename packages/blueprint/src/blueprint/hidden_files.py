@@ -8,7 +8,7 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 from blueprint import gate_py, node_gate
-from blueprint.config_at import as_table, files_under, grep, norm, reaches, read_toml
+from blueprint.config_at import GIT_TIMEOUT, as_table, files_under, grep, norm, reaches, read_toml
 from blueprint.exemption import Shape
 from blueprint.model_walk import python_folder, walk
 from blueprint.profile import load_state
@@ -25,6 +25,7 @@ __all__ = ["ALLOW_FILE", "Hider", "allowed", "found", "problems", "reaches", "su
 ALLOW_FILE = ".config/hidden-files/allow.toml"
 _MORE = 8
 _PYTHON_CODE = (".py", ".pyi", ".pyw", ".ipynb")
+_NODE_CODE = (".ts", ".tsx", ".js", ".mjs")
 
 
 def _header_of(tools: list[Tool]) -> str:
@@ -47,7 +48,7 @@ def _node(repo: Path, folder: str) -> list[Hider]:
     at = At(repo, folder, {})
     out = [h for t in serving("node") for h in t.hidden(at)]
     pattern = f"^[[:space:]]*(//|/\\*)[[:space:]]*({_header_of(serving('node'))})"
-    return out + [Hider("file header ignores every error", p) for p in grep(repo, pattern, folder, (".ts", ".tsx", ".js", ".mjs"))]
+    return out + [Hider("file header ignores every error", p) for p in grep(repo, pattern, folder, _NODE_CODE)]
 
 
 _LOCK = re.compile(r"(?:[-.]lock\.(?:json|ya?ml|toml)|\.lockb?)$")
@@ -94,16 +95,10 @@ def redundant(repo: Path) -> frozenset[str]:
 
 
 def found(repo: Path) -> list[Hider]:
-    state = load_state(repo)
-    if state.problems:
-        raise ValueError("; ".join(state.problems))
-    if missing := [m.path for m in state.modules if not (repo / m.path).is_dir()]:
-        message = f"declared module folders are missing: {', '.join(missing)}; what is hidden cannot be listed"
-        raise ValueError(message)
     outputs = _proved_outputs(repo)
     files = {f for f in files_under(repo, ".", ("",)) if not _under_output(f, outputs)}
     python = {f for f in files if f.endswith(_PYTHON_CODE)}
-    folders = sorted({m.path for m in state.modules if m.stack == "node"})
+    folders = sorted({m.path for m in load_state(repo).modules if m.stack == "node"})
     seen: set[tuple[str, str]] = set()
     out: list[Hider] = []
     hiders = [(h, python) for h in _python(repo)] + [(h, files) for folder in folders for h in _node(repo, folder)]
@@ -122,20 +117,36 @@ class _HiddenScan:
     error: str
 
 
-def _unused_allow_entries(repo: Path, allow: dict[str, object], hiders: tuple[Hider, ...]) -> frozenset[str]:
+def _hidden_listing_trusted(repo: Path) -> bool:
+    state = load_state(repo)
+    if state.problems or any(not (repo / m.path).is_dir() for m in state.modules):
+        return False
     configs = (*ruff_tool.CONFIG_FILES, pyrefly_tool.FILE)
     if python_folder(repo) is None and (walk(repo, gate_py.manifest(repo).name, 2) or any((repo / name).is_file() for name in configs)):
-        return frozenset()
-    return frozenset(key for key in allow if not any(allowed(key, h.subject) for h in hiders))
+        return False
+    commands = (
+        ("ls-files", "-z", "--cached", "--others", "--exclude-standard"),
+        ("grep", "-z", "-l", "--untracked", "-E", "^$", "--", *(f"*{s}" for s in (_PYTHON_CODE[0], *_NODE_CODE))),
+    )
+    return all(
+        subprocess.run(["git", *args], cwd=repo, capture_output=True, check=False, timeout=GIT_TIMEOUT).returncode
+        in ({0, 1} if args[0] == "grep" else {0})
+        for args in commands
+    )
+
+
+def _allow_scan(repo: Path, allow: dict[str, object], hiders: tuple[Hider, ...]) -> _HiddenScan:
+    if not allow or not _hidden_listing_trusted(repo):
+        return _HiddenScan(hiders, frozenset(), frozenset(), "")
+    unused = frozenset(key for key in allow if not any(allowed(key, h.subject) for h in hiders))
+    return _HiddenScan(hiders, redundant(repo), unused, "")
 
 
 def scan(repo: Path) -> _HiddenScan:
     try:
         allow = as_table(read_toml(repo / ALLOW_FILE).get("allow"))
         hiders = tuple(found(repo))
-        obsolete = redundant(repo)
-        unused = _unused_allow_entries(repo, allow, hiders)
-        return _HiddenScan(hiders, obsolete, unused, "")
+        return _allow_scan(repo, allow, hiders)
     except (ValueError, OSError, subprocess.SubprocessError) as exc:
         return _HiddenScan((), frozenset(), frozenset(), f"{exc}; fix the scan, the audit cannot judge what is hidden")
 

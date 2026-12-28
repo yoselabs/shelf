@@ -155,6 +155,44 @@ def test_allow_cleanup_keeps_every_entry_when_the_hidden_file_scan_cannot_comple
     assert path.read_bytes() == before
 
 
+@pytest.mark.parametrize("untrusted", ["state-problem", "missing-module", "ls-files", "grep", "not-git"])
+def test_untrusted_listings_keep_the_existing_hiders_without_allow_deletions(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, untrusted: str
+) -> None:
+    repo.write("pyproject.toml", _PYPROJECT + '[tool.ruff]\nexclude = ["live"]\n')
+    repo.write("live/x.py", "value = 1\n")
+    repo.write("components.json", "{}\n")
+    repo.write(hidden_files.ALLOW_FILE, '[allow]\n"live" = "needed"\n"gone" = "old"\n"components.json" = "config"\n')
+    at = repo.root
+    if untrusted == "state-problem":
+        repo.declare_module(".", "python-uv")
+    elif untrusted == "missing-module":
+        repo.declare_module("missing")
+    elif untrusted == "not-git":
+        at = repo.root.parent / "plain"
+        shutil.copytree(repo.root, at, ignore=shutil.ignore_patterns(".git"))
+    else:
+        real = shutil.which("git")
+        repo.write_executable(
+            str(repo.bin_dir / "git"), f'#!/bin/sh\nif [ "$1" = "{untrusted}" ]; then exit 128; fi\nexec \'{real}\' "$@"\n'
+        )
+        monkeypatch.setenv("PATH", repo.env["PATH"])
+    hiders = hidden_files.found(at)
+    if untrusted in {"state-problem", "missing-module", "grep"}:
+        assert any(h.subject == "live" for h in hiders)
+    else:
+        assert hiders == []
+    observed = hidden_files.scan(at)
+    assert observed.error == ""
+    assert observed.unused == frozenset()
+    assert observed.redundant == frozenset()
+    assert "blueprint apply" not in "; ".join(hidden_files.problems(at, date(2026, 12, 20)))
+    path = at / hidden_files.ALLOW_FILE
+    before = path.read_bytes()
+    assert allow_cleanup.write(at, allow_cleanup.plan(at)) == frozenset()
+    assert path.read_bytes() == before
+
+
 def test_two_python_services_keep_the_existing_row_behavior_and_allow_entries(repo: Repo) -> None:
     repo.write(".config/blueprint.toml", '[profile]\nstacks = ["python-uv"]\n')
     for folder in ("one", "two"):
