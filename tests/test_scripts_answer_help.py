@@ -20,6 +20,7 @@ _SCRIPTS = [
     "tools/catalog/catalog.py",
     "tools/integrate/integrate.py",
     "tools/release_blueprint/release_blueprint.py",
+    "tools/release_blueprint/release_train.py",
     "tools/tag_check/tag_check.py",
     "tools/tag_package/tag_package.py",
     "tools/worktrees/worktrees.py",

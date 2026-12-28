@@ -19,6 +19,7 @@ LSOF_TIMEOUT = 60.0
 DAY = 86400
 DIGEST_LENGTH = 12
 DEFAULT_MIN_AGE = 1.0
+PROC = Path("/proc")
 
 
 @dataclass(frozen=True)
@@ -51,10 +52,24 @@ def _blocks(listing: str) -> list[dict[str, str]]:
     return out
 
 
+def _proc_cwds() -> list[Path] | None:
+    cwds = []
+    for process in sorted(PROC.glob("[0-9]*")):
+        try:
+            cwds.append((process / "cwd").readlink())
+        except (FileNotFoundError, ProcessLookupError, PermissionError):
+            continue
+        except OSError:
+            return None
+    return cwds or None
+
+
 def process_cwds() -> list[Path] | None:
     try:
         done = subprocess.run(["lsof", "-a", "-d", "cwd", "-Fn"], capture_output=True, text=True, check=False, timeout=LSOF_TIMEOUT)
-    except (FileNotFoundError, subprocess.TimeoutExpired):
+    except FileNotFoundError:
+        return _proc_cwds()
+    except subprocess.TimeoutExpired:
         return None
     if done.returncode > 1:
         return None
@@ -156,7 +171,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     entries, known = survey(args.repo, args.base, time.time())
     if not known:
-        print("worktrees: lsof could not say what is in use; every worktree counts as in use", file=sys.stderr)
+        print("worktrees: neither lsof nor /proc could say what is in use; every worktree counts as in use", file=sys.stderr)
     if args.verb != "prune":
         print("\n".join(_line(e) for e in entries))
         return 0

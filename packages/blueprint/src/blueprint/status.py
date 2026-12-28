@@ -246,7 +246,9 @@ def as_json(found: Status) -> str:
 def judged(repo: Path, env: Mapping[str, str], *, audit: bool, concern: str | None, verdict: Verdict | None = None) -> predicted.Planned:
     judge_at = run_audit if audit else audit_run
     drift = (verdict or render_verdict(repo, env)).drift
-    return predicted.judge(repo, env, _taken(drift), drift, lambda at, memory: judge_at(at, concern=concern, env=dict(env), memory=memory))
+    return predicted.judge(
+        repo, env, _taken(drift), drift, lambda at, seen, memory: judge_at(at, concern=concern, env=dict(seen), memory=memory)
+    )
 
 
 def command(

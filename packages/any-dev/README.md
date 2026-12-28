@@ -43,7 +43,7 @@ Each row is a test in `tests/`; a red one changes the design (`dev-experience.md
 | 5 | `uvicorn --fd N` handed a TCP listening socket (`config.py` labels it `AF_UNIX`) | green: the request is answered; the label is cosmetic |
 | 6a | stdlib `http.server` through `uv run` | green |
 | 6b | the same through a Python wrapper that re-passes the descriptor with `pass_fds` | green |
-| 6c | the same through `pnpm exec` | **red.** `pnpm exec` starts its command with descriptors 0-2 only; a server given `--fd` gets `EBADF`. Cause: node's `spawn` with inherited stdio closes every descriptor above 2 (a bare `node` relay shows the same). A service behind pnpm gets a port (`listen = "port"`), not a socket; the design must say so. Skipped only when pnpm or node is not on PATH |
+| 6c | the same through `pnpm exec` | **red.** `pnpm exec` starts its command with descriptors 0-2 only; a server given `--fd` gets `EBADF`. Cause: node's `spawn` with inherited stdio closes every descriptor above 2 (a bare `node` relay shows the same). A service behind pnpm gets a port (`listen = "port"`), not a socket; the design must say so. Skipped only when pnpm or node is not on PATH. pnpm 12.21.0 on Linux does pass the descriptor on; the refusal stays, since the loader does not read the pnpm version |
 
 ## The session (B2)
 

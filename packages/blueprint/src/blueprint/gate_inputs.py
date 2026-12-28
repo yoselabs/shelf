@@ -19,7 +19,7 @@ _STANDARD = {
         Step("size", quick=4),
         Step("stdlib-shadow", quick=5),
         Step("scripts", quick=6),
-        Step("typecheck"),
+        Step("typecheck", quick=7),
         Step("deps", scope=Scope.FOLDER),
         Step("test", scope=Scope.FOLDER),
         Step("dep-audit", scope=Scope.FOLDER),

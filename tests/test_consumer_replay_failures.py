@@ -85,3 +85,16 @@ def test_a_failed_git_command_shows_what_git_said(tmp_path: Path) -> None:
         cr.consumer_smoke.git(tmp_path, "rev-parse", "no-such-ref")
     assert "no-such-ref" in str(failed.value)
     assert "fatal" in str(failed.value)
+
+
+def test_a_slow_command_is_warned_about_and_left_to_finish(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    code, out = cr.run_limited(("/bin/sh", "-c", "sleep 2; echo done"), tmp_path, {}, cr.Limit(60.0, warn_every=0.5))
+    assert (code, out.strip()) == (0, "done")
+    assert "WARNING /bin/sh -c sleep 2; echo done still running after 0.5s" in capsys.readouterr().out
+
+
+def test_a_command_stopped_by_the_hang_limit_is_not_called_a_verdict(tmp_path: Path) -> None:
+    code, out = cr.run_limited(("/bin/sh", "-c", "sleep 300"), tmp_path, {}, cr.Limit(2.0, grace=1.0))
+    assert code == 124
+    assert "hang limit" in out
+    assert "not a verdict on the consumer" in out
