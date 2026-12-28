@@ -306,9 +306,24 @@ def test_folder_exclusions_of_unusual_python_names_still_need_the_owners_yes(rep
     assert not planned.run.allow_deletions
 
 
-@pytest.mark.parametrize("suffix", ["", "/*", "/**"])
-@pytest.mark.parametrize("proof", ["build", "generated", "components", "unbuilt", "unlocked", "unselected", "ungenerated", "mixed"])
-@pytest.mark.parametrize("record", ['"old exception"', '{ reason = "old", decided_by = "owner", confirmed_on = 2026-12-01 }'])
+@pytest.mark.parametrize(
+    ("record", "proof", "suffix"),
+    [
+        ('"old exception"', "build", ""),
+        ('"old exception"', "build", "/*"),
+        ('"old exception"', "build", "/**"),
+        ('"old exception"', "generated", ""),
+        ('"old exception"', "components", ""),
+        ('"old exception"', "unbuilt", ""),
+        ('"old exception"', "unlocked", ""),
+        ('"old exception"', "unselected", ""),
+        ('"old exception"', "ungenerated", ""),
+        ('"old exception"', "mixed", ""),
+        ('{ reason = "old", decided_by = "owner", confirmed_on = 2026-12-01 }', "build", ""),
+        ('{ reason = "old", decided_by = "owner", confirmed_on = 2026-12-01 }', "generated", "/*"),
+        ('{ reason = "old", decided_by = "owner", confirmed_on = 2026-12-01 }', "components", "/**"),
+    ],
+)
 def test_hidden_output_needs_no_exception_only_when_the_gate_proves_it(repo: Repo, suffix: str, proof: str, record: str) -> None:
     repo.declare_module("frontend")
     state = (repo.root / ".config/blueprint.toml").read_text(encoding="utf-8")

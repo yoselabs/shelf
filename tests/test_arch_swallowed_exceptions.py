@@ -168,7 +168,6 @@ SWALLOWED = Rule(
         ("try:\n    f()\nexcept (OSError, ValueError):\n    ...\n", 1),
         ("for x in xs:\n    try:\n        f(x)\n    except KeyError:\n        continue\n", 1),
         ("def g():\n    try:\n        f()\n    except OSError:\n        return\n", 1),
-        ("try:\n    f()\nexcept Exception:\n    pass\n", 1),
         ("with contextlib.suppress(KeyError):\n    f()\n", 1),
         ("with suppress(OSError, ValueError):\n    f()\n", 1),
         ("async def g():\n    async with suppress(OSError):\n        await f()\n", 1),

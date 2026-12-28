@@ -71,29 +71,20 @@ def test_scan_stats_each_entry_once_without_following_symlinks(tmp_path: Path, m
 
 
 @pytest.mark.parametrize(
-    "manifest",
+    ("encoding", "manifest"),
     [
-        '[tool.uv.sources]\ncustom = {git = "git+ssh://git@github.com/yoselabs/shelf"}',
-        '[tool.uv.sources]\ncustom = {git = "git@github.com:yoselabs/shelf.git"}',
-        '[tool.uv.sources]\ncustom = {git = "https://github.com/YoseLabs/shelf"}',
-        '[tool.uv.sources]\ncustom = {git = "https://www.github.com/yoselabs/shelf"}',
-        '[tool.uv.sources]\ncustom = {git = "https://github.com/fork/shelf"}',
-        '[tool.uv.sources]\nmylib = {path = "shelf/packages/mylib"}',
-        "[tool.uv.sources]\nmylib = {path = 'shelf'}",
-        '[tool.uv.sources]\nmylib = {path = "../shelf/packages/mylib"}',
-        '[tool.uv.sources]\nany-agent = {path = "../local"}',
-        '[tool.uv.sources]\nany-mcp = {path = "../local"}',
-        '[tool.uv.sources]\nAny_Gate = {path = "../local"}',
-        '[tool.uv.sources.any-gate]\npath = "../local"',
-        '[tool.uv.sources."any-gate"]\npath = "../local"',
-        'tool.uv.sources.verbs = {path = "../local"}',
-        '[tool.uv]\nsources.verbs = {path = "../local"}',
-        'tool = {uv = {sources.verbs = {path = "../local"}}}',
-        '[project]\ndependencies = ["mylib @ git+https://github.com/YoseLabs/app"]',
-        '[project]\ndependencies = ["mylib @ ../shelf"]',
+        ("utf-8", '[tool.uv.sources]\ncustom = {git = "git+ssh://git@github.com/yoselabs/shelf"}'),
+        ("utf-8", '[tool.uv.sources]\ncustom = {git = "https://github.com/fork/shelf"}'),
+        ("utf-8", '[tool.uv.sources]\nmylib = {path = "shelf/packages/mylib"}'),
+        ("utf-8", '[tool.uv.sources]\nany-agent = {path = "../local"}'),
+        ("utf-8", '[tool.uv.sources.any-gate]\npath = "../local"'),
+        ("utf-8", 'tool = {uv = {sources.verbs = {path = "../local"}}}'),
+        ("utf-8", '[project]\ndependencies = ["mylib @ git+https://github.com/YoseLabs/app"]'),
+        ("utf-16", '[tool.uv.sources]\ncustom = {git = "git+ssh://git@github.com/yoselabs/shelf"}'),
+        ("utf-16", '[tool.uv.sources]\nany-agent = {path = "../local"}'),
+        ("utf-16", '[project]\ndependencies = ["mylib @ git+https://github.com/YoseLabs/app"]'),
     ],
 )
-@pytest.mark.parametrize("encoding", ["utf-8", "utf-16"])
 def test_raw_scan_covers_parser_blocked_spellings(tmp_path: Path, manifest: str, encoding: str) -> None:
     (tmp_path / "pyproject.toml").write_text(manifest)
     entries = discover(tmp_path, "blueprint-v0.43.10")

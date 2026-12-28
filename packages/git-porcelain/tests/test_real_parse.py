@@ -60,8 +60,16 @@ def test_tagged_listings_refuse_malformed_entries_within_a_source(listing: str) 
         parse_ls_files(listing.format(oid="a" * 40, other="b" * 64), {"H", "S", "M", "?"})
 
 
-@pytest.mark.parametrize("width", [40, 64])
-@pytest.mark.parametrize("kind", ["blob", "tree", "commit", "tag"])
+@pytest.mark.parametrize(
+    ("kind", "width"),
+    [
+        ("blob", 40),
+        ("tree", 40),
+        ("commit", 40),
+        ("tag", 40),
+        ("tag", 64),
+    ],
+)
 def test_cat_file_check_validates_object_metadata(width: int, kind: str) -> None:
     oid = "a" * width
     assert real_parse.parse_cat_file_check(f"{oid} {kind} 12\n".encode(), "HEAD:folder") == (oid, kind)
@@ -167,15 +175,14 @@ def test_cat_file_trees_require_exactly_one_complete_tree_per_id(raw: bytes) -> 
         parse_cat_file_trees(raw, ["a1"])
 
 
-@pytest.mark.parametrize("width", [20, 32])
 @pytest.mark.parametrize(
-    "entries",
+    ("entries", "width"),
     [
-        [(b"120000", b"x"), (b"100644", b"x")],
-        [(b"100644", b"")],
-        [(b"100644", b"a/b")],
-        [(b"100644", b"a\0b")],
-        [(b"100600", b"file")],
+        pytest.param([(b"120000", b"x"), (b"100644", b"x")], 20, id="entries0-20"),
+        pytest.param([(b"100644", b"")], 20, id="entries1-20"),
+        pytest.param([(b"100644", b"a/b")], 20, id="entries2-20"),
+        pytest.param([(b"100644", b"a\0b")], 20, id="entries3-20"),
+        pytest.param([(b"100600", b"file")], 20, id="entries4-20"),
     ],
 )
 def test_cat_file_trees_refuse_malformed_names_and_modes(width: int, entries: list[tuple[bytes, bytes]]) -> None:

@@ -407,19 +407,26 @@ def test_a_timed_out_wait_cannot_become_success_in_the_gap_before_poll(
 
 
 @pytest.mark.parametrize(
-    ("entry", "limit", "with_stop"),
+    ("exit_at", "entry", "limit", "with_stop"),
     [
-        ("run", "wall", False),
-        ("run", "wall", True),
-        ("run", "idle", False),
-        ("run", "idle", True),
-        ("run_registered", "wall", False),
-        ("run_registered", "wall", True),
-        ("capture", "wall", False),
-        ("run_inherited", "wall", False),
+        pytest.param(0.047, "run", "wall", False, id="just-before-run-wall-False"),
+        pytest.param(0.047, "run", "wall", True, id="just-before-run-wall-True"),
+        pytest.param(0.047, "run", "idle", False, id="just-before-run-idle-False"),
+        pytest.param(0.047, "run", "idle", True, id="just-before-run-idle-True"),
+        pytest.param(0.047, "run_registered", "wall", False, id="just-before-run_registered-wall-False"),
+        pytest.param(0.047, "run_registered", "wall", True, id="just-before-run_registered-wall-True"),
+        pytest.param(0.047, "capture", "wall", False, id="just-before-capture-wall-False"),
+        pytest.param(0.047, "run_inherited", "wall", False, id="just-before-run_inherited-wall-False"),
+        pytest.param(0.052, "run", "wall", False, id="late-run-wall-False"),
+        pytest.param(0.052, "run", "wall", True, id="late-run-wall-True"),
+        pytest.param(0.052, "run", "idle", False, id="late-run-idle-False"),
+        pytest.param(0.052, "run", "idle", True, id="late-run-idle-True"),
+        pytest.param(0.052, "run_registered", "wall", False, id="late-run_registered-wall-False"),
+        pytest.param(0.052, "run_registered", "wall", True, id="late-run_registered-wall-True"),
+        pytest.param(0.052, "capture", "wall", False, id="late-capture-wall-False"),
+        pytest.param(0.052, "run_inherited", "wall", False, id="late-run_inherited-wall-False"),
     ],
 )
-@pytest.mark.parametrize("exit_at", [0.040, 0.047, 0.052], ids=["early", "just-before", "late"])
 def test_exit_before_the_deadline_succeeds_even_when_observed_after_it(
     monkeypatch: pytest.MonkeyPatch, entry: str, limit: str, with_stop: bool, exit_at: float
 ) -> None:

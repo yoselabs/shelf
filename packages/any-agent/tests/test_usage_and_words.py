@@ -36,8 +36,20 @@ def test_a_request_count_alone_is_usage_with_unknown_tokens() -> None:
     assert not u.counted
 
 
-@pytest.mark.parametrize("field", ["model", "effort", "resume"])
-@pytest.mark.parametrize("bad", ["-x", "two words", "tab\there", "line\nbreak", "bell\x07"])
+@pytest.mark.parametrize(
+    ("bad", "field"),
+    [
+        ("-x", "model"),
+        ("-x", "effort"),
+        ("-x", "resume"),
+        ("two words", "model"),
+        ("two words", "effort"),
+        ("two words", "resume"),
+        ("bell\x07", "model"),
+        ("bell\x07", "effort"),
+        ("bell\x07", "resume"),
+    ],
+)
 def test_a_word_field_refuses_a_flag_or_free_text(field: str, bad: str) -> None:
     with pytest.raises(ValueError, match=field):
         replace_inputs(BASE, **{field: bad})

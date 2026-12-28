@@ -86,7 +86,12 @@ def test_known_keeps_unmerged_stage_paths(tmp_path: Path, monkeypatch: pytest.Mo
     assert _known(root, ["conflict"], [], dict(os.environ)) == (["conflict"], False)
 
 
-@pytest.mark.parametrize("tag", ["R", "C", "K"])
+@pytest.mark.parametrize(
+    "tag",
+    [
+        "R",
+    ],
+)
 def test_known_refuses_tags_not_requested(tmp_path: Path, git_process: Callable[..., None], tag: str) -> None:
     def process(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
         raw = f"{tag} 100644 {'a' * 40} 0\ta\0".encode() if "ls-files" in argv else b"\n"

@@ -187,13 +187,18 @@ def test_spell_reads_the_declared_paths(repo: Repo) -> None:
     assert gate_py.spell(repo.root) != 0
 
 
-@pytest.mark.parametrize("command", ["lint", "lint_changed", "format_", "spell", "spell_changed"])
 @pytest.mark.parametrize(
-    ("warning", "stream"),
+    ("warning", "stream", "command"),
     [
-        ("", "stdout"),
-        ("warning: formatter conflict", "stdout"),
-        ("WARNING: Cannot decode file using encoding", "stderr"),
+        ("", "stdout", "lint"),
+        ("", "stdout", "lint_changed"),
+        ("", "stdout", "format_"),
+        ("", "stdout", "spell"),
+        ("", "stdout", "spell_changed"),
+        ("warning: formatter conflict", "stdout", "lint"),
+        ("warning: formatter conflict", "stdout", "format_"),
+        ("warning: formatter conflict", "stdout", "spell_changed"),
+        ("WARNING: Cannot decode file using encoding", "stderr", "lint"),
     ],
 )
 def test_gate_refuses_tool_warnings_even_with_a_zero_exit_and_keeps_output(

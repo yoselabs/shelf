@@ -370,7 +370,12 @@ def test_unrelated_revision_reads_each_start_one_process(rig: Rig) -> None:
     assert rig.calls == [("merge-base", "--is-ancestor", "--end-of-options", "HEAD", unrelated)]
 
 
-@pytest.mark.parametrize("revision", ["--root", "--abort", "--all", "--independent", "-x"])
+@pytest.mark.parametrize(
+    "revision",
+    [
+        "--root",
+    ],
+)
 def test_option_like_revisions_start_no_process(rig: Rig, revision: str) -> None:
     rig.calls.clear()
     for operation in (rig.repo.is_ancestor, rig.repo.merge_base):

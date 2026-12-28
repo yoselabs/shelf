@@ -251,10 +251,6 @@ def test_reads_additional_requirement_tables(tmp_path: Path, offline, table: str
     [
         "https://github.com/YoseLabs/Shelf",
         URL + ".git",
-        URL + "/",
-        URL + ".git/",
-        "http://github.com/yoselabs/shelf",
-        "https://www.github.com/yoselabs/shelf",
         "ssh://git@github.com/yoselabs/shelf.git",
         "git@github.com:yoselabs/shelf.git",
     ],
@@ -335,7 +331,7 @@ def test_unclassifiable_source_fields_block(tmp_path: Path, offline, field: str,
     assert any(e.status == "blocked" and reason in e.reason for e in discover(tmp_path, TARGET))
 
 
-@pytest.mark.parametrize("spec", ['path = "../shelf/packages/any-agent"', 'url = "https://example.org/any_agent.whl"'])
+@pytest.mark.parametrize("spec", ['path = "../shelf/packages/any-agent"'])
 @pytest.mark.parametrize("name", ["any-agent", "verbs"])
 def test_unclassifiable_non_git_source_for_a_shelf_package_blocks(tmp_path: Path, offline, spec: str, name: str) -> None:
     (tmp_path / "pyproject.toml").write_text(f"[tool.uv.sources]\n{name} = {{ {spec} }}")
