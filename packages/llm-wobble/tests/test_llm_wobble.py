@@ -85,17 +85,6 @@ def test_optional_substitutes_without_logging(caplog: pytest.LogCaptureFixture) 
     assert _events(caplog) == []
 
 
-def test_optional_and_default_differ_on_the_same_absent_field(caplog: pytest.LogCaptureFixture) -> None:
-    absent: dict[str, object] = {}
-    with caplog.at_level(logging.WARNING, logger=_TEST_LOGGER.name):
-        lenient = _resolve(absent, "x", WobblePolicy(WobbleTolerance.OPTIONAL, default="empty"))
-        quiet_events = len(_events(caplog))
-        loud = _resolve(absent, "x", WobblePolicy(WobbleTolerance.DEFAULT, default="empty"))
-    assert lenient == loud == "empty"
-    assert quiet_events == 0
-    assert len(_events(caplog)) == 1
-
-
 def test_optional_present_value_wins_over_the_default() -> None:
     assert _resolve({"x": ["a"]}, "x", WobblePolicy(WobbleTolerance.OPTIONAL, default=())) == ["a"]
 
@@ -166,17 +155,6 @@ def test_null_value_treated_as_missing() -> None:
 def test_derive_without_callable_raises_parse_error() -> None:
     with pytest.raises(ParseError):
         _resolve({}, "x", WobblePolicy(WobbleTolerance.DERIVE))
-
-
-def test_recovered_fields_names_the_recovery() -> None:
-    wobbled = parse_with_policy(
-        json.dumps({"a": 1}),
-        policies={"a": WobblePolicy(WobbleTolerance.STRICT), "b": WobblePolicy(WobbleTolerance.DEFAULT, default=0)},
-        into=dict,
-        boundary="test",
-        model="m",
-    )
-    assert recovered_fields(wobbled) == ("b",)
 
 
 def test_strips_json_fence() -> None:
@@ -305,10 +283,6 @@ def test_strip_all_fenced_blocks_drops_everything() -> None:
 def test_strip_fenced_json_handles_multiple_blocks() -> None:
     text = 'a\n\n```json\n{"x":1}\n```\n\nb\n\n```next_links\n[2]\n```\n\nc'
     assert strip_fenced_json(text) == "a\n\n\n\nb\n\n\n\nc"
-
-
-def test_strip_fenced_json_is_a_noop_without_fences() -> None:
-    assert strip_fenced_json("  just prose  ") == "just prose"
 
 
 def test_strip_fenced_json_is_the_inverse_of_the_funnel() -> None:

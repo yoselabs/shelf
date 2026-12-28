@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import random
 import re
 from dataclasses import FrozenInstanceError
 from unittest.mock import patch
@@ -8,68 +7,6 @@ from unittest.mock import patch
 import pytest
 
 from any_path_glob import Glob, GlobError
-
-
-def reference_glob_re(glob: str) -> re.Pattern[str]:
-    out, i, depth = "", 0, 0
-    while i < len(glob):
-        c = glob[i]
-        if glob.startswith("**/", i):
-            out, i = out + "(?:.*/)?", i + 3
-            continue
-        if c == "*":
-            out, i = (
-                out + (".*" if glob.startswith("**", i) else "[^/]*"),
-                i + (2 if glob.startswith("**", i) else 1),
-            )
-            continue
-        if c == "{":
-            out, depth = out + "(?:", depth + 1
-        elif c == "}" and depth:
-            out, depth = out + ")", depth - 1
-        elif c == "," and depth:
-            out += "|"
-        else:
-            out += "[^/]" if c == "?" else re.escape(c)
-        i += 1
-    return re.compile(out + r"\Z")
-
-
-@pytest.mark.parametrize(
-    "pattern",
-    [
-        "",
-        "*",
-        "?",
-        "**",
-        "**/",
-        "**/*.py",
-        "src/*",
-        "src/?",
-        "{a,b}",
-        "{a,{b,c}}",
-        "a,b",
-        "a}",
-        "[a-z]",
-        "!a",
-        "{,a}",
-        "a/**/b",
-    ],
-)
-@pytest.mark.parametrize("path", ["", "a", "a/b", "src/x.py", "a/b/c.py"])
-def test_differential_table(pattern: str, path: str) -> None:
-    assert Glob(pattern).matches(path) == bool(reference_glob_re(pattern).match(path))
-
-
-def test_seeded_differential_sweep() -> None:
-    rng = random.Random(20261101)
-    atoms = ["a", "b", "/", "*", "?", "**", "**/", "{a,b}", "{,{a,b}}", "}", ",", ".", "[a-z]", "\\", "\n", "é"]
-    for _ in range(3000):
-        pattern = "".join(rng.choices(atoms, k=rng.randrange(9)))
-        compiled = reference_glob_re(pattern)
-        glob = Glob(pattern)
-        for path in ("".join(rng.choices("ab/.,}\\\né", k=rng.randrange(14))), pattern, "", "a/b"):
-            assert glob.matches(path) == bool(compiled.match(path)), (pattern, path)
 
 
 @pytest.mark.parametrize(

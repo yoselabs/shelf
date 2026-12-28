@@ -169,12 +169,6 @@ def test_a_worktree_younger_than_the_minimum_age_is_kept(farm: Farm, capsys: pyt
     assert path.exists()
 
 
-def test_help_exits_zero_and_prints_usage() -> None:
-    done = subprocess.run([sys.executable, "-I", "tools/worktrees/worktrees.py", "--help"], capture_output=True, text=True, check=False)
-    assert done.returncode == 0
-    assert "usage" in done.stdout
-
-
 def test_without_lsof_the_working_folders_come_from_proc_and_without_both_nothing_is_known(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

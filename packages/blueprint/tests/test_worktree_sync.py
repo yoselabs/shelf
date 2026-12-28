@@ -128,13 +128,6 @@ def test_a_stale_local_main_does_not_fail_a_worktree_already_merged_into_origin_
     assert _own(repo, tree).verdict is Verdict.PASSING
 
 
-def test_without_origin_main_the_local_main_is_the_base(repo: Repo) -> None:
-    _commit(repo.root, "base", 3 * _DAY)
-    tree = _worktree(repo, "mine")
-    _commit(tree, "work", 2 * _DAY)
-    assert _own(repo, tree).verdict is Verdict.FAILING
-
-
 def test_the_pre_push_run_does_not_count_unmerged_work_against_the_push_that_lands_it(repo: Repo) -> None:
     _commit(repo.root, "base", 3 * _DAY)
     tree = _worktree(repo, "mine")

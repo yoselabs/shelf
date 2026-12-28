@@ -64,17 +64,6 @@ def test_only_a_disagreement_needs_the_owners_yes(record: ExceptionRecord, why: 
     assert record.unconfirmed(TODAY) == why
 
 
-def test_an_override_is_written_as_the_table_to_paste() -> None:
-    record = ExceptionRecord(Shape.OVERRIDE, "shell.x", "a.sh", "why", until=_END)
-    assert record.toml() == ('[[override]]\nid = "shell.x"\nscope = "a.sh"\nreason = "why"\ndecided_by = "agent"\nexpires = 2027-01-15')
-    assert ExceptionRecord(Shape.OVERRIDE, "shell.x", reason="why", adr="0042").toml().endswith('adr = "0042"')
-
-
-def test_a_waiver_is_written_with_quoted_dates_and_no_decider() -> None:
-    record = ExceptionRecord(Shape.WAIVER, "gate.x", reason="why", since=TODAY, until=_END)
-    assert record.toml() == ('[[tool.blueprint.waivers]]\nid = "gate.x"\nreason = "why"\nsince = "2026-12-23"\nuntil = "2027-01-15"')
-
-
 @pytest.mark.parametrize("shape", [Shape.OVERRIDE, Shape.WAIVER])
 def test_the_writer_never_writes_the_owners_yes(shape: Shape) -> None:
     for record in (

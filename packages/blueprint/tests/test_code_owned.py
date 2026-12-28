@@ -20,38 +20,42 @@ def _row(repo: Repo) -> tuple[Verdict, str]:
     return row.verdict, f"{row.evidence} {row.remediation}"
 
 
-@pytest.mark.parametrize(
-    ("path", "text"),
-    [
-        ("tools/hooks/hook.py", "x = 1\n"),
-        (".a2kay/jobs/job.py", "x = 1\n"),
-        (".hidden/h.pyi", "x: int\n"),
-        (".hsh/run.sh", "echo\n"),
-        ("tools/hooks/pre-commit", "#!/usr/bin/env bash\necho\n"),
-        ("bin/tool", "#!/usr/bin/env python3.12\n"),
-        ("t/shell.bats", "echo\n"),
-        ("js/x.js", "debugger;\n"),
-        ("js/y.mts", "export {};\n"),
-    ],
-)
-def test_a_code_file_in_no_module_fails_and_is_named(repo: Repo, path: str, text: str) -> None:
-    repo.write(path, text)
+def test_a_code_file_in_no_module_fails_and_is_named(repo: Repo) -> None:
+    files = {
+        "tools/hooks/hook.py": "x = 1\n",
+        ".a2kay/jobs/job.py": "x = 1\n",
+        ".hidden/h.pyi": "x: int\n",
+        ".hsh/run.sh": "echo\n",
+        "tools/hooks/pre-commit": "#!/usr/bin/env bash\necho\n",
+        "bin/tool": "#!/usr/bin/env python3.12\n",
+        "t/shell.bats": "echo\n",
+        "js/x.js": "debugger;\n",
+        "js/y.mts": "export {};\n",
+    }
+    for path, text in files.items():
+        repo.write(path, text)
     verdict, seen = _row(repo)
     assert verdict.value == "failing"
-    assert path in seen
+    assert all(path in seen for path in files)
 
 
-@pytest.mark.parametrize("path", ["a/x.zsh", "a/x.ksh", "a/x.pyw"])
-def test_the_less_common_endings_are_code_too(repo: Repo, path: str) -> None:
-    repo.write(path, "echo\n")
-    assert _row(repo)[0].value == "failing"
+def test_the_less_common_endings_are_code_too(repo: Repo) -> None:
+    paths = ("a/x.zsh", "a/x.ksh", "a/x.pyw")
+    for path in paths:
+        repo.write(path, "echo\n")
+    verdict, seen = _row(repo)
+    assert verdict.value == "failing"
+    assert all(path in seen for path in paths)
 
 
-@pytest.mark.parametrize(("path", "text"), [("a/x.zsh", "echo\n"), ("a/run", "#!/usr/bin/env zsh\necho\n")])
-def test_zsh_which_no_linter_reads_is_an_unknown_interpreter(repo: Repo, path: str, text: str) -> None:
-    repo.write(path, text)
+def test_zsh_which_no_linter_reads_is_an_unknown_interpreter(repo: Repo) -> None:
+    repo.write("a/x.zsh", "echo\n")
+    repo.write("a/run", "#!/usr/bin/env zsh\necho\n")
     assert code_files.listed(repo.root, "shell") == []
-    assert _row(repo)[0].value == "failing"
+    verdict, seen = _row(repo)
+    assert verdict.value == "failing"
+    assert "a/x.zsh" in seen
+    assert "a/run" in seen
 
 
 def test_an_executable_with_a_shebang_is_code_whatever_its_ending(repo: Repo) -> None:
@@ -65,12 +69,12 @@ def test_a_document_or_data_file_is_no_code(repo: Repo) -> None:
     assert _row(repo)[0].value == "not applicable"
 
 
-@pytest.mark.parametrize(("path", "stack"), [(".a2kay/jobs/job.py", "python"), ("js/x.js", "node"), ("sh/run.sh", "shell")])
-def test_a_module_without_a_project_file_owns_its_files_and_needs_no_mod_just(repo: Repo, path: str, stack: str) -> None:
-    repo.write(path, "x = 1\n")
-    repo.declare_module(path.rsplit("/", 1)[0], stack)
-    assert _row(repo)[0].value == "passing"
+def test_a_module_without_a_project_file_owns_its_files_and_needs_no_mod_just(repo: Repo) -> None:
+    for path, stack in ((".a2kay/jobs/job.py", "python"), ("js/x.js", "node"), ("sh/run.sh", "shell")):
+        repo.write(path, "x = 1\n")
+        repo.declare_module(path.rsplit("/", 1)[0], stack)
     rows = {r.id: r for r in run(repo.root, concern="gate", env=repo.env).rows}
+    assert rows["gate.code-owned"].verdict.value == "passing"
     assert rows["gate.module-declared"].verdict.value == "passing"
 
 

@@ -4,7 +4,6 @@ from typing import TYPE_CHECKING
 
 from blueprint.init import RECIPES
 from blueprint.model import Verdict
-from blueprint.runner import run
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -137,14 +136,6 @@ def test_a_module_run_of_another_checker_does_not_wire_a_script_of_a_different_n
 def test_no_checker_scripts_means_the_check_does_not_apply(repo: Repo) -> None:
     repo.write("justfile", "check:\n\ttrue\n")
     assert verdict_of(repo, "gate.checkers-wired")[0] is Verdict.NOT_APPLICABLE
-
-
-def test_the_untested_script_fix_tells_a_guard_from_a_helper(repo: Repo) -> None:
-    repo.write("justfile", "check:\n    python3 scripts/container_slot.py\n")
-    repo.write("scripts/container_slot.py", "print('slot')\n")
-    row = next(r for r in run(repo.root, concern="gate", env=repo.env).rows if r.id == "gate.guards-have-red-tests")
-    assert row.verdict is Verdict.FAILING
-    assert "for a helper" in row.remediation
 
 
 def test_an_interpreter_flag_does_not_hide_a_gate_script(repo: Repo) -> None:

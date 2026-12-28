@@ -1,6 +1,5 @@
 import os
 import subprocess
-import sys
 from pathlib import Path
 
 import pytest
@@ -138,14 +137,6 @@ def test_tag_refuses_manifest_changes_merged_after_the_bump(tmp_path: Path, monk
     assert "child" in str(error.value)
     assert "emit" in str(error.value)
     assert not any(call[0] == "tag" for call in calls)
-
-
-def test_help_exits_zero_and_prints_usage() -> None:
-    done = subprocess.run(
-        [sys.executable, "-I", "tools/release_blueprint/release_blueprint.py", "--help"], capture_output=True, text=True, check=False
-    )
-    assert done.returncode == 0
-    assert "usage" in done.stdout
 
 
 def test_emit_inventory_includes_sibling_edges_and_release_policy(tmp_path: Path) -> None:

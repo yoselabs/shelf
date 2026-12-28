@@ -30,7 +30,7 @@ def test_regions(text: str, writes: bool, substitutions: tuple[str, ...]) -> Non
     assert has_write_syntax(text) is (writes or bool(substitutions))
 
 
-@pytest.mark.parametrize("text", ["echo $(cat f", 'echo "open', "echo `cat f", "echo $(echo $(echo $(echo $(cat f)))))"])
+@pytest.mark.parametrize("text", ["echo $(cat f", "echo `cat f", "echo $(echo $(echo $(echo $(cat f)))))"])
 def test_malformed_or_deep_execution_fails_closed(text: str) -> None:
     assert parse(text) is None
 

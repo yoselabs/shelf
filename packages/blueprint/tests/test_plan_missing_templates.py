@@ -3,13 +3,13 @@ from __future__ import annotations
 import shutil
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint import status, template
 from blueprint.testing import run_cli
 
 if TYPE_CHECKING:
     from pathlib import Path
 
-    import pytest
     from blueprint.testing import Repo
 
 PY = '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n'
@@ -46,6 +46,7 @@ def test_apply_with_a_missing_template_package_writes_nothing_and_names_the_erro
     assert (repo.root / ".config/blueprint/base.just").read_text() == before
 
 
+@pytest.mark.long
 def test_the_digest_names_the_template_set_so_another_engine_environment_cannot_apply_the_plan(
     repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

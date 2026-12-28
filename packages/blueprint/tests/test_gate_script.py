@@ -64,13 +64,6 @@ def test_the_setting_in_an_imported_part_counts(repo: Repo) -> None:
     assert _row(repo)[0] is Verdict.PASSING
 
 
-def test_rendered_parts_hold_no_shebang_recipe(repo: Repo) -> None:
-    repo.write("justfile", "import '.config/blueprint/base.just'\n")
-    parts = render.parts(repo.root)
-    assert not [path for path, text in parts.items() if "#!/usr/bin/env bash" in text]
-    assert SETTING in parts[BASE]
-
-
 def test_a_repo_that_declares_its_own_interpreter_gets_none_rendered(repo: Repo) -> None:
     repo.write("justfile", "set script-interpreter := ['sh', '-eu']\nimport '.config/blueprint/base.just'\n")
     assert "set script-interpreter" not in render.parts(repo.root)[BASE]

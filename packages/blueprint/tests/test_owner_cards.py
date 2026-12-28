@@ -56,9 +56,12 @@ def _hiding_helpers(repo: Repo) -> None:
     repo.commit()
 
 
+@pytest.mark.long
 def test_service_structure_prints_the_layout_problem_and_offers_no_move(repo: Repo) -> None:
     _misplaced_package(repo)
     card = _card(_plan(repo), "layout.service-structure")
+    assert card.splitlines()[0].startswith("layout.service-structure: ")
+    assert "  records: " in card
     assert "app/" in card
     assert "git mv" not in card
     assert "blueprint exception add waiver layout.service-structure" in card
@@ -66,6 +69,7 @@ def test_service_structure_prints_the_layout_problem_and_offers_no_move(repo: Re
     assert len(card.encode()) <= _BUDGET
 
 
+@pytest.mark.long
 def test_hidden_files_prints_the_hidden_path_and_the_command(repo: Repo) -> None:
     _hiding_helpers(repo)
     card = _card(_plan(repo), "stack.hidden-files")
@@ -78,6 +82,7 @@ def test_hidden_files_prints_the_hidden_path_and_the_command(repo: Repo) -> None
     assert len(card.encode()) <= _BUDGET
 
 
+@pytest.mark.long
 @pytest.mark.slow(budget=35, reason="two complete repo audits predict the plan; loaded Linux measured 27.5 CPU s")
 def test_hidden_files_names_an_allow_entry_that_ran_out_without_splitting_its_text(repo: Repo) -> None:
     _hiding_helpers(repo)
@@ -86,16 +91,6 @@ def test_hidden_files_names_an_allow_entry_that_ran_out_without_splitting_its_te
     card = _card(_plan(repo), "stack.hidden-files")
     assert "ran out on 2026-01-01" in card
     assert "ui/tests/support" in card
-
-
-@pytest.mark.slow(budget=45, reason="two complete repo audits predict the plan; loaded Linux measured 32.2 CPU s")
-def test_every_owner_card_has_the_same_shape(repo: Repo) -> None:
-    _misplaced_package(repo)
-    plan = _plan(repo)
-    for row in ("layout.service-structure",):
-        card = _card(plan, row)
-        assert card.splitlines()[0].startswith(f"{row}: ")
-        assert "  records: " in card
 
 
 def test_a_waiver_never_runs_longer_than_the_ninety_days_the_standard_allows() -> None:

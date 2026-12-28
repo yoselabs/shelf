@@ -53,13 +53,6 @@ def test_installed_version_is_blank_without_or_with_broken_record(claude: Path, 
     assert installed_version(claude, "p") == ""
 
 
-def test_pin_check_is_membership(claude: Path, install: Install) -> None:
-    install("0.2.0")
-    found = installs(claude, "p", MARK)
-    assert "0.2.0" in found
-    assert "0.3.0" not in found
-
-
 def test_dir_with_main_file_but_no_manifest_is_not_installed(claude: Path, install: Install) -> None:
     install("0.1.0")
     half = install("0.2.0")

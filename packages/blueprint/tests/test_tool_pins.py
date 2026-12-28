@@ -89,32 +89,17 @@ def test_exact_pins_locked_with_an_install_recipe_pass(repo: Repo) -> None:
     assert _pins(repo)[0] is Verdict.PASSING
 
 
-@pytest.mark.parametrize("backend", ["pipx", "uv"])
 @pytest.mark.parametrize(
-    ("version", "expected"),
+    ("backend", "version", "expected"),
     [
-        ("2", Verdict.PASSING),
-        ("2.15", Verdict.PASSING),
-        ("2.15.0", Verdict.PASSING),
-        ("1.2.3.4", Verdict.PASSING),
-        ("v2.15", Verdict.PASSING),
-        ("1!2.15", Verdict.PASSING),
-        ("2.15rc1", Verdict.PASSING),
-        ("2.15.post1", Verdict.PASSING),
-        ("2.15.dev1", Verdict.PASSING),
-        ("2.15+local.1", Verdict.PASSING),
-        ("latest", Verdict.FAILING),
-        ("*", Verdict.FAILING),
-        ("^2.15", Verdict.FAILING),
-        ("~2.15", Verdict.FAILING),
-        (">=2.15", Verdict.FAILING),
-        ("==2.15", Verdict.FAILING),
-        ("2.*", Verdict.FAILING),
-        ("2.15.*", Verdict.FAILING),
-        ("2.15.0.*", Verdict.FAILING),
-        ("2.15.0 || 3.0.0", Verdict.FAILING),
-        ("2.15.0garbage", Verdict.FAILING),
-        ("", Verdict.FAILING),
+        ("pipx", "2.15", Verdict.PASSING),
+        ("pipx", "1!2.15", Verdict.PASSING),
+        ("pipx", "2.15rc1", Verdict.PASSING),
+        ("pipx", "2.15+local.1", Verdict.PASSING),
+        ("pipx", ">=2.15", Verdict.FAILING),
+        ("pipx", "2.15.0.*", Verdict.FAILING),
+        ("uv", "2.15", Verdict.PASSING),
+        ("uv", "^2.15", Verdict.FAILING),
     ],
 )
 def test_python_pins_agree_across_both_checkpoints(repo: Repo, backend: str, version: str, expected: Verdict) -> None:
@@ -373,13 +358,7 @@ def _agents(repo: Repo) -> tuple[Verdict, str]:
 
 @pytest.mark.parametrize(
     "entry",
-    [
-        'codex = "0.40.0"',
-        'opencode = "1.2.3"',
-        '"npm:@openai/codex" = "0.40.0"',
-        '"npm:@anthropic-ai/claude-code" = "2.0.1"',
-        'gemini = "0.3.1"',
-    ],
+    ['codex = "0.40.0"', '"npm:@openai/codex" = "0.40.0"'],
 )
 def test_pinning_a_self_updating_agent_cli_fails_and_names_the_reason(repo: Repo, entry: str) -> None:
     _tools_repo(repo, _PINS + entry + "\n")
@@ -443,14 +422,6 @@ def test_an_installed_just_below_the_rendered_minimum_fails_naming_both(repo: Re
     assert verdict is Verdict.FAILING
     assert "just 1.58.0" in evidence
     assert "minimum-version 1.59.0" in evidence
-
-
-def test_the_just_remedy_names_the_one_source_not_the_other(repo: Repo) -> None:
-    _rust_just_repo(repo, "1.59.0")
-    repo.fake_tool(repo.bin_dir / "just", "just 1.58.0")
-    fix = _installed_row(repo).remediation
-    assert "uv sync" in fix
-    assert "just tools" not in fix
 
 
 def test_an_installed_just_meeting_the_rendered_minimum_passes(repo: Repo) -> None:

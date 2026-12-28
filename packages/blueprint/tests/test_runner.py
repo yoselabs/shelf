@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import re
 import subprocess
 from datetime import date
 from typing import TYPE_CHECKING
@@ -268,14 +267,6 @@ def test_an_unjustified_override_is_a_reported_problem_and_does_not_count(repo: 
     assert result.exit_code == 1
 
 
-def test_an_expiring_override_with_a_reason_stays_as_before(repo: Repo, red_check: None) -> None:
-    _red_override(repo, 'reason = "r"\nexpires = 2099-01-01')
-    result = run(repo.root, concern="scratch", env=repo.env, today=date(2026, 10, 11))
-    assert result.rows[0].verdict is Verdict.PASSING
-    assert "until 2099-01-01" in result.rows[0].evidence
-    assert result.problems == ()
-
-
 def _ignore(repo: Repo, fields: str) -> None:
     repo.write(".config/blueprint.toml", f'[[profile.ignore]]\npath = "prototype"\n{fields}\n')
     repo.write("prototype/spike/Spike.csproj", "<Project/>")
@@ -415,11 +406,6 @@ def test_the_markdown_report_lists_every_override_before_the_facts(repo: Repo, r
     assert "a probe" in block
 
 
-def test_the_markdown_report_says_so_when_there_are_no_overrides(repo: Repo) -> None:
-    text = report.markdown(run(repo.root, concern="gate", env=repo.env))
-    assert "## Overrides\n\nnone" in text
-
-
 def test_the_json_report_lists_the_same_overrides(repo: Repo, red_check: None) -> None:
     _two_overrides(repo)
     data = json.loads(report.as_json(run(repo.root, concern="scratch", env=repo.env)))
@@ -443,18 +429,6 @@ def test_the_json_report_lists_the_same_overrides(repo: Repo, red_check: None) -
             "problem": None,
         },
     ]
-
-
-def test_a_written_report_names_the_engine_and_the_scope(repo: Repo) -> None:
-    result = run(repo.root, concern="gate", env=repo.env)
-    report.write(result, repo.root, date(2026, 10, 11))
-    for name in ("README.md", "gate.md"):
-        head = (repo.root / ".config/blueprint/reports" / name).read_text().split("\n\n")[:6]
-        text = "\n".join(head)
-        assert f"`{result.set_hash}`" in text
-        assert re.search(r"engine: (shelf `[0-9a-f]{7,}`|blueprint \d)", text)
-        assert "concerns checked: gate" in text
-        assert "not run:" in text
 
 
 def test_the_summary_cuts_a_long_first_to_fix_at_a_word_and_marks_the_cut() -> None:

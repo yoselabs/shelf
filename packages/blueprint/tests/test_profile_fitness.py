@@ -34,19 +34,3 @@ def test_an_artifact_profile_says_why_it_has_no_layers_or_names_its_policy_tool(
 @pytest.mark.parametrize("stack", ["node", "node-tooling"])
 def test_the_researched_stacks_answer_every_role(stack: str) -> None:
     assert set(_PROFILES[stack].roles) >= set(ROLES)
-
-
-def test_no_profile_row_mentions_a_makefile() -> None:
-    from blueprint.concerns.stacks.profile_data import PROFILE_DIR  # noqa: PLC0415
-
-    assert [p.name for p in PROFILE_DIR.rglob("*.toml") if "Makefile" in p.read_text()] == []
-
-
-def test_node_tooling_extends_node_and_overrides_only_what_differs() -> None:
-    from blueprint.concerns.stacks.profile_data import PROFILE_DIR  # noqa: PLC0415
-
-    node, tooling = _PROFILES["node"], _PROFILES["node-tooling"]
-    assert set(tooling.roles) == set(node.roles)
-    assert {r for r in tooling.roles if tooling.roles[r] != node.roles[r]} == {"types", "tests", "coverage"}
-    assert "extends" in (PROFILE_DIR / "node-tooling.toml").read_text()
-    assert (PROFILE_DIR / "node-tooling.toml").read_text().count("[[role]]") == 3

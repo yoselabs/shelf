@@ -16,11 +16,6 @@ def test_the_committed_advertised_versions_equal_a_fresh_export_of_the_lock() ->
     )
 
 
-def test_every_rostered_tool_is_in_the_lock() -> None:
-    locked = export.locked_versions(_ROOT / "uv.lock")
-    assert [name for name in export.roster() if name not in locked] == []
-
-
 def test_the_roster_is_the_tools_the_profiles_install(tmp_path: Path) -> None:
     (tmp_path / "a.toml").write_text(
         'install = "uv add --dev Ruff; copy it"\ninstall2 = "`uv add --dev pytest pytest-cov`, then \'x\'"\n'

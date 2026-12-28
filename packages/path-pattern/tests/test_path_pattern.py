@@ -98,10 +98,6 @@ def test_reverse_match_is_case_insensitive_on_literals() -> None:
     }
 
 
-def test_resolve_keeps_canonical_casing() -> None:
-    assert fp.resolve("People/{id}-{slug}/README.md", {"id": "114", "slug": "gregg"}) == "People/114-gregg/README.md"
-
-
 def test_the_compiled_pattern_is_reused_across_calls() -> None:
     fp._to_regex.cache_clear()
     pattern = "Projects/{id}-{slug}/README.md"

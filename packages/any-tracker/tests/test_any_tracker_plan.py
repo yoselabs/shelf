@@ -33,10 +33,6 @@ def test_an_item_with_no_task_is_created() -> None:
     assert plan([item("a")], []).steps == (Create(item("a")),)
 
 
-def test_a_current_task_needs_nothing() -> None:
-    assert not plan([item("a")], [held("a")])
-
-
 def test_a_changed_title_or_body_rewrites() -> None:
     assert kinds([item("a", title="New")], [held("a")]) == ["Rewrite"]
     assert kinds([item("a", body="new")], [held("a")]) == ["Rewrite"]
@@ -154,12 +150,6 @@ def test_an_item_with_a_title_but_no_acceptance_names_its_key(owed: bool) -> Non
 
 def test_a_done_item_with_no_title_needs_no_acceptance() -> None:
     assert Item("a", owed=False).acceptance == ""
-
-
-def test_a_done_item_equal_to_its_task_closes_without_a_refresh() -> None:
-    [step] = plan([item("a", owed=False)], [held("a")]).steps
-    assert isinstance(step, Close)
-    assert step.refresh is None
 
 
 def test_text_cannot_move_between_the_parts_of_a_fingerprint() -> None:

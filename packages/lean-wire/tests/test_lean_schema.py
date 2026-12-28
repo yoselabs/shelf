@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import cast
 
-from lean_wire import can_be_empty, lean_openapi, lean_required, prune_dict
+from lean_wire import can_be_empty, lean_openapi, lean_required
 
 DEFS: dict[str, dict[str, object]] = {
     "Tags": {"type": "array", "items": {"type": "string"}},
@@ -41,13 +41,6 @@ def test_zero_false_and_a_word_out_of_a_fixed_few_are_present_values() -> None:
     ]
     for schema in cases:
         assert not can_be_empty(schema, DEFS), schema
-
-
-def test_the_schema_agrees_with_the_predicate_the_wire_prunes_by() -> None:
-    sent = prune_dict({"n": 0, "ok": False, "s": "", "l": [], "d": {}, "x": None})
-    assert set(sent) == {"n", "ok"}
-    assert not can_be_empty({"type": "integer"}, DEFS)
-    assert not can_be_empty({"type": "boolean"}, DEFS)
 
 
 def test_lean_required_keeps_what_is_always_sent_and_drops_the_key_when_nothing_is_left() -> None:

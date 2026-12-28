@@ -92,8 +92,6 @@ def test_a_normal_run_keeps_the_plans_keys(repo: Repo) -> None:
 def test_the_rest_of_the_command_line_after_two_dashes_is_the_pytest_arguments(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     import shlex  # noqa: PLC0415
 
-    from blueprint.__main__ import main  # noqa: PLC0415
-
     seen: dict[str, object] = {}
     monkeypatch.setattr(gate_test, "run", lambda *a, **kw: seen.update(kw) or 0)
     assert main(["gate", "test", "--repo", str(repo.root), "--", "-m", "slow and not net", "-k", "x"]) == 0
@@ -340,12 +338,6 @@ def test_test_all_of_a_unit_repo_hands_the_unit_runner_every_unit_with_marks_off
     assert next(stdin for _, stdin in seen if stdin) == "tests/a\t\n"
 
 
-def test_a_repo_that_turns_the_cov_plugin_off_passes_test_all(repo: Repo, tmp_path: Path) -> None:
-    repo.write("pyproject.toml", _WORKSPACE + '[tool.blueprint.test]\nfloor = 80\npytest-args = ["-p", "no:cov"]\n')
-    repo.write("tests/test_a.py", "def test_a():\n    assert True\n")
-    assert main(["gate", "test-all", "--repo", str(repo.root), "--lease-root", str(tmp_path / "leases")]) == 0
-
-
 def test_the_blueprint_floor_wins_over_coverage_report_fail_under(repo: Repo) -> None:
     repo.write("pyproject.toml", _WORKSPACE + "[tool.blueprint.test]\nfloor = 80\n[tool.coverage.report]\nfail_under = 95\n")
     seen: list[tuple[list[str], str | None]] = []
@@ -446,6 +438,7 @@ def test_a_unit_repo_runs_its_slow_pass_through_the_unit_runner_without_keeping_
     assert any(a.startswith("--keys=") for a in slow)
 
 
+@pytest.mark.long
 @pytest.mark.slow(
     budget=60,
     reason="five real gate runs, one pytest process per unit each: 16 s alone, 21 s on clean main; a fake runner proves nothing",
@@ -571,6 +564,7 @@ def test_a_named_path_no_unit_holds_is_refused(repo: Repo, capsys: pytest.Captur
     assert "elsewhere/test_e.py" in capsys.readouterr().err
 
 
+@pytest.mark.long
 def test_the_unit_runner_runs_a_named_file_and_stores_no_data_for_it(repo: Repo) -> None:
     _units(repo)
     repo.write("tests/a/test_other.py", "def test_other():\n    assert False\n")

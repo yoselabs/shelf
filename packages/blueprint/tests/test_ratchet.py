@@ -62,6 +62,7 @@ def test_no_ratchet_declared_is_not_applicable(repo: Repo) -> None:
     assert _gate(repo)[0] == 0
 
 
+@pytest.mark.long
 def test_an_unrecorded_ratchet_fails_until_locked_then_passes(repo: Repo) -> None:
     _declare(repo, "ruff")
     _measure(repo, [1] * 5)

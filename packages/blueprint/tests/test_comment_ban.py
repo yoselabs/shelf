@@ -348,12 +348,6 @@ def test_a_record_docstring_goes_at_adoption_only_where_no_code_can_publish_it(r
     assert ('"""Doc."""' not in (repo.root / "a.py").read_text(encoding="utf-8")) is removed
 
 
-@given(st.text(alphabet="abc_", min_size=1).filter(str.isidentifier), st.lists(st.sampled_from(["()", "[0]"]), max_size=3))
-def test_last_name_is_the_name_behind_any_calls_and_subscripts(name: str, wraps: list[str]) -> None:
-    node = ast.parse(f"pkg.{name}{''.join(wraps)}", mode="eval").body
-    assert schema_types.last_name(node) == name
-
-
 _PYDANTIC = '[project]\nname = "c"\nversion = "0.1.0"\ndependencies = ["pydantic>=2.7,<3"]\n'
 _RECORDS = (
     "from __future__ import annotations\n\nfrom dataclasses import dataclass\nfrom typing import TypedDict\n\n\n"
@@ -442,3 +436,9 @@ def test_the_call_that_keeps_every_docstring_is_named_before_what_it_keeps(repo:
     repo.commit()
     assert comment_ban.judge(repo.root) == 1
     assert capsys.readouterr().out.startswith("z.py:1: py-group-needs-description\n")
+
+
+@given(st.text(alphabet="abc_", min_size=1).filter(str.isidentifier), st.lists(st.sampled_from(["()", "[0]"]), max_size=3))
+def test_last_name_is_the_name_behind_any_calls_and_subscripts(name: str, wraps: list[str]) -> None:
+    node = ast.parse(f"pkg.{name}{''.join(wraps)}", mode="eval").body
+    assert schema_types.last_name(node) == name

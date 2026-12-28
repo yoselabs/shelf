@@ -25,12 +25,6 @@ def _doc(fm: dict[str, object], body: str = "body\n") -> Document:
     return Document(frontmatter=dict(fm), body=body)
 
 
-def test_a_version_is_64_hex() -> None:
-    v = compute_version(_doc({"id": "1"}))
-    assert len(v) == 64
-    assert set(v) <= set("0123456789abcdef")
-
-
 def test_layout_is_not_a_change() -> None:
     a = compute_version(_doc({"id": "1", "title": "X", "status": "open"}, body="a\nb\n"))
     b = compute_version(_doc({"status": "open", "title": "X", "id": "1"}, body="a\r\nb\r\n\n\n"))

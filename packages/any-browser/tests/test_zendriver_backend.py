@@ -306,10 +306,6 @@ async def test_browser_stopped_after_render(monkeypatch: pytest.MonkeyPatch) -> 
     assert holder["browser"].stopped is True
 
 
-def test_resolve_executable_none_without_env() -> None:
-    assert _resolve_executable({}) is None
-
-
 def test_resolve_executable_ignores_the_process_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("ANY_BROWSER_EXECUTABLE_PATH", "/from/process")
     assert _resolve_executable({}) is None

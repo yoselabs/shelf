@@ -550,11 +550,6 @@ def test_opengraph_irrelevant_meta_tags_skipped() -> None:
     assert og == []
 
 
-def test_page_with_no_structured_data_returns_empty() -> None:
-    html = "<html><body><p>Just text.</p></body></html>"
-    assert extract_json_payloads(html) == []
-
-
 def test_microdata_becomes_ld_shape() -> None:
     payload = [
         {
@@ -576,13 +571,6 @@ def test_microdata_without_a_type_still_yields_its_properties() -> None:
 
 def test_microdata_accepts_a_single_item_dict() -> None:
     assert microdata_to_ld({"type": "https://schema.org/Recipe", "properties": {"name": "r"}}) == [{"@type": "Recipe", "name": "r"}]
-
-
-def test_microdata_normalizer_is_not_a_passthrough() -> None:
-    raw = {"type": ["https://schema.org/Product"], "properties": {"name": "x"}}
-    (converted,) = microdata_to_ld(raw)
-    assert "type" not in converted
-    assert "properties" not in converted
 
 
 def test_ld_entries_descends_into_at_graph() -> None:

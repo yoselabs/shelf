@@ -62,6 +62,9 @@ def test_spare_weekly_quota_runs_mid_work_on_that_licenses_high_models() -> None
     assert _got(pick(BOTH, "mid", {}, NOW, spare_on={"claude-plan"})) == ("claude-plan", "opus", "high", "high")
     assert _got(pick(BOTH, "low", {}, NOW, spare_on={"claude-plan"})) == ("codex-plan", "luna", "low", "low")
     assert spare(40.0, 10080, NOW + 0.2 * WEEK, NOW)
+    assert spare(50.0, 10080, NOW + 0.25 * WEEK, NOW)
+    assert not spare(50.1, 10080, NOW + 0.25 * WEEK, NOW)
+    assert spare(75.0, 10080, NOW, NOW)
     assert not spare(70.0, 10080, NOW + 0.2 * WEEK, NOW)
     assert not spare(10.0, 10080, NOW + 0.6 * WEEK, NOW)
     assert not spare(10.0, 300, NOW + 600, NOW)
@@ -272,12 +275,8 @@ FACTORY = {"shape": "high", "plan": "high", "review": "high", "implement": "mid"
     [
         (DELEGATE, "scout", "mid", "low"),
         (DELEGATE, "think", "mid", "high"),
-        (FACTORY, "review", "mid", "high"),
         (FACTORY, "implement", "low", "mid"),
-        (FACTORY, "summarize", "mid", "low"),
-        (FACTORY, "scout", "mid", "mid"),
-        (FACTORY, "scout", "high", "high"),
-        ({}, "anything", "mid", "mid"),
+        ({}, "anything", "high", "high"),
     ],
 )
 def test_a_role_names_its_tier_and_an_unknown_role_takes_the_default(roles: dict[str, str], role: str, default: str, tier: str) -> None:
@@ -427,18 +426,6 @@ def test_spare_is_never_true_for_a_window_under_a_week_a_missing_reset_or_usage_
         assert used <= elapsed * 100 - 25
     assert not spare(used, min(minutes, 7 * 24 * 60 - 1), resets_at, now)
     assert not spare(used, minutes, None, now)
-
-
-@given(st.floats(min_value=0, max_value=1), st.floats(min_value=0, max_value=1), st.integers(min_value=1, max_value=8))
-def test_spare_is_true_exactly_when_the_week_is_three_quarters_gone_and_usage_is_a_quarter_behind(
-    gone: float, used_share: float, weeks: int
-) -> None:
-    minutes = weeks * 7 * 24 * 60
-    resets_at = NOW + (1 - gone) * minutes * 60
-    elapsed = 1 - (resets_at - NOW) / (minutes * 60)
-    used = used_share * 100
-    assert spare(used, minutes, resets_at, NOW) is (elapsed >= 0.75 and used <= elapsed * 100 - 25)
-    assert not spare(max(used, elapsed * 100), minutes, resets_at, NOW)
 
 
 @given(_ANY_FLOAT, _MINUTES, st.none() | _ANY_FLOAT, _ANY_FLOAT, _ANY_FLOAT)

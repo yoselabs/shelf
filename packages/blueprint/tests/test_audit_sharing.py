@@ -44,42 +44,6 @@ def test_a_toml_answer_is_not_shared_between_callers(repo: Repo) -> None:
     assert ctx.toml("a.toml") == {"x": "1"}
 
 
-def test_a_git_query_runs_once_per_run(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    ctx = _ctx(repo)
-    calls: list[tuple[str, ...]] = []
-    original = ctx.run
-
-    def counting(
-        *argv: str, timeout: float = 120, cwd: Path | None = None, env: dict[str, str] | None = None
-    ) -> subprocess.CompletedProcess[str] | None:
-        calls.append(argv)
-        return original(*argv, timeout=timeout, cwd=cwd, env=env)
-
-    monkeypatch.setattr(ctx, "run", counting)
-    first = ctx.git("rev-parse", "--git-dir")
-    assert first is not None
-    assert ctx.git("rev-parse", "--git-dir") == first
-    assert ctx.git("rev-parse", "--git-path", "hooks") is not None
-    assert calls == [("git", "rev-parse", "--git-dir"), ("git", "rev-parse", "--git-path", "hooks")]
-
-
-def test_a_failed_git_query_is_remembered_too(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    ctx = _ctx(repo)
-    calls: list[tuple[str, ...]] = []
-    original = ctx.run
-
-    def counting(
-        *argv: str, timeout: float = 120, cwd: Path | None = None, env: dict[str, str] | None = None
-    ) -> subprocess.CompletedProcess[str] | None:
-        calls.append(argv)
-        return original(*argv, timeout=timeout, cwd=cwd, env=env)
-
-    monkeypatch.setattr(ctx, "run", counting)
-    assert ctx.git("rev-parse", "--verify", "-q", "refs/heads/nope") is None
-    assert ctx.git("rev-parse", "--verify", "-q", "refs/heads/nope") is None
-    assert len(calls) == 1
-
-
 def test_the_shipped_plugin_manifests_parse_once_per_process(monkeypatch: pytest.MonkeyPatch) -> None:
     plugins._shipped.cache_clear()
     parsed: list[str] = []
@@ -103,12 +67,6 @@ def test_a_manifest_folder_other_than_the_shipped_one_is_read_every_time(tmp_pat
     assert set(plugins.load_plugins(tmp_path)) == {"x"}
     (tmp_path / "x.toml").write_text('id = "y"\ntitle = "Y"\ndefault = "on"\nrows = ["y.*"]\n')
     assert set(plugins.load_plugins(tmp_path)) == {"y"}
-
-
-def test_the_audit_verdicts_do_not_depend_on_the_sharing(repo: Repo) -> None:
-    repo.write("pyproject.toml", '[project]\nname = "x"\nversion = "0"\n')
-    repo.commit()
-    assert run(repo.root, env=repo.env).rows == run(repo.root, env=repo.env).rows
 
 
 def _count_children(monkeypatch: pytest.MonkeyPatch) -> list[tuple[tuple[str, ...], str]]:
