@@ -159,7 +159,7 @@ def _guard(args: argparse.Namespace) -> int:
 
 
 def _hook(args: argparse.Namespace) -> int:
-    return gate_hook.run(args.repo.expanduser().resolve())
+    return gate_hook.run(args.repo.expanduser().resolve(), os.environ)
 
 
 def _ratchet(args: argparse.Namespace) -> int:
