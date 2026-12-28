@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import shlex
+import sys
 from dataclasses import replace
 from datetime import date
 from typing import TYPE_CHECKING
@@ -381,9 +383,20 @@ def test_apply_keeps_config_edits_from_earlier_stages_when_deleting_a_waiver(rep
 @pytest.mark.parametrize("delete", [False, True], ids=["shelf-qoh5.24-no-waivers", "shelf-qoh5.24-delete-waiver"])
 def test_apply_receipts_only_the_waiver_cleanup_writes(repo: Repo, monkeypatch: pytest.MonkeyPatch, *, delete: bool) -> None:
     fake_the_cli_tools(repo, monkeypatch)
-    repo.write("pyproject.toml", '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n')
+    repo.write(
+        "pyproject.toml",
+        '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n'
+        '[tool.uv.sources]\nblueprint = { git = "https://github.com/yoselabs/shelf", '
+        'subdirectory = "packages/blueprint", tag = "blueprint-v0.1.0" }\n',
+    )
     repo.write(".config/mise.toml", "[tools]\n")
-    unmarked = repo.write("tests/test_forbidden_word.py", "value = 1\n")
+    repo.fake_tool(repo.bin_dir / "mise", '[{"version": "1.0.0"}]')
+    (repo.bin_dir / "uv").write_text(
+        f'#!/bin/sh\nif [ "$5" = adopt ]; then\nexec {shlex.quote(sys.executable)} -m blueprint gate adopt\nfi\nexit 1\n',
+        encoding="utf-8",
+    )
+    unmarked = repo.write("tests/test_forbidden_word.py", "# remove during adoption\nvalue = 1\n")
+    repo.write("tests/__init__.py", "")
     if delete:
         _waive(repo, 'reason = "r"\nuntil = "2026-12-31"')
         row = replace(_scratch(repo).rows[0], verdict=Verdict.PASSING, excused="")
@@ -392,17 +405,10 @@ def test_apply_receipts_only_the_waiver_cleanup_writes(repo: Repo, monkeypatch: 
     else:
         deletions = ()
 
-    def adopt(*_args: object) -> str:
-        unmarked.write_text("value = 2\n", encoding="utf-8")
-        manifest = repo.root / "pyproject.toml"
-        manifest.write_text(manifest.read_text(encoding="utf-8") + "\n", encoding="utf-8")
-        return ""
-
-    monkeypatch.setattr(floor_adoption, "due", lambda *_args: True)
-    monkeypatch.setattr(floor_adoption, "apply", adopt)
+    assert floor_adoption.due(repo.root, TODAY)
     applied = apply_write.write_plan(repo.root, repo.env, frozenset(), apply_write.Changes({}, deletions), {})
     assert applied.written
-    assert unmarked.read_text(encoding="utf-8") == "value = 2\n"
+    assert unmarked.read_text(encoding="utf-8") == "value = 1\n"
     recorded = receipt.load(repo.root)
     assert {rel for rel, entry in recorded.items() if entry.row == "waivers.delete-unused"} == (
         {".config/blueprint.toml"} if delete else set()
