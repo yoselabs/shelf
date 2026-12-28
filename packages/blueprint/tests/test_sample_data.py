@@ -107,6 +107,8 @@ def test_sample_only_exclusions_need_no_allow_entry_and_old_entries_are_redundan
         'const sample = require("./fixtures/sample.js");\n',
         'const sample = import("./fixtures/sample.js");\n',
         'import {\n value,\n} from "./fixtures/sample.js";\n',
+        'import { "value" as value } from "./fixtures/sample.js";\n',
+        'export { value as "value" } from "./fixtures/sample.js";\n',
     ],
 )
 def test_node_imports_cannot_cross_into_sample_data(repo: Repo, statement: str) -> None:

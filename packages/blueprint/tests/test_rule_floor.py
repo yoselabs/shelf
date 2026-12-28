@@ -872,6 +872,7 @@ _PYPROJECT = '[project]\nname = "c"\nversion = "0.1.0"\ndependencies = ["pydanti
 
 
 def test_fixtures_are_put_back_as_they_were_whatever_a_fixer_did(repo: Repo) -> None:
+    repo.write("pyproject.toml", _PYPROJECT)
     repo.write("tests/fixtures/snap.py", "x=1\n")
     repo.commit()
     held = adoption_moves.protected(repo.root)
@@ -930,7 +931,7 @@ def test_a_fixture_is_linted_but_its_layout_is_never_judged(repo: Repo) -> None:
     assert ("biome:format", "tests/fixtures/parity.json") not in found.lines
     assert ("biome:format", "src/fixtures/parity.json") in found.lines
     assert ("biome:format", "src/kept.json") in found.lines
-    assert ("biome:lint/suspicious/noDoubleEquals", "src/fixtures/a.js") in found.lines
+    assert ("biome:suspicious/noDoubleEquals", "src/fixtures/a.js") in found.lines
 
 
 def test_a_python_fixture_is_linted_but_never_formatted() -> None:

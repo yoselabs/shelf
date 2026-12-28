@@ -367,7 +367,7 @@ def test_a_detection_override_naming_one_file_keeps_that_file_out_of_the_stack(r
     assert "shell" not in result.profile.stacks
     assert result.problems == ()
     assert len(result.notices) == 1
-    assert 'scope = "tools/a.sh"' in result.notices[0]
+    assert "blueprint exception add override detection --reason r --scope tools/a.sh --expires 2099-01-01" in result.notices[0]
 
 
 def test_a_detection_override_needs_a_scope(repo: Repo) -> None:
@@ -383,11 +383,11 @@ def test_an_old_ignore_still_works_and_is_reported_with_its_replacement(repo: Re
     (notice,) = result.notices
     assert "[[profile.ignore]]" in notice
     assert "move it to an [[override]] in .config/blueprint.toml" in notice
-    for line in ('id = "detection"', 'scope = "prototype"', 'reason = "throwaway spikes bind nothing"', "expires = 2099-01-01"):
-        assert line in notice
+    command = "blueprint exception add override detection --reason 'throwaway spikes bind nothing' --scope prototype --expires 2099-01-01"
+    assert command in notice
     text = report.markdown(result)
     assert "[[profile.ignore]]" in text
-    assert '```toml\n[[override]]\nid = "detection"\nscope = "prototype"' in text
+    assert f"```sh\n{command}\n```" in text
     assert notice in json.loads(report.as_json(result))["notices"]
 
 

@@ -61,7 +61,7 @@ def test_a_ruff_exclude_with_no_reason_is_named(repo: Repo) -> None:
     [line] = _problems(repo)
     assert "gen/*" in line
     assert "ruff" in line
-    assert hidden_files.ALLOW_FILE in line
+    assert "blueprint exception add allow <path> --reason <why>" in line
 
 
 def test_every_ruff_exclude_key_counts(repo: Repo) -> None:

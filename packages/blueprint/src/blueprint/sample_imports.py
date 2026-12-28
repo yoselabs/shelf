@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
 _NODE_IMPORT = re.compile(
     r"""/\*[\s\S]*?\*/|//[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`"""
-    r"""|\b(?:import\s*(?:\(\s*|(?=["']))|(?:export|import)\s+[^;]*?\bfrom\s*|require\s*\(\s*)"""
+    r"""|\b(?:import\s*(?:\(\s*|(?=["']))|(?:export|import)\s+(?:[^;"'`{}]|\{[^}]*\})*?\bfrom\s*|require\s*\(\s*)"""
     r"""["'](?P<target>[^"']+)["']"""
 )
 _NODE_ENDINGS = ("", ".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs", ".json", ".vue", ".svelte")

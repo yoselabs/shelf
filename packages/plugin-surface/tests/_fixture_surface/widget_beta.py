@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from plugin_surface import PluginManifest, Unavailable
 
-from _fixture_surface.widget_alpha import Widget
+from .widget_alpha import Widget
 
 
 class BetaWidget:
