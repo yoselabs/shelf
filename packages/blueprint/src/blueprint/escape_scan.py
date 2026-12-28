@@ -88,12 +88,13 @@ def renamed(repo: Path, base: str) -> dict[str, str]:
     return found
 
 
-def paths_at(repo: Path, commit: str) -> tuple[str, ...]:
-    listed = _git(repo, "ls-tree", "-r", "--name-only", "-z", commit)
+def filled_paths_at(repo: Path, commit: str) -> tuple[str, ...]:
+    listed = _git(repo, "ls-tree", "-r", "-l", "-z", commit)
     if listed is None:
         message = f"git cannot list the files at {commit}"
         raise ValueError(message)
-    return tuple(name for name in listed.decode(errors="surrogateescape").split("\0") if name)
+    entries = (entry.partition("\t") for entry in listed.decode(errors="surrogateescape").split("\0") if entry)
+    return tuple(name for meta, _, name in entries if meta.split()[-1] != "0")
 
 
 def blobs(repo: Path, commit: str, paths: Iterable[str]) -> Iterator[tuple[str, bytes]]:

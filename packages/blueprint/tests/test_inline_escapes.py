@@ -477,7 +477,12 @@ def _based_path_setting(repo: Repo, tool: str, pattern: str) -> None:
 @pytest.mark.parametrize("record_moved", [False, True])
 def test_a_setting_follows_exactly_the_files_git_renamed(repo: Repo, tool: str, old: str, new: str, *, record_moved: bool) -> None:
     _based_path_setting(repo, tool, old)
+    repo.write("src/evals/app/__init__.py", "")
+    repo.write("src/evals/app/exports.py", "from evals.old.one import first\nfrom evals.old.two import second\n")
+    repo.commit()
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
     repo.git("mv", "src/evals", "evals")
+    repo.write("evals/app/exports.py", "from evals.new.one import first\nfrom evals.new.two import second\n")
     repo.write("pyproject.toml", _PROJECT + _path_settings(tool, [new]))
     key = _as_rule(f"ruff.per-file-ignores={new}:T201" if tool == "ruff" else f"deptry.extend-exclude={new}") + " pyproject.toml"
     if record_moved:

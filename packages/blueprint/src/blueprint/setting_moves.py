@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from collections import Counter
+from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 from urllib.parse import unquote
 
@@ -31,6 +32,22 @@ def _matched_settings(keys: Iterable[Key], files: Iterable[str]) -> dict[Key, tu
     }
 
 
+def _rewritten_in_a_moved_folder(moved: Mapping[str, str], before: Iterable[str], now: Iterable[str]) -> dict[str, str]:
+    folders: dict[str, set[str]] = {}
+    for new, old in moved.items():
+        if PurePosixPath(new).name == PurePosixPath(old).name:
+            folders.setdefault(PurePosixPath(new).parent.as_posix(), set()).add(PurePosixPath(old).parent.as_posix())
+    held, present = set(before), set(now)
+    found: dict[str, str] = {}
+    for new in present - held - set(moved):
+        sources = folders.get(PurePosixPath(new).parent.as_posix(), set())
+        if len(sources) == 1:
+            old = (PurePosixPath(next(iter(sources))) / PurePosixPath(new).name).as_posix()
+            if old in held and old not in present:
+                found[new] = old
+    return found
+
+
 def renamed(repo: Path, base: str, moved: Mapping[str, str]) -> dict[Key, Key]:
     if not moved:
         return {}
@@ -39,8 +56,11 @@ def renamed(repo: Path, base: str, moved: Mapping[str, str]) -> dict[Key, Key]:
     candidates = {key for key in current if (key[0], moved.get(key[1], key[1])) not in previous}
     if not candidates:
         return {}
-    before = _matched_settings(previous, escape_scan.paths_at(repo, base))
-    after = _matched_settings(candidates, [name for name in paths(repo) if (repo / name).is_file()])
+    held = escape_scan.filled_paths_at(repo, base)
+    now = [name for name in paths(repo) if (repo / name).is_file() and (repo / name).stat().st_size]
+    moved = {**moved, **_rewritten_in_a_moved_folder(moved, held, now)}
+    before = _matched_settings(previous, held)
+    after = _matched_settings(candidates, now)
     pairs = [
         (new, old)
         for new, (kind, covered) in after.items()
