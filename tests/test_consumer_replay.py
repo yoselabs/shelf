@@ -290,7 +290,7 @@ def test_a_candidate_whose_version_is_already_released_elsewhere_is_replayed_und
 def test_a_run_of_part_of_the_consumers_never_writes_the_record_the_tag_reads(tmp_path: Path) -> None:
     record = replay_in(tmp_path)
     shelf = tmp_path / "shelf"
-    cr.write_record(shelf, record, partial=True)
+    cr.write_record(shelf, record, mode="partial")
     assert "no replay record" in (cr.record_problem(shelf, record["sha"]) or "")
 
 

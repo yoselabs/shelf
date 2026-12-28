@@ -4,7 +4,8 @@
 In order, stopping at the first red: the branch can be released (not main, clean, holds origin/main, tag free); every package the gate
 runs (blueprint, gate-runner, gate-runner-python and their workspace dependencies) whose code differs from its version tag gets the next
 minor version (`--package NAME=X.Y.Z` picks another), and floors between the released ones are raised to it; one release commit;
-corpus_diff, consumer_smoke, `just check-all` and consumer_replay on that commit; `check`; then the annotated tags, all on that commit.
+corpus_diff, consumer_smoke, `just check-all` (or a previous guard plus cheap version checks for release-only changes), and consumer_replay
+(an original green trial may be reused after a green upgrade and unchanged consumer commits); `check`; then annotated tags on that commit.
 It never pushes. The tags are pushed before the branch is merged, so main never declares an untagged version, and a red guard leaves
 main untouched. Rerun after a fix: a version that has no tag yet is not bumped again.
 
@@ -30,9 +31,11 @@ from typing import TYPE_CHECKING
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tag_check"))
-import release_blueprint as rb
 import stream_proc
 import tag_check
+
+import release_blueprint as rb
+from tools.release_blueprint import suite_reuse
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -308,7 +311,7 @@ def _judge_corpus(output: str, accepted: str | None) -> None:
         raise ReleaseStopError(msg)
 
 
-def _guard(release: Release, name: str, argv: list[str], accepted: str | None) -> None:
+def _run_guard(release: Release, name: str, argv: list[str], accepted: str | None) -> None:
     log = release.repo / LOGS / f"release-{name}.log"
     sys.stdout.write(f"release: {name} ... (log {log})\n")
     sys.stdout.flush()
@@ -322,6 +325,13 @@ def _guard(release: Release, name: str, argv: list[str], accepted: str | None) -
     if name == "corpus-diff":
         _judge_corpus(output, accepted)
     sys.stdout.write(f"release: ok {name} ({time.monotonic() - start:.0f}s)\n")
+
+
+def _guard(release: Release, name: str, argv: list[str], accepted: str | None) -> None:
+    if name == "check-all":
+        suite_reuse.run(release.repo, lambda step, command: _run_guard(release, step, command, accepted))
+    else:
+        _run_guard(release, name, argv, accepted)
 
 
 def _check(release: Release) -> None:
