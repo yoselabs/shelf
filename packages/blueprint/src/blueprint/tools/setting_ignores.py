@@ -5,6 +5,7 @@ import posixpath
 import tomllib
 from itertools import starmap
 from typing import TYPE_CHECKING
+from urllib.parse import unquote
 
 from blueprint.model_walk import as_list, as_tables, toml_table
 
@@ -171,6 +172,18 @@ def rule(key: str, value: str) -> str:
 def parted(found: str) -> tuple[str, str]:
     key, _, value = found.removeprefix(PREFIX).partition("=")
     return key, value
+
+
+def excluded_path(found: str) -> str | None:
+    key, value = parted(found)
+    if key in {
+        "codespell.skip",
+        "coverage.omit",
+        "deptry.exclude",
+        "deptry.extend-exclude",
+    }:
+        return unquote(value)
+    return None
 
 
 def rules(path: str, text: str) -> list[str]:
