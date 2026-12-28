@@ -151,7 +151,7 @@ def remove_unused(repo: Path, today: date, env: Mapping[str, str]) -> str:
                 "--output-format=json",
                 *group[at : at + _BATCH],
             )
-            done = context.run_fresh(*argv, timeout=_TIMEOUT, cwd=project)
+            done = context.run_fresh(*argv, timeout=_TIMEOUT, cwd=project, env=upgrade_steps.process_environment(env))
             if done is None:
                 return f"the consumer's {floor_ruff.NAME} could not run in {project} (runner missing or timed out)"
             if done.returncode:

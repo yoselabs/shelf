@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Unused-directive cleanup uses the consumer subprocess environment, excluding the applying engine's virtual environment so uv does not warn about a mismatched project environment. Ruff warnings still fail apply.
 - Ruff checks and unused-directive cleanup separate files by their effective config, keeping changed-file lint, whole-repo lint and baseline locks consistent across nested projects (shelf-q8ff). Apply lowers repaired Ruff findings in the rule-floor record without growing counts or changing other tools' records.
 - Unused-directive cleanup runs the consumer's Ruff through its uv project, including a nested Python project, rather than requiring Ruff in the applying engine's environment. Ruff discovers each file's effective configuration as it does in the consumer's gate.
 - On a pin upgrade, `blueprint apply` safely removes unused Ruff directives under the new floor, keeps other codes and code unchanged, and refreshes the shrink-only silencer and size records, including in already-adopted repos.

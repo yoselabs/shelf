@@ -171,11 +171,20 @@ def test_an_apply_that_moves_the_pin_also_leaves_a_plan_with_nothing_to_write(re
 
 
 @pytest.mark.parametrize("stale", ["PLC0415", "F401"])
-def test_an_adopted_repos_pin_upgrade_removes_only_unused_directives(repo: Repo, monkeypatch: pytest.MonkeyPatch, stale: str) -> None:
+@pytest.mark.parametrize("warning", ["", "warning: Ruff configuration is deprecated"])
+def test_an_adopted_repos_pin_upgrade_removes_only_unused_directives(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], stale: str, warning: str
+) -> None:
     _stale_pin_and_a_legacy_part(repo, "blueprint", monkeypatch)
+    repo.env["VIRTUAL_ENV"] = str(repo.root.parent / "engine-build-env")
     repo.write_executable(
         "../bin/uv",
         '#!/bin/sh\n[ "$1 $2 $3 $5" = "run --offline --project ruff" ] || exit 1\n'
+        'if [ -n "$VIRTUAL_ENV" ]; then\n'
+        "  printf 'warning: `VIRTUAL_ENV=%s` does not match the project environment path `.venv` "
+        'and will be ignored\\n\' "$VIRTUAL_ENV" >&2\n'
+        "fi\n"
+        f"[ -z {shlex.quote(warning)} ] || printf '%s\\n' {shlex.quote(warning)} >&2\n"
         f'shift 5\nexec {shlex.quote(sys.executable)} -m ruff "$@"\n',
     )
     repo.write(
@@ -204,7 +213,14 @@ def test_an_adopted_repos_pin_upgrade_removes_only_unused_directives(repo: Repo,
     repo.write(".config/escapes.json", json.dumps(counts))
     repo.commit()
     repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    tree = _tree(repo.root)
     assert _approve(repo) in {0, 1}
+    said = capsys.readouterr()
+    if warning:
+        assert warning in said.out + said.err
+        assert _tree(repo.root) == tree
+        return
+    assert "does not match the project environment" not in said.out + said.err
     after = (repo.root / "src/app.py").read_text()
     assert after == before.replace(f"{stale}, ", "").replace(f", {stale}", "").replace(f"  # noqa: {stale}\n", "\n")
     held = json.loads((repo.root / ".config/escapes.json").read_text())
