@@ -428,10 +428,16 @@ def test_a_second_run_starts_no_test_process(repo: Repo, tmp_path: Path) -> None
     assert count.read_text() == "xyy"
 
 
-def test_a_pytest_cov_unit_never_fails_alone_on_the_whole_repo_floor(tmp_path: Path) -> None:
-    command = unit_runner._command(tmp_path, "pytest-cov", [], ("tests/a",))
-    assert "--cov-fail-under=0" in command
-    assert command.index("--cov-fail-under=0") < command.index("tests/a")
+@pytest.mark.parametrize("mode", ["pytest-cov", "coverage"])
+@pytest.mark.parametrize("args", [[], ["--gate-runner-skip-long"], ["-k", "example"]])
+def test_coverage_units_load_the_budget_policy_and_never_fail_alone_on_the_whole_repo_floor(
+    tmp_path: Path, mode: str, args: list[str]
+) -> None:
+    command = unit_runner._command(tmp_path, mode, args, ("tests/a",))
+    assert command[command.index("-p") + 1] == "gate_runner_python.lanes_plugin"
+    if mode == "pytest-cov":
+        assert "--cov-fail-under=0" in command
+        assert command.index("--cov-fail-under=0") < command.index("tests/a")
 
 
 def _golden_app(repo: Repo) -> None:

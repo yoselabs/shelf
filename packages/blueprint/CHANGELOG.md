@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Everyday tests and hooks inherit gate-runner-python's CPU budget warnings and disabled Hypothesis deadlines. Full-suite and release runs set `GATE_TEST_BUDGET=strict`, retaining both failures; hard process timeouts are unchanged.
 - Counted path exclusions matching only project sample data need no approval and their records no longer fail the escapes check; recorded settings follow git renames only when matched files and rule codes stay the same (shelf-qoh5.26).
 - Default gate and hook test passes exclude `long`, including the slow pass and coverage units; explicit pytest arguments and release runs retain access to it (`just test -m long`, `test-all`, `check-all`). Default receipt keys include the exclusion policy, and explicit selections ignore receipts. Fully deselected coverage units pass; the coverage runner now forwards its slow-pass selector.
 - **Gate-breaking on upgrade:** sample data is recognised only in each manifest project's `tests/fixtures/**` or `evals/**/fixtures/**` (including workspace members). Other `fixtures` and `_fixtures` folders are ordinary code. Comments there are no longer held by a frozen record; comments in sample data are not judged. `layout.sample-data` rejects inbound imports and `conftest.py` or `__init__.py` directly in a fixtures folder; sample-only exclusions need no approval and their allow entries are removed by apply. `evals/` remains optional (shelf-qoh5.25).

@@ -385,7 +385,6 @@
   "type-ignore:attr-defined packages/jsonl-log/tests/test_rotate_lock.py": 1,
   "type-ignore:attr-defined packages/verbs/tests/test_feedback.py": 1,
   "type-ignore:attr-defined packages/verbs/tests/test_server_policy.py": 1,
-  "type-ignore:attr-defined tools/test_budget/test_budget.py": 1,
   "type-ignore:call-arg packages/verbs/tests/test_declare.py": 1,
   "type-ignore:call-overload packages/any-agent/tests/test_answer_strict.py": 1,
   "type-ignore:call-overload packages/any-proc/tests/test_fakes.py": 1,

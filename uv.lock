@@ -3639,6 +3639,7 @@ dependencies = [
 
 [package.optional-dependencies]
 pytest = [
+    { name = "hypothesis" },
     { name = "pytest" },
     { name = "pytest-xdist" },
 ]
@@ -3657,6 +3658,7 @@ requires-dist = [
     { name = "child-env", editable = "packages/child-env" },
     { name = "content-digest", editable = "packages/content-digest" },
     { name = "gate-runner", editable = "packages/gate-runner" },
+    { name = "hypothesis", marker = "extra == 'pytest'", specifier = ">=6.100,<7" },
     { name = "pytest", marker = "extra == 'pytest'", specifier = ">=8" },
     { name = "pytest-xdist", marker = "extra == 'pytest'", specifier = ">=3.6,<4" },
     { name = "stream-proc", editable = "packages/stream-proc" },

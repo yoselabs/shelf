@@ -51,8 +51,7 @@ def _selection(config: gate_units.Config, *, marks: bool, only: str) -> list[str
 
 
 def _command(repo: Path, mode: str, pytest_args: list[str], paths: tuple[str, ...]) -> list[str]:
-    if "--gate-runner-skip-long" in pytest_args:
-        pytest_args = ["-p", "gate_runner_python.lanes_plugin", *pytest_args]
+    pytest_args = ["-p", "gate_runner_python.lanes_plugin", *pytest_args]
     if mode == "pytest-cov":
         return [*toolchain.for_stack("python").argv("pytest", repo), "--cov", "--cov-fail-under=0", *pytest_args, *paths]
     return [*toolchain.for_stack("python").argv("coverage", repo), "run", "-m", "pytest", *pytest_args, *paths]
