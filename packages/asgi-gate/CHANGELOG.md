@@ -4,9 +4,11 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 (the ledger carries that). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).
 
-## 0.5.0
+## Unreleased
 
 - Unreleased: typing declarations ⇒ Python 3.12 annotations; generic subscriptions, call arguments and results unchanged.
+
+## 0.5.0
 
 - added (no existing call changes; `asgi-gate>=0.4` ⇒ `>=0.5` only to use it): `BrowserGuard(..., link_match: Callable[[str], bool] | None = None)`: a cross-site `GET`/`HEAD` `navigate` is also allowed to a path `link_match(path)` accepts, beside `link_paths` and `link_prefixes` (for routes no prefix can say: a single-page app's routes but not its files). Consumer: `link_prefixes=("/ui/",)` loosened to files ⇒ `link_match=is_page_route`
 
