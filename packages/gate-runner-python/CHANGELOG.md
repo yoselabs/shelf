@@ -1,6 +1,6 @@
 # gate-runner-python — changelog (formerly any-gate-python)
 
-## Unreleased
+## 0.6.0
 
 - Selection, fingerprints, read auditing and duration grouping follow uv workspace members; nested workspace selection accepts git paths relative to the repository root. Historical lock inputs resolve their own workspace layout.
 
