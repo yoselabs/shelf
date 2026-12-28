@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Fix: a finishing gate run keeps the lock on its temp folder until the folder is gone, so another run's cleanup cannot remove it first and fail the finished run.
 - Everyday tests and hooks inherit gate-runner-python's CPU budget warnings and disabled Hypothesis deadlines. Full-suite and release runs set `GATE_TEST_BUDGET=strict`, retaining both failures; hard process timeouts are unchanged.
 - Counted path exclusions matching only project sample data need no approval and their records no longer fail the escapes check; recorded settings follow git renames only when matched files and rule codes stay the same (shelf-qoh5.26).
 - Default gate and hook test passes exclude `long`, including the slow pass and coverage units; explicit pytest arguments and release runs retain access to it (`just test -m long`, `test-all`, `check-all`). Default receipt keys include the exclusion policy, and explicit selections ignore receipts. Fully deselected coverage units pass; the coverage runner now forwards its slow-pass selector.

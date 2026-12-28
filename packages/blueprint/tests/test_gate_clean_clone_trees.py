@@ -123,3 +123,21 @@ def test_a_live_run_and_a_recent_unmarked_folder_are_left_alone(temp: Path) -> N
         assert other.is_dir()
     assert not Path(live).exists()
     assert not list(temp.glob(f"blueprint-*{OWNER}"))
+
+
+def test_a_run_that_is_ending_survives_another_runs_cleanup(temp: Path) -> None:
+    close = os.close
+    swept: list[bool] = []
+
+    def close_then_another_run_starts(descriptor: int) -> None:
+        close(descriptor)
+        if not swept:
+            swept.append(True)
+            with scratch_root():
+                pass
+
+    with pytest.MonkeyPatch.context() as patch, scratch_root() as own:
+        patch.setattr(os, "close", close_then_another_run_starts)
+
+    assert swept
+    assert not Path(own).exists()
