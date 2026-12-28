@@ -51,6 +51,7 @@ def test_each_recipe_runs_its_tool_in_the_module_folder_with_the_pinned_binary(r
     assert "    uv run python -I -m blueprint.node_test --coverage\n" in module
 
 
+@pytest.mark.long
 @pytest.mark.parametrize("missing", ["biome.json", "tsconfig.json", "knip.json", ".dependency-cruiser.cjs"])
 def test_a_step_is_rendered_only_for_a_tool_the_folder_configures(repo: Repo, missing: str) -> None:
     _node(repo, config={k: v for k, v in ALL_CONFIG.items() if k != missing})
@@ -149,6 +150,7 @@ def test_check_reports_a_module_justfile_that_does_not_import_its_rendered_part(
     assert any("ui/mod.just" in line for line in render.drift(repo.root))
 
 
+@pytest.mark.long
 @pytest.mark.skipif(shutil.which("just") is None, reason="just is not installed")
 def test_the_rendered_module_is_valid_just_and_check_resolves_it(repo: Repo) -> None:
     _node(repo)

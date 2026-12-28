@@ -41,12 +41,14 @@ def _rows(repo: Repo, config: str | None) -> dict[str, tuple[Verdict, str]]:
     return {r.id: (r.verdict, r.evidence) for r in run(repo.root, concern="hooks", env=repo.env).rows}
 
 
+@pytest.mark.long
 def test_a_lean_config_passes_every_hook_checkpoint(repo: Repo) -> None:
     rows = _rows(repo, _GOOD)
     assert {v for v, _ in rows.values()} == {Verdict.PASSING}
     assert len(rows) == 7
 
 
+@pytest.mark.long
 def test_a_repo_without_a_hook_config_has_nothing_to_judge(repo: Repo) -> None:
     rows = _rows(repo, None)
     assert {v for v, _ in rows.values()} == {Verdict.NOT_APPLICABLE}

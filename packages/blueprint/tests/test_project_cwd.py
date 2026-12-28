@@ -30,11 +30,13 @@ def _rows(repo: Repo, where: Path) -> dict[str, str]:
     return {r.id: r.project for r in scoped(run(root, concern="stack", env=repo.env), project).rows}
 
 
+@pytest.mark.long
 def test_from_the_root_every_project_is_judged(repo: Repo) -> None:
     _two_projects(repo)
     assert {p for p in _rows(repo, repo.root).values() if p} == {"backend", "frontend"}
 
 
+@pytest.mark.long
 def test_from_a_project_folder_only_that_project_is_judged(repo: Repo) -> None:
     _two_projects(repo)
     rows = _rows(repo, repo.root / "frontend")
@@ -42,6 +44,7 @@ def test_from_a_project_folder_only_that_project_is_judged(repo: Repo) -> None:
     assert set(rows.values()) == {"frontend"}
 
 
+@pytest.mark.long
 def test_locate_finds_the_repo_root_and_the_project_folder(repo: Repo) -> None:
     _two_projects(repo)
     assert locate(repo.root, repo.env) == (repo.root.resolve(), ".")

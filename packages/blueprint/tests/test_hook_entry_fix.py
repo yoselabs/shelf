@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint import apply, hook_config
 from blueprint.model import Verdict
 from blueprint.runner import run_audit
@@ -49,6 +50,7 @@ def _row(repo: Repo):
     return next(r for r in run_audit(repo.root, env=repo.env).rows if r.id == _ROW)
 
 
+@pytest.mark.long
 def test_the_same_uv_flags_in_another_order_are_the_recipes_entry(repo: Repo) -> None:
     _arrange(repo, hook="uv run --frozen --project backend blueprint gate hook", gate=_GATE)
     assert _row(repo).verdict is Verdict.PASSING
@@ -67,6 +69,7 @@ def test_an_entry_without_the_recipes_frozen_is_drift_and_the_fix_writes_it_back
     assert f"entry: {_GATE}\n" in (repo.root / hook_config.MOVED).read_text(encoding="utf-8")
 
 
+@pytest.mark.long
 def test_the_fix_writes_the_recipes_entries_and_only_those_lines(repo: Repo) -> None:
     _arrange(
         repo,

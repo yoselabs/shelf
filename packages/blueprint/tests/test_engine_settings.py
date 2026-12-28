@@ -123,6 +123,7 @@ def test_an_unknown_key_of_a_neutral_table_names_the_state_file(repo: Repo) -> N
     assert "gate.lint-path" in problem
 
 
+@pytest.mark.long
 def test_neutral_settings_start_the_stack_steps_and_the_whole_lint(repo: Repo) -> None:
     repo.write(STATE, '[gate]\nspell-paths = ["app"]\n')
     repo.write("backend/app/a.py", "x = 1\n")

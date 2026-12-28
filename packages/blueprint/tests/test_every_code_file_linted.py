@@ -53,6 +53,7 @@ def _push(repo: Repo, tmp_path: Path) -> None:
     repo.git("push", "-q", "-u", "origin", "main")
 
 
+@pytest.mark.long
 @pytest.mark.parametrize("folder", ["", "backend/"])
 def test_lint_reads_the_file(repo: Repo, capfd: pytest.CaptureFixture[str], folder: str) -> None:
     stack = _repo(repo, folder)

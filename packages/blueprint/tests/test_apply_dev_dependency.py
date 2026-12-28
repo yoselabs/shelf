@@ -115,6 +115,7 @@ def _pinned_uv(argv: list[str], cwd: Path) -> int:
     return subprocess.run(["uvx", f"uv@{_PINNED_UV}", *argv[1:]], cwd=cwd, check=False, capture_output=True).returncode
 
 
+@pytest.mark.long
 def test_the_fix_runs_on_the_uv_a2kay_pins_and_leaves_a_locked_shelf_spelled_source(
     repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

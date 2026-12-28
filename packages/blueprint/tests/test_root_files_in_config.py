@@ -196,6 +196,7 @@ def test_in_backend_a_cache_left_at_the_default_is_told_the_setting_with_dot_dot
     assert 'data_file = "../.cache/coverage"' in row.remediation
 
 
+@pytest.mark.long
 def test_in_backend_caches_under_the_repo_cache_folder_pass(repo: Repo) -> None:
     _backend(repo, "../.cache/ruff", "../.cache/coverage")
     assert _row(repo).verdict is Verdict.PASSING

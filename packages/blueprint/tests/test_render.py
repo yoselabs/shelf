@@ -140,6 +140,7 @@ def test_node_install_is_rendered_once_for_either_node_stack(repo: Repo, monkeyp
     assert base.count("    pnpm install --frozen-lockfile\n") == 1
 
 
+@pytest.mark.long
 def test_write_creates_the_parts_and_a_justfile_importing_them(repo: Repo) -> None:
     _python_and_shell(repo)
     render.write(repo.root)
@@ -431,6 +432,7 @@ def _fake_uv(repo: Repo) -> None:
     uv.chmod(0o755)
 
 
+@pytest.mark.long
 @needs_just
 def test_a_consumer_with_a_script_named_like_a_stdlib_module_fails_its_gate_and_passes_without_it(repo: Repo) -> None:
     _python(repo)

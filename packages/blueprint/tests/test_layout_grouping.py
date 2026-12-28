@@ -4,6 +4,7 @@ import dataclasses
 from datetime import date
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint import stack_seam, status
 from blueprint.concerns.layout.grouping import proposal
 from blueprint.model import Verdict
@@ -14,7 +15,6 @@ from hypothesis import strategies as st
 from packages.blueprint.tests.apply_plan_support import fake_the_cli_tools
 
 if TYPE_CHECKING:
-    import pytest
     from blueprint.testing import Repo
 
 _ROW = "layout.service-structure"
@@ -121,6 +121,7 @@ _GRAPHS = st.dictionaries(st.sampled_from(_NAMES), st.sets(st.sampled_from(_NAME
 )
 
 
+@pytest.mark.long
 @given(_GRAPHS)
 def test_any_import_graph_ends_in_the_same_text_whatever_its_order_and_names_no_module_twice(graph: dict[str, list[str]]) -> None:
     out = proposal("pkg/", graph)

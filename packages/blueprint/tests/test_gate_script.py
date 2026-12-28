@@ -24,6 +24,7 @@ def _row(repo: Repo) -> tuple[Verdict, str]:
     return row.verdict, f"{row.evidence} {row.remediation}"
 
 
+@pytest.mark.long
 @needs_just
 def test_a_gate_with_shebang_recipes_fails_naming_each(repo: Repo) -> None:
     repo.write("justfile", _SHEBANG)
@@ -33,12 +34,14 @@ def test_a_gate_with_shebang_recipes_fails_naming_each(repo: Repo) -> None:
     assert "build is a shell shebang" in evidence
 
 
+@pytest.mark.long
 @needs_just
 def test_a_script_gate_with_the_interpreter_setting_passes(repo: Repo) -> None:
     repo.write("justfile", f"{SETTING}\n\ncheck: lint\n\n[script]\nlint:\n    echo lint\n")
     assert _row(repo)[0] is Verdict.PASSING
 
 
+@pytest.mark.long
 @needs_just
 def test_script_bash_without_the_setting_fails(repo: Repo) -> None:
     repo.write("justfile", "check: lint\n\n[script('bash')]\nlint:\n    echo lint\n")
@@ -99,6 +102,7 @@ def test_a_module_is_judged_by_its_own_setting_not_the_roots(repo: Repo) -> None
     assert "module frontend" in evidence
 
 
+@pytest.mark.long
 @needs_just
 def test_a_module_with_its_own_setting_passes(repo: Repo) -> None:
     repo.write("justfile", _MODULE_ROOT)
@@ -125,6 +129,7 @@ def test_a_bare_script_with_no_setting_runs_justs_default_sh_and_fails(repo: Rep
     assert "lint is `[script]`" in evidence
 
 
+@pytest.mark.long
 @needs_just
 def test_a_python_script_needs_no_shell_setting(repo: Repo) -> None:
     repo.write("justfile", "check: lint\n\n[script('python3')]\nlint:\n    print('x')\n")
@@ -155,6 +160,7 @@ def test_a_module_body_declares_the_interpreter_when_its_mod_just_sets_none(repo
     assert SETTING in render.parts(repo.root)[".config/blueprint/modules/ui.just"]
 
 
+@pytest.mark.long
 @needs_just
 def test_a_module_whose_mod_just_sets_its_own_interpreter_gets_none_rendered_and_just_accepts_it(repo: Repo) -> None:
     own = "set script-interpreter := ['bash', '-eu']\nimport '../.config/blueprint/modules/ui.just'\n"
@@ -174,6 +180,7 @@ def test_the_comment_that_mentions_the_setting_is_not_a_declaration(repo: Repo) 
 _BASH = "[script('bash')]\nlint:\n    echo lint\n"
 
 
+@pytest.mark.long
 @needs_just
 def test_a_module_at_a_custom_path_is_judged_by_that_file(repo: Repo) -> None:
     repo.write("justfile", f"{SETTING}\n\nmod web 'custom/path.just'\n\ncheck:\n    true\n")

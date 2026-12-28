@@ -117,6 +117,7 @@ def test_a_node_folder_with_a_lockfile_gets_its_frozen_install_after_the_stack_s
     assert len(ws.calls()) > before
 
 
+@pytest.mark.long
 def test_the_init_waits_for_an_install_already_running_and_reuses_it(ws: Workspace) -> None:
     ws.repo.write("ui/pnpm-lock.yaml", "lock\n")
     ws.repo.write(workspace_init.PATH, workspace_init.render(".", ("ui",)))

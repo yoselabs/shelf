@@ -44,6 +44,7 @@ def test_the_relay_lists_profile_drafts_and_says_none_for_no_friction(repo: Repo
     assert "Friction no checkpoint covers: none" in out
 
 
+@pytest.mark.long
 def test_the_relay_without_a_survey_fails_and_says_so(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
     code, out = _relay(repo, capsys)
     assert code == 1
