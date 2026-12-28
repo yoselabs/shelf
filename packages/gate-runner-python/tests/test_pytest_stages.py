@@ -10,7 +10,7 @@ from concurrent.futures import TimeoutError as FutureTimeoutError
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
-from unittest.mock import DEFAULT, Mock
+from unittest.mock import Mock
 
 import pytest
 from gate_runner import gate_lease
@@ -381,41 +381,41 @@ def test_a_hung_test_is_named_before_its_stage_is_stopped_and_the_stage_before_t
     assert PYTEST_TEST_TIMEOUT_S < run_module.STAGE_IDLE_S < RUNNER_IDLE_S
 
 
+LAUNCH_PROBE = """
+import sys
+from pathlib import Path
+
+if "--gate-runner-lane=LANE" in sys.argv:
+    Path("launched").touch()
+"""
+
+
 @pytest.mark.parametrize("lane", ["serial", "quarantine"])
 @pytest.mark.slow(budget=90, reason="starts real parallel and lane pytest stages against a held serial lease")
 def test_serial_lanes_wait_outside_the_process_timeouts_and_announce_the_holder(
-    project: Callable[..., Path], capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, lane: str
+    project: Callable[..., Path], capsys: pytest.CaptureFixture[str], lane: str
 ) -> None:
     folder = project(a=SERIAL_PROBE.replace("LANE", lane).replace("PARENT", str(os.getpid())))
+    (folder / "conftest.py").write_text(LAUNCH_PROBE.replace("LANE", lane))
     leases = gate_lease.Leases(folder / "leases")
-    released = threading.Event()
-    asked = threading.Event()
-    launched: dict[bool, bool] = {}
-
-    def launching(cmd: list[str], **_: object) -> object:
-        launched[f"--gate-runner-lane={lane}" in cmd] = released.is_set()
-        return DEFAULT
-
-    def asking(**_: object) -> object:
-        asked.set()
-        return DEFAULT
-
-    monkeypatch.setattr(run_module, "run_process", Mock(wraps=run_module.run_process, side_effect=launching))
-    monkeypatch.setattr(run_module, "serial_slot", Mock(wraps=run_module.serial_slot, side_effect=asking))
+    waiting = ""
     with ThreadPoolExecutor(max_workers=1) as pool:
         with leases.acquire("serial", gate_lease.OwnLimit(1), label="other project's serial tests"):
             pending = pool.submit(_run, folder)
-            assert asked.wait(timeout=60)
+            for _ in range(600):
+                waiting += capsys.readouterr().err
+                if "waiting for a serial slot" in waiting:
+                    break
+                threading.Event().wait(0.1)
             with pytest.raises(FutureTimeoutError):
-                pending.result(timeout=1)
-            released.set()
+                pending.result(timeout=2)
+            assert not (folder / "launched").exists()
         outcome = pending.result(timeout=60)
     assert outcome.ok
     assert [stage.name for stage in outcome.stages] == ["parallel", lane]
-    assert launched == {False: False, True: True}
-    waiting = capsys.readouterr().err
     assert "waiting for a serial slot" in waiting
     assert "other project's serial tests" in waiting
+    assert (folder / "launched").exists()
     assert (folder / "ran").read_text() == lane
     assert not leases.holders("serial", gate_lease.OwnLimit(1))
 
