@@ -6,11 +6,13 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import hidden_files
+from blueprint import hidden_files, status
 from blueprint.model import Verdict
 from blueprint.runner import run, run_audit
 from hypothesis import given
 from hypothesis import strategies as st
+
+from packages.blueprint.tests.apply_plan_support import fake_the_cli_tools
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -283,3 +285,120 @@ def test_an_allow_entry_for_an_exclusion_that_hides_nothing_is_reported(repo: Re
     _python(repo, '[tool.ruff]\nextend-exclude = [".dev"]\n', {"src/x/__init__.py": ""})
     _allow(repo, '".dev" = "git-ignored dev data"\n')
     assert any(".dev" in line and "no longer hides anything" in line for line in _problems(repo))
+
+
+@pytest.mark.parametrize(("folder", "name"), [("src", ".secret.py"), ("tools", "x.config.py")])
+@pytest.mark.parametrize("suffix", ["", "/*", "/**"])
+def test_folder_exclusions_of_unusual_python_names_still_need_the_owners_yes(repo: Repo, folder: str, name: str, suffix: str) -> None:
+    subject = folder + suffix
+    repo.write("pyproject.toml", _PYPROJECT + f'[tool.ruff]\nexclude = ["{subject}"]\n')
+    repo.write("uv.lock", "version = 1\n")
+    repo.write(f"{folder}/{name}", "value = 1\n")
+    rows = {r.id: r for r in run(repo.root, env=repo.env, today=_TODAY).rows}
+    assert rows[_ROW].verdict is Verdict.FAILING, rows[_ROW].evidence
+    assert subject in rows[_ROW].evidence
+    repo.write(hidden_files.ALLOW_FILE, f'[allow]\n"{subject}" = "handwritten code"\n')
+    rows = {r.id: r for r in run(repo.root, env=repo.env, today=_TODAY).rows}
+    assert rows[_ROW].verdict is Verdict.PASSING, rows[_ROW].evidence
+    assert rows["layout.exceptions-confirmed"].verdict is Verdict.FAILING, rows["layout.exceptions-confirmed"].evidence
+    planned = status.judged(repo.root, repo.env, audit=False, concern=None)
+    assert not planned.run.allow_deletions
+
+
+@pytest.mark.parametrize("suffix", ["", "/*", "/**"])
+@pytest.mark.parametrize("proof", ["build", "generated", "components", "unbuilt", "unlocked", "unselected", "ungenerated", "mixed"])
+@pytest.mark.parametrize("record", ['"old exception"', '{ reason = "old", decided_by = "owner", confirmed_on = 2026-12-01 }'])
+def test_hidden_output_needs_no_exception_only_when_the_gate_proves_it(repo: Repo, suffix: str, proof: str, record: str) -> None:
+    repo.declare_module("frontend")
+    state = (repo.root / ".config/blueprint.toml").read_text(encoding="utf-8")
+    repo.write(".config/blueprint.toml", state + 'build = "frontend/dist"\n')
+    repo.write("frontend/package.json", "{}\n")
+    if proof != "unlocked":
+        repo.write("frontend/pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+    if proof != "unbuilt":
+        repo.write("frontend/vite.config.ts", "export default {}\n")
+    if proof == "unselected":
+        repo.declare_module("aaa")
+        repo.write("aaa/pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+    output = "src/gen" if proof in {"generated", "ungenerated", "mixed"} else "dist"
+    target = "components.json" if proof == "components" else output + suffix
+    generated = (
+        '[[tool.blueprint.gate.generated]]\nname = "api"\ncommand = "python scripts/api.py --out {out}"\noutputs = ["frontend/src/gen"]\n'
+    )
+    if proof == "ungenerated":
+        generated = generated.replace("{out}", ".")
+    repo.write("backend/pyproject.toml", _PYPROJECT + generated)
+    repo.write("backend/uv.lock", "version = 1\n")
+    repo.write("frontend/biome.json", '{"files": {"includes": ["**", "!' + target + '"]}}\n')
+    repo.write("frontend/components.json", "{}\n")
+    repo.write(f"frontend/{output}/x.ts", "export {}\n")
+    if proof == "mixed":
+        target = "src" + suffix
+        repo.write("frontend/biome.json", '{"files": {"includes": ["**", "!' + target + '"]}}\n')
+        repo.write("frontend/src/handwritten.ts", "export {}\n")
+    needed = proof in {"unbuilt", "unlocked", "unselected", "ungenerated", "mixed"}
+    rows = {r.id: r for r in run(repo.root, env=repo.env, today=_TODAY).rows}
+    assert rows[_ROW].verdict.is_bad is needed, rows[_ROW].evidence
+    repo.write(hidden_files.ALLOW_FILE, '[allow]\n"frontend/' + target + '" = ' + record + "\n")
+    rows = {r.id: r for r in run(repo.root, env=repo.env, today=_TODAY).rows}
+    assert rows[_ROW].verdict is Verdict.PASSING, rows[_ROW].evidence
+    assert rows["layout.exceptions-confirmed"].verdict.is_bad is (needed or "decided_by" in record), rows[
+        "layout.exceptions-confirmed"
+    ].evidence
+
+
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+@pytest.mark.parametrize("spelling", ["inline", "table", "dotted"])
+def test_apply_deletes_recognised_allow_entries_preserving_every_other_byte(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, newline: str, spelling: str
+) -> None:
+    fake_the_cli_tools(repo, monkeypatch)
+    repo.write("pyproject.toml", _PYPROJECT)
+    repo.write(".config/mise.toml", "[tools]\n")
+    repo.declare_module("frontend")
+    state = (repo.root / ".config/blueprint.toml").read_text(encoding="utf-8")
+    repo.write(".config/blueprint.toml", state + 'build = "frontend/dist"\n')
+    repo.write("frontend/package.json", "{}\n")
+    repo.write("frontend/pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+    repo.write("frontend/vite.config.ts", "export default {}\n")
+    repo.write("frontend/dist/x.js", "export {}\n")
+    repo.write("frontend/src/gen/api.ts", "export {}\n")
+    repo.write("frontend/src/own.ts", "export {}\n")
+    repo.write("frontend/components.json", "{}\n")
+    repo.write("frontend/biome.json", '{"files":{"includes":["**", "!dist", "!src/gen", "!components.json", "!src/own.ts"]}}\n')
+    repo.write(
+        "pyproject.toml",
+        _PYPROJECT + ('[[tool.blueprint.gate.generated]]\nname = "api"\ncommand = "echo {out}"\noutputs = ["frontend/src/gen"]\n'),
+    )
+    prefix = "# café\n[allow] # keep\n"
+    dead = (
+        '"frontend/src/gen" = "generated"\n'
+        '"frontend/dist" = { reason = "old" }\n'
+        '"frontend/dist/*" = ""\n'
+        '"frontend/components.json" = "config"\n'
+    )
+    suffix = '\n# keep this comment\n"frontend/src/own.ts" = "owner still needed"\n'
+    if spelling == "table":
+        dead = (
+            '[allow."frontend/src/gen"]\nreason = """generated\n[allow.fake]\n"""\n'
+            '[allow."frontend/dist"]\nreason = "old"\n'
+            '[allow."frontend/dist/*"]\nreason = ""\n'
+            '[allow."frontend/components.json"]\nreason = "config"\n'
+        )
+        suffix = '\n# keep this comment\n[allow."frontend/src/own.ts"]\nreason = "owner still needed"\n'
+    elif spelling == "dotted":
+        dead = dead.replace(' = "generated"', '.reason = "generated"').replace(' = "config"', '.reason = "config"')
+    path = repo.write(hidden_files.ALLOW_FILE, "")
+    original = (prefix + dead + suffix).replace("\n", newline).encode()
+    path.write_bytes(original)
+    planned = status.judged(repo.root, repo.env, audit=False, concern=None)
+    found = status.build(repo.root, repo.env, planned.run, planned.fixable)
+    assert path.read_bytes() == original
+    assert hidden_files.ALLOW_FILE in status.text(found)
+    drifted = original.replace(b"# ", b"# changed ", 1)
+    path.write_bytes(drifted)
+    assert status.apply(repo.root, repo.env, found.digest) == 2
+    assert path.read_bytes() == drifted
+    path.write_bytes(original)
+    assert status.apply(repo.root, repo.env, found.digest) in {0, 1}
+    assert path.read_bytes() == (prefix + suffix).replace("\n", newline).encode()

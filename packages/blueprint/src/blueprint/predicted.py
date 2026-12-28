@@ -5,7 +5,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import apply, audit_clone, init, mise_trust, reconcile, waiver_cleanup
+from blueprint import allow_cleanup, apply, audit_clone, hidden_files, init, mise_trust, reconcile, waiver_cleanup
 from blueprint.audit_memory import Answers
 from blueprint.model import Context
 from blueprint.profile import detect, load_state
@@ -40,7 +40,7 @@ def judge(
     drift: Sequence[str],
     judge_at: Callable[[Path, Mapping[str, str], Answers | None], Run],
 ) -> Planned:
-    if not _has_writes(repo, env, drift) and not load_state(repo).waivers:
+    if not _has_writes(repo, env, drift) and not load_state(repo).waivers and not hidden_files.redundant(repo):
         return _as_it_is(judge_at(repo, env, None))
     context = Context(repo=repo, profile=detect(repo, load_state(repo)), env=dict(env))
     with tempfile.TemporaryDirectory(prefix="blueprint-plan-") as tmp:
@@ -60,8 +60,13 @@ def judge(
             memory.rewind(fixed)
             found = judge_at(copy, in_copy, memory)
         deletions = waiver_cleanup.plan(copy, found.rows)
+        allows = allow_cleanup.plan(copy)
+        if allows:
+            written = allow_cleanup.write(copy, allows)
+            memory.rewind(written)
+            found = judge_at(copy, in_copy, memory)
         if deletions:
             written = waiver_cleanup.write(copy, deletions)
             memory.rewind(written)
             found = judge_at(copy, in_copy, memory)
-        return Planned(replace(found, waiver_deletions=deletions), fixable)
+        return Planned(replace(found, waiver_deletions=deletions, allow_deletions=allows), fixable)

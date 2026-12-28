@@ -21,6 +21,7 @@ class Deletion:
     before: bytes
     after: bytes
     tables: tuple[Table, ...]
+    kind: str = "waiver"
 
     @property
     def ids(self) -> tuple[str, ...]:
@@ -28,7 +29,7 @@ class Deletion:
 
     @property
     def steps(self) -> tuple[str, ...]:
-        return tuple(f"delete unused waiver {wid!r} from {self.path}" for wid in self.ids)
+        return tuple(f"delete unused {self.kind} {wid!r} from {self.path}" for wid in self.ids)
 
     @property
     def diff(self) -> str:

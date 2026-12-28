@@ -5,7 +5,8 @@ from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint.config_at import as_table, files_under, grep, reaches, read_toml
+from blueprint import gate_py, node_gate
+from blueprint.config_at import as_table, files_under, grep, norm, reaches, read_toml
 from blueprint.exemption import Shape
 from blueprint.model_walk import python_folder
 from blueprint.profile import load_state
@@ -46,7 +47,7 @@ def _node(repo: Path, folder: str) -> list[Hider]:
 
 
 _LOCK = re.compile(r"(?:[-.]lock\.(?:json|ya?ml|toml)|\.lockb?)$")
-_TOOL_CONFIG = re.compile(r"(?:biome|knip|package|tsconfig[\w.-]*)\.jsonc?$|\.config\.")
+_TOOL_CONFIG = re.compile(r"(?:biome|components|knip|package|tsconfig[\w.-]*)\.jsonc?$|\.config\.")
 
 
 def _not_code(subject: str) -> bool:
@@ -60,8 +61,37 @@ def _worth_listing(hider: Hider, files: set[str]) -> bool:
     return any(reaches(hider.subject, f) for f in files)
 
 
+def _proved_outputs(repo: Path) -> tuple[str, ...]:
+    node = node_gate.plan(repo)
+    build = (
+        (node.build,) if node and node.build and any(s.rsplit("::", 1)[-1] in {"build-check", "ui-build-check"} for s in node.steps) else ()
+    )
+    return tuple(norm(p) for p in (*build, *(p for g in gate_py.generated(repo) for p in g.outputs)))
+
+
+def _under_output(subject: str, outputs: tuple[str, ...]) -> bool:
+    path = norm(subject)
+    return any(path == output or path.startswith(f"{output}/") for output in outputs)
+
+
+def redundant(repo: Path) -> frozenset[str]:
+    allow = as_table(read_toml(repo / ALLOW_FILE).get("allow"))
+    if not allow:
+        return frozenset()
+    outputs = _proved_outputs(repo)
+    files = files_under(repo, ".", ("",))
+    out = set()
+    for key in allow:
+        covered = [f for f in files if reaches(key, f) or allowed(key, f)]
+        derived = _under_output(key, outputs) or (bool(covered) and all(_under_output(f, outputs) for f in covered))
+        if derived or (covered == [key] and _not_code(key)):
+            out.add(key)
+    return frozenset(out)
+
+
 def found(repo: Path) -> list[Hider]:
-    files = set(files_under(repo, ".", ("",)))
+    outputs = _proved_outputs(repo)
+    files = {f for f in files_under(repo, ".", ("",)) if not _under_output(f, outputs)}
     python = {f for f in files if f.endswith(_PYTHON_CODE)}
     folders = sorted({m.path for m in load_state(repo).modules if m.stack == "node"})
     seen: set[tuple[str, str]] = set()
@@ -95,11 +125,14 @@ def judged(repo: Path, today: date) -> tuple[list[str], int]:
     try:
         allow = as_table(read_toml(repo / ALLOW_FILE).get("allow"))
         hiders = found(repo)
+        obsolete = redundant(repo)
     except ValueError as exc:
         return [f"{exc}; fix the file, the audit cannot judge what is hidden"], 0
     missing = _with_no_reason(hiders, allow)
     out = [f"{h.subject}: {h.kind}; write its reason in {ALLOW_FILE}, or remove the ignore" for h in missing]
     for key, entry in sorted(allow.items()):
+        if key in obsolete:
+            continue
         record = Shape.ALLOW.parse(entry, subject=key)
         reason = record.reason
         if not reason.strip():
