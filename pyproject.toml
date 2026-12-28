@@ -711,6 +711,10 @@ repo-tests = "tests"
 ".config/gitleaks.toml" = ["blueprint"]
 ".config/mise.*" = ["blueprint"]
 ".config/pre-commit-config.yaml" = ["blueprint"]
+".config/rule-floor.json" = ["blueprint"]
+".config/escapes.json" = ["blueprint"]
+".config/setting-ignores.json" = ["blueprint"]
+".config/constructs.json" = ["blueprint"]
 
 # What each repo test (tests/test_*.py) reads, as fnmatch globs (`*` crosses `/`): a test runs when a path it reads changed, else it is skipped.
 # `*`: what every test sees (the root conftest and its plugins, the pytest settings, the lock, the shared helpers in tests/). A test no key
@@ -718,7 +722,7 @@ repo-tests = "tests"
 # Whole-repo scans stay triggered by any change in what they scan; a docs-only or yaml-only change skips them. the arch-scans step
 # (gate_runner_python.reads_audit.audit_repo_tests) fails when a test is not keyed or names a top-level path no pattern of its key covers.
 [tool.gate-runner.python.repo-reads]
-"test_package_test_selection.py" = ["packages/*", "pyproject.toml"]
+"test_package_test_selection.py" = ["packages/*", "pyproject.toml", ".config/*", "docs/*", "tests/*"]
 "*" = [
     "conftest.py",
     "pyproject.toml",
@@ -732,7 +736,7 @@ repo-tests = "tests"
 ]
 "test_adr_distillation.py" = ["docs/*"]
 "test_api_surface.py" = ["README.md", "packages/*/README.md", "packages/*/src/*", "tools/*"]
-"test_one_gate_per_tree.py" = [".config/*", "packages/*/src/*"]
+"test_one_gate_per_tree.py" = [".config/*", "packages/blueprint/src/*", "packages/gate-runner-python/src/*"]
 "test_arch_atomic_writes.py" = ["!packages/*", "!tools/*", "packages/any-arch/src/*", "tools/scan_rules/arch_tests.py", "tools/scan_rules/*", "!packages/*/src/*"]
 "test_arch_bool_modes.py" = ["!packages/*/src/*", "packages/any-arch/src/*", "tools/scan_rules/arch_tests.py"]
 "test_arch_bounded_retry.py" = ["!packages/*/src/*", "packages/any-arch/src/*", "tools/scan_rules/arch_tests.py"]
@@ -775,7 +779,7 @@ repo-tests = "tests"
 "test_arch_threads.py" = ["!packages/*/src/*", "!tools/*", "packages/any-arch/src/*", "tools/scan_rules/arch_tests.py"]
 "test_arch_time_json.py" = ["!packages/*/src/*", "!tools/*", "packages/any-arch/src/*", "tools/scan_rules/arch_tests.py"]
 "test_arch_ttl_cache.py" = ["packages/*/src/*"]
-"test_any_sandbox.py" = ["*"]
+"test_any_sandbox.py" = ["packages/any-sandbox/src/*", "packages/any-sandbox/pyproject.toml"]
 "test_blueprint_skill.py" = ["skills/*", ".config/*"]
 "test_catalog_projection.py" = ["catalog/*", "tools/*", "use-cases/*"]
 "test_catalog_release_is_current.py" = ["catalog/*", "packages/*/pyproject.toml", "packages/*/src/*", "skills/*"]
@@ -797,8 +801,8 @@ repo-tests = "tests"
 "test_version_watch.py" = ["tools/*"]
 "test_stale_pins.py" = ["tools/*"]
 "test_fleet_report.py" = [".config/*", "docs/*", "justfile", "tools/*"]
-"test_preset_refresh_script.py" = ["packages/*/src/*", "tools/*"]
-"test_preset_snapshot_is_fresh.py" = ["packages/*/src/*"]
+"test_preset_refresh_script.py" = ["packages/blueprint/src/*", "packages/gate-runner-python/src/*", "tools/*"]
+"test_preset_snapshot_is_fresh.py" = ["packages/blueprint/src/*", "packages/gate-runner-python/src/*"]
 "test_scripts_answer_help.py" = ["packages/*/bench/*", "packages/*/src/*", "tools/*"]
 "test_shelf_discovery_on_this_repo.py" = ["packages/*"]
 "test_size_caps.py" = ["packages/*/pyproject.toml", "packages/*/src/*", "packages/*/tests/*", "tests/*", "tools/*"]

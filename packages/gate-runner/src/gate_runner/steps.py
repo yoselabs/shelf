@@ -159,7 +159,6 @@ def run_steps(
 ) -> Report:
     own = terminal is None
     tty = os.dup(2) if own else terminal
-    child_env = announce(env, tty)
     results: dict[str, Step] = {}
     skipped = dict(skip or {})
     began = time.monotonic()
@@ -169,6 +168,7 @@ def run_steps(
     beat = Beat(heartbeat, progress) if progress is not None and heartbeat > 0 else None
 
     with tempfile.TemporaryDirectory() as scratch:
+        child_env = {**announce(env, tty), "GATE_RUN_CACHE": str(Path(scratch) / "plans")}
         folder = logs if logs is not None else Path(scratch)
 
         def one(name: str) -> None:

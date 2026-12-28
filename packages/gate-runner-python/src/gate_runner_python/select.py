@@ -143,16 +143,22 @@ def wideners(repo: Path, changed: list[str], rules: Rules | None = None) -> list
 def affected(
     repo: Path, changed: list[str] | None, lock: Callable[[], set[str] | None] | None = None, rules: Rules | None = None
 ) -> list[str]:
+    return selection(repo, changed, lock, rules)[0]
+
+
+def selection(
+    repo: Path, changed: list[str] | None, lock: Callable[[], set[str] | None] | None = None, rules: Rules | None = None
+) -> tuple[list[str], set[str]]:
     rules = rules or Rules.load(repo)
     if changed is None:
-        return everything(repo, rules)
+        return everything(repo, rules), set(workspace(repo)[0])
     changed = [local_path(repo, p) for p in changed]
     graph, plugins = workspace(repo)
-    rules = with_test_readers(repo, rules, set(graph), plugins)
+    rules = rules if rules.known_files is not None else with_test_readers(repo, rules, set(graph), plugins)
     seen = _reached(repo, changed, lock, rules)
     directories = member_dirs(repo)
     tests = (f"{directories[d]}/tests" for d in sorted(seen) if (repo / directories[d] / "tests").is_dir())
-    return [*_fitness(repo, changed, rules), *tests]
+    return [*_fitness(repo, changed, rules), *tests], seen
 
 
 def everything(repo: Path, rules: Rules | None = None) -> list[str]:
@@ -243,11 +249,19 @@ def fingerprint(
     env: Mapping[str, str] | None = None,
 ) -> str:
     rules = with_test_readers(repo, rules or Rules.load(repo), set(graph), workspace(repo)[1])
-    return _fingerprint(repo, graph, package, exports, rules, ids=_tree_ids(repo, _wanted(graph, rules, repo), env))
+    ids = _tree_ids(repo, _wanted(graph, rules, repo), env)
+    return _fingerprint(repo, graph, package, exports, rules, directories=member_dirs(repo), ids=ids)
 
 
 def _fingerprint(
-    repo: Path, graph: dict[str, set[str]], package: str, exports: dict[str, str] | None, rules: Rules | None, *, ids: dict[str, str] | None
+    repo: Path,
+    graph: dict[str, set[str]],
+    package: str,
+    exports: dict[str, str] | None,
+    rules: Rules | None,
+    *,
+    directories: dict[str, str],
+    ids: dict[str, str] | None,
 ) -> str:
     digest = hashlib.sha256()
 
@@ -258,7 +272,7 @@ def _fingerprint(
             digest.update((repo / rel).read_bytes())
 
     for name in sorted(_closure(graph, package)):
-        directory = member_dirs(repo)[name]
+        directory = directories[name]
         prefix = f"{directory}/"
         if ids is not None:
             for rel, oid in sorted(ids.items()):
@@ -285,14 +299,25 @@ def _fingerprint(
     return digest.hexdigest()
 
 
-def plan(repo: Path, paths: list[str], exporter: Exporter = package_exports, env: Mapping[str, str] | None = None) -> list[tuple[str, str]]:
+def plan(
+    repo: Path, paths: list[str], exporter: Exporter = package_exports, env: Mapping[str, str] | None = None, *, rules: Rules | None = None
+) -> list[tuple[str, str]]:
     graph, plugins = workspace(repo)
     directories = member_dirs(repo)
     keyed = {name for p in paths if (package := owner(p, directories)) is not None for name in _closure(graph, package)}
     exports = _exports(repo, keyed, exporter)
-    rules = with_test_readers(repo, Rules.load(repo), set(graph), plugins)
+    rules = rules or Rules.load(repo)
+    rules = rules if rules.known_files is not None else with_test_readers(repo, rules, set(graph), plugins)
     ids = _tree_ids(repo, _wanted(graph, rules, repo), env) if keyed else None
-    return [(p, _fingerprint(repo, graph, package, exports, rules, ids=ids) if (package := owner(p, directories)) else "") for p in paths]
+    return [
+        (
+            p,
+            _fingerprint(repo, graph, package, exports, rules, directories=directories, ids=ids)
+            if (package := owner(p, directories))
+            else "",
+        )
+        for p in paths
+    ]
 
 
 def wide_alarm(repo: Path, paths: list[str]) -> str | None:

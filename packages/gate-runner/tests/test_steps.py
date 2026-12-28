@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from gate_runner.errors import StoppedError
+from gate_runner.notice import scrub
 from gate_runner.steps import INTERNAL, _run_threads, run_steps
 
 from .cli_support import run_gate_cli
@@ -71,6 +72,19 @@ def test_every_step_passing_makes_a_pass_and_one_timing_line(fake: str) -> None:
 def test_the_steps_run_at_once(fake: str, tmp_path: Path) -> None:
     done = _steps(fake, "one", "two", MEET=str(tmp_path))
     assert done.returncode == 0
+
+
+def test_each_steps_run_gives_its_children_one_temporary_plan_cache(tmp_path: Path) -> None:
+    runner = tmp_path / "runner"
+    runner.write_text('#!/bin/sh\nprintf "%s" "$GATE_RUN_CACHE"\n')
+    runner.chmod(0o755)
+    first = run_steps(["one", "two"], runner=str(runner), env={})
+    second = run_steps(["one"], runner=str(runner), env={})
+    locations = [step.log for step in first.steps]
+    assert locations[0]
+    assert locations[0] == locations[1]
+    assert second.steps[0].log != locations[0]
+    assert not Path(locations[0]).exists()
 
 
 @pytest.mark.parametrize("failed", [(), ("lint",), ("types",), ("lint", "types")])
@@ -380,3 +394,7 @@ def test_a_step_is_told_its_gates_descriptor_and_its_identity_whatever_the_outer
     assert told is not None, done.stderr
     assert told.group(1) != "99"
     assert told.group(2) != "1:2"
+
+
+def test_a_step_s_plan_cache_never_reaches_the_runner_of_a_test_suite() -> None:
+    assert scrub({"GATE_RUN_CACHE": "/plans", "KEPT": "1"}) == {"KEPT": "1"}
