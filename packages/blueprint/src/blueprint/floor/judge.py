@@ -11,7 +11,7 @@ from blueprint.model import as_list, toml_table
 from blueprint.model_walk import listed_once
 from blueprint.profile import load_state
 from blueprint.projects import fixture_roots
-from blueprint.tools import floor_biome, floor_ruff, setting_ignores
+from blueprint.tools import floor_biome, floor_python, floor_ruff, setting_ignores
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -101,6 +101,8 @@ class Judge:
             )
 
     def settings(self, file: str, tool: str, settings: Settings, weakens: Allowed) -> None:
+        if lowered := floor_python.weakness(self.repo, file, tool, settings):
+            self.refuse(file, *lowered)
         for key, value in _flat(settings):
             if key.endswith("per-file-ignores") and tool == floor_ruff.NAME:
                 self.per_file_ignores(file, f"{tool}.{key}", value)

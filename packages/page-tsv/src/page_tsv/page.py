@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 T = TypeVar("T")
 
 
-def _item_columns(page: Page[T]) -> list[str]:
+def _item_columns[T](page: Page[T]) -> list[str]:
     items_field = type(page).model_fields.get("items")
     if items_field is not None:
         ann = items_field.annotation
@@ -36,7 +36,7 @@ def assemble_page_envelope(envelope_no_items: Mapping[str, object], rows: Sequen
     return json.dumps(envelope, separators=(",", ":"), ensure_ascii=False)
 
 
-def encode_page_tsv(page: Page[T]) -> str:
+def encode_page_tsv[T](page: Page[T]) -> str:
     return assemble_page_envelope(
         page.model_dump(mode="json", exclude={"items"}),
         list(page.items),

@@ -6,7 +6,7 @@ import re
 from dataclasses import dataclass
 from enum import StrEnum
 from functools import partial
-from typing import TYPE_CHECKING, Generic, TypeVar
+from typing import TYPE_CHECKING, TypeVar
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -47,12 +47,12 @@ class ParseError(LlmWobbleError):
 
 
 @dataclass(frozen=True, slots=True)
-class Wobbled(Generic[T_co]):
+class Wobbled[T_co]:
     value: T_co
     recovered_fields: tuple[str, ...]
 
 
-def unwrap(w: Wobbled[T]) -> T:
+def unwrap[T](w: Wobbled[T]) -> T:
     return w.value
 
 
@@ -180,7 +180,7 @@ def _apply_field(
     raise RuntimeError(msg)
 
 
-def parse_with_policy(
+def parse_with_policy[T](
     raw: str,
     *,
     policies: Mapping[str, WobblePolicy],
@@ -226,7 +226,7 @@ def parse_with_policy(
     return Wobbled(value=value_out, recovered_fields=tuple(recovered))
 
 
-def parse_list_with_policy(
+def parse_list_with_policy[T](
     raw: str,
     *,
     item: Callable[[dict[str, object]], T | None],

@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, TypeAlias
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     import sqlite3
     from collections.abc import Sequence
 
-SqlValue: TypeAlias = str | int | float | bytes | None
+SqlValue = str | int | float | bytes | None
 
 
 def _identifier(name: str) -> str:
