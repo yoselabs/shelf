@@ -62,7 +62,7 @@ def _test_imports(repo: Path, files: list[str], test_files: set[str], packages: 
         for reference in _imports(tree, rel):
             candidates = modules.get(reference, set()) | ({reference} if reference in test_files else set())
             if reference.startswith("packages/") and "/tests/" in reference:
-                candidates |= {reference + ".py"}
+                candidates.add(reference if reference.endswith(".py") or any(c in reference for c in "*?[") else reference + ".py")
             if not reference.startswith("packages/") and owner and any(p.startswith(f"packages/{owner}/tests/") for p in candidates):
                 candidates = {p for p in candidates if p.startswith(f"packages/{owner}/tests/")}
             for target in candidates:
@@ -92,6 +92,12 @@ def _root_reads(rules: Rules, imports: dict[str, set[str]]) -> dict[str, tuple[s
     return {key: tuple(sorted(paths)) for key, paths in reads.items()}
 
 
+def _suite_targets(rel: str, targets: set[str], test_files: set[str], rules: Rules) -> set[str]:
+    if rules.repo_tests and rel.startswith(f"{rules.repo_tests}/") and PurePosixPath(rel).name.startswith("test_"):
+        return set()
+    return targets if rel in test_files else {target for target in targets if not any(c in target for c in "*?[")}
+
+
 def with_test_readers(repo: Path, rules: Rules, packages: set[str], plugins: set[str]) -> Rules:
     files = Rules(reads={"*": ("*",)}).read_files(repo, "*")
     files = [rel for rel in files if not SKIPPED_DIRS & set(rel.split("/"))]
@@ -109,7 +115,7 @@ def with_test_readers(repo: Path, rules: Rules, packages: set[str], plugins: set
         reads.setdefault(f"packages/{plugin}/tests/*", set()).update(packages)
     for rel, targets in imports.items():
         owner = _owner(rel, packages)
-        for target in targets:
+        for target in _suite_targets(rel, targets, test_files, rules):
             if _owner(target, packages) != owner or rel not in test_files:
                 reads.setdefault(target, set()).update({owner} if owner and rel in test_files else packages)
     pending = [rel for rel in imports if rel in test_files]
