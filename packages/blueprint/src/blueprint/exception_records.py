@@ -69,6 +69,10 @@ class Record:
     inline_key: int | None = None
 
     @property
+    def approved_claim(self) -> str:
+        return str(self.data.get("approved_claim", ""))
+
+    @property
     def id(self) -> str:
         fixed = {k: v for k, v in self.data.items() if k not in _CHANGING_KEYS}
         value = [self.file, self.kind, self.path, self.occurrence, fixed]

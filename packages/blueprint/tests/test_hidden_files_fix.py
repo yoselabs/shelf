@@ -206,7 +206,7 @@ def test_two_python_services_keep_the_existing_row_behavior_and_allow_entries(re
     before = path.read_bytes()
     row = next(r for r in run(repo.root, env=repo.env).rows if r.id == _ROW)
     assert row.verdict is Verdict.FAILING
-    assert "no longer hides anything; delete its entry" in row.evidence
+    assert "no longer hides anything; blueprint exception no <id> removes its entry" in row.evidence
     assert "blueprint apply" not in row.evidence
     assert allow_cleanup.write(repo.root, allow_cleanup.plan(repo.root)) == frozenset()
     assert path.read_bytes() == before

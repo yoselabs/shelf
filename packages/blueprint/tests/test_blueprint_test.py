@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import json
 import os
 import shutil
+import sys
 import tempfile
 import threading
 from pathlib import Path
@@ -252,7 +254,14 @@ _SLOW = _WORKSPACE + '[tool.blueprint.test]\nmarks = "not slow"\n'
 
 
 def _tests(seen: list[tuple[list[str], str | None]]) -> list[tuple[list[str], str | None]]:
-    return [(cmd, stdin) for cmd, stdin in seen if stdin is not None and "gate_runner" in cmd and "test" in cmd]
+    tests: list[tuple[list[str], str | None]] = []
+    for cmd, stdin in seen:
+        if stdin is not None and "gate_runner" in cmd:
+            if "test-series" in cmd:
+                tests.extend(([sys.executable, "-m", "gate_runner", *row["argv"]], row["plan"]) for row in json.loads(stdin))
+            elif "test" in cmd:
+                tests.append((cmd, stdin))
+    return tests
 
 
 def test_check_runs_the_slow_tests_of_a_suite_whose_key_has_no_slow_receipt(repo: Repo, tmp_path: Path) -> None:
@@ -262,6 +271,7 @@ def test_check_runs_the_slow_tests_of_a_suite_whose_key_has_no_slow_receipt(repo
     receipts = tmp_path / "r.json"
     code = gate_test.run(repo.root, whole=False, receipts=receipts, lease_root=None, execute=_fake(seen), env=repo.env)
     assert code == 0
+    assert sum("test-series" in cmd for cmd, _ in seen) == 1
     normal, slow = _tests(seen)
     assert "not slow" in " ".join(normal[0])
     assert normal[0][normal[0].index("--receipts") + 1] == str(receipts)
@@ -300,7 +310,7 @@ def test_a_failing_per_commit_run_skips_the_slow_pass(repo: Repo) -> None:
         return (1, "") if stdin is not None else (0, "packages/a/tests\tk1\n")
 
     assert gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, execute=fake, env=repo.env) == 1
-    assert len(_tests(seen)) == 1
+    assert sum("test-series" in cmd for cmd, _ in seen) == 1
 
 
 def test_a_unit_repo_runs_its_slow_pass_through_the_unit_runner_without_keeping_data(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -312,7 +322,7 @@ def test_a_unit_repo_runs_its_slow_pass_through_the_unit_runner_without_keeping_
     repo.write("tests/a/test_a.py", "def test_a():\n    assert True\n")
     seen: list[tuple[list[str], str | None]] = []
     assert gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, execute=_fake(seen), env=repo.env) == 0
-    slow = [cmd for cmd, stdin in seen if stdin is not None and "blueprint.unit_runner" in cmd][-1]
+    slow = [cmd for cmd, stdin in _tests(seen) if stdin is not None and "blueprint.unit_runner" in cmd][-1]
     assert "--only=slow" in slow
     assert any(a.startswith("--keys=") for a in slow)
 

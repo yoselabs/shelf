@@ -109,7 +109,9 @@ def _exception_listing(repo: Path, docs: Mapping[str, str], today: date) -> str:
         if not unsigned:
             token = owner_yes.confirmation_token(docs.values(), record.data, record.where)
             unheld = any(f"yes-id {token}" in line for line in rejected)
-        state = "waiting for the owner" if unsigned or unheld else "accepted"
+        state = "accepted"
+        if unsigned or unheld:
+            state = "changed since the owner's yes" if record.approved_claim else "waiting for the owner"
         expiry = record.data.get("expires", record.data.get("until", "no expiry"))
         lines.append(f"{record.id} | {record.kind} {record.subject} | {record.data.get('reason', '')} | {expiry} | {state}")
     return "\n".join(lines) if lines else "No exceptions."

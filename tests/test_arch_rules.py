@@ -6,6 +6,7 @@ from typing import TypedDict
 import pytest
 
 from tools.arch_rules import arch_rules
+from tools.scan_rules import arch_tests
 
 _ROOT = Path(__file__).resolve().parent.parent
 
@@ -240,3 +241,20 @@ def test_scan_passes_a_reused_name_the_allowlist_explains(tmp_path: Path) -> Non
 def test_scan_reports_an_allowlist_entry_with_no_reason(tmp_path: Path) -> None:
     root = _seeded_repo(tmp_path, {"one.py": _HELPER}, '[name_collision]\n_helper = ""\n')
     assert scan(root) == ["name_collision allowlist entry '_helper' has no reason"]
+
+
+@pytest.mark.parametrize(
+    ("source", "expected"),
+    [
+        ('def test_new():\n    assert (_ROOT / "packages").is_dir()\n', True),
+        ('def files():\n    return list(_ROOT.rglob("*.py"))\ndef test_new():\n    assert files()\n', True),
+        ("from owner import repo_scan\ndef test_new():\n    assert not repo_scan(_ROOT)\n", True),
+        ("def test_planted(tmp_path):\n    assert tmp_path.is_dir()\n", False),
+        ("def test_pure():\n    assert 1 + 1 == 2\n", False),
+    ],
+)
+def test_a_narrowed_rule_file_rejects_an_unscanned_real_tree_test(tmp_path: Path, source: str, *, expected: bool) -> None:
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "tests/test_arch_new.py").write_text(source)
+    (tmp_path / "pyproject.toml").write_text('[tool.gate-runner.python.repo-reads]\n"test_arch_new.py" = ["!packages/*/src/*"]\n')
+    assert bool(arch_tests.self_test_problems(tmp_path, "test_arch_new")) is expected

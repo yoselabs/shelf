@@ -315,6 +315,7 @@ def test_cli_confirmation_cannot_cover_a_later_widening(repo: Repo, change: tupl
     refused = run_cli(["gate", "guard"], cwd=repo.root)
     assert refused.returncode == 1
     assert "said" in refused.stderr
+    assert "changed since the owner's yes" in _exception_cli(repo.root, "list").stdout
     assert _exception_cli(repo.root, "yes", identifier, "--said", "yes to the wider exception").returncode == 0
     repo.git("add", _STATE)
     assert run_cli(["gate", "guard"], cwd=repo.root).returncode == 0

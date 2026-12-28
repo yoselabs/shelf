@@ -2,6 +2,7 @@ import re
 import sys
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -203,6 +204,24 @@ def test_a_step_is_heard_live_and_kept_in_its_log(tmp_path: Path, capsys: pytest
     assert train.run_step([sys.executable, "-c", "print('heard'); raise SystemExit(3)"], tmp_path, log) == 3
     assert "heard" in capsys.readouterr().out
     assert "heard" in log.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize(("guard", "seconds"), [("check-all", 14400.0), ("replay", 172800.0)])
+def test_release_steps_keep_their_hang_limits_in_the_background_lane(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, guard: str, seconds: float
+) -> None:
+    seen: dict[str, object] = {}
+
+    def run(_argv: list[str], **kwargs: object) -> SimpleNamespace:
+        seen.update(kwargs)
+        return SimpleNamespace(timed_out=None, returncode=0)
+
+    monkeypatch.setattr(train.stream_proc, "run", run)
+    assert train.run_step(list(dict(train.GUARDS)[guard]), tmp_path, tmp_path / "step.log") == 0
+    assert seen["timeout"] == seconds
+    env = seen["env"]
+    assert isinstance(env, dict)
+    assert env["GATE_BACKGROUND"] == "1"
 
 
 def test_a_row_that_now_fails_needs_the_digest_of_what_was_read(shelf: Path, capsys: pytest.CaptureFixture[str]) -> None:
