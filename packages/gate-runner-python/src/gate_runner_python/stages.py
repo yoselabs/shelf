@@ -30,6 +30,7 @@ STAGE_STALL_S = 300.0
 
 _NO_TESTS = 5
 _UNKNOWN_SIZE = 1200
+_SERIAL_SIZE = 50
 _CASES_PER_FUNCTION = 1.5
 _SCENARIO_CASE = re.compile(rb"^[ \t]*(?:Scenario:|\|)", re.MULTILINE)
 _TEST_FUNCTION = re.compile(rb"^[ \t]*(?:async[ \t]+)?def test_", re.MULTILINE)
@@ -139,8 +140,12 @@ def _lanes(path: str) -> set[str]:
         return set(LANES)
 
 
-def _sized_pool(paths: Sequence[str], cwd: Path, on_output: Callable[[str], None] | None) -> int:
+def _sized_pool(paths: Sequence[str], cwd: Path, workers: int | None, on_output: Callable[[str], None] | None) -> int:
     count = _size(paths, cwd)
+    if count <= _SERIAL_SIZE:
+        return 1
+    if workers is not None:
+        return workers
     resources = detect()
     if on_output is not None:
         on_output(pool_line(count, resources) + "\n")
@@ -167,7 +172,7 @@ def run_tests(
 ) -> Outcome:
     env = {k: v for k, v in env.items() if k != "PYTHONDONTWRITEBYTECODE"}
     lanes = set(LANES)
-    pool = _sized_pool(paths, cwd, on_output) if workers is None else workers
+    pool = _sized_pool(paths, cwd, workers, on_output)
     stages: list[Stage] = []
     seconds: dict[str, float] = {}
     bad: list[Path] = []
@@ -192,7 +197,7 @@ def run_tests(
         ]
         if name == "parallel":
             cmd.append(f"--gate-runner-lanes={scratch.name}/lanes.json")
-        if pool > 1 and not alone:
+        if pool > 1 and not alone and not any(word == "-n" or word.startswith(("-n", "--numprocesses")) for word in extra):
             cmd += ["-n", str(pool)]
         forward = None if on_output is None else Forward(on_output)
         slot = serial_slot(env=env, label=f"gate in {cwd}: {name}", say=_say) if alone else nullcontext(env)

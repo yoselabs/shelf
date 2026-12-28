@@ -279,6 +279,7 @@ def test_a_marker_that_could_hold_prose_is_refused(repo: Repo, declared: str) ->
     assert "[[marker]]" in result.stderr
 
 
+@pytest.mark.serial
 @given(st.lists(st.tuples(st.sampled_from("ABC"), st.sampled_from(["A", "B", "C", "Enum", "BaseModel"])), max_size=6))
 def test_docstrings_of_holds_or_publishes_never_both(pairs: list[tuple[str, str]]) -> None:
     source = "".join(f'class {name}({base}):\n    """D."""\n' for name, base in pairs)

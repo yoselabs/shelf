@@ -5,6 +5,9 @@
 - additive ⇒ `run --stall S`, `run_tests(stall=300)`: stop stages without output or CPU progress, 0 disables; `Stage.stopped == "stall"` prevents pass receipts and reports the duration; wall/idle limits remain.
 - Serial and quarantine pytest processes share one box-wide `serial` lease under `$GATE_LEASE_ROOT`; waits use gate notices outside stage timeouts, and a live `GATE_RUNNER_SERIAL` parent waives the lease for nested runs. Needs gate-runner with `serial_slot` in `plan` and stream-proc with `stall`.
 
+- Private Python edits under a package's tests select its suite alone; dependency source, metadata and data still propagate. Declared file readers, imported test helpers and pytest plugins retain reader selection and receipt invalidation, including consumers outside the dependency graph.
+- Selections estimated at 50 tests or fewer run without xdist even under a repo worker cap; explicit pytest `-n` / `--numprocesses` arguments take precedence over that cap. All paths, marks and stages still run.
+
 ## 0.5.0
 
 - A change to a package's own `README.md` or `CHANGELOG.md` selects no package suite; markdown anywhere deeper in the package still does.

@@ -30,6 +30,7 @@ class Rules:
     gated_reads: dict[str, tuple[str, ...]] = field(default_factory=dict)
     reads: dict[str, tuple[str, ...]] = field(default_factory=dict)
     repo_reads: dict[str, tuple[str, ...]] = field(default_factory=dict)
+    known_files: tuple[str, ...] | None = None
 
     @classmethod
     def load(cls, repo: Path) -> Rules:
@@ -75,6 +76,10 @@ class Rules:
         return {n for names in hit for n in names} if hit else None
 
     def read_files(self, repo: Path, package: str) -> list[str]:
+        if self.known_files is not None:
+            return sorted(
+                {rel for pattern, names in self.reads.items() if package in names for rel in self.known_files if _glob(rel, pattern)}
+            )
         found: set[str] = set()
         for pattern, names in self.reads.items():
             if package not in names:

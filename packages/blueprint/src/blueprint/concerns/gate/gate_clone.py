@@ -299,6 +299,8 @@ def _gate_in(ctx: Context, folder: Path, budget: object, timings: _CloneTimings 
     with timings.stage("gate") as stage:
         root = clone_log_root(ctx.repo)
         logs = {"GATE_LOG_ROOT": str(root)} if root is not None else {}
-        done = ctx.run(gate_graph.just_command(ctx), "check", cwd=folder, timeout=3600, env={**_clone_env(ctx), **logs})
+        done = ctx.run(
+            gate_graph.just_command(ctx), "check", cwd=folder, timeout=3600, env={**_clone_env(ctx), **logs, "GATE_BACKGROUND": "1"}
+        )
         stage.passed = done is not None and done.returncode == 0
     return timings.finding(_judge_clone(done, round(time.monotonic() - start), budget, ctx))
