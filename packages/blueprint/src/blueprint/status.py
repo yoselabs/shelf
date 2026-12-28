@@ -120,6 +120,11 @@ def _facts(
         drift = [*drift, f"shelf pins: cannot be read: {pins}"]
     diffs = row_fixes.fixes(repo, env, fixable)
     writes = [*writes, *(f"fix {row_id} [{_digest('', [diff], [])[:8]}]" for row_id, diff in diffs.items())]
+    writes += [
+        f"{step} [{_digest('', [deletion.before.decode() + chr(0) + deletion.after.decode()], [])[:8]}]"
+        for deletion in result.waiver_deletions
+        for step in deletion.steps
+    ]
     failing = [row.id for row in result.rows if tally.fails_exit(row)]
     state = classify(has_state=bool(config.state_files(repo)), writes=writes, drift=drift, failing=failing)
     return profile, writes, drift, state, diffs, legacy
@@ -149,7 +154,10 @@ def build(repo: Path, env: Mapping[str, str], result: Run, fixable: Sequence[Row
         _digest(state, writes, drift),
         result.skipped_audit,
         tuple(diffs.items()),
-        tuple((f"reconcile {name}", diff) for name, diff in legacy.items()),
+        (
+            *((f"reconcile {name}", diff) for name, diff in legacy.items()),
+            *((f"delete unused waivers from {d.path}", d.diff) for d in result.waiver_deletions),
+        ),
         tuple(owner_rows.cards(repo, env, result.rows).items()),
         table,
         verdict.fallback,
@@ -246,7 +254,9 @@ def as_json(found: Status) -> str:
 def judged(repo: Path, env: Mapping[str, str], *, audit: bool, concern: str | None, verdict: Verdict | None = None) -> predicted.Planned:
     judge_at = run_audit if audit else audit_run
     drift = (verdict or render_verdict(repo, env)).drift
-    return predicted.judge(repo, env, _taken(drift), drift, lambda at, memory: judge_at(at, concern=concern, env=dict(env), memory=memory))
+    return predicted.judge(
+        repo, env, _taken(drift), drift, lambda at, seen, memory: judge_at(at, concern=concern, env=dict(seen), memory=memory)
+    )
 
 
 def command(
@@ -354,7 +364,7 @@ def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
             f"`blueprint apply --approve {digest}` again\napply: nothing written\n"
         )
         return 2
-    applied = apply_write.write_plan(repo, env, _taken(drift), diffs, ledger)
+    applied = apply_write.write_plan(repo, env, _taken(drift), apply_write.Changes(diffs, planned.run.waiver_deletions), ledger)
     failed, left = applied.code, 0
     if applied.written:
         sys.stdout.write("\n")

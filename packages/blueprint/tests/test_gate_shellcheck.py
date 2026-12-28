@@ -98,6 +98,14 @@ def test_a_repo_with_no_gate_is_not_judged(repo: Repo) -> None:
 
 
 @needs_just
+def test_shellcheck_options_cannot_weaken_recipe_checks(repo: Repo) -> None:
+    repo.write("justfile", _script("echo ok\n"))
+    row = _finding(repo, {**repo.env, "SHELLCHECK_OPTS": "--severity=error"})
+    assert row.verdict is Verdict.FAILING
+    assert "SHELLCHECK_OPTS" in row.evidence
+
+
+@needs_just
 @needs_shellcheck
 def test_a_loop_over_a_variadic_parameter_is_not_a_single_iteration_loop(repo: Repo) -> None:
     repo.write("justfile", 'check: lint\n\nlint *names:\n    #!/usr/bin/env bash\n    for w in {{ names }}; do echo "$w"; done\n')

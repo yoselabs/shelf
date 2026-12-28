@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from datetime import date
     from pathlib import Path
 
-    from blueprint.config import WaiverEntry
+    from blueprint.config_waivers import WaiverEntry
 
 MAX_DAYS = 90
 

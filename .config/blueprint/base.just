@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=038a79541af94257: never edit
+# rendered by `blueprint gate render` sha256=6c1732a53ad4103b: never edit
 # Rendered by `blueprint gate render` -- never edit this file; `blueprint gate render` rewrites it and `just render` fails on any difference.
 # The base of this repo's gate. The repo's own `justfile` imports it and owns everything else: `check-extra` is the extension point
 # for one more step, and `[tool.blueprint.gate]` in pyproject.toml holds its paths and extra steps. A recipe of the same name replaces one here only
@@ -45,12 +45,12 @@ beads-lint:
     for status in open blocked; do BD_DISABLE_METRICS=1 bd lint --status "$status" || rc=1; done
     exit "$rc"
 
-# What an agent runs before it reports a branch: the gate's quick steps (blueprint, lint-changed, arch, size, stdlib-shadow, scripts, arch-scans) at once, so a rule only the gate shows lands in
+# What an agent runs before it reports a branch: the gate's quick steps (blueprint, lint-changed, arch, size, stdlib-shadow, scripts, typecheck, arch-scans) at once, so a rule only the gate shows lands in
 # about a minute instead of after the long test step. The same recipes the gate runs, no copy of any check; a pass is recorded like the gate's
 # own, so `check` does not run that step again on the same inputs. No gate slot: it is cheap, and a queue behind running gates defeats it.
 [group('gate')]
 preflight:
-    uv run python -m gate_runner steps --gate-slots 0 --runner {{ just_executable() }} --invoked-from {{ invocation_directory() }} --label blueprint=repo:blueprint --label secrets=repo:secrets --label js-lint=repo:js-lint --label lint-changed=root:lint-changed --label typecheck=root:typecheck --label deps=root:deps --label test=root:test --label stdlib-shadow=root:stdlib-shadow --label dep-audit=root:dep-audit --label arch=root:arch --label scripts=repo:scripts --label ui::lint=ui:ui::lint --label ui::types=ui:ui::types --label ui::deps=ui:ui::deps --label ui::arch=ui:ui::arch --label ui::test=ui:ui::test --label ui::dep-audit=ui:ui::dep-audit --label ui::build-check=ui:ui::build-check --label size=repo:size --label tag-check=repo:tag-check --label arch-scans=repo:arch-scans --label secrets-all=repo:secrets-all --label js-lint-all=repo:js-lint-all --label lint=root:lint --label typecheck-all=root:typecheck-all --label deps-all=root:deps-all --label test-all=root:test-all --label scripts-all=repo:scripts-all --label ui::test-all=ui:ui::test-all --label size-all=repo:size-all "blueprint" "lint-changed" "arch" "size" "stdlib-shadow" "scripts" "arch-scans"
+    uv run python -m gate_runner steps --gate-slots 0 --runner {{ just_executable() }} --invoked-from {{ invocation_directory() }} --label blueprint=repo:blueprint --label secrets=repo:secrets --label js-lint=repo:js-lint --label lint-changed=root:lint-changed --label typecheck=root:typecheck --label deps=root:deps --label test=root:test --label stdlib-shadow=root:stdlib-shadow --label dep-audit=root:dep-audit --label arch=root:arch --label scripts=repo:scripts --label ui::lint=ui:ui::lint --label ui::types=ui:ui::types --label ui::deps=ui:ui::deps --label ui::arch=ui:ui::arch --label ui::test=ui:ui::test --label ui::dep-audit=ui:ui::dep-audit --label ui::build-check=ui:ui::build-check --label size=repo:size --label tag-check=repo:tag-check --label arch-scans=repo:arch-scans --label secrets-all=repo:secrets-all --label js-lint-all=repo:js-lint-all --label lint=root:lint --label typecheck-all=root:typecheck-all --label deps-all=root:deps-all --label test-all=root:test-all --label scripts-all=repo:scripts-all --label ui::test-all=ui:ui::test-all --label size-all=repo:size-all "blueprint" "lint-changed" "arch" "size" "stdlib-shadow" "scripts" "typecheck" "arch-scans"
 
 # Runs the gate's steps at once (`gate-runner steps`): each into its own log, then one timing line and the log of every step that
 # failed. Each name is a recipe, so the gate graph still reads the edges. Budgets, in seconds: GATE_STEP_BUDGET (default 60) per

@@ -20,6 +20,7 @@ import os
 import shlex
 import sys
 from datetime import date
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from blueprint import (
@@ -43,6 +44,7 @@ from blueprint import (
     import_cycles,
     mise_trust,
     node_lint,
+    owner_yes,
     preset,
     ratchet,
     receipt_report,
@@ -61,7 +63,6 @@ from blueprint.runner import run, scoped
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Callable
-    from pathlib import Path
 
 TEMPLATES_EXIT = 3
 
@@ -149,11 +150,12 @@ def _friction_bead(root: Path, project: str, row_id: str) -> int:
 
 
 def _guard(args: argparse.Namespace) -> int:
-    return guard.check(committed=args.committed)
+    code = guard.check(committed=args.committed)
+    return code if args.committed else max(code, owner_yes.judge_commit(Path.cwd(), os.environ))
 
 
 def _hook(args: argparse.Namespace) -> int:
-    return gate_hook.run(args.repo.expanduser().resolve())
+    return gate_hook.run(args.repo.expanduser().resolve(), os.environ)
 
 
 def _ratchet(args: argparse.Namespace) -> int:
@@ -251,7 +253,7 @@ def _cycles(args: argparse.Namespace) -> int:
 
 
 def _shellcheck(args: argparse.Namespace) -> int:
-    return gate_shell.shellcheck(args.repo.expanduser().resolve(), whole=args.scope == "all")
+    return gate_shell.shellcheck(args.repo.expanduser().resolve(), os.environ, whole=args.scope == "all")
 
 
 def _js_lint(args: argparse.Namespace) -> int:

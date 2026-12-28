@@ -4,9 +4,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.concerns.stacks.stack import ROLES
-from blueprint.model import Verdict
+from blueprint.model import Verdict, walk
 from blueprint.profile import detect_stacks
 from blueprint.runner import run
+from blueprint.stack_manifests import stack_file_list
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -246,6 +247,24 @@ def test_node_and_compose_spelling_accept_the_python_folders_codespell_when_its_
     rows = _spelling(repo)
     assert rows["stack.node.spelling"] is Verdict.PASSING
     assert rows["stack.compose.spelling"] is Verdict.PASSING
+
+
+def test_mise_tool_locks_do_not_add_stacks_or_services_or_require_spelling_coverage(repo: Repo) -> None:
+    _backend_spell(repo, '["src", "../frontend", "../compose.yml"]')
+    locked = ".config/mise/locks/npm-dclint/3.1.0"
+    for name in ("package.json", "pyproject.toml", "biome.json", "tool.bats"):
+        repo.write(f"{locked}/{name}", "{}")
+    assert _spelling(repo)["stack.node.spelling"] is Verdict.PASSING
+    assert stack_file_list(repo.root, "node") == ["frontend/package.json"]
+    assert set(detect_stacks(repo.root)) == {"python-uv", "node", "compose"}
+    assert not any(p.is_relative_to(repo.root / locked) for p in walk(repo.root, "*"))
+
+
+def test_only_mise_tool_locks_detect_no_stack_but_other_lock_folders_are_projects(repo: Repo) -> None:
+    repo.write(".config/mise/locks/npm-x/1.0.0/package.json", "{}")
+    assert detect_stacks(repo.root) == ()
+    repo.write("locks/package.json", "{}")
+    assert stack_file_list(repo.root, "node") == ["locks/package.json"]
 
 
 def test_node_spelling_fails_when_the_python_folders_spell_paths_miss_the_frontend(repo: Repo) -> None:

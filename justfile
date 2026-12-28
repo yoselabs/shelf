@@ -43,6 +43,11 @@ tag-check:
 tag-package *args:
     python3 -I tools/tag_package/tag_package.py {{ args }}
 
+# Release blueprint X.Y.Z and the packages its gate runs: bumps, one commit, every guard on it, then local tags; never pushes. `--dry-run` prints
+# the plan. Runbook: docs/runbooks/release-blueprint.md.
+release-blueprint *args:
+    uv run python -I tools/release_blueprint/release_train.py {{ args }}
+
 # Merge branches (agent work) one at a time into an integration branch, stop at a conflict naming its files, then run the preflight: private-name
 # collisions and size overruns show in about a minute, not after the long gate. Never resolves, never pushes. Needs a clean tree and a branch.
 integrate *branches:

@@ -9,7 +9,7 @@ from blueprint import code_files, config, parts_folder
 from blueprint.floor import javascript
 from blueprint.floor.judge import Judge, fixtures, paths, toml_file, under
 from blueprint.model import toml_table
-from blueprint.tools import floor_pyrefly, floor_ruff, ruff
+from blueprint.tools import floor_pyrefly, floor_ruff, floor_shellcheck, ruff
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
@@ -121,6 +121,10 @@ def judged(repo: Path, today: date) -> Judge:
     judge = Judge(repo, today)
     _judge_python(judge, today)
     javascript.judge_into(judge, today)
+    for path in paths(repo):
+        if posixpath.basename(path) in floor_shellcheck.CONFIGS:
+            for key, why in floor_shellcheck.weaknesses((repo / path).read_text(encoding="utf-8")):
+                judge.refuse(path, f"{floor_shellcheck.NAME}.{key}", why)
     return judge
 
 

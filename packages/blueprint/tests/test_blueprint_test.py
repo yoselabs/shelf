@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 import tempfile
 import threading
 from pathlib import Path
@@ -458,8 +459,9 @@ def _hold_deletion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     shim = tmp_path / "held-rm"
     shim.mkdir()
     release = tmp_path / "release"
+    real = shutil.which("rm")
     rm = shim / "rm"
-    rm.write_text(f'#!/bin/sh\nwhile [ ! -e "{release}" ]; do sleep 0.05; done\nexec /bin/rm "$@"\n')
+    rm.write_text(f'#!/bin/sh\nwhile [ ! -e "{release}" ]; do sleep 0.05; done\nexec "{real}" "$@"\n')
     rm.chmod(0o755)
     monkeypatch.setenv("PATH", f"{shim}{os.pathsep}{os.environ['PATH']}")
     return release

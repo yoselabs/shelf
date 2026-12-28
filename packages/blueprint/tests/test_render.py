@@ -387,7 +387,7 @@ def test_every_repo_gets_a_preflight_of_the_quick_steps_its_gate_runs(repo: Repo
     repo.write("pyproject.toml", _IMPORTLINTER + "[tool.shelf-size]\ncode-file = 400\nfunction = 80\ntest-file = 800\n")
     repo.write("uv.lock", "")
     quick = _preflight_steps(repo)
-    assert quick == ["blueprint", "lint-changed", "arch", "size", "stdlib-shadow", "scripts"]
+    assert quick == ["blueprint", "lint-changed", "arch", "size", "stdlib-shadow", "scripts", "typecheck"]
     assert set(quick) <= set(_base_steps(repo).replace('"', "").split()), "preflight runs no check the gate does not"
     assert "test" not in quick
 

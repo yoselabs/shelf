@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import json
 import os
 import select
 import shlex
@@ -147,7 +148,10 @@ def test_no_runner_is_a_usage_error(root: Path, capsys: pytest.CaptureFixture[st
     assert "give the runner" in capsys.readouterr().err
 
 
-def test_a_run_waits_for_a_free_slot_and_says_who_holds_it(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_run_waits_for_a_free_slot_and_says_who_holds_it(
+    root: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("GATE_DETAIL_DIR", str(root))
     held = Leases(root / "leases").acquire("tests", 1, label="another gate")
     threading.Timer(1.0, held.release).start()
     began = time.monotonic()
@@ -156,6 +160,9 @@ def test_a_run_waits_for_a_free_slot_and_says_who_holds_it(root: Path, capsys: p
     assert time.monotonic() - began >= 0.9
     assert "waiting for a test slot" in err
     assert "another gate" in err
+    metrics = json.loads((root / "test.metrics.json").read_text())
+    assert metrics["wait_seconds"] >= 0.9
+    assert (metrics["suites_run"], metrics["suites_total"]) == (1, 1)
 
 
 def test_a_gate_that_waited_for_the_slot_skips_what_the_holder_passed_meanwhile(root: Path, capsys: pytest.CaptureFixture[str]) -> None:

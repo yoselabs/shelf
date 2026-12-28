@@ -43,6 +43,7 @@ A checkpoint the shelf added fails right after a pin bump (ADR 0018). A repo tha
 `since` = date first granted (YYYY-MM-DD); renewals keep it. `until` ≤90 days after `since`. Never suggest a waiver yourself.
 Every waiver and override also records the owner's yes (ADR 0042): `decided_by = "owner"` and `confirmed_on = <the day they said it>`,
 written only after they said it in words. `layout.exceptions-confirmed` fails the gate on one without both; never write them for the owner.
+It also fails a yes that is new or wider than on the default branch; only the owner sets `BLUEPRINT_OWNER_YES`, never you.
 The same yes is needed for a `[plugins]` switch turning a concern off, a `[tool.shelf-preset]` excuse, a hidden-files allow entry and an
 `[[approval]]` (one rule in one file). A comment that silences a linter fails `stack.inline-escapes`: fix the finding; never add one. A `detection` override (a declared fixture
 folder or build output) and a `[[ratchet]]` with `baseline = true` are facts, not exceptions: write them yourself, no owner fields. Bare

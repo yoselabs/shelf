@@ -56,7 +56,10 @@ def shellcheck(ctx: Context) -> Finding:
     bodies = {name: body for name, recipe in sorted(gate.recipes.items()) if (body := _shell_body(recipe)) is not None}
     if not bodies:
         return passing("no shell recipe body to check")
-    problems = _findings(ctx, bodies) if ctx.has("shellcheck") else None
+    if ctx.env.get("SHELLCHECK_OPTS", "").strip():
+        problems = ["SHELLCHECK_OPTS can weaken shellcheck; remove it from the environment"]
+    else:
+        problems = _findings(ctx, bodies) if ctx.has("shellcheck") else None
     if problems is None:
         return not_checked(
             "shellcheck is absent or did not finish: the recipe bodies were not linted", "run `just tools` (shellcheck is pinned in mise)"

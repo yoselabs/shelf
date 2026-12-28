@@ -38,6 +38,7 @@ SKIP_DIRS = frozenset(
     }
 )
 UNITY_CACHES = frozenset({"Library", "Temp", "Logs", "UserSettings"})
+_TOOL_LOCKS = (".config", "mise", "locks")
 
 
 def toml_table(data: object, *keys: str) -> dict[str, object]:
@@ -100,8 +101,12 @@ def _listing(root: Path) -> list[_Folder]:
     found: list[_Folder] = []
     for here, dirs, files in os.walk(root):
         here_path = Path(here)
-        dirs[:] = [d for d in dirs if d not in SKIP_DIRS and not (d in UNITY_CACHES and (here_path / "ProjectSettings").is_dir())]
         parts = here_path.relative_to(root).parts
+        dirs[:] = [
+            d
+            for d in dirs
+            if d not in SKIP_DIRS and (*parts, d) != _TOOL_LOCKS and not (d in UNITY_CACHES and (here_path / "ProjectSettings").is_dir())
+        ]
         found.append((here_path, "/".join(parts), len(parts), files))
     if cache is not None:
         cache[root] = found
