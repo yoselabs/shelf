@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import ast
 import importlib.util
 import sys
 import sysconfig
@@ -435,3 +436,9 @@ def test_the_call_that_keeps_every_docstring_is_named_before_what_it_keeps(repo:
     repo.commit()
     assert comment_ban.judge(repo.root) == 1
     assert capsys.readouterr().out.startswith("z.py:1: py-group-needs-description\n")
+
+
+@given(st.text(alphabet="abc_", min_size=1).filter(str.isidentifier), st.lists(st.sampled_from(["()", "[0]"]), max_size=3))
+def test_last_name_is_the_name_behind_any_calls_and_subscripts(name: str, wraps: list[str]) -> None:
+    node = ast.parse(f"pkg.{name}{''.join(wraps)}", mode="eval").body
+    assert schema_types.last_name(node) == name

@@ -13,6 +13,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.tasks_board import listen
+from hypothesis import given
+from hypothesis import strategies as st
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -127,3 +129,8 @@ def test_the_url_file_goes_when_the_board_stops(tmp_path: Path, fake_bd: dict[st
     with _board(root, fake_bd):
         pass
     assert not (root / ".cache" / "tasks-board.url").exists()
+
+
+@given(st.text())
+def test_any_worktree_path_prefers_a_port_inside_the_range(path: str) -> None:
+    assert listen.FLOOR <= listen.preferred_port(Path(path)) < listen.FLOOR + listen.SPAN

@@ -65,7 +65,7 @@ def classify(reaches: Mapping[str, Reach], sources: Iterable[str], target: str) 
 
 def measure(root: Path, target: str) -> Impact:
     root = root.resolve()
-    sources = frozenset(path.relative_to(root).as_posix() for path in (root / "src").rglob("*.py") if path.is_file())
+    sources = frozenset(path.relative_to(root).as_posix() for path in sorted((root / "src").rglob("*.py")) if path.is_file())
     file, separator, function = target.partition("::")
     path = (root / file).resolve()
     if not path.is_relative_to(root) or path.relative_to(root).as_posix() not in sources:

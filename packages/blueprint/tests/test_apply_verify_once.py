@@ -46,8 +46,12 @@ def _clone_check_answers(answer: Finding) -> list[str]:
     return calls
 
 
-def _pins_and_a_row_fix(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> str:
+def _pin_the_snapshot(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v1")
+
+
+def _pins_and_a_row_fix(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> str:
+    _pin_the_snapshot(monkeypatch)
     repo.write("pyproject.toml", _PY + _PIN)
     repo.write("uv.lock", "version = 1\n")
     repo.write(".config/mise.toml", "[tools]\n")
@@ -74,7 +78,7 @@ def pending_repo(pending_pins: tuple[Repo, str], tmp_path: Path, monkeypatch: py
     source, digest = pending_pins
     repo = copy_of(source, tmp_path / "pins-copy")
     fake_the_cli_tools(repo, monkeypatch)
-    monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v1")
+    _pin_the_snapshot(monkeypatch)
     return repo, digest
 
 
@@ -167,7 +171,7 @@ def test_an_excused_clean_clone_row_never_hides_a_red_fresh_clone_from_apply(
     repo: Repo, _registry: None, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], pyproject: str, state: str
 ) -> None:
     _clone_check_answers(failing("PLANTED: a fresh clone fails `just check`", "fix it"))
-    monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v1")
+    _pin_the_snapshot(monkeypatch)
     repo.write("pyproject.toml", pyproject)
     repo.write("uv.lock", "version = 1\n")
     repo.write(".config/mise.toml", "[tools]\n")
