@@ -34,8 +34,8 @@ class LocalEmbedder:
         if self._model is not None:
             return
         try:
-            import torch  # noqa: F401
-            from transformers import AutoModel, AutoTokenizer
+            import torch  # noqa: F401, PLC0415
+            from transformers import AutoModel, AutoTokenizer  # noqa: PLC0415
         except ImportError as exc:
             msg = f"LocalEmbedder needs torch and transformers, which are not installed: install anyembed[transformers] ({exc})"
             raise AnyEmbedError(msg) from exc
@@ -50,7 +50,7 @@ class LocalEmbedder:
     def _encode(self, texts: list[str]) -> NDArray[np.float32]:
         self._ensure_model()
         import numpy as np  # noqa: PLC0415
-        import torch
+        import torch  # noqa: PLC0415
 
         tok, model = self._tokenizer, self._model
         if tok is None or model is None:  # pragma: no cover

@@ -9,6 +9,6 @@ if TYPE_CHECKING:
 
 
 def patchright_launcher() -> BrowserLauncher:
-    from patchright.async_api import async_playwright
+    from patchright.async_api import async_playwright  # noqa: PLC0415
 
     return chromium_launch(async_playwright)

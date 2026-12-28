@@ -40,23 +40,23 @@ class FishLoader(Protocol):
 
 
 def _load_fish(model: str, *, local_only: bool) -> FishModel:
-    from mlx_audio.tts.utils import load_model
+    from mlx_audio.tts.utils import load_model  # noqa: PLC0415
 
     if local_only:
-        from huggingface_hub import snapshot_download
+        from huggingface_hub import snapshot_download  # noqa: PLC0415
 
         return load_model(snapshot_download(model, local_files_only=True))
     return load_model(model)
 
 
 def _load_audio(path: str, sample_rate: int) -> object:
-    from mlx_audio.utils import load_audio
+    from mlx_audio.utils import load_audio  # noqa: PLC0415
 
     return load_audio(path, sample_rate=sample_rate)
 
 
 def _seed(value: int) -> None:
-    import mlx.core as mx
+    import mlx.core as mx  # noqa: PLC0415
 
     mx.random.seed(value)
 

@@ -76,7 +76,7 @@ def _assert_rendered_js(page: RenderedPage) -> None:
 
 async def test_patchright_playwright_family_executes_js(js_fixture_url: str) -> None:
     try:
-        import patchright.async_api  # noqa: F401
+        import patchright.async_api  # noqa: F401, PLC0415
     except ImportError as exc:
         _browser_unavailable(f"patchright not installed: {exc}")
 
@@ -95,7 +95,7 @@ async def test_patchright_playwright_family_executes_js(js_fixture_url: str) -> 
 
 async def test_zendriver_cdp_family_executes_js(js_fixture_url: str) -> None:
     try:
-        import zendriver  # noqa: F401
+        import zendriver  # noqa: F401, PLC0415
     except ImportError as exc:
         _browser_unavailable(f"zendriver not installed: {exc}")
 

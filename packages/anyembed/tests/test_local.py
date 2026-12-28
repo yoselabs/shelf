@@ -22,7 +22,7 @@ def test_missing_model_fails_loud_offline() -> None:
 def test_offline_loading_leaves_the_process_environment_alone(monkeypatch: pytest.MonkeyPatch) -> None:
     import os  # noqa: PLC0415
 
-    from transformers import AutoModel, AutoTokenizer
+    from transformers import AutoModel, AutoTokenizer  # noqa: PLC0415
 
     seen: dict[str, object] = {}
 

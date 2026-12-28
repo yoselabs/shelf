@@ -44,7 +44,7 @@ class S3Store(ObjectStore):
         prefix: str = "",
     ) -> S3Store:
         try:
-            import boto3
+            import boto3  # noqa: PLC0415
         except ImportError as exc:
             msg = "S3Store.connect needs boto3: install any-objectstore[s3]"
             raise ImportError(msg) from exc
