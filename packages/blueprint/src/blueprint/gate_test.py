@@ -10,6 +10,7 @@ from pathlib import Path
 
 from blueprint import config, gate_py, gate_units, toolchain, unit_runner
 from blueprint.config import tool as blueprint_tool
+from blueprint.model import without_git_location
 from blueprint.scratch_root import scratch_root
 
 DEFAULT_PYTEST_ARGS = "-p no:cov"
@@ -182,6 +183,7 @@ def run(
     execute: Execute = _execute,
     cache: Path | None = None,
 ) -> int:
+    env = without_git_location(env)
     config = None if is_workspace(repo) else gate_units.load(repo)
     measuring = config is not None and bool(config.coverage)
     filtered = bool(pytest_args and shlex.split(pytest_args))

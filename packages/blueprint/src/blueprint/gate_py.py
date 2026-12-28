@@ -12,6 +12,7 @@ from pathlib import Path
 from blueprint import code_files, comment_ban, config, findings, toolchain
 from blueprint.gate_step import Limits, Step
 from blueprint.model import toml_table
+from blueprint.model_walk import repository_root
 from blueprint.profile import load_state
 from blueprint.tools import codespell as codespell_tool
 from blueprint.tools.ruff import FILES as RUFF_FILES
@@ -114,10 +115,9 @@ def _globs(repo: Path, paths: list[str]) -> list[str]:
 def anchor(repo: Path) -> tuple[Path, str]:
     if (repo / ".git").exists():
         return repo, ""
-    done = subprocess.run(["git", "rev-parse", "--show-toplevel"], cwd=repo, capture_output=True, text=True, check=False, timeout=60)
-    top = Path(done.stdout.rstrip("\n")).resolve() if done.returncode == 0 and done.stdout.rstrip("\n") else repo
     here = repo.resolve()
-    return (top, "") if top == here or top not in here.parents else (top, f"{here.relative_to(top).as_posix()}/")
+    top = repository_root(here)
+    return top, "" if top == here else f"{here.relative_to(top).as_posix()}/"
 
 
 def code(repo: Path, *languages: str) -> list[str] | None:

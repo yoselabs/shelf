@@ -223,7 +223,7 @@ def test_the_local_shelf_source_guard_reads_the_backend_pyproject(repo: Repo, mo
     repo.git("add", "-A")
     repo.git("commit", "-qm", "local source")
     monkeypatch.chdir(repo.root)
-    assert guard.check(committed=True) == 1
+    assert guard.check(committed=True, env=repo.env) == 1
 
 
 def test_the_preset_check_finds_the_backend_pyproject_instead_of_refusing_to_verify(repo: Repo) -> None:
