@@ -34,11 +34,15 @@ def small_budget(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> 
     pytester.makeini("[pytest]\ntest_budget_s = 0.1\n")
 
 
-def test_an_unmarked_test_over_budget_fails_and_a_marked_one_passes(pytester: pytest.Pytester, small_budget: None) -> None:
+@pytest.mark.parametrize("strict", [False, True])
+def test_an_unmarked_test_over_budget_warns_unless_release_requires_failure(
+    pytester: pytest.Pytester, small_budget: None, monkeypatch: pytest.MonkeyPatch, *, strict: bool
+) -> None:
+    monkeypatch.setenv("GATE_TEST_BUDGET", "strict" if strict else "warn")
     pytester.makepyfile(_BURN)
     result = pytester.runpytest_inprocess("-p", "tools.test_budget.test_budget")
-    result.assert_outcomes(passed=3, failed=1)
-    result.stdout.fnmatch_lines(["*over its time budget*"])
+    result.assert_outcomes(passed=3 if strict else 4, failed=1 if strict else 0)
+    result.stdout.fnmatch_lines(["*test_over*over its time budget*of CPU against 0.1s*"])
 
 
 def test_the_budget_is_not_charged_to_a_test_that_fails_for_its_own_reason(pytester: pytest.Pytester, small_budget: None) -> None:

@@ -11,6 +11,7 @@ if TYPE_CHECKING:
     from _pytest.config.argparsing import Parser
 
 LANES = ("serial", "quarantine")
+pytest_plugins = ["gate_runner_python.cli_budget"]
 
 
 def lane_of(item: pytest.Item) -> str:

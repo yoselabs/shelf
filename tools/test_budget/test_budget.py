@@ -1,64 +1,21 @@
 from __future__ import annotations
 
-import math
 import os
-import resource
-import time
 from typing import TYPE_CHECKING
 
-import pytest
 from blueprint.concerns.python.pytest_temp import advice
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from _pytest.terminal import TerminalReporter
 
-_COST = pytest.StashKey[float]()
-BUDGET_S = 20.0
-
-
-def budget_of(item: pytest.Item) -> float:
-    mark = item.get_closest_marker("slow")
-    if mark is not None and "budget" in mark.kwargs:
-        return float(mark.kwargs["budget"])
-    return float(item.config.getini("test_budget_s"))
+pytest_plugins = ["gate_runner_python.cli_budget"]
 
 
-def pytest_addoption(parser: pytest.Parser) -> None:
-    parser.addini("test_budget_s", "default call-time budget of a test, in seconds", default=str(BUDGET_S))
-
-
-def pytest_configure(config: pytest.Config) -> None:
-    config.addinivalue_line(
-        "markers", "slow(budget, reason): this test needs more than the default call-time budget; `budget` is its own ceiling in seconds."
+def pytest_terminal_summary(terminalreporter: TerminalReporter) -> None:
+    reports = terminalreporter.stats.get("passed", []) + terminalreporter.stats.get("failed", [])
+    over = any(
+        "over its time budget" in str(report.longrepr) or any(k == "cpu_budget_warning" for k, _ in report.user_properties)
+        for report in reports
     )
-
-
-def _cpu_seconds() -> float:
-    children = resource.getrusage(resource.RUSAGE_CHILDREN)
-    return time.process_time() + children.ru_utime + children.ru_stime
-
-
-@pytest.hookimpl(hookwrapper=True)
-def pytest_runtest_call(item: pytest.Item) -> Generator[None, object, None]:
-    start = _cpu_seconds()
-    yield
-    item.stash[_COST] = _cpu_seconds() - start
-
-
-@pytest.hookimpl(hookwrapper=True)
-def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[None]) -> Generator[None, object, None]:
-    outcome = yield
-    report = outcome.get_result()  # type: ignore[attr-defined]
-    if call.when != "call" or not report.passed:
-        return
-    budget = budget_of(item)
-    cost = item.stash.get(_COST, report.duration)
-    if cost > budget:
-        report.outcome = "failed"
-        bloat = advice(os.environ)
-        hint = f" Also: {bloat}: pytest's session-start prune of it is slow." if bloat else ""
-        report.longrepr = (
-            f"over its time budget: {cost:.1f}s of CPU against {budget:.0f}s ({report.duration:.1f}s on the clock). "
-            "Make it faster, or mark it "
-            f'`@pytest.mark.slow(budget={math.ceil(cost * 2)}, reason="<why it cannot be faster>")`.{hint}'
-        )
+    if over and (hint := advice(os.environ)):
+        terminalreporter.write_line(f"Also: {hint}: pytest's session-start prune of it is slow.", yellow=True)

@@ -547,7 +547,6 @@
   "pyrefly:unknown-from-error packages/verbs/src/verbs/_middleware.py": 1,
   "pyrefly:unknown-from-error packages/yaml-merge/src/yaml_merge/two_way.py": 2,
   "pyrefly:unknown-from-error tools/stale_pins/stale_pins.py": 5,
-  "pyrefly:unknown-from-error tools/test_budget/test_budget.py": 1,
   "pyrefly:unknown-return-type packages/any-agent/tests/test_codex_quota.py": 1,
   "pyrefly:unknown-return-type packages/any-agent/tests/test_context.py": 1,
   "pyrefly:unknown-return-type packages/any-agent/tests/test_model_and_version.py": 1,
