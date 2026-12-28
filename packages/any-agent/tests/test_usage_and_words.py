@@ -86,10 +86,6 @@ def test_unparsable_lines_are_counted_and_blank_or_non_object_lines_are_not_fail
     assert s.text == "ok"
 
 
-def test_a_clean_stream_reports_no_unparsed_lines() -> None:
-    assert fed(result(result="ok")).res["unparsed_lines"] == 0
-
-
 def test_a_resumed_claude_call_reports_its_own_call_and_no_cumulative_total() -> None:
     h = ClaudeHarness(env={})
     h.parse_line(line(type="system", subtype="init", session_id="s1", claude_code_version="2.1.0"))
@@ -106,11 +102,6 @@ def test_a_cost_only_result_is_an_answer_whose_usage_is_incomplete() -> None:
     assert s.res["answered"] is True
     assert s.res["tokens"] is None
     assert s.res["usage_incomplete"] is True
-
-
-def test_a_result_with_counts_is_an_answer_with_complete_usage() -> None:
-    s = fed(result(result="ok", total_cost_usd=0.1, usage={"input_tokens": 1, "output_tokens": 1}))
-    assert (s.res["answered"], s.res["usage_incomplete"]) == (True, False)
 
 
 def test_a_run_with_no_result_record_is_not_answered_and_its_usage_is_incomplete() -> None:

@@ -29,3 +29,24 @@ def repo(tmp_path: Path) -> Repo:
 @pytest.fixture(autouse=True)
 def _mise_trusts_the_test_repos(_run_process_is_guarded: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("MISE_TRUSTED_CONFIG_PATHS", str(tmp_path.resolve()))
+
+
+@pytest.fixture(scope="session")
+def prepared_node(tmp_path_factory: pytest.TempPathFactory) -> Repo:
+    where = tmp_path_factory.getbasetemp() / "converged-node"
+    if where.exists():
+        return Repo(where / "repo", where / "bin")
+    where.mkdir()
+    repo = Repo.create(where / "repo", where / "bin")
+    repo.write("pyproject.toml", '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n')
+    repo.write("uv.lock", "version = 1\n")
+    repo.write(".config/mise.toml", "[tools]\n")
+    repo.write("ui/package.json", '{"name": "ui"}')
+    repo.declare_module("ui")
+    repo.write("ui/biome.jsonc", '{\n  "files": {\n    "includes": ["src/**"]\n  }\n}\n')
+    repo.write("ui/pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+    for path in ("src/a.ts", "dev/server.mjs", "tests/a_checks.mjs", "tests/b_checks.mjs"):
+        repo.write(f"ui/{path}", "export {}\n")
+    repo.fake_tool(repo.bin_dir / "pnpm", "")
+    repo.commit()
+    return repo

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import shutil
-import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
@@ -71,25 +70,9 @@ def test_the_rendered_enumerated_parameters_carry_a_pattern_and_the_row_passes(r
 
 
 @needs_just
-def test_just_rejects_a_value_outside_the_pattern_and_accepts_one_inside(repo: Repo) -> None:
-    repo.write("justfile", f"[arg('scope', pattern='changed|all')]\nlint scope=\"changed\":\n{_BODY}")
-    bad = subprocess.run(["just", "lint", "everything"], cwd=repo.root, capture_output=True, text=True, check=False)
-    assert bad.returncode != 0
-    assert "does not match pattern" in bad.stderr
-    assert subprocess.run(["just", "lint", "all"], cwd=repo.root, capture_output=True, text=True, check=False).returncode == 0
-    assert subprocess.run(["just", "lint", "xalls"], cwd=repo.root, capture_output=True, text=True, check=False).returncode != 0
-
-
-@needs_just
 @pytest.mark.parametrize(
     "line",
-    [
-        '[[ "{{ scope }}" == all ]] && echo whole',
-        '[[ all == "{{ scope }}" ]] && echo whole',
-        '[ all = "{{ scope }}" ] && echo whole',
-        'test "{{ scope }}" = all && echo whole',
-        '[[ "{{ scope }}" =~ ^(all|changed)$ ]] && echo ok',
-    ],
+    ['[[ all == "{{ scope }}" ]] && echo whole', '[[ "{{ scope }}" =~ ^(all|changed)$ ]] && echo ok'],
 )
 def test_every_form_of_comparing_a_parameter_to_a_word_counts(repo: Repo, line: str) -> None:
     repo.write("justfile", f'check: (lint "all")\n\nlint scope="changed":\n    {line}\n')

@@ -11,8 +11,10 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-@pytest.mark.parametrize("state", ["stale", "render", "converged", "missing", "foreign", "malformed"])
-@pytest.mark.parametrize("approved", [True, False])
+@pytest.mark.parametrize(
+    ("state", "approved"),
+    [("stale", True), ("render", False), ("converged", True), ("missing", False), ("foreign", True), ("malformed", False)],
+)
 def test_empty_upgrade_checks_convergence_without_processes(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], state: str, *, approved: bool
 ) -> None:

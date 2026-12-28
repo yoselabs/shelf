@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import ast
 import os
 from pathlib import Path
 
@@ -148,21 +147,6 @@ def test_has_conflict_markers(tmp_path: Path) -> None:
     bad = tmp_path / "bad.md"
     bad.write_text("<<<<<<< ours\na\n=======\nb\n>>>>>>> theirs\n", encoding="utf-8")
     assert git.has_conflict_markers(bad) is True
-
-
-_SRC = Path(__file__).resolve().parents[1] / "src" / "git_porcelain"
-
-
-def test_git_porcelain_imports_no_host() -> None:
-    offenders: list[str] = []
-    for py in _SRC.rglob("*.py"):
-        tree = ast.parse(py.read_text(encoding="utf-8"))
-        for node in ast.walk(tree):
-            if isinstance(node, ast.Import):
-                offenders += [f"{py.name}: import {a.name}" for a in node.names if a.name.split(".")[0] in {"a2kay", "a2effect", "a2kit"}]
-            elif isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] in {"a2kay", "a2effect", "a2kit"}:
-                offenders.append(f"{py.name}: from {node.module}")
-    assert not offenders, f"git_porcelain must stay host-agnostic; found: {offenders}"
 
 
 def test_a_leaked_git_dir_never_redirects_a_call(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

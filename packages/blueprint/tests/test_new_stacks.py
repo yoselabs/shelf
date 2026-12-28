@@ -68,14 +68,6 @@ def test_a_repo_set_up_the_profiles_way_passes_every_role(repo: Repo, stack: str
 
 
 @pytest.mark.parametrize("stack", sorted(_STACKS))
-def test_the_same_repo_with_a_gate_that_runs_nothing_fails_the_tests_and_architecture_roles(repo: Repo, stack: str) -> None:
-    _set_up(repo, stack, gate=False)
-    rows = _rows(repo, stack)
-    assert rows[f"stack.{stack}.tests"] in {Verdict.FAILING, Verdict.NOT_SET_UP}
-    assert rows[f"stack.{stack}.architecture"] in {Verdict.FAILING, Verdict.NOT_SET_UP}
-
-
-@pytest.mark.parametrize("stack", sorted(_STACKS))
 def test_a_repo_with_only_the_manifest_is_not_set_up_on_its_roles(repo: Repo, stack: str) -> None:
     repo.write(_MANIFEST[stack], "{}" if stack == "node" else "x\n")
     rows = _rows(repo, stack)

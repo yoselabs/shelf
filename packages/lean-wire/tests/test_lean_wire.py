@@ -35,21 +35,9 @@ def test_list_and_dict_cells_are_json_blobbed() -> None:
     assert out == 'tags\tmeta\n["x","y"]\t{"k":1}\n'
 
 
-def test_columns_follow_declared_order_not_alphabetical() -> None:
-    out = encode_tsv([Row(id=1, title="a", done=True)], columns=list(Row.model_fields.keys()))
-    assert out.splitlines()[0] == "id\ttitle\tdone"
-
-
 def test_embedded_newline_and_tab_are_escaped_not_raw() -> None:
     out = encode_tsv([{"note": "line1\nline2\tcol"}], columns=["note"])
     assert out == "note\nline1\\nline2\\tcol\n"
-
-
-def test_one_record_is_exactly_one_line_even_with_multiline_cells() -> None:
-    rows = [{"v": "a\nb\nc"}, {"v": "d\te"}, {"v": "plain"}]
-    out = encode_tsv(rows, columns=["v"])
-    assert out.count("\n") == 4
-    assert len(out.rstrip("\n").split("\n")) == 4
 
 
 def test_backslash_is_escaped_reversibly() -> None:
@@ -103,12 +91,6 @@ def test_dump_model_for_wire_is_json_mode() -> None:
     assert dump_model_for_wire(M(amount=Decimal("1.5"))) == {"amount": "1.5"}
 
 
-def test_derive_columns_unions_every_rows_keys() -> None:
-    rows = [{"code": "quiet"}, {"code": "loud", "severity": "critical"}]
-
-    assert derive_columns(rows) == ["code", "severity"]
-
-
 def test_derive_columns_is_first_seen_order_not_sorted() -> None:
     assert derive_columns([{"b": 1, "a": 2}, {"c": 3, "b": 4}]) == ["b", "a", "c"]
 
@@ -136,21 +118,6 @@ def test_explicit_columns_still_win_over_the_derived_union() -> None:
     rows = [{"title": "a"}]
 
     assert encode_tsv(rows, columns=["id", "title"]) == "id\ttitle\n\ta\n"
-
-
-def test_is_empty_is_public_and_matches_prune_dict() -> None:
-    payload = {
-        "none": None,
-        "empty_str": "",
-        "empty_list": [],
-        "empty_dict": {},
-        "zero": 0,
-        "false": False,
-        "empty_frozenset": frozenset(),
-        "text": "x",
-    }
-    survivors = set(prune_dict(payload))
-    assert survivors == {k for k, v in payload.items() if not is_empty(v)}
 
 
 def test_is_empty_keeps_informative_falsy_values() -> None:

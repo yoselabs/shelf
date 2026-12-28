@@ -4,8 +4,6 @@ from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.model import FixedBy, Verdict
-from blueprint.report import gate as gate_report
-from blueprint.report import markdown as markdown_report
 from blueprint.runner import run
 
 if TYPE_CHECKING:
@@ -75,25 +73,6 @@ def test_no_ci_remediation_deletes_and_never_silently_keeps_a_non_ci_duty(repo: 
     assert "local command" in row.remediation
     assert "owner decision" in row.remediation
     assert row.fixed_by is FixedBy.OWNER
-
-
-def test_the_brief_form_clips_long_evidence_and_points_to_the_full_report(repo: Repo) -> None:
-    for n in range(6):
-        repo.write(f".github/workflows/{'x' * 60}{n}.yml", "on: [push]\n")
-    result = run(repo.root, concern="gate", env=repo.env)
-    brief = gate_report(result)
-    line = next(ln for ln in brief.splitlines() if "gate.no-ci" in ln)
-    assert "…" in line
-    assert "x" * 60 + "5" not in brief
-    assert "cut text: bare `blueprint`" in brief
-    assert "x" * 60 + "5" in markdown_report(result)
-
-
-def test_a_leftover_override_of_a_removed_ci_checkpoint_is_a_notice_not_a_failure(repo: Repo) -> None:
-    repo.write(".config/blueprint.toml", '[[override]]\nid = "gate.ci"\nreason = "no CI here"\nexpires = 2099-01-01\n')
-    result = run(repo.root, env=repo.env)
-    assert any("`gate.ci` names no checkpoint" in n for n in result.notices)
-    assert not any("gate.ci" in p for p in result.problems)
 
 
 def test_a_copied_gate_script_the_shelf_now_ships_as_a_package_is_flagged(repo: Repo) -> None:

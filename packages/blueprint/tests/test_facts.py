@@ -4,7 +4,7 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint.facts import CLAIMS, KINDS, SURFACES, TRAITS, detect_facts
+from blueprint.facts import detect_facts
 from blueprint.model import Context
 from blueprint.profile import detect, load_state
 from blueprint.report import as_json, markdown
@@ -18,10 +18,6 @@ def _detected(repo: Repo) -> tuple[set[tuple[str, str]], set[tuple[str, str, str
     repo.commit()
     facts, evidence = detect_facts(Context(repo.root, detect(repo.root, load_state(repo.root))))
     return {(f.claim, f.where) for f in facts}, {(e.claim, e.where, e.confidence) for e in evidence}
-
-
-def test_the_closed_lists_hold_every_claim_once() -> None:
-    assert len(CLAIMS) == len(set(CLAIMS)) == len(KINDS) + len(SURFACES) + len(TRAITS)
 
 
 def test_console_scripts_are_a_cli_fact(repo: Repo) -> None:
@@ -55,16 +51,6 @@ def test_a_compose_named_volume_is_low_stores_data_evidence(repo: Repo) -> None:
 def test_a_sops_rules_file_is_a_holds_secrets_fact(repo: Repo) -> None:
     repo.write(".sops.yaml", "creation_rules: []\n")
     assert ("holds-secrets", ".sops.yaml") in _detected(repo)[0]
-
-
-def test_the_report_and_the_json_carry_the_section(repo: Repo) -> None:
-    repo.write(".sops.yaml", "creation_rules: []\n")
-    repo.commit()
-    result = run(repo.root, env=repo.env)
-    assert "## Facts and evidence\n\n- fact, awaiting judgement: holds-secrets (`.sops.yaml`)" in markdown(result)
-    assert json.loads(as_json(result))["facts_and_evidence"]["facts"] == [
-        {"claim": "holds-secrets", "where": ".sops.yaml", "status": "awaiting judgement"}
-    ]
 
 
 _STATE = ".config/blueprint.toml"

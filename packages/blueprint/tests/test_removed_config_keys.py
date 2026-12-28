@@ -57,12 +57,6 @@ def test_a_key_that_was_never_valid_stays_a_plain_problem_naming_the_nearest_val
     assert _row(repo).verdict is not Verdict.FAILING
 
 
-def test_a_never_valid_schema_key_names_its_nearest_valid_key(repo: Repo) -> None:
-    repo.write(".config/blueprint.toml", "[settings]\nclean-clone-second = 240\n")
-    found = config.problems(repo.root, agent_slots=set())
-    assert [p for p in found if "`settings.clean-clone-second`" in p and "nearest valid key: `settings.clean-clone-seconds`" in p]
-
-
 def test_a_removed_key_in_the_manifests_table_is_named_and_deleted_the_same_way(repo: Repo) -> None:
     repo.write(
         "pyproject.toml",

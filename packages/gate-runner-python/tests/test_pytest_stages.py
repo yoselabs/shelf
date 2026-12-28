@@ -76,8 +76,10 @@ def test_explicit_serial_pytest_argument_overrides_the_repo_pool(project: Callab
 @pytest.mark.parametrize(("functions", "parallel"), [(5, False), (40, True)])
 @pytest.mark.slow(budget=60, reason="runs real pytest to observe the worker pool and preserve the selected test count")
 def test_small_selections_avoid_the_pool_without_changing_the_paths(
-    project: Callable[..., Path], functions: int, *, parallel: bool
+    project: Callable[..., Path], monkeypatch: pytest.MonkeyPatch, functions: int, *, parallel: bool
 ) -> None:
+    monkeypatch.setattr(os, "getloadavg", lambda: (0.0, 0.0, 0.0))
+    monkeypatch.setattr(os, "sched_getaffinity", Mock(return_value=set(range(14))), raising=False)
     root = project(
         a="\n".join(f'def test_{i}(request):\n    assert hasattr(request.config, "workerinput") is {parallel}\n' for i in range(functions)),
         outside="def test_outside():\n    assert False\n",
@@ -85,6 +87,21 @@ def test_small_selections_avoid_the_pool_without_changing_the_paths(
     outcome = _run(root, "test_a.py", workers=4)
     assert outcome.ok
     assert outcome.tests == functions
+
+
+@pytest.mark.parametrize("extra", [(), ("-n", "2"), ("--numprocesses=2",)])
+@pytest.mark.slow(budget=60, reason="runs real pytest to observe a loaded worker cap and an explicit xdist override")
+def test_a_loaded_box_reduces_the_repo_pool_unless_pytest_workers_are_explicit(
+    project: Callable[..., Path], monkeypatch: pytest.MonkeyPatch, extra: tuple[str, ...]
+) -> None:
+    monkeypatch.setattr(os, "getloadavg", lambda: (33.0, 30.0, 20.0))
+    monkeypatch.setattr(os, "sched_getaffinity", Mock(return_value=set(range(14))), raising=False)
+    root = project(a="\n".join(f'def test_{i}(request):\n    assert hasattr(request.config, "workerinput")\n' for i in range(40)))
+    said: list[str] = []
+    outcome = _run(root, workers=4, extra=extra, on_output=said.append)
+    assert outcome.ok
+    assert outcome.tests == 40
+    assert extra or "pool: 3 workers" in "".join(said)
 
 
 def _run(root: Path, *paths: str, **kw: object):

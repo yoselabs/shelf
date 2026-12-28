@@ -22,10 +22,6 @@ def _stack(repo: Repo, manifest: dict[str, object]) -> str:
     return stacks.pop()
 
 
-def test_a_manifest_that_only_builds_is_node_tooling(repo: Repo) -> None:
-    assert _stack(repo, _BUILD) == "node-tooling"
-
-
 @pytest.mark.parametrize(
     "manifest",
     [

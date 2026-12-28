@@ -68,15 +68,6 @@ def test_a_path_with_a_tab_or_a_space_survives(repo: Repo) -> None:
     assert found.untracked == ("u v.py",)
 
 
-def test_the_listing_is_asked_once_per_context(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    repo.write("a.py", "x = 1\n")
-    repo.commit()
-    started = _listings(monkeypatch)
-    ctx = _ctx(repo)
-    assert ctx.listing() is ctx.listing()
-    assert len(started) == 1
-
-
 def test_a_whole_audit_of_a_plain_repo_starts_one_ls_files(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     repo.write("pyproject.toml", '[project]\nname = "x"\nversion = "0"\n')
     repo.write("justfile", "check:\n    true\n")

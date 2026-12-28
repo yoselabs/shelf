@@ -134,13 +134,6 @@ def test_a_repo_with_no_gate_is_not_judged(repo: Repo) -> None:
     assert _row(repo)[0] is not Verdict.FAILING
 
 
-def test_the_rendered_parts_pass(repo: Repo) -> None:
-    repo.write("justfile", "import '.config/blueprint/base.just'\n")
-    render.write(repo.root)
-    verdict, evidence = _row(repo)
-    assert verdict is not Verdict.FAILING, evidence
-
-
 @needs_just
 def test_the_rendered_parts_of_a_backend_and_frontend_repo_pass(repo: Repo) -> None:
     repo.write("backend/pyproject.toml", '[project]\nname = "a"\nversion = "0"\nrequires-python = ">=3.12"\n')

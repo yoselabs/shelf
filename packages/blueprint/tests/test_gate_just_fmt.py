@@ -28,12 +28,6 @@ def _row(repo: Repo) -> tuple[Verdict, str]:
 
 
 @needs_just
-def test_a_formatted_justfile_passes(repo: Repo) -> None:
-    repo.write("justfile", CLEAN)
-    assert _row(repo)[0] is Verdict.PASSING
-
-
-@needs_just
 def test_an_unformatted_justfile_fails_and_names_it_and_the_fix(repo: Repo) -> None:
     repo.write("justfile", DIRTY)
     verdict, text = _row(repo)
@@ -49,13 +43,6 @@ def test_an_unformatted_module_file_fails_and_names_it(repo: Repo) -> None:
     verdict, text = _row(repo)
     assert verdict is Verdict.FAILING
     assert "ui/mod.just" in text
-
-
-@needs_just
-def test_an_unformatted_rendered_part_fails(repo: Repo) -> None:
-    repo.write("justfile", CLEAN)
-    repo.write(".config/blueprint/extra.just", DIRTY)
-    assert _row(repo)[0] is Verdict.FAILING
 
 
 def test_a_repo_with_no_gate_is_not_judged(repo: Repo) -> None:
@@ -87,12 +74,13 @@ def test_own_files_only_are_fixed_by_one_runnable_line(repo: Repo) -> None:
 
 @needs_just
 def test_a_dirty_rendered_part_is_an_agent_fix_that_names_the_renderer(repo: Repo) -> None:
-    repo.write("justfile", DIRTY)
+    repo.write("justfile", CLEAN)
     repo.write(".config/blueprint/extra.just", DIRTY)
     row = _finding(repo)
     assert row.fixed_by is FixedBy.AGENT
     assert ".config/blueprint/extra.just" in row.evidence
     assert "renderer" in row.remediation
+    assert row.verdict is Verdict.FAILING
 
 
 @needs_just

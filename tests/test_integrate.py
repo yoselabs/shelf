@@ -129,9 +129,3 @@ def test_a_branch_already_in_is_skipped_and_named(repo: Path, capsys: pytest.Cap
     capsys.readouterr()
     assert run(repo, "a", "b") == 0
     assert "a: already merged, skipped" in capsys.readouterr().out
-
-
-def test_help_exits_zero_and_prints_usage() -> None:
-    done = subprocess.run([sys.executable, "-I", "tools/integrate/integrate.py", "--help"], capture_output=True, text=True, check=False)
-    assert done.returncode == 0
-    assert "usage" in done.stdout

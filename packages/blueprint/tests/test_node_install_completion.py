@@ -5,6 +5,7 @@ import signal
 import subprocess
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint import node_gate
 
 if TYPE_CHECKING:
@@ -66,6 +67,7 @@ def _runs(log: Path) -> int:
     return len(log.read_text(encoding="utf-8").splitlines())
 
 
+@pytest.mark.long
 def test_a_caller_arriving_mid_install_waits_for_the_complete_install(repo: Repo, tmp_path: Path) -> None:
     script, log, modules = _script(repo), tmp_path / "log", repo.root / "ui" / "node_modules"
     first = _start(repo, script, log, INSTALL_SECONDS="3")

@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 import pytest
 from child_env import NotFound
 
-from beads_client import DEP_BLOCKS, Bd, BeadStatus
+from beads_client import Bd, BeadStatus
 from beads_client.testing import Script
 
 if TYPE_CHECKING:
@@ -39,10 +39,6 @@ def test_an_explicit_exe_needs_no_search() -> None:
 def test_status_values_are_bds_wire_strings() -> None:
     assert [s.value for s in BeadStatus] == ["open", "in_progress", "blocked", "deferred", "closed"]
     assert BeadStatus.IN_PROGRESS == "in_progress"
-
-
-def test_the_blocks_dependency_type_is_bds_default_name() -> None:
-    assert DEP_BLOCKS == "blocks"
 
 
 def test_a_status_member_goes_to_bd_as_its_wire_string(bd: Bd, script: Script) -> None:

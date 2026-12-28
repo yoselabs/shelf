@@ -34,18 +34,13 @@ def test_off_by_default_renders_nothing(tmp_path: Path) -> None:
     assert not [line for line in render.drift(root) if "INDEX" in line]
 
 
-def test_on_renders_the_index_and_names_the_one_command(tmp_path: Path) -> None:
-    root = _repo(tmp_path)
-    text = render.parts(root)["docs/adr/INDEX.md"]
-    assert f"`{COMMAND}`" in text
-    assert "- [0001](0001-first.md) **T0001**: Use X." in text
-    assert adr_index.COMMAND == COMMAND
-
-
 def test_write_creates_it_and_check_passes_then_a_stale_index_fails(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     root = _repo(tmp_path)
     assert "docs/adr/INDEX.md" in render.write(root)
     assert not [line for line in render.drift(root) if "INDEX" in line]
+    text = (root / "docs/adr/INDEX.md").read_text()
+    assert f"`{COMMAND}`" in text
+    assert "- [0001](0001-first.md) **T0001**: Use X." in text
     _adr(root, "0002", "second")
     assert render.check(root) == 1
     assert "docs/adr/INDEX.md" in capsys.readouterr().err

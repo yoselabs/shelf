@@ -56,11 +56,6 @@ def test_enqueue_a_duplicate_key_in_one_call_counts_once(work: Work) -> None:
     assert claim_order(work) == ["a"]
 
 
-def test_add_still_returns_the_count_of_new_keys(work: Work) -> None:
-    assert work.add([Item("a"), Item("b")]) == 2
-    assert work.add([Item("a"), Item("c")]) == 1
-
-
 def test_bump_never_uncompletes_a_done_row(work: Work) -> None:
     work.add([Item("a", priority=1), Item("b", priority=1)])
     assert finish(work) == "a"

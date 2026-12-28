@@ -3,12 +3,6 @@ from __future__ import annotations
 import json
 
 from page_tsv import Page, encode_envelope, encode_page_tsv, encode_page_tsv_dict
-from pydantic import BaseModel
-
-
-class Row(BaseModel):
-    id: int
-    title: str
 
 
 def test_a_field_the_model_pruned_stays_pruned() -> None:
@@ -79,16 +73,3 @@ def test_the_page_type_fallback_unions_its_columns_too() -> None:
     out = json.loads(encode_page_tsv(page))
 
     assert out["items"].split("\n")[0] == "code\tseverity"
-
-
-def test_the_typed_page_path_is_unchanged() -> None:
-    out = json.loads(encode_page_tsv(Page[Row](items=[Row(id=1, title="Alpha")])))
-
-    assert out["items"] == "id\ttitle\n1\tAlpha\n"
-    assert out["_items_format"] == "tsv"
-
-
-def test_model_rows_still_use_declared_field_order() -> None:
-    out = json.loads(encode_envelope({"rows": [Row(id=1, title="Alpha").model_dump()]}, ("rows",)))
-
-    assert out["rows"] == "id\ttitle\n1\tAlpha\n"

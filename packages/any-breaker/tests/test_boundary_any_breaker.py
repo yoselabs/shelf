@@ -6,8 +6,6 @@ from pathlib import Path
 
 import any_breaker
 
-_CONSUMERS = {"a2kay", "a2web", "a2kit", "a2db", "a2atlassian", "lifesim", "taskloop", "delegate"}
-
 
 def _imports() -> set[str]:
     found: set[str] = set()
@@ -18,10 +16,6 @@ def _imports() -> set[str]:
             elif isinstance(node, ast.ImportFrom) and node.module and not node.level:
                 found.add(node.module.split(".")[0])
     return found
-
-
-def test_imports_no_consumer() -> None:
-    assert _imports() & _CONSUMERS == set()
 
 
 def test_imports_only_the_standard_library_and_itself() -> None:

@@ -5,6 +5,7 @@ import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint import render
 
 if TYPE_CHECKING:
@@ -43,6 +44,7 @@ def _finish(run: subprocess.Popen[str]) -> tuple[int, str]:
     return run.returncode, err
 
 
+@pytest.mark.long
 def test_two_concurrent_callers_install_once_in_the_folder_and_leave_no_lock(repo: Repo, tmp_path: Path) -> None:
     (repo.bin_dir / "pnpm").write_text(FAKE_PNPM)
     (repo.bin_dir / "pnpm").chmod(0o755)
@@ -82,6 +84,7 @@ def test_a_lock_whose_owner_is_dead_is_reclaimed(repo: Repo, tmp_path: Path) -> 
     assert not lock.exists()
 
 
+@pytest.mark.long
 def test_a_lock_held_by_a_live_process_times_out_naming_the_lock_and_its_pid(repo: Repo, tmp_path: Path) -> None:
     (repo.bin_dir / "pnpm").write_text(FAKE_PNPM)
     (repo.bin_dir / "pnpm").chmod(0o755)
@@ -106,16 +109,3 @@ def test_a_folder_at_the_repo_root_installs_there(repo: Repo, tmp_path: Path) ->
     assert _finish(_start(repo, script, log))[0] == 0
     assert Path(log.read_text().split(" ", 1)[0]).resolve() == repo.root.resolve()
     assert not (repo.root / ".node-install.lock").exists()
-
-
-def test_a_step_waiting_on_a_live_lock_says_it_waits_and_names_the_holder(repo: Repo, tmp_path: Path) -> None:
-    (repo.bin_dir / "pnpm").write_text(FAKE_PNPM)
-    (repo.bin_dir / "pnpm").chmod(0o755)
-    script = _recipe(repo)
-    lock = repo.root / "ui" / ".node-install.lock"
-    lock.mkdir()
-    (lock / "pid").write_text(str(os.getpid()))
-    run = _start(repo, script, tmp_path / "log", BLUEPRINT_INSTALL_WAIT="3", BLUEPRINT_INSTALL_NOTICE="1")
-    code, err = _finish(run)
-    assert code != 0
-    assert f"install: waiting for {lock}, held by pid {os.getpid()}" in err

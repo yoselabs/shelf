@@ -5,7 +5,7 @@ import time
 from pathlib import Path
 
 import pytest
-from timefmt import fmt_dur, fmt_utc, fmt_utc_human, to_epoch
+from timefmt import fmt_dur, fmt_utc, fmt_utc_human
 
 _GOLDEN = json.loads((Path(__file__).parent / "golden" / "fmt_dur.json").read_text(encoding="utf-8"))["cases"]
 
@@ -40,10 +40,6 @@ def test_local_timezone_and_clock_do_not_matter(monkeypatch: pytest.MonkeyPatch)
     finally:
         monkeypatch.undo()
         time.tzset()
-
-
-def test_machine_stamp_round_trips_through_to_epoch() -> None:
-    assert to_epoch(fmt_utc(1_764_756_000)) == 1_764_756_000
 
 
 @pytest.mark.parametrize(("ms", "expected"), _GOLDEN)

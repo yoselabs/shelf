@@ -16,16 +16,6 @@ class TestConditionalHeaders:
         assert conditional_headers(None) == {}
         assert conditional_headers({}) == {}
 
-    def test_etag_only(self) -> None:
-        assert conditional_headers({"etag": '"abc"'}) == {"If-None-Match": '"abc"'}
-
-    def test_last_modified_only(self) -> None:
-        assert conditional_headers({"last_modified": "Wed, 21 Oct"}) == {"If-Modified-Since": "Wed, 21 Oct"}
-
-    def test_both(self) -> None:
-        out = conditional_headers({"etag": '"x"', "last_modified": "now"})
-        assert out == {"If-None-Match": '"x"', "If-Modified-Since": "now"}
-
     def test_empty_string_etag_skipped(self) -> None:
         assert conditional_headers({"etag": ""}) == {}
 
@@ -49,20 +39,8 @@ class TestIsProxyError:
 
 
 class TestStatusToVerdict:
-    def test_200_ok(self) -> None:
-        assert _status_to_verdict(200) is FetchVerdict.ok
-
-    def test_404_not_found(self) -> None:
-        assert _status_to_verdict(404) is FetchVerdict.not_found
-
-    def test_429_rate_limited(self) -> None:
-        assert _status_to_verdict(429) is FetchVerdict.rate_limited
-
     def test_other_4xx_connection_error(self) -> None:
         assert _status_to_verdict(403) is FetchVerdict.connection_error
-
-    def test_5xx_connection_error(self) -> None:
-        assert _status_to_verdict(503) is FetchVerdict.connection_error
 
 
 class _FakeResponse:

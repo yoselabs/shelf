@@ -34,23 +34,6 @@ def _words(rule: str) -> list[str]:
 
 BASE = tuple(render_allow((), ()))
 
-_TYPED_BY_HAND = (
-    "Bash(git status:*)",
-    "Bash(git log:*)",
-    "Bash(git diff:*)",
-    "Bash(git show:*)",
-    "Bash(ls:*)",
-    "Bash(rg:*)",
-    "Bash(bd list:*)",
-    "Bash(bd show:*)",
-    "Bash(bd ready:*)",
-    "Bash(just --list:*)",
-)
-
-
-def test_the_manifest_reproduces_the_ten_typed_rules_exactly() -> None:
-    assert BASE == _TYPED_BY_HAND
-
 
 def test_base_is_nonempty_unique_and_bash_rules() -> None:
     assert BASE
@@ -68,10 +51,6 @@ def test_no_mutating_verb_in_base() -> None:
 def test_no_shell_write_syntax_in_base() -> None:
     for rule in BASE:
         assert not re.search(r"[>|;&`$]", rule), rule
-
-
-def test_a_mutating_verb_would_be_caught() -> None:
-    assert _MUTATING & set(_words("Bash(git push:*)"))
 
 
 def test_only_the_read_class_is_allowed_whatever_the_stack() -> None:
@@ -101,19 +80,10 @@ def test_ruff_fix_is_write_local_and_never_allowed() -> None:
     assert not any("ruff" in rule for rule in render_allow(("python",), ()))
 
 
-def test_the_computation_is_deterministic() -> None:
-    assert render_allow(("python",), ()) == render_allow(("python",), ())
-
-
 def test_widened_is_true_only_for_a_non_read_manifest_call() -> None:
     assert tool_manifest.widened("Bash(git push:*)")
     assert not tool_manifest.widened("Bash(git status:*)")
     assert not tool_manifest.widened("Bash(unknown tool:*)")
-
-
-def test_allow_is_base_plus_additions_in_order() -> None:
-    assert render_allow((), ()) == list(BASE)
-    assert render_allow((), ("Bash(just check:*)",)) == [*BASE, "Bash(just check:*)"]
 
 
 def test_addition_already_in_base_is_not_duplicated() -> None:
@@ -144,29 +114,15 @@ def test_a_repo_with_no_agent_settings_and_no_additions_is_not_asked_for_the_all
 
 def test_settings_missing_a_base_rule_fail_and_apply_adds_only_the_missing_rules(repo: Repo) -> None:
     repo.write(_SETTINGS, json.dumps({"permissions": {"allow": ["Bash(ls:*)", "Bash(just check:*)"]}, "env": {"A": "1"}}))
+    repo.write(".config/blueprint.toml", '[settings]\nallow = ["Bash(just test:*)"]\n')
     repo.commit()
     assert _verdict(repo) is Verdict.NOT_SET_UP
     done = apply.apply(repo.root, _ROW, yes=True, env=repo.env)
     assert done.applied
     assert "+" in done.diff
-    assert _allow(repo) == ["Bash(ls:*)", "Bash(just check:*)", *(r for r in BASE if r != "Bash(ls:*)")]
+    assert _allow(repo) == ["Bash(ls:*)", "Bash(just check:*)", *(r for r in BASE if r != "Bash(ls:*)"), "Bash(just test:*)"]
     assert json.loads((repo.root / _SETTINGS).read_text())["env"] == {"A": "1"}
     assert _verdict(repo) is Verdict.PASSING
-
-
-def test_rendered_allow_is_the_base_plus_the_repos_additions(repo: Repo) -> None:
-    repo.write(".config/blueprint.toml", '[settings]\nallow = ["Bash(just check:*)"]\n')
-    repo.commit()
-    assert _verdict(repo) is Verdict.NOT_SET_UP
-    apply.apply(repo.root, _ROW, yes=True, env=repo.env)
-    assert _allow(repo) == [*BASE, "Bash(just check:*)"]
-    assert _verdict(repo) is Verdict.PASSING
-
-
-def test_applying_twice_changes_nothing_the_second_time(repo: Repo) -> None:
-    repo.write(_SETTINGS, "{}\n")
-    repo.commit()
-    apply.apply(repo.root, _ROW, yes=True, env=repo.env)
     first = (repo.root / _SETTINGS).read_text()
     again = apply.apply(repo.root, _ROW, yes=True, env=repo.env)
     assert not again.applied

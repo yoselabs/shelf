@@ -82,11 +82,6 @@ def test_the_preferred_port_is_stable_per_worktree_inside_the_range_and_never_th
         assert listen.preferred_port(root) != _TASK_LOOP_DASH
 
 
-@given(st.text())
-def test_any_worktree_path_prefers_a_port_inside_the_range(path: str) -> None:
-    assert listen.FLOOR <= listen.preferred_port(Path(path)) < listen.FLOOR + listen.SPAN
-
-
 def test_a_taken_port_walks_on_to_the_next_free_one_and_wraps_at_the_end_of_the_range() -> None:
     taken = {listen.FLOOR + listen.SPAN - 1, listen.FLOOR}
 
@@ -134,3 +129,8 @@ def test_the_url_file_goes_when_the_board_stops(tmp_path: Path, fake_bd: dict[st
     with _board(root, fake_bd):
         pass
     assert not (root / ".cache" / "tasks-board.url").exists()
+
+
+@given(st.text())
+def test_any_worktree_path_prefers_a_port_inside_the_range(path: str) -> None:
+    assert listen.FLOOR <= listen.preferred_port(Path(path)) < listen.FLOOR + listen.SPAN

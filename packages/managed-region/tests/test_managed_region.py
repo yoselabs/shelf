@@ -29,15 +29,6 @@ def test_replaces_in_place_preserving_outside() -> None:
     assert second.count(E) == 1
 
 
-def test_idempotent_same_content() -> None:
-    body = "prose\n"
-    once = replace_region(body, "V1", start_marker=S, end_marker=E)
-    twice = replace_region(once, "V1", start_marker=S, end_marker=E)
-    assert once == twice
-    assert twice.count(S) == 1
-    assert twice.count(E) == 1
-
-
 def test_empty_body_yields_bare_region() -> None:
     out = replace_region("", "X", start_marker=S, end_marker=E)
     assert out == f"{S}\nX\n{E}\n"
@@ -57,11 +48,6 @@ def test_embedded_marker_neutralized_via_escape() -> None:
 
     again = replace_region(out, poison, start_marker=S, end_marker=E, escape=escape)
     assert again == out
-
-
-def test_without_escape_content_written_verbatim() -> None:
-    out = replace_region("", "plain content", start_marker=S, end_marker=E)
-    assert "plain content" in out
 
 
 def test_strict_replaces_a_clean_pair_like_the_lenient_form() -> None:

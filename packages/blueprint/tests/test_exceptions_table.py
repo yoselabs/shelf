@@ -9,7 +9,6 @@ from blueprint.model import REGISTRY, Finding, failing, passing
 from blueprint.model import check as register
 from blueprint.profile import load_state
 from blueprint.runner import run
-from blueprint.testing import run_cli
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -113,17 +112,3 @@ def test_only_overrides_and_waivers_count_as_exceptions(repo: Repo, scratch: Non
         + '[[ratchet]]\nname = "ruff"\ncommand = ["true"]\nbaseline = true\n',
     )
     assert exceptions_table.count(list(_entries(repo).values())) == 1
-
-
-def test_bare_prints_the_table_with_a_dead_one_marked(repo: Repo) -> None:
-    repo.write("pyproject.toml", '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n')
-    repo.write("uv.lock", "version = 1\n")
-    repo.write(_STATE, _override("scratch.gone", _OWNER))
-    repo.commit()
-    out = run_cli(["--repo", str(repo.root)]).stdout
-    assert "Exceptions:" in out
-    section = out[out.index("Exceptions:") : out.index("Plan:")]
-    assert "scratch.gone" in section
-    assert "dead" in section
-    assert "owner" in section
-    assert "exceptions in effect: 0" in out

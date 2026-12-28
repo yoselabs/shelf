@@ -3,6 +3,7 @@ from __future__ import annotations
 import sys
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint.model import Verdict
 from blueprint.runner import run_audit
 
@@ -46,6 +47,7 @@ def _row(repo: Repo):
     return next(r for r in run_audit(repo.root, concern="stack", env=repo.env).rows if r.id == _ROW)
 
 
+@pytest.mark.long
 def test_every_row_collected_passes(repo: Repo) -> None:
     repo.write("tests/features/cuts.feature", _OUTLINE)
     repo.write("tests/test_cuts.py", _STEPS.format(paths='"features/cuts.feature"'))
@@ -54,6 +56,7 @@ def test_every_row_collected_passes(repo: Repo) -> None:
     assert "4" in row.evidence
 
 
+@pytest.mark.long
 def test_a_feature_no_test_module_binds_fails_naming_its_rows(repo: Repo) -> None:
     repo.write("tests/features/cuts.feature", _OUTLINE)
     repo.write("tests/features/orphan.feature", _OUTLINE.replace("cuts", "orphans"))
@@ -69,6 +72,7 @@ def test_a_repo_without_feature_files_is_not_applicable(repo: Repo) -> None:
     assert _row(repo).verdict is Verdict.NOT_APPLICABLE
 
 
+@pytest.mark.long
 def test_a_collection_error_is_not_checked_not_a_pass(repo: Repo) -> None:
     repo.write("tests/features/cuts.feature", _OUTLINE)
     repo.write("tests/test_cuts.py", "import no_such_module_anywhere\n")
