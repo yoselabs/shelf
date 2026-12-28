@@ -26,7 +26,7 @@ class WhisperResult(TypedDict):
 
 
 def _run_whisper(audio: str, model: str, language: str) -> WhisperResult:
-    import mlx_whisper
+    import mlx_whisper  # noqa: PLC0415
 
     return mlx_whisper.transcribe(audio, path_or_hf_repo=model, language=language)
 

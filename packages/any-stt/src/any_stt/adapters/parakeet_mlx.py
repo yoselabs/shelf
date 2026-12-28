@@ -34,7 +34,7 @@ class ParakeetModel(Protocol):
 
 
 def _load(model: str) -> ParakeetModel:
-    from parakeet_mlx import from_pretrained
+    from parakeet_mlx import from_pretrained  # noqa: PLC0415
 
     return from_pretrained(model)
 

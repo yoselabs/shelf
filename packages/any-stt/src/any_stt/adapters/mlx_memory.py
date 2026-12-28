@@ -15,7 +15,7 @@ class Memory(Protocol):
 
 class MlxMemory:
     def __init__(self) -> None:
-        import mlx.core as mx
+        import mlx.core as mx  # noqa: PLC0415
 
         self._mx = mx
 
