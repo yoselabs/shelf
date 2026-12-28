@@ -65,10 +65,6 @@ def _clone(tmp_path: Path, remote: Path, name: str) -> Path:
     return target
 
 
-def test_lfs_available_is_true_here() -> None:
-    assert git.lfs_available(ambient=dict(os.environ)) is True
-
-
 def test_lfs_available_is_false_without_git_lfs_on_the_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()

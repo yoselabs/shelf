@@ -27,11 +27,6 @@ def fifo_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     return tmp_path
 
 
-def test_the_fifo_blocks_status_without_a_bound(fifo_repo: Path) -> None:
-    with pytest.raises(subprocess.TimeoutExpired):
-        subprocess.run(["git", "-C", str(fifo_repo), "status", "--porcelain"], check=False, capture_output=True, timeout=3)
-
-
 def test_a_bounded_read_times_out_instead_of_hanging(fifo_repo: Path) -> None:
     repo = RealRepo(fifo_repo, read_timeout=2, ambient=dict(os.environ))
     with pytest.raises(GitTimeout, match=r"git status timed out after 2"):

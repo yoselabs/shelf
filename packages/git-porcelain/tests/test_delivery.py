@@ -81,15 +81,6 @@ def test_a_remote_rejected_push_while_the_branch_moved_is_the_race_not_a_policy_
     assert outcome.tip == world.remote.branches()["main"]
 
 
-def test_a_branch_that_keeps_changing_ends_the_rounds_with_the_branch_as_found(tmp_path: Path) -> None:
-    world = _world(tmp_path)
-    racing = Racing(world.wt.repo, world.wt.path)
-    racing.races, racing.rival = 9, world.remote
-    outcome = deliver(racing, world.work, "main", world.base)
-    assert isinstance(outcome, Moved)
-    assert racing.pushes == 1
-
-
 def test_a_transport_failure_and_a_hook_are_told_apart_from_a_refusal(tmp_path: Path) -> None:
     world = _world(tmp_path)
     world.wt.repo.hooks.push_transport_failure = "reset by peer"

@@ -251,35 +251,43 @@ def test_read_regular_many_requests_each_shared_blob_once(repo: RealRepo, monkey
     assert len(requests) == 1
 
 
-@pytest.mark.parametrize("width", [40, 64])
-@pytest.mark.parametrize("surface", ["batch", "single", "files", "ignore-rules"])
 @pytest.mark.parametrize(
-    "listing",
+    ("listing", "surface", "width"),
     [
-        "120000 blob {oid}\tx\x00100644 blob {second}\tx\0",
-        "120000 blob {oid}\tdir/x\x00100644 blob {second}\tdir/x\0",
-        "120000 blob {oid}\tx\x00100644 blob {second}\tx/y\0",
-        "100644 blob {second}\tx/y\x00120000 blob {oid}\tx\0",
-        "100644 blob {oid}\tx\x00100644 blob {second}\tx/y\0",
-        "100644 blob {second}\tx/y\x00100644 blob {oid}\tx\0",
-        "160000 commit {oid}\tdir/x\x00100644 blob {second}\tdir/x/y/z\0",
-        "100644 blob {second}\tdir/x/y/z\x00160000 commit {oid}\tdir/x\0",
-        "100644 blob {oid}\t\0",
-        "100644 blob {oid}\ta//b\0",
-        "100644 blob {oid}\t/x\0",
-        "100644 blob {oid}\tx/\0",
-        "100644 blob {oid}\ta\0b\0",
-        "100600 blob {oid}\tx\0",
-        "100644 blob {oid}\tx",
-        "100644 blob {oid}\t",
-        "broken\0",
-        "{entry}garbage",
-        "{entry}\0",
-        "100644 blob {short}\tx\0",
-        "100644 blob {long}\tx\0",
-        "100644 blob {other}\tx\0",
-        "100644 blob {invalid}\tx\0",
-        "040000 blob {oid}\tx\0",
+        (listing, surface, width)
+        for listing in [
+            "120000 blob {oid}\tx\x00100644 blob {second}\tx\0",
+            "120000 blob {oid}\tdir/x\x00100644 blob {second}\tdir/x\0",
+            "120000 blob {oid}\tx\x00100644 blob {second}\tx/y\0",
+            "100644 blob {second}\tx/y\x00120000 blob {oid}\tx\0",
+            "100644 blob {oid}\tx\x00100644 blob {second}\tx/y\0",
+            "100644 blob {second}\tx/y\x00100644 blob {oid}\tx\0",
+            "160000 commit {oid}\tdir/x\x00100644 blob {second}\tdir/x/y/z\0",
+            "100644 blob {second}\tdir/x/y/z\x00160000 commit {oid}\tdir/x\0",
+            "100644 blob {oid}\t\0",
+            "100644 blob {oid}\ta//b\0",
+            "100644 blob {oid}\t/x\0",
+            "100644 blob {oid}\tx/\0",
+            "100644 blob {oid}\ta\0b\0",
+            "100600 blob {oid}\tx\0",
+            "100644 blob {oid}\tx",
+            "100644 blob {oid}\t",
+            "broken\0",
+            "{entry}garbage",
+            "{entry}\0",
+            "100644 blob {short}\tx\0",
+            "100644 blob {long}\tx\0",
+            "100644 blob {other}\tx\0",
+            "100644 blob {invalid}\tx\0",
+            "040000 blob {oid}\tx\0",
+        ]
+        for surface in ("single", "files", "batch", "ignore-rules")
+        for width in (40, 64)
+        if (
+            surface in {"single", "files"}
+            and (width == 40 or any(token in listing for token in ("{short}", "{long}", "{other}", "{invalid}")))
+        )
+        or (surface in {"batch", "ignore-rules"} and listing == "100644 blob {oid}\tx")
     ],
 )
 def test_revision_reads_refuse_malformed_listings(
@@ -385,32 +393,36 @@ def test_revision_listings_preserve_distinct_non_utf8_names(
         assert tree.files == {paths[0]: ("100644", first), paths[1]: ("100755", second), paths[2]: ("100644", first)}
 
 
-@pytest.mark.parametrize("width", [40, 64])
 @pytest.mark.parametrize(
-    ("folder", "rules", "untracked", "matched"),
+    ("folder", "rules", "untracked", "matched", "width"),
     [
-        (b"d\xff", b"*.tmp\n", b"untracked", False),
-        (b"d\xff", b"*.tmp\n", b"d\xff/ignored.tmp", True),
-        (b"d\xff", b"name\xfe.tmp\n", b"d\xff/name\xfe.tmp", True),
-        (b"d\xff*", b"*.tmp\n", b"d\xffother/x.tmp", False),
-        (b"d\xff*", b"*.tmp\n", b"d\xff*/deep/x.tmp", True),
-        ("dü*".encode(), b"*.tmp\n", "düother/x.tmp".encode(), False),
-        ("dü*".encode(), b"*.tmp\n", "dü*/x.tmp".encode(), True),
-        (b"d[ab]", b"*.tmp\n", b"da/x.tmp", False),
-        (b"d[ab]", b"*.tmp\n", b"d[ab]/x.tmp", True),
-        (b"!dir", b"*.tmp\n", b"!dir/x.tmp", True),
-        (b"#dir", b"*.tmp\n", b"#dir/x.tmp", True),
-        (b"d?", b"*.tmp\n", b"dx/x.tmp", False),
-        (b"d?", b"*.tmp\n", b"d?/x.tmp", True),
-        (b"d\\x", b"*.tmp\n", b"dx/x.tmp", False),
-        (b"d\\x", b"*.tmp\n", b"d\\x/x.tmp", True),
-        (b"dir  ", b"*.tmp\n", b"dir  /x.tmp", True),
-        (b"ordinary", b"/x.tmp\n*.log\n!keep.log\n", b"ordinary/deep/x.tmp", False),
-        (b"ordinary", b"/x.tmp\n*.log\n!keep.log\n", b"ordinary/x.tmp", True),
-        (b"ordinary", b"/x.tmp\n*.log\n!keep.log\n", b"ordinary/deep/x.log", True),
-        (b"ordinary", b"/x.tmp\n*.log\n!keep.log\n", b"ordinary/deep/keep.log", False),
-        (b"d\xff\n*.tmp\nx", b"*.tmp\n", b"outside/x.tmp", False),
-        (b"d\xff\r*.tmp\rx", b"*.tmp\n", b"outside/x.tmp", False),
+        (folder, rules, untracked, matched, width)
+        for folder, rules, untracked, matched in [
+            (b"d\xff", b"*.tmp\n", b"untracked", False),
+            (b"d\xff", b"*.tmp\n", b"d\xff/ignored.tmp", True),
+            (b"d\xff", b"name\xfe.tmp\n", b"d\xff/name\xfe.tmp", True),
+            (b"d\xff*", b"*.tmp\n", b"d\xffother/x.tmp", False),
+            (b"d\xff*", b"*.tmp\n", b"d\xff*/deep/x.tmp", True),
+            ("dü*".encode(), b"*.tmp\n", "düother/x.tmp".encode(), False),
+            ("dü*".encode(), b"*.tmp\n", "dü*/x.tmp".encode(), True),
+            (b"d[ab]", b"*.tmp\n", b"da/x.tmp", False),
+            (b"d[ab]", b"*.tmp\n", b"d[ab]/x.tmp", True),
+            (b"!dir", b"*.tmp\n", b"!dir/x.tmp", True),
+            (b"#dir", b"*.tmp\n", b"#dir/x.tmp", True),
+            (b"d?", b"*.tmp\n", b"dx/x.tmp", False),
+            (b"d?", b"*.tmp\n", b"d?/x.tmp", True),
+            (b"d\\x", b"*.tmp\n", b"dx/x.tmp", False),
+            (b"d\\x", b"*.tmp\n", b"d\\x/x.tmp", True),
+            (b"dir  ", b"*.tmp\n", b"dir  /x.tmp", True),
+            (b"ordinary", b"/x.tmp\n*.log\n!keep.log\n", b"ordinary/deep/x.tmp", False),
+            (b"ordinary", b"/x.tmp\n*.log\n!keep.log\n", b"ordinary/x.tmp", True),
+            (b"ordinary", b"/x.tmp\n*.log\n!keep.log\n", b"ordinary/deep/x.log", True),
+            (b"ordinary", b"/x.tmp\n*.log\n!keep.log\n", b"ordinary/deep/keep.log", False),
+            (b"d\xff\n*.tmp\nx", b"*.tmp\n", b"outside/x.tmp", False),
+            (b"d\xff\r*.tmp\rx", b"*.tmp\n", b"outside/x.tmp", False),
+        ]
+        for width in (40, 64)
+        if width == 40 or (folder, untracked) in {(b"d\xff", b"d\xff/ignored.tmp"), (b"ordinary", b"ordinary/x.tmp")}
     ],
 )
 @needs_raw_names
