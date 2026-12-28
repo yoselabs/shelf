@@ -184,7 +184,6 @@
   "pyrefly:implicit-reexport packages/blueprint/src/blueprint/snippets.py": 1,
   "pyrefly:implicit-reexport packages/blueprint/tests/test_migration_apply.py": 1,
   "pyrefly:implicit-reexport packages/gate-runner/src/gate_runner/cli_steps.py": 1,
-  "pyrefly:implicit-reexport packages/gate-runner/tests/test_wait_notice.py": 1,
   "pyrefly:implicit-reexport packages/sqlite-resource/src/sqlite_resource/__init__.py": 1,
   "pyrefly:implicitly-defined-attribute packages/any-agent/tests/test_opencode_events.py": 1,
   "pyrefly:implicitly-defined-attribute packages/any-stt/tests/test_speech_adapters.py": 1,

@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.47.0
 
 - **Gate-breaking on upgrade:** sample data is recognised only in each manifest project's `tests/fixtures/**` or `evals/**/fixtures/**` (including workspace members). Other `fixtures` and `_fixtures` folders are ordinary code. `layout.sample-data` rejects inbound imports and `conftest.py` or `__init__.py` directly in a fixtures folder; sample-only exclusions need no approval and their allow entries are removed by apply. `evals/` remains optional (shelf-qoh5.25).
 - `blueprint exception list/add/yes/no` records overrides, waivers, hidden-files entries and approvals, including import-linter settings, without hand-written records. The owner approves in chat; the agent records their actual words with `yes --said`. New or widened owner claims require that quote; command confirmations bind count and expiry. Existing default-branch approvals remain valid. No environment-variable approval step (shelf-qoh5.23).
