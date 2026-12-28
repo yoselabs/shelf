@@ -5,7 +5,9 @@ import importlib.util
 import types
 from typing import TYPE_CHECKING, cast
 
+import anthropic
 import any_llm.providers.claude_code_sdk as _cc
+import openai
 import pytest
 from any_llm import (
     AnthropicApiAdapter,
@@ -49,16 +51,11 @@ class _FakeAnthropicClient:
         return _AnthropicResp()
 
 
-def _fake_anthropic_error(status: int) -> Exception:
-    import anthropic
-
-    class _FakeAnthropicError(anthropic.APIError):
-        # pyrefly: ignore[missing-super-call]
-        def __init__(self, status: int) -> None:
-            self.status_code = status
-            Exception.__init__(self, f"status {status}")
-
-    return _FakeAnthropicError(status)
+class _FakeAnthropicError(anthropic.APIError):
+    # pyrefly: ignore[missing-super-call]
+    def __init__(self, status: int) -> None:
+        self.status_code = status
+        Exception.__init__(self, f"status {status}")
 
 
 if TYPE_CHECKING:
@@ -89,7 +86,7 @@ def test_anthropic_happy_maps_completion(monkeypatch: pytest.MonkeyPatch) -> Non
 
 def test_anthropic_api_error_is_fail_loud(monkeypatch: pytest.MonkeyPatch) -> None:
     adapter = AnthropicApiAdapter(api_key="k", env={})
-    monkeypatch.setattr(adapter, "_client", lambda: _FakeAnthropicClient(raises=_fake_anthropic_error(429)))
+    monkeypatch.setattr(adapter, "_client", lambda: _FakeAnthropicClient(raises=_FakeAnthropicError(429)))
     with pytest.raises(AnyLLMError) as exc:
         asyncio.run(adapter.complete(user="hi"))
     assert exc.value.retryable is True
@@ -97,7 +94,7 @@ def test_anthropic_api_error_is_fail_loud(monkeypatch: pytest.MonkeyPatch) -> No
 
 def test_anthropic_client_error_not_retryable(monkeypatch: pytest.MonkeyPatch) -> None:
     adapter = AnthropicApiAdapter(api_key="k", env={})
-    monkeypatch.setattr(adapter, "_client", lambda: _FakeAnthropicClient(raises=_fake_anthropic_error(401)))
+    monkeypatch.setattr(adapter, "_client", lambda: _FakeAnthropicClient(raises=_FakeAnthropicError(401)))
     with pytest.raises(AnyLLMError) as exc:
         asyncio.run(adapter.complete(user="hi"))
     assert exc.value.retryable is False
@@ -134,16 +131,11 @@ class _FakeOaiClient:
         return _OaiResp()
 
 
-def _fake_openai_error(status: int) -> Exception:
-    import openai
-
-    class _FakeOaiError(openai.APIError):
-        # pyrefly: ignore[missing-super-call]
-        def __init__(self, status: int) -> None:
-            self.status_code = status
-            Exception.__init__(self, f"status {status}")
-
-    return _FakeOaiError(status)
+class _FakeOaiError(openai.APIError):
+    # pyrefly: ignore[missing-super-call]
+    def __init__(self, status: int) -> None:
+        self.status_code = status
+        Exception.__init__(self, f"status {status}")
 
 
 def test_openai_available_reflects_key() -> None:
@@ -163,7 +155,7 @@ def test_openai_happy_maps_completion_zero_cost(monkeypatch: pytest.MonkeyPatch)
 
 def test_openai_api_error_is_fail_loud(monkeypatch: pytest.MonkeyPatch) -> None:
     adapter = OpenAICompatibleAdapter(default_model="gpt-x", env={})
-    monkeypatch.setattr(adapter, "_client", lambda: _FakeOaiClient(raises=_fake_openai_error(503)))
+    monkeypatch.setattr(adapter, "_client", lambda: _FakeOaiClient(raises=_FakeOaiError(503)))
     with pytest.raises(AnyLLMError) as exc:
         asyncio.run(adapter.complete(user="hi"))
     assert exc.value.retryable is True
@@ -207,7 +199,7 @@ def test_sdk_result_raw_projection() -> None:
 
 
 def test_sdk_happy_path(monkeypatch: pytest.MonkeyPatch) -> None:
-    import claude_agent_sdk as sdk
+    import claude_agent_sdk as sdk  # noqa: PLC0415
 
     class FakeText:
         def __init__(self, text: str) -> None:

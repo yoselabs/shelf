@@ -164,7 +164,7 @@ class ZendriverBackend:
         settle: Callable[[zd.Tab, str], Awaitable[str]],
     ) -> RenderedPage:
         try:
-            import zendriver as zd
+            import zendriver as zd  # noqa: PLC0415
         except ImportError as exc:
             return RenderedPage(outcome=RenderOutcome.unavailable, final_url=url, detail=f"engine not installed: {exc}")
 
@@ -239,7 +239,7 @@ class ZendriverBackend:
         settle: Callable[[zd.Tab, str], Awaitable[str]],
         blocked: list[int] | None = None,
     ) -> tuple[str, str]:
-        import zendriver as zd
+        import zendriver as zd  # noqa: PLC0415
 
         tab = await browser.get("about:blank")
         if blocked is not None and hasattr(zd.cdp.network, "ResponseReceived"):

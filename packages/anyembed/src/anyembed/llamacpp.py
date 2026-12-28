@@ -75,7 +75,7 @@ class LlamaCppEmbedder:
             return self._path
         repo_id, filename = self._repo
         try:
-            from huggingface_hub import hf_hub_download
+            from huggingface_hub import hf_hub_download  # noqa: PLC0415
 
             return Path(hf_hub_download(repo_id=str(repo_id), filename=str(filename), local_files_only=self._offline))
         except Exception as exc:
@@ -89,7 +89,7 @@ class LlamaCppEmbedder:
         try:
             loader = self._loader
             if loader is None:
-                from llama_cpp import Llama
+                from llama_cpp import Llama  # noqa: PLC0415
 
                 loader = Llama
             llm = loader(
@@ -117,7 +117,7 @@ class LlamaCppEmbedder:
             try:
                 loader = self._loader
                 if loader is None:
-                    from llama_cpp import Llama
+                    from llama_cpp import Llama  # noqa: PLC0415
 
                     loader = Llama
                 vocab = loader(model_path=str(path), vocab_only=True, verbose=False)

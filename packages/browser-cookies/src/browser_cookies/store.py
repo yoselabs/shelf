@@ -23,7 +23,7 @@ CookieSource = Literal[
 
 def _dispatch(source: CookieSource) -> Callable[..., CookieJar]:
     try:
-        import browser_cookie3 as bc3
+        import browser_cookie3 as bc3  # noqa: PLC0415
     except ModuleNotFoundError as err:
         msg = "reading browser cookies needs the [read] extra — install browser-cookies[read] (a local-only feature)"
         raise CookieAccessError(msg) from err

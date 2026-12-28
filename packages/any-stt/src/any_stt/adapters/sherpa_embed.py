@@ -42,7 +42,7 @@ class SherpaExtractor(Protocol):
 
 
 def _extractor(model: Path) -> SherpaExtractor:
-    import sherpa_onnx
+    import sherpa_onnx  # noqa: PLC0415
 
     config = sherpa_onnx.SpeakerEmbeddingExtractorConfig(model=str(model), num_threads=2)
     return sherpa_onnx.SpeakerEmbeddingExtractor(config)
