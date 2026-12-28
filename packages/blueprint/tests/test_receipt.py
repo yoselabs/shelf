@@ -88,6 +88,7 @@ def _approve(repo: Repo) -> int:
     return status.apply(repo.root, repo.env, status.build(repo.root, repo.env, planned.run, planned.fixable).digest)
 
 
+@pytest.mark.slow(budget=60, reason="two complete plan/apply cycles prove receipt idempotence; loaded Linux measured 47.8 CPU s")
 def test_apply_records_every_file_it_wrote_and_a_second_apply_leaves_the_receipt_byte_identical(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -104,6 +105,7 @@ def test_apply_records_every_file_it_wrote_and_a_second_apply_leaves_the_receipt
     assert (repo.root / receipt.FILE).read_bytes() == first
 
 
+@pytest.mark.slow(budget=70, reason="plan, apply and verify a real repo before classifying edits; loaded Linux measured 54.6 CPU s")
 def test_a_hand_edit_after_apply_is_edited_and_a_deleted_file_is_deleted(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     _a_repo_apply_writes_to(repo, monkeypatch)
     _approve(repo)
@@ -115,6 +117,7 @@ def test_a_hand_edit_after_apply_is_edited_and_a_deleted_file_is_deleted(repo: R
     assert (found[created], found[other]) == ("edited", "deleted")
 
 
+@pytest.mark.slow(budget=40, reason="plan a real repo and roll back a failed apply; loaded Linux measured 29.3 CPU s")
 def test_a_failed_apply_leaves_the_receipt_as_it_was(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     _a_repo_apply_writes_to(repo, monkeypatch)
     _record(repo.root, {"old.txt": "old\n"})

@@ -125,7 +125,9 @@ def test_an_apply_when_nothing_is_stale_writes_nothing(repo: Repo) -> None:
     assert _tree(root) == again
 
 
-@pytest.mark.slow(budget=62, reason="the plan judges the repo twice: as it is, and in a copy with the plan written")
+@pytest.mark.slow(
+    budget=155, reason="judge before and after copying the real repo, then apply and verify; loaded Linux measured 120.2 CPU s"
+)
 def test_a_hand_edited_doc_is_overwritten_only_when_the_digest_was_read_with_it(repo: Repo) -> None:
     repo.write("pyproject.toml", PY)
     repo.write("uv.lock", "version = 1\n")
@@ -143,6 +145,7 @@ def test_a_hand_edited_doc_is_overwritten_only_when_the_digest_was_read_with_it(
     assert doc.read_text() == rendered, done.stderr + done.stdout
 
 
+@pytest.mark.slow(budget=45, reason="two real-repo plans prove refusal before writing; loaded Linux measured 35.8 CPU s")
 def test_uncommitted_work_in_a_file_apply_would_overwrite_stops_it_before_any_write(repo: Repo) -> None:
     repo.write("pyproject.toml", PY)
     repo.write("uv.lock", "version = 1\n")

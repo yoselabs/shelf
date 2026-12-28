@@ -248,7 +248,9 @@ def test_a_file_that_cannot_be_imported_keeps_its_suite_unnamed(tmp_path: Path, 
     assert "b" not in _passed(tmp_path, monkeypatch, {"a": PASSES, "b": "import no_such_module\n"})
 
 
-@pytest.mark.slow(budget=90, reason="starts real pytest with the installed sandbox plugins")
+@pytest.mark.slow(
+    budget=210, reason="two real xdist workers and a replacement import the sandbox plugins; loaded Linux measured 167.5 CPU s"
+)
 def test_a_worker_that_dies_does_not_name_its_suite(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert "b" not in _passed(tmp_path, monkeypatch, {"a": PASSES, "b": CRASH}, "--workers", "2")
 

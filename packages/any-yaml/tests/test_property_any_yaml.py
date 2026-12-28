@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from any_yaml import YAMLError, append_item, dump, flow_lines, load
-from hypothesis import example, given
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 from ruamel.yaml import YAML
 from ruamel.yaml.scalarstring import (
@@ -68,6 +68,8 @@ def _main_append(text: str, key: str, item: object) -> str:
     return result
 
 
+@pytest.mark.timeout(60)
+@settings(deadline=None)
 @given(
     key=st.text(alphabet=st.characters(exclude_characters="\r\x85\u2028\u2029", exclude_categories=())),
     source=st.sampled_from(["empty", "canonical", "nonempty", "authored", "alias", "shared"]),
@@ -99,6 +101,8 @@ def test_unaffected_append_matches_main_bytes_and_failures(key: str, source: str
         assert append_item(text, key, "next").encode("utf-8") == expected.encode("utf-8")
 
 
+@pytest.mark.timeout(60)
+@settings(deadline=None)
 @given(st.text(alphabet=st.characters(exclude_categories=())))
 @example("x\x85y")
 @example("x\u2028y\u2029z\r\n")
@@ -114,6 +118,8 @@ def test_all_unicode_strings_round_trip(text: str) -> None:
         assert load(flow_lines(data)) == data
 
 
+@pytest.mark.timeout(60)
+@settings(deadline=None)
 @given(st.text(alphabet=st.characters(exclude_characters="\r\x85\u2028\u2029", exclude_categories=())))
 def test_unaffected_strings_keep_original_bytes(text: str) -> None:
     original = YAML(typ="rt")
@@ -140,6 +146,8 @@ def test_unaffected_flow_keys_keep_original_bytes(length: int, suffix: str) -> N
     assert flow_lines(data).encode("utf-8") == out.getvalue().encode("utf-8")
 
 
+@pytest.mark.timeout(60)
+@settings(deadline=None)
 @given(st.text(alphabet=st.characters(exclude_characters="\r\x85\u2028\u2029", exclude_categories=()), min_size=120, max_size=256))
 @example("x" * 128)
 @example("\t" * 512)
