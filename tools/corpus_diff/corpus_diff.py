@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -21,9 +22,7 @@ from typing import TYPE_CHECKING
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 
-from gate_runner_python.graph import package_path, repository
-
-from tools.workspace import revision_package
+from tools.workspace import package_path, repository, revision_package
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -59,7 +58,8 @@ _JUDGE = "import sys, pathlib; from blueprint import report, runner; print(repor
 
 
 def start(src: Path, target: Path) -> subprocess.Popen[str]:
-    env = {"PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin", "PYTHONPATH": str(src), "HOME": str(Path.home())}
+    git_dir = Path(shutil.which("git") or "/usr/bin/git").parent
+    env = {"PATH": f"/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin:{git_dir}", "PYTHONPATH": str(src), "HOME": str(Path.home())}
     argv = [sys.executable, "-c", _JUDGE, str(target)]
     return subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env)
 
