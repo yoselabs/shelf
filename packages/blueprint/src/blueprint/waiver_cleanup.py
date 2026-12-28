@@ -8,7 +8,7 @@ from blueprint.errors import BlueprintError
 from blueprint.model import Verdict
 from blueprint.model_walk import toml_table
 from blueprint.toml_spans import Token, lex
-from blueprint.waiver_deletion import Deletion
+from blueprint.waiver_deletion import Deletion, Table
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -46,25 +46,38 @@ def unused(entry: config.WaiverEntry, rows: Sequence[Row]) -> bool:
     return bool(matching) and all(r.verdict is Verdict.PASSING and not r.excused and not r.blueprint_gap for r in matching)
 
 
-def _without_waiver_tables(text: str, eligible: set[int], count: int) -> str | None:
+def _waiver_spans(text: str, count: int) -> tuple[tuple[int, int], ...]:
     tokens = lex(text)
     headers = _headers(tokens)
     cuts = []
-    index = 0
     for at, (start, name, array) in enumerate(headers):
         if name != ("tool", "blueprint", "waivers") or not array:
             continue
-        if index in eligible:
-            stop = headers[at + 1][0] if at + 1 < len(headers) else len(tokens) - 1
-            last = next(t for t in reversed(tokens[start:stop]) if t.kind != "\n")
-            end = text.find("\n", last.end)
-            cuts.append((text.rfind("\n", 0, tokens[start].start) + 1, len(text) if end == -1 else end + 1))
-        index += 1
-    if not cuts or index != count:
-        return None
+        stop = headers[at + 1][0] if at + 1 < len(headers) else len(tokens) - 1
+        last = next(t for t in reversed(tokens[start:stop]) if t.kind != "\n")
+        end = text.find("\n", last.end)
+        cuts.append((text.rfind("\n", 0, tokens[start].start) + 1, len(text) if end == -1 else end + 1))
+    return tuple(cuts) if len(cuts) == count else ()
+
+
+def _drop_waiver_spans(text: str, cuts: Sequence[tuple[int, int]]) -> str:
     after = text
     for start, end in reversed(cuts):
         after = after[:start] + after[end:]
+    return after
+
+
+def _waiver_patch(text: str, indices: set[int], spans: Sequence[tuple[int, int]]) -> str:
+    after = _drop_waiver_spans(text, [span for index, span in enumerate(spans) if index in indices])
+    expected = config.without_waivers(tomllib.loads(text), indices)
+    try:
+        actual = tomllib.loads(after)
+    except tomllib.TOMLDecodeError as error:
+        message = f"cannot safely delete unused waiver tables from {config.STATE_FILE}"
+        raise BlueprintError(message) from error
+    if _populated(actual) != _populated(expected):
+        message = f"deleting unused waivers would change other configuration in {config.STATE_FILE}"
+        raise BlueprintError(message)
     return after
 
 
@@ -77,24 +90,35 @@ def plan(repo: Path, rows: Sequence[Row]) -> tuple[Deletion, ...]:
     document = tomllib.loads(text)
     entries = config.parse_state(document)[0].waivers
     eligible = {i for i, entry in enumerate(entries) if unused(entry, rows)}
-    if not eligible or (after := _without_waiver_tables(text, eligible, len(entries))) is None:
+    spans = _waiver_spans(text, len(entries))
+    if not eligible or not spans:
         return ()
-    expected = config.without_waivers(document, eligible)
-    try:
-        actual = tomllib.loads(after)
-    except tomllib.TOMLDecodeError as error:
-        message = f"cannot safely delete unused waiver tables from {config.STATE_FILE}"
-        raise BlueprintError(message) from error
-    if _populated(actual) != _populated(expected):
-        return ()
-    return (Deletion(config.STATE_FILE, before, after.encode("utf-8"), tuple(entries[i].id for i in sorted(eligible))),)
+    after = _waiver_patch(text, eligible, spans)
+    tables = tuple(Table(entries[i].id, entries[i].project, text[spans[i][0] : spans[i][1]]) for i in sorted(eligible))
+    return (Deletion(config.STATE_FILE, before, after.encode("utf-8"), tables),)
+
+
+def _rebase_waivers(deletion: Deletion, text: str) -> str:
+    entries = config.parse_state(tomllib.loads(text))[0].waivers
+    spans = _waiver_spans(text, len(entries))
+    indices: set[int] = set()
+    for table in deletion.tables:
+        matches = [index for index, entry in enumerate(entries) if (entry.id, entry.project) == table.key]
+        if len(matches) != 1 or not spans:
+            message = f"planned waiver {table.id!r} project {table.project!r} in {deletion.path} is missing or ambiguous"
+            raise BlueprintError(message)
+        index = matches[0]
+        start, end = spans[index]
+        if text[start:end] != table.text:
+            message = f"planned waiver {table.id!r} project {table.project!r} in {deletion.path} changed since it was planned"
+            raise BlueprintError(message)
+        indices.add(index)
+    return _waiver_patch(text, indices, spans)
 
 
 def write(repo: Path, deletions: Sequence[Deletion]) -> frozenset[str]:
     for deletion in deletions:
         path = repo / deletion.path
-        if path.read_bytes() != deletion.before:
-            message = f"{deletion.path} changed since unused waivers were planned"
-            raise BlueprintError(message)
-        path.write_bytes(deletion.after)
+        current = path.read_bytes().decode("utf-8")
+        path.write_bytes(_rebase_waivers(deletion, current).encode("utf-8"))
     return frozenset(d.path for d in deletions)

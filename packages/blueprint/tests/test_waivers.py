@@ -5,7 +5,9 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import report, status, waiver_cleanup
+from blueprint import apply_write, report, status, waiver_cleanup
+from blueprint.errors import BlueprintError
+from blueprint.fix import Fix
 from blueprint.model import REGISTRY, Context, Finding, Verdict, check, failing, not_applicable, not_checked, passing
 from blueprint.runner import run
 
@@ -265,9 +267,10 @@ def test_unused_waiver_deletion_preserves_every_other_byte_and_is_digest_bound(
         assert path.read_bytes() == original
         assert "delete unused waiver" in status.text(found)
         assert next(r for r in planned.run.rows if r.id == "layout.exceptions-confirmed").verdict.is_bad
-        path.write_bytes(original.replace(b"old workaround", b"changed workaround"))
-        assert status.apply(repo.root, repo.env, found.digest) == 2
-        assert b"scratch.green" in path.read_bytes()
+        for changed in (original.replace(b"old workaround", b"changed workaround"), original.replace(b"# ", b"# drift ", 1)):
+            path.write_bytes(changed)
+            assert status.apply(repo.root, repo.env, found.digest) == 2
+            assert path.read_bytes() == changed
         path.write_bytes(original)
         assert status.apply(repo.root, repo.env, found.digest) in {0, 1}
         assert path.read_bytes() == (prefix + suffix).replace("\n", newline).encode()
@@ -340,3 +343,65 @@ def test_waiver_cleanup_requires_every_matching_project_to_pass_without_an_excus
         replace(row, project="api", verdict=other, excused=excused),
     )
     assert bool(waiver_cleanup.plan(repo.root, rows)) is delete
+
+
+def test_apply_keeps_config_edits_from_earlier_stages_when_deleting_a_waiver(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    before = list(REGISTRY)
+    fake_the_cli_tools(repo, monkeypatch)
+    repo.write("pyproject.toml", '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n')
+    repo.write(".config/mise.toml", "[tools]\n")
+    prefix = "[settings]\nno-hooks = true\n"
+    dead = '[[tool.blueprint.waivers]]\nid = "scratch.green"\nreason = "r"\nsince = 2026-12-01\nuntil = 2026-12-31\n'
+    repo.write(".config/blueprint.toml", prefix + dead)
+
+    def update(_ctx: Context) -> Fix:
+        return Fix(edits={".config/blueprint.toml": lambda text: text.replace("no-hooks = true", "no-hooks = true\nbeads = false")})
+
+    @check("scratch.state", "update config", fix=update)
+    def _state(ctx: Context) -> Finding:
+        return passing("updated") if "beads = false" in ctx.path(".config/blueprint.toml").read_text() else failing("old config", "update")
+
+    @check("scratch.green", "fixed")
+    def _green(_ctx: Context) -> Finding:
+        return passing("fixed")
+
+    try:
+        deletions = waiver_cleanup.plan(repo.root, _scratch(repo).rows)
+        assert deletions
+        applied = apply_write.write_plan(repo.root, repo.env, frozenset(), apply_write.Changes({"scratch.state": "update"}, deletions), {})
+        assert applied.written
+        assert (repo.root / ".config/blueprint.toml").read_bytes() == prefix.replace(
+            "no-hooks = true", "no-hooks = true\nbeads = false"
+        ).encode()
+    finally:
+        REGISTRY[:] = before
+
+
+@pytest.mark.usefixtures("red_check")
+@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+@pytest.mark.parametrize("change", ["reorder", "other-project", "new-waiver", "table-edit", "missing", "duplicate"])
+def test_waiver_cleanup_verifies_only_the_planned_id_and_project(repo: Repo, change: str, newline: str) -> None:
+    prefix = "# retained\n[settings]\nno-hooks = true\n\n"
+    target = '[[tool.blueprint.waivers]]\nid = "scratch.red"\nproject = "web"\nreason = "r"\nsince = 2026-12-01\nuntil = 2026-12-31\n'
+    other = target.replace('project = "web"', 'project = "api"')
+    repo.write(".config/blueprint.toml", (prefix + target + other).replace("\n", newline))
+    row = replace(_scratch(repo).rows[0], verdict=Verdict.PASSING, excused="", project="web")
+    deletions = waiver_cleanup.plan(repo.root, (row,))
+    assert deletions
+    changed = {
+        "reorder": prefix + other + target,
+        "other-project": prefix + target + other.replace('reason = "r"', 'reason = "updated"'),
+        "new-waiver": prefix + target + other + other.replace('id = "scratch.red"', 'id = "scratch.new"'),
+        "table-edit": prefix + target.replace('reason = "r"', 'reason = "changed"') + other,
+        "missing": prefix + other,
+        "duplicate": prefix + target + target + other,
+    }[change].replace("\n", newline)
+    path = repo.root / ".config/blueprint.toml"
+    path.write_bytes(changed.encode())
+    if change in {"table-edit", "missing", "duplicate"}:
+        with pytest.raises(BlueprintError, match="waiver"):
+            waiver_cleanup.write(repo.root, deletions)
+        assert path.read_bytes() == changed.encode()
+    else:
+        waiver_cleanup.write(repo.root, deletions)
+        assert path.read_bytes() == changed.replace(target.replace("\n", newline), "", 1).encode()

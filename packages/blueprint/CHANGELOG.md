@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Unused waiver cleanup preserves earlier apply-stage configuration edits, matching unchanged planned tables by checkpoint id and project.
+
 - Plan and apply deletion of unused waiver tables after upgrades, preserving unrelated configuration bytes and retaining waivers whose checkpoints were not judged passing.
 
 - Gate: warnings from `ruff format` and codespell fail even with exit 0; both output streams are kept, including codespell's uppercase decoding warnings (shelf-qoh5.14).
