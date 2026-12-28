@@ -227,4 +227,4 @@ def run_tests(
         if result.timed_out and name == "parallel":
             break
     scratch.cleanup()
-    return Outcome(tuple(stages), tests, seconds, _passed(paths, cwd, bad) if judged and tests else ())
+    return Outcome(tuple(stages), tests, seconds, _passed(paths, cwd, bad) if judged else ())

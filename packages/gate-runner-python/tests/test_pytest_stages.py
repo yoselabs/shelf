@@ -94,6 +94,50 @@ def test_a_stage_with_no_tests_is_not_a_failure(project: Callable[..., Path]) ->
     assert _run(root).ok
 
 
+@pytest.mark.parametrize(
+    ("extra", "selected"),
+    [(("--gate-runner-skip-long",), (False,)), (("-m", "long"), (True,)), ((), (False, True))],
+)
+def test_long_selection_holds_in_every_lane(project: Callable[..., Path], extra: tuple[str, ...], selected: tuple[bool, ...]) -> None:
+    root = project(
+        a="import pytest\n"
+        + "\n".join(
+            f"@pytest.mark.{lane}\n" * (lane != "parallel")
+            + ("@pytest.mark.long\n" if long else "")
+            + f"def test_{lane}_{long}():\n    pass\n"
+            for lane in ("parallel", "serial", "quarantine")
+            for long in (False, True)
+        )
+    )
+    (root / "pytest.ini").write_text(
+        "[pytest]\naddopts = --strict-markers\nmarkers =\n    long: opt in\n    serial: alone\n    quarantine: flaky\n"
+    )
+    outcome = _run(root, extra=extra, env={**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"})
+    assert outcome.ok
+    assert outcome.tests == (3 if extra else 6)
+    assert outcome.passed == (".",)
+    assert set(outcome.durations) == {
+        f"test_a.py::test_{lane}_{long}" for lane in ("parallel", "serial", "quarantine") for long in selected
+    }
+
+
+def test_a_clean_fully_deselected_suite_can_receive_a_selection_receipt(project: Callable[..., Path]) -> None:
+    root = project(a="import pytest\n@pytest.mark.long\ndef test_expensive():\n    assert False\n")
+    (root / "pytest.ini").write_text("[pytest]\naddopts = --strict-markers\nmarkers =\n    long: opt in\n")
+    outcome = _run(root, extra=("--gate-runner-skip-long",), env={**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"})
+    assert outcome.ok
+    assert outcome.tests == 0
+    assert outcome.passed == (".",)
+
+
+def test_skipping_long_preserves_unregistered_projects_and_their_default_marks(project: Callable[..., Path]) -> None:
+    root = project(a="import pytest\n@pytest.mark.browser\ndef test_browser():\n    assert False\ndef test_ok():\n    pass\n")
+    (root / "pytest.ini").write_text('[pytest]\naddopts = --strict-markers -m "not browser"\nmarkers =\n    browser: optional\n')
+    outcome = _run(root, extra=("--gate-runner-skip-long",), env={**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"})
+    assert outcome.ok
+    assert outcome.tests == 1
+
+
 @pytest.mark.slow(budget=90, reason="starts two pytest-xdist workers, each importing the whole sandbox plugin set: 34 s under load")
 def test_workers_run_the_parallel_stage_across_processes(project: Callable[..., Path]) -> None:
     root = project(a="def test_a():\n    assert True\n", b="def test_b():\n    assert True\n")

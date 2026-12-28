@@ -445,10 +445,10 @@ def _golden_app(repo: Repo) -> None:
     repo.write("uv.lock", "version = 1\n")
 
 
-_GOLDEN_KEYS = {"core": "978a12d6328662c03aedd39746ecf0f1", "ui": "0785155ef09e26e4c14748ce64fbed46"}
+_GOLDEN_KEYS = {"core": "a6414e192364e3e6601b8fa9dd11a6a7", "ui": "2ccb00ec754128ae44471eec457fbf04"}
 
 
-def test_a_unit_key_is_the_one_it_has_always_been(repo: Repo) -> None:
+def test_unit_keys_match_the_default_selection_policy(repo: Repo) -> None:
     _golden_app(repo)
     assert _keys(repo) == _GOLDEN_KEYS
 
