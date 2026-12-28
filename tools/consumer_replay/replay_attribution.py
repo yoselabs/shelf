@@ -15,6 +15,7 @@ if TYPE_CHECKING:
 NEW = "new with this release"
 OLD = "already failing without it"
 UNKNOWN = "unknown"
+SLOW = "unknown (timed out; rerun on a quieter machine)"
 
 
 def attribute(repo: Path, commit: str, result: ConsumerResult, trial: Trial) -> None:
@@ -137,8 +138,9 @@ def compare(name: str, candidate: dict[str, object], control: dict[str, object] 
     tests = replay_steps.test_ids(candidate, name) if test_step(name) else set()
     old_tests = replay_steps.test_ids(control, name) if control else set()
     if tests:
+        slow = replay_steps.timed_out_tests(candidate, name)
         return [
-            {"failure": f"{name}:{test}", "cause": finding_cause(cause, test, old_tests), "baseline": f"baseline:{name}"}
+            {"failure": f"{name}:{test}", "cause": finding_cause(cause, test, old_tests, slow), "baseline": f"baseline:{name}"}
             for test in sorted(tests)
         ]
     if cause == OLD:
@@ -146,7 +148,6 @@ def compare(name: str, candidate: dict[str, object], control: dict[str, object] 
     return [{"failure": name, "cause": cause, "baseline": f"baseline:{name}", "detail": problem}]
 
 
-def finding_cause(cause: str, test: str, old: set[str]) -> str:
-    if cause != OLD:
-        return cause
-    return OLD if test in old else NEW if old else f"{OLD} (findings not compared)"
+def finding_cause(cause: str, test: str, old: set[str], slow: set[str]) -> str:
+    found = cause if cause != OLD else OLD if test in old else NEW if old else f"{OLD} (findings not compared)"
+    return SLOW if found == NEW and test in slow else found

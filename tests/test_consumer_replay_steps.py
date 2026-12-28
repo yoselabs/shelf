@@ -5,6 +5,7 @@ from pathlib import Path
 
 import pytest
 
+from tools.consumer_replay import consumer_replay as cr
 from tools.consumer_replay import replay_steps
 
 
@@ -105,3 +106,17 @@ def test_consumers_without_release_recipes_still_run_full_dependency_checks(tmp_
         assert done.returncode == 0, done.stderr
         assert done.stdout.splitlines() == ["deps all", str(tmp_path / "backend")]
     assert sorted(path.name for path in tmp_path.iterdir()) == ["backend", "justfile"]
+
+
+def test_a_test_that_only_timed_out_is_not_blamed_on_the_release() -> None:
+    candidate: dict[str, object] = {
+        "exit": 1,
+        "tail": [
+            "FAILED tests/a.py::test_slow - Failed: Timeout (>60.0s) from pytest-timeout.",
+            "FAILED tests/a.py::test_broken - assert 1 == 2",
+        ],
+    }
+    control: dict[str, object] = {"exit": 0, "tail": []}
+    causes = {cause["failure"]: cause["cause"] for cause in cr.replay_attribution.compare("test", candidate, control, "")}
+    assert causes["test:tests/a.py::test_slow"] == cr.replay_attribution.SLOW
+    assert causes["test:tests/a.py::test_broken"] == cr.replay_attribution.NEW

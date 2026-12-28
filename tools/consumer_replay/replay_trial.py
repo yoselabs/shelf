@@ -40,7 +40,7 @@ def run(tree: Path, trial: Trial, env: dict[str, str]) -> ConsumerResult:
     applied = bool(PLAN_EMPTY.search(first or ""))
     if not applied:
         applied = go("apply", (*engine, "apply", "--approve", digest[1], "--repo", ".")) is not None
-        after = go("plan-after", (*engine, "--repo", ".")) if applied else None
+        after = go("plan-after", (*engine, "--repo", ".")) if applied and not result["flags"] else None
         if after is not None and not PLAN_EMPTY.search(after):
             result["flags"].append("plan is not empty after apply")
     if applied:

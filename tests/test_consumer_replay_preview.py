@@ -95,12 +95,9 @@ def test_preview_wrapper_skips_verification_and_preserves_cli_help(tmp_path: Pat
             assert "usage" in done.stdout
 
 
-@pytest.mark.parametrize("after_exit", [0, 1])
 @pytest.mark.parametrize("gate_exit", [0, 1])
 @pytest.mark.parametrize("row_output", ["", "apply: failing rows after verification: tools.deptry", "    tools.deptry: unused import"])
-def test_preview_keeps_applied_row_flags_and_still_compares_gate_steps(
-    tmp_path: Path, after_exit: int, gate_exit: int, row_output: str
-) -> None:
+def test_preview_keeps_applied_row_flags_and_still_compares_gate_steps(tmp_path: Path, gate_exit: int, row_output: str) -> None:
     root = tmp_path / "root"
     root.mkdir()
     repo = fake_consumer(tmp_path).rename(root / "consumer")
@@ -116,9 +113,6 @@ def test_preview_keeps_applied_row_flags_and_still_compares_gate_steps(
         f"    print({row_output!r})\n"
         "    print('apply: applied, 1 rows left')\n"
         "    print('blueprint: plan done 2s', file=sys.stderr)\n"
-        "    sys.exit(1)\n"
-        f"if state.exists() and {after_exit}:\n"
-        "    print('State: failing\\n\\nPlan:\\n  nothing to write\\n  owner (1):\\n    tools.deptry: unused import\\nDigest: d2')\n"
         "    sys.exit(1)\n"
         "if state.exists()",
     )
@@ -140,7 +134,7 @@ def test_preview_keeps_applied_row_flags_and_still_compares_gate_steps(
     record = cr.replay(fake_shelf(tmp_path), "HEAD", consumers("consumer"), root, wired)
     result = record["consumers"]["consumer"]
     names = [step["name"] for step in result["steps"]]
-    assert names[:4] == ["plan", "apply", "plan-after", "preview"]
+    assert names[:3] == ["plan", "apply", "preview"]
     assert record["green"] is False
     apply_flag = next(flag for flag in result["flags"] if flag.startswith("apply exit"))
     assert "apply: applied, 1 rows left" in apply_flag
@@ -149,11 +143,9 @@ def test_preview_keeps_applied_row_flags_and_still_compares_gate_steps(
     assert "plan done" not in apply_flag
     causes = {cause["failure"]: cause["cause"] for cause in result.get("causes", [])}
     assert causes["apply"] == "unknown"
-    if after_exit:
-        assert causes["plan-after"] == "unknown"
     if gate_exit:
         assert causes["lint"] == causes["deps-all"] == "new with this release"
-        assert names[4:] == ["baseline:lint", "baseline:deps-all"]
+        assert names[3:] == ["baseline:lint", "baseline:deps-all"]
     else:
         assert not any(str(name).startswith("baseline") for name in names)
 

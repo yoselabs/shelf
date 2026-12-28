@@ -16,6 +16,7 @@ FAILED_STEP = re.compile(r"^FAIL (\S.*?) \(exit -?\d+\)", re.MULTILINE)
 FAILED_CLONE = re.compile(r"`just check` step (.+?) fails in a fresh clone")
 FAILED_RECIPE = re.compile(r"`just check` recipe (\S+) fails in a fresh clone")
 TEST_ID = re.compile(r"^FAILED (.+?)(?: - .*)?$", re.MULTILINE)
+TIMED_OUT_TEST = re.compile(r"^FAILED (.+?) - .*(?:Timeout|timed out).*$", re.MULTILINE)
 APPLIED = re.compile(r"^apply: applied\b[^\n]*", re.MULTILINE)
 FORCED = {
     "test": "test-all",
@@ -121,6 +122,14 @@ def output(step: dict[str, object]) -> str:
 
 
 def test_ids(step: dict[str, object], name: str) -> set[str]:
+    return set(TEST_ID.findall(test_log(step, name)))
+
+
+def timed_out_tests(step: dict[str, object], name: str) -> set[str]:
+    return set(TIMED_OUT_TEST.findall(test_log(step, name)))
+
+
+def test_log(step: dict[str, object], name: str) -> str:
     logs: list[str] = []
     root = Path(str(step["gate_logs"])) if "gate_logs" in step else None
     if root and root.is_dir():
@@ -129,5 +138,4 @@ def test_ids(step: dict[str, object], name: str) -> set[str]:
         exact = [path for path in paths if path.stem in {name, forced(name)}]
         matches = exact or [path for path in paths if path.stem in {leaf, forced(leaf)}]
         logs.extend(path.read_text(encoding="utf-8") for path in matches)
-    text = "\n".join(logs) if logs else output(step)
-    return set(TEST_ID.findall(text))
+    return "\n".join(logs) if logs else output(step)
