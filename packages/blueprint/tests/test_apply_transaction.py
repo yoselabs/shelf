@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import rendered_header, shelf_sources, status, upgrade_steps
+from blueprint import escape_scan, findings, floor, rendered_header, shelf_sources, status, upgrade_steps
 from blueprint.errors import BlueprintError
 
 from packages.blueprint.tests.apply_plan_support import fake_the_cli_tools
@@ -160,10 +161,37 @@ def test_after_an_apply_the_plan_does_not_list_what_the_pinned_engine_rendered(r
 
 def test_an_apply_that_moves_the_pin_also_leaves_a_plan_with_nothing_to_write(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     _pin_differs_from_the_running_engine(repo, monkeypatch, pinned_tag="blueprint-v0")
-    assert any("shelf pins to blueprint-v1" in step for step in _plan(repo).writes)
-    assert _approve(repo) in {0, 1}
+    planned = _plan(repo)
+    assert any("shelf pins to blueprint-v1" in step for step in planned.writes)
+    assert status.apply(repo.root, repo.env, planned.digest) in {0, 1}
     found = _plan(repo)
     assert (found.drift, found.writes) == ((), ())
+
+
+@pytest.mark.parametrize("stale", ["PLC0415", "F401"])
+def test_an_adopted_repos_pin_upgrade_removes_only_unused_directives(repo: Repo, monkeypatch: pytest.MonkeyPatch, stale: str) -> None:
+    _stale_pin_and_a_legacy_part(repo, "blueprint", monkeypatch)
+    repo.write(
+        "pyproject.toml",
+        _PY + _SOURCE.format(name="blueprint", tag="blueprint-v1") + '[tool.ruff]\nextend = ".config/blueprint/ruff.base.toml"\n',
+    )
+    for name, text in floor.bases().items():
+        repo.write(f".config/blueprint/{name}", text)
+    before = f"import os\n\ndef load():\n    import torch  # noqa: {stale}, F401\n    return missing  # noqa: F821, {stale}\n"
+    if stale == "F401":
+        before = "import os\n\ndef load():\n    return missing  # noqa: F821, F401\n"
+    before += f"\nvalue = 1  # noqa: {stale}\n"
+    repo.write("src/app.py", before)
+    repo.write(findings.RECORD, "{}\n")
+    counts = {f"{rule} {path}": n for (rule, path), n in escape_scan.measure(repo.root, None).items()}
+    repo.write(".config/escapes.json", json.dumps(counts))
+    repo.commit()
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    assert _approve(repo) in {0, 1}
+    after = (repo.root / "src/app.py").read_text()
+    assert after == before.replace(f"{stale}, ", "").replace(f", {stale}", "").replace(f"  # noqa: {stale}\n", "\n")
+    held = json.loads((repo.root / ".config/escapes.json").read_text())
+    assert held == {f"{rule} {path}": n for (rule, path), n in escape_scan.measure(repo.root, None).items()}
 
 
 def test_a_second_apply_writes_no_file_and_is_not_refused_for_what_the_first_wrote(

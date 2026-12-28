@@ -73,7 +73,7 @@ def test_deps_refuses_warnings_and_keeps_diagnostics(repo: Repo, *, workspace: b
     }
     done = subprocess.run(["just", "deps", "all"], cwd=repo.root, env=env, capture_output=True, text=True, check=False)
     output = done.stdout + done.stderr
-    if message.startswith("Success!"):
+    if message.startswith(("Success!", "Assuming the corresponding module name")):
         assert done.returncode == 0, output
     else:
         assert done.returncode != 0, output

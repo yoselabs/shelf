@@ -111,13 +111,45 @@ def _tool(repo: Path, argv: list[str]) -> None:
 
 
 def _python_fixes(repo: Path) -> None:
-    files = code_files.listed(repo, code_files.PYTHON) or []
-    files = [f for f in files if (repo / f).is_file() and not floor.under(f, (parts_folder.FOLDER,))]
+    files = _python_targets(repo)
     ruff = [*toolchain.for_stack(floor_ruff.STACK).argv(floor_ruff.NAME, repo)]
     for at in range(0, len(files), _BATCH):
         batch = files[at : at + _BATCH]
         _tool(repo, [*ruff, "check", "--fix", "--exit-zero", "--quiet", "--no-force-exclude", *batch])
         _tool(repo, [*ruff, "format", "--no-force-exclude", "--quiet", *batch])
+
+
+def _python_targets(repo: Path) -> list[str]:
+    files = code_files.listed(repo, code_files.PYTHON) or []
+    return [f for f in files if (repo / f).is_file() and not floor.under(f, (parts_folder.FOLDER,))]
+
+
+def remove_unused(repo: Path, today: date, env: Mapping[str, str]) -> str:
+    files = _python_targets(repo)
+    if not files:
+        return ""
+    ruff = toolchain.for_stack(floor_ruff.STACK).argv(floor_ruff.NAME, repo)
+    for at in range(0, len(files), _BATCH):
+        argv = (
+            *ruff,
+            "check",
+            "--fix",
+            "--no-unsafe-fixes",
+            "--fixable",
+            "RUF100",
+            "--extend-select",
+            "RUF100",
+            "--exit-zero",
+            "--quiet",
+            "--no-force-exclude",
+            *files[at : at + _BATCH],
+        )
+        if error := _ran(repo, argv):
+            return error
+    if error := _freeze(repo, today):
+        return error
+    freeze_sizes(repo, env)
+    return ""
 
 
 def _node_projects(repo: Path) -> list[Path]:

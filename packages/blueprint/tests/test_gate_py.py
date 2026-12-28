@@ -190,7 +190,7 @@ def test_spell_reads_the_declared_paths(repo: Repo) -> None:
         ("warning: formatter conflict", 1),
         ("WARNING: Cannot decode file using encoding", 1),
         ("  wArN configuration incomplete", 1),
-        ("Assuming the corresponding module name of package 'absent' is 'absent'.", 1),
+        ("Assuming the corresponding module name of package 'absent' is 'absent'.", 0),
         ("Could not parse dependency name from url https://example.invalid/pkg", 1),
         ("1 file already formatted", 0),
         ("0 errors, 0 warnings", 0),

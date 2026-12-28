@@ -26,8 +26,3 @@ build-backend = "hatchling.build"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/any_tts"]
-
-[tool.deptry.package_module_name_map]
-mlx-audio = "mlx_audio"
-mlx = "mlx"
-mlx-whisper = "mlx_whisper"

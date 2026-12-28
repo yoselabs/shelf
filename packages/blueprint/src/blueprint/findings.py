@@ -22,7 +22,7 @@ LOCK_COMMAND = "blueprint gate baseline --lock"
 RUFF, PYREFLY = floor_ruff.NAME, floor_pyrefly.NAME
 TOOLS = (RUFF, PYREFLY, floor_biome.NAME, floor_tsc.NAME, "comments")
 _WARNING = re.compile(
-    r"^\s*(?:warning:|WARN\b|Assuming the corresponding module name\b|Could not parse dependency name from url\b).*$",
+    r"^\s*(?:warning:|WARN\b|Could not parse dependency name from url\b).*$",
     re.MULTILINE | re.IGNORECASE,
 )
 _TIMEOUT = 3600.0
