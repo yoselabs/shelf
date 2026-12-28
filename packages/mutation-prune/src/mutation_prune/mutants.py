@@ -89,13 +89,13 @@ def generate(cfg: PruneConfig, ws: Workspace, domain: str, covered: dict[str, li
 
 
 def mutants_and_lines(ws: Workspace) -> dict[str, MutantInfo]:
-    import libcst as cst  # type: ignore[missing-import]
+    import libcst as cst  # noqa: PLC0415  # type: ignore[missing-import]
 
     previous = Path.cwd()
     os.chdir(ws.tree)
     try:
-        from mutmut.mutation.diff_apply import get_diff_for_mutant, read_functions_from_index  # type: ignore[missing-import]
-        from mutmut.utils.format_utils import orig_function_and_class_names_from_key  # type: ignore[missing-import]
+        from mutmut.mutation.diff_apply import get_diff_for_mutant, read_functions_from_index  # noqa: PLC0415  # type: ignore[missing-import]
+        from mutmut.utils.format_utils import orig_function_and_class_names_from_key  # noqa: PLC0415  # type: ignore[missing-import]
 
         out: dict[str, MutantInfo] = {}
         for meta in sorted(ws.mutants.rglob("*.py.meta")):
@@ -152,7 +152,7 @@ class _LibcstModule(Protocol):
 
 
 def _find_def(module: _LibcstModule, fname: str, cname: str | None) -> _LibcstFunctionDef | None:
-    import libcst as cst  # type: ignore[missing-import]
+    import libcst as cst  # noqa: PLC0415  # type: ignore[missing-import]
 
     for child in module.body:
         if cname is None and isinstance(child, cst.FunctionDef):

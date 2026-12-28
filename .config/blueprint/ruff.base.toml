@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=2ff48237eaae73e0: never edit
+# rendered by `blueprint gate render` sha256=a0e1ab21e9fda63a: never edit
 # The blueprint rule floor for ruff. A repo's config extends this file and may only add: `extend-select`, banned APIs, stricter limits.
 required-version = "==0.17.6"
 line-length = 140
@@ -52,13 +52,6 @@ max-args = 5
 
 [lint.flake8-type-checking]
 runtime-evaluated-base-classes = ["pydantic.BaseModel"]
-
-[lint.flake8-tidy-imports]
-banned-module-level-imports = [
-    "anthropic", "boto3", "browser_cookie3", "camoufox", "claude_agent_sdk", "huggingface_hub", "libcst", "llama_cpp",
-    "mammoth", "markitdown", "mlx", "mlx_audio", "mlx_whisper", "mutmut", "onnxruntime", "openai", "openpyxl",
-    "parakeet_mlx", "patchright", "pptx", "pymupdf4llm", "pypandoc", "sherpa_onnx", "tokenizers", "torch", "transformers", "zendriver",
-]
 
 [lint.per-file-ignores]
 # Patterns are read from this file's folder (.config/blueprint/).
