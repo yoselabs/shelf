@@ -770,3 +770,17 @@ def test_shared_helpers_and_concrete_source_references_keep_package_readers(repo
     source.write_text(reference)
     (repo / "packages/base/tests/test_case.py").write_text("value = 1\n")
     assert affected.affected_packages(repo, ["packages/base/tests/test_case.py"]) == {"base", "middle", "top", "leaf", "plug"}
+
+
+@pytest.mark.parametrize("pattern", ["base/tests/*.py", "*/tests/*.py", "base/tests/test_[ab].py"])
+def test_source_globs_in_a_flat_workspace_do_not_create_package_test_readers(tmp_path: Path, pattern: str) -> None:
+    (tmp_path / ".git").mkdir()
+    root = tmp_path / "python"
+    for name in ("base", "leaf"):
+        (root / name / "tests").mkdir(parents=True)
+        (root / name / "src" / name).mkdir(parents=True)
+        (root / name / "pyproject.toml").write_text(f'[project]\nname = "{name}"\ndependencies = []\n')
+    (root / "pyproject.toml").write_text('[tool.uv.workspace]\nmembers = ["*"]\n')
+    (root / "leaf/src/leaf/scan.py").write_text(f"path = {pattern!r}\n")
+    (root / "base/tests/test_a.py").write_text("")
+    assert affected.affected_packages(root, ["python/base/tests/test_a.py"]) == {"base"}

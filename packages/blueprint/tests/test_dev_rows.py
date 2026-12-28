@@ -243,7 +243,7 @@ def test_a_repo_without_both_a_python_and_a_vite_module_is_not_applicable_to_the
     assert _row(repo, _DECLARED)[0] is Verdict.NOT_APPLICABLE
 
 
-@pytest.mark.parametrize("row_id", [_DECLARED, _PORT, _PROXY, _LOOPBACK, _STATE])
+@pytest.mark.parametrize("row_id", [_DECLARED, _STATE])
 def test_a_library_with_python_and_vite_needs_no_server_session(repo: Repo, row_id: str) -> None:
     _python_and_vite(repo)
     repo.write(".config/blueprint.toml", '[profile]\nkind = "library"\n')

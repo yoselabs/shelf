@@ -17,8 +17,6 @@ _FROM_SESSION = re.compile(r"process\.env\.DEV_[A-Z0-9_]+_URL")
 
 @check(ID, "a Vite config that has `server.proxy` takes every target from `process.env.DEV_<NAME>_URL`", layer="stack")
 def judge(ctx: Context) -> Finding:
-    if ctx.profile.kind == "library":
-        return not_applicable("a library does not require a server session")
     configs = surfaces.vite_configs(ctx)
     hits: list[surfaces.Hit] = []
     proxied = 0

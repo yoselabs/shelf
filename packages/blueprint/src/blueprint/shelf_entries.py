@@ -126,7 +126,8 @@ def rename_proposals(
             held = source.get("subdirectory")
             checked = (
                 replace(ref, source={**source, "subdirectory": shelf_snapshot.legacy_subdirectory(old)})
-                if held == f"packages/{ref.source_key}" or shelf_snapshot.accepts_subdirectory(new, held)
+                if held == f"{shelf_snapshot.legacy_subdirectory(ref.name).rpartition('/')[0]}/{ref.source_key}"
+                or shelf_snapshot.accepts_subdirectory(new, held)
                 else ref
             )
             entries.extend(source_entries(checked, target_tag, mixed=mixed, known_names=known_names, versions=versions))

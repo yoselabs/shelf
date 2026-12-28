@@ -27,8 +27,6 @@ def _literal(hit: surfaces.Hit) -> bool:
     layer="stack",
 )
 def judge(ctx: Context) -> Finding:
-    if ctx.profile.kind == "library":
-        return not_applicable("a library does not require a server session")
     if not surfaces.present(ctx):
         return not_applicable("no dev surface: no .config/dev.toml and no vite.config.*")
     hits = [h for h in surfaces.lines(ctx) if _literal(h)] + surfaces.source_urls(ctx, _SOURCE_URL)
