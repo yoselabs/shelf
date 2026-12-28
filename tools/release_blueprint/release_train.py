@@ -31,11 +31,11 @@ from typing import TYPE_CHECKING
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tag_check"))
-import release_blueprint as rb
 import stream_proc
 import tag_check
 
-from tools.release_blueprint import check_all_guard
+import release_blueprint as rb
+from tools.release_blueprint import suite_reuse
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -329,7 +329,7 @@ def _run_guard(release: Release, name: str, argv: list[str], accepted: str | Non
 
 def _guard(release: Release, name: str, argv: list[str], accepted: str | None) -> None:
     if name == "check-all":
-        check_all_guard.run(release.repo, lambda step, command: _run_guard(release, step, command, accepted))
+        suite_reuse.run(release.repo, lambda step, command: _run_guard(release, step, command, accepted))
     else:
         _run_guard(release, name, argv, accepted)
 

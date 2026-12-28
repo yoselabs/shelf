@@ -12,13 +12,17 @@ def _requires_dist(previous: dict[str, object], current: dict[str, object], floo
     a, b = previous.get("requires-dist", []), current.get("requires-dist", [])
     if not isinstance(a, list) or not isinstance(b, list) or len(a) != len(b):
         return
-    for dep_a, dep_b in zip(a, b, strict=True):
+    previous_requirements: list[object] = a
+    current_requirements: list[object] = b
+    for dep_a, dep_b in zip(previous_requirements, current_requirements, strict=True):
         if not isinstance(dep_a, dict) or not isinstance(dep_b, dict):
             continue
-        name = dep_a.get("name")
-        old, new = dep_a.get("specifier"), dep_b.get("specifier")
+        before: dict[str, object] = dep_a
+        after: dict[str, object] = dep_b
+        name = before.get("name")
+        old, new = before.get("specifier"), after.get("specifier")
         if isinstance(name, str) and isinstance(old, str) and isinstance(new, str) and floor(name + old, name + new):
-            dep_b["specifier"] = old
+            after["specifier"] = old
 
 
 def equivalent(old: str, new: str, versions: dict[str, tuple[str, str, str]], floor: Callable[[str, str], bool]) -> bool:

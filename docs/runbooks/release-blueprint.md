@@ -23,7 +23,8 @@ In order:
 3. `corpus_diff`: a row that now fails stops the run. Read each one: a false positive is fixed first, a real gap is named in the CHANGELOG
    (ADR 0018: the pin is the rollout, no warn state). Rerun with the `--accept-moves DIGEST` it printed. A repo it could not judge is red.
 4. `consumer_smoke`: a2kay's `origin/main` on this tree; an engine break that still renders is found here.
-5. `just check-all`. A successful guard on a clean, unchanged commit records `.blueprint-replay/check-all-<sha>.json`. A previous pass in
+5. `just check-all`. The [suite reuse helper](../../tools/release_blueprint/suite_reuse.py) records a successful guard on a clean,
+   unchanged commit in `.blueprint-replay/check-all-<sha>.json`. A previous pass in
    any worktree can replace this guard only for the release-only changes below. The reused guard still runs `uv lock --check` and
    `just test tests/test_catalog_release_is_current.py tests/test_release_inventory_is_current.py tests/test_tool_versions_export.py`.
    Red guards and dirty trees never record a pass; a skipped guard never creates another receipt.

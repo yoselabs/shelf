@@ -54,17 +54,17 @@ def test_green_trial_is_reused_after_upgrade_without_running_a_gate(repo: Path, 
 
     found = replay_reuse.run(repo, "HEAD", consumers("consumer"), root, execute)
     assert modes == ["upgrade"]
-    assert found["reused_from"] == before
+    assert found.get("reused_from") == before
     cr.write_record(repo, found)
     assert cr.record_problem(repo, after) is None
 
 
 @pytest.mark.parametrize("invalid", ["missing-commit", "moved", "reused", "extra-consumer", "preview", "partial", "red"])
 def test_only_original_green_trials_for_the_current_consumer_commits_are_sources(
-    repo: Path, trial: tuple[Path, str, str], invalid: str, capsys: pytest.CaptureFixture[str]
+    repo: Path, trial: tuple[Path, str, str], invalid: str, capsys: pytest.CaptureFixture[str], tmp_path: Path
 ) -> None:
     root, before, after = trial
-    path = cr.record_path(repo, before)
+    path = tmp_path / "shelf" / ".blueprint-replay" / f"{before}.json"
     data = json.loads(path.read_text())
     if invalid == "missing-commit":
         data["consumers"]["consumer"].pop("commit")
@@ -78,7 +78,7 @@ def test_only_original_green_trials_for_the_current_consumer_commits_are_sources
         data["green"] = False
     else:
         path.unlink()
-        path = path.with_name(f"{before}.{invalid}.json")
+        path = tmp_path / "shelf" / ".blueprint-replay" / f"{before}.{invalid}.json"
     path.write_text(json.dumps(data))
     modes: list[str] = []
 
@@ -128,11 +128,14 @@ def test_sources_are_discovered_in_other_worktrees(repo: Path, trial: tuple[Path
     git(repo, "worktree", "add", "--detach", str(other), before)
     destination = other / ".blueprint-replay"
     destination.mkdir()
-    cr.record_path(repo, before).rename(destination / f"{before}.json")
-    found = replay_reuse.run(
-        repo, "HEAD", consumers("consumer"), root, lambda mode: record(after, git(root / "consumer", "rev-parse", "HEAD"))
-    )
-    assert found["reused_from"] == before
+    source = tmp_path / "shelf" / ".blueprint-replay" / f"{before}.json"
+    source.rename(destination / f"{before}.json")
+
+    def execute(mode: str) -> cr.Record:
+        return record(after, git(root / "consumer", "rev-parse", "HEAD"))
+
+    found = replay_reuse.run(repo, "HEAD", consumers("consumer"), root, execute)
+    assert found.get("reused_from") == before
     assert other in release_records.worktrees(repo)
 
 
@@ -162,7 +165,11 @@ def test_only_a_normal_full_config_cli_run_can_reuse_a_trial(tmp_path: Path, mon
     config.write_text('[[consumer]]\nname="consumer"\nproject="backend"\n')
     monkeypatch.setattr(cr, "CONFIG", config)
     monkeypatch.setattr(cr, "SHELF", tmp_path)
-    monkeypatch.setattr(cr.signal, "signal", lambda number, callback: None)
+
+    def install_signal(number: int, callback: object) -> None:
+        pass
+
+    monkeypatch.setattr(cr.signal, "signal", install_signal)
     modes: list[str] = []
     sought: list[str] = []
 

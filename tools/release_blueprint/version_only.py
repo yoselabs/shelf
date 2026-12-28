@@ -42,12 +42,11 @@ def _floor(old: str, new: str, bumps: dict[str, Bump]) -> bool:
 
 
 def _requirements(old: object, new: object, bumps: dict[str, Bump]) -> bool:
-    return (
-        isinstance(old, list)
-        and isinstance(new, list)
-        and len(old) == len(new)
-        and all(a == b or (isinstance(a, str) and isinstance(b, str) and _floor(a, b, bumps)) for a, b in zip(old, new, strict=True))
-    )
+    if not isinstance(old, list) or not isinstance(new, list) or len(old) != len(new):
+        return False
+    before: list[object] = old
+    after: list[object] = new
+    return all(a == b or (isinstance(a, str) and isinstance(b, str) and _floor(a, b, bumps)) for a, b in zip(before, after, strict=True))
 
 
 def _project(old: str, new: str, bumps: dict[str, Bump]) -> bool:

@@ -38,11 +38,15 @@ def _consumer_problem(data: dict[str, object], commits: dict[str, str]) -> str |
     results = data.get("consumers")
     if not isinstance(results, dict) or set(results) != set(commits) or not commits:
         return "consumer set differs"
+    consumer_results: dict[str, object] = results
     for name, sha in commits.items():
-        result = results[name]
-        if not isinstance(result, dict) or result.get("flags") != []:
+        result = consumer_results[name]
+        if not isinstance(result, dict):
             return f"{name}: result is not green"
-        if result.get("commit") != sha:
+        fields: dict[str, object] = result
+        if fields.get("flags") != []:
+            return f"{name}: result is not green"
+        if fields.get("commit") != sha:
             return f"{name}: origin/main moved or record has no commit"
     return None
 
