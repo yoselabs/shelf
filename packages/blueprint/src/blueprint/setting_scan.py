@@ -4,10 +4,13 @@ import configparser
 import posixpath
 import tomllib
 from collections import Counter
+from fnmatch import fnmatchcase
 from typing import TYPE_CHECKING
 
-from blueprint import approvals, escape_scan, parts_folder
+from blueprint import approvals, escape_scan, parts_folder, sample_data
+from blueprint.config_at import reaches
 from blueprint.floor.judge import fixtures, one_file, paths, under
+from blueprint.projects import fixture_roots
 from blueprint.tools import floor_biome, setting_ignores
 
 if TYPE_CHECKING:
@@ -43,15 +46,40 @@ def _holds_settings(path: str, skipped: tuple[str, ...]) -> bool:
     return named and floor_biome.INSTALLED not in parts and not path.startswith(f"{parts_folder.FOLDER}/") and not under(path, skipped)
 
 
-def measure(repo: Path, files: FileListing | None = None) -> Counter[Key]:
-    granted = approvals.granted(repo, approvals.local_today())
+def matching(path: str, pattern: str, files: Iterable[str]) -> frozenset[str]:
+    target = posixpath.normpath(posixpath.join(posixpath.dirname(path), pattern))
+    return frozenset(name for name in files if reaches(target, name) or fnmatchcase(name, target))
+
+
+def sample_only(repo: Path, keys: Iterable[Key]) -> frozenset[Key]:
+    exclusions = {key: pattern for key in keys if (pattern := setting_ignores.excluded_path(key[0])) is not None}
+    if not exclusions:
+        return frozenset()
+    roots = fixture_roots(repo)
+    files = [name for name in paths(repo) if (repo / name).is_file()]
+    out: set[Key] = set()
+    for key, pattern in exclusions.items():
+        covered = matching(key[1], pattern, files)
+        if covered and all(sample_data.position(name, roots) is not None for name in covered):
+            out.add(key)
+    return frozenset(out)
+
+
+def read(repo: Path, files: FileListing | None = None) -> Counter[Key]:
     found = paths(repo) if files is None else sorted({*files.tracked, *files.untracked})
     skipped = fixtures(repo, approvals.local_today())
     out: Counter[Key] = Counter()
     for name in found:
         if _holds_settings(name, skipped) and (repo / name).is_file():
             out += _ignores_in(name, (repo / name).read_bytes())
-    return Counter({key: n for key, n in out.items() if not _approved_for_the_floor(repo, key, granted)})
+    return out
+
+
+def measure(repo: Path, files: FileListing | None = None) -> Counter[Key]:
+    granted = approvals.granted(repo, approvals.local_today())
+    out = read(repo, files)
+    free = sample_only(repo, out)
+    return Counter({key: n for key, n in out.items() if key not in free and not _approved_for_the_floor(repo, key, granted)})
 
 
 def at_commit(repo: Path, commit: str, paths: Iterable[str]) -> Counter[Key]:
