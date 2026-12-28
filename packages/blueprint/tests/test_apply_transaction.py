@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shlex
 import subprocess
+import sys
 from typing import TYPE_CHECKING
 
 import pytest
@@ -171,6 +173,11 @@ def test_an_apply_that_moves_the_pin_also_leaves_a_plan_with_nothing_to_write(re
 @pytest.mark.parametrize("stale", ["PLC0415", "F401"])
 def test_an_adopted_repos_pin_upgrade_removes_only_unused_directives(repo: Repo, monkeypatch: pytest.MonkeyPatch, stale: str) -> None:
     _stale_pin_and_a_legacy_part(repo, "blueprint", monkeypatch)
+    repo.write_executable(
+        "../bin/uv",
+        '#!/bin/sh\n[ "$1 $2 $3 $5" = "run --offline --project ruff" ] || exit 1\n'
+        f'shift 5\nexec {shlex.quote(sys.executable)} -m ruff "$@"\n',
+    )
     repo.write(
         "pyproject.toml",
         _PY + _SOURCE.format(name="blueprint", tag="blueprint-v1") + '[tool.ruff]\nextend = ".config/blueprint/ruff.base.toml"\n',

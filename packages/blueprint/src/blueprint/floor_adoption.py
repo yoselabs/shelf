@@ -40,6 +40,7 @@ from blueprint.names import canonical_name
 from blueprint.profile import detect, load_state
 from blueprint.tools import biome as biome_tool
 from blueprint.tools import floor_ruff, node_commands
+from blueprint.tools import ruff as ruff_tool
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -128,11 +129,14 @@ def remove_unused(repo: Path, today: date, env: Mapping[str, str]) -> str:
     files = _python_targets(repo)
     if not files:
         return ""
-    ruff = toolchain.for_stack(floor_ruff.STACK).argv(floor_ruff.NAME, repo)
+    project = config.manifest(repo).parent
+    files = [posixpath.relpath(repo / name, project) for name in files]
+    context = coverage_lint.context(repo, env)
     for at in range(0, len(files), _BATCH):
-        argv = (
-            *ruff,
-            "check",
+        argv = ruff_tool.uv_run(
+            str(project),
+            ruff_tool.CHECK,
+            "--no-cache",
             "--fix",
             "--no-unsafe-fixes",
             "--fixable",
@@ -144,8 +148,11 @@ def remove_unused(repo: Path, today: date, env: Mapping[str, str]) -> str:
             "--no-force-exclude",
             *files[at : at + _BATCH],
         )
-        if error := _ran(repo, argv):
-            return error
+        done = context.run_fresh(*argv, timeout=_TIMEOUT, cwd=project)
+        if done is None:
+            return f"the consumer's {floor_ruff.NAME} could not run in {project} (runner missing or timed out)"
+        if done.returncode:
+            return f"{floor_ruff.NAME} failed in {project}: {(done.stdout + done.stderr).strip()[-_SHOWN:]}"
     if error := _freeze(repo, today):
         return error
     freeze_sizes(repo, env)

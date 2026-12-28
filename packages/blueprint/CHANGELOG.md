@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Unused-directive cleanup runs the consumer's Ruff through its uv project, including a nested Python project, rather than requiring Ruff in the applying engine's environment. Ruff discovers each file's effective configuration as it does in the consumer's gate.
 - On a pin upgrade, `blueprint apply` safely removes unused Ruff directives under the new floor, keeps other codes and code unchanged, and refreshes the shrink-only silencer and size records, including in already-adopted repos.
 - Deptry's host-dependent module-name assumptions no longer fail `deps`; real warnings and host-independent dependency URL parse failures still fail the gate. Redundant default module-name maps are removed.
 - **Gate-breaking on upgrade:** sample data is recognised only in each manifest project's `tests/fixtures/**` or `evals/**/fixtures/**` (including workspace members). Other `fixtures` and `_fixtures` folders are ordinary code. Comments there are no longer held by a frozen record; comments in sample data are not judged. `layout.sample-data` rejects inbound imports and `conftest.py` or `__init__.py` directly in a fixtures folder; sample-only exclusions need no approval and their allow entries are removed by apply. `evals/` remains optional (shelf-qoh5.25).

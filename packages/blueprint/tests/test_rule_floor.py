@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import json
+import shlex
 import subprocess
+import sys
 import tomllib
 from datetime import date
 from functools import cache
@@ -690,6 +692,41 @@ def test_a_repo_already_on_this_blueprint_is_not_adopted_again_by_apply(repo: Re
     repo.write("src/c/app.py", "# why\nx = 1\n")
     repo.commit()
     assert not floor_adoption.due(repo.root, _TODAY)
+
+
+@pytest.mark.parametrize("project", [".", "backend"])
+def test_unused_directives_use_the_consumers_ruff_even_when_the_engine_has_none(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, project: str
+) -> None:
+    python = shlex.quote(sys.executable)
+    engine = repo.write_executable("../engine-python", f'#!/bin/sh\nexec {python} -S "$@"\n')
+    unavailable = subprocess.run([str(engine), "-m", "ruff", "--version"], capture_output=True, text=True, check=False)
+    assert unavailable.returncode != 0
+    assert "No module named ruff" in unavailable.stderr
+    where = repo.root / project
+    repo.write(f"{project}/pyproject.toml", _PROJECT + '[tool.ruff.lint]\nselect = ["F", "RUF100"]\n')
+    repo.write(f"{project}/local/ruff.toml", 'extend = "../pyproject.toml"\n[lint]\nextend-select = ["T201"]\n')
+    before = 'import os  # noqa: F401, E402\nprint("kept")  # noqa: T201, E402\nvalue = 1  # noqa: F401\n'
+    source = repo.write(f"{project}/local/app.py", before)
+    if project != ".":
+        repo.write("ruff.toml", '[lint]\nselect = ["E4", "RUF100"]\n')
+        repo.write("scripts/run.py", "import sys  # noqa: F401, E402\n")
+    repo.write_executable(
+        "../bin/uv",
+        '#!/bin/sh\n[ "$1 $2 $3 $5" = "run --offline --project ruff" ] || exit 12\n'
+        f'[ "$4" = {shlex.quote(str(where))} ] || exit 13\n'
+        f'[ "$PWD" = {shlex.quote(str(where))} ] || exit 14\n'
+        f'shift 5\nexec {python} -m ruff "$@"\n',
+    )
+    repo.commit()
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    with monkeypatch.context() as isolated:
+        isolated.setattr(sys, "executable", str(engine))
+        result = floor_adoption.remove_unused(repo.root, _TODAY, repo.env)
+    assert result == "", result
+    assert source.read_text() == 'import os  # noqa: F401\nprint("kept")  # noqa: T201\nvalue = 1\n'
+    if project != ".":
+        assert (repo.root / "scripts/run.py").read_text() == "import sys\n"
 
 
 def test_code_no_ruff_config_covers_gets_a_root_one_that_only_extends_the_floor(repo: Repo) -> None:
