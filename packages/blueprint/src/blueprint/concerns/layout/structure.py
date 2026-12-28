@@ -3,10 +3,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from blueprint import ratchet, stack_seam
+from blueprint import generated, ratchet, stack_seam
 from blueprint.concerns.layout.grouping import proposal
 from blueprint.concerns.layout.layout import code_bases
-from blueprint.model import Context, Finding, FixedBy, check, failing, not_applicable, passing, walk
+from blueprint.model import Context, Finding, FixedBy, check, failing, is_skipped, not_applicable, passing, walk
 from blueprint.profile import load_state
 from blueprint.tools.languages import PYTHON
 
@@ -45,9 +45,10 @@ def _sizes(ctx: Context, service: stack_seam.Service) -> list[_Item]:
     items: list[_Item] = []
     folders: dict[str, list[str]] = {}
     suffixes = stack_seam.sized_suffixes()
+    written = tuple(out.rstrip("/") for entry in generated.entries(ctx.repo).values() for out in entry.outputs)
     for f in service.files:
-        if Path(f).suffix in suffixes and not _DATA & set(PurePosixPath(f).parts):
-            rel = service.at(f)
+        rel = service.at(f)
+        if Path(f).suffix in suffixes and not _DATA & set(PurePosixPath(f).parts) and not is_skipped(rel, written):
             folders.setdefault(PurePosixPath(f).parent.as_posix(), []).append(rel)
             if (ctx.repo / rel).stat().st_size > FILE_WARN and ctx.excused(ROW, rel) is None:
                 lines = (ctx.repo / rel).read_bytes().count(b"\n")
