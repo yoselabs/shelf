@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import json
 import subprocess
 from datetime import date
 from pathlib import Path
@@ -16,6 +17,8 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
+
     from blueprint.testing import Repo
 
 _ID = "stack.inline-escapes"
@@ -350,6 +353,191 @@ def test_an_ignore_planted_in_a_tools_settings_fails(repo: Repo, path: str, text
 
 def _as_rule(found: str) -> str:
     return "setting:" + found.replace("%", "%25").replace(" ", "%20").replace("*", "%2A").replace("?", "%3F")
+
+
+@pytest.mark.parametrize(
+    ("config", "setting"),
+    [
+        ("pyproject.toml", '[tool.deptry]\nextend_exclude = ["{pattern}"]\n'),
+        ("pyproject.toml", '[tool.deptry]\nexclude = ["{pattern}"]\n'),
+        ("pyproject.toml", '[tool.codespell]\nskip = "{pattern}"\n'),
+        (".codespellrc", "[codespell]\nskip = {pattern}\n"),
+        ("pyproject.toml", '[tool.coverage.run]\nomit = ["{pattern}"]\n'),
+    ],
+)
+@pytest.mark.parametrize("pattern", ["tests/fixtures", "evals/*", "evals/**/fixtures/**"])
+def test_only_sample_paths_in_a_setting_need_no_approval(repo: Repo, config: str, setting: str, pattern: str) -> None:
+    _based(repo, {"pyproject.toml": _PROJECT})
+    repo.write("tests/fixtures/sample.py", "")
+    repo.write("evals/skills/fixtures/sample.py", "")
+    repo.write(config, (_PROJECT if config == "pyproject.toml" else "") + setting.format(pattern=pattern))
+    code, said = _judge_settings(repo)
+    assert code == 0, said
+    assert _row(repo).verdict is Verdict.PASSING
+
+
+@pytest.mark.parametrize(
+    ("setting", "sample", "ordinary"),
+    [
+        ('[tool.deptry]\nextend_exclude = ["evals/*"]\n', "evals/a/fixtures/x.py", "evals/run.py"),
+        ('[tool.codespell]\nskip = "evals/*"\n', "evals/a/fixtures/x.py", "evals/readme.txt"),
+        ('[tool.codespell]\nskip = "*/fixtures/*"\n', "tests/fixtures/x.py", "src/nested/fixtures/x.py"),
+        ('[tool.coverage.run]\nomit = ["evals/*"]\n', "evals/a/fixtures/x.py", "evals/run.py"),
+        ('[tool.deptry]\nextend_exclude = ["tests/fixtures/missing"]\n', "tests/fixtures/x.py", ""),
+        ('[tool.deptry]\nextend_exclude = ["scratch/tests/fixtures"]\n', "scratch/tests/fixtures/x.py", ""),
+        ('[tool.deptry]\nignore = ["tests/fixtures"]\n', "tests/fixtures/x.py", ""),
+        ('[tool.deptry.per_rule_ignores]\nDEP001 = ["tests/fixtures"]\n', "tests/fixtures/x.py", ""),
+        ('[tool.ruff.lint.per-file-ignores]\n"tests/fixtures/*" = ["E501"]\n', "tests/fixtures/x.py", ""),
+    ],
+)
+def test_an_exclusion_needs_matches_and_only_sample_data(repo: Repo, setting: str, sample: str, ordinary: str) -> None:
+    _based(repo, {"pyproject.toml": _PROJECT})
+    repo.write(sample, "")
+    if ordinary:
+        repo.write(ordinary, "")
+    repo.write("pyproject.toml", _PROJECT + setting)
+    assert _judge_settings(repo)[0] == 1
+    assert _row(repo).verdict is Verdict.FAILING
+
+
+def test_sample_exclusions_are_relative_to_the_config_and_project(repo: Repo) -> None:
+    _based(repo, {"pyproject.toml": '[tool.uv.workspace]\nmembers = ["packages/*"]\n'})
+    repo.write("packages/app/pyproject.toml", _PROJECT + '[tool.deptry]\nextend_exclude = ["evals/*"]\n')
+    repo.write("packages/app/evals/a/fixtures/x.py", "")
+    repo.write("evals/run.py", "")
+    assert _judge_settings(repo)[0] == 0
+    repo.write("packages/app/evals/run.py", "")
+    assert _judge_settings(repo)[0] == 1
+
+
+def test_a_recorded_sample_only_exclusion_is_free_and_can_be_locked_out(repo: Repo) -> None:
+    record = '{"setting:deptry.extend-exclude=evals/skills/fixtures pyproject.toml": 1}\n'
+    _based(
+        repo,
+        {
+            "pyproject.toml": _PROJECT + '[tool.deptry]\nextend_exclude = ["evals/skills/fixtures"]\n',
+            "evals/skills/fixtures/sample.py": "",
+            escape_ledger.SETTINGS_RECORD: record,
+        },
+    )
+    assert _judge_settings(repo)[0] == 0
+    assert _row(repo).verdict is Verdict.PASSING
+    assert escape_ledger.judge(repo.root, _TODAY, escape_ledger.SETTINGS).debt == {}
+    assert _judge_settings(repo, lock_it=True)[0] == 0
+    assert (repo.root / escape_ledger.SETTINGS_RECORD).read_text().strip() == "{}"
+
+
+@pytest.mark.parametrize(
+    ("path", "setting"),
+    [
+        ("pyproject.toml", '[tool.ruff]\nexclude = ["src"]\n'),
+        ("pyproject.toml", '[tool.ruff]\nextend-exclude = ["src"]\n'),
+        ("ruff.toml", '[lint]\nexclude = ["src"]\n'),
+        (".ruff.toml", '[format]\nexclude = ["src"]\n'),
+        ("pyproject.toml", '[tool.pyrefly]\nproject-excludes = ["src"]\n'),
+        ("pyrefly.toml", 'project-excludes = ["src"]\n'),
+    ],
+)
+def test_path_settings_outside_the_escape_ledger_stay_uncounted(repo: Repo, path: str, setting: str) -> None:
+    _based(repo, {"pyproject.toml": _PROJECT, "src/app.py": ""})
+    repo.write(path, (_PROJECT if path == "pyproject.toml" else "") + setting)
+    assert _judge_settings(repo)[0] == 0
+
+
+def _path_settings(tool: str, patterns: Sequence[str], code: str = "T201") -> str:
+    if tool == "ruff":
+        return "[tool.ruff.lint.per-file-ignores]\n" + "".join(f'"{pattern}" = ["{code}"]\n' for pattern in patterns)
+    return "[tool.deptry]\nextend_exclude = [" + ", ".join(json.dumps(pattern) for pattern in patterns) + "]\n"
+
+
+def _based_path_setting(repo: Repo, tool: str, pattern: str) -> None:
+    _based(
+        repo,
+        {
+            "pyproject.toml": _PROJECT + _path_settings(tool, [pattern]),
+            "src/evals/app/__main__.py": 'value = "app"\n',
+            "src/evals/other/__main__.py": 'value = "other"\n',
+            "src/evals/other/data.txt": "data\n",
+            "unrelated/a.txt": "unrelated\n",
+        },
+    )
+    assert _judge_settings(repo, lock_it=True)[0] == 0
+    repo.commit()
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+
+
+@pytest.mark.parametrize(
+    ("tool", "old", "new"),
+    [
+        ("deptry", "src/evals", "evals"),
+        ("deptry", "src/evals/app", "evals/app"),
+        ("ruff", "src/evals/*/__main__.py", "evals/*/__main__.py"),
+    ],
+)
+@pytest.mark.parametrize("record_moved", [False, True])
+def test_a_setting_follows_exactly_the_files_git_renamed(repo: Repo, tool: str, old: str, new: str, *, record_moved: bool) -> None:
+    _based_path_setting(repo, tool, old)
+    repo.git("mv", "src/evals", "evals")
+    repo.write("pyproject.toml", _PROJECT + _path_settings(tool, [new]))
+    key = _as_rule(f"ruff.per-file-ignores={new}:T201" if tool == "ruff" else f"deptry.extend-exclude={new}") + " pyproject.toml"
+    if record_moved:
+        repo.write(escape_ledger.SETTINGS_RECORD, json.dumps({key: 1}) + "\n")
+    code, said = _judge_settings(repo, lock_it=True)
+    assert code == 0, said
+    assert _judge_settings(repo)[0] == 0
+    assert json.loads((repo.root / escape_ledger.SETTINGS_RECORD).read_text()) == {key: 1}
+
+
+@pytest.mark.parametrize("tool", ["deptry", "ruff"])
+@pytest.mark.parametrize("change", ["widened", "extra-file", "old-present", "unrelated-rename", "duplicated", "reused-name"])
+def test_a_setting_cannot_use_a_rename_to_cover_different_files(repo: Repo, tool: str, change: str) -> None:
+    old = "src/evals/app" if tool == "deptry" else "src/evals/*/__main__.py"
+    new = old.removeprefix("src/")
+    _based_path_setting(repo, tool, old)
+    if change == "unrelated-rename":
+        repo.git("mv", "unrelated/a.txt", "unrelated/b.txt")
+        repo.write("evals/app/__main__.py", 'value = "new"\n')
+    else:
+        repo.git("mv", "src/evals", "evals")
+    patterns = [new]
+    if change == "widened":
+        patterns = ["evals/**"]
+    elif change == "extra-file":
+        repo.write("evals/app/extra.py" if tool == "deptry" else "evals/extra/__main__.py", "extra = 1\n")
+    elif change == "old-present":
+        patterns.append(old)
+    elif change == "duplicated":
+        patterns.append(new + "/**" if tool == "deptry" else "evals/**/__main__.py")
+    elif change == "reused-name":
+        patterns = ["**/" + new]
+        repo.write("src/evals/app/__main__.py", 'value = "reused"\n')
+    repo.write("pyproject.toml", _PROJECT + _path_settings(tool, patterns))
+    assert _judge_settings(repo)[0] == 1
+    assert _judge_settings(repo, lock_it=True)[0] == 1
+
+
+def test_a_renamed_per_file_ignore_cannot_change_its_rule_code(repo: Repo) -> None:
+    _based_path_setting(repo, "ruff", "src/evals/*/__main__.py")
+    repo.git("mv", "src/evals", "evals")
+    repo.write("pyproject.toml", _PROJECT + _path_settings("ruff", ["evals/*/__main__.py"], "T203"))
+    assert _judge_settings(repo)[0] == 1
+    assert _judge_settings(repo, lock_it=True)[0] == 1
+
+
+def test_a_renamed_exclusion_of_only_sample_data_leaves_no_debt(repo: Repo) -> None:
+    _based(
+        repo,
+        {
+            "pyproject.toml": _PROJECT + _path_settings("deptry", ["src/evals"]),
+            "src/evals/skills/fixtures/sample.py": "sample = 1\n",
+        },
+    )
+    assert _judge_settings(repo, lock_it=True)[0] == 0
+    repo.commit()
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    repo.git("mv", "src/evals", "evals")
+    repo.write("pyproject.toml", _PROJECT + _path_settings("deptry", ["evals"]))
+    assert _judge_settings(repo)[0] == 0
 
 
 @pytest.mark.parametrize("held", [False, True])
