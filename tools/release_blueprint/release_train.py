@@ -100,7 +100,14 @@ def run_step(argv: list[str], cwd: Path, log: Path) -> int:
                 sys.stdout.flush()
 
         limit = REPLAY_TIMEOUT if dict(GUARDS)["replay"] == tuple(argv) else STEP_TIMEOUT
-        done = stream_proc.run(argv, cwd=cwd, env={**os.environ, "GATE_BACKGROUND": "1"}, on_stdout=hear, on_stderr=hear, timeout=limit)
+        done = stream_proc.run(
+            argv,
+            cwd=cwd,
+            env={**os.environ, "GATE_BACKGROUND": "1", "GATE_TEST_BUDGET": "strict"},
+            on_stdout=hear,
+            on_stderr=hear,
+            timeout=limit,
+        )
     if done.timed_out:
         return 124
     return done.returncode if done.returncode is not None else 128 + (done.signal or 0)

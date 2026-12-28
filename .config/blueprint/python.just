@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=740aefdff8b2947b: never edit
+# rendered by `blueprint gate render` sha256=0f06c22476e9b0cd: never edit
 # Rendered by `blueprint gate render` -- never edit; a recipe of the same name in the repo's justfile replaces it only through a declared override (gate.recipe-shadowing).
 # The python+uv stack: its linter (ruff and codespell), type, dependency and test steps.
 
@@ -53,18 +53,15 @@ spell-changed:
 [script]
 deps scope="changed":
     env -u UV_FROZEN uv lock --check
-    every=$(uv run python -c 'from pathlib import Path; from blueprint.projects import python_members; print("\n".join(python_members(Path.cwd()).values()))')
-    if [ -n "$every" ]; then
-        names=$(printf '%s\n' "$every" | sed 's|.*/||')
-        if [ "{{ scope }}" = all ]; then reached=$names; else reached=$(uv run python -m gate_runner_python packages 2>/dev/null) || reached=$names; fi
-        reached=$(printf '%s\n' "$reached" | tr '\n' ' ')
-        pkgs=$(printf '%s\n' "$every" | while IFS= read -r p; do case " $reached " in *" ${p##*/} "*) printf '%s\n' "$p" ;; esac; done)
+    if [ -d packages ]; then
+        every=$(cd packages && printf '%s\n' */pyproject.toml | sed 's|/.*||')
+        if [ "{{ scope }}" = all ]; then pkgs=$every; else pkgs=$(uv run python -m gate_runner_python packages 2>/dev/null) || pkgs=$every; fi
         [ -n "$pkgs" ] || { echo "skipped deps: no package reached"; exit 0; }
         echo "gate-note: $(printf '%s\n' "$pkgs" | wc -w | tr -d ' ')/$(printf '%s\n' "$every" | wc -w | tr -d ' ') packages"
         # The inner bash's own variables are escaped here: they expand there, once per package.
         # One `uv run` for the whole fan-out: the project environment is resolved once, not once per package (about 0.2 CPU s each).
         one="p={}; imp=\$(ls \"\$p/src\"); out=\$(cd \"\$p\" && deptry . --known-first-party \"\$imp\" 2>&1) || { printf -- '-- deptry %s\\n%s\\n' \"\$p\" \"\$out\"; exit 1; }"
-        printf '%s\n' "$pkgs" | tr '\n' '\0' | uv run xargs -0 -P "$(getconf _NPROCESSORS_ONLN)" -I{} bash -c "$one"
+        printf '%s\n' "$pkgs" | tr -s ' ' '\n' | sed 's|.*|packages/&/|' | tr '\n' '\0' | uv run xargs -0 -P "$(getconf _NPROCESSORS_ONLN)" -I{} bash -c "$one"
     else
         uv run deptry .
     fi
@@ -103,7 +100,7 @@ test *args:
 [group('gate')]
 [positional-arguments]
 test-all *args:
-    uv run blueprint gate test-all -- "$@"
+    GATE_TEST_BUDGET=strict uv run blueprint gate test-all -- "$@"
 
 # Coverage report only (human view).
 cov:

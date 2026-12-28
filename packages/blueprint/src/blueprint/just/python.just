@@ -114,7 +114,7 @@ test *args:
 [positional-arguments]
 [working-directory('@PY@')]
 test-all *args:
-    uv run blueprint gate test-all -- "$@"
+    GATE_TEST_BUDGET=strict uv run blueprint gate test-all -- "$@"
 
 # Coverage report only (human view).
 [working-directory('@PY@')]

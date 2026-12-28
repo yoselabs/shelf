@@ -212,6 +212,7 @@ def run(
         else:
             plan = gate_units.with_settings(plan, gate_units.read_config(repo))
     test_env = {**env, **gate_units.read_config(repo).env}
+    test_env["GATE_TEST_BUDGET"] = "strict" if whole else test_env.get("GATE_TEST_BUDGET", "warn")
     passes = [{"argv": test_cmd[3:], "plan": plan}]
     if not blank and leaves_slow_out(repo) and (slow_plan := _slow_plan(repo, config, plan, unit_keys)):
         slow = commands(
