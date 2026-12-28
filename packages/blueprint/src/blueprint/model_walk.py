@@ -63,6 +63,11 @@ def is_skipped(rel: str, skip: tuple[str, ...]) -> bool:
     return any(fnmatch(rel, p.rstrip("/")) or rel.startswith(p.rstrip("/") + "/") for p in skip)
 
 
+def repository_root(path: Path) -> Path:
+    here = path.resolve()
+    return next((folder for folder in (here, *here.parents) if (folder / ".git").exists()), here)
+
+
 _Folder = tuple[Path, str, int, list[str]]
 _TREES: ContextVar[dict[Path, list[_Folder]] | None] = ContextVar("blueprint_trees", default=None)
 

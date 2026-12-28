@@ -150,7 +150,7 @@ def _friction_bead(root: Path, project: str, row_id: str) -> int:
 
 
 def _guard(args: argparse.Namespace) -> int:
-    code = guard.check(committed=args.committed)
+    code = guard.check(committed=args.committed, env=os.environ)
     return code if args.committed else max(code, owner_yes.judge_commit(Path.cwd(), os.environ))
 
 
@@ -217,7 +217,7 @@ def _blueprint(args: argparse.Namespace) -> int:
         if line := mise_trust.diagnosis(repo, os.environ):
             sys.stderr.write(f"blueprint: {line}\n")
             return mise_trust.EXIT
-        codes = [guard.check(committed=True), preset.check(repo), render.check(repo)]
+        codes = [guard.check(committed=True, env=os.environ), preset.check(repo), render.check(repo)]
         result = run(repo)
     sys.stdout.write(report.gate(result) + "\n")
     return max(*codes, result.exit_code)
