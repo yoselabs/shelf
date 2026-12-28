@@ -30,6 +30,7 @@ from blueprint import (
     config,
     coverage_lint,
     escape_ledger,
+    exception_cli,
     findings_baseline,
     floor_adoption,
     friction_bead,
@@ -76,7 +77,10 @@ def main(argv: list[str] | None = None) -> int:
     if "--" in words:
         cut = words.index("--")
         words, rest = words[:cut], words[cut + 1 :]
-    args = build_parser(__doc__).parse_args(words)
+    parser = build_parser(__doc__)
+    args = parser.parse_args(words)
+    if rest and args.command == "exception":
+        parser.error(f"unrecognized arguments: {' '.join(rest)}")
     if rest:
         args.rest = rest
     try:
@@ -151,11 +155,11 @@ def _friction_bead(root: Path, project: str, row_id: str) -> int:
 
 def _guard(args: argparse.Namespace) -> int:
     code = guard.check(committed=args.committed)
-    return code if args.committed else max(code, owner_yes.judge_commit(Path.cwd(), os.environ))
+    return code if args.committed else max(code, owner_yes.judge_commit(Path.cwd()))
 
 
 def _hook(args: argparse.Namespace) -> int:
-    return gate_hook.run(args.repo.expanduser().resolve(), os.environ)
+    return gate_hook.run(args.repo.expanduser().resolve())
 
 
 def _ratchet(args: argparse.Namespace) -> int:
@@ -312,7 +316,7 @@ _GATE_STEPS = {
 }
 
 
-_VERBS = {"apply": _apply_verb, "classify": _classify, "relay": _relay}
+_VERBS = {"apply": _apply_verb, "classify": _classify, "relay": _relay, "exception": exception_cli.command}
 
 
 if __name__ == "__main__":

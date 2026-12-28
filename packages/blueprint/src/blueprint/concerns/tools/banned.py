@@ -241,8 +241,8 @@ def judge(ctx: Context, family: Family) -> Finding:
     how = [f"{name}: {fixes.get(name, f'replace it with {family.required}')}" for name in found]
     return failing(
         "; ".join(say),
-        f"use {family.required}, not {' or '.join(found)}. "
-        + " | ".join(how)
-        + ". A tool that truly cannot be avoided waits through a waiver ([[tool.blueprint.waivers]], ADR 0018).",
+        f"use {family.required}, not {' or '.join(found)}. " + " | ".join(how) + ". A tool that truly cannot be avoided waits through "
+        "`blueprint exception add waiver <row> --until <date> --reason <why>` (ADR 0018); ask the owner in chat "
+        "and record their actual words with `blueprint exception yes <id> --said <words>`.",
         FixedBy.OWNER,
     )

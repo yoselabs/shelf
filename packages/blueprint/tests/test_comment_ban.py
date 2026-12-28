@@ -421,22 +421,19 @@ def test_a_schema_docstring_that_cannot_move_is_frozen_and_only_shrinks(repo: Re
     assert left() == ["a.py", "a.py"]
 
 
-def test_a_comment_in_a_fixture_is_frozen_by_rule_and_only_shrinks(repo: Repo) -> None:
+def test_sample_data_comments_are_left_and_a_fixtures_folder_elsewhere_is_ordinary_code(repo: Repo) -> None:
+    repo.write("pyproject.toml", '[project]\nname = "c"\nversion = "0.1.0"\n')
     repo.write("tests/fixtures/a.py", "# planted\nA = 1\n")
-    repo.write("src/b.py", "# mine\nB = 1\n")
+    repo.write("src/fixtures/b.py", "# mine\nB = 1\n")
     repo.commit()
 
     def left() -> list[str]:
         hits = comment_ban.scan(repo.root, comment_ban.code(repo.root), records_published=True)
         return [f"{hit.path}:{hit.line}" for hit in comment_frozen.unfrozen(repo.root, hits, date(2026, 12, 26))]
 
-    assert left() == ["src/b.py:1", "tests/fixtures/a.py:1"]
-    hits = comment_ban.scan(repo.root, comment_ban.code(repo.root), records_published=True)
-    assert [key for key, _ in comment_frozen.measured(hits).lines] == ["comments:py-no-comment"]
-    repo.write(".config/rule-floor.json", '{"comments:py-no-comment tests/fixtures/a.py": 1}\n')
-    assert left() == ["src/b.py:1"]
-    repo.write("tests/fixtures/a.py", "# planted\n# another\nA = 1\n")
-    assert left() == ["src/b.py:1", "tests/fixtures/a.py:1", "tests/fixtures/a.py:2"]
+    assert left() == ["src/fixtures/b.py:1"]
+    repo.write(".config/rule-floor.json", '{"comments:py-no-comment src/fixtures/b.py": 1}\n')
+    assert left() == ["src/fixtures/b.py:1"]
 
 
 def test_the_call_that_keeps_every_docstring_is_named_before_what_it_keeps(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:

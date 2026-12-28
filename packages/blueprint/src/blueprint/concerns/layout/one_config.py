@@ -6,7 +6,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from blueprint import sample_data
 from blueprint.model import Context, Finding, FixedBy, check, failing, passing, toml_table, walk
+from blueprint.projects import fixture_roots
 from blueprint.tools import biome as biome_tool
 from blueprint.tools import eslint as eslint_tool
 from blueprint.tools import gitleaks as gitleaks_tool
@@ -25,7 +27,7 @@ _STATEMENT = (
 _MIN_ITEMS = 3
 _SAME = 0.7
 _DEPTH = 4
-_NOT_OURS = frozenset({"fixtures", "examples", "testdata", "vendor", "third_party", "site-packages"})
+_NOT_OURS = frozenset({"examples", "testdata", "vendor", "third_party", "site-packages"})
 
 
 @dataclass(frozen=True)
@@ -98,10 +100,11 @@ def _extends(data: object, tool: Tool) -> bool:
 
 def _definitions(ctx: Context, tool: Tool) -> list[tuple[str, set[str]]]:
     found: list[tuple[str, set[str]]] = []
+    roots = fixture_roots(ctx.repo)
     for name in tool.files:
         for path in walk(ctx.repo, name, _DEPTH):
             rel = path.relative_to(ctx.repo).as_posix()
-            if _NOT_OURS & set(Path(rel).parts) or "/tests/" in f"/{rel}":
+            if _NOT_OURS & set(Path(rel).parts) or sample_data.position(rel, roots) is not None or "/tests/" in f"/{rel}":
                 continue
             text = ctx.read(rel) or ""
             data = _read_config(ctx, rel, text)
@@ -112,7 +115,7 @@ def _definitions(ctx: Context, tool: Tool) -> list[tuple[str, set[str]]]:
     if tool.name == "ruff":
         for path in walk(ctx.repo, "pyproject.toml", _DEPTH):
             rel = path.relative_to(ctx.repo).as_posix()
-            if _NOT_OURS & set(Path(rel).parts) or "/tests/" in f"/{rel}":
+            if _NOT_OURS & set(Path(rel).parts) or sample_data.position(rel, roots) is not None or "/tests/" in f"/{rel}":
                 continue
             table = toml_table(ctx.toml(rel), "tool", "ruff")
             if table and "extend" not in table:

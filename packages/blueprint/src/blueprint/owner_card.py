@@ -1,9 +1,8 @@
 from __future__ import annotations
 
+import shlex
 from dataclasses import dataclass
 from datetime import date, timedelta
-
-from blueprint.exemption import ExceptionRecord, Shape
 
 WAIVER_DAYS = 60
 _LETTERS = "ABCD"
@@ -31,7 +30,21 @@ def waiver_until(today: date) -> str:
 
 def waiver(row: str, today: date) -> str:
     until = today + timedelta(days=WAIVER_DAYS)
-    return ExceptionRecord(Shape.WAIVER, row, reason="<why it waits>", since=today, until=until).toml()
+    return shlex.join(
+        [
+            "blueprint",
+            "exception",
+            "add",
+            "waiver",
+            row,
+            "--reason",
+            "<why it waits>",
+            "--since",
+            today.isoformat(),
+            "--until",
+            until.isoformat(),
+        ]
+    )
 
 
 def render(card: Card) -> str:

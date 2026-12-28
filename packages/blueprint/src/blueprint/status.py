@@ -122,7 +122,7 @@ def _facts(
     writes = [*writes, *(f"fix {row_id} [{_digest('', [diff], [])[:8]}]" for row_id, diff in diffs.items())]
     writes += [
         f"{step} [{_digest('', [deletion.before.decode() + chr(0) + deletion.after.decode()], [])[:8]}]"
-        for deletion in result.waiver_deletions
+        for deletion in (*result.waiver_deletions, *result.allow_deletions)
         for step in deletion.steps
     ]
     failing = [row.id for row in result.rows if tally.fails_exit(row)]
@@ -157,6 +157,7 @@ def build(repo: Path, env: Mapping[str, str], result: Run, fixable: Sequence[Row
         (
             *((f"reconcile {name}", diff) for name, diff in legacy.items()),
             *((f"delete unused waivers from {d.path}", d.diff) for d in result.waiver_deletions),
+            *((f"delete redundant allow entries from {d.path}", d.diff) for d in result.allow_deletions),
         ),
         tuple(owner_rows.cards(repo, env, result.rows).items()),
         table,
@@ -364,7 +365,9 @@ def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
             f"`blueprint apply --approve {digest}` again\napply: nothing written\n"
         )
         return 2
-    applied = apply_write.write_plan(repo, env, _taken(drift), apply_write.Changes(diffs, planned.run.waiver_deletions), ledger)
+    applied = apply_write.write_plan(
+        repo, env, _taken(drift), apply_write.Changes(diffs, planned.run.waiver_deletions, planned.run.allow_deletions), ledger
+    )
     failed, left = applied.code, 0
     if applied.written:
         sys.stdout.write("\n")

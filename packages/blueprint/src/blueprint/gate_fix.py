@@ -43,7 +43,7 @@ def fix(repo: Path) -> int:
         return 0
     before = _digests(repo, files)
     _ruff_pass(repo, ["check", "--fix", "--exit-zero", "--quiet"], files)
-    if judged := code_files.laid_out(files):
+    if judged := code_files.laid_out(files, repo):
         _ruff_pass(repo, ["format"], judged)
     left = gate_py.judged_ruff(repo, files, only_these=True)
     touched = [f for f, digest in _digests(repo, files).items() if before.get(f) != digest]

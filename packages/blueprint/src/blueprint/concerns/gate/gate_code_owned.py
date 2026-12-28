@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from blueprint import code_files
+from blueprint import code_files, sample_data
 from blueprint.model import Finding, failing, not_applicable, passing
 from blueprint.profile import load_state
+from blueprint.projects import fixture_roots
 
 if TYPE_CHECKING:
     from blueprint.model import Context
@@ -16,6 +17,8 @@ def code_owned(ctx: Context) -> Finding:
     found = code_files.code_files(ctx.repo, ctx.listing())
     if found is None:
         return ctx.not_a_repository()
+    roots = fixture_roots(ctx.repo)
+    found = [file for file in found if sample_data.position(file.path, roots) is None]
     if not found:
         return not_applicable("no code file")
     modules = tuple((m.path, m.stack) for m in load_state(ctx.repo, ctx.today).modules)
@@ -31,6 +34,7 @@ def code_owned(ctx: Context) -> Finding:
         f"{len(loose)} of {len(found)} code file(s) in no [[module]]: {shown}",
         "declare in .config/blueprint.toml a [[module]] (path, stack; no project file needed): "
         f'stack = "{code_files.PYTHON}", "{code_files.NODE}" or "{code_files.SHELL}" '
-        f'above each, or delete the file; an exception is the owner\'s alone: [[override]] id = "{code_files.ROW}" with a scope, a '
-        f"reason and an expiry.{note}",
+        f"above each, or delete the file; an exception uses `blueprint exception add override {code_files.ROW} "
+        "--scope <path> --reason <why> --expires <date>`; ask the owner in chat, then "
+        f'`blueprint exception yes <id> --said "<their words>"`.{note}',
     )

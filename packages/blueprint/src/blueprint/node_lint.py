@@ -4,6 +4,7 @@ import json
 import subprocess
 import sys
 import tempfile
+from dataclasses import replace
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
@@ -41,7 +42,10 @@ def _report(
 
 
 def biome(repo: Path, folder: Path, command: Sequence[str], targets: Sequence[str]) -> findings.Found:
-    return _report(floor_biome.NAME, repo, folder, [*command, *floor_biome.CHECK, *targets], floor_biome.rows)
+    found = _report(floor_biome.NAME, repo, folder, [*command, *floor_biome.CHECK, *targets], floor_biome.rows)
+    layout = {"biome:format", "biome:assist/source/organizeImports"}
+    judged = set(code_files.laid_out([path for _, path in found.lines], repo))
+    return replace(found, lines={key: lines for key, lines in found.lines.items() if key[0] not in layout or key[1] in judged})
 
 
 def tsc(repo: Path, folder: Path) -> findings.Found:

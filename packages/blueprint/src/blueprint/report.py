@@ -148,10 +148,10 @@ def overrides_section(run: Run, today: date | None = None) -> str:
             + (f" · not counted: {status}" if status else "")
         )
     for notice in run.notices:
-        head, _, toml = notice.partition("\n")
+        head, _, command = notice.partition("\n")
         lines += ["", f"⚠️ {head}"]
-        if toml:
-            lines += ["", "```toml", toml, "```"]
+        if command:
+            lines += ["", "```sh", command, "```"]
     return "\n".join(lines)
 
 

@@ -22,13 +22,13 @@ from blueprint.config import (
     parse_state,
     state_files,
 )
+from blueprint.exception_help import override_command
 from blueprint.exemption import DETECTION, Shape
 from blueprint.facts import KINDS, SURFACES, TRAITS, detect_facts, judgement_problem, package_json, runtime_dependencies
 from blueprint.model import (
     SKIP_DIRS,
     Context,
     Profile,
-    override_toml,
     toml_table,
     walk,
 )
@@ -161,10 +161,10 @@ def _legacy_ignore(raw: IgnoreEntry, today: date, problems: list[str]) -> tuple[
         problems.append(problem)
     if not path:
         return None, ""
-    replacement = override_toml(DETECTION, path, why, expires=expires, adr_number=adr_number)
+    replacement = override_command(DETECTION, path, why, expires, adr_number)
     notice = (
         f"[[profile.ignore]] path = {path!r} still works but is the old shape: move it to an [[override]] in "
-        f"{STATE_FILE}, then delete the ignore:\n{replacement}"
+        f"{STATE_FILE}, then delete the ignore; run:\n{replacement}"
     )
     return Override(DETECTION, why, path, "", "agent", expires, adr_number, problem), notice
 

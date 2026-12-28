@@ -8,8 +8,9 @@ import sys
 from pathlib import Path
 
 import pytest
-from cli_support import run_gate_cli
 from gate_runner import Receipts, inputs
+
+from .cli_support import run_gate_cli
 
 ROOT = Path(__file__).resolve().parents[3]
 REPO_INPUTS = ROOT / inputs.FILE

@@ -10,8 +10,8 @@ _STATEMENT = (
 )
 _NEW = (
     f"remove the comment or construct and fix what it excused: a broad except, a cast, an Any, a skip or a patch of your own code means "
-    f"the code or the test needs changing. Only the owner can allow one, as an [[approval]] with rule, file, count and "
-    f"reason: {approvals.ASK}"
+    "the code or the test needs changing. Only the owner can allow one: "
+    f"`blueprint exception add approval <rule> --file <file> --count <n> --reason <why>`; {approvals.ASK}"
 )
 _LOCK = (
     f"run `{escape_ledger.LOCK_COMMAND}` and commit {escape_ledger.RECORD}, {escape_ledger.CONSTRUCTS} and "

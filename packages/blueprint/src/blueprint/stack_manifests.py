@@ -4,7 +4,9 @@ import json
 import re
 from pathlib import Path
 
+from blueprint import sample_data
 from blueprint.model_walk import dockerfiles, python_folder, walk
+from blueprint.projects import fixture_roots
 from blueprint.tools import typescript as typescript_tool
 from blueprint.tools import uv as uv_tool
 
@@ -84,7 +86,12 @@ def manifest_files(repo: Path, skip: tuple[str, ...]) -> dict[str, list[str]]:
                 found["node-tooling"] = tools
     if scripts := _shell_scripts(repo, skip):
         found["shell"] = scripts
-    return found
+    roots = fixture_roots(repo)
+    return {
+        stack: kept
+        for stack, files in found.items()
+        if (kept := files if stack == "shell" else [rel for rel in files if sample_data.position(rel, roots) is None])
+    }
 
 
 def manifest_roots(found: dict[str, list[str]]) -> tuple[tuple[str, str], ...]:

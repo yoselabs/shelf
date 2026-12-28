@@ -165,7 +165,7 @@ def test_a_tools_own_escape_from_the_cycle_contract_fails(repo: Repo, pyproject:
     row = _row(repo, pyproject, "app")
     assert row.verdict is Verdict.FAILING
     assert named in row.evidence
-    assert "[[override]]" in row.remediation
+    assert "blueprint exception add approval" in row.remediation
     assert "owner" in row.remediation
 
 

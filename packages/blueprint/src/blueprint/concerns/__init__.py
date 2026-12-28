@@ -22,6 +22,7 @@ MODULES = (
     "layout.stray_pyproject",
     "layout.stray_tool_config",
     "layout.structure",
+    "layout.sample_data",
     "python.python_layout",
     "node.node_layout",
     "python.python_pin",
