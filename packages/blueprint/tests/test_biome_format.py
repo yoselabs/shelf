@@ -77,6 +77,7 @@ def _format_calls(log: Path) -> list[str]:
     return [ln for ln in log.read_text(encoding="utf-8").splitlines() if " exec biome format " in ln]
 
 
+@pytest.mark.slow(budget=45, reason="plan, apply and verify the real repo with the package runner; loaded Linux measured 33.8 CPU s")
 @pytest.mark.parametrize("config", ["biome.json", "biome.jsonc"])
 def test_biome_formats_exactly_the_file_the_fix_wrote_in_its_node_folder(
     repo: Repo, capsys: pytest.CaptureFixture[str], config: str
@@ -137,6 +138,7 @@ def _real_biome() -> str | None:
     return runnable_tool(os.environ.get("BLUEPRINT_REAL_BIOME") or "biome")
 
 
+@pytest.mark.slow(budget=40, reason="plan, apply, format with real Biome and verify the repo; loaded Linux measured 30.9 CPU s")
 @pytest.mark.skipif(
     _real_biome() is None, reason="no real Biome offline: set BLUEPRINT_REAL_BIOME to a biome binary (nothing is installed)"
 )
