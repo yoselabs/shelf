@@ -10,6 +10,7 @@ from blueprint.concerns.stacks import stack
 from blueprint.config import VerifyConfig, tool
 from blueprint.model import FixedBy, as_list, as_tables, check, failing, not_applicable, passing, toml_table
 from blueprint.profile import load_state
+from blueprint.projects import python_members
 from blueprint.tools.importlinter import ACYCLIC, partial_runs, read_config
 from blueprint.tools.pyrefly import FILE as PYREFLY_FILE
 from blueprint.tools.setting_ignores import rule as setting_rule
@@ -200,8 +201,8 @@ def _service_folders(ctx: Context) -> list[str]:
 def _service_packages(ctx: Context, folder: str) -> list[str]:
     members = as_list(toml_table(ctx.toml(f"{folder}pyproject.toml"), "tool", "uv", "workspace").get("members"))
     found = set(_packages(ctx, folder))
-    for member in sorted(p for pattern in members for p in (ctx.repo / folder).glob(str(pattern)) if p.is_dir()):
-        found.update(_packages(ctx, f"{folder}{member.relative_to(ctx.repo / folder).as_posix()}/"))
+    for member in python_members(ctx.repo / folder).values() if members else ():
+        found.update(_packages(ctx, f"{folder}{member}/"))
     return sorted(found)
 
 
