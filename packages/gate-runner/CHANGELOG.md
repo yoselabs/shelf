@@ -2,7 +2,7 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
-## Unreleased
+## 0.15.0
 
 - additive ⇒ per-box `gate-runner/runs.jsonl` beside the lease cache (`XDG_CACHE_HOME`, override `GATE_RUN_HISTORY`): one bounded, best-effort append per gate with commit, verdict, step and slot timings, load, suite counts and slow-test detail; rotate at 4 MiB, keeping one archive.
 - additive  ⇒  `summary.json` schema 2 (`gate_runner.summary`): new top-level `schema` (2), `commit` (HEAD), `tree` (the working tree judged, as `start` noted it; HEAD's tree when nothing was noted; `dirty` true/false against HEAD's tree, null when the working tree was not examined), `verdict` (`running` | `pass` | `fail` | `incomplete`), `expected` (every planned step id), `executed` (ran: pass or fail), `reused` (skipped on a receipt), `missing` (expected, neither passed nor reused); per step `outcome` (`pass` | `fail` | `skipped` | `reused` | `unknown`). A run where every expected step was skipped, or none was expected, is `incomplete`, never `pass`; `steps` exits 1 when it would have exited 0 but a step was skipped without a receipt. Compat: `status` is unchanged (`pass`, `FAIL` in capitals, `stop`, `skipped`, `pending`, `running`), as are `state` and every older field; a reader filtering lowercase `fail` should read `outcome`/`verdict`; `history` also counts a lowercase `fail` row. Readers ignore unknown keys; absent `schema` means schema 1.
