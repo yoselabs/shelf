@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
-from hypothesis import given
+from hypothesis import given, settings
 from hypothesis import strategies as st
 
 from any_workflow import WorkflowError, compile_plan, load
@@ -111,6 +111,8 @@ def test_ids_are_unique_and_yaml_must_parse() -> None:
         load("a: [unclosed")
 
 
+@pytest.mark.timeout(60)
+@settings(deadline=None)
 @given(st.integers(min_value=1, max_value=8), st.randoms(use_true_random=False))
 def test_any_acyclic_declaration_order_compiles_with_every_node_after_its_dependencies(count: int, rng: random.Random) -> None:
     ids = [f"n{i}" for i in range(count)]

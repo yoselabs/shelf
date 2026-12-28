@@ -1,6 +1,6 @@
 # gate-runner-python — changelog (formerly any-gate-python)
 
-## Unreleased
+## 0.5.0
 
 - A change to a package's own `README.md` or `CHANGELOG.md` selects no package suite; markdown anywhere deeper in the package still does.
 - A stage's stdout reaches the caller as pytest writes it, progress marks included (needs stream-proc with `on_stdout_chunk`); `--idle` and `run_tests(idle=)` default 600 -> 1200, above a 900 s test timeout.

@@ -67,10 +67,11 @@ class Dev:
         spec.parent.mkdir(parents=True, exist_ok=True)
         spec.write_text(text, encoding="utf-8")
 
-    def cli(self, *args: str) -> subprocess.CompletedProcess[str]:
+    def cli(self, *args: str, profile: Path | None = None) -> subprocess.CompletedProcess[str]:
         extra = ["--max-idle", "600"] if args[0] == "up" and "--max-idle" not in args else []
+        python = [sys.executable] if profile is None else [sys.executable, "-m", "cProfile", "-o", str(profile)]
         return subprocess.run(
-            [sys.executable, "-m", "any_dev", args[0], "--root", str(self.root), *args[1:], *extra],
+            [*python, "-m", "any_dev", args[0], "--root", str(self.root), *args[1:], *extra],
             capture_output=True,
             text=True,
             timeout=300,

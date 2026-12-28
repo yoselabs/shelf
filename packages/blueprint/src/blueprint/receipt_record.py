@@ -36,11 +36,13 @@ class Recorder:
         kept = receipt.load(repo)
         return cls(repo, kept, _looks(repo), before=dict(kept))
 
-    def mark(self, row: str) -> None:
+    def mark(self, row: str, paths: frozenset[str] | None = None) -> None:
         now = _looks(self.repo)
         if now is None or self.last is None:
             return
         for rel, (sha, new) in now.items():
+            if paths is not None and rel not in paths:
+                continue
             if sha is None or self.last.get(rel, (None, False))[0] == sha:
                 continue
             prior = self.kept.get(rel)

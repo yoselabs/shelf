@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import copy
 import tomllib
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
@@ -7,8 +8,10 @@ from typing import TYPE_CHECKING
 from blueprint import approval_entry, config_removed, config_step, marker_entry
 from blueprint.config_table import Table
 from blueprint.config_unknown import Unknown, installed_slots, line, unused_agent_keys
+from blueprint.config_waivers import WaiverEntry
+from blueprint.config_waivers import read as _waivers
 from blueprint.errors import BlueprintError
-from blueprint.model_walk import python_folder, toml_table
+from blueprint.model_walk import as_list, python_folder, toml_table
 
 if TYPE_CHECKING:
     from datetime import date
@@ -71,17 +74,6 @@ class TestConfig:
 class VerifyConfig:
     pure_core: tuple[str, ...] = ()
     platforms: tuple[str, ...] = ()
-
-
-@dataclass(frozen=True)
-class WaiverEntry:
-    id: str
-    reason: str
-    since: object
-    until: object
-    project: str
-    decided_by: str = ""
-    confirmed_on: object = None
 
 
 @dataclass(frozen=True)
@@ -215,15 +207,6 @@ class StateConfig:
     ratchets: tuple[RatchetEntry, ...] = ()
     approvals: tuple[approval_entry.ApprovalEntry, ...] = ()
     markers: tuple[marker_entry.MarkerEntry, ...] = ()
-
-
-def _waivers(t: Table) -> tuple[WaiverEntry, ...]:
-    return tuple(
-        WaiverEntry(
-            w.text("id"), w.text("reason"), w.raw("since"), w.raw("until"), w.text("project"), w.text("decided_by"), w.raw("confirmed_on")
-        )
-        for w in t.tables("waivers")
-    )
 
 
 def _judgements(t: Table, key: str) -> tuple[JudgementEntry, ...]:
@@ -482,6 +465,17 @@ def manifest_table(repo: Path) -> dict[str, object]:
 
 def waivers(repo: Path) -> tuple[WaiverEntry, ...]:
     return parse_tool(_pyproject(repo))[0].waivers
+
+
+def without_waivers(document: dict[str, object], indices: set[int]) -> dict[str, object]:
+    wanted = copy.deepcopy(document)
+    table = toml_table(wanted, "tool", "blueprint")
+    remaining = [entry for index, entry in enumerate(as_list(table.get("waivers"))) if index not in indices]
+    if remaining:
+        table["waivers"] = remaining
+    else:
+        table.pop("waivers", None)
+    return wanted
 
 
 def problems(repo: Path, *, agent_slots: set[str] | None = None) -> list[str]:
