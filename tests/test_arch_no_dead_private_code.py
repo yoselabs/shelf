@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 
 import vulture
+from gate_runner_python.graph import member_paths
 
 _KINDS = {"function", "method", "class", "attribute", "variable", "property"}
 
@@ -19,7 +20,7 @@ _ALLOWED = {
 
 def _dead_private_names(root: Path) -> dict[str, int]:
     scan = vulture.Vulture()
-    scan.scavenge([str(p) for p in (*sorted(root.glob("packages/*/src")), root / "tools")])
+    scan.scavenge([str(p) for p in (*(root / directory / "src" for directory in member_paths(root).values()), root / "tools")])
     return {
         f"{Path(item.filename).resolve().relative_to(root.resolve()).as_posix()}:{item.name}": item.first_lineno
         for item in scan.get_unused_code(min_confidence=60)
@@ -44,4 +45,6 @@ def test_a_planted_dead_private_function_is_found_and_a_used_or_public_one_is_no
     module.parent.mkdir(parents=True)
     (tmp_path / "tools").mkdir()
     module.write_text("def _dead(): ...\ndef _used(): ...\ndef public(): ...\nvalue = _used()\n", encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text('[tool.uv.workspace]\nmembers=["packages/*"]\n')
+    (tmp_path / "packages/pkg/pyproject.toml").write_text('[project]\nname="pkg"\n')
     assert list(_dead_private_names(tmp_path)) == ["packages/pkg/src/pkg/mod.py:_dead"]

@@ -27,6 +27,8 @@ def _release(shelf: Path, body: str, tag: str) -> str:
     src = shelf / "packages" / "process-lock" / "src" / "process_lock"
     src.mkdir(parents=True, exist_ok=True)
     (src / "__init__.py").write_text(body, encoding="utf-8")
+    (shelf / "pyproject.toml").write_text('[tool.uv.workspace]\nmembers=["packages/*"]\n')
+    (src.parent.parent / "pyproject.toml").write_text('[project]\nname="process-lock"\n')
     _git(shelf, "add", "-A")
     _git(shelf, "commit", "-qm", tag)
     _git(shelf, "tag", tag)

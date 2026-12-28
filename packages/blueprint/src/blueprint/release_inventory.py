@@ -11,6 +11,7 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 from blueprint.names import canonical_name
+from blueprint.tools import uv as uv_tool
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -204,7 +205,7 @@ def _inventory_package(name: str, value: object) -> Package:
         identity != name
         or canonical_name(identity) != identity
         or len(path.parts) != 2
-        or path.parts[0] != "packages"
+        or path.parts[0] not in uv_tool.MEMBER_ROOTS
         or path.name == ".."
         or path.as_posix() != subdirectory
     ):
@@ -270,8 +271,8 @@ def build_inventory(manifests: Mapping[str, str], tracked_files: Mapping[str, Ma
     packages: dict[str, Package] = {}
     for path, text in sorted(manifests.items()):
         manifest_path = PurePosixPath(path)
-        if len(manifest_path.parts) != 3 or manifest_path.parts[0] != "packages" or manifest_path.name != "pyproject.toml":
-            msg = f"expected packages/*/pyproject.toml: {path}"
+        if len(manifest_path.parts) != 3 or manifest_path.parts[0] not in uv_tool.MEMBER_ROOTS or manifest_path.name != "pyproject.toml":
+            msg = f"expected a language workspace member manifest: {path}"
             raise ValueError(msg)
         manifest = tomllib.loads(text)
         project = _project(manifest, path)

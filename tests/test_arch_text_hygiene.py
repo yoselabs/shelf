@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from any_arch import Hit, Source
 
 _ROOT = Path(__file__).resolve().parent.parent
-_SCOPE = ("packages/*/src/**/*.py", "packages/*/bench/**/*.py", "tools/**/*.py")
+_SCOPE = ("{member}/src/**/*.py", "{member}/bench/**/*.py", "tools/**/*.py")
 
 _IGNORE_OK = {
     "packages/anyembed/src/anyembed/llamacpp.py": Row("drops the half-cut character a token truncation leaves at the end of the bytes"),
@@ -50,7 +50,6 @@ _UNSORTED_OK = {
         "packages/any-proc/src/any_proc/run.py::user_task_count": "only counted",
         "packages/git-porcelain/src/git_porcelain/real_cache.py::heads_files": "an in-process stat signature; another order is a recompute",
         "packages/stream-proc/src/stream_proc/procfs.py::table": "a dict by pid: callers look up, none rely on its order",
-        "packages/blueprint/src/blueprint/gate_test.py::is_workspace": "any() over the glob yields a bool: no order reaches output",
         "packages/blueprint/src/blueprint/concerns/python/pytest_temp.py::count_files": "a file count: no order reaches output",
         "packages/blueprint/src/blueprint/model_walk.py::_listing": "os.walk runs unwrapped to prune `dirs`; `walk` returns sorted(found)",
         "packages/blueprint/src/blueprint/profile.py::_source_uses": "returns a bool (any file matches): no order reaches output",

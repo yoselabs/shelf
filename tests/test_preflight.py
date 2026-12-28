@@ -37,8 +37,7 @@ def test_a_seeded_private_name_collision_fails_the_scan_step_both_ways(tmp_path:
     (package / "src" / "pa").mkdir(parents=True)
     (package / "pyproject.toml").write_text('[project]\nname = "pa"\ndependencies = []\n')
     (tmp_path / "pyproject.toml").write_text(
-        '[tool.importlinter]\nroot_packages = ["pa"]\n[[tool.importlinter.contracts]]\n'
-        'name = "independent"\ntype = "independence"\nmodules = ["pa"]\nignore_imports = []\n'
+        '[tool.uv.workspace]\nmembers = ["packages/*"]\n[tool.importlinter]\nroot_packages = ["pa"]\ncontracts = []\n'
     )
     for name in ("one.py", "two.py"):
         (package / "src" / "pa" / name).write_text(_HELPER)

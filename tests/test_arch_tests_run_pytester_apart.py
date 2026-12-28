@@ -5,6 +5,8 @@ import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from gate_runner_python.graph import member_paths
+
 if TYPE_CHECKING:
     import pytest
 
@@ -16,7 +18,10 @@ _ALLOWED = {
 
 
 def _test_files() -> list[Path]:
-    found = [*(_ROOT / "tests").rglob("*.py"), *(_ROOT / "packages").glob("*/tests/**/*.py")]
+    found = [
+        *(_ROOT / "tests").rglob("*.py"),
+        *(p for directory in member_paths(_ROOT).values() for p in (_ROOT / directory / "tests").rglob("*.py")),
+    ]
     return [p for p in found if "__pycache__" not in p.parts and ".venv" not in p.parts]
 
 

@@ -49,9 +49,11 @@ from typing import TYPE_CHECKING
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "consumer_smoke"))
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "packages" / "blueprint" / "src"))
-sys.path.append(str(Path(__file__).resolve().parents[2] / "packages" / "stream-proc" / "src"))
-sys.path.append(str(Path(__file__).resolve().parents[2] / "packages" / "async-scope" / "src"))
+from tools.workspace import package_path, repository, workspace_root
+
+sys.path.append(str(package_path(Path(__file__).resolve().parents[2], "blueprint") / "src"))
+sys.path.append(str(package_path(Path(__file__).resolve().parents[2], "stream-proc") / "src"))
+sys.path.append(str(package_path(Path(__file__).resolve().parents[2], "async-scope") / "src"))
 import consumer_smoke
 import replay_attribution
 import replay_reuse
@@ -62,7 +64,7 @@ from replay_model import Candidate, Commands, Consumer, ConsumerResult, Kept, Re
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Mapping, Sequence
 
-SHELF = Path(__file__).resolve().parents[2]
+SHELF = repository(Path(__file__).resolve().parents[2])
 CONFIG = SHELF / ".config" / "consumer-replay" / "consumers.toml"
 SHELF_URL = "https://github.com/yoselabs/shelf"
 RECORD_DIR = ".blueprint-replay"
@@ -110,11 +112,11 @@ IDENTITY = ("-c", "user.name=replay", "-c", "user.email=replay@localhost")
 def real_commands(logs: Path | None = None, *, mode: str = "trial") -> Commands:
     return Commands(
         engine=lambda found: (
-            *("uv", "run", "--project", str(found.path / "packages" / "blueprint")),
+            *("uv", "run", "--project", str(package_path(found.path, "blueprint"))),
             *("--reinstall-package", "blueprint", "--reinstall-package", "any-knowledge"),
-            *("--with", str(found.path / "packages" / "any-knowledge")),
+            *("--with", str(package_path(found.path, "any-knowledge"))),
             *(
-                ("python", str(SHELF / "tools" / "consumer_replay" / "preview_apply.py"))
+                ("python", str(workspace_root(SHELF) / "tools" / "consumer_replay" / "preview_apply.py"))
                 if mode in {"preview", "upgrade"}
                 else ("blueprint",)
             ),
@@ -135,7 +137,7 @@ def candidate(shelf: Path, ref: str, scratch: Path) -> Generator[Candidate]:
     sha = consumer_smoke.git(shelf, "rev-parse", f"{ref}^{{commit}}").stdout.strip()
     consumer_smoke.git(shelf, "clone", "-q", "--no-hardlinks", str(shelf.resolve()), str(scratch.resolve()))
     consumer_smoke.git(scratch, "checkout", "-q", "--detach", sha)
-    manifest = scratch / "packages" / "blueprint" / "pyproject.toml"
+    manifest = package_path(scratch, "blueprint") / "pyproject.toml"
     version = str(tomllib.loads(manifest.read_text(encoding="utf-8"))["project"]["version"])
     if _released_elsewhere(scratch, version, sha):
         version = _declare_next(scratch, manifest, version)

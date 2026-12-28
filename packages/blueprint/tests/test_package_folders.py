@@ -109,3 +109,9 @@ def test_a_scoped_override_excuses_one_folder_only(repo: Repo) -> None:
     assert row.verdict is Verdict.FAILING
     assert "src/app/other" in row.evidence
     assert "src/app/samples" not in row.evidence.split("excused")[0]
+
+
+def test_a_workspace_member_folder_named_like_its_root_package_is_not_judged_as_a_package(repo: Repo) -> None:
+    _project(repo, extra='[tool.uv.workspace]\nmembers = ["*"]\n[tool.importlinter]\nroot_packages = ["base"]\n')
+    _project(repo, "src/base/__init__.py", "tests/test_a.py", folder="base/")
+    assert _row(repo).verdict is Verdict.PASSING

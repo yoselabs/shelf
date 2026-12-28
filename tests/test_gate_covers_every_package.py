@@ -3,8 +3,9 @@ from __future__ import annotations
 import tomllib
 from pathlib import Path
 
+from gate_runner_python.graph import member_paths
+
 _ROOT = Path(__file__).resolve().parent.parent
-_PACKAGES = _ROOT / "packages"
 
 _MIN_PACKAGES_WITH_TESTS = 20
 
@@ -14,8 +15,8 @@ def _declared_testpaths() -> set[str]:
     return set(cfg["tool"]["pytest"]["ini_options"]["testpaths"])
 
 
-def _package_test_dirs(packages: Path = _PACKAGES) -> set[str]:
-    return {str(p.relative_to(packages.parent)) for p in packages.glob("*/tests") if any(p.rglob("*.py"))}
+def _package_test_dirs(root: Path = _ROOT) -> set[str]:
+    return {f"{directory}/tests" for directory in member_paths(root).values() if any((root / f"{directory}/tests").rglob("*.py"))}
 
 
 def test_the_walk_found_the_packages() -> None:
@@ -30,7 +31,9 @@ def test_a_folder_a_deleted_package_left_behind_is_no_suite(tmp_path: Path) -> N
     (cache / "test_x.cpython-312.pyc").write_bytes(b"")
     kept.mkdir(parents=True)
     (kept / "test_x.py").write_text("", encoding="utf-8")
-    assert _package_test_dirs(packages) == {"packages/kept/tests"}
+    (kept.parent / "pyproject.toml").write_text('[project]\nname="kept"\n')
+    (tmp_path / "pyproject.toml").write_text('[tool.uv.workspace]\nmembers=["packages/*"]\n')
+    assert _package_test_dirs(tmp_path) == {"packages/kept/tests"}
 
 
 def test_every_package_suite_is_in_the_gate() -> None:

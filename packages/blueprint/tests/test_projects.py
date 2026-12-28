@@ -5,7 +5,8 @@ import os
 import subprocess
 from typing import TYPE_CHECKING
 
-from blueprint.projects import discover, locate
+import pytest
+from blueprint.projects import discover, locate, python_members
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -48,6 +49,25 @@ def test_a_uv_workspace_has_a_project_per_member(repo: Repo) -> None:
     _py(repo, "packages/b/", "b")
     found = {p.folder: p.workspace for p in discover(repo.root)}
     assert found == {".": "", "packages/a": ".", "packages/b": "."}
+
+
+def test_language_workspace_discovers_direct_members(repo: Repo) -> None:
+    repo.write("python/pyproject.toml", '[tool.uv.workspace]\nmembers=["*"]\nexclude=["ignored"]\n')
+    _py(repo, "python/a/", "a")
+    _py(repo, "python/ignored/", "ignored")
+    found = {p.folder: p.workspace for p in discover(repo.root)}
+    assert found == {"python": "", "python/a": "python", "python/ignored": ""}
+
+
+@pytest.mark.parametrize(("folder", "members"), [("", "packages/"), ("python/", "")])
+def test_python_members_map_directory_names_to_declared_paths(repo: Repo, folder: str, members: str) -> None:
+    repo.write(
+        f"{folder}pyproject.toml",
+        f'[tool.uv.workspace]\nmembers=["{members}*"]\nexclude=["{members}ignored"]\n',
+    )
+    _py(repo, f"{folder}{members}one/", "distribution-name")
+    _py(repo, f"{folder}{members}ignored/", "ignored")
+    assert python_members(repo.root / folder) == {"one": f"{members}one"}
 
 
 def test_a_pnpm_workspace_has_a_project_per_member(repo: Repo) -> None:
