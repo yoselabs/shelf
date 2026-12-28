@@ -5,7 +5,7 @@ import fnmatch
 import re
 from typing import TYPE_CHECKING
 
-from gate_runner_python.graph import workspace
+from gate_runner_python.graph import member_dirs, workspace
 from gate_runner_python.rules import Rules, _glob
 
 if TYPE_CHECKING:
@@ -76,7 +76,7 @@ def _covered(graph: dict[str, set[str]], readers: tuple[str, ...]) -> set[str]:
 def _naming(repo: Path, package: str, tokens: set[str], reached: set[str]) -> str | None:
     if package in reached:
         return None
-    for where, text in _texts(repo / "packages" / package / "tests").items():
+    for where, text in _texts(repo / member_dirs(repo)[package] / "tests").items():
         named = next((t for t in sorted(tokens) if _names(t, text)), None)
         if named:
             return f"{where} names {named}, but {package!r} is not mapped for it (nor depends on a mapped package)"
@@ -98,7 +98,9 @@ def _literals(source: str) -> str:
 
 def _reads_by(repo: Path, package: str, tokens: set[str]) -> str | None:
     texts = {
-        where: text for where, text in _texts(repo / "packages" / package / "tests").items() if where.endswith(".py") and _root_hop(text)
+        where: text
+        for where, text in _texts(repo / member_dirs(repo)[package] / "tests").items()
+        if where.endswith(".py") and _root_hop(text)
     }
     for where, text in texts.items():
         literals = _literals(text)
@@ -128,7 +130,7 @@ def audit(repo: Path, rules: Rules | None = None) -> list[str]:
         problems += [f"no-effect {token_source}: {found}" for package in sorted(graph) if (found := _reads_by(repo, package, tokens))]
     mapped_anywhere = {n for names in rules.reads.values() for n in names}
     for package in sorted(graph.keys() - mapped_anywhere):
-        for where, text in _texts(repo / "packages" / package / "tests").items():
+        for where, text in _texts(repo / member_dirs(repo)[package] / "tests").items():
             if _root_hop(text):
                 problems.append(f"{where} finds the repo root (parents[3] or deeper), but {package!r} is mapped for no root file")
                 break
@@ -144,14 +146,23 @@ _PACKAGE_FILES = ("README.md", "CHANGELOG.md", "pyproject.toml")
 
 def _probes(repo: Path, source: str) -> set[str]:
     tops = {entry.name for entry in sorted(repo.iterdir())} - _SKIPPED_TOPS
-    modules = {m.name for m in sorted(repo.glob("packages/*/src/*")) if m.is_dir()}
+    directories = member_dirs(repo)
+    modules = {m.name: directory for directory in directories.values() for m in sorted((repo / directory / "src").glob("*")) if m.is_dir()}
     constants: set[str] = set()
     found: set[str] = set()
     tree = ast.parse(source)
     names = _named_names(tree)
     walks = any(_unnamed_walk(node, names) for node in ast.walk(tree))
+    written = {
+        id(n)
+        for call in ast.walk(tree)
+        if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute) and call.func.attr in {"write_text", "write_bytes"}
+        for n in (*ast.walk(call.func.value), *(arg for arg in call.args if isinstance(arg, ast.Constant)))
+    }
     for node in ast.walk(tree):
         if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            if id(node) in written:
+                continue
             constants.add(node.value)
             top = re.split(r"[/\\]", node.value)[0]
             if top in tops:
@@ -163,16 +174,18 @@ def _probes(repo: Path, source: str) -> set[str]:
             heads = {node.module.split(".")[0]}
         else:
             continue
-        found.update("packages" for h in heads if h in modules)
+        found.update(modules[h] for h in heads if h in modules)
         found.update("tools" for h in heads if h == "tools")
     probes = {_probe(repo, top) for top in found}
     if walks:
         probes.add(WALK)
-    if "packages" in found:
+    for directory in directories.values():
+        if not any(directory == top or directory.startswith(top + "/") for top in found):
+            continue
         probes.update(
-            f"packages/x/{part}/x.py" for part, name in _PACKAGE_PARTS.items() if any(name in re.split(r"[/\\]", c) for c in constants)
+            f"{directory}/{part}/x.py" for part, name in _PACKAGE_PARTS.items() if any(name in re.split(r"[/\\]", c) for c in constants)
         )
-        probes.update(f"packages/x/{name}" for name in _PACKAGE_FILES if name in constants)
+        probes.update(f"{directory}/{name}" for name in _PACKAGE_FILES if name in constants)
     return probes
 
 
@@ -215,8 +228,8 @@ def _unnamed_walk(node: ast.AST, names: frozenset[str]) -> bool:
 
 
 def _probe(repo: Path, top: str) -> str:
-    if top == "packages":
-        return "packages/x/src/x.py"
+    if (directory := next((d for d in member_dirs(repo).values() if d == top or d.startswith(top + "/")), None)) is not None:
+        return f"{directory}/src/x.py"
     return f"{top}/x.py" if (repo / top).is_dir() else top
 
 

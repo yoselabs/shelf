@@ -9,6 +9,7 @@ import shutil
 import subprocess
 import tarfile
 import tempfile
+import tomllib
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -16,6 +17,9 @@ __all__ = ["Vendor", "dir_files", "newer_tags", "tag_files", "tree_hash"]
 
 _GIT_TIMEOUT_S = 120
 _VERSION = re.compile(r"-v(\d+(?:\.\d+)*)$")
+
+
+_MANIFEST_DEPTH = 2
 
 
 def tree_hash(files: dict[str, bytes]) -> str:
@@ -35,11 +39,12 @@ def dir_files(path: Path) -> dict[str, bytes]:
 
 
 def _git(shelf: Path, *args: str) -> bytes:
+    shelf = next((p for p in (shelf.resolve(), *shelf.resolve().parents) if (p / ".git").exists()), shelf)
     return subprocess.run(["git", "-C", str(shelf), *args], check=True, capture_output=True, timeout=_GIT_TIMEOUT_S).stdout
 
 
 def tag_files(shelf: Path, name: str, tag: str) -> dict[str, bytes]:
-    prefix = f"packages/{name.replace('_', '-')}/src/{name}"
+    prefix = f"{_member(shelf, name.replace('_', '-'), tag)}/src/{name}"
     raw = _git(shelf, "archive", tag, prefix)
     out: dict[str, bytes] = {}
     with tarfile.open(fileobj=io.BytesIO(raw)) as tar:
@@ -51,6 +56,22 @@ def tag_files(shelf: Path, name: str, tag: str) -> dict[str, bytes]:
         msg = f"no files at {tag}:{prefix}"
         raise ValueError(msg)
     return out
+
+
+def _member(shelf: Path, name: str, tag: str) -> str:
+    paths = _git(shelf, "ls-tree", "-r", "--name-only", tag).decode().splitlines()
+    for manifest in (Path(p) for p in paths if Path(p).name == "pyproject.toml" and len(Path(p).parts) <= _MANIFEST_DEPTH):
+        data = tomllib.loads(_git(shelf, "show", f"{tag}:{manifest.as_posix()}").decode())
+        workspace = data.get("tool", {}).get("uv", {}).get("workspace")
+        if workspace is None:
+            continue
+        for path in (Path(p).parent for p in paths if Path(p).name == "pyproject.toml"):
+            if path.name == name and path != manifest.parent and path.is_relative_to(manifest.parent):
+                rel = path.relative_to(manifest.parent)
+                if any(rel.match(p) for p in workspace["members"]) and not any(rel.match(p) for p in workspace.get("exclude", [])):
+                    return path.as_posix()
+    message = f"no workspace member {name!r} at {tag}"
+    raise ValueError(message)
 
 
 def _version_key(tag: str, stem: str) -> tuple[int, ...] | None:

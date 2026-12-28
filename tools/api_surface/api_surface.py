@@ -29,6 +29,12 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from gate_runner_python.graph import repository
+
+from tools.workspace import revision_members, revision_package
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -63,7 +69,7 @@ class Entry:
 
 def git(repo: Path, *args: str) -> bytes:
     try:
-        done = subprocess.run(["git", *args], cwd=repo, capture_output=True, check=False, timeout=GIT_TIMEOUT)
+        done = subprocess.run(["git", *args], cwd=repository(repo), capture_output=True, check=False, timeout=GIT_TIMEOUT)
     except subprocess.TimeoutExpired as err:
         message = f"git {args[0]} timed out"
         raise GitError(message) from err
@@ -73,8 +79,17 @@ def git(repo: Path, *args: str) -> bytes:
     return done.stdout
 
 
+def git_text(repo: Path, *args: str) -> str:
+    return git(repo, *args).decode()
+
+
 def sources(repo: Path, rev: str, package: str) -> dict[str, str]:
-    prefix = f"packages/{package}/src/"
+    try:
+        directory = revision_package(repo, rev, package, git_text)
+    except KeyError as error:
+        message = f"no workspace member {package!r} at {rev}"
+        raise GitError(message) from error
+    prefix = f"{directory}/src/"
     data = git(repo, "archive", "--format=tar", rev, prefix)
     out: dict[str, str] = {}
     with tarfile.open(fileobj=io.BytesIO(data)) as tar:
@@ -340,8 +355,9 @@ def tokens(words: int) -> int:
 
 def cost_row(repo: Path, rev: str, package: str) -> tuple[str, int, int, int, int]:
     try:
-        readme = git(repo, "show", f"{rev}:packages/{package}/README.md").decode(errors="replace")  # lossy-ok: measure
-    except GitError:
+        directory = revision_package(repo, rev, package, git_text)
+        readme = git(repo, "show", f"{rev}:{directory}/README.md").decode(errors="replace")  # lossy-ok: measure
+    except (GitError, KeyError):
         readme = ""
     try:
         entries = surface(repo, rev, package)
@@ -353,9 +369,7 @@ def cost_row(repo: Path, rev: str, package: str) -> tuple[str, int, int, int, in
 
 
 def learning_cost(repo: Path, rev: str, packages: Sequence[str]) -> list[str]:
-    names = packages or [
-        line.removeprefix("packages/") for line in git(repo, "ls-tree", "--name-only", rev, "packages/").decode().splitlines()
-    ]
+    names = packages or list(revision_members(repo, rev, git_text))
     rows = sorted((cost_row(repo, rev, n) for n in names), key=lambda r: (-r[1], r[0]))
     width = max((len(r[0]) for r in rows), default=7)
     table = [f"{'package':<{width}}  {'tokens':>6}  {'readme':>6}  {'api':>6}  {'names':>5}"]

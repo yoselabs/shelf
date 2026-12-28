@@ -16,7 +16,7 @@ if TYPE_CHECKING:
     from any_arch import Hit, Source
 
 _ROOT = Path(__file__).resolve().parent.parent
-_SCOPE = ("packages/*/src/**/*.py",)
+_SCOPE = ("{member}/src/**/*.py",)
 _Def = ast.FunctionDef | ast.AsyncFunctionDef
 
 

@@ -10,6 +10,7 @@ from pathlib import Path
 
 from blueprint import config, gate_py, gate_units, toolchain, unit_runner
 from blueprint.config import tool as blueprint_tool
+from blueprint.projects import python_members
 from blueprint.scratch_root import scratch_root
 
 DEFAULT_PYTEST_ARGS = "-p no:cov"
@@ -55,7 +56,7 @@ def whole_suite_plan() -> str:
 
 
 def is_workspace(repo: Path) -> bool:
-    return any(repo.glob("packages/*/pyproject.toml"))
+    return bool(python_members(repo))
 
 
 def shared_git_dir(repo: Path) -> Path:

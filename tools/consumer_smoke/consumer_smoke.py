@@ -23,10 +23,14 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, override
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from tools.workspace import package_path, repository
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-SHELF = Path(__file__).resolve().parents[2]
+SHELF = repository(Path(__file__).resolve().parents[2])
 DEFAULT_CONSUMER = Path.home() / "Workspaces" / "a2kay"
 PROJECT = "backend"
 TAIL = 25
@@ -38,7 +42,7 @@ CONSUMER_FINDING = re.compile(r"^(?:blueprint: unit .*matches nothing|Next: .*)$
 SHELF_SOURCE = re.compile(
     r'^(?P<name>[\w.-]+)\s*=\s*\{\s*git\s*=\s*"[^"]*/shelf(?:\.git)?"\s*,\s*subdirectory\s*=\s*"(?P<sub>[^"]+)"[^}]*\}\s*$'
 )
-RENAME_MAP = Path("packages") / "blueprint" / "src" / "blueprint" / "shelf_sources.toml"
+RENAME_MAP = Path("src/blueprint/shelf_sources.toml")
 SKIPPED_DIRS = {"node_modules", "__pycache__"}
 
 
@@ -54,16 +58,16 @@ class Rename:
 
 
 def rename_map(shelf: Path) -> list[Rename]:
-    table = tomllib.loads((shelf / RENAME_MAP).read_text(encoding="utf-8"))
+    table = tomllib.loads((package_path(shelf, "blueprint") / RENAME_MAP).read_text(encoding="utf-8"))
     moved = table.get("renamed_imports", {})
     return [Rename(old, new, (moved[old]["old"], moved[old]["new"]) if old in moved else None) for old, new in table["renamed"].items()]
 
 
 def module_names(shelf: Path, package: str, module: str) -> set[str]:
-    base = shelf / "packages" / package / "src" / Path(*module.split("."))
+    base = package_path(shelf, package) / "src" / Path(*module.split("."))
     source = base.with_suffix(".py") if base.with_suffix(".py").is_file() else base / "__init__.py"
     if not source.is_file():
-        message = f"module {module} not found under {shelf / 'packages' / package}"
+        message = f"module {module} not found under {package_path(shelf, package)}"
         raise RenameError(message)
     names: set[str] = set()
     for node in ast.parse(source.read_text(encoding="utf-8")).body:
@@ -166,7 +170,7 @@ def repoint(pyproject: Path, shelf: Path) -> int:
         found = SHELF_SOURCE.match(line.strip())
         if found:
             count += 1
-            lines.append(f'{found["name"]} = {{ path = "{shelf / found["sub"]}", editable = true }}')
+            lines.append(f'{found["name"]} = {{ path = "{package_path(shelf, found["name"])}", editable = true }}')
         else:
             lines.append(line)
     pyproject.write_text("\n".join(lines) + "\n", encoding="utf-8")

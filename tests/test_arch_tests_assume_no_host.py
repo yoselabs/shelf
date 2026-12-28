@@ -103,7 +103,7 @@ HOST_PATHS = Rule(
     _host_paths,
     _ALLOWED,
     kinds=("kept",),
-    scope=("packages/*/tests/**/*.py", "tests/**/*.py"),
+    scope=("{member}/tests/**/*.py", "tests/**/*.py"),
 )
 
 

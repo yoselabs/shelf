@@ -19,17 +19,22 @@ import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from gate_runner_python.graph import package_path, repository
+
+from tools.workspace import revision_package
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-CORPUS = Path(__file__).resolve().parents[2] / ".config" / "corpus-diff" / "corpus.toml"
-SRC = "packages/blueprint/src"
+CORPUS = repository(Path(__file__).resolve().parents[2]) / ".config" / "corpus-diff" / "corpus.toml"
 RUN_TIMEOUT = 300.0
 JOBS = 4
 
 
 def git(repo: Path, *args: str) -> str:
-    return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=True, timeout=RUN_TIMEOUT).stdout
+    return subprocess.run(["git", *args], cwd=repository(repo), capture_output=True, text=True, check=True, timeout=RUN_TIMEOUT).stdout
 
 
 def newest_tag(repo: Path) -> str:
@@ -41,10 +46,13 @@ def newest_tag(repo: Path) -> str:
 
 def export_src(repo: Path, rev: str, into: Path) -> Path:
     if rev == "WORKTREE":
-        return repo / SRC
-    archive = subprocess.run(["git", "archive", rev, SRC], cwd=repo, capture_output=True, check=True, timeout=RUN_TIMEOUT).stdout
+        return package_path(repo, "blueprint") / "src"
+    src = revision_package(repo, rev, "blueprint", git) + "/src"
+    archive = subprocess.run(
+        ["git", "archive", rev, src], cwd=repository(repo), capture_output=True, check=True, timeout=RUN_TIMEOUT
+    ).stdout
     subprocess.run(["tar", "-x", "-C", str(into)], input=archive, check=True, timeout=RUN_TIMEOUT)
-    return into / SRC
+    return into / src
 
 
 _JUDGE = "import sys, pathlib; from blueprint import report, runner; print(report.as_json(runner.run(pathlib.Path(sys.argv[1]))))"

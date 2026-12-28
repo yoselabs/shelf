@@ -16,6 +16,22 @@ def packaged_versions() -> dict[str, str]:
     return {package.name: package.version for package in inventory.packages}
 
 
+def subdirectory(name: str) -> str:
+    inventory = Inventory.from_json(INVENTORY.read_text(encoding="utf-8"))
+    return next(package.subdirectory for package in inventory.packages if package.name == canonical_name(name))
+
+
+def legacy_subdirectory(name: str) -> str:
+    return f"packages/{canonical_name(name)}"
+
+
+def accepts_subdirectory(name: str, held: object) -> bool:
+    directories = {legacy_subdirectory(name)}
+    if canonical_name(name) in packaged_versions():
+        directories.add(subdirectory(name))
+    return isinstance(held, str) and held in directories
+
+
 def per_package(tag: str | None) -> tuple[str, str] | None:
     match = _PER_PACKAGE.match(tag or "")
     if match is None or match["name"] == "blueprint":

@@ -4,6 +4,7 @@ from pathlib import Path
 from typing import TypedDict
 
 import pytest
+from gate_runner_python.graph import member_paths
 
 from tools.arch_rules import arch_rules
 from tools.scan_rules import arch_tests
@@ -16,7 +17,12 @@ def _normalize(name: str) -> str:
 
 
 def _src_import_names(root: Path) -> set[str]:
-    return {p.name for p in (root / "packages").glob("*/src/*") if p.is_dir() and p.name.isidentifier()}
+    return {
+        p.name
+        for directory in member_paths(root).values()
+        for p in (root / directory / "src").glob("*")
+        if p.is_dir() and p.name.isidentifier()
+    }
 
 
 class _Contract(TypedDict, total=False):
@@ -44,7 +50,11 @@ _META_PACKAGES = {"blueprint_engine"}
 
 
 def _declared_workspace_edges(root: Path) -> set[tuple[str, str]]:
-    projects = {pyproject: tomllib.loads(pyproject.read_text())["project"] for pyproject in (root / "packages").glob("*/pyproject.toml")}
+    projects = {
+        pyproject: tomllib.loads(pyproject.read_text())["project"]
+        for directory in member_paths(root).values()
+        for pyproject in [root / directory / "pyproject.toml"]
+    }
     import_name = {
         _normalize(project["name"]): next(p.name for p in (pyproject.parent / "src").iterdir() if p.is_dir() and p.name.isidentifier())
         for pyproject, project in projects.items()
@@ -190,7 +200,9 @@ def _two_packages(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, first: str, s
         module.parent.mkdir(parents=True)
         module.write_text(source)
     monkeypatch.setattr(arch_rules, "_ROOT", tmp_path)
-    monkeypatch.setattr(arch_rules, "_PACKAGES", tmp_path / "packages")
+    (tmp_path / "pyproject.toml").write_text('[tool.uv.workspace]\nmembers = ["packages/*"]\n')
+    for directory in (tmp_path / "packages").iterdir():
+        (directory / "pyproject.toml").write_text('[project]\nname="fixture"\n')
     return arch_rules.function_facts()
 
 
@@ -209,7 +221,7 @@ _HELPER = "def _helper(items):\n    return [item for item in items]\n"
 
 def _seeded_repo(tmp_path: Path, modules: dict[str, str], allowlist: str = "") -> Path:
     (tmp_path / "pyproject.toml").write_text(
-        '[tool.importlinter]\nroot_packages = ["pa"]\n[[tool.importlinter.contracts]]\n'
+        '[tool.uv.workspace]\nmembers=["packages/*"]\n[tool.importlinter]\nroot_packages = ["pa"]\n[[tool.importlinter.contracts]]\n'
         'name = "independent"\ntype = "independence"\nmodules = ["pa"]\nignore_imports = []\n'
     )
     package = tmp_path / "packages" / "pa"

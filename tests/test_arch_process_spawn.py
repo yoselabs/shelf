@@ -18,7 +18,7 @@ _ROOT = Path(__file__).resolve().parent.parent
 _OWNER = "packages/stream-proc/"
 _SPAWNERS = ("packages/stream-proc/", "packages/any-proc/", "packages/git-porcelain/")
 _SPAWN_CALLS = {"run", "Popen", "call", "check_call", "check_output"}
-_SCOPE = ("packages/*/src/**/*.py", "tools/**/*.py")
+_SCOPE = ("{member}/src/**/*.py", "tools/**/*.py")
 
 _KILL_ALLOWED = {
     **rows(

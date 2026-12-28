@@ -1,5 +1,7 @@
 # shelf-vendor — changelog
 
+- Unreleased: `tag_files` resolves package directories from the requested revision's uv workspace ⇒ old tags survive a package-directory move.
+
 AI-facing only: one line per contract-shape change, arrow notation. No prose, no rationale
 (see the ledger for why). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).

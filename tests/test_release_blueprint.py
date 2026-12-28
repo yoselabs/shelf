@@ -37,10 +37,10 @@ def committed_repo(monkeypatch: pytest.MonkeyPatch, repo: Path, *, dirty: bool) 
                 revision, path = reference.split(":", 1)
                 assert revision in {"HEAD", "frozen-commit"}
                 return files[path]
-            case ("ls-tree", "-r", "--name-only", "frozen-commit", "--", "packages"):
+            case ("ls-tree", "-r", "--name-only", "frozen-commit"):
                 return "\n".join(sorted(files))
             case ("status", "--porcelain", "--", *_):
-                return " M " + rb.INVENTORY if dirty else ""
+                return " M " + "packages/blueprint/src/blueprint/data/release_inventory.json" if dirty else ""
             case ("tag", "-a", *_):
                 return ""
             case _:
@@ -54,6 +54,7 @@ def manifest_repo(tmp_path: Path, changelog: str = CHANGELOG) -> Path:
     repo = tmp_path / "shelf"
     (repo / "packages" / "blueprint").mkdir(parents=True)
     (repo / "catalog").mkdir()
+    (repo / "pyproject.toml").write_text('[tool.uv.workspace]\nmembers = ["packages/*"]\n')
     (repo / "packages" / "blueprint" / "pyproject.toml").write_text(PYPROJECT, encoding="utf-8")
     (repo / "packages" / "blueprint" / "CHANGELOG.md").write_text(changelog, encoding="utf-8")
     (repo / "catalog" / "blueprint.toml").write_text(CATALOG, encoding="utf-8")
@@ -75,10 +76,10 @@ def test_bump_edits_the_three_files_then_runs_the_lock_and_the_projection(tmp_pa
     assert ["uv", "lock"] in ran
     assert ["uv", "run", "python", "tools/catalog/catalog.py"] in ran
     assert ran.index(["uv", "lock"]) < ran.index(["python3", "-I", "tools/tool_versions/tool_versions.py"])
-    assert rb.TOOL_VERSIONS in rb.VERSION_FILES
-    inventory = Inventory.from_json((repo / rb.INVENTORY).read_text(encoding="utf-8"))
+    assert "packages/blueprint/src/blueprint/tool_versions.toml" in rb.version_files(repo)
+    inventory = Inventory.from_json((rb.blueprint_file(repo, rb.INVENTORY)).read_text(encoding="utf-8"))
     assert inventory.packages[0].version == "0.26.1"
-    assert rb.INVENTORY in rb.VERSION_FILES
+    assert "packages/blueprint/src/blueprint/data/release_inventory.json" in rb.version_files(repo)
 
 
 def test_bump_adds_a_heading_when_the_changelog_has_no_unreleased(tmp_path: Path) -> None:
@@ -152,25 +153,28 @@ def test_emit_inventory_includes_sibling_edges_and_release_policy(tmp_path: Path
     sibling = repo / "packages/child/pyproject.toml"
     sibling.parent.mkdir()
     sibling.write_text('[project]\nname="child"\nversion="2"\ndependencies=["leaf"]\n', encoding="utf-8")
-    (repo / rb.POLICY).write_text('[renamed]\nold="child"\n', encoding="utf-8")
+    (rb.blueprint_file(repo, rb.POLICY)).write_text('[renamed]\nold="child"\n', encoding="utf-8")
     rb.emit_inventory(repo)
-    actual = (repo / rb.INVENTORY).read_text(encoding="utf-8")
+    actual = (rb.blueprint_file(repo, rb.INVENTORY)).read_text(encoding="utf-8")
     expected = build_inventory(
         {path.relative_to(repo).as_posix(): path.read_text(encoding="utf-8") for path in repo.glob("packages/*/pyproject.toml")},
         {},
-        removal_map=(repo / rb.POLICY).read_text(encoding="utf-8"),
+        removal_map=(rb.blueprint_file(repo, rb.POLICY)).read_text(encoding="utf-8"),
     )
     assert Inventory.from_json(actual) == expected
     rb.emit_inventory(repo)
-    assert (repo / rb.INVENTORY).read_text(encoding="utf-8") == actual == expected.to_json() + "\n"
+    assert (rb.blueprint_file(repo, rb.INVENTORY)).read_text(encoding="utf-8") == actual == expected.to_json() + "\n"
 
 
 def test_emit_command_refreshes_only_the_inventory(tmp_path: Path) -> None:
     repo = manifest_repo(tmp_path)
-    before = {path: path.read_bytes() for path in (repo / rb.PYPROJECT, repo / rb.CHANGELOG, repo / rb.CATALOG_ENTRY)}
+    before = {
+        path: path.read_bytes()
+        for path in (rb.blueprint_file(repo, rb.PYPROJECT), rb.blueprint_file(repo, rb.CHANGELOG), repo / rb.CATALOG_ENTRY)
+    }
     assert rb.main(["emit", "--repo", str(repo)]) == 0
     assert all(path.read_bytes() == data for path, data in before.items())
-    assert Inventory.from_json((repo / rb.INVENTORY).read_text(encoding="utf-8")).packages[0].version == "0.26.0"
+    assert Inventory.from_json((rb.blueprint_file(repo, rb.INVENTORY)).read_text(encoding="utf-8")).packages[0].version == "0.26.0"
 
 
 @pytest.mark.parametrize("policy", ["", '[removed]\nchild={at="1",use="blueprint"}\n'])
@@ -180,25 +184,25 @@ def test_emission_refuses_unrecorded_removals_without_replacing_previous_data(tm
     sibling.parent.mkdir()
     sibling.write_text('[project]\nname="child"\nversion="1"\n', encoding="utf-8")
     rb.emit_inventory(repo)
-    previous = (repo / rb.INVENTORY).read_bytes()
+    previous = (rb.blueprint_file(repo, rb.INVENTORY)).read_bytes()
     sibling.unlink()
-    (repo / rb.POLICY).write_text(policy, encoding="utf-8")
+    (rb.blueprint_file(repo, rb.POLICY)).write_text(policy, encoding="utf-8")
     if policy:
         rb.emit_inventory(repo)
-        assert b'"child":' not in (repo / rb.INVENTORY).read_bytes()
+        assert b'"child":' not in (rb.blueprint_file(repo, rb.INVENTORY)).read_bytes()
     else:
         with pytest.raises(SystemExit, match=r"child.*absent"):
             rb.emit_inventory(repo)
-        assert (repo / rb.INVENTORY).read_bytes() == previous
+        assert (rb.blueprint_file(repo, rb.INVENTORY)).read_bytes() == previous
 
 
 @pytest.mark.parametrize("policy", ['[renamed]\nold="missing"', '[removed]\nblueprint={at="1",use="other"}'])
 def test_emission_rejects_invalid_live_policy_without_a_previous_inventory(tmp_path: Path, policy: str) -> None:
     repo = manifest_repo(tmp_path)
-    (repo / rb.POLICY).write_text(policy, encoding="utf-8")
+    (rb.blueprint_file(repo, rb.POLICY)).write_text(policy, encoding="utf-8")
     with pytest.raises(SystemExit, match="inventory"):
         rb.emit_inventory(repo)
-    assert not (repo / rb.INVENTORY).exists()
+    assert not (rb.blueprint_file(repo, rb.INVENTORY)).exists()
 
 
 def fixture_git(repo: Path, *args: str) -> str:
@@ -256,7 +260,7 @@ def test_real_git_tag_refuses_stale_committed_inventory(real_repo: Path, working
     message = str(error.value)
     if working_edit == "inventory":
         assert "uncommitted" in message
-        assert rb.INVENTORY in message
+        assert "packages/blueprint/src/blueprint/data/release_inventory.json" in message
     else:
         assert "child: changed dependencies" in message
         assert "uv run python -I tools/release_blueprint/release_blueprint.py emit" in message
@@ -268,7 +272,7 @@ def test_emit_ignores_untracked_package_in_git_repository(real_repo: Path) -> No
     sibling.parent.mkdir()
     sibling.write_text('[project]\nname="untracked"\nversion="1"\n', encoding="utf-8")
     rb.emit_inventory(real_repo)
-    stored = Inventory.from_json((real_repo / rb.INVENTORY).read_text(encoding="utf-8"))
+    stored = Inventory.from_json((rb.blueprint_file(real_repo, rb.INVENTORY)).read_text(encoding="utf-8"))
     assert {row.name for row in stored.packages} == {"blueprint", "child"}
     rb.tag(real_repo, "0.26.1")
 
@@ -278,12 +282,12 @@ def test_emit_ignores_untracked_package_in_git_repository(real_repo: Path) -> No
 )
 def test_emit_regenerates_unreadable_previous_inventory(tmp_path: Path, capsys: pytest.CaptureFixture[str], corrupt: str) -> None:
     repo = manifest_repo(tmp_path)
-    (repo / rb.INVENTORY).parent.mkdir(parents=True)
-    (repo / rb.INVENTORY).write_text(corrupt, encoding="utf-8")
+    (rb.blueprint_file(repo, rb.INVENTORY)).parent.mkdir(parents=True)
+    (rb.blueprint_file(repo, rb.INVENTORY)).write_text(corrupt, encoding="utf-8")
     with pytest.raises((TypeError, ValueError)) as error:
         Inventory.from_json(corrupt)
     rb.emit_inventory(repo)
-    assert Inventory.from_json((repo / rb.INVENTORY).read_text(encoding="utf-8")).packages[0].name == "blueprint"
+    assert Inventory.from_json((rb.blueprint_file(repo, rb.INVENTORY)).read_text(encoding="utf-8")).packages[0].name == "blueprint"
     warning = capsys.readouterr().err
     assert "previous inventory unreadable: " in warning
     assert "; removal check skipped" in warning
@@ -294,7 +298,7 @@ def test_emit_regenerates_unreadable_previous_inventory(tmp_path: Path, capsys: 
     "corrupt", ["<<<<<<< HEAD\n=======\n>>>>>>> other", '{"packages":{}}', '{"packages":[],"policy":{"renamed":[],"removed":[]}}']
 )
 def test_real_git_tag_refuses_unreadable_inventory(real_repo: Path, corrupt: str) -> None:
-    (real_repo / rb.INVENTORY).write_text(corrupt, encoding="utf-8")
+    (rb.blueprint_file(real_repo, rb.INVENTORY)).write_text(corrupt, encoding="utf-8")
     fixture_git(real_repo, "add", ".")
     fixture_git(real_repo, "commit", "-m", "unreadable inventory")
     with pytest.raises(SystemExit, match=r"committed release inventory unreadable: .+") as error:

@@ -37,8 +37,8 @@ def shelf(tmp_path: Path) -> Path:
     package(work, "gate-runner-python", "0.4.3", "gate-runner>=0.1,<1", "stream-proc>=0.13.0,<1")
     package(work, "blueprint", "0.26.0", "any-knowledge>=0.4,<1")
     write(work, rb.CATALOG_ENTRY, CATALOG)
-    write(work, rb.CHANGELOG, CHANGELOG)
-    write(work, rb.POLICY, "")
+    write(work, "packages/blueprint/CHANGELOG.md", CHANGELOG)
+    write(work, "packages/blueprint/src/blueprint/shelf_sources.toml", "")
     write(work, "packages/gate-runner-python/CHANGELOG.md", "# c\n\n## Unreleased\n\n- streams\n")
     write(work, "packages/stream-proc/CHANGELOG.md", "# c\n\n- 0.21.0: old\n- unreleased: chunks\n")
     write(work, ".gitignore", ".blueprint-replay/\n")
@@ -174,7 +174,7 @@ def test_rerun_after_a_fix_does_not_bump_twice(shelf: Path) -> None:
 
 def test_a_release_commit_that_fails_check_runs_no_guard(shelf: Path, capsys: pytest.CaptureFixture[str]) -> None:
     assert release(shelf, Steps("corpus-diff")) == 1
-    write(shelf, rb.CHANGELOG, "# Changelog\n\n## 0.26.0\n\n- older\n")
+    write(shelf, "packages/blueprint/CHANGELOG.md", "# Changelog\n\n## 0.26.0\n\n- older\n")
     commit(shelf, "heading lost")
     steps = Steps()
     assert release(shelf, steps) == 1

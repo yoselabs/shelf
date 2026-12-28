@@ -43,6 +43,8 @@ def test_git_failure_diagnostic_is_one_safe_bounded_line(repo: Path) -> None:
 
 
 RULES = """
+[tool.uv.workspace]
+members = ["packages/*"]
 [tool.gate-runner.python]
 no-effect = ["tests/", "tools/", "docs/", "AGENTS.md"]
 repo-tests = "tests"
@@ -686,3 +688,30 @@ def test_a_root_test_importing_a_package_test_helper_is_selected_when_that_helpe
 def test_unparseable_python_fixtures_keep_selection_conservative(repo: Path) -> None:
     (repo / "packages/leaf/tests/invalid_fixture.py").write_text("def broken(")
     assert _pkgs(affected.affected(repo, ["packages/base/tests/test_case.py"])) == set(PINS)
+
+
+@pytest.mark.parametrize("nested", [False, True])
+def test_workspace_members_select_dependents_from_git_paths(tmp_path: Path, *, nested: bool) -> None:
+    (tmp_path / ".git").mkdir()
+    root = tmp_path / "python" if nested else tmp_path
+    root.mkdir(exist_ok=True)
+    members = "*" if nested else "components/*"
+    (root / "pyproject.toml").write_text(f'[tool.uv.workspace]\nmembers = ["{members}"]\n')
+    prefix = "" if nested else "components/"
+    for name, deps in (("base", ""), ("app", '"base"'), ("other", "")):
+        directory = root / prefix / name
+        (directory / "tests").mkdir(parents=True)
+        (directory / "pyproject.toml").write_text(f'[project]\nname = "{name}"\ndependencies = [{deps}]\n')
+    changed = (root / prefix / "base/src/base.py").relative_to(tmp_path).as_posix()
+    assert affected.affected(root, [changed]) == [f"{prefix}app/tests", f"{prefix}base/tests"]
+    assert set(affected.everything(root)) == {f"{prefix}{name}/tests" for name in ("base", "app", "other")}
+    keys = affected.plan(root, [f"{prefix}app/tests"], exporter=lambda _, names: dict.fromkeys(names, "lock"))
+    before = keys[0][1]
+    (root / prefix / "base" / "source.py").write_text("changed")
+    assert affected.plan(root, [f"{prefix}app/tests"], exporter=lambda _, names: dict.fromkeys(names, "lock"))[0][1] != before
+    (root / prefix / "base/tests/shared.py").write_text("VALUE = 1\n")
+    (root / prefix / "app/tests/test_reader.py").write_text(f'from pathlib import Path\nPath("{prefix}base/tests/shared.py")\n')
+    shared = (root / prefix / "base/tests/shared.py").relative_to(tmp_path).as_posix()
+    assert affected.affected(root, [shared]) == [f"{prefix}app/tests", f"{prefix}base/tests"]
+    private = (root / prefix / "app/tests/test_reader.py").relative_to(tmp_path).as_posix()
+    assert affected.affected(root, [private]) == [f"{prefix}app/tests"]
