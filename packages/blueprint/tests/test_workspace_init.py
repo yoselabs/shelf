@@ -33,7 +33,7 @@ mkdir -p "$(git rev-parse --git-path hooks)"
 : > "$(git rev-parse --git-path hooks/pre-commit)"
 """,
     "bd": """case "$1" in
-    bootstrap) [ -f "$STUB_INSTALLED" ] || exit 1; [ "$(stat -f %Lp .beads 2>/dev/null || stat -c %a .beads)" = 700 ] || exit 1
+    bootstrap) [ -f "$STUB_INSTALLED" ] || exit 1; [ "$(stat -c %a .beads 2>/dev/null || stat -f %Lp .beads)" = 700 ] || exit 1
         mkdir -p .beads/embeddeddolt ;;
     list) [ -d .beads/embeddeddolt ] || exit 1; echo "$STUB_BEADS" ;;
 esac""",

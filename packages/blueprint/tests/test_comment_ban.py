@@ -37,6 +37,8 @@ def _rules(repo: Repo, name: str, text: str) -> list[str]:
         'server.tool(search, description="Search.")\n',
         '@read(open_world=False)\ndef f():\n    """Read as help."""\n    return 1\n',
         '@verbs.read\nasync def show():\n    """Read as help."""\n    return 1\n',
+        '@verb.read(name="meta_intro")\nasync def intro():\n    """Read by MCP."""\n    return 1\n',
+        '@verb.write\ndef update():\n    """Read by MCP."""\n    return 1\n',
         '@app.command("go")\ndef go():\n    """Read by the CLI."""\n',
         'class Query(BaseModel):\n    """Read by the schema."""\n',
         '"""Read as help."""\nimport argparse\nargparse.ArgumentParser(description=__doc__)\n',

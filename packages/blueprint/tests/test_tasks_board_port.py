@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import contextlib
+import errno
 import os
 import socket
 import subprocess
@@ -91,7 +92,7 @@ def test_a_taken_port_walks_on_to_the_next_free_one_and_wraps_at_the_end_of_the_
 
     def make(port: int) -> int:
         if port in taken:
-            raise OSError(48, "Address already in use")
+            raise OSError(errno.EADDRINUSE, "Address already in use")
         return port
 
     assert listen.bind_walking(make, listen.FLOOR + listen.SPAN - 1) == listen.FLOOR + 1

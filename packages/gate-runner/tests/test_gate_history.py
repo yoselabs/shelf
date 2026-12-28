@@ -93,7 +93,7 @@ def test_the_history_verb_prints_the_slowest_steps_and_a_trend(tmp_path: Path, m
 
 
 def _opened(repo: Git, tmp_path: Path) -> RunLog:
-    log = open_run(repo.root, {"GATE_LOG_ROOT": str(tmp_path / "logs")}, argv=["gate"], runner="just")
+    log = open_run(repo.root, {"GATE_LOG_ROOT": str(tmp_path / "logs"), "PATH": os.environ["PATH"]}, argv=["gate"], runner="just")
     assert log is not None
     return log
 

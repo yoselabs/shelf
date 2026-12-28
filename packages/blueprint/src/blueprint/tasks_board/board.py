@@ -326,9 +326,9 @@ def main(argv: list[str] | None = None) -> int:
     PID_FILE.write_text(str(os.getpid()), encoding="utf-8")
     URL_FILE.write_text(url, encoding="utf-8")
     signal.signal(signal.SIGTERM, lambda _signum, _frame: sys.exit(0))
-    sys.stdout.write(f"tasks board: {url}\n")
-    sys.stdout.flush()
     try:
+        sys.stdout.write(f"tasks board: {url}\n")
+        sys.stdout.flush()
         server.serve_forever()
     finally:
         PID_FILE.unlink(missing_ok=True)

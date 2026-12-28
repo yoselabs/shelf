@@ -13,6 +13,8 @@ from any_dev import WALK, NoPortError, hold, preferred_port, spawn_with_socket
 if TYPE_CHECKING:
     from tests.conftest import Yard  # pyrefly: ignore[missing-import]
 
+_MAC = sys.platform == "darwin"
+
 
 def _own_number(name: str) -> int:
     return preferred_port("any-dev-tests", name, "hold")
@@ -33,7 +35,10 @@ def test_a_foreign_wildcard_listener_beside_the_hold_never_gets_a_loopback_clien
     sock = yard.keep(hold(_own_number("wildcard-after")))
     port = sock.getsockname()[1]
     _serve(yard, sock)
-    assert yard.foreign_listener("0.0.0.0", port) == port
+    if _MAC:
+        assert yard.foreign_listener("0.0.0.0", port) == port
+    else:
+        assert yard.foreign_bind("0.0.0.0", port, "reuseaddr") == "refused EADDRINUSE"
     assert yard.get(port) == "holder-ok"
 
 
@@ -96,7 +101,7 @@ def test_ipv6_loopback_is_a_separate_address_the_hold_does_not_cover(yard: Yard)
         pytest.skip("this host has no IPv6 loopback")
 
 
-def test_an_ipv6_guard_is_not_installed_because_it_stalls_clients_instead_of_refusing_them(yard: Yard) -> None:
+def test_an_ipv6_guard_is_not_installed_because_on_macos_it_stalls_clients_instead_of_refusing_them(yard: Yard) -> None:
     sock = yard.keep(hold(_own_number("ipv6-guard")))
     port = sock.getsockname()[1]
     client = yard.keep(socket.socket(socket.AF_INET6))
@@ -111,6 +116,6 @@ def test_an_ipv6_guard_is_not_installed_because_it_stalls_clients_instead_of_ref
     guard.bind(("::1", port))
     stalled = yard.keep(socket.socket(socket.AF_INET6))
     stalled.settimeout(0.5)
-    with pytest.raises(OSError, match="timed out") as stalled_for:
+    with pytest.raises(OSError, match="timed out" if _MAC else "refused") as stalled_for:
         stalled.connect(("::1", port))
-    assert not isinstance(stalled_for.value, ConnectionRefusedError)
+    assert isinstance(stalled_for.value, ConnectionRefusedError) is not _MAC

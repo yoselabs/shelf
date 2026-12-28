@@ -349,7 +349,7 @@ def test_progress_reaches_the_caller_before_its_line_is_complete(project: Callab
         if text.startswith("."):
             (root / "heard").touch()
 
-    outcome = _run(root, on_output=hear)
+    outcome = _run(root, on_output=hear, extra=("-p", "no:randomly"))
 
     assert outcome.ok, "".join(heard)
     assert "..  " in "".join(heard)

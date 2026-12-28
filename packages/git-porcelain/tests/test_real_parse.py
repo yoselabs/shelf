@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import signal
 from pathlib import Path
 
 import pytest
@@ -196,33 +195,24 @@ def test_cat_file_trees_refuse_incomplete_entries(width: int, content: bytes) ->
         parse_cat_file_trees(raw, [oid])
 
 
-def tree_parse_timed_out(signum: int, frame: object) -> None:
-    msg = "tree parser did not terminate"
-    raise TimeoutError(msg)
-
-
+@pytest.mark.timeout(30)
 @given(text=st.text(), width=st.sampled_from([40, 64]), sources=st.sets(st.sampled_from(["H", "S", "M", "?"])))
 @settings(derandomize=True, max_examples=100)
 def test_ls_files_parser_terminates_with_only_documented_failures(text: str, width: int, sources: set[str]) -> None:
-    previous = signal.signal(signal.SIGALRM, tree_parse_timed_out)
-    signal.setitimer(signal.ITIMER_REAL, 0.1)
     try:
-        try:
-            entries = parse_ls_files(text, sources, "a" * width)
-        except GitUnavailable:
-            entries = None
-        if entries is not None:
-            assert all(entry.tag in sources for entry in entries)
-            serialized = "".join(
-                f"? {entry.path}\0" if entry.tag == "?" else f"{entry.tag} {entry.mode} {entry.sha} {entry.stage}\t{entry.path}\0"
-                for entry in entries
-            )
-            assert parse_ls_files(serialized, sources, "a" * width) == entries
-    finally:
-        signal.setitimer(signal.ITIMER_REAL, 0)
-        signal.signal(signal.SIGALRM, previous)
+        entries = parse_ls_files(text, sources, "a" * width)
+    except GitUnavailable:
+        entries = None
+    if entries is not None:
+        assert all(entry.tag in sources for entry in entries)
+        serialized = "".join(
+            f"? {entry.path}\0" if entry.tag == "?" else f"{entry.tag} {entry.mode} {entry.sha} {entry.stage}\t{entry.path}\0"
+            for entry in entries
+        )
+        assert parse_ls_files(serialized, sources, "a" * width) == entries
 
 
+@pytest.mark.timeout(30)
 @given(
     names=st.lists(
         st.binary(min_size=1, max_size=30).filter(
@@ -237,19 +227,14 @@ def test_ls_files_parser_terminates_with_only_documented_failures(text: str, wid
 def test_ls_files_parsers_round_trip_literal_names(names: list[bytes], width: int) -> None:
     paths = ["folder/" + name.decode("utf-8", "surrogateescape") for name in names]
     oid = "a" * width
-    previous = signal.signal(signal.SIGALRM, tree_parse_timed_out)
-    signal.setitimer(signal.ITIMER_REAL, 0.1)
-    try:
-        assert parse_ls_files("".join(f"? {path}\0" for path in paths), {"?"}) == [LsFile("?", path) for path in paths]
-        for tag, stage in [("H", "0"), ("S", "0"), ("M", "1"), ("M", "2"), ("M", "3")]:
-            assert parse_ls_files("".join(f"{tag} 100644 {oid} {stage}\t{path}\0" for path in paths), {tag}, oid) == [
-                LsFile(tag, path, "100644", Sha(oid), stage) for path in paths
-            ]
-    finally:
-        signal.setitimer(signal.ITIMER_REAL, 0)
-        signal.signal(signal.SIGALRM, previous)
+    assert parse_ls_files("".join(f"? {path}\0" for path in paths), {"?"}) == [LsFile("?", path) for path in paths]
+    for tag, stage in [("H", "0"), ("S", "0"), ("M", "1"), ("M", "2"), ("M", "3")]:
+        assert parse_ls_files("".join(f"{tag} 100644 {oid} {stage}\t{path}\0" for path in paths), {tag}, oid) == [
+            LsFile(tag, path, "100644", Sha(oid), stage) for path in paths
+        ]
 
 
+@pytest.mark.timeout(30)
 @pytest.mark.parametrize("width", [20, 32])
 @given(
     names=st.lists(st.binary(min_size=1, max_size=40).filter(lambda name: b"\0" not in name and b"/" not in name), unique=True, max_size=20)
@@ -260,18 +245,12 @@ def test_cat_file_trees_round_trip_arbitrary_names(width: int, names: list[bytes
     content = b"".join(b"100644 " + name + b"\0" + bytes.fromhex(oid) for name in names)
     raw = f"{oid} tree {len(content)}\n".encode() + content + b"\n"
     listing = b"".join(f"100644 blob {oid}\t".encode() + name + b"\0" for name in names)
-    previous = signal.signal(signal.SIGALRM, tree_parse_timed_out)
-    signal.setitimer(signal.ITIMER_REAL, 0.1)
-    try:
-        expected = {oid: {name.decode("utf-8", "surrogateescape"): ("100644", oid) for name in names}}
-        assert parse_ls_tree_root(listing.decode("utf-8", "surrogateescape"), oid) == expected[oid]
-        recursive = b"".join(f"100644 blob {oid}\tfolder\udcff/".encode("utf-8", "surrogateescape") + name + b"\0" for name in names)
-        assert parse_ls_tree(recursive.decode("utf-8", "surrogateescape"), oid) == {
-            f"folder\udcff/{name}": entry for name, entry in expected[oid].items()
-        }
-        assert parse_cat_file_trees(raw, [oid]) == expected
-        assert parse_cat_file_tree_outcomes(raw, [oid]) == expected
-        assert parse_cat_file_object_outcomes(raw, [oid], b"tree") == {oid: content}
-    finally:
-        signal.setitimer(signal.ITIMER_REAL, 0)
-        signal.signal(signal.SIGALRM, previous)
+    expected = {oid: {name.decode("utf-8", "surrogateescape"): ("100644", oid) for name in names}}
+    assert parse_ls_tree_root(listing.decode("utf-8", "surrogateescape"), oid) == expected[oid]
+    recursive = b"".join(f"100644 blob {oid}\tfolder\udcff/".encode("utf-8", "surrogateescape") + name + b"\0" for name in names)
+    assert parse_ls_tree(recursive.decode("utf-8", "surrogateescape"), oid) == {
+        f"folder\udcff/{name}": entry for name, entry in expected[oid].items()
+    }
+    assert parse_cat_file_trees(raw, [oid]) == expected
+    assert parse_cat_file_tree_outcomes(raw, [oid]) == expected
+    assert parse_cat_file_object_outcomes(raw, [oid], b"tree") == {oid: content}

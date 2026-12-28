@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import re
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint.testing import run_cli
 
 if TYPE_CHECKING:
@@ -87,3 +89,31 @@ def test_a_git_failure_fails_the_hook_instead_of_skipping_ruff(tmp_path: Path) -
 def test_the_rendered_hook_entry_runs_frozen() -> None:
     text = (Path(__file__).parents[1] / "src/blueprint/recipes/pre-commit-config.yaml").read_text()
     assert "entry: uv run --frozen blueprint gate hook" in text
+
+
+_YES = '[[approval]]\nrule = "broad-except"\nfile = "a.py"\nreason = "agreed"\ndecided_by = "owner"\nconfirmed_on = 2026-12-10\n'
+_COMMIT_CHECKS = [["gate", "hook"], ["gate", "guard"]]
+
+
+@pytest.mark.parametrize("command", _COMMIT_CHECKS, ids=["one-hook", "guard-hook"])
+def test_a_commit_that_adds_the_owners_yes_is_refused_until_the_owner_accepts_it(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, command: list[str]
+) -> None:
+    monkeypatch.delenv("BLUEPRINT_OWNER_YES", raising=False)
+    _stage(repo, ".config/blueprint.toml", _YES)
+    refused = run_cli(command, cwd=repo.root)
+    assert refused.returncode == 1
+    assert "an agent never sets" in refused.stderr
+    found = re.search(r"yes-id ([0-9a-f]{12})", refused.stderr)
+    assert found is not None
+    monkeypatch.setenv("BLUEPRINT_OWNER_YES", found.group(1))
+    assert run_cli(command, cwd=repo.root).returncode == 0
+
+
+@pytest.mark.parametrize("command", _COMMIT_CHECKS, ids=["one-hook", "guard-hook"])
+def test_a_commit_that_keeps_an_earlier_yes_passes(repo: Repo, monkeypatch: pytest.MonkeyPatch, command: list[str]) -> None:
+    monkeypatch.delenv("BLUEPRINT_OWNER_YES", raising=False)
+    repo.write(".config/blueprint.toml", _YES)
+    repo.commit()
+    _stage(repo, "a.py", "x = 1\n")
+    assert run_cli(command, cwd=repo.root).returncode == 0
