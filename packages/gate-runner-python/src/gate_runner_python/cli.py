@@ -22,7 +22,7 @@ from gate_runner_python.compact import Compact
 from gate_runner_python.durations import summarize
 from gate_runner_python.graph import lock_touched, workspace
 from gate_runner_python.select import affected, affected_packages, changed_files, everything, merge_base, plan, reach, wide_alarm, wideners
-from gate_runner_python.stages import STAGE_IDLE_S, run_tests
+from gate_runner_python.stages import STAGE_IDLE_S, STAGE_STALL_S, run_tests
 
 PASSED_ENV = "GATE_RUNNER_PASSED"
 
@@ -48,6 +48,7 @@ def _run(args: argparse.Namespace) -> int:
         env=env,
         wall=args.wall,
         idle=args.idle,
+        stall=args.stall,
         on_output=compact.feed if compact else show,
         extra=shlex.split(args.pytest_args),
         nice=args.nice,
@@ -60,7 +61,10 @@ def _run(args: argparse.Namespace) -> int:
         (Path(detail) / "test.detail.json").write_text(json.dumps(summarize(outcome.durations)), encoding="utf-8")
     for stage in outcome.stages:
         if stage.stopped:
-            sys.stderr.write(f"gate-runner-python: {stage.name} stage stopped by the {stage.stopped} limit\n")
+            if stage.stopped == "stall":
+                sys.stderr.write(f"gate-runner-python: {stage.name}: no output and no CPU for {args.stall:g} s; process tree stopped\n")
+            else:
+                sys.stderr.write(f"gate-runner-python: {stage.name} stage stopped by the {stage.stopped} limit\n")
     if outcome.quarantined_failed:
         sys.stderr.write("gate-runner-python: a quarantined test failed: reported, not blocking\n")
     return 0 if outcome.ok else 1
@@ -100,6 +104,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     run.add_argument("--wall", type=float, default=3600.0, help="seconds a stage may take before its tree is stopped")
     run.add_argument("--idle", type=float, default=STAGE_IDLE_S, help="seconds a stage may stay silent before its tree is stopped")
+    run.add_argument("--stall", type=float, default=STAGE_STALL_S, help="seconds without output or CPU progress (0 disables)")
     run.add_argument(
         "--nice",
         type=int,
