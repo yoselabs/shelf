@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import fnmatch
 import shutil
 import subprocess
 import sys
@@ -321,12 +322,45 @@ def test_the_defaults_cover_exactly_the_steps_this_gate_runs(repo: Repo) -> None
         "scripts",
     }
     assert "*.py" in table["typecheck"]
+    assert "*" not in table["typecheck"]
+
+
+@pytest.mark.parametrize(
+    ("step", "path"),
+    [
+        ("typecheck", ".config/rule-floor.json"),
+        ("typecheck", ".config/blueprint.toml"),
+        ("typecheck", "hook"),
+        ("typecheck", ".hidden/hooks/job"),
+        ("typecheck", "tools/job.pyw"),
+        ("typecheck", "tools/job.custom"),
+        ("scripts", ".config/blueprint.toml"),
+        ("lint-changed", ".config/rule-floor.json"),
+        ("lint-changed", ".config/blueprint.toml"),
+    ],
+)
+@pytest.mark.parametrize("folder", ["", "backend/"])
+def test_a_change_to_a_read_file_invalidates_the_rendered_step_receipt(repo: Repo, step: str, path: str, folder: str) -> None:
+    repo.write(f"{folder}pyproject.toml", '[project]\nname = "x"\n')
+    repo.write(f"{folder}uv.lock", "")
+    if step == "typecheck" and not path.startswith(".config/"):
+        repo.write_executable(path, "#!/usr/bin/env python3\nx = 1\n")
+    table = tomllib.loads(render.parts(repo.root)[render.INPUTS_PART])
+    assert any(fnmatch.fnmatchcase(path, pattern) for pattern in table[step]), (step, path, table[step])
 
 
 def test_a_shell_stack_adds_the_scripts_default(repo: Repo) -> None:
     _python_and_shell(repo)
     table = tomllib.loads(render.parts(repo.root)[render.INPUTS_PART])
-    assert table["scripts"] == ["*.sh", "*.bash", "*.bats", "*.ksh", "*.shellcheckrc", ".config/blueprint/workspace-init"]
+    assert table["scripts"] == [
+        "*.sh",
+        "*.bash",
+        "*.bats",
+        "*.ksh",
+        "*.shellcheckrc",
+        "*.config/blueprint.toml",
+        ".config/blueprint/workspace-init",
+    ]
 
 
 def test_every_wide_default_says_why_in_a_known_kind(repo: Repo) -> None:

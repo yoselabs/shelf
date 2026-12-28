@@ -2,13 +2,12 @@ from __future__ import annotations
 
 import errno
 import hashlib
-from typing import TYPE_CHECKING, TypeVar
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-_T = TypeVar("_T")
 FLOOR = 21000
 SPAN = 8000
 
@@ -18,7 +17,7 @@ def preferred_port(root: Path) -> int:
     return FLOOR + int.from_bytes(digest[:8], "big") % SPAN
 
 
-def bind_walking(make: Callable[[int], _T], preferred: int) -> _T:
+def bind_walking[T](make: Callable[[int], T], preferred: int) -> T:
     start = (preferred - FLOOR) % SPAN
     for step in range(SPAN):
         port = FLOOR + (start + step) % SPAN

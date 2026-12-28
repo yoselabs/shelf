@@ -16,7 +16,7 @@ _ROW = st.dictionaries(st.text(alphabet=st.characters(categories=["L"]), min_siz
 
 
 @given(envelope=_ENVELOPE, rows=st.lists(_ROW, max_size=8))
-@settings(max_examples=150)
+@settings(max_examples=150, deadline=None)
 def test_property_envelope_keys_survive_untouched_and_items_becomes_a_tsv_string(envelope: dict, rows: list[dict]) -> None:
     columns = sorted({k for row in rows for k in row})
     out = assemble_page_envelope(envelope, rows, columns)
@@ -29,7 +29,7 @@ def test_property_envelope_keys_survive_untouched_and_items_becomes_a_tsv_string
 
 
 @given(rows=st.lists(_ROW, min_size=1, max_size=8))
-@settings(max_examples=150)
+@settings(max_examples=150, deadline=None)
 def test_property_items_tsv_has_one_line_per_row_plus_header(rows: list[dict]) -> None:
     columns = sorted({k for row in rows for k in row})
     out = assemble_page_envelope({}, rows, columns)

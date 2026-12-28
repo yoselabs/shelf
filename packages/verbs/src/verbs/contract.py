@@ -5,7 +5,7 @@ import json
 import re
 import shutil
 from pathlib import Path
-from typing import TYPE_CHECKING, TypeAlias, cast
+from typing import TYPE_CHECKING, cast
 
 import httpx
 
@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
     from starlette.types import ASGIApp
 
-Args: TypeAlias = "Mapping[str, str | int | bool]"
+type Args = Mapping[str, str | int | bool]
 
 __all__ = ["Args", "ContractError", "Session", "dumps", "session", "steady", "write_samples"]
 
