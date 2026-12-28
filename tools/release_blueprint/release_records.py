@@ -6,12 +6,14 @@ import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+from gate_runner_python.graph import repository
+
 SHA = re.compile(r"[0-9a-f]{40}")
 DIRECTORY = ".blueprint-replay"
 
 
 def git(repo: Path, *args: str) -> str:
-    return subprocess.run(["git", *args], cwd=repo, capture_output=True, check=True, timeout=300).stdout.decode("utf-8")
+    return subprocess.run(["git", *args], cwd=repository(repo), capture_output=True, check=True, timeout=300).stdout.decode("utf-8")
 
 
 def worktrees(repo: Path) -> list[Path]:

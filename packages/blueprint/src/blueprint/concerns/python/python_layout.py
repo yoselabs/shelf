@@ -93,7 +93,7 @@ def bare_folders(ctx: Context) -> tuple[set[PurePosixPath], list[str], list[str]
     for project in sorted(projects):
         roots |= _project_packages(project, folders, packages)
         try:
-            roots |= _linter_roots(ctx, project, folders)
+            roots |= _linter_roots(ctx, project, folders) - projects
         except configparser.Error as error:
             unreadable.append(f"{project}: {' '.join(str(error).split())}")
     bare = sorted(str(f) for f in folders - packages if any(f.is_relative_to(r) for r in roots))

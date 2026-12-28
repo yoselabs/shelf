@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 import pytest
 from any_arch import Rule, plant
 from any_arch.source import sources
+from gate_runner_python.graph import member_paths, repository
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -29,7 +30,8 @@ _PRUNE = frozenset(
     }
 )
 _READ = frozenset({".py", ".md", ".toml", ".yaml", ".yml", ".json", ".feature", ".cfg", ".txt", ".sh", ".just"})
-_ROOTS = ("packages", "tests", "tools", "skills", "use-cases", "evals")
+_ROOTS = ("tests", "tools")
+_REPO_ROOTS = ("skills", "use-cases", "evals")
 _ROOT_FILES = ["pyproject.toml", "README.md", "justfile", "conftest.py"]
 _SKIP_NAMES = frozenset({"CHANGELOG.md", "uv.lock"})
 _ARCH_FILES = ("tests/test_arch_", "tests/arch_")
@@ -40,21 +42,23 @@ _WORD = re.compile(r"\w+")
 @cache
 def _corpus(root: Path) -> dict[str, tuple[str, frozenset[str]]]:
     found: dict[str, tuple[str, frozenset[str]]] = {}
-    walks = [(str(root), [], [f for f in _ROOT_FILES if (root / f).is_file()])]
-    walks += [(folder, dirs, files) for top in _ROOTS for folder, dirs, files in os.walk(root / top)]
+    repo = repository(root)
+    walks = [(str(base), [], [f for f in _ROOT_FILES if (base / f).is_file()]) for base in {root, repo}]
+    roots = {*(root / top for top in (*member_paths(root).values(), *_ROOTS)), *(repo / top for top in _REPO_ROOTS)}
+    walks += [(folder, dirs, files) for top in sorted(roots) for folder, dirs, files in os.walk(top)]
     for folder, dirs, files in walks:
         dirs[:] = [d for d in dirs if d not in _PRUNE and not d.startswith(".") and not d.endswith(".egg-info")]
         for name in files:
             path = Path(folder, name)
             if (
                 name in _SKIP_NAMES
-                or path.relative_to(root).as_posix() in _SKIP_RELS
+                or path.relative_to(repo).as_posix() in _SKIP_RELS
                 or name == Path(__file__).name
                 or (path.suffix not in _READ and name != "justfile")
             ):
                 continue
             text = path.read_text(encoding="utf-8", errors="replace")
-            found[path.relative_to(root).as_posix()] = (text, frozenset(_WORD.findall(text)))
+            found[os.path.relpath(path, root)] = (text, frozenset(_WORD.findall(text)))
     return found
 
 
@@ -70,7 +74,7 @@ def _exports(tree: ast.Module) -> list[ast.Constant]:
 
 
 def _uses(root: Path, package: str, module: str, name: str) -> bool:
-    own = f"packages/{package}/"
+    own = f"{member_paths(root)[package]}/"
     for rel, (text, tokens) in _corpus(root).items():
         if rel.startswith(own):
             if rel == f"{own}pyproject.toml":
@@ -89,10 +93,10 @@ def _uses(root: Path, package: str, module: str, name: str) -> bool:
 
 
 def _dead(root: Path, source: Source) -> Iterator[tuple[str, str, int]]:
-    match = re.fullmatch(r"packages/([^/]+)/src/([^/]+)/__init__\.py", source.rel)
+    match = re.fullmatch(r"(.+)/src/([^/]+)/__init__\.py", source.rel)
     if match is None:
         return
-    package, module = match.groups()
+    package, module = source.package, match[2]
     for element in _exports(source.tree):
         name = str(element.value)
         if not name.startswith("__") and not _uses(root, package, module, name):
@@ -114,7 +118,7 @@ def _unused(root: Path) -> Rule:
 
 def report(root: Path = _ROOT) -> str:
     dead: dict[str, list[str]] = {}
-    for source in sources(root, ("packages/*/src/*/__init__.py",)):
+    for source in sources(root, ("{member}/src/*/__init__.py",)):
         for package, name, _line in _dead(root, source):
             dead.setdefault(package, []).append(name)
     return "\n".join(f"{package} ({len(names)}): {', '.join(names)}" for package, names in sorted(dead.items()))
@@ -124,6 +128,11 @@ def _write(root: Path, rel: str, text: str) -> None:
     path = root / rel
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
+    if rel.startswith("packages/"):
+        (root / "pyproject.toml").write_text('[tool.uv.workspace]\nmembers = ["packages/*"]\n')
+        manifest = root / "packages" / rel.split("/")[1] / "pyproject.toml"
+        if not manifest.exists():
+            manifest.write_text('[project]\nname="fixture"\n')
 
 
 _INIT_PATH = "packages/a/src/a/__init__.py"
@@ -143,6 +152,14 @@ def test_a_use_in_a_use_case_file_or_another_packages_tests_counts(tmp_path: Pat
     _write(tmp_path, "use-cases/x--a.toml", 'software = "a"\nneeds = "dead and off_in_readme"\n')
     _write(tmp_path, "packages/b/tests/test_b.py", "import a\na.entry\na.kept\na.main_only\n")
     assert plant(_unused(tmp_path), tmp_path, _INIT, path=_INIT_PATH) == {}
+
+
+def test_a_nested_workspace_still_reads_the_repositorys_use_cases(tmp_path: Path) -> None:
+    (tmp_path / ".git").mkdir()
+    workspace = tmp_path / "python"
+    _write(workspace, "pyproject.toml", '[tool.uv.workspace]\nmembers = ["*"]\n')
+    _write(tmp_path, "use-cases/x--a.toml", 'software = "a"\nneeds = "dead entry kept main_only off_in_readme"\n')
+    assert plant(_unused(workspace), workspace, _INIT, path="a/src/a/__init__.py") == {}
 
 
 def test_an_arch_test_uses_a_name_only_by_importing_it_and_the_use_case_index_is_no_consumer(tmp_path: Path) -> None:

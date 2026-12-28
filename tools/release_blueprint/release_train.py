@@ -33,9 +33,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tag_check"))
 import stream_proc
 import tag_check
+from gate_runner_python.graph import member_paths, package_path, repository, workspace_root
 
 import release_blueprint as rb
 from tools.release_blueprint import suite_reuse
+from tools.workspace import revision_members
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -117,7 +119,8 @@ def _holds(repo: Path, *args: str) -> bool:
 
 def _packages(repo: Path) -> dict[str, Package]:
     found: dict[str, Package] = {}
-    for path in sorted(repo.glob("packages/*/pyproject.toml")):
+    for directory in member_paths(repo).values():
+        path = repo / directory / "pyproject.toml"
         project = tomllib.loads(path.read_text(encoding="utf-8"))["project"]
         extras = [dep for group in project.get("optional-dependencies", {}).values() for dep in group]
         found[path.parent.name] = Package(project["version"], (*project.get("dependencies", []), *extras))
@@ -185,7 +188,8 @@ def _does_nothing(statement: ast.stmt) -> bool:
 
 
 def _code_moved(repo: Path, name: str, tag: str) -> bool:
-    shipped = (f"packages/{name}/src", f"packages/{name}/pyproject.toml")
+    directories = {directory for rev in (tag, "HEAD") if (directory := revision_members(repo, rev, rb.git).get(name)) is not None}
+    shipped = tuple(f"{directory}/{part}" for directory in sorted(directories) for part in ("src", "pyproject.toml"))
     paths = rb.git(repo, "diff", "--name-only", "--no-renames", tag, "HEAD", "--", *shipped).splitlines()
     blobs = _blobs(repo, [f"{rev}:{path}" for path in paths for rev in (tag, "HEAD")])
     return any(
@@ -260,12 +264,12 @@ def _rewrite(path: Path, pattern: str, replacement: str, *, every: bool = False)
 
 def _apply(repo: Path, found: Plan) -> None:
     for name, (_, after) in found.bumps.items():
-        _rewrite(repo / "packages" / name / "pyproject.toml", r'^version = "[^"]+"', f'version = "{after}"')
+        _rewrite(package_path(repo, name) / "pyproject.toml", r'^version = "[^"]+"', f'version = "{after}"')
         _rewrite(repo / "catalog" / f"{name}.toml", r'^release = "[^"]+"', f'release = "{name}-v{after}"')
-        _rewrite(repo / "packages" / name / "CHANGELOG.md", r"^## Unreleased[ \t]*$", f"## {after}")
-        _rewrite(repo / "packages" / name / "CHANGELOG.md", r"^- unreleased:", f"- {after}:", every=True)
+        _rewrite(package_path(repo, name) / "CHANGELOG.md", r"^## Unreleased[ \t]*$", f"## {after}")
+        _rewrite(package_path(repo, name) / "CHANGELOG.md", r"^- unreleased:", f"- {after}:", every=True)
     for name, dependency, floor in found.floors:
-        _rewrite(repo / "packages" / name / "pyproject.toml", rf'("{re.escape(dependency)}(?:\[[^\]]*\])?>=)[0-9.]+', rf"\g<1>{floor}")
+        _rewrite(package_path(repo, name) / "pyproject.toml", rf'("{re.escape(dependency)}(?:\[[^\]]*\])?>=)[0-9.]+', rf"\g<1>{floor}")
 
 
 def _commit(release: Release, found: Plan) -> None:
@@ -278,12 +282,12 @@ def _commit(release: Release, found: Plan) -> None:
             raise ReleaseStopError(msg)
 
     _apply(repo, found)
-    if rb.declared((repo / rb.PYPROJECT).read_text(encoding="utf-8")) != release.version:
+    if rb.declared((rb.blueprint_file(repo, rb.PYPROJECT)).read_text(encoding="utf-8")) != release.version:
         rb.bump(repo, release.version, run=command)
     else:
         if found.bumps:
-            command(["uv", "lock"], repo)
-            command(["uv", "run", "python", "tools/catalog/catalog.py"], repo)
+            command(["uv", "lock"], workspace_root(repo))
+            command(["uv", "run", "python", "tools/catalog/catalog.py"], workspace_root(repo))
         rb.emit_inventory(repo)
     if rb.git(repo, "status", "--porcelain").strip():
         rb.git(repo, "add", "-A")
@@ -446,7 +450,7 @@ def main(argv: Sequence[str] | None = None, *, run: Run = run_step) -> int:
     if not rb.SEMVER.fullmatch(args.version):
         parser.error(f"{args.version!r} is not X.Y.Z")
     chosen = {name: version for name, _, version in (pair.partition("=") for pair in args.package)}
-    release = Release(args.repo, args.remote, args.version, run)
+    release = Release(repository(args.repo), args.remote, args.version, run)
     try:
         return _go(release, chosen, args.accept_moves, dry_run=args.dry_run)
     except ReleaseStopError as red:

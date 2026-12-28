@@ -3,6 +3,7 @@ from __future__ import annotations
 import tomllib
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint import floor, preset
 from blueprint.testing import run_cli
 
@@ -95,3 +96,13 @@ def test_a_snapshot_round_trips_through_its_text(tmp_path: Path) -> None:
 
 def test_the_packaged_preset_carries_no_rule_list() -> None:
     assert set(tomllib.loads(preset.REFERENCE.read_text())) == {"linters", "shelf-size"}
+
+
+@pytest.mark.parametrize(("folder", "members"), [("", "packages/"), ("python/", "")])
+def test_shelf_preset_reads_the_language_workspace(repo: Repo, folder: str, members: str) -> None:
+    repo.write(f"{folder}pyproject.toml", "[tool.shelf-size]\nfunction=80\n")
+    repo.write(f"{folder}{members}blueprint/src/blueprint/preset.toml", "")
+    _lock(repo.root / folder, ruff="0.15.20")
+    assert preset.is_shelf(repo.root)
+    assert preset.is_shelf(repo.root / folder)
+    assert preset.snapshot(repo.root) == {"linters": {"ruff": "0.15.20"}, "shelf-size": {"function": 80}}

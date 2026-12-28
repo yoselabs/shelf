@@ -40,7 +40,7 @@ BARE_WHICH = Rule(
     "ask `any_proc.testing.runnable_tool(name)` (None: skip), not `shutil.which(name)`: a version-manager shim may not start",
     _bare_which,
     {},
-    scope=("packages/*/tests/**/*.py", "tests/**/*.py"),
+    scope=("{member}/tests/**/*.py", "tests/**/*.py"),
 )
 
 _PLANTED = {
@@ -68,6 +68,8 @@ def test_each_planted_call_is_seen_and_the_clean_ones_are_not(tmp_path: Path) ->
 def test_a_bare_which_of_a_versioned_tool_fails_the_rule(tmp_path: Path) -> None:
     (tmp_path / "packages/pkg/tests").mkdir(parents=True)
     (tmp_path / "packages/pkg/tests/test_x.py").write_text('import shutil\nnode = shutil.which("node")\n', encoding="utf-8")
+    (tmp_path / "pyproject.toml").write_text('[tool.uv.workspace]\nmembers=["packages/*"]\n')
+    (tmp_path / "packages/pkg/pyproject.toml").write_text('[project]\nname="pkg"\n')
     with pytest.raises(AssertionError, match="runnable_tool"):
         check(BARE_WHICH, tmp_path)
 

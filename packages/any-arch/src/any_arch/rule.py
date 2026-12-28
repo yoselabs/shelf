@@ -29,7 +29,7 @@ class Rule:
     find: Callable[[Source], Iterable[Hit]]
     rows: Mapping[str, Row]
     kinds: tuple[str, ...] = ()
-    scope: tuple[str, ...] = ("packages/*/src/**/*.py",)
+    scope: tuple[str, ...] = ("{member}/src/**/*.py",)
     debt_until: date | None = None
 
 
@@ -88,4 +88,17 @@ def plant(rule: Rule, tmp_path: Path, source: str, path: str = "packages/pkg/src
     module = tmp_path / path
     module.parent.mkdir(parents=True, exist_ok=True)
     module.write_text(source, encoding="utf-8")
+    directory = next((p.parent for p in module.parents if p.name in {"src", "tests", "bench"}), None)
+    if directory is not None and directory != tmp_path:
+        manifest = tmp_path / "pyproject.toml"
+        text = manifest.read_text(encoding="utf-8") if manifest.is_file() else ""
+        if "[tool.uv.workspace]" not in text:
+            parent = directory.parent.relative_to(tmp_path).as_posix()
+            manifest.write_text(text + f'\n[tool.uv.workspace]\nmembers = ["{parent}/*"]\n', encoding="utf-8")
+        project = directory / "pyproject.toml"
+        try:
+            with project.open("x", encoding="utf-8") as stream:
+                stream.write(f'[project]\nname = "{directory.name}"\n')
+        except FileExistsError:
+            return findings(rule, tmp_path)
     return findings(rule, tmp_path)

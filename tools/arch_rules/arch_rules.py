@@ -10,8 +10,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import override
 
+from gate_runner_python.graph import member_paths
+
 _ROOT = Path(__file__).resolve().parents[2]
-_PACKAGES = _ROOT / "packages"
 _ALLOWLIST = _ROOT / "tests" / "arch_allowlist.toml"
 
 _MIN_DUP_STMTS = 3
@@ -96,7 +97,7 @@ def _body_hash(fn: FuncDef) -> str:
 def function_facts(root: Path | None = None) -> list[FunctionFact]:
     base = root or _ROOT
     facts: list[FunctionFact] = []
-    for src in sorted((_PACKAGES if root is None else base / "packages").glob("*/src/*")):
+    for src in sorted(src for directory in member_paths(base).values() for src in (base / directory / "src").glob("*")):
         if not src.is_dir():
             continue
         for path in sorted(src.rglob("*.py")):
@@ -168,7 +169,8 @@ def _has_upper_bound(spec: str) -> bool:
 
 def unbounded_deps(root: Path | None = None) -> list[tuple[str, str]]:
     out: list[tuple[str, str]] = []
-    for pyproject in sorted((_PACKAGES if root is None else root / "packages").glob("*/pyproject.toml")):
+    base = root or _ROOT
+    for pyproject in (base / directory / "pyproject.toml" for directory in member_paths(base).values()):
         data = tomllib.loads(pyproject.read_text())
         project = data.get("project", {})
         package = str(project.get("name", pyproject.parent.name))

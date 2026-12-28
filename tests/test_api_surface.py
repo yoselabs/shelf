@@ -14,6 +14,7 @@ def run(cwd: Path, *args: str) -> None:
 
 
 def release(repo: Path, tag: str, files: dict[str, str]) -> None:
+    (repo / "pyproject.toml").write_text('[tool.uv.workspace]\nmembers=["packages/*"]\n')
     root = repo / "packages" / "demo"
     for old in sorted(root.rglob("*"), reverse=True) if root.exists() else []:
         old.unlink() if old.is_file() else old.rmdir()
@@ -21,6 +22,7 @@ def release(repo: Path, tag: str, files: dict[str, str]) -> None:
         path = root / rel
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(textwrap.dedent(text), encoding="utf-8")
+    (root / "pyproject.toml").write_text('[project]\nname="demo"\n')
     run(repo, "add", "-A")
     run(repo, "commit", "-q", "--allow-empty", "-m", tag)
     run(repo, "tag", tag)
@@ -157,11 +159,13 @@ def test_learning_cost_counts_readme_signatures_and_docstring_first_lines(tmp_pa
 def test_learning_cost_table_is_sorted_largest_first(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     repo = tmp_path / "repo"
     subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
+    (repo / "pyproject.toml").write_text('[tool.uv.workspace]\nmembers=["packages/*"]\n')
     for name, words in (("aa", 5), ("bb", 50), ("cc", 20)):
         path = repo / "packages" / name
         (path / "src" / name).mkdir(parents=True)
         (path / "src" / name / "__init__.py").write_text("")
         (path / "README.md").write_text("w " * words)
+        (path / "pyproject.toml").write_text(f'[project]\nname="{name}"\n')
     run(repo, "add", "-A")
     run(repo, "commit", "-qm", "x")
     assert api_surface.main(["--repo", str(repo), "learning-cost"]) == 0

@@ -17,3 +17,10 @@ class _Detected(Protocol):
 
 def on_python_uv(profile: _Detected) -> bool:
     return "python-uv" in profile.stacks
+
+
+LANGUAGE = "python"
+PROJECT = "pyproject.toml"
+TABLE = "uv"
+SOURCE_PREFIX = "tool.uv.sources."
+MEMBER_ROOTS = frozenset({"packages", "python"})

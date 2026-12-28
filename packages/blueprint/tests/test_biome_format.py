@@ -90,6 +90,7 @@ def test_biome_formats_exactly_the_file_the_fix_wrote_in_its_node_folder(
     assert f"apply: ui/{config} formatted by the repo's Biome" in lines
 
 
+@pytest.mark.long
 def test_a_layout_biome_chose_is_kept_and_nothing_plans_to_rewrite_it(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
     _node_ui(repo, "biome.jsonc")
     log = _fake_pnpm(repo, fmt=f"    printf '%s' '{_LAID_OUT}' > \"$last\"")

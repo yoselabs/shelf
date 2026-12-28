@@ -53,12 +53,18 @@ settings-base = { git = "https://github.com/yoselabs/shelf", subdirectory = "pac
 
 def fake_shelf(tmp_path: Path, exports: str = "class SecretsFileModeError: ...\nclass SecretsFileSource: ...\n") -> Path:
     shelf = tmp_path / "shelf"
+    shelf.mkdir()
+    (shelf / "pyproject.toml").write_text('[tool.uv.workspace]\nmembers=["packages/*"]\n')
     table = shelf / "packages" / "blueprint" / "src" / "blueprint"
     table.mkdir(parents=True)
     (table / "shelf_sources.toml").write_text(MAP, encoding="utf-8")
     module = shelf / "packages" / "layered-config" / "src" / "layered_config"
     module.mkdir(parents=True)
     (module / "env.py").write_text(exports, encoding="utf-8")
+    for name in ("blueprint", "layered-config", "stream-proc"):
+        directory = shelf / "packages" / name
+        directory.mkdir(exist_ok=True)
+        (directory / "pyproject.toml").write_text(f'[project]\nname="{name}"\n')
     return shelf
 
 
@@ -89,9 +95,10 @@ def probe(code: int) -> list[str]:
 def test_repoint_rewrites_only_shelf_sources_to_paths_under_the_shelf(tmp_path: Path) -> None:
     pyproject = tmp_path / "pyproject.toml"
     pyproject.write_text(PYPROJECT, encoding="utf-8")
-    assert consumer_smoke.repoint(pyproject, Path("/shelf")) == 1
+    shelf = fake_shelf(tmp_path)
+    assert consumer_smoke.repoint(pyproject, shelf) == 1
     text = pyproject.read_text(encoding="utf-8")
-    assert 'blueprint = { path = "/shelf/packages/blueprint", editable = true }' in text
+    assert f'blueprint = {{ path = "{shelf}/packages/blueprint", editable = true }}' in text
     assert "example.com/else" in text
 
 

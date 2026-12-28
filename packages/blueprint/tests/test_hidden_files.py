@@ -348,8 +348,14 @@ def test_hidden_output_needs_no_exception_only_when_the_gate_proves_it(repo: Rep
     ].evidence
 
 
-@pytest.mark.parametrize("newline", ["\n", "\r\n"])
-@pytest.mark.parametrize("spelling", ["inline", "table", "dotted"])
+@pytest.mark.parametrize(
+    ("spelling", "newline"),
+    [("inline", "\r\n")]
+    + [
+        pytest.param(spelling, newline, marks=pytest.mark.long)
+        for spelling, newline in (("inline", "\n"), ("table", "\n"), ("table", "\r\n"), ("dotted", "\n"), ("dotted", "\r\n"))
+    ],
+)
 def test_apply_deletes_recognised_allow_entries_preserving_every_other_byte(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, newline: str, spelling: str
 ) -> None:

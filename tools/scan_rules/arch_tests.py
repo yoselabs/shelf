@@ -145,7 +145,7 @@ def _scanned_check(function: ast.FunctionDef | ast.AsyncFunctionDef, tree: ast.M
 
 def self_test_problems(root: Path, stem: str) -> list[str]:
     rules = Rules.load(root)
-    if "!packages/*/src/*" not in rules.repo_reads.get(f"{stem}.py", ()):
+    if not any(pattern.startswith("!") and pattern.endswith("/src/*") for pattern in rules.repo_reads.get(f"{stem}.py", ())):
         return []
     tree = ast.parse((root / "tests" / f"{stem}.py").read_text(encoding="utf-8"))
     functions = {node.name: node for node in ast.walk(tree) if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef)}

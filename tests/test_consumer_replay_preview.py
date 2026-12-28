@@ -7,6 +7,7 @@ from dataclasses import replace
 from pathlib import Path
 
 import pytest
+from gate_runner_python.graph import package_path
 
 from tests.test_consumer_replay import commands, consumers, fake_shelf, replay_in, run_git
 from tests.test_consumer_smoke import fake_consumer
@@ -21,17 +22,17 @@ def test_preview_record_never_satisfies_the_release_tag(tmp_path: Path) -> None:
     assert "no replay record" in (cr.record_problem(shelf, record["sha"]) or "")
 
 
-def test_preview_cli_help_and_engine_verification_seam() -> None:
+def test_preview_cli_help_and_engine_verification_seam(tmp_path: Path) -> None:
     done = subprocess.run(
         [sys.executable, "-I", "tools/consumer_replay/consumer_replay.py", "--help"], capture_output=True, text=True, check=False
     )
     assert done.returncode == 0
     assert "--fresh" in done.stdout
     assert "--preview" in done.stdout
-    source = Path("packages/blueprint/src/blueprint/apply_write.py").read_text(encoding="utf-8")
+    source = (package_path(Path.cwd(), "blueprint") / "src/blueprint/apply_write.py").read_text(encoding="utf-8")
     tree = ast.parse(source)
     assert any(isinstance(node, ast.FunctionDef) and node.name == "_verify_once" for node in tree.body)
-    engine = cr.real_commands(mode="preview").engine(cr.Candidate(Path("/candidate"), "sha", "1", "v"))
+    engine = cr.real_commands(mode="preview").engine(cr.Candidate(fake_shelf(tmp_path), "sha", "1", "v"))
     assert engine[-2] == "python"
     assert engine[-1].endswith("preview_apply.py")
 

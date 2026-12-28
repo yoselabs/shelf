@@ -7,9 +7,12 @@ import sys
 import tomllib
 from pathlib import Path
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tools.workspace import package_path
+
 ROOT = Path(__file__).resolve().parents[2]
-OUTPUT = Path("packages/blueprint/src/blueprint/tool_versions.toml")
-PROFILES = Path("packages/blueprint/src/blueprint/profiles")
+OUTPUT = Path("src/blueprint/tool_versions.toml")
+PROFILES = Path("src/blueprint/profiles")
 _INSTALL = re.compile(r"uv add --dev((?:\s+(?:'[^']+'|[A-Za-z][\w.-]*))+)")
 _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 _HEADER = (
@@ -24,7 +27,7 @@ def _canonical(name: str) -> str:
 
 def roster(profiles: Path | None = None) -> tuple[str, ...]:
     names: dict[str, None] = {}
-    for profile in sorted((profiles or ROOT / PROFILES).glob("*.toml")):
+    for profile in sorted((profiles or package_path(ROOT, "blueprint") / PROFILES).glob("*.toml")):
         for found in _INSTALL.finditer(profile.read_text(encoding="utf-8")):
             for token in re.findall(r"'[^']+'|\S+", found.group(1)):
                 named = _NAME.match(token.strip("'"))
@@ -48,7 +51,7 @@ def render(lock: Path) -> str:
 
 
 def main() -> int:
-    (ROOT / OUTPUT).write_text(render(ROOT / "uv.lock"), encoding="utf-8")
+    (package_path(ROOT, "blueprint") / OUTPUT).write_text(render(ROOT / "uv.lock"), encoding="utf-8")
     return 0
 
 

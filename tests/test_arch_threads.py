@@ -81,7 +81,7 @@ THREADS = Rule(
     "use an any_pipeline.blocking stage or async_scope.to_thread_joined, or list the file with a reason",
     _threads,
     _ALLOWED,
-    scope=("packages/*/src/**/*.py", "tools/**/*.py"),
+    scope=("{member}/src/**/*.py", "tools/**/*.py"),
 )
 
 

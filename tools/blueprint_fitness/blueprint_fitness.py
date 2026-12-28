@@ -9,13 +9,15 @@ import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from gate_runner_python.graph import package_path
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
     import pytest
     from blueprint.model import Check, Context, Sub
 
-SUITE = Path(__file__).resolve().parents[2] / "packages" / "blueprint" / "tests"
+SUITE = package_path(Path(__file__).resolve().parents[2], "blueprint") / "tests"
 GAPS = SUITE / "known_gaps.toml"
 DIRECTIONS = ("passing", "adverse")
 _BEAD = re.compile(r"shelf-[a-z0-9]+(\.[0-9]+)*")

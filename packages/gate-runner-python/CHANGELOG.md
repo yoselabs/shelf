@@ -3,6 +3,8 @@
 ## Unreleased
 
 - Worker caps also respect available cores and RAM; a busy box can reduce a configured four-worker pool to one. Automatic sizing uses gate-runner's one-minute load budget; explicit pytest `-n` / `--numprocesses` still wins. Needs the load-aware gate-runner planner.
+- Selection, fingerprints, read auditing and duration grouping follow uv workspace members; nested workspace selection accepts git paths relative to the repository root. Historical lock inputs resolve their own workspace layout.
+
 - A test has a CPU time budget only where `test_budget_s` is set in the pytest config (or its `slow` mark names one), so a project that had none gets no new failure at release.
 - Every pytest lane warns with the test name, CPU seconds and budget on overruns; `GATE_TEST_BUDGET=strict` fails them. Everyday runs disable Hypothesis deadlines, including explicit per-test settings, while strict runs retain them. Assertion failures and process timeouts remain failures.
 - `run --pytest-args=--gate-runner-skip-long` deselects `long` independently of pytest's mark expression in every lane, without requiring marker registration in projects that do not use it. Clean fully deselected suites can receive receipts for that selection.

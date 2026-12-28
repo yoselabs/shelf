@@ -110,9 +110,7 @@ def test_a_stub_body_is_skipped(tmp_path: Path) -> None:
 
 
 def test_a_new_uncovered_function_fails_the_check_with_the_hint(tmp_path: Path) -> None:
-    module = tmp_path / MOD
-    module.parent.mkdir(parents=True)
-    module.write_text(REPORTED["P2"], encoding="utf-8")
+    plant(rule(tmp_path, {}), tmp_path, REPORTED["P2"])
     with pytest.raises(AssertionError) as failure:
         check(rule(tmp_path, {}), tmp_path)
     text = str(failure.value)
