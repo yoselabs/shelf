@@ -2,6 +2,7 @@
 
 ## 0.48.0
 
+- **Upgrading needs a folder move in two consumers:** ogy moves `skills/_fixtures` to `evals/skills/fixtures`, and a2kay moves its evals and sample data so fixtures sit under `tests/fixtures` or `evals/**/fixtures`, in the same change as the upgrade. fda-docs-agent needs no move.
 - Release `steps-all`, Python and node `test-all` recipes set `GATE_BACKGROUND=1`; direct Python whole-suite calls do too. With a supporting gate-runner, background/release runs leave the last machine-wide gate and test slot for everyday checks. A one-slot machine has no slot to reserve. Release-train, consumer-replay and clone launches already carry the flag; older runners without background reservation ignore it.
 - Ruff checks group files by effective configuration so changed-file lint, whole-repo lint and baseline locks agree (shelf-q8ff). On pin upgrades, apply safely removes unused directives and lowers repaired records automatically using the consumer environment.
 - Library repos with several code bases use `python/` and `typescript/`, keeping each workspace and its member packages in that folder. Detection checks every code base, including pnpm workspaces; libraries need no server session.
