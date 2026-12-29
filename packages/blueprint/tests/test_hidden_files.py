@@ -363,6 +363,7 @@ def test_hidden_output_needs_no_exception_only_when_the_gate_proves_it(repo: Rep
     ].evidence
 
 
+@pytest.mark.slow(budget=65, reason="apply judges the repo before and after writing; a release run with coverage measured 43.1 CPU s")
 @pytest.mark.parametrize(
     ("spelling", "newline"),
     [("inline", "\r\n")]

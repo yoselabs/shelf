@@ -2084,7 +2084,7 @@ wheels = [
 
 [[package]]
 name = "blueprint"
-version = "0.48.0"
+version = "0.49.0"
 source = { editable = "packages/blueprint" }
 dependencies = [
     { name = "any-knowledge" },
@@ -3592,7 +3592,7 @@ dev = [
 
 [[package]]
 name = "gate-runner"
-version = "0.16.0"
+version = "0.17.0"
 source = { editable = "packages/gate-runner" }
 dependencies = [
     { name = "any-agent-session" },
@@ -3629,7 +3629,7 @@ dev = [
 
 [[package]]
 name = "gate-runner-python"
-version = "0.6.0"
+version = "0.7.0"
 source = { editable = "packages/gate-runner-python" }
 dependencies = [
     { name = "any-printable" },

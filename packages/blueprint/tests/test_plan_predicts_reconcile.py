@@ -49,6 +49,7 @@ def _legacy(repo: Repo, *, committed: bool = True) -> None:
         repo.commit()
 
 
+@pytest.mark.slow(budget=45, reason="a release run on a busy box measured 21 s on the clock")
 @pytest.mark.long
 def test_the_first_plan_lists_the_rows_the_second_plan_will(repo: Repo) -> None:
     _legacy(repo)
