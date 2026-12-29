@@ -60,7 +60,8 @@ NODE_MANIFEST_DEPTH = 6
 
 def manifest_files(repo: Path, skip: tuple[str, ...]) -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
-    if (folder := python_folder(repo, skip)) is not None:
+    manifest_skip = (*skip, ".*", "*/.*")
+    if (folder := python_folder(repo, manifest_skip)) is not None:
         prefix = "" if folder == "." else f"{folder}/"
         locked = (repo / prefix / uv_tool.LOCK).is_file()
         found["python-uv" if locked else "python"] = [f"{prefix}pyproject.toml", *([f"{prefix}uv.lock"] if locked else [])]
@@ -74,7 +75,7 @@ def manifest_files(repo: Path, skip: tuple[str, ...]) -> dict[str, list[str]]:
     if images := dockerfiles(repo, skip):
         found["dockerfile"] = [p.relative_to(repo).as_posix() for p in images]
     for stack, manifest in (("node", "package.json"), ("go", "go.mod"), ("rust", "Cargo.toml")):
-        if manifests := walk(repo, manifest, NODE_MANIFEST_DEPTH if stack == "node" else 2, skip):
+        if manifests := walk(repo, manifest, NODE_MANIFEST_DEPTH if stack == "node" else 2, manifest_skip):
             files = sorted((p.relative_to(repo).as_posix() for p in manifests), key=lambda rel: (rel.count("/"), rel))
             if stack != "node":
                 found[stack] = files
