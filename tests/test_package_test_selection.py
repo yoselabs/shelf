@@ -43,6 +43,7 @@ def test_sandbox_tests_follow_the_package_they_exercise(path: str, selection_rul
     assert ("tests/test_any_sandbox.py" in affected(repo, [path], rules=selection_rules)) is selected
 
 
+@pytest.mark.slow(budget=65, reason="a release run on a busy box measured 36 s on the clock")
 @pytest.mark.parametrize("test", ["test_one_gate_per_tree.py", "test_preset_refresh_script.py", "test_preset_snapshot_is_fresh.py"])
 def test_blueprint_wiring_tests_skip_other_packages(test: str, selection_rules: Rules) -> None:
     repo = Path(__file__).resolve().parents[1]
