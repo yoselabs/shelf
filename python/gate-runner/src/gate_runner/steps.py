@@ -134,6 +134,10 @@ class _Hooks:
                 self.on_done(step)
 
 
+def _without_harness_path(env: Mapping[str, str]) -> dict[str, str]:
+    return {name: value for name, value in env.items() if name != "PYTHONPATH"}
+
+
 def run_steps(
     names: Sequence[str],
     *,
@@ -168,8 +172,7 @@ def run_steps(
     beat = Beat(heartbeat, progress) if progress is not None and heartbeat > 0 else None
 
     with tempfile.TemporaryDirectory() as scratch:
-        child_env = {**announce(env, tty), "GATE_RUN_CACHE": str(Path(scratch) / "plans")}
-        child_env.pop("PYTHONPATH", None)
+        child_env = {**announce(_without_harness_path(env), tty), "GATE_RUN_CACHE": str(Path(scratch) / "plans")}
         folder = logs if logs is not None else Path(scratch)
 
         def one(name: str) -> None:
