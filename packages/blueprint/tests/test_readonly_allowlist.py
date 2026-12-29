@@ -154,7 +154,7 @@ def test_a_settings_file_born_from_the_workspace_hook_already_carries_the_allowl
     repo.write(".config/mise.toml", "[tools]\n")
     repo.commit()
     apply.apply(repo.root, "agents.workspace-init-hook", yes=True, env=repo.env)
-    assert _allow(repo) == list(BASE)
+    assert _allow(repo) == [*BASE, *tool_manifest.gate_allow(())]
     assert _verdict(repo) is Verdict.PASSING
 
 

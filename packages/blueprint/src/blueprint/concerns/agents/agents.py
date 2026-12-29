@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 from blueprint import readonly_allowlist, workspace_init
 from blueprint.concerns.agents import settings_json
+from blueprint.concerns.agents.allowlist import gate_rules
 from blueprint.fix import Fix
 from blueprint.model import FixedBy, check, failing, not_applicable, not_checked, not_set_up, passing
 from blueprint.profile import python_stack_folder
@@ -257,7 +258,7 @@ def _session_start_hook(ctx: Context) -> Fix | None:
     if not target.is_file():
         fresh = json.dumps({"hooks": {"SessionStart": [entry]}}, indent=2) + "\n"
         stacks = ctx.profile.stacks
-        allow = readonly_allowlist.render_allow(stacks, ctx.settings.allow)
+        allow = [*readonly_allowlist.render_allow(stacks, ctx.settings.allow), *gate_rules(ctx)]
         return Fix(creates={settings_json.SETTINGS: settings_json.merge(fresh, allow)})
     loaded = json.loads(target.read_text(encoding="utf-8"))
     if (

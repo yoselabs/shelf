@@ -2,6 +2,7 @@
 # (tool_manifest.py): no hand-typed list anywhere. Plain data: add a row, no code.
 #
 # class: read         auto-allowed (`permissions.allow`)
+#        gate         auto-allowed gate recipes, with exact arguments or an explicit argument wildcard
 #        write-local  asks; changes files or state on this machine
 #        network      asks; talks to a remote
 #        destructive  asks; never auto-allowed
@@ -67,6 +68,34 @@ stacks = []
 [[tool.rule]]
 class = "read"
 args = ["--list"]
+
+[[tool.rule]]
+class = "gate"
+args = ["check"]
+
+[[tool]]
+command = "uv run just"
+stacks = []
+
+[[tool.rule]]
+class = "gate"
+args = ["check"]
+
+[[tool]]
+command = "just"
+stacks = ["python", "python-uv"]
+
+[[tool.rule]]
+class = "gate"
+args = ["test *"]
+
+[[tool]]
+command = "uv run just"
+stacks = ["python", "python-uv"]
+
+[[tool.rule]]
+class = "gate"
+args = ["test *"]
 
 [[tool]]
 command = "ruff"
