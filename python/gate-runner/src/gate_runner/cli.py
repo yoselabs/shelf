@@ -92,7 +92,7 @@ from gate_runner.receipts import Receipts
 from gate_runner.recorder import recorder
 from gate_runner.runlog import RunLog, open_run
 from gate_runner.runner import RUNNER_IDLE_S, RUNNER_STALL_S
-from gate_runner.scope import scope_steps
+from gate_runner.scope import member_invocation, scope_steps
 from gate_runner.slot_session import RunArguments, SlotSession, run_series, test_signals
 from gate_runner.state import GateState, common_dir
 from gate_runner.steps import Step, run_and_report
@@ -264,9 +264,13 @@ def _steps(args: argparse.Namespace) -> int:
     stop_on_terminate()
     repo = Path(args.repo).resolve()
     labels = dict(args.label)
-    names, project = scope_steps(args.names, labels, repo, Path(args.invoked_from)) if args.invoked_from else (list(args.names), None)
-    if project is not None:
+    partial = not args.all and member_invocation(repo, Path(args.invoked_from) if args.invoked_from else None)
+    names, project = (
+        scope_steps(args.names, labels, repo, Path(args.invoked_from)) if args.invoked_from and not args.all else (list(args.names), None)
+    )
+    if project is not None or partial:
         args.names = names
+        project = project or "workspace member"
         if args.plan:
             _say(f"gate: run from {project}/: only the {project} project's steps")
         else:
@@ -276,7 +280,7 @@ def _steps(args: argparse.Namespace) -> int:
             )
     if args.plan:
         return _plan(args, repo)
-    args.receipts = _receipts(None, repo)
+    args.receipts = None if partial else _receipts(None, repo)
     if _green_tree(args, repo):
         return 0
     run = open_run(repo, os.environ, argv=["python", "-m", "gate_runner", *args.argv], runner=args.runner)
@@ -342,9 +346,10 @@ def _gate_held(
     hooked = step_opens.prepare(Path(folder)) if args.opens or args.reads else None
     counted = hooked if args.opens else None
     step_env = {**env, "GATE_READS_ROOT": reads.root_env(repo)} if args.reads else env
+    if args.invoked_from and not args.all:
+        step_env = {**step_env, "GATE_INVOKED_FROM": str(Path(args.invoked_from).resolve())}
     if run is not None:
         step_env = {**step_env, "GATE_DETAIL_DIR": str(run.folder)}
-    if run is not None:
         run.plan(args.names, skip, why)
 
     def began(name: str) -> None:

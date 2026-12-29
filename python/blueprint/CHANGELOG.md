@@ -4,6 +4,7 @@
 
 - `just check` and `just preflight` first lower repaired escape, construct, setting-ignore and changed-file Ruff counts, before the gate captures its tree. Commit the lowered records with the change. A ledger with new or grown problems stays untouched; pre-push checks write nothing. Other tools' frozen counts and owner approvals keep their existing behavior.
 - `agents.worktrees-in-sync` (v4) reports stale work through audit notices without failing the gate; evidence keeps the merge and landing commands.
+- Python gate recipes invoked inside a declared uv workspace member select that member, preserving test suite receipts and explicit pytest overrides. Partial checks record no whole-step or whole-gate pass and never judge the workspace coverage floor; other invocation folders and non-workspace projects retain their scope.
 
 ## 0.51.0
 

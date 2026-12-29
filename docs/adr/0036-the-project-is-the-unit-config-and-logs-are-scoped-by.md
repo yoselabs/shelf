@@ -5,7 +5,7 @@ statement: A project is a folder with a manifest; waivers and overrides take an 
 concerns: [gate, packaging]
 status: accepted
 decided_by: owner
-updated: 2026-11-28
+updated: 2026-12-29
 distilled_into: blueprint projects.py, runner.py (Row.project, project_problems), gate-runner --label / --invoked-from, render.py _label_flags
 ---
 
@@ -22,6 +22,7 @@ Owner decision 2026-11-28 (bead shelf-mcnp): "stack" is the wrong word for a sco
   - A waiver with `project` keeps the waiver rules: reason, `since`, `until` within 90 days (ADR 0018). A path-scoped override with `project` also drops only offenders under that folder.
   - **Edges** (`[[edge]]`) take no `project`: an edge already names two stacks and a contract file.
 - **A workspace member is a valid project name, not a second step set.** The gate's cross-file checks (ruff, types, tests) cover the toolchain root once, as AGENTS.md says; members are discovered so a name is valid and a path-scoped override can be limited to one. A waiver for a member names a row the root judges and reports "excuses nothing" until a repo needs per-member rows.
+- A uv workspace member is still not a second step set; `test`, `lint`, `format` and `check` run from inside it narrow to that member.
 - **Gate output.** With two or more project folders, `.config/blueprint/base.just` passes `--label STEP=PROJECT:STEP` (and `--invoked-from`) to `gate_runner steps`, so each line of the gate is tagged: `ok   backend:test 12s`, `--- frontend:ui-types ✗`, `skipped backend:lint: ...`. The root project prints as `root`, a repo-wide step (`blueprint`, `secrets`) as `repo:`. Recipes and log files keep the step name. All steps already run in parallel from the repo root; a one-project repo renders and prints byte-identically to before.
 - **Run from a project folder** (`blueprint check`, `just check`): only that project is judged. `blueprint check --repo backend` resolves the git root and drops the rows of other projects and the repo-wide ones. `just check` from `backend/` runs the steps tagged `backend:` and records **no pass** (`GateState.unjudged`), so a pre-push hook never skips a tree judged in part. From the root, or a folder no project holds, everything runs.
 

@@ -149,6 +149,8 @@ receipt (`slow-gate-receipts.json` beside the normal receipts; the unit runner k
 reaches, runs it, and a change the suite cannot see (docs) runs nothing. A repo whose suites have no key (a bare `tests` folder) runs slow tests only in
 `check-all`. `test-all` runs every mark and skips the pass.
 
+Inside a declared uv workspace member, `just test`, `lint`, `lint-changed`, `format`, `typecheck` and `deps` select that member, including from its subfolders. `just check` carries the invocation folder into its steps and records no whole-gate pass. Tests keep the normal suite receipts; explicit pytest arguments retain their override meaning. Partial runs never judge the workspace coverage floor. Root, workspace-root, non-member and single-project invocations keep their existing scope.
+
 Normal `just check` stops scheduling tests after the first failure; already running xdist tests may finish and report more failures.
 `GATE_TEST_FAIL_FAST=0 just check` runs to the end. `check-all` and `test-all` always run to the end.
 `just check` skips tests marked `long`, except those in a test file the change edits.

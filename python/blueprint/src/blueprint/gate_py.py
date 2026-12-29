@@ -151,7 +151,7 @@ def changed(repo: Path, globs: list[str], configs: tuple[str, ...], *, scope: st
     return [posixpath.relpath(f, prefix or ".") for f in done.stdout.decode().split("\0") if f]
 
 
-def _call(cmd: list[str], repo: Path) -> int:
+def call_tool(cmd: list[str], repo: Path) -> int:
     done = findings.run_tool(repo, cmd)
     sys.stdout.write(done.stdout)
     sys.stderr.write(done.stderr)
@@ -184,7 +184,7 @@ def _run_lint(repo: Path, *, only_changed: bool) -> int:
     checked = judged_ruff(repo, targets, only_these=only_changed or files is None)
     ruff = toolchain.for_stack("python").argv("ruff", repo)
     judged = code_files.laid_out(targets, repo)
-    formatted = _call([*ruff, "format", "--check", *_NO_DOCUMENTS, *_EVERY_NAMED, *judged], repo) if judged else 0
+    formatted = call_tool([*ruff, "format", "--check", *_NO_DOCUMENTS, *_EVERY_NAMED, *judged], repo) if judged else 0
     return checked or formatted
 
 
@@ -209,7 +209,7 @@ def format_(repo: Path) -> int:
     if judged == []:
         return 0
     ruff = toolchain.for_stack("python").argv("ruff", repo)
-    return _call([*ruff, "format", *_NO_DOCUMENTS, *_EVERY_NAMED, *(judged or ["."])], repo)
+    return call_tool([*ruff, "format", *_NO_DOCUMENTS, *_EVERY_NAMED, *(judged or ["."])], repo)
 
 
 def spell(repo: Path) -> int:
@@ -220,12 +220,12 @@ def spell_changed(repo: Path) -> int:
     return _run_spell(repo, only_changed=True)
 
 
-def _walked(path: str, roots: list[str]) -> bool:
+def walked(path: str, roots: list[str]) -> bool:
     hidden = any(part.startswith(".") for part in path.split("/"))
     return not hidden and under(path, roots)
 
 
-def _skip_patterns(repo: Path) -> list[str]:
+def skip_patterns(repo: Path) -> list[str]:
     manifest = repo / "pyproject.toml"
     table = toml_table(tomllib.loads(manifest.read_text(encoding="utf-8")), "tool", "codespell") if manifest.is_file() else {}
     if (rc := repo / codespell_tool.RC).is_file():
@@ -237,7 +237,7 @@ def _skip_patterns(repo: Path) -> list[str]:
     return [word for item in spelled if (word := str(item).strip())]
 
 
-def _skipped(path: str, patterns: list[str]) -> bool:
+def skipped(path: str, patterns: list[str]) -> bool:
     parts = path.split("/")
     for end in range(1, len(parts) + 1):
         if parts[end - 1] == "..":
@@ -252,14 +252,34 @@ def _skipped(path: str, patterns: list[str]) -> bool:
 def _run_spell(repo: Path, *, only_changed: bool) -> int:
     paths = spell_paths(repo)
     files = code(repo, code_files.PYTHON, code_files.SHELL, code_files.NODE) or []
-    patterns = _skip_patterns(repo)
-    targets = [*(paths or ["."]), *(f for f in files if not _walked(f, paths) and not _skipped(f, patterns))]
+    patterns = skip_patterns(repo)
+    targets = [*(paths or ["."]), *(f for f in files if not walked(f, paths) and not skipped(f, patterns))]
     if only_changed:
         picked = changed(repo, [*_globs(repo, paths), everywhere(repo)], SPELL_CONFIGS, scope="changed")
         if picked is not None:
             targets = [f for f in picked if f in set(files) or (under(f, paths) and (paths or not f.startswith("..")))]
-            targets = [f for f in targets if not _skipped(f, patterns)]
+            targets = [f for f in targets if not skipped(f, patterns)]
             if not targets:
                 sys.stdout.write("skipped spell: no file changed\n")
                 return 0
-    return _call([*toolchain.for_stack("python").argv("codespell", repo), *targets], repo)
+    return call_tool([*toolchain.for_stack("python").argv("codespell", repo), *targets], repo)
+
+
+def python_template(text: str, folder: Path) -> str:
+    replacements = dict.fromkeys(("INVOKED", "DEPS_ENV", "DEPS_SELECT", "DEPS_REACHED"), "")
+    if (folder / "pyproject.toml").is_file() and "workspace" in toml_table(
+        tomllib.loads((folder / "pyproject.toml").read_text(encoding="utf-8")), "tool", "uv"
+    ):
+        invoked = 'GATE_INVOKED_FROM="${GATE_INVOKED_FROM:-{{ invocation_directory() }}}" '
+        replacements.update(
+            INVOKED=invoked,
+            DEPS_ENV=f"    export {invoked.rstrip()}\n",
+            DEPS_SELECT=(
+                "    member=$(uv run python -c 'import os; from pathlib import Path; "
+                'from blueprint.gate_member import selected; print(selected(Path.cwd(), os.environ) or "")\')\n'
+            ),
+            DEPS_REACHED='[ "{{ scope }}" != all ] && [ -n "$member" ]; then reached=${member##*/}; elif ',
+        )
+    for name, replacement in replacements.items():
+        text = text.replace(f"@MEMBER_{name}@", replacement)
+    return text
