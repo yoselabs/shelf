@@ -27,7 +27,7 @@ def record(sha: str, consumer_commit: str) -> cr.Record:
         "version": "1.1.0",
         "tag": "blueprint-v1.1.0",
         "green": True,
-        "consumers": {"consumer": {"commit": consumer_commit, "steps": [], "flags": []}},
+        "consumers": {"a2kay": {"commit": consumer_commit, "steps": [], "flags": []}},
         "at": "",
     }
 
@@ -36,7 +36,7 @@ def record(sha: str, consumer_commit: str) -> cr.Record:
 def trial(tmp_path: Path, repo: Path) -> tuple[Path, str, str]:
     root = tmp_path / "consumers"
     root.mkdir()
-    consumer = fake_consumer(root)
+    consumer = fake_consumer(root, "a2kay")
     before = git(repo, "rev-parse", "HEAD")
     cr.write_record(repo, record(before, git(consumer, "rev-parse", "HEAD")))
     bump(repo)
@@ -50,9 +50,9 @@ def test_green_trial_is_reused_after_upgrade_without_running_a_gate(repo: Path, 
 
     def execute(mode: str) -> cr.Record:
         modes.append(mode)
-        return record(after, git(root / "consumer", "rev-parse", "HEAD"))
+        return record(after, git(root / "a2kay", "rev-parse", "HEAD"))
 
-    found = replay_reuse.run(repo, "HEAD", consumers("consumer"), root, execute)
+    found = replay_reuse.run(repo, "HEAD", consumers("a2kay"), root, execute)
     assert modes == ["upgrade"]
     assert found.get("reused_from") == before
     cr.write_record(repo, found)
@@ -67,13 +67,13 @@ def test_only_original_green_trials_for_the_current_consumer_commits_are_sources
     path = tmp_path / "shelf" / ".blueprint-replay" / f"{before}.json"
     data = json.loads(path.read_text())
     if invalid == "missing-commit":
-        data["consumers"]["consumer"].pop("commit")
+        data["consumers"]["a2kay"].pop("commit")
     elif invalid == "moved":
-        data["consumers"]["consumer"]["commit"] = "0" * 40
+        data["consumers"]["a2kay"]["commit"] = "0" * 40
     elif invalid == "reused":
         data["reused_from"] = "0" * 40
     elif invalid == "extra-consumer":
-        data["consumers"]["extra"] = data["consumers"]["consumer"]
+        data["consumers"]["extra"] = data["consumers"]["a2kay"]
     elif invalid == "red":
         data["green"] = False
     else:
@@ -84,9 +84,9 @@ def test_only_original_green_trials_for_the_current_consumer_commits_are_sources
 
     def execute(mode: str) -> cr.Record:
         modes.append(mode)
-        return record(after, git(root / "consumer", "rev-parse", "HEAD"))
+        return record(after, git(root / "a2kay", "rev-parse", "HEAD"))
 
-    found = replay_reuse.run(repo, "HEAD", consumers("consumer"), root, execute)
+    found = replay_reuse.run(repo, "HEAD", consumers("a2kay"), root, execute)
     assert modes == ["trial"]
     assert "reused_from" not in found
     assert "full trial" in capsys.readouterr().out
@@ -98,7 +98,7 @@ def test_a_failed_upgrade_or_a_consumer_that_moves_falls_back_to_a_full_trial(
 ) -> None:
     root, _, after = trial
     modes: list[str] = []
-    consumer = root / "consumer"
+    consumer = root / "a2kay"
     if failure == "fetch-failed":
         git(consumer, "remote", "set-url", "origin", str(consumer / "absent"))
 
@@ -107,19 +107,19 @@ def test_a_failed_upgrade_or_a_consumer_that_moves_falls_back_to_a_full_trial(
         result = record(after, git(consumer, "rev-parse", "HEAD"))
         if mode == "upgrade" and failure == "quick-red":
             result["green"] = False
-            result["consumers"]["consumer"]["flags"] = ["pin did not move"]
+            result["consumers"]["a2kay"]["flags"] = ["pin did not move"]
         if mode == "upgrade" and failure == "moved-during-check":
             write(consumer, "moved.txt", "new main\n")
             commit(consumer, "main moved")
             git(consumer, "push", "-q", "origin", "main")
         return result
 
-    found = replay_reuse.run(repo, "HEAD", consumers("consumer"), root, execute)
+    found = replay_reuse.run(repo, "HEAD", consumers("a2kay"), root, execute)
     assert modes == (["trial"] if failure == "fetch-failed" else ["upgrade", "trial"])
     assert "reused_from" not in found
     output = capsys.readouterr().out
     assert "full trial" in output
-    assert ("pin did not move" if failure == "quick-red" else "consumer") in output
+    assert ("pin did not move" if failure == "quick-red" else "a2kay") in output
 
 
 def test_sources_are_discovered_in_other_worktrees(repo: Path, trial: tuple[Path, str, str], tmp_path: Path) -> None:
@@ -132,9 +132,9 @@ def test_sources_are_discovered_in_other_worktrees(repo: Path, trial: tuple[Path
     source.rename(destination / f"{before}.json")
 
     def execute(mode: str) -> cr.Record:
-        return record(after, git(root / "consumer", "rev-parse", "HEAD"))
+        return record(after, git(root / "a2kay", "rev-parse", "HEAD"))
 
-    found = replay_reuse.run(repo, "HEAD", consumers("consumer"), root, execute)
+    found = replay_reuse.run(repo, "HEAD", consumers("a2kay"), root, execute)
     assert found.get("reused_from") == before
     assert other in release_records.worktrees(repo)
 
@@ -142,16 +142,16 @@ def test_sources_are_discovered_in_other_worktrees(repo: Path, trial: tuple[Path
 def test_upgrade_checks_apply_plan_and_pin_but_never_gate(tmp_path: Path) -> None:
     root = tmp_path / "consumers"
     root.mkdir()
-    fake_consumer(root)
+    fake_consumer(root, "a2kay")
     result = cr.replay(
         fake_shelf(tmp_path),
         "HEAD",
-        consumers("consumer"),
+        consumers("a2kay"),
         root,
         replace(commands(tmp_path, "ok", check_exit=99), mode="upgrade"),
     )
     assert result["green"]
-    assert [step["name"] for step in result["consumers"]["consumer"]["steps"]] == ["plan", "apply", "plan-after"]
+    assert [step["name"] for step in result["consumers"]["a2kay"]["steps"]] == ["plan", "apply", "plan-after"]
 
 
 def test_upgrade_commands_use_the_preview_verification_seam(tmp_path: Path) -> None:
@@ -216,8 +216,8 @@ def test_real_code_changes_explain_the_full_trial(repo: Path, trial: tuple[Path,
 
     def execute(mode: str) -> cr.Record:
         modes.append(mode)
-        return record(git(repo, "rev-parse", "HEAD"), git(root / "consumer", "rev-parse", "HEAD"))
+        return record(git(repo, "rev-parse", "HEAD"), git(root / "a2kay", "rev-parse", "HEAD"))
 
-    replay_reuse.run(repo, "HEAD", consumers("consumer"), root, execute)
+    replay_reuse.run(repo, "HEAD", consumers("a2kay"), root, execute)
     assert modes == ["trial"]
     assert "code.py" in capsys.readouterr().out
