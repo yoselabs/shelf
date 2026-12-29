@@ -281,7 +281,8 @@ def test_a_skipped_unit_still_counts_toward_the_floor(repo: Repo, tmp_path: Path
 
 
 @pytest.mark.long
-def test_a_failing_unit_caches_nothing_and_stops_the_run(repo: Repo, tmp_path: Path) -> None:
+def test_a_failing_unit_caches_nothing_and_stops_the_run(repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GATE_TEST_FAIL_FAST", "1")
     _app(repo)
     repo.write("tests/core/test_core.py", "def test_bad():\n    assert False\n")
     config = gate_units.load(repo.root)

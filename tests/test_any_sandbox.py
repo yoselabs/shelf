@@ -189,6 +189,20 @@ def test_linux_without_bwrap_is_refused_and_nothing_runs() -> None:
         require(platform="linux", runner=never, places=("/nowhere/bwrap",))
 
 
+def test_linux_discovers_the_nixos_system_bwrap(monkeypatch: pytest.MonkeyPatch) -> None:
+    tool = "/run/current-system/sw/bin/bwrap"
+    monkeypatch.setattr(Path, "is_file", lambda path: str(path) == tool)
+    ran: list[Sequence[str]] = []
+
+    def fine(args: Sequence[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        ran.append(args)
+        return subprocess.CompletedProcess(args, 0, "", "")
+
+    assert check(platform="linux", runner=fine) is None
+    (probe,) = ran
+    assert probe[0] == probe[-2] == tool
+
+
 def test_linux_where_bwrap_cannot_make_its_namespaces_is_refused_with_bwraps_own_words(tmp_path: Path) -> None:
     (tmp_path / "bwrap").touch()
 

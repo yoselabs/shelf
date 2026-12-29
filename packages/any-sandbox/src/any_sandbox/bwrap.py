@@ -16,7 +16,7 @@ def temp_dirs() -> tuple[str, ...]:
     return (tempfile.gettempdir(),)
 
 
-BWRAP_PLACES = ("/usr/bin/bwrap", "/usr/local/bin/bwrap", "/bin/bwrap")
+BWRAP_PLACES = ("/usr/bin/bwrap", "/usr/local/bin/bwrap", "/bin/bwrap", "/run/current-system/sw/bin/bwrap")
 ISOLATION = (
     "--unshare-all",
     "--cap-drop",

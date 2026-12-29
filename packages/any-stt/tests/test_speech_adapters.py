@@ -96,6 +96,7 @@ def test_run_child_kills_a_child_past_its_timeout() -> None:
         run_child(["python3", "-c", "import time; time.sleep(30)"], timeout=0.3)
 
 
+@pytest.mark.serial
 def test_run_child_kills_a_child_that_grows_past_the_budget_before_it_finishes() -> None:
     code = "import time; x = bytearray(400_000_000); x[::4096] = b'1' * len(x[::4096]); time.sleep(30)"
     started = time.monotonic()

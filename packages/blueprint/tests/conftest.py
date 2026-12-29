@@ -27,7 +27,8 @@ def repo(tmp_path: Path) -> Repo:
 
 
 @pytest.fixture(autouse=True)
-def _mise_trusts_the_test_repos(_run_process_is_guarded: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def _test_repos_have_isolated_tool_environments(_run_process_is_guarded: None, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.delenv("PYTHONPATH", raising=False)
     monkeypatch.setenv("MISE_TRUSTED_CONFIG_PATHS", str(tmp_path.resolve()))
 
 
