@@ -259,6 +259,13 @@ def test_only_mise_tool_locks_detect_no_stack_but_other_lock_folders_are_project
     assert stack_file_list(repo.root, "node") == ["locks/package.json"]
 
 
+@pytest.mark.parametrize("folder", [".mise/locks/npm-dclint/3.1.0", ".tools", "tools/.locks"])
+@pytest.mark.parametrize("manifest", ["package.json", "pyproject.toml", "Cargo.toml", "go.mod"])
+def test_hidden_manifests_do_not_detect_a_stack(repo: Repo, folder: str, manifest: str) -> None:
+    repo.write(f"{folder}/{manifest}", "{}" if manifest == "package.json" else "")
+    assert detect_stacks(repo.root) == ()
+
+
 def test_node_spelling_fails_when_the_python_folders_spell_paths_miss_the_frontend(repo: Repo) -> None:
     _backend_spell(repo, '["src", "../compose.yml"]')
     rows = _spelling(repo)

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Release trials compare whole workspace member trees except `tests/` and `CHANGELOG.md`, workspace dependency inputs, whole Node workspaces, trial configuration and the consumer-replay, release-blueprint and workspace helper tool trees. Member manifests and versions count; bump before trialling. Consumer-commit and upgrade checks remain; suite reuse is unchanged.
+- Project and stack discovery ignore manifests inside hidden folders, including mise tool lockfiles. Project discovery also ignores manifests in template and vendored folders.
 - Package rename proposals accept held sources under both `packages/<old-name>` and the destination parent (`python/<old-name>`), and converge after applying the rename.
 - `just check` and `just preflight` first lower repaired escape, construct, setting-ignore and changed-file Ruff counts, before the gate captures its tree. Commit the lowered records with the change. A ledger with new or grown problems stays untouched; pre-push checks write nothing. Other tools' frozen counts and owner approvals keep their existing behavior.
 - `agents.worktrees-in-sync` (v4) reports stale work through audit notices without failing the gate; evidence keeps the merge and landing commands.
