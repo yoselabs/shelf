@@ -1,0 +1,7 @@
+consumer = "ogy"
+software = "any-document-store"
+why = "The application needs decoded views and atomic record publication without owning storage concurrency and recovery machinery."
+needs = "Decoded reads, transactions, FilesStore, MemoryStore, FileSettings, undo journals, recovery helpers and StoreContract."
+sponsor = "yoselabs"
+requester = "ogy"
+status = "active"
