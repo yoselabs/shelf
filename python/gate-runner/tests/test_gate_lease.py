@@ -10,7 +10,33 @@ from typing import TYPE_CHECKING
 
 import pytest
 from any_lease import Leases, OwnLimit
-from gate_runner.gate_lease import GATE_LEASE, LEASED_ENV, default_gate_slots, default_root, gate_holder, hold, queue_order, suite_slot
+from gate_runner.gate_lease import (
+    GATE_LEASE,
+    LEASED_ENV,
+    cpu_share,
+    default_gate_slots,
+    default_root,
+    gate_holder,
+    hold,
+    queue_order,
+    suite_slot,
+)
+
+
+def test_pool_sizing_excludes_its_own_slot_and_ignores_released_slots(tmp_path: Path) -> None:
+    env = {"GATE_LEASE_ROOT": str(tmp_path), "GATE_TEST_SLOTS": "2"}
+    assert cpu_share(14, env) is None
+    with Leases(tmp_path).acquire("tests", OwnLimit(2)):
+        assert cpu_share(14, env) is None
+        assert cpu_share(14, {**env, "GATE_RUNNER_TEST_PID": "999999999"}) == 7
+    assert cpu_share(14, env) is None
+
+
+def test_pool_sizing_reports_an_unreadable_lease_folder(tmp_path: Path) -> None:
+    root = tmp_path / "blocked"
+    root.write_text("not a directory")
+    with pytest.raises(NotADirectoryError):
+        cpu_share(14, {"GATE_LEASE_ROOT": str(root), "GATE_TEST_SLOTS": "2"})
 
 
 @pytest.mark.parametrize(

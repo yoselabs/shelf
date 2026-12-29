@@ -4,6 +4,8 @@ AI-facing only: one line per contract-shape change, arrow notation.
 
 ## Unreleased
 
+- `Resources.fair_share` overrides the load budget; test runners inherit the owning test-slot PID and resolved slot count for peer-aware sizing.
+
 - Step launches drop inherited `PYTHONPATH` before adding the gate's own optional instrumentation path.
 
 ## 0.17.0
