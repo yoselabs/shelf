@@ -13,6 +13,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator
 
     from blueprint.listing import FileListing
+    from blueprint.model_types import Profile
 
 SKIP_DIRS = frozenset(
     {
@@ -73,6 +74,17 @@ _TREES: ContextVar[dict[Path, list[_Folder]] | None] = ContextVar("blueprint_tre
 
 
 _LISTINGS: ContextVar[dict[Path, FileListing | None] | None] = ContextVar("blueprint_listings", default=None)
+_MANIFEST_PROFILES: ContextVar[dict[Path, Profile] | None] = ContextVar("blueprint_manifest_profiles", default=None)
+
+
+def manifest_profile_once(root: Path, ask: Callable[[], Profile]) -> Profile:
+    reads.everything()
+    cache = _MANIFEST_PROFILES.get()
+    if cache is None:
+        return ask()
+    if root not in cache:
+        cache[root] = ask()
+    return cache[root]
 
 
 def listed_once(root: Path, ask: Callable[[], FileListing | None]) -> FileListing | None:
@@ -91,11 +103,13 @@ def walk_cache() -> Generator[None]:
         yield
         return
     token, listings = _TREES.set({}), _LISTINGS.set({})
+    profiles = _MANIFEST_PROFILES.set({})
     try:
         yield
     finally:
         _TREES.reset(token)
         _LISTINGS.reset(listings)
+        _MANIFEST_PROFILES.reset(profiles)
 
 
 def _listing(root: Path) -> list[_Folder]:

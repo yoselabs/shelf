@@ -19,6 +19,7 @@ def sample_data_row(ctx: Context) -> Finding:
     files = {rel for rel in visible if (ctx.repo / rel).is_file() and not (ctx.repo / rel).is_symlink()}
     samples = {rel for rel in files if sample_data.position(rel, roots) is not None}
     targets = samples | {p.as_posix() for rel in samples for p in PurePosixPath(rel).parents if sample_data.position(p.as_posix(), roots)}
+    suffixes = sample_imports.module_suffixes(targets)
     problems = [
         f"{rel}: a fixtures folder cannot hold {PurePosixPath(rel).name}"
         for rel in sorted(samples)
@@ -41,7 +42,7 @@ def sample_data_row(ctx: Context) -> Finding:
             ".svelte",
         }:
             continue
-        for target, line in sample_imports.references(rel, ctx.read(rel) or "", roots):
+        for target, line in sample_imports.references(rel, ctx.read(rel) or "", roots, suffixes):
             if target in targets:
                 problems.append(f"{rel}:{line}: imports sample data {target}")
     if problems:

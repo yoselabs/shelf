@@ -9,7 +9,7 @@ from blueprint.model import Verdict
 from blueprint.projects import discover
 from blueprint.runner import run
 
-from blueprint import code_files, hidden_files, sample_data
+from blueprint import code_files, hidden_files, sample_data, sample_imports
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -89,6 +89,34 @@ def test_importing_sample_code_fails(repo: Repo, statement: str) -> None:
     assert row.verdict is Verdict.FAILING
     assert "tests/test_app.py" in row.evidence
     assert "tests/fixtures" in row.evidence
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("tests.fixtures.sample", ["tests/fixtures/sample.py"]),
+        ("fixtures.sample", ["tests/fixtures/sample.py"]),
+        (".fixtures.sample", ["tests/fixtures/sample.py"]),
+        ("..tests.fixtures.sample", ["tests/fixtures/sample.py"]),
+        ("tests.fixtures", ["tests/fixtures", "tests/fixtures/__init__.py"]),
+        ("tests/fixtures/sample", ["tests/fixtures/sample.py"]),
+        ("tests..fixtures.sample", ["tests/fixtures/sample.py"]),
+        ("pathlib", []),
+    ],
+)
+def test_import_filter_preserves_matching_targets_and_order(name: str, expected: list[str]) -> None:
+    targets = {"tests/fixtures/sample.py", "tests/fixtures", "tests/fixtures/__init__.py"}
+    found = sample_imports.references("tests/test_app.py", f'__import__("{name}")\n', (".",), sample_imports.module_suffixes(targets))
+    assert [(target, line) for target, line in found if target in targets] == [(target, 1) for target in expected]
+
+
+def test_unrelated_imports_do_not_expand_targets(monkeypatch: pytest.MonkeyPatch) -> None:
+    def unexpected(name: str, rel: str, bases: tuple[str, ...]) -> None:
+        pytest.fail(f"expanded unrelated import {name} in {rel} against {bases}")
+
+    monkeypatch.setattr(sample_imports, "_sample_python_targets", unexpected)
+    suffixes = sample_imports.module_suffixes({"tests/fixtures/sample.py"})
+    assert list(sample_imports.references("app.py", "import pathlib\n", (".",), suffixes)) == []
 
 
 @pytest.mark.parametrize("name", ["conftest.py", "__init__.py"])

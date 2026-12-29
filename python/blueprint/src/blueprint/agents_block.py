@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from blueprint import agent_docs_manifest, dev_session, template
+from blueprint.model_walk import manifest_profile_once
 from blueprint.profile import load_state, manifest_profile
 
 if TYPE_CHECKING:
@@ -39,7 +40,7 @@ def read_agents(repo: Path) -> str:
 
 
 def _doc_names(repo: Path, folder: Path) -> list[str]:
-    profile = manifest_profile(repo, load_state(repo))
+    profile = manifest_profile_once(repo, lambda: manifest_profile(repo, load_state(repo)))
     subjects = agent_docs_manifest.read(folder / "agent-docs.toml").required
     names: list[str] = []
     for found in (*profile.stacks, *(f for f, _ in profile.frameworks)):

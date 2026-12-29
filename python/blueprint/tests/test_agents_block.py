@@ -4,10 +4,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from blueprint import agents_block, render, template
+from blueprint import agents_block, model, render, template
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from blueprint.profile import State
 
 BEGIN, END = "<!-- blueprint:begin -->", "<!-- blueprint:end -->"
 
@@ -68,3 +70,32 @@ def test_an_oversized_agents_md_is_refused_not_read(tmp_path: Path) -> None:
     (tmp_path / "AGENTS.md").write_text("x" * 1_048_577)
     with pytest.raises(ModuleNotFoundError, match="larger than"):
         agents_block.read_agents(tmp_path)
+
+
+def test_block_profiles_are_reused_only_within_a_walk_scope(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    root = _repo(tmp_path, "")
+    other = tmp_path / "tests"
+    other.mkdir()
+    _repo(other, "")
+    original = agents_block.manifest_profile
+    calls: list[Path] = []
+
+    def counted(repo: Path, state: State) -> model.Profile:
+        calls.append(repo)
+        return original(repo, state)
+
+    monkeypatch.setattr(agents_block, "manifest_profile", counted)
+    plain = agents_block.block(root)
+    assert plain is not None
+    with model.walk_cache():
+        assert agents_block.block(root) == plain
+        with model.walk_cache():
+            assert agents_block.block(root) == plain
+        assert agents_block.block(other) == plain
+    assert calls == [root, root, other]
+    (root / "pyproject.toml").unlink()
+    changed = agents_block.block(root)
+    assert changed != plain
+    with model.walk_cache():
+        assert agents_block.block(root) == changed
+    assert calls == [root, root, other, root, root]

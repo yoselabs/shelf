@@ -91,11 +91,23 @@ def _sample_python_targets(name: str, rel: str, bases: tuple[str, ...]) -> Itera
         yield f"{target}/__init__.py"
 
 
-def references(rel: str, text: str, roots: tuple[str, ...]) -> Iterator[tuple[str, int]]:
+def module_suffixes(targets: set[str]) -> set[str]:
+    return {
+        "/".join(parts[index:])
+        for target in targets
+        for ending in ("", ".py", "/__init__.py")
+        for parts in (target.removesuffix(ending).split("/"),)
+        for index in range(len(parts))
+    }
+
+
+def references(rel: str, text: str, roots: tuple[str, ...], suffixes: set[str]) -> Iterator[tuple[str, int]]:
     bases = tuple(dict.fromkeys((PurePosixPath(rel).parent.as_posix(), *(b for r in roots for b in (r, f"{r}/src")))))
     if rel.endswith((".py", ".pyi")):
         try:
             for name, line in _sample_python_names(text):
+                if all(part.isidentifier() for part in name.split(".")) and name.replace(".", "/") not in suffixes:
+                    continue
                 yield from ((target, line) for target in _sample_python_targets(name, rel, bases))
         except (SyntaxError, ValueError, tokenize.TokenError) as error:
             message = f"{rel}: cannot inspect imports: {error}"
