@@ -19,7 +19,7 @@ def _shelf_error_classes() -> list[type[AppError]]:
     while stack:
         cls = stack.pop()
         stack.extend(cls.__subclasses__())
-        if cls.__module__.startswith("a2effect"):
+        if cls.__module__.startswith("a2effect") and ".tests." not in cls.__module__:
             found.add(cls)
     return sorted(found, key=lambda c: c.__qualname__)
 

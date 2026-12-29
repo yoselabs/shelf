@@ -52,7 +52,7 @@ _INSTALL = (
 
 
 def _rust_just(ctx: Context) -> bool:
-    manifest = stack_manifests.recipe_project_manifest(ctx.repo, ctx.profile.kind)
+    manifest = stack_manifests.recipe_project_manifest(ctx.repo)
     groups = toml_table(ctx.toml(manifest), "dependency-groups")
     return any(isinstance(deps, list) and any(str(d).startswith("rust-just") for d in deps) for deps in groups.values())
 
