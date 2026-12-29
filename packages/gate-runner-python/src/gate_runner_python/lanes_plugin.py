@@ -103,8 +103,8 @@ class Outcomes:
         self.long_deselected: set[str] = set()
         self.clean = True
         self.progress = table(json.loads(config.getoption("--gate-runner-progress") or "{}"))
-        self.manifest: dict[str, object] | None = None
-        self.reported: set[str] = set()
+        self.waiting: dict[str, set[str]] | None = None
+        self.suites_of: dict[str, list[str]] = {}
 
     def _fail(self, nodeid: str) -> None:
         if nodeid:
@@ -127,23 +127,36 @@ class Outcomes:
     def _progress(self, nodeid: str) -> None:
         if not self.progress or not self.clean:
             return
-        if self.manifest is None:
-            self.manifest = table(json.loads(Path(self.config.getoption("--gate-runner-lanes")).read_text(encoding="utf-8")))
-        required = strs(self.manifest.get("remaining"))
-        suites = table(self.progress.get("suites"))
-        blocked = [*strs(self.progress.get("blocked")), *strs(self.manifest.get("long_deselected"))]
-        current = self.root / nodeid.partition("::")[0]
-        for name, path in suites.items():
-            suite = Path(str(path))
-            if name in self.reported or not current.is_relative_to(suite):
+        if self.waiting is None:
+            self.waiting = self._waiting()
+        for name in self.suites_of.get(nodeid.partition("::")[0], ()):
+            if (pending := self.waiting.get(name)) is None:
                 continue
-            needed = {test for test in required if (self.root / test.partition("::")[0]).is_relative_to(suite)}
-            failed = any((self.root / test.partition("::")[0]).is_relative_to(suite) for test in self.failed)
-            excluded = any(Path(path).is_relative_to(suite) or suite.is_relative_to(Path(path)) for path in blocked)
-            if needed and needed <= self.finished and not failed and not excluded:
+            pending.discard(nodeid)
+            if nodeid in self.failed:
+                del self.waiting[name]
+            elif not pending:
                 with Path(str(self.progress["passed"])).open("a", encoding="utf-8") as output:
                     output.write(f"{name}\n")
-                self.reported.add(name)
+                del self.waiting[name]
+
+    def _waiting(self) -> dict[str, set[str]]:
+        manifest = table(json.loads(Path(self.config.getoption("--gate-runner-lanes")).read_text(encoding="utf-8")))
+        blocked = [*strs(self.progress.get("blocked")), *strs(manifest.get("long_deselected"))]
+        blocked += [str(self.root / test.partition("::")[0]) for test in self.failed]
+        files: dict[str, set[str]] = {}
+        for test in strs(manifest.get("remaining")):
+            files.setdefault(test.partition("::")[0], set()).add(test)
+        waiting: dict[str, set[str]] = {}
+        for name, path in table(self.progress.get("suites")).items():
+            suite = Path(str(path))
+            if any(Path(found).is_relative_to(suite) or suite.is_relative_to(Path(found)) for found in blocked):
+                continue
+            for file, tests in files.items():
+                if (self.root / file).is_relative_to(suite):
+                    waiting.setdefault(name, set()).update(tests)
+                    self.suites_of.setdefault(file, []).append(name)
+        return waiting
 
     @pytest.hookimpl(optionalhook=True)
     def pytest_xdist_node_collection_finished(self, ids: list[str]) -> None:

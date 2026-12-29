@@ -58,17 +58,28 @@ def _command(repo: Path, mode: str, pytest_args: list[str], paths: tuple[str, ..
     return [*toolchain.for_stack("python").argv("coverage", repo), "run", "-m", "pytest", *pytest_args, *paths]
 
 
+def _combine_data(repo: Path, target: Path, files: list[Path]) -> bool:
+    done = subprocess.run(
+        [*toolchain.for_stack("python").argv("coverage", repo), "combine", "--keep", f"--data-file={target}", *map(str, files)],
+        cwd=repo,
+        check=False,
+        timeout=_TOOL_TIMEOUT,
+    )
+    return done.returncode == 0
+
+
 def _gather(repo: Path, target: Path) -> str | None:
     parts = sorted(p for p in target.parent.glob(f"{target.name}.*") if p.is_file())
-    if parts:
-        done = subprocess.run(
-            [*toolchain.for_stack("python").argv("coverage", repo), "combine", f"--data-file={target}", *map(str, parts)],
-            check=False,
-            timeout=_TOOL_TIMEOUT,
-        )
-        if done.returncode != 0:
+    if target.is_file():
+        parts.insert(0, target)
+    if not parts:
+        return "wrote no coverage data"
+    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+        combined = Path(tmp) / "combined"
+        if not _combine_data(repo, combined, parts):
             return "its parallel coverage data could not be combined"
-    return None if target.is_file() else "wrote no coverage data"
+        combined.replace(target)
+    return None
 
 
 def _prune(cache: Path, unit: str) -> None:
@@ -190,11 +201,18 @@ def combine(repo: Path, cache: Path, config: gate_units.Config, unit_keys: dict[
         if not file.is_file():
             sys.stderr.write(f"blueprint: no coverage data for unit {unit.name}: the floor cannot be judged\n")
             return 1
-        files.append(str(file))
+        files.append(file)
     with tempfile.TemporaryDirectory(dir=cache) as tmp:
+        readable: list[Path] = []
+        for index, file in enumerate(files):
+            validated = Path(tmp) / str(index)
+            if not _combine_data(repo, validated, [file]):
+                sys.stderr.write(f"blueprint: unreadable coverage data {file}: the floor cannot be judged\n")
+                return 1
+            readable.append(validated)
         combined = str(Path(tmp) / "combined")
         py = toolchain.for_stack("python").argv("coverage", repo)
-        steps = [[*py, "combine", "--keep", f"--data-file={combined}", *files]]
+        steps = [[*py, "combine", "--keep", f"--data-file={combined}", *map(str, readable)]]
         report = [*py, "report", f"--data-file={combined}"]
         if config.floor is not None:
             report.append(f"--fail-under={config.floor:g}")

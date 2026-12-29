@@ -188,22 +188,25 @@ def test_spell_reads_the_declared_paths(repo: Repo) -> None:
 
 
 @pytest.mark.parametrize(
-    ("warning", "stream", "command"),
+    "case",
     [
-        ("", "stdout", "lint"),
-        ("", "stdout", "lint_changed"),
-        ("", "stdout", "format_"),
-        ("", "stdout", "spell"),
-        ("", "stdout", "spell_changed"),
-        ("warning: formatter conflict", "stdout", "lint"),
-        ("warning: formatter conflict", "stdout", "format_"),
-        ("warning: formatter conflict", "stdout", "spell_changed"),
-        ("WARNING: Cannot decode file using encoding", "stderr", "lint"),
+        ("", "stdout", "lint", 0),
+        ("", "stdout", "lint_changed", 0),
+        ("", "stdout", "format_", 0),
+        ("", "stdout", "spell", 0),
+        ("", "stdout", "spell_changed", 0),
+        ("warning: formatter conflict", "stdout", "lint", 1),
+        ("warning: formatter conflict", "stdout", "format_", 1),
+        ("warning: formatter conflict", "stdout", "spell_changed", 1),
+        ("WARNING: Cannot decode file using encoding", "stderr", "lint", 1),
+        ("Assuming the corresponding module name of package 'absent' is 'absent'.", "stderr", "lint", 0),
+        ("Could not parse dependency name from url https://example.invalid/pkg", "stderr", "lint", 1),
     ],
 )
 def test_gate_refuses_tool_warnings_even_with_a_zero_exit_and_keeps_output(
-    repo: Repo, capfd: pytest.CaptureFixture[str], command: str, warning: str, stream: str
+    repo: Repo, capfd: pytest.CaptureFixture[str], case: tuple[str, str, str, int]
 ) -> None:
+    warning, stream, command, expected = case
     _repo(repo)
     script = (
         "import sys\n"
@@ -217,11 +220,11 @@ def test_gate_refuses_tool_warnings_even_with_a_zero_exit_and_keeps_output(
     repo.write("ruff.py", script)
     repo.write("codespell_lib.py", script)
     result = getattr(gate_py, command)(repo.root)
-    assert result == (1 if warning else 0)
+    assert result == expected
     captured = capfd.readouterr()
     assert "tool output retained" in captured.out
     assert "tool diagnostic retained" in captured.err
-    if warning:
+    if expected:
         assert warning in captured.out + captured.err
         assert "a warning fails the run" in captured.err
 

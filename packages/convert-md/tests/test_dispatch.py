@@ -18,7 +18,6 @@ from convert_md import (
     grade,
     select_engine,
 )
-from openpyxl import Workbook
 
 
 def test_dispatch_table_primary_engines() -> None:
@@ -63,6 +62,8 @@ def test_docx_round_trips_via_mammoth(tmp_path: Path) -> None:
 
 
 def test_xlsx_converts_with_sheet_content(tmp_path: Path) -> None:
+    from openpyxl import Workbook
+
     wb = Workbook()
     ws = wb.active
     assert ws is not None, "a fresh Workbook always has an active sheet"

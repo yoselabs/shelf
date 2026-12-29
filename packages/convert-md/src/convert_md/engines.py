@@ -23,7 +23,7 @@ class PymupdfLlmEngine:
 
     def convert(self, path: Path) -> ConversionResult:
         try:
-            import pymupdf4llm  # noqa: PLC0415
+            import pymupdf4llm
         except ImportError as exc:  # pragma: no cover
             msg = f"pymupdf4llm unavailable: {exc}"
             raise ConversionError(msg) from exc
@@ -44,7 +44,7 @@ class MammothEngine:
 
     def convert(self, path: Path) -> ConversionResult:
         try:
-            import mammoth  # noqa: PLC0415
+            import mammoth
         except ImportError as exc:  # pragma: no cover
             msg = f"mammoth unavailable: {exc}"
             raise ConversionError(msg) from exc
@@ -73,7 +73,7 @@ class MarkitdownEngine:
 
     def convert(self, path: Path) -> ConversionResult:
         try:
-            from markitdown import MarkItDown  # noqa: PLC0415
+            from markitdown import MarkItDown
         except ImportError as exc:  # pragma: no cover
             msg = f"markitdown unavailable: {exc}"
             raise ConversionError(msg) from exc
@@ -95,7 +95,7 @@ class OpenpyxlEngine:
 
     def convert(self, path: Path) -> ConversionResult:
         try:
-            from openpyxl import load_workbook  # noqa: PLC0415
+            from openpyxl import load_workbook
         except ImportError as exc:  # pragma: no cover
             msg = f"openpyxl unavailable: {exc}"
             raise ConversionError(msg) from exc
@@ -150,7 +150,7 @@ class Html2TextEngine:
 
 def _pptx_notes(path: Path) -> str:
     try:
-        from pptx import Presentation  # noqa: PLC0415
+        from pptx import Presentation
     except ImportError:  # pragma: no cover
         return ""
     try:
