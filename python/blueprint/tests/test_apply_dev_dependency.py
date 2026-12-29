@@ -18,7 +18,7 @@ if TYPE_CHECKING:
 
 _ROW = "dev.session-declared"
 _URL = "https://github.com/yoselabs/shelf"
-_REFERENCE = f"any-dev @ git+{_URL}@blueprint-v9#subdirectory=packages/any-dev"
+_REFERENCE = f"any-dev @ git+{_URL}@blueprint-v9#subdirectory=python/any-dev"
 _ADD = ["uv", "add", "--directory", "backend", "--group", "dev", _REFERENCE]
 _LOCK = ["uv", "lock", "--directory", "backend"]
 _PINNED_UV = "0.13.0"
@@ -70,7 +70,7 @@ def test_a_missing_spec_alone_has_no_fix_when_the_dependency_is_there(repo: Repo
     assert runner.calls == []
 
 
-_TAG_SOURCE = '{ git = "https://github.com/yoselabs/shelf", subdirectory = "packages/%s", tag = "blueprint-v9" }'
+_TAG_SOURCE = '{ git = "https://github.com/yoselabs/shelf", subdirectory = "python/%s", tag = "blueprint-v9" }'
 _A2KAY_SPEC = _SPEC.replace('cwd = "ui"', 'cwd = "frontend"')
 
 
@@ -120,9 +120,9 @@ def test_the_fix_runs_on_the_uv_a2kay_pins_and_leaves_a_locked_shelf_spelled_sou
     repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     shelf = tmp_path / "shelf"
-    (shelf / "packages/any-dev/src/any_dev").mkdir(parents=True)
-    (shelf / "packages/any-dev/src/any_dev/__init__.py").write_text("")
-    (shelf / "packages/any-dev/pyproject.toml").write_text(
+    (shelf / "python/any-dev/src/any_dev").mkdir(parents=True)
+    (shelf / "python/any-dev/src/any_dev/__init__.py").write_text("")
+    (shelf / "python/any-dev/pyproject.toml").write_text(
         '[project]\nname = "any-dev"\nversion = "0.1.0"\n[build-system]\nrequires = ["hatchling"]\nbuild-backend = "hatchling.build"\n'
         '[tool.hatch.build.targets.wheel]\npackages = ["src/any_dev"]\n'
     )
@@ -137,6 +137,6 @@ def test_the_fix_runs_on_the_uv_a2kay_pins_and_leaves_a_locked_shelf_spelled_sou
     done = apply.apply(repo.root, _ROW, yes=True, runner=_pinned_uv, env=repo.env)
     assert done.applied is True, done.message
     written = tomllib.loads((repo.root / "backend/pyproject.toml").read_text())
-    assert written["tool"]["uv"]["sources"]["any-dev"] == {"git": url, "subdirectory": "packages/any-dev", "tag": "blueprint-v9"}
+    assert written["tool"]["uv"]["sources"]["any-dev"] == {"git": url, "subdirectory": "python/any-dev", "tag": "blueprint-v9"}
     assert shelf_sources.problems(written) == []
     assert _pinned_uv(["uv", "lock", "--locked", "--directory", "backend"], repo.root) == 0

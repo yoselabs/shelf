@@ -22,12 +22,12 @@ def test_empty_upgrade_checks_convergence_without_processes(
     (tmp_path / ".config").mkdir()
     (tmp_path / ".config/blueprint.toml").write_text("")
     (tmp_path / "pyproject.toml").write_text(
-        '[tool.uv.sources]\nany-agent={git="https://github.com/yoselabs/shelf",subdirectory="packages/any-agent",tag="blueprint-v1"}\n'
+        '[tool.uv.sources]\nany-agent={git="https://github.com/yoselabs/shelf",subdirectory="python/any-agent",tag="blueprint-v1"}\n'
     )
     tag = "blueprint-v0" if state == "stale" else "blueprint-v1"
     url = "https://example.com/foreign" if state == "foreign" else "https://github.com/yoselabs/shelf"
     if state != "missing":
-        text = f'[[package]]\nname="any-agent"\nversion="1"\nsource={{git="{url}?subdirectory=packages/any-agent&tag={tag}#abc"}}\n'
+        text = f'[[package]]\nname="any-agent"\nversion="1"\nsource={{git="{url}?subdirectory=python/any-agent&tag={tag}#abc"}}\n'
         (tmp_path / "uv.lock").write_text("[invalid" if state == "malformed" else text)
     monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v1")
     monkeypatch.setattr(upgrade, "locate", lambda repo, env: (repo, "."))
@@ -53,11 +53,11 @@ def test_converged_real_render_and_lock_are_a_zero_write_rerun(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     (tmp_path / "pyproject.toml").write_text(
-        '[tool.uv.sources]\nany-agent={git="https://github.com/yoselabs/shelf",subdirectory="packages/any-agent",tag="blueprint-v1"}\n'
+        '[tool.uv.sources]\nany-agent={git="https://github.com/yoselabs/shelf",subdirectory="python/any-agent",tag="blueprint-v1"}\n'
     )
     (tmp_path / "uv.lock").write_text(
         '[[package]]\nname="any-agent"\nsource={git="https://github.com/yoselabs/shelf'
-        '?subdirectory=packages%2Fany-agent&tag=blueprint-v1#abc"}\n'
+        '?subdirectory=python%2Fany-agent&tag=blueprint-v1#abc"}\n'
     )
     upgrade_steps.render.write(tmp_path)
     monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v1")
@@ -80,7 +80,7 @@ def test_empty_upgrade_ignores_findings_that_render_cannot_fix(
         (tmp_path / ".config/blueprint.toml").write_text("")
     if case == "unused-source":
         (tmp_path / "pyproject.toml").write_text(
-            '[tool.uv.sources]\nany-agent={git="https://github.com/yoselabs/shelf",subdirectory="packages/any-agent",tag="blueprint-v1"}\n'
+            '[tool.uv.sources]\nany-agent={git="https://github.com/yoselabs/shelf",subdirectory="python/any-agent",tag="blueprint-v1"}\n'
         )
         (tmp_path / "uv.lock").write_text('[[package]]\nname="consumer"\nversion="1"\nsource={virtual="."}\n')
     if case == "real-templates":

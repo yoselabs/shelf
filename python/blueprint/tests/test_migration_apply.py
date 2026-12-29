@@ -20,7 +20,7 @@ if TYPE_CHECKING:
 def _proposal(repo: Path) -> MigrationPlan:
     (repo / "pyproject.toml").write_bytes(
         b'[tool.uv.sources]\r\nany-agent = { git = "https://github.com/yoselabs/shelf", '
-        b'subdirectory = "packages/any-agent", tag = "blueprint-v0.1" } # held\r\n'
+        b'subdirectory = "python/any-agent", tag = "blueprint-v0.1" } # held\r\n'
     )
     run = Run(Profile("library", (), (), (), None), "set", (), ())
     return plan.build(run, repo=repo, target="blueprint-v1")

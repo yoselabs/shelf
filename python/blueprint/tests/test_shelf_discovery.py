@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint.shelf_discovery import discover as _discover
 
-from blueprint import shelf_sources
+from blueprint import shelf_snapshot, shelf_sources
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -26,7 +26,9 @@ def discover(repo_root, target_tag):
 
 
 def source(name: str, tag: str = "blueprint-v0.30.0") -> str:
-    return f'{name} = {{ git = "{URL}", tag = "{tag}", subdirectory = "packages/{name}" }}\n'
+    known = name in shelf_snapshot.packaged_versions()
+    folder = shelf_snapshot.subdirectory(name) if known else shelf_snapshot.legacy_subdirectory(name)
+    return f'{name} = {{ git = "{URL}", tag = "{tag}", subdirectory = "{folder}" }}\n'
 
 
 @pytest.fixture
@@ -161,7 +163,7 @@ def test_rename_entries_have_unique_identities_and_exact_before_values(tmp_path:
 
 
 def test_direct_git_requirement_moves_with_the_snapshot_without_a_source_table(tmp_path: Path, offline) -> None:
-    requirement = f"any-agent @ git+{URL}@blueprint-v0.30.0#subdirectory=packages/any-agent"
+    requirement = f"any-agent @ git+{URL}@blueprint-v0.30.0#subdirectory=python/any-agent"
     (tmp_path / "pyproject.toml").write_text(f'[project]\ndependencies = ["{requirement}"]')
     (entry,) = discover(tmp_path, TARGET)
     assert entry.status == "ready"

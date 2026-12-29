@@ -172,7 +172,7 @@ target-version = "py312"
 "a2atlassian".msg = "A shelf package must not import a consumer app (the arrow points up into the apps); see AGENTS.md, The one invariant."
 
 [tool.pytest.ini_options]
-pythonpath = ["..", "any-document-store/tests"]
+pythonpath = [".", "..", "any-document-store/tests"]
 test_budget_s = "20"
 consider_namespace_packages = true
 timeout = 900

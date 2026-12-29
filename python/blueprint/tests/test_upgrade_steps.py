@@ -22,7 +22,7 @@ def test_upgrade_steps_publish_or_restore_every_original(
     manifest = tmp_path / "pyproject.toml"
     manifest.write_bytes(
         b'[tool.uv.sources]\nany-agent = { git = "https://github.com/yoselabs/shelf", '
-        b'subdirectory = "packages/any-agent", tag = "blueprint-v0.1" }\n'
+        b'subdirectory = "python/any-agent", tag = "blueprint-v0.1" }\n'
     )
     lock = tmp_path / "uv.lock"
     lock.write_bytes(b"# original lock\r\n")
@@ -44,7 +44,7 @@ def test_upgrade_steps_publish_or_restore_every_original(
         calls.append(step)
         lock.write_bytes(
             b'[[package]]\nname="any-agent"\nsource={git="https://github.com/yoselabs/shelf'
-            b'?subdirectory=packages/any-agent&tag=blueprint-v1#abc"}\n'
+            b'?subdirectory=python/any-agent&tag=blueprint-v1#abc"}\n'
         )
         if failure == step:
             message = f"injected {step} failure"
@@ -111,7 +111,7 @@ def _steps_assert_report(result: upgrade.Upgraded, capsys: pytest.CaptureFixture
 def test_upgrade_runs_each_lock_owner_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, workspace: bool) -> None:
     manifest = (
         '[tool.uv.sources]\nany-agent = { git = "https://github.com/yoselabs/shelf", '
-        'subdirectory = "packages/any-agent", tag = "blueprint-v0.1" }\n'
+        'subdirectory = "python/any-agent", tag = "blueprint-v0.1" }\n'
     )
     for folder in (tmp_path, tmp_path / "backend"):
         folder.mkdir(exist_ok=True)
@@ -162,7 +162,7 @@ def test_upgrade_real_render_is_included_in_publication(tmp_path: Path, monkeypa
     manifest = tmp_path / "pyproject.toml"
     manifest.write_text(
         '[tool.uv.sources]\nany-agent = { git = "https://github.com/yoselabs/shelf", '
-        'subdirectory = "packages/any-agent", tag = "blueprint-v0.1" }\n'
+        'subdirectory = "python/any-agent", tag = "blueprint-v0.1" }\n'
     )
     audit = Run(Profile("library", (), (), (), None), "", (), ())
     proposal = plan.build(audit, repo=tmp_path, target="blueprint-v1", projects=(".",))
@@ -178,7 +178,7 @@ def test_upgrade_step_restore_failure_reports_exit_three_and_continues(
     manifest = tmp_path / "pyproject.toml"
     original = (
         b'[tool.uv.sources]\nany-agent = { git = "https://github.com/yoselabs/shelf", '
-        b'subdirectory = "packages/any-agent", tag = "blueprint-v0.1" }\n'
+        b'subdirectory = "python/any-agent", tag = "blueprint-v0.1" }\n'
     )
     manifest.write_bytes(original)
     lock = tmp_path / "uv.lock"

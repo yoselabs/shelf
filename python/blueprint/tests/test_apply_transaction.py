@@ -26,7 +26,7 @@ def _the_cli_runs_with_the_repos_fake_tools(repo: Repo, monkeypatch: pytest.Monk
 
 
 _PY = '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n'
-_SOURCE = '[tool.uv.sources]\n{name} = {{git="https://github.com/yoselabs/shelf", subdirectory="packages/{name}", tag="{tag}"}}\n'
+_SOURCE = '[tool.uv.sources]\n{name} = {{git="https://github.com/yoselabs/shelf", subdirectory="python/{name}", tag="{tag}"}}\n'
 _PART = ".config/blueprint/shell.just"
 _LEGACY_IMPORT = f"import '{_PART}'\n\nmine:\n    echo mine\n"
 

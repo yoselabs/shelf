@@ -118,3 +118,8 @@ def detected_stack_roots(repo: Path) -> tuple[tuple[str, str], ...]:
 def python_stack_folder(repo: Path) -> str:
     roots = dict(detected_stack_roots(repo))
     return roots.get("python-uv") or roots.get("python") or "."
+
+
+def recipe_project_manifest(repo: Path, kind: str) -> str:
+    folder = python_stack_folder(repo) if kind == "library" else "."
+    return (Path(folder) / uv_tool.PROJECT).as_posix()

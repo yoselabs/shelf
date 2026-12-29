@@ -50,7 +50,7 @@ def _upgrade_fixture(repo: Path) -> MigrationPlan:
         folder.mkdir(exist_ok=True)
         (folder / "pyproject.toml").write_bytes(
             b'[tool.uv.sources]\r\nany-agent = { git = "https://github.com/yoselabs/shelf", '
-            b'subdirectory = "packages/any-agent", tag = "blueprint-v0.1" } # held\r\n'
+            b'subdirectory = "python/any-agent", tag = "blueprint-v0.1" } # held\r\n'
         )
     (repo / "pyproject.toml").chmod(0o640)
     return plan.build(Run(Profile("library", (), (), (), None), "", (), ()), repo=repo, target="blueprint-v1", projects=(".",))

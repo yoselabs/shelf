@@ -91,7 +91,7 @@ def test_apply_renames_the_source_the_dependency_and_the_folder_and_moves_the_im
     status.apply(repo.root, repo.env, _found(repo).digest)
     manifest = (repo.root / "backend/pyproject.toml").read_text()
     assert 'dependencies = ["any-agent", "layered-config", "pydantic-settings>=2.5,<3"]' in manifest
-    assert f'layered-config = {{ {_GIT}, subdirectory = "packages/layered-config", tag = "blueprint-v2" }}' in manifest
+    assert f'layered-config = {{ {_GIT}, subdirectory = "python/layered-config", tag = "blueprint-v2" }}' in manifest
     assert "settings-base" not in manifest
     assert (repo.root / _CONFIG).read_text() == "from layered_config.env import SecretsFileModeError, SecretsFileSource\n"
     again = _found(repo)

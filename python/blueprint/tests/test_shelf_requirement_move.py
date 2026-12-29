@@ -108,9 +108,9 @@ def test_shelf_git_requirements_move_with_the_sources_and_the_second_plan_is_emp
     assert {f"tool.uv.override-dependencies[{n}]" for n in range(4)} <= selectors
     assert {"tool.uv.constraint-dependencies[0]", "dependency-groups.dev[0]", "tool.uv.sources.gate-runner.tag"} <= selectors
     patched = prepare_patch(tmp_path, first, first.digest)["pyproject.toml"]
-    assert patched == MANIFEST.replace(OLD, TARGET)
+    assert patched == MANIFEST.replace(OLD, TARGET).replace("packages/", "python/")
     (tmp_path / "pyproject.toml").write_text(patched, encoding="utf-8")
-    assert tomllib.loads(patched)["tool"]["uv"]["override-dependencies"][0].endswith(f"@{TARGET}#subdirectory=packages/atomic-io")
+    assert tomllib.loads(patched)["tool"]["uv"]["override-dependencies"][0].endswith(f"@{TARGET}#subdirectory=python/atomic-io")
     assert _plan(tmp_path).entries == ()
 
 
@@ -120,7 +120,7 @@ def test_requirement_markers_extras_and_spacing_survive_the_move(tmp_path: Path)
     )
     first = _plan(tmp_path)
     patched = prepare_patch(tmp_path, first, first.digest)["pyproject.toml"]
-    assert patched == (tmp_path / "pyproject.toml").read_text().replace(OLD, TARGET)
+    assert patched == (tmp_path / "pyproject.toml").read_text().replace(OLD, TARGET).replace("packages/", "python/")
 
 
 @pytest.mark.parametrize(
@@ -128,8 +128,8 @@ def test_requirement_markers_extras_and_spacing_survive_the_move(tmp_path: Path)
     [
         ("any-widget @ git+https://github.com/someone/any-widget@v1", "not the shelf repository"),
         (f"child-env @ git+{URL}@main#subdirectory=packages/child-env", "not a blueprint-v snapshot"),
-        (f"child-env @ git+{URL}@{OLD}#subdirectory=packages/other", "subdirectory must be packages/child-env"),
-        (f"child-env @ git+{URL}@{OLD}", "subdirectory must be packages/child-env"),
+        (f"child-env @ git+{URL}@{OLD}#subdirectory=packages/other", "subdirectory must be python/child-env"),
+        (f"child-env @ git+{URL}@{OLD}", "subdirectory must be python/child-env"),
         (f"child-env @ {URL}/archive/main.zip", "not a git+ requirement"),
     ],
 )
@@ -146,7 +146,7 @@ def test_a_requirement_that_cannot_move_is_blocked_with_its_name_and_fix(tmp_pat
 
 
 def test_requirements_already_at_the_target_produce_no_entries(tmp_path: Path) -> None:
-    _write(tmp_path, MANIFEST.replace(OLD, TARGET))
+    _write(tmp_path, MANIFEST.replace(OLD, TARGET).replace("packages/", "python/"))
     assert _plan(tmp_path).entries == ()
 
 

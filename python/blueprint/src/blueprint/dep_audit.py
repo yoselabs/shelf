@@ -24,6 +24,7 @@ from typing import TYPE_CHECKING
 
 from blueprint.exemption import Shape
 from blueprint.model import as_strs, as_tables
+from blueprint.model_walk import repository_root
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -110,7 +111,7 @@ def mark_unjudged(repo: Path, reason: str) -> None:
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", maxsplit=1)[0])
     parser.add_argument("--repo", type=Path, default=Path.cwd())
-    parser.add_argument("--exceptions", type=Path, help=f"the exceptions (default: {EXCEPTIONS} under --repo)")
+    parser.add_argument("--exceptions", type=Path, help=f"the exceptions (default: {EXCEPTIONS} under --repo, else under its repository)")
     parser.add_argument("--today", type=date.fromisoformat, default=date.today(), help="the date the exceptions are judged on")  # noqa: DTZ011
     args = parser.parse_args(argv)
     try:
@@ -123,6 +124,8 @@ def main(argv: Sequence[str] | None = None) -> int:
         mark_unjudged(args.repo, "dep-audit could not ask the advisory service")
         return 0
     exceptions = args.exceptions or args.repo / EXCEPTIONS
+    if args.exceptions is None and not exceptions.is_file():
+        exceptions = repository_root(args.repo) / EXCEPTIONS
     table = tomllib.loads(exceptions.read_text(encoding="utf-8")) if exceptions.is_file() else {}
     bad = problems(advisories(report), table.get("exception", []), args.today)
     for line in bad:

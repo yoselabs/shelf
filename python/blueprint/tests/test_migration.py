@@ -176,7 +176,7 @@ def test_live_green_audit_still_proposes_snapshot_and_binds_original_bytes(tmp_p
     manifest = tmp_path / "pyproject.toml"
     manifest.write_bytes(
         b'[tool.uv.sources]\r\nany-agent = { git = "https://github.com/yoselabs/shelf", '
-        b'subdirectory = "packages/any-agent", tag = "blueprint-v0.1" }\r\n'
+        b'subdirectory = "python/any-agent", tag = "blueprint-v0.1" }\r\n'
     )
     run = replace(audit(), rows=(), problems=())
     value = plan.build(run, repo=tmp_path, target="blueprint-v1")
@@ -213,7 +213,7 @@ def test_a_rename_the_map_expresses_is_approvable_not_manual(tmp_path: Path) -> 
     assert value.blockers == ()
     assert {entry.selector: (entry.before, entry.after) for entry in value.entries if entry.file} == {
         "tool.uv.sources.any-gate.tag": ("blueprint-v0.1", "blueprint-v1"),
-        "tool.uv.sources.any-gate.subdirectory": ("packages/any-gate", "packages/gate-runner"),
+        "tool.uv.sources.any-gate.subdirectory": ("packages/any-gate", "python/gate-runner"),
         "tool.uv.sources.any-gate": ("any-gate", "gate-runner"),
         "project.dependencies[0]": ("any-gate>=1", "gate-runner>=1"),
     }
@@ -223,7 +223,7 @@ def test_a_rename_the_map_cannot_express_blocks_the_whole_decision_with_a_step_t
     (tmp_path / "pyproject.toml").write_text(
         f'[project]\ndependencies = ["any-gate", "gate-runner"]\n[tool.uv.sources]\n'
         f'any-gate = {{ git = "{_GIT}", subdirectory = "packages/any-gate", tag = "blueprint-v0.1" }}\n'
-        f'gate-runner = {{ git = "{_GIT}", subdirectory = "packages/gate-runner", tag = "blueprint-v0.1" }}\n',
+        f'gate-runner = {{ git = "{_GIT}", subdirectory = "python/gate-runner", tag = "blueprint-v0.1" }}\n',
         encoding="utf-8",
     )
     value = plan.build(audit(), repo=tmp_path, target="blueprint-v1")
@@ -249,7 +249,7 @@ def test_discovery_binds_exactly_the_bytes_it_parsed(tmp_path: Path, monkeypatch
     path = tmp_path / "pyproject.toml"
     original = (
         b'[tool.uv.sources]\nany-agent = { git = "https://github.com/yoselabs/shelf", '
-        b'subdirectory = "packages/any-agent", tag = "blueprint-v0.1" }\n'
+        b'subdirectory = "python/any-agent", tag = "blueprint-v0.1" }\n'
     )
     path.write_bytes(original)
     read = migration_snapshot.read_snapshot
@@ -273,7 +273,7 @@ def test_scoping_cannot_split_a_workspace_snapshot_decision(tmp_path: Path, memb
         folder.mkdir()
         (folder / "pyproject.toml").write_text(
             '[tool.uv.sources]\nany-agent = { git = "https://github.com/yoselabs/shelf", '
-            'subdirectory = "packages/any-agent", tag = "blueprint-v0.1" }\n',
+            'subdirectory = "python/any-agent", tag = "blueprint-v0.1" }\n',
             encoding="utf-8",
         )
     value = plan.build(audit(), repo=tmp_path, target="blueprint-v1", projects=(member,))
@@ -348,12 +348,12 @@ def test_the_digest_names_the_content_not_the_disk_ids_of_the_files() -> None:
 def test_release_impact_comes_from_the_packaged_inventory_and_the_lock(tmp_path: Path) -> None:
     (tmp_path / "pyproject.toml").write_text(
         '[project]\nname = "app"\nversion = "0"\ndependencies = ["any-agent"]\n[tool.uv.sources]\n'
-        'any-agent = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-agent", tag = "blueprint-v0.1" }\n',
+        'any-agent = { git = "https://github.com/yoselabs/shelf", subdirectory = "python/any-agent", tag = "blueprint-v0.1" }\n',
         encoding="utf-8",
     )
     (tmp_path / "uv.lock").write_text(
         'version = 1\n[[package]]\nname = "any-agent"\nversion = "0.0.1"\n'
-        'source = { git = "https://github.com/yoselabs/shelf?subdirectory=packages/any-agent&tag=blueprint-v0.1#abc" }\n',
+        'source = { git = "https://github.com/yoselabs/shelf?subdirectory=python/any-agent&tag=blueprint-v0.1#abc" }\n',
         encoding="utf-8",
     )
     value = plan.build(replace(audit(), rows=(), problems=()), repo=tmp_path, target="blueprint-v1")

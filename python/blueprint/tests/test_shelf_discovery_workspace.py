@@ -70,13 +70,13 @@ def test_nearest_workspace_cannot_be_bypassed_by_outer_membership(tmp_path: Path
 def test_member_leftover_lock_does_not_split_snapshot_owner(tmp_path: Path) -> None:
     (tmp_path / "pyproject.toml").write_text(
         '[tool.uv.workspace]\nmembers = ["packages/*"]\n[tool.uv.sources]\n'
-        f'verbs = {{git = "{URL}", tag = "blueprint-v0.1.0", subdirectory = "packages/verbs"}}'
+        f'verbs = {{git = "{URL}", tag = "blueprint-v0.1.0", subdirectory = "python/verbs"}}'
     )
     member = tmp_path / "packages/member"
     member.mkdir(parents=True)
     (member / "uv.lock").write_text("")
     (member / "pyproject.toml").write_text(
-        f'[tool.uv.sources]\nany-agent = {{git = "{URL}", tag = "{TARGET}", subdirectory = "packages/any-agent"}}'
+        f'[tool.uv.sources]\nany-agent = {{git = "{URL}", tag = "{TARGET}", subdirectory = "python/any-agent"}}'
     )
     entries = discover(tmp_path, TARGET)
     assert entries
@@ -103,7 +103,7 @@ def test_directory_named_like_a_decision_namespace_does_not_split_owner(tmp_path
     (tmp_path / "pyproject.toml").write_text("[tool.uv.sources]\nverbs = {workspace = true, editable = false}")
     directory = tmp_path / "shelf-workspace-source"
     directory.mkdir()
-    (directory / "pyproject.toml").write_text(f'[tool.uv.sources]\nverbs = {{git = "{URL}", tag = "old", subdirectory = "packages/verbs"}}')
+    (directory / "pyproject.toml").write_text(f'[tool.uv.sources]\nverbs = {{git = "{URL}", tag = "old", subdirectory = "python/verbs"}}')
     entries = discover(tmp_path, TARGET)
     assert len(entries) == 2
     blocker = next(entry for entry in entries if entry.status == "blocked")
@@ -114,7 +114,7 @@ def test_directory_named_like_a_decision_namespace_does_not_split_owner(tmp_path
 
 def test_renamed_source_with_new_subdirectory_emits_no_noop(tmp_path: Path) -> None:
     (tmp_path / "pyproject.toml").write_text(
-        f'[tool.uv.sources]\nany-gate = {{git = "{URL}", tag = "old", subdirectory = "packages/gate-runner"}}'
+        f'[tool.uv.sources]\nany-gate = {{git = "{URL}", tag = "old", subdirectory = "python/gate-runner"}}'
     )
     entries = discover(tmp_path, TARGET)
     assert entries
@@ -125,7 +125,7 @@ def test_renamed_source_with_new_subdirectory_emits_no_noop(tmp_path: Path) -> N
 @pytest.mark.parametrize("shelf_use", [False, True])
 def test_lockless_nonmember_fixture_cannot_block_root(tmp_path: Path, *, shelf_use: bool) -> None:
     (tmp_path / "pyproject.toml").write_text(
-        f'[tool.uv.workspace]\nmembers = []\n[tool.uv.sources]\nverbs = {{git = "{URL}", tag = "old", subdirectory = "packages/verbs"}}'
+        f'[tool.uv.workspace]\nmembers = []\n[tool.uv.sources]\nverbs = {{git = "{URL}", tag = "old", subdirectory = "python/verbs"}}'
     )
     fixture = tmp_path / "evals/architecture-review/fixtures"
     fixture.mkdir(parents=True)
@@ -144,7 +144,7 @@ def test_excluded_shelf_project_is_an_independent_ready_owner(tmp_path: Path) ->
     (tmp_path / "pyproject.toml").write_text('[tool.uv.workspace]\nmembers = ["packages/*"]\nexclude = ["packages/excluded"]')
     excluded = tmp_path / "packages/excluded"
     excluded.mkdir(parents=True)
-    (excluded / "pyproject.toml").write_text(f'[tool.uv.sources]\nverbs = {{git = "{URL}", tag = "old", subdirectory = "packages/verbs"}}')
+    (excluded / "pyproject.toml").write_text(f'[tool.uv.sources]\nverbs = {{git = "{URL}", tag = "old", subdirectory = "python/verbs"}}')
     (entry,) = discover(tmp_path, TARGET)
     assert entry.status == "ready"
     assert entry.decision_id == "packages/excluded/shelf-snapshot"

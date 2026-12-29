@@ -123,3 +123,15 @@ def test_a_pip_audit_that_is_not_installed_is_exit_two_not_the_offline_pass(tmp_
     assert dep_audit.main(["--repo", str(tmp_path / "r")]) == 2
     assert "pip-audit is not installed" in capsys.readouterr().err
     assert not (tmp_path / "r" / ".git" / "gate-unjudged").exists()
+
+
+def test_a_stack_in_its_own_folder_reads_the_repositorys_exceptions(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = tmp_path / "repo"
+    (repo / ".config/dep-audit").mkdir(parents=True)
+    (repo / "python").mkdir()
+    subprocess.run(["git", "init", "-q", str(repo)], check=True)
+    fake_uv(tmp_path, monkeypatch, run=f"echo '{json.dumps(REPORT)}'")
+    (repo / ".config/dep-audit/exceptions.toml").write_text(
+        '[[exception]]\npackage = "p"\nversion = "1.0"\nids = ["A-1"]\nreason = "triage"\nuntil = 2026-12-26\n', encoding="utf-8"
+    )
+    assert dep_audit.main(["--repo", str(repo / "python"), "--today", "2026-11-26"]) == 0

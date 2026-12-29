@@ -5,7 +5,7 @@ import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import code_files, config, gate_graph, gate_js, hook_config, versions
+from blueprint import code_files, gate_graph, gate_js, hook_config, stack_manifests, versions
 from blueprint.concerns.stacks.profile_data import load_profiles
 from blueprint.model import FixedBy, check, failing, not_applicable, not_set_up, passing, toml_table, uses_beads
 from blueprint.tools import biome as biome_tool
@@ -52,7 +52,8 @@ _INSTALL = (
 
 
 def _rust_just(ctx: Context) -> bool:
-    groups = toml_table(ctx.toml(config.manifest(ctx.repo).relative_to(ctx.repo).as_posix()), "dependency-groups")
+    manifest = stack_manifests.recipe_project_manifest(ctx.repo, ctx.profile.kind)
+    groups = toml_table(ctx.toml(manifest), "dependency-groups")
     return any(isinstance(deps, list) and any(str(d).startswith("rust-just") for d in deps) for deps in groups.values())
 
 
