@@ -10,6 +10,7 @@ from blueprint.approvals import local_today
 from blueprint.model import Verdict
 from blueprint.runner import run, run_audit
 
+from packages.blueprint.tests.apply_plan_support import audit_checks
 from packages.blueprint.tests.test_audit_sharing import count_children
 
 if TYPE_CHECKING:
@@ -137,6 +138,7 @@ def test_the_fix_is_listed_in_the_plan_and_changes_its_digest(repo: Repo) -> Non
 
 @pytest.mark.long
 def test_apply_runs_the_listed_fix(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    audit_checks(monkeypatch, _ROW)
     _node_script_project(repo)
     repo.commit()
     seen: list[str] = []

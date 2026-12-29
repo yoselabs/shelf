@@ -52,6 +52,7 @@ MODULES = (
     "dev.session",
     "agents.agents",
     "agents.allowlist",
+    "agents.gate_allowlist",
 )
 
 
