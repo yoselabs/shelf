@@ -10,9 +10,8 @@ from blueprint.approvals import local_today
 from blueprint.model import Verdict
 from blueprint.runner import run, run_audit
 
-from packages.blueprint.tests.test_audit_sharing import count_children
-
 from packages.blueprint.tests.apply_plan_support import audit_checks
+from packages.blueprint.tests.test_audit_sharing import count_children
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
