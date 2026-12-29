@@ -33,7 +33,7 @@ In order:
    `test-all` uses eight workers only when load leaves eight CPUs and 8 GB is free; otherwise the configured workers or fewer.
 6. `consumer_replay`: **a2kay only** by default, selected from `.config/consumer-replay/consumers.toml`, with the record in
    `.blueprint-replay/<sha>.json`. An original green trial from any worktree can be
-   reused for release-only changes when the consumer set and every fetched `origin/main` commit still match. The new candidate must
+   reused for any commit with identical installed content when the trial configuration, consumer set and every fetched `origin/main` commit still match. The new candidate must
    install and upgrade a2kay: plan, apply without verification, empty plan-after, moved pin; no gate steps. A failure or a
    consumer moving before recording runs the full trial. Success writes a green record with `reused_from`, accepted by the tag guard.
    Records without consumer commits and records already reused cannot be sources. `--fresh` forces the full trial; preview and custom
@@ -43,7 +43,15 @@ In order:
    authorize a release. The tag guard requires the green a2kay result. `corpus_diff` still surveys the corpus.
 7. `release_blueprint.py check`, then the annotated tags, all on that commit; `tag` still refuses without the green record.
 
-Whole-guard and consumer-trial reuse permit only in-place changes with the same file mode: package versions and dependency floors raised to a bumped workspace
+Trial content is every Git entry's path, mode and blob under each Python workspace member, except its `tests/` folder and
+`CHANGELOG.md`; current member builds ship neither. Entire member manifests, docs, templates and data count conservatively.
+Also counted: the workspace's `uv.lock`, `.python-version`, `uv.toml`, its pyproject's `project`, `build-system` and `tool.uv`
+tables, declared Node workspace folders' whole trees, `.config/consumer-replay/`, and every entry under the workspace's
+`tools/consumer_replay/`, `tools/release_blueprint/` and `tools/workspace/` (the workspace helper is a package folder).
+Unreadable inputs require a full trial. Version declarations count: bump first, trial the bumped commit, then tag.
+Unrelated shelf settings and tools outside those trial tool folders do not count.
+
+Whole-guard (check-all) reuse separately permits only in-place changes with the same file mode: package versions and dependency floors raised to a bumped workspace
 package's new version, corresponding catalog releases and catalog rows, package CHANGELOG text, workspace versions and those floors in
 `uv.lock`, and a release inventory matching the new commit's manifests and policy. Every other change forces these guards to run, including
 third-party lock versions, hashes or sources; added or deleted files; code; tools; tests; tool versions; source policy; and the justfile.
