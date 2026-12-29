@@ -2,7 +2,7 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
-## Unreleased
+## 0.2.0
 
 - 0.1.1: session titles use `any_printable.one_line` for terminal/control cleaning; local colon replacement, 60-character cap and ellipsis policy unchanged.
 

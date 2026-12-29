@@ -2,7 +2,7 @@
 name = "any-agent-session"
 kind = "any-lib"
 tier = "T1"
-release = "any-agent-session-v0.1.1"
+release = "any-agent-session-v0.2.0"
 capability = "Stop guessing who holds a lock or wrote a line: which agent session runs this process (Claude Code desktop or CLI, Codex, CI, a person by hand) and its human title, read from the files the agent already keeps, on any OS, never raising."
 implementation = "ours"
 status = "candidate"

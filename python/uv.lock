@@ -317,7 +317,7 @@ dev = [
 
 [[package]]
 name = "any-agent-session"
-version = "0.1.1"
+version = "0.2.0"
 source = { editable = "any-agent-session" }
 dependencies = [
     { name = "any-printable" },
@@ -818,7 +818,7 @@ dev = [
 
 [[package]]
 name = "any-knowledge"
-version = "0.6.0"
+version = "0.7.0"
 source = { editable = "any-knowledge" }
 
 [package.dev-dependencies]
@@ -839,7 +839,7 @@ dev = [
 
 [[package]]
 name = "any-lease"
-version = "0.6.0"
+version = "0.7.0"
 source = { editable = "any-lease" }
 dependencies = [
     { name = "content-digest" },
@@ -1267,7 +1267,7 @@ dev = [
 
 [[package]]
 name = "any-printable"
-version = "0.2.0"
+version = "0.3.0"
 source = { editable = "any-printable" }
 
 [package.dev-dependencies]
@@ -1961,7 +1961,7 @@ wheels = [
 
 [[package]]
 name = "async-scope"
-version = "0.6.0"
+version = "0.7.0"
 source = { editable = "async-scope" }
 
 [package.optional-dependencies]
@@ -2014,7 +2014,7 @@ wheels = [
 
 [[package]]
 name = "atomic-io"
-version = "0.5.0"
+version = "0.6.0"
 source = { editable = "atomic-io" }
 
 [package.dev-dependencies]
@@ -2171,7 +2171,7 @@ wheels = [
 
 [[package]]
 name = "blueprint"
-version = "0.50.0"
+version = "0.51.0"
 source = { editable = "blueprint" }
 dependencies = [
     { name = "any-knowledge" },
@@ -2662,7 +2662,7 @@ wheels = [
 
 [[package]]
 name = "child-env"
-version = "0.5.0"
+version = "0.6.0"
 source = { editable = "child-env" }
 
 [package.dev-dependencies]
@@ -2764,7 +2764,7 @@ wheels = [
 
 [[package]]
 name = "content-digest"
-version = "0.4.0"
+version = "0.5.0"
 source = { editable = "content-digest" }
 
 [package.dev-dependencies]
@@ -3702,7 +3702,7 @@ dev = [
 
 [[package]]
 name = "gate-runner"
-version = "0.17.0"
+version = "0.18.0"
 source = { editable = "gate-runner" }
 dependencies = [
     { name = "any-agent-session" },
@@ -3739,7 +3739,7 @@ dev = [
 
 [[package]]
 name = "gate-runner-python"
-version = "0.7.0"
+version = "0.8.0"
 source = { editable = "gate-runner-python" }
 dependencies = [
     { name = "any-printable" },
@@ -6700,7 +6700,7 @@ wheels = [
 
 [[package]]
 name = "process-lock"
-version = "0.7.0"
+version = "0.8.0"
 source = { editable = "process-lock" }
 dependencies = [
     { name = "stream-proc" },
@@ -8462,7 +8462,7 @@ dev = [
 
 [[package]]
 name = "stream-proc"
-version = "0.23.0"
+version = "0.24.0"
 source = { editable = "stream-proc" }
 dependencies = [
     { name = "async-scope" },

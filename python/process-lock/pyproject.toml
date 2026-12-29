@@ -1,13 +1,13 @@
 [project]
 name = "process-lock"
-version = "0.7.0"
+version = "0.8.0"
 description = "One process owns a path: an exclusive flock the kernel drops when its holder dies, with blocking acquire (timeout, waiting callback), a JSON holder record readable without the lock, stale-holder break (opt-in), a separate non-reentrant acquire, never inherited by a child."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]
 requires-python = ">=3.12"
 license = "Apache-2.0"
 dependencies = [
-    "stream-proc>=0.10.0,<1",
+    "stream-proc>=0.24.0,<1",
 ]
 
 [dependency-groups]

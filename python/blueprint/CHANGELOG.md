@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.51.0
 
 - The shelf's Python packages live in `python/<name>` and its TypeScript packages in `typescript/<name>`. An upgrade rewrites each shelf source's subdirectory together with its tag; old tags on `packages/<name>` keep working.
 - Python projects in a `python/` folder: the agent allowlist runs `just` through `uv run --project python`, the `rust-just` pin is read from that project, and `dep-audit` falls back to the repository's exceptions file.
