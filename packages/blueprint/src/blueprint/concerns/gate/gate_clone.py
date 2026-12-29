@@ -231,7 +231,7 @@ def clean_clone(ctx: Context) -> Finding:
     if ctx.env.get(TREE_ENV) == WORKING_TREE:
         return _working_tree_pass(ctx, budget)
     timings = _CloneTimings()
-    with scratch_root(CLONE_PREFIX) as tmp:
+    with scratch_root(CLONE_PREFIX, home=Path(ctx.env["HOME"])) as tmp:
         with timings.stage("clone") as stage:
             clone = audit_clone.clone_head(ctx, Path(tmp))
             stage.passed = clone is not None and clone.returncode == 0
@@ -252,7 +252,7 @@ def clean_clone(ctx: Context) -> Finding:
 
 
 def _commit_to_verify(ctx: Context, judged: Finding, budget: object, uncommitted: list[str]) -> Finding:
-    with scratch_root(SNAPSHOT_PREFIX) as tmp:
+    with scratch_root(SNAPSHOT_PREFIX, home=Path(ctx.env["HOME"])) as tmp:
         if not audit_clone.snapshot(ctx, Path(tmp)):
             return judged
         snapshot_timings = _CloneTimings(tree=SNAPSHOT_TREE)
@@ -272,7 +272,7 @@ def _commit_to_verify(ctx: Context, judged: Finding, budget: object, uncommitted
 
 def _working_tree_pass(ctx: Context, budget: object) -> Finding:
     timings = _CloneTimings(tree=SNAPSHOT_TREE)
-    with scratch_root(SNAPSHOT_PREFIX) as tmp:
+    with scratch_root(SNAPSHOT_PREFIX, home=Path(ctx.env["HOME"])) as tmp:
         if not audit_clone.snapshot(ctx, Path(tmp)):
             return not_checked("could not copy the working tree into a fresh clone", "make `git ls-files` and `git commit` work here")
         return _gate_in(ctx, Path(tmp), budget, timings)
