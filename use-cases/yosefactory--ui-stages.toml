@@ -1,0 +1,7 @@
+consumer = "yosefactory"
+software = "ui-stages"
+why = "The factory's web page is assembled from these cubes; each one should evolve and be reused on its own."
+needs = "Stop hand-drawing a workflow's stages — chips with the proof stage and a filter of the execution list, and where a run executes."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"

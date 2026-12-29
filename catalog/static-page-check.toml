@@ -7,4 +7,4 @@ capability = "Stop hand-checking a no-build static web page — plain functions,
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Promoted from iorlas-task-loop's dashboard asset tests (tests/test_dash_static.py, StaticAssets). Stdlib only, no test-framework coupling: a consumer's test is assertEqual(check(...), []). Born candidate."
+notes = "Promoted from iorlas-task-loop's dashboard asset tests (python/tests/test_dash_static.py, StaticAssets). Stdlib only, no test-framework coupling: a consumer's test is assertEqual(check(...), []). Born candidate."

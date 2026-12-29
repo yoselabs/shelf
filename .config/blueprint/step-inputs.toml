@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=09c97274c9f7d9ee: never edit
+# rendered by `blueprint gate render` sha256=789033fffb9f95d8: never edit
 # The files each gate step reads (gate-runner):
 # a step none of whose inputs changed is not started.
 # The repo's .config/gate-inputs.toml holds only its exceptions: a list there widens a step, `[narrow]` with a reason narrows it.
@@ -7,12 +7,19 @@ secrets = ["*"]
 js-lint = ["*.js", "*.mjs", "*.cjs", "*.jsx", "*.ts", "*.tsx", "*.mts", "*.cts", "mise.*", "*config/mise.*", "*.config/rule-floor.json", "*.config/blueprint.toml", "*.config/blueprint/*.base.json", "*biome.json*", "*package.json", "*tsconfig*.json"]
 lint-changed = ["*"]
 typecheck = ["*"]
-deps = ["*.py", "*.pyi", "*pyproject.toml", "*uv.lock", ".python-version"]
-test = ["*"]
+deps = ["python/*.py", "python/*.pyi", "python/*pyproject.toml", "python/*uv.lock", "python/.python-version"]
+test = ["python/*"]
 stdlib-shadow = ["*.py", "*.config/stdlib-shadow/*"]
-dep-audit = ["*uv.lock", "*pyproject.toml", "*.config/dep-audit/*"]
-arch = ["*.py", "*.pyi", "*pyproject.toml", "*uv.lock", "*.importlinter"]
-scripts = ["*.sh", "*.bash", "*.bats", "*.ksh", "*.shellcheckrc", "*.config/blueprint.toml", ".config/blueprint/workspace-init", "packages/blueprint/src/blueprint/data/workspace-init", "skills/blueprint/trust-first"]
+dep-audit = ["python/*uv.lock", "python/*pyproject.toml", "python/*.config/dep-audit/*"]
+arch = ["python/*.py", "python/*.pyi", "python/*pyproject.toml", "python/*uv.lock", "python/*.importlinter"]
+scripts = ["*.sh", "*.bash", "*.bats", "*.ksh", "*.shellcheckrc", "*.config/blueprint.toml", ".config/blueprint/workspace-init", "python/blueprint/src/blueprint/data/workspace-init", "skills/blueprint/trust-first"]
+"typescript::lint" = ["typescript/*", "mise.*", "*config/mise.*", "*.config/rule-floor.json", "*.config/blueprint.toml", "*.config/blueprint/*.base.json", "*biome.json*", "*tsconfig*.json", "*package.json"]
+"typescript::types" = ["typescript/*", "mise.*", "*config/mise.*", "*.config/rule-floor.json", "*.config/blueprint.toml", "*.config/blueprint/*.base.json", "*tsconfig*.json"]
+"typescript::deps" = ["typescript/*", "mise.*", "*config/mise.*"]
+"typescript::arch" = ["typescript/*", "mise.*", "*config/mise.*"]
+"typescript::test" = ["typescript/*", "mise.*", "*config/mise.*"]
+"typescript::dep-audit" = ["typescript/pnpm-lock.yaml", "typescript/package.json", "typescript/pnpm-workspace.yaml", "typescript/.npmrc", "*.config/dep-audit/*", "mise.*", "*config/mise.*"]
+"typescript::build-check" = ["typescript/*", "python/factory-ui/src/factory_ui/page/*", "mise.*", "*config/mise.*"]
 size = ["*.py", "*pyproject.toml"]
 
 [wide]
@@ -20,4 +27,3 @@ blueprint = "reads-everything: guard, preset, the render check and the audit rea
 secrets = "change-set: scans the commits since the base"
 lint-changed = "change-set: codespell checks the changed files, whatever they are"
 typecheck = "reads-everything: Python discovery reads shebangs at any path; the shared package selection scopes the type checker"
-test = "self-keyed: each unit and the reach selection key their own inputs"

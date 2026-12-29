@@ -7,4 +7,4 @@ capability = "Stop caring how a page smuggles its structured data — pull LD-JS
 implementation = "ours"          # selectolax-backed detectors + ranking; the extraction shape is ours
 status = "candidate"
 owner = "yoselabs"
-notes = "Promoted from a2web (its packages/json_in_script). One detector per embedding convention, a JsonPayload boundary type carrying (source, data, script_id, byte_size), and rank_payloads to prefer commerce/editorial schemas. Pure — HTML in, payloads out; no domain policy. Born candidate."
+notes = "Promoted from a2web (its python/json_in_script). One detector per embedding convention, a JsonPayload boundary type carrying (source, data, script_id, byte_size), and rank_payloads to prefer commerce/editorial schemas. Pure — HTML in, payloads out; no domain policy. Born candidate."

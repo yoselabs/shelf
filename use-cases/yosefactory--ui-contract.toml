@@ -1,0 +1,7 @@
+consumer = "yosefactory"
+software = "ui-contract"
+why = "The factory's briefing and floor views show spend per run and must show unknown usage as unknown; the same cubes are wanted by other apps."
+needs = "Stop redeclaring the shapes a factory UI and its server share — a cost row whose unknown spend is null, never 0, and the total that counts unknown rows apart."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"

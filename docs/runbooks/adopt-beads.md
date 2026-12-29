@@ -7,7 +7,7 @@ it — bootstrap once, then keep it wired — so the next consumer doesn't re-de
 identifier scan that would have silently narrowed, and the git-sync gap in Phase 2).
 
 **Beads is part of onboarding a shelf consumer, opt-out by default.** Since 2026-11-20 no script does it
-(the `onboard-consumer` skill and `tools/onboard` were replaced by `blueprint init`, which leaves beads to the owner): run
+(the `onboard-consumer` skill and `python/tools/onboard` were replaced by `blueprint init`, which leaves beads to the owner): run
 `bd init --skip-hooks`, then set the
 blueprint's strict settings with readback (never trust the success message, see §1.2 below), and the
 session settings (metrics off, `bd prime` at session start). Since 2026-10-11 bd never installs hooks:
@@ -277,7 +277,7 @@ only bd's marker-delimited block and chain through to nothing.
 This is the single most dangerous thing `bd init` does, because the victim hook keeps *existing* —
 its installer reports success, the file is on disk, `ls .git/hooks/` shows it, and it is dead. On
 shelf it silently killed the shelf's own `no-local-shelf-source` commit guard
-(`tools/hooks/install.py`, which hardcodes `<git-dir>/hooks` and never consults `core.hooksPath`).
+(`python/tools/hooks/install.py`, which hardcodes `<git-dir>/hooks` and never consults `core.hooksPath`).
 
 **Check both modes after `bd init`, they are mutually exclusive:**
 

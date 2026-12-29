@@ -23,9 +23,9 @@ file", "a separate change" are not done. `just check-all` (every test, coverage 
 [docs/agents/gate.md](docs/agents/gate.md). This toolchain is the reference every consumer inherits ([docs/linting.md](docs/linting.md),
 a config preset, not a CLI: ADR 0004).
 
-Fresh clone, as plain commands: `mise trust --yes && MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" mise install --locked` → `uv sync --locked` → `bd bootstrap` →
+Fresh clone, as plain commands: `mise trust --yes && MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" mise install --locked` → `uv sync --project python --locked` → `bd bootstrap` →
 `prek install -c .config/pre-commit-config.yaml` (a clone made before 2026-11-30 re-runs it once). The same, idempotent and timed: `sh .config/blueprint/workspace-init` (the SessionStart hook runs it; an untrusted mise config is
-diagnosed, never trusted for you). After a pin bump: `uv run just tools`.
+diagnosed, never trusted for you). After a pin bump: `uv run --project python just tools`.
 Never install those tools another way.
 
 ### Constitution, the load-bearing rules
@@ -44,13 +44,13 @@ Never install those tools another way.
 ### The one invariant
 
 A shelf package **never imports a consumer app** (a2kay, a2web, a2kit, …): the arrow points up into the apps. Enforced by the
-import-linter `forbidden` contract in [pyproject.toml](pyproject.toml) (`just arch`; ruff TID251 covers `packages/*/tests`).
+import-linter `forbidden` contract in [python/pyproject.toml](python/pyproject.toml) (`just arch`; ruff TID251 covers `python/*/tests`).
 Need a consumer's type → the arrow is backwards.
 
 ### Conventions
 
 - Tests first: the failing use-case scenario before the implementation.
-- Gherkin (pytest-bdd, `tests/features/*.feature`) only where the steps are shared (`mcp-steps`, `json-match`, a2effect's
+- Gherkin (pytest-bdd, `python/<name>/tests/features/*.feature`) only where the steps are shared (`mcp-steps`, `json-match`, a2effect's
   refusal step); a package's own logic stays plain pytest. A generic step or test double lives in the `testing` module of
   the package it fakes (pytest/pytest-bdd only behind a `testing` extra), or a new package only where none is related.
 - Versions are git tags, namespaced per package (`any-llm-v0.2.0`). Never delete a tag.
@@ -59,7 +59,8 @@ Need a consumer's type → the arrow is backwards.
 
 ## How the repo is organized
 
-- `packages/`: the software (uv-workspace members), versioned by git tag. Roster: [catalog/README.md](catalog/README.md) (derived).
+- `typescript/`: the TypeScript libraries and factory app (pnpm workspace).
+- `python/`: the Python software (uv-workspace members), versioned by git tag. Roster: [catalog/README.md](catalog/README.md) (derived).
 - The ontology, flat files (ADR 0003), projected into READMEs by `just catalog` (never hand-edit the READMEs):
   - `catalog/`: one manifest per package (supply).
   - `use-cases/`: one file per (consumer × software): why the consumer depends, what it needs. Consumers derive from these;
@@ -68,7 +69,7 @@ Need a consumer's type → the arrow is backwards.
 
 ## Consuming and contributing
 
-- **Blueprint** (`skills/blueprint/`, engine `packages/blueprint/`): the standard for every software repo, this one included.
+- **Blueprint** (`skills/blueprint/`, engine `python/blueprint/`): the standard for every software repo, this one included.
   `/blueprint` starts or audits a repo; the audit changes nothing, remediation follows the owner's yes.
 - [docs/skill-authoring.md](docs/skill-authoring.md): building a skill (cost, layout, triggering, wording, scripts, evals, state).
 - [docs/consuming-the-shelf.md](docs/consuming-the-shelf.md): onboarding a consumer (git+tag dependency, commit guard, resolver block).

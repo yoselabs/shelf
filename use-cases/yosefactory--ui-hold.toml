@@ -1,0 +1,7 @@
+consumer = "yosefactory"
+software = "ui-hold"
+why = "The factory's web page is assembled from these cubes; each one should evolve and be reused on its own."
+needs = "Stop hand-writing an owner-question inbox — one durable question per item, an answer is an intent that shows answered only when the runner confirms."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"

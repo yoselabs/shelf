@@ -1,0 +1,34 @@
+{
+ "events": [
+  [
+   {
+    "event": "HarnessError",
+    "text": "{\"type\": \"error\", \"status\": 400, \"error\": {\"message\": \"model not supported\"}}",
+    "http_status": 400,
+    "kind": "error"
+   }
+  ]
+ ],
+ "evidence": {
+  "context": null,
+  "rate_limits": [],
+  "ref": null,
+  "last": "",
+  "tokens": null,
+  "cumulative": null,
+  "turns": 0,
+  "requests": 0,
+  "last_total": [],
+  "work": false,
+  "error": "{\"type\": \"error\", \"status\": 400, \"error\": {\"message\": \"model not supported\"}}",
+  "transient": "",
+  "net_at": null,
+  "denials": [],
+  "final": null,
+  "model": "",
+  "harness_version": "",
+  "effort": "",
+  "steps": [],
+  "refusal": ""
+ }
+}

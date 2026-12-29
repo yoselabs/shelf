@@ -1,0 +1,202 @@
+{
+ "events": [
+  [
+   {
+    "event": "Started",
+    "ref": "th-1"
+   }
+  ],
+  [],
+  [
+   {
+    "event": "Cmd",
+    "id": "c1",
+    "text": "ls",
+    "cwd": null,
+    "prov": false
+   }
+  ],
+  [],
+  [
+   {
+    "event": "CmdEnd",
+    "id": "c1",
+    "text": "ls",
+    "exit": 0,
+    "out": "a b",
+    "secs": null
+   }
+  ],
+  [
+   {
+    "event": "Tool",
+    "id": "f1",
+    "name": "edit",
+    "arg": "x.py, y.py",
+    "prov": false,
+    "paths": [
+     "x.py",
+     "y.py"
+    ]
+   }
+  ],
+  [
+   {
+    "event": "ToolEnd",
+    "id": "f1",
+    "name": "edit",
+    "arg": "x.py, y.py",
+    "out": null,
+    "secs": null,
+    "paths": [
+     "x.py",
+     "y.py"
+    ]
+   }
+  ],
+  [
+   {
+    "event": "Tool",
+    "id": "m1",
+    "name": "docs.search",
+    "arg": "",
+    "prov": false,
+    "paths": []
+   }
+  ],
+  [
+   {
+    "event": "ToolEnd",
+    "id": "m1",
+    "name": "docs.search",
+    "arg": "",
+    "out": null,
+    "secs": null,
+    "paths": []
+   }
+  ],
+  [
+   {
+    "event": "ToolEnd",
+    "id": "w1",
+    "name": "web",
+    "arg": "python match",
+    "out": null,
+    "secs": null,
+    "paths": []
+   }
+  ],
+  [
+   {
+    "event": "Think",
+    "text": "plan the change"
+   }
+  ],
+  [],
+  [
+   {
+    "event": "Msg",
+    "text": "done",
+    "final": false
+   }
+  ],
+  [],
+  [
+   {
+    "event": "Tool",
+    "id": "tc1",
+    "name": "edit",
+    "arg": "",
+    "prov": false,
+    "paths": []
+   }
+  ],
+  [
+   {
+    "event": "ToolEnd",
+    "id": "tc1",
+    "name": "edit",
+    "arg": "",
+    "out": null,
+    "secs": null,
+    "paths": []
+   }
+  ],
+  [],
+  [],
+  [],
+  [],
+  [
+   {
+    "event": "HarnessError",
+    "text": "model rerouted: gpt-a -> gpt-b (HighDemand)",
+    "http_status": null,
+    "kind": "warning"
+   }
+  ],
+  [
+   {
+    "event": "HarnessError",
+    "text": "`-c` is deprecated",
+    "http_status": null,
+    "kind": "warning"
+   }
+  ],
+  [
+   {
+    "event": "Unknown",
+    "type": "item.completed"
+   }
+  ],
+  [
+   {
+    "event": "Unknown",
+    "type": "weird.event"
+   }
+  ],
+  [],
+  [
+   {
+    "event": "TurnDone",
+    "usage": {
+     "in_": 100,
+     "cached": 40,
+     "out": 7,
+     "context": null,
+     "cache_write": null,
+     "reasoning": null
+    }
+   }
+  ]
+ ],
+ "evidence": {
+  "context": null,
+  "rate_limits": [],
+  "ref": "th-1",
+  "last": "done",
+  "tokens": {
+   "in": 100,
+   "cached": 40,
+   "out": 7
+  },
+  "cumulative": {
+   "in": 100,
+   "cached": 40,
+   "out": 7
+  },
+  "turns": 1,
+  "requests": 0,
+  "last_total": [],
+  "work": true,
+  "error": "",
+  "transient": "",
+  "net_at": null,
+  "denials": [],
+  "final": null,
+  "model": "gpt-b",
+  "harness_version": "",
+  "effort": "",
+  "steps": [],
+  "refusal": ""
+ }
+}

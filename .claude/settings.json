@@ -53,9 +53,9 @@
       "Bash(bd ready:*)",
       "Bash(just --list:*)",
       "Bash(just check)",
-      "Bash(uv run just check)",
+      "Bash(uv run --project python just check)",
       "Bash(just test *)",
-      "Bash(uv run just test *)"
+      "Bash(uv run --project python just test *)"
     ]
   }
 }

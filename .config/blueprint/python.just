@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=5e2164cab5fe876b: never edit
+# rendered by `blueprint gate render` sha256=5edb9bae034ec553: never edit
 # Rendered by `blueprint gate render` -- never edit; a recipe of the same name in the repo's justfile replaces it only through a declared override (gate.recipe-shadowing).
 # The python+uv stack: its linter (ruff and codespell), type, dependency and test steps.
 
@@ -7,20 +7,24 @@ export HYPOTHESIS_STORAGE_DIRECTORY := justfile_directory() / ".cache/hypothesis
 
 # Paths and extra steps are data in pyproject.toml `[tool.blueprint.gate]` (blueprint gate --help): a repo defines no recipe of its own.
 [group('gate')]
+[working-directory('python')]
 lint:
     uv run blueprint gate lint
 
 # `lint` (ruff, then codespell) over the files changed against the base (gate-runner changed), for `check`; `lint` itself is the whole repo.
 [group('gate')]
+[working-directory('python')]
 lint-changed:
     uv run blueprint gate lint --changed
 
+[working-directory('python')]
 format:
     uv run blueprint gate format
 
 # Once after a worker finishes, before the gate: ruff's safe fixes and the formatter over the files changed against the base only, then one line per file
 # it touched. Never the whole tree (format is that); the gate stays a check.
 [group('gate')]
+[working-directory('python')]
 fix:
     uv run blueprint gate fix
 
@@ -28,6 +32,7 @@ fix:
 # no folder is skipped. In a workspace only the packages the change reaches are read, and the files outside them (`blueprint gate typecheck`).
 [arg('scope', pattern='changed|all')]
 [group('gate')]
+[working-directory('python')]
 typecheck scope="changed":
     uv run blueprint gate typecheck --scope '{{ scope }}'
 
@@ -37,11 +42,13 @@ typecheck-all: (typecheck "all")
 
 # Typos in code, docstrings and docs (`lint` runs this too; here it is alone).
 [group('gate')]
+[working-directory('python')]
 spell:
     uv run blueprint gate spell
 
 # `spell` alone over the files changed against the base (`lint-changed` runs it too).
 [group('gate')]
+[working-directory('python')]
 spell-changed:
     uv run blueprint gate spell --changed
 
@@ -51,6 +58,7 @@ spell-changed:
 [arg('scope', pattern='changed|all')]
 [group('gate')]
 [script]
+[working-directory('python')]
 deps scope="changed":
     env -u UV_FROZEN uv lock --check
     every=$(uv run python -c 'from pathlib import Path; from blueprint.projects import python_members; print("\n".join(python_members(Path.cwd()).values()))')
@@ -77,6 +85,7 @@ deps-all: (deps "all")
 # `queue.py` in scripts/ broke 729 jobs: `module 'queue' has no attribute 'SimpleQueue'`). The repo's reasoned exceptions, each with its
 # reason and optionally an `until` date: .config/stdlib-shadow/allow.toml. It scans the whole repo, the Python folder or not.
 [group('gate')]
+[working-directory('python')]
 stdlib-shadow:
     uv run python -I -m blueprint.stdlib_shadow --repo {{ justfile_directory() }}
 
@@ -84,6 +93,7 @@ stdlib-shadow:
 # and an `until`; one no longer reported fails too). `check` runs it when uv.lock or a pyproject.toml changed; `check-all` always. Needs
 # the network: offline it says so and passes without recording the tree. pip-audit is a dev dependency (`uv add --dev pip-audit`).
 [group('gate')]
+[working-directory('python')]
 dep-audit:
     uv run python -I -m blueprint.dep_audit
 
@@ -94,6 +104,7 @@ dep-audit:
 # A run with arguments is an override: it writes no receipt, so a later plain run cannot skip a unit this one never ran in full.
 [group('gate')]
 [positional-arguments]
+[working-directory('python')]
 test *args:
     uv run blueprint gate test -- "$@"
 
@@ -102,19 +113,23 @@ test *args:
 # measure cannot ride on a partial run, so with arguments (`just test-all -m slow`) the floor is off.
 [group('gate')]
 [positional-arguments]
+[working-directory('python')]
 test-all *args:
     GATE_BACKGROUND=1 GATE_TEST_BUDGET=strict uv run blueprint gate test-all -- "$@"
 
 # Coverage report only (human view).
+[working-directory('python')]
 cov:
     uv run pytest --cov --cov-report=term-missing
 
+[working-directory('python')]
 sync:
     uv sync
 
 # The import graph against the contracts in [tool.importlinter] (pyproject.toml) or `.importlinter`. A violation prints the importing line. Then no two modules may import each other.
 # Rendered only when the repo declares contracts: the node twin of this slot is `arch` in the node folder's module (dependency-cruiser).
 [group('gate')]
+[working-directory('python')]
 arch:
     uv run lint-imports --cache-dir {{ justfile_directory() }}/.cache/import_linter
     uv run blueprint gate cycles

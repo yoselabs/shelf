@@ -1,0 +1,10 @@
+seq = 238
+date = "2026-12-27"
+event = "delivery"
+software = "any-test-results"
+release = "any-test-results-v0.1.0"
+actor = "shelf"
+consumer = "yosefactory"
+verdict = ""
+cost = ""
+note = "First release, moved from yosefactory unchanged in behaviour (factory-to-shelf plan, moves 1 and 2). Candidate until yosefactory depends on the tag."

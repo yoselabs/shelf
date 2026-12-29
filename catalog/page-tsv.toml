@@ -7,4 +7,4 @@ capability = "Stop caring how to render a tool result for different readers — 
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Promoted from a2kit's packages/formatter (response/inference/page/render/hint/formats) during a2kay's a2kit sunset (a2kay openspec/changes/sunset-a2kit-dependency). Composes lean-wire for the codec + pruning. Design fix locked in: `consumer` is a caller PARAMETER, never sniffed from context — the whole wire format lives in one package so an LLM renderer and a code/machine renderer cannot diverge. Co-developed on the work/a2kay worktree; tag cut at end of the sunset spine swap. Born candidate."
+notes = "Promoted from a2kit's python/formatter (response/inference/page/render/hint/formats) during a2kay's a2kit sunset (a2kay openspec/changes/sunset-a2kit-dependency). Composes lean-wire for the codec + pruning. Design fix locked in: `consumer` is a caller PARAMETER, never sniffed from context — the whole wire format lives in one package so an LLM renderer and a code/machine renderer cannot diverge. Co-developed on the work/a2kay worktree; tag cut at end of the sunset spine swap. Born candidate."

@@ -1,0 +1,7 @@
+consumer = "yosefactory"
+software = "any-test-results"
+why = "Onboarding judges whether a repository's tests can be trusted by running them several times and breaking a file on purpose; that needs the names of passing and failing tests from pytest, JUnit, Jest, go, cargo and TAP runs, not an exit code."
+needs = "collect(work, probe_dir, output, since) returning per-test outcome and seconds, the pytest probe plugin source and its env names, structured sources before output, and a never-raising read of broken files."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"

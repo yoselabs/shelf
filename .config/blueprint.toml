@@ -1,4 +1,4 @@
-# Blueprint state for the shelf (packages/blueprint README: the format). Human-owned.
+# Blueprint state for the shelf (python/blueprint README: the format). Human-owned.
 
 [settings]
 # gate.clean-clone: a fresh clone's `just check`, measured at 56 s for the gate (67 s with clone, installs, bd bootstrap) on main with
@@ -8,14 +8,43 @@ clean-clone-seconds = 120
 # Every code file belongs to a module (gate.code-owned): the Python and the shell of the whole repo, and its JavaScript (static-kit,
 # mcp-app, blueprint's tasks board). The JavaScript has no project file: `js-lint` reads it.
 [[module]]
-path = "."
+path = "python"
 stack = "python"
 
 [[module]]
-path = "."
+path = "python/static-kit"
 stack = "node"
 
+[[module]]
+path = "python/mcp-app"
+stack = "node"
+
+[[module]]
+path = "python/blueprint/src/blueprint/tasks_board"
+stack = "node"
+
+[[module]]
+path = "skills/blueprint"
+stack = "shell"
+
+# The factory's web page and its cubes: one pnpm workspace, built into the factory-ui Python package.
+[[module]]
+path = "typescript"
+stack = "node"
+build = "python/factory-ui/src/factory_ui/page"
+
+# The one contact between the two: the JSON schemas that the UI's contract types generate, shipped in factory-ui and checked by the server.
+[[edge]]
+from = "node"
+to = "python-uv"
+via = "typescript/contract/src/index.ts"
+reason = "yosefactory.serve writes the snapshot and event lines the UI reads; the schemas in factory-ui come from the contract types"
+
 # An eval fixture whose two files import each other by bare name: declared so the type check finds the sibling.
+[[module]]
+path = "evals"
+stack = "python"
+
 [[module]]
 path = "evals/architecture-review/review-leaves-repo-alone/fixtures/src"
 stack = "python"
@@ -37,14 +66,14 @@ name = "verbs: raw"
 
 # Values for the {{name}} slots of the docs/agents templates (`blueprint gate render` fills them; shelf-m9xf.2).
 [agents]
-scenario_dir = "packages/<name>/tests/features/"
-unit_dir = "packages/<name>/tests/"
-architecture_dir = "tests/"
-layer_config = "[tool.importlinter] in pyproject.toml; the tools/ layer: tools/arch_rules/arch_rules.py"
+scenario_dir = "python/<name>/tests/features/"
+unit_dir = "python/<name>/tests/"
+architecture_dir = "python/tests/"
+layer_config = "[tool.importlinter] in python/pyproject.toml; the python/tools/ layer: python/tools/arch_rules/arch_rules.py"
 glossary_file = "CONTEXT.md"
 inner_loop = "just test                # the tests the change reaches"
 toolchain_tool = "uv, committed `uv.lock`, declared Python range or `.python-version`"
-toolchain_run = "`uv sync`"
+toolchain_run = "`uv sync --project python`"
 formatter_tool = "`ruff format`"
 formatter_run = "`just format` (check in the gate)"
 linter_tool = "`ruff check`, the shelf's rule set from `[tool.ruff.lint]`"
@@ -76,7 +105,7 @@ confirmed_on = 2026-12-16
 
 [[override]]
 id = "detection"
-scope = "packages/convert-md/bench"
+scope = "python/convert-md/bench"
 reason = "a benchmark corpus fetcher, not shipped shell"
 expires = 2027-06-01
 decided_by = "owner"

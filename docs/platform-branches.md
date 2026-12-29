@@ -1,7 +1,7 @@
 # Platform branches: ask for the capability, not the OS
 
 Owner decision for bead shelf-tyld.24 (earlier audit: shelf-q6m0). The rule is enforced by
-[tests/test_arch_platform_sites.py](../tests/test_arch_platform_sites.py); its table is the roster of owners, this page does not copy it.
+[python/tests/test_arch_platform_sites.py](../tests/test_arch_platform_sites.py); its table is the roster of owners, this page does not copy it.
 
 ## The pattern
 
@@ -13,7 +13,7 @@ Owner decision for bead shelf-tyld.24 (earlier audit: shelf-q6m0). The rule is e
    OS name does neither. If the question is "is this macOS", the question is wrong.
 3. **An app edge passes a fact in only where the fact must vary per app.** Example: the injected `env` (PATH, HOME)
    decides where a tool is looked for. A fact that does not vary per app (the rusage unit) is never a parameter.
-4. **The test enforces it.** In `packages/*/src`, any OS read (`sys.platform`, `os.name`, `os.uname()`,
+4. **The test enforces it.** In `python/*/src`, any OS read (`sys.platform`, `os.name`, `os.uname()`,
    `sysconfig.get_platform()`, `platform.system()` and kin, or an OS-name literal: `darwin`, `linux`, `win32`,
    `Windows`, `nt`, `Darwin`, `Linux`) outside a listed module fails. Each row carries `fact`, `owner`, `why`; every
    row of a fact names the same owner; a row whose module stops reading the OS must leave.

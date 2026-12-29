@@ -8,7 +8,7 @@ Run in order; the first yes decides.
 
 1. **Product test.** Would the owner lose differentiation by someone else owning this code? Is it
    glue on the host's own contracts? Yes: **skip**. Write the one-line reason.
-2. **Shelf test.** `rg` the shelf's `packages/` and catalog for the concept, not the name. Does a
+2. **Shelf test.** `rg` the shelf's `python/` and catalog for the concept, not the name. Does a
    package already do the job?
    - Host reimplements it: **adopt**. Host vendors it but never imports it: **adopt**.
    - Package covers most; host adds a generic piece: **evolve**.

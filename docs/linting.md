@@ -26,7 +26,7 @@ The shared preset's `[tool.shelf-size]` table in `pyproject.toml` sets **400 SLO
 code file, 80 per function, 800 per test file**. Onboarding copies this table for
 consumers to read; `just preset` checks it for drift.
 
-Counting matches task-loop's `tests/rules/gate_rules.py`: count the distinct physical
+Counting matches task-loop's `python/tests/rules/gate_rules.py`: count the distinct physical
 source lines spanned by tokens other than comments, newlines, indentation, encoding
 and end markers, then remove every line spanned by module, class and function
 docstrings. Blank and comment-only lines do not count; docstrings count **zero**
@@ -34,7 +34,7 @@ docstrings. Blank and comment-only lines do not count; docstrings count **zero**
 sizes include the definition, decorators and nested definitions; repeated qualified
 names use their maximum size. Data files (YAML, XML, JSON, generated output) are outside.
 
-`tests/test_size_caps.py` enforces Python files in `packages/*/src`, `tools`, root
+`python/tests/test_size_caps.py` enforces Python files in `python/*/src`, `tools`, root
 `tests` and package tests selected against the upstream merge-base by `gate-runner changed`
 (including staged, unstaged and untracked files). With no base it checks everything.
 Existing oversized files must comply when changed; there is no exceptions list or
@@ -88,7 +88,7 @@ ratchet file. This changed-file scope also applies when the test runs in `check-
   severity*, and several default to `warn` — set that way they are found, printed as
   "N warnings not shown", and never counted. A run must end at `0 errors` with no tail.
 - **Tests get the lighter bar**, the same way they do in ruff's per-file-ignores: the
-  `implicit-any-*` family and `unannotated-return` are off under `packages/*/tests/`. A
+  `implicit-any-*` family and `unannotated-return` are off under `python/*/tests/`. A
   fixture `lambda` carries its meaning in the assertion around it. Everything about
   whether the code under test is *called correctly* stays on, which is most of the value.
 - **Only the FIRST matching `sub-config` applies.** A narrower block must repeat what it
@@ -118,7 +118,7 @@ When onboarding a project (`consuming-the-shelf.md`), copy from this repo:
    the rest. A recipe you define replaces the rendered one of the same name; `check-extra` runs one more thing in the gate. `just render`
    (a step of `check`) fails on any difference from what the blueprint renders. `blueprint apply` writes the parts and the preset
    tables, so no recipe is copied and no shelf clone is needed. `test` is `uv run blueprint gate test`: the tests the change
-   reaches through `gate-runner` and the `gate-runner-python` adapter (a repo with no `packages/*` runs its whole suite as one unit), no
+   reaches through `gate-runner` and the `gate-runner-python` adapter (a repo with no `python/*` runs its whole suite as one unit), no
    coverage floor; `just cov` measures. Pin the runner with `uv add --dev rust-just` and run it as `uv run just check`. `guard` is what
    actually enforces the no-committed-local-shelf-source rule; the pre-commit hook is fast feedback, not enforcement (a hook is
    per-clone and any tool claiming `core.hooksPath` can disable it silently). `blueprint apply` re-runs any time, idempotently
@@ -138,7 +138,7 @@ reached ten rule sets without anyone deciding to.
 `blueprint gate preset`, wired as `just preset` and copied verbatim like `guard`, compares three axes
 — `[tool.ruff.lint] select`/`ignore`, and `[tool.pyrefly.errors]` (the justfile is rendered and has its own check, `blueprint gate render --check`) — plus the ruff and
 pyrefly versions both `uv.lock` files hold and the shared size-cap table (one config under another ruff is another rule set: a2kay's ruff 0.17 raised
-30 findings the shelf's 0.15 does not), against the snapshot of the shelf's own config packaged in `blueprint` (`preset.toml`, regenerated with `tools/preset_refresh/preset_refresh.py`, a test fails when stale), and fails on any difference the consumer has not declared in its own:
+30 findings the shelf's 0.15 does not), against the snapshot of the shelf's own config packaged in `blueprint` (`preset.toml`, regenerated with `python/tools/preset_refresh/preset_refresh.py`, a test fails when stale), and fails on any difference the consumer has not declared in its own:
 
 ```toml
 [tool.shelf-preset]
@@ -159,7 +159,7 @@ is not this one's. A check that fails on every consumer forever teaches everyone
 Python puts the running script's folder ahead of the standard library on `sys.path`, so a tracked `queue.py` in `scripts/` replaces
 `queue` for every script run from there (a consumer repo: 729 jobs failed with `module 'queue' has no attribute 'SimpleQueue'`; a
 `profile.py` shadows what `cProfile` imports). `blueprint.stdlib_shadow` (a rendered blueprint step, every Python repo gets it) fails on any `*.py` file or package folder whose name is in
-`sys.stdlib_module_names`, in a folder that can be first on the path: the repo root, `scripts/`, `tools/`, `bin/`, `src/`, `tests/`, `test/`,
+`sys.stdlib_module_names`, in a folder that can be first on the path: the repo root, `scripts/`, `python/tools/`, `bin/`, `src/`, `python/tests/`, `test/`,
 or any folder holding a script (a `__main__` guard or a PEP 723 `# /// script` header). Inside a package (the folder or one above it has
 `__init__.py`, e.g. `src/<pkg>/queue.py`) a name is imported through its package, so it is checked only when its own folder also holds a
 directly runnable script: a `*.py` other than `__main__.py` with a `__main__` guard or a PEP 723 header (`python src/<pkg>/cli.py` puts
@@ -173,16 +173,16 @@ inputs are the Python files and the allowlist (blueprint's default step inputs) 
 
 Beyond ruff, the shelf enforces *architectural* rules as pure-stdlib pytest, reimplementing a2kit's Rego policies without dragging OPA in:
 
-- **`tests/test_arch_rules.py`** (blocking, via `tools/arch_rules/arch_rules.py`): dependency **upper-bounds**;
+- **`python/tests/test_arch_rules.py`** (blocking, via `python/tools/arch_rules/arch_rules.py`): dependency **upper-bounds**;
   **body-duplication** within a package and across packages, **private-name-collision** within a package.
-  Suppress with a reasoned entry in `tests/arch_allowlist.toml`; a cross-package duplicate has no entry,
+  Suppress with a reasoned entry in `python/tests/arch_allowlist.toml`; a cross-package duplicate has no entry,
   the only exit is to lift the shared body into one package (promote or evolve) or fix the check.
 
 The import graph is enforced by **import-linter** (`just arch`, contracts in `[tool.importlinter]`): no
 package imports a consumer app. Any shelf package may import another one it declares in its `pyproject.toml`;
-the declared edges between packages stay acyclic (`tests/test_arch_rules.py`).
+the declared edges between packages stay acyclic (`python/tests/test_arch_rules.py`).
 **Banned APIs** are ruff's `TID251` (`[tool.ruff.lint.flake8-tidy-imports.banned-api]`, a `msg` per entry);
-the shelf bans the consumer apps there, which also covers `packages/*/tests`. ADR 0005.
+the shelf bans the consumer apps there, which also covers `python/*/tests`. ADR 0005.
 
 **Heavy and optional imports** are declared in the blueprint floor's
 `[lint.flake8-tidy-imports].banned-module-level-imports`. Ruff's `TID253` requires these modules and their
@@ -194,6 +194,6 @@ Other modules still obey `PLC0415`. Consumers inherit the list and cannot overri
 |---|---|---|
 | import edges, layers, cycles | import-linter contracts in `pyproject.toml` | `just arch` |
 | banned APIs and modules | ruff `TID251` banned-api | `just lint` |
-| AST facts (RG001-RG004) | `tools/arch_rules/arch_rules.py` via `tests/test_arch_rules.py` | `just test` |
+| AST facts (RG001-RG004) | `python/tools/arch_rules/arch_rules.py` via `python/tests/test_arch_rules.py` | `just test` |
 
 Still un-ported (add when a real violation appears): the `dict[str,Any]`-ban.

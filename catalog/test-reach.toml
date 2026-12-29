@@ -7,4 +7,4 @@ capability = "Stop guessing which code a test proves: run named pytest tests in 
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Promoted from ogy's locate module. Depends on pytest, coverage and py-symbols. Candidate contract: packages/test-reach/CONTRACT.md. No release tag created by this change."
+notes = "Promoted from ogy's locate module. Depends on pytest, coverage and py-symbols. Candidate contract: python/test-reach/CONTRACT.md. No release tag created by this change."

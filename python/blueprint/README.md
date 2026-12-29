@@ -1,0 +1,346 @@
+# blueprint
+
+**Stop judging a repository's setup by reading it.** The check engine behind the shelf's
+`/blueprint` skill: it detects what the repo is, runs every checkpoint that applies, in one
+process, and reports per checkpoint whether it is set up, whether it works, the evidence, and
+the remediation with who applies it (auto, agent, owner). Stdlib only.
+
+## Run it
+
+A stale shelf pin shows in the Plan of bare `blueprint` (`shelf pins to <tag> (migration <digest>)`). `blueprint apply --approve <digest>` moves it with the files. The move verifies touched files are committed and clean against git HEAD, refusing assume-unchanged and
+skip-worktree flags. Approval writes the reviewed edits in place.
+Writes never truncate a file to empty; a kill mid-write can leave one file partly new. Recover with `git checkout -- <file>`
+(the verb never commits), then rerun bare `blueprint` to see the remaining plan. `--no-git-check` is unsafe: it skips the
+recovery-copy check, allowing dirty or non-git files whose original bytes may be lost on process kill. In-process failures
+roll back. Exit codes: 0 success/nothing to upgrade, 2 refusal with no changes retained, 3 failed restoration with files in an
+unknown state named in the error. A closed output pipe after success is reported on stderr and keeps exit 0. `--json` reports
+`wrote`, `target`, and `digest`, plus `approve` when a usable approval command is available. An approved empty plan is a no-op
+when its digest matches; informational-only plans need no approval. Approved changes lock and sync each affected
+workspace/project once, render, then report check verdict counts and first failures without failing on consumer findings.
+Text and JSON include per-step monotonic timings (warm approved reruns report total only and skip lock/sync/render).
+Empty plans check shelf tags against their uv lock and render drift in process; stale or unavailable locks and outdated
+renders refuse with actionable commands. Interrupted upgrades cannot pass solely because their manifests already changed.
+Unused sources absent from the lock are ignored. Warm checks report only drift rendering can fix; unadopted repos remain a no-op.
+Only uv workspaces and ancestor uv locks determine lock ownership. Child processes use an environment allowlist and a
+300-second timeout; errors retain a bounded stderr tail. Timeout kills uv only; child build processes may survive.
+Workspace membership overrides leftover lockfiles. XDG and supported uv/auth environment settings pass through; relocating
+Git configuration and UV_PROJECT_ENVIRONMENT are ignored, so sync uses the project's default environment.
+Lock/sync/render failures restore files in reverse write order; synced environments are not restored. Forecast is explicitly
+unavailable: unexpected non-shelf lock changes are not checked yet and need a follow-up task.
+Rollback preserves original file modes and removes new empty render directories. Symlinked AGENTS.md is refused before render writes.
+Render targets are captured after the manifest patch and before further writes; identical files are skipped during rollback.
+
+Release recipes (`check-all`) are opt-in: set `[tool.blueprint.gate] release-gate = true` in `pyproject.toml`, then re-render.
+
+`blueprint gate render` hashes each `.config/blueprint/**/*.just` body and `step-inputs.toml` in a leading `#` comment.
+Unedited parts update and stale unedited parts are removed. An edited part is kept byte for byte and reported;
+render and init exit 2 before any writes.
+Legacy parts without a hash are adopted silently only when their bytes equal the current rendered body (including an
+old-folder part's new-folder render), or one of the six exact tracked shebang base renders recorded with producing commits
+in `src/blueprint/shebang_bases.toml`. Those six historic bases are the shelf's own renders (with shelf-only gate steps);
+no consumer base matches them. A consumer on a pin older than `14581e0c` exits 2 once on `base.just` and must reconcile it.
+All other headerless parts whose render changed exit 2 on the first upgrade and must
+be reconciled once: inspect `git diff` first if unsure, move custom recipes to the repo's own justfile, delete the part,
+then rerun `blueprint gate render`. Stale headerless parts also require reconciliation unless their new-folder twin matches.
+CRLF/autocrlf checkouts count as edited: hashing and legacy adoption compare exact bytes, without newline normalization.
+`blueprint gate render --check` reports these reconciliation needs. If init plans a manifest change that changes or removes
+a legacy body, run render first to adopt matching legacy parts before init. Case-variant names such as `Base.just` conflict
+with `base.just` and must be reconciled before any writes; they are never deleted after writing the canonical destination.
+Two module folders with names differing only by case (for example `apps/UI` and `libs/ui`) produce colliding rendered
+destinations. Rename a module folder and update its `[[module]]` path before rendering; deleting the part cannot resolve that collision.
+`render --check` uses the same refusal preflight as render: exit 2 means reconcile or fix access first; exit 1 means renderable drift.
+
+Bare `blueprint` is read-only: it prints State (new/current/stale), Detected, the Plan with a DIGEST, Not run and Next. `blueprint apply --approve DIGEST` writes the plan that digest names (it stops if the plan changed or an owned file has uncommitted changes); a failing row's install fix shows as a diff in the Plan and the same `apply` runs it; `blueprint gate <step>` runs one step of `just check` (the justfile and hooks call those). Beads and git hooks are settings in `.config/blueprint.toml`: `[settings] beads = true`, `no-hooks = true`. A repo that does not pin it yet runs it from a shelf clone beside it:
+
+```bash
+uv run --project ../shelf/python/blueprint blueprint --repo .
+```
+
+`.config/hidden-files/allow.toml` records reasons and the owner's dated yes for hidden code. Declared generated outputs,
+declared node builds with a rendered build-check, and exact tool config files such as `components.json` need no entry.
+After a successful hidden-file scan, `blueprint apply` deletes entries covering only proved outputs, naming one exact existing
+non-code file, or no longer hiding anything, preserving comments and other entries. Stale entries keep failing until deleted.
+Folder and glob entries covering other paths still need their reason and the owner's yes.
+
+Use `blueprint exception` to record exceptions; nobody types an exception record. Every verb accepts `--repo <path>`:
+
+```bash
+blueprint exception list
+blueprint exception add override gate.hooks-recipe --reason "hooks are installed by hand" --adr 0003
+blueprint exception add waiver gate.hooks-recipe --reason "waiting for upstream" --until 2027-01-15
+blueprint exception add allow 'vendor/*' --reason "vendored source" --until 2027-01-15
+blueprint exception add approval noqa:S608 --file src/app/query.py --count 1 --reason "constant table name"
+blueprint exception add approval 'setting:importlinter.ignore-imports=app.a -> app.b' --file pyproject.toml --contract siblings --reason "temporary cycle"
+blueprint exception yes <id> --said "<the owner's actual words>"
+blueprint exception no <id>
+```
+
+`add` records an agent's pending request and prints its stable id and the question to ask. Ask the owner in chat,
+one question per exception; record only what they actually said. `yes` accepts several ids, records today's date,
+quotes the answer in `said`, and binds it to the claim's count and expiry. `no` removes records.
+Comments, ordering and newlines outside the edited fields stay intact; existing records are edited in their current file.
+Waivers retain the 90-day limit from `since` (defaults to today). Overrides require `--expires` or `--adr`.
+A new or widened claim needs a non-empty quote; a stale quote cannot cover a wider count or expiry.
+Records already on the default branch without a quote remain valid. The quote is an agent's assertion of what happened
+in chat, not authentication: an agent can still fabricate the words or the confirmation binding.
+
+In a clone whose mise config is untrusted, `uv` and `python3` are mise shims that refuse with raw errors before blueprint starts; run the command through the skill's launcher, `sh <shelf>/skills/blueprint/trust-first <command>`, which prints the one-line diagnosis (`mise trust --yes <config>`, exit 3) first and never trusts for you.
+
+| flag | effect |
+|---|---|
+| `--list [PREFIX]` | list the checkpoints instead (id, statement, the fact that turns each on), with `--json` as JSON |
+| `--json` | the run as JSON, for agents and evals |
+| `--write` | `.config/blueprint/reports/README.md` (one row per concern, grouped by layer) and `<concern>.md`, one table per concern: a git-ignored folder; the audit writes nothing tracked (ADR 0018) |
+| `--audit` | also the audit-only checkpoints: slow ones (a fresh clone running `just check`) and ones that read this machine's bd database, which a bare clone does not have |
+| `--concern X` | one concern only |
+
+Exit codes: `0` everything passes or does not apply · `1` something fails or is not set up ·
+`2` nothing fails but something could not be checked — never a pass.
+
+Processes default to a 120-second timeout. Set `BLUEPRINT_TIMEOUT` to a number of seconds (a float) to raise the timeout on loaded machines. Each call uses the greater of its own timeout and this environment value; the variable never lowers a call's timeout. Git timeouts are reported with the command and elapsed timeout.
+
+## The tasks board
+
+The one beads UI blueprint gives every repo that has a `.beads` folder: a live local page (tree, board, filters) served by `python -m blueprint.tasks_board`. `just tasks` starts it and opens the browser, `just tasks-stop` stops it. The board binds its own port on 127.0.0.1: one stable per worktree path (21000-28999), the next free one when taken; the url is printed and kept in `.cache/tasks-board.url`. Needs `bd` on PATH; a worktree reaches the main database through BEADS_DIR.
+
+## The dev session
+
+A repo that declares `.config/dev.toml` (the `any-dev` package: one session per worktree, services on ports it holds) gets the `dev` recipe in `.config/blueprint/dev.just` and a line in the AGENTS block; `just dev` starts the session and prints the urls, `just dev stop` ends it. Blueprint only renders and judges, it never starts a server. The `dev.*` rows (provisional) judge the surfaces around the spec: `dev.session-declared`, `dev.no-fixed-port`, `dev.proxy-from-env`, `dev.loopback-only`, `dev.state-ignored`.
+
+## Verdicts
+
+`agents.instructions`: keep instructions in `AGENTS.md` as the single source. An optional regular `CLAUDE.md`
+may contain only the single line `@AGENTS.md`, followed by a newline or blank lines. Copies, symlinks, extra text
+and an import without `AGENTS.md` fail; a repo with `AGENTS.md` and no `CLAUDE.md` still passes.
+
+`not set up` · `failing` · `passing` · `not applicable` · `not checked`, from two answers per
+checkpoint: *set up?* and *working?* A check that crashes, or passes with no evidence, is
+`not checked`.
+
+`stack.tool-pins` and `stack.mise-no-ranges` accept exact Python distribution versions for `pipx:` and `uv:` tools,
+with any number of release components (`2`, `2.15`, `2.15.0`, `1.2.3.4`) and exact PEP 440 pre/post/dev/local suffixes.
+Keep the published spelling: `"pipx:import-linter" = "2.15"` needs no invented `.0`. Both checks reject Python ranges,
+wildcards and `latest`; npm and other tools keep the existing three-component version rule. These checks validate
+exactness offline; they do not query a registry to prove that a version was published.
+
+## Test units: a repo that is not a uv workspace (`pyproject.toml`)
+
+A workspace is planned per `python/*`. Any other repo declares units, so `just test` reruns only what a change reaches:
+
+```toml
+[tool.blueprint.test]
+coverage = "coverage"      # or "pytest-cov"; absent: no coverage, no floor
+floor = 90                 # whole-repo percent, over every unit's data (cached ones too)
+pytest-args = ["-n", "auto", "--dist", "loadgroup", "-q"]
+marks = "not slow"         # pytest's -m expression
+env = { COVERAGE_CORE = "sysmon" }
+workers = 4                # a workspace: the xdist pool, instead of the runner sizing it to the box; budgeted tests stop competing on a busy host
+
+[tool.blueprint.test.units.ui]
+paths = ["python/tests/ui"]
+reads = ["src/app/typescript/*.js"]   # files tests read that no import names (JS run under node, fixtures)
+
+[tool.blueprint.test.units.root]
+rest = true                   # every test file and folder under the test roots that no other unit claims
+```
+
+`marks = "not slow"` keeps `slow` tests out of the per-commit pass, not out of `check`: a second pass runs `-m slow` for each suite whose key has no slow-green
+receipt (`slow-gate-receipts.json` beside the normal receipts; the unit runner keeps no coverage data for it), so editing a slow test, or code it
+reaches, runs it, and a change the suite cannot see (docs) runs nothing. A repo whose suites have no key (a bare `tests` folder) runs slow tests only in
+`check-all`. `test-all` runs every mark and skips the pass.
+
+Normal `just check` stops scheduling tests after the first failure; already running xdist tests may finish and report more failures.
+`GATE_TEST_FAIL_FAST=0 just check` runs to the end. `check-all` and `test-all` always run to the end.
+`just check` skips tests marked `long`, except those in a test file the change edits.
+In `just check`, lint/type failures cancel the test step and name the failed checks. Green runs remain parallel.
+Completed suites retain receipts after a test failure; unfinished tests and deferred lanes do not earn them.
+A suite that previously failed on identical inputs and passes on rerun is named as a flake with its failing test IDs.
+
+A unit's `paths` may hold globs (`python/tests/test_*.py`): each is replaced by its sorted matches when the settings are read, so a globbed unit has the key of
+the hand-listed one, and a glob that matches nothing is a problem. A unit with `rest = true` owns the test files and folders under the test roots
+(`testpaths`, `tests`) that no other unit names, so a new test file joins it without editing the table; it is no unit when nothing is left, and only
+one may be `rest`.
+
+`pytest-args` and `marks` apply to every pytest run, before the CLI's `--pytest-args`.
+`env` adds string values to the test processes' inherited environment; the coverage runner's
+`COVERAGE_FILE` takes precedence. Invalid types for these keys are ignored. Changing any of
+the three settings changes every unit's key. `gate test-all` honors them too, except `marks` (every mark runs).
+
+The key of a unit hashes its files, every first-party module they import (found by reading the imports), the `conftest.py` above them, the `reads` files,
+`uv.lock` and the dependency and pytest/coverage parts of `pyproject.toml`. An import it cannot see (`importlib` with a computed name) goes in `reads`.
+Do not define your own `test` recipe: `gate.recipe-shadowing` fails it unless an `[[override]]` says why (ADR 0033).
+
+`blueprint gate test-all` is `gate test` over every suite and mark with receipts ignored: one runner, one plan shape, one queue for the
+test slot, so `check` and `check-all` run the same steps and `check` only filters by what changed. A floor applies only when the repo
+declares one (`[tool.blueprint.test] floor`, else `[tool.coverage.report] fail_under`; none declared, none judged). With `coverage`
+set the units' data is combined as in `test`; without it pytest-cov measures across the stages and one `coverage report` judges the
+floor. A repo whose `pytest-args` hold `-p no:cov` and no `coverage` mode gets a notice that the floor was not judged. Pytest arguments
+(`just test-all -m slow`) make it an override: no receipts, no floor.
+
+`fail_under` in `[tool.coverage.report]` is the whole repo's floor: with units, each unit runs under `--cov-fail-under=0` and the
+combined data is judged once. A package that tests run against its installed wheel measures 0% unless `[tool.coverage.run]`
+sets `source_pkgs = ["<package>"]` and `[tool.coverage.paths]` maps the installed path back to `src/`.
+
+## Run the pinned engine
+
+A recipe calls `uv run blueprint ...` (blueprint is a dev dependency, pinned by the lock), never `PYTHONPATH=<shelf clone>` or `--reference <shelf file>`: a clone
+moves with whatever any session has checked out there. `gate.recipe-calls` fails a recipe that does, and one that passes a flag blueprint does not have.
+
+## State: `.config/blueprint.toml`
+
+The canonical location is `.config/blueprint.toml`. The audit still reads a single legacy `docs/blueprint/blueprint.toml` or root `blueprint.toml`; row `layout.blueprint-toml-in-config` fails either legacy location with the exact move (enforced from the pin, ADR 0018). `blueprint apply` moves one valid legacy file without changing its bytes. Multiple locations or malformed TOML stop the apply before it writes anything. A second run on a configured repo writes nothing.
+
+Waiver, override, plugin and edge findings remain audit problems; they do not block init. Init refuses non-regular state paths,
+symlinks and a `.config` symlink resolving outside the repo. A failed move exits 2 before any later setup write.
+
+When a moved state file declares `[[protected]]`, the owner must approve both paths for the migration's gate run. Init prints the
+exact assignment, for example `BLUEPRINT_PROTECTED_APPROVED=docs/blueprint/blueprint.toml,.config/blueprint.toml` (or
+`BLUEPRINT_PROTECTED_APPROVED=blueprint.toml,.config/blueprint.toml` for the root file). The owner supplies that assignment when
+running the gate; init does not grant approval or exempt moved files from protection.
+
+```toml
+[profile]                 # overrides what detection finds
+kind = "application"      # application | library | infrastructure
+surfaces = ["cli"]
+traits = ["stores-data"]
+
+# The classification (ADR 0026): what the agent or owner judged about the report's "Facts and evidence".
+# A declaration only adds. Claims come from the closed lists: kinds library | application | infrastructure;
+# surfaces http-server | mcp-server | cli | web-ui | desktop-app | game; traits deployed | ships-image |
+# holds-secrets | stores-data | llm-backed | scheduled-jobs. A claim off the lists, or a blank reason, is a state problem.
+[[profile.classified]]    # accept a claim: it joins the profile (surfaces, traits, or the kind)
+claim = "mcp-server"
+decided_by = "agent"      # detected | agent | owner (default agent)
+reason = "a FastMCP server; MCP is its main surface"
+
+[[profile.rejected]]      # silence evidence; never removes a fact
+claim = "mcp-server"
+where = "python/mcp-bridge/pyproject.toml:11"   # the evidence it rejects; matched by claim and file, so a move to another file is reported again
+decided_by = "agent"
+reason = "a client library, not a server"
+
+[profile.frameworks]      # framework -> its folder; wins over detection of that framework only, the rest is still detected
+godot = "src/Game.Godot"
+
+[settings]
+clean-clone-seconds = 120 # gate.clean-clone's budget
+allow = ["Bash(custom report:*)"] # repo additions to the read-only rules computed from tool_manifest.toml
+
+```
+
+Use `blueprint exception add override <row>` for a checkpoint exception. `--scope` limits it to a path glob,
+`path:line`, or `service:<compose service>`; the check still runs elsewhere. `--project <folder>` limits an override
+or waiver to one project. A detection fact uses `blueprint exception add override detection --scope prototype
+--reason "throwaway spikes bind nothing" --expires 2027-04-01`.
+
+Excusing a file or folder from detection (`id = "detection"`) is also how to except a whole stack for it: a script kept out of detection is judged by no `stack.shell.*` row.
+
+Replaced shapes: `[[profile.ignore]]` still works and is reported with the `blueprint exception add override` command;
+the compose policy's `x-policy-exempt` still
+works for now, reported (a notice, a conftest warning) with the command to run; they will stop being honoured. The compose policy reads this same file:
+`conftest test --combine --policy policy .config/blueprint.toml <compose files>` with ids `compose.<rule>`
+(`privileged`, `host_network`, `docker_socket`, `unbound_port`, `default_network`, `healthcheck`) and
+`scope = "service:<name>"`. A scoped override is only read by a check that asks for it (`Context.excused`).
+Every report starts, after its header, with the list of all overrides (id, scope, reason, decided by, expiry or ADR).
+
+**Every exception is justified** ([ADR 0022](../../docs/adr/0022-every-exception-is-justified.md)): a non-empty
+`reason`, and either `expires` or `adr`. An `adr` cites the decision record (blueprint does not read it); an exception with neither field is a problem the gate reports (exit 1), and it counts for nothing.
+
+**Silencing comments** (`stack.inline-escapes`): per (rule, file), only up to the count in `.config/escapes.json` (written by
+`blueprint gate escapes --lock`; shrinks only, judged against the merge-base with the default branch). The same holds for an ignore in a tool's own settings (codespell, coverage, import-linter, shellcheckrc, gitleaks, deptry), counted per
+(entry, file) in `.config/setting-ignores.json` as `setting:<tool>.<key>=<value>`. Or an owner's approval:
+
+```bash
+blueprint exception add approval noqa:S608 --file src/app/query.py --count 1 --reason "the table name is a constant"
+```
+
+The rule can also be `plugin-off:<plugin>` or `preset:<axis>:<item>`.
+
+**Comment markers** are comments a program of the repo reads, declared in the same file; `gate comments` leaves them and
+removes every other comment. A marker is `# <name>`, followed by one of `values`, or by `names = true` (a comma list of
+identifiers), or by nothing:
+
+```toml
+[[marker]]
+name = "lossy-ok:"
+values = ["display", "parse"]
+```
+
+That row and `layout.exceptions-confirmed` are sealed: no override, waiver or `[plugins]` switch reaches them.
+
+**Three kinds of record, only two are exceptions** ([ADR 0042](../../docs/adr/0042-blueprint-installs-the-standard-and-restructures-to-it.md)):
+an override or waiver is a disagreement with a row, and only the owner grants it in chat; the agent records that answer with
+`blueprint exception yes <id> --said "<their words>"`. A declared shape fact (`id = "detection"`: a fixture folder, committed build output) and a ratchet
+baseline (`[[ratchet]]` with `baseline = true`, a count that only shrinks) are not exceptions: an agent may write them with no owner
+fields, and a row checks them (`gate.ratchets` judges the number; `layout.exceptions-confirmed` skips facts). Bare `blueprint` prints
+an `Exceptions:` table of all of them: kind, id, scope, who decided, until, and live or dead (the row passes without it, names no
+row this repo runs, or it expired). `exceptions in effect: N` counts the live overrides and waivers only.
+
+A written report's header names the shelf commit and package version that produced it, the checkpoint-set hash,
+and the scope: concerns checked, concerns not run, and whether the audit-only checkpoints ran.
+
+## Repo layout and stack roots (ADR 0034)
+
+One code base (node only as a tool) stays at the repo root. Two code bases (own dependencies, tests, build) each live in `backend/` and
+`frontend/`; the root holds repo-level files only (justfile, AGENTS.md, `.config/`, docs, deploy files). A workspace appears
+when a stack gets its second package, never for one; `python/` holds libraries, never an app; the contract between stacks is a
+committed file (an `[[edge]]`).
+
+Sample data belongs only in a manifest project's `python/tests/fixtures/**` or optional `evals/**/fixtures/**`, including workspace members; it needs no exception or owner's yes. Other `fixtures` and `_fixtures` folders are ordinary code. `layout.sample-data` rejects imports into sample data and `conftest.py` or `__init__.py` directly in its fixtures folder; launching a sample repo by path is allowed.
+
+The engine finds each stack's root, from its manifest at the repo root or one folder down (never `python/*`, `tests`,
+`examples`, dependency folders, or a second folder with its own `pyproject.toml`: two Python folders are two projects, not a backend):
+
+- A stack is judged with its own profile; the python-uv profile's file paths use `{py}` for the Python stack's folder, so a stack in `backend/`
+  gets the same rows with the same verdicts as one at the root.
+- `blueprint gate render` writes each Python recipe with `[working-directory('backend')]`, and the repo-level recipes (`check`, `steps`,
+  `blueprint`, `secrets`, `guard`, `preset`, `render`) as `uv run --project backend ...` from the root, so the root justfile stays the one
+  entry. The node recipes already run in their folder (`cd frontend && ...`). A stack at the root renders what it always did, byte for byte.
+- `step-inputs.toml` scopes the Python steps (`lint-changed`, `typecheck`, `deps`, `arch`, `test`) to `backend/`, so a frontend edit starts
+  none of them. A step that reads outside its folder (a test unit that reads `frontend/*`, a root document to spell-check) is widened in
+  the repo's own `.config/gate-inputs.toml`.
+- The commit guard, preset-drift, the commit hook, `gate lint`/`spell` (their changed-file selection asks git from the top level), the
+  clean-clone `uv sync` and the `generated` steps read and run in the Python folder.
+
+Not read from the Python folder yet: a waiver in `pyproject.toml` (put it in `.config/blueprint.toml`), `blueprint apply`'s writes
+to `pyproject.toml`, and a test unit's `reads` that name files outside the folder.
+
+## Concerns in v0.1
+
+| layer | concern | checkpoints |
+|---|---|---|
+| generic | gate | `one-command` · `runner` (a Makefile-only gate fails: the runner is just, ADR 0023; the graph is read from `just --dump --dump-format json`; a Makefile is not read) · `runs-blueprint` · `no-ci` (no repository has GitHub Actions configuration, ADR 0027) · `hooks-recipe` · `hooks-installed` (audit only) · `guards-have-red-tests` (follows `just check` into pre-commit hooks) · `checkers-wired` · `lfs-binaries` (a repo with LFS patterns: every binary blob is a pointer, read from the blob since `--eol` cannot judge a `-text` file) · `lfs-installed` (audit only: git-lfs and its filter in this clone) · `default-branch` (audit only) · `git-remote` (audit only) · `clean-clone` (audit only) |
+| stack | layout | `stacks-in-own-folders` (ADR 0034): one code base stays at the root; with several code bases, libraries use `python/` and `typescript/` (each workspace and its packages inside its language folder), apps use `backend/` and `frontend/`; a node folder that only runs build tools is a tool; the remedy names the `git mv`; waivable (ADR 0018) |
+| generic | backlog | `tracker` · `strict-config` (audit only) · `no-tracked-export` · `no-local-override` · `lint` (audit only) · `no-tracker-file` |
+| stack | stack/`<stack>` | `profile`, then one row per role: `toolchain` · `formatter` · `linter` · `types` · `dependencies` · `tests` · `coverage` · `spelling` · `architecture`, judged from `profiles/<stack>.toml` (python-uv evidenced, dotnet provisional; the toolchain row also checks every dotnet install against global.json); `python-uv.uv-tool` (audit only): an application's installed uv tool matches uv.lock; `tool-pins`: every tool the repo runs (uv, just, prek, bd, git-lfs, godot) is pinned exactly in mise.toml, locked in mise.lock and installed by a `mise install --locked` recipe, with no second pin beside .python-version, global.json or rust-just (ADR 0024); `agent-cli-pins`: mise.toml pins no self-updating agent CLI (codex, claude code, opencode, gemini; the list is `tools.toml`), and a machine-owned tool such as git takes a floor (`>=`) instead of a pin; `tools-installed` (audit only): each pinned tool on PATH is its pinned version |
+| framework | framework/`<name>` | `profile`, then one row per role its profile names (godot, unity, mcp, provisional: framework-version · project-hygiene · binary-assets · build · tests · surface-integrity · architecture · hooks; `embedded-script-lint` projects no row); paths may use `{root}` (the project folder) and globs |
+| agent | agents | `instructions` · `bd-metrics-off` · `session-hooks` · `worktrees` · `read-only-allowlist` · `gate-allowlist` |
+
+With `--audit`, a gate row that is failing or not set up (`one-command`, `runner`, `hooks-recipe`, `runs-blueprint`, `clean-clone`) also names any remote-tracking branch (`origin/*`, local refs, no fetch) ahead of the default branch that changes a gate file (justfile, Makefile, hook config), and hands the fix to the owner: merge that branch or remediate on main, not a parallel gate. The branch itself is never checked.
+
+`agents.gate-allowlist` appends `Bash(just check)` and `Bash(uv run just check)` to managed `.claude/settings.json` permissions.
+Python stacks also get `Bash(just test *)` and `Bash(uv run just test *)` for the rendered variadic test recipe. Existing rules
+and other settings stay; a missing file is created when `[settings] allow` requests settings. Workspace init includes both
+allowlists in a new file. Gate checks are exact: a wildcard would also allow a second recipe such as `just check deploy`.
+
+Hooks follow one recipe: prek owns them through `.config/pre-commit-config.yaml` (the root `.pre-commit-config.yaml` is read second, while a repo moves) and bd's five events run
+from it (`blueprint apply` writes it, and runs `prek install -c .config/pre-commit-config.yaml` unless `no-hooks = true` in `[settings]`; a clone made before the move re-runs that command); bd never installs hooks itself. A framework's or stack's own gate script is a recipe too (unity-integrity, dockerfile-pins, compose-policy, godot, dotnet-coverage): `blueprint apply` writes it into `python/tools/` (a rego policy into `policy/`) when the stack is detected, and the repo owns the copy.
+
+A stack with no profile, or a role its profile leaves untested, is a **blueprint gap**: reported
+every run, never a pass, but left out of the exit code, since the shelf lacks the answer, not the repo.
+A new stack is a new `profiles/<stack>.toml`, not code.
+
+## Knowledge and agent docs
+
+Blueprint checks and seeds none of it: decision records, the glossary and `docs/agents/` live in `any-knowledge` (`python -m any_knowledge index|check|seed`), which a repo wires into its own `check-extra`. An override may still cite a decision record with `adr = "NNNN"`; blueprint does not read it.
+
+## Survey
+
+The run survey is data, `survey.toml` (experience, completeness, correctness, cost; closed answers); the skill
+fills it into `docs/blueprint/survey.md` after every run. There is no verb for it.
+
+A new checkpoint is one decorated function in the module of the plugin that owns it, `blueprint/concerns/<plugin>/<module>.py`
+(each plugin is a manifest, `blueprint/plugins/<id>.toml`, listing its rows and modules; a repo switches one off in
+`[plugins]` of `.config/blueprint.toml`), returning a `Finding`, with a passing test and a planted-violation test (`blueprint.testing.Repo`).
+Before it merges, review it against the false pass the planted test does not plant:
+[docs/runbooks/review-a-blueprint-row.md](../../docs/runbooks/review-a-blueprint-row.md).
