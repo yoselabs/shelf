@@ -188,7 +188,7 @@ def _escapes(args: argparse.Namespace) -> int:
     return code
 
 
-def _lower(args: argparse.Namespace) -> int:
+def _lower_counts(args: argparse.Namespace) -> int:
     try:
         lines = gate_lower.run(args.repo.expanduser().resolve(), os.environ)
     except ValueError as exc:
@@ -314,7 +314,7 @@ _GATE_STEPS = {
     "blueprint": _blueprint,
     "guard": _guard,
     "escapes": _escapes,
-    "lower": _lower,
+    "lower": _lower_counts,
     "hook": _hook,
     "clean-reports": _clean_reports,
     "preset": _preset,
