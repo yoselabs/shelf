@@ -76,7 +76,10 @@ def test_a_root_manifest_wins_over_one_in_a_folder(repo: Repo) -> None:
 def test_two_python_folders_are_two_projects_not_a_backend(repo: Repo) -> None:
     _python(repo, "proxy-api/")
     _python(repo, "health-checker/")
-    assert _profile(repo).stacks == ()
+    profile = _profile(repo)
+    assert profile.stacks == ("python-uv",)
+    assert "health-checker/pyproject.toml" in dict(profile.stack_files)["python-uv"]
+    assert "proxy-api/pyproject.toml" in dict(profile.stack_files)["python-uv"]
 
 
 _CONFIG = (
