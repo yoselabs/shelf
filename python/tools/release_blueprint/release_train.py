@@ -323,12 +323,12 @@ def _judge_corpus(output: str, accepted: str | None) -> None:
         raise ReleaseStopError(msg)
 
 
-def _run_guard(release: Release, name: str, argv: list[str], accepted: str | None) -> None:
+def run_guard(release: Release, name: str, argv: list[str], accepted: str | None) -> None:
     log = release.repo / LOGS / f"release-{name}.log"
     sys.stdout.write(f"release: {name} ... (log {log})\n")
     sys.stdout.flush()
     start = time.monotonic()
-    code = release.run(argv, release.repo, log)
+    code = release.run(argv, workspace_root(release.repo), log)
     output = log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""  # lossy-ok: display
     if code:
         tail = "\n".join(output.splitlines()[-TAIL_LINES:])
@@ -341,9 +341,9 @@ def _run_guard(release: Release, name: str, argv: list[str], accepted: str | Non
 
 def _guard(release: Release, name: str, argv: list[str], accepted: str | None) -> None:
     if name == "check-all":
-        suite_reuse.run(release.repo, lambda step, command: _run_guard(release, step, command, accepted))
+        suite_reuse.run(release.repo, lambda step, command: run_guard(release, step, command, accepted))
     else:
-        _run_guard(release, name, argv, accepted)
+        run_guard(release, name, argv, accepted)
 
 
 def _check(release: Release) -> None:

@@ -3,6 +3,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
+from typing import cast
 
 import pytest
 
@@ -223,6 +224,14 @@ def test_release_steps_keep_their_hang_limits_in_the_background_lane(
     assert isinstance(env, dict)
     assert env["GATE_BACKGROUND"] == "1"
     assert env["GATE_TEST_BUDGET"] == "strict"
+
+
+def test_guards_run_from_the_language_workspace_where_their_tools_live(tmp_path: Path) -> None:
+    write(tmp_path, "python/pyproject.toml", "[tool.uv.workspace]\nmembers = []\n")
+    ran: list[Path] = []
+    release = SimpleNamespace(repo=tmp_path, run=lambda _argv, cwd, _log: ran.append(cwd) or 0)
+    train.run_guard(cast("train.Release", release), "consumer-smoke", ["true"], None)
+    assert ran == [tmp_path / "python"]
 
 
 def test_a_row_that_now_fails_needs_the_digest_of_what_was_read(shelf: Path, capsys: pytest.CaptureFixture[str]) -> None:
