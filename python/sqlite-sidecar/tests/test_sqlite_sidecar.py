@@ -4,7 +4,9 @@ import sqlite3
 import subprocess
 import sys
 import threading
+from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta, timezone
+from time import monotonic
 from typing import TYPE_CHECKING
 
 import pytest
@@ -23,6 +25,74 @@ def test_a_file_target_creates_its_parent_and_opens_in_wal(tmp_path: Path) -> No
         assert conn.isolation_level is None, "autocommit: transactions are explicit"
     finally:
         conn.close()
+
+
+def test_a_new_file_waits_for_another_connection_before_switching_to_wal(tmp_path: Path) -> None:
+    path = tmp_path / "new.sqlite"
+    attempted = threading.Event()
+
+    def observe(conn: sqlite3.Connection) -> None:
+        def trace(statement: str) -> None:
+            if statement == "PRAGMA journal_mode=WAL":
+                attempted.set()
+
+        conn.set_trace_callback(trace)
+
+    holder = sqlite3.connect(path, isolation_level=None)
+    holder.execute("BEGIN IMMEDIATE")
+    holder.execute("SELECT * FROM sqlite_master").fetchall()
+    with ThreadPoolExecutor(max_workers=1) as pool:
+        pending = pool.submit(sc.connect, path, extensions={"probe": observe}, timeout=2)
+        try:
+            assert attempted.wait(timeout=2)
+            with pytest.raises(TimeoutError):
+                pending.result(timeout=0.05)
+        finally:
+            holder.execute("ROLLBACK")
+            holder.close()
+        conn = pending.result(timeout=2)
+        try:
+            assert conn.execute("PRAGMA journal_mode").fetchone() == ("wal",)
+            conn.execute("CREATE TABLE t(x)")
+        finally:
+            conn.close()
+
+
+@pytest.mark.parametrize("timeout", [0, 0.05])
+def test_a_new_file_raises_when_the_wal_switch_stays_locked_past_timeout(tmp_path: Path, timeout: float) -> None:
+    path = tmp_path / "new.sqlite"
+    opened: list[sqlite3.Connection] = []
+    holder = sqlite3.connect(path, isolation_level=None)
+    holder.execute("BEGIN IMMEDIATE")
+    holder.execute("SELECT * FROM sqlite_master").fetchall()
+    try:
+        started = monotonic()
+        with pytest.raises(sqlite3.OperationalError) as caught:
+            sc.connect(path, extensions={"probe": opened.append}, timeout=timeout)
+        elapsed = monotonic() - started
+        assert sc.is_busy(caught.value)
+        assert timeout <= elapsed < timeout + 1
+        assert len(opened) == 1
+        with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+            opened[0].execute("SELECT 1")
+    finally:
+        holder.execute("ROLLBACK")
+        holder.close()
+
+
+def test_a_non_busy_wal_failure_raises_and_closes_the_connection(tmp_path: Path) -> None:
+    path = tmp_path / "bad.sqlite"
+    path.write_bytes(b"not a database" * 400)
+    opened: list[sqlite3.Connection] = []
+    started = monotonic()
+    with pytest.raises(sqlite3.DatabaseError) as caught:
+        sc.connect(path, extensions={"probe": opened.append}, timeout=2)
+    assert monotonic() - started < 1
+    assert sc.is_corruption(caught.value)
+    assert not sc.is_busy(caught.value)
+    assert len(opened) == 1
+    with pytest.raises(sqlite3.ProgrammingError, match="closed"):
+        opened[0].execute("SELECT 1")
 
 
 def test_memory_touches_no_path(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

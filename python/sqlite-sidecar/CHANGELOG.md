@@ -1,5 +1,9 @@
 # Changelog
 
+## 0.4.1
+
+- `connect` retries busy errors while switching a new database to WAL, up to its `timeout`, so concurrent first opens can wait for each other. Other errors still raise, and failed setup closes the connection.
+
 ## 0.4.0
 
 - breaking: `connect(..., read_only=)` removed, new `connect_read_only(target, *, extensions=None, timeout=10.0)` (`mode=ro`, creates nothing, no WAL pragmas; the old `read_only=True`); `from_text(text, *, aware=)` is `from_text(text)` (naive UTC) plus new `from_text_utc(text)`.

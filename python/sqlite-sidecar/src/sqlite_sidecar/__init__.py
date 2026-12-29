@@ -5,6 +5,7 @@ from contextlib import contextmanager
 from datetime import UTC, datetime
 from itertools import count
 from pathlib import Path
+from time import monotonic, sleep
 from typing import TYPE_CHECKING, cast
 
 if TYPE_CHECKING:
@@ -44,7 +45,7 @@ def connect(
         path = Path(target)
         path.parent.mkdir(parents=True, exist_ok=True)
         conn = sqlite3.connect(path, check_same_thread=False, isolation_level=None, timeout=timeout)
-    return _prepared(conn, extensions, _WRITER_PRAGMAS)
+    return _prepared(conn, extensions, _WRITER_PRAGMAS, timeout=timeout)
 
 
 def connect_read_only(
@@ -62,16 +63,34 @@ def connect_read_only(
 
 
 def _prepared(
-    conn: sqlite3.Connection, extensions: Mapping[str, Callable[[sqlite3.Connection], object]] | None, pragmas: tuple[str, ...]
+    conn: sqlite3.Connection,
+    extensions: Mapping[str, Callable[[sqlite3.Connection], object]] | None,
+    pragmas: tuple[str, ...],
+    *,
+    timeout: float = 0,
 ) -> sqlite3.Connection:
     try:
         _load(conn, extensions or {})
-        for pragma in pragmas:
-            conn.execute(pragma)
+        _configure(conn, pragmas, timeout=timeout)
     except BaseException:
         conn.close()
         raise
     return conn
+
+
+def _configure(conn: sqlite3.Connection, pragmas: tuple[str, ...], *, timeout: float) -> None:
+    deadline = monotonic() + timeout
+    for pragma in pragmas:
+        while True:
+            try:
+                conn.execute(pragma)
+            except sqlite3.OperationalError as exc:
+                remaining = deadline - monotonic()
+                if not is_busy(exc) or remaining <= 0:
+                    raise
+                sleep(min(0.01, remaining))
+            else:
+                break
 
 
 def _load(conn: sqlite3.Connection, extensions: Mapping[str, Callable[[sqlite3.Connection], object]]) -> None:
