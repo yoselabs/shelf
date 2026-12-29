@@ -103,3 +103,15 @@ def test_editing_names_only_tools_every_blueprint_repo_has() -> None:
     assert "Never `sed -i`" in text
     for repo_specific in ("uvx", "ruff", "pytest", "backend/"):
         assert repo_specific not in text
+
+
+def test_architecture_exposes_the_python_and_node_layout_decision_tree() -> None:
+    text = templates.render("architecture")
+    assert "Python and node code bases" in text
+    assert (
+        """One language?
+  yes -> code at the repo root (a second package -> uv/pnpm workspace at the root)
+  no  -> library: python/ + typescript/ ; app: backend/ + frontend/
+         (a second package -> workspace inside that folder)"""
+        in text
+    )

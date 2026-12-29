@@ -2,6 +2,17 @@
 
 Layer map: `{{layer_config}}`. Declared once, enforced by a tool that fails the gate; prose-only is not a rule.
 
+## Repo layout
+
+Python and node code bases:
+
+```text
+One language?
+  yes -> code at the repo root (a second package -> uv/pnpm workspace at the root)
+  no  -> library: python/ + typescript/ ; app: backend/ + frontend/
+         (a second package -> workspace inside that folder)
+```
+
 ## Rules
 
 - **Core is framework-free**: no UI, engine, web, database or OS API in the layer holding the rules.
