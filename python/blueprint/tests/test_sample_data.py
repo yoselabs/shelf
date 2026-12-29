@@ -9,10 +9,36 @@ from blueprint.model import Verdict
 from blueprint.projects import discover
 from blueprint.runner import run
 
-from blueprint import code_files, hidden_files
+from blueprint import code_files, hidden_files, sample_data, sample_imports
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
+
+
+@pytest.mark.parametrize(
+    ("rel", "roots", "expected"),
+    [
+        ("evals/fixtures/evals/fixtures/x", (".", "evals/fixtures"), "evals/fixtures"),
+        ("evals/fixtures/evals/fixtures/x", ("evals/fixtures", "."), "evals/fixtures/evals/fixtures"),
+        ("app/tests/fixtures/x", (".", "app"), "app/tests/fixtures"),
+        ("evals/a/fixtures/x", ("evals/a", "."), "evals/a/fixtures"),
+        ("tests/fixtures/x", (".",), "tests/fixtures"),
+        ("/tests/fixtures/x", (".",), None),
+        ("/tests/fixtures/x", ("/",), "/tests/fixtures"),
+        ("//tests/fixtures/x", ("/",), None),
+        ("//tests/fixtures/x", ("//",), "//tests/fixtures"),
+        ("./app//tests/fixtures/x/", ("./app//",), "app/tests/fixtures"),
+        ("./evals//a/fixtures/", ("./",), "evals/a/fixtures"),
+        ("app/../tests/fixtures/x", ("app/../",), "app/../tests/fixtures"),
+        ("app/../tests/fixtures/x", (".",), None),
+        ("../evals/a/../fixtures/x", ("../",), "../evals/a/../fixtures"),
+        ("app/tests/fixtures/x", ("./app/", "app", "app//"), "app/tests/fixtures"),
+        ("tests/fixtures", ("",), "tests/fixtures"),
+        ("tests/fixtures/x", (), None),
+    ],
+)
+def test_sample_positions_preserve_root_order_and_path_spelling(rel: str, roots: tuple[str, ...], expected: str | None) -> None:
+    assert sample_data.position(rel, roots) == expected
 
 
 @pytest.mark.parametrize(
@@ -63,6 +89,30 @@ def test_importing_sample_code_fails(repo: Repo, statement: str) -> None:
     assert row.verdict is Verdict.FAILING
     assert "tests/test_app.py" in row.evidence
     assert "tests/fixtures" in row.evidence
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("tests.fixtures.sample", ["tests/fixtures/sample.py"]),
+        ("fixtures.sample", ["tests/fixtures/sample.py"]),
+        (".fixtures.sample", ["tests/fixtures/sample.py"]),
+        ("..tests.fixtures.sample", ["tests/fixtures/sample.py"]),
+        ("tests.fixtures", ["tests/fixtures", "tests/fixtures/__init__.py"]),
+        ("tests/fixtures/sample", ["tests/fixtures/sample.py"]),
+        ("tests..fixtures.sample", ["tests/fixtures/sample.py"]),
+        ("pathlib", []),
+    ],
+)
+def test_import_filter_preserves_matching_targets_and_order(name: str, expected: list[str]) -> None:
+    targets = {"tests/fixtures/sample.py", "tests/fixtures", "tests/fixtures/__init__.py"}
+    found = sample_imports.references("tests/test_app.py", f'__import__("{name}")\n', (".",), sample_imports.module_suffixes(targets))
+    assert [(target, line) for target, line in found if target in targets] == [(target, 1) for target in expected]
+
+
+def test_unrelated_imports_do_not_expand_targets() -> None:
+    suffixes = sample_imports.module_suffixes({"tests/fixtures/sample.py"})
+    assert list(sample_imports.references("app.py", "import pathlib\n", (".",), suffixes)) == []
 
 
 @pytest.mark.parametrize("name", ["conftest.py", "__init__.py"])

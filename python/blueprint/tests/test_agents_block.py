@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from blueprint import agents_block, render, template
+from blueprint import agents_block, model, render, template
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -68,3 +68,22 @@ def test_an_oversized_agents_md_is_refused_not_read(tmp_path: Path) -> None:
     (tmp_path / "AGENTS.md").write_text("x" * 1_048_577)
     with pytest.raises(ModuleNotFoundError, match="larger than"):
         agents_block.read_agents(tmp_path)
+
+
+def test_block_profiles_are_reused_only_within_a_walk_scope(tmp_path: Path) -> None:
+    root = _repo(tmp_path, "")
+    other = tmp_path / "tests"
+    other.mkdir()
+    _repo(other, "")
+    (other / "pyproject.toml").unlink()
+    plain = agents_block.block(root)
+    without_python = agents_block.block(other)
+    assert plain is not None
+    assert without_python != plain
+    with model.walk_cache():
+        assert agents_block.block(root) == plain
+        (root / "pyproject.toml").unlink()
+        with model.walk_cache():
+            assert agents_block.block(root) == plain
+        assert agents_block.block(other) == without_python
+    assert agents_block.block(root) != plain

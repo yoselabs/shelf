@@ -73,6 +73,12 @@ _TREES: ContextVar[dict[Path, list[_Folder]] | None] = ContextVar("blueprint_tre
 
 
 _LISTINGS: ContextVar[dict[Path, FileListing | None] | None] = ContextVar("blueprint_listings", default=None)
+_MEMO: ContextVar[dict[tuple[str, Path], object] | None] = ContextVar("blueprint_walk_memo", default=None)
+
+
+def walk_memo() -> dict[tuple[str, Path], object] | None:
+    reads.everything()
+    return _MEMO.get()
 
 
 def listed_once(root: Path, ask: Callable[[], FileListing | None]) -> FileListing | None:
@@ -91,11 +97,13 @@ def walk_cache() -> Generator[None]:
         yield
         return
     token, listings = _TREES.set({}), _LISTINGS.set({})
+    memo = _MEMO.set({})
     try:
         yield
     finally:
         _TREES.reset(token)
         _LISTINGS.reset(listings)
+        _MEMO.reset(memo)
 
 
 def _listing(root: Path) -> list[_Folder]:

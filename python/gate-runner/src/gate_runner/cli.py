@@ -7,7 +7,8 @@
 Exit codes of `steps`: 0 every step passed; 1 a check failed (or was not judged); 2 usage; 70 the gate itself failed (an internal
 error in a step's run, not a check); 75 another gate holds the slot and `--wait` allowed no queuing.
 Output is small by default (`gate_runner.compact`): green is one line `gate ok: 13 steps (2 skipped), 142s`; red is per failed step
-`FAIL NAME (exit N) Ns | log PATH` (plus its pytest `FAILED ...` ids) and `gate FAIL: a b (2 of 13 steps), 142s`. A queued gate says so
+`FAIL NAME (exit N) Ns | log PATH | rerun: just NAME`
+(plus its pytest `FAILED ...` ids) and `gate FAIL: a b (2 of 13 steps), 142s`. A queued gate says so
 once, then every 5 minutes, naming the holder, and `got the gate slot after Ns` once. `$GATE_VERBOSE` set restores the long form on
 stderr: line 1 `gate: run <id> logs <folder>`, then per step `gate NAME: running`, `skipped (why)`, `pass Ns` or `FAIL (exit N) Ns`,
 and `gate NAME: still running Ns, last output Ns ago` for a step silent `--heartbeat` seconds (default 30), a failed step's log head and
