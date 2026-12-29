@@ -35,7 +35,7 @@ def test_a_node_guard_script_without_a_test_fails_instead_of_passing_silently(re
     assert "tools/check.js" in evidence
 
 
-@pytest.mark.parametrize("test_file", ["tools/check.test.js", "tests/check.spec.ts"])
+@pytest.mark.parametrize("test_file", ["tools/check.test.js", "tests/check.spec.ts", "tests/check.test.mjs"])
 def test_a_node_guard_script_a_test_names_passes(repo: Repo, test_file: str) -> None:
     _node(repo, "node tools/check.js")
     repo.write(test_file, "// plants a violation, runs check\n")

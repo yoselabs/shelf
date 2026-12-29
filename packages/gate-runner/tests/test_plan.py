@@ -10,12 +10,16 @@ from stream_proc.capture import Captured
 @pytest.mark.parametrize(
     ("tests", "cpus", "ram_gb", "expected"),
     [
-        pytest.param(150, 8, 16, 1, id="rest-061-1"),
-        pytest.param(151, 8, 16, 2, id="rest-061-2"),
-        pytest.param(5000, 14, 64, 8, id="rest-061-3"),
-        pytest.param(5000, 2, 16, 2, id="rest-061-4"),
-        pytest.param(5000, 8, 1.5, 3, id="rest-061-5"),
-        pytest.param(5000, 8, 0.4, 1, id="rest-061-6"),
+        (0, 8, 16, 1),
+        (1, 8, 16, 1),
+        (150, 8, 16, 1),
+        (151, 8, 16, 2),
+        (400, 8, 16, 3),
+        (5000, 14, 64, 8),
+        (5000, 8, 16, 8),
+        (5000, 2, 16, 2),
+        (5000, 8, 1.5, 3),
+        (5000, 8, 0.4, 1),
     ],
 )
 def test_a_run_uses_the_fewest_workers_its_work_the_cores_and_the_memory_allow(tests: int, cpus: int, ram_gb: float, expected: int) -> None:

@@ -175,14 +175,15 @@ def test_cat_file_trees_require_exactly_one_complete_tree_per_id(raw: bytes) -> 
         parse_cat_file_trees(raw, ["a1"])
 
 
+@pytest.mark.parametrize("width", [20, 32])
 @pytest.mark.parametrize(
-    ("entries", "width"),
+    "entries",
     [
-        pytest.param([(b"120000", b"x"), (b"100644", b"x")], 20, id="entries0-20"),
-        pytest.param([(b"100644", b"")], 20, id="entries1-20"),
-        pytest.param([(b"100644", b"a/b")], 20, id="entries2-20"),
-        pytest.param([(b"100644", b"a\0b")], 20, id="entries3-20"),
-        pytest.param([(b"100600", b"file")], 20, id="entries4-20"),
+        [(b"120000", b"x"), (b"100644", b"x")],
+        [(b"100644", b"")],
+        [(b"100644", b"a/b")],
+        [(b"100644", b"a\0b")],
+        [(b"100600", b"file")],
     ],
 )
 def test_cat_file_trees_refuse_malformed_names_and_modes(width: int, entries: list[tuple[bytes, bytes]]) -> None:

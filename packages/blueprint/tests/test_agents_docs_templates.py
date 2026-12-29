@@ -31,6 +31,8 @@ def _reported(result: runner.Run, command: tuple[str, ...]) -> str:
     [
         "package",
         "block",
+        "doc",
+        "manifest",
         "invalid",
         "utf8",
         "available",
@@ -162,7 +164,7 @@ def test_template_read_failures_name_templates_in_reports(
 
 
 @pytest.mark.parametrize("command", ["render", "init"])
-@pytest.mark.parametrize("missing", ["agents/python.md"])
+@pytest.mark.parametrize("missing", ["agents/python.md", "agents-md-block.md"])
 def test_fresh_repo_missing_templates_refuses_before_writing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], command: str, missing: str
 ) -> None:

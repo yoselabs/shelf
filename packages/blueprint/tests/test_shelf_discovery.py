@@ -213,7 +213,7 @@ def test_symlinked_manifest_with_shelf_bytes_is_blocked(tmp_path: Path, offline)
     assert "symlinked manifest" in entries[0].reason
 
 
-@pytest.mark.parametrize("folder", [".hidden", "node_modules", "build"])
+@pytest.mark.parametrize("folder", [".git", ".venv", ".hidden", "node_modules", "build", "dist", "__pycache__"])
 def test_ignores_generated_and_hidden_directories(tmp_path: Path, offline, folder: str) -> None:
     manifest = tmp_path / folder / "pyproject.toml"
     manifest.parent.mkdir()

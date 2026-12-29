@@ -51,15 +51,7 @@ def test_dump_is_block_style_one_field_per_line() -> None:
     assert dump({"a": 1, "b": {"c": [1, 2]}}) == "a: 1\nb:\n  c:\n  - 1\n  - 2\n"
 
 
-@pytest.mark.parametrize(
-    "line_break",
-    [
-        "\n",
-        "\r",
-        "\r\n",
-        "\u2028",
-    ],
-)
+@pytest.mark.parametrize("line_break", ["\n", "\r", "\r\n", "\x85", "\u2028", "\u2029"])
 def test_yaml_line_breaks_round_trip(line_break: str) -> None:
     text = f"x{line_break}y"
     data = {text: text, "prose": f"First paragraph.{line_break}Second paragraph."}
@@ -70,12 +62,7 @@ def test_yaml_line_breaks_round_trip(line_break: str) -> None:
     assert load(append_item("items:\n- old\n", "items", text)) == {"items": ["old", text]}
 
 
-@pytest.mark.parametrize(
-    ("line_break", "length"),
-    [
-        ("\u2028", 1001),
-    ],
-)
+@pytest.mark.parametrize(("line_break", "length"), [("\x85", 999), ("\r", 1000), ("\u2028", 1001), ("\u2029", 1010)])
 def test_yaml_line_breaks_at_wrap_boundary_keep_spaces(line_break: str, length: int) -> None:
     text = "x" * length + line_break + "b c"
     assert load(dump(text)) == text
@@ -103,13 +90,9 @@ def test_merges_preserve_block_scalar_header_comments(style: str) -> None:
     assert merge3_text(existing, existing, existing) == existing
 
 
-@pytest.mark.parametrize(
-    ("anchor", "line_break", "style"),
-    [
-        ("&words ", "\u2028", "|"),
-        ("&words ", "\u2028", ">"),
-    ],
-)
+@pytest.mark.parametrize("style", ["|", ">"])
+@pytest.mark.parametrize("line_break", ["\u2028", "\u2029"])
+@pytest.mark.parametrize("anchor", ["", "&words "])
 def test_merges_preserve_unicode_block_values_comments_and_aliases(style: str, line_break: str, anchor: str) -> None:
     document = f"v: {anchor}{style} # keep\n  one\n  two{line_break}\n"
     if anchor:
