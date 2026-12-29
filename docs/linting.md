@@ -184,6 +184,12 @@ the declared edges between packages stay acyclic (`tests/test_arch_rules.py`).
 **Banned APIs** are ruff's `TID251` (`[tool.ruff.lint.flake8-tidy-imports.banned-api]`, a `msg` per entry);
 the shelf bans the consumer apps there, which also covers `packages/*/tests`. ADR 0005.
 
+**Heavy and optional imports** are declared in the blueprint floor's
+`[lint.flake8-tidy-imports].banned-module-level-imports`. Ruff's `TID253` requires these modules and their
+submodules to be imported inside the functions that use them; imports under `TYPE_CHECKING` remain valid.
+Ruff permits these local imports without `PLC0415` directives, and `RUF100` rejects the stale directives.
+Other modules still obey `PLC0415`. Consumers inherit the list and cannot override it.
+
 | rule class | enforcer | run by |
 |---|---|---|
 | import edges, layers, cycles | import-linter contracts in `pyproject.toml` | `just arch` |

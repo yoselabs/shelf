@@ -41,7 +41,7 @@ class AnthropicApiAdapter:
         if not key:
             msg = f"no Anthropic API key (env {self._api_key_env})"
             raise AnyLLMError(msg, retryable=False, hint="set the key or configure another provider")
-        from anthropic import AsyncAnthropic  # noqa: PLC0415
+        from anthropic import AsyncAnthropic
 
         return AsyncAnthropic(api_key=key, max_retries=self._max_retries)
 
@@ -56,7 +56,7 @@ class AnthropicApiAdapter:
         thinking_disabled: bool = True,  # noqa: ARG002
         parts: PromptParts | None = None,
     ) -> Completion:
-        from anthropic import APIError  # noqa: PLC0415
+        from anthropic import APIError
 
         client = self._client()
         model_id = model or _DEFAULT_MODEL

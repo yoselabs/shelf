@@ -95,6 +95,7 @@ def test_a_repo_that_extends_the_floor_and_adds_rules_passes(repo: Repo) -> None
         ('[tool.ruff.lint.pydocstyle]\nconvention = "google"\n', "pydocstyle"),
         ('[tool.ruff]\nbuiltins = ["x"]\n', "ruff.builtins"),
         ('[tool.ruff.lint.flake8-tidy-imports.banned-api]\n"os.system" = {}\n', "msg"),
+        ("[tool.ruff.lint.flake8-tidy-imports]\nbanned-module-level-imports = []\n", "banned-module-level-imports"),
         ('[tool.shelf-preset]\nruff-select-extra = ["D"]\n', "shelf-preset"),
         ("[tool.ruff]\nline-length = 200\n", "line-length"),
         ("[tool.pyrefly.errors]\nexplicit-any = false\n", "explicit-any"),

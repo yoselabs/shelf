@@ -167,9 +167,10 @@ def test_an_apply_that_moves_the_pin_also_leaves_a_plan_with_nothing_to_write(
     assert "uncommitted changes" not in seen.err
 
 
+@pytest.mark.parametrize("stale", ["PLC0415", "F401"])
 @pytest.mark.parametrize("warning", ["", "warning: Ruff configuration is deprecated"])
 def test_an_adopted_repos_pin_upgrade_removes_only_unused_directives(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], warning: str
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], stale: str, warning: str
 ) -> None:
     _stale_pin_and_a_legacy_part(repo, "blueprint", monkeypatch)
     repo.env["VIRTUAL_ENV"] = str(repo.root.parent / "engine-build-env")
@@ -189,14 +190,16 @@ def test_an_adopted_repos_pin_upgrade_removes_only_unused_directives(
     )
     for name, text in floor.bases().items():
         repo.write(f".config/blueprint/{name}", text)
-    stale = "F401"
-    before = "import os\n\ndef load():\n    return missing  # noqa: F821, F401\n\nvalue = 1  # noqa: F401\n"
+    before = f"import os\n\ndef load():\n    import torch  # noqa: {stale}, F401\n    return missing  # noqa: F821, {stale}\n"
+    if stale == "F401":
+        before = "import os\n\ndef load():\n    return missing  # noqa: F821, F401\n"
+    before += f"\nvalue = 1  # noqa: {stale}\n"
     repo.write("src/app.py", before)
     repo.write(
         findings.RECORD,
         json.dumps(
             {
-                "ruff:RUF100 src/app.py": 2,
+                "ruff:RUF100 src/app.py": 3 if stale == "PLC0415" else 2,
                 "ruff:I001 src/app.py": 1,
                 "ruff:F401 src/app.py": 1,
                 "pyrefly:unknown-name src/app.py": 1,
