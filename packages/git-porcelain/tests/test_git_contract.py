@@ -12,7 +12,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 
 import pytest
-from contract_support import _COMMIT_FAILURE_STDERR, _COMMIT_STDERR, _COMMIT_STDOUT, _dig, _hook_script, _plain
 from pytest_bdd import given, parsers, scenarios, then, when
 
 from git_porcelain import (
@@ -30,6 +29,8 @@ from git_porcelain.real_done import Done
 from git_porcelain.real_parse import parse_status
 from git_porcelain.testing import QUIET, FakeRemote, FakeRepo, FakeWorktree, apply_hermetic_env
 from git_porcelain.testing import git as run
+
+from .contract_support import _COMMIT_FAILURE_STDERR, _COMMIT_STDERR, _COMMIT_STDOUT, _dig, _hook_script, _plain
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping

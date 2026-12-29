@@ -15,6 +15,7 @@ def git(repo: Path, *args: str) -> str:
 
 def manifest(repo: Path, name: str, version: str) -> None:
     (repo / "packages" / name).mkdir(parents=True, exist_ok=True)
+    (repo / "pyproject.toml").write_text('[tool.uv.workspace]\nmembers = ["packages/*"]\n')
     (repo / "packages" / name / "pyproject.toml").write_text(f'[project]\nname = "{name}"\nversion = "{version}"\n', encoding="utf-8")
 
 

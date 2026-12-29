@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,17 +20,20 @@ import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from tools.workspace import package_path, repository, revision_package
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-CORPUS = Path(__file__).resolve().parents[2] / ".config" / "corpus-diff" / "corpus.toml"
-SRC = "packages/blueprint/src"
+CORPUS = repository(Path(__file__).resolve().parents[2]) / ".config" / "corpus-diff" / "corpus.toml"
 RUN_TIMEOUT = 300.0
 JOBS = 4
 
 
 def git(repo: Path, *args: str) -> str:
-    return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=True, timeout=RUN_TIMEOUT).stdout
+    return subprocess.run(["git", *args], cwd=repository(repo), capture_output=True, text=True, check=True, timeout=RUN_TIMEOUT).stdout
 
 
 def newest_tag(repo: Path) -> str:
@@ -41,17 +45,21 @@ def newest_tag(repo: Path) -> str:
 
 def export_src(repo: Path, rev: str, into: Path) -> Path:
     if rev == "WORKTREE":
-        return repo / SRC
-    archive = subprocess.run(["git", "archive", rev, SRC], cwd=repo, capture_output=True, check=True, timeout=RUN_TIMEOUT).stdout
+        return package_path(repo, "blueprint") / "src"
+    src = revision_package(repo, rev, "blueprint", git) + "/src"
+    archive = subprocess.run(
+        ["git", "archive", rev, src], cwd=repository(repo), capture_output=True, check=True, timeout=RUN_TIMEOUT
+    ).stdout
     subprocess.run(["tar", "-x", "-C", str(into)], input=archive, check=True, timeout=RUN_TIMEOUT)
-    return into / SRC
+    return into / src
 
 
 _JUDGE = "import sys, pathlib; from blueprint import report, runner; print(report.as_json(runner.run(pathlib.Path(sys.argv[1]))))"
 
 
 def start(src: Path, target: Path) -> subprocess.Popen[str]:
-    env = {"PATH": "/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin", "PYTHONPATH": str(src), "HOME": str(Path.home())}
+    git_dir = Path(shutil.which("git") or "/usr/bin/git").parent
+    env = {"PATH": f"/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin:{git_dir}", "PYTHONPATH": str(src), "HOME": str(Path.home())}
     argv = [sys.executable, "-c", _JUDGE, str(target)]
     return subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env)
 

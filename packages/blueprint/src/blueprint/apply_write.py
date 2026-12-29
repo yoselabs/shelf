@@ -7,8 +7,8 @@ from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING
 
-from blueprint import apply as row_fixes
 from blueprint import (
+    allow_cleanup,
     apply_transaction,
     approvals,
     biome_format,
@@ -25,6 +25,7 @@ from blueprint import (
     verification,
     waiver_cleanup,
 )
+from blueprint import apply as row_fixes
 from blueprint.concerns.stacks import shelf_renamed_imports
 from blueprint.errors import BlueprintError
 
@@ -47,6 +48,7 @@ class Applied:
 class Changes:
     diffs: Mapping[str, str]
     deletions: tuple[waiver_cleanup.Deletion, ...] = ()
+    allows: tuple[waiver_cleanup.Deletion, ...] = ()
 
 
 def closing(applied: Applied, left: int) -> str:
@@ -172,6 +174,16 @@ def _adopt_floor(repo: Path, env: Mapping[str, str], ledger: dict[str, float], s
     return 0
 
 
+def _clean_floor(repo: Path, env: Mapping[str, str], ledger: dict[str, float], noted: receipt_record.Recorder) -> int:
+    with progress.stage("remove unused directives", sys.stderr, ledger):
+        error = floor_adoption.remove_unused(repo, approvals.local_today(), env)
+    if error:
+        sys.stderr.write(f"apply: {error}\n")
+        return 1
+    noted.mark("floor.remove-unused-directives")
+    return 0
+
+
 def write_plan(
     repo: Path,
     env: Mapping[str, str],
@@ -179,32 +191,40 @@ def write_plan(
     changes: Changes,
     ledger: dict[str, float],
 ) -> Applied:
-    diffs = changes.diffs
     held = apply_transaction.Transaction.begin(repo)
     said: list[str] = []
     adopting = floor_adoption.due(repo, approvals.local_today())
+    upgrading = isinstance(upgrade.pending(repo, env), tuple)
     noted = receipt_record.Recorder.begin(repo)
     try:
         if failed := _write_stages(repo, env, taken, ledger, said, noted=noted):
             held.restore()
             return Applied(failed, written=False)
-        covered = tuple(hidden_files_fix.covered(repo)) if "stack.hidden-files" in diffs else ()
-        configs = tuple(hidden_files_fix.written_configs(repo)) if "stack.hidden-files" in diffs else ()
-        moved = tuple(shelf_renamed_imports.edits(coverage_lint.context(repo, env))) if shelf_renamed_imports.AUTO_ROW in diffs else ()
+        covered = tuple(hidden_files_fix.covered(repo)) if "stack.hidden-files" in changes.diffs else ()
+        configs = tuple(hidden_files_fix.written_configs(repo)) if "stack.hidden-files" in changes.diffs else ()
+        moved = (
+            tuple(shelf_renamed_imports.edits(coverage_lint.context(repo, env))) if shelf_renamed_imports.AUTO_ROW in changes.diffs else ()
+        )
         with progress.stage("row fixes", sys.stderr, ledger):
-            fixes = _run_fixes(repo, env, diffs, said, noted)
+            fixes = _run_fixes(repo, env, changes.diffs, said, noted)
             if unsorted := "" if fixes else _sort_moved(repo, env, moved, said, noted):
                 sys.stderr.write(f"apply: {unsorted}\n")
                 held.restore()
                 return Applied(1, written=False)
             format_open = "" if fixes else _format_written(repo, env, configs, said, noted)
             lint_open = "; ".join(n for n in (format_open, _lint_covered(repo, env, covered, said)) if n)
-        if rendered := _render_pinned(repo, env, ledger, said, noted) or (adopting and _adopt_floor(repo, env, ledger, said)):
+        if rendered := (
+            _render_pinned(repo, env, ledger, said, noted)
+            or (adopting and _adopt_floor(repo, env, ledger, said))
+            or (upgrading and not adopting and _clean_floor(repo, env, ledger, noted))
+        ):
             held.restore()
             return Applied(rendered, written=False)
-        waiver_cleanup.write(repo, changes.deletions)
-        noted.mark("waivers.delete-unused")
-        said.extend(f"apply: {step}\n" for deletion in changes.deletions for step in deletion.steps)
+        cleaned = waiver_cleanup.write(repo, changes.deletions)
+        noted.mark("waivers.delete-unused", cleaned)
+        dropped = allow_cleanup.write(repo, changes.allows)
+        noted.mark("hidden-files.delete-redundant", dropped)
+        said.extend(f"apply: {step}\n" for deletion in (*changes.deletions, *changes.allows) for step in deletion.steps)
         noted.absorb()
         noted.finish()
         if wrong := noted.disagreeing():

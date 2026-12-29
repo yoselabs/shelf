@@ -5,7 +5,7 @@ statement: Blueprint enforces one shape: a missing tool is installed, a foreign 
 concerns: [stack, gate]
 status: accepted
 decided_by: owner
-updated: 2026-12-22
+updated: 2026-12-28
 distilled_into: N/A — direction; each rule becomes audit rows and remediation, tracked as beads under shelf-nbmm
 ---
 
@@ -18,6 +18,7 @@ distilled_into: N/A — direction; each rule becomes audit rows and remediation,
 - **Foreign tools are replaced.** A linter, formatter or runner other than the standard one is removed and the standard one installed. Banned-tool families (`tools.*`) are the mechanism; coexistence is not a state.
 - **Enforcement is capital-E.** Adopting a Blueprint version on a repo, one that had Blueprint or not, restructures the repo to the standard unless the change is crazy expensive, dangerous or makes no sense.
 - **Every exception is the owner's.** An exception is confirmed by the owner each time (an agent never grants one), carries a reason and an expiry, or becomes a named rule in the standard when the case is lasting. The `[[tool.blueprint.waivers]]` 90-day ceiling (ADR 0018) stays.
+- **The owner approves in chat; the agent records it by command.** Ask one question per exception, then use `blueprint exception yes <id> --said "<their words>"`. Agents never claim a yes that was not given; the record quotes it. New or widened claims need a non-empty quote bound to the current claim. Existing default-branch records remain valid.
 - **A ratchet baseline is no exception (owner 2026-12-22, replaces the 2026-12-18 rule).** A `[[ratchet]]` only shrinks; `baseline = true` freezes today's count of an unfixed backlog and an agent may write it. The rows `gate.ratchets` and `blueprint gate ratchet` still demand `until`, `decided_by = "owner"` and `confirmed_on` until bead shelf-nbmm.221.4 changes them.
 - **A declared fact is not an exception.** A fact about a repo's shape (a fixture folder, committed build output) and a shrink-only ratchet baseline are not exceptions: an agent may write them and a row checks they are true. Only a disagreement with the standard is an override, and only the owner grants it.
 
@@ -34,3 +35,4 @@ Why: owner 2026-12-16 ("not an option that a node project has no coverage tool..
 - 2026-12-16: decided by the owner while closing shelf-nbmm.7. Rows and remediations that do not yet meet it are tracked as beads.
 - 2026-12-18: the ratchet baseline named as an exception (shelf-nbmm.134, .137).
 - 2026-12-22: owner ruling ("Yes to all four"): a declared repo fact and a shrink-only ratchet baseline are not exceptions; an agent may write them and a row checks they are true. Only a disagreement with the standard is an override, owner-only. The 2026-12-18 bullet is rewritten to match; the rows enforcing the old rule change under shelf-nbmm.221.4.
+- 2026-12-28: owner chose approval in chat, recorded by command. This replaces the terminal environment-variable step. Agents ask one question per exception, never claim a yes that was not given, and quote the owner's actual words in the record.

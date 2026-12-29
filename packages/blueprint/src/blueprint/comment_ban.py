@@ -237,7 +237,14 @@ def _published(repo: Path, targets: dict[str, str], hits: list[Hit], *, records_
         if hit.rule not in _DOCSTRING_RULES:
             out.append(hit)
         elif hit.path in unread:
-            out.append(replace(hit, replacement=None))
+            out.append(
+                replace(
+                    hit,
+                    rule="py-docstring-not-checked",
+                    message="docstring not checked: the running Python cannot parse this file; run blueprint with the repo's Python",
+                    replacement=None,
+                )
+            )
         elif place in refused and records_published:
             out.append(replace(hit, rule=_SCHEMA[0], message=_SCHEMA[1], replacement=None))
         elif place not in kept:

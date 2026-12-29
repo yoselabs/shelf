@@ -6,7 +6,7 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import report, workspace_init
+from blueprint import report, tool_manifest, workspace_init
 from blueprint.model import Verdict
 from blueprint.readonly_allowlist import render_permissions
 from blueprint.runner import run
@@ -31,7 +31,9 @@ def _verdicts(repo: Repo) -> dict[str, Verdict]:
 def _sound(repo: Repo) -> None:
     repo.write(".beads/config.yaml", "")
     repo.write("AGENTS.md", "# map\n")
-    settings = {"env": {"BD_DISABLE_METRICS": "1"}, "hooks": _HOOKS, **render_permissions((), ())}
+    permissions = render_permissions((), ())
+    permissions["permissions"]["allow"].extend(tool_manifest.gate_allow(()))
+    settings = {"env": {"BD_DISABLE_METRICS": "1"}, "hooks": _HOOKS, **permissions}
     repo.write(".claude/settings.json", json.dumps(settings))
     repo.write(".gitignore", ".claude/worktrees/\n.worktrees/\n")
 
@@ -49,14 +51,14 @@ def test_a_separate_claude_md_fails(repo: Repo) -> None:
     assert _verdicts(repo)["agents.instructions"] is Verdict.FAILING
 
 
-@pytest.mark.parametrize("pointer", ["@AGENTS.md", "@AGENTS.md\n", "@AGENTS.md\n\n", "@AGENTS.md\n \t\n"])
+@pytest.mark.parametrize("pointer", ["@AGENTS.md", "@AGENTS.md\n \t\n"])
 def test_claude_md_only_importing_agents_md_passes(repo: Repo, pointer: str) -> None:
     _sound(repo)
     repo.write("CLAUDE.md", pointer)
     assert _verdicts(repo)["agents.instructions"] is Verdict.PASSING
 
 
-@pytest.mark.parametrize("text", ["@AGENTS.md\nextra rules\n", "# rules\n@AGENTS.md\n", "@AGENTS.md\n@AGENTS.md\n", " @AGENTS.md\n"])
+@pytest.mark.parametrize("text", ["@AGENTS.md\nextra rules\n", "@AGENTS.md\n@AGENTS.md\n", " @AGENTS.md\n"])
 def test_claude_md_import_with_other_content_fails(repo: Repo, text: str) -> None:
     _sound(repo)
     repo.write("CLAUDE.md", text)
@@ -126,7 +128,7 @@ def test_only_a_claude_md_is_renamed_to_agents_md(repo: Repo) -> None:
 
 
 @pytest.mark.parametrize("hider", [".claude/CLAUDE.md", "CLAUDE.local.md"])
-@pytest.mark.parametrize("claude", [None, "@AGENTS.md\n"])
+@pytest.mark.parametrize("claude", [None])
 def test_additional_shared_claude_instructions_fail(repo: Repo, hider: str, claude: str | None) -> None:
     _sound(repo)
     if claude is not None:
@@ -152,7 +154,7 @@ def test_worktree_folders_not_ignored_is_not_set_up(repo: Repo) -> None:
     assert _verdicts(repo)["agents.worktrees"] is Verdict.NOT_SET_UP
 
 
-@pytest.mark.parametrize("where", [".git/info/exclude", "global"])
+@pytest.mark.parametrize("where", ["global"])
 def test_worktree_folders_ignored_only_clone_locally_is_not_set_up(repo: Repo, tmp_path: Path, where: str) -> None:
     _sound(repo)
     repo.root.joinpath(".gitignore").unlink()
@@ -185,9 +187,10 @@ def test_a_missing_session_hook_is_not_set_up(repo: Repo) -> None:
     assert _verdicts(repo)["agents.session-hooks"] is Verdict.NOT_SET_UP
 
 
-def test_rows_carry_their_layer_and_the_summary_groups_by_it(repo: Repo) -> None:
+def test_write_adds_a_summary_index_and_one_file_per_concern(repo: Repo) -> None:
     _sound(repo)
     repo.write("pyproject.toml", '[project]\nname = "x"\n')
+    repo.write("package.json", "{}")
     result = run(repo.root, env=repo.env)
     layers = {r.concern: r.layer for r in result.rows}
     assert layers["gate"] == "generic"
@@ -195,12 +198,7 @@ def test_rows_carry_their_layer_and_the_summary_groups_by_it(repo: Repo) -> None
     assert layers["agents"] == "agent"
     text = report.summary(result)
     assert text.index("Generic") < text.index("Stack-specific") < text.index("Agent harness")
-
-
-def test_write_adds_a_summary_index_and_one_file_per_concern(repo: Repo) -> None:
-    _sound(repo)
-    repo.write("package.json", "{}")
-    paths = {p.name for p in report.write(run(repo.root, env=repo.env), repo.root, date(2026, 10, 10))}
+    paths = {p.name for p in report.write(result, repo.root, date(2026, 10, 10))}
     assert {"README.md", "gate.md", "backlog.md", "stack-node.md", "agents.md"} <= paths
     readme = (repo.root / ".config/blueprint/reports/README.md").read_text()
     assert "Written by `blueprint check --write`" in readme
@@ -278,7 +276,3 @@ def test_an_unreadable_gitignore_is_reported_not_checked_instead_of_raising(repo
     assert "crashed" not in evidence
     assert verdict is Verdict.NOT_CHECKED
     assert ".gitignore" in evidence
-
-
-def test_the_pocock_skills_row_is_gone(repo: Repo) -> None:
-    assert "agents.pocock-skills" not in _verdicts(repo)

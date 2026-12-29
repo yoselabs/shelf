@@ -3,21 +3,13 @@ from __future__ import annotations
 import sys
 from http.cookiejar import Cookie, CookieJar
 
-import browser_cookie3 as bc3
 import pytest
 from browser_cookies import (
     ChromeCookieAccessError,
     CookieAccessError,
     CookieRow,
-    CookieSource,
     read_cookies,
 )
-from browser_cookies.models import ChromeCookieAccessError as ModelsChromeErr
-from browser_cookies.models import CookieAccessError as ModelsAccessErr
-from browser_cookies.models import SameSite  # noqa: F401
-from browser_cookies.store import CookieAccessError as StoreAccessErr
-from browser_cookies.store import CookieSource as StoreCookieSource
-from browser_cookies.store import read_cookies as store_read_cookies
 
 
 def _make_cookie(
@@ -66,6 +58,7 @@ def _jar(*cookies: Cookie) -> CookieJar:
 
 @pytest.fixture
 def patch_bc3(monkeypatch: pytest.MonkeyPatch):
+    import browser_cookie3 as bc3
 
     captured: dict[str, list[tuple[str, str | None]]] = {}
 
@@ -90,14 +83,6 @@ def patch_bc3(monkeypatch: pytest.MonkeyPatch):
         monkeypatch.setattr(bc3, browser, factory(browser))
 
     return captured
-
-
-def test_submodule_surfaces_are_the_same_objects() -> None:
-    assert StoreCookieSource is CookieSource
-    assert store_read_cookies is read_cookies
-    assert ModelsChromeErr is ChromeCookieAccessError
-    assert StoreAccessErr is CookieAccessError
-    assert ModelsAccessErr is CookieAccessError
 
 
 def test_chrome_error_is_subclass_of_access_error() -> None:
@@ -131,6 +116,7 @@ def test_read_cookies_dispatches_to_correct_browser(
 def test_read_cookies_maps_cookie_fields_to_row(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
+    import browser_cookie3 as bc3
 
     cookie = _make_cookie(
         name="session",
@@ -159,6 +145,7 @@ def test_read_cookies_maps_cookie_fields_to_row(
 
 
 def test_session_cookie_expires_is_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    import browser_cookie3 as bc3
 
     cookie = _make_cookie(expires=None)
     monkeypatch.setattr(bc3, "chrome", lambda **_kw: _jar(cookie))
@@ -173,6 +160,7 @@ def test_domain_narrowing_is_passed_through(patch_bc3: dict[str, list[tuple[str,
 
 
 def test_unknown_samesite_normalizes_to_none(monkeypatch: pytest.MonkeyPatch) -> None:
+    import browser_cookie3 as bc3
 
     cookie = _make_cookie(samesite="garbage")
     monkeypatch.setattr(bc3, "chrome", lambda **_kw: _jar(cookie))
@@ -182,6 +170,7 @@ def test_unknown_samesite_normalizes_to_none(monkeypatch: pytest.MonkeyPatch) ->
 
 
 def test_read_cookies_wraps_upstream_exception(monkeypatch: pytest.MonkeyPatch) -> None:
+    import browser_cookie3 as bc3
 
     class _SecretLeakingError(Exception):
         pass

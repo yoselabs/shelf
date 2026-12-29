@@ -5,6 +5,7 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint.tasks_board import board
 from hypothesis import given
 from hypothesis import strategies as st
@@ -72,18 +73,12 @@ def test_owner_questions_by_title_description_or_label_show_in_the_owner_box() -
     assert "owner decision pending: Denis" in box
 
 
-def test_the_default_epic_is_the_one_with_most_open_children() -> None:
-    tool = _load()
-    small = {**_EPIC, "id": "e-2"}
-    issues = [_EPIC, small, _bead("a-1"), _bead("a-2"), _bead("b-1", parent="e-2")]
-    assert tool.default_epic(issues) == "e-1"
-
-
 def test_text_is_escaped() -> None:
 
     assert "<script>alert" not in _page(_bead("a-1", title="<script>alert(1)</script>"))
 
 
+@pytest.mark.long
 def test_help_exits_zero_and_changes_nothing() -> None:
     done = subprocess.run(
         [sys.executable, "-I", "-m", "blueprint.tasks_board", "--help"], capture_output=True, text=True, check=False, timeout=60

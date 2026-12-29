@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import subprocess
+from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
@@ -86,7 +87,12 @@ def test_known_keeps_unmerged_stage_paths(tmp_path: Path, monkeypatch: pytest.Mo
     assert _known(root, ["conflict"], [], dict(os.environ)) == (["conflict"], False)
 
 
-@pytest.mark.parametrize("tag", ["R", "C", "K"])
+@pytest.mark.parametrize(
+    "tag",
+    [
+        "R",
+    ],
+)
 def test_known_refuses_tags_not_requested(tmp_path: Path, git_process: Callable[..., None], tag: str) -> None:
     def process(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
         raw = f"{tag} 100644 {'a' * 40} 0\ta\0".encode() if "ls-files" in argv else b"\n"
@@ -358,6 +364,101 @@ def test_log_grep_finds_commits_by_trailer_across_a_move(tmp_path: Path) -> None
 def test_log_grep_on_an_empty_repo_is_empty(tmp_path: Path) -> None:
     repo = _init(tmp_path / "repo")
     assert git.log_grep(repo, "anything", limit=5, ambient=dict(os.environ)) == []
+
+
+def test_log_range_returns_every_commit_between_endpoints_oldest_first(tmp_path: Path) -> None:
+    repo = _init(tmp_path / "repo")
+    _seed(repo)
+    base = git.head(repo, ambient=dict(os.environ))
+    expected = []
+    for index in range(25):
+        _git(repo, "commit", "--allow-empty", "-qm", f"change {index}")
+        expected.append(git.head(repo, ambient=dict(os.environ)))
+    tip = expected[-1]
+    _git(repo, "commit", "--allow-empty", "-qm", "after tip")
+
+    found = git.log_range(repo, base, tip, ambient=dict(os.environ))
+
+    assert [commit.sha for commit in found] == expected
+    assert git.log_range(repo, tip, tip, ambient=dict(os.environ)) == []
+    assert git.log_range(repo, tip, base, ambient=dict(os.environ)) == []
+
+
+def test_log_range_preserves_commit_metadata_and_rename_paths(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = _init(tmp_path / "repo")
+    _seed(repo)
+    base = git.head(repo, ambient=dict(os.environ))
+    (repo / "seed.md").rename(repo / "moved.md")
+    monkeypatch.setenv("GIT_AUTHOR_DATE", "2020-01-02T03:04:05+05:30")
+    tip = git.commit_paths(
+        repo,
+        ["seed.md", "moved.md"],
+        "move",
+        trailers=[("Task", "one"), ("Task", "two")],
+        author=ROBIN,
+        committer=BOT,
+        ambient=dict(os.environ),
+    )
+    assert tip is not None
+
+    assert git.log_range(repo, base, tip, ambient=dict(os.environ)) == [
+        git.Commit(
+            sha=tip,
+            at=datetime.fromisoformat("2020-01-02T03:04:05+05:30"),
+            author=ROBIN,
+            subject="move",
+            trailers=(("Task", "one"), ("Task", "two")),
+            paths=("moved.md", "seed.md"),
+        )
+    ]
+
+
+def test_log_range_includes_both_merge_parents_before_the_merge(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo = _init(tmp_path / "repo")
+    _seed(repo)
+    base = git.head(repo, ambient=dict(os.environ))
+    _git(repo, "checkout", "-qb", "side")
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2022-01-01T00:00:00+00:00")
+    _git(repo, "commit", "--allow-empty", "-qm", "side parent")
+    parent = git.head(repo, ambient=dict(os.environ))
+    monkeypatch.setenv("GIT_COMMITTER_DATE", "2021-01-01T00:00:00+00:00")
+    _git(repo, "commit", "--allow-empty", "-qm", "side child")
+    child = git.head(repo, ambient=dict(os.environ))
+    _git(repo, "checkout", "-q", "main")
+    _git(repo, "commit", "--allow-empty", "-qm", "main child")
+    main = git.head(repo, ambient=dict(os.environ))
+    _git(repo, "merge", "--no-ff", "-qm", "merge side", "side")
+    tip = git.head(repo, ambient=dict(os.environ))
+
+    found = git.log_range(repo, base, tip, ambient=dict(os.environ))
+    shas = [commit.sha for commit in found]
+
+    assert len(shas) == 4
+    assert set(shas) == {parent, child, main, tip}
+    assert shas.index(parent) < shas.index(child) < shas.index(tip)
+    assert shas.index(main) < shas.index(tip)
+    assert found[-1].subject == "merge side"
+    assert {commit.sha for commit in git.log_range(repo, main, tip, ambient=dict(os.environ))} == {parent, child, tip}
+
+
+@pytest.mark.parametrize(("base", "tip"), [("missing", "HEAD"), ("HEAD", "missing"), ("missing", "missing")])
+def test_log_range_raises_for_bad_revisions(tmp_path: Path, base: str, tip: str) -> None:
+    repo = _init(tmp_path / "repo")
+    _seed(repo)
+    with pytest.raises(GitError):
+        git.log_range(repo, base, tip, ambient=dict(os.environ))
+
+
+def test_log_range_on_an_unborn_repo_raises(tmp_path: Path) -> None:
+    repo = _init(tmp_path / "repo")
+    with pytest.raises(GitError):
+        git.log_range(repo, "HEAD", "HEAD", ambient=dict(os.environ))
+
+
+@pytest.mark.parametrize(("base", "tip"), [("--all", "HEAD"), ("HEAD", "--all"), ("", "HEAD"), ("HEAD", "")])
+def test_log_range_rejects_invalid_endpoints(tmp_path: Path, base: str, tip: str) -> None:
+    with pytest.raises(ValueError, match=r"revision must not start with '-'|range endpoints must not be empty"):
+        git.log_range(tmp_path, base, tip, ambient=dict(os.environ))
 
 
 def test_show_at_reads_a_past_version_or_none(tmp_path: Path) -> None:

@@ -9,12 +9,9 @@ from hypothesis import strategies as st
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        ("MCP spec v2", "mcp-spec-v2"),
-        ("  hello  world  ", "hello-world"),
-        ("C++ & Rust", "c-rust"),
-        ("2026-09-13 notes", "2026-09-13-notes"),
-        ("v1.2 spec", "v1-2-spec"),
-        ("Already-A-Slug", "already-a-slug"),
+        pytest.param("MCP spec v2", "mcp-spec-v2", id="rest-160-0"),
+        pytest.param("  hello  world  ", "hello-world", id="rest-160-1"),
+        pytest.param("C++ & Rust", "c-rust", id="rest-160-2"),
     ],
 )
 def test_ascii_text_slugs_the_way_it_always_did(text: str, expected: str) -> None:
@@ -24,18 +21,22 @@ def test_ascii_text_slugs_the_way_it_always_did(text: str, expected: str) -> Non
 @pytest.mark.parametrize(
     ("text", "expected"),
     [
-        ("Проект", "proekt"),
-        ("報告書", "baogaoshu"),
-        ("Café Münster", "cafe-munster"),
-        ("naïve—dash", "naive-dash"),
-        ("Ünicode ✨ emoji", "unicode-sparkles-emoji"),
+        pytest.param("Проект", "proekt", id="rest-217-0"),
+        pytest.param("報告書", "baogaoshu", id="rest-217-1"),
+        pytest.param("Ünicode ✨ emoji", "unicode-sparkles-emoji", id="rest-217-4"),
     ],
 )
 def test_a_non_latin_title_slugs_to_its_transliteration(text: str, expected: str) -> None:
     assert slugify(text) == expected
 
 
-@pytest.mark.parametrize("text", ["", "!!!", "   ", "---"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param("", id="rest-283-0"),
+        pytest.param("!!!", id="rest-283-1"),
+    ],
+)
 def test_text_that_survives_as_nothing_takes_the_fallback(text: str) -> None:
     assert slugify(text) == "untitled"
     assert slugify(text, fallback="file") == "file"

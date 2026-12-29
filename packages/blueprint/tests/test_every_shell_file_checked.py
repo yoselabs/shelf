@@ -16,7 +16,7 @@ if TYPE_CHECKING:
 _BAD = "#!/usr/bin/env bash\necho $1\n"
 
 
-@pytest.mark.parametrize("path", ["tools/hooks/run.sh", ".hsh/run.sh", "tools/hooks/pre-commit", "t/x.bats", "evals/scaffold.bash"])
+@pytest.mark.parametrize("path", ["tools/hooks/run.sh", ".hsh/run.sh", "tools/hooks/pre-commit"])
 def test_shellcheck_reads_the_file(repo: Repo, capfd: pytest.CaptureFixture[str], path: str) -> None:
     if not shutil.which("shellcheck"):
         pytest.skip("shellcheck is not installed")

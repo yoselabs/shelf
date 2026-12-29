@@ -5,10 +5,12 @@ import io
 import json
 import subprocess
 import sys
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Literal
 
 import pytest
 from gate_runner import Receipts, cli, key
+from gate_runner.runner import RunResult
+from gate_runner.suite_results import SuiteResults
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -24,6 +26,15 @@ def test_a_recorded_result_is_remembered_under_its_name_and_key(receipts: Receip
     assert receipts.has("tests", "k1")
     assert not receipts.has("tests", "k2")
     assert not receipts.has("types", "k1")
+
+
+def test_a_later_failure_invalidates_its_pass_and_a_recovery_returns_the_ids(receipts: Receipts) -> None:
+    receipts.record("tests", "other")
+    receipts.record("tests", "same")
+    receipts.record_failure("tests", "same", ["test_x.py::test_bad"])
+    assert not receipts.has("tests", "same")
+    assert receipts.has("tests", "other")
+    assert receipts.record("tests", "same") == ("test_x.py::test_bad",)
 
 
 def test_nothing_is_remembered_before_anything_is_recorded(receipts: Receipts) -> None:
@@ -132,3 +143,90 @@ def test_a_suite_that_passed_beside_a_failing_one_is_not_run_again(tmp_path: Pat
 
 def test_a_failing_runner_that_names_no_passed_suite_records_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert _twice_red(tmp_path, monkeypatch, "silent") == ["good bad", "good bad"]
+
+
+@pytest.mark.parametrize("stopped", ["wall", "idle", "stall", "stopped"])
+def test_a_cancelled_test_process_keeps_completed_suites(tmp_path: Path, stopped: str) -> None:
+    script = tmp_path / "cancel.py"
+    script.write_text(
+        "import os, pathlib, signal\n"
+        "pathlib.Path(os.environ['GATE_RUNNER_PASSED']).write_text('good\\n')\n"
+        + ("os.kill(os.getppid(), signal.SIGTERM)\n" if stopped == "stopped" else "")
+        + "signal.pause()\n"
+    )
+    receipts = tmp_path / "receipts.json"
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "gate_runner",
+            "test",
+            "--cwd",
+            str(tmp_path),
+            "--receipts",
+            str(receipts),
+            "--lease-root",
+            str(tmp_path / "leases"),
+            "--wall",
+            "2" if stopped == "wall" else "10",
+            "--idle",
+            "1" if stopped == "idle" else "10",
+            "--stall",
+            "1" if stopped == "stall" else "0",
+            "--",
+            sys.executable,
+            str(script),
+        ],
+        input="good\tk1\nunfinished\tk2\n",
+        text=True,
+        capture_output=True,
+        check=False,
+        timeout=15,
+    )
+    assert done.returncode == 1, done.stderr
+    assert f"stopped by the {stopped} limit" in done.stderr if stopped != "stall" else "no output and no CPU" in done.stderr
+    assert Receipts(receipts).has("good", "k1")
+    assert not Receipts(receipts).has("unfinished", "k2")
+
+
+@pytest.mark.parametrize("stopped", ["wall", "idle", "stall", "stopped"])
+def test_a_stopped_runner_keeps_only_explicitly_completed_suites(
+    tmp_path: Path, stopped: Literal["wall", "idle", "stall", "stopped"]
+) -> None:
+    passed = tmp_path / "passed"
+    passed.write_text("good\n", encoding="utf-8")
+    passed.with_suffix(".failures.json").write_text('{"unfinished": ["test_bad"]}', encoding="utf-8")
+    outcome = RunResult(0, stopped)
+    assert not outcome.ok
+    receipts = Receipts(tmp_path / "r.json")
+    results = SuiteResults.read(passed, outcome)
+    results.record(receipts, [("good", "k1"), ("unfinished", "k2")], outcome, lambda _line: None)
+    assert receipts.has("good", "k1")
+    assert not receipts.has("unfinished", "k2")
+    assert results.failed == {}
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_a_recovered_suite_names_its_prior_failures_on_the_same_inputs(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *, changed: bool
+) -> None:
+    script = tmp_path / "runner.py"
+    script.write_text(
+        "import json, os, pathlib, sys\n"
+        "marker = pathlib.Path('failed-once')\n"
+        "if not marker.exists():\n"
+        "    marker.touch()\n"
+        "    pathlib.Path(os.environ['GATE_RUNNER_FAILURES']).write_text(json.dumps({'bad': ['bad/test_x.py::test_no']}))\n"
+        "    pathlib.Path(os.environ['GATE_RUNNER_PASSED']).write_text('good\\n')\n"
+        "    sys.exit(1)\n"
+        "pathlib.Path('reran').write_text(' '.join(sys.argv[1:]))\n"
+    )
+    args = ["test", "--cwd", str(tmp_path), "--receipts", str(tmp_path / "r.json"), "--lease-root", str(tmp_path / "leases")]
+    args += ["--", sys.executable, str(script)]
+    assert cli.main(args, stdin=io.StringIO("good\tk1\nbad\tk2\n")) == 1
+    capsys.readouterr()
+    assert cli.main(args, stdin=io.StringIO(f"good\tk1\nbad\t{'k3' if changed else 'k2'}\n")) == 0
+    assert (tmp_path / "reran").read_text() == "bad"
+    output = capsys.readouterr().err
+    assert ("flake: bad" in output) is not changed
+    assert ("bad/test_x.py::test_no" in output) is not changed

@@ -7,11 +7,12 @@ from typing import TYPE_CHECKING
 
 import pytest
 import stream_proc
-from contract_support import needs_raw_names
 from stream_proc import Captured
 
 from git_porcelain import GitUnavailable, RealRepo
 from git_porcelain.testing import apply_hermetic_env, git
+
+from .contract_support import needs_raw_names
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

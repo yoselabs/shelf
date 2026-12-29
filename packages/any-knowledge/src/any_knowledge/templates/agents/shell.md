@@ -17,9 +17,9 @@ Both tools pinned in `.config/mise.toml`.
 ## Rules
 
 - `set -euo pipefail` on the line after the shebang. No comments but `shellcheck` directives.
-- A script that must run on after a failure (a probe, a report) keeps `-u` and `pipefail`, excused by an `[[override]]` in
-  `.config/blueprint.toml` (`id = "stack.shell.strict-mode"`, `scope` = the script path, a reason, `expires` or
-  `adr`).
+- A script that must run on after a failure (a probe, a report) keeps `-u` and `pipefail`:
+  `blueprint exception add override stack.shell.strict-mode --scope <script-path> --reason "<why>" --expires YYYY-MM-DD`
+  (or `--adr <decision>`). Ask the owner in chat; record only their actual words with `blueprint exception yes <id> --said "<their words>"`.
 - Quote every expansion: `"$var"`, `"$@"`; `rm -rf "${dir:?}"/*` (an empty variable → `rm -rf /*`).
 - A library meant to be sourced: not executable (mode 644), sets no modes.
 - `#!/usr/bin/env bash` for bash; bash 4+ features only if the header says so (macOS ships 3.2).

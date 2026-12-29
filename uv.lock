@@ -777,7 +777,7 @@ dev = [
 
 [[package]]
 name = "any-knowledge"
-version = "0.4.0"
+version = "0.6.0"
 source = { editable = "packages/any-knowledge" }
 
 [package.dev-dependencies]
@@ -1920,7 +1920,7 @@ wheels = [
 
 [[package]]
 name = "async-scope"
-version = "0.5.0"
+version = "0.6.0"
 source = { editable = "packages/async-scope" }
 
 [package.optional-dependencies]
@@ -2130,7 +2130,7 @@ wheels = [
 
 [[package]]
 name = "blueprint"
-version = "0.46.0"
+version = "0.50.0"
 source = { editable = "packages/blueprint" }
 dependencies = [
     { name = "any-knowledge" },
@@ -2142,6 +2142,7 @@ dependencies = [
 dev = [
     { name = "any-proc" },
     { name = "codespell" },
+    { name = "gate-runner" },
     { name = "hypothesis" },
     { name = "pydantic" },
     { name = "pytest" },
@@ -2159,6 +2160,7 @@ requires-dist = [
 dev = [
     { name = "any-proc", editable = "packages/any-proc" },
     { name = "codespell", specifier = ">=2.4,<3" },
+    { name = "gate-runner", editable = "packages/gate-runner" },
     { name = "hypothesis", specifier = ">=6.100,<7" },
     { name = "pydantic", specifier = ">=2.7,<3" },
     { name = "pytest", specifier = ">=8,<10" },
@@ -3659,7 +3661,7 @@ dev = [
 
 [[package]]
 name = "gate-runner"
-version = "0.14.2"
+version = "0.17.0"
 source = { editable = "packages/gate-runner" }
 dependencies = [
     { name = "any-agent-session" },
@@ -3696,7 +3698,7 @@ dev = [
 
 [[package]]
 name = "gate-runner-python"
-version = "0.4.3"
+version = "0.7.0"
 source = { editable = "packages/gate-runner-python" }
 dependencies = [
     { name = "any-printable" },
@@ -3708,6 +3710,7 @@ dependencies = [
 
 [package.optional-dependencies]
 pytest = [
+    { name = "hypothesis" },
     { name = "pytest" },
     { name = "pytest-xdist" },
 ]
@@ -3726,6 +3729,7 @@ requires-dist = [
     { name = "child-env", editable = "packages/child-env" },
     { name = "content-digest", editable = "packages/content-digest" },
     { name = "gate-runner", editable = "packages/gate-runner" },
+    { name = "hypothesis", marker = "extra == 'pytest'", specifier = ">=6.100,<7" },
     { name = "pytest", marker = "extra == 'pytest'", specifier = ">=8" },
     { name = "pytest-xdist", marker = "extra == 'pytest'", specifier = ">=3.6,<4" },
     { name = "stream-proc", editable = "packages/stream-proc" },
@@ -3751,7 +3755,7 @@ wheels = [
 
 [[package]]
 name = "git-porcelain"
-version = "0.37.0"
+version = "0.38.0"
 source = { editable = "packages/git-porcelain" }
 dependencies = [
     { name = "any-printable" },
@@ -8417,7 +8421,7 @@ dev = [
 
 [[package]]
 name = "stream-proc"
-version = "0.21.0"
+version = "0.23.0"
 source = { editable = "packages/stream-proc" }
 dependencies = [
     { name = "async-scope" },

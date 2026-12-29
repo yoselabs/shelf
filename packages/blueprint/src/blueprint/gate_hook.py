@@ -46,7 +46,7 @@ def _secrets(repo: Path) -> int:
 
 def _run_ruff(folder: Path, files: list[str]) -> int:
     checked = gate_py.judged_ruff(folder, files, only_these=True)
-    judged = code_files.laid_out(files)
+    judged = code_files.laid_out(files, folder)
     if not judged:
         return checked
     done = subprocess.run(
@@ -68,7 +68,7 @@ def run(repo: Path, env: Mapping[str, str]) -> int:
     except (secret_scan.ScanError, OSError, subprocess.SubprocessError) as error:
         sys.stderr.write(f"hook: git diff --cached failed ({error}): the staged files are unknown, so the commit is refused\n")
         return 2
-    codes = [_secrets(repo), guard.check(committed=False), owner_yes.judge_commit(repo, env)]
+    codes = [_secrets(repo), guard.check(committed=False, env=env), owner_yes.judge_commit(repo)]
     folder = gate_py.manifest(repo).parent
     base = folder.relative_to(repo).as_posix()
     if ("pyproject.toml" if base == "." else f"{base}/pyproject.toml") in staged:

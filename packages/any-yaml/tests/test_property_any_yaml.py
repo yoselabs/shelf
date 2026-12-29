@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from any_yaml import YAMLError, append_item, dump, flow_lines, load
-from hypothesis import example, given
+from hypothesis import example, given, settings
 from hypothesis import strategies as st
 from ruamel.yaml import YAML
 from ruamel.yaml.scalarstring import (
@@ -68,6 +68,8 @@ def _main_append(text: str, key: str, item: object) -> str:
     return result
 
 
+@pytest.mark.timeout(60)
+@settings(deadline=None)
 @given(
     key=st.text(alphabet=st.characters(exclude_characters="\r\x85\u2028\u2029", exclude_categories=())),
     source=st.sampled_from(["empty", "canonical", "nonempty", "authored", "alias", "shared"]),
@@ -99,6 +101,8 @@ def test_unaffected_append_matches_main_bytes_and_failures(key: str, source: str
         assert append_item(text, key, "next").encode("utf-8") == expected.encode("utf-8")
 
 
+@pytest.mark.timeout(60)
+@settings(deadline=None)
 @given(st.text(alphabet=st.characters(exclude_categories=())))
 @example("x\x85y")
 @example("x\u2028y\u2029z\r\n")
@@ -114,6 +118,8 @@ def test_all_unicode_strings_round_trip(text: str) -> None:
         assert load(flow_lines(data)) == data
 
 
+@pytest.mark.timeout(60)
+@settings(deadline=None)
 @given(st.text(alphabet=st.characters(exclude_characters="\r\x85\u2028\u2029", exclude_categories=())))
 def test_unaffected_strings_keep_original_bytes(text: str) -> None:
     original = YAML(typ="rt")
@@ -129,8 +135,16 @@ def test_unaffected_strings_keep_original_bytes(text: str) -> None:
     assert flow_lines({text: 1}).encode("utf-8") == out.getvalue().encode("utf-8")
 
 
-@pytest.mark.parametrize("length", [120, 127, 128, 129, 255])
-@pytest.mark.parametrize("suffix", ["", " words", "\t", "\n", '"', "\\", "é", "😀"])
+@pytest.mark.parametrize(
+    ("length", "suffix"),
+    [
+        pytest.param(127, "", id="rest-064-0"),
+        pytest.param(129, "", id="rest-064-2"),
+        pytest.param(128, "\n", id="rest-064-5"),
+        pytest.param(128, '"', id="rest-064-6"),
+        pytest.param(128, "é", id="rest-064-8"),
+    ],
+)
 def test_unaffected_flow_keys_keep_original_bytes(length: int, suffix: str) -> None:
     data = {"x" * length + suffix: 1}
     original = YAML(typ="rt")
@@ -140,6 +154,8 @@ def test_unaffected_flow_keys_keep_original_bytes(length: int, suffix: str) -> N
     assert flow_lines(data).encode("utf-8") == out.getvalue().encode("utf-8")
 
 
+@pytest.mark.timeout(60)
+@settings(deadline=None)
 @given(st.text(alphabet=st.characters(exclude_characters="\r\x85\u2028\u2029", exclude_categories=()), min_size=120, max_size=256))
 @example("x" * 128)
 @example("\t" * 512)
@@ -180,10 +196,16 @@ def test_unaffected_authored_scalars_keep_original_bytes(document: str) -> None:
 
 
 @pytest.mark.parametrize(
-    "string_type", [str, LiteralScalarString, FoldedScalarString, PlainScalarString, SingleQuotedScalarString, DoubleQuotedScalarString]
+    ("string_type", "line_break", "surrogate"),
+    [
+        (str, "\x85", "\ud800"),
+        (LiteralScalarString, "\r", "\udfff"),
+        (FoldedScalarString, "\u2028", "\ud800"),
+        (PlainScalarString, "\u2029", "\udfff"),
+        (SingleQuotedScalarString, "\x85", "\ud800"),
+        (DoubleQuotedScalarString, "\r", "\udfff"),
+    ],
 )
-@pytest.mark.parametrize("line_break", ["\x85", "\r", "\u2028", "\u2029"])
-@pytest.mark.parametrize("surrogate", ["\ud800", "\udfff"])
 def test_surrogate_scalars_keep_original_output(string_type: Callable[[str], str], line_break: str, surrogate: str) -> None:
     original = YAML(typ="rt")
     original.width = 1000

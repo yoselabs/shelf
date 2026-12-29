@@ -3,8 +3,9 @@
 # fnmatch on the whole path, `*` crosses `/`. `[narrow] step = "why"` would replace a default with the list; this repo narrows nothing.
 # Change to this file, the justfile or .config/blueprint/ runs everything; so does `just check-all`.
 tag-check = ["*"]
-# The scans read python, pyproject, the lock, and the root test files they audit (tests/*, tools/*).
-arch-scans = ["*.py", "*.pyi", "*pyproject.toml", "*uv.lock", "tests/arch_allowlist.toml"]
+# The scans read python, pyproject, the lock, and the root test files they audit (tests/*, tools/*). The READMEs, the justfile and the skill,
+# use-case and eval folders are here too: some rules read them, and their root tests no longer rerun on a change there.
+arch-scans = ["*.py", "*.pyi", "*pyproject.toml", "*uv.lock", "tests/*", "tools/*", "*README.md", "justfile", "skills/*", "use-cases/*", "evals/*", "packages/*/bench/*"]
 
 # Why a step of the repo's own runs on any change (blueprint's gate.wide-inputs-have-a-reason): `<kind>: <why>`.
 [wide]

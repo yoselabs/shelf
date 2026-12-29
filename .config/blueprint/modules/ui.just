@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=0243febc366bb581: never edit
+# rendered by `blueprint gate render` sha256=ff76bc3090ec8fb1: never edit
 # Rendered by `blueprint gate render` -- never edit. The body of the `ui` module: `ui/mod.just` imports it and holds the
 # repo's own recipes for the folder (a recipe of the same name there replaces one here only through a declared override).
 # The node stack: each step runs the tool whose config the folder commits (Biome, tsc, knip, dependency-cruiser,
@@ -83,7 +83,7 @@ test: install
 # The release gate's `test`: every vitest file, with the coverage floor.
 [group('gate')]
 test-all: install
-    uv run python -I -m blueprint.node_test --coverage --all
+    GATE_BACKGROUND=1 uv run python -I -m blueprint.node_test --coverage --all
 
 # No locked dependency has a known vulnerability at or above the floor, except those .config/dep-audit/node.toml allows.
 [group('gate')]

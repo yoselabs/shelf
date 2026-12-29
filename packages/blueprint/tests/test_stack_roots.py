@@ -60,7 +60,7 @@ def test_a_lone_node_tool_at_the_root_is_the_node_tooling_stack(repo: Repo) -> N
     assert dict(_profile(repo).stack_roots) == {"python-uv": ".", "node-tooling": "."}
 
 
-@pytest.mark.parametrize("folder", ["packages/lib/", "tests/fixtures/sample/", "node_modules/dep/", ".venv/lib/", "examples/", "fixtures/"])
+@pytest.mark.parametrize("folder", ["packages/lib/", "tests/fixtures/sample/", "node_modules/dep/", ".venv/lib/", "examples/"])
 def test_workspace_members_fixtures_and_dependencies_are_not_stack_roots(repo: Repo, folder: str) -> None:
     repo.write("README.md", "x\n")
     _python(repo, folder)
@@ -155,7 +155,7 @@ def test_just_resolves_a_working_directory_from_the_root_justfile_through_an_imp
     assert done.stdout.strip().endswith("/backend"), done.stderr
 
 
-def test_a_frontend_edit_starts_no_python_step_and_a_backend_edit_starts_no_node_step(repo: Repo, tmp_path: Path) -> None:
+def test_a_frontend_edit_starts_typecheck_discovery_and_a_backend_edit_starts_no_node_step(repo: Repo, tmp_path: Path) -> None:
     from blueprint import render  # noqa: PLC0415
 
     inputs = pytest.importorskip("gate_runner.inputs")
@@ -185,8 +185,8 @@ def test_a_frontend_edit_starts_no_python_step_and_a_backend_edit_starts_no_node
     passed()
     repo.write("frontend/app.js", "export const x = 1\n")
     skips, runs = explain()
-    assert python_steps <= set(skips), (skips, runs)
-    assert node_steps <= set(runs)
+    assert python_steps - {"typecheck"} <= set(skips), (skips, runs)
+    assert node_steps | {"typecheck"} <= set(runs)
     passed()
     repo.write("backend/src/app/x.py", "x = 1\n")
     skips, runs = explain()
@@ -223,7 +223,7 @@ def test_the_local_shelf_source_guard_reads_the_backend_pyproject(repo: Repo, mo
     repo.git("add", "-A")
     repo.git("commit", "-qm", "local source")
     monkeypatch.chdir(repo.root)
-    assert guard.check(committed=True) == 1
+    assert guard.check(committed=True, env=repo.env) == 1
 
 
 def test_the_preset_check_finds_the_backend_pyproject_instead_of_refusing_to_verify(repo: Repo) -> None:

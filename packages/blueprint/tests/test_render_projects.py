@@ -37,7 +37,8 @@ def test_a_one_project_repo_renders_no_label(repo: Repo) -> None:
     assert "--label" not in base
     assert "@LABELS@" not in base
     assert "invocation_directory" not in base
-    assert "gate_runner steps --runner {{ just_executable() }} {{ names }}" in base
+    assert "gate_runner steps --runner {{ just_executable() }} --test-step test " in base
+    assert "--static-step lint-changed --static-step typecheck {{ names }}" in base
 
 
 def test_backend_and_frontend_steps_are_tagged_with_their_project(repo: Repo) -> None:
@@ -49,6 +50,8 @@ def test_backend_and_frontend_steps_are_tagged_with_their_project(repo: Repo) ->
     assert labels["frontend::types"] == "frontend:frontend::types"
     assert labels["blueprint"] == "repo:blueprint"
     assert labels["secrets"] == "repo:secrets"
+    base = render.parts(repo.root)[".config/blueprint/base.just"]
+    assert "--invoked-from {{ invocation_directory() }} --label" in base
 
 
 def test_the_root_project_is_named_root(repo: Repo) -> None:
@@ -64,13 +67,6 @@ def test_the_release_gate_tags_its_whole_forms_too(repo: Repo) -> None:
     _node(repo, "frontend")
     repo.write("backend/pyproject.toml", '[project]\nname = "a"\nversion = "0"\n[tool.blueprint.gate]\nrelease-gate = true\n')
     assert _labels(repo, "steps-all")["test-all"] == "backend:test-all"
-
-
-def test_a_multi_project_gate_is_told_where_it_was_started(repo: Repo) -> None:
-    _python(repo, "backend")
-    _node(repo, "frontend")
-    base = render.parts(repo.root)[".config/blueprint/base.just"]
-    assert "--invoked-from {{ invocation_directory() }} --label" in base
 
 
 def _module_body(repo: Repo, folder: str = "frontend") -> str:

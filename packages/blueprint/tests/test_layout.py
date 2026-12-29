@@ -4,7 +4,9 @@ import json
 from datetime import date
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint.model import Verdict
+from blueprint.profile import detect, load_state
 from blueprint.runner import run
 
 if TYPE_CHECKING:
@@ -153,6 +155,68 @@ def test_a_second_node_package_beside_the_root_node_app_is_one_stack_not_two(rep
 
 
 _SHARED = '[[shared]]\npath = "demo"\nreason = "fixtures two modules read; moving it needs both sides in one change"\n'
+
+
+@pytest.mark.parametrize(
+    ("python_workspace", "node_workspace", "kind"),
+    [(True, True, "library"), (True, False, "application"), (False, True, "application")],
+)
+def test_kind_judges_every_code_base(repo: Repo, kind: str, *, python_workspace: bool, node_workspace: bool) -> None:
+    _python(repo, "python/")
+    if python_workspace:
+        repo.write("python/pyproject.toml", '[tool.uv.workspace]\nmembers = ["*"]\n')
+    _node(repo, "typescript", json.dumps({"name": "libs", "devDependencies": {"typescript": "5"}}))
+    if node_workspace:
+        repo.write("typescript/pnpm-workspace.yaml", "packages:\n  - '*'\n")
+    assert detect(repo.root, load_state(repo.root)).kind == kind
+    if kind == "library":
+        assert _row(repo).verdict is Verdict.PASSING
+
+
+@pytest.mark.parametrize(
+    ("manifest", "workspace", "kind"),
+    [
+        ({}, "packages:\n  - 'lib/*'\n", "library"),
+        ({}, "packages: ['lib/*']\n", "library"),
+        ({"bin": "cli.js"}, "packages:\n  - 'lib/*'\n", "application"),
+        ({}, "allowBuilds:\n  esbuild: true\n", "application"),
+    ],
+)
+def test_pnpm_detection_requires_members_and_no_binary(repo: Repo, manifest: dict[str, object], workspace: str, kind: str) -> None:
+    _node(repo, ".", json.dumps({"name": "lib", **manifest}))
+    repo.write("pnpm-workspace.yaml", workspace)
+    assert detect(repo.root, load_state(repo.root)).kind == kind
+
+
+def test_library_remedies_name_language_folders(repo: Repo) -> None:
+    _python(repo)
+    repo.write("pyproject.toml", '[tool.uv.workspace]\nmembers = ["packages/*"]\n')
+    _node(repo, "ui", json.dumps({"name": "libs", "workspaces": ["*"]}))
+    repo.write("packages/one/pyproject.toml", '[project]\nname="one"\nversion="0"\n')
+    row = _row(repo)
+    assert "git mv ui typescript" in row.remediation
+    assert "pyproject.toml uv.lock packages/one" in row.remediation
+    assert "python/" in row.remediation
+
+
+def test_root_node_workspace_remedy_moves_the_workspace_manifest_and_members(repo: Repo) -> None:
+    _node(repo, ".", json.dumps({"name": "libs", "devDependencies": {"typescript": "5"}}))
+    repo.write("pnpm-workspace.yaml", "packages:\n  - 'packages/*'\n")
+    repo.write("packages/one/package.json", '{"name":"one"}')
+    _python(repo, "python/")
+    repo.write("python/pyproject.toml", '[tool.uv.workspace]\nmembers=["*"]\n')
+    row = _row(repo)
+    assert "pnpm-workspace.yaml" in row.remediation
+    assert "packages/one" in row.remediation
+    assert "typescript/" in row.remediation
+
+
+@pytest.mark.parametrize("manifest", ["service.csproj", "go.mod", "Cargo.toml"])
+def test_a_workspace_beside_another_language_app_is_not_a_library(repo: Repo, manifest: str) -> None:
+    _python(repo)
+    repo.write("pyproject.toml", '[tool.uv.workspace]\nmembers=["packages/*"]\n')
+    repo.write(f"service/{manifest}", "")
+    assert detect(repo.root, load_state(repo.root)).kind == "application"
 
 
 def _two_at_the_root_with_demo(repo: Repo, config: str = "") -> None:

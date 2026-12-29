@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.38.0
+
+- Add `log_range(repo, base, tip, *, ambient)`: every commit in `base..tip`, oldest first in topological order, including merges, with the same metadata, trailers and rename-disabled paths as `log_grep`; invalid revisions raise.
+- Add `merge_tree`, `commit_merge` and `advance_merge` for consumer-owned content resolution: every path changed on both sides carries exact base/ours/theirs bytes and Git's conflict status, commits use a private index with two parents and no ref movement, and landing checks the expected HEAD before a hook-free fast-forward. Git >= 2.38 and exactly one merge base are required. `FakePlumbing` provides the same surface within the fake's existing merge and mode limits.
+- Add `push_refs` (atomic) and `push_refs_partial` (independent per-ref outcomes), with explicit `RefLease` comparisons, unforced `RefPush` publication, `RefTaken`/`RefRefused` results and `RemoteError` transport/auth failures. Available as path functions and on real/fake worktrees; local hooks are disabled. Add `empty_commit` as a path function and on real/fake repos for parentless empty-tree claim tokens.
+
 ## 0.37.0
 
 - Additive: `operation_in_progress(vault, *, ambient) -> str | None` names an unfinished merge, rebase, cherry-pick, revert, sequencer (multi-commit pick/revert paused) or bisect in this checkout, else `None`. Markers are resolved with `git rev-parse --git-path`, so a linked worktree answers for its own git dir. `merge_in_progress` is unchanged.

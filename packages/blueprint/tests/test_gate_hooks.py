@@ -4,6 +4,7 @@ import subprocess
 from datetime import date
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint.init import RECIPES
 from blueprint.model import Verdict
 from blueprint.runner import run, run_audit
@@ -43,6 +44,7 @@ def _recipe() -> str:
     return (RECIPES / "pre-commit-config.yaml").read_text()
 
 
+@pytest.mark.long
 def test_the_recipe_passes_both_halves_with_beads(repo: Repo) -> None:
     repo.write(".beads/config.yaml", "")
     repo.write(".pre-commit-config.yaml", _recipe())

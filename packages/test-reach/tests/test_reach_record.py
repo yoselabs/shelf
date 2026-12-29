@@ -1,10 +1,18 @@
 import json
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
 
 from test_reach import Reach, drift, load, record, save, to_file_map
-from test_reach.__main__ import main
+
+
+@pytest.fixture
+def bare_pytest(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+    monkeypatch.delenv("PYTEST_ADDOPTS", raising=False)
+    monkeypatch.delenv("PYTEST_PLUGINS", raising=False)
 
 
 def write(root: Path, files: dict[str, str]) -> None:
@@ -42,7 +50,7 @@ def test_the_record_round_trips_as_stable_sorted_json(tmp_path: Path) -> None:
     assert path.read_text() == json.dumps({"tests/a.py": ["s/x.py"], "tests/b.py": ["s/x.py", "s/y.py"]}, indent=2) + "\n"
 
 
-def test_record_measures_every_test_of_the_given_files(tmp_path: Path) -> None:
+def test_record_measures_every_test_of_the_given_files(tmp_path: Path, bare_pytest: None) -> None:
     write(
         tmp_path,
         {
@@ -57,7 +65,7 @@ def test_record_measures_every_test_of_the_given_files(tmp_path: Path) -> None:
     }
 
 
-def test_cli_records_then_reports_drift_with_a_failing_exit(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_cli_records_then_reports_drift_with_a_failing_exit(tmp_path: Path, bare_pytest: None) -> None:
     write(
         tmp_path,
         {
@@ -67,9 +75,14 @@ def test_cli_records_then_reports_drift_with_a_failing_exit(tmp_path: Path, caps
         },
     )
     out = tmp_path / "reach.json"
-    assert main(["record", str(tmp_path), "--out", str(out), "tests/test_m.py"]) == 0
+
+    def cli(*args: str) -> subprocess.CompletedProcess[str]:
+        return subprocess.run([sys.executable, "-I", "-m", "test_reach", *args], capture_output=True, text=True, check=False, timeout=60)
+
+    assert cli("record", str(tmp_path), "--out", str(out), "tests/test_m.py").returncode == 0
     assert load(out) == {"tests/test_m.py": frozenset({"src/m.py"})}
-    assert main(["drift", str(tmp_path), "--baseline", str(out), "--threshold", "0", "tests/test_m.py"]) == 0
+    assert cli("drift", str(tmp_path), "--baseline", str(out), "--threshold", "0", "tests/test_m.py").returncode == 0
     write(tmp_path, {"tests/test_m.py": "from m import a\nfrom n import c\n\n\ndef test_a():\n    assert a() + c() == 4\n"})
-    assert main(["drift", str(tmp_path), "--baseline", str(out), "--threshold", "0", "tests/test_m.py"]) == 1
-    assert "tests/test_m.py: 1 -> 2 source files (+src/n.py)" in capsys.readouterr().out
+    drifted = cli("drift", str(tmp_path), "--baseline", str(out), "--threshold", "0", "tests/test_m.py")
+    assert drifted.returncode == 1
+    assert "tests/test_m.py: 1 -> 2 source files (+src/n.py)" in drifted.stdout

@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import fnmatch
 import re
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Unpack
 
-from git_porcelain import fake_flow
+from git_porcelain import fake_flow, fake_tree_merge
 from git_porcelain.api import CommandResult, Conflict, Offline
 from git_porcelain.errors import GitUnavailable, MissingRevision, NotARepo, NotFastForward, RefRace
 from git_porcelain.fake_ops import ignore_of, require_index, switch_tree, tracked_dirty
@@ -17,6 +17,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from git_porcelain.fake_store import CheckoutState, RepoState
+    from git_porcelain.operation_options import MergeCommitOptions
+    from git_porcelain.tree_merge import TreeMerge
 
 
 class FakePlumbing:
@@ -105,6 +107,26 @@ class FakePlumbing:
         require_index(wt)
         switch_tree(self.state, wt, self.state.store.commits[target].files, self.state.head_files(wt))
         self.state.move_head(wt, target)
+
+    def merge_tree(self, repo: Path, ours: str, theirs: str, *, ambient: Mapping[str, str]) -> TreeMerge:
+        _ = ambient
+        return fake_tree_merge.merge_tree(self.state, self._checkout(repo), ours, theirs)
+
+    def commit_merge(
+        self,
+        repo: Path,
+        merged: TreeMerge,
+        resolutions: Mapping[str, bytes | None],
+        **options: Unpack[MergeCommitOptions],
+    ) -> str:
+        self._checkout(repo)
+        return fake_tree_merge.commit_merge(self.state, merged, resolutions, options["message"], options.get("trailers", ()))
+
+    def advance_merge(self, repo: Path, merged: TreeMerge, sha: str, *, ambient: Mapping[str, str]) -> None:
+        if self.state.head_sha(self._checkout(repo)) != merged.ours:
+            msg = f"HEAD is no longer the merge's ours ({merged.ours})"
+            raise RefRace(msg)
+        self.merge_ff(repo, sha, ambient=ambient)
 
     def pull_rebase(self, repo: Path, remote: str, branch: str, *, ambient: Mapping[str, str]) -> CommandResult:
         wt = self._checkout(repo)

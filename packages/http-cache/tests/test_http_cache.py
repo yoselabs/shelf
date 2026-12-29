@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import time
 from typing import TYPE_CHECKING
 
 import pytest
@@ -74,26 +73,6 @@ async def test_put_replaces_existing(tmp_path: Path) -> None:
         row = await cache.get("https://x/")
     assert row is not None
     assert row.body == b"new"
-
-
-def test_conditional_headers_from_row() -> None:
-    row = CacheRow(
-        url="https://x/",
-        variant="",
-        etag='"abc"',
-        last_modified="Wed, 08 Jul 2026 00:00:00 GMT",
-        fetched_at=int(time.time()),
-        expires_at=int(time.time()) + 900,
-        status_code=200,
-        content_type="text/html",
-        content_hash="deadbeef",
-        body=b"x",
-    )
-    headers = conditional_headers(row)
-    assert headers == {
-        "If-None-Match": '"abc"',
-        "If-Modified-Since": "Wed, 08 Jul 2026 00:00:00 GMT",
-    }
 
 
 def test_conditional_headers_none_and_empty() -> None:

@@ -22,19 +22,20 @@ from blueprint.config import (
     parse_state,
     state_files,
 )
+from blueprint.exception_help import override_command
 from blueprint.exemption import DETECTION, Shape
 from blueprint.facts import KINDS, SURFACES, TRAITS, detect_facts, judgement_problem, package_json, runtime_dependencies
 from blueprint.model import (
     SKIP_DIRS,
     Context,
     Profile,
-    override_toml,
     toml_table,
     walk,
 )
 from blueprint.model_types import Override
 from blueprint.model_walk import python_folder
 from blueprint.module_decl import Module, load_modules
+from blueprint.projects import discover, pnpm_packages
 from blueprint.stack_manifests import (
     COMPOSE_FILES,
     detect_stacks,
@@ -45,6 +46,8 @@ from blueprint.stack_manifests import (
     python_stack_folder,
     stack_file_list,
 )
+from blueprint.tools import node_commands as node_tool
+from blueprint.tools import uv as uv_tool
 from blueprint.waivers import Waiver
 from blueprint.waivers import load as load_waivers
 
@@ -161,10 +164,10 @@ def _legacy_ignore(raw: IgnoreEntry, today: date, problems: list[str]) -> tuple[
         problems.append(problem)
     if not path:
         return None, ""
-    replacement = override_toml(DETECTION, path, why, expires=expires, adr_number=adr_number)
+    replacement = override_command(DETECTION, path, why, expires, adr_number)
     notice = (
         f"[[profile.ignore]] path = {path!r} still works but is the old shape: move it to an [[override]] in "
-        f"{STATE_FILE}, then delete the ignore:\n{replacement}"
+        f"{STATE_FILE}, then delete the ignore; run:\n{replacement}"
     )
     return Override(DETECTION, why, path, "", "agent", expires, adr_number, problem), notice
 
@@ -290,25 +293,49 @@ def detect_frameworks(repo: Path, skip: tuple[str, ...] = (), *, kind: str = "ap
         roots = (marker.root(p) for p in walk(repo, marker.file, 5 if marker.folder else 4, skip))
         found += [(name, str(r.relative_to(repo)) or ".") for r in roots if r is not None]
     for name, rule in () if kind == "library" else FRAMEWORK_DEPENDENCIES.items():
-        for pyproject in walk(repo, "pyproject.toml", 4, skip):
+        for pyproject in walk(repo, uv_tool.PROJECT, 4, skip):
             if runtime_dependencies(pyproject) & set(rule.deps) and _source_uses(pyproject.parent, rule.used):
                 found.append((name, str(pyproject.parent.relative_to(repo)) or "."))
     return tuple(found)
 
 
 def _detect_kind(repo: Path, skip: tuple[str, ...] = ()) -> str:
-    pyproject = repo / (python_folder(repo, skip) or ".") / "pyproject.toml"
-    if pyproject.is_file():
+    manifests = manifest_files(repo, skip)
+    bases = [
+        (language, repo / project.folder)
+        for project in discover(repo, skip)
+        if not project.workspace and (project.folder == "." or "/" not in project.folder)
+        for language in project.languages
+        if language != node_tool.LANGUAGE
+        or f"{project.folder}/{node_tool.PROJECT}".removeprefix("./") in manifests.get(node_tool.LANGUAGE, [])
+    ]
+    if manifests.get("dotnet"):
+        bases.append(("dotnet", repo))
+    several = len(bases) > 1
+    if several and all(_library_root(folder, language) for language, folder in bases):
+        return "library"
+    pyproject = repo / (python_folder(repo, skip) or ".") / uv_tool.PROJECT
+    if not several and pyproject.is_file():
         data = tomllib.loads(pyproject.read_text())
-        if "workspace" in toml_table(data, "tool", "uv") and not toml_table(data, "project").get("scripts"):
+        if "workspace" in toml_table(data, "tool", uv_tool.TABLE) and not toml_table(data, "project").get("scripts"):
             return "library"
-    if (repo / "package.json").is_file():
-        manifest = package_json(repo / "package.json")
-        if manifest.get("workspaces") and not manifest.get("bin"):
+    if not several and (repo / node_tool.PROJECT).is_file():
+        manifest = package_json(repo / node_tool.PROJECT)
+        if (manifest.get("workspaces") or pnpm_packages(repo / node_tool.WORKSPACE)) and not manifest.get("bin"):
             return "library"
     if walk(repo, "*.tf", 2, skip) or (repo / "ansible.cfg").is_file():
         return "infrastructure"
     return "application"
+
+
+def _library_root(folder: Path, language: str) -> bool:
+    if language == uv_tool.LANGUAGE:
+        data = tomllib.loads((folder / uv_tool.PROJECT).read_text(encoding="utf-8"))
+        return "workspace" in toml_table(data, "tool", uv_tool.TABLE) and not toml_table(data, "project").get("scripts")
+    if language == node_tool.LANGUAGE:
+        manifest = package_json(folder / node_tool.PROJECT)
+        return bool(manifest.get("workspaces") or pnpm_packages(folder / node_tool.WORKSPACE)) and not manifest.get("bin")
+    return False
 
 
 def detect(repo: Path, state: State, memo: dict[str, object] | None = None) -> Profile:

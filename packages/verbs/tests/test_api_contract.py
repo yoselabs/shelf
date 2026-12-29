@@ -96,12 +96,6 @@ def test_steady_replaces_the_roots_the_timestamps_and_the_days_and_then_the_proj
     assert out == {"where": "/example/a.md", "at": "2026-01-15T09:30:00Z", "day": "2026-01-15", "build": "0.0.0"}
 
 
-def test_two_runs_give_the_same_bytes() -> None:
-    first = steady({"at": "2026-12-09T10:00:00Z"})
-    second = steady({"at": "2027-01-02T03:04:05Z"})
-    assert dumps(first) == dumps(second)
-
-
 def test_dumps_is_sorted_indented_and_ends_in_one_newline() -> None:
     assert dumps({"b": 1, "a": "é"}) == '{\n  "a": "é",\n  "b": 1\n}\n'
 

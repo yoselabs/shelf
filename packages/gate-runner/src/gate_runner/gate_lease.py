@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import json
 import os
 import pwd
 import sys
 import time
 from contextlib import contextmanager
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -14,12 +16,15 @@ from child_env import NotFound, find
 from stream_proc import alive
 
 from gate_runner.errors import GateError, StoppedError
+from gate_runner.slot_queue import InvalidTicket, order, read_ticket
 from gate_runner.state import branch
 
 if TYPE_CHECKING:
     import threading
     from collections.abc import Callable, Generator, Mapping, Sequence
     from contextlib import AbstractContextManager
+
+    from any_lease import Held
 
 __all__ = [
     "BUSY",
@@ -33,15 +38,20 @@ __all__ = [
     "LeaseBusyError",
     "default_gate_slots",
     "default_root",
+    "default_test_slots",
     "gate_holder",
     "heavy_slot",
     "hold",
     "lease_label",
+    "queue_order",
+    "serial_slot",
+    "suite_slot",
     "wait_message",
 ]
 
 GATE_LEASE = "gate"
 LEASED_ENV = "GATE_RUNNER_LEASED"
+SERIAL_ENV = "GATE_RUNNER_SERIAL"
 HEAVY_LEASE = "heavy"
 HEAVY_ENV = "GATE_RUNNER_HEAVY"
 DEFAULT_HEAVY_SLOTS = 2
@@ -52,11 +62,16 @@ HOLDER_ENV = "GATE_HOLDER"
 BUSY = 75
 WAIT_LIMIT = 900.0
 STALE_AFTER = 7200.0
-REPEAT_WAIT_NOTICE = 300.0
+REPEAT_WAIT_NOTICE = 120.0
 
 
 class LeaseBusyError(GateError):
     pass
+
+
+@dataclass(frozen=True)
+class _QueueWait:
+    reason: object
 
 
 def wait_message(wait: Waiting, *, what: str = "test slot", now: float | None = None) -> str:
@@ -98,6 +113,106 @@ def default_gate_slots(env: Mapping[str, str]) -> int:
     return SCANNED_SLOTS
 
 
+def default_test_slots(env: Mapping[str, str]) -> int:
+    if env.get("GATE_TEST_SLOTS"):
+        return int(env["GATE_TEST_SLOTS"])
+    try:
+        find(SCANNER, env)
+    except NotFound:
+        return min(2, max(1, (os.cpu_count() or 1) // 6))
+    return 1
+
+
+def queue_order(root: Path, *, now: float) -> list[Path]:
+    return order(root, now=now, alive=alive)
+
+
+@contextmanager
+def suite_slot(root: Path, *, slots: int | None, env: Mapping[str, str], label: str, say: Callable[[str], None]) -> Generator[float]:
+    told = -1.0
+
+    def waiting(wait: Waiting) -> None:
+        nonlocal told
+        if told < 0 or wait.elapsed - told >= REPEAT_WAIT_NOTICE:
+            told = wait.elapsed
+            say(wait_message(wait))
+
+    slots = default_test_slots(env) if slots is None else slots
+    if slots < 1:
+        message = f"test slots must be at least 1, got {slots}"
+        raise ValueError(message)
+    background = env.get("GATE_BACKGROUND") == "1"
+    estimate = float(env.get("GATE_TEST_ESTIMATE", "60"))
+    limit = OwnLimit(max(1, slots - 1) if background else slots)
+    leases = Leases(root)
+    queue = root / "test-queue"
+    ticket = queue / f"{os.getpid()}-{time.time_ns()}.json"
+    began = time.monotonic()
+    try:
+        queue.mkdir(parents=True, exist_ok=True)
+        ticket.write_text(json.dumps({"pid": os.getpid(), "created": time.time(), "seconds": estimate, "background": background}))
+    except OSError as error:
+        say(f"test queue unavailable: {error}; using the test lease")
+        with leases.acquire("tests", limit, label=label, on_wait=waiting) as held:
+            yield held.waited
+        return
+    try:
+        while True:
+            try:
+                held = _queued_test(leases, ticket, slots=slots, limit=limit, label=label)
+            except OSError as error:
+                say(f"test queue unavailable: {error}; using the test lease")
+                held = leases.acquire("tests", limit, label=label, on_wait=waiting)
+            if not isinstance(held, _QueueWait):
+                break
+            waiting(Waiting("tests", slots, time.monotonic() - began, leases.holders("tests", OwnLimit(slots))))
+            time.sleep(0.5)
+        waited = time.monotonic() - began
+        if waited >= 1:
+            say(f"got a test slot after {waited:.0f}s")
+        with held:
+            yield waited
+    finally:
+        try:
+            ticket.unlink(missing_ok=True)
+        except OSError as error:
+            say(f"test queue cleanup unavailable: {error}")
+
+
+def _queued_test(leases: Leases, ticket: Path, *, slots: int, limit: OwnLimit, label: str) -> Held | _QueueWait:
+    queue = ticket.parent
+    claim = Leases(queue).try_claim("admit")
+    if claim is None:
+        return _QueueWait("another admission holds the queue")
+    with claim:
+        ordered = queue_order(queue, now=time.time())
+        if ticket not in ordered:
+            message = f"cannot read test queue ticket {ticket}"
+            raise OSError(message)
+        occupied = {one.slot for one in leases.holders("tests", OwnLimit(slots))}
+        free = set(range(slots)) - occupied
+        for path in ordered:
+            row = read_ticket(path)
+            if isinstance(row, InvalidTicket):
+                continue
+            allowed = max(1, slots - 1) if row.background else slots
+            if not free.intersection(range(allowed)):
+                continue
+            if path != ticket:
+                return _QueueWait("another waiter is first")
+            try:
+                held = leases.acquire("tests", limit, timeout=0, label=label)
+            except LeaseTimeoutError as error:
+                return _QueueWait(error)
+            try:
+                ticket.unlink()
+            except OSError:
+                held.release()
+                raise
+            return held
+    return _QueueWait("no eligible slot")
+
+
 def _full_notice(wait: Waiting, mine_label: str, stale_after: float) -> str:
     holder = wait.occupants[0].holder if wait.occupants else None
     mine = holder is not None and (holder.label == mine_label or (holder.label or "").startswith(f"{mine_label} "))
@@ -113,9 +228,28 @@ def default_root(env: Mapping[str, str]) -> Path:
     return Path(pwd.getpwuid(os.getuid()).pw_dir) / ".cache" / "gate-leases"
 
 
-def _enclosing(env: Mapping[str, str]) -> bool:
-    value = env.get(LEASED_ENV, "")
+def _enclosing(env: Mapping[str, str], name: str = LEASED_ENV) -> bool:
+    value = env.get(name, "")
     return value.isdigit() and int(value) > 1 and alive(int(value))
+
+
+@contextmanager
+def serial_slot(*, env: Mapping[str, str], label: str, say: Callable[[str], None]) -> Generator[dict[str, str]]:
+    if _enclosing(env, SERIAL_ENV):
+        yield dict(env)
+        return
+    told = -1.0
+
+    def waiting(wait: Waiting) -> None:
+        nonlocal told
+        if told < 0 or wait.elapsed - told >= REPEAT_WAIT_NOTICE:
+            told = wait.elapsed
+            say(wait_message(wait, what="serial slot"))
+
+    with Leases(default_root(env)).acquire("serial", OwnLimit(1), label=label, on_wait=waiting) as held:
+        if held.waited > 0:
+            say(f"got a serial slot after {held.waited:.1f}s")
+        yield {**env, SERIAL_ENV: str(os.getpid())}
 
 
 def _visible(say: Callable[[str], None]) -> Callable[[str], None]:
@@ -172,7 +306,7 @@ def hold(
             left = None if wait_total is None else max(0.0, wait_total - (time.monotonic() - queued))
             held = leases.acquire(
                 GATE_LEASE,
-                OwnLimit(slots),
+                OwnLimit(max(1, slots - 1) if env.get("GATE_BACKGROUND") == "1" else slots),
                 timeout=wait_limit if left is None else min(wait_limit, left),
                 label=label,
                 meta={"holder": holder} if holder else None,

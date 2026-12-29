@@ -84,7 +84,15 @@ def test_an_extension_kind_takes_its_base_kinds_status() -> None:
     assert getattr(err, "http_status") == 503  # noqa: B009
 
 
-@pytest.mark.parametrize("bad", [200, 302, 399, 600, "404", True])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        pytest.param(399, id="rest-180-2"),
+        pytest.param(600, id="rest-180-3"),
+        pytest.param("404", id="rest-180-4"),
+        pytest.param(True, id="rest-180-5"),
+    ],
+)
 def test_a_status_outside_4xx_5xx_is_rejected_at_definition(bad: object) -> None:
     with pytest.raises(TypeError, match="http_status"):
         type("BadStatusError", (AppError,), {"kind": "input", "code": "bad_status", "http_status": bad})

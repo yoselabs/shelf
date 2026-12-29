@@ -2,13 +2,15 @@ from __future__ import annotations
 
 from pathlib import Path
 
+from blueprint import sample_data
 from blueprint.model import SKIP_DIRS, Context, Finding, FixedBy, check, failing, not_applicable, passing, walk
+from blueprint.projects import fixture_roots
 from blueprint.tools import uv as uv_tool
 
 _ID = "layout.no-stray-pyproject"
 _STATEMENT = "a pyproject.toml has Python code under it; with none it is deprecated and removed (ADR 0042)"
 _DEPTH = 4
-_NOT_OURS = frozenset({"fixtures", "examples", "testdata", "vendor", "third_party", "site-packages"})
+_NOT_OURS = frozenset({"examples", "testdata", "vendor", "third_party", "site-packages"})
 
 
 def _has_python(folder: Path) -> bool:
@@ -21,10 +23,12 @@ def _has_python(folder: Path) -> bool:
 
 
 def judge(ctx: Context) -> Finding:
+    roots = fixture_roots(ctx.repo)
     manifests = [
         path.relative_to(ctx.repo).as_posix()
         for path in walk(ctx.repo, "pyproject.toml", _DEPTH)
         if not _NOT_OURS & set(path.relative_to(ctx.repo).parts)
+        and sample_data.position(path.relative_to(ctx.repo).as_posix(), roots) is None
     ]
     if not manifests:
         return not_applicable("no pyproject.toml")

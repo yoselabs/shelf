@@ -4,6 +4,7 @@ from pathlib import Path
 
 import pytest
 from gate_runner_python import workspace
+from gate_runner_python.graph import member_paths
 
 from tests.python_imports import imported_modules
 
@@ -12,7 +13,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 def _module_owners(repo: Path) -> dict[str, str]:
     owners: dict[str, str] = {}
-    for src in sorted(repo.glob("packages/*/src")):
+    for src in (repo / directory / "src" for directory in member_paths(repo).values()):
         for entry in src.iterdir():
             if entry.is_dir() or entry.suffix == ".py":
                 owners[entry.stem] = src.parent.name
@@ -22,10 +23,11 @@ def _module_owners(repo: Path) -> dict[str, str]:
 def undeclared(repo: Path) -> list[str]:
     graph, _plugins = workspace(repo)
     owners = _module_owners(repo)
+    members = member_paths(repo)
     found: set[str] = set()
     for package, declared in graph.items():
         for folder in ("src", "tests"):
-            for source in sorted((repo / "packages" / package / folder).rglob("*.py")):
+            for source in sorted((repo / members[package] / folder).rglob("*.py")):
                 for name in imported_modules(source):
                     owner = owners.get(name)
                     if owner and owner != package and owner not in declared:
@@ -41,6 +43,7 @@ def test_every_workspace_import_is_a_declared_dependency() -> None:
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Path:
+    (tmp_path / "pyproject.toml").write_text('[tool.uv.workspace]\nmembers = ["packages/*"]\n')
     for name, deps in (("base", ""), ("top", '"base>=0"')):
         package = tmp_path / "packages" / name
         (package / "src" / name).mkdir(parents=True)

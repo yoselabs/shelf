@@ -179,9 +179,16 @@ Beyond ruff, the shelf enforces *architectural* rules as pure-stdlib pytest, rei
   the only exit is to lift the shared body into one package (promote or evolve) or fix the check.
 
 The import graph is enforced by **import-linter** (`just arch`, contracts in `[tool.importlinter]`): no
-package imports a consumer app, and packages stay independent except the workspace edges they declare.
+package imports a consumer app. Any shelf package may import another one it declares in its `pyproject.toml`;
+the declared edges between packages stay acyclic (`tests/test_arch_rules.py`).
 **Banned APIs** are ruff's `TID251` (`[tool.ruff.lint.flake8-tidy-imports.banned-api]`, a `msg` per entry);
 the shelf bans the consumer apps there, which also covers `packages/*/tests`. ADR 0005.
+
+**Heavy and optional imports** are declared in the blueprint floor's
+`[lint.flake8-tidy-imports].banned-module-level-imports`. Ruff's `TID253` requires these modules and their
+submodules to be imported inside the functions that use them; imports under `TYPE_CHECKING` remain valid.
+Ruff permits these local imports without `PLC0415` directives, and `RUF100` rejects the stale directives.
+Other modules still obey `PLC0415`. Consumers inherit the list and cannot override it.
 
 | rule class | enforcer | run by |
 |---|---|---|

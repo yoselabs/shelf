@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 
 _ENUM_BASES = frozenset({"Enum", "StrEnum", "IntEnum"})
 Func = ast.FunctionDef | ast.AsyncFunctionDef
-SCOPE = ("packages/*/src/**/*.py",)
+SCOPE = ("{member}/src/**/*.py",)
 
 
 @dataclass(frozen=True)

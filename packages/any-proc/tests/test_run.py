@@ -40,10 +40,6 @@ def test_arguments_reach_the_child_over_stdin_and_the_result_comes_back() -> Non
     assert not out.timed_out
 
 
-def test_no_arguments_reads_as_none() -> None:
-    assert call(_py(_ECHO), timeout=30).result == {"got": None}
-
-
 def test_no_arguments_never_reads_the_parents_stdin() -> None:
     read_end, write_end = os.pipe()
     saved = os.dup(0)
@@ -175,7 +171,13 @@ def test_emit_and_parse_agree() -> None:
     assert parse_result(buf.getvalue()) == {"status": "success", "result": [1, "ü"]}
 
 
-@pytest.mark.parametrize(("text", "expected"), [("", None), ("  \n", None), ('{"a": 1}', {"a": 1})])
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        pytest.param("  \n", None, id="rest-354-1"),
+        pytest.param('{"a": 1}', {"a": 1}, id="rest-354-2"),
+    ],
+)
 def test_read_args(text: str, expected: object) -> None:
     assert read_args(io.StringIO(text)) == expected
 

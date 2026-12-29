@@ -16,6 +16,7 @@ from git_porcelain import (
 )
 from git_porcelain.api import DEFAULT_TIMEOUT
 from git_porcelain.derived import DerivedWorktree
+from git_porcelain.real_push_refs import send
 from git_porcelain.remote_validation import validate_push
 
 if TYPE_CHECKING:
@@ -40,6 +41,7 @@ if TYPE_CHECKING:
         TreeId,
         UpToDate,
     )
+    from git_porcelain.push_refs_results import PushEdit, RefOutcome
     from git_porcelain.real_done import Done
     from git_porcelain.real_protocols import RunningRepo
     from git_porcelain.worktree_inspect import Checkout, NotListed, Redirected
@@ -220,6 +222,12 @@ class RealWorktree(DerivedWorktree):
 
     def push_lease(self, remote: str, refspec: str, *, timeout: float = DEFAULT_TIMEOUT) -> CommandResult:
         return real_remote.push_request(self, remote, [refspec], options=["--force-with-lease"], hook_env=None, timeout=timeout)
+
+    def push_refs(self, remote: str, edits: Sequence[PushEdit], *, timeout: float = DEFAULT_TIMEOUT) -> tuple[RefOutcome, ...]:
+        return send(self, remote, edits, ["--atomic"], timeout=timeout)
+
+    def push_refs_partial(self, remote: str, edits: Sequence[PushEdit], *, timeout: float = DEFAULT_TIMEOUT) -> tuple[RefOutcome, ...]:
+        return send(self, remote, edits, ["--no-atomic"], timeout=timeout)
 
     def lfs_push(self, remote: str, refs: Sequence[str], *, timeout: float = DEFAULT_TIMEOUT) -> CommandResult:
         return real_commands.command(self, ["lfs", "push", remote, *refs], timeout=timeout, timed_out="git lfs timed out after 60 min")

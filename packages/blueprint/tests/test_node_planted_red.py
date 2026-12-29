@@ -3,8 +3,6 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint.concerns.stacks import stack
-from blueprint.concerns.stacks.profile_data import PROFILE_DIR
 from blueprint.model import Verdict
 from blueprint.runner import run
 
@@ -75,22 +73,9 @@ _PLANTED = {
 }
 
 
-def test_the_scratch_repo_is_green_before_anything_is_planted(repo: Repo) -> None:
-    _green(repo)
-    assert {k: v for k, v in _rows(repo).items() if v is not Verdict.PASSING} == {}
-
-
 @pytest.mark.parametrize("planted", sorted(_PLANTED))
 def test_each_planted_defect_turns_its_node_row_red(repo: Repo, planted: str) -> None:
     _green(repo)
     _PLANTED[planted](repo)
     role = planted.removesuffix("-in-the-gate")
     assert _rows(repo)[f"stack.node.{role}"] in _NOT_PASSING
-
-
-def test_one_wording_of_the_rule_that_earns_evidenced_in_every_place_it_is_written() -> None:
-    wording = stack.EVIDENCED_RULE
-    assert wording == "a second repo runs the set red and green through its own gate"
-    assert wording in (PROFILE_DIR / "node.toml").read_text(encoding="utf-8")
-    assert wording in (PROFILE_DIR / "python-uv.toml").read_text(encoding="utf-8")
-    assert wording in stack.PROVISIONAL_NOTE

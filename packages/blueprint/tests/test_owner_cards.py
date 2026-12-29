@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import shlex
 from datetime import date
 from typing import TYPE_CHECKING
 
@@ -46,60 +47,57 @@ def _misplaced_package(repo: Repo) -> None:
     repo.commit()
 
 
-def _hiding_fixtures(repo: Repo) -> None:
+def _hiding_helpers(repo: Repo) -> None:
     repo.declare_module("ui")
     repo.write("ui/package.json", _PACKAGE)
-    repo.write("ui/biome.jsonc", '{"files": {"includes": ["src/**", "!tests/fixtures"]}}\n')
+    repo.write("ui/biome.jsonc", '{"files": {"includes": ["src/**", "!tests/support"]}}\n')
     repo.write("ui/src/a.ts", "export {}\n")
-    repo.write("ui/tests/fixtures/f.ts", "export {}\n")
+    repo.write("ui/tests/support/f.ts", "export {}\n")
     repo.commit()
 
 
+@pytest.mark.long
 def test_service_structure_prints_the_layout_problem_and_offers_no_move(repo: Repo) -> None:
     _misplaced_package(repo)
     card = _card(_plan(repo), "layout.service-structure")
+    assert card.splitlines()[0].startswith("layout.service-structure: ")
+    assert "  records: " in card
     assert "app/" in card
     assert "git mv" not in card
-    assert "[[tool.blueprint.waivers]]" in card
-    assert 'id = "layout.service-structure"' in card
+    assert "blueprint exception add waiver layout.service-structure" in card
     assert len(_OPTION.findall(card)) in {2, 3, 4}
     assert len(card.encode()) <= _BUDGET
 
 
-def test_hidden_files_prints_the_hidden_path_and_the_allow_line_to_paste(repo: Repo) -> None:
-    _hiding_fixtures(repo)
+@pytest.mark.long
+def test_hidden_files_prints_the_hidden_path_and_the_command(repo: Repo) -> None:
+    _hiding_helpers(repo)
     card = _card(_plan(repo), "stack.hidden-files")
-    assert "ui/tests/fixtures" in card
-    assert '"ui/tests/fixtures" = ' in card
+    assert "ui/tests/support" in card
+    assert "blueprint exception add allow ui/tests/support" in card
     assert ".config/hidden-files/allow.toml" in card
-    assert "!tests/fixtures" in card
+    assert "!tests/support" in card
     assert "ui/biome.jsonc" in card
     assert len(_OPTION.findall(card)) in {2, 3, 4}
     assert len(card.encode()) <= _BUDGET
 
 
+@pytest.mark.long
+@pytest.mark.slow(budget=35, reason="two complete repo audits predict the plan; loaded Linux measured 27.5 CPU s")
 def test_hidden_files_names_an_allow_entry_that_ran_out_without_splitting_its_text(repo: Repo) -> None:
-    _hiding_fixtures(repo)
-    repo.write(".config/hidden-files/allow.toml", '[allow]\n"ui/tests/fixtures" = { reason = "data", until = 2026-01-01 }\n')
+    _hiding_helpers(repo)
+    repo.write(".config/hidden-files/allow.toml", '[allow]\n"ui/tests/support" = { reason = "data", until = 2026-01-01 }\n')
     repo.commit()
     card = _card(_plan(repo), "stack.hidden-files")
     assert "ran out on 2026-01-01" in card
-    assert "ui/tests/fixtures" in card
-
-
-def test_every_owner_card_has_the_same_shape(repo: Repo) -> None:
-    _misplaced_package(repo)
-    plan = _plan(repo)
-    for row in ("layout.service-structure",):
-        card = _card(plan, row)
-        assert card.splitlines()[0].startswith(f"{row}: ")
-        assert "  records: " in card
+    assert "ui/tests/support" in card
 
 
 def test_a_waiver_never_runs_longer_than_the_ninety_days_the_standard_allows() -> None:
     text = owner_card.waiver("some.row", date(2026, 12, 20))
-    assert 'since = "2026-12-20"' in text
-    until = date.fromisoformat(re.search(r'until = "(\d{4}-\d{2}-\d{2})"', text).group(1))  # type: ignore[union-attr]
+    words = shlex.split(text)
+    assert words[words.index("--since") + 1] == "2026-12-20"
+    until = date.fromisoformat(words[words.index("--until") + 1])
     assert (until - date(2026, 12, 20)).days <= 90
 
 

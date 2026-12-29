@@ -1,5 +1,7 @@
 import subprocess
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
 import pytest
 
@@ -18,6 +20,7 @@ def repo(tmp_path: Path) -> Path:
     work = tmp_path / "work"
     subprocess.run(["git", "init", "-q", "--bare", str(remote)], check=True)
     subprocess.run(["git", "init", "-q", "-b", "main", str(work)], check=True)
+    (work / "pyproject.toml").write_text('[tool.uv.workspace]\nmembers = ["packages/*"]\n')
     for name, version in (("a", "0.1.0"), ("b", "0.2.0")):
         (work / "packages" / name).mkdir(parents=True)
         (work / "packages" / name / "pyproject.toml").write_text(f'[project]\nname = "{name}"\nversion = "{version}"\n', encoding="utf-8")
@@ -151,3 +154,42 @@ def test_a_check_that_read_only_local_tags_passes_but_marks_the_gate_unjudged(re
     run(repo, "tag", "b-v0.2.0")
     assert check(repo) == 0
     assert (repo / ".git" / UNJUDGED).is_file()
+
+
+def test_versions_resolve_members_in_each_revision_without_using_current_layout(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    trees = {
+        "old": {
+            "pyproject.toml": '[tool.uv.workspace]\nmembers = ["packages/*"]\n',
+            "packages/demo/pyproject.toml": '[project]\nname = "demo"\nversion = "1.0.0"\n',
+        },
+        "new": {
+            "python/pyproject.toml": '[tool.uv.workspace]\nmembers = ["*"]\nexclude = ["skip"]\n',
+            "python/demo/pyproject.toml": '[project]\nname = "demo"\nversion = "2.0.0"\n',
+            "python/skip/pyproject.toml": '[project]\nname = "skip"\nversion = "3.0.0"\n',
+        },
+    }
+
+    def read_git(repo: Path, *args: str) -> str:
+        if args[0] == "ls-tree":
+            return "\n".join(trees[args[args.index("--name-only") + 1]]) + "\n"
+        if args[0] == "show":
+            rev, path = args[1].split(":", 1)
+            return trees[rev].get(path, "")
+        raise AssertionError(args)
+
+    monkeypatch.setattr(tag_check, "git", read_git)
+
+    def batch(argv: list[str], **kwargs: object) -> SimpleNamespace:
+        assert argv == ["git", "cat-file", "--batch"]
+        wanted = kwargs["input"]
+        assert isinstance(wanted, bytes)
+        bodies = []
+        for reference in wanted.decode().splitlines():
+            rev, path = reference.split(":", 1)
+            body = trees[rev][path].encode()
+            bodies.append(f"oid blob {len(body)}\n".encode() + body + b"\n")
+        return SimpleNamespace(stdout=b"".join(bodies))
+
+    with patch("subprocess.run", side_effect=batch):
+        assert tag_check.versions(tmp_path, "new") == {"demo": "2.0.0"}
+        assert tag_check.versions_at(tmp_path, [("old", "demo"), ("new", "demo")]) == {("old", "demo"): "1.0.0", ("new", "demo"): "2.0.0"}

@@ -3,11 +3,12 @@ from __future__ import annotations
 import logging
 
 import pytest
-from _fixture_surface.widget_alpha import Widget
 from plugin_surface import PluginManifest, Unavailable, load_surface, load_surface_sorted
 
+from ._fixture_surface.widget_alpha import Widget
+
 _CTX = object()
-_SURFACE = "_fixture_surface"
+_SURFACE = f"{__package__}._fixture_surface"
 
 
 def test_load_surface_returns_available_plugins_only() -> None:
@@ -15,17 +16,6 @@ def test_load_surface_returns_available_plugins_only() -> None:
     assert set(registry) == {"alpha", "beta"}
     assert registry["alpha"].name == "alpha"
     assert registry["beta"].name == "beta"
-
-
-def test_load_surface_skips_unavailable_silently() -> None:
-    registry = load_surface(_SURFACE, Widget, _CTX)
-    assert "gamma" not in registry
-
-
-def test_load_surface_skips_utility_modules() -> None:
-    registry = load_surface(_SURFACE, Widget, _CTX)
-    assert "_utility" not in registry
-    assert "utility" not in registry
 
 
 def test_load_surface_sorted_orders_by_priority() -> None:

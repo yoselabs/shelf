@@ -25,8 +25,15 @@ def inputs(**kw):
     return LaunchInputs(exe="pi", cwd="/work", model="openai/gpt-4o-mini", effort="off", prompt="OK", env={}, **kw)
 
 
-@pytest.mark.parametrize("resume", [None, "opaque-ref"])
-@pytest.mark.parametrize(("model", "effort"), [("", ""), ("m", ""), ("", "high")])
+@pytest.mark.parametrize(
+    ("resume", "model", "effort"),
+    [
+        pytest.param(None, "", "", id="rest-166-0"),
+        pytest.param(None, "m", "", id="rest-166-1"),
+        pytest.param(None, "", "high", id="rest-166-2"),
+        pytest.param("opaque-ref", "", "", id="rest-166-3"),
+    ],
+)
 def test_native_defaults_and_system_pin(resume, model, effort):
     with mock.patch("any_agent.harnesses.pi.installed_version", return_value=None):
         spec = PiHarness(env={}).launch_spec(

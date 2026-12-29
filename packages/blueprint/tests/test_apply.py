@@ -1,12 +1,17 @@
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
-import pytest  # noqa: TC002
+import pytest
 from blueprint import apply, status
+from blueprint.approvals import local_today
 from blueprint.model import Verdict
-from blueprint.runner import run
+from blueprint.runner import run, run_audit
+
+from packages.blueprint.tests.apply_plan_support import audit_checks
+from packages.blueprint.tests.test_audit_sharing import count_children
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -47,11 +52,6 @@ class _FakePnpm:
         return 0
 
 
-def test_a_node_project_with_no_coverage_tool_fails_the_coverage_row(repo: Repo) -> None:
-    _node_script_project(repo)
-    assert _row(repo) in {Verdict.FAILING, Verdict.NOT_SET_UP}
-
-
 def test_without_the_owners_yes_the_fix_is_a_diff_and_nothing_is_written(repo: Repo) -> None:
     _node_script_project(repo)
     before = (repo.root / "package.json").read_text(encoding="utf-8")
@@ -74,14 +74,10 @@ def test_with_the_owners_yes_c8_is_installed_and_the_row_passes(repo: Repo) -> N
     assert manifest["scripts"]["test"] == "c8 --check-coverage --lines 80 node --test"
     assert manifest["devDependencies"]["c8"] == "10.1.3"
     assert _row(repo) is Verdict.PASSING
-
-
-def test_a_row_that_already_passes_has_nothing_to_apply(repo: Repo) -> None:
-    _node_script_project(repo)
-    apply.apply(repo.root, _ROW, yes=True, runner=_FakePnpm(repo.root), env=repo.env)
-    again = apply.apply(repo.root, _ROW, yes=True, runner=_FakePnpm(repo.root), env=repo.env)
-    assert again.applied is False
+    again = apply.apply(repo.root, _ROW, yes=True, runner=pnpm, env=repo.env)
+    assert not again.applied
     assert again.diff == ""
+    assert pnpm.calls == [["pnpm", "add", "-D", "-E", "c8"]]
 
 
 def test_a_row_with_no_applicable_fix_says_so(repo: Repo) -> None:
@@ -89,6 +85,44 @@ def test_a_row_with_no_applicable_fix_says_so(repo: Repo) -> None:
     result = apply.apply(repo.root, "stack.node.spelling", yes=True, runner=_FakePnpm(repo.root), env=repo.env)
     assert result.applied is False
     assert "no fix Blueprint can apply" in result.message
+
+
+def test_a_row_fix_does_not_probe_the_other_rows_tools(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    _node_script_project(repo)
+    started = count_children(monkeypatch)
+    row = next(r for r in run_audit(repo.root, concern="stack", env=repo.env).rows if r.id == _ROW)
+    assert row.verdict.is_bad
+    full = list(started)
+    started.clear()
+    pnpm = _FakePnpm(repo.root)
+    shown = apply.apply(repo.root, _ROW, yes=False, runner=pnpm, env=repo.env)
+    assert "pnpm add -D -E c8" in shown.diff
+    assert "c8 --check-coverage --lines 80 node --test" in shown.diff
+    assert not shown.applied
+    assert pnpm.calls == []
+    assert len(started) < len(full)
+
+
+@pytest.mark.parametrize("excuse", ["override", "waiver", "plugin"])
+def test_a_row_fix_respects_the_audits_excuses_and_plugin_selection(repo: Repo, excuse: str) -> None:
+    _node_script_project(repo)
+    today = local_today()
+    until = today + timedelta(days=30)
+    state = {
+        "override": f'[[override]]\nid = "{_ROW}"\nreason = "owner choice"\nadr = "0001"\n',
+        "waiver": f'[[tool.blueprint.waivers]]\nid = "{_ROW}"\nreason = "waiting"\nsince = {today}\nuntil = {until}\n',
+        "plugin": "[plugins]\nstacks = false\n",
+    }[excuse]
+    repo.write(".config/blueprint.toml", state)
+    rows = [r for r in run_audit(repo.root, concern="stack", env=repo.env).rows if r.id == _ROW]
+    assert not rows or not rows[0].verdict.is_bad
+    before = (repo.root / "package.json").read_bytes()
+    pnpm = _FakePnpm(repo.root)
+    shown = apply.apply(repo.root, _ROW, yes=True, runner=pnpm, env=repo.env)
+    assert not shown.applied
+    assert shown.diff == ""
+    assert pnpm.calls == []
+    assert (repo.root / "package.json").read_bytes() == before
 
 
 def test_the_fix_is_listed_in_the_plan_and_changes_its_digest(repo: Repo) -> None:
@@ -102,7 +136,9 @@ def test_the_fix_is_listed_in_the_plan_and_changes_its_digest(repo: Repo) -> Non
     assert before.digest != after.digest
 
 
+@pytest.mark.long
 def test_apply_runs_the_listed_fix(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    audit_checks(monkeypatch, _ROW)
     _node_script_project(repo)
     repo.commit()
     seen: list[str] = []
@@ -152,11 +188,6 @@ class _FakePnpmBiome:
 
 def _biome_row(repo: Repo) -> Verdict:
     return next(r.verdict for r in run(repo.root, concern="tools", env=repo.env).rows if r.id == _BIOME)
-
-
-def test_eslint_and_prettier_fail_the_biome_row(repo: Repo) -> None:
-    _eslint_prettier_project(repo)
-    assert _biome_row(repo) is Verdict.FAILING
 
 
 def test_replacing_shows_removals_and_the_install_and_writes_nothing_without_yes(repo: Repo) -> None:

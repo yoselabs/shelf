@@ -1,6 +1,31 @@
 # gate-runner-python — changelog (formerly any-gate-python)
 
-## Unreleased
+## 0.7.0
+
+- Recording completed suites costs the same per test however many suites run: it had added minutes to runs with thousands of tests.
+
+- Share workspace selection and suite fingerprints between typecheck and tests for one gate run; reuse the parsed test-reader rules during planning.
+
+- `--gate-runner-skip-long` keeps the `long` tests of a test file the change edits (against the merge base, untracked files included).
+
+- Keep completed suites reusable after teardown errors and first-failure exits, excluding unfinished tests, deferred lanes and long-deselected suites on early exits. Report failing IDs for same-input flake detection and say when a run stopped early.
+
+## 0.6.0
+
+- Worker caps also respect available cores and RAM; a busy box can reduce a configured four-worker pool to one. Automatic sizing uses gate-runner's one-minute load budget; explicit pytest `-n` / `--numprocesses` still wins. Needs the load-aware gate-runner planner.
+- Selection, fingerprints, read auditing and duration grouping follow uv workspace members; nested workspace selection accepts git paths relative to the repository root. Historical lock inputs resolve their own workspace layout.
+
+- A test has a CPU time budget only where `test_budget_s` is set in the pytest config (or its `slow` mark names one), so a project that had none gets no new failure at release.
+- Every pytest lane warns with the test name, CPU seconds and budget on overruns; `GATE_TEST_BUDGET=strict` fails them. Everyday runs disable Hypothesis deadlines, including explicit per-test settings, while strict runs retain them. Assertion failures and process timeouts remain failures.
+- `run --pytest-args=--gate-runner-skip-long` deselects `long` independently of pytest's mark expression in every lane, without requiring marker registration in projects that do not use it. Clean fully deselected suites can receive receipts for that selection.
+- Root test references and source globs no longer select package suites for private test edits; package test imports, paths and globs, shared helpers and concrete source readers remain effective, as do root test glob reads.
+- additive ⇒ `run --stall S`, `run_tests(stall=300)`: stop stages without output or CPU progress, 0 disables; `Stage.stopped == "stall"` prevents pass receipts and reports the duration; wall/idle limits remain.
+- Serial and quarantine pytest processes share one box-wide `serial` lease under `$GATE_LEASE_ROOT`; waits use gate notices outside stage timeouts, and a live `GATE_RUNNER_SERIAL` parent waives the lease for nested runs. Needs gate-runner with `serial_slot` in `plan` and stream-proc with `stall`.
+
+- Private Python edits under a package's tests select its suite alone; dependency source, metadata and data still propagate. Declared file readers, imported test helpers and pytest plugins retain reader selection and receipt invalidation, including consumers outside the dependency graph.
+- Selections estimated at 50 tests or fewer run without xdist even under a repo worker cap; explicit pytest `-n` / `--numprocesses` arguments take precedence over that cap. All paths, marks and stages still run.
+
+## 0.5.0
 
 - A change to a package's own `README.md` or `CHANGELOG.md` selects no package suite; markdown anywhere deeper in the package still does.
 - A stage's stdout reaches the caller as pytest writes it, progress marks included (needs stream-proc with `on_stdout_chunk`); `--idle` and `run_tests(idle=)` default 600 -> 1200, above a 900 s test timeout.

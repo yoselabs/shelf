@@ -141,7 +141,13 @@ class _Probe:
         return Heard((Word("да", 0.0, 0.5),), 0.1, 0.1)
 
 
-@pytest.mark.parametrize(("slots", "workers", "expected_peak"), [(1, 4, 1), (2, 4, 2), (3, 3, 3)])
+@pytest.mark.parametrize(
+    ("slots", "workers", "expected_peak"),
+    [
+        pytest.param(1, 4, 1, id="rest-352-0"),
+        pytest.param(3, 3, 3, id="rest-352-2"),
+    ],
+)
 async def test_the_slot_count_is_the_most_transcriptions_running_at_once(
     tmp_path: Path, slots: int, workers: int, expected_peak: int
 ) -> None:

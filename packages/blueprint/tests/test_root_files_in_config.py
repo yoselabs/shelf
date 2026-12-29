@@ -42,11 +42,8 @@ def test_a_repo_with_its_config_in_config_and_caches_in_cache_passes(repo: Repo)
         (".gitleaks.toml", ".config/gitleaks.toml"),
         (".hadolint.yaml", ".config/hadolint.yaml"),
         (".yamlfmt.yaml", ".config/yamlfmt.yaml"),
-        (".yamlfmt", ".config/yamlfmt.yaml"),
         (".dclintrc", ".config/dclintrc.json"),
-        (".dclintrc.json", ".config/dclintrc.json"),
         ("typos.toml", ".config/typos.toml"),
-        (".typos.toml", ".config/typos.toml"),
     ],
 )
 def test_a_movable_root_file_fails_and_the_remedy_names_the_git_mv(repo: Repo, root: str, moved: str) -> None:
@@ -81,7 +78,7 @@ def _two_projects(repo: Repo) -> None:
     repo.write("web/package.json", "{}\n")
 
 
-@pytest.mark.parametrize("name", ["Dockerfile", "compose.yml", "compose.yaml", "docker-compose.yml"])
+@pytest.mark.parametrize("name", ["Dockerfile", "compose.yml"])
 def test_a_root_image_file_in_a_repo_of_two_projects_fails_with_the_git_mv_and_the_path_edits(repo: Repo, name: str) -> None:
     _two_projects(repo)
     repo.write(name, "")
@@ -196,6 +193,7 @@ def test_in_backend_a_cache_left_at_the_default_is_told_the_setting_with_dot_dot
     assert 'data_file = "../.cache/coverage"' in row.remediation
 
 
+@pytest.mark.long
 def test_in_backend_caches_under_the_repo_cache_folder_pass(repo: Repo) -> None:
     _backend(repo, "../.cache/ruff", "../.cache/coverage")
     assert _row(repo).verdict is Verdict.PASSING

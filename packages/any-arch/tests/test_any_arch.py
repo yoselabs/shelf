@@ -32,6 +32,9 @@ def _write(root: Path, rel: str, text: str) -> Path:
     path = root / rel
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
+    if rel.startswith("packages/"):
+        (root / "pyproject.toml").write_text('[tool.uv.workspace]\nmembers = ["packages/*"]\n')
+        (root / "packages" / rel.split("/")[1] / "pyproject.toml").write_text('[project]\nname = "fixture"\n')
     return path
 
 
@@ -39,6 +42,17 @@ def test_findings_groups_the_lines_of_each_key(tmp_path: Path) -> None:
     _write(tmp_path, "packages/a/src/a/m.py", "print(1)\nx = 1\nprint(2)\n")
     _write(tmp_path, "packages/b/src/b/m.py", "print(3)\n")
     assert findings(_rule({}), tmp_path) == {"a": [1, 3], "b": [1]}
+
+
+@pytest.mark.parametrize("prefix", ["components/", ""])
+def test_member_scopes_follow_the_workspace_and_exclude_non_members(tmp_path: Path, prefix: str) -> None:
+    (tmp_path / "pyproject.toml").write_text(f'[tool.uv.workspace]\nmembers=["{prefix}*"]\nexclude=["{prefix}ignored"]\n')
+    for name in ("member", "ignored"):
+        directory = tmp_path / prefix / name
+        (directory / "src" / name).mkdir(parents=True)
+        (directory / "pyproject.toml").write_text(f'[project]\nname="{name}"\n')
+        (directory / "src" / name / "m.py").write_text("print(1)\n")
+    assert findings(_rule({}), tmp_path) == {"member": [1]}
 
 
 def test_a_file_outside_the_scope_is_not_scanned(tmp_path: Path) -> None:
@@ -91,7 +105,13 @@ def test_a_row_counting_more_than_found_is_stale(tmp_path: Path) -> None:
         check(_rule({"a": Row("debt: x", 3)}), tmp_path)
 
 
-@pytest.mark.parametrize("reason", ["", "   ", "no prefix", "other: x"])
+@pytest.mark.parametrize(
+    "reason",
+    [
+        pytest.param("   ", id="rest-290-1"),
+        pytest.param("other: x", id="rest-290-3"),
+    ],
+)
 def test_a_row_needs_a_reason_with_an_allowed_prefix(tmp_path: Path, reason: str) -> None:
     _write(tmp_path, "packages/a/src/a/m.py", "print(1)\n")
     with pytest.raises(AssertionError, match="reason: a needs"):

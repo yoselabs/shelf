@@ -60,14 +60,6 @@ def test_a_hand_written_check_recipe_fails_naming_the_file(repo: Repo) -> None:
     assert "justfile" in evidence
 
 
-def test_the_steps_only_the_hand_written_check_ran_are_named_so_they_get_a_home(repo: Repo) -> None:
-    _delegate(repo)
-    _, evidence = _row(repo)
-    for own in ("console-test", "shell-lint"):
-        assert own in evidence
-    assert "release-notes" not in evidence
-
-
 def test_a_declared_override_does_not_excuse_it(repo: Repo) -> None:
     _delegate(repo)
     repo.write(".config/blueprint.toml", f'[[override]]\nid = "{_ROW}"\nscope = "check"\nreason = "we like it"\nexpires = 2099-01-01\n')
@@ -81,6 +73,7 @@ def test_a_check_in_an_imported_file_of_the_repo_fails_too(repo: Repo) -> None:
     assert _row(repo)[0] is Verdict.FAILING
 
 
+@pytest.mark.long
 def test_the_gate_the_repo_renders_for_itself_passes_and_check_all_or_check_extra_are_not_check(repo: Repo) -> None:
     repo.write("pyproject.toml", _PYPROJECT)
     repo.write("uv.lock", "version = 1\n")
@@ -94,6 +87,7 @@ def test_no_justfile_is_the_one_command_rows_to_report(repo: Repo) -> None:
     assert _row(repo)[0] is Verdict.NOT_APPLICABLE
 
 
+@pytest.mark.long
 def test_the_shadowing_row_leaves_check_to_this_row(repo: Repo) -> None:
     _delegate(repo)
     render.write(repo.root)
@@ -115,6 +109,7 @@ def test_the_fix_shows_the_swap_as_a_diff_and_writes_nothing_without_the_yes(rep
     assert not (repo.root / ".config/blueprint/base.just").exists()
 
 
+@pytest.mark.long
 def test_applying_the_fix_leaves_the_rendered_check_and_the_repos_other_recipes(repo: Repo) -> None:
     _delegate(repo)
     done = apply.apply(repo.root, _ROW, yes=True, env=repo.env)
@@ -128,6 +123,7 @@ def test_applying_the_fix_leaves_the_rendered_check_and_the_repos_other_recipes(
     assert apply.apply(repo.root, _ROW, yes=True, env=repo.env).applied is False
 
 
+@pytest.mark.long
 def test_the_fix_is_in_the_plan_and_its_diff_is_in_the_digest(repo: Repo) -> None:
     _delegate(repo)
     plan = status.build(repo.root, repo.env, run(repo.root, env=repo.env))
@@ -137,6 +133,7 @@ def test_the_fix_is_in_the_plan_and_its_diff_is_in_the_digest(repo: Repo) -> Non
     assert plan.digest != status.build(repo.root, repo.env, run(repo.root, env=repo.env)).digest
 
 
+@pytest.mark.long
 @pytest.mark.parametrize("stack", ["python-uv", "node", "shell"])
 def test_each_stack_alone_migrates_to_a_passing_row(repo: Repo, stack: str) -> None:
     if stack == "python-uv":

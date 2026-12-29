@@ -1,15 +1,21 @@
+from __future__ import annotations
+
 import contextlib
 import importlib
 import io
 import sys
 import warnings
-from collections.abc import Generator, Iterable
+from collections import abc
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import coverage
 import pytest
 from py_symbols import functions, innermost
+
+if TYPE_CHECKING:
+    from collections.abc import Generator, Iterable
 
 _PYTEST_ARGS = ("-q", "-p", "no:cacheprovider", "-o", "addopts=", "--import-mode=importlib")
 
@@ -54,6 +60,10 @@ def _hit(path: Path, lines: set[int]) -> set[str]:
     return {name for line in lines if (name := innermost(spans, line)) is not None}
 
 
+def _function_names(path: Path) -> frozenset[str]:
+    return frozenset(span.name for span in functions(path.read_text(encoding="utf-8")))
+
+
 @contextlib.contextmanager
 def _importable(root: Path, folders: Iterable[str]) -> Generator[None]:
     added = [str(root / folder) for folder in folders]
@@ -62,7 +72,8 @@ def _importable(root: Path, folders: Iterable[str]) -> Generator[None]:
     def purge() -> None:
         for name, module in list(sys.modules.items()):
             origin = getattr(module, "__file__", None)
-            locations: Iterable[str] = getattr(module, "__path__", ())
+            path = getattr(module, "__path__", ())
+            locations: Iterable[str] = path if isinstance(path, abc.Iterable) else ()
             if (isinstance(origin, str) and Path(origin).is_relative_to(root)) or any(
                 Path(path).is_relative_to(root) for path in locations
             ):
@@ -98,13 +109,16 @@ def run(
     skipped = tuple(exclude)
     results: dict[str, Reach] = {}
     for test in wanted:
-        hit = {
-            (Path(name).relative_to(root).as_posix(), function)
+        executed = {
+            name: lines
             for name, lines in plugin.lines.get(test, {}).items()
-            if Path(name).is_relative_to(root) and not Path(name).relative_to(root).as_posix().startswith(skipped)
-            for function in _hit(Path(name), lines)
+            if lines and Path(name).is_relative_to(root) and not Path(name).relative_to(root).as_posix().startswith(skipped)
         }
-        results[test] = Reach(frozenset(file for file, _ in hit), frozenset(hit), plugin.passed.get(test, False))
+        hit = {
+            (Path(name).relative_to(root).as_posix(), function) for name, lines in executed.items() for function in _hit(Path(name), lines)
+        }
+        files_hit = frozenset(Path(name).relative_to(root).as_posix() for name in executed)
+        results[test] = Reach(files_hit, frozenset(hit), plugin.passed.get(test, False))
     return results
 
 

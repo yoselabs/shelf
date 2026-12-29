@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from contextlib import AbstractAsyncContextManager
-from typing import TYPE_CHECKING, Protocol, TypeAlias
+from typing import TYPE_CHECKING, Protocol
 
 if TYPE_CHECKING:
     from collections.abc import Awaitable, Callable, Mapping, Sequence
@@ -52,6 +52,6 @@ class PlaywrightApi(Protocol):
     def chromium(self) -> ChromiumType: ...
 
 
-BrowserLauncher: TypeAlias = AbstractAsyncContextManager[Browser]
+BrowserLauncher = AbstractAsyncContextManager[Browser]
 
-PlaywrightLauncher: TypeAlias = AbstractAsyncContextManager[PlaywrightApi]
+PlaywrightLauncher = AbstractAsyncContextManager[PlaywrightApi]

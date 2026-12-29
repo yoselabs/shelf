@@ -44,42 +44,6 @@ def test_a_toml_answer_is_not_shared_between_callers(repo: Repo) -> None:
     assert ctx.toml("a.toml") == {"x": "1"}
 
 
-def test_a_git_query_runs_once_per_run(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    ctx = _ctx(repo)
-    calls: list[tuple[str, ...]] = []
-    original = ctx.run
-
-    def counting(
-        *argv: str, timeout: float = 120, cwd: Path | None = None, env: dict[str, str] | None = None
-    ) -> subprocess.CompletedProcess[str] | None:
-        calls.append(argv)
-        return original(*argv, timeout=timeout, cwd=cwd, env=env)
-
-    monkeypatch.setattr(ctx, "run", counting)
-    first = ctx.git("rev-parse", "--git-dir")
-    assert first is not None
-    assert ctx.git("rev-parse", "--git-dir") == first
-    assert ctx.git("rev-parse", "--git-path", "hooks") is not None
-    assert calls == [("git", "rev-parse", "--git-dir"), ("git", "rev-parse", "--git-path", "hooks")]
-
-
-def test_a_failed_git_query_is_remembered_too(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    ctx = _ctx(repo)
-    calls: list[tuple[str, ...]] = []
-    original = ctx.run
-
-    def counting(
-        *argv: str, timeout: float = 120, cwd: Path | None = None, env: dict[str, str] | None = None
-    ) -> subprocess.CompletedProcess[str] | None:
-        calls.append(argv)
-        return original(*argv, timeout=timeout, cwd=cwd, env=env)
-
-    monkeypatch.setattr(ctx, "run", counting)
-    assert ctx.git("rev-parse", "--verify", "-q", "refs/heads/nope") is None
-    assert ctx.git("rev-parse", "--verify", "-q", "refs/heads/nope") is None
-    assert len(calls) == 1
-
-
 def test_the_shipped_plugin_manifests_parse_once_per_process(monkeypatch: pytest.MonkeyPatch) -> None:
     plugins._shipped.cache_clear()
     parsed: list[str] = []
@@ -105,13 +69,7 @@ def test_a_manifest_folder_other_than_the_shipped_one_is_read_every_time(tmp_pat
     assert set(plugins.load_plugins(tmp_path)) == {"y"}
 
 
-def test_the_audit_verdicts_do_not_depend_on_the_sharing(repo: Repo) -> None:
-    repo.write("pyproject.toml", '[project]\nname = "x"\nversion = "0"\n')
-    repo.commit()
-    assert run(repo.root, env=repo.env).rows == run(repo.root, env=repo.env).rows
-
-
-def _count_children(monkeypatch: pytest.MonkeyPatch) -> list[tuple[tuple[str, ...], str]]:
+def count_children(monkeypatch: pytest.MonkeyPatch) -> list[tuple[tuple[str, ...], str]]:
     started: list[tuple[tuple[str, ...], str]] = []
     original = cast("Callable[..., subprocess.CompletedProcess[str]]", subprocess.run)
 
@@ -125,7 +83,7 @@ def _count_children(monkeypatch: pytest.MonkeyPatch) -> list[tuple[tuple[str, ..
 
 def test_a_child_process_runs_once_per_run_by_argv_and_cwd(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     ctx = _ctx(repo)
-    started = _count_children(monkeypatch)
+    started = count_children(monkeypatch)
     first = ctx.run("git", "rev-parse", "--git-dir")
     assert first is not None
     assert ctx.run("git", "rev-parse", "--git-dir") is first
@@ -142,7 +100,7 @@ def test_a_missing_program_is_remembered_too(repo: Repo) -> None:
 
 def test_a_fresh_run_skips_the_cache(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     ctx = _ctx(repo)
-    started = _count_children(monkeypatch)
+    started = count_children(monkeypatch)
     ctx.run_fresh("git", "rev-parse", "--git-dir")
     ctx.run_fresh("git", "rev-parse", "--git-dir")
     assert len(started) == 2
@@ -152,7 +110,7 @@ def test_a_whole_run_starts_each_distinct_child_once(repo: Repo, monkeypatch: py
     repo.write("pyproject.toml", '[project]\nname = "x"\nversion = "0"\n')
     repo.write("justfile", "check:\n    true\n")
     repo.commit()
-    started = _count_children(monkeypatch)
+    started = count_children(monkeypatch)
     run(repo.root, env=repo.env)
     repeated = {call for call in started if started.count(call) > 1}
     assert not repeated

@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from blueprint import shelf_sources
+from blueprint import shelf_snapshot, shelf_sources
 from blueprint.concerns.dev import session as dev_session_row
 from blueprint.fix import Fix
 
@@ -24,7 +24,8 @@ def add_any_dev(ctx: Context) -> Fix | None:
         return None
     tag = shelf_sources.snapshot_tag()
     where = [] if folder == "." else ["--directory", folder]
-    reference = f"{dev_session_row.PACKAGE} @ git+{shelf_sources.canonical_url()}@{tag}#subdirectory=packages/{dev_session_row.PACKAGE}"
+    directory = shelf_snapshot.subdirectory(dev_session_row.PACKAGE)
+    reference = f"{dev_session_row.PACKAGE} @ git+{shelf_sources.canonical_url()}@{tag}#subdirectory={directory}"
     return Fix(
         commands=[["uv", "add", *where, "--group", "dev", reference]],
         edits={pyproject: _pin_as_tag(dev_session_row.PACKAGE, tag)},

@@ -17,6 +17,7 @@ _FIXED_ROWS = (
     "tools.biome-only",
     "agents.workspace-init-hook",
     "agents.read-only-allowlist",
+    "agents.gate-allowlist",
     "gate.check-managed",
     "hooks.entry-is-the-recipe",
     "stack.shelf-renamed-imports",

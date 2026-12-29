@@ -353,6 +353,7 @@ def test_upgrade_preview_never_offers_unusable_approval(
     assert _upgrade_tree(tmp_path) == before
 
 
+@pytest.mark.long
 def test_upgrade_broken_stdout_after_success_stays_success(tmp_path: Path) -> None:
     proposal = _upgrade_fixture(tmp_path)
     script = (

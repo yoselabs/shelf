@@ -25,7 +25,8 @@ def no_ci(ctx: Context) -> Finding:
         f"GitHub Actions configuration: {', '.join(files)}",
         "delete these files: the gate runs locally (pre-push hook, `just check`), never in CI. A duty a workflow carried that is not "
         "CI (image publish, deploy, a scheduled eval) moves to a local command or waits for an owner decision; "
-        "never keep the workflow to hold it. A repo that needs CI (a deploy, an image build) says so with an "
-        '[[override]] id = "gate.no-ci", scope = "<workflow path>", a reason and an end date, in .config/blueprint.toml',
+        "never keep the workflow to hold it. A repo that needs CI (a deploy, an image build) uses "
+        "`blueprint exception add override gate.no-ci --scope <workflow-path> --reason <why> --expires <date>`; "
+        'ask the owner in chat, then `blueprint exception yes <id> --said "<their words>"`',
         FixedBy.OWNER,
     )

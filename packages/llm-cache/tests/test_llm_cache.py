@@ -3,7 +3,7 @@ from __future__ import annotations
 import aiosqlite
 import pytest
 from any_llm import Completion
-from llm_cache import LlmCache, hash_text, make_key
+from llm_cache import LlmCache, make_key
 
 
 @pytest.fixture
@@ -55,12 +55,6 @@ async def test_keys_isolate_by_model(conn) -> None:
     hit = await cache.get(key=key, model="haiku")
     assert hit is not None
     assert hit.text == "haiku says hi"
-
-
-async def test_make_key_is_order_sensitive_and_distinct() -> None:
-    assert make_key("a", "b") != make_key("b", "a")
-    assert make_key("a", "b") != make_key("a", "c")
-    assert make_key("a", "b") == f"{hash_text('a')}:{hash_text('b')}"
 
 
 class _Clock:

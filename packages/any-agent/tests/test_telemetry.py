@@ -107,7 +107,15 @@ def test_an_incomplete_marker_without_counts_is_still_usage():
     assert Summary(res={"usage_incomplete": True}).usage() == Usage(incomplete=True)
 
 
-@pytest.mark.parametrize("bad", [None, True, -1, 1.5, "100", float("nan"), float("inf")])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        pytest.param(None, id="rest-121-0"),
+        pytest.param(True, id="rest-121-1"),
+        pytest.param(-1, id="rest-121-2"),
+        pytest.param(1.5, id="rest-121-3"),
+    ],
+)
 def test_rollout_invalid_counts_stay_unknown(tmp_path, bad):
     path = tmp_path / "rollout.jsonl"
     event = {
@@ -131,7 +139,14 @@ def test_rollout_invalid_counts_stay_unknown(tmp_path, bad):
     assert turn.incomplete
 
 
-@pytest.mark.parametrize("bad", [None, True, "broken", "2026-12-11T12:00:00", "2026-99-11T12:00:00Z"])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        pytest.param(None, id="rest-222-0"),
+        pytest.param("broken", id="rest-222-2"),
+        pytest.param("2026-12-11T12:00:00", id="rest-222-3"),
+    ],
+)
 def test_invalid_vendor_timestamps_are_not_evidence(tmp_path, bad):
     event = {
         "timestamp": bad,

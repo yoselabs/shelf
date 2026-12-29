@@ -15,7 +15,7 @@ if TYPE_CHECKING:
 
 _ROOT = Path(__file__).resolve().parent.parent
 _MODULES = {"time", "asyncio", "anyio"}
-_SCOPE = ("packages/*/tests/**/*.py", "tests/**/*.py")
+_SCOPE = ("{member}/tests/**/*.py", "tests/**/*.py")
 
 
 def _from_sleep(tree: ast.AST) -> set[str]:
@@ -65,7 +65,6 @@ _ALLOWED = {
     ),
     **rows(
         "debt: waits by the clock; wait on an Event, a state poll with a deadline, or a fake clock instead",
-        ("packages/any-agent/tests/test_supervisor.py", 2),
         ("packages/any-browser/tests/test_playwright_backend.py", 7),
         ("packages/any-browser/tests/test_zendriver_backend.py", 1),
         ("packages/any-lease/tests/test_lease_processes.py", 2),

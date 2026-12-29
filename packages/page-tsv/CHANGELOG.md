@@ -2,6 +2,8 @@
 
 Arrow-notation, AI-facing: `old shape ⇒ new shape`. One line per contract-shape change.
 
+- Unreleased: typing declarations ⇒ Python 3.12 annotations; generic subscriptions, call arguments and results unchanged.
+
 - 0.7.0: additive  ⇒  new `OutputFormat`, `choose_format(*, flag, env, tty, tabular)`, `parse_format`, `encode_document`, `encode_fields`; no existing call or byte changes
 - 0.6.0: breaking (types only)  ⇒  `Rendered.structured` `Any` ⇒ `object`
 

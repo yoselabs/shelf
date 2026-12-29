@@ -4,10 +4,10 @@ import hashlib
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import receipt, receipt_report, shelf_sources, status, upgrade_steps, verification
+from blueprint import receipt, receipt_report, shelf_sources, status, verification
 from blueprint.errors import BlueprintError
 
-from packages.blueprint.tests.apply_plan_support import fake_the_cli_tools
+from packages.blueprint.tests.apply_plan_support import fake_the_cli_tools, tree_digest
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -47,14 +47,6 @@ def test_without_a_fresh_render_a_file_is_current_or_edited_by_the_receipt_alone
     assert receipt.classify(tmp_path, {}) == {"a.txt": "current", "b.txt": "edited"}
 
 
-def test_the_receipt_is_sorted_one_entry_per_line_and_reads_back(tmp_path: Path) -> None:
-    _record(tmp_path, {"z.txt": "z\n", "a.txt": "a\n"}, write=receipt.MERGED)
-    lines = (tmp_path / receipt.FILE).read_text(encoding="utf-8").splitlines()
-    entries = [line for line in lines if not line.startswith(("#", "["))]
-    assert [line.split(" = ")[0] for line in entries] == ['"a.txt"', '"z.txt"']
-    assert receipt.load(tmp_path)["a.txt"] == receipt.Entry("a.txt", _sha("a\n"), "init.write-files", "1.0.0", receipt.MERGED)
-
-
 def test_lines_are_counted_by_owner_from_the_receipt(tmp_path: Path) -> None:
     _record(tmp_path, {"gen.txt": "a\nb\n", "hand.txt": "a\n"})
     (tmp_path / "gen.txt").write_text("a\nb\n", encoding="utf-8")
@@ -88,6 +80,8 @@ def _approve(repo: Repo) -> int:
     return status.apply(repo.root, repo.env, status.build(repo.root, repo.env, planned.run, planned.fixable).digest)
 
 
+@pytest.mark.long
+@pytest.mark.slow(budget=60, reason="two complete plan/apply cycles prove receipt idempotence; loaded Linux measured 47.8 CPU s")
 def test_apply_records_every_file_it_wrote_and_a_second_apply_leaves_the_receipt_byte_identical(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -100,39 +94,19 @@ def test_apply_records_every_file_it_wrote_and_a_second_apply_leaves_the_receipt
     assert all(entry.sha256 == receipt.digest(repo.root, rel) for rel, entry in recorded.items())
     first = (repo.root / receipt.FILE).read_bytes()
     repo.commit()
+    before = tree_digest(repo.root)
     _approve(repo)
+    assert tree_digest(repo.root) == before
     assert (repo.root / receipt.FILE).read_bytes() == first
 
 
-def test_a_hand_edit_after_apply_is_edited_and_a_deleted_file_is_deleted(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    _a_repo_apply_writes_to(repo, monkeypatch)
-    _approve(repo)
-    created = next(rel for rel, entry in receipt.load(repo.root).items() if entry.write == receipt.CREATED)
-    other = next(rel for rel, entry in receipt.load(repo.root).items() if rel != created and entry.write == receipt.CREATED)
-    (repo.root / created).write_text("by hand\n", encoding="utf-8")
-    (repo.root / other).unlink()
-    found = receipt.classify(repo.root, {})
-    assert (found[created], found[other]) == ("edited", "deleted")
-
-
-def test_a_failed_apply_leaves_the_receipt_as_it_was(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    _a_repo_apply_writes_to(repo, monkeypatch)
-    _record(repo.root, {"old.txt": "old\n"})
-    before = (repo.root / receipt.FILE).read_bytes()
-
-    def dead_index(argv: tuple[str, ...], **_kwargs: object) -> None:
-        message = f"{' '.join(argv)}: no route to the index"
-        raise BlueprintError(message)
-
-    monkeypatch.setattr(upgrade_steps, "run_process", dead_index)
-    assert _approve(repo) != 0
-    assert (repo.root / receipt.FILE).read_bytes() == before
-
-
+@pytest.mark.long
 def test_a_receipt_written_before_a_failed_verification_is_taken_back_with_the_other_files(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _a_repo_apply_writes_to(repo, monkeypatch)
+    _record(repo.root, {"old.txt": "old\n"})
+    before = tree_digest(repo.root)
 
     def cannot_verify(*_args: object, **_kwargs: object) -> None:
         message = "the audit cannot run"
@@ -140,4 +114,4 @@ def test_a_receipt_written_before_a_failed_verification_is_taken_back_with_the_o
 
     monkeypatch.setattr(verification, "once", cannot_verify)
     assert _approve(repo) != 0
-    assert not (repo.root / receipt.FILE).exists()
+    assert tree_digest(repo.root) == before

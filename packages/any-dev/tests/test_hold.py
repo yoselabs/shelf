@@ -59,7 +59,8 @@ def test_a_preferred_port_bound_but_not_yet_listening_gives_the_next_number(yard
     first = yard.keep(socket.socket())
     first.bind(("127.0.0.1", 0))
     taken = first.getsockname()[1]
-    assert yard.keep(hold(taken, walk=2)).getsockname()[1] == taken + 1
+    sock = yard.keep(hold(taken))
+    assert taken < sock.getsockname()[1] < taken + WALK
 
 
 def test_a_walk_with_no_free_number_says_so(yard: Yard) -> None:

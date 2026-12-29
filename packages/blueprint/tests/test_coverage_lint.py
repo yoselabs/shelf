@@ -1,25 +1,22 @@
 from __future__ import annotations
 
-import dataclasses
 import re
 from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
 from blueprint import coverage_lint, hidden_files_fix, status
-from blueprint.model import REGISTRY, Context, Finding, passing
+from blueprint.model import Context
 from blueprint.profile import detect, load_state
 from blueprint.tools import Covered
 
-from packages.blueprint.tests.apply_plan_support import fake_the_cli_tools
+from packages.blueprint.tests.apply_plan_support import audit_checks, copy_of, fake_the_cli_tools
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
     from pathlib import Path
 
     from blueprint.testing import Repo
 
-_BIOME = '{\n  "files": {\n    "includes": ["src/**"]\n  }\n}\n'
 _RED = (
     "::error title=lint/style/useConst,file=dev/server.mjs,line=1,col=1::use const\n"
     "::error title=lint/suspicious/noDoubleEquals,file=tests/a_checks.mjs,line=4,col=9::use ===\n"
@@ -28,37 +25,17 @@ _RED = (
 )
 
 
+@pytest.fixture
+def ui_repo(prepared_node: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Repo:
+    audit_checks(monkeypatch, "stack.hidden-files")
+    repo = copy_of(prepared_node, tmp_path / "node-copy")
+    fake_the_cli_tools(repo, monkeypatch)
+    return repo
+
+
 @pytest.fixture(autouse=True)
 def _the_cli_runs_with_the_repos_fake_tools(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     fake_the_cli_tools(repo, monkeypatch)
-
-
-@pytest.fixture(autouse=True)
-def _registry() -> Generator[None]:
-    before = list(REGISTRY)
-    yield
-    REGISTRY[:] = before
-
-
-def _fresh_clone_passes() -> None:
-    def judge(_ctx: Context) -> Finding:
-        return passing("a fresh clone passes")
-
-    index = next(i for i, chk in enumerate(REGISTRY) if chk.id == "gate.clean-clone")
-    REGISTRY[index] = dataclasses.replace(REGISTRY[index], run=judge)
-
-
-def _ui(repo: Repo) -> None:
-    repo.write("pyproject.toml", '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n')
-    repo.write("uv.lock", "version = 1\n")
-    repo.write(".config/mise.toml", "[tools]\n")
-    repo.write("ui/package.json", '{"name": "ui"}')
-    repo.declare_module("ui")
-    repo.write("ui/biome.jsonc", _BIOME)
-    repo.write("ui/pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
-    for path in ("src/a.ts", "dev/server.mjs", "tests/a_checks.mjs", "tests/b_checks.mjs"):
-        repo.write(f"ui/{path}", "export {}\n")
-    repo.commit()
 
 
 def _pnpm(repo: Repo, *, out: str, code: int) -> Path:
@@ -70,24 +47,26 @@ def _pnpm(repo: Repo, *, out: str, code: int) -> Path:
 
 
 def _apply(repo: Repo, capsys: pytest.CaptureFixture[str]) -> tuple[int, list[str]]:
-    _fresh_clone_passes()
     planned = status.judged(repo.root, repo.env, audit=False, concern=None)
     found = status.build(repo.root, repo.env, planned.run, planned.fixable)
     assert any(row_id == "stack.hidden-files" for row_id, _ in found.diffs)
     capsys.readouterr()
     code = status.apply(repo.root, repo.env, found.digest)
     out = capsys.readouterr()
-    print(out.err)
     return code, out.out.splitlines()
 
 
-def test_a_red_lint_on_the_widened_folders_is_a_card_with_the_autofix_and_a_waiver(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
-    _ui(repo)
+@pytest.mark.slow(budget=45, reason="real lint runs on a whole repo; a release run with coverage took 23 s on the clock")
+@pytest.mark.long
+def test_a_red_lint_on_the_widened_folders_is_a_card_with_the_autofix_and_a_waiver(
+    ui_repo: Repo, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = ui_repo
     log = _pnpm(repo, out=_RED, code=1)
     code, lines = _apply(repo, capsys)
     text = "\n".join(lines)
     assert "3 errors in 2 files" in text
-    assert "pnpm exec biome check --write dev tests" in text
+    assert "pnpm exec biome check --write dev tests biome.jsonc" in text
     assert "until = 20" in text
     assert ".config/hidden-files/allow.toml" in text
     assert re.search(r'"ui/dev/\*" = ', text)
@@ -99,17 +78,12 @@ def test_a_red_lint_on_the_widened_folders_is_a_card_with_the_autofix_and_a_waiv
     assert code != 0
 
 
-def test_a_green_lint_on_the_widened_folders_is_one_line_and_changes_nothing_else(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
-    _ui(repo)
-    _pnpm(repo, out="", code=0)
-    _, lines = _apply(repo, capsys)
-    (said,) = (ln for ln in lines if "newly covered" in ln)
-    assert "lint clean" in said
-    assert "biome check --write" not in "\n".join(lines)
-
-
-def test_a_lint_that_could_not_run_is_not_checked_with_the_install_fix_never_green(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
-    _ui(repo)
+@pytest.mark.slow(budget=45, reason="real lint runs on a whole repo; a release run with coverage took 25 s on the clock")
+@pytest.mark.long
+def test_a_lint_that_could_not_run_is_not_checked_with_the_install_fix_never_green(
+    ui_repo: Repo, capsys: pytest.CaptureFixture[str]
+) -> None:
+    repo = ui_repo
     _pnpm(repo, out='Command "biome" not found\n', code=1)
     code, lines = _apply(repo, capsys)
     text = "\n".join(lines)
@@ -120,8 +94,8 @@ def test_a_lint_that_could_not_run_is_not_checked_with_the_install_fix_never_gre
     assert code != 0
 
 
-def test_a_tool_missing_from_the_path_is_not_checked_and_says_how_to_install_it(repo: Repo, tmp_path: Path) -> None:
-    _ui(repo)
+def test_a_tool_missing_from_the_path_is_not_checked_and_says_how_to_install_it(ui_repo: Repo, tmp_path: Path) -> None:
+    repo = ui_repo
     empty = tmp_path / "empty"
     empty.mkdir()
     state = load_state(repo.root)
@@ -132,8 +106,8 @@ def test_a_tool_missing_from_the_path_is_not_checked_and_says_how_to_install_it(
     assert "pnpm install --frozen-lockfile" in outcome.text
 
 
-def test_the_covered_paths_are_read_before_the_fix_writes(repo: Repo) -> None:
-    _ui(repo)
+def test_the_covered_paths_are_read_before_the_fix_writes(ui_repo: Repo) -> None:
+    repo = ui_repo
     (found,) = hidden_files_fix.covered(repo.root)
     assert (found.tool, found.folder) == ("biome", "ui")
     assert set(found.paths) == {"dev", "tests"}
@@ -154,8 +128,8 @@ def test_a_ruff_exclude_the_fix_drops_makes_its_node_folder_python_covered(repo:
     assert (found.tool, found.folder, found.paths) == ("ruff", "backend", ("../frontend/build_stamp.py",))
 
 
-def test_a_path_the_owner_allowed_with_a_reason_is_not_widened_again_by_the_next_apply(repo: Repo) -> None:
-    _ui(repo)
+def test_a_path_the_owner_allowed_with_a_reason_is_not_widened_again_by_the_next_apply(ui_repo: Repo) -> None:
+    repo = ui_repo
     repo.write(
         ".config/hidden-files/allow.toml", '[allow]\n"ui/dev/*" = { reason = "dev server, linted by its own job", until = 2027-02-18 }\n'
     )

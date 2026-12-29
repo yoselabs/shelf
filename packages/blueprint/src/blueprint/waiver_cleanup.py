@@ -7,7 +7,7 @@ from blueprint import config
 from blueprint.errors import BlueprintError
 from blueprint.model import Verdict
 from blueprint.model_walk import toml_table
-from blueprint.toml_spans import Token, lex
+from blueprint.toml_spans import headers, lex
 from blueprint.waiver_deletion import Deletion, Table
 
 if TYPE_CHECKING:
@@ -15,24 +15,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from blueprint.tally import Row
-
-
-def _headers(tokens: list[Token]) -> list[tuple[int, tuple[str, ...], bool]]:
-    out = []
-    depth = 0
-    for at, token in enumerate(tokens):
-        if token.kind == "[" and depth == 0 and (at == 0 or tokens[at - 1].kind == "\n"):
-            end = next(i for i in range(at, len(tokens)) if tokens[i].kind in {"\n", "end"})
-            parts = tokens[at:end]
-            array = len(parts) > 1 and parts[1].kind == "["
-            width = 2 if array else 1
-            path = tuple(t.key() for t in parts[width:-width] if t.kind != ".")
-            out.append((at, path, array))
-        if token.kind in {"[", "{"}:
-            depth += 1
-        elif token.kind in {"]", "}"}:
-            depth -= 1
-    return out
 
 
 def _populated(value: object) -> object:
@@ -48,12 +30,12 @@ def unused(entry: config.WaiverEntry, rows: Sequence[Row]) -> bool:
 
 def _waiver_spans(text: str, count: int) -> tuple[tuple[int, int], ...]:
     tokens = lex(text)
-    headers = _headers(tokens)
+    found = headers(tokens)
     cuts = []
-    for at, (start, name, array) in enumerate(headers):
+    for at, (start, name, array) in enumerate(found):
         if name != ("tool", "blueprint", "waivers") or not array:
             continue
-        stop = headers[at + 1][0] if at + 1 < len(headers) else len(tokens) - 1
+        stop = found[at + 1][0] if at + 1 < len(found) else len(tokens) - 1
         last = next(t for t in reversed(tokens[start:stop]) if t.kind != "\n")
         end = text.find("\n", last.end)
         cuts.append((text.rfind("\n", 0, tokens[start].start) + 1, len(text) if end == -1 else end + 1))

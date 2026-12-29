@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import json
 import os
+import pstats
 import pty
+import resource
 import socket
 import subprocess
 import sys
@@ -16,6 +18,7 @@ from stream_proc import alive
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
     from tests.conftest import Dev  # pyrefly: ignore[missing-import]
 
@@ -60,17 +63,22 @@ def test_restart_keeps_the_port_while_a_foreign_process_tries_to_take_it(dev: Ca
 
 
 @pytest.mark.serial
-def test_up_on_a_live_session_starts_nothing_and_answers_fast(dev: Callable[[str], Dev]) -> None:
+def test_up_on_a_live_session_starts_nothing_and_answers_fast(dev: Callable[[str], Dev], tmp_path: Path) -> None:
     wt = dev("wt")
     wt.write(wt.service("api") + wt.service("web", options='needs = ["api"]\nprimary = true'))
     first = wt.cli("up")
     assert first.returncode == 0, first.stdout + first.stderr
     before = (wt.supervisor(), wt.pids(), wt.urls())
-    began = time.perf_counter()
-    second = wt.cli("up")
-    took = time.perf_counter() - began
+    profile = tmp_path / "up.prof"
+    began = resource.getrusage(resource.RUSAGE_CHILDREN)
+    second = wt.cli("up", profile=profile)
+    ended = resource.getrusage(resource.RUSAGE_CHILDREN)
+    took = ended.ru_utime + ended.ru_stime - began.ru_utime - began.ru_stime
     assert second.returncode == 0
     assert took < 1.0
+
+    calls = pstats.Stats(str(profile))
+    assert "<built-in method time.sleep>" not in calls.get_stats_profile().func_profiles
     assert (wt.supervisor(), wt.pids(), wt.urls()) == before
     lines = [line for line in first.stdout.splitlines() if "http://" in line]
     assert [line for line in second.stdout.splitlines() if "http://" in line] == lines

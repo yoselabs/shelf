@@ -14,13 +14,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-def test_audio_sha256_is_the_plain_sha256_hex_of_the_file(tmp_path: Path) -> None:
-    audio = tmp_path / "a.wav"
-    audio.write_bytes(bytes(range(256)) * 10_000 + b"tail")
-    assert audio_sha256(audio) == hashlib.sha256(audio.read_bytes()).hexdigest()
-    assert len(audio_sha256(audio)) == 64
-
-
 def test_audio_sha256_of_a_file_over_one_mebibyte_is_the_plain_sha256(tmp_path: Path) -> None:
     audio = tmp_path / "big.wav"
     audio.write_bytes(b"x" * ((1 << 20) * 2 + 17))

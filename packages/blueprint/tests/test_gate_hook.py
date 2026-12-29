@@ -96,23 +96,24 @@ _COMMIT_CHECKS = [["gate", "hook"], ["gate", "guard"]]
 
 
 @pytest.mark.parametrize("command", _COMMIT_CHECKS, ids=["one-hook", "guard-hook"])
-def test_a_commit_that_adds_the_owners_yes_is_refused_until_the_owner_accepts_it(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch, command: list[str]
-) -> None:
-    monkeypatch.delenv("BLUEPRINT_OWNER_YES", raising=False)
+def test_a_commit_that_adds_the_owners_yes_is_refused_until_the_chat_answer_is_recorded(repo: Repo, command: list[str]) -> None:
     _stage(repo, ".config/blueprint.toml", _YES)
     refused = run_cli(command, cwd=repo.root)
     assert refused.returncode == 1
-    assert "an agent never sets" in refused.stderr
-    found = re.search(r"yes-id ([0-9a-f]{12})", refused.stderr)
-    assert found is not None
-    monkeypatch.setenv("BLUEPRINT_OWNER_YES", found.group(1))
+    assert "blueprint exception yes" in refused.stderr
+    _stage(repo, ".config/blueprint.toml", _YES + 'said = "yes, allow this exception"\n')
+    assert run_cli(command, cwd=repo.root).returncode == 1
+    listed = run_cli(["exception", "list"], cwd=repo.root)
+    record = re.search(r"\b[0-9a-f]{12}\b", listed.stdout)
+    assert record is not None
+    accepted = run_cli(["exception", "yes", record[0], "--said", "yes, allow this exception"], cwd=repo.root)
+    assert accepted.returncode == 0, accepted.stderr
+    repo.git("add", ".config/blueprint.toml")
     assert run_cli(command, cwd=repo.root).returncode == 0
 
 
 @pytest.mark.parametrize("command", _COMMIT_CHECKS, ids=["one-hook", "guard-hook"])
-def test_a_commit_that_keeps_an_earlier_yes_passes(repo: Repo, monkeypatch: pytest.MonkeyPatch, command: list[str]) -> None:
-    monkeypatch.delenv("BLUEPRINT_OWNER_YES", raising=False)
+def test_a_commit_that_keeps_an_earlier_yes_passes(repo: Repo, command: list[str]) -> None:
     repo.write(".config/blueprint.toml", _YES)
     repo.commit()
     _stage(repo, "a.py", "x = 1\n")

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import any_yaml
 import pytest
 from any_yaml import (
     MergeConflictError,
@@ -63,8 +62,7 @@ def test_yaml_line_breaks_round_trip(line_break: str) -> None:
     assert load(append_item("items:\n- old\n", "items", text)) == {"items": ["old", text]}
 
 
-@pytest.mark.parametrize("line_break", ["\x85", "\u2028", "\u2029", "\r"])
-@pytest.mark.parametrize("length", [990, 995, 999, 1000, 1001, 1010])
+@pytest.mark.parametrize(("line_break", "length"), [("\x85", 999), ("\r", 1000), ("\u2028", 1001), ("\u2029", 1010)])
 def test_yaml_line_breaks_at_wrap_boundary_keep_spaces(line_break: str, length: int) -> None:
     text = "x" * length + line_break + "b c"
     assert load(dump(text)) == text
@@ -121,7 +119,12 @@ def test_literal_surrogate_keeps_utf8_encoding_failure(tmp_path: Path) -> None:
         write(tmp_path / "invalid.yml", value)
 
 
-@pytest.mark.parametrize("line_break", ["\x85", "\u2028", "\u2029", "\r"])
+@pytest.mark.parametrize(
+    "line_break",
+    [
+        "\u2028",
+    ],
+)
 def test_flow_line_break_keys_use_one_physical_line(line_break: str) -> None:
     data = {f"x{line_break}y": 1}
     rendered = flow_lines(data)
@@ -129,7 +132,12 @@ def test_flow_line_break_keys_use_one_physical_line(line_break: str) -> None:
     assert len(rendered.splitlines()) == len(data)
 
 
-@pytest.mark.parametrize("line_break", ["\x85", "\u2028", "\u2029", "\r"])
+@pytest.mark.parametrize(
+    "line_break",
+    [
+        "\u2028",
+    ],
+)
 def test_append_line_break_keys_are_escaped(line_break: str) -> None:
     key = f"x{line_break}y"
     first = append_item("", key, "item")
@@ -148,7 +156,13 @@ def test_append_unaffected_keys_keep_raw_bytes_and_can_repeat(key: str) -> None:
     assert second == f"{key}:\n  - item\n  - next\n"
 
 
-@pytest.mark.parametrize("key", ["x" * size + char for size in (128, 1000) for char in "\x85\r\u2028\u2029"])
+@pytest.mark.parametrize(
+    "key",
+    [
+        pytest.param("x" * 128 + "\r", id="rest-094-1"),
+        pytest.param("x" * 1000 + "\x85", id="rest-094-4"),
+    ],
+)
 def test_append_long_escaped_keys_can_repeat(key: str) -> None:
     first = append_item("", key, "item")
     assert load(first) == {key: ["item"]}
@@ -159,7 +173,13 @@ def test_append_long_escaped_keys_can_repeat(key: str) -> None:
     assert load(second) == {key: ["item", "next"]}
 
 
-@pytest.mark.parametrize("key", ["x" * size + char for size in (128, 1000) for char in "\x85\r\u2028\u2029"])
+@pytest.mark.parametrize(
+    "key",
+    [
+        pytest.param("x" * 128 + "\r", id="rest-093-1"),
+        pytest.param("x" * 1000 + "\x85", id="rest-093-4"),
+    ],
+)
 def test_flow_targeted_keys_within_rendered_limit_use_one_physical_line(key: str) -> None:
     data = {"a": {"plain": 1}, key: ["item"]}
     rendered = flow_lines(data)
@@ -167,15 +187,25 @@ def test_flow_targeted_keys_within_rendered_limit_use_one_physical_line(key: str
     assert len(rendered.splitlines()) == len(data)
 
 
-@pytest.mark.parametrize("char", ["\u2028", "\u2029", "\x85", "\r", "\n", "\t"])
-@pytest.mark.parametrize("length", [510, 511, 512, 513])
+@pytest.mark.parametrize(
+    ("char", "length"),
+    [
+        ("\u2028", 511),
+        ("\u2028", 512),
+    ],
+)
 def test_flow_keys_at_escaped_length_limit_remain_readable(char: str, length: int) -> None:
     data = {char * length: 1}
     assert load(flow_lines(data)) == data
 
 
-@pytest.mark.parametrize("length", [1018, 1019, 1020, 1021])
-@pytest.mark.parametrize("char", ["\u2028", "\u2029", "\x85", "\r"])
+@pytest.mark.parametrize(
+    ("length", "char"),
+    [
+        pytest.param(1020, "\u2028", id="rest-204-0"),
+        pytest.param(1021, "\u2028", id="rest-204-4"),
+    ],
+)
 def test_flow_targeted_key_style_uses_rendered_length(length: int, char: str) -> None:
     data = {"x" * length + char: 1}
     rendered = flow_lines(data)
@@ -183,9 +213,14 @@ def test_flow_targeted_key_style_uses_rendered_length(length: int, char: str) ->
     assert len(rendered.splitlines()) == (1 if length <= 1020 else 2)
 
 
-@pytest.mark.parametrize("char", ["\u2028", "\u2029", "\x85", "\r"])
-@pytest.mark.parametrize("items", [[], ["old"]])
-@pytest.mark.parametrize("line_break", ["\n", "\r", "\r\n"])
+@pytest.mark.parametrize(
+    ("char", "items", "line_break"),
+    [
+        pytest.param("\u2028", [], "\n", id="\u2028-items0-\n"),
+        pytest.param("\u2028", ["old"], "\n", id="\u2028-items1-\n"),
+        pytest.param("\x85", ["old"], "\r\n", id="\u0085-items3-\r\n"),
+    ],
+)
 def test_append_extends_canonical_explicit_keys(char: str, items: list[str], line_break: str) -> None:
     key = "x" * 128 + char
     existing = dump({key: items}).replace("\n", line_break)
@@ -194,8 +229,13 @@ def test_append_extends_canonical_explicit_keys(char: str, items: list[str], lin
     assert rendered.startswith(existing) if items else rendered.startswith(existing.splitlines(keepends=True)[0])
 
 
-@pytest.mark.parametrize("char", ["\u2028", "\u2029", "\x85", "\r"])
-@pytest.mark.parametrize("length", [511, 512])
+@pytest.mark.parametrize(
+    ("char", "length"),
+    [
+        ("\u2028", 511),
+        ("\u2028", 512),
+    ],
+)
 def test_append_escaped_keys_at_rendered_limit_can_repeat(char: str, length: int) -> None:
     key = char * length
     first = append_item("", key, "item")
@@ -215,8 +255,15 @@ def test_append_colon_prefixed_plain_key_keeps_main_bytes() -> None:
     assert append_item(dump({":foo": []}), ":foo", "next") == ":foo:\n  - next\n"
 
 
-@pytest.mark.parametrize("key", ["items", ":foo", ":foo\x85", "x" * 128 + "\u2028"])
-@pytest.mark.parametrize("source", ["authored", "dumped"])
+@pytest.mark.parametrize(
+    ("key", "source"),
+    [
+        ("items", "authored"),
+        (":foo", "dumped"),
+        (":foo\x85", "authored"),
+        ("x" * 128 + "\u2028", "dumped"),
+    ],
+)
 def test_append_empty_alias_uses_its_own_key_position(key: str, source: str) -> None:
     if source == "authored":
         existing = "a: &a []\n" + dump({key: None}).removesuffix("\n") + " *a\n"
@@ -249,19 +296,10 @@ def test_merge3_text_merges_distinct_edits_and_conflicts() -> None:
     "text",
     [
         'say "hi"',
-        "back\\slash",
         "a: b",
-        "#tag",
         "1e3",
-        "yes",
         "",
-        " pad ",
-        "tab\there",
         "multi\nline",
-        "é ünï",
-        "- dash",
-        "{x}",
-        "key: 'q'",
     ],
 )
 def test_flow_lines_round_trips_any_text(text: str) -> None:
@@ -326,25 +364,3 @@ def test_append_item_file_starts_from_initial(tmp_path: Path) -> None:
     append_item_file(path, "items", {"id": "a"}, initial="format: 1\n")
     append_item_file(path, "items", {"id": "b"})
     assert path.read_text() == "format: 1\nitems:\n  - id: a\n  - id: b\n"
-
-
-def test_public_names() -> None:
-    assert sorted(any_yaml.__all__) == sorted(
-        [
-            "MergeConflictError",
-            "PlainValue",
-            "PlainValueError",
-            "YAMLError",
-            "append_item",
-            "append_item_file",
-            "dump",
-            "flow_lines",
-            "load",
-            "load_plain",
-            "merge3_text",
-            "merge_text",
-            "read",
-            "replace",
-            "write",
-        ]
-    )

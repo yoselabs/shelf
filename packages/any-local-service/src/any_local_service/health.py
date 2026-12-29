@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import asyncio
-from typing import TYPE_CHECKING, TypeAlias
+from typing import TYPE_CHECKING
 
 from async_scope import ResourceScope
 from starlette.responses import JSONResponse
@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
     from any_local_service.readiness import Readiness
 
-Boot: TypeAlias = "Callable[[Callable[[ASGIApp], None]], Awaitable[None]]"
+type Boot = Callable[[Callable[[ASGIApp], None]], Awaitable[None]]
 HEALTHZ_PATH = "/healthz"
 
 

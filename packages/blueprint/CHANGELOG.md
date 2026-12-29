@@ -1,11 +1,53 @@
 # Changelog
 
-## Unreleased
+## 0.50.0
+
+- `agents.gate-allowlist` keeps exact `just check` and `uv run just check` permissions in consumer settings, plus variadic `just test` and `uv run just test` permissions for Python stacks; workspace init includes them in new settings files.
+- `blueprint apply <row>` checks only the row it fixes, so it starts faster.
+
+## 0.49.0
+
+- Typecheck receipts cover new Python shebang scripts without re-rendering: source discovery keys every path, while the existing shared package selector still scopes pyrefly (shelf-qoh5.5).
+- Hidden module folders render valid just module names while retaining their original filesystem paths (shelf-qoh5.8).
+- Docstrings in files the running Python cannot parse are reported as not checked, never as banned docstrings (shelf-qoh5.28).
+- Rule floor: listed heavy modules must be imported lazily; their local imports no longer need PLC0415 directives. Other local imports remain forbidden.
+- Gate-breaking: `deps` refuses real deptry warnings even with exit zero, preserving both output streams. Host-dependent module-name assumptions remain informational; dependency URL parse failures remain fatal.
+- Clone and snapshot trees go to `~/.cache/blueprint-scratch` when the temp directory is `/tmp` (RAM on many Linux boxes); any other temp directory and the gate test temp are unchanged, and abandoned folders are swept in both places.
+- Coverage collection keeps readable data when a subprocess leaves an unreadable partial file, reports the rejected file by name, and refuses to judge the floor when any unit has no readable data.
+
+- `just check` runs the `long` tests of a test file you edited; other `long` tests still wait for `test-all` / `check-all`.
+
+- Cancel test steps after lint/type failures while keeping green runs parallel. Normal gates stop at the first test failure; `GATE_TEST_FAIL_FAST=0` restores full runs. Release runs finish all suites. Preserve completed suite receipts and report same-input recoveries as flakes.
+
+## 0.48.0
+
+- **Upgrading needs a folder move in one consumer:** ogy moves `skills/_fixtures` to `evals/skills/fixtures` in the same change as the upgrade. a2kay and fda-docs-agent need no move.
+- Release `steps-all`, Python and node `test-all` recipes set `GATE_BACKGROUND=1`; direct Python whole-suite calls do too. With a supporting gate-runner, background/release runs leave the last machine-wide gate and test slot for everyday checks. A one-slot machine has no slot to reserve. Release-train, consumer-replay and clone launches already carry the flag; older runners without background reservation ignore it.
+- Ruff checks group files by effective configuration so changed-file lint, whole-repo lint and baseline locks agree (shelf-q8ff). On pin upgrades, apply safely removes unused directives and lowers repaired records automatically using the consumer environment.
+- Library repos with several code bases use `python/` and `typescript/`, keeping each workspace and its member packages in that folder. Detection checks every code base, including pnpm workspaces; libraries need no server session.
+- Shelf upgrades take package subdirectories from the target engine's release inventory, moving uv sources and direct Git requirements together with their tag when packages move from `packages/<name>` to `python/<name>`.
+- Fix: a finishing gate run keeps the lock on its temp folder until the folder is gone, so another run's cleanup cannot remove it first and fail the finished run.
+- Everyday tests and hooks inherit gate-runner-python's CPU budget warnings and disabled Hypothesis deadlines. Full-suite and release runs set `GATE_TEST_BUDGET=strict`, retaining both failures; hard process timeouts are unchanged.
+- Counted path exclusions matching only project sample data need no approval and their records no longer fail the escapes check; recorded settings follow git renames only when matched files and rule codes stay the same (shelf-qoh5.26).
+- Default gate and hook test passes exclude `long`, including the slow pass and coverage units; explicit pytest arguments and release runs retain access to it (`just test -m long`, `test-all`, `check-all`). Default receipt keys include the exclusion policy, and explicit selections ignore receipts. Fully deselected coverage units pass; the coverage runner now forwards its slow-pass selector.
+- **Gate-breaking on upgrade:** sample data is recognised only in each manifest project's `tests/fixtures/**` or `evals/**/fixtures/**` (including workspace members). Other `fixtures` and `_fixtures` folders are ordinary code. Comments there are no longer held by a frozen record; comments in sample data are not judged. `layout.sample-data` rejects inbound imports and `conftest.py` or `__init__.py` directly in a fixtures folder; sample-only exclusions need no approval and their allow entries are removed by apply. `evals/` remains optional (shelf-qoh5.25).
+- `blueprint exception list/add/yes/no` records overrides, waivers, hidden-files entries and approvals, including import-linter settings, without hand-written records. The owner approves in chat; the agent records their actual words with `yes --said`. New or widened owner claims require that quote; command confirmations bind count and expiry. Existing default-branch approvals remain valid. No environment-variable approval step (shelf-qoh5.23).
+- Hidden-files checks recognise generated outputs, declared node builds with a rendered build-check, and `components.json` without an allow entry or the owner's yes. After a successful hidden-file scan, `blueprint apply` deletes redundant and stale allow entries while preserving unrelated bytes; stale entries keep failing until deleted, and mixed entries and builds without a build-check retain their existing requirements (shelf-qoh5.22).
+- **Gate-breaking on upgrade:** `BLUEPRINT_OWNER_YES` is gone. A new or widened owner claim needs the owner's words and the claim they approved, recorded by `blueprint exception yes`.
+- Rule floor: a Ruff target or pyrefly Python version below requires-python now needs owner approval, including standalone configs and virtual workspaces; generic annotations use Python 3.12 syntax.
+- Fix: typecheck receipts include rule-floor records, blueprint settings, `.pyw` files and discovered Python shebang scripts named at render time; scripts receipts include blueprint settings (shelf-qoh5.5).
+- Temp folders of a killed gate run or clean clone no longer stay in `/tmp` for good: the next run removes them (a run holds a lock on its own folder; an unmarked one goes after a day).
+- Main and slow test passes → one `gate-runner test-series` call holding one test slot, acquired only when a pass has uncached work; receipt keys and test selection unchanged. Fresh-clone gates use `$GATE_BACKGROUND=1`; original hang limits remain active.
+- Docstring classification property → serial test lane after a loaded gate exceeded Hypothesis's 200 ms deadline; assertions and deadline retained.
+
+## 0.47.1
+
+- Linked-worktree hooks preserve frozen findings for Python subprojects; root discovery, the shelf-source guard and test children ignore inherited git locations, while staged checks retain the hook's index.
+
+## 0.47.0
 
 - Unused waiver cleanup preserves earlier apply-stage configuration edits, matching unchanged planned tables by checkpoint id and project.
-
 - Plan and apply deletion of unused waiver tables after upgrades, preserving unrelated configuration bytes and retaining waivers whose checkpoints were not judged passing.
-
 - Gate: warnings from `ruff format` and codespell fail even with exit 0; both output streams are kept, including codespell's uppercase decoding warnings (shelf-qoh5.14).
 - Shellcheck's rule floor refuses rc settings that narrow or redirect checks. The scripts step rejects `SHELLCHECK_OPTS` and diagnostics on either output stream even when shellcheck exits zero; disable directives remain governed by the escapes check.
 

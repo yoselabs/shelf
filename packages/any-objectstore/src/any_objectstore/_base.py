@@ -4,7 +4,7 @@ import io
 from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from pathlib import Path
-from typing import IO, TYPE_CHECKING, TypeAlias
+from typing import IO, TYPE_CHECKING
 
 from atomic_io import atomic_write_stream
 from content_digest import digest_bytes, digest_file, digest_stream
@@ -12,7 +12,7 @@ from content_digest import digest_bytes, digest_file, digest_stream
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-Source: TypeAlias = bytes | Path | IO[bytes]
+Source = bytes | Path | IO[bytes]
 
 _CHUNK = 1024 * 1024
 

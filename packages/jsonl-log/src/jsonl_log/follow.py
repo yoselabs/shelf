@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Generic, TypeVar
+from typing import TYPE_CHECKING
 
 from jsonl_log._errors import JsonlLogError
 from jsonl_log.cursor import Entry, read_window, tail_of
@@ -11,7 +11,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-_T = TypeVar("_T")
 
 TAIL_ENTRIES = 20
 
@@ -43,14 +42,14 @@ START = Cursor(0, 0, 0)
 
 
 @dataclass(frozen=True)
-class Page(Generic[_T]):
-    entries: tuple[Entry[_T], ...]
+class Page[T]:
+    entries: tuple[Entry[T], ...]
     cursor: Cursor
     replaced: bool = False
     available: bool = True
 
 
-def follow(path: Path, cursor: Cursor, decode: Callable[[bytes], _T], *, max_bytes: int, tail_n: int = TAIL_ENTRIES) -> Page[_T]:
+def follow[T](path: Path, cursor: Cursor, decode: Callable[[bytes], T], *, max_bytes: int, tail_n: int = TAIL_ENTRIES) -> Page[T]:
     try:
         with path.open("rb") as handle:
             status = os.fstat(handle.fileno())
@@ -65,7 +64,7 @@ def follow(path: Path, cursor: Cursor, decode: Callable[[bytes], _T], *, max_byt
         return Page((), cursor, available=False)
 
 
-def snapshot(path: Path, decode: Callable[[bytes], _T], *, max_bytes: int) -> Page[_T]:
+def snapshot[T](path: Path, decode: Callable[[bytes], T], *, max_bytes: int) -> Page[T]:
     try:
         with path.open("rb") as handle:
             status = os.fstat(handle.fileno())
@@ -82,7 +81,7 @@ class ScanLimitError(JsonlLogError):
         super().__init__(f"no match in the last {max_bytes} bytes of {path}, and the file is longer")
 
 
-def last_matching(path: Path, decode: Callable[[bytes], _T], matches: Callable[[_T], bool], *, max_bytes: int) -> Entry[_T] | None:
+def last_matching[T](path: Path, decode: Callable[[bytes], T], matches: Callable[[T], bool], *, max_bytes: int) -> Entry[T] | None:
     try:
         with path.open("rb") as handle:
             end = os.fstat(handle.fileno()).st_size

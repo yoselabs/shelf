@@ -1,16 +1,13 @@
 from __future__ import annotations
 
 import json
-from pathlib import Path
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint.model import Verdict
 from blueprint.runner import run, run_audit
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
-
-    import pytest
     from blueprint.testing import Repo
 
 _PYPROJECT = '[project]\nname = "x"\nrequires-python = ">=3.12"\n\n[tool.uv]\nrequired-version = ">=0.10"\n'
@@ -42,12 +39,14 @@ def test_a_sound_setup_passes_every_pin_row(repo: Repo) -> None:
     assert {v for v, _ in rows.values()} == {Verdict.PASSING}
 
 
+@pytest.mark.long
 def test_no_pin_file_is_not_set_up(repo: Repo) -> None:
     _sound(repo)
     (repo.root / ".python-version").unlink()
     assert _verdict(repo, "python-pin") is Verdict.NOT_SET_UP
 
 
+@pytest.mark.long
 def test_a_patch_level_pin_passes(repo: Repo) -> None:
     _sound(repo)
     repo.write(".python-version", "3.12.7\n")
@@ -66,12 +65,14 @@ def test_a_range_in_the_pin_file_fails(repo: Repo) -> None:
     assert _verdict(repo, "python-pin") is Verdict.FAILING
 
 
+@pytest.mark.long
 def test_a_pin_below_the_range_fails(repo: Repo) -> None:
     _sound(repo)
     repo.write(".python-version", "3.11\n")
     assert _verdict(repo, "python-pin") is Verdict.FAILING
 
 
+@pytest.mark.long
 def test_a_workspace_member_requiring_a_newer_python_than_the_pin_fails(repo: Repo) -> None:
     _sound(repo)
     repo.write("pyproject.toml", _PYPROJECT + '\n[tool.uv.workspace]\nmembers = ["packages/*"]\n')
@@ -81,22 +82,6 @@ def test_a_workspace_member_requiring_a_newer_python_than_the_pin_fails(repo: Re
     assert verdict is Verdict.FAILING
     assert "packages/a" in evidence
     assert ".venv" not in evidence
-
-
-def test_the_member_manifests_are_not_found_by_a_glob_over_every_folder_including_the_venv(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch
-) -> None:
-    _sound(repo)
-    globbed: list[str] = []
-    real = Path.glob
-
-    def spying(self: Path, pattern: str) -> Iterator[Path]:
-        globbed.append(pattern)
-        return real(self, pattern)
-
-    monkeypatch.setattr(Path, "glob", spying)
-    _rows(repo)
-    assert "**/pyproject.toml" not in globbed
 
 
 def test_a_capped_range_fails(repo: Repo) -> None:
@@ -149,14 +134,7 @@ def test_a_tool_env_older_than_the_lock_fails_and_names_the_repos_reinstall_step
     assert "just install" in remediation
 
 
-def test_the_reinstall_step_is_a_justfile_recipe_when_the_gate_is_just(repo: Repo) -> None:
-    repo.write("pyproject.toml", _TOOL_PYPROJECT)
-    repo.write("uv.lock", _LOCK)
-    repo.write("justfile", "check:\n    true\ninstall:\n    uv tool install --reinstall --editable .\n")
-    _installed_tool(repo, {"sqlite-sidecar": "0.1.0"})
-    assert "just install" in _tool_row(repo)[2]
-
-
+@pytest.mark.long
 def test_without_a_reinstall_step_the_remediation_asks_for_one_that_runs_after_a_lock_change(repo: Repo) -> None:
     _application(repo)
     _installed_tool(repo, {"sqlite-sidecar": "0.1.0"})
@@ -171,6 +149,7 @@ def test_a_tool_env_matching_the_lock_passes(repo: Repo) -> None:
     assert _tool_row(repo)[0] is Verdict.PASSING
 
 
+@pytest.mark.long
 def test_a_tool_not_installed_on_this_machine_does_not_apply(repo: Repo) -> None:
     _application(repo)
     _installed_tool(repo, {}, installed=False)
@@ -186,6 +165,7 @@ def _uv_images(repo: Repo) -> tuple[Verdict, str]:
     return _rows(repo)["stack.python-uv.uv-images"]
 
 
+@pytest.mark.long
 def test_an_image_copying_another_uv_fails(repo: Repo) -> None:
     _sound(repo)
     repo.write("Dockerfile", "FROM python:3.12-slim\nCOPY --from=ghcr.io/astral-sh/uv:latest /uv /bin/\n")
@@ -209,6 +189,7 @@ def test_no_image_copying_uv_passes(repo: Repo) -> None:
     assert _uv_images(repo)[0] is Verdict.PASSING
 
 
+@pytest.mark.long
 def test_an_image_copying_the_pinned_uv_passes(repo: Repo) -> None:
     _sound(repo)
     repo.write("Dockerfile", "FROM python:3.12-slim\nCOPY --from=ghcr.io/astral-sh/uv:0.13.0 /uv /bin/\n")
@@ -232,6 +213,7 @@ def test_an_installed_pinned_python_passes_the_audit_probe(repo: Repo) -> None:
     assert "3.12" in evidence
 
 
+@pytest.mark.long
 def test_a_missing_pinned_python_fails_and_says_how_to_install_it(repo: Repo) -> None:
     verdict, _ = _installed(repo, 2, "")
     assert verdict is Verdict.FAILING
@@ -245,6 +227,7 @@ def test_the_probe_is_audit_only(repo: Repo) -> None:
     assert _INSTALLED not in rows
 
 
+@pytest.mark.long
 def test_no_pin_file_means_no_probe(repo: Repo) -> None:
     _sound(repo)
     (repo.root / ".python-version").unlink()

@@ -256,8 +256,8 @@ def test_x_policy_exempt_still_excuses_and_warns_with_the_move(repo: Repo) -> No
     out = _test_with_data(repo)
     assert out.returncode == 0, out.stdout
     assert "x-policy-exempt" in out.stdout
-    assert 'id = "compose.privileged"' in out.stdout
-    assert 'scope = "service:web"' in out.stdout
+    assert "blueprint exception add override compose.privileged" in out.stdout
+    assert "--scope service:web" in out.stdout
 
 
 def test_the_old_command_line_warns_and_still_judges(repo: Repo) -> None:

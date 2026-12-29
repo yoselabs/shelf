@@ -44,7 +44,7 @@ def _missing(readme: str | None) -> list[str]:
 
 def _readme_rule(root: Path) -> Rule:
     def find(source: Source) -> Iterator[Hit]:
-        package_dir = root / "packages" / source.package
+        package_dir = root / source.rel.split("/src/", 1)[0]
         first = min((package_dir / "src").glob("*/__init__.py"), default=None)
         if first is None or first.relative_to(root).as_posix() != source.rel:
             return
@@ -58,7 +58,7 @@ def _readme_rule(root: Path) -> Rule:
         find,
         _ALLOWED,
         ("debt", "outcome"),
-        scope=("packages/*/src/*/__init__.py",),
+        scope=("{member}/src/*/__init__.py",),
         debt_until=DEBT_UNTIL,
     )
 
@@ -141,7 +141,6 @@ _ALLOWED = {
         ("sqlite-store", 2),
         ("stream-proc", 2),
         ("task-spec", 2),
-        ("test-reach", 2),
         ("mutation-prune", 2),
         ("timefmt", 2),
         ("verb-cli", 2),

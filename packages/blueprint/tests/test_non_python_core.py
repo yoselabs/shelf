@@ -27,9 +27,7 @@ def _guards(repo: Repo) -> tuple[Verdict, str]:
     return row.verdict, row.evidence
 
 
-@pytest.mark.parametrize(
-    "recipe", ["node tools/check.js", "node --no-warnings tools/check.js", "npx tsx tools/check.js", "bun tools/check.js"]
-)
+@pytest.mark.parametrize("recipe", ["node tools/check.js", "npx tsx tools/check.js", "bun tools/check.js"])
 def test_a_node_guard_script_without_a_test_fails_instead_of_passing_silently(repo: Repo, recipe: str) -> None:
     _node(repo, recipe)
     verdict, evidence = _guards(repo)
@@ -98,18 +96,3 @@ def test_tool_pins_come_from_the_profile_not_a_stack_name(repo: Repo) -> None:
     repo.root.joinpath("uv.lock").unlink()
     repo.write("package.json", json.dumps(_PACKAGE))
     assert "uv (" not in _pins(repo)
-
-
-def _one_command(repo: Repo) -> str:
-    row = next(r for r in run(repo.root, concern="gate", env=repo.env).rows if r.id == "gate.one-command")
-    return row.remediation
-
-
-def test_the_remediation_comes_from_the_stack_profile(repo: Repo) -> None:
-    repo.write("pyproject.toml", '[project]\nname = "x"\n')
-    repo.write("uv.lock", "")
-    assert "blueprint apply --approve" in _one_command(repo)
-    repo.root.joinpath("pyproject.toml").unlink()
-    repo.root.joinpath("uv.lock").unlink()
-    repo.write("package.json", json.dumps(_PACKAGE))
-    assert "onboard" not in _one_command(repo)

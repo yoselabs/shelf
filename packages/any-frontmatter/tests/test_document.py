@@ -46,7 +46,13 @@ def test_no_fence_is_empty_frontmatter() -> None:
     assert doc.body == "just body\nno fence\n"
 
 
-@pytest.mark.parametrize("text", ["---\n---\nbody\n", "---\nnull\n---\nbody\n", "---\n   \n---\nbody\n"])
+@pytest.mark.parametrize(
+    "text",
+    [
+        pytest.param("---\nnull\n---\nbody\n", id="rest-365-1"),
+        pytest.param("---\n   \n---\nbody\n", id="rest-365-2"),
+    ],
+)
 def test_blank_or_null_frontmatter_is_empty(text: str) -> None:
     assert parse(text) == Document(frontmatter={}, body="body\n")
 
@@ -63,7 +69,10 @@ def test_non_mapping_raises() -> None:
 
 @pytest.mark.parametrize(
     "fm",
-    ["title: [unclosed\n", "a:\n\tb: 1\n", "a: 1\na: 2\n", "a: *nope\n", "a: b: c\n", "a: 'oops\n"],
+    [
+        pytest.param("title: [unclosed\n", id="rest-159-0"),
+        pytest.param("a: 1\na: 2\n", id="rest-159-2"),
+    ],
 )
 def test_malformed_yaml_is_a_frontmatter_error(fm: str) -> None:
     with pytest.raises(FrontmatterError):

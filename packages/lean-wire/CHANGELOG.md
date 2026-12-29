@@ -2,6 +2,8 @@
 
 Arrow-notation, AI-facing: `old shape ⇒ new shape`. One line per contract-shape change.
 
+- Unreleased: typing declarations ⇒ Python 3.12 annotations; generic subscriptions, call arguments and results unchanged.
+
 - 0.7.0: breaking (semantics)  ⇒  `fence_tail(cap_bytes=)` caps the WHOLE output (markers, quotes, notices) in UTF-8 bytes, not just the kept body; whole code points only; a cap too small for the empty frame + cut notice raises `ValueError`. Callers: add the frame overhead to a body budget
 - 0.6.0: additive  ⇒  new `lean_openapi(document)`, `lean_required(nodes, defs)`, `can_be_empty(schema, defs)`: a field whose value can be empty (`is_empty`) is dropped from `required`, in place, over the schemas a `200` reaches (`$defs` or `components/schemas`); an enum of words is a present value (a hand-written origin treated every enum as empty-able: `required` keeps those fields now); wire bytes unchanged. Replaces a consumer's hand-written copy
 - 0.5.0: additive  ⇒  new `fence(label, text, *, notice="")` and `fence_tail(label, text, *, cap_bytes, notice="", cut_notice)`; `encode_tsv` bytes unchanged

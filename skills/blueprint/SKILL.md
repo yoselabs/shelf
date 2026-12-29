@@ -23,7 +23,7 @@ owner only what is theirs.
 Prefix every engine command with `sh ${CLAUDE_SKILL_DIR}/trust-first` (`sh ${CLAUDE_SKILL_DIR}/trust-first uv run blueprint --repo .`): in a clone whose mise config is untrusted, `uv` and `python3` are shims that die with raw mise errors before blueprint starts; the launcher prints the one-line diagnosis naming `mise trust --yes <config>` (exit 3) and runs nothing. Never run that command for the owner.
 
 `uv run blueprint …` in a repo that pins it. Else the shelf's `packages/blueprint`, first that exists (`$SHELF_HOME`,
-`../shelf`, `~/Workspaces/shelf`, `${CLAUDE_SKILL_DIR}/../..`): `uv run --project <engine>/packages/blueprint
+`../shelf`, `~/Workspaces/shelf`, `${CLAUDE_SKILL_DIR}/../..`): locate `packages/blueprint/pyproject.toml` or `python/blueprint/pyproject.toml`, then `uv run --project <that folder>
 blueprint …` (a repo with a `.python-version` newer than the engine's: add `--python <that version>`, or the engine cannot parse its source). `blueprint --help`: every command. `blueprint --list [prefix]`: every checkpoint, its
 statement, the fact that turns it on. A failing row's install fix (ADR 0042; today `stack.node.coverage` and `tools.biome-only`, which removes eslint and prettier and installs Biome) shows as a diff in the Plan, and `apply --approve DIGEST` runs it.
 
@@ -38,14 +38,17 @@ statement, the fact that turns it on. A failing row's install fix (ADR 0042; tod
    answer. Only the owner can decide those (and every `owner` row); settings such as `[settings] beads = true` or `no-hooks = true` in `.config/blueprint.toml` are theirs to choose.
 4. Reply as §4 says and stop.
 
-A checkpoint the shelf added fails right after a pin bump (ADR 0018). A repo that can't fix one yet waives it:
-`[[tool.blueprint.waivers]]` with `id`, `reason`, `since`, `until` in `.config/blueprint.toml`.
-`since` = date first granted (YYYY-MM-DD); renewals keep it. `until` ≤90 days after `since`. Never suggest a waiver yourself.
-Every waiver and override also records the owner's yes (ADR 0042): `decided_by = "owner"` and `confirmed_on = <the day they said it>`,
-written only after they said it in words. `layout.exceptions-confirmed` fails the gate on one without both; never write them for the owner.
-It also fails a yes that is new or wider than on the default branch; only the owner sets `BLUEPRINT_OWNER_YES`, never you.
+A checkpoint the shelf added fails right after a pin bump (ADR 0018). If the owner requests a waiver, run
+`blueprint exception add waiver <row> --reason "<why>" --until YYYY-MM-DD`.
+`--since` = date first granted (defaults to today); renewals keep it. `--until` ≤90 days after `--since`. Never suggest a waiver yourself.
+`blueprint exception list` names each record and whether it is waiting or accepted. Ask the owner in chat, one question per exception.
+Record only what they actually said: `blueprint exception yes <id> --said "<their words>"`; reject with `blueprint exception no <id>`.
+Never claim a yes that was not given. The command records the quote and date; a new or widened yes needs a fresh confirmation (ADR 0042).
 The same yes is needed for a `[plugins]` switch turning a concern off, a `[tool.shelf-preset]` excuse, a hidden-files allow entry and an
-`[[approval]]` (one rule in one file). A comment that silences a linter fails `stack.inline-escapes`: fix the finding; never add one. A `detection` override (a declared fixture
+approval (`blueprint exception add approval <rule> --file <file> --count <n> --reason "<why>"`, one rule in one file).
+An import exception uses `blueprint exception add approval 'setting:importlinter.ignore-imports=source -> target' --file <config> --contract "<name>" --reason "<why>"`; it writes the tool setting too.
+A hidden-files entry uses `blueprint exception add allow <path> --reason "<why>" [--until YYYY-MM-DD]`.
+A comment that silences a linter fails `stack.inline-escapes`: fix the finding; never add one. A `detection` override (a declared fixture
 folder or build output) and a `[[ratchet]]` with `baseline = true` are facts, not exceptions: write them yourself, no owner fields. Bare
 `blueprint` prints the `Exceptions:` table, dead ones included; delete a dead one.
 
@@ -56,8 +59,9 @@ The owner's one yes covers the `auto` and `agent` rows, never the `owner` rows. 
 - `auto` rows: run the remediation as written. `agent` rows: do it, or delegate (§4).
 - `owner` rows: one decision per row, asked by name; a blanket yes never applies an owner row. An `unproven-standard:` row is
   a provisional profile's recipe: show its evidence with the question.
-- A row right to leave failing → an `[[override]]` in `.config/blueprint.toml`, only on the owner's yes: `id`,
-  optional `scope`, `reason`, `decided_by = "owner"`, `confirmed_on`, `expires` or `adr`. `blueprint --list` names the ids.
+- A row right to leave failing → `blueprint exception add override <row> --reason "<why>" --expires YYYY-MM-DD`
+  (or `--adr <decision>`; optional `--scope <path>` and `--project <folder>`). Ask in chat, then record the owner's words with `blueprint exception yes`.
+  `blueprint --list` names the row ids. Never type an exception record.
 - Re-run `blueprint --concern <c> --audit`. Finish: the repo's `just check` green, then `--write` again. Never `just check-all`
   here (the release gate).
 - Rows still not ✅ → beads. AGENTS.md block, docs/agents → `blueprint gate render`; their values: `[agents]` in `.config/blueprint.toml`.

@@ -48,6 +48,9 @@ tag-package *args:
 release-blueprint *args:
     uv run python -I tools/release_blueprint/release_train.py {{ args }}
 
+consumer-preview *args:
+    python3 -I tools/consumer_replay/consumer_replay.py --preview {{ args }}
+
 # Merge branches (agent work) one at a time into an integration branch, stop at a conflict naming its files, then run the preflight: private-name
 # collisions and size overruns show in about a minute, not after the long gate. Never resolves, never pushes. Needs a clean tree and a branch.
 integrate *branches:
@@ -70,6 +73,9 @@ stale-pins *args:
 fleet-report *args:
     uv run python tools/fleet_report/fleet_report.py {{ args }}
 
+test-impact package target:
+    uv run python -m test_reach impact {{ quote(package) }} {{ quote(target) }}
+
 # The real-launch browser gate (any-browser), deselected from the default `test`.
 # Launches each real engine against a local JS page and asserts a render. Run
 # this with SHELF_REQUIRE_BROWSER=1 (after installing Chromium: `patchright
@@ -77,7 +83,7 @@ fleet-report *args:
 # rather than a skip -- the one environment obligated to prove the browser starts.
 # The trailing `-m browser` overrides the pyproject `-m "not browser"` default.
 test-browser:
-    uv run pytest packages/any-browser/tests -m browser -p no:cacheprovider
+    uv run pytest $(uv run python -c 'from pathlib import Path; from gate_runner_python.graph import member_dirs; print(member_dirs(Path.cwd())["any-browser"] + "/tests")') -m browser -p no:cacheprovider
 
 # The skills' eval cases (evals/<skill>/<case>/), with `claude plugin eval`. Not in `check`: live
 # runs cost money. Run from a copy without .venv and .git: plugin eval refuses a plugin dir of

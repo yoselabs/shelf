@@ -83,8 +83,9 @@ def shadowing(ctx: Context) -> Finding:
         return failing(
             f"the justfile redefines blueprint's recipe{'s' if len(open_) > 1 else ''} {', '.join(open_)}: no checkpoint sees what the "
             "replacement runs, so the gate's guarantee for that step is unchecked",
-            f'delete the repo\'s recipe and use blueprint\'s, or declare why it differs: an [[override]] id = "{ID}" scope = "<recipe>" '
-            "with a reason and an end date or an ADR, in .config/blueprint.toml. A missing capability is a blueprint gap: file it",
+            f"delete the repo's recipe and use blueprint's, or run `blueprint exception add override {ID} --scope <recipe> "
+            '--reason <why> --expires <date>`; ask the owner in chat, then `blueprint exception yes <id> --said "<their words>"`. '
+            "A missing capability is a blueprint gap: file it",
         )
     if excused:
         return passing(f"{len(excused)} redefined recipe(s) declared by override: {', '.join(excused)}")

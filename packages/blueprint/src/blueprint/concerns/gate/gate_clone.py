@@ -3,7 +3,6 @@ from __future__ import annotations
 import logging
 import re
 import sys
-import tempfile
 import threading
 import time
 from contextlib import contextmanager
@@ -25,6 +24,7 @@ from blueprint.model import (
     passing,
 )
 from blueprint.model_walk import python_folder
+from blueprint.scratch_root import CLONE_PREFIX, SNAPSHOT_PREFIX, scratch_root
 from blueprint.tools import mise as mise_tool
 from blueprint.tools import uv as uv_tool
 
@@ -231,7 +231,7 @@ def clean_clone(ctx: Context) -> Finding:
     if ctx.env.get(TREE_ENV) == WORKING_TREE:
         return _working_tree_pass(ctx, budget)
     timings = _CloneTimings()
-    with tempfile.TemporaryDirectory(prefix="blueprint-clone-") as tmp:
+    with scratch_root(CLONE_PREFIX, home=Path(ctx.env["HOME"])) as tmp:
         with timings.stage("clone") as stage:
             clone = audit_clone.clone_head(ctx, Path(tmp))
             stage.passed = clone is not None and clone.returncode == 0
@@ -252,7 +252,7 @@ def clean_clone(ctx: Context) -> Finding:
 
 
 def _commit_to_verify(ctx: Context, judged: Finding, budget: object, uncommitted: list[str]) -> Finding:
-    with tempfile.TemporaryDirectory(prefix="blueprint-snapshot-") as tmp:
+    with scratch_root(SNAPSHOT_PREFIX, home=Path(ctx.env["HOME"])) as tmp:
         if not audit_clone.snapshot(ctx, Path(tmp)):
             return judged
         snapshot_timings = _CloneTimings(tree=SNAPSHOT_TREE)
@@ -272,7 +272,7 @@ def _commit_to_verify(ctx: Context, judged: Finding, budget: object, uncommitted
 
 def _working_tree_pass(ctx: Context, budget: object) -> Finding:
     timings = _CloneTimings(tree=SNAPSHOT_TREE)
-    with tempfile.TemporaryDirectory(prefix="blueprint-snapshot-") as tmp:
+    with scratch_root(SNAPSHOT_PREFIX, home=Path(ctx.env["HOME"])) as tmp:
         if not audit_clone.snapshot(ctx, Path(tmp)):
             return not_checked("could not copy the working tree into a fresh clone", "make `git ls-files` and `git commit` work here")
         return _gate_in(ctx, Path(tmp), budget, timings)
@@ -299,6 +299,8 @@ def _gate_in(ctx: Context, folder: Path, budget: object, timings: _CloneTimings 
     with timings.stage("gate") as stage:
         root = clone_log_root(ctx.repo)
         logs = {"GATE_LOG_ROOT": str(root)} if root is not None else {}
-        done = ctx.run(gate_graph.just_command(ctx), "check", cwd=folder, timeout=3600, env={**_clone_env(ctx), **logs})
+        done = ctx.run(
+            gate_graph.just_command(ctx), "check", cwd=folder, timeout=3600, env={**_clone_env(ctx), **logs, "GATE_BACKGROUND": "1"}
+        )
         stage.passed = done is not None and done.returncode == 0
     return timings.finding(_judge_clone(done, round(time.monotonic() - start), budget, ctx))

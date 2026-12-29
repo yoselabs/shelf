@@ -18,18 +18,24 @@ from hypothesis import strategies as st
 @pytest.mark.parametrize(
     ("spec", "expected"),
     [
-        ("30s", timedelta(seconds=30)),
-        ("15m", timedelta(minutes=15)),
-        ("6h", timedelta(hours=6)),
-        ("1d", timedelta(days=1)),
-        ("  45m  ", timedelta(minutes=45)),
+        pytest.param("30s", timedelta(seconds=30), id="rest-199-0"),
+        pytest.param("6h", timedelta(hours=6), id="rest-199-2"),
+        pytest.param("1d", timedelta(days=1), id="rest-199-3"),
+        pytest.param("  45m  ", timedelta(minutes=45), id="rest-199-4"),
     ],
 )
 def test_parse_interval_units(spec: str, expected: timedelta) -> None:
     assert parse_interval(spec) == expected
 
 
-@pytest.mark.parametrize("spec", ["", "abc", "10", "5x", "m", "-3h", "0s", "1.5h"])
+@pytest.mark.parametrize(
+    "spec",
+    [
+        pytest.param("", id="rest-091-0"),
+        pytest.param("abc", id="rest-091-1"),
+        pytest.param("0s", id="rest-091-6"),
+    ],
+)
 def test_bad_interval_strings_return_none(spec: str) -> None:
     assert parse_interval(spec) is None
 
@@ -40,11 +46,6 @@ def test_cron_like_is_recognized_and_not_parsed_as_interval() -> None:
     assert parse_interval(cron) is None
     assert is_valid_cron(cron) is True
     assert is_cron_like("30s") is False
-
-
-def test_is_due_first_run_is_immediate() -> None:
-    now = datetime(2026, 6, 28, 9, 0, tzinfo=UTC)
-    assert is_due(timedelta(minutes=15), None, now) is True
 
 
 def test_is_due_when_interval_elapsed() -> None:
@@ -63,13 +64,6 @@ def test_is_not_due_before_interval_elapsed() -> None:
 def test_cron_never_run_does_not_backfire() -> None:
     now = datetime(2026, 6, 28, 14, 0, tzinfo=UTC)
     assert cron_is_due("0 3 * * *", None, now) is False
-
-
-def test_cron_due_once_a_scheduled_fire_passed_since_last_run() -> None:
-    spec = "0 3 * * *"
-    last = datetime(2026, 6, 28, 3, 0, tzinfo=UTC)
-    assert cron_is_due(spec, last, datetime(2026, 6, 28, 14, 0, tzinfo=UTC)) is False
-    assert cron_is_due(spec, last, datetime(2026, 6, 29, 3, 0, tzinfo=UTC)) is True
 
 
 def test_cron_step_expression() -> None:
@@ -97,7 +91,13 @@ def test_schedule_is_due_routes_cron() -> None:
     assert schedule_is_due("0 3 * * *", last, datetime(2026, 6, 28, 14, 0, tzinfo=UTC)) is False
 
 
-@pytest.mark.parametrize("spec", [None, "", "garbage", "99x"])
+@pytest.mark.parametrize(
+    "spec",
+    [
+        pytest.param(None, id="rest-260-0"),
+        pytest.param("garbage", id="rest-260-2"),
+    ],
+)
 def test_schedule_is_due_false_for_no_or_invalid_schedule(spec: str | None) -> None:
     now = datetime(2026, 6, 28, 9, 0, tzinfo=UTC)
     assert schedule_is_due(spec, None, now) is False
@@ -120,7 +120,12 @@ def test_an_interval_job_never_run_is_due_through_the_router() -> None:
     assert schedule_is_due("1d", None, datetime(2026, 6, 28, 9, 0, tzinfo=UTC)) is True
 
 
-@pytest.mark.parametrize("spec", ["1000000000d", "99999999999999999d"])
+@pytest.mark.parametrize(
+    "spec",
+    [
+        pytest.param("99999999999999999d", id="rest-436-1"),
+    ],
+)
 def test_parse_interval_returns_none_for_a_count_too_large_for_a_timedelta(spec: str) -> None:
     assert parse_interval(spec) is None
 

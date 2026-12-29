@@ -30,7 +30,7 @@ reason = "yosefactory.serve writes the snapshot and event lines the UI reads; th
 
 # An eval fixture whose two files import each other by bare name: declared so the type check finds the sibling.
 [[module]]
-path = "evals/architecture-review/review-leaves-repo-alone/fixture/src"
+path = "evals/architecture-review/review-leaves-repo-alone/fixtures/src"
 stack = "python"
 
 # The comments a program of this repo reads (`gate comments` leaves them; anything else is a comment).
@@ -94,13 +94,3 @@ reason = "a benchmark corpus fetcher, not shipped shell"
 expires = 2027-06-01
 decided_by = "owner"
 confirmed_on = 2026-12-16
-
-# Owner 2026-12-27, asked whether any-agent may import atomic-io to save a refreshed Codex login: "Yes, any agent can use
-# any other shell packages. It's fine." (dictated; "shell" is shelf).
-[[approval]]
-rule = "setting:importlinter.ignore-imports=any_agent.harnesses.codex_overlay%20->%20atomic_io"
-file = "pyproject.toml"
-count = 1
-reason = "a login Codex refreshed in a generated home replaces the real auth.json atomically through atomic-io, as the atomic-writes scan requires"
-decided_by = "owner"
-confirmed_on = 2026-12-27

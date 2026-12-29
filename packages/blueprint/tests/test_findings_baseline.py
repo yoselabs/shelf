@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import json
+import os
+from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import findings, floor
+import pytest
+from blueprint import findings, floor, gate_py
 from blueprint.model import Verdict
 from blueprint.runner import run
 from blueprint.testing import run_cli
@@ -45,6 +48,7 @@ def _record(repo: Repo) -> dict[str, int]:
     return record
 
 
+@pytest.mark.long
 def test_a_clean_repo_needs_no_record(repo: Repo) -> None:
     _based(repo, _CLEAN)
     result = _gate(repo, "lint")
@@ -75,6 +79,7 @@ def test_the_record_cannot_be_grown_by_hand_or_won_back_by_deleting_it(repo: Rep
     assert _gate(repo, "baseline", "--lock").returncode == 1
 
 
+@pytest.mark.long
 def test_a_fixed_finding_is_locked_lower(repo: Repo) -> None:
     _based(repo, _UNUSED, record=f'{{"ruff:F401 {_APP}": 1}}\n')
     repo.write(_APP, _CLEAN)
@@ -84,6 +89,38 @@ def test_a_fixed_finding_is_locked_lower(repo: Repo) -> None:
     assert _gate(repo, "baseline", "--lock").returncode == 0
     assert not [k for k in _record(repo) if k.startswith("ruff:")]
     assert _gate(repo, "lint").returncode == 0
+
+
+def test_nested_project_lint_paths_and_baseline_agree(repo: Repo) -> None:
+    for name, text in floor.rendered().items():
+        repo.write(name, text)
+    repo.write("backend/pyproject.toml", _PYPROJECT.replace('".config/', '"../.config/'))
+    repo.write("backend/src/c/__init__.py", "")
+    repo.write("backend/tests/__init__.py", "")
+    repo.write("backend/tests/_helpers.py", "")
+    repo.write("ruff.toml", 'extend = ".config/blueprint/ruff.base.toml"\n')
+    repo.write("tools/install.py", "value = 1\n")
+    path = "backend/tests/test_app.py"
+    repo.write(path, "import pytest\n\nimport c\nfrom tests import _helpers\n")
+    repo.commit()
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    whole = findings.ruff(repo.root, repo.root / "backend", gate_py.code(repo.root / "backend", "python") or [])
+    changed = findings.ruff(repo.root, repo.root / "backend", ["tests/test_app.py"])
+    at_root = findings.ruff(repo.root, repo.root, [path])
+    assert findings.counts(at_root) == findings.counts(changed)
+    assert {key: count for key, count in findings.counts(whole).items() if key[1] == path} == findings.counts(changed)
+    adopted = _gate(repo, "baseline", "--lock")
+    assert adopted.returncode == 0, adopted.stdout + adopted.stderr
+    held = _record(repo)
+    held[f"ruff:I001 {path}"] = 1
+    repo.write(findings.RECORD, json.dumps(held))
+    repo.commit()
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    locked = _gate(repo, "baseline", "--lock")
+    assert locked.returncode == 0, locked.stdout + locked.stderr
+    assert f"ruff:I001 {path}" not in _record(repo)
+    assert gate_py.judged_ruff(repo.root / "backend", ["tests/test_app.py"], only_these=True) == 0
+    assert gate_py.judged_ruff(repo.root / "backend", gate_py.code(repo.root / "backend", "python") or [], only_these=False) == 0
 
 
 def test_type_findings_are_frozen_the_same_way(repo: Repo) -> None:
@@ -106,6 +143,41 @@ def test_the_commit_hook_judges_staged_files_against_the_record(repo: Repo) -> N
     assert _gate(repo, "hook").returncode == 1
 
 
+@pytest.mark.parametrize("index_name", ["index", "commit-index"], ids=["shelf-hc8i", "shelf-hc8i-alternate-index"])
+def test_a_linked_worktree_hook_keeps_the_subprojects_frozen_findings(repo: Repo, monkeypatch: pytest.MonkeyPatch, index_name: str) -> None:
+    for name in tuple(os.environ):
+        if name.startswith("GIT_"):
+            monkeypatch.delenv(name)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    for name, text in floor.rendered().items():
+        repo.write(f"backend/{name}", text)
+    repo.write("backend/pyproject.toml", _PYPROJECT)
+    repo.write("backend/src/c/__init__.py", "")
+    repo.write(f"backend/{_APP}", _UNUSED)
+    repo.write(findings.RECORD, json.dumps({f"ruff:F401 backend/{_APP}": 1}))
+    repo.git("add", "-A")
+    repo.git("commit", "-qm", "base")
+    linked = repo.root.parent / "linked"
+    repo.git("worktree", "add", "--detach", str(linked))
+    git_dir = (linked / ".git").read_text().strip().removeprefix("gitdir: ")
+    monkeypatch.setenv("GIT_DIR", git_dir)
+    monkeypatch.setenv("GIT_INDEX_FILE", str(Path(git_dir) / index_name))
+    monkeypatch.chdir(linked)
+    repo.git("-C", str(linked), "read-tree", "HEAD")
+    changed = linked / "backend" / _APP
+    changed.write_text(_UNUSED.replace('("")', '(" ")'))
+    repo.git("-C", str(linked), "add", f"backend/{_APP}")
+    result = run_cli(["gate", "hook"], cwd=linked)
+    assert result.returncode == 0, result.stdout + result.stderr
+    changed.write_text(_TWICE)
+    repo.git("-C", str(linked), "add", f"backend/{_APP}")
+    refused = run_cli(["gate", "hook"], cwd=linked)
+    assert refused.returncode == 1, refused.stdout + refused.stderr
+    assert "F401" in refused.stdout
+
+
+@pytest.mark.long
 def test_a_warning_a_tool_prints_fails_the_step(repo: Repo) -> None:
     _based(repo, _CLEAN)
     base = repo.root / ".config/blueprint/ruff.base.toml"

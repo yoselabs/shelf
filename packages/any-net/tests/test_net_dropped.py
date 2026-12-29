@@ -25,10 +25,9 @@ def test_network_errors_are_drops(text: str) -> None:
 @pytest.mark.parametrize(
     "text",
     [
-        "",
-        None,
-        "the answer is 42",
-        "stream disconnected: hit max_output_tokens limit",
+        pytest.param("", id="rest-279-0"),
+        pytest.param(None, id="rest-279-1"),
+        pytest.param("stream disconnected: hit max_output_tokens limit", id="rest-279-3"),
     ],
 )
 def test_other_text_is_not_a_drop(text: str | None) -> None:

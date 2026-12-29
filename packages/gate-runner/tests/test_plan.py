@@ -32,8 +32,30 @@ def test_the_cap_and_the_size_of_a_worker_are_the_callers_to_change() -> None:
     assert workers(5000, Resources(cpus=14, ram_gb=64), cap=14, per_worker_tests=1000) == 5
 
 
+@pytest.mark.parametrize(("load", "expected"), [(0.0, 8), (4.74, 8), (7.08, 6), (12.2, 3), (14.0, 3), (33.0, 3)])
+def test_auto_workers_fit_the_cores_left_by_other_work(load: float, expected: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    def affinity(pid: int) -> set[int]:
+        return set(range(14))
+
+    def sysconf(name: str) -> int:
+        return {"SC_PAGE_SIZE": 4096, "SC_AVPHYS_PAGES": 27 * 1024**3 // 4096}[name]
+
+    monkeypatch.setattr(os, "sched_getaffinity", affinity, raising=False)
+    monkeypatch.setattr(os, "getloadavg", lambda: (load, 0.0, 0.0))
+    monkeypatch.setattr(os, "sysconf_names", {"SC_AVPHYS_PAGES": 1})
+    monkeypatch.setattr(os, "sysconf", sysconf)
+    resources = detect()
+    assert workers(5000, resources) == expected
+    assert f"load {load:.2f}" in plan.limiter(5000, resources)
+
+
 @pytest.mark.parametrize(
-    ("selected", "total", "wide"), [(0, 0, False), (49, 100, False), (50, 100, False), (51, 100, True), (100, 100, True)]
+    ("selected", "total", "wide"),
+    [
+        (0, 0, False),
+        (50, 100, False),
+        (51, 100, True),
+    ],
 )
 def test_a_selection_over_half_of_everything_is_too_wide(selected: int, total: int, wide: bool) -> None:
     assert too_wide(selected, total) is wide

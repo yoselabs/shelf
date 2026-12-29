@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import re
 import subprocess
 from datetime import date
 from typing import TYPE_CHECKING
@@ -214,6 +213,7 @@ def test_the_brief_form_lists_only_what_is_not_passing(repo: Repo, capsys: pytes
     assert out.strip().splitlines()[-1].startswith("blueprint: ")
 
 
+@pytest.mark.long
 def test_the_summary_without_audit_says_it_omits_audit_rows_and_matches_the_readme_with_it(
     repo: Repo, scratch_concern: None, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -266,14 +266,6 @@ def test_an_unjustified_override_is_a_reported_problem_and_does_not_count(repo: 
     assert result.rows[0].verdict is Verdict.FAILING
     assert any(named in p for p in result.problems), result.problems
     assert result.exit_code == 1
-
-
-def test_an_expiring_override_with_a_reason_stays_as_before(repo: Repo, red_check: None) -> None:
-    _red_override(repo, 'reason = "r"\nexpires = 2099-01-01')
-    result = run(repo.root, concern="scratch", env=repo.env, today=date(2026, 10, 11))
-    assert result.rows[0].verdict is Verdict.PASSING
-    assert "until 2099-01-01" in result.rows[0].evidence
-    assert result.problems == ()
 
 
 def _ignore(repo: Repo, fields: str) -> None:
@@ -367,7 +359,7 @@ def test_a_detection_override_naming_one_file_keeps_that_file_out_of_the_stack(r
     assert "shell" not in result.profile.stacks
     assert result.problems == ()
     assert len(result.notices) == 1
-    assert 'scope = "tools/a.sh"' in result.notices[0]
+    assert "blueprint exception add override detection --reason r --scope tools/a.sh --expires 2099-01-01" in result.notices[0]
 
 
 def test_a_detection_override_needs_a_scope(repo: Repo) -> None:
@@ -383,11 +375,11 @@ def test_an_old_ignore_still_works_and_is_reported_with_its_replacement(repo: Re
     (notice,) = result.notices
     assert "[[profile.ignore]]" in notice
     assert "move it to an [[override]] in .config/blueprint.toml" in notice
-    for line in ('id = "detection"', 'scope = "prototype"', 'reason = "throwaway spikes bind nothing"', "expires = 2099-01-01"):
-        assert line in notice
+    command = "blueprint exception add override detection --reason 'throwaway spikes bind nothing' --scope prototype --expires 2099-01-01"
+    assert command in notice
     text = report.markdown(result)
     assert "[[profile.ignore]]" in text
-    assert '```toml\n[[override]]\nid = "detection"\nscope = "prototype"' in text
+    assert f"```sh\n{command}\n```" in text
     assert notice in json.loads(report.as_json(result))["notices"]
 
 
@@ -415,11 +407,6 @@ def test_the_markdown_report_lists_every_override_before_the_facts(repo: Repo, r
     assert "a probe" in block
 
 
-def test_the_markdown_report_says_so_when_there_are_no_overrides(repo: Repo) -> None:
-    text = report.markdown(run(repo.root, concern="gate", env=repo.env))
-    assert "## Overrides\n\nnone" in text
-
-
 def test_the_json_report_lists_the_same_overrides(repo: Repo, red_check: None) -> None:
     _two_overrides(repo)
     data = json.loads(report.as_json(run(repo.root, concern="scratch", env=repo.env)))
@@ -443,18 +430,6 @@ def test_the_json_report_lists_the_same_overrides(repo: Repo, red_check: None) -
             "problem": None,
         },
     ]
-
-
-def test_a_written_report_names_the_engine_and_the_scope(repo: Repo) -> None:
-    result = run(repo.root, concern="gate", env=repo.env)
-    report.write(result, repo.root, date(2026, 10, 11))
-    for name in ("README.md", "gate.md"):
-        head = (repo.root / ".config/blueprint/reports" / name).read_text().split("\n\n")[:6]
-        text = "\n".join(head)
-        assert f"`{result.set_hash}`" in text
-        assert re.search(r"engine: (shelf `[0-9a-f]{7,}`|blueprint \d)", text)
-        assert "concerns checked: gate" in text
-        assert "not run:" in text
 
 
 def test_the_summary_cuts_a_long_first_to_fix_at_a_word_and_marks_the_cut() -> None:

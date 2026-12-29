@@ -112,6 +112,7 @@ def test_an_installed_shim_with_the_config_flag_passes(repo: Repo) -> None:
     assert _row(repo, "gate", "gate.hooks-installed", audit=True).verdict is Verdict.PASSING
 
 
+@pytest.mark.long
 def test_a_shim_without_the_flag_passes_while_the_config_is_at_the_root(repo: Repo) -> None:
     repo.write(ROOT, _GATE_HOOK)
     _shim(repo, config=None)
@@ -186,6 +187,7 @@ def _push(repo: Repo, env: dict[str, str]) -> None:
     subprocess.run(["git", "push", "-q", "origin", "main"], cwd=repo.root, env=env, check=True, capture_output=True, timeout=120)
 
 
+@pytest.mark.long
 @pytest.mark.skipif(runnable_tool("prek") is None, reason="prek does not start in a plain folder here")
 @pytest.mark.parametrize(("types", "runs"), [("[pre-commit]", False), ("[pre-commit, pre-push]", True)])
 def test_the_hook_rows_pass_exactly_when_a_real_push_runs_the_gate(repo: Repo, tmp_path: Path, types: str, runs: bool) -> None:
@@ -207,6 +209,7 @@ def test_the_hook_rows_pass_exactly_when_a_real_push_runs_the_gate(repo: Repo, t
         assert marker.exists()
 
 
+@pytest.mark.long
 def test_config_based_hooks_count_as_installed(repo: Repo) -> None:
     repo.write(MOVED, _GATE_HOOK)
     for event in ("pre-commit", "pre-push"):

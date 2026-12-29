@@ -53,6 +53,7 @@ def test_the_two_codebase_layout_resolves_in_just_and_its_check_dry_runs(repo: R
     assert dry.returncode == 0, dry.stderr
 
 
+@pytest.mark.long
 @needs_just
 def test_a_fresh_render_of_the_two_codebase_layout_passes_every_just_row(repo: Repo) -> None:
     _two_codebase(repo)

@@ -65,6 +65,9 @@ def fake_shelf(tmp_path: Path) -> Path:
     shelf = tmp_path / "shelf"
     (shelf / "packages" / "blueprint").mkdir(parents=True)
     (shelf / "packages" / "blueprint" / "pyproject.toml").write_text(SHELF_PYPROJECT, encoding="utf-8")
+    (shelf / "pyproject.toml").write_text('[tool.uv.workspace]\nmembers=["packages/*"]\n')
+    (shelf / "packages/any-knowledge").mkdir()
+    (shelf / "packages/any-knowledge/pyproject.toml").write_text('[project]\nname="any-knowledge"\n')
     subprocess.run(["git", "init", "-q", "-b", "main", str(shelf)], check=True)
     run_git(shelf, "add", ".")
     run_git(shelf, "commit", "-q", "-m", "candidate")
@@ -191,9 +194,10 @@ def test_the_engine_runs_under_the_python_the_consumer_pins_so_it_can_parse_its_
 
 
 def test_the_real_engine_command_carries_the_agent_doc_templates_the_plan_reads(tmp_path: Path) -> None:
-    found = cr.Candidate(tmp_path, "sha", "1.0.0", "blueprint-v1.0.0")
+    shelf = fake_shelf(tmp_path)
+    found = cr.Candidate(shelf, "sha", "1.0.0", "blueprint-v1.0.0")
     argv = cr.real_commands().engine(found)
-    assert str(tmp_path / "packages" / "any-knowledge") in argv
+    assert str(shelf / "packages" / "any-knowledge") in argv
     assert argv[-1] == "blueprint"
     fresh = {argv[i + 1] for i, word in enumerate(argv) if word == "--reinstall-package"}
     assert {"blueprint", "any-knowledge"} <= fresh
@@ -258,6 +262,7 @@ def test_the_github_url_of_the_shelf_resolves_to_the_scratch_clone_through_the_x
         assert found.tag in done.stdout
         assert cr.redirect_works(env, found, tmp_path)
         assert env["UV_NO_GITHUB_FAST_PATH"] == "1"
+        assert env["GATE_BACKGROUND"] == "1"
 
 
 def test_the_consumer_list_is_data(tmp_path: Path) -> None:
@@ -289,7 +294,7 @@ def test_a_candidate_whose_version_is_already_released_elsewhere_is_replayed_und
 def test_a_run_of_part_of_the_consumers_never_writes_the_record_the_tag_reads(tmp_path: Path) -> None:
     record = replay_in(tmp_path)
     shelf = tmp_path / "shelf"
-    cr.write_record(shelf, record, partial=True)
+    cr.write_record(shelf, record, mode="partial")
     assert "no replay record" in (cr.record_problem(shelf, record["sha"]) or "")
 
 

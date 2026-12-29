@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint import predicted, status
 from blueprint.runner import run_audit
 from blueprint.testing import run_cli
@@ -48,26 +49,20 @@ def _legacy(repo: Repo, *, committed: bool = True) -> None:
         repo.commit()
 
 
-def _apply(repo: Repo) -> None:
-    digest = _build(repo).digest
-    assert status.apply(repo.root, repo.env, digest) in {0, 1}
-
-
+@pytest.mark.slow(budget=45, reason="a release run on a busy box measured 21 s on the clock")
+@pytest.mark.long
 def test_the_first_plan_lists_the_rows_the_second_plan_will(repo: Repo) -> None:
     _legacy(repo)
-    first = _rows(repo)
-    _apply(repo)
+    before = _tree(repo.root)
+    found = _build(repo)
+    first = {(row.id, row.verdict.name) for row in found.run.rows}
+    run_cli(["--repo", str(repo.root)], cwd=repo.root)
+    assert _tree(repo.root) == before
+    assert status.apply(repo.root, repo.env, found.digest) in {0, 1}
     assert _rows(repo) == first
 
 
-def test_planning_leaves_the_live_checkout_byte_identical(repo: Repo) -> None:
-    _legacy(repo)
-    before = _tree(repo.root)
-    _rows(repo)
-    run_cli(["--repo", str(repo.root)], cwd=repo.root)
-    assert _tree(repo.root) == before
-
-
+@pytest.mark.long
 def test_a_blocked_part_stays_blocked_and_is_judged_as_it_is(repo: Repo) -> None:
     _legacy(repo, committed=False)
     found = _build(repo)
@@ -76,6 +71,7 @@ def test_a_blocked_part_stays_blocked_and_is_judged_as_it_is(repo: Repo) -> None
     assert (repo.root / _PARTS[0]).read_text() == _LEGACY
 
 
+@pytest.mark.long
 def test_the_plans_copy_is_judged_as_trusted_as_the_repo(repo: Repo) -> None:
     _legacy(repo)
     repo.write(".config/mise.toml", "[tools]\n")

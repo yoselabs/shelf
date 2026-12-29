@@ -1,6 +1,6 @@
 [project]
 name = "gate-runner"
-version = "0.14.2"
+version = "0.17.0"
 description = "Stop re-running what already passed: green results remembered under a key of exactly what they ran on, the units left run through a stack's runner under a lease and limits that stop a hang."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]
@@ -12,7 +12,7 @@ dependencies = [
     "atomic-io>=0.2,<1",
     "child-env>=0.4,<1",
     "content-digest>=0.1,<1",
-    "stream-proc>=0.18.0,<1",
+    "stream-proc>=0.23.0,<1",
 ]
 
 [tool.uv.sources]

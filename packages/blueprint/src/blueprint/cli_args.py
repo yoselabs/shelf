@@ -5,6 +5,46 @@ from pathlib import Path
 
 from blueprint import gate_test, relay
 
+Arguments = argparse.Namespace
+
+
+def _exception_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    group = sub.add_parser("exception", help="record an exception and the owner's chat approval", allow_abbrev=False)
+    group.add_argument("--repo", type=Path, default=Path(), help="the repository (default: cwd)")
+    verbs = group.add_subparsers(dest="exception_verb", required=True)
+    listing = verbs.add_parser("list", help="list every exception, its id and approval state", allow_abbrev=False)
+    listing.add_argument("--repo", type=Path, default=argparse.SUPPRESS, help="the repository (default: cwd)")
+    adding = verbs.add_parser("add", help="record a pending exception and print the question for the owner", allow_abbrev=False)
+    adding.add_argument("--repo", type=Path, default=argparse.SUPPRESS, help="the repository (default: cwd)")
+    kinds = adding.add_subparsers(dest="kind", required=True)
+    for kind in ("override", "waiver", "allow", "approval"):
+        parser = kinds.add_parser(kind, help=f"record a pending {kind}", allow_abbrev=False)
+        parser.add_argument("subject", help="the checkpoint id, hidden path, or approval rule")
+        parser.add_argument("--repo", type=Path, default=argparse.SUPPRESS, help="the repository (default: cwd)")
+        parser.add_argument("--reason", required=True, help="why this exception is needed")
+        if kind in {"override", "waiver"}:
+            parser.add_argument("--project", default="", help="the affected project")
+        if kind == "override":
+            parser.add_argument("--scope", default="", help="the affected path or scope")
+            duration = parser.add_mutually_exclusive_group(required=True)
+            duration.add_argument("--expires", help="last valid day, YYYY-MM-DD")
+            duration.add_argument("--adr", help="the lasting decision record")
+        if kind in {"allow", "waiver"}:
+            parser.add_argument("--until", required=kind == "waiver", help="last valid day, YYYY-MM-DD")
+        if kind == "waiver":
+            parser.add_argument("--since", help="first granted day, YYYY-MM-DD (default: today)")
+        if kind == "approval":
+            parser.add_argument("--file", required=True, help="one file, relative to the repository")
+            parser.add_argument("--count", type=int, default=1, help="number of occurrences (default: 1)")
+            parser.add_argument("--contract", default="", help="contract name, when adding an import exception")
+    for verb in ("yes", "no"):
+        parser = verbs.add_parser(verb, help="record the owner's words" if verb == "yes" else "remove exceptions", allow_abbrev=False)
+        parser.add_argument("ids", nargs="+", help="ids printed by exception list or add")
+        parser.add_argument("--repo", type=Path, default=argparse.SUPPRESS, help="the repository (default: cwd)")
+        if verb == "yes":
+            parser.add_argument("--said", required=True, help="the owner's actual words in chat; one question per exception")
+
+
 _GATE_HELP = """\
 The steps of `just check`. The justfile and the git hooks run them; each one is also a recipe (`just guard`, `just preset`, ...).
 
@@ -126,8 +166,9 @@ def _record_steps(steps: argparse._SubParsersAction[argparse.ArgumentParser]) ->
 def build_parser(description: str) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="blueprint", description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
     _bare_args(parser)
-    sub = parser.add_subparsers(dest="command", required=False, metavar="{apply,classify,relay,gate}")
+    sub = parser.add_subparsers(dest="command", required=False, metavar="{apply,classify,relay,exception,gate}")
     _verb_parsers(sub)
+    _exception_parsers(sub)
     gate = sub.add_parser(
         "gate",
         help="the steps of `just check` (guard, preset, render, test): for the justfile and hooks",
@@ -151,6 +192,9 @@ def build_parser(description: str) -> argparse.ArgumentParser:
     rnd.add_argument("--check", action="store_true", help="change nothing; exit 1 when the committed parts differ from what is rendered")
     bpt = steps.add_parser("blueprint", help="guard, preset, the render check and the checkpoints in one process (`just blueprint`)")
     bpt.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
+    steps.add_parser("run-tool", help="run a tool, keeping its output and refusing warnings; arguments follow --").add_argument(
+        "tool", help="the executable to run"
+    )
     tst = steps.add_parser("test", help="run the tests the change reaches, through gate-runner (`just test`)")
     tst.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     tst.add_argument("--receipts", type=Path, help="gate-runner's receipts file (default: gate-receipts.json in the git directory)")

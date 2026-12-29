@@ -2,9 +2,25 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
-## Unreleased
+## 0.17.0
+
+- Give each steps invocation an isolated temporary plan cache shared by its child steps.
+
+- `steps --static-step NAME --test-step NAME` cancels tests after lint/type failures and names the cause. Suite receipts remember failing IDs and report a later pass on identical inputs as a flake. A stopped runner (wall, idle, stall) now records the suites it explicitly wrote as completed to `$GATE_RUNNER_PASSED`, never the rest.
+
+## 0.16.0
+
+- Auto worker planning budgets `max(cores // 4 (at least 2), cores - ceil(one-minute load))` cores, still bounded by RAM, test count and the cap; the pool notice reports cores and load. Explicit worker counts remain the caller's choice.
+- additive ⇒ `test --stall S`, `run_runner(stall=300)`: stop silent trees without CPU progress, 0 disables; stopped runs record no passes and release their slot; `REPEAT_WAIT_NOTICE` 300 -> 120, so a run waiting on a lease is never silent as long as the stall window.
+
+- Production slot coordination modules are `slot_queue` and `slot_session`, with `SlotSession` and `RunArguments`; background runs retain every original hang limit.
+- `test-series` reads JSON `{argv, plan}` passes, retaining one lazily acquired test slot across them; each pass keeps its own receipts. Test waiters run short-first from plan size and machine history, become FIFO after 300 s, ignore dead waiters and fall back to ordinary leases if the queue is unusable. `$GATE_BACKGROUND=1` queues behind interactive work until aged, uses at most `test slots - 1` slots (one on a single-slot box), and retains the original runner and step hang limits.
+- Background gates also leave one outer gate slot free where there are two or more, so interactive runs can reach the reserved test slot.
+
+## 0.15.0
 
 - additive ⇒ per-box `gate-runner/runs.jsonl` beside the lease cache (`XDG_CACHE_HOME`, override `GATE_RUN_HISTORY`): one bounded, best-effort append per gate with commit, verdict, step and slot timings, load, suite counts and slow-test detail; rotate at 4 MiB, keeping one archive.
+- `test --slots` defaults to `$GATE_TEST_SLOTS`, else 1 with `mdatp` on PATH, else `min(2, max(1, CPUs // 6))`; `OwnLimit` leaves `tests.limit` untouched beside older runners; the runner inherits the test slot's lease root.
 - additive  ⇒  `summary.json` schema 2 (`gate_runner.summary`): new top-level `schema` (2), `commit` (HEAD), `tree` (the working tree judged, as `start` noted it; HEAD's tree when nothing was noted; `dirty` true/false against HEAD's tree, null when the working tree was not examined), `verdict` (`running` | `pass` | `fail` | `incomplete`), `expected` (every planned step id), `executed` (ran: pass or fail), `reused` (skipped on a receipt), `missing` (expected, neither passed nor reused); per step `outcome` (`pass` | `fail` | `skipped` | `reused` | `unknown`). A run where every expected step was skipped, or none was expected, is `incomplete`, never `pass`; `steps` exits 1 when it would have exited 0 but a step was skipped without a receipt. Compat: `status` is unchanged (`pass`, `FAIL` in capitals, `stop`, `skipped`, `pending`, `running`), as are `state` and every older field; a reader filtering lowercase `fail` should read `outcome`/`verdict`; `history` also counts a lowercase `fail` row. Readers ignore unknown keys; absent `schema` means schema 1.
 - `test --idle` default 600 -> 1500, above the adapter's stage limit and a 900 s test timeout.
 - additive  ⇒  `capped --max-rss-mb N -- CMD...` runs CMD and stops its process tree over N MB resident (stream-proc `max_rss`; exit 1 over the cap, 2 with no process table); needs stream-proc with `max_rss`.

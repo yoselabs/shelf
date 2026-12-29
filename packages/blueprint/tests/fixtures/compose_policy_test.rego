@@ -53,9 +53,8 @@ test_service_x_policy_exempt_still_excuses_and_warns if {
 	count(msgs) == 1
 	some m in msgs
 	contains(m, "x-policy-exempt")
-	contains(m, "[[override]]")
-	contains(m, "compose.privileged")
-	contains(m, "service:a")
+	contains(m, "blueprint exception add override compose.privileged")
+	contains(m, "--scope service:a")
 }
 
 test_top_level_x_policy_exempt_still_excuses_and_warns if {

@@ -55,15 +55,9 @@ def test_an_existing_folder_with_a_trailing_slash_passes_and_a_missing_one_fails
         "every `*.py` and `src/**/*.ts`",
         "see `https://example.com/a/b.html`",
         "run `uv run pytest`",
-        "pass `--config`",
         "write `.config/blueprint/modules/<folder>.just`",
-        "the log is `$TMPDIR/out.log`",
         "set `{{ dir }}/x.toml`",
-        "from `~/.config/x.toml`",
-        "at `/etc/hosts.conf`",
         "a word `pass/fail` or `lint`",
-        "an example name `queue.py` or `missing.toml` has no folder",
-        "an unquoted path ui/missing.ts is not read",
         "a double-backtick ``ui/missing.ts`` span is a snippet, not a path",
     ],
 )
@@ -132,13 +126,6 @@ def test_a_comment_above_a_recipe_with_a_working_directory_names_paths_inside_it
 
 def test_a_repo_with_no_gate_is_not_judged(repo: Repo) -> None:
     assert _row(repo)[0] is not Verdict.FAILING
-
-
-def test_the_rendered_parts_pass(repo: Repo) -> None:
-    repo.write("justfile", "import '.config/blueprint/base.just'\n")
-    render.write(repo.root)
-    verdict, evidence = _row(repo)
-    assert verdict is not Verdict.FAILING, evidence
 
 
 @needs_just

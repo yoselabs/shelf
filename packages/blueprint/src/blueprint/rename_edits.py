@@ -3,7 +3,7 @@ from __future__ import annotations
 import re
 from typing import TYPE_CHECKING
 
-from blueprint import shelf_sources
+from blueprint import shelf_snapshot, shelf_sources
 from blueprint.names import canonical_name
 
 if TYPE_CHECKING:
@@ -26,7 +26,8 @@ def kind(entry: Entry) -> str | None:
         return "key" if entry.before == selector.removeprefix(_SOURCES) and entry.after == _new_name(entry.before) else None
     if selector.startswith(_SOURCES) and selector.endswith(".subdirectory"):
         old = selector.removeprefix(_SOURCES).removesuffix(".subdirectory")
-        return "subdirectory" if _new_name(old) is not None and entry.after == f"packages/{_new_name(old)}" else None
+        name = _new_name(old)
+        return "subdirectory" if name is not None and entry.after == shelf_snapshot.subdirectory(name) else None
     if _INDEXED.search(selector) and (match := _NAME.match(entry.before)) is not None:
         new = _new_name(match.group(2))
         moved = None if new is None else entry.before[: match.start(2)] + new + entry.before[match.end(2) :]

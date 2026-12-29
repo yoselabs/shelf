@@ -54,5 +54,8 @@ def locked_parity(ctx: Context) -> list[Sub]:
         return [Sub("stack/python-uv", _ID, _STATEMENT, passing(f"{len(held)} locked tools are at or above the advertised versions{note}"))]
     seen = ", ".join(f"{name} {have} (advertised {want})" for name, (have, want) in sorted(off.items()))
     fix = "; ".join(f"uv add --dev {name}=={want}" for name, (_, want) in sorted(off.items()))
-    hint = f' or record a deviation: [[override]] id = "{_ID}", scope = "<tool>", reason, expires = {ctx.expiry_hint()}'
+    hint = (
+        f" or run `blueprint exception add override {_ID} --scope <tool> --reason <why> --expires {ctx.expiry_hint()}`; "
+        'ask the owner in chat, then `blueprint exception yes <id> --said "<their words>"`'
+    )
     return [Sub("stack/python-uv", _ID, _STATEMENT, failing(f"locked below advertised: {seen}", fix + hint))]

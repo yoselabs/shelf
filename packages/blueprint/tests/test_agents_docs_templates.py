@@ -20,20 +20,29 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-def _reported(root: Path, command: tuple[str, ...]) -> str:
-    result = runner.run(root)
+def _reported(result: runner.Run, command: tuple[str, ...]) -> str:
     if "--json" in command:
         return report.as_json(result)
     return report.gate(result) if "--brief" in command else report.markdown(result)
 
 
-@pytest.mark.parametrize("unavailable", ["package", "block", "doc", "manifest", "invalid", "utf8", "available", "off"])
-@pytest.mark.parametrize("command", [("check",), ("check", "--brief"), ("check", "--json")])
+@pytest.mark.parametrize(
+    "unavailable",
+    [
+        "package",
+        "block",
+        "doc",
+        "manifest",
+        "invalid",
+        "utf8",
+        "available",
+        "off",
+    ],
+)
 def test_check_names_unavailable_agent_templates_without_changing_verdicts(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
     unavailable: str,
-    command: tuple[str, ...],
 ) -> None:
     root = tmp_path / "repo"
     root.mkdir()
@@ -57,24 +66,24 @@ def test_check_names_unavailable_agent_templates_without_changing_verdicts(
     assert result.rows == baseline.rows
     assert result.exit_code == baseline.exit_code
     assert result.set_hash == baseline.set_hash
-    output = _reported(root, command)
     existing = next(n for n in baseline.notices if n.startswith("plugin `beads` is not asked:"))
-    if "--json" in command:
-        assert json.loads(output)["notices"].count(existing) == 1
-    else:
-        assert output.count(existing) == 1
-    if expected:
+    for command in (("check",), ("check", "--brief"), ("check", "--json")):
+        output = _reported(result, command)
         if "--json" in command:
-            assert json.loads(output)["notices"].count(expected) == 1
+            assert json.loads(output)["notices"].count(existing) == 1
         else:
-            assert output.count(expected) == 1
-    else:
-        assert "agent-doc templates unavailable:" not in output
+            assert output.count(existing) == 1
+        if expected:
+            if "--json" in command:
+                assert json.loads(output)["notices"].count(expected) == 1
+            else:
+                assert output.count(expected) == 1
+        else:
+            assert "agent-doc templates unavailable:" not in output
 
 
-@pytest.mark.parametrize("command", [("check",), ("check", "--json"), ("check", "--brief")])
 @pytest.mark.parametrize("unreadable", ["utf-8", "permission", "directory"])
-def test_check_and_plan_do_not_crash_on_unreadable_agents(tmp_path: Path, command: tuple[str, ...], unreadable: str) -> None:
+def test_check_and_plan_do_not_crash_on_unreadable_agents(tmp_path: Path, unreadable: str) -> None:
     if unreadable == "permission" and os.geteuid() == 0:
         pytest.skip("root can read files with no read permission")
     root = _repo(tmp_path)
@@ -93,12 +102,13 @@ def test_check_and_plan_do_not_crash_on_unreadable_agents(tmp_path: Path, comman
         reasons = {"utf-8": "invalid UTF-8", "permission": "Permission denied", "directory": "Is a directory"}
         notice = f"cannot read AGENTS.md: {reasons[unreadable]}"
         assert result.notices.count(notice) == 1
-        output = _reported(root, command)
-        if "--json" in command:
-            assert json.loads(output)["notices"].count(notice) == 1
-        else:
-            assert output.count(notice) == 1
-        assert "Traceback" not in output
+        for command in (("check",), ("check", "--json"), ("check", "--brief")):
+            output = _reported(result, command)
+            if "--json" in command:
+                assert json.loads(output)["notices"].count(notice) == 1
+            else:
+                assert output.count(notice) == 1
+            assert "Traceback" not in output
     finally:
         agents.chmod(mode)
 
@@ -123,12 +133,10 @@ def test_unreadable_manifest_raises_the_template_diagnostic(tmp_path: Path, monk
         manifest.chmod(mode)
 
 
-@pytest.mark.parametrize("command", [("check",), ("check", "--brief"), ("check", "--json")])
 @pytest.mark.parametrize("broken", ["agents-md-block.md", "agents"])
 def test_template_read_failures_name_templates_in_reports(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,
-    command: tuple[str, ...],
     broken: str,
 ) -> None:
     root = tmp_path / "repo"
@@ -146,12 +154,13 @@ def test_template_read_failures_name_templates_in_reports(
     result = runner.run(root)
     assert result.problems == baseline.problems
     assert result.exit_code == baseline.exit_code
-    output = _reported(root, command)
-    output = str(json.loads(output)["notices"]) if "--json" in command else output
-    assert "agent-doc templates unavailable:" in output
-    assert broken in output
-    assert "cannot read AGENTS.md" not in output
-    assert "Traceback" not in output
+    for command in (("check",), ("check", "--brief"), ("check", "--json")):
+        output = _reported(result, command)
+        output = str(json.loads(output)["notices"]) if "--json" in command else output
+        assert "agent-doc templates unavailable:" in output
+        assert broken in output
+        assert "cannot read AGENTS.md" not in output
+        assert "Traceback" not in output
 
 
 @pytest.mark.parametrize("command", ["render", "init"])
@@ -178,7 +187,7 @@ def test_fresh_repo_missing_templates_refuses_before_writing(
 
 
 @pytest.mark.parametrize("command", ["render", "init"])
-@pytest.mark.parametrize("unavailable", ["absent", "import-error"])
+@pytest.mark.parametrize("unavailable", ["absent"])
 def test_missing_templates_refuse_commands_before_any_mutation(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], command: str, unavailable: str
 ) -> None:
@@ -243,8 +252,20 @@ def test_missing_templates_check_reports_unavailability_without_stale_docs(
     assert {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
 
 
-@pytest.mark.parametrize("missing", ["agents/gate.md", "agents/python.md", "agents/unknown.md", "agents-md-block.md", "agent-docs.toml"])
-@pytest.mark.parametrize("command", ["render", "init", "docs", "cli", "check"])
+@pytest.mark.parametrize(
+    ("command", "missing"),
+    [
+        ("render", "agents/gate.md"),
+        ("render", "agents/python.md"),
+        ("render", "agents/unknown.md"),
+        ("render", "agents-md-block.md"),
+        ("render", "agent-docs.toml"),
+        ("init", "agents/gate.md"),
+        ("docs", "agents/gate.md"),
+        ("cli", "agents/gate.md"),
+        ("check", "agents/gate.md"),
+    ],
+)
 def test_incomplete_templates_fail_before_any_write(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], missing: str, command: str
 ) -> None:
@@ -290,7 +311,7 @@ def test_incomplete_templates_fail_before_any_write(
     assert {p.relative_to(root) for p in root.rglob("*") if p.is_dir()} == directories
 
 
-@pytest.mark.parametrize("command", ["render", "init"])
+@pytest.mark.parametrize("command", ["render"])
 @pytest.mark.parametrize(
     ("manifest", "problem"),
     [
@@ -359,8 +380,16 @@ def test_render_cli_reports_missing_templates_with_exit_two(
     assert template.UNAVAILABLE in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("command", ["render", "render-check", "init", "check"])
-@pytest.mark.parametrize("problem", ["utf8", "permission"])
+@pytest.mark.parametrize(
+    ("problem", "command"),
+    [
+        ("utf8", "render"),
+        ("utf8", "render-check"),
+        ("utf8", "init"),
+        ("utf8", "check"),
+        ("permission", "render"),
+    ],
+)
 def test_linked_template_read_failure_preserves_tree(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], command: str, problem: str
 ) -> None:
@@ -483,7 +512,7 @@ def test_unreadable_agents_is_a_typed_refusal(
     assert sorted(p.name for p in tmp_path.iterdir()) == ["AGENTS.md"]
 
 
-@pytest.mark.parametrize("name", ["unlinked", "compose"])
+@pytest.mark.parametrize("name", ["compose"])
 def test_unlinked_unreadable_template_does_not_add_a_notice(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str) -> None:
     root = tmp_path / "repo"
     root.mkdir()

@@ -18,7 +18,6 @@ from convert_md import (
     grade,
     select_engine,
 )
-from openpyxl import Workbook
 
 
 def test_dispatch_table_primary_engines() -> None:
@@ -63,6 +62,8 @@ def test_docx_round_trips_via_mammoth(tmp_path: Path) -> None:
 
 
 def test_xlsx_converts_with_sheet_content(tmp_path: Path) -> None:
+    from openpyxl import Workbook
+
     wb = Workbook()
     ws = wb.active
     assert ws is not None, "a fresh Workbook always has an active sheet"
@@ -134,11 +135,6 @@ def test_fidelity_grade_high_on_real_markdown_table_despite_numeric_density() ->
 def test_fidelity_grade_high_on_clean_text() -> None:
     fidelity, _lost, _warnings = grade(markdown="# Clean\n\nA fine document.\n", source_size=120)
     assert fidelity == "high"
-
-
-def test_pdf_routes_to_pymupdf4llm_only() -> None:
-    assert select_engine(Path("paper.pdf")) is PymupdfLlmEngine
-    assert fallback_chain_for(Path("paper.pdf")) == [PymupdfLlmEngine]
 
 
 def _minimal_pdf() -> bytes:

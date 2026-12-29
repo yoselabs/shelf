@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 import threading
-from typing import TYPE_CHECKING, Generic, Protocol, TypeVar
+from typing import TYPE_CHECKING, Protocol, TypeVar
 
 from any_file import path_key
 
@@ -21,7 +21,7 @@ class Holdable(Protocol):
     def release_fd(self) -> None: ...
 
 
-class HeldLogs(Generic[L]):
+class HeldLogs[L: Holdable]:
     def __init__(self, opener: Callable[..., L]) -> None:
         self._opener = opener
         self._lock = threading.RLock()

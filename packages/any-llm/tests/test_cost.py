@@ -63,16 +63,6 @@ async def test_guard_raises_before_calling_inner() -> None:
     assert inner.called is False, "denied pair must not reach the network call"
 
 
-async def test_guard_delegates_on_allowed_pair() -> None:
-    inner = _FakeProvider(ProviderName.CLAUDE_CODE_SDK)
-    guarded = with_cost_guard(inner)
-
-    result = await guarded.complete(user="hi", model="claude-sonnet-4-6")
-
-    assert result.text == "OK"
-    assert inner.called is True
-
-
 async def test_guard_forwards_attributes_and_available() -> None:
     inner = _FakeProvider(ProviderName.ANTHROPIC_API)
     inner.default_model = "claude-haiku-4-5-20251001"

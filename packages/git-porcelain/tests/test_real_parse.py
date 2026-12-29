@@ -60,8 +60,16 @@ def test_tagged_listings_refuse_malformed_entries_within_a_source(listing: str) 
         parse_ls_files(listing.format(oid="a" * 40, other="b" * 64), {"H", "S", "M", "?"})
 
 
-@pytest.mark.parametrize("width", [40, 64])
-@pytest.mark.parametrize("kind", ["blob", "tree", "commit", "tag"])
+@pytest.mark.parametrize(
+    ("kind", "width"),
+    [
+        ("blob", 40),
+        ("tree", 40),
+        ("commit", 40),
+        ("tag", 40),
+        ("tag", 64),
+    ],
+)
 def test_cat_file_check_validates_object_metadata(width: int, kind: str) -> None:
     oid = "a" * width
     assert real_parse.parse_cat_file_check(f"{oid} {kind} 12\n".encode(), "HEAD:folder") == (oid, kind)

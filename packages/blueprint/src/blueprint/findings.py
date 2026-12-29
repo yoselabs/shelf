@@ -10,9 +10,11 @@ from typing import TYPE_CHECKING
 
 from blueprint import approvals, escape_ledger, escape_scan, floor, toolchain
 from blueprint.tools import floor_biome, floor_pyrefly, floor_ruff, floor_tsc
+from blueprint.tools import ruff as ruff_tool
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
+    from datetime import date
     from pathlib import Path
 
     from blueprint.escape_scan import Key
@@ -21,7 +23,10 @@ RECORD = ".config/rule-floor.json"
 LOCK_COMMAND = "blueprint gate baseline --lock"
 RUFF, PYREFLY = floor_ruff.NAME, floor_pyrefly.NAME
 TOOLS = (RUFF, PYREFLY, floor_biome.NAME, floor_tsc.NAME, "comments")
-_WARNING = re.compile(r"(?mi)^\s*(?:warning:|WARN\b).*$")
+_WARNING = re.compile(
+    r"^\s*(?:warning:|WARN\b|Could not parse dependency name from url\b).*$",
+    re.MULTILINE | re.IGNORECASE,
+)
 _TIMEOUT = 3600.0
 _SHOWN = 40
 _NEVER_FROZEN = frozenset({"invalid-syntax", "E902", "E999", "parse-error", *floor_biome.NEVER_FROZEN, *floor_tsc.NEVER_FROZEN})
@@ -75,18 +80,27 @@ def read_report(
     return Found(tool, {k: tuple(v) for k, v in lines.items()}, warnings)
 
 
-def _ruff_rows(out: str) -> list[tuple[str, str, int, str]]:
+def ruff_rows(out: str) -> list[tuple[str, str, int, str]]:
     return [(d["code"] or d["name"], d["filename"], d["location"]["row"], d["message"]) for d in json.loads(out)]
 
 
+def merged(tool: str, reports: list[Found]) -> Found:
+    return Found(
+        tool,
+        {key: lines for report in reports for key, lines in report.lines.items()},
+        tuple(warning for report in reports for warning in report.warnings),
+        "\n".join(report.failed for report in reports if report.failed),
+    )
+
+
 def ruff(repo: Path, folder: Path, targets: list[str]) -> Found:
-    argv = [*toolchain.for_stack(floor_ruff.STACK).argv(RUFF, folder), "check", "--no-force-exclude", "--output-format", "json", *targets]
-    return read_report(
+    argv = [*toolchain.for_stack(floor_ruff.STACK).argv(RUFF, folder), "check", "--no-force-exclude", "--output-format", "json"]
+    return merged(
         RUFF,
-        repo,
-        folder,
-        run_tool(folder, argv),
-        _ruff_rows,
+        [
+            read_report(RUFF, repo, folder, run_tool(folder, [*argv, *group]), ruff_rows)
+            for group in ruff_tool.groups(repo, folder, targets)
+        ],
     )
 
 
@@ -132,6 +146,28 @@ def ledger(counts: Counter[Key]) -> escape_ledger.Ledger:
 
 def counts(found: Found) -> Counter[Key]:
     return Counter({key: len(lines) for key, lines in found.lines.items() if not _never_frozen_rule(key[0])})
+
+
+def lower(repo: Path, found: Found, today: date, read: list[str]) -> bool:
+    text = text_of(repo, RECORD)
+    if text is None:
+        return True
+    recorded = escape_ledger.recorded_counts(RECORD, text)
+    granted = approvals.granted(repo, today)
+    measured = counts(found)
+    covered = set(read)
+
+    def scope(key: Key) -> bool:
+        return key[0].startswith(f"{found.tool}:") and (key[1] in covered or not (repo / key[1]).is_file())
+
+    capped = Counter(
+        {
+            key: min(count + granted.get(key, 0), measured[key]) if scope(key) else count + granted.get(key, 0)
+            for key, count in recorded.items()
+        }
+    )
+    held = ledger(capped)
+    return escape_ledger.lock(repo, escape_ledger.judge(repo, today, held), held)
 
 
 def judge(repo: Path, found: Found, read: list[str] | None) -> int:

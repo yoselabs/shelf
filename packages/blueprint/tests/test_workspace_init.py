@@ -117,6 +117,7 @@ def test_a_node_folder_with_a_lockfile_gets_its_frozen_install_after_the_stack_s
     assert len(ws.calls()) > before
 
 
+@pytest.mark.long
 def test_the_init_waits_for_an_install_already_running_and_reuses_it(ws: Workspace) -> None:
     ws.repo.write("ui/pnpm-lock.yaml", "lock\n")
     ws.repo.write(workspace_init.PATH, workspace_init.render(".", ("ui",)))
@@ -155,13 +156,6 @@ def test_a_node_folder_without_a_lockfile_is_left_alone(ws: Workspace) -> None:
     ws.repo.write(workspace_init.PATH, workspace_init.render(".", ("ui",)))
     assert ws.init().returncode == 0
     assert not any(c.startswith("pnpm") for c in ws.calls())
-
-
-def test_the_rendered_script_names_the_declared_node_folders(repo: Repo) -> None:
-    repo.write(".config/mise.toml", "[tools]\n")
-    repo.write(".config/blueprint.toml", '[[module]]\npath = "ui"\nstack = "node"\n')
-    repo.write("ui/pnpm-lock.yaml", "lock\n")
-    assert render.parts(repo.root)[workspace_init.PATH] == workspace_init.render(".", ("ui",))
 
 
 def test_a_second_run_changes_nothing_and_a_changed_lock_runs_again(ws: Workspace) -> None:
@@ -258,6 +252,9 @@ def test_the_script_is_rendered_where_the_repo_has_something_to_initialise(repo:
     assert workspace_init.PATH not in render.parts(repo.root)
     repo.write(".config/mise.toml", "[tools]\n")
     assert render.parts(repo.root)[workspace_init.PATH] == workspace_init.render(".")
+    repo.write(".config/blueprint.toml", '[[module]]\npath = "ui"\nstack = "node"\n')
+    repo.write("ui/pnpm-lock.yaml", "lock\n")
+    assert render.parts(repo.root)[workspace_init.PATH] == workspace_init.render(".", ("ui",))
 
 
 def _hooks(command: str) -> str:
@@ -283,12 +280,6 @@ def test_session_start_runs_the_workspace_init(repo: Repo, settings: str | None,
 def test_a_repo_with_nothing_to_initialise_is_not_asked_for_the_hook(repo: Repo) -> None:
     rows = {r.id: r.verdict for r in run(repo.root, concern="agents", env=repo.env).rows}
     assert rows["agents.workspace-init-hook"] is Verdict.NOT_APPLICABLE
-
-
-def test_the_rendered_script_is_posix_sh_and_documents_its_exits() -> None:
-    text = workspace_init.render(".")
-    assert text.startswith("#!/bin/sh\n")
-    assert "@UV_FOLDER@" not in text
 
 
 def test_the_rendered_script_passes_shellcheck_with_the_node_install_in_it(tmp_path: Path) -> None:

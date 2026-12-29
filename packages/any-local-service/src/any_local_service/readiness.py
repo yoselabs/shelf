@@ -3,14 +3,14 @@ from __future__ import annotations
 import contextlib
 import threading
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, Literal, TypeAlias
+from typing import TYPE_CHECKING, Literal
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
 
-Event: TypeAlias = Literal["start", "progress", "end", "ready", "refused"]
-Listener: TypeAlias = "Callable[[Event, Stage], None]"
-Blocker: TypeAlias = "Callable[[], Stage | None]"
+Event = Literal["start", "progress", "end", "ready", "refused"]
+type Listener = Callable[[Event, Stage], None]
+type Blocker = Callable[[], Stage | None]
 
 
 @dataclass(frozen=True)

@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import json
 import os
 import shutil
+import sys
 import tempfile
 import threading
 from pathlib import Path
@@ -16,6 +18,22 @@ if TYPE_CHECKING:
 
     from blueprint.gate_test import Execute
     from blueprint.testing import Repo
+
+
+@pytest.mark.parametrize(("whole", "disabled"), [(False, False), (False, True), (True, False), (True, True)])
+def test_only_the_normal_gate_stops_at_the_first_test_failure(tmp_path: Path, *, whole: bool, disabled: bool) -> None:
+    (tmp_path / "packages/a").mkdir(parents=True)
+    (tmp_path / "packages/a/pyproject.toml").write_text('[project]\nname = "a"\n')
+    commands: list[list[str]] = []
+
+    def execute(cmd: list[str], **_kwargs: object) -> tuple[int, str]:
+        commands.append(cmd)
+        return 0, "packages/a/tests\tk1\n"
+
+    env = {"GATE_TEST_FAIL_FAST": "0"} if disabled else {}
+    assert gate_test.run(tmp_path, env=env, receipts=None, lease_root=None, whole=whole, execute=execute) == 0
+    assert any("--maxfail=1" in word for cmd in commands for word in cmd) is not (whole or disabled)
+    assert any("--maxfail=0" in word for cmd in commands for word in cmd) is (whole or disabled)
 
 
 def test_a_workspace_repo_plans_with_the_adapter_and_runs_what_the_plan_names(repo: Repo) -> None:
@@ -50,7 +68,8 @@ def test_run_pipes_the_plan_into_the_test_command_and_returns_its_exit_code(repo
         return 0, "packages/a/tests\tk1\n" if stdin is None else ""
 
     assert gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, pytest_args="", execute=fake, env=repo.env) == 0
-    assert [stdin for _, stdin in seen] == [None, "packages/a/tests\tk1\n"]
+    assert seen[0][1] is None
+    assert str(seen[1][1]).startswith("packages/a/tests\tk1-")
 
 
 def test_a_failing_plan_is_not_a_pass(repo: Repo) -> None:
@@ -60,6 +79,28 @@ def test_a_failing_plan_is_not_a_pass(repo: Repo) -> None:
         return 3, ""
 
     assert gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, pytest_args="", execute=fake, env=repo.env) == 3
+
+
+@pytest.mark.parametrize(("whole", "background", "expected"), [(True, "0", "1"), (False, "1", "1"), (False, "0", "0")])
+def test_release_tests_reserve_the_interactive_slot(repo: Repo, background: str, expected: str, *, whole: bool) -> None:
+    repo.write("pyproject.toml", '[project]\nname = "x"\n')
+
+    def execute(cmd: list[str], *, cwd: Path, stdin: str | None, env: dict[str, str]) -> tuple[int, str]:
+        assert env["GATE_BACKGROUND"] == expected
+        return 0, ""
+
+    assert (
+        gate_test.run(
+            repo.root,
+            whole=whole,
+            receipts=None,
+            lease_root=None,
+            pytest_args="",
+            execute=execute,
+            env={**repo.env, "GATE_BACKGROUND": background},
+        )
+        == 0
+    )
 
 
 def test_an_override_run_of_a_workspace_writes_no_receipts(repo: Repo) -> None:
@@ -83,13 +124,11 @@ def test_a_normal_run_keeps_the_plans_keys(repo: Repo) -> None:
         return 0, "packages/a/tests\tk1\n" if stdin is None else ""
 
     gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, pytest_args=None, execute=fake, env=repo.env)
-    assert seen[1] == "packages/a/tests\tk1\n"
+    assert str(seen[1]).startswith("packages/a/tests\tk1-")
 
 
 def test_the_rest_of_the_command_line_after_two_dashes_is_the_pytest_arguments(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     import shlex  # noqa: PLC0415
-
-    from blueprint.__main__ import main  # noqa: PLC0415
 
     seen: dict[str, object] = {}
     monkeypatch.setattr(gate_test, "run", lambda *a, **kw: seen.update(kw) or 0)
@@ -148,6 +187,123 @@ def test_test_all_runs_the_marks_the_per_commit_run_skips(repo: Repo) -> None:
     seen.clear()
     assert gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, execute=_fake(seen), env=repo.env) == 0
     assert "not slow" in _runner_args(seen)
+
+
+@pytest.mark.parametrize("workspace", [False, True])
+def test_long_is_excluded_from_both_default_passes_but_explicit_and_release_runs_include_it(repo: Repo, *, workspace: bool) -> None:
+    repo.write("pyproject.toml", _SLOW)
+    if workspace:
+        repo.write("packages/a/pyproject.toml", _WORKSPACE)
+    else:
+        repo.write("pyproject.toml", _SLOW + '[tool.blueprint.test.units.a]\npaths = ["tests/a"]\n')
+        repo.write("tests/a/test_a.py", "def test_a():\n    pass\n")
+    seen: list[tuple[list[str], str | None]] = []
+    assert gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, execute=_fake(seen), env=repo.env) == 0
+    normal, slow = _tests(seen)
+    assert "--gate-runner-skip-long" in " ".join(normal[0])
+    assert "--gate-runner-skip-long" in " ".join(slow[0])
+    default_plan = normal[1]
+    seen.clear()
+    assert (
+        gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, pytest_args="-m long", execute=_fake(seen), env=repo.env) == 0
+    )
+    [(explicit, plan)] = _tests(seen)
+    assert "-m long" in " ".join(explicit)
+    assert plan != default_plan
+    assert all(not line.partition("\t")[2] for line in str(plan).splitlines())
+    seen.clear()
+    assert _whole(repo, seen) == 0
+    assert "--gate-runner-skip-long" not in _runner_args(seen)
+
+
+def _long_unit(repo: Repo, coverage: str) -> None:
+    repo.write(
+        "pyproject.toml",
+        _WORKSPACE
+        + "[tool.blueprint.test]\n"
+        + f'coverage = "{coverage}"\n'
+        + ('pytest-args = ["-p", "pytest_cov"]\n' if coverage == "pytest-cov" else "")
+        + '[tool.blueprint.test.units.a]\npaths = ["tests/a"]\n'
+        + '[tool.pytest.ini_options]\naddopts = "--strict-markers"\nmarkers = ["long: opt in", "slow: seconds"]\n',
+    )
+    repo.write("src/app/__init__.py", "")
+    repo.write("src/app/value.py", "VALUE = 1\n")
+    repo.write("conftest.py", "import sys\nsys.path.insert(0, 'src')\n")
+    body = (
+        "from pathlib import Path\nimport pytest\nfrom app.value import VALUE\n"
+        "def test_regular():\n    assert VALUE == 1\n    with Path('runs').open('a') as log:\n        log.write('n')\n"
+        "@pytest.mark.slow\ndef test_slow():\n    with Path('runs').open('a') as log:\n        log.write('s')\n"
+        "@pytest.mark.long\ndef test_long():\n    with Path('runs').open('a') as log:\n        log.write('l')\n"
+        "@pytest.mark.long\n@pytest.mark.slow\ndef test_both():\n"
+        "    with Path('runs').open('a') as log:\n        log.write('b')\n"
+    )
+    repo.write("tests/a/test_a.py", body)
+
+
+def _run_long_unit(repo: Repo, args: str | None = None, *, whole: bool = False) -> int:
+    return gate_test.run(
+        repo.root,
+        whole=whole,
+        receipts=repo.root / "r.json",
+        lease_root=repo.root / "leases",
+        cache=repo.root / "cache",
+        env={**_without_an_outer_temp_root(repo.env), "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"},
+        pytest_args=args,
+    )
+
+
+@pytest.mark.parametrize("coverage", ["", "coverage", "pytest-cov"])
+def test_long_runs_ignore_default_receipts(repo: Repo, coverage: str) -> None:
+    _long_unit(repo, coverage)
+
+    def runs() -> str:
+        return "".join(sorted((repo.root / "runs").read_text()))
+
+    assert _run_long_unit(repo) == 0
+    assert runs() == "ns"
+    assert _run_long_unit(repo) == 0
+    assert runs() == "ns"
+    assert _run_long_unit(repo, "-m long") == 0
+    assert runs() == "blns"
+    assert _run_long_unit(repo, whole=True) == 0
+    assert runs() == "bbllnnss"
+
+
+@pytest.mark.parametrize("coverage", ["", "coverage", "pytest-cov"])
+@pytest.mark.parametrize("file", ["tests/a/test_a.py", "src/app/value.py"])
+def test_source_and_test_edits_rerun_the_selection_that_excludes_long(repo: Repo, coverage: str, file: str) -> None:
+    _long_unit(repo, coverage)
+    assert _run_long_unit(repo) == 0
+    assert "".join(sorted((repo.root / "runs").read_text())) == "ns"
+    repo.write(file, (repo.root / file).read_text() + "\n")
+    assert _run_long_unit(repo) == 0
+    assert "".join(sorted((repo.root / "runs").read_text())) == "nnss"
+
+
+@pytest.mark.parametrize("coverage", ["coverage", "pytest-cov"])
+def test_coverage_slow_pass_runs_slow_tests_and_deselects_long(repo: Repo, coverage: str) -> None:
+    _long_unit(repo, coverage)
+    manifest = (repo.root / "pyproject.toml").read_text()
+    repo.write("pyproject.toml", manifest.replace("[tool.blueprint.test]\n", '[tool.blueprint.test]\nmarks = "not slow"\n'))
+    assert _run_long_unit(repo) == 0
+    assert "".join(sorted((repo.root / "runs").read_text())) == "ns"
+
+
+@pytest.mark.parametrize("coverage", ["", "coverage", "pytest-cov"])
+def test_an_all_long_unit_passes_the_gate_but_its_receipt_cannot_hide_long_failures(repo: Repo, coverage: str) -> None:
+    repo.write(
+        "pyproject.toml",
+        _WORKSPACE
+        + f'[tool.blueprint.test]\ncoverage = "{coverage}"\n'
+        + ('pytest-args = ["-p", "pytest_cov"]\n' if coverage == "pytest-cov" else "")
+        + '[tool.blueprint.test.units.a]\npaths = ["tests/a"]\n'
+        + '[tool.pytest.ini_options]\naddopts = "--strict-markers"\nmarkers = ["long: opt in"]\n',
+    )
+    repo.write("tests/a/test_a.py", "import pytest\n@pytest.mark.long\ndef test_long():\n    assert False\n")
+
+    assert _run_long_unit(repo) == 0
+    assert _run_long_unit(repo) == 0
+    assert _run_long_unit(repo, "-m long") != 0
 
 
 def test_test_all_shuffles_only_when_the_repo_asks_for_it(repo: Repo) -> None:
@@ -220,12 +376,6 @@ def test_test_all_of_a_unit_repo_hands_the_unit_runner_every_unit_with_marks_off
     assert next(stdin for _, stdin in seen if stdin) == "tests/a\t\n"
 
 
-def test_a_repo_that_turns_the_cov_plugin_off_passes_test_all(repo: Repo, tmp_path: Path) -> None:
-    repo.write("pyproject.toml", _WORKSPACE + '[tool.blueprint.test]\nfloor = 80\npytest-args = ["-p", "no:cov"]\n')
-    repo.write("tests/test_a.py", "def test_a():\n    assert True\n")
-    assert main(["gate", "test-all", "--repo", str(repo.root), "--lease-root", str(tmp_path / "leases")]) == 0
-
-
 def test_the_blueprint_floor_wins_over_coverage_report_fail_under(repo: Repo) -> None:
     repo.write("pyproject.toml", _WORKSPACE + "[tool.blueprint.test]\nfloor = 80\n[tool.coverage.report]\nfail_under = 95\n")
     seen: list[tuple[list[str], str | None]] = []
@@ -233,7 +383,8 @@ def test_the_blueprint_floor_wins_over_coverage_report_fail_under(repo: Repo) ->
     assert seen[-1][0][-1] == "--fail-under=80"
 
 
-def test_the_configured_environment_reaches_every_test_run(repo: Repo) -> None:
+@pytest.mark.parametrize("whole", [False, True])
+def test_the_configured_environment_reaches_every_test_run(repo: Repo, *, whole: bool) -> None:
     repo.write("pyproject.toml", _WORKSPACE + '[tool.blueprint.test]\nenv = { COVERAGE_CORE = "sysmon" }\n')
     envs: list[dict[str, str]] = []
 
@@ -241,18 +392,30 @@ def test_the_configured_environment_reaches_every_test_run(repo: Repo) -> None:
         envs.append(env)
         return 0, "tests\t\n" if stdin is None else ""
 
-    assert gate_test.run(repo.root, receipts=None, lease_root=None, execute=fake, env={"INHERITED": "yes"}, whole=True) == 0
+    assert gate_test.run(repo.root, receipts=None, lease_root=None, execute=fake, env={"INHERITED": "yes"}, whole=whole) == 0
     seen = dict(envs[-1])
     assert "PYTEST_DEBUG_TEMPROOT" in seen
     del seen["PYTEST_DEBUG_TEMPROOT"]
-    assert seen == {"INHERITED": "yes", "COVERAGE_CORE": "sysmon"}
+    assert seen == {
+        "INHERITED": "yes",
+        "COVERAGE_CORE": "sysmon",
+        "GATE_TEST_BUDGET": "strict" if whole else "warn",
+        **({"GATE_BACKGROUND": "1"} if whole else {}),
+    }
 
 
 _SLOW = _WORKSPACE + '[tool.blueprint.test]\nmarks = "not slow"\n'
 
 
 def _tests(seen: list[tuple[list[str], str | None]]) -> list[tuple[list[str], str | None]]:
-    return [(cmd, stdin) for cmd, stdin in seen if stdin is not None and "gate_runner" in cmd and "test" in cmd]
+    tests: list[tuple[list[str], str | None]] = []
+    for cmd, stdin in seen:
+        if stdin is not None and "gate_runner" in cmd:
+            if "test-series" in cmd:
+                tests.extend(([sys.executable, "-m", "gate_runner", *row["argv"]], row["plan"]) for row in json.loads(stdin))
+            elif "test" in cmd:
+                tests.append((cmd, stdin))
+    return tests
 
 
 def test_check_runs_the_slow_tests_of_a_suite_whose_key_has_no_slow_receipt(repo: Repo, tmp_path: Path) -> None:
@@ -262,6 +425,7 @@ def test_check_runs_the_slow_tests_of_a_suite_whose_key_has_no_slow_receipt(repo
     receipts = tmp_path / "r.json"
     code = gate_test.run(repo.root, whole=False, receipts=receipts, lease_root=None, execute=_fake(seen), env=repo.env)
     assert code == 0
+    assert sum("test-series" in cmd for cmd, _ in seen) == 1
     normal, slow = _tests(seen)
     assert "not slow" in " ".join(normal[0])
     assert normal[0][normal[0].index("--receipts") + 1] == str(receipts)
@@ -300,7 +464,7 @@ def test_a_failing_per_commit_run_skips_the_slow_pass(repo: Repo) -> None:
         return (1, "") if stdin is not None else (0, "packages/a/tests\tk1\n")
 
     assert gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, execute=fake, env=repo.env) == 1
-    assert len(_tests(seen)) == 1
+    assert sum("test-series" in cmd for cmd, _ in seen) == 1
 
 
 def test_a_unit_repo_runs_its_slow_pass_through_the_unit_runner_without_keeping_data(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -312,11 +476,12 @@ def test_a_unit_repo_runs_its_slow_pass_through_the_unit_runner_without_keeping_
     repo.write("tests/a/test_a.py", "def test_a():\n    assert True\n")
     seen: list[tuple[list[str], str | None]] = []
     assert gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, execute=_fake(seen), env=repo.env) == 0
-    slow = [cmd for cmd, stdin in seen if stdin is not None and "blueprint.unit_runner" in cmd][-1]
+    slow = [cmd for cmd, stdin in _tests(seen) if stdin is not None and "blueprint.unit_runner" in cmd][-1]
     assert "--only=slow" in slow
     assert any(a.startswith("--keys=") for a in slow)
 
 
+@pytest.mark.long
 @pytest.mark.slow(
     budget=60,
     reason="five real gate runs, one pytest process per unit each: 16 s alone, 21 s on clean main; a fake runner proves nothing",
@@ -391,7 +556,6 @@ def _planned(repo: Repo, args: str, *, whole: bool = False) -> tuple[int, list[t
 @pytest.mark.parametrize(
     ("args", "paths", "options"),
     [
-        ("packages/a/tests/test_x.py", ["packages/a/tests/test_x.py"], ""),
         ("./packages/a/tests/test_x.py::test_one -x", ["packages/a/tests/test_x.py::test_one"], "-x"),
         ("-k tests -m slow packages/a/tests/", ["packages/a/tests"], "-k tests -m slow"),
         ("tests/gone.py", ["tests/gone.py"], ""),
@@ -442,6 +606,7 @@ def test_a_named_path_no_unit_holds_is_refused(repo: Repo, capsys: pytest.Captur
     assert "elsewhere/test_e.py" in capsys.readouterr().err
 
 
+@pytest.mark.long
 def test_the_unit_runner_runs_a_named_file_and_stores_no_data_for_it(repo: Repo) -> None:
     _units(repo)
     repo.write("tests/a/test_other.py", "def test_other():\n    assert False\n")

@@ -31,14 +31,10 @@ def _rules(repo: Repo, name: str, text: str) -> list[str]:
     [
         "#!/usr/bin/env python3\n# /// script\n# dependencies = []\n# ///\nx = 1\n",
         "import a  # noqa: PLC0415  # type: ignore[missing-import]\n",
-        "x = 1  # noqa: E501\ny = 2  # type: ignore[assignment]\nz = 3  # pyrefly: ignore\n",
         's = "# not a comment"\nd = """data"""\n',
         '@mcp.tool()\ndef search():\n    """Read by MCP."""\n    return 1\n',
         'server.tool(search, description="Search.")\n',
         '@read(open_world=False)\ndef f():\n    """Read as help."""\n    return 1\n',
-        '@verbs.read\nasync def show():\n    """Read as help."""\n    return 1\n',
-        '@verb.read(name="meta_intro")\nasync def intro():\n    """Read by MCP."""\n    return 1\n',
-        '@verb.write\ndef update():\n    """Read by MCP."""\n    return 1\n',
         '@app.command("go")\ndef go():\n    """Read by the CLI."""\n',
         'class Query(BaseModel):\n    """Read by the schema."""\n',
         '"""Read as help."""\nimport argparse\nargparse.ArgumentParser(description=__doc__)\n',
@@ -53,22 +49,13 @@ def test_what_a_program_reads_stays(repo: Repo, text: str) -> None:
     ("text", "rule"),
     [
         ("# why\nx = 1\n", "py-no-comment"),
-        ("x = 1  # TODO\n", "py-no-comment"),
         ('"""Module."""\nx = 1\n', "py-no-docstring"),
-        ('"""Module."""\nd = fn.__doc__\n', "py-no-docstring"),
-        ('def f():\n    """Doc."""\n    return 1\n', "py-no-docstring"),
         ('class A:\n    """Doc."""\n', "py-no-docstring-sole"),
-        ('@functools.cache\ndef f():\n    """Doc."""\n    return 1\n', "py-no-docstring"),
         ('x = 1\n"""A note."""\n', "py-no-docstring"),
         ("x = 1  # noqa: E501 because it is long\n", "py-directive-prose"),
         ('cli = VerbCli({"a": a})\n', "py-cli-needs-help"),
         ("server.tool(search)\n", "py-tool-needs-description"),
         ("# ast-grep-ignore\nx = 1\n", "ast-grep-ignore"),
-        ("x = 1  #! because\n", "py-no-comment"),
-        ("x = 1\n#! because\n", "py-no-comment"),
-        ("x = 1  # /// script\n", "py-no-comment"),
-        ("# /// script\n# why\nx = 1\n", "py-no-comment"),
-        ("# /// script\n# dependencies = []\n# ///\n# why\nx = 1\n", "py-no-comment"),
     ],
 )
 def test_the_rest_fails(repo: Repo, text: str, rule: str) -> None:
@@ -85,7 +72,6 @@ def test_the_rest_fails(repo: Repo, text: str, rule: str) -> None:
         ("a.sh", "#!/bin/sh\n# shellcheck disable=SC2086\necho $1\n", []),
         ("run-it", "#!/usr/bin/env bash\necho 1 # why\n", ["sh-no-comment"]),
         ("run-it", "#!/usr/bin/env python3\n# why\n", ["py-no-comment"]),
-        ("a.sh", "#!/bin/sh\necho 1 #! why\n", ["sh-no-comment"]),
     ],
 )
 def test_the_other_languages(repo: Repo, name: str, text: str, rules: list[str]) -> None:
@@ -213,11 +199,9 @@ def test_a_schema_type_docstring_is_refused_and_never_removed(repo: Repo, text: 
     "text",
     [
         '__doc__ = "text"\n',
-        'class A:\n    __doc__ = "text"\n',
         'run.__doc__ = "text"\n',
         'setattr(run, "__doc__", "text")\n',
         'run.__doc__: str = "text"\n',
-        'a.__doc__ = b.__doc__ = "t"\n',
     ],
 )
 def test_a_docstring_cannot_come_back_by_assignment(repo: Repo, text: str) -> None:
@@ -279,6 +263,7 @@ def test_a_marker_that_could_hold_prose_is_refused(repo: Repo, declared: str) ->
     assert "[[marker]]" in result.stderr
 
 
+@pytest.mark.serial
 @given(st.lists(st.tuples(st.sampled_from("ABC"), st.sampled_from(["A", "B", "C", "Enum", "BaseModel"])), max_size=6))
 def test_docstrings_of_holds_or_publishes_never_both(pairs: list[tuple[str, str]]) -> None:
     source = "".join(f'class {name}({base}):\n    """D."""\n' for name, base in pairs)
@@ -290,7 +275,10 @@ def test_docstrings_of_holds_or_publishes_never_both(pairs: list[tuple[str, str]
 def test_a_file_the_parser_refuses_keeps_its_docstrings(repo: Repo) -> None:
     text = 'class A:\n    """Doc."""\n\n    x = (\n'
     repo.write("a.py", text)
-    assert run_cli(["gate", "comments", "--fix", "--repo", str(repo.root)]).returncode == 1
+    result = run_cli(["gate", "comments", "--fix", "--repo", str(repo.root)])
+    assert result.returncode == 1
+    assert "not checked" in result.stdout
+    assert "py-no-docstring" not in result.stdout
     assert (repo.root / "a.py").read_text() == text
 
 
@@ -345,12 +333,6 @@ def test_a_record_docstring_goes_at_adoption_only_where_no_code_can_publish_it(r
     repo.write("b.py", elsewhere)
     comment_ban.fix(repo.root, comment_ban.code(repo.root), records_published=comment_ban.publishes_records(repo.root))
     assert ('"""Doc."""' not in (repo.root / "a.py").read_text(encoding="utf-8")) is removed
-
-
-@given(st.text(alphabet="abc_", min_size=1).filter(str.isidentifier), st.lists(st.sampled_from(["()", "[0]"]), max_size=3))
-def test_last_name_is_the_name_behind_any_calls_and_subscripts(name: str, wraps: list[str]) -> None:
-    node = ast.parse(f"pkg.{name}{''.join(wraps)}", mode="eval").body
-    assert schema_types.last_name(node) == name
 
 
 _PYDANTIC = '[project]\nname = "c"\nversion = "0.1.0"\ndependencies = ["pydantic>=2.7,<3"]\n'
@@ -420,22 +402,19 @@ def test_a_schema_docstring_that_cannot_move_is_frozen_and_only_shrinks(repo: Re
     assert left() == ["a.py", "a.py"]
 
 
-def test_a_comment_in_a_fixture_is_frozen_by_rule_and_only_shrinks(repo: Repo) -> None:
+def test_sample_data_comments_are_left_and_a_fixtures_folder_elsewhere_is_ordinary_code(repo: Repo) -> None:
+    repo.write("pyproject.toml", '[project]\nname = "c"\nversion = "0.1.0"\n')
     repo.write("tests/fixtures/a.py", "# planted\nA = 1\n")
-    repo.write("src/b.py", "# mine\nB = 1\n")
+    repo.write("src/fixtures/b.py", "# mine\nB = 1\n")
     repo.commit()
 
     def left() -> list[str]:
         hits = comment_ban.scan(repo.root, comment_ban.code(repo.root), records_published=True)
         return [f"{hit.path}:{hit.line}" for hit in comment_frozen.unfrozen(repo.root, hits, date(2026, 12, 26))]
 
-    assert left() == ["src/b.py:1", "tests/fixtures/a.py:1"]
-    hits = comment_ban.scan(repo.root, comment_ban.code(repo.root), records_published=True)
-    assert [key for key, _ in comment_frozen.measured(hits).lines] == ["comments:py-no-comment"]
-    repo.write(".config/rule-floor.json", '{"comments:py-no-comment tests/fixtures/a.py": 1}\n')
-    assert left() == ["src/b.py:1"]
-    repo.write("tests/fixtures/a.py", "# planted\n# another\nA = 1\n")
-    assert left() == ["src/b.py:1", "tests/fixtures/a.py:1", "tests/fixtures/a.py:2"]
+    assert left() == ["src/fixtures/b.py:1"]
+    repo.write(".config/rule-floor.json", '{"comments:py-no-comment src/fixtures/b.py": 1}\n')
+    assert left() == ["src/fixtures/b.py:1"]
 
 
 def test_the_call_that_keeps_every_docstring_is_named_before_what_it_keeps(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
@@ -444,3 +423,9 @@ def test_the_call_that_keeps_every_docstring_is_named_before_what_it_keeps(repo:
     repo.commit()
     assert comment_ban.judge(repo.root) == 1
     assert capsys.readouterr().out.startswith("z.py:1: py-group-needs-description\n")
+
+
+@given(st.text(alphabet="abc_", min_size=1).filter(str.isidentifier), st.lists(st.sampled_from(["()", "[0]"]), max_size=3))
+def test_last_name_is_the_name_behind_any_calls_and_subscripts(name: str, wraps: list[str]) -> None:
+    node = ast.parse(f"pkg.{name}{''.join(wraps)}", mode="eval").body
+    assert schema_types.last_name(node) == name

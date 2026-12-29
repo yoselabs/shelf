@@ -48,6 +48,7 @@ class Run:
     overrides: tuple[Override, ...] = ()
     notices: tuple[str, ...] = ()
     waiver_deletions: tuple[Deletion, ...] = ()
+    allow_deletions: tuple[Deletion, ...] = ()
 
     @property
     def exit_code(self) -> int:

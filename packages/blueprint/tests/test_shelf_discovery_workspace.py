@@ -20,11 +20,9 @@ TARGET = "blueprint-v0.43.10"
     [
         ('["packages/*"]', "[]", "independent", False),
         ('["packages/*"]', '["packages/excluded"]', "packages/excluded", False),
-        ('["packages/*"]', "[]", "packages/nested/member", False),
         ('["packages/**"]', "[]", "packages/nested/member", True),
         ('["packages/**/lib?"]', "[]", "packages/nested/lib1", True),
         ('["packages/**/lib?"]', '["packages/**/lib[0-9]"]', "packages/nested/lib1", False),
-        ('["packages/**/lib?"]', "[]", "packages/lib1", True),
     ],
 )
 def test_only_declared_members_inherit_workspace_sources(tmp_path: Path, members: str, exclude: str, folder: str, *, member: bool) -> None:
@@ -128,7 +126,7 @@ def test_lockless_nonmember_fixture_cannot_block_root(tmp_path: Path, *, shelf_u
     (tmp_path / "pyproject.toml").write_text(
         f'[tool.uv.workspace]\nmembers = []\n[tool.uv.sources]\nverbs = {{git = "{URL}", tag = "old", subdirectory = "packages/verbs"}}'
     )
-    fixture = tmp_path / "evals/architecture-review/fixture"
+    fixture = tmp_path / "evals/architecture-review/fixtures"
     fixture.mkdir(parents=True)
     dependencies = '["any-gate"]' if shelf_use else '["requests"]'
     (fixture / "pyproject.toml").write_text(f"[project]\ndependencies = {dependencies}")
@@ -138,7 +136,7 @@ def test_lockless_nonmember_fixture_cannot_block_root(tmp_path: Path, *, shelf_u
     assert root[0].status == "ready"
     nested = [entry for entry in entries if entry.project != "."]
     assert len(nested) == (2 if shelf_use else 0)
-    assert {entry.decision_id for entry in nested} == ({"evals/architecture-review/fixture/shelf-snapshot"} if shelf_use else set())
+    assert {entry.decision_id for entry in nested} == ({"evals/architecture-review/fixtures/shelf-snapshot"} if shelf_use else set())
 
 
 def test_excluded_shelf_project_is_an_independent_ready_owner(tmp_path: Path) -> None:

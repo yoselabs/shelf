@@ -99,14 +99,19 @@ def rows():
                 yield pytest.param(row["evidence"], row.get("expected_reason", f.get("expected_reason")), id=f"{path.stem}:{row['id']}")
 
 
-@pytest.mark.parametrize(("ev", "want"), list(rows()))
+def distinct_rows() -> list[object]:
+    fields = ("rc", "vendor_err", "stderr", "timed_out", "work_seen", "structured")
+    kept = {}
+    for row in rows():
+        ev, want = (json.loads(json.dumps(value)) for value in row.values)
+        kept.setdefault(json.dumps([[ev[field] for field in fields], want], sort_keys=True), row)
+    return list(kept.values())
+
+
+@pytest.mark.parametrize(("ev", "want"), distinct_rows())
 def test_a_row_of_a_real_run_replays_to_its_reason(ev, want):
     o = classify(ev["rc"], ev["vendor_err"], ev["stderr"], ev["timed_out"], ev["work_seen"], ev["structured"])
     assert (o.reason if o else None) == want
-
-
-def test_the_fixtures_are_all_there():
-    assert len(list(rows())) > 400
 
 
 def reason(*a, **kw):

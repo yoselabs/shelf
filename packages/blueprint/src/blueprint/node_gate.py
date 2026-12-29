@@ -53,7 +53,7 @@ class NodePlan:
 
 
 def module_name(folder: str) -> str:
-    return PurePosixPath(folder).name
+    return PurePosixPath(folder).name.lstrip(".")
 
 
 def module_body_path(folder: str) -> str:
@@ -226,7 +226,9 @@ def _recipes(repo: Path, root: Path, folder: str, *, module: bool, build: str = 
             "vitest, headless, run once: the test files the change reaches (`vitest related`, no coverage), every one when it cannot tell."
         )
         out.append(command_recipe("test", doc, planner))
-        whole = command_recipe("test-all", "The release gate's `test`: every vitest file, with the coverage floor.", f"{planner} --all")
+        whole = command_recipe(
+            "test-all", "The release gate's `test`: every vitest file, with the coverage floor.", f"GATE_BACKGROUND=1 {planner} --all"
+        )
         out.append(whole)
     name = "dep-audit" if module else "ui-dep-audit"
     doc = "# No locked dependency has a known vulnerability at or above the floor, except those .config/dep-audit/node.toml allows."

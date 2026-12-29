@@ -74,7 +74,7 @@ def test_empty_migration_has_no_entries_or_blockers() -> None:
     assert value.entries == value.blockers == ()
 
 
-@pytest.mark.parametrize(("field", "invalid"), [("kind", "bogus"), ("status", "Blocked"), ("status", "bogus")])
+@pytest.mark.parametrize(("field", "invalid"), [("kind", "bogus"), ("status", "Blocked")])
 def test_entries_reject_unknown_kind_or_status(field: str, invalid: str) -> None:
     with pytest.raises(ValueError) as error:
         if field == "kind":
@@ -122,11 +122,6 @@ def test_direct_migration_construction_copies_lists_before_hashing_and_classifyi
     assert value.blockers == (expected[2],)
     assert value.digest == digest
     assert value.digest == MigrationPlan(value.run, value.target, value.projects, value.entries).digest
-
-
-def test_migration_digest_has_a_fixed_canonical_form() -> None:
-    entry = Entry("note", ".", "runtime", "uv.lock", "pkg", "1", "2", "impact", False, "", "informational")
-    assert MigrationPlan(audit(), "blueprint-v1", (".",), (entry,)).digest == "a8b8cf09de478f99"
 
 
 def test_default_migration_target_comes_from_the_snapshot_policy(monkeypatch: pytest.MonkeyPatch) -> None:

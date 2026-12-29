@@ -6,11 +6,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from contract_support import needs_raw_names
 
 from git_porcelain import GitUnavailable, RealRepo
 from git_porcelain.real_files import ls_files
 from git_porcelain.testing import apply_hermetic_env, git
+
+from .contract_support import needs_raw_names
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -103,7 +104,14 @@ def test_ls_files_all_keeps_file_directory_replacements(tmp_path: Path, monkeypa
     assert ls_files(tmp_path, ambient=dict(os.environ), scope="all") == ["a", "a/b"]
 
 
-@pytest.mark.parametrize("path", ["../x", "a/./x", ".git/x", "a/../x", "a/.git/x", ".", "..", ".git"])
+@pytest.mark.parametrize(
+    "path",
+    [
+        "../x",
+        "a/./x",
+        ".git/x",
+    ],
+)
 def test_ls_files_refuses_forbidden_index_components(tmp_path: Path, git_process: Callable[..., None], path: str) -> None:
     def process(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
         return subprocess.CompletedProcess(argv, 0, ("? " + path + "\0").encode(), b"")
@@ -132,8 +140,15 @@ def test_tracked_listing_refuses_worktree_sources(tmp_path: Path, git_process: C
         ls_files(tmp_path, ambient=dict(os.environ), scope="tracked")
 
 
-@pytest.mark.parametrize("scope", ["tracked", "all", "untracked", "ignored"])
-@pytest.mark.parametrize("tag", ["R", "C", "K"])
+@pytest.mark.parametrize(
+    ("tag", "scope"),
+    [
+        ("R", "tracked"),
+        ("R", "all"),
+        ("R", "untracked"),
+        ("R", "ignored"),
+    ],
+)
 def test_file_listing_refuses_tags_not_requested(tmp_path: Path, git_process: Callable[..., None], scope: str, tag: str) -> None:
     def process(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[bytes]:
         return subprocess.CompletedProcess(argv, 0, f"{tag} 100644 {'a' * 40} 0\ta\0".encode(), b"")

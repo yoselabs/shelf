@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import asyncio
 from dataclasses import dataclass
-from typing import Generic, TypeVar
+from typing import TypeVar
 
 import pytest
 from event_bus.stream import Error, Gone, Keyed, ReadFailedError, Resync, Row, Snapshots, Tail, Together, TooManySubscribersError, Upsert
@@ -11,7 +11,7 @@ T = TypeVar("T")
 
 
 @dataclass
-class Source(Generic[T]):
+class Source[T]:
     value: T
     failure: Exception | None = None
     reads: int = 0

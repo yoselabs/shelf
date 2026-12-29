@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import re
 import signal
@@ -7,11 +8,19 @@ import subprocess
 import sys
 import textwrap
 import threading
+from contextlib import contextmanager
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 import pytest
-from cli_support import run_gate_cli
+from gate_runner.errors import StoppedError
+from gate_runner.notice import scrub
 from gate_runner.steps import INTERNAL, _run_threads, run_steps
+
+from .cli_support import run_gate_cli
+
+if TYPE_CHECKING:
+    from collections.abc import Generator
 
 FAKE = textwrap.dedent(
     """\
@@ -63,6 +72,118 @@ def test_every_step_passing_makes_a_pass_and_one_timing_line(fake: str) -> None:
 def test_the_steps_run_at_once(fake: str, tmp_path: Path) -> None:
     done = _steps(fake, "one", "two", MEET=str(tmp_path))
     assert done.returncode == 0
+
+
+def test_each_steps_run_gives_its_children_one_temporary_plan_cache(tmp_path: Path) -> None:
+    runner = tmp_path / "runner"
+    runner.write_text('#!/bin/sh\nprintf "%s" "$GATE_RUN_CACHE"\n')
+    runner.chmod(0o755)
+    first = run_steps(["one", "two"], runner=str(runner), env={})
+    second = run_steps(["one"], runner=str(runner), env={})
+    locations = [step.log for step in first.steps]
+    assert locations[0]
+    assert locations[0] == locations[1]
+    assert second.steps[0].log != locations[0]
+    assert not Path(locations[0]).exists()
+
+
+@pytest.mark.parametrize("failed", [(), ("lint",), ("types",), ("lint", "types")])
+def test_tests_run_beside_checks_and_are_cancelled_by_static_failures(tmp_path: Path, failed: tuple[str, ...]) -> None:
+    for name in ("lint", "types"):
+        os.mkfifo(tmp_path / name)
+        os.mkfifo(tmp_path / f"{name}-done")
+    os.mkfifo(tmp_path / "checks-ready")
+    runner = tmp_path / "runner"
+    runner.write_text(
+        f"#!{sys.executable}\n"
+        "import pathlib, signal, sys\n"
+        f"failed = {failed!r}\n"
+        "name = sys.argv[1]\n"
+        "if name == 'test':\n"
+        "    for check in ('lint', 'types'):\n"
+        "        pathlib.Path(check).write_text('running')\n"
+        "    if failed:\n"
+        "        signal.pause()\n"
+        "    else:\n"
+        "        for check in ('lint', 'types'):\n"
+        "            assert pathlib.Path(check + '-done').read_text() == 'finished'\n"
+        "else:\n"
+        "    assert pathlib.Path(name).read_text() == 'running'\n"
+        "    if name == 'lint':\n"
+        "        pathlib.Path('checks-ready').write_text('ready')\n"
+        "    else:\n"
+        "        assert pathlib.Path('checks-ready').read_text() == 'ready'\n"
+        "    if not failed:\n"
+        "        pathlib.Path(name + '-done').write_text('finished')\n"
+        "print('output', flush=True)\n"
+        "sys.exit(int(name in failed))\n"
+    )
+    runner.chmod(0o755)
+    report = run_steps(
+        ["test", "lint", "types"],
+        runner=str(runner),
+        cwd=tmp_path,
+        env={},
+        step_limit=5,
+        test_steps=("test",),
+        static_steps=("lint", "types"),
+    )
+    assert tuple(step.name for step in report.failed) == failed
+    test = report.steps[0]
+    if failed:
+        assert test.stopped
+        assert "not run" in test.log
+        assert all(name in test.log for name in failed)
+    else:
+        assert test.returncode == 0
+
+
+def test_queued_tests_never_start_after_a_static_failure(tmp_path: Path) -> None:
+    queued = tmp_path / "queued"
+    os.mkfifo(queued)
+    runner = tmp_path / "runner"
+    runner.write_text(
+        f"#!{sys.executable}\n"
+        "import pathlib, sys\n"
+        "with pathlib.Path('launched').open('a') as log:\n"
+        "    log.write(sys.argv[1] + '\\n')\n"
+        "assert pathlib.Path('queued').read_text() == 'queued'\n"
+        "print('bad types')\n"
+        "sys.exit(1)\n"
+    )
+    runner.chmod(0o755)
+
+    @contextmanager
+    def slot(_name: str, stop: threading.Event) -> Generator[dict[str, str]]:
+        queued.write_text("queued")
+        if stop.wait(5):
+            raise StoppedError
+        yield {}
+
+    report = run_steps(
+        ["test", "types"],
+        runner=str(runner),
+        cwd=tmp_path,
+        env={},
+        step_limit=5,
+        test_steps=("test",),
+        static_steps=("types",),
+        heavy=("test",),
+        slot=slot,
+    )
+    assert (tmp_path / "launched").read_text().splitlines() == ["types"]
+    assert report.steps[0].stopped
+    assert "not run test" in report.steps[0].log
+    assert "types" in report.steps[0].log
+
+
+def test_static_cancellation_is_reported_in_the_compact_gate(fake: str, tmp_path: Path) -> None:
+    done = _steps(fake, "hang", "fail", flags=("--test-step", "hang", "--static-step", "fail"), GATE_VERBOSE="")
+    assert done.returncode == 1
+    assert "not run hang: cancelled after static failures: fail" in done.stderr
+    summary = json.loads((tmp_path / "gate-logs" / "summary.json").read_text())
+    assert summary["steps"]["hang"]["status"] == "stop"
+    assert "static failures: fail" in summary["steps"]["hang"]["why"]
 
 
 @pytest.mark.slow(budget=60, reason="starts a real gate CLI and child step: 22 s under a loaded gate")
@@ -273,3 +394,7 @@ def test_a_step_is_told_its_gates_descriptor_and_its_identity_whatever_the_outer
     assert told is not None, done.stderr
     assert told.group(1) != "99"
     assert told.group(2) != "1:2"
+
+
+def test_a_step_s_plan_cache_never_reaches_the_runner_of_a_test_suite() -> None:
+    assert scrub({"GATE_RUN_CACHE": "/plans", "KEPT": "1"}) == {"KEPT": "1"}

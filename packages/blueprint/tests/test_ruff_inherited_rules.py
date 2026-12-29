@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint.model import Verdict
 from blueprint.runner import run
 
@@ -26,6 +27,7 @@ def test_rules_the_base_selects_count_for_a_repo_that_only_extends_it(repo: Repo
     assert _row(repo, 'extend = "base/ruff.toml"\n') is Verdict.PASSING
 
 
+@pytest.mark.long
 def test_an_extend_ignore_in_the_repo_that_drops_a_base_rule_is_caught(repo: Repo) -> None:
     assert _row(repo, 'extend = "base/ruff.toml"\n[lint]\nextend-ignore = ["B023"]\n') is Verdict.FAILING
 

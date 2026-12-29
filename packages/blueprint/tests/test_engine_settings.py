@@ -57,7 +57,7 @@ def test_only_the_stacks_own_steps_are_scoped_to_its_folder(repo: Repo) -> None:
     inputs = _inputs(repo)
     assert inputs["test"] == ["backend/*"]
     assert inputs["lint-changed"] == ["*"]
-    assert inputs["typecheck"][0] == "*.py"
+    assert inputs["typecheck"] == ["*"]
     assert inputs["stdlib-shadow"] == ["*.py", "*.config/stdlib-shadow/*"]
     assert inputs["step-own"] == ["s/*", "*pyproject.toml"]
 
@@ -123,6 +123,7 @@ def test_an_unknown_key_of_a_neutral_table_names_the_state_file(repo: Repo) -> N
     assert "gate.lint-path" in problem
 
 
+@pytest.mark.long
 def test_neutral_settings_start_the_stack_steps_and_the_whole_lint(repo: Repo) -> None:
     repo.write(STATE, '[gate]\nspell-paths = ["app"]\n')
     repo.write("backend/app/a.py", "x = 1\n")
@@ -163,7 +164,7 @@ def _suite_keys(repo: Repo) -> str:
 def test_a_test_setting_of_the_state_file_changes_every_suite_key(repo: Repo, setting: str) -> None:
     repo.write("packages/a/pyproject.toml", '[project]\nname = "a"\n')
     bare = _suite_keys(repo)
-    assert bare == "packages/a/tests\tk1\n"
+    assert bare.startswith("packages/a/tests\tk1-")
     repo.write(STATE, f"[test]\n{setting}\n")
     first = _suite_keys(repo)
     assert first != bare

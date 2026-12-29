@@ -21,6 +21,7 @@ import shlex
 import subprocess
 import sys
 import tempfile
+from dataclasses import dataclass, field
 from pathlib import Path
 
 from blueprint import gate_units, toolchain
@@ -51,28 +52,116 @@ def _selection(config: gate_units.Config, *, marks: bool, only: str) -> list[str
 
 
 def _command(repo: Path, mode: str, pytest_args: list[str], paths: tuple[str, ...]) -> list[str]:
+    pytest_args = ["-p", "gate_runner_python.lanes_plugin", *pytest_args]
     if mode == "pytest-cov":
         return [*toolchain.for_stack("python").argv("pytest", repo), "--cov", "--cov-fail-under=0", *pytest_args, *paths]
     return [*toolchain.for_stack("python").argv("coverage", repo), "run", "-m", "pytest", *pytest_args, *paths]
 
 
+def _combine_data(repo: Path, target: Path, files: list[Path]) -> bool:
+    done = subprocess.run(
+        [*toolchain.for_stack("python").argv("coverage", repo), "combine", "--keep", f"--data-file={target}", *map(str, files)],
+        cwd=repo,
+        check=False,
+        timeout=_TOOL_TIMEOUT,
+    )
+    return done.returncode == 0
+
+
 def _gather(repo: Path, target: Path) -> str | None:
     parts = sorted(p for p in target.parent.glob(f"{target.name}.*") if p.is_file())
-    if parts:
-        done = subprocess.run(
-            [*toolchain.for_stack("python").argv("coverage", repo), "combine", f"--data-file={target}", *map(str, parts)],
-            check=False,
-            timeout=_TOOL_TIMEOUT,
-        )
-        if done.returncode != 0:
+    if target.is_file():
+        parts.insert(0, target)
+    if not parts:
+        return "wrote no coverage data"
+    with tempfile.TemporaryDirectory(dir=target.parent) as tmp:
+        combined = Path(tmp) / "combined"
+        if not _combine_data(repo, combined, parts):
             return "its parallel coverage data could not be combined"
-    return None if target.is_file() else "wrote no coverage data"
+        combined.replace(target)
+    return None
 
 
 def _prune(cache: Path, unit: str) -> None:
     files = sorted(cache.glob(f"{unit}-{'?' * KEY_LENGTH}.cov"), key=lambda p: p.stat().st_mtime, reverse=True)
     for old in files[KEEP:]:
         old.unlink(missing_ok=True)
+
+
+def failure_limit(env: dict[str, str], *, whole: bool) -> str:
+    disabled = env.get("GATE_TEST_FAIL_FAST", "1").lower() in {"0", "false", "no"}
+    return "--maxfail=0" if whole or disabled else "--maxfail=1"
+
+
+@dataclass
+class _UnitReports:
+    passed_path: str | None
+    failed_path: str | None
+    passed: list[str] = field(default_factory=list)
+    failed: dict[str, list[str]] = field(default_factory=dict)
+
+    def failures(self, paths: tuple[str, ...], outcomes: Path) -> None:
+        if outcomes.is_file():
+            nodeids: list[str] = json.loads(outcomes.read_text(encoding="utf-8"))["failed"]
+            for path in paths:
+                ids = [nodeid for nodeid in nodeids if gate_units.within(nodeid.partition("::")[0], path)]
+                if ids:
+                    self.failed[path] = ids
+        if self.failed_path:
+            Path(self.failed_path).write_text(json.dumps(self.failed), encoding="utf-8")
+
+    def completed(self, paths: tuple[str, ...], *, partial: bool) -> None:
+        if not partial:
+            self.passed.extend(paths)
+            if self.passed_path:
+                Path(self.passed_path).write_text("".join(f"{path}\n" for path in self.passed), encoding="utf-8")
+
+
+@dataclass
+class _Units:
+    repo: Path
+    cache: Path
+    config: gate_units.Config
+    pytest_args: list[str]
+    marks: bool
+    only: str
+    reports: _UnitReports
+
+    def run(self, unit: gate_units.Unit, todo: tuple[str, ...], key: str) -> int:
+        partial = not {posixpath.normpath(p) for p in unit.paths} <= {posixpath.normpath(p) for p in todo}
+        with tempfile.TemporaryDirectory(dir=self.cache) as tmp:
+            target, outcomes = Path(tmp) / "data", Path(tmp) / "outcomes.json"
+            env = {
+                k: v
+                for k, v in {**os.environ, **self.config.env, "COVERAGE_FILE": str(target)}.items()
+                if k not in {"GATE_RUNNER_PASSED", "GATE_RUNNER_FAILURES"}
+            }
+            options = [
+                *_selection(self.config, marks=self.marks, only=self.only),
+                *self.pytest_args,
+                failure_limit(env, whole=not self.marks),
+                f"--gate-runner-outcomes={outcomes}",
+            ]
+            command = _command(self.repo, self.config.coverage, options, todo)
+            done = subprocess.run(command, cwd=self.repo, env=env, check=False, timeout=RUN_TIMEOUT)
+            self.reports.failures(todo, outcomes)
+            if done.returncode != 0 and not (done.returncode == _NO_TESTS and (self.marks or self.only)):
+                return done.returncode
+            filtered = any(arg not in {"--gate-runner-skip-long", "--maxfail=0", "--maxfail=1"} for arg in self.pytest_args)
+            if self.only or filtered:
+                self.reports.completed(todo, partial=partial)
+                return 0
+            if partial:
+                return 0
+            if (problem := _gather(self.repo, target)) is not None:
+                sys.stderr.write(
+                    f"blueprint: unit {unit.name} passed but {problem} ({self.config.coverage}); is it installed and enabled?\n"
+                )
+                return 1
+            target.replace(data_file(self.cache, unit.name, key))
+            self.reports.completed(todo, partial=False)
+        _prune(self.cache, unit.name)
+        return 0
 
 
 def run_units(
@@ -88,31 +177,20 @@ def run_units(
 ) -> int:
     cache.mkdir(parents=True, exist_ok=True)
     unit_keys = unit_keys if unit_keys is not None else gate_units.keys(repo, config)
-    os.environ.pop("GATE_RUNNER_PASSED", None)
+    reports = _UnitReports(os.environ.get("GATE_RUNNER_PASSED"), os.environ.get("GATE_RUNNER_FAILURES"))
+    runner = _Units(repo, cache, config, pytest_args, marks, only, reports)
+    code = 0
     for unit in config.units:
         declared = [posixpath.normpath(p) for p in unit.paths]
         todo = tuple(p for p in paths if any(gate_units.within(p, folder) for folder in declared))
         if not todo:
             continue
-        partial = not set(declared) <= {posixpath.normpath(p) for p in todo}
-        unit_key = unit_keys[unit.name]
-        with tempfile.TemporaryDirectory(dir=cache) as tmp:
-            target = Path(tmp) / "data"
-            env = {**os.environ, **config.env, "COVERAGE_FILE": str(target)}
-            command = _command(repo, config.coverage, [*_selection(config, marks=marks, only=only), *pytest_args], todo)
-            done = subprocess.run(command, cwd=repo, env=env, check=False, timeout=RUN_TIMEOUT)
-            if only and done.returncode in (0, _NO_TESTS):
-                continue
-            if done.returncode != 0:
-                return done.returncode
-            if pytest_args or partial:
-                continue
-            if (problem := _gather(repo, target)) is not None:
-                sys.stderr.write(f"blueprint: unit {unit.name} passed but {problem} ({config.coverage}); is it installed and enabled?\n")
-                return 1
-            target.replace(data_file(cache, unit.name, unit_key))
-        _prune(cache, unit.name)
-    return 0
+        if failed := runner.run(unit, todo, unit_keys[unit.name]):
+            code = failed
+            if failure_limit({**os.environ, **config.env}, whole=not marks) == "--maxfail=1":
+                sys.stderr.write("blueprint: stopped early after the first test failure (GATE_TEST_FAIL_FAST=0 runs to the end)\n")
+                return code
+    return code
 
 
 def combine(repo: Path, cache: Path, config: gate_units.Config, unit_keys: dict[str, str] | None = None) -> int:
@@ -123,11 +201,18 @@ def combine(repo: Path, cache: Path, config: gate_units.Config, unit_keys: dict[
         if not file.is_file():
             sys.stderr.write(f"blueprint: no coverage data for unit {unit.name}: the floor cannot be judged\n")
             return 1
-        files.append(str(file))
+        files.append(file)
     with tempfile.TemporaryDirectory(dir=cache) as tmp:
+        readable: list[Path] = []
+        for index, file in enumerate(files):
+            validated = Path(tmp) / str(index)
+            if not _combine_data(repo, validated, [file]):
+                sys.stderr.write(f"blueprint: unreadable coverage data {file}: the floor cannot be judged\n")
+                return 1
+            readable.append(validated)
         combined = str(Path(tmp) / "combined")
         py = toolchain.for_stack("python").argv("coverage", repo)
-        steps = [[*py, "combine", "--keep", f"--data-file={combined}", *files]]
+        steps = [[*py, "combine", "--keep", f"--data-file={combined}", *map(str, readable)]]
         report = [*py, "report", f"--data-file={combined}"]
         if config.floor is not None:
             report.append(f"--fail-under={config.floor:g}")
@@ -160,6 +245,7 @@ def main(argv: list[str] | None = None) -> int:
         shlex.split(args.pytest_args),
         marks=not args.whole,
         unit_keys=json.loads(args.keys) if args.keys else None,
+        only=args.only,
     )
 
 

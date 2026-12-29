@@ -10,6 +10,12 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+def test_inventory_accepts_python_language_workspace_members() -> None:
+    inventory = build_inventory({"python/sample/pyproject.toml": '[project]\nname="sample"\nversion="1"'}, {})
+    assert inventory.packages[0].subdirectory == "python/sample"
+    assert Inventory.from_json(inventory.to_json()) == inventory
+
+
 def test_inventory_is_deterministic_and_checks_unexplained_removals(tmp_path: Path) -> None:
     manifest = tmp_path / "packages" / "sample" / "pyproject.toml"
     manifest.parent.mkdir(parents=True)

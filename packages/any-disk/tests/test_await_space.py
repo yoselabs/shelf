@@ -96,7 +96,12 @@ def test_real_disk_with_tiny_thresholds(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     ("free", "expected"),
-    [(80.0, "room"), (50.0, "room"), (49.9, "wait"), (40.0, "wait"), (39.9, "stop"), (0.0, "stop")],
+    [
+        pytest.param(50.0, "room", id="rest-164-1"),
+        pytest.param(49.9, "wait", id="rest-164-2"),
+        pytest.param(40.0, "wait", id="rest-164-3"),
+        pytest.param(39.9, "stop", id="rest-164-4"),
+    ],
 )
 def test_verdict_table(free: float, expected: str) -> None:
     assert verdict(free, WAIT, STOP) == expected

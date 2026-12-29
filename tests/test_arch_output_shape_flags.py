@@ -2,6 +2,8 @@ import ast
 import re
 from pathlib import Path
 
+from gate_runner_python.graph import member_paths
+
 _FLAG = re.compile(r"^(mode|fmt|format|output_format|compact|raw|verbose|full|pretty|style|view|shape|detail|brief|plain|as_\w+)$")
 
 
@@ -83,8 +85,8 @@ def _why(func: ast.FunctionDef | ast.AsyncFunctionDef, arg: ast.arg, overloaded:
 
 def shape_flags(root: Path) -> dict[str, str]:
     hits: dict[str, str] = {}
-    for path in sorted((root / "packages").glob("*/src/**/*.py")):
-        package = path.relative_to(root / "packages").parts[0]
+    for path in sorted(path for directory in member_paths(root).values() for path in (root / directory / "src").rglob("*.py")):
+        package = next(name for name, directory in member_paths(root).items() if path.is_relative_to(root / directory))
         funcs = [n for n in ast.walk(ast.parse(path.read_text())) if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)]
         overloaded = {f.name for f in funcs if _is_overload(f)}
         for func in funcs:
@@ -104,6 +106,8 @@ def _plant(tmp_path: Path, source: str) -> dict[str, str]:
     module = tmp_path / "packages" / "pkg" / "src" / "pkg" / "mod.py"
     module.parent.mkdir(parents=True)
     module.write_text(source)
+    (tmp_path / "pyproject.toml").write_text('[tool.uv.workspace]\nmembers = ["packages/*"]\n')
+    (tmp_path / "packages/pkg/pyproject.toml").write_text('[project]\nname="pkg"\n')
     return shape_flags(tmp_path)
 
 

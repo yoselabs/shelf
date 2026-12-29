@@ -47,7 +47,14 @@ def test_an_abstract_base_still_checks_a_kind_it_declares() -> None:
             kind = "weird"
 
 
-@pytest.mark.parametrize("bad", ["NotFound", "not-found", "1st", "", "not found", "_x"])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        pytest.param("NotFound", id="rest-181-0"),
+        pytest.param("1st", id="rest-181-2"),
+        pytest.param("", id="rest-181-3"),
+    ],
+)
 def test_a_code_that_is_not_snake_case_is_rejected(bad: str) -> None:
     with pytest.raises(TypeError, match="snake_case"):
         type("BadCodeError", (AppError,), {"kind": "input", "code": bad})

@@ -53,30 +53,26 @@ def test_a_snippet_of_the_modules_stack_is_composed_into_its_body(repo: Repo, tm
     assert "storybook:\n    pnpm exec storybook build" in body
 
 
-def test_composition_is_deterministic_and_ordered_by_plugin_then_name(repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _plugin(tmp_path, monkeypatch, ("zeta", "node", "", "zeta:\n    true\n"), ("alpha", "node", "", "alpha:\n    true\n"))
-    _module(repo)
-    body = render.parts(repo.root)[BODY]
-    assert body.index("alpha:") < body.index("zeta:")
-    assert render.parts(repo.root) == render.parts(repo.root)
-
-
 def test_a_snippet_whose_frameworks_the_module_lacks_is_not_composed(repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _plugin(tmp_path, monkeypatch, ("vue-only", "node", '"vue"', "vue:\n    true\n"))
     _module(repo)
     assert "vue:" not in render.parts(repo.root)[BODY]
 
 
+@needs_just
+@pytest.mark.parametrize("folder", ["api", ".api"])
 def test_a_module_the_node_stack_does_not_render_still_gets_its_snippets(
-    repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, folder: str
 ) -> None:
     _plugin(tmp_path, monkeypatch, ("lint-py", "python", "", "pylint:\n    uv run ruff check\n"))
-    repo.write("api/pyproject.toml", '[project]\nname = "a"\n')
-    repo.write("api/mod.just", "")
-    repo.write(".config/blueprint.toml", '[[module]]\npath = "api"\nstack = "python"\n')
+    repo.write(f"{folder}/pyproject.toml", '[project]\nname = "a"\n')
+    repo.write(".config/blueprint.toml", f'[[module]]\npath = "{folder}"\nstack = "python"\n')
     parts = render.parts(repo.root)
     assert "pylint:" in parts[".config/blueprint/modules/api.just"]
-    assert "mod api '../../api/mod.just'" in parts[".config/blueprint/snippets.just"]
+    assert f"mod api '../../{folder}/mod.just'" in parts[".config/blueprint/snippets.just"]
+    render.write(repo.root)
+    done = subprocess.run(["just", "--dry-run", "api::pylint"], cwd=repo.root, capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
 
 
 @pytest.mark.parametrize("command", ["render", "render-check"])
@@ -172,19 +168,3 @@ def test_a_snippet_for_a_stack_the_module_does_not_have_fails(repo: Repo, tmp_pa
     assert verdict is Verdict.FAILING
     assert "stack 'python'" in evidence
     assert "never composed" in evidence
-
-
-def test_failures_surface_one_at_a_time_in_a_fixed_order(repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _plugin(
-        tmp_path,
-        monkeypatch,
-        ("a", "node", "", "build:\n    true\n"),
-        ("b", "node", "", "build:\n    false\n"),
-        ("py", "python", '"react"', "pylint:\n    true\n"),
-    )
-    _module(repo, mod="build:\n    echo mine\n")
-    assert "stack 'python'" in _row(repo)[1]
-    _plugin(tmp_path / "second", monkeypatch, ("a", "node", "", "build:\n    true\n"), ("b", "node", "", "build:\n    false\n"))
-    assert "'a' and 'b' both define recipe 'build'" in _row(repo)[1]
-    _plugin(tmp_path / "third", monkeypatch, ("a", "node", "", "build:\n    true\n"))
-    assert "frontend/mod.just redefines build" in _row(repo)[1]

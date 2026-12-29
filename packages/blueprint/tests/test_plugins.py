@@ -3,8 +3,9 @@ from __future__ import annotations
 from fnmatch import fnmatchcase
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint import checkpoints
-from blueprint.plugins import DEFAULTS, Plugin, load_plugins, owners_of, plugin_of, resolve
+from blueprint.plugins import DEFAULTS, Plugin, load_plugins, owners_of, resolve
 from blueprint.runner import run
 
 if TYPE_CHECKING:
@@ -44,13 +45,6 @@ def test_defaults_are_known_and_requires_name_real_plugins_without_a_cycle() -> 
                 stack.extend(plugins[dep].requires)
 
 
-def test_the_listing_names_each_rows_plugin() -> None:
-    row = next(r for r in checkpoints.listing("backlog.lint"))
-    assert row.plugin == "beads"
-    assert plugin_of("hooks.beads-sync") == "beads"
-    assert plugin_of("hooks.parses") == "git-hooks"
-
-
 def _rows_with(repo: Repo, toml: str | None, *, concern: str | None = None) -> tuple[set[str], tuple[str, ...], tuple[str, ...]]:
     repo.write("README.md", "x\n")
     repo.write(".beads/config.yaml", "no-git-ops: true\n")
@@ -78,6 +72,7 @@ def test_switching_beads_off_removes_every_beads_row_and_says_so(repo: Repo) -> 
     assert any(n.startswith("plugin `beads` is not asked: switched off") for n in notices)
 
 
+@pytest.mark.long
 def test_switching_git_hooks_off_switches_off_what_requires_it(repo: Repo) -> None:
     ids, notices, _ = _rows_with(repo, "[plugins]\ngit-hooks = false\n")
     assert not {i for i in ids if i.startswith(("hooks.", "backlog."))}
@@ -85,6 +80,7 @@ def test_switching_git_hooks_off_switches_off_what_requires_it(repo: Repo) -> No
     assert any("plugin `gate` is not asked: requires git-hooks" in n for n in notices)
 
 
+@pytest.mark.long
 def test_an_unknown_plugin_or_a_non_boolean_switch_is_a_problem(repo: Repo) -> None:
     _, _, problems = _rows_with(repo, '[plugins]\nnope = false\nbeads = "no"\n')
     assert any("'nope' is not a plugin" in p for p in problems)

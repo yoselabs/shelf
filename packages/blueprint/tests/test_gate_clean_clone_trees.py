@@ -1,17 +1,21 @@
 from __future__ import annotations
 
 import itertools
+import os
+import tempfile
+import time
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint.concerns.gate import gate_clone
 from blueprint.model import Verdict
+from blueprint.scratch_root import OWNER, SNAPSHOT_PREFIX, UNOWNED_AFTER, scratch_root
 
 from packages.blueprint.tests.gate_support import verdict_of
 
 if TYPE_CHECKING:
-    import pytest
     from blueprint.testing import Repo
 
 
@@ -84,3 +88,56 @@ def test_the_working_tree_copy_keeps_symlinks_as_symlinks(repo: Repo) -> None:
     repo.env[gate_clone.TREE_ENV] = gate_clone.WORKING_TREE
     verdict, evidence = verdict_of(repo, "gate.clean-clone", audit=True)
     assert verdict is Verdict.PASSING, evidence
+
+
+@pytest.fixture
+def temp(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    return tmp_path
+
+
+def _left_behind(temp: Path, name: str, *, age: float = 0, owned: bool = False) -> Path:
+    folder = temp / name
+    folder.mkdir()
+    if owned:
+        (temp / f"{name}{OWNER}").touch()
+    then = time.time() - age
+    os.utime(folder, (then, then))
+    return folder
+
+
+def test_the_next_run_removes_what_a_killed_run_left(temp: Path) -> None:
+    killed = _left_behind(temp, "blueprint-gate-killed", owned=True)
+    old = _left_behind(temp, f"{SNAPSHOT_PREFIX}old", age=UNOWNED_AFTER + 60)
+    with scratch_root():
+        assert not killed.exists()
+        assert not old.exists()
+
+
+def test_a_live_run_and_a_recent_unmarked_folder_are_left_alone(temp: Path) -> None:
+    recent = _left_behind(temp, "blueprint-gate-recent")
+    other = _left_behind(temp, "somebody-else", age=UNOWNED_AFTER + 60)
+    with scratch_root() as live, scratch_root():
+        assert not list(Path(live).iterdir())
+        assert recent.is_dir()
+        assert other.is_dir()
+    assert not Path(live).exists()
+    assert not list(temp.glob(f"blueprint-*{OWNER}"))
+
+
+def test_a_run_that_is_ending_survives_another_runs_cleanup(temp: Path) -> None:
+    close = os.close
+    swept: list[bool] = []
+
+    def close_then_another_run_starts(descriptor: int) -> None:
+        close(descriptor)
+        if not swept:
+            swept.append(True)
+            with scratch_root():
+                pass
+
+    with pytest.MonkeyPatch.context() as patch, scratch_root() as own:
+        patch.setattr(os, "close", close_then_another_run_starts)
+
+    assert swept
+    assert not Path(own).exists()

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Bump blueprint's version, emit its inventory, and verify committed inventory freshness before tagging.
 
-`bump X.Y.Z` edits `packages/blueprint/pyproject.toml` (`version`), `catalog/blueprint.toml` (`release`) and the CHANGELOG heading
+`bump X.Y.Z` edits `pyproject.toml` (`version`), `catalog/blueprint.toml` (`release`) and the CHANGELOG heading
 (`## Unreleased` becomes `## X.Y.Z`; absent, the heading is added), then runs `uv lock`, exports the advertised tool versions from it
 (`tools/tool_versions`), runs the catalog projection (`uv run python tools/catalog/catalog.py`) and emits the packaged release inventory.
 It commits nothing.
@@ -11,7 +11,8 @@ tag locally or on origin) and prints EVERY failure with the command that fixes i
 and again on the merge commit, so a package that moved after `emit` is found while it is still one commit to fix.
 `tag X.Y.Z` cuts the annotated tag `blueprint-vX.Y.Z` on HEAD, only when HEAD declares that version and no version file has an uncommitted
 change, the committed inventory matches that commit's manifests and policy, and a green replay record exists for HEAD
-(`tools/consumer_replay/consumer_replay.py`, owner ruling 2026-12-22); it never pushes. Its refusals name the fix command.
+(`tools/consumer_replay/consumer_replay.py`, owner ruling 2026-12-22). A trial may be reused after release-only version and note changes,
+unchanged consumer commits and a green upgrade without verification. It never pushes. Its refusals name the fix command.
 Run through `uv run python -I` to use the workspace Blueprint engine.
 """
 
@@ -29,21 +30,42 @@ from typing import TYPE_CHECKING
 from blueprint.release_inventory import Inventory, build_inventory
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "consumer_replay"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import consumer_replay
+from gate_runner_python.graph import member_paths, package_path, repository, workspace_root
+
+from tools.release_blueprint import inventory_check
+from tools.workspace import revision_members, revision_package
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
 
-SHELF = Path(__file__).resolve().parents[2]
-PYPROJECT = "packages/blueprint/pyproject.toml"
+SHELF = repository(Path(__file__).resolve().parents[2])
+PYPROJECT = "pyproject.toml"
 CATALOG_ENTRY = "catalog/blueprint.toml"
-CHANGELOG = "packages/blueprint/CHANGELOG.md"
-INVENTORY = "packages/blueprint/src/blueprint/data/release_inventory.json"
-TOOL_VERSIONS = "packages/blueprint/src/blueprint/tool_versions.toml"
-POLICY = "packages/blueprint/src/blueprint/shelf_sources.toml"
-VERSION_FILES = [PYPROJECT, CATALOG_ENTRY, CHANGELOG, "catalog/README.md", "uv.lock", INVENTORY, TOOL_VERSIONS]
+CHANGELOG = "CHANGELOG.md"
+INVENTORY = "src/blueprint/data/release_inventory.json"
+TOOL_VERSIONS = "src/blueprint/tool_versions.toml"
+POLICY = "src/blueprint/shelf_sources.toml"
 SEMVER = re.compile(r"\d+\.\d+\.\d+")
 TIMEOUT = 600.0
+
+
+def blueprint_file(repo: Path, relative: str) -> Path:
+    return package_path(repo, "blueprint") / relative
+
+
+def version_files(repo: Path) -> list[str]:
+    return [
+        *(blueprint_file(repo, p).relative_to(repo).as_posix() for p in (PYPROJECT, CHANGELOG, INVENTORY, TOOL_VERSIONS)),
+        CATALOG_ENTRY,
+        "catalog/README.md",
+        (workspace_root(repo) / "uv.lock").relative_to(repo).as_posix(),
+    ]
+
+
+def revision_file(repo: Path, rev: str, relative: str) -> str:
+    return f"{revision_package(repo, rev, 'blueprint', git)}/{relative}"
 
 
 class ReleaseProblem(Exception):  # noqa: N818
@@ -63,7 +85,7 @@ def run(argv: list[str], cwd: Path) -> None:
 
 
 def git(repo: Path, *args: str) -> str:
-    done = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=False, timeout=TIMEOUT)
+    done = subprocess.run(["git", *args], cwd=repository(repo), capture_output=True, text=True, check=False, timeout=TIMEOUT)
     if done.returncode:
         sys.exit(f"release-blueprint: git {' '.join(args)} failed: {done.stderr.strip()}")
     return done.stdout
@@ -82,12 +104,13 @@ def changelog_heading(text: str, version: str) -> str:
 
 
 def emit_inventory(repo: Path) -> None:
+    repo = repository(repo)
     inventory = build_inventory(
         {path.relative_to(repo).as_posix(): path.read_text(encoding="utf-8") for path in _manifest_paths(repo)},
         {},
-        removal_map=(repo / POLICY).read_text(encoding="utf-8"),
+        removal_map=(blueprint_file(repo, POLICY)).read_text(encoding="utf-8"),
     )
-    destination = repo / INVENTORY
+    destination = blueprint_file(repo, INVENTORY)
     problems = inventory.policy.problems({package.name for package in inventory.packages})
     if destination.exists():
         try:
@@ -107,16 +130,20 @@ def _manifest_paths(repo: Path) -> list[Path]:
         ["git", "rev-parse", "--is-inside-work-tree"], cwd=repo, capture_output=True, text=True, check=False, timeout=TIMEOUT
     )
     if probe.returncode == 0 and probe.stdout.strip() == "true":
-        return [repo / path for path in git(repo, "ls-files", "-z", "--", ":(glob)packages/*/pyproject.toml").split("\0") if path]
+        tracked = set(git(repo, "ls-files", "-z").split("\0"))
+        return [
+            repo / directory / "pyproject.toml" for directory in member_paths(repo).values() if f"{directory}/pyproject.toml" in tracked
+        ]
     if "not a git repository" not in probe.stderr:
         sys.exit(f"release-blueprint: cannot enumerate tracked manifests: {probe.stderr.strip() or probe.stdout.strip()}")
-    return sorted(repo.glob("packages/*/pyproject.toml"))
+    return [repo / directory / "pyproject.toml" for directory in member_paths(repo).values()]
 
 
 def bump(repo: Path, version: str, run: Callable[[list[str], Path], None] = run) -> None:
+    repo = repository(repo)
     if not SEMVER.fullmatch(version):
         sys.exit(f"release-blueprint: {version!r} is not X.Y.Z")
-    pyproject = repo / PYPROJECT
+    pyproject = blueprint_file(repo, PYPROJECT)
     current = declared(pyproject.read_text(encoding="utf-8"))
     if parse(version) <= parse(current):
         sys.exit(f"release-blueprint: {version} is not newer than the current {current}")
@@ -129,11 +156,11 @@ def bump(repo: Path, version: str, run: Callable[[list[str], Path], None] = run)
         re.sub(r'^release = "[^"]+"', f'release = "blueprint-v{version}"', entry.read_text(encoding="utf-8"), count=1, flags=re.MULTILINE),
         encoding="utf-8",
     )
-    log = repo / CHANGELOG
+    log = blueprint_file(repo, CHANGELOG)
     log.write_text(changelog_heading(log.read_text(encoding="utf-8"), version), encoding="utf-8")
-    run(["uv", "lock"], repo)
-    run(["python3", "-I", "tools/tool_versions/tool_versions.py"], repo)
-    run(["uv", "run", "python", "tools/catalog/catalog.py"], repo)
+    run(["uv", "lock"], workspace_root(repo))
+    run(["python3", "-I", "tools/tool_versions/tool_versions.py"], workspace_root(repo))
+    run(["uv", "run", "python", "tools/catalog/catalog.py"], workspace_root(repo))
     emit_inventory(repo)
 
 
@@ -155,15 +182,14 @@ def _release_inventory_delta(recorded: Inventory, current: Inventory) -> str:
 
 
 def _verify_release_inventory(repo: Path, commit: str) -> None:
-    paths = git(repo, "ls-tree", "-r", "--name-only", commit, "--", "packages").splitlines()
-    manifests = {
-        path: git(repo, "show", f"{commit}:{path}")
-        for path in paths
-        if len(PurePosixPath(path).parts) == 3 and PurePosixPath(path).name == "pyproject.toml"
-    }
-    current = build_inventory(manifests, {}, removal_map=git(repo, "show", f"{commit}:{POLICY}"))
+    paths = [f"{directory}/pyproject.toml" for directory in revision_members(repo, commit, git).values()]
+    manifests = {path: git(repo, "show", f"{commit}:{path}") for path in paths if PurePosixPath(path).name == "pyproject.toml"}
     try:
-        recorded = Inventory.from_json(git(repo, "show", f"{commit}:{INVENTORY}"))
+        recorded, current = inventory_check.inventories(
+            manifests,
+            git(repo, "show", f"{commit}:{revision_file(repo, commit, POLICY)}"),
+            git(repo, "show", f"{commit}:{revision_file(repo, commit, INVENTORY)}"),
+        )
     except (TypeError, ValueError) as error:
         msg = f"release-blueprint: committed release inventory unreadable: {error}; fix: `{EMIT_CMD}`, commit the result"
         raise ReleaseProblem(msg) from error
@@ -177,22 +203,24 @@ def _verify_release_inventory(repo: Path, commit: str) -> None:
 
 
 def _verify_head_declares(repo: Path, commit: str, version: str) -> None:
-    at_head = declared(git(repo, "show", f"{commit}:{PYPROJECT}"))
+    at_head = declared(git(repo, "show", f"{commit}:{revision_file(repo, commit, PYPROJECT)}"))
     if at_head != version:
         msg = f"release-blueprint: HEAD declares blueprint {at_head}, not {version}; fix: `{RUN} bump {version}`, commit it"
         raise ReleaseProblem(msg)
 
 
 def _verify_committed(repo: Path) -> None:
-    dirty = git(repo, "status", "--porcelain", "--", *VERSION_FILES).strip()
+    dirty = git(repo, "status", "--porcelain", "--", *version_files(repo)).strip()
     if dirty:
-        files = " ".join(VERSION_FILES)
+        files = " ".join(version_files(repo))
         msg = f"release-blueprint: version files have uncommitted changes; fix: `git add -A -- {files}` and commit:\n{dirty}"
         raise ReleaseProblem(msg)
 
 
 def _verify_changelog(repo: Path, commit: str, version: str) -> None:
-    if not re.search(rf"^## {re.escape(version)}[ \t]*$", git(repo, "show", f"{commit}:{CHANGELOG}"), re.MULTILINE):
+    if not re.search(
+        rf"^## {re.escape(version)}[ \t]*$", git(repo, "show", f"{commit}:{revision_file(repo, commit, CHANGELOG)}"), re.MULTILINE
+    ):
         msg = f"release-blueprint: {CHANGELOG} has no `## {version}` heading; fix: `{RUN} bump {version}`, commit it"
         raise ReleaseProblem(msg)
 
@@ -227,6 +255,7 @@ def _verify_tag_absent(repo: Path, version: str) -> None:
 
 
 def check(repo: Path, version: str) -> list[str]:
+    repo = repository(repo)
     commit = git(repo, "rev-parse", "HEAD").strip()
     steps: list[Callable[[], None]] = [
         lambda: _verify_head_declares(repo, commit, version),
@@ -246,6 +275,7 @@ def check(repo: Path, version: str) -> list[str]:
 
 
 def tag(repo: Path, version: str) -> None:
+    repo = repository(repo)
     commit = git(repo, "rev-parse", "HEAD").strip()
     try:
         _verify_head_declares(repo, commit, version)

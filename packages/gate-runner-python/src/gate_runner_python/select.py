@@ -16,12 +16,17 @@ from gate_runner_python.graph import (
     Exporter,
     ExportError,
     extract_base,
+    local_path,
+    member_dirs,
+    owner,
     package_exports,
     root_config,
     touched_between,
     workspace,
+    workspace_root,
 )
 from gate_runner_python.rules import SKIPPED_DIRS, Rules, matches
+from gate_runner_python.suite_reads import with_test_readers
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
@@ -59,16 +64,12 @@ def affected_packages(
 ) -> set[str]:
     if changed is None:
         return set(workspace(repo)[0])
-    return _reached(repo, changed, lock, rules or Rules.load(repo))
+    return _reached(repo, [local_path(repo, p) for p in changed], lock, rules or Rules.load(repo))
 
 
-def _in_package(path: str, graph: dict[str, set[str]]) -> bool:
-    parts = path.split("/")
-    return parts[0] == "packages" and len(parts) > 2 and parts[1] in graph
-
-
-def _package_doc(path: str, graph: dict[str, set[str]]) -> bool:
-    return _in_package(path, graph) and path.split("/")[2:] in PACKAGE_DOCS
+def _package_doc(path: str, graph: dict[str, str]) -> bool:
+    name = owner(path, graph)
+    return name is not None and path.removeprefix(graph[name] + "/").split("/") in PACKAGE_DOCS
 
 
 def _mapped(path: str, graph: dict[str, set[str]], rules: Rules) -> set[str] | None:
@@ -76,18 +77,32 @@ def _mapped(path: str, graph: dict[str, set[str]], rules: Rules) -> set[str] | N
     return readers if readers is not None and readers <= graph.keys() else None
 
 
+def _package_change(path: str, name: str, plugins: set[str], rules: Rules, directory: str) -> tuple[set[str], set[str]]:
+    if path.startswith(f"{directory}/tests/") and path.endswith(".py"):
+        return (rules.readers(path) or set()) | ({name} if name in plugins else set()), {name}
+    return {name}, set()
+
+
 def _reached(repo: Path, changed: list[str], lock: Callable[[], set[str] | None] | None, rules: Rules) -> set[str]:
     graph, plugins = workspace(repo)
+    directories = member_dirs(repo)
+    rules = rules if rules.known_files is not None else with_test_readers(repo, rules, set(graph), plugins)
     every = sorted(graph)
     touched: set[str] = set()
+    private: set[str] = set()
     from_lock: set[str] | None = None
     asked = False
-    for path in (p for p in changed if not _package_doc(p, graph)):
-        if _in_package(path, graph):
-            touched.add(path.split("/")[1])
-        elif not rules.observable(path):
+    for path in changed:
+        if _package_doc(path, directories):
             continue
-        elif path in LOCK_FILES and lock is not None:
+        if (name := owner(path, directories)) is not None:
+            propagated, isolated = _package_change(path, name, plugins, rules, directories[name])
+            touched.update(propagated if propagated <= graph.keys() else every)
+            private.update(isolated)
+            continue
+        if not rules.observable(path):
+            continue
+        if path in LOCK_FILES and lock is not None:
             if not asked:
                 from_lock, asked = lock(), True
             touched.update(every if from_lock is None else from_lock & graph.keys())
@@ -95,9 +110,10 @@ def _reached(repo: Path, changed: list[str], lock: Callable[[], set[str] | None]
             touched.update(readers)
         else:
             touched.update(every)
-    if touched & plugins:
-        touched.update(every)
+    return _dependents(graph, touched | (set(every) if touched & plugins else set())) | private
 
+
+def _dependents(graph: dict[str, set[str]], touched: set[str]) -> set[str]:
     dependents: dict[str, set[str]] = {d: set() for d in graph}
     for d, deps in graph.items():
         for dep in deps:
@@ -113,26 +129,43 @@ def _reached(repo: Path, changed: list[str], lock: Callable[[], set[str] | None]
 def wideners(repo: Path, changed: list[str], rules: Rules | None = None) -> list[str]:
     rules = rules or Rules.load(repo)
     graph = workspace(repo)[0]
+    directories = member_dirs(repo)
     return [
-        p for p in changed if not _in_package(p, graph) and rules.observable(p) and p not in LOCK_FILES and _mapped(p, graph, rules) is None
+        path
+        for path in changed
+        if owner(local := local_path(repo, path), directories) is None
+        and rules.observable(local)
+        and local not in LOCK_FILES
+        and _mapped(local, graph, rules) is None
     ]
 
 
 def affected(
     repo: Path, changed: list[str] | None, lock: Callable[[], set[str] | None] | None = None, rules: Rules | None = None
 ) -> list[str]:
+    return selection(repo, changed, lock, rules)[0]
+
+
+def selection(
+    repo: Path, changed: list[str] | None, lock: Callable[[], set[str] | None] | None = None, rules: Rules | None = None
+) -> tuple[list[str], set[str]]:
     rules = rules or Rules.load(repo)
     if changed is None:
-        return everything(repo, rules)
-    seen = affected_packages(repo, changed, lock, rules)
-    tests = (f"packages/{d}/tests" for d in sorted(seen) if (repo / "packages" / d / "tests").is_dir())
-    return [*_fitness(repo, changed, rules), *tests]
+        return everything(repo, rules), set(workspace(repo)[0])
+    changed = [local_path(repo, p) for p in changed]
+    graph, plugins = workspace(repo)
+    rules = rules if rules.known_files is not None else with_test_readers(repo, rules, set(graph), plugins)
+    seen = _reached(repo, changed, lock, rules)
+    directories = member_dirs(repo)
+    tests = (f"{directories[d]}/tests" for d in sorted(seen) if (repo / directories[d] / "tests").is_dir())
+    return [*_fitness(repo, changed, rules), *tests], seen
 
 
 def everything(repo: Path, rules: Rules | None = None) -> list[str]:
     rules = rules or Rules.load(repo)
     graph, _ = workspace(repo)
-    tests = (f"packages/{d}/tests" for d in sorted(graph) if (repo / "packages" / d / "tests").is_dir())
+    directories = member_dirs(repo)
+    tests = (f"{directories[d]}/tests" for d in sorted(graph) if (repo / directories[d] / "tests").is_dir())
     return [*([rules.repo_tests] if rules.repo_tests else []), *tests]
 
 
@@ -149,7 +182,10 @@ def reach(repo: Path, count: int, exporter: Exporter = package_exports, rules: R
                 extract_base(repo, sha, Path(new))
             except ExportError:
                 continue
-            reached = affected_packages(Path(new), changed, lambda: touched_between(Path(old), Path(new), exporter), rules)
+            root = workspace_root(Path(new))
+            prefix = root.relative_to(Path(new)).as_posix()
+            local = [p.removeprefix(prefix + "/") for p in changed] if prefix != "." else changed
+            reached = affected_packages(root, local, lambda: touched_between(Path(old), Path(new), exporter), rules)
         rows.append((sha, len(changed), len(reached)))
     return rows
 
@@ -163,8 +199,10 @@ def _closure(graph: dict[str, set[str]], start: str) -> set[str]:
     return seen
 
 
-def _hash_tree(digest: hashlib._Hash, root: Path, base: Path) -> None:
+def _hash_tree(digest: hashlib._Hash, root: Path, base: Path, *, private_tests: Path | None = None) -> None:
     for path in sorted(p for p in root.rglob("*") if p.is_file() and "__pycache__" not in p.parts):
+        if private_tests is not None and path.is_relative_to(private_tests) and path.suffix == ".py":
+            continue
         digest.update(str(path.relative_to(base)).encode())
         digest.update(path.read_bytes())
 
@@ -180,7 +218,8 @@ def _exports(repo: Path, packages: set[str], exporter: Exporter) -> dict[str, st
 
 def _wanted(graph: dict[str, set[str]], rules: Rules | None, repo: Path) -> list[str]:
     mapped = {rel for name in graph for rel in (rules.read_files(repo, name) if rules else ())}
-    return [*(f"packages/{name}" for name in sorted(graph)), *sorted(mapped), *LOCK_FILES_HASHED]
+    directories = member_dirs(repo)
+    return [*(directories[name] for name in sorted(graph)), *sorted(mapped), *LOCK_FILES_HASHED]
 
 
 def _tree_ids(repo: Path, wanted: list[str], env: Mapping[str, str] | None) -> dict[str, str] | None:
@@ -189,7 +228,7 @@ def _tree_ids(repo: Path, wanted: list[str], env: Mapping[str, str] | None) -> d
     tree = working_tree(repo, env)
     if tree is None:
         return None
-    done = capture(["git", "ls-tree", "-z", tree, "--", *wanted], cwd=repo, env=env, timeout=GIT_TIMEOUT)
+    done = capture(["git", "ls-tree", "-r", "-z", tree, "--", *wanted], cwd=repo, env=env, timeout=GIT_TIMEOUT)
     if done.exit != 0:
         return None
     ids: dict[str, str] = {}
@@ -209,11 +248,20 @@ def fingerprint(
     *,
     env: Mapping[str, str] | None = None,
 ) -> str:
-    return _fingerprint(repo, graph, package, exports, rules, ids=_tree_ids(repo, _wanted(graph, rules, repo), env))
+    rules = with_test_readers(repo, rules or Rules.load(repo), set(graph), workspace(repo)[1])
+    ids = _tree_ids(repo, _wanted(graph, rules, repo), env)
+    return _fingerprint(repo, graph, package, exports, rules, directories=member_dirs(repo), ids=ids)
 
 
 def _fingerprint(
-    repo: Path, graph: dict[str, set[str]], package: str, exports: dict[str, str] | None, rules: Rules | None, *, ids: dict[str, str] | None
+    repo: Path,
+    graph: dict[str, set[str]],
+    package: str,
+    exports: dict[str, str] | None,
+    rules: Rules | None,
+    *,
+    directories: dict[str, str],
+    ids: dict[str, str] | None,
 ) -> str:
     digest = hashlib.sha256()
 
@@ -224,10 +272,14 @@ def _fingerprint(
             digest.update((repo / rel).read_bytes())
 
     for name in sorted(_closure(graph, package)):
+        directory = directories[name]
+        prefix = f"{directory}/"
         if ids is not None:
-            digest.update(f"{name}@{ids.get(f'packages/{name}', '')}".encode())
+            for rel, oid in sorted(ids.items()):
+                if rel.startswith(prefix) and (name == package or not rel.startswith(f"{prefix}tests/") or not rel.endswith(".py")):
+                    digest.update(f"{rel}@{oid}".encode())
         else:
-            _hash_tree(digest, repo / "packages" / name, repo)
+            _hash_tree(digest, repo / directory, repo, private_tests=repo / directory / "tests" if name != package else None)
         if exports is not None:
             digest.update(f"{name}:{exports[name]}".encode())
         for rel in rules.read_files(repo, name) if rules else ():
@@ -247,18 +299,31 @@ def _fingerprint(
     return digest.hexdigest()
 
 
-def plan(repo: Path, paths: list[str], exporter: Exporter = package_exports, env: Mapping[str, str] | None = None) -> list[tuple[str, str]]:
-    graph, _ = workspace(repo)
-    keyed = {name for p in paths if p.startswith("packages/") for name in _closure(graph, p.split("/")[1])}
+def plan(
+    repo: Path, paths: list[str], exporter: Exporter = package_exports, env: Mapping[str, str] | None = None, *, rules: Rules | None = None
+) -> list[tuple[str, str]]:
+    graph, plugins = workspace(repo)
+    directories = member_dirs(repo)
+    keyed = {name for p in paths if (package := owner(p, directories)) is not None for name in _closure(graph, package)}
     exports = _exports(repo, keyed, exporter)
-    rules = Rules.load(repo)
-    ids = _tree_ids(repo, _wanted(graph, rules, repo), env) if any(p.startswith("packages/") for p in paths) else None
-    return [(p, _fingerprint(repo, graph, p.split("/")[1], exports, rules, ids=ids) if p.startswith("packages/") else "") for p in paths]
+    rules = rules or Rules.load(repo)
+    rules = rules if rules.known_files is not None else with_test_readers(repo, rules, set(graph), plugins)
+    ids = _tree_ids(repo, _wanted(graph, rules, repo), env) if keyed else None
+    return [
+        (
+            p,
+            _fingerprint(repo, graph, package, exports, rules, directories=directories, ids=ids)
+            if (package := owner(p, directories))
+            else "",
+        )
+        for p in paths
+    ]
 
 
 def wide_alarm(repo: Path, paths: list[str]) -> str | None:
     total = len(workspace(repo)[0])
-    suites = sum(1 for p in paths if p.startswith("packages/"))
+    directories = member_dirs(repo)
+    suites = sum(1 for p in paths if owner(p, directories) is not None)
     if too_wide(suites, total):
         return f"this change reaches {suites} of {total} package suites (over half): a hub, a bump or a config change; meant?"
     return None

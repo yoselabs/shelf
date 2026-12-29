@@ -13,7 +13,7 @@ if TYPE_CHECKING:
     from any_arch import Hit, Source
 
 _ROOT = Path(__file__).resolve().parent.parent
-_SCOPE = ("packages/*/src/**/*.py", "tools/*.py")
+_SCOPE = ("{member}/src/**/*.py", "tools/*.py")
 
 _WALL_CLOCK_DELTA = {
     f"packages/{key}": Row(reason)
@@ -108,6 +108,7 @@ DEFAULT_STR = Rule(
 )
 
 
+@pytest.mark.slow(budget=45, reason="a release run on a busy box measured 24 s on the clock")
 @pytest.mark.parametrize("rule", [UTC_OLD, NAIVE_NOW, WALL_DELTA, DEFAULT_STR], ids=lambda rule: rule.name)
 def test_the_repo_has_no_unlisted_time_or_json_hazard_and_no_row_is_stale(rule: Rule) -> None:
     check(rule, _ROOT)

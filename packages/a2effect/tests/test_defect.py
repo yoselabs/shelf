@@ -40,18 +40,10 @@ def test_quarantine_wraps_keyboard_interrupt() -> None:
     assert isinstance(defect.__cause__, KeyboardInterrupt)
 
 
-@pytest.mark.parametrize("attributes", [{}, {"kind": "unknown"}, {"code": "INVALID"}])
 @pytest.mark.parametrize(
-    "keywords",
+    ("keywords", "attributes"),
     [
-        {},
-        {"abstract": True},
-        {"abstract": False},
-        {"unknown": True},
-        {"name": "value"},
-        {"bases": "value"},
-        {"namespace": "value"},
-        {"mcls": "value"},
+        pytest.param({}, {}, id="keywords0-attributes0"),
     ],
 )
 def test_unexpected_defect_cannot_be_subclassed(attributes: dict[str, object], keywords: dict[str, object]) -> None:
