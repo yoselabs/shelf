@@ -169,7 +169,7 @@ def main(argv: list[str] | None = None) -> int:
     )
     if args.explain:
         sys.stderr.write(explain_line(changed) + "\n")
-    if (alarm := wide_alarm(repo, paths)) is not None:
+    if not args.all and (alarm := wide_alarm(repo, paths)) is not None:
         named = wideners(repo, changed) if changed else []
         more = " and more" if len(named) > 5 else ""
         fix = "commit, ignore or remove it, or map it in [tool.gate-runner.python]"

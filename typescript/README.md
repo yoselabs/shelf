@@ -11,6 +11,6 @@ Use one cube from another repository:
 
 Cubes name each other by git ref; the workspace root maps them back to `workspace:*` for local work. In a consumer's vitest, add `test: { server: { deps: { inline: [/@shelf\//] } } }`.
 
-`just ui::lint`, `ui::types`, `ui::test`, `ui::deps`, `ui::arch`, `ui::build-check` and the rest are the gate's node steps for this folder; `pnpm schemas` and `pnpm build` rewrite the page and schemas in `python/factory-ui`, which the build check refuses to leave stale.
+`just typescript::lint`, `typescript::types`, `typescript::test`, `typescript::deps`, `typescript::arch`, `typescript::build-check` and the rest are the gate's node steps for this folder; `pnpm schemas` and `pnpm build` rewrite the page and schemas in `python/factory-ui`, which the build check refuses to leave stale.
 
-`pnpm lint` (biome on the shelf's floor, `biome.jsonc` extends it) still reports findings in code moved as it was (non-null assertions, nested ternaries, cognitive complexity, descending CSS specificity); `just ui` leaves it out until they are fixed.
+`pnpm lint` (biome on the shelf's floor, `biome.jsonc` extends it) still reports findings in code moved as it was (non-null assertions, nested ternaries, cognitive complexity, descending CSS specificity). `just typescript::build` rebuilds the page; `just typescript::build-check` checks it without rewriting it.

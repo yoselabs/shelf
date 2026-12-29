@@ -17,6 +17,7 @@ from blueprint import (
     gate_graph,
     gate_inputs,
     gate_js,
+    gate_member,
     gate_py,
     guards_gate,
     images_gate,
@@ -194,7 +195,10 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
     base = (_TEMPLATES / "base.just").read_text()
     base = base.replace("@STEPS@", " ".join(f'"{s}"' for s in steps)).replace("@STEPS_ALL@", " ".join(f'"{s}"' for s in whole))
     base = base.replace("@PREFLIGHT_NAMES@", ", ".join(quick)).replace("@PREFLIGHT@", " ".join(f'"{s}"' for s in quick))
-    base = base.replace("@LABELS@", _label_flags(steps, whole, owners))
+    labels = _label_flags(steps, whole, owners)
+    if not labels and gate_member.workspace(repo / py_folder):
+        labels = "--invoked-from {{ invocation_directory() }} "
+    base = base.replace("@LABELS@", labels)
     base = base.replace("@TEST_ORDER@", _test_flags(steps))
     own = gate_graph.MINIMUM_VERSION.search(own_recipes.own_recipe_text(repo))
     base = base.replace("@MINIMUM@", "" if own else f"set minimum-version := '{gate_graph.MINIMUM_JUST}'\n\n")
@@ -224,6 +228,7 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
         rendered[INPUTS_PART] = inputs
     for name, _ in _stack_parts(repo):
         text = (_TEMPLATES / f"{name}.just").read_text()
+        text = gate_py.python_template(text, repo / py_folder)
         rendered[f"{FOLDER}/{name}.just"] = text + (
             "\n" + (_TEMPLATES / "python_arch.just").read_text() if name == "python" and arch else ""
         )

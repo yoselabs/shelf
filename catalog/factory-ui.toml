@@ -6,4 +6,4 @@ capability = "Stop carrying a TypeScript code base to serve a web page — the f
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Built from typescript/factory with the ui-* cubes (just ui rebuilds and refuses a stale page or schema). Moved from yosefactory typescript/ (factory-to-shelf plan). Born candidate."
+notes = "Built from typescript/factory with the ui-* cubes (just typescript::build rebuilds the page; just typescript::build-check refuses a stale page). Moved from yosefactory typescript/ (factory-to-shelf plan). Born candidate."

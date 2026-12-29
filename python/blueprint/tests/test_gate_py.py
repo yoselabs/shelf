@@ -99,7 +99,7 @@ def test_lint_runs_all_tools_and_preserves_first_failure(
         calls.append(command)
         return codes[len(calls) - 1]
 
-    monkeypatch.setattr(gate_py, "_call", lint_process)
+    monkeypatch.setattr(gate_py, "call_tool", lint_process)
     assert gate_py.lint(repo.root) == expected
     assert len(calls) == 2
 

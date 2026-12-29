@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
 
-from blueprint import config, gate_py, gate_units, release_coverage, toolchain, unit_runner
+from blueprint import config, gate_member, gate_py, gate_units, release_coverage, toolchain, unit_runner
 from blueprint.config import tool as blueprint_tool
 from blueprint.model import without_git_location
 from blueprint.projects import python_members
@@ -233,11 +233,11 @@ def run(
     execute: Execute = _execute,
     cache: Path | None = None,
 ) -> int:
-    env = without_git_location(env)
+    member, env = gate_member.test_scope(repo, without_git_location(env), split_paths(repo, pytest_args or "")[0], whole=whole)
     config = None if is_workspace(repo) else gate_units.load(repo)
     measuring = config is not None and bool(config.coverage)
     filtered = bool(pytest_args and shlex.split(pytest_args))
-    args, floor = _arguments(repo, pytest_args, whole=whole, measuring=measuring)
+    args, floor = gate_member.test_arguments(member, *_arguments(repo, pytest_args, whole=whole, measuring=measuring))
     chain = (
         _release_cache(repo, env["BLUEPRINT_RELEASE_CHAIN"], floor, env)
         if whole and not filtered and is_workspace(repo) and env.get("BLUEPRINT_RELEASE_CHAIN")
@@ -256,10 +256,13 @@ def run(
         repo, receipts=receipts, lease_root=lease_root, pytest_args=args, cache=where, whole=whole, unit_keys=unit_keys
     )
     code, plan = _Execution(repo, env, execute).planned(
-        _without_planner(repo, config, named, None if blank else where, unit_keys), plan_cmd, blank=blank
+        _without_planner(repo, config, named, None if blank else where, unit_keys),
+        None if plan_cmd is None else gate_member.planner(plan_cmd, member),
+        blank=blank,
     )
     if code != 0:
         return code
+    plan = gate_member.plan_for(plan, member)
     test_env = _environment(repo, env, whole=whole)
     if chain is not None:
         test_env["BLUEPRINT_RELEASE_RETRY"] = str(chain.retry)
