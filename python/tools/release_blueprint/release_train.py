@@ -342,7 +342,7 @@ def run_guard(release: Release, name: str, argv: list[str], accepted: str | None
 
 def _guard(release: Release, name: str, argv: list[str], accepted: str | None) -> None:
     if name == "check-all":
-        suite_reuse.run(release.repo, lambda step, command: run_guard(release, step, command, accepted))
+        suite_reuse.run(release.repo, release.tag, lambda step, command: run_guard(release, step, command, accepted))
     else:
         run_guard(release, name, argv, accepted)
 

@@ -68,6 +68,8 @@ class Steps:
         name = next((guard for guard, mark in zip(GUARDS, MARKS, strict=True) if mark in line), "")
         if not name:
             return 0
+        if name == "check-all":
+            assert "BLUEPRINT_RELEASE_CHAIN=blueprint-v0.26.1" in argv
         self.ran.append(name)
         log.parent.mkdir(parents=True, exist_ok=True)
         log.write_text(self.moves if name == "corpus-diff" else "", encoding="utf-8")

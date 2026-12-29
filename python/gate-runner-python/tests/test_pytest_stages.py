@@ -233,6 +233,96 @@ def test_failed_ids_survive_the_stage_report(project: Callable[..., Path]) -> No
     assert outcome.failed == ("test_b.py::test_b",)
 
 
+def test_release_retry_runs_only_failed_nodes_of_completed_suites(project: Callable[..., Path]) -> None:
+    root = project(a="def test_ok():\n    pass\ndef test_bad():\n    assert False\n")
+    env = {**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1", "BLUEPRINT_RELEASE_RETRY": str(root / "retry.json")}
+    first = _run(root, "test_a.py", env=env)
+    second = _run(root, "test_a.py", env=env)
+    assert not first.ok
+    assert not second.ok
+    assert first.tests == 2
+    assert second.tests == 1
+    assert second.failed == ("test_a.py::test_bad",)
+
+
+def test_release_recovery_receipts_the_original_suite_without_repeating_its_passes(
+    project: Callable[..., Path], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    root = project(
+        a="from pathlib import Path\n"
+        "def test_ok():\n    with Path('passes').open('a') as log:\n        log.write('x')\n"
+        "def test_flake():\n    seen = Path('seen')\n    if not seen.exists():\n        seen.touch()\n        assert False\n"
+    )
+    monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+    monkeypatch.setenv("BLUEPRINT_RELEASE_RETRY", str(root / "retry.json"))
+    receipts = root / "receipts.json"
+    args = [
+        "test",
+        "--cwd",
+        str(root),
+        "--receipts",
+        str(receipts),
+        "--",
+        sys.executable,
+        "-m",
+        "gate_runner_python",
+        "run",
+        "--workers",
+        "1",
+    ]
+    plan = "test_a.py\tkey\n"
+    assert gate_main(args, stdin=io.StringIO(plan)) == 1
+    assert not Receipts(receipts).has("test_a.py", "key")
+    assert gate_main(args, stdin=io.StringIO(plan)) == 0
+    assert Receipts(receipts).has("test_a.py", "key")
+    assert (root / "passes").read_text() == "x"
+
+
+@pytest.mark.parametrize("broken", ["collection", "plugin", "unconfigure", "maxfail", "wall"])
+def test_incomplete_release_suites_retry_whole(project: Callable[..., Path], broken: str) -> None:
+    root = project(a="def test_ok():\n    pass\ndef test_bad():\n    assert False\n")
+    env = {**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1", "BLUEPRINT_RELEASE_RETRY": str(root / "retry.json")}
+    if broken == "collection":
+        (root / "test_b.py").write_text("raise RuntimeError('collection')\n")
+    elif broken == "plugin":
+        (root / "conftest.py").write_text("def pytest_sessionfinish():\n    raise RuntimeError('plugin')\n")
+    elif broken == "unconfigure":
+        (root / "conftest.py").write_text("def pytest_unconfigure():\n    raise RuntimeError('plugin')\n")
+    first = _run(root, ".", env=env, extra=("--maxfail=1",) if broken == "maxfail" else (), wall=0.01 if broken == "wall" else 60)
+    assert not first.ok
+    (root / "test_b.py").unlink(missing_ok=True)
+    (root / "conftest.py").unlink(missing_ok=True)
+    second = _run(root, ".", env=env)
+    assert second.tests == 2
+    assert not second.ok
+
+
+def test_a_plugin_crash_discards_early_suite_pass_reports(project: Callable[..., Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    root = project(a="def test_ok():\n    pass\n")
+    (root / "conftest.py").write_text("def pytest_sessionfinish():\n    raise RuntimeError('plugin')\n")
+    passed = root / "passed"
+    monkeypatch.chdir(root)
+    monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+    monkeypatch.setenv("GATE_RUNNER_PASSED", str(passed))
+    monkeypatch.setenv("BLUEPRINT_RELEASE_RETRY", str(root / "retry.json"))
+    assert main(["run", "."]) == 1
+    assert passed.read_text() == ""
+
+
+@pytest.mark.slow(budget=60, reason="stops a real serial pytest stage after a completed parallel failure")
+def test_a_stopped_serial_suite_does_not_discard_a_completed_parallel_failure(project: Callable[..., Path]) -> None:
+    root = project(
+        a="def test_ok():\n    pass\ndef test_bad():\n    assert False\n",
+        b="import pytest, time\n@pytest.mark.serial\ndef test_serial():\n    time.sleep(30)\n",
+    )
+    retry = root / "retry.json"
+    env = {**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1", "BLUEPRINT_RELEASE_RETRY": str(retry)}
+    first = _run(root, "test_a.py", "test_b.py", env=env, wall=5)
+    assert not first.ok
+    assert first.stages[-1].stopped == "wall"
+    assert json.loads(retry.read_text()) == {"test_a.py": ["test_a.py::test_bad"]}
+
+
 @pytest.mark.parametrize("manifest", [True, False])
 def test_a_worker_stopped_at_maxfail_cannot_award_an_unstarted_serial_suite(project: Callable[..., Path], *, manifest: bool) -> None:
     root = project(a=PASSES, b=FAILS, c="import pytest\n\n@pytest.mark.serial\ndef test_serial():\n    pass\n")

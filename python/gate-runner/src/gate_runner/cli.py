@@ -183,6 +183,7 @@ def _run_planned(args: RunArguments, plan: list[tuple[str, str]], receipts: Rece
         if len(plan) - len(todo) > reported:
             reported = len(plan) - len(todo)
             notice(f"{reported} suite(s) skipped, unchanged since they passed")
+            _notice_reused(plan, todo)
         return todo
 
     if not left():
@@ -200,12 +201,21 @@ def _run_planned(args: RunArguments, plan: list[tuple[str, str]], receipts: Rece
     skipped, secs = len(plan) - len(todo), time.monotonic() - began
     notice(f"test: ran {len(todo)} of {len(plan)} suite(s), {skipped} unchanged since they passed -- {secs:.0f}s")
     if outcome.stopped:
+        if retry := os.environ.get("BLUEPRINT_RELEASE_RETRY"):
+            Path(retry).unlink(missing_ok=True)
         if outcome.stopped == "stall":
             notice(f"no output and no CPU for {args.stall:g} s; process tree stopped")
         else:
             notice(f"the runner was stopped by the {outcome.stopped} limit")
     results.record(receipts, todo, outcome, notice)
     return 0 if outcome.ok else 1
+
+
+def _notice_reused(plan: list[tuple[str, str]], todo: list[tuple[str, str]]) -> None:
+    if chain := os.environ.get("BLUEPRINT_RELEASE_CHAIN"):
+        for path, key in plan:
+            if (path, key) not in todo:
+                notice(f"reused {path}: same planner key passed in release chain {chain}")
 
 
 def _changed(args: argparse.Namespace) -> int:

@@ -56,10 +56,11 @@ class Outcome:
     durations: Mapping[str, float] = field(default_factory=dict)
     passed: tuple[str, ...] = ()
     failed: tuple[str, ...] = ()
+    untrusted: tuple[str, ...] = ()
 
     @property
     def ok(self) -> bool:
-        return all(_ok(stage) for stage in self.stages if stage.name != "quarantine")
+        return not self.untrusted and all(_ok(stage) for stage in self.stages if stage.name != "quarantine")
 
     @property
     def quarantined_failed(self) -> bool:
@@ -183,6 +184,8 @@ class _Results:
     failed: set[str] = field(default_factory=set)
     judged: bool = True
     tests: int = 0
+    incomplete: set[str] = field(default_factory=set)
+    untrusted: set[str] = field(default_factory=set)
 
     def reporting(self, path: Path, paths: Sequence[str], cwd: Path) -> str:
         suites = {name: str((cwd / name).resolve()) for name in paths}
@@ -195,6 +198,20 @@ class _Results:
         seen, deferred = _lanes(f"{folder}/{stage.name}.lanes.json")
         outcomes = _outcomes(f"{folder}/{stage.name}.outcomes.json")
         self.tests += _selected(outcomes)
+        if not stage.stopped and (_bad_files(outcomes, stage.returncode) is None or outcomes is None or outcomes.get("closed") is not True):
+            self.untrusted.add(stage.name)
+        if not (
+            stage.stopped is None
+            and stage.returncode in {0, 1, _NO_TESTS}
+            and outcomes is not None
+            and outcomes.get("clean") is True
+            and outcomes.get("complete") is True
+            and outcomes.get("closed") is True
+            and outcomes.get("maxfail") is False
+        ):
+            manifest = _outcomes(f"{folder}/{stage.name}.lanes.json")
+            remaining = strs(manifest.get("remaining")) if manifest is not None else ()
+            self.incomplete.update(remaining or ("",))
         if stage.name == "quarantine":
             return seen, False
         self.failed.update(strs(outcomes.get("failed")) if outcomes is not None else ())
@@ -216,8 +233,33 @@ class _Results:
 
     def outcome(self, stages: list[Stage], paths: Sequence[str], cwd: Path) -> Outcome:
         return Outcome(
-            tuple(stages), self.tests, self.seconds, _passed(paths, cwd, self.bad) if self.judged else (), tuple(sorted(self.failed))
+            tuple(stages),
+            self.tests,
+            self.seconds,
+            _passed(paths, cwd, self.bad) if self.judged else (),
+            tuple(sorted(self.failed)),
+            tuple(sorted(self.untrusted)),
         )
+
+    def save_retry(self, retry: Path, paths: Sequence[str], cwd: Path) -> None:
+        retry.parent.mkdir(parents=True, exist_ok=True)
+        blocked = failed_suites(paths, cwd, sorted(self.incomplete))
+        failures = failed_suites(paths, cwd, sorted(self.failed))
+        kept = {path: ids for path, ids in failures.items() if path not in blocked and "" not in self.incomplete and not self.untrusted}
+        retry.write_text(json.dumps(kept), encoding="utf-8")
+
+
+def _retry_paths(paths: Sequence[str], retry: Path | None) -> list[str]:
+    prior = _outcomes(str(retry)) if retry is not None else None
+    return [
+        node
+        for path in paths
+        for node in (
+            strs(prior.get(path))
+            if prior is not None and strs(prior.get(path)) and all("::" in node for node in strs(prior.get(path)))
+            else (path,)
+        )
+    ]
 
 
 def run_tests(
@@ -236,8 +278,13 @@ def run_tests(
     grow_to: int | None = None,
 ) -> Outcome:
     env = {k: v for k, v in env.items() if k != "PYTHONDONTWRITEBYTECODE"}
+    retry_name = env.pop("BLUEPRINT_RELEASE_RETRY", None)
+    retry = Path(retry_name) if retry_name else None
+    selected = _retry_paths(paths, retry)
+    if retry is not None:
+        retry.unlink(missing_ok=True)
     lanes = set(LANES)
-    pool = _sized_pool(paths, cwd, workers, on_output, grow_to=grow_to)
+    pool = _sized_pool(selected, cwd, workers, on_output, grow_to=grow_to)
     stages: list[Stage] = []
     results = _Results()
     scratch = tempfile.TemporaryDirectory()
@@ -266,7 +313,7 @@ def run_tests(
         slot = serial_slot(env=env, label=f"gate in {cwd}: {name}", say=_say) if alone else nullcontext(env)
         with slot as child:
             result = run_process(
-                _niced([*cmd, *paths], nice, child),
+                _niced([*cmd, *selected], nice, child),
                 cwd=cwd,
                 env=child,
                 on_stdout_chunk=None if forward is None else forward.feed,
@@ -284,4 +331,6 @@ def run_tests(
         if early or (result.timed_out and name == "parallel"):
             break
     scratch.cleanup()
+    if retry is not None:
+        results.save_retry(retry, paths, cwd)
     return results.outcome(stages, paths, cwd)

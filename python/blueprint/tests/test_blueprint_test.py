@@ -12,7 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint.__main__ import main
 
-from blueprint import config, gate_test, unit_runner
+from blueprint import config, gate_test, release_coverage, unit_runner
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -180,6 +180,143 @@ def test_test_all_plans_every_suite_of_a_workspace_and_ignores_receipts(repo: Re
     assert seen[1][1] == "tests\t\npackages/a/tests\t\n"
 
 
+def test_release_retries_keep_planner_keys_and_coverage_in_their_own_chain(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(release_coverage, "clean_head", lambda repo: "a" * 40)
+    repo.write("packages/a/pyproject.toml", _WORKSPACE)
+    repo.write("pyproject.toml", _WORKSPACE + "[tool.blueprint.test]\nfloor = 80\n")
+    env = {**repo.env, "BLUEPRINT_RELEASE_CHAIN": "blueprint-v0.51.0"}
+    seen: list[tuple[list[str], str | None, dict[str, str]]] = []
+
+    def execute(cmd: list[str], *, cwd: Path, stdin: str | None, env: dict[str, str]) -> tuple[int, str]:
+        seen.append((cmd, stdin, env))
+        if stdin is None:
+            return 0, "tests\t\npackages/a/tests\tk1\n"
+        if "gate_runner" in cmd:
+            Path(env["COVERAGE_FILE"]).write_text("kept", encoding="utf-8")
+            return 1, ""
+        return 0, ""
+
+    for _ in range(2):
+        assert gate_test.run(repo.root, env=env, receipts=repo.root / "everyday.json", lease_root=None, whole=True, execute=execute) == 1
+    runs = [(cmd, plan, child) for cmd, plan, child in seen if "gate_runner" in cmd]
+    assert len(runs) == 2
+    for cmd, plan, child in runs:
+        assert plan is not None
+        assert plan.splitlines()[0] == "tests\t"
+        assert plan.splitlines()[1].startswith("packages/a/tests\tk1-")
+        receipt = Path(cmd[cmd.index("--receipts") + 1])
+        assert receipt.is_relative_to(repo.root / ".blueprint-replay" / "blueprint-v0.51.0")
+        assert Path(child["COVERAGE_FILE"]).parent == receipt.parent
+        assert child["GATE_TEST_BUDGET"] == "strict"
+        assert "--gate-runner-skip-long" not in " ".join(cmd)
+        assert "--cov-append" in " ".join(cmd)
+    assert runs[0][2]["COVERAGE_FILE"] == runs[1][2]["COVERAGE_FILE"]
+    assert Path(runs[0][2]["COVERAGE_FILE"]).read_text(encoding="utf-8") == "kept"
+
+
+@pytest.mark.parametrize("change", ["version", "python", "tool", "plugins", "missing-coverage"])
+def test_release_receipts_cannot_outlive_their_runtime_or_coverage(repo: Repo, monkeypatch: pytest.MonkeyPatch, change: str) -> None:
+    monkeypatch.setattr(release_coverage, "clean_head", lambda repo: "a" * 40)
+    repo.write("packages/a/pyproject.toml", _WORKSPACE)
+    repo.write("pyproject.toml", _WORKSPACE + "[tool.blueprint.test]\nfloor = 80\n")
+    env = {**repo.env, "BLUEPRINT_RELEASE_CHAIN": "blueprint-v0.51.0"}
+    receipts: list[Path] = []
+
+    def execute(cmd: list[str], *, cwd: Path, stdin: str | None, env: dict[str, str]) -> tuple[int, str]:
+        if stdin is None:
+            return 0, "packages/a/tests\tk1\n"
+        if "gate_runner" in cmd:
+            receipt = Path(cmd[cmd.index("--receipts") + 1])
+            assert not receipt.exists() or json.loads(receipt.read_text(encoding="utf-8")) == {}
+            receipt.write_text("{}", encoding="utf-8")
+            Path(env["COVERAGE_FILE"]).write_text("data", encoding="utf-8")
+            receipts.append(receipt)
+        return 0, ""
+
+    assert gate_test.run(repo.root, env=env, receipts=None, lease_root=None, whole=True, execute=execute) == 0
+    if change == "version":
+        env["BLUEPRINT_RELEASE_CHAIN"] = "blueprint-v0.52.0"
+    elif change == "python":
+        monkeypatch.setattr(sys, "version", "changed")
+    elif change == "tool":
+        monkeypatch.setattr(gate_test.metadata, "version", lambda name: "changed")
+    elif change == "plugins":
+        env["PYTEST_PLUGINS"] = "changed"
+    else:
+        (receipts[0].parent / "coverage").unlink()
+    assert gate_test.run(repo.root, env=env, receipts=None, lease_root=None, whole=True, execute=execute) == 0
+    assert (receipts[0] == receipts[1]) is (change == "missing-coverage")
+
+
+def test_a_release_marker_cannot_make_filtered_tests_reusable(repo: Repo) -> None:
+    repo.write("packages/a/pyproject.toml", _WORKSPACE)
+    seen: list[tuple[list[str], str | None]] = []
+    assert (
+        gate_test.run(
+            repo.root,
+            env={**repo.env, "BLUEPRINT_RELEASE_CHAIN": "blueprint-v0.51.0"},
+            receipts=None,
+            lease_root=None,
+            whole=True,
+            pytest_args="-k one",
+            execute=_fake(seen),
+        )
+        == 0
+    )
+    assert seen[1][1] == "packages/a/tests\t\n"
+    assert not (repo.root / ".blueprint-replay").exists()
+
+
+@pytest.mark.parametrize("full_pass", [False, True])
+def test_changed_commit_never_reports_old_or_partial_coverage(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *, full_pass: bool
+) -> None:
+    repo.write("packages/a/pyproject.toml", _WORKSPACE)
+    repo.write("pyproject.toml", _WORKSPACE + "[tool.blueprint.test]\nfloor = 80\n")
+    head = "a" * 40
+    monkeypatch.setattr(release_coverage, "clean_head", lambda repo: head)
+    env = {**repo.env, "BLUEPRINT_RELEASE_CHAIN": "blueprint-v0.51.0"}
+    data: list[Path] = []
+    reports: list[Path] = []
+
+    def execute(cmd: list[str], *, cwd: Path, stdin: str | None, env: dict[str, str]) -> tuple[int, str]:
+        if stdin is None:
+            return 0, "packages/a/tests\tk1\n"
+        coverage = Path(env["COVERAGE_FILE"])
+        if "gate_runner" in cmd:
+            receipt = Path(cmd[cmd.index("--receipts") + 1])
+            before = json.loads(receipt.read_text(encoding="utf-8"))
+            if data:
+                assert bool(before.get("receipts")) is full_pass
+                assert not coverage.exists()
+            assert stdin is not None
+            key = stdin.strip().split("\t")[1]
+            receipt.write_text(json.dumps({"receipts": {"packages/a/tests": [key]}}), encoding="utf-8")
+            coverage.write_text(head, encoding="utf-8")
+            data.append(coverage)
+            return (0 if full_pass or len(data) > 1 else 1), ""
+        reports.append(coverage)
+        return 0, ""
+
+    assert gate_test.run(repo.root, env=env, receipts=None, lease_root=None, whole=True, execute=execute) == (0 if full_pass else 1)
+    head = "b" * 40
+    assert gate_test.run(repo.root, env=env, receipts=None, lease_root=None, whole=True, execute=execute) == 0
+    assert data[0] != data[1]
+    assert data[0].read_text(encoding="utf-8") == "a" * 40
+    assert reports == [data[0] if full_pass else data[1]]
+    assert ("coverage incomplete" in capsys.readouterr().out) is full_pass
+
+
+def test_a_dirty_release_cannot_reuse_receipts_or_failed_nodes(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo.write("packages/a/pyproject.toml", _WORKSPACE)
+    monkeypatch.setattr(release_coverage, "clean_head", lambda repo: None)
+    seen: list[tuple[list[str], str | None]] = []
+    env = {**repo.env, "BLUEPRINT_RELEASE_CHAIN": "blueprint-v0.51.0"}
+    assert gate_test.run(repo.root, env=env, receipts=None, lease_root=None, whole=True, execute=_fake(seen)) == 0
+    assert seen[1][1] == "packages/a/tests\t\n"
+    assert not (repo.root / ".blueprint-replay").exists()
+
+
 def test_test_all_runs_the_marks_the_per_commit_run_skips(repo: Repo) -> None:
     repo.write("pyproject.toml", _WORKSPACE + '[tool.blueprint.test]\nmarks = "not slow"\n')
     seen: list[tuple[list[str], str | None]] = []
@@ -338,10 +475,22 @@ def test_a_declared_floor_is_judged_once_over_every_stage(repo: Repo, declared: 
     assert report[-3:] == ["report", "--show-missing", "--fail-under=80"]
 
 
-def test_a_floor_that_is_not_met_fails_test_all(repo: Repo) -> None:
+@pytest.mark.parametrize("chain", ["", "blueprint-v0.51.0"])
+def test_a_floor_that_is_not_met_fails_test_all(repo: Repo, chain: str) -> None:
     repo.write("pyproject.toml", _WORKSPACE + "[tool.blueprint.test]\nfloor = 80\n")
+    repo.write("packages/a/pyproject.toml", _WORKSPACE)
     seen: list[tuple[list[str], str | None]] = []
-    assert _whole(repo, seen, fail="--fail-under=80") == 1
+    assert (
+        gate_test.run(
+            repo.root,
+            receipts=None,
+            lease_root=None,
+            execute=_fake(seen, fail="--fail-under=80"),
+            env={**repo.env, "BLUEPRINT_RELEASE_CHAIN": chain},
+            whole=True,
+        )
+        == 1
+    )
 
 
 def test_a_floor_is_not_judged_when_pytest_args_turn_the_cov_plugin_off(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:

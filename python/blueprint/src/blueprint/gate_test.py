@@ -1,14 +1,18 @@
 from __future__ import annotations
 
+import hashlib
 import json
 import posixpath
+import re
 import shlex
 import subprocess
 import sys
 from collections.abc import Callable
+from dataclasses import dataclass
+from importlib import metadata
 from pathlib import Path
 
-from blueprint import config, gate_py, gate_units, toolchain, unit_runner
+from blueprint import config, gate_py, gate_units, release_coverage, toolchain, unit_runner
 from blueprint.config import tool as blueprint_tool
 from blueprint.model import without_git_location
 from blueprint.projects import python_members
@@ -68,6 +72,34 @@ def shared_git_dir(repo: Path) -> Path:
 
 def cache_dir(repo: Path) -> Path:
     return unit_runner.worktree_cache(shared_git_dir(repo) / "gate-coverage", repo)
+
+
+def _release_cache(repo: Path, chain: str, floor: float | None, env: dict[str, str]) -> release_coverage.ReleaseCoverage | None:
+    if re.fullmatch(r"blueprint-v[0-9]+\.[0-9]+\.[0-9]+", chain) is None:
+        msg = f"invalid release chain: {chain}"
+        raise ValueError(msg)
+    head = release_coverage.clean_head(repo)
+    if head is None:
+        sys.stdout.write("release: clean HEAD not proven; full suites run without release reuse\n")
+        return None
+    names = {dist.name for dist in metadata.distributions()}
+    settings = {
+        name: env.get(name)
+        for name in ("PYTEST_ADDOPTS", "PYTEST_PLUGINS", "PYTEST_DISABLE_PLUGIN_AUTOLOAD", "COVERAGE_RCFILE", "COVERAGE_PROCESS_START")
+    }
+    identity = json.dumps(
+        [sys.version, sys.executable, sys.platform, settings, {name: metadata.version(name) for name in sorted(names)}], sort_keys=True
+    )
+    where = repo / ".blueprint-replay" / chain / hashlib.sha256(identity.encode()).hexdigest()[:16]
+    where.mkdir(parents=True, exist_ok=True)
+    kept = release_coverage.ReleaseCoverage.open(where, head, floor)
+    previous = where.parent / "last-attempt"
+    identity = f"{where.name}/{head}"
+    if not previous.is_file() or previous.read_text(encoding="utf-8") != identity:
+        kept.retry.unlink(missing_ok=True)
+    previous.write_text(identity, encoding="utf-8")
+    sys.stdout.write(f"release: full-suite receipts {kept.receipts}; coverage belongs to {head}\n")
+    return kept
 
 
 def slow_receipts(repo: Path, receipts: Path | None) -> Path:
@@ -200,32 +232,33 @@ def run(
     measuring = config is not None and bool(config.coverage)
     filtered = bool(pytest_args and shlex.split(pytest_args))
     args, floor = _arguments(repo, pytest_args, whole=whole, measuring=measuring)
+    chain = (
+        _release_cache(repo, env["BLUEPRINT_RELEASE_CHAIN"], floor, env)
+        if whole and not filtered and is_workspace(repo) and env.get("BLUEPRINT_RELEASE_CHAIN")
+        else None
+    )
+    receipts = chain.receipts if chain is not None else receipts
     args = _failure_limit(args, env, enabled=not (whole or filtered or measuring))
     named, args, outside = _narrowed_to(repo, config, args) if filtered else ([], args, [])
     if config is not None and (problems := _problems(repo, config, outside)):
         sys.stderr.write("blueprint: " + "; ".join(problems) + "\n")
         return 2
     where = cache or cache_dir(repo)
-    blank = filtered or whole
+    blank = filtered or (whole and chain is None)
     unit_keys = gate_units.keys(repo, config) if config is not None and (measuring or not blank) else None
     plan_cmd, test_cmd = commands(
         repo, receipts=receipts, lease_root=lease_root, pytest_args=args, cache=where, whole=whole, unit_keys=unit_keys
     )
-    if (fixed := _without_planner(repo, config, named, None if blank else where, unit_keys)) is not None:
-        plan = fixed
-    elif plan_cmd is None:
-        plan = whole_suite_plan()
-    else:
-        code, plan = execute(plan_cmd, cwd=repo, stdin=None, env=env)
-        if code != 0:
-            return code
-        if blank:
-            plan = "".join(f"{line.split(chr(9))[0]}\t\n" for line in plan.splitlines() if line)
-        else:
-            plan = gate_units.with_settings(plan, gate_units.read_config(repo))
+    code, plan = _Execution(repo, env, execute).planned(
+        _without_planner(repo, config, named, None if blank else where, unit_keys), plan_cmd, blank=blank
+    )
+    if code != 0:
+        return code
     test_env = _environment(repo, env, whole=whole)
+    if chain is not None:
+        test_env["BLUEPRINT_RELEASE_RETRY"] = str(chain.retry)
     passes = [{"argv": test_cmd[3:], "plan": plan}]
-    if not blank and leaves_slow_out(repo) and (slow_plan := _slow_plan(repo, config, plan, unit_keys)):
+    if not whole and not blank and leaves_slow_out(repo) and (slow_plan := _slow_plan(repo, config, plan, unit_keys)):
         slow = commands(
             repo,
             receipts=slow_receipts(repo, receipts),
@@ -238,18 +271,56 @@ def run(
         )[1]
         passes.append({"argv": slow[3:], "plan": slow_plan})
     test_cmd, plan = ([sys.executable, "-m", "gate_runner", "test-series"], json.dumps(passes)) if len(passes) > 1 else (test_cmd, plan)
-    with scratch_root() as tmp:
-        test_env.setdefault("PYTEST_DEBUG_TEMPROOT", tmp)
-        if floor is not None:
-            test_env["COVERAGE_FILE"] = str(Path(tmp) / "data")
-        code = execute(test_cmd, cwd=repo, stdin=plan, env=test_env)[0]
-        if code == 0 and floor is not None:
-            report = [*toolchain.for_stack("python").argv("coverage", repo), "report", "--show-missing", f"--fail-under={floor:g}"]
-            code = execute(report, cwd=repo, stdin="", env=test_env)[0]
+    code = _Execution(repo, test_env, execute).run(test_cmd, plan, floor, chain)
     judged = config is not None and measuring and not filtered and declared_floor(repo) is not None
     if code != 0 or not judged or config is None:
         return code
     return unit_runner.combine(repo, where, config, unit_keys)
+
+
+@dataclass
+class _Execution:
+    repo: Path
+    env: dict[str, str]
+    execute: Execute
+
+    def planned(self, fixed: str | None, cmd: list[str] | None, *, blank: bool) -> tuple[int, str]:
+        if fixed is not None:
+            return 0, fixed
+        if cmd is None:
+            return 0, whole_suite_plan()
+        code, plan = self.execute(cmd, cwd=self.repo, stdin=None, env=self.env)
+        if code != 0:
+            return code, plan
+        if blank:
+            return code, "".join(f"{line.split(chr(9))[0]}\t\n" for line in plan.splitlines() if line)
+        return code, gate_units.with_settings(plan, gate_units.read_config(self.repo))
+
+    def run(self, test_cmd: list[str], plan: str, floor: float | None, chain: release_coverage.ReleaseCoverage | None) -> int:
+        with scratch_root() as tmp:
+            self.env.setdefault("PYTEST_DEBUG_TEMPROOT", tmp)
+            if floor is not None:
+                self.env["COVERAGE_FILE"] = str(chain.coverage if chain is not None else Path(tmp) / "data")
+            code = self.execute(test_cmd, cwd=self.repo, stdin=plan, env=self.env)[0]
+            complete = chain is None or chain.judge(plan)
+            if code == 0 and floor is not None and complete:
+                report = [*toolchain.for_stack("python").argv("coverage", self.repo), "report", "--show-missing", f"--fail-under={floor:g}"]
+                code = self.execute(report, cwd=self.repo, stdin="", env=self.env)[0]
+            elif code == 0 and floor is not None and chain is not None:
+                previous = (chain.root / "full-pass.json").read_text(encoding="utf-8")
+                sys.stdout.write(
+                    f"release: coverage incomplete for {chain.commit}: suites reused from another commit; "
+                    f"floor not judged; last full coverage pass {previous}\n"
+                )
+            if chain is not None:
+                if release_coverage.clean_head(self.repo) != chain.commit:
+                    chain.retry.unlink(missing_ok=True)
+                    chain.receipts.write_text("{}", encoding="utf-8")
+                    chain.coverage.unlink(missing_ok=True)
+                    sys.stderr.write("release: HEAD or tree changed during tests; release evidence discarded\n")
+                    return 1
+                chain.finish(code if complete else 1)
+        return code
 
 
 def _without_planner(

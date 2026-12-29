@@ -33,7 +33,7 @@ def _source(repo: Path, head: str | None) -> tuple[str | None, str]:
     return None, why
 
 
-def run(repo: Path, guard: Callable[[str, list[str]], None]) -> None:
+def run(repo: Path, chain: str, guard: Callable[[str, list[str]], None]) -> None:
     head: str | None = None
     source: str | None = None
     why = "no previous successful check-all guard"
@@ -50,7 +50,7 @@ def run(repo: Path, guard: Callable[[str, list[str]], None]) -> None:
             return
         why = "tree or HEAD changed during version consistency checks"
     sys.stdout.write(f"release: full check-all: {why}\n")
-    guard("check-all", list(CHECK_ALL))
+    guard("check-all", ["env", f"BLUEPRINT_RELEASE_CHAIN={chain}", *CHECK_ALL])
     if head is not None and release_records.clean_head(repo) == head:
         destination = repo / release_records.DIRECTORY / f"check-all-{head}.json"
         destination.parent.mkdir(parents=True, exist_ok=True)

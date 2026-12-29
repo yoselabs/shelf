@@ -16,19 +16,21 @@ if TYPE_CHECKING:
 
 __all__ = ["hermetic_git", "repo", "shelf"]
 
+CHAIN = "blueprint-v0.51.0"
+
 
 def test_a_real_green_check_all_is_recorded_and_reused_for_versions_only(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
     calls: list[tuple[str, list[str]]] = []
     before = git(repo, "rev-parse", "HEAD")
-    suite_reuse.run(repo, lambda name, argv: calls.append((name, argv)))
-    assert calls == [("check-all", ["uv", "run", "--project", "python", "just", "check-all"])]
+    suite_reuse.run(repo, CHAIN, lambda name, argv: calls.append((name, argv)))
+    assert calls == [("check-all", ["env", f"BLUEPRINT_RELEASE_CHAIN={CHAIN}", "uv", "run", "--project", "python", "just", "check-all"])]
     assert (repo / ".blueprint-replay" / f"check-all-{before}.json").is_file()
     assert release_records.records(repo, "") == []
     assert "no replay record" in (cr.record_problem(repo, before) or "")
     bump(repo)
     commit(repo, "release versions")
     calls.clear()
-    suite_reuse.run(repo, lambda name, argv: calls.append((name, argv)))
+    suite_reuse.run(repo, CHAIN, lambda name, argv: calls.append((name, argv)))
     assert calls == [
         ("lock-check", ["uv", "lock", "--check"]),
         (
@@ -65,24 +67,24 @@ def test_red_or_dirty_or_moving_check_all_never_creates_a_receipt(repo: Path, st
 
     if state == "red":
         with pytest.raises(RuntimeError, match="check-all red"):
-            suite_reuse.run(repo, guard)
+            suite_reuse.run(repo, CHAIN, guard)
     else:
-        suite_reuse.run(repo, guard)
+        suite_reuse.run(repo, CHAIN, guard)
     assert list((repo / ".blueprint-replay").glob("check-all-*.json")) == []
 
 
 def test_code_changes_force_a_new_check_all(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
-    suite_reuse.run(repo, lambda name, argv: None)
+    suite_reuse.run(repo, CHAIN, lambda name, argv: None)
     write(repo, "code.py", "x = 2\n")
     commit(repo, "real change")
     calls: list[str] = []
-    suite_reuse.run(repo, lambda name, argv: calls.append(name))
+    suite_reuse.run(repo, CHAIN, lambda name, argv: calls.append(name))
     assert calls == ["check-all"]
     assert "code.py" in capsys.readouterr().out
 
 
 def test_check_all_receipts_in_other_worktrees_are_reused(repo: Path, tmp_path: Path) -> None:
-    suite_reuse.run(repo, lambda name, argv: None)
+    suite_reuse.run(repo, CHAIN, lambda name, argv: None)
     before = git(repo, "rev-parse", "HEAD")
     other = tmp_path / "other"
     git(repo, "worktree", "add", "--detach", str(other), before)
@@ -91,12 +93,12 @@ def test_check_all_receipts_in_other_worktrees_are_reused(repo: Path, tmp_path: 
     source = tmp_path / "shelf" / ".blueprint-replay" / f"check-all-{before}.json"
     source.rename(target / f"check-all-{before}.json")
     calls: list[str] = []
-    suite_reuse.run(repo, lambda name, argv: calls.append(name))
+    suite_reuse.run(repo, CHAIN, lambda name, argv: calls.append(name))
     assert calls == ["lock-check", "version-consistency"]
 
 
 def test_reused_check_all_still_stops_on_a_failed_cheap_check(repo: Path) -> None:
-    suite_reuse.run(repo, lambda name, argv: None)
+    suite_reuse.run(repo, CHAIN, lambda name, argv: None)
     bump(repo)
     commit(repo, "version")
 
@@ -106,7 +108,7 @@ def test_reused_check_all_still_stops_on_a_failed_cheap_check(repo: Path) -> Non
         raise RuntimeError(msg)
 
     with pytest.raises(RuntimeError, match="lock stale"):
-        suite_reuse.run(repo, guard)
+        suite_reuse.run(repo, CHAIN, guard)
     assert len(list((repo / ".blueprint-replay").glob("check-all-*.json"))) == 1
 
 
