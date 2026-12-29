@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Recording completed suites costs the same per test however many suites run: it had added minutes to runs with thousands of tests.
+
 - Share workspace selection and suite fingerprints between typecheck and tests for one gate run; reuse the parsed test-reader rules during planning.
 
 - `--gate-runner-skip-long` keeps the `long` tests of a test file the change edits (against the merge base, untracked files included).
