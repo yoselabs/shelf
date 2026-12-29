@@ -7,4 +7,4 @@ capability = "Stop re-writing the scaffold of an architecture test: write the fi
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Extracted from the shelf's tests/test_arch_*.py (bead shelf-tyld.30); bool_modes, platform_sites and swallowed_exceptions are migrated first, the rest follow. Not here: the file-hash cache and the raise-set rule (later), cross-file rules, TOML-only checks. Born candidate; the shelf's own arch tests are its first consumer."
+notes = "Extracted from the shelf's python/tests/test_arch_*.py (bead shelf-tyld.30); bool_modes, platform_sites and swallowed_exceptions are migrated first, the rest follow. Not here: the file-hash cache and the raise-set rule (later), cross-file rules, TOML-only checks. Born candidate; the shelf's own arch tests are its first consumer."

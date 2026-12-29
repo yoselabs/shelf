@@ -6,4 +6,4 @@ capability = "Stop hand-drawing slots as rows on a time axis — runs and stages
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Moved from yosefactory ui/src/packages/timeline (factory-to-shelf plan). TypeScript source under ui/packages/timeline, npm name @shelf/ui-timeline, no build step. Install: pnpm add 'github:yoselabs/shelf#ui-timeline-v0.1.0&path:/ui/packages/timeline'. Kind ui-lib approved by Deni 2026-12-27. Born candidate."
+notes = "Moved from yosefactory typescript/src/python/timeline (factory-to-shelf plan). TypeScript source under typescript/timeline, npm name @shelf/ui-timeline, no build step. Install: pnpm add 'github:yoselabs/shelf#ui-timeline-v0.1.0&path:/typescript/timeline'. Kind ui-lib approved by Deni 2026-12-27. Born candidate."

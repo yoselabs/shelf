@@ -6,4 +6,4 @@ capability = "Stop hand-drawing a spend strip — one bar per run against its ce
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Moved from yosefactory ui/src/packages/cost (factory-to-shelf plan). TypeScript source under ui/packages/cost, npm name @shelf/ui-cost, no build step: a consumer's Vite compiles it (vitest needs server.deps.inline for @shelf/). A consumer installs it with pnpm 'github:yoselabs/shelf#ui-cost-v0.1.0&path:/ui/packages/cost'. Born candidate; first UI entries, so kind ui-lib is new."
+notes = "Moved from yosefactory typescript/src/python/cost (factory-to-shelf plan). TypeScript source under typescript/cost, npm name @shelf/ui-cost, no build step: a consumer's Vite compiles it (vitest needs server.deps.inline for @shelf/). A consumer installs it with pnpm 'github:yoselabs/shelf#ui-cost-v0.1.0&path:/typescript/cost'. Born candidate; first UI entries, so kind ui-lib is new."

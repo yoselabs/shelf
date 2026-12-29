@@ -1,7 +1,7 @@
-<!-- rendered by `blueprint gate render` sha256=8e5e7ac7607bd8e9: never edit -->
+<!-- rendered by `blueprint gate render` sha256=e5bd4b8a39436a65: never edit -->
 # Architecture
 
-Layer map: `[tool.importlinter] in pyproject.toml; the tools/ layer: tools/arch_rules/arch_rules.py`. Declared once, enforced by a tool that fails the gate; prose-only is not a rule.
+Layer map: `[tool.importlinter] in python/pyproject.toml; the python/tools/ layer: python/tools/arch_rules/arch_rules.py`. Declared once, enforced by a tool that fails the gate; prose-only is not a rule.
 
 ## Rules
 

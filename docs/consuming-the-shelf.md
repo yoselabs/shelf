@@ -79,7 +79,7 @@ This is the only thing duplicated per repo — tiny and stable. It reaches the f
 shelf clone (which every contributor has anyway), touching GitHub only on greenfield or a real
 adopt/promote — never just to start a session.
 
-**Paste it once, in its own region.** There is no projector any more (the `resolver-block` operation went with `tools/onboard`): the
+**Paste it once, in its own region.** There is no projector any more (the `resolver-block` operation went with `python/tools/onboard`): the
 block lives in a marker-delimited region of the target file, outside every other tool's managed region (this repo's own `AGENTS.md`
 already carries two from `bd`). The text below is the block:
 
@@ -130,7 +130,7 @@ included), then the stack's sync and `bd bootstrap`; after a pin bump, `just too
 `stack.tools-installed` checks this machine's versions in the audit. Agent CLIs (codex, claude code, opencode, gemini) are never pinned: they update themselves per machine, and `stack.agent-cli-pins` flags a pin (the list is `blueprint/tools.toml`); a machine-owned tool such as git gets a minimum (`git = ">=2.40"`), not an exact pin. A repo that declares LFS patterns is also checked
 for binaries outside LFS (`gate.lfs-binaries`) and, in the audit, for this clone's LFS filter (`gate.lfs-installed`); `gate.git-config-clean` flags a stray `core.worktree` or `core.bare` in the clone's config.
 
-Blueprint advertises each tool's version as a floor exported from the shelf lock (`tools/tool_versions`). Raising a floor is a breaking event for consumers (a repo locking below it fails `stack.python-uv.locked-parity`), so a blueprint release's notes list which floors moved. `just stale-pins` (network, report only, never a gate) writes `.cache/stale-pins.md` listing floors more than one minor behind PyPI.
+Blueprint advertises each tool's version as a floor exported from the shelf lock (`python/tools/tool_versions`). Raising a floor is a breaking event for consumers (a repo locking below it fails `stack.python-uv.locked-parity`), so a blueprint release's notes list which floors moved. `just stale-pins` (network, report only, never a gate) writes `.cache/stale-pins.md` listing floors more than one minor behind PyPI.
 
 ## 6. Migrating a gate rendered before modules and `[script]`
 
@@ -153,7 +153,7 @@ Add `[arg('<param>', pattern='a|b')]` to a recipe whose parameter the body compa
 `uv lock` fails on a shelf package that no longer exists at the new tag, before the new engine can say why. So judge the pins first, with the engine at the target tag:
 
 1. `uvx --from "git+https://github.com/yoselabs/shelf@blueprint-vX.Y.Z#subdirectory=packages/blueprint" blueprint --repo . --concern stack`: the subdirectory depends on the tag (`packages/blueprint` or `python/blueprint`). `stack.shelf-sources` names each package that was **renamed** (its new name) or **removed** (what replaces it), from `shelf_sources.toml`. The target engine's release inventory supplies each package's subdirectory; an upgrade moves that path together with the tag.
-2. A renamed package: rename the dependency, its `[tool.uv.sources]` key and `packages/<name>` folder, and the module (`any_gate` becomes `gate_runner`); `blueprint apply` rewrites the pyproject lines.
+2. A renamed package: rename the dependency, its `[tool.uv.sources]` key and `python/<name>` folder, and the module (`any_gate` becomes `gate_runner`); `blueprint apply` rewrites the pyproject lines.
 3. A removed package: move off it. Until then hold it at its own last tag (`argparse-mcp-v0.1.0`); a held removed package is not counted as a second snapshot tag.
 4. Then set every other shelf source to `blueprint-vX.Y.Z`, `uv lock`, `uv sync --locked`, `uv run blueprint gate render`, and audit.
 

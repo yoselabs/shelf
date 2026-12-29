@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render` sha256=6032071f3d1ea98e: never edit -->
+<!-- rendered by `blueprint gate render` sha256=a7ef9cb45bce13a2: never edit -->
 # Testing
 
 Stack-neutral. The stack file names the tools.
@@ -29,9 +29,9 @@ Stack-neutral. The stack file names the tools.
 
 ## Where a test goes
 
-- Actor-visible behaviour → scenario in `packages/<name>/tests/features/`.
-- One function's rule → table-style unit test in `packages/<name>/tests/`, mirroring the source path.
-- Architecture rule → `tests/` ([architecture.md](architecture.md)).
+- Actor-visible behaviour → scenario in `python/<name>/tests/features/`.
+- One function's rule → table-style unit test in `python/<name>/tests/`, mirroring the source path.
+- Architecture rule → `python/tests/` ([architecture.md](architecture.md)).
 - A shelf package's own contract → that package's tests; here one wiring scenario.
 
 ## Slow tests

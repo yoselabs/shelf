@@ -7,4 +7,4 @@ capability = "Stop rewriting how a test step reads and compares a JSON value —
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Promoted from a2kay (tests/usecases/steps/values.py, the use-case step vocabulary's Paths, Comparing and matches: rules). No dependencies; not tied to pytest. Born candidate."
+notes = "Promoted from a2kay (python/tests/usecases/steps/values.py, the use-case step vocabulary's Paths, Comparing and matches: rules). No dependencies; not tied to pytest. Born candidate."

@@ -7,4 +7,4 @@ capability = "Stop caring how a server-supplied HTML fragment becomes text — c
 implementation = "ours"          # lxml-backed rendering; the markdown emission shape is ours
 status = "candidate"
 owner = "yoselabs"
-notes = "Promoted from a2web (its packages/html_fragment). Two functions: to_markdown(html, *, base_url) and to_text(html). lxml-backed, entity-decoded, absolute-izes relative hrefs. Pure — fragment in, text out. Born candidate."
+notes = "Promoted from a2web (its python/html_fragment). Two functions: to_markdown(html, *, base_url) and to_text(html). lxml-backed, entity-decoded, absolute-izes relative hrefs. Pure — fragment in, text out. Born candidate."

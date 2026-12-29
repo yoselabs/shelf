@@ -6,4 +6,4 @@ capability = "Stop hand-writing a kanban — cards by lane with optional swim-la
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Moved from yosefactory ui/src/packages/board (factory-to-shelf plan). TypeScript source under ui/packages/board, npm name @shelf/ui-board, no build step. Install: pnpm add 'github:yoselabs/shelf#ui-board-v0.1.0&path:/ui/packages/board'. Kind ui-lib approved by Deni 2026-12-27. Born candidate."
+notes = "Moved from yosefactory typescript/src/python/board (factory-to-shelf plan). TypeScript source under typescript/board, npm name @shelf/ui-board, no build step. Install: pnpm add 'github:yoselabs/shelf#ui-board-v0.1.0&path:/typescript/board'. Kind ui-lib approved by Deni 2026-12-27. Born candidate."

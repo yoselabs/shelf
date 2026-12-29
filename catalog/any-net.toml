@@ -7,4 +7,4 @@ capability = "Stop re-writing the online check: a DNS/TCP-split probe bounded by
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Extracted from delegate adapters/netprobe.py (tl-w7lt.13). Stdlib only (the cache write uses tempfile and os.replace, not atomic_io), so delegate can vendor it byte-for-byte. Resolver, connector and clock are injected; the host list and the reaction to a DNS outage stay in the host. Candidate contract: packages/any-net/CONTRACT.md. Consumers adopt separately; no release tag created by this change."
+notes = "Extracted from delegate adapters/netprobe.py (tl-w7lt.13). Stdlib only (the cache write uses tempfile and os.replace, not atomic_io), so delegate can vendor it byte-for-byte. Resolver, connector and clock are injected; the host list and the reaction to a DNS outage stay in the host. Candidate contract: python/any-net/CONTRACT.md. Consumers adopt separately; no release tag created by this change."

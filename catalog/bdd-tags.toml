@@ -7,4 +7,4 @@ capability = "Stop rewriting the tag hooks every Gherkin suite grows — @spec:/
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Promoted from a2kay (tests/usecases/conftest.py, pytest_bdd_apply_tag and the pending hook). Entry point pytest11, so a consumer writes nothing in a conftest (pytest refuses pytest_plugins below the rootdir). Depends on pytest and pytest-bdd. Born candidate."
+notes = "Promoted from a2kay (python/tests/usecases/conftest.py, pytest_bdd_apply_tag and the pending hook). Entry point pytest11, so a consumer writes nothing in a conftest (pytest refuses pytest_plugins below the rootdir). Depends on pytest and pytest-bdd. Born candidate."

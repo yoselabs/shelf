@@ -26,7 +26,7 @@ In order:
 5. `just check-all`. The [suite reuse helper](../../tools/release_blueprint/suite_reuse.py) records a successful guard on a clean,
    unchanged commit in `.blueprint-replay/check-all-<sha>.json`. A previous pass in
    any worktree can replace this guard only for the release-only changes below. The reused guard still runs `uv lock --check` and
-   `just test tests/test_catalog_release_is_current.py tests/test_release_inventory_is_current.py tests/test_tool_versions_export.py`.
+   `just test python/tests/test_catalog_release_is_current.py python/tests/test_release_inventory_is_current.py python/tests/test_tool_versions_export.py`.
    Red guards and dirty trees never record a pass; a skipped guard never creates another receipt.
    `test-all` uses eight workers only when load leaves eight CPUs and 8 GB is free; otherwise the configured workers or fewer.
 6. `consumer_replay`: **a2kay only** by default, selected from `.config/consumer-replay/consumers.toml`, with the record in
@@ -56,4 +56,4 @@ Adoption by repositories is a separate step, with the corpus diff as its list.
 
 `release_blueprint.py bump | emit | check | tag X.Y.Z` are the parts the command uses. A package released without blueprint: bump, then
 `just tag-package NAME` or `--all-missing` after the merge (it never pushes). A push of only tags runs the tag check, not the code gate
-(`tools/tag_check/tag_check.py --tags`). Old tags are never moved or deleted.
+(`python/tools/tag_check/tag_check.py --tags`). Old tags are never moved or deleted.

@@ -1,0 +1,36 @@
+{
+  "name": "@shelf/factory-ui-app",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "vite --config ../vite.config.ts",
+    "build": "vite build --config ../vite.config.ts",
+    "typecheck": "tsc -p .",
+    "test": "echo no shell tests yet"
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.9.0",
+    "@shelf/ui-board": "workspace:*",
+    "@shelf/ui-briefing": "workspace:*",
+    "@shelf/ui-capacity": "workspace:*",
+    "@shelf/ui-compare": "workspace:*",
+    "@shelf/ui-contract": "workspace:*",
+    "@shelf/ui-cost": "workspace:*",
+    "@shelf/ui-floor": "workspace:*",
+    "@shelf/ui-hold": "workspace:*",
+    "@shelf/ui-landing": "workspace:*",
+    "@shelf/ui-stages": "workspace:*",
+    "@shelf/ui-status": "workspace:*",
+    "@shelf/ui-ticket": "workspace:*",
+    "@shelf/ui-timeline": "workspace:*",
+    "@shelf/ui-transcript": "workspace:*",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "typescript": "^5.7.0"
+  }
+}

@@ -7,4 +7,4 @@ capability = "Stop caring how each browser stores its cookies — read the local
 implementation = "hybrid-adapter"  # a thin adapter over browser-cookie3 (optional [read] extra); the boundary shape is ours
 status = "candidate"
 owner = "yoselabs"
-notes = "Promoted from a2web (its packages/cookie_store). Thin adapter over browser-cookie3, declared as the optional [read] extra + lazily imported so the package imports (and degrades to CookieAccessError) even when the library is absent — the consumer keeps it baseline while the reader lib stays optional. Boundary types CookieRow / SameSite / CookieSource; ChromeCookieAccessError is a historical alias subclass. Born candidate."
+notes = "Promoted from a2web (its python/cookie_store). Thin adapter over browser-cookie3, declared as the optional [read] extra + lazily imported so the package imports (and degrades to CookieAccessError) even when the library is absent — the consumer keeps it baseline while the reader lib stays optional. Boundary types CookieRow / SameSite / CookieSource; ChromeCookieAccessError is a historical alias subclass. Born candidate."

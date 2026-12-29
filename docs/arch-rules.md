@@ -1,14 +1,14 @@
 # Arch rules
 
 A repo-wide rule ("only the owner reads X", "no silent `except`") is a finder over parsed files plus a list of reasoned rows for the hits
-allowed to stay. [any-arch](../packages/any-arch/README.md) owns the rest: the one shared parse of the repo, the stale-row check, exact
-counts, the planted-violation harness, the failure text and the debt report. Never copy the scaffold of `tests/test_arch_swallowed_exceptions.py`
+allowed to stay. [any-arch](../python/any-arch/README.md) owns the rest: the one shared parse of the repo, the stale-row check, exact
+counts, the planted-violation harness, the failure text and the debt report. Never copy the scaffold of `python/tests/test_arch_swallowed_exceptions.py`
 into a new file; write the finder and the rows.
 
 ## Add a rule in 20 lines
 
 ```python
-# tests/test_arch_no_print.py
+# python/tests/test_arch_no_print.py
 import ast
 from pathlib import Path
 
@@ -25,9 +25,9 @@ NO_PRINT = Rule(
     "no-print",                                                 # name: failure header and debt report group
     "return the value or log it, or add a reasoned row",        # fix: what a failing run tells you to do
     _prints,
-    rows("debt: print is the CLI's output; return it", ("packages/a/src/a/cli.py", 2)),   # (key, n): exactly n hits; a bare key: any number >= 1
+    rows("debt: print is the CLI's output; return it", ("python/a/src/a/cli.py", 2)),   # (key, n): exactly n hits; a bare key: any number >= 1
     kinds=("debt", "outcome"),                                  # reason prefixes allowed; empty: any non-blank reason
-)                                                               # scope defaults to packages/*/src/**/*.py; pass scope=("tools/*.py",) to widen
+)                                                               # scope defaults to python/*/src/**/*.py; pass scope=("python/tools/*.py",) to widen
 
 
 def test_no_print() -> None:
@@ -35,22 +35,22 @@ def test_no_print() -> None:
 
 
 def test_planted_print_is_found(tmp_path: Path) -> None:
-    assert plant(NO_PRINT, tmp_path, "print(1)\n") == {"packages/pkg/src/pkg/mod.py": [1]}
+    assert plant(NO_PRINT, tmp_path, "print(1)\n") == {"python/pkg/src/pkg/mod.py": [1]}
 ```
 
 Rules:
 
-- The key is yours: a file path, or `package:function:parameter`. `source.package` is the `packages/<name>` folder.
+- The key is yours: a file path, or `package:function:parameter`. `source.package` is the `python/<name>` folder.
 - Reason kinds: `debt:` a real violation owed a fix (the reason names it); `outcome:` the failure is the operation's answer; `fact:`, `split:`,
   `cost:` and `construction:` are the kinds the existing rules use. A `debt:` row shows up in the debt report.
 - Never change `source.tree`: it is shared by every rule in the run.
-- Debt report: `uv run python -m any_arch tests/test_arch_*.py` lists every `debt:` row, grouped by rule (`debt_text(*rules)` as text, `debt(*rules)` as a dict).
+- Debt report: `uv run python -m any_arch python/tests/test_arch_*.py` lists every `debt:` row, grouped by rule (`debt_text(*rules)` as text, `debt(*rules)` as a dict).
 - Not a fit: a rule that needs the whole repo at once (a name shared across packages) as a verdict on one file, or reads `pyproject.toml`. Keep those as plain tests; a rule that needs repo-wide facts only to judge one file at a time builds them in a factory (below).
 
 ## README convention
 
 Article IX asks every package README to name its value, its default view and its opt-ins.
-`tests/test_arch_readme_names_its_value.py` checks it on `packages/<name>/README.md`:
+`python/tests/test_arch_readme_names_its_value.py` checks it on `python/<name>/README.md`:
 
 - **Value:** the first paragraph under the `# title` is a sentence of prose (not a code block, table, list or heading).
 - **Default view:** a line that starts with `Default view:` (bold and a list marker allowed): what the most common reader gets.
@@ -65,7 +65,7 @@ point them at a scratch tree.
 
 `dead_public_api` is report-only, not a gate: it sees only this repo, and the consumers that matter (a2kay, a2web, task-loop, ogy) live
 outside it, so most hits are false and a gate would train people to add rows blindly. It has no rows and fails nothing; its planted
-tests guard the detection. Print the hits with `uv run python tests/test_arch_dead_public_api.py` (`any_arch` reports only `debt:` rows).
+tests guard the detection. Print the hits with `uv run python python/tests/test_arch_dead_public_api.py` (`any_arch` reports only `debt:` rows).
 
 ## Which of the other 16 arch tests fit
 
@@ -82,9 +82,9 @@ A waiver by an inline comment (`# lossy-ok:`, `# Any:`) is the finder's own logi
 ## Rules that need more than the finder's one file
 
 A rule can build its whole-repo facts once from `any_arch.source.sources(root, scope)` inside a factory `_rule(root, rows)`, lazily on
-the first file the finder sees, so a planted file under `tmp_path` is part of the facts: `tests/test_arch_outcome_unions_consumed.py`
-(outcome types and callee resolution) and `tests/test_arch_package_exception_base.py` (the exception hierarchy of a package) do.
-`tests/arch_keys.py` gives a key finer than a file, `path:Class.function`, for rules whose files hold both an `outcome:` and a `debt:`.
+the first file the finder sees, so a planted file under `tmp_path` is part of the facts: `python/tests/test_arch_outcome_unions_consumed.py`
+(outcome types and callee resolution) and `python/tests/test_arch_package_exception_base.py` (the exception hierarchy of a package) do.
+`python/tests/arch_keys.py` gives a key finer than a file, `path:Class.function`, for rules whose files hold both an `outcome:` and a `debt:`.
 
 ## Package exception base
 

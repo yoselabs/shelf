@@ -1,11 +1,11 @@
-<!-- rendered by `blueprint gate render` sha256=8070ea0fdeb57655: never edit -->
+<!-- rendered by `blueprint gate render` sha256=2bb9ec331fbe0504: never edit -->
 # Python conventions
 
 Stack: python-uv. Gate: `just check`. One tool per role, strictest preset; always `uv run <tool>`, never a global interpreter or `pip`.
 
 | role | tool | run by |
 |---|---|---|
-| toolchain | uv, committed `uv.lock`, declared Python range or `.python-version` | `uv sync` |
+| toolchain | uv, committed `uv.lock`, declared Python range or `.python-version` | `uv sync --project python` |
 | formatter | `ruff format` | `just format` (check in the gate) |
 | linter | `ruff check`, the shelf's rule set from `[tool.ruff.lint]` | `just lint` |
 | types | pyrefly, `preset = "strict"` | `just typecheck` |

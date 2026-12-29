@@ -6,4 +6,4 @@ capability = "Stop hand-writing an agent transcript — a bounded rolling list p
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Moved from yosefactory ui/src/packages/transcript (factory-to-shelf plan). TypeScript source under ui/packages/transcript, npm name @shelf/ui-transcript, no build step. Install: pnpm add 'github:yoselabs/shelf#ui-transcript-v0.1.0&path:/ui/packages/transcript'. Kind ui-lib approved by Deni 2026-12-27. Born candidate."
+notes = "Moved from yosefactory typescript/src/python/transcript (factory-to-shelf plan). TypeScript source under typescript/transcript, npm name @shelf/ui-transcript, no build step. Install: pnpm add 'github:yoselabs/shelf#ui-transcript-v0.1.0&path:/typescript/transcript'. Kind ui-lib approved by Deni 2026-12-27. Born candidate."

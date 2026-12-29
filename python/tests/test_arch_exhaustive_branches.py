@@ -1,0 +1,64 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+from any_arch import plant, rows
+from any_predictable import check_exhaustive, exhaustive_rule
+
+from tests.arch_keys import DEBT_UNTIL
+
+_ROOT = Path(__file__).resolve().parent.parent
+
+_STATES = "debt: a state-machine guard that lists states by hand; a new State must be placed in each list, and nothing makes it"
+
+_ROWS = {
+    **rows(
+        "outcome: the rank table is keyed by Outcome and indexed directly, so a member without a rank raises at first use",
+        "any-test-results/src/any_test_results/__init__.py:<module>:Outcome",
+    ),
+    **rows(
+        "outcome: the outcome table is keyed by Effect classes the caller may override per effect; "
+        "any-plan's test_the_default_outcomes_cover_every_effect pins its keys to the members",
+        "any-plan/src/any_plan/model.py:<module>:Effect",
+    ),
+    **rows(
+        _STATES,
+        "any-proc/src/any_proc/supervise.py:Supervisor.start:State",
+        ("any-proc/src/any_proc/supervise.py:Supervisor.supervise:State", 2),
+    ),
+    **rows(
+        "debt: the unreadable group of Read (Torn, ForeignVersion) is a tuple at each site; a new unreadable member is not refused",
+        ("any-json-doc/src/any_json_doc/__init__.py:Doc.update:Read", 1),
+        ("any-json-doc/src/any_json_doc/__init__.py:Doc.need:Read", 1),
+    ),
+    **rows(
+        "debt: one branch per provider that ends in raise; a new ProviderName fails at run time, not at type check",
+        "any-llm/src/any_llm/select.py:build_adapter:ProviderName",
+    ),
+    **rows(
+        "debt: one branch per tolerance that ends in raise; a new WobbleTolerance fails at run time, not at type check",
+        "llm-wobble/src/llm_wobble/__init__.py:_apply_field:WobbleTolerance",
+    ),
+    **rows(
+        "outcome: the list is an order (a priority, a rendering order), not a branch; a new member is placed in it on purpose",
+        "any-llm/src/any_llm/select.py:<module>:ProviderName",
+        ("blueprint/src/blueprint/plan.py:<module>:FixedBy", 1),
+    ),
+    **rows(
+        "outcome: the breaker trips on the listed verdicts only, by the comment above it: a URL-level miss must not trip it",
+        "http-fetch/src/http_fetch/fetch.py:<module>:FetchVerdict",
+    ),
+}
+
+_RULE = exhaustive_rule(_ROOT, _ROWS, ("debt", "outcome"), DEBT_UNTIL)
+
+
+def test_a_new_unforced_site_fails_the_gate_with_its_hint(tmp_path: Path) -> None:
+    source = (
+        "from enum import Enum\nclass Color(Enum):\n    RED = 1\n    GREEN = 2\n    BLUE = 3\n"
+        "def f(c: Color) -> int:\n    return {Color.RED: 1, Color.GREEN: 2}[c]\n"
+    )
+    plant(exhaustive_rule(tmp_path), tmp_path, source)
+    with pytest.raises(AssertionError, match=r"keys equal the set of members"):
+        check_exhaustive(tmp_path)

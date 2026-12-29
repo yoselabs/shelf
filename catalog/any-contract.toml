@@ -7,4 +7,4 @@ capability = "Stop writing the contract handshake twice: check that a remote spe
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Promoted from task-loop (adapters/delegate_wire.py result_of, tests/contracts/test_delegate_contract.py differences) and delegate (contracts/wire.py require_writer_exec_allow). The msgspec/dataclass codec unification is out of scope; lean-wire and mcp-result-wire are a different problem. Born candidate; no release tag created by this change."
+notes = "Promoted from task-loop (adapters/delegate_wire.py result_of, python/tests/contracts/test_delegate_contract.py differences) and delegate (contracts/wire.py require_writer_exec_allow). The msgspec/dataclass codec unification is out of scope; lean-wire and mcp-result-wire are a different problem. Born candidate; no release tag created by this change."

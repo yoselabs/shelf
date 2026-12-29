@@ -6,4 +6,4 @@ capability = "Stop hand-drawing a merge queue — held for approval, sent back w
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Moved from yosefactory ui/src/packages/landing (factory-to-shelf plan). TypeScript source under ui/packages/landing, npm name @shelf/ui-landing, no build step. Install: pnpm add 'github:yoselabs/shelf#ui-landing-v0.1.0&path:/ui/packages/landing'. Kind ui-lib approved by Deni 2026-12-27. Born candidate."
+notes = "Moved from yosefactory typescript/src/python/landing (factory-to-shelf plan). TypeScript source under typescript/landing, npm name @shelf/ui-landing, no build step. Install: pnpm add 'github:yoselabs/shelf#ui-landing-v0.1.0&path:/typescript/landing'. Kind ui-lib approved by Deni 2026-12-27. Born candidate."

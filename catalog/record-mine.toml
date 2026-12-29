@@ -7,4 +7,4 @@ capability = "Stop caring that a listing / index / threaded-discussion page is N
 implementation = "ours"          # tree-aware repeated-region detector + depth renderer; the whole shape is ours
 status = "candidate"
 owner = "yoselabs"
-notes = "Promoted from a2web (its packages/record_extract). A tree-aware detector finds the dominant repeated-signature region; a depth-aware renderer emits it. Boundary types Record + RecordSet (is_threaded, to_markdown). lxml-backed, pure. Born candidate."
+notes = "Promoted from a2web (its python/record_extract). A tree-aware detector finds the dominant repeated-signature region; a depth-aware renderer emits it. Boundary types Record + RecordSet (is_threaded, to_markdown). lxml-backed, pure. Born candidate."

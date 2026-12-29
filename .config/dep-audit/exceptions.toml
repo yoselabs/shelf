@@ -1,4 +1,4 @@
-# Known vulnerabilities in the locked dependencies that are allowed for now (tools/dep_audit/dep_audit.py). Every entry needs a reason and an end date:
+# Known vulnerabilities in the locked dependencies that are allowed for now (python/tools/dep_audit/dep_audit.py). Every entry needs a reason and an end date:
 # past the date the entry stops covering its advisories and the gate fails again; an advisory no longer reported fails the entry (delete it).
 # Prefer upgrading the package. Triaged 2026-12-22: every advisory with a fixed version was fixed by `uv lock --upgrade-package`; these remain.
 
@@ -6,19 +6,19 @@
 package = "diskcache"
 version = "5.6.3"
 ids = ["PYSEC-2026-2447"]
-reason = "CVE-2025-69872, no fixed release exists (5.6.3 is latest): pickle deserialization needs write access to the cache directory. Only llama-cpp-python (anyembed's optional llamacpp extra) pulls it in; no shelf code imports diskcache and nothing sets a llama.cpp disk cache (checked packages/ with grep)."
+reason = "CVE-2025-69872, no fixed release exists (5.6.3 is latest): pickle deserialization needs write access to the cache directory. Only llama-cpp-python (anyembed's optional llamacpp extra) pulls it in; no shelf code imports diskcache and nothing sets a llama.cpp disk cache (checked python/ with grep)."
 until = 2027-01-31
 
 [[exception]]
 package = "pillow"
 version = "13.0.0"
 ids = ["CVE-2026-137940"]
-reason = "GHSA-rr9w-vmjp-9cg9, no fixed release yet: ImageMath integer divide/modulo of INT32_MIN by -1 crashes the process. Pillow is only a transitive dependency of python-pptx (convert-md documents extra, dev group); no shelf code imports PIL or ImageMath (grep over packages/), so the vulnerable operator is unreachable."
+reason = "GHSA-rr9w-vmjp-9cg9, no fixed release yet: ImageMath integer divide/modulo of INT32_MIN by -1 crashes the process. Pillow is only a transitive dependency of python-pptx (convert-md documents extra, dev group); no shelf code imports PIL or ImageMath (grep over python/), so the vulnerable operator is unreachable."
 until = 2027-01-31
 
 [[exception]]
 package = "transformers"
 version = "5.24.1"
 ids = ["CVE-2026-145808"]
-reason = "GHSA-p9cj-vqc4-6qf6, fixed in 5.25.0 but the lock cannot take it: 5.25+ needs huggingface-hub>=2.4 and anyembed's llamacpp extra pins huggingface-hub<2 (packages/anyembed/pyproject.toml). The flaw is in the `transformers serve` command (force_model pin bypass); shelf never runs serve, it only calls AutoTokenizer/AutoModel.from_pretrained with a fixed local model id in anyembed (grep over packages/). Lift the anyembed pin, then delete this entry."
+reason = "GHSA-p9cj-vqc4-6qf6, fixed in 5.25.0 but the lock cannot take it: 5.25+ needs huggingface-hub>=2.4 and anyembed's llamacpp extra pins huggingface-hub<2 (python/anyembed/pyproject.toml). The flaw is in the `transformers serve` command (force_model pin bypass); shelf never runs serve, it only calls AutoTokenizer/AutoModel.from_pretrained with a fixed local model id in anyembed (grep over python/). Lift the anyembed pin, then delete this entry."
 until = 2027-01-31

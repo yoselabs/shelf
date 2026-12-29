@@ -7,4 +7,4 @@ capability = "Stop hand-parsing Claude Code's plugin cache: installed versions o
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Extracted from task-loop app/release/catalog.py and adapters/versionfile.py (the pin check from app/release/pins.py). Stdlib only, claude dir injected. Pin storage and the release flow stay in task-loop. Candidate contract: packages/any-plugin-cache/CONTRACT.md. Consumers adopt separately; no release tag created by this change."
+notes = "Extracted from task-loop app/release/catalog.py and adapters/versionfile.py (the pin check from app/release/pins.py). Stdlib only, claude dir injected. Pin storage and the release flow stay in task-loop. Candidate contract: python/any-plugin-cache/CONTRACT.md. Consumers adopt separately; no release tag created by this change."
