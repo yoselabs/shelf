@@ -81,9 +81,16 @@ def _sweep(parent: Path) -> None:
 
 
 @contextmanager
-def scratch_root(prefix: str = GATE_PREFIX) -> Generator[str]:
-    _sweep(Path(tempfile.gettempdir()))
-    root = Path(tempfile.mkdtemp(prefix=prefix))
+def scratch_root(prefix: str = GATE_PREFIX, *, home: Path | None = None) -> Generator[str]:
+    temp = Path(tempfile.gettempdir())
+    disk = None if home is None else home / ".cache" / "blueprint-scratch"
+    parents = [temp] if disk is None else [temp, disk]
+    for parent in parents:
+        _sweep(parent)
+    bulk = prefix in {CLONE_PREFIX, SNAPSHOT_PREFIX}
+    parent = disk if disk is not None and bulk and temp == Path("/", "tmp") else temp
+    parent.mkdir(parents=True, exist_ok=True)
+    root = Path(tempfile.mkdtemp(prefix=prefix, dir=parent))
     held = _claim(root)
     try:
         yield str(root)
@@ -92,5 +99,5 @@ def scratch_root(prefix: str = GATE_PREFIX) -> Generator[str]:
             _discard(root)
         finally:
             os.close(held)
-        if found := _trash(root.parent):
+        if found := [path for parent in parents for path in _trash(parent)]:
             _delete_apart(found)
