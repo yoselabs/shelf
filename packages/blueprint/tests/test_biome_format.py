@@ -70,6 +70,7 @@ def _format_calls(log: Path) -> list[str]:
     return [ln for ln in log.read_text(encoding="utf-8").splitlines() if " exec biome format " in ln]
 
 
+@pytest.mark.slow(budget=45, reason="plan, apply and verify the repo; a release run with coverage measured 21.4 CPU s")
 @pytest.mark.long
 @pytest.mark.parametrize("config", ["biome.json", "biome.jsonc"])
 def test_a_layout_biome_chose_is_kept_and_nothing_plans_to_rewrite_it(
