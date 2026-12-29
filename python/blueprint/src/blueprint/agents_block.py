@@ -40,7 +40,7 @@ def read_agents(repo: Path) -> str:
         raise ModuleNotFoundError(message, path=FILE) from exc
 
 
-def _profile(repo: Path) -> Profile:
+def _walk_profile(repo: Path) -> Profile:
     memo = walk_memo()
     known = None if memo is None else memo.get(("manifest-profile", repo))
     if isinstance(known, Profile):
@@ -52,7 +52,7 @@ def _profile(repo: Path) -> Profile:
 
 
 def _doc_names(repo: Path, folder: Path) -> list[str]:
-    profile = _profile(repo)
+    profile = _walk_profile(repo)
     subjects = agent_docs_manifest.read(folder / "agent-docs.toml").required
     names: list[str] = []
     for found in (*profile.stacks, *(f for f, _ in profile.frameworks)):
