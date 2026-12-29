@@ -22,8 +22,12 @@ check-extra:
 
 # Notes the working tree as the gate starts, for `check` to record when it passes.
 [private]
-gate-start:
+gate-start: gate-lower
     uv run python -m gate_runner start
+
+[private]
+gate-lower:
+    uv run blueprint gate lower --repo .
 
 # Every bead still to be started (open or blocked) carries its acceptance criteria. bd's database lives in this clone.
 [group('gate')]
@@ -44,7 +48,7 @@ beads-lint:
 # about a minute instead of after the long test step. The same recipes the gate runs, no copy of any check; a pass is recorded like the gate's
 # own, so `check` does not run that step again on the same inputs. No gate slot: it is cheap, and a queue behind running gates defeats it.
 [group('gate')]
-preflight:
+preflight: gate-lower
     uv run python -m gate_runner steps --gate-slots 0 --runner {{ just_executable() }} @LABELS@@PREFLIGHT@
 
 # Runs the gate's steps at once (`gate-runner steps`): each into its own log, then one timing line and the log of every step that

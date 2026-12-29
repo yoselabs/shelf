@@ -5,7 +5,7 @@ import re
 import subprocess
 import sys
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
 from blueprint import approvals, escape_ledger, escape_scan, floor, toolchain
@@ -168,6 +168,24 @@ def lower(repo: Path, found: Found, today: date, read: list[str]) -> bool:
     )
     held = ledger(capped)
     return escape_ledger.lock(repo, escape_ledger.judge(repo, today, held), held)
+
+
+def lower_changed(repo: Path, found: Found, today: date, read: list[str]) -> int:
+    text = text_of(repo, RECORD)
+    if text is None or found.failed or found.warnings or any(_never_frozen_rule(rule) for rule, _ in found.lines):
+        return 0
+    recorded = escape_ledger.recorded_counts(RECORD, text)
+    history = escape_ledger.History(repo)
+    new_of = {old: new for new, old in history.moved.items()}
+    covered = set(read)
+
+    def scope(key: Key) -> bool:
+        return key[0].startswith(f"{found.tool}:") and (key[1] in covered or not (repo / key[1]).is_file())
+
+    held = ledger(counts(found))
+    judged = escape_ledger.judge(repo, today, held, escape_ledger.View(scope=scope, history=history))
+    kept = {(rule, path): count for (rule, path), count in recorded.items() if not scope((rule, new_of.get(path, path)))}
+    return escape_ledger.lower(repo, replace(judged, debt=kept | judged.debt), held)
 
 
 def judge(repo: Path, found: Found, read: list[str] | None) -> int:

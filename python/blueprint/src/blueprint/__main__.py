@@ -38,6 +38,7 @@ from blueprint import (
     gate_fix,
     gate_hook,
     gate_js,
+    gate_lower,
     gate_py,
     gate_shell,
     gate_test,
@@ -187,6 +188,16 @@ def _escapes(args: argparse.Namespace) -> int:
     return code
 
 
+def _lower_counts(args: argparse.Namespace) -> int:
+    try:
+        lines = gate_lower.run(args.repo.expanduser().resolve(), os.environ)
+    except ValueError as exc:
+        sys.stderr.write(f"lower: {exc}\n")
+        return 2
+    sys.stdout.write("".join(f"{line}\n" for line in lines))
+    return 0
+
+
 def _clean_reports(args: argparse.Namespace) -> int:
     return gate_audit_leftovers.clean(args.repo.expanduser().resolve())
 
@@ -303,6 +314,7 @@ _GATE_STEPS = {
     "blueprint": _blueprint,
     "guard": _guard,
     "escapes": _escapes,
+    "lower": _lower_counts,
     "hook": _hook,
     "clean-reports": _clean_reports,
     "preset": _preset,

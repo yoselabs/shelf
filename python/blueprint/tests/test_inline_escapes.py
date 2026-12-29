@@ -15,7 +15,7 @@ from blueprint.tools import silencers as escape_rules
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
-from blueprint import escape_ledger, escape_scan, floor
+from blueprint import escape_ledger, escape_scan, floor, gate_lower
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -49,6 +49,51 @@ def _based(repo: Repo, files: dict[str, str]) -> None:
 
 def _approval(rule: str, file: str, count: int, extra: str = 'decided_by = "owner"\nconfirmed_on = 2026-12-20\n') -> str:
     return f'[[approval]]\nrule = "{rule}"\nfile = "{file}"\ncount = {count}\nreason = "agreed"\n{extra}'
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        (escape_ledger.SILENCERS, "a.py", _NOQA, "noqa:S608 a.py"),
+        (escape_ledger.CONSTRUCT_LEDGER, "a.py", "from typing import Any\nx: Any\n", "any a.py"),
+        (escape_ledger.SETTINGS, ".shellcheckrc", "disable=SC2086\n", "setting:shellcheck.disable=SC2086 .shellcheckrc"),
+    ],
+)
+@pytest.mark.parametrize("change", ["fallen", "removed", "added", "grown", "moved", "push"])
+def test_gate_lowering_keeps_each_ledger_shrink_only(repo: Repo, case: tuple[escape_ledger.Ledger, str, str, str], change: str) -> None:
+    ledger, path, text, key = case
+    record = json.dumps({key: 2}) + "\n"
+    _based(repo, {path: text * 2, ledger.record: record})
+    repo.write(path, text)
+    env: dict[str, str] = {}
+    if change == "removed":
+        repo.write(path, "")
+    elif change == "added":
+        repo.write("new/" + path, text)
+    elif change == "grown":
+        repo.write(path, text * 3)
+    elif change == "moved":
+        (repo.root / "moved").mkdir()
+        repo.git("mv", path, "moved/" + path)
+    elif change == "push":
+        env["PRE_COMMIT_TO_REF"] = "refs/heads/main"
+    lines = gate_lower.run(repo.root, env)
+    judged = escape_ledger.judge(repo.root, _TODAY, ledger)
+    if change in {"added", "grown", "push"}:
+        assert (repo.root / ledger.record).read_text() == record
+        assert judged.problems
+        assert lines == []
+    else:
+        assert not judged.problems
+        assert list(json.loads((repo.root / ledger.record).read_text()).values()) == ([] if change == "removed" else [1])
+        assert lines == [f"lowered 1 counts in {ledger.record}: commit it with your change"]
+
+
+def test_automatic_lowering_keeps_missing_records_absent(repo: Repo) -> None:
+    _based(repo, {"a.py": _NOQA})
+    repo.write("a.py", "")
+    assert gate_lower.run(repo.root, {}) == []
+    assert all(not (repo.root / ledger.record).exists() for ledger, _ in escape_ledger.LEDGERS)
 
 
 @pytest.mark.parametrize(

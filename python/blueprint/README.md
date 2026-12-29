@@ -248,7 +248,11 @@ Every report starts, after its header, with the list of all overrides (id, scope
 
 **Silencing comments** (`stack.inline-escapes`): per (rule, file), only up to the count in `.config/escapes.json` (written by
 `blueprint gate escapes --lock`; shrinks only, judged against the merge-base with the default branch). The same holds for an ignore in a tool's own settings (codespell, coverage, import-linter, shellcheckrc, gitleaks, deptry), counted per
-(entry, file) in `.config/setting-ignores.json` as `setting:<tool>.<key>=<value>`. Or an owner's approval:
+(entry, file) in `.config/setting-ignores.json` as `setting:<tool>.<key>=<value>`.
+`just check` and `just preflight` lower repaired counts in these records, `.config/constructs.json` and the changed files' Ruff
+entries in `.config/rule-floor.json` before capturing the judged tree. Commit the lowered records with the change. A record
+with a new or grown problem stays untouched; pre-push writes nothing. Other tools' counts and approvals keep their behavior.
+An owner's approval can cover a violation:
 
 ```bash
 blueprint exception add approval noqa:S608 --file src/app/query.py --count 1 --reason "the table name is a constant"

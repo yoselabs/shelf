@@ -42,6 +42,14 @@ def _python(repo: Repo) -> None:
     repo.write("uv.lock", "")
 
 
+def test_lowering_precedes_the_gate_tree_and_preflight_steps(repo: Repo) -> None:
+    _python(repo)
+    base = render.parts(repo.root)[".config/blueprint/base.just"]
+    assert "gate-start: gate-lower\n" in base
+    assert "preflight: gate-lower\n" in base
+    assert "gate-lower:\n    uv run blueprint gate lower --repo .\n" in base
+
+
 def test_lint_and_types_cancel_the_tests_of_the_everyday_gate_and_never_of_the_release(tmp_path: Path) -> None:
     (tmp_path / "pyproject.toml").write_text('[project]\nname = "example"\n[tool.blueprint.gate]\nrelease-gate = true\n')
     (tmp_path / "uv.lock").touch()
