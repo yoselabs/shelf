@@ -126,8 +126,8 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument(
         "--nice",
         type=int,
-        default=10,
-        help="raise the test processes' niceness by this much (default 10; 0 leaves it): a gate yields the box to what the owner waits on",
+        default=0,
+        help="raise the test processes' niceness by this much (default 0 leaves it)",
     )
     run.add_argument("--pytest-args", default="", help="extra arguments for every stage's pytest, as one string")
     run.add_argument("paths", nargs="+", metavar="PATH")
