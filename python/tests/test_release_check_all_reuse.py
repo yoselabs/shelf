@@ -21,7 +21,7 @@ def test_a_real_green_check_all_is_recorded_and_reused_for_versions_only(repo: P
     calls: list[tuple[str, list[str]]] = []
     before = git(repo, "rev-parse", "HEAD")
     suite_reuse.run(repo, lambda name, argv: calls.append((name, argv)))
-    assert calls == [("check-all", ["uv", "run", "just", "check-all"])]
+    assert calls == [("check-all", ["uv", "run", "--project", "python", "just", "check-all"])]
     assert (repo / ".blueprint-replay" / f"check-all-{before}.json").is_file()
     assert release_records.records(repo, "") == []
     assert "no replay record" in (cr.record_problem(repo, before) or "")

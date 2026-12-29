@@ -55,7 +55,7 @@ _NAME = re.compile(r"[A-Za-z0-9._-]+")
 GUARDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("corpus-diff", ("python3", "-I", "tools/corpus_diff/corpus_diff.py")),
     ("consumer-smoke", ("python3", "-I", "tools/consumer_smoke/consumer_smoke.py")),
-    ("check-all", ("uv", "run", "just", "check-all")),
+    ("check-all", tuple(suite_reuse.CHECK_ALL)),
     ("replay", ("python3", "-I", "tools/consumer_replay/consumer_replay.py", "--ref", "HEAD", "--consumer", "a2kay")),
 )
 
@@ -323,12 +323,13 @@ def _judge_corpus(output: str, accepted: str | None) -> None:
         raise ReleaseStopError(msg)
 
 
-def _run_guard(release: Release, name: str, argv: list[str], accepted: str | None) -> None:
+def run_guard(release: Release, name: str, argv: list[str], accepted: str | None) -> None:
     log = release.repo / LOGS / f"release-{name}.log"
     sys.stdout.write(f"release: {name} ... (log {log})\n")
     sys.stdout.flush()
     start = time.monotonic()
-    code = release.run(argv, release.repo, log)
+    cwd = release.repo if name == "check-all" else workspace_root(release.repo)
+    code = release.run(argv, cwd, log)
     output = log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""  # lossy-ok: display
     if code:
         tail = "\n".join(output.splitlines()[-TAIL_LINES:])
@@ -341,9 +342,9 @@ def _run_guard(release: Release, name: str, argv: list[str], accepted: str | Non
 
 def _guard(release: Release, name: str, argv: list[str], accepted: str | None) -> None:
     if name == "check-all":
-        suite_reuse.run(release.repo, lambda step, command: _run_guard(release, step, command, accepted))
+        suite_reuse.run(release.repo, lambda step, command: run_guard(release, step, command, accepted))
     else:
-        _run_guard(release, name, argv, accepted)
+        run_guard(release, name, argv, accepted)
 
 
 def _check(release: Release) -> None:

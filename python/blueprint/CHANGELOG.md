@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.51.0
+
+- The shelf's Python packages live in `python/<name>` and its TypeScript packages in `typescript/<name>`. An upgrade rewrites each shelf source's subdirectory together with its tag; old tags on `packages/<name>` keep working.
+- Python projects in a `python/` folder: the agent allowlist runs `just` through `uv run --project python`, the `rust-just` pin is read from that project, and `dep-audit` falls back to the repository's exceptions file.
+- The TypeScript `arch` step scans `*/src` in a workspace of members instead of matching no modules.
+- A tag-only push finds the tag checker in a stack folder, and stops when there is more than one.
+- Frozen findings and exception claims follow recorded renames of rewritten files and moved folders.
+- `gate test` no longer lowers the priority of test processes by default (`--nice` still does).
+- `gate test-all` allows up to eight test workers when the machine has free CPU and memory.
+- The snapshot adds `any-document-store` 0.1.0: a record store with memory and file backends.
+
 ## 0.50.0
 
 - Frozen findings follow chained exact renames recorded in commit history after heavy edits, only from a removed base path to a path absent at base; unrelated new files keep zero allowance.

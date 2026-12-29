@@ -225,6 +225,20 @@ def test_release_steps_keep_their_hang_limits_in_the_background_lane(
     assert env["GATE_TEST_BUDGET"] == "strict"
 
 
+def test_guards_run_where_their_tools_live_and_check_all_from_the_root_so_it_covers_the_tree(tmp_path: Path) -> None:
+    write(tmp_path, "python/pyproject.toml", "[tool.uv.workspace]\nmembers = []\n")
+    ran: list[Path] = []
+
+    def heard(_argv: list[str], cwd: Path, _log: Path) -> int:
+        ran.append(cwd)
+        return 0
+
+    release = train.Release(tmp_path, "origin", "0.1.0", heard)
+    train.run_guard(release, "consumer-smoke", ["true"], None)
+    train.run_guard(release, "check-all", ["true"], None)
+    assert ran == [tmp_path / "python", tmp_path]
+
+
 def test_a_row_that_now_fails_needs_the_digest_of_what_was_read(shelf: Path, capsys: pytest.CaptureFixture[str]) -> None:
     moves = "ogy: 3 -> 2 passing of 3\n  layout.x: passing -> failing\nunchanged: 0 of 1 repos\n"
     steps = Steps(moves=moves)
