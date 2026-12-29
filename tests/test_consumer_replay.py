@@ -222,7 +222,7 @@ def test_the_record_is_written_under_the_sha_it_judged_and_read_back(tmp_path: P
     path = cr.write_record(shelf, record)
     assert path == shelf / cr.RECORD_DIR / f"{record['sha']}.json"
     assert json.loads(path.read_text(encoding="utf-8"))["green"] is True
-    assert cr.record_problem(shelf, record["sha"]) is None
+    assert "a2kay" in (cr.record_problem(shelf, record["sha"]) or "")
 
 
 def test_no_record_or_a_red_one_is_a_problem_naming_the_command(tmp_path: Path) -> None:
@@ -269,6 +269,14 @@ def test_the_consumer_list_is_data(tmp_path: Path) -> None:
     config = tmp_path / "consumers.toml"
     config.write_text('[[consumer]]\nname = "a"\nproject = "backend"\n[[consumer]]\nname = "b"\nproject = "."\n', encoding="utf-8")
     assert cr.load_consumers(config) == [cr.Consumer("a", "backend"), cr.Consumer("b", ".")]
+
+
+def test_release_trials_default_to_a2kay_and_other_consumers_are_named() -> None:
+    available = cr.load_consumers(cr.CONFIG)
+    assert [c.name for c in cr.select_consumers(available, [])] == ["a2kay"]
+    assert [c.name for c in cr.select_consumers(available, ["ogy", "fda-docs-agent"])] == ["ogy", "fda-docs-agent"]
+    with pytest.raises(ValueError, match="unknown consumer"):
+        cr.select_consumers(available, ["missing"])
 
 
 def test_help_exits_zero_and_prints_usage() -> None:

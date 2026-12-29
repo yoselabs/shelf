@@ -26,6 +26,8 @@ if TYPE_CHECKING:
 __all__ = ["STAGE_IDLE_S", "STAGE_STALL_S", "Outcome", "Stage", "failed_suites", "run_tests"]
 
 STAGE_IDLE_S = 1200.0
+RELEASE_CAP = 8
+RELEASE_RAM_GB = 1.0
 STAGE_STALL_S = 300.0
 
 _NO_TESTS = 5
@@ -153,12 +155,17 @@ def _lanes(path: str) -> tuple[set[str], tuple[str, ...] | None]:
     return set(strs(found.get("lanes"))), strs(found.get("deferred")) if "deferred" in found else None
 
 
-def _sized_pool(paths: Sequence[str], cwd: Path, workers: int | None, on_output: Callable[[str], None] | None) -> int:
+def _sized_pool(
+    paths: Sequence[str], cwd: Path, workers: int | None, on_output: Callable[[str], None] | None, *, release: bool = False
+) -> int:
     count = _size(paths, cwd)
     if count <= _SERIAL_SIZE:
         return 1
     resources = detect()
     sizing = {} if workers is None else {"cap": workers, "per_worker_tests": 1}
+    if release:
+        free = plan_workers(count, resources, cap=RELEASE_CAP, per_worker_tests=1, ram_per_worker_gb=RELEASE_RAM_GB) == RELEASE_CAP
+        sizing = {"cap": RELEASE_CAP if free else min(workers or RELEASE_CAP // 2, RELEASE_CAP), "per_worker_tests": 1}
     if on_output is not None:
         on_output(pool_line(count, resources, **sizing) + "\n")
     return plan_workers(count, resources, **sizing)
@@ -226,10 +233,11 @@ def run_tests(
     extra: Sequence[str] = (),
     nice: int = 0,
     progress: Path | None = None,
+    release: bool = False,
 ) -> Outcome:
     env = {k: v for k, v in env.items() if k != "PYTHONDONTWRITEBYTECODE"}
     lanes = set(LANES)
-    pool = _sized_pool(paths, cwd, workers, on_output)
+    pool = _sized_pool(paths, cwd, workers, on_output, release=release)
     stages: list[Stage] = []
     results = _Results()
     scratch = tempfile.TemporaryDirectory()

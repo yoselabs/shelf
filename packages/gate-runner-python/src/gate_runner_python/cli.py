@@ -61,6 +61,7 @@ def _run(args: argparse.Namespace) -> int:
         extra=shlex.split(args.pytest_args),
         nice=args.nice,
         progress=Path(report) if report else None,
+        release=args.release_pool,
     )
     if compact:
         compact.finish()
@@ -118,6 +119,7 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument(
         "--workers", default="auto", help="xdist workers for the parallel stage: a number, or auto (sized to the tests and box)"
     )
+    run.add_argument("--release-pool", action="store_true", help="allow up to eight workers when CPU and memory are free")
     run.add_argument("--wall", type=float, default=3600.0, help="seconds a stage may take before its tree is stopped")
     run.add_argument("--idle", type=float, default=STAGE_IDLE_S, help="seconds a stage may stay silent before its tree is stopped")
     run.add_argument("--stall", type=float, default=STAGE_STALL_S, help="seconds without output or CPU progress (0 disables)")

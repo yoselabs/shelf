@@ -81,7 +81,7 @@ class Steps:
                     "version": "0.26.1",
                     "tag": "blueprint-v0.26.1",
                     "green": green,
-                    "consumers": {"ogy": {"steps": [], "flags": [] if green else ["just check exit 1"]}},
+                    "consumers": {"a2kay": {"steps": [], "flags": [] if green else ["just check exit 1"]}},
                     "at": "",
                 },
             )

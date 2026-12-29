@@ -153,6 +153,7 @@ def commands(
             "gate_runner_python",
             "run",
             *(["--workers", str(workers)] if workers else []),
+            *(["--release-pool"] if whole else []),
             f"--pytest-args={pytest_args}",
         ]
     return plan, test

@@ -761,3 +761,19 @@ def test_the_budget_plugin_loads_where_hypothesis_is_not_installed() -> None:
     script = "import sys; sys.modules['hypothesis'] = None; import gate_runner_python.cli_budget"
     done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stderr
+
+
+@pytest.mark.parametrize(("load", "free_gb", "size"), [(0.0, 16, 8), (8.0, 16, 4), (0.0, 7, 4)])
+@pytest.mark.slow(budget=60, reason="runs real pytest to observe the release pool's size")
+def test_a_release_pool_grows_only_when_cpu_and_memory_are_free(
+    project: Callable[..., Path], monkeypatch: pytest.MonkeyPatch, load: float, free_gb: int, size: int
+) -> None:
+    real = os.sysconf
+    pages = {"SC_PAGE_SIZE": 1024**2, "SC_AVPHYS_PAGES": free_gb * 1024}
+    monkeypatch.setattr(os, "sysconf", lambda name: pages[name] if name in pages else real(name))
+    monkeypatch.setattr(os, "getloadavg", lambda: (load, load, load))
+    monkeypatch.setattr(os, "sched_getaffinity", Mock(return_value=set(range(14))), raising=False)
+    root = project(a="\n".join(f"def test_{i}():\n    pass\n" for i in range(40)))
+    said: list[str] = []
+    assert _run(root, workers=4, release=True, on_output=said.append).ok
+    assert f"pool: {size} workers" in "".join(said)

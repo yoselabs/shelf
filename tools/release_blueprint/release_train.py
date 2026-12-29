@@ -4,8 +4,9 @@
 In order, stopping at the first red: the branch can be released (not main, clean, holds origin/main, tag free); every package the gate
 runs (blueprint, gate-runner, gate-runner-python and their workspace dependencies) whose code differs from its version tag gets the next
 minor version (`--package NAME=X.Y.Z` picks another), and floors between the released ones are raised to it; one release commit;
-corpus_diff, consumer_smoke, `just check-all` (or a previous guard plus cheap version checks for release-only changes), and consumer_replay
-(an original green trial may be reused after a green upgrade and unchanged consumer commits); `check`; then annotated tags on that commit.
+corpus_diff, consumer_smoke, `just check-all` (or a previous guard plus cheap version checks for release-only changes), and
+consumer_replay on a2kay (an original green trial may be reused after a green upgrade and unchanged consumer commits); `check`; then
+annotated tags on that commit.
 It never pushes. The tags are pushed before the branch is merged, so main never declares an untagged version, and a red guard leaves
 main untouched. Rerun after a fix: a version that has no tag yet is not bumped again.
 
@@ -55,7 +56,7 @@ GUARDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("corpus-diff", ("python3", "-I", "tools/corpus_diff/corpus_diff.py")),
     ("consumer-smoke", ("python3", "-I", "tools/consumer_smoke/consumer_smoke.py")),
     ("check-all", ("uv", "run", "just", "check-all")),
-    ("replay", ("python3", "-I", "tools/consumer_replay/consumer_replay.py", "--ref", "HEAD")),
+    ("replay", ("python3", "-I", "tools/consumer_replay/consumer_replay.py", "--ref", "HEAD", "--consumer", "a2kay")),
 )
 
 

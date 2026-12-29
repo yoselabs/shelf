@@ -163,10 +163,10 @@ def test_upgrade_commands_use_the_preview_verification_seam(tmp_path: Path) -> N
     assert cr.real_commands(mode="upgrade").engine(candidate)[-1].endswith("preview_apply.py")
 
 
-@pytest.mark.parametrize("option", ["fresh", "preview", "custom", "normal"])
+@pytest.mark.parametrize("option", ["fresh", "preview", "custom", "named", "normal"])
 def test_only_a_normal_full_config_cli_run_can_reuse_a_trial(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, option: str) -> None:
     config = tmp_path / "consumers.toml"
-    config.write_text('[[consumer]]\nname="consumer"\nproject="backend"\n')
+    config.write_text('[[consumer]]\nname="a2kay"\nproject="backend"\n[[consumer]]\nname="ogy"\nproject="."\n')
     monkeypatch.setattr(cr, "CONFIG", config)
     monkeypatch.setattr(cr, "SHELF", tmp_path)
 
@@ -176,8 +176,10 @@ def test_only_a_normal_full_config_cli_run_can_reuse_a_trial(tmp_path: Path, mon
     monkeypatch.setattr(cr.signal, "signal", install_signal)
     modes: list[str] = []
     sought: list[str] = []
+    selections: list[list[str]] = []
 
     def execute(shelf: Path, ref: str, selected: list[cr.Consumer], root: Path, commands: cr.Commands) -> cr.Record:
+        selections.append([c.name for c in selected])
         modes.append(commands.mode)
         return record("a" * 40, "b" * 40)
 
@@ -194,9 +196,16 @@ def test_only_a_normal_full_config_cli_run_can_reuse_a_trial(tmp_path: Path, mon
         custom = tmp_path / "custom.toml"
         custom.write_text(config.read_text())
         argv.extend(["--config", str(custom)])
+    if option == "named":
+        argv.extend(["--consumer", "ogy"])
     assert cr.main(argv) == 0
     assert sought == (["chosen"] if option == "normal" else [])
     assert modes == ([] if option == "normal" else ["preview" if option == "preview" else "trial"])
+    if option != "normal":
+        expected = ["ogy"] if option == "named" else ["a2kay", "ogy"] if option in {"custom", "preview"} else ["a2kay"]
+        assert selections == [expected]
+    if option in {"custom", "named"}:
+        assert (tmp_path / cr.RECORD_DIR / ("a" * 40 + ".partial.json")).is_file()
 
 
 def test_real_code_changes_explain_the_full_trial(repo: Path, trial: tuple[Path, str, str], capsys: pytest.CaptureFixture[str]) -> None:
