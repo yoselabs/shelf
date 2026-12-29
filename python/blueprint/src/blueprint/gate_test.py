@@ -9,6 +9,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from pathlib import Path
 
+from gate_runner.suite_results import pytest_unfiltered
+
 from blueprint import config, gate_member, gate_py, gate_units, release_coverage, toolchain, unit_runner
 from blueprint.config import tool as blueprint_tool
 from blueprint.model import without_git_location
@@ -199,7 +201,8 @@ def run(
     member, env = gate_member.test_scope(repo, without_git_location(env), split_paths(repo, pytest_args or "")[0], whole=whole)
     config = None if is_workspace(repo) else gate_units.load(repo)
     measuring = config is not None and bool(config.coverage)
-    filtered = bool(pytest_args and shlex.split(pytest_args))
+    test_env = _environment(repo, env, whole=whole)
+    filtered = bool(pytest_args and shlex.split(pytest_args)) or not pytest_unfiltered(test_env)
     args, floor = gate_member.test_arguments(member, *_arguments(repo, pytest_args, whole=whole, measuring=measuring))
     chain = (
         release_coverage.for_chain(repo, env["BLUEPRINT_RELEASE_CHAIN"], floor, env)
@@ -226,7 +229,6 @@ def run(
     if code != 0:
         return code
     plan = gate_member.plan_for(plan, member)
-    test_env = _environment(repo, env, whole=whole)
     if chain is not None:
         test_env["BLUEPRINT_RELEASE_RETRY"] = str(chain.retry)
     passes = [{"argv": test_cmd[3:], "plan": plan}]

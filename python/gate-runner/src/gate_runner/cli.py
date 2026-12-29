@@ -176,6 +176,8 @@ def _test(args: RunArguments, stdin: TextIO, session: SlotSession) -> int:
 
 
 def _run_planned(args: RunArguments, plan: list[tuple[str, str]], receipts: Receipts, session: SlotSession) -> int:
+    if not suite_results.pytest_unfiltered(session.env):
+        plan = [(path, "") for path, _ in plan]
     reported = 0
 
     def left() -> list[tuple[str, str]]:

@@ -10,7 +10,7 @@ from typing import TYPE_CHECKING, Literal
 import pytest
 from gate_runner import Receipts, cli, key
 from gate_runner.runner import RunResult
-from gate_runner.suite_results import SuiteResults
+from gate_runner.suite_results import SuiteResults, pytest_unfiltered
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -143,6 +143,40 @@ def test_a_suite_that_passed_beside_a_failing_one_is_not_run_again(tmp_path: Pat
 
 def test_a_failing_runner_that_names_no_passed_suite_records_nothing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     assert _twice_red(tmp_path, monkeypatch, "silent") == ["good bad", "good bad"]
+
+
+@pytest.mark.parametrize(
+    "options", ["-k one_test", "-m slow", "--deselect=bad/test_x.py::test_bad", "good/test_x.py::test_one", "--unknown", "-k '"]
+)
+@pytest.mark.parametrize("code", [0, 1])
+def test_environment_selection_runs_without_reusing_or_recording_receipts(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, options: str, code: int
+) -> None:
+    monkeypatch.setenv("PYTEST_ADDOPTS", options)
+    script = tmp_path / "runner.py"
+    script.write_text(
+        "import json, os, pathlib, sys\n"
+        "pathlib.Path('ran').write_text(' '.join(sys.argv[1:]))\n"
+        "pathlib.Path(os.environ['GATE_RUNNER_PASSED']).write_text('good\\n')\n"
+        "pathlib.Path(os.environ['GATE_RUNNER_FAILURES']).write_text(json.dumps({'bad': ['bad/test_x.py::test_bad']}))\n"
+        f"sys.exit({code})\n"
+    )
+    path = tmp_path / "r.json"
+    receipts = Receipts(path)
+    receipts.record("good", "k1")
+    before = path.read_bytes()
+    args = ["test", "--cwd", str(tmp_path), "--receipts", str(path), "--lease-root", str(tmp_path / "leases")]
+    args += ["--", sys.executable, str(script)]
+    assert cli.main(args, stdin=io.StringIO("good\tk1\nbad\tk2\n")) == code
+    assert (tmp_path / "ran").read_text() == "good bad"
+    assert path.read_bytes() == before
+
+
+@pytest.mark.parametrize("options", ["", "   ", "-q", "-vv -s --disable-warnings"])
+def test_display_options_leave_suite_receipts_enabled(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, options: str) -> None:
+    monkeypatch.setenv("PYTEST_ADDOPTS", options)
+    assert pytest_unfiltered({"PYTEST_ADDOPTS": options})
+    assert _twice_red(tmp_path, monkeypatch, "report") == ["good bad", "bad"]
 
 
 @pytest.mark.parametrize("stopped", ["wall", "idle", "stall", "stopped"])

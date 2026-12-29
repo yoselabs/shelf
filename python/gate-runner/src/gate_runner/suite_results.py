@@ -1,14 +1,24 @@
 from __future__ import annotations
 
 import json
+import shlex
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, Self
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
     from gate_runner.runner import RunResult
+
+
+def pytest_unfiltered(env: Mapping[str, str]) -> bool:
+    try:
+        options = shlex.split(env.get("PYTEST_ADDOPTS", ""))
+    except ValueError:
+        return False
+    display = {"-q", "-qq", "--quiet", "-v", "-vv", "--verbose", "-s", "--disable-warnings", "--no-header", "--no-summary"}
+    return all(word in display for word in options)
 
 
 def json_object(value: object) -> dict[str, object]:

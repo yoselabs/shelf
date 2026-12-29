@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
@@ -10,6 +11,32 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from blueprint.testing import Repo
+
+
+@pytest.mark.parametrize("declared", [False, True])
+def test_environment_selection_keeps_no_coverage_or_suite_reports(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, declared: bool
+) -> None:
+    passed, failed = tmp_path / "passed", tmp_path / "failed.json"
+    monkeypatch.setenv("GATE_RUNNER_PASSED", str(passed))
+    monkeypatch.setenv("GATE_RUNNER_FAILURES", str(failed))
+    monkeypatch.setenv("PYTEST_ADDOPTS", "" if declared else "-k one_test")
+    config = gate_units.Config(
+        (gate_units.Unit("app", ("tests",)),), coverage="coverage", env={"PYTEST_ADDOPTS": "-k one_test"} if declared else {}
+    )
+    seen: list[list[str]] = []
+
+    def execute(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        seen.append(cmd)
+        return subprocess.CompletedProcess(cmd, 0)
+
+    monkeypatch.setattr(subprocess, "run", execute)
+    cache = tmp_path / "cache"
+    assert unit_runner.run_units(tmp_path, cache, config, ["tests"], [], marks=False, unit_keys={"app": "a" * 32}) == 0
+    assert len(seen) == 1
+    assert not list(cache.glob("*.cov"))
+    assert not passed.exists()
+    assert not failed.exists()
 
 
 @pytest.mark.parametrize("mode", ["coverage", "pytest-cov"])

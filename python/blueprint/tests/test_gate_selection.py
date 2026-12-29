@@ -49,6 +49,23 @@ def test_options_alone_keep_every_planned_suite(repo: Repo) -> None:
     assert seen[-1][1] == "packages/a/tests\t\npackages/b/tests\t\n"
 
 
+@pytest.mark.parametrize("declared", [False, True])
+@pytest.mark.parametrize(
+    "options", ["-k one_test", "-m slow", "--deselect=tests/test_x.py::test_one", "tests/test_x.py::test_one", "--unknown"]
+)
+def test_environment_selection_blanks_workspace_and_unit_keys(repo: Repo, options: str, *, declared: bool) -> None:
+    if declared:
+        _units(repo)
+        with (repo.root / "pyproject.toml").open("a") as manifest:
+            manifest.write(f'\n[tool.blueprint.test.env]\nPYTEST_ADDOPTS = "{options}"\n')
+    else:
+        repo.write("packages/a/pyproject.toml", '[project]\nname = "a"\n')
+        repo.env["PYTEST_ADDOPTS"] = options
+    code, seen = _planned(repo, "", whole=False)
+    assert code == 0
+    assert seen[-1][1] == ("tests/a\t\ntests/b\t\n" if declared else "packages/a/tests\t\npackages/b/tests\t\n")
+
+
 def _units(repo: Repo) -> None:
     repo.write(
         "pyproject.toml",
