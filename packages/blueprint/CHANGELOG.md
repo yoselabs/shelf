@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Clone and snapshot trees go to `~/.cache/blueprint-scratch` when the temp directory is `/tmp` (RAM on many Linux boxes); any other temp directory and the gate test temp are unchanged, and abandoned folders are swept in both places.
+- Coverage collection keeps readable data when a subprocess leaves an unreadable partial file, reports the rejected file by name, and refuses to judge the floor when any unit has no readable data.
+
 - `just check` runs the `long` tests of a test file you edited; other `long` tests still wait for `test-all` / `check-all`.
 
 - Cancel test steps after lint/type failures while keeping green runs parallel. Normal gates stop at the first test failure; `GATE_TEST_FAIL_FAST=0` restores full runs. Release runs finish all suites. Preserve completed suite receipts and report same-input recoveries as flakes.
