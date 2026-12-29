@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     import subprocess
 
-_FAILED_STEP = re.compile(r"^FAIL (?P<name>.+?) \(exit -?\d+\) \S+s \|(?: log (?P<log>.+))?", re.MULTILINE)
+_FAILED_STEP = re.compile(r"^FAIL (?P<name>.+?) \(exit -?\d+\) \S+s \|(?: log (?P<log>.+?)(?: \| rerun: .+)?$)?", re.MULTILINE)
 _TEST_ID = re.compile(r"^(?:FAILED|not ok) .+$", re.MULTILINE)
 _RUNNER_LINE = re.compile(r"^(?:error: [Rr]ecipe `|gate ok: )")
 _FAILED_RECIPE = re.compile(r"^error: [Rr]ecipe `([^`]+)` failed", re.MULTILINE)
