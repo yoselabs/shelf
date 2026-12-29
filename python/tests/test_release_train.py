@@ -3,7 +3,6 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 from types import SimpleNamespace
-from typing import cast
 
 import pytest
 
@@ -229,9 +228,14 @@ def test_release_steps_keep_their_hang_limits_in_the_background_lane(
 def test_guards_run_where_their_tools_live_and_check_all_from_the_root_so_it_covers_the_tree(tmp_path: Path) -> None:
     write(tmp_path, "python/pyproject.toml", "[tool.uv.workspace]\nmembers = []\n")
     ran: list[Path] = []
-    release = SimpleNamespace(repo=tmp_path, run=lambda _argv, cwd, _log: ran.append(cwd) or 0)
-    train.run_guard(cast("train.Release", release), "consumer-smoke", ["true"], None)
-    train.run_guard(cast("train.Release", release), "check-all", ["true"], None)
+
+    def heard(_argv: list[str], cwd: Path, _log: Path) -> int:
+        ran.append(cwd)
+        return 0
+
+    release = train.Release(tmp_path, "origin", "0.1.0", heard)
+    train.run_guard(release, "consumer-smoke", ["true"], None)
+    train.run_guard(release, "check-all", ["true"], None)
     assert ran == [tmp_path / "python", tmp_path]
 
 
