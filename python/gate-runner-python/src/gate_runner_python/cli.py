@@ -139,7 +139,9 @@ def main(argv: list[str] | None = None) -> int:
     repo = Path(args.repo).resolve()
     cache = os.environ.get("GATE_RUN_CACHE")
     selected = (
-        shared(repo, Path(cache), lambda: build(repo, os.environ)) if cache and not args.all and not getattr(args, "reach", None) else None
+        shared(repo, Path(cache), lambda: build(repo, os.environ), env=os.environ)
+        if cache and not args.all and not getattr(args, "reach", None)
+        else None
     )
     if args.command == "packages":
         names = (

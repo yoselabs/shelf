@@ -139,10 +139,10 @@ def notice(text: str) -> None:
 
 
 def _receipts(given: str | None, repo: Path) -> Receipts | None:
-    if given:
-        return Receipts(Path(given))
-    shared = common_dir(repo, os.environ)
-    return Receipts(shared / "gate-receipts.json") if shared else None
+    run = os.environ.get("GATE_DETAIL_DIR") or f"{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}"
+    shared = Path(given) if given else common_dir(repo, os.environ)
+    path = shared if given else shared / "gate-receipts.json" if shared else None
+    return Receipts(path, run=run) if path is not None else None
 
 
 def _show(line: str) -> None:
@@ -186,6 +186,7 @@ def _run_planned(args: RunArguments, plan: list[tuple[str, str]], receipts: Rece
         if len(plan) - len(todo) > reported:
             reported = len(plan) - len(todo)
             notice(f"{reported} suite(s) skipped, unchanged since they passed")
+            receipts.report_reused(plan, todo, notice)
             notice_reused(plan, todo, os.environ, notice)
         return todo
 
@@ -229,7 +230,7 @@ def _decide(
 ) -> tuple[dict[str, str], dict[str, str]]:
     if args.all:
         return {}, {name: f"run {name}: --all" for name in args.names}
-    return inputs.explain(repo, args.names, receipts, files)
+    return inputs.explain(repo, args.names, receipts, files, os.environ)
 
 
 def _plan(args: argparse.Namespace, repo: Path) -> int:

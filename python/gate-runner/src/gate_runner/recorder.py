@@ -19,6 +19,7 @@ __all__ = ["recorder"]
 def recorder(
     repo: Path, receipts: Receipts | None, before: dict[str, str] | None, env: Mapping[str, str], tell: Callable[[str], None]
 ) -> Callable[[Report], None]:
+    stable = inputs.step_keys(repo, tuple(inputs.declared(repo)), before, env) if before is not None and receipts is not None else {}
 
     def record(report: Report) -> None:
         if receipts is None or before is None or GateState(repo, receipts, env).unjudged_reason() is not None:
@@ -27,8 +28,7 @@ def recorder(
         after = inputs.files_of(repo, env) if passed else None
         if after is None:
             return
-        stable = inputs.step_keys(repo, passed, before)
-        now = inputs.step_keys(repo, passed, after)
+        now = inputs.step_keys(repo, passed, after, env)
         for name, found in stable.items():
             if now.get(name) == found:
                 try:

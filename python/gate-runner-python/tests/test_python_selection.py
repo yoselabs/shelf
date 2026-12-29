@@ -93,6 +93,18 @@ def test_a_run_shares_selection_and_keys_but_not_between_repositories_or_runs(re
     assert calls == [repo, other, repo]
 
 
+def test_a_cached_plan_does_not_cross_result_environments(repo: Path, tmp_path: Path) -> None:
+    calls: list[int] = []
+
+    def compute() -> Selection:
+        calls.append(1)
+        return Selection([], [], [("tests", str(len(calls)))])
+
+    first = shared(repo, tmp_path / "cache", compute, env={})
+    assert shared(repo, tmp_path / "cache", compute, env={}) == first
+    assert shared(repo, tmp_path / "cache", compute, env={"PYTHONHASHSEED": "7"}) != first
+
+
 @pytest.mark.parametrize("changed", [None, [], ["source.py"]])
 def test_concurrent_steps_share_one_completed_plan(repo: Path, tmp_path: Path, changed: list[str] | None) -> None:
     ready = threading.Barrier(4)
@@ -272,11 +284,26 @@ def _no_uv(_repo: Path, _packages: list[str]) -> dict[str, str]:
     raise graph.ExportError(message)
 
 
-def test_the_plan_gives_each_package_suite_a_key_and_the_fitness_tests_none(committed: Path) -> None:
+def test_the_plan_gives_package_and_repo_suites_repeatable_keys(committed: Path) -> None:
     plan = _plan(committed, ["tests/test_arch.py", "packages/base/tests", "packages/leaf/tests"])
-    assert plan["tests/test_arch.py"] == ""
+    assert plan["tests/test_arch.py"]
+    assert _plan(committed, list(plan)) == plan
+    (committed / "new-input.txt").write_text("changed")
+    assert _plan(committed, list(plan))["tests/test_arch.py"] != plan["tests/test_arch.py"]
     assert plan["packages/base/tests"] != plan["packages/leaf/tests"]
     assert all(plan[p] for p in ("packages/base/tests", "packages/leaf/tests"))
+
+
+@pytest.mark.parametrize("name", ["PYTHONHASHSEED", "COVERAGE_PROCESS_START"])
+def test_suite_keys_include_the_result_environment(repo: Path, name: str) -> None:
+    _write_pins(repo, PINS)
+    paths = ["packages/base/tests"]
+    before = affected.plan(repo, paths, pins_exporter, {})
+    assert affected.plan(repo, paths, pins_exporter, {name: "changed"}) != before
+
+
+def test_repo_suites_stay_keyless_without_a_reliable_tree(repo: Path) -> None:
+    assert affected.plan(repo, ["tests"], pins_exporter, {}) == [("tests", "")]
 
 
 def test_a_suites_key_changes_with_its_files_and_its_dependencies_files(committed: Path) -> None:

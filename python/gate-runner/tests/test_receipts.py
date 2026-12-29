@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Literal
 
 import pytest
 from gate_runner import Receipts, cli, key
+from gate_runner.receipts import execution_key
 from gate_runner.runner import RunResult
 from gate_runner.suite_results import SuiteResults, pytest_unfiltered
 
@@ -58,6 +59,15 @@ def test_recording_a_key_again_makes_it_the_newest(receipts: Receipts) -> None:
 def test_another_handle_on_the_same_file_sees_a_record(receipts: Receipts, tmp_path: Path) -> None:
     receipts.record("tests", "k1")
     assert Receipts(tmp_path / "state" / "receipts.json").has("tests", "k1")
+
+
+def test_reused_passes_name_the_run_that_proved_them(tmp_path: Path) -> None:
+    path = tmp_path / "receipts.json"
+    Receipts(path, run="run-one").record("tests", "key")
+    later = Receipts(path, run="run-two")
+    later.record("other", "key")
+    assert later.source("tests", "key") == "run-one"
+    assert later.source("other", "key") == "run-two"
 
 
 @pytest.mark.parametrize("damage", ["", "not json", "[1, 2]", '{"receipts": "x"}', '{"receipts": {"tests": "k1"}}'])
@@ -264,3 +274,68 @@ def test_a_recovered_suite_names_its_prior_failures_on_the_same_inputs(
     output = capsys.readouterr().err
     assert ("flake: bad" in output) is not changed
     assert ("bad/test_x.py::test_no" in output) is not changed
+
+
+@pytest.mark.parametrize("name", ["PYTHONHASHSEED", "PYTHONWARNINGS", "PYTEST_ADDOPTS", "COVERAGE_PROCESS_START"])
+def test_a_pass_is_not_reused_after_result_settings_change(tmp_path: Path, name: str) -> None:
+    receipts = Receipts(tmp_path / "receipts.json")
+    before = execution_key(tmp_path, {})
+    receipts.record("suite", before)
+    assert receipts.has("suite", execution_key(tmp_path, {}))
+    assert not receipts.has("suite", execution_key(tmp_path, {name: "strict"}))
+
+
+@pytest.mark.parametrize("name", ["mise.toml", "mise.lock", ".mise.toml", ".python-version"])
+def test_a_pass_expires_when_toolchain_pins_change(tmp_path: Path, name: str) -> None:
+    before = execution_key(tmp_path, {})
+    (tmp_path / name).write_text("changed")
+    assert execution_key(tmp_path, {}) != before
+
+
+def test_display_and_run_locations_keep_a_pass_reusable(tmp_path: Path) -> None:
+    assert execution_key(tmp_path, {}) == execution_key(
+        tmp_path, {"PYTEST_ADDOPTS": "-q -vv", "GATE_RUN_CACHE": "/run/unique", "GATE_DETAIL_DIR": "/logs/unique", "PWD": "/elsewhere"}
+    )
+
+
+def test_a_pass_under_just_test_is_reused_by_the_gate(tmp_path: Path) -> None:
+    receipts = Receipts(tmp_path / "receipts.json", run="interactive-test")
+    interactive = {"GATE_TEST_BUDGET": "warn"}
+    gate = {
+        "GATE_TEST_BUDGET": "strict",
+        "GATE_BACKGROUND": "1",
+        "GATE_TEST_FAIL_FAST": "0",
+        "GATE_RUNNER_SERIAL": "1",
+        "COVERAGE_FILE": "/run/unique/data",
+        "PYTHONDONTWRITEBYTECODE": "1",
+        "PYTHONUNBUFFERED": "1",
+        "PYTHONPYCACHEPREFIX": "/run/unique/cache",
+        "PYTHONPATH": "/run/unique/hooks",
+        "GATE_OPENS_LOG": "/run/unique/hooks/test.opens",
+    }
+    receipts.record("suite", execution_key(tmp_path, interactive))
+    assert receipts.has("suite", execution_key(tmp_path, gate))
+    receipts.record("reverse", execution_key(tmp_path, gate))
+    assert receipts.has("reverse", execution_key(tmp_path, interactive))
+
+
+def test_an_overridden_locale_does_not_invalidate_a_pass(tmp_path: Path) -> None:
+    assert execution_key(tmp_path, {"LC_ALL": "C.UTF-8", "LANG": "en_US.UTF-8"}) == execution_key(
+        tmp_path, {"LC_ALL": "C.UTF-8", "LANG": "C.UTF-8"}
+    )
+
+
+def test_a_pass_expires_when_the_running_interpreter_changes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    before = execution_key(tmp_path, {})
+    monkeypatch.setattr(sys, "version", sys.version + " different build")
+    assert execution_key(tmp_path, {}) != before
+
+
+def test_a_pass_expires_when_an_installed_tool_version_changes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    metadata = tmp_path / "test_tool-1.0.dist-info" / "METADATA"
+    metadata.parent.mkdir()
+    metadata.write_text("Name: test-tool\nVersion: 1.0\n")
+    monkeypatch.syspath_prepend(str(tmp_path))
+    before = execution_key(tmp_path, {})
+    metadata.write_text("Name: test-tool\nVersion: 2.0\n")
+    assert execution_key(tmp_path, {}) != before
