@@ -24,7 +24,7 @@ from gate_runner_python.durations import summarize
 from gate_runner_python.graph import lock_touched, workspace
 from gate_runner_python.run_plan import build, shared
 from gate_runner_python.select import affected, affected_packages, changed_files, everything, merge_base, plan, reach, wide_alarm, wideners
-from gate_runner_python.stages import STAGE_IDLE_S, STAGE_STALL_S, failed_suites, run_tests
+from gate_runner_python.stages import RELEASE_CAP, STAGE_IDLE_S, STAGE_STALL_S, failed_suites, run_tests
 
 if TYPE_CHECKING:
     from gate_runner_python.stages import Outcome
@@ -61,7 +61,7 @@ def _run(args: argparse.Namespace) -> int:
         extra=shlex.split(args.pytest_args),
         nice=args.nice,
         progress=Path(report) if report else None,
-        release=args.release_pool,
+        grow_to=RELEASE_CAP if args.release_pool else None,
     )
     if compact:
         compact.finish()

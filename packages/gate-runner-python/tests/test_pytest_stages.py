@@ -770,10 +770,14 @@ def test_a_release_pool_grows_only_when_cpu_and_memory_are_free(
 ) -> None:
     real = os.sysconf
     pages = {"SC_PAGE_SIZE": 1024**2, "SC_AVPHYS_PAGES": free_gb * 1024}
-    monkeypatch.setattr(os, "sysconf", lambda name: pages[name] if name in pages else real(name))
+
+    def sysconf(name: str) -> int:
+        return pages[name] if name in pages else real(name)
+
+    monkeypatch.setattr(os, "sysconf", sysconf)
     monkeypatch.setattr(os, "getloadavg", lambda: (load, load, load))
     monkeypatch.setattr(os, "sched_getaffinity", Mock(return_value=set(range(14))), raising=False)
     root = project(a="\n".join(f"def test_{i}():\n    pass\n" for i in range(40)))
     said: list[str] = []
-    assert _run(root, workers=4, release=True, on_output=said.append).ok
+    assert _run(root, workers=4, grow_to=8, on_output=said.append).ok
     assert f"pool: {size} workers" in "".join(said)
