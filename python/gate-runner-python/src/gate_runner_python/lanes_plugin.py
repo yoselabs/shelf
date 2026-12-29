@@ -94,6 +94,14 @@ class Durations:
             self.path.write_text(json.dumps(self.seconds), encoding="utf-8")
 
 
+def _read_recorded_outcomes(path: Path) -> dict[str, object] | None:
+    try:
+        recorded = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+    return table(json.loads(recorded))
+
+
 class Outcomes:
     def __init__(self, config: Config, path: str) -> None:
         self.config = config
@@ -193,10 +201,11 @@ class Outcomes:
         yield
         if hasattr(config, "workerinput"):
             return
-        if self.path.is_file():
-            outcomes = table(json.loads(self.path.read_text(encoding="utf-8")))
-            outcomes["closed"] = True
-            self.path.write_text(json.dumps(outcomes), encoding="utf-8")
+        outcomes = _read_recorded_outcomes(self.path)
+        if outcomes is None:
+            return
+        outcomes["closed"] = True
+        self.path.write_text(json.dumps(outcomes), encoding="utf-8")
 
 
 def pytest_configure(config: Config) -> None:

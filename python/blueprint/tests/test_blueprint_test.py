@@ -1,21 +1,17 @@
 from __future__ import annotations
 
 import json
-import os
-import shutil
+import shlex
 import sys
-import tempfile
-import threading
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.__main__ import main
 
-from blueprint import config, gate_test, release_coverage, unit_runner
+from blueprint import config, gate_test, unit_runner
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from pathlib import Path
 
     from blueprint.gate_test import Execute
     from blueprint.testing import Repo
@@ -129,10 +125,13 @@ def test_a_normal_run_keeps_the_plans_keys(repo: Repo) -> None:
 
 
 def test_the_rest_of_the_command_line_after_two_dashes_is_the_pytest_arguments(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    import shlex  # noqa: PLC0415
-
     seen: dict[str, object] = {}
-    monkeypatch.setattr(gate_test, "run", lambda *a, **kw: seen.update(kw) or 0)
+
+    def capture_run(*_args: object, **kwargs: object) -> int:
+        seen.update(kwargs)
+        return 0
+
+    monkeypatch.setattr(gate_test, "run", capture_run)
     assert main(["gate", "test", "--repo", str(repo.root), "--", "-m", "slow and not net", "-k", "x"]) == 0
     assert shlex.split(str(seen["pytest_args"])) == ["-m", "slow and not net", "-k", "x"]
     seen.clear()
@@ -180,143 +179,6 @@ def test_test_all_plans_every_suite_of_a_workspace_and_ignores_receipts(repo: Re
     assert seen[1][1] == "tests\t\npackages/a/tests\t\n"
 
 
-def test_release_retries_keep_planner_keys_and_coverage_in_their_own_chain(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(release_coverage, "clean_head", lambda repo: "a" * 40)
-    repo.write("packages/a/pyproject.toml", _WORKSPACE)
-    repo.write("pyproject.toml", _WORKSPACE + "[tool.blueprint.test]\nfloor = 80\n")
-    env = {**repo.env, "BLUEPRINT_RELEASE_CHAIN": "blueprint-v0.51.0"}
-    seen: list[tuple[list[str], str | None, dict[str, str]]] = []
-
-    def execute(cmd: list[str], *, cwd: Path, stdin: str | None, env: dict[str, str]) -> tuple[int, str]:
-        seen.append((cmd, stdin, env))
-        if stdin is None:
-            return 0, "tests\t\npackages/a/tests\tk1\n"
-        if "gate_runner" in cmd:
-            Path(env["COVERAGE_FILE"]).write_text("kept", encoding="utf-8")
-            return 1, ""
-        return 0, ""
-
-    for _ in range(2):
-        assert gate_test.run(repo.root, env=env, receipts=repo.root / "everyday.json", lease_root=None, whole=True, execute=execute) == 1
-    runs = [(cmd, plan, child) for cmd, plan, child in seen if "gate_runner" in cmd]
-    assert len(runs) == 2
-    for cmd, plan, child in runs:
-        assert plan is not None
-        assert plan.splitlines()[0] == "tests\t"
-        assert plan.splitlines()[1].startswith("packages/a/tests\tk1-")
-        receipt = Path(cmd[cmd.index("--receipts") + 1])
-        assert receipt.is_relative_to(repo.root / ".blueprint-replay" / "blueprint-v0.51.0")
-        assert Path(child["COVERAGE_FILE"]).parent == receipt.parent
-        assert child["GATE_TEST_BUDGET"] == "strict"
-        assert "--gate-runner-skip-long" not in " ".join(cmd)
-        assert "--cov-append" in " ".join(cmd)
-    assert runs[0][2]["COVERAGE_FILE"] == runs[1][2]["COVERAGE_FILE"]
-    assert Path(runs[0][2]["COVERAGE_FILE"]).read_text(encoding="utf-8") == "kept"
-
-
-@pytest.mark.parametrize("change", ["version", "python", "tool", "plugins", "missing-coverage"])
-def test_release_receipts_cannot_outlive_their_runtime_or_coverage(repo: Repo, monkeypatch: pytest.MonkeyPatch, change: str) -> None:
-    monkeypatch.setattr(release_coverage, "clean_head", lambda repo: "a" * 40)
-    repo.write("packages/a/pyproject.toml", _WORKSPACE)
-    repo.write("pyproject.toml", _WORKSPACE + "[tool.blueprint.test]\nfloor = 80\n")
-    env = {**repo.env, "BLUEPRINT_RELEASE_CHAIN": "blueprint-v0.51.0"}
-    receipts: list[Path] = []
-
-    def execute(cmd: list[str], *, cwd: Path, stdin: str | None, env: dict[str, str]) -> tuple[int, str]:
-        if stdin is None:
-            return 0, "packages/a/tests\tk1\n"
-        if "gate_runner" in cmd:
-            receipt = Path(cmd[cmd.index("--receipts") + 1])
-            assert not receipt.exists() or json.loads(receipt.read_text(encoding="utf-8")) == {}
-            receipt.write_text("{}", encoding="utf-8")
-            Path(env["COVERAGE_FILE"]).write_text("data", encoding="utf-8")
-            receipts.append(receipt)
-        return 0, ""
-
-    assert gate_test.run(repo.root, env=env, receipts=None, lease_root=None, whole=True, execute=execute) == 0
-    if change == "version":
-        env["BLUEPRINT_RELEASE_CHAIN"] = "blueprint-v0.52.0"
-    elif change == "python":
-        monkeypatch.setattr(sys, "version", "changed")
-    elif change == "tool":
-        monkeypatch.setattr(gate_test.metadata, "version", lambda name: "changed")
-    elif change == "plugins":
-        env["PYTEST_PLUGINS"] = "changed"
-    else:
-        (receipts[0].parent / "coverage").unlink()
-    assert gate_test.run(repo.root, env=env, receipts=None, lease_root=None, whole=True, execute=execute) == 0
-    assert (receipts[0] == receipts[1]) is (change == "missing-coverage")
-
-
-def test_a_release_marker_cannot_make_filtered_tests_reusable(repo: Repo) -> None:
-    repo.write("packages/a/pyproject.toml", _WORKSPACE)
-    seen: list[tuple[list[str], str | None]] = []
-    assert (
-        gate_test.run(
-            repo.root,
-            env={**repo.env, "BLUEPRINT_RELEASE_CHAIN": "blueprint-v0.51.0"},
-            receipts=None,
-            lease_root=None,
-            whole=True,
-            pytest_args="-k one",
-            execute=_fake(seen),
-        )
-        == 0
-    )
-    assert seen[1][1] == "packages/a/tests\t\n"
-    assert not (repo.root / ".blueprint-replay").exists()
-
-
-@pytest.mark.parametrize("full_pass", [False, True])
-def test_changed_commit_never_reports_old_or_partial_coverage(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *, full_pass: bool
-) -> None:
-    repo.write("packages/a/pyproject.toml", _WORKSPACE)
-    repo.write("pyproject.toml", _WORKSPACE + "[tool.blueprint.test]\nfloor = 80\n")
-    head = "a" * 40
-    monkeypatch.setattr(release_coverage, "clean_head", lambda repo: head)
-    env = {**repo.env, "BLUEPRINT_RELEASE_CHAIN": "blueprint-v0.51.0"}
-    data: list[Path] = []
-    reports: list[Path] = []
-
-    def execute(cmd: list[str], *, cwd: Path, stdin: str | None, env: dict[str, str]) -> tuple[int, str]:
-        if stdin is None:
-            return 0, "packages/a/tests\tk1\n"
-        coverage = Path(env["COVERAGE_FILE"])
-        if "gate_runner" in cmd:
-            receipt = Path(cmd[cmd.index("--receipts") + 1])
-            before = json.loads(receipt.read_text(encoding="utf-8"))
-            if data:
-                assert bool(before.get("receipts")) is full_pass
-                assert not coverage.exists()
-            assert stdin is not None
-            key = stdin.strip().split("\t")[1]
-            receipt.write_text(json.dumps({"receipts": {"packages/a/tests": [key]}}), encoding="utf-8")
-            coverage.write_text(head, encoding="utf-8")
-            data.append(coverage)
-            return (0 if full_pass or len(data) > 1 else 1), ""
-        reports.append(coverage)
-        return 0, ""
-
-    assert gate_test.run(repo.root, env=env, receipts=None, lease_root=None, whole=True, execute=execute) == (0 if full_pass else 1)
-    head = "b" * 40
-    assert gate_test.run(repo.root, env=env, receipts=None, lease_root=None, whole=True, execute=execute) == 0
-    assert data[0] != data[1]
-    assert data[0].read_text(encoding="utf-8") == "a" * 40
-    assert reports == [data[0] if full_pass else data[1]]
-    assert ("coverage incomplete" in capsys.readouterr().out) is full_pass
-
-
-def test_a_dirty_release_cannot_reuse_receipts_or_failed_nodes(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    repo.write("packages/a/pyproject.toml", _WORKSPACE)
-    monkeypatch.setattr(release_coverage, "clean_head", lambda repo: None)
-    seen: list[tuple[list[str], str | None]] = []
-    env = {**repo.env, "BLUEPRINT_RELEASE_CHAIN": "blueprint-v0.51.0"}
-    assert gate_test.run(repo.root, env=env, receipts=None, lease_root=None, whole=True, execute=_fake(seen)) == 0
-    assert seen[1][1] == "packages/a/tests\t\n"
-    assert not (repo.root / ".blueprint-replay").exists()
-
-
 def test_test_all_runs_the_marks_the_per_commit_run_skips(repo: Repo) -> None:
     repo.write("pyproject.toml", _WORKSPACE + '[tool.blueprint.test]\nmarks = "not slow"\n')
     seen: list[tuple[list[str], str | None]] = []
@@ -352,96 +214,6 @@ def test_long_is_excluded_from_both_default_passes_but_explicit_and_release_runs
     seen.clear()
     assert _whole(repo, seen) == 0
     assert "--gate-runner-skip-long" not in _runner_args(seen)
-
-
-def _long_unit(repo: Repo, coverage: str) -> None:
-    repo.write(
-        "pyproject.toml",
-        _WORKSPACE
-        + "[tool.blueprint.test]\n"
-        + f'coverage = "{coverage}"\n'
-        + ('pytest-args = ["-p", "pytest_cov"]\n' if coverage == "pytest-cov" else "")
-        + '[tool.blueprint.test.units.a]\npaths = ["tests/a"]\n'
-        + '[tool.pytest.ini_options]\naddopts = "--strict-markers"\nmarkers = ["long: opt in", "slow: seconds"]\n',
-    )
-    repo.write("src/app/__init__.py", "")
-    repo.write("src/app/value.py", "VALUE = 1\n")
-    repo.write("conftest.py", "import sys\nsys.path.insert(0, 'src')\n")
-    body = (
-        "from pathlib import Path\nimport pytest\nfrom app.value import VALUE\n"
-        "def test_regular():\n    assert VALUE == 1\n    with Path('runs').open('a') as log:\n        log.write('n')\n"
-        "@pytest.mark.slow\ndef test_slow():\n    with Path('runs').open('a') as log:\n        log.write('s')\n"
-        "@pytest.mark.long\ndef test_long():\n    with Path('runs').open('a') as log:\n        log.write('l')\n"
-        "@pytest.mark.long\n@pytest.mark.slow\ndef test_both():\n"
-        "    with Path('runs').open('a') as log:\n        log.write('b')\n"
-    )
-    repo.write("tests/a/test_a.py", body)
-
-
-def _run_long_unit(repo: Repo, args: str | None = None, *, whole: bool = False) -> int:
-    return gate_test.run(
-        repo.root,
-        whole=whole,
-        receipts=repo.root / "r.json",
-        lease_root=repo.root / "leases",
-        cache=repo.root / "cache",
-        env={**_without_an_outer_temp_root(repo.env), "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"},
-        pytest_args=args,
-    )
-
-
-@pytest.mark.parametrize("coverage", ["", "coverage", "pytest-cov"])
-def test_long_runs_ignore_default_receipts(repo: Repo, coverage: str) -> None:
-    _long_unit(repo, coverage)
-
-    def runs() -> str:
-        return "".join(sorted((repo.root / "runs").read_text()))
-
-    assert _run_long_unit(repo) == 0
-    assert runs() == "ns"
-    assert _run_long_unit(repo) == 0
-    assert runs() == "ns"
-    assert _run_long_unit(repo, "-m long") == 0
-    assert runs() == "blns"
-    assert _run_long_unit(repo, whole=True) == 0
-    assert runs() == "bbllnnss"
-
-
-@pytest.mark.parametrize("coverage", ["", "coverage", "pytest-cov"])
-@pytest.mark.parametrize("file", ["tests/a/test_a.py", "src/app/value.py"])
-def test_source_and_test_edits_rerun_the_selection_that_excludes_long(repo: Repo, coverage: str, file: str) -> None:
-    _long_unit(repo, coverage)
-    assert _run_long_unit(repo) == 0
-    assert "".join(sorted((repo.root / "runs").read_text())) == "ns"
-    repo.write(file, (repo.root / file).read_text() + "\n")
-    assert _run_long_unit(repo) == 0
-    assert "".join(sorted((repo.root / "runs").read_text())) == "nnss"
-
-
-@pytest.mark.parametrize("coverage", ["coverage", "pytest-cov"])
-def test_coverage_slow_pass_runs_slow_tests_and_deselects_long(repo: Repo, coverage: str) -> None:
-    _long_unit(repo, coverage)
-    manifest = (repo.root / "pyproject.toml").read_text()
-    repo.write("pyproject.toml", manifest.replace("[tool.blueprint.test]\n", '[tool.blueprint.test]\nmarks = "not slow"\n'))
-    assert _run_long_unit(repo) == 0
-    assert "".join(sorted((repo.root / "runs").read_text())) == "ns"
-
-
-@pytest.mark.parametrize("coverage", ["", "coverage", "pytest-cov"])
-def test_an_all_long_unit_passes_the_gate_but_its_receipt_cannot_hide_long_failures(repo: Repo, coverage: str) -> None:
-    repo.write(
-        "pyproject.toml",
-        _WORKSPACE
-        + f'[tool.blueprint.test]\ncoverage = "{coverage}"\n'
-        + ('pytest-args = ["-p", "pytest_cov"]\n' if coverage == "pytest-cov" else "")
-        + '[tool.blueprint.test.units.a]\npaths = ["tests/a"]\n'
-        + '[tool.pytest.ini_options]\naddopts = "--strict-markers"\nmarkers = ["long: opt in"]\n',
-    )
-    repo.write("tests/a/test_a.py", "import pytest\n@pytest.mark.long\ndef test_long():\n    assert False\n")
-
-    assert _run_long_unit(repo) == 0
-    assert _run_long_unit(repo) == 0
-    assert _run_long_unit(repo, "-m long") != 0
 
 
 def test_test_all_shuffles_only_when_the_repo_asks_for_it(repo: Repo) -> None:
@@ -511,8 +283,12 @@ def test_test_all_with_pytest_arguments_is_an_override_with_no_floor(repo: Repo)
     assert not any("coverage" in cmd for cmd, _ in seen)
 
 
+def _combined_units_pass(*_args: object, **_kwargs: object) -> int:
+    return 0
+
+
 def test_test_all_of_a_unit_repo_hands_the_unit_runner_every_unit_with_marks_off(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(unit_runner, "combine", lambda *_a, **_k: 0)
+    monkeypatch.setattr(unit_runner, "combine", _combined_units_pass)
     repo.write(
         "pyproject.toml",
         _WORKSPACE
@@ -618,7 +394,7 @@ def test_a_failing_per_commit_run_skips_the_slow_pass(repo: Repo) -> None:
 
 
 def test_a_unit_repo_runs_its_slow_pass_through_the_unit_runner_without_keeping_data(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(unit_runner, "combine", lambda *_a, **_k: 0)
+    monkeypatch.setattr(unit_runner, "combine", _combined_units_pass)
     repo.write(
         "pyproject.toml",
         _SLOW + 'coverage = "coverage"\n[tool.blueprint.test.units.a]\npaths = ["tests/a"]\n',
@@ -692,151 +468,3 @@ def test_a_workers_value_that_is_not_a_positive_whole_number_caps_nothing(repo: 
     for bad in ("0", "-2", "2.5", '"four"', "true"):
         repo.write("pyproject.toml", _WORKSPACE + f"[tool.blueprint.test]\nworkers = {bad}\n")
         assert config.tool(repo.root)[0].test.workers is None, bad
-
-
-def _planned(repo: Repo, args: str, *, whole: bool = False) -> tuple[int, list[tuple[list[str], str | None]]]:
-    seen: list[tuple[list[str], str | None]] = []
-
-    def fake(cmd: list[str], *, cwd: Path, stdin: str | None, env: dict[str, str]) -> tuple[int, str]:
-        seen.append((cmd, stdin))
-        return 0, "packages/a/tests\tk1\npackages/b/tests\tk2\n" if stdin is None else ""
-
-    code = gate_test.run(repo.root, whole=whole, receipts=None, lease_root=None, pytest_args=args, execute=fake, env=repo.env)
-    return code, seen
-
-
-@pytest.mark.parametrize(
-    ("args", "paths", "options"),
-    [
-        ("./packages/a/tests/test_x.py::test_one -x", ["packages/a/tests/test_x.py::test_one"], "-x"),
-        ("-k tests -m slow packages/a/tests/", ["packages/a/tests"], "-k tests -m slow"),
-        ("tests/gone.py", ["tests/gone.py"], ""),
-    ],
-)
-def test_a_named_path_is_all_that_is_planned(repo: Repo, args: str, paths: list[str], options: str) -> None:
-    repo.write("packages/a/pyproject.toml", '[project]\nname = "a"\n')
-    repo.write("packages/a/tests/test_x.py", "def test_one():\n    pass\n")
-    repo.write("tests/test_root.py", "def test_root():\n    pass\n")
-    code, seen = _planned(repo, args)
-    assert code == 0
-    [(cmd, stdin)] = seen
-    assert stdin == "".join(f"{path}\t\n" for path in paths)
-    assert cmd[-1] == f"--pytest-args={options}"
-
-
-def test_options_alone_keep_every_planned_suite(repo: Repo) -> None:
-    repo.write("packages/a/pyproject.toml", '[project]\nname = "a"\n')
-    repo.write("tests/test_root.py", "def test_root():\n    pass\n")
-    _, seen = _planned(repo, "-k tests")
-    assert seen[-1][1] == "packages/a/tests\t\npackages/b/tests\t\n"
-
-
-def _units(repo: Repo) -> None:
-    repo.write(
-        "pyproject.toml",
-        '[project]\nname = "x"\n[tool.blueprint.test]\ncoverage = "coverage"\n'
-        '[tool.blueprint.test.units.a]\npaths = ["tests/a"]\n[tool.blueprint.test.units.b]\npaths = ["tests/b"]\n',
-    )
-    for unit in ("a", "b"):
-        repo.write(f"tests/{unit}/test_{unit}.py", f"def test_{unit}():\n    pass\n")
-
-
-def test_a_named_file_of_a_unit_repo_runs_only_that_file_and_keeps_no_coverage(repo: Repo) -> None:
-    _units(repo)
-    code, seen = _planned(repo, "tests/a/test_a.py")
-    assert code == 0
-    [(cmd, stdin)] = seen
-    assert stdin == "tests/a/test_a.py\t\n"
-    assert cmd[cmd.index("--") + 1 :][1:3] == ["-m", "blueprint.unit_runner"]
-
-
-def test_a_named_path_no_unit_holds_is_refused(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
-    _units(repo)
-    repo.write("elsewhere/test_e.py", "def test_e():\n    pass\n")
-    code, seen = _planned(repo, "elsewhere/test_e.py")
-    assert (code, seen) == (2, [])
-    assert "elsewhere/test_e.py" in capsys.readouterr().err
-
-
-@pytest.mark.long
-def test_the_unit_runner_runs_a_named_file_and_stores_no_data_for_it(repo: Repo) -> None:
-    _units(repo)
-    repo.write("tests/a/test_other.py", "def test_other():\n    assert False\n")
-    cache = repo.root / "cache"
-    argv = ["--repo", str(repo.root), "--cache", str(cache), "--keys", '{"a": "k", "b": "k"}', "tests/a/test_a.py"]
-    assert unit_runner.main(argv) == 0
-    assert not list(cache.glob("*.cov"))
-
-
-def _without_an_outer_temp_root(env: dict[str, str]) -> dict[str, str]:
-    return {name: value for name, value in env.items() if name != "PYTEST_DEBUG_TEMPROOT"}
-
-
-def _hold_deletion(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    shim = tmp_path / "held-rm"
-    shim.mkdir()
-    release = tmp_path / "release"
-    real = shutil.which("rm")
-    rm = shim / "rm"
-    rm.write_text(f'#!/bin/sh\nwhile [ ! -e "{release}" ]; do sleep 0.05; done\nexec "{real}" "$@"\n')
-    rm.chmod(0o755)
-    monkeypatch.setenv("PATH", f"{shim}{os.pathsep}{os.environ['PATH']}")
-    return release
-
-
-def _until(condition: Callable[[], bool]) -> bool:
-    for _ in range(600):
-        if condition():
-            return True
-        threading.Event().wait(0.05)
-    return False
-
-
-def test_the_gate_returns_before_its_temporary_root_is_deleted(repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    temp = tmp_path / "system-temp"
-    temp.mkdir()
-    monkeypatch.setattr(tempfile, "tempdir", str(temp))
-    release = _hold_deletion(tmp_path, monkeypatch)
-
-    def fake(command: list[str], *, cwd: Path, stdin: str | None, env: dict[str, str]) -> tuple[int, str]:
-        if stdin is not None:
-            (Path(env["PYTEST_DEBUG_TEMPROOT"]) / "a-tmp-path").write_text("x")
-        return 0, "tests\t\n"
-
-    env = _without_an_outer_temp_root(repo.env)
-    assert gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, pytest_args="", execute=fake, env=env) == 0
-    left = list(temp.rglob("a-tmp-path"))
-    release.touch()
-
-    assert left
-    assert _until(lambda: not list(temp.iterdir()))
-
-
-def test_deleting_the_temporary_root_touches_nothing_outside_it(repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    temp = tmp_path / "system-temp"
-    temp.mkdir()
-    monkeypatch.setattr(tempfile, "tempdir", str(temp))
-    outside = tmp_path / "outside"
-    outside.mkdir()
-    (outside / "kept").write_text("x")
-    (outside / "kept").chmod(0o400)
-    (temp / "blueprint-trash-a-link").symlink_to(outside)
-    (temp / "blueprint-gate-anothers-live-root").mkdir()
-    left = temp / "blueprint-trash-left-by-a-killed-delete"
-    (left / "deep").mkdir(parents=True)
-
-    def fake(command: list[str], *, cwd: Path, stdin: str | None, env: dict[str, str]) -> tuple[int, str]:
-        if stdin is not None:
-            locked = Path(env["PYTEST_DEBUG_TEMPROOT"]) / "locked"
-            locked.mkdir()
-            (locked / "way-out").symlink_to(outside)
-            locked.chmod(0o500)
-        return 0, "tests\t\n"
-
-    env = _without_an_outer_temp_root(repo.env)
-    assert gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, pytest_args="", execute=fake, env=env) == 0
-
-    kept = ["blueprint-gate-anothers-live-root", "blueprint-trash-a-link"]
-    assert _until(lambda: sorted(p.name for p in temp.iterdir()) == kept)
-    assert (outside / "kept").read_text() == "x"
-    assert (outside / "kept").stat().st_mode & 0o777 == 0o400

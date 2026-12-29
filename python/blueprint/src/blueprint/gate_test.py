@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import json
 import posixpath
 import re
@@ -11,6 +10,8 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
+
+from content_digest import digest_file, digest_text
 
 from blueprint import config, gate_py, gate_units, release_coverage, toolchain, unit_runner
 from blueprint.config import tool as blueprint_tool
@@ -88,9 +89,16 @@ def _release_cache(repo: Path, chain: str, floor: float | None, env: dict[str, s
         for name in ("PYTEST_ADDOPTS", "PYTEST_PLUGINS", "PYTEST_DISABLE_PLUGIN_AUTOLOAD", "COVERAGE_RCFILE", "COVERAGE_PROCESS_START")
     }
     identity = json.dumps(
-        [sys.version, sys.executable, sys.platform, settings, {name: metadata.version(name) for name in sorted(names)}], sort_keys=True
+        [
+            sys.version,
+            sys.executable,
+            digest_file(Path(sys.executable), length=64),
+            settings,
+            {name: metadata.version(name) for name in sorted(names)},
+        ],
+        sort_keys=True,
     )
-    where = repo / ".blueprint-replay" / chain / hashlib.sha256(identity.encode()).hexdigest()[:16]
+    where = repo / ".blueprint-replay" / chain / digest_text(identity, length=16)
     where.mkdir(parents=True, exist_ok=True)
     kept = release_coverage.ReleaseCoverage.open(where, head, floor)
     previous = where.parent / "last-attempt"

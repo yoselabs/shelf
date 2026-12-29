@@ -24,7 +24,7 @@ def clean_head(repo: Path) -> str | None:
 def _full_pass(root: Path, floor: float) -> bool:
     try:
         data: object = json.loads((root / "full-pass.json").read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except FileNotFoundError:
         return False
     if not isinstance(data, dict):
         return False
