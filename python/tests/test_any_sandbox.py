@@ -191,7 +191,11 @@ def test_linux_without_bwrap_is_refused_and_nothing_runs() -> None:
 
 def test_linux_discovers_the_nixos_system_bwrap(monkeypatch: pytest.MonkeyPatch) -> None:
     tool = "/run/current-system/sw/bin/bwrap"
-    monkeypatch.setattr(Path, "is_file", lambda path: str(path) == tool)
+
+    def is_tool(path: Path) -> bool:
+        return str(path) == tool
+
+    monkeypatch.setattr(Path, "is_file", is_tool)
     ran: list[Sequence[str]] = []
 
     def fine(args: Sequence[str], **kwargs: object) -> subprocess.CompletedProcess[str]:

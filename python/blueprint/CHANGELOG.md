@@ -2,6 +2,7 @@
 
 ## 0.50.0
 
+- Frozen findings follow chained exact renames recorded in commit history after heavy edits, only from a removed base path to a path absent at base; unrelated new files keep zero allowance.
 - `agents.gate-allowlist` keeps exact `just check` and `uv run just check` permissions in consumer settings, plus variadic `just test` and `uv run just test` permissions for Python stacks; workspace init includes them in new settings files.
 - `blueprint apply <row>` checks only the row it fixes, so it starts faster.
 

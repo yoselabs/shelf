@@ -256,6 +256,79 @@ def test_a_renamed_file_keeps_its_count_once_locked(repo: Repo, *, edited: bool)
     assert _row(repo).verdict is Verdict.PASSING, _row(repo).evidence
 
 
+@pytest.mark.parametrize("last_move_committed", [False, True])
+def test_exact_move_history_preserves_a_rewritten_files_record(repo: Repo, *, last_move_committed: bool) -> None:
+    _based(repo, {"a.py": _NOQA + "".join(f"v{i} = {i}\n" for i in range(20))})
+    assert _lock(repo)[0] == 0
+    repo.commit()
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    repo.write("a.py", _NOQA + "".join(f"rewritten{i} = {i}\n" for i in range(100)))
+    repo.commit()
+    repo.git("mv", "a.py", "middle.py")
+    repo.commit()
+    repo.git("mv", "middle.py", "b.py")
+    if last_move_committed:
+        repo.commit()
+    code, said = _lock(repo)
+    assert code == 0, said
+    assert _row(repo).verdict is Verdict.PASSING, _row(repo).evidence
+    repo.write("unrelated.py", _NOQA + "".join(f"v{i} = {i}\n" for i in range(20)))
+    repo.commit()
+    code, said = _lock(repo)
+    assert code == 1
+    assert "unrelated.py" in said
+    assert "the base allows 0" in said
+
+
+def test_a_moved_file_that_got_worse_still_fails(repo: Repo) -> None:
+    body = "".join(f"v{i} = {i}\n" for i in range(20))
+    _based(repo, {"a.py": _NOQA + body})
+    assert _lock(repo)[0] == 0
+    repo.commit()
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    repo.write("a.py", _NOQA + "".join(f"rewritten{i} = {i}\n" for i in range(100)))
+    repo.commit()
+    repo.git("mv", "a.py", "b.py")
+    repo.commit()
+    repo.write("b.py", _NOQA + _NOQA + "rewritten = 1\n")
+    repo.write(escape_ledger.RECORD, '{"noqa:S608 b.py": 2}\n')
+    code, said = _lock(repo)
+    assert code == 1
+    assert "record 2, the base allows 1" in said
+
+
+@pytest.mark.parametrize("reused", ["source", "destination", "intermediate"])
+def test_exact_move_history_cannot_transfer_a_record_to_a_reused_path(repo: Repo, reused: str) -> None:
+    files = {"a.py": _NOQA + "".join(f"v{i} = {i}\n" for i in range(20))}
+    if reused == "destination":
+        files["b.py"] = "original = 1\n"
+    _based(repo, files)
+    assert _lock(repo)[0] == 0
+    repo.commit()
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    repo.write("a.py", _NOQA + "".join(f"rewritten{i} = {i}\n" for i in range(100)))
+    repo.commit()
+    if reused == "destination":
+        repo.git("rm", "b.py")
+        repo.commit()
+    repo.git("mv", "a.py", "middle.py")
+    repo.commit()
+    if reused == "intermediate":
+        repo.git("rm", "middle.py")
+        repo.commit()
+        repo.write("middle.py", _NOQA + "different = 1\n")
+        repo.commit()
+    repo.git("mv", "middle.py", "b.py")
+    repo.commit()
+    if reused == "source":
+        repo.write("a.py", "replacement = 1\n")
+    repo.write(escape_ledger.RECORD, '{"noqa:S608 b.py": 1}\n')
+    code, said = _lock(repo)
+    assert code == 1
+    assert "b.py" in said
+    assert "the base allows 0" in said
+
+
 def test_an_owner_approval_covers_its_count_of_one_rule_in_one_file(repo: Repo) -> None:
     _based(repo, {"a.py": "x = 1\n", "b.py": "x = 1\n"})
     repo.write(_STATE, _approval("noqa:S608", "a.py", 1))

@@ -74,19 +74,57 @@ def _linked_code(repo: Path, files: listing.FileListing | None) -> Counter[Key]:
     return out
 
 
-def renamed(repo: Path, base: str) -> dict[str, str]:
-    out = _git(repo, "diff", "-M", "-z", "--name-status", "--relative", base)
+def _changes(out: bytes | None) -> Iterator[tuple[str, str, str]]:
     fields = (out or b"").decode(errors="surrogateescape").split("\0")
-    found: dict[str, str] = {}
     i = 0
     while i < len(fields) - 1:
-        if fields[i].startswith("R"):
-            found[fields[i + 2]] = fields[i + 1]
-            i += 3
-        else:
-            i += 2
+        status = fields[i].lstrip("\n")
+        old = fields[i + 1]
+        yield status, old, fields[i + 2] if status.startswith("R") else old
+        i += 3 if status.startswith("R") else 2
+
+
+def _historical_renames(repo: Path, base: str, working: dict[str, str]) -> dict[str, str]:
+    listed = _git(repo, "ls-tree", "-r", "--name-only", "-z", base)
+    paths = set((listed or b"").decode(errors="surrogateescape").split("\0")) - {""}
+    origins = {path: path for path in paths}
+    out = _git(
+        repo,
+        "log",
+        "--reverse",
+        "--topo-order",
+        "--format=",
+        "--name-status",
+        "-z",
+        "--find-renames=100%",
+        "--diff-filter=ADR",
+        f"{base}..HEAD",
+    )
+    for status, old, new in _changes(out):
+        origin = origins.pop(old, None)
+        if status == "R100" and origin is not None:
+            origins[new] = origin
+    for new, old in working.items():
+        origin = origins.pop(old, None)
+        if origin is not None:
+            origins[new] = origin
+    return {
+        new: old
+        for new, old in origins.items()
+        if new not in paths and not (repo / old).exists() and not (repo / old).is_symlink() and (repo / new).is_file()
+    }
+
+
+def renamed(repo: Path, base: str) -> dict[str, str]:
+    out = _git(repo, "diff", "-M", "-z", "--name-status", "--relative", base)
+    found = {new: old for status, old, new in _changes(out) if status.startswith("R")}
     if base != "HEAD":
-        found.update({new: found.get(old, old) for new, old in renamed(repo, "HEAD").items()})
+        working = renamed(repo, "HEAD")
+        found.update({new: found.get(old, old) for new, old in working.items()})
+        historical = _historical_renames(repo, base, working)
+        moved = set(historical.values())
+        found = {new: old for new, old in found.items() if old not in moved}
+        found.update(historical)
     return found
 
 
