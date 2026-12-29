@@ -5,10 +5,15 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol, Self
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
     from gate_runner.runner import RunResult
+
+
+def pytest_unfiltered(env: Mapping[str, str]) -> bool:
+    display = {"-q", "-qq", "--quiet", "-v", "-vv", "--verbose", "-s", "--disable-warnings", "--no-header", "--no-summary"}
+    return all(word in display for word in env.get("PYTEST_ADDOPTS", "").split())
 
 
 def json_object(value: object) -> dict[str, object]:

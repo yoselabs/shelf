@@ -24,6 +24,8 @@ import tempfile
 from dataclasses import dataclass, field
 from pathlib import Path
 
+from gate_runner.suite_results import pytest_unfiltered
+
 from blueprint import gate_units, toolchain
 
 KEY_LENGTH = 32
@@ -144,9 +146,13 @@ class _Units:
             ]
             command = _command(self.repo, self.config.coverage, options, todo)
             done = subprocess.run(command, cwd=self.repo, env=env, check=False, timeout=RUN_TIMEOUT)
-            self.reports.failures(todo, outcomes)
+            unfiltered = pytest_unfiltered(env)
+            if unfiltered:
+                self.reports.failures(todo, outcomes)
             if done.returncode != 0 and not (done.returncode == _NO_TESTS and (self.marks or self.only)):
                 return done.returncode
+            if not unfiltered:
+                return 0
             filtered = any(arg not in {"--gate-runner-skip-long", "--maxfail=0", "--maxfail=1"} for arg in self.pytest_args)
             if self.only or filtered:
                 self.reports.completed(todo, partial=partial)
