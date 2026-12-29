@@ -24,6 +24,7 @@ def recap(failed: Sequence[_Failed], labels: Mapping[str, str] | None = None) ->
     lines: list[str] = []
     for step in failed:
         shown = (labels or {}).get(step.name, step.name)
-        lines.append(f"{shown} log: {step.log_path or f'`just {step.name}` prints it again'}"[:CUT])
+        where = f"{step.log_path} | rerun: just {step.name}" if step.log_path else f"`just {step.name}` prints it again"
+        lines.append(f"{shown} log: {where}"[:CUT])
         lines += [line[:CUT] for line in step.log.splitlines() if line.startswith("FAILED ")][:FAILED_IDS]
     return lines

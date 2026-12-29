@@ -30,6 +30,10 @@ def _texts(folder: Path) -> dict[str, str]:
     return out
 
 
+def _test_texts(repo: Path) -> dict[str, dict[str, str]]:
+    return {package: _texts(repo / directory / "tests") for package, directory in sorted(member_dirs(repo).items())}
+
+
 def _names(token: str, text: str) -> bool:
     return re.search(rf"(?<![\w.-]){re.escape(token)}(?![\w-])", text) is not None
 
@@ -73,10 +77,10 @@ def _covered(graph: dict[str, set[str]], readers: tuple[str, ...]) -> set[str]:
     return seen
 
 
-def _naming(repo: Path, package: str, tokens: set[str], reached: set[str]) -> str | None:
+def _naming(tests: dict[str, str], package: str, tokens: set[str], reached: set[str]) -> str | None:
     if package in reached:
         return None
-    for where, text in _texts(repo / member_dirs(repo)[package] / "tests").items():
+    for where, text in tests.items():
         named = next((t for t in sorted(tokens) if _names(t, text)), None)
         if named:
             return f"{where} names {named}, but {package!r} is not mapped for it (nor depends on a mapped package)"
@@ -96,13 +100,8 @@ def _literals(source: str) -> str:
     return "\n".join(n.value for n in ast.walk(tree) if isinstance(n, ast.Constant) and isinstance(n.value, str) and id(n) not in docs)
 
 
-def _reads_by(repo: Path, package: str, tokens: set[str]) -> str | None:
-    texts = {
-        where: text
-        for where, text in _texts(repo / member_dirs(repo)[package] / "tests").items()
-        if where.endswith(".py") and _root_hop(text)
-    }
-    for where, text in texts.items():
+def _reads_by(hopping: dict[str, str], tokens: set[str]) -> str | None:
+    for where, text in hopping.items():
         literals = _literals(text)
         named = next((t for t in sorted(tokens) if _names(t, literals)), None)
         if named:
@@ -115,6 +114,7 @@ def audit(repo: Path, rules: Rules | None = None) -> list[str]:
     graph, _ = workspace(repo)
     problems: list[str] = []
     plugin_text = _loaded_plugins(repo)
+    tests = _test_texts(repo)
     for pattern, readers in sorted(rules.reads.items()):
         problems += [f"{pattern}: reader {name!r} is not a package" for name in readers if name not in graph]
         tokens = _tokens(repo, pattern)
@@ -124,13 +124,17 @@ def audit(repo: Path, rules: Rules | None = None) -> list[str]:
             if any(_names(t, text) for t in tokens)
         ]
         reached = _covered(graph, readers)
-        problems += [f"{pattern}: {found}" for package in sorted(graph) if (found := _naming(repo, package, tokens, reached))]
+        problems += [f"{pattern}: {found}" for package in sorted(graph) if (found := _naming(tests[package], package, tokens, reached))]
+    hopping = {
+        package: {where: text for where, text in tests[package].items() if where.endswith(".py") and _root_hop(text)}
+        for package in sorted(graph)
+    }
     for token_source in rules.no_effect:
         tokens = {t for t in Rules(reads={token_source: ("*",)}).read_files(repo, "*") if "/" in t}
-        problems += [f"no-effect {token_source}: {found}" for package in sorted(graph) if (found := _reads_by(repo, package, tokens))]
+        problems += [f"no-effect {token_source}: {found}" for package in sorted(graph) if (found := _reads_by(hopping[package], tokens))]
     mapped_anywhere = {n for names in rules.reads.values() for n in names}
     for package in sorted(graph.keys() - mapped_anywhere):
-        for where, text in _texts(repo / member_dirs(repo)[package] / "tests").items():
+        for where, text in tests[package].items():
             if _root_hop(text):
                 problems.append(f"{where} finds the repo root (parents[3] or deeper), but {package!r} is mapped for no root file")
                 break
@@ -144,9 +148,8 @@ _PACKAGE_PARTS = {"tests": "tests", "bench": "bench"}
 _PACKAGE_FILES = ("README.md", "CHANGELOG.md", "pyproject.toml")
 
 
-def _probes(repo: Path, source: str) -> set[str]:
+def _probes(repo: Path, directories: dict[str, str], source: str) -> set[str]:
     tops = {entry.name for entry in sorted(repo.iterdir())} - _SKIPPED_TOPS
-    directories = member_dirs(repo)
     modules = {m.name: directory for directory in directories.values() for m in sorted((repo / directory / "src").glob("*")) if m.is_dir()}
     constants: set[str] = set()
     found: set[str] = set()
@@ -176,7 +179,7 @@ def _probes(repo: Path, source: str) -> set[str]:
             continue
         found.update(modules[h] for h in heads if h in modules)
         found.update("tools" for h in heads if h == "tools")
-    probes = {_probe(repo, top) for top in found}
+    probes = {_probe(repo, directories, top) for top in found}
     if walks:
         probes.add(WALK)
     for directory in directories.values():
@@ -227,8 +230,8 @@ def _unnamed_walk(node: ast.AST, names: frozenset[str]) -> bool:
     return False
 
 
-def _probe(repo: Path, top: str) -> str:
-    if (directory := next((d for d in member_dirs(repo).values() if d == top or d.startswith(top + "/")), None)) is not None:
+def _probe(repo: Path, directories: dict[str, str], top: str) -> str:
+    if (directory := next((d for d in directories.values() if d == top or d.startswith(top + "/")), None)) is not None:
         return f"{directory}/src/x.py"
     return f"{top}/x.py" if (repo / top).is_dir() else top
 
@@ -238,6 +241,7 @@ def audit_repo_tests(repo: Path, rules: Rules | None = None) -> list[str]:
     if not rules.repo_tests:
         return []
     problems: list[str] = []
+    directories = member_dirs(repo)
     for test in sorted((repo / rules.repo_tests).rglob("test_*.py")):
         patterns = [p for key, paths in rules.repo_reads.items() if key == "*" or fnmatch.fnmatchcase(test.name, key) for p in paths]
         if not rules.keyed(test.name):
@@ -245,7 +249,7 @@ def audit_repo_tests(repo: Path, rules: Rules | None = None) -> list[str]:
             continue
         uncovered = [
             probe
-            for probe in sorted(_probes(repo, test.read_text(encoding="utf-8")))
+            for probe in sorted(_probes(repo, directories, test.read_text(encoding="utf-8")))
             if not any(_glob(probe, p.removeprefix("!")) for p in patterns)
         ]
         problems.extend(

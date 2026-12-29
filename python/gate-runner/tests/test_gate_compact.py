@@ -55,7 +55,7 @@ def test_a_red_gate_prints_only_the_failing_step_its_log_and_the_summary(fake: s
     assert done.returncode == 1
     lines = done.stderr.splitlines()
     assert len(lines) == 2, done.stderr
-    assert re.fullmatch(r"FAIL fail \(exit 3\) \d+s \| log \S+gate-logs/\S+/fail\.log", lines[0])
+    assert re.fullmatch(r"FAIL fail \(exit 3\) \d+s \| log \S+gate-logs/\S+/fail\.log \| rerun: just fail", lines[0])
     assert re.fullmatch(r"gate FAIL: fail \(1 of 2 steps\), \d+s", lines[1])
     assert "boom" not in done.stderr
 
@@ -70,7 +70,7 @@ def test_the_failing_test_ids_ride_with_a_red_step() -> None:
     log = "noise\nFAILED tests/test_a.py::test_x - assert 1\nmore noise\n"
     lines = outline(Report((Step("test", 1, 4, log, log_path="/logs/test.log"), Step("lint", 0, 1, "")), 5))
     assert lines == [
-        "FAIL test (exit 1) 4s | log /logs/test.log",
+        "FAIL test (exit 1) 4s | log /logs/test.log | rerun: just test",
         "FAILED tests/test_a.py::test_x - assert 1",
         "gate FAIL: test (1 of 2 steps), 5s",
     ]
@@ -79,7 +79,7 @@ def test_the_failing_test_ids_ride_with_a_red_step() -> None:
 def test_a_label_names_the_step_and_a_step_not_judged_is_said() -> None:
     steps = (Step("lint", 1, 1, "", log_path="/l"), Step("test", 125, 0, "", stopped=True))
     assert outline(Report(steps, 2), labels={"lint": "backend:lint"}) == [
-        "FAIL backend:lint (exit 1) 1s | log /l",
+        "FAIL backend:lint (exit 1) 1s | log /l | rerun: just lint",
         "not judged (stopped by --fail-fast): test",
         "gate FAIL: backend:lint (1 of 2 steps), 2s",
     ]

@@ -19,7 +19,7 @@ def _is_skipped(step: Step) -> bool:
 
 
 def _failure(step: Step, labels: Mapping[str, str] | None) -> list[str]:
-    where = f"log {step.log_path}" if step.log_path else f"`just {step.name}` prints it again"
+    where = f"log {step.log_path} | rerun: just {step.name}" if step.log_path else f"`just {step.name}` prints it again"
     lines = [f"FAIL {_label(labels, step.name)} (exit {step.returncode}) {step.seconds}s | {where}"]
     lines += [cut(line) for line in step.log.splitlines() if line.startswith("FAILED ")][:FAILED_IDS]
     return lines
