@@ -66,6 +66,7 @@ content-digest = { workspace = true }
 any-objectstore = { workspace = true }
 any-tracker = { workspace = true }
 any-outbox = { workspace = true }
+any-document-store = { workspace = true }
 any-drain = { workspace = true }
 any-eventlog = { workspace = true }
 any-question = { workspace = true }
@@ -170,6 +171,7 @@ target-version = "py312"
 "a2atlassian".msg = "A shelf package must not import a consumer app (the arrow points up into the apps); see AGENTS.md, The one invariant."
 
 [tool.pytest.ini_options]
+pythonpath = ["packages/any-document-store/tests"]
 test_budget_s = "20"
 consider_namespace_packages = true
 timeout = 900
@@ -217,6 +219,7 @@ testpaths = [
     "packages/any-objectstore/tests",
     "packages/any-tracker/tests",
     "packages/any-outbox/tests",
+    "packages/any-document-store/tests",
     "packages/any-drain/tests",
     "packages/any-eventlog/tests",
     "packages/any-question/tests",
@@ -361,6 +364,7 @@ root_packages = [
     "any_objectstore",
     "any_tracker",
     "any_outbox",
+    "any_document_store",
     "any_drain",
     "any_eventlog",
     "any_question",
@@ -492,6 +496,7 @@ source_modules = [
     "any_objectstore",
     "any_tracker",
     "any_outbox",
+    "any_document_store",
     "any_drain",
     "any_eventlog",
     "any_question",
@@ -607,7 +612,16 @@ python-platform = "darwin"
 disable-project-excludes-heuristics = true
 project-includes = ["packages", "tools", "tests", "conftest.py"]
 # tools/ scripts import their siblings by path (onboard.*).
-search-path = ["tools/exemption", "tools/tag_check", "tools/consumer_smoke", "tools/consumer_replay", "tools/release_blueprint", "packages/git-porcelain/tests", "packages/gate-runner/tests"]
+search-path = [
+    "tools/exemption",
+    "tools/tag_check",
+    "tools/consumer_smoke",
+    "tools/consumer_replay",
+    "tools/release_blueprint",
+    "packages/git-porcelain/tests",
+    "packages/gate-runner/tests",
+    "packages/any-document-store/tests",
+]
 
 # ── codespell — typos across code, docstrings, and docs ───────────────────────
 [tool.codespell]
@@ -1465,6 +1479,7 @@ ancestors = [
     "any_objectstore",
     "any_tracker",
     "any_outbox",
+    "any_document_store",
     "any_drain",
     "any_eventlog",
     "any_question",
