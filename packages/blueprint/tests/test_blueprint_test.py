@@ -530,10 +530,12 @@ def test_the_runner_sizes_its_own_pool_unless_the_repo_caps_the_workers(repo: Re
     assert _whole(repo, seen) == 0
     cmd = _runner_command(seen)
     assert cmd[cmd.index("--workers") + 1] == "4"
+    assert "--release-pool" in cmd
     seen.clear()
     assert gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, execute=_fake(seen), env=repo.env) == 0
     cmd = _runner_command(seen)
     assert cmd[cmd.index("--workers") + 1] == "4"
+    assert "--release-pool" not in cmd
 
 
 def test_a_workers_value_that_is_not_a_positive_whole_number_caps_nothing(repo: Repo) -> None:

@@ -36,6 +36,11 @@ def test_a_record_of_another_commit_does_not_count(release: Path) -> None:  # no
 
 
 def test_tag_cuts_the_tag_on_a_green_record_of_this_commit(release: Path) -> None:  # noqa: F811
-    consumer_replay.write_record(release, record(head(release), green=True, ogy=[]))
+    consumer_replay.write_record(release, record(head(release), green=True, a2kay=[]))
     rb.tag(release, "0.26.1")
     assert "blueprint-v0.26.1" in subprocess.run(["git", "tag", "--list"], cwd=release, capture_output=True, text=True, check=True).stdout
+
+
+def test_a_green_trial_of_another_consumer_does_not_authorize_release(tmp_path: Path) -> None:
+    consumer_replay.write_record(tmp_path, record("a" * 40, green=True, ogy=[]))
+    assert "a2kay" in (consumer_replay.record_problem(tmp_path, "a" * 40) or "")
