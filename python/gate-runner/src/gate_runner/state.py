@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING
 
 from stream_proc import capture
 
+from gate_runner.receipts import execution_key
+
 if TYPE_CHECKING:
     from collections.abc import Generator, Mapping
 
@@ -94,14 +96,14 @@ def working_files(repo: Path, env: Mapping[str, str]) -> dict[str, str] | None:
 
 def working_key(repo: Path, env: Mapping[str, str]) -> str | None:
     tree = working_tree(repo, env)
-    return f"{tree} {_base(repo, env)}" if tree else None
+    return f"{tree} {_base(repo, env)} {execution_key(repo, env)}" if tree else None
 
 
 def head_key(repo: Path, env: Mapping[str, str]) -> str | None:
     if _git(repo, env, "status", "--porcelain") != "":
         return None
     tree = _git(repo, env, "rev-parse", "HEAD^{tree}")
-    return f"{tree} {_base(repo, env)}" if tree else None
+    return f"{tree} {_base(repo, env)} {execution_key(repo, env)}" if tree else None
 
 
 def _read_note(path: Path) -> str | None:

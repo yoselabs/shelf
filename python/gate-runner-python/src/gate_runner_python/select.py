@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from any_printable import one_line
 from gate_runner import changed as gate_changed
 from gate_runner.plan import too_wide
+from gate_runner.receipts import execution_key, key
 from gate_runner.state import working_tree
 from stream_proc import capture
 
@@ -250,7 +251,10 @@ def fingerprint(
 ) -> str:
     rules = with_test_readers(repo, rules or Rules.load(repo), set(graph), workspace(repo)[1])
     ids = _tree_ids(repo, _wanted(graph, rules, repo), env)
-    return _fingerprint(repo, graph, package, exports, rules, directories=member_dirs(repo), ids=ids)
+    return key(
+        content=_fingerprint(repo, graph, package, exports, rules, directories=member_dirs(repo), ids=ids),
+        execution=execution_key(repo, env or {}),
+    )
 
 
 def _fingerprint(
@@ -309,11 +313,15 @@ def plan(
     rules = rules or Rules.load(repo)
     rules = rules if rules.known_files is not None else with_test_readers(repo, rules, set(graph), plugins)
     ids = _tree_ids(repo, _wanted(graph, rules, repo), env) if keyed else None
+    execution = execution_key(repo, env or {})
+    tree = working_tree(repo, env) if env is not None and any(owner(p, directories) is None for p in paths) else None
     return [
         (
             p,
-            _fingerprint(repo, graph, package, exports, rules, directories=directories, ids=ids)
+            key(content=_fingerprint(repo, graph, package, exports, rules, directories=directories, ids=ids), execution=execution)
             if (package := owner(p, directories))
+            else key(tree=tree, execution=execution, path=p)
+            if tree
             else "",
         )
         for p in paths

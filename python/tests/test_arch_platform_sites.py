@@ -11,6 +11,11 @@ _OS_NAMES = {"darwin", "linux", "win32", "Windows", "nt", "Darwin", "Linux"}
 
 _TABLE = "stream-proc/src/stream_proc/proctable.py"
 _ALLOWED: dict[str, dict[str, str]] = {
+    "gate-runner/src/gate_runner/receipts.py": {
+        "fact": "receipt execution platform",
+        "owner": "gate-runner/src/gate_runner/receipts.py",
+        "why": "receipt keys identify the OS and architecture so a pass cannot cross execution platforms",
+    },
     _TABLE: {
         "fact": "process table",
         "owner": _TABLE,

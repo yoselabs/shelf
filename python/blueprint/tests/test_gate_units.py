@@ -95,6 +95,14 @@ def test_a_repo_with_no_declared_units_has_none(repo: Repo) -> None:
     assert gate_units.load(repo.root) is None
 
 
+def test_unit_receipts_expire_when_the_result_environment_changes(repo: Repo) -> None:
+    _app(repo)
+    config = gate_units.read_config(repo.root)
+    before = gate_units.keys(repo.root, config, env={})
+    after = gate_units.keys(repo.root, config, env={"PYTHONHASHSEED": "7"})
+    assert all(before[name] != after[name] for name in before)
+
+
 @pytest.mark.parametrize("paths", ['path = ["tests/core"]', "paths = []", 'paths = "tests/core"'])
 def test_gate_test_refuses_invalid_unit_paths(repo: Repo, capsys: pytest.CaptureFixture[str], paths: str) -> None:
     repo.write("pyproject.toml", f"[tool.blueprint.test.units.broken]\n{paths}\n")
@@ -469,12 +477,13 @@ def _golden_app(repo: Repo) -> None:
     repo.write("uv.lock", "version = 1\n")
 
 
-_GOLDEN_KEYS = {"core": "a6414e192364e3e6601b8fa9dd11a6a7", "ui": "2ccb00ec754128ae44471eec457fbf04"}
-
-
 def test_unit_keys_match_the_default_selection_policy(repo: Repo) -> None:
     _golden_app(repo)
-    assert _keys(repo) == _GOLDEN_KEYS
+    before = _keys(repo)
+    assert set(before) == {"core", "ui"}
+    assert _keys(repo) == before
+    repo.write("src/app/core.py", "def add(a, b):\n    return a - b\n")
+    assert all(_keys(repo)[name] != before[name] for name in before)
 
 
 def _count_reads(monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
@@ -500,9 +509,10 @@ def test_every_unit_key_of_a_run_is_computed_with_each_file_read_once(repo: Repo
     _golden_app(repo)
     config = gate_units.load(repo.root)
     assert config is not None
+    expected = _keys(repo)
     seen = _count_reads(monkeypatch)
     keys = gate_units.keys(repo.root, config)
-    assert keys == _GOLDEN_KEYS
+    assert keys == expected
     assert seen, "the keys read files"
     assert {name: n for name, n in seen.items() if n > 1} == {}
 
@@ -515,9 +525,10 @@ def test_a_no_op_run_reads_each_file_once_and_hands_the_runner_the_keys(
     cache = tmp_path / "cache"
     config = gate_units.load(repo.root)
     assert config is not None
+    expected = gate_units.keys(repo.root, config, env={**repo.env, "GATE_TEST_BUDGET": "warn"})
     for unit in config.units:
-        unit_runner.data_file(cache, unit.name, _GOLDEN_KEYS[unit.name]).parent.mkdir(parents=True, exist_ok=True)
-        unit_runner.data_file(cache, unit.name, _GOLDEN_KEYS[unit.name]).write_bytes(b"")
+        unit_runner.data_file(cache, unit.name, expected[unit.name]).parent.mkdir(parents=True, exist_ok=True)
+        unit_runner.data_file(cache, unit.name, expected[unit.name]).write_bytes(b"")
     seen = _count_reads(monkeypatch)
     ran: list[list[str]] = []
 
@@ -529,7 +540,7 @@ def test_a_no_op_run_reads_each_file_once_and_hands_the_runner_the_keys(
     assert code == 0
     key_reads = {name: n for name, n in seen.items() if not name.endswith("pyproject.toml")}
     assert {name: n for name, n in key_reads.items() if n > 1} == {}
-    assert "--keys=" + json.dumps(_GOLDEN_KEYS, sort_keys=True) in ran[-1]
+    assert "--keys=" + json.dumps(expected, sort_keys=True) in ran[-1]
 
 
 def test_a_repo_with_no_floor_skips_combine(repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

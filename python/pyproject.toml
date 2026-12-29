@@ -751,7 +751,7 @@ repo-tests = "tests"
 ".config/blueprint/*" = ["blueprint", "gate-runner"]
 "gate-inputs.toml" = ["blueprint", "gate-runner"]
 ".pre-commit-config.yaml" = ["blueprint"]
-".python-version" = ["blueprint"]
+".python-version" = ["blueprint", "gate-runner"]
 ".config/gate-inputs.toml" = ["blueprint", "gate-runner"]
 # The other .config files, one by one: blueprint's tests read them, gate-runner's do not (grep of */tests, 2026-12-18), so a change
 # there no longer selects gate-runner and with it every suite. A new .config file is unmapped on purpose: it selects every package until named here.

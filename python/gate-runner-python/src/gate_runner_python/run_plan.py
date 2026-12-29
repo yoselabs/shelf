@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from content_digest import digest_text
+from gate_runner.receipts import execution_key
 
 from gate_runner_python.graph import lock_touched, workspace
 from gate_runner_python.rules import Rules
@@ -23,8 +24,8 @@ class Selection:
     suites: list[tuple[str, str]]
 
 
-def shared(repo: Path, cache: Path, compute: Callable[[], Selection]) -> Selection:
-    folder = cache / digest_text(str(repo.resolve()), length=64)
+def shared(repo: Path, cache: Path, compute: Callable[[], Selection], *, env: Mapping[str, str] | None = None) -> Selection:
+    folder = cache / digest_text(str(repo.resolve()) + execution_key(repo, env or {}), length=64)
     folder.mkdir(parents=True, exist_ok=True)
     with (folder / "lock").open("w") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX)

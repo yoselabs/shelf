@@ -198,6 +198,10 @@ def run(
     execute: Execute = _execute,
     cache: Path | None = None,
 ) -> int:
+    paths, options = split_paths(repo, pytest_args or "")
+    if not whole and len(paths) == 1 and not options and paths[0] in python_members(repo).values():
+        env = {**env, "GATE_INVOKED_FROM": str(repo / paths[0])}
+        pytest_args = None
     member, env = gate_member.test_scope(repo, without_git_location(env), split_paths(repo, pytest_args or "")[0], whole=whole)
     config = None if is_workspace(repo) else gate_units.load(repo)
     measuring = config is not None and bool(config.coverage)
@@ -217,11 +221,11 @@ def run(
         return 2
     where = cache or cache_dir(repo)
     blank = filtered or (whole and chain is None)
-    unit_keys = gate_units.keys(repo, config) if config is not None and (measuring or not blank) else None
+    unit_keys = gate_units.keys(repo, config, env=test_env) if config is not None and (measuring or not blank) else None
     plan_cmd, test_cmd = commands(
         repo, receipts=receipts, lease_root=lease_root, pytest_args=args, cache=where, whole=whole, unit_keys=unit_keys
     )
-    code, plan = _Execution(repo, env, execute).planned(
+    code, plan = _Execution(repo, test_env, execute).planned(
         _without_planner(repo, config, named, None if blank else where, unit_keys),
         None if plan_cmd is None else gate_member.planner(plan_cmd, member),
         blank=blank,

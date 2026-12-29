@@ -42,6 +42,12 @@ def test_a_clean_tree_that_passed_the_gate_may_skip_it(state: GateState) -> None
     assert state.green("check")
 
 
+def test_a_gate_pass_expires_when_result_settings_change(state: GateState, repo: Git) -> None:
+    _green(state)
+    repo.env["PYTHONHASHSEED"] = "71"
+    assert not state.green("check")
+
+
 def test_a_tree_checked_dirty_then_committed_whole_is_the_tree_that_passed(repo: Git, state: GateState) -> None:
     repo.write("app.py", "x = 2\n")
     repo.write("new.py", "y = 1\n")
@@ -225,7 +231,7 @@ def test_a_gate_that_queued_records_the_tree_it_judged_not_the_tree_before_the_w
     recorded = subprocess.run(passed, cwd=repo.root, env=env, capture_output=True, text=True, check=True)
     assert "nothing recorded" not in recorded.stderr
     repo.commit("the queued edit")
-    assert GateState(repo.root, Receipts(receipts), repo.env).green("check")
+    assert GateState(repo.root, Receipts(receipts), env).green("check")
 
 
 def test_a_bare_steps_run_notes_no_tree(repo: Git, state: GateState) -> None:
