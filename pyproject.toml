@@ -1570,10 +1570,3 @@ until = 2027-03-26
 decided_by = "owner"
 confirmed_on = 2026-12-28
 
-[[tool.blueprint.waivers]]
-id = "dev.session-declared"
-reason = "shelf is a library repo with no server to start, and the ui workspace has no dev server to wire to one"
-since = 2026-12-28
-until = 2027-03-26
-decided_by = "owner"
-confirmed_on = 2026-12-28
