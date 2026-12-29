@@ -5,7 +5,7 @@ import tomllib
 from dataclasses import replace
 from pathlib import Path
 
-from blueprint import node_gate
+from blueprint import gate_py, node_gate
 from blueprint.gate_step import Scope, Step
 
 _DEFAULTS = Path(__file__).resolve().parent / "step_inputs.toml"
@@ -37,6 +37,8 @@ def quick(steps: list[Step]) -> list[str]:
 
 
 def _scoped(globs: list[str], step: Step | None, py_folder: str) -> list[str]:
+    if step is not None and gate_py.root_step_name(step.name) != step.name and step.owner is not None:
+        py_folder = step.owner
     if py_folder == "." or step is None or step.scope is not Scope.FOLDER:
         return globs
     return [f"{py_folder}/{g}" for g in globs]
@@ -57,6 +59,12 @@ def table(
     wide = table.pop("wide", {})
     for default, step in (node_keys or {}).items():
         table[step] = table.pop(default)
+    for step in steps:
+        original = gate_py.root_step_name(step.name)
+        if original != step.name and original in table:
+            table[step.name] = table[original]
+            if original in wide:
+                wide[step.name] = wide[original]
     table.update({s.name: list(s.reads) for s in steps if s.reads is not None})
     known = [s for s in by_name if isinstance(table.get(s), list)]
     if not known:

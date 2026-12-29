@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Gate-breaking: layout follows manifest roots rather than folder names, rejects code outside roots and unlisted workspace packages, and refuses shapes the gate cannot cover (multiple standalone Node roots, undetected lone nested Python roots, inferred undeclared Python workspaces, workspace members or test paths the adapter omits, and languages without a rendered gate). Python gate steps run per root with separate environments and test receipts; standalone tests include configured pytest paths. Single-root rendered output is unchanged.
 - Release trials compare whole workspace member trees except `tests/` and `CHANGELOG.md`, workspace dependency inputs, whole Node workspaces, trial configuration and the consumer-replay, release-blueprint and workspace helper tool trees. Member manifests and versions count; bump before trialling. Consumer-commit and upgrade checks remain; suite reuse is unchanged.
 - Project and stack discovery ignore manifests inside hidden folders, including mise tool lockfiles. Project discovery also ignores manifests in template and vendored folders.
 - Package rename proposals accept held sources under both `packages/<old-name>` and the destination parent (`python/<old-name>`), and converge after applying the rename.

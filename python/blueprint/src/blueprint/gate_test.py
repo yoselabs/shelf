@@ -14,7 +14,7 @@ from gate_runner.suite_results import pytest_unfiltered
 from blueprint import config, gate_member, gate_py, gate_units, release_coverage, toolchain, unit_runner
 from blueprint.config import tool as blueprint_tool
 from blueprint.model import without_git_location
-from blueprint.projects import python_members
+from blueprint.projects import python_members, roots
 from blueprint.scratch_root import scratch_root
 
 DEFAULT_PYTEST_ARGS = "-p no:cov"
@@ -59,8 +59,27 @@ def whole_suite_plan() -> str:
     return "tests\t\n"
 
 
+def standalone_plan(repo: Path) -> str:
+    paths = [
+        path.relative_to(repo).as_posix()
+        for pattern in gate_units.read_config(repo).test_roots
+        for path in sorted(repo.glob(pattern))
+        if path.exists()
+    ]
+    selected = [path for path in dict.fromkeys(paths) if not any(other != path and gate_units.within(path, other) for other in paths)]
+    return "".join(f"{path}\t\n" for path in selected) or whole_suite_plan()
+
+
 def is_workspace(repo: Path) -> bool:
     return bool(python_members(repo))
+
+
+def project_receipts(repo: Path, receipts: Path | None) -> Path | None:
+    top, prefix = gate_py.anchor(repo)
+    python = [root for root in roots(top) if root.language == "python"]
+    if receipts is not None or len(python) <= 1:
+        return receipts
+    return shared_git_dir(repo) / "gate-projects" / (prefix.rstrip("/") or ".") / "gate-receipts.json"
 
 
 def shared_git_dir(repo: Path) -> Path:
@@ -198,6 +217,7 @@ def run(
     execute: Execute = _execute,
     cache: Path | None = None,
 ) -> int:
+    receipts = project_receipts(repo, receipts)
     paths, options = split_paths(repo, pytest_args or "")
     if not whole and len(paths) == 1 and not options and paths[0] in python_members(repo).values():
         env = {**env, "GATE_INVOKED_FROM": str(repo / paths[0])}
@@ -266,7 +286,7 @@ class _Execution:
         if fixed is not None:
             return 0, fixed
         if cmd is None:
-            return 0, whole_suite_plan()
+            return 0, standalone_plan(self.repo)
         code, plan = self.execute(cmd, cwd=self.repo, stdin=None, env=self.env)
         if code != 0:
             return code, plan

@@ -180,7 +180,6 @@
   "noqa:PLC0415 python/blueprint/tests/test_blueprint_test.py": 1,
   "noqa:PLC0415 python/blueprint/tests/test_gate_py.py": 2,
   "noqa:PLC0415 python/blueprint/tests/test_gate_units.py": 1,
-  "noqa:PLC0415 python/blueprint/tests/test_layout.py": 1,
   "noqa:PLC0415 python/blueprint/tests/test_migration.py": 1,
   "noqa:PLC0415 python/blueprint/tests/test_registry_fitness.py": 2,
   "noqa:PLC0415 python/blueprint/tests/test_stack_roots.py": 9,

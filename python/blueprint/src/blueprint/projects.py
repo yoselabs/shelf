@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from blueprint.model import as_list, toml_table, walk, without_git_location
 from blueprint.project_roots import Manifest, Root, Workspace, grouped
 from blueprint.sample_data import position
+from blueprint.tools import languages
 from blueprint.tools import node_commands as node_tool
 from blueprint.tools import uv as uv_tool
 
@@ -132,6 +133,23 @@ def roots(repo: Path, skip: tuple[str, ...] = ()) -> tuple[Root, ...]:
             if position(folder, (".", *folders)) is None
         )
     )
+
+
+def has_sources(repo: Path, root: Root, found: tuple[Root, ...]) -> bool:
+    nested = tuple(r.folder for r in found if r.folder != root.folder and (root.folder == "." or r.folder.startswith(f"{root.folder}/")))
+    endings = [suffix for suffix, language in languages.ENDINGS.items() if language == root.language]
+    return any(
+        not any(path.relative_to(repo).as_posix().startswith(f"{folder}/") for folder in nested)
+        for suffix in endings
+        for path in walk(repo / root.folder, f"*{suffix}")
+    )
+
+
+def python_tool_only(repo: Path, root: Root, found: tuple[Root, ...]) -> bool:
+    if root.language != uv_tool.LANGUAGE or root.workspace:
+        return False
+    data = tomllib.loads((repo / root.folder / uv_tool.PROJECT).read_text())
+    return bool(data.get("tool")) and "project" not in data and not has_sources(repo, root, found)
 
 
 def discover(repo: Path, skip: tuple[str, ...] = ()) -> tuple[Project, ...]:

@@ -22,7 +22,7 @@ BASELINE: dict[str, int] = {
     "concerns/git_hooks/gate_hooks.py": 1,
     "concerns/git_hooks/hooks.py": 3,
     "concerns/layout/blueprint_parts.py": 2,
-    "concerns/layout/layout.py": 6,
+    "concerns/layout/layout.py": 2,
     "concerns/layout/one_config.py": 8,
     "concerns/layout/root_files.py": 4,
     "concerns/layout/stray_pyproject.py": 6,
