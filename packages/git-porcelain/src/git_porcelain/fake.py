@@ -15,10 +15,10 @@ from git_porcelain.fake_bare import FakeRemote
 from git_porcelain.fake_diff import grep_files
 from git_porcelain.fake_ops import branch_ref, clean, clean_ignored, clean_nested, hard_to
 from git_porcelain.fake_plumbing import FakePlumbing
+from git_porcelain.fake_push_refs import send
 from git_porcelain.fake_store import CheckoutState, Hooks, RepoState
 from git_porcelain.fake_worktrees import worktree_state
 from git_porcelain.remote_validation import validate_push
-from git_porcelain.revision_validation import validate_revisions
 from git_porcelain.worktree_inspect import Pointer
 
 if TYPE_CHECKING:
@@ -50,6 +50,7 @@ if TYPE_CHECKING:
         UpToDate,
         WorktreeInfo,
     )
+    from git_porcelain.push_refs_results import PushEdit, RefOutcome
     from git_porcelain.worktree_inspect import Checkout, NotListed, Redirected
 
 __all__ = ["FakeRemote", "FakeRepo", "FakeWorktree"]
@@ -160,6 +161,9 @@ class FakeRepo(DerivedRepo):
 
     def commit_tree(self, tree: str, parents: Sequence[str], message: str, *, when: int | None = None) -> Sha:
         return fake_capture.commit_tree(self._state, self._anchor(), tree, tuple(parents), message, when=when)
+
+    def empty_commit(self, message: str) -> Sha:
+        return self.commit_tree(self._state.store.put_tree({}), (), message)
 
     def update_ref(self, ref: str, new: str, *, expected: str | None) -> RefUpdate:
         return fake_capture.update_ref(self._state, self._anchor(), ref, new, expected)
@@ -477,16 +481,20 @@ class FakeWorktree(DerivedWorktree):
         _ = timeout
         return fake_remote.push_request(self._repo, self.state(), remote, [refspec], options=["--force-with-lease"], hook_env=None)
 
+    def push_refs(self, remote: str, edits: Sequence[PushEdit], *, timeout: float = DEFAULT_TIMEOUT) -> tuple[RefOutcome, ...]:
+        _ = timeout
+        self.state()
+        return send(self._repo, remote, edits, atomic=True)
+
+    def push_refs_partial(self, remote: str, edits: Sequence[PushEdit], *, timeout: float = DEFAULT_TIMEOUT) -> tuple[RefOutcome, ...]:
+        _ = timeout
+        self.state()
+        return send(self._repo, remote, edits, atomic=False)
+
     def lfs_push(self, remote: str, refs: Sequence[str], *, timeout: float = DEFAULT_TIMEOUT) -> CommandResult:
         _ = remote, refs, timeout
         self.state()
-        if self._repo.hooks.lfs_spawn_failure is not None:
-            raise GitUnavailable(self._repo.hooks.lfs_spawn_failure)
-        if not self._repo.hooks.lfs_available:
-            return CommandResult(ok=False, output="git: 'lfs' is not a git command")
-        if self._repo.hooks.lfs_push_failure is not None:
-            return CommandResult(ok=False, output=self._repo.hooks.lfs_push_failure)
-        return CommandResult(ok=True, output="")
+        return fake_commands.lfs_push(self._repo)
 
     def push(self, dst: str, *, remote: str = "origin", hook_env: Mapping[str, str] | None = None, head: Sha | None = None) -> PushResult:
         return flow.push(self._repo, self.state(), dst, remote, hook_env or {}, head=head)
@@ -496,12 +504,7 @@ class FakeWorktree(DerivedWorktree):
         return worktree_inspect.inspect(self, Pointer(common / "worktrees" / self.path.name, common))
 
     def landed(self, base: str, title_suffix: str) -> Sha | None:
-        validate_revisions(base)
-        wt = self.state()
-        tip = self._repo.head_sha(wt)
-        if tip is None or not self._repo.store.commits[tip].message.partition("\n")[0].endswith(title_suffix):
-            return None
-        return Sha(tip) if read.relate(self._repo, wt, tip, base).ahead == 0 else None
+        return read.landed(self._repo, self.state(), base, title_suffix)
 
     def grep_tracked(self, term: str) -> tuple[str, ...]:
         return tuple(grep_files(self.state(), term))

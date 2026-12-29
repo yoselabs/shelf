@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 from dataclasses import dataclass, field
 from datetime import datetime
 from posixpath import normpath
@@ -22,6 +21,7 @@ from git_porcelain.porcelain import (
 )
 from git_porcelain.real import RealRepo
 from git_porcelain.real_parse import parse_ls_files
+from git_porcelain.remote_failure import RemoteError, RemoteFailure, classify_remote_failure
 from git_porcelain.revision_validation import validate_revisions
 
 if TYPE_CHECKING:
@@ -30,7 +30,6 @@ if TYPE_CHECKING:
 
     from git_porcelain.api import CommandResult
 
-RemoteFailure = Literal["offline", "auth", "rejected", "other"]
 MergeState = Literal["up_to_date", "fast_forward", "merged", "conflict", "blocked"]
 
 
@@ -42,12 +41,6 @@ class Commit:
     subject: str
     trailers: tuple[tuple[str, str], ...] = ()
     paths: tuple[str, ...] = field(default=())
-
-
-class RemoteError(GitError):
-    def __init__(self, message: str, *, reason: RemoteFailure, output: str = "") -> None:
-        super().__init__(message, retryable=reason == "offline", output=output)
-        self.reason: RemoteFailure = reason
 
 
 def _identity_env(author: Identity, committer: Identity) -> dict[str, str]:
@@ -143,18 +136,27 @@ _RECORD = "\x1e"
 def log_grep(repo: Path, pattern: str, *, ambient: Mapping[str, str], limit: int = 20) -> list[Commit]:
     if not try_git(repo, "rev-parse", "--verify", "-q", "HEAD", ambient=ambient).strip():
         return []
+    return _log(repo, "-E", f"--grep={pattern}", f"-n{limit}", "HEAD", ambient=ambient)
+
+
+def log_range(repo: Path, base: str, tip: str, *, ambient: Mapping[str, str]) -> list[Commit]:
+    validate_revisions(base, tip)
+    if not base or not tip:
+        msg = "range endpoints must not be empty"
+        raise ValueError(msg)
+    return _log(repo, "--reverse", "--topo-order", "--end-of-options", f"{base}..{tip}", "--", ambient=ambient)
+
+
+def _log(repo: Path, *args: str, ambient: Mapping[str, str]) -> list[Commit]:
     fmt = _RECORD + _FIELD.join(["%H", "%aI", "%an", "%ae", "%s", "%(trailers:only,unfold,separator=%x1d)"]) + _FIELD
     out = run_git(
         repo,
         "log",
-        "-E",
-        f"--grep={pattern}",
-        f"-n{limit}",
         f"--format={fmt}",
         "--name-only",
         "-z",
         "--no-renames",
-        "HEAD",
+        *args,
         ambient=ambient,
     )
     commits: list[Commit] = []
@@ -191,31 +193,6 @@ def is_ancestor(repo: Path, ancestor: str, descendant: str, *, ambient: Mapping[
 def upstream(repo: Path, *, ambient: Mapping[str, str]) -> str | None:
     out = try_git(repo, "rev-parse", "--abbrev-ref", "--symbolic-full-name", "@{upstream}", ambient=ambient).strip()
     return out or None
-
-
-_AUTH = re.compile(
-    r"authentication failed|permission denied|could not read (username|password)|access denied|"
-    r"invalid username or password|repository not found|"
-    r"returned error: 40[13]\b|\bHTTP(/[\d.]+)?[ :]+40[13]\b",
-    re.IGNORECASE,
-)
-_REJECTED = re.compile(r"\[rejected\]|non-fast-forward|fetch first|failed to push some refs", re.IGNORECASE)
-_OFFLINE = re.compile(
-    r"could not resolve host|network is unreachable|connection (timed out|refused)|operation timed out|"
-    r"unable to access|could not read from remote repository|does not appear to be a git repository|"
-    r"timed out|temporary failure",
-    re.IGNORECASE,
-)
-
-
-def classify_remote_failure(stderr: str) -> RemoteFailure:
-    if _REJECTED.search(stderr):
-        return "rejected"
-    if _AUTH.search(stderr):
-        return "auth"
-    if _OFFLINE.search(stderr):
-        return "offline"
-    return "other"
 
 
 def _remote(repo: Path, *args: str, ambient: Mapping[str, str], timeout: float, config: Mapping[str, str] | None = None) -> CommandResult:
