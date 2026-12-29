@@ -9,12 +9,15 @@ import tomllib
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
+from gate_runner.receipts import execution_key
+
 from blueprint.config import UnitConfig, tool
 from blueprint.model import as_strs, toml_table
 from blueprint.tools import coverage as coverage_tool
 from blueprint.tools import uv as uv_tool
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
 COVERAGE_MODES = ("coverage", "pytest-cov")
@@ -313,9 +316,10 @@ def with_settings(plan: str, settings: Config) -> str:
     return "".join(f"{path}\t{key}-{digest}\n" if key else f"{path}\t\n" for path, _, key in lines if path)
 
 
-def keys(repo: Path, config: Config) -> dict[str, str]:
+def keys(repo: Path, config: Config, *, env: Mapping[str, str] | None = None) -> dict[str, str]:
     reader = Reader()
-    return {unit.name: key(repo, unit, reader, config) for unit in config.units}
+    execution = execution_key(repo, {**(env or {}), **config.env})
+    return {unit.name: key(repo, unit, reader, config, execution=execution) for unit in config.units}
 
 
 def read_files(repo: Path, glob: str) -> list[Path]:
@@ -330,7 +334,7 @@ def _files_glob(glob: str) -> str:
     return f"{glob}/*" if glob.endswith("**") else glob
 
 
-def key(repo: Path, unit: Unit, reader: Reader | None = None, config: Config | None = None) -> str:
+def key(repo: Path, unit: Unit, reader: Reader | None = None, config: Config | None = None, *, execution: str | None = None) -> str:
     reader = reader or Reader()
     config = config or read_config(repo)
     own = [f for p in unit.paths for f in _files(repo, p)]
@@ -347,6 +351,7 @@ def key(repo: Path, unit: Unit, reader: Reader | None = None, config: Config | N
     wide = {f for py in code if reader.parsed(repo, py)[1] for f in _files(repo, _top_package(repo, py).relative_to(repo).as_posix())}
     files = sorted({*starts, *code, *read, *beside, *wide})
     digest = hashlib.sha256()
+    digest.update((execution if execution is not None else execution_key(repo, config.env)).encode())
     for file in files:
         digest.update(file.relative_to(repo).as_posix().encode())
         digest.update(b"\0")

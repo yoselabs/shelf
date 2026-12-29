@@ -6,8 +6,10 @@ from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
 from blueprint import gate_graph, snippets
+from blueprint.model import Finding, FixedBy, failing
 from blueprint.parts_folder import FOLDER
 from blueprint.profile import load_state, python_stack_folder
+from blueprint.projects import has_sources, roots
 from blueprint.tools import biome as biome_tool
 from blueprint.tools import knip as knip_tool
 from blueprint.tools import typescript as typescript_tool
@@ -74,6 +76,24 @@ def node_folders(repo: Path) -> list[str]:
 
 def install_folders(repo: Path) -> list[str]:
     return [f for f in node_folders(repo) if (repo / f / LOCKFILE).is_file()]
+
+
+def coverage(repo: Path) -> Finding | None:
+    found = roots(repo, load_state(repo).skip)
+    node = [root.folder for root in found if root.language == "node" and has_sources(repo, root, found)]
+    if len(node) > 1:
+        return failing(
+            "Node roots " + ", ".join(node) + ": the gate currently runs only the first Node root",
+            "group the Node packages into one listed workspace and render the gate; multiple standalone Node roots are not covered yet",
+            FixedBy.OWNER,
+        )
+    if node and ((planned := plan(repo)) is None or planned.folder != node[0]):
+        return failing(
+            f"Node root {node[0]}/ has no gate plan",
+            "declare its Node module with a pnpm lockfile and render the gate so its code and tests are covered",
+            FixedBy.OWNER,
+        )
+    return None
 
 
 def plan(repo: Path) -> NodePlan | None:

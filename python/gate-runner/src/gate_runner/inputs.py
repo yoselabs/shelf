@@ -5,7 +5,7 @@ import tomllib
 from typing import TYPE_CHECKING
 
 from gate_runner import changed
-from gate_runner.receipts import key
+from gate_runner.receipts import execution_key, key
 from gate_runner.state import working_files
 
 if TYPE_CHECKING:
@@ -19,7 +19,18 @@ ROOT_FILE = "gate-inputs.toml"
 DEFAULTS = ".config/blueprint/step-inputs.toml"
 LEGACY_DEFAULTS = ".blueprint/step-inputs.toml"
 SHORT = 8
-DEFINITION = (FILE, ROOT_FILE, DEFAULTS, LEGACY_DEFAULTS, "justfile", "Justfile", ".config/blueprint/*", ".blueprint/*")
+DEFINITION = (
+    FILE,
+    ROOT_FILE,
+    DEFAULTS,
+    LEGACY_DEFAULTS,
+    "justfile",
+    "Justfile",
+    ".config/blueprint/*",
+    ".blueprint/*",
+    "*uv.lock",
+    "*pyproject.toml",
+)
 
 
 def _load(path: Path) -> dict[str, object]:
@@ -80,10 +91,15 @@ def _matching(files: Mapping[str, str], globs: Sequence[str]) -> list[list[str]]
     return [[path, blob] for path, blob in sorted(files.items()) if any(fnmatch.fnmatchcase(path, g) for g in globs)]
 
 
-def step_keys(repo: Path, names: Sequence[str], files: Mapping[str, str]) -> dict[str, str]:
+def step_keys(repo: Path, names: Sequence[str], files: Mapping[str, str], env: Mapping[str, str] | None = None) -> dict[str, str]:
     wanted = declared(repo)
     definition = _matching(files, DEFINITION)
-    return {name: key(step=name, inputs=_matching(files, wanted[name]), definition=definition) for name in names if name in wanted}
+    execution = execution_key(repo, env or {})
+    return {
+        name: key(step=name, inputs=_matching(files, wanted[name]), definition=definition, execution=execution)
+        for name in names
+        if name in wanted
+    }
 
 
 def receipt_name(step: str) -> str:
@@ -91,7 +107,7 @@ def receipt_name(step: str) -> str:
 
 
 def explain(
-    repo: Path, names: Sequence[str], receipts: Receipts | None, files: Mapping[str, str] | None
+    repo: Path, names: Sequence[str], receipts: Receipts | None, files: Mapping[str, str] | None, env: Mapping[str, str] | None = None
 ) -> tuple[dict[str, str], dict[str, str]]:
     wanted = declared(repo)
     runs = {name: f"run {name}: declares no inputs" for name in names if name not in wanted}
@@ -99,14 +115,14 @@ def explain(
         return {}, runs
     if files is None or receipts is None:
         return {}, {name: runs.get(name, f"run {name}: tree unknown") for name in names}
-    keys = step_keys(repo, names, files)
+    keys = step_keys(repo, names, files, env)
     always = set(always_steps(repo))
     skips: dict[str, str] = {}
     for name, found in keys.items():
         if name in always:
             runs[name] = f"run {name}: reads more than the tree"
         elif receipts.has(receipt_name(name), found):
-            skips[name] = f"{changed.SKIPPED_PREFIX}{name}: receipt {found[:SHORT]}"
+            skips[name] = f"{changed.SKIPPED_PREFIX}{name}: receipt {found[:SHORT]} from run {receipts.source(receipt_name(name), found)}"
         else:
             runs[name] = f"run {name}: no receipt for {found[:SHORT]}"
     return skips, {name: runs[name] for name in names if name in runs}

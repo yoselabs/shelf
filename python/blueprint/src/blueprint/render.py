@@ -25,6 +25,7 @@ from blueprint import (
     node_gate,
     own_recipes,
     parts_folder,
+    python_gate,
     rendered_header,
     step_parts,
     values,
@@ -91,7 +92,8 @@ def _tasks_recipes(repo: Path) -> str:
 
 
 def _python_folder(repo: Path) -> str:
-    return python_stack_folder(repo)
+    folders = python_gate.folders(repo, load_state(repo).skip)
+    return folders[0] if len(folders) > 1 else python_stack_folder(repo)
 
 
 _UV_RUN = re.compile(r"\buv run (?!--project)")
@@ -128,6 +130,7 @@ def _test_flags(steps: list[str]) -> str:
     checks: list[str] = []
     for step in steps:
         name = step.rsplit("::", 1)[-1].removesuffix("-all")
+        name = gate_py.root_step_name(name)
         if name in {"test", "ui-test"}:
             tests.append(step)
         elif name in {"lint", "lint-changed", "typecheck", "types"} or name.endswith(("-lint", "-types", "-typecheck")):
@@ -177,7 +180,8 @@ def _compose(
     first: dict[str, Step] = {}
     for step in composed:
         first.setdefault(step.name, step)
-    return [gate_inputs.standard(s) for s in first.values()], held
+    expanded = python_gate.steps(repo, list(first.values()), load_state(repo).skip)
+    return [python_gate.standard(s) for s in expanded], held
 
 
 def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
@@ -236,6 +240,8 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
     if not release:
         rendered = _without_release_recipes(repo, rendered, steps)
     rendered = _in_python_folder(rendered, py_folder)
+    for index, folder in enumerate(python_gate.folders(repo, load_state(repo).skip)[1:], 2):
+        rendered[python_gate.part_path(index)] = python_gate.template(repo, folder, index, _TEMPLATES)
     if workspace_init.wanted(repo, py_folder):
         rendered[workspace_init.PATH] = workspace_init.render(py_folder, node_gate.install_folders(repo))
     if settings.adr_index and adr_index.files(repo):
@@ -258,7 +264,7 @@ def _python_root(repo: Path) -> Path:
 def _import_contracts(repo: Path, *, pyproject_text: str | None = None) -> bool:
     if (_python_root(repo) / importlinter_tool.FILE).is_file():
         return True
-    pyproject = gate_py.manifest(repo)
+    pyproject = gate_py.manifest(_python_root(repo)) if len(python_gate.folders(repo)) > 1 else gate_py.manifest(repo)
     if pyproject_text is None and not pyproject.is_file():
         return False
     tool = tomllib.loads(pyproject.read_text() if pyproject_text is None else pyproject_text).get("tool", {})

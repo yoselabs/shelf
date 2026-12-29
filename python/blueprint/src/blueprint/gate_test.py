@@ -14,7 +14,7 @@ from gate_runner.suite_results import pytest_unfiltered
 from blueprint import config, gate_member, gate_py, gate_units, release_coverage, toolchain, unit_runner
 from blueprint.config import tool as blueprint_tool
 from blueprint.model import without_git_location
-from blueprint.projects import python_members
+from blueprint.projects import python_members, roots
 from blueprint.scratch_root import scratch_root
 
 DEFAULT_PYTEST_ARGS = "-p no:cov"
@@ -59,8 +59,27 @@ def whole_suite_plan() -> str:
     return "tests\t\n"
 
 
+def standalone_plan(repo: Path) -> str:
+    paths = [
+        path.relative_to(repo).as_posix()
+        for pattern in gate_units.read_config(repo).test_roots
+        for path in sorted(repo.glob(pattern))
+        if path.exists()
+    ]
+    selected = [path for path in dict.fromkeys(paths) if not any(other != path and gate_units.within(path, other) for other in paths)]
+    return "".join(f"{path}\t\n" for path in selected) or whole_suite_plan()
+
+
 def is_workspace(repo: Path) -> bool:
     return bool(python_members(repo))
+
+
+def project_receipts(repo: Path, receipts: Path | None) -> Path | None:
+    top, prefix = gate_py.anchor(repo)
+    python = [root for root in roots(top) if root.language == "python"]
+    if receipts is not None or len(python) <= 1:
+        return receipts
+    return shared_git_dir(repo) / "gate-projects" / (prefix.rstrip("/") or ".") / "gate-receipts.json"
 
 
 def shared_git_dir(repo: Path) -> Path:
@@ -198,6 +217,11 @@ def run(
     execute: Execute = _execute,
     cache: Path | None = None,
 ) -> int:
+    receipts = project_receipts(repo, receipts)
+    paths, options = split_paths(repo, pytest_args or "")
+    if not whole and len(paths) == 1 and not options and paths[0] in python_members(repo).values():
+        env = {**env, "GATE_INVOKED_FROM": str(repo / paths[0])}
+        pytest_args = None
     member, env = gate_member.test_scope(repo, without_git_location(env), split_paths(repo, pytest_args or "")[0], whole=whole)
     config = None if is_workspace(repo) else gate_units.load(repo)
     measuring = config is not None and bool(config.coverage)
@@ -217,11 +241,11 @@ def run(
         return 2
     where = cache or cache_dir(repo)
     blank = filtered or (whole and chain is None)
-    unit_keys = gate_units.keys(repo, config) if config is not None and (measuring or not blank) else None
+    unit_keys = gate_units.keys(repo, config, env=test_env) if config is not None and (measuring or not blank) else None
     plan_cmd, test_cmd = commands(
         repo, receipts=receipts, lease_root=lease_root, pytest_args=args, cache=where, whole=whole, unit_keys=unit_keys
     )
-    code, plan = _Execution(repo, env, execute).planned(
+    code, plan = _Execution(repo, test_env, execute).planned(
         _without_planner(repo, config, named, None if blank else where, unit_keys),
         None if plan_cmd is None else gate_member.planner(plan_cmd, member),
         blank=blank,
@@ -262,7 +286,7 @@ class _Execution:
         if fixed is not None:
             return 0, fixed
         if cmd is None:
-            return 0, whole_suite_plan()
+            return 0, standalone_plan(self.repo)
         code, plan = self.execute(cmd, cwd=self.repo, stdin=None, env=self.env)
         if code != 0:
             return code, plan

@@ -6,7 +6,7 @@ from pathlib import Path
 
 from blueprint import sample_data
 from blueprint.model_walk import dockerfiles, python_folder, walk
-from blueprint.projects import fixture_roots
+from blueprint.projects import fixture_roots, python_tool_only, roots
 from blueprint.tools import typescript as typescript_tool
 from blueprint.tools import uv as uv_tool
 
@@ -61,10 +61,20 @@ NODE_MANIFEST_DEPTH = 6
 def manifest_files(repo: Path, skip: tuple[str, ...]) -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
     manifest_skip = (*skip, ".*", "*/.*")
-    if (folder := python_folder(repo, manifest_skip)) is not None:
+    found_roots = roots(repo, manifest_skip)
+    python_roots = [
+        root.folder for root in found_roots if root.language == uv_tool.LANGUAGE and not python_tool_only(repo, root, found_roots)
+    ]
+    folders = python_roots if len(python_roots) > 1 else [folder] if (folder := python_folder(repo, manifest_skip)) is not None else []
+    folders = [folder for folder in folders if folder in python_roots]
+    if python_roots and len(python_roots) < len([root for root in found_roots if root.language == uv_tool.LANGUAGE]):
+        folders = python_roots
+    for folder in folders:
         prefix = "" if folder == "." else f"{folder}/"
         locked = (repo / prefix / uv_tool.LOCK).is_file()
-        found["python-uv" if locked else "python"] = [f"{prefix}pyproject.toml", *([f"{prefix}uv.lock"] if locked else [])]
+        found.setdefault("python-uv" if locked else "python", []).extend(
+            [f"{prefix}pyproject.toml", *([f"{prefix}uv.lock"] if locked else [])]
+        )
     dotnet = [*walk(repo, "*.sln", 2, skip), *walk(repo, "*.slnx", 2, skip), *walk(repo, "*.csproj", 3, skip)]
     if dotnet:
         found["dotnet"] = [p.relative_to(repo).as_posix() for p in dotnet]
@@ -87,11 +97,11 @@ def manifest_files(repo: Path, skip: tuple[str, ...]) -> dict[str, list[str]]:
                 found["node-tooling"] = tools
     if scripts := _shell_scripts(repo, skip):
         found["shell"] = scripts
-    roots = fixture_roots(repo)
+    fixtures = fixture_roots(repo)
     return {
         stack: kept
         for stack, files in found.items()
-        if (kept := files if stack == "shell" else [rel for rel in files if sample_data.position(rel, roots) is None])
+        if (kept := files if stack == "shell" else [rel for rel in files if sample_data.position(rel, fixtures) is None])
     }
 
 

@@ -169,7 +169,7 @@ def test_member_suite_uses_the_root_receipt_command_cwd_and_key(tmp_path: Path) 
         calls.append((cmd, cwd, stdin))
         return 0, ""
 
-    for invoked in (folder, folder / "one"):
+    for invoked, args in ((folder, None), (folder / "one", None), (folder, "one")):
         assert (
             gate_test.run(
                 folder,
@@ -179,9 +179,11 @@ def test_member_suite_uses_the_root_receipt_command_cwd_and_key(tmp_path: Path) 
                 whole=False,
                 execute=execute,
                 cache=tmp_path / "cache",
+                pytest_args=args,
             )
             == 0
         )
-    root, member = calls
+    root, member, named = calls
     assert root[:2] == member[:2]
     assert member[2] == root[2].splitlines(keepends=True)[0]
+    assert named == member

@@ -9,11 +9,12 @@ import sys
 import tomllib
 from pathlib import Path
 
-from blueprint import code_files, comment_ban, config, findings, toolchain
+from blueprint import code_files, comment_ban, config, findings, gate_units, toolchain
 from blueprint.gate_step import Limits, Step
-from blueprint.model import toml_table
+from blueprint.model import Finding, FixedBy, failing, toml_table
 from blueprint.model_walk import repository_root
-from blueprint.profile import load_state
+from blueprint.profile import load_state, python_stack_folder
+from blueprint.projects import python_members, python_tool_only, roots
 from blueprint.tools import codespell as codespell_tool
 from blueprint.tools.ruff import FILES as RUFF_FILES
 
@@ -26,6 +27,68 @@ _STEP_NAME = re.compile(r"[a-z][a-z0-9-]*")
 _TIMEOUT = 3600.0
 _NO_DOCUMENTS = ("--extend-exclude", "*.md")
 _EVERY_NAMED = ("--no-force-exclude",)
+
+
+def root_step_name(name: str) -> str:
+    return re.sub(r"^python-\d+-", "", name)
+
+
+def _workspace_test_gaps(repo: Path, folder: str, members: tuple[str, ...]) -> list[str]:
+    base = repo / folder
+    data = tomllib.loads((base / "pyproject.toml").read_text())
+    own = toml_table(data, "tool", "gate-runner", "python").get("repo-tests")
+    planned = [repo / member / "tests" for member in members]
+    if isinstance(own, str) and own:
+        planned.append(base / own)
+    return sorted(
+        {
+            file.relative_to(repo).as_posix()
+            for project in (folder, *members)
+            for pattern in gate_units.read_config(repo / project).test_roots
+            for path in (repo / project).glob(pattern)
+            for file in ([path] if path.is_file() else path.rglob("*.py"))
+            if file.suffix == ".py"
+            and (file.name.startswith("test_") or file.stem.endswith("_test"))
+            and not any(file.is_relative_to(covered) for covered in planned)
+        }
+    )
+
+
+def root_coverage(repo: Path, stacks: tuple[str, ...]) -> Finding | None:
+    found_roots = roots(repo, load_state(repo).skip)
+    python = [root for root in found_roots if root.language == "python" and not python_tool_only(repo, root, found_roots)]
+    if inferred := [root.folder for root in python if not root.workspace and python_members(repo / root.folder)]:
+        return failing(
+            "the gate infers packages as a workspace in " + ", ".join(inferred),
+            "declare a uv workspace with its listed members so the gate checks both the root and its packages",
+            FixedBy.OWNER,
+        )
+    for root in python:
+        members = {(Path(root.folder) / member).as_posix() for member in python_members(repo / root.folder).values()}
+        if root.workspace and members != set(root.members):
+            return failing(
+                f"workspace {root.folder}/ members differ from the gate adapter: " + ", ".join(sorted(set(root.members) ^ members)),
+                "give workspace members distinct folder names and directly list their paths; the gate must discover every listed member",
+                FixedBy.OWNER,
+            )
+    if missed := [
+        file for root in python if root.workspace and root.members for file in _workspace_test_gaps(repo, root.folder, root.members)
+    ]:
+        return failing(
+            "workspace tests outside the gate plan: " + ", ".join(missed),
+            "set [tool.gate-runner.python] repo-tests for workspace-root tests; put member tests under each member's tests/ "
+            "until the workspace adapter supports other test paths",
+            FixedBy.OWNER,
+        )
+    found = [root.folder for root in python]
+    if len(found) == 1 and (found[0] != python_stack_folder(repo) or not {"python", "python-uv"} & set(stacks)):
+        return failing(
+            f"Python root {found[0]}/ is not detected by the gate",
+            "the gate cannot check this single nested root yet; move its manifest and code to the repo root or one folder down, "
+            "then render",
+            FixedBy.OWNER,
+        )
+    return None
 
 
 def manifest(repo: Path) -> Path:
@@ -128,6 +191,14 @@ def code(repo: Path, *languages: str) -> list[str] | None:
         if files is None:
             return None
         found += files
+    python = [root.folder for root in roots(top, load_state(top).skip) if root.language == code_files.PYTHON]
+    if len(python) > 1:
+        folder = prefix.rstrip("/") or "."
+        found = [
+            f
+            for f in found
+            if max((p for p in python if p == "." or f.startswith(f"{p}/")), key=lambda p: len(Path(p).parts), default=python[0]) == folder
+        ]
     return [posixpath.relpath(f, prefix or ".") for f in sorted(found)]
 
 

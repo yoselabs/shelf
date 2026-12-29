@@ -148,6 +148,16 @@ def test_only_the_step_that_passed_is_skipped(fresh: Path, tmp_path: Path) -> No
     assert runs == ["scripts"]
 
 
+def test_a_step_reruns_after_a_result_setting_changes(clone: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("PYTHONWARNINGS", "error")
+    assert _steps(clone, tmp_path, "typecheck")[0] == ["typecheck"]
+
+
+def test_a_step_reruns_after_tool_pins_change(clone: Path, tmp_path: Path) -> None:
+    (clone / ".config/mise.lock").write_text("new resolved tools")
+    assert _steps(clone, tmp_path, "typecheck")[0] == ["typecheck"]
+
+
 def test_a_receipt_for_other_inputs_does_not_count(clone: Path, tmp_path: Path) -> None:
     (clone / "a.py").write_text("changed\n")
     assert _steps(clone, tmp_path, "typecheck")[0] == ["typecheck"]
@@ -167,9 +177,10 @@ def test_a_step_that_failed_leaves_no_receipt(fresh: Path, tmp_path: Path) -> No
     assert _steps(fresh, tmp_path, "typecheck")[0] == ["typecheck"]
 
 
-def test_a_file_edited_during_the_run_leaves_no_receipt(fresh: Path, tmp_path: Path) -> None:
+@pytest.mark.parametrize("rel", ["a.py", ".config/mise.lock"])
+def test_a_file_edited_during_the_run_leaves_no_receipt(fresh: Path, tmp_path: Path, rel: str) -> None:
     editor = tmp_path / "editor"
-    editor.write_text(f'#!/bin/sh\necho edited >> "{fresh / "a.py"}"\n')
+    editor.write_text(f'#!/bin/sh\necho edited >> "{fresh / rel}"\n')
     editor.chmod(0o755)
     subprocess.run(
         [sys.executable, "-m", "gate_runner", "steps", "--runner", str(editor), "--repo", str(fresh), "typecheck"],
@@ -192,7 +203,7 @@ def test_a_skipped_step_names_its_receipt(clone: Path, tmp_path: Path) -> None:
         text=True,
         check=False,
     )
-    assert re.search(r"^skipped scripts: receipt [0-9a-f]{8}$", done.stderr, re.MULTILINE)
+    assert re.search(r"^skipped scripts: receipt [0-9a-f]{8} from run \S+$", done.stderr, re.MULTILINE)
 
 
 def test_a_step_with_a_matching_changed_file_runs_and_one_without_is_skipped(clone: Path, tmp_path: Path) -> None:
@@ -310,9 +321,9 @@ def test_a_changed_defaults_file_runs_every_step(tmp_path: Path) -> None:
 
 def test_a_step_says_in_one_line_why_it_runs(clone: Path) -> None:
     (clone / "b.py").write_text("y\n")
-    skips, runs = inputs.explain(clone, ["typecheck", "scripts"], Receipts(_store(clone)), inputs.files_of(clone, os.environ))
+    skips, runs = inputs.explain(clone, ["typecheck", "scripts"], Receipts(_store(clone)), inputs.files_of(clone, os.environ), os.environ)
     assert re.fullmatch(r"run typecheck: no receipt for [0-9a-f]{8}", runs["typecheck"])
-    assert re.fullmatch(r"skipped scripts: receipt [0-9a-f]{8}", skips["scripts"])
+    assert re.fullmatch(r"skipped scripts: receipt [0-9a-f]{8} from run \S+", skips["scripts"])
     assert "scripts" not in runs
 
 
