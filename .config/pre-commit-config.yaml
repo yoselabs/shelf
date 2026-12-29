@@ -64,6 +64,13 @@ repos:
 # keeps commits fast: the local-source guard, ruff on staged files, preset drift on pyproject.
 - repo: local
   hooks:
+  - id: tag-merged-packages
+    name: tag merged package versions
+    entry: python3 -I python/tools/tag_package/tag_package.py --post-merge
+    language: system
+    always_run: true
+    pass_filenames: false
+    stages: [post-merge]
   - id: blueprint-hook
     name: staged files (secrets, guard, preset, ruff)
     # One process, not five `uv run` starts: secret scan, local-shelf-source guard, preset drift (only when pyproject.toml is

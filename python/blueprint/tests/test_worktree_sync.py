@@ -91,10 +91,11 @@ def test_a_worktree_judges_only_itself_and_the_agent_fixes_it(repo: Repo) -> Non
     other = _worktree(repo, "theirs")
     _commit(other, "old", 2 * _DAY)
     row = _own(repo, tree)
-    assert row.verdict is Verdict.FAILING
+    assert row.verdict is Verdict.PASSING
     assert "mine" in row.evidence
     assert "theirs" not in row.evidence
-    assert row.fixed_by is FixedBy.AGENT
+    result = run_audit(tree, concern="agents", env=repo.env)
+    assert any("agents.worktrees-in-sync" in notice and "mine" in notice for notice in result.notices)
 
 
 def test_a_fresh_worktree_passes_whatever_the_others_are_doing(repo: Repo) -> None:
@@ -132,19 +133,19 @@ def test_the_pre_push_run_does_not_count_unmerged_work_against_the_push_that_lan
     _commit(repo.root, "base", 3 * _DAY)
     tree = _worktree(repo, "mine")
     _commit(tree, "work", 2 * _DAY)
-    assert _own(repo, tree).verdict is Verdict.FAILING
+    assert _own(repo, tree).verdict is Verdict.PASSING
     pushing = {**repo.env, "PRE_COMMIT_TO_REF": "abc123"}
     row = {r.id: r for r in run_audit(tree, concern="agents", env=pushing).rows}["agents.worktrees-in-sync"]
     assert row.verdict is Verdict.PASSING
 
 
-def test_the_pre_push_run_still_fails_a_worktree_behind_main(repo: Repo) -> None:
+def test_the_pre_push_run_warns_about_a_worktree_behind_main(repo: Repo) -> None:
     _commit(repo.root, "base", 3 * _DAY)
     tree = _worktree(repo, "mine")
     _commit(repo.root, "main-moved", 2 * _DAY)
     pushing = {**repo.env, "PRE_COMMIT_TO_REF": "abc123"}
     row = {r.id: r for r in run_audit(tree, concern="agents", env=pushing).rows}["agents.worktrees-in-sync"]
-    assert row.verdict is Verdict.FAILING
+    assert row.verdict is Verdict.PASSING
     assert "behind main" in row.evidence
 
 
@@ -161,26 +162,26 @@ def test_a_worktree_in_the_middle_of_merging_main_is_not_held_for_the_commits_it
     assert "merging main" in merging.evidence
 
 
-def test_the_failure_names_the_merge_main_fix_for_a_branch_behind_and_the_landing_fix_for_unmerged_work(repo: Repo) -> None:
+def test_the_warning_names_the_merge_main_fix_for_a_branch_behind_and_the_landing_fix_for_unmerged_work(repo: Repo) -> None:
     _commit(repo.root, "base", 3 * _DAY)
     tree = _worktree(repo, "mine")
     _commit(tree, "work", 2 * _DAY)
     _commit(repo.root, "main-moved", 2 * _DAY)
     row = _own(repo, tree)
-    assert row.verdict is Verdict.FAILING
+    assert row.verdict is Verdict.PASSING
     assert "behind main since" in row.evidence
     assert "merge main: `git merge main`" in row.evidence
     assert "work unmerged since" in row.evidence
     assert "land it into main" in row.evidence
 
 
-def test_unmerged_work_is_still_failing_while_a_merge_of_main_is_in_progress(repo: Repo) -> None:
+def test_unmerged_work_still_warns_while_a_merge_of_main_is_in_progress(repo: Repo) -> None:
     _commit(repo.root, "base", 3 * _DAY)
     tree = _worktree(repo, "mine")
     _commit(tree, "work", 2 * _DAY)
     _commit(repo.root, "main-moved", 2 * _DAY)
     subprocess.run(["git", "merge", "--no-commit", "--no-ff", "main"], cwd=tree, check=True, capture_output=True)
     row = _own(repo, tree)
-    assert row.verdict is Verdict.FAILING
+    assert row.verdict is Verdict.PASSING
     assert "work unmerged since" in row.evidence
     assert "behind main" not in row.evidence

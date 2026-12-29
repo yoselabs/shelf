@@ -186,9 +186,89 @@ def test_tag_checks_failure_line_ends_with_the_exact_command(
     shelf: tuple[Path, dict[str, str]], capsys: pytest.CaptureFixture[str]
 ) -> None:
     work, _ = shelf
-    assert tag_check.main(["--repo", str(work), "--allow", str(work / "none.toml")]) == 1
+    assert tag_check.main(["--repo", str(work), "--allow", str(work / "none.toml")]) == 0
     err = capsys.readouterr().err
     assert f"a 0.2.0: no tag a-v0.2.0; fix: `python3 -I {tag_package.SELF} a` then `git push origin a-v0.2.0`" in err
+
+
+def test_post_merge_tags_and_pushes_each_version_on_its_introducing_main_commit(shelf: tuple[Path, dict[str, str]]) -> None:
+    work, merges = shelf
+    assert tag_package.main(["--post-merge", "--repo", str(work)]) == 0
+    for name in ("a", "b"):
+        assert tagged_commit(work, f"{name}-v0.2.0") == merges[name]
+        assert f"refs/tags/{name}-v0.2.0" in git(work, "ls-remote", "--tags", "origin")
+    assert tag_package.main(["--post-merge", "--repo", str(work)]) == 0
+
+
+@pytest.mark.parametrize("local_tag", ["", "blueprint-v1.0.0"])
+def test_post_merge_excludes_blueprint_and_allowed_packages(shelf: tuple[Path, dict[str, str]], local_tag: str) -> None:
+    work, _ = shelf
+    manifest(work, "blueprint", "1.0.0")
+    allow = work / ".config" / "tag-check" / "allow.toml"
+    allow.parent.mkdir(parents=True)
+    allow.write_text('[allow]\na = "not released"\n', encoding="utf-8")
+    commit(work, "declare blueprint and allowance")
+    git(work, "push", "-q", "origin", "main")
+    if local_tag:
+        git(work, "tag", local_tag)
+    assert tag_package.main(["--post-merge", "--repo", str(work)]) == 0
+    assert git(work, "tag", "--list", "blueprint-v*") == local_tag
+    assert git(work, "tag", "--list", "a-v0.2.0") == ""
+    listing = git(work, "ls-remote", "--tags", "origin")
+    assert "blueprint-v" not in listing
+    assert "a-v0.2.0" not in listing
+    assert "b-v0.2.0" in listing
+
+
+@pytest.mark.parametrize("state", ["feature", "detached", "ahead", "behind", "offline", "dirty"])
+def test_post_merge_refuses_unverified_main(shelf: tuple[Path, dict[str, str]], state: str) -> None:
+    work, merges = shelf
+    if state == "feature":
+        git(work, "checkout", "-q", "-b", "feature")
+    elif state == "detached":
+        git(work, "checkout", "-q", "--detach")
+    elif state == "behind":
+        git(work, "reset", "--hard", merges["b"])
+    elif state == "offline":
+        git(work, "remote", "set-url", "origin", str(work / "gone.git"))
+    else:
+        manifest(work, "a", "0.3.0")
+        if state == "ahead":
+            commit(work, "not on main yet")
+    tag_package.main(["--post-merge", "--repo", str(work)])
+    assert git(work, "tag", "--list", "*-v0.2.0") == ""
+
+
+def test_post_merge_never_pushes_an_existing_local_tag(shelf: tuple[Path, dict[str, str]]) -> None:
+    work, merges = shelf
+    git(work, "tag", "a-v0.2.0", merges["base"])
+    assert tag_package.main(["--post-merge", "--repo", str(work)]) == 1
+    assert tagged_commit(work, "a-v0.2.0") == merges["base"]
+    assert "refs/tags/a-v0.2.0" not in git(work, "ls-remote", "--tags", "origin")
+
+
+def test_an_explicit_allowed_package_is_refused(shelf: tuple[Path, dict[str, str]]) -> None:
+    work, _ = shelf
+    allow = work / "allow.toml"
+    allow.write_text('[allow]\na = "not released"\n', encoding="utf-8")
+    assert tag_package.main(["a", "--repo", str(work), "--allow", str(allow)]) == 1
+    assert git(work, "tag", "--list", "a-v0.2.0") == ""
+
+
+def test_post_merge_reports_a_failed_push_and_leaves_the_local_tag_for_inspection(
+    shelf: tuple[Path, dict[str, str]], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    work, merges = shelf
+    original = tag_check.git
+
+    def refuse_push(repo: Path, *args: str) -> str | None:
+        return None if args[0] == "push" else original(repo, *args)
+
+    monkeypatch.setattr(tag_check, "git", refuse_push)
+    assert tag_package.main(["--post-merge", "--repo", str(work)]) == 1
+    assert "push failed" in capsys.readouterr().err
+    assert tagged_commit(work, "a-v0.2.0") == merges["a"]
+    assert "refs/tags/a-v0.2.0" not in git(work, "ls-remote", "--tags", "origin")
 
 
 def test_release_commits_are_found_across_a_workspace_move(shelf: tuple[Path, dict[str, str]]) -> None:

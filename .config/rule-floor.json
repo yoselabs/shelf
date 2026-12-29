@@ -1798,7 +1798,6 @@
   "ruff:PLR0913 python/stream-proc/src/stream_proc/runner.py": 3,
   "ruff:PLR0913 python/test-lineage/src/test_lineage/change.py": 1,
   "ruff:PLR0913 python/test-lineage/src/test_lineage/cli.py": 3,
-  "ruff:PLR0913 python/tools/tag_package/tag_package.py": 1,
   "ruff:PLR0913 python/verb-cli/tests/test_verb_cli.py": 2,
   "ruff:PLR0913 python/verbs/src/verbs/_api.py": 1,
   "ruff:PLR0913 python/verbs/src/verbs/_app.py": 5,

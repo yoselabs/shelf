@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `just check` and `just preflight` first lower repaired escape, construct, setting-ignore and changed-file Ruff counts, before the gate captures its tree. Commit the lowered records with the change. A ledger with new or grown problems stays untouched; pre-push checks write nothing. Other tools' frozen counts and owner approvals keep their existing behavior.
+- `agents.worktrees-in-sync` (v4) reports stale work through audit notices without failing the gate; evidence keeps the merge and landing commands.
+
 ## 0.51.0
 
 - The shelf's Python packages live in `python/<name>` and its TypeScript packages in `typescript/<name>`. An upgrade rewrites each shelf source's subdirectory together with its tag; old tags on `packages/<name>` keep working.
@@ -13,7 +18,6 @@
 
 ## 0.50.0
 
-- `just check` and `just preflight` first lower repaired escape, construct, setting-ignore and changed-file Ruff counts, before the gate captures its tree. Commit the lowered records with the change. A ledger with new or grown problems stays untouched; pre-push checks write nothing. Other tools' frozen counts and owner approvals keep their existing behavior.
 - Frozen findings follow chained exact renames recorded in commit history after heavy edits, only from a removed base path to a path absent at base; unrelated new files keep zero allowance.
 - `agents.gate-allowlist` keeps exact `just check` and `uv run just check` permissions in consumer settings, plus variadic `just test` and `uv run just test` permissions for Python stacks; workspace init includes them in new settings files.
 - `blueprint apply <row>` checks only the row it fixes, so it starts faster.
