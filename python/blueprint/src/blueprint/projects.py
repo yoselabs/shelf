@@ -9,6 +9,7 @@ from fnmatch import fnmatch
 from typing import TYPE_CHECKING
 
 from blueprint.model import as_list, toml_table, walk, without_git_location
+from blueprint.project_roots import Manifest, Root, Workspace, grouped
 from blueprint.sample_data import position
 from blueprint.tools import node_commands as node_tool
 from blueprint.tools import uv as uv_tool
@@ -19,6 +20,7 @@ if TYPE_CHECKING:
 
 MANIFESTS = ((uv_tool.LANGUAGE, uv_tool.PROJECT), (node_tool.LANGUAGE, node_tool.PROJECT), ("rust", "Cargo.toml"), ("go", "go.mod"))
 _NOT_PROJECT = frozenset({"tests", "test", "examples", "example", "docs", "vendor", "third_party", "testdata"})
+_NOT_ROOT = _NOT_PROJECT | {"templates", "template", "vendored"}
 _DEPTH = 3
 _YAML_ITEM = re.compile(r"""^\s+-\s+['"]?([^'"#\s]+)['"]?\s*(?:#.*)?$""")
 
@@ -30,24 +32,29 @@ class Project:
     workspace: str = ""
 
 
-def _members(folder: Path) -> tuple[list[str], list[str]]:
-    include: list[str] = []
-    exclude: list[str] = []
+def _workspaces(folder: Path) -> dict[str, Workspace]:
+    found: dict[str, Workspace] = {}
     data: dict[str, object]
     try:
         data = tomllib.loads((folder / uv_tool.PROJECT).read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError):
         data = {}
-    uv = toml_table(toml_table(toml_table(data, "tool"), uv_tool.TABLE), "workspace")
-    include += [str(m) for m in as_list(uv.get("members"))]
-    exclude += [str(m) for m in as_list(uv.get("exclude"))]
+    uv = toml_table(data, "tool", uv_tool.TABLE)
+    if "workspace" in uv:
+        workspace = toml_table(uv, "workspace")
+        found[uv_tool.LANGUAGE] = Workspace(
+            tuple(str(m) for m in as_list(workspace.get("members"))), tuple(str(m) for m in as_list(workspace.get("exclude")))
+        )
     cargo: dict[str, object]
     try:
-        cargo = toml_table(tomllib.loads((folder / "Cargo.toml").read_text(encoding="utf-8")), "workspace")
+        cargo = tomllib.loads((folder / "Cargo.toml").read_text(encoding="utf-8"))
     except (OSError, tomllib.TOMLDecodeError):
         cargo = {}
-    include += [str(m) for m in as_list(cargo.get("members"))]
-    exclude += [str(m) for m in as_list(cargo.get("exclude"))]
+    if "workspace" in cargo:
+        workspace = toml_table(cargo, "workspace")
+        found["rust"] = Workspace(
+            tuple(str(m) for m in as_list(workspace.get("members"))), tuple(str(m) for m in as_list(workspace.get("exclude")))
+        )
     package: object
     try:
         package = json.loads((folder / node_tool.PROJECT).read_text(encoding="utf-8"))
@@ -56,31 +63,37 @@ def _members(folder: Path) -> tuple[list[str], list[str]]:
     declared = package.get("workspaces") if isinstance(package, dict) else None
     if isinstance(declared, dict):
         declared = declared.get("packages")
-    include += [str(m) for m in declared] if isinstance(declared, list) else []
-    include += pnpm_packages(folder / node_tool.WORKSPACE)
-    return include, exclude
+    patterns = [str(m) for m in as_list(declared)]
+    pnpm = _pnpm_patterns(folder / node_tool.WORKSPACE)
+    patterns += pnpm or []
+    if isinstance(package, dict) and ("workspaces" in package or pnpm is not None):
+        found[node_tool.LANGUAGE] = Workspace(
+            tuple(m for m in patterns if not m.startswith("!")), tuple(m[1:] for m in patterns if m.startswith("!"))
+        )
+    return found
 
 
 def pnpm_packages(path: Path) -> list[str]:
+    return [pattern for pattern in _pnpm_patterns(path) or [] if not pattern.startswith("!")]
+
+
+def _pnpm_patterns(path: Path) -> list[str] | None:
     if not path.is_file():
-        return []
+        return None
     lines = path.read_text(encoding="utf-8", errors="replace").splitlines()  # lossy-ok: parse
-    found: list[str] = []
+    found: list[str] | None = None
     inside = False
     for line in lines:
         if re.match(r"^packages\s*:", line):
+            found = []
             inside = True
             value = line.partition(":")[2].strip()
             if value.startswith("[") and "]" in value:
-                found.extend(
-                    item.strip().strip("'\"")
-                    for item in value[1 : value.index("]")].split(",")
-                    if item.strip().strip("'\"") and not item.strip().strip("'\"").startswith("!")
-                )
+                found.extend(item.strip().strip("'\"") for item in value[1 : value.index("]")].split(",") if item.strip().strip("'\""))
                 inside = False
         elif inside and line.strip() and not line.startswith((" ", "\t", "#")):
             inside = False
-        elif inside and (m := _YAML_ITEM.match(line)) and not m.group(1).startswith("!"):
+        elif inside and found is not None and (m := _YAML_ITEM.match(line)):
             found.append(m.group(1))
     return found
 
@@ -103,18 +116,37 @@ def _matches(folder: str, globs: list[str]) -> bool:
     return any(fnmatch(folder, g.removeprefix("./").rstrip("/")) for g in globs)
 
 
+def roots(repo: Path, skip: tuple[str, ...] = ()) -> tuple[Root, ...]:
+    candidates = [
+        (path.parent.relative_to(repo).as_posix(), language)
+        for language, manifest in MANIFESTS
+        for path in walk(repo, manifest, skip=skip)
+        if not any(part.startswith(".") or part in _NOT_ROOT for part in path.parent.relative_to(repo).parts)
+    ]
+    folders = tuple(folder for folder, _ in candidates)
+    workspaces = {folder: _workspaces(repo / folder) for folder in folders}
+    return grouped(
+        tuple(
+            Manifest(folder, language, workspaces[folder].get(language))
+            for folder, language in candidates
+            if position(folder, (".", *folders)) is None
+        )
+    )
+
+
 def discover(repo: Path, skip: tuple[str, ...] = ()) -> tuple[Project, ...]:
     languages: dict[str, list[str]] = {}
-    for language, manifest in MANIFESTS:
-        for path in walk(repo, manifest, _DEPTH, skip):
-            rel = path.parent.relative_to(repo).as_posix() or "."
-            if not _NOT_PROJECT & set(rel.split("/")):
-                languages.setdefault(rel, []).append(language)
-    roots = tuple(languages)
-    languages = {folder: langs for folder, langs in languages.items() if position(folder, roots) is None}
+    for root in roots(repo, skip):
+        for folder in (root.folder, *root.members):
+            if folder == "." or len(folder.split("/")) < _DEPTH:
+                languages.setdefault(folder, []).append(root.language)
+    order = [language for language, _ in MANIFESTS]
+    languages = {folder: sorted(langs, key=order.index) for folder, langs in languages.items()}
     members: dict[str, str] = {}
-    for root in languages:
-        include, exclude = _members(repo / root)
+    for _, root in sorted((order.index(langs[0]), folder) for folder, langs in languages.items()):
+        workspaces = _workspaces(repo / root)
+        include = [pattern for workspace in workspaces.values() for pattern in workspace.include]
+        exclude = [pattern for language, workspace in workspaces.items() if language != node_tool.LANGUAGE for pattern in workspace.exclude]
         for folder in languages:
             if folder == root:
                 continue
