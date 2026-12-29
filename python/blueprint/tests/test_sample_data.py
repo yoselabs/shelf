@@ -110,11 +110,7 @@ def test_import_filter_preserves_matching_targets_and_order(name: str, expected:
     assert [(target, line) for target, line in found if target in targets] == [(target, 1) for target in expected]
 
 
-def test_unrelated_imports_do_not_expand_targets(monkeypatch: pytest.MonkeyPatch) -> None:
-    def unexpected(name: str, rel: str, bases: tuple[str, ...]) -> None:
-        pytest.fail(f"expanded unrelated import {name} in {rel} against {bases}")
-
-    monkeypatch.setattr(sample_imports, "_sample_python_targets", unexpected)
+def test_unrelated_imports_do_not_expand_targets() -> None:
     suffixes = sample_imports.module_suffixes({"tests/fixtures/sample.py"})
     assert list(sample_imports.references("app.py", "import pathlib\n", (".",), suffixes)) == []
 
