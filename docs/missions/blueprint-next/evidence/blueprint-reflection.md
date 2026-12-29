@@ -73,7 +73,7 @@ Everything in section 4 whose "where it is now" is blueprint. Rule: a module mov
 
 ## 8. Lessons from working with it
 
-- Every defect this month was found by running blueprint on a real repo, not by reading it. Keep real-repo runs on the loop: after each release candidate, fda, ogy and a2kay, each in its own worktree.
+- Every defect this month was found by running blueprint on a real repo, not by reading it. Keep real-repo runs on the loop: release trials use a2kay; fda and ogy remain explicit diagnostic trials (`--consumer`).
 - Agents that cannot run the gate hand back work that fails it. Give them the pre-flight (3.1) or a gate slot.
 - A consumer-visible change needs its consumer proof before it is called done; "tests pass" was true for every red-gated branch of 2026-12-20.
 - Decision cards worked once the options and the meaning of `yes` were explicit. Make that the product (3.5).

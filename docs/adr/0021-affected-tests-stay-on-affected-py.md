@@ -5,7 +5,7 @@ statement: Affected selection, receipts and the run guard live in a shelf-owned 
 concerns: [gate, tooling]
 status: accepted
 decided_by: owner
-updated: 2026-11-28
+updated: 2026-12-29
 distilled_into: docs/missions/gate-kit-package; packages/gate-runner, packages/gate-runner-python
 ---
 
@@ -20,6 +20,10 @@ language-neutral core (`docs/missions/gate-kit-package`) with one adapter per st
 
 The owner expects blueprint itself may later be rewritten in Rust. So the core's contracts stay plain: a CLI, declarative config, and
 receipt and render files in a documented text format, never a Python-only object or pickle.
+
+The release trial is a2kay only (owner, 2026-12-29). Other consumers are named explicitly through `--consumer`; their partial records
+cannot authorize a tag. The corpus survey remains separate. A release's test pool grows to eight only when load leaves eight CPUs and
+8 GB is free; a busy box keeps the configured cap or fewer. Everyday checks keep their sizing.
 
 ## Rejected
 
@@ -39,6 +43,8 @@ languages. The first non-Python package (the old trigger) now starts that second
 
 ## History
 
+- 2026-12-29: owner narrowed the release trial to a2kay and asked for faster releases. The trial previously covered every
+  configured consumer; the release test pool was capped at the repo's configured workers.
 - 2026-10-11: decided to keep the `tools/affected.py` script and name moon the migration target for the first non-Python package, after round 3.
 - 2026-11-05: the Turborepo trial's "drops the container gate" note is moot: the shelf has no container gate (ADR 0027).
 - 2026-11-19: owner chose the own core over moon, after a replay of the last 50 commits showed the lock rule, not the selector, was the cost.

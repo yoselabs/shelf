@@ -20,10 +20,10 @@ def git(repo: Path, *args: str) -> None:
     subprocess.run(["git", "-C", str(repo), "-c", "user.name=t", "-c", "user.email=t@t", *args], check=True, capture_output=True)
 
 
-def fake_consumer(tmp_path: Path) -> Path:
+def fake_consumer(tmp_path: Path, name: str = "consumer") -> Path:
     origin = tmp_path / "origin.git"
     subprocess.run(["git", "init", "-q", "--bare", "-b", "main", str(origin)], check=True)
-    repo = tmp_path / "consumer"
+    repo = tmp_path / name
     subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], check=True)
     (repo / "backend").mkdir()
     (repo / "backend" / "pyproject.toml").write_text(PYPROJECT, encoding="utf-8")

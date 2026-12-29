@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
-"""Replay a candidate blueprint ref on every real consumer, before its tag: the gate the tag needs (owner ruling 2026-12-22).
+"""Replay a candidate blueprint ref on a2kay before its tag; name other consumers with --consumer.
 
-For each consumer of `.config/consumer-replay/consumers.toml` (name, project folder; the corpus root is `--root`, default ~/Workspaces):
+For each selected consumer of `.config/consumer-replay/consumers.toml` (the corpus root is `--root`, default ~/Workspaces):
 a throwaway worktree of its `origin/main`, then with the candidate engine: bare `blueprint` (the plan and its digest), `apply --approve
 DIGEST`, bare `blueprint` again (the plan must be empty, a shelf pin must sit on the candidate tag), and the consumer's own `just check`.
 Any deviation is a flag in the record, `.blueprint-replay/<sha>.json`; the record is green only with no flag on any consumer, and a consumer
@@ -103,6 +103,14 @@ def record_problem(repo: Path, sha: str) -> str | None:
         flags = [f"{name}: {flag}" for name, result in record.get("consumers", {}).items() for flag in result.get("flags", [])]
         listed = "; ".join(flags) or "not green"
         return f"release-blueprint: replay record for {sha[:12]} is red ({listed}); fix the engine or the consumer, then {fix}"
+    results = record.get("consumers")
+    if (
+        not isinstance(results, dict)
+        or set(results) != {"a2kay"}
+        or not isinstance(results["a2kay"], dict)
+        or results["a2kay"].get("flags") != []
+    ):
+        return f"release-blueprint: release trial must contain a green a2kay result; {fix}"
     return None
 
 
@@ -130,6 +138,15 @@ def real_commands(logs: Path | None = None, *, mode: str = "trial") -> Commands:
 def load_consumers(config: Path) -> list[Consumer]:
     table = tomllib.loads(config.read_text(encoding="utf-8"))
     return [Consumer(row["name"], row["project"]) for row in table["consumer"]]
+
+
+def select_consumers(available: Sequence[Consumer], names: Sequence[str]) -> list[Consumer]:
+    by_name = {consumer.name: consumer for consumer in available}
+    wanted = list(dict.fromkeys(names or ["a2kay"]))
+    if unknown := set(wanted) - by_name.keys():
+        msg = f"unknown consumer: {', '.join(sorted(unknown))}"
+        raise ValueError(msg)
+    return [by_name[name] for name in wanted]
 
 
 @contextmanager
@@ -362,6 +379,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--ref", default="HEAD", help="the candidate commit of this shelf (default: HEAD)")
     parser.add_argument("--root", type=Path, default=Path.home() / "Workspaces", help="the consumers' parent folder (default ~/Workspaces)")
     parser.add_argument("--config", type=Path, default=CONFIG, help="the consumer list")
+    parser.add_argument("--consumer", action="append", default=[], help="consumer to trial (repeatable; default: a2kay)")
     parser.add_argument("--fresh", action="store_true", help="force a full trial instead of reusing a green trial")
     parser.add_argument(
         "--preview", action="store_true", help="apply without verification; force non-test gate steps without a gate test slot"
@@ -369,18 +387,27 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     for number in (signal.SIGTERM, signal.SIGHUP):
         signal.signal(number, _interrupt)
-    consumers = load_consumers(args.config)
+    available = load_consumers(args.config)
+    try:
+        consumers = (
+            select_consumers(available, args.consumer)
+            if args.consumer or (args.config.resolve() == CONFIG and not args.preview)
+            else available
+        )
+    except ValueError as error:
+        parser.error(str(error))
+    full = args.config.resolve() == CONFIG and [c.name for c in consumers] == ["a2kay"]
 
     def execute(mode: str) -> Record:
         return replay(SHELF, args.ref, consumers, args.root, real_commands(SHELF / RECORD_DIR, mode=mode))
 
-    if not args.preview and not args.fresh and args.config.resolve() == CONFIG:
+    if not args.preview and not args.fresh and full:
         record = replay_reuse.run(SHELF, args.ref, consumers, args.root, execute)
     else:
         reason = "preview requested" if args.preview else "--fresh requested" if args.fresh else "custom consumer list"
         sys.stdout.write(f"consumer-replay: {'preview' if args.preview else 'full trial'}: {reason}\n")
         record = execute("preview" if args.preview else "trial")
-    record_mode = "preview" if args.preview else "partial" if args.config.resolve() != CONFIG else "trial"
+    record_mode = "preview" if args.preview else "trial" if full else "partial"
     path = write_record(SHELF, record, mode=record_mode)
     for name, result in record["consumers"].items():
         sys.stdout.write(f"consumer-replay: {name}: {'green' if not result['flags'] else 'FLAGGED'}\n")

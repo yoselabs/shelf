@@ -28,14 +28,17 @@ In order:
    any worktree can replace this guard only for the release-only changes below. The reused guard still runs `uv lock --check` and
    `just test tests/test_catalog_release_is_current.py tests/test_release_inventory_is_current.py tests/test_tool_versions_export.py`.
    Red guards and dirty trees never record a pass; a skipped guard never creates another receipt.
-6. `consumer_replay` (owner ruling 2026-12-22: no blueprint tag without a green record): every consumer of
-   `.config/consumer-replay/consumers.toml`, record in `.blueprint-replay/<sha>.json`. An original green trial from any worktree can be
+   `test-all` uses eight workers only when load leaves eight CPUs and 8 GB is free; otherwise the configured workers or fewer.
+6. `consumer_replay`: **a2kay only** by default, selected from `.config/consumer-replay/consumers.toml`, with the record in
+   `.blueprint-replay/<sha>.json`. An original green trial from any worktree can be
    reused for release-only changes when the consumer set and every fetched `origin/main` commit still match. The new candidate must
-   install and upgrade every consumer: plan, apply without verification, empty plan-after, moved pin; no gate steps. A failure or a
+   install and upgrade a2kay: plan, apply without verification, empty plan-after, moved pin; no gate steps. A failure or a
    consumer moving before recording runs the full trial. Success writes a green record with `reused_from`, accepted by the tag guard.
    Records without consumer commits and records already reused cannot be sources. `--fresh` forces the full trial; preview and custom
    consumer lists never reuse. A loaded machine only makes it slower: a step over 30 minutes warns and keeps running; the 4-hour hang
    limit stops it and leaves the record red.
+   Other consumers remain available through repeatable `--consumer NAME` arguments; those trials write partial records and do not
+   authorize a release. The tag guard requires the green a2kay result. `corpus_diff` still surveys the corpus.
 7. `release_blueprint.py check`, then the annotated tags, all on that commit; `tag` still refuses without the green record.
 
 Reuse permits only in-place changes with the same file mode: package versions and dependency floors raised to a bumped workspace

@@ -24,7 +24,7 @@ from gate_runner_python.durations import summarize
 from gate_runner_python.graph import lock_touched, workspace
 from gate_runner_python.run_plan import build, shared
 from gate_runner_python.select import affected, affected_packages, changed_files, everything, merge_base, plan, reach, wide_alarm, wideners
-from gate_runner_python.stages import STAGE_IDLE_S, STAGE_STALL_S, failed_suites, run_tests
+from gate_runner_python.stages import RELEASE_CAP, STAGE_IDLE_S, STAGE_STALL_S, failed_suites, run_tests
 
 if TYPE_CHECKING:
     from gate_runner_python.stages import Outcome
@@ -61,6 +61,7 @@ def _run(args: argparse.Namespace) -> int:
         extra=shlex.split(args.pytest_args),
         nice=args.nice,
         progress=Path(report) if report else None,
+        grow_to=RELEASE_CAP if args.release_pool else None,
     )
     if compact:
         compact.finish()
@@ -118,14 +119,15 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument(
         "--workers", default="auto", help="xdist workers for the parallel stage: a number, or auto (sized to the tests and box)"
     )
+    run.add_argument("--release-pool", action="store_true", help="allow up to eight workers when CPU and memory are free")
     run.add_argument("--wall", type=float, default=3600.0, help="seconds a stage may take before its tree is stopped")
     run.add_argument("--idle", type=float, default=STAGE_IDLE_S, help="seconds a stage may stay silent before its tree is stopped")
     run.add_argument("--stall", type=float, default=STAGE_STALL_S, help="seconds without output or CPU progress (0 disables)")
     run.add_argument(
         "--nice",
         type=int,
-        default=10,
-        help="raise the test processes' niceness by this much (default 10; 0 leaves it): a gate yields the box to what the owner waits on",
+        default=0,
+        help="raise the test processes' niceness by this much (default 0 leaves it)",
     )
     run.add_argument("--pytest-args", default="", help="extra arguments for every stage's pytest, as one string")
     run.add_argument("paths", nargs="+", metavar="PATH")
