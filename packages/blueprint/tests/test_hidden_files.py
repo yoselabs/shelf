@@ -12,7 +12,7 @@ from blueprint.runner import run, run_audit
 from hypothesis import given
 from hypothesis import strategies as st
 
-from packages.blueprint.tests.apply_plan_support import fake_the_cli_tools
+from packages.blueprint.tests.apply_plan_support import audit_checks, fake_the_cli_tools
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -375,6 +375,7 @@ def test_hidden_output_needs_no_exception_only_when_the_gate_proves_it(repo: Rep
 def test_apply_deletes_recognised_allow_entries_preserving_every_other_byte(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, newline: str, spelling: str
 ) -> None:
+    audit_checks(monkeypatch, _ROW, "layout.exceptions-confirmed")
     fake_the_cli_tools(repo, monkeypatch)
     repo.write("pyproject.toml", _PYPROJECT)
     repo.write(".config/mise.toml", "[tools]\n")

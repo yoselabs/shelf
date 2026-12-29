@@ -8,13 +8,18 @@ from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import status, upgrade_steps
+from blueprint import runner, status, upgrade_steps
 from blueprint.model import REGISTRY, passing
 from blueprint.testing import Repo
 
 if TYPE_CHECKING:
     from collections.abc import Generator
     from pathlib import Path
+
+
+def audit_checks(patch: pytest.MonkeyPatch, *row_ids: str) -> None:
+    selected = [chk for chk in REGISTRY if chk.id in row_ids or any(row in row_ids for row in chk.fix_rows)]
+    patch.setattr(runner, "REGISTRY", selected)
 
 
 def fake_the_cli_tools(repo: Repo, patch: pytest.MonkeyPatch) -> None:

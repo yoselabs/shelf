@@ -1,20 +1,18 @@
 from __future__ import annotations
 
-import dataclasses
 import re
 from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
 from blueprint import coverage_lint, hidden_files_fix, status
-from blueprint.model import REGISTRY, Context, Finding, passing
+from blueprint.model import Context
 from blueprint.profile import detect, load_state
 from blueprint.tools import Covered
 
-from packages.blueprint.tests.apply_plan_support import copy_of, fake_the_cli_tools
+from packages.blueprint.tests.apply_plan_support import audit_checks, copy_of, fake_the_cli_tools
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
     from pathlib import Path
 
     from blueprint.testing import Repo
@@ -29,6 +27,7 @@ _RED = (
 
 @pytest.fixture
 def ui_repo(prepared_node: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Repo:
+    audit_checks(monkeypatch, "stack.hidden-files")
     repo = copy_of(prepared_node, tmp_path / "node-copy")
     fake_the_cli_tools(repo, monkeypatch)
     return repo
@@ -37,21 +36,6 @@ def ui_repo(prepared_node: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 @pytest.fixture(autouse=True)
 def _the_cli_runs_with_the_repos_fake_tools(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     fake_the_cli_tools(repo, monkeypatch)
-
-
-@pytest.fixture(autouse=True)
-def _registry() -> Generator[None]:
-    before = list(REGISTRY)
-    yield
-    REGISTRY[:] = before
-
-
-def _fresh_clone_passes() -> None:
-    def judge(_ctx: Context) -> Finding:
-        return passing("a fresh clone passes")
-
-    index = next(i for i, chk in enumerate(REGISTRY) if chk.id == "gate.clean-clone")
-    REGISTRY[index] = dataclasses.replace(REGISTRY[index], run=judge)
 
 
 def _pnpm(repo: Repo, *, out: str, code: int) -> Path:
@@ -63,7 +47,6 @@ def _pnpm(repo: Repo, *, out: str, code: int) -> Path:
 
 
 def _apply(repo: Repo, capsys: pytest.CaptureFixture[str]) -> tuple[int, list[str]]:
-    _fresh_clone_passes()
     planned = status.judged(repo.root, repo.env, audit=False, concern=None)
     found = status.build(repo.root, repo.env, planned.run, planned.fixable)
     assert any(row_id == "stack.hidden-files" for row_id, _ in found.diffs)

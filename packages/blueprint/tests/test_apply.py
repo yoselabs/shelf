@@ -8,6 +8,8 @@ from blueprint import apply, status
 from blueprint.model import Verdict
 from blueprint.runner import run
 
+from packages.blueprint.tests.apply_plan_support import audit_checks
+
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
@@ -95,6 +97,7 @@ def test_the_fix_is_listed_in_the_plan_and_changes_its_digest(repo: Repo) -> Non
 
 @pytest.mark.long
 def test_apply_runs_the_listed_fix(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    audit_checks(monkeypatch, _ROW)
     _node_script_project(repo)
     repo.commit()
     seen: list[str] = []
