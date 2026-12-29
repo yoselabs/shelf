@@ -90,6 +90,7 @@ from gate_runner.notice import descriptor
 from gate_runner.pre_push import PrePush, run_pre_push
 from gate_runner.receipts import Receipts
 from gate_runner.recorder import recorder
+from gate_runner.release_env import forget_retry, notice_reused
 from gate_runner.runlog import RunLog, open_run
 from gate_runner.runner import RUNNER_IDLE_S, RUNNER_STALL_S
 from gate_runner.scope import member_invocation, scope_steps
@@ -183,6 +184,7 @@ def _run_planned(args: RunArguments, plan: list[tuple[str, str]], receipts: Rece
         if len(plan) - len(todo) > reported:
             reported = len(plan) - len(todo)
             notice(f"{reported} suite(s) skipped, unchanged since they passed")
+            notice_reused(plan, todo, os.environ, notice)
         return todo
 
     if not left():
@@ -200,6 +202,7 @@ def _run_planned(args: RunArguments, plan: list[tuple[str, str]], receipts: Rece
     skipped, secs = len(plan) - len(todo), time.monotonic() - began
     notice(f"test: ran {len(todo)} of {len(plan)} suite(s), {skipped} unchanged since they passed -- {secs:.0f}s")
     if outcome.stopped:
+        forget_retry(os.environ)
         if outcome.stopped == "stall":
             notice(f"no output and no CPU for {args.stall:g} s; process tree stopped")
         else:

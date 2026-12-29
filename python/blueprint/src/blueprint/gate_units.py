@@ -359,6 +359,10 @@ def key(repo: Path, unit: Unit, reader: Reader | None = None, config: Config | N
     return digest.hexdigest()[:32]
 
 
+def identity_hash(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()[:32]
+
+
 def plan(repo: Path, config: Config, *, cached: set[str] | None = None, unit_keys: dict[str, str] | None = None) -> str:
     unit_keys = unit_keys if unit_keys is not None else keys(repo, config)
     lines: list[str] = []

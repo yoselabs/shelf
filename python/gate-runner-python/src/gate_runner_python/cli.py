@@ -82,6 +82,8 @@ def _run(args: argparse.Namespace) -> int:
 def _suite_results(paths: list[str], outcome: Outcome, *, report: str | None, failures: str | None) -> None:
     if report:
         completed = set(Path(report).read_text(encoding="utf-8").split("\n")[:-1]) | set(outcome.passed)
+        if outcome.untrusted and os.environ.get("BLUEPRINT_RELEASE_RETRY"):
+            completed.clear()
         Path(report).write_text("".join(f"{path}\n" for path in paths if path in completed), encoding="utf-8")
     if failures:
         Path(failures).write_text(json.dumps(failed_suites(paths, Path.cwd(), outcome.failed)), encoding="utf-8")

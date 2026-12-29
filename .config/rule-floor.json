@@ -68,7 +68,6 @@
   "pyrefly:implicit-any-lambda python/blueprint/tests/test_apply_plan.py": 3,
   "pyrefly:implicit-any-lambda python/blueprint/tests/test_apply_renamed_package.py": 2,
   "pyrefly:implicit-any-lambda python/blueprint/tests/test_apply_transaction.py": 2,
-  "pyrefly:implicit-any-lambda python/blueprint/tests/test_blueprint_test.py": 6,
   "pyrefly:implicit-any-lambda python/blueprint/tests/test_dep_audit.py": 1,
   "pyrefly:implicit-any-lambda python/blueprint/tests/test_every_code_file_typed.py": 4,
   "pyrefly:implicit-any-lambda python/blueprint/tests/test_framework_roles_both_ways.py": 12,

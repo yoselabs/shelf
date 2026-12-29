@@ -10,6 +10,8 @@ from gate_runner import changed as gate_changed
 from gate_runner_python._toml import strs, table
 
 if TYPE_CHECKING:
+    from collections.abc import Generator
+
     from _pytest.config import Config
     from _pytest.config.argparsing import Parser
 
@@ -92,6 +94,14 @@ class Durations:
             self.path.write_text(json.dumps(self.seconds), encoding="utf-8")
 
 
+def _read_recorded_outcomes(path: Path) -> dict[str, object] | None:
+    try:
+        recorded = path.read_text(encoding="utf-8")
+    except FileNotFoundError:
+        return None
+    return table(json.loads(recorded))
+
+
 class Outcomes:
     def __init__(self, config: Config, path: str) -> None:
         self.config = config
@@ -114,6 +124,7 @@ class Outcomes:
 
     def pytest_collectreport(self, report: pytest.CollectReport) -> None:
         if report.failed:
+            self.clean = False
             self._fail(report.nodeid)
 
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
@@ -162,8 +173,9 @@ class Outcomes:
     def pytest_xdist_node_collection_finished(self, ids: list[str]) -> None:
         self.selected.update(ids)
 
-    @pytest.hookimpl(trylast=True)
-    def pytest_sessionfinish(self, session: pytest.Session) -> None:
+    @pytest.hookimpl(wrapper=True, tryfirst=True)
+    def pytest_sessionfinish(self, session: pytest.Session) -> Generator[None, object, None]:
+        yield
         if hasattr(session.config, "workerinput"):
             return
         self.selected.update(item.nodeid for item in session.items)
@@ -175,6 +187,7 @@ class Outcomes:
                     "clean": self.clean,
                     "bad": files,
                     "selected": len(self.selected),
+                    "complete": not (self.selected - self.finished),
                     "failed": sorted(self.failed),
                     "long_deselected": sorted(self.long_deselected),
                     "maxfail": bool(session.config.option.maxfail and session.testsfailed >= session.config.option.maxfail),
@@ -182,6 +195,17 @@ class Outcomes:
             ),
             encoding="utf-8",
         )
+
+    @pytest.hookimpl(wrapper=True, tryfirst=True)
+    def pytest_unconfigure(self, config: Config) -> Generator[None, object, None]:
+        yield
+        if hasattr(config, "workerinput"):
+            return
+        outcomes = _read_recorded_outcomes(self.path)
+        if outcomes is None:
+            return
+        outcomes["closed"] = True
+        self.path.write_text(json.dumps(outcomes), encoding="utf-8")
 
 
 def pytest_configure(config: Config) -> None:

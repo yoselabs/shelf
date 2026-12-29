@@ -199,10 +199,14 @@ def test_a_runner_that_outlives_the_wall_limit_is_stopped_and_named(
     root: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, background: str
 ) -> None:
     monkeypatch.setenv("GATE_BACKGROUND", background)
+    retry = root / "retry.json"
+    retry.write_text('{"hang": ["test_hang.py::test_hang"]}')
+    monkeypatch.setenv("BLUEPRINT_RELEASE_RETRY", str(retry))
     code, _out, err = _go(root, "hang\tk\n", "--wall", "1", capsys=capsys)
     assert code == 1
     assert "wall limit" in err
     assert not (root / "receipts.json").exists()
+    assert not retry.exists()
 
 
 def test_a_runner_that_goes_silent_is_stopped_by_the_idle_limit(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
@@ -246,7 +250,10 @@ def test_a_run_waits_for_a_free_slot_and_says_who_holds_it(
     assert (metrics["suites_run"], metrics["suites_total"]) == (1, 1)
 
 
-def test_a_gate_that_waited_for_the_slot_skips_what_the_holder_passed_meanwhile(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
+def test_a_gate_that_waited_for_the_slot_skips_what_the_holder_passed_meanwhile(
+    root: Path, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setenv("BLUEPRINT_RELEASE_CHAIN", "blueprint-v0.51.0")
     receipts = Receipts(root / "receipts.json")
     held = Leases(root / "leases").acquire("tests", 1, label="another gate")
 
@@ -259,6 +266,7 @@ def test_a_gate_that_waited_for_the_slot_skips_what_the_holder_passed_meanwhile(
     assert code == 0
     assert _ran(root) == ["b"]
     assert "skipped, unchanged since they passed" in err
+    assert "reused a: same planner key passed in release chain blueprint-v0.51.0" in err
 
 
 def test_a_malformed_plan_line_is_a_usage_error(root: Path, capsys: pytest.CaptureFixture[str]) -> None:
