@@ -259,12 +259,12 @@ def test_post_merge_reports_a_failed_push_and_leaves_the_local_tag_for_inspectio
     shelf: tuple[Path, dict[str, str]], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     work, merges = shelf
-    original = tag_check.git
+    original = tag_package.tag_check.git
 
     def refuse_push(repo: Path, *args: str) -> str | None:
         return None if args[0] == "push" else original(repo, *args)
 
-    monkeypatch.setattr(tag_check, "git", refuse_push)
+    monkeypatch.setattr(tag_package.tag_check, "git", refuse_push)
     assert tag_package.main(["--post-merge", "--repo", str(work)]) == 1
     assert "push failed" in capsys.readouterr().err
     assert tagged_commit(work, "a-v0.2.0") == merges["a"]

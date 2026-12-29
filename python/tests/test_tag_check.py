@@ -213,7 +213,7 @@ def test_an_expired_allowance_for_a_changed_package_still_blocks(repo: Path, cap
     run(repo, "add", "packages/b/code.py")
     run(repo, "commit", "-qm", "change b")
     assert check(repo, _DATED, today="2026-12-02") == 1
-    assert "tag-check: b 0.2.0 ran out on 2026-12-01" in capsys.readouterr().err
+    assert "tag-check: allow.toml: b 0.2.0 ran out on 2026-12-01" in capsys.readouterr().err
 
 
 def test_uncommitted_package_changes_are_judged_before_the_commit(repo: Path, capsys: pytest.CaptureFixture[str]) -> None:
