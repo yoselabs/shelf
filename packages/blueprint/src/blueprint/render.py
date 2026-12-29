@@ -219,10 +219,7 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
         node.inputs_keys if node and node.module else None,
         node_build=node.build if node else "",
         settings_file=config.STATE_FILE if state else "",
-        named={
-            "scripts": _unsuffixed_shell(repo),
-            "typecheck": [f for f in code_files.listed(repo, code_files.PYTHON) or () if not f.endswith((".py", ".pyi", ".pyw"))],
-        },
+        named={"scripts": _unsuffixed_shell(repo)},
     ):
         rendered[INPUTS_PART] = inputs
     for name, _ in _stack_parts(repo):

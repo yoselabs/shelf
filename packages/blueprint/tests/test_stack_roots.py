@@ -155,7 +155,7 @@ def test_just_resolves_a_working_directory_from_the_root_justfile_through_an_imp
     assert done.stdout.strip().endswith("/backend"), done.stderr
 
 
-def test_a_frontend_edit_starts_no_python_step_and_a_backend_edit_starts_no_node_step(repo: Repo, tmp_path: Path) -> None:
+def test_a_frontend_edit_starts_typecheck_discovery_and_a_backend_edit_starts_no_node_step(repo: Repo, tmp_path: Path) -> None:
     from blueprint import render  # noqa: PLC0415
 
     inputs = pytest.importorskip("gate_runner.inputs")
@@ -185,8 +185,8 @@ def test_a_frontend_edit_starts_no_python_step_and_a_backend_edit_starts_no_node
     passed()
     repo.write("frontend/app.js", "export const x = 1\n")
     skips, runs = explain()
-    assert python_steps <= set(skips), (skips, runs)
-    assert node_steps <= set(runs)
+    assert python_steps - {"typecheck"} <= set(skips), (skips, runs)
+    assert node_steps | {"typecheck"} <= set(runs)
     passed()
     repo.write("backend/src/app/x.py", "x = 1\n")
     skips, runs = explain()

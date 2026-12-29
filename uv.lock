@@ -2096,6 +2096,7 @@ dependencies = [
 dev = [
     { name = "any-proc" },
     { name = "codespell" },
+    { name = "gate-runner" },
     { name = "hypothesis" },
     { name = "pydantic" },
     { name = "pytest" },
@@ -2113,6 +2114,7 @@ requires-dist = [
 dev = [
     { name = "any-proc", editable = "packages/any-proc" },
     { name = "codespell", specifier = ">=2.4,<3" },
+    { name = "gate-runner", editable = "packages/gate-runner" },
     { name = "hypothesis", specifier = ">=6.100,<7" },
     { name = "pydantic", specifier = ">=2.7,<3" },
     { name = "pytest", specifier = ">=8,<10" },
