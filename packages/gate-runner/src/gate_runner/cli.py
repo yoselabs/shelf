@@ -3,6 +3,7 @@
 `capped --max-rss-mb N -- CMD...` runs CMD and stops its process tree when its resident set passes N (`gate_runner.capped`).
 
 `steps [--runner just] [--fail-fast] [--step-limit S] STEP...` runs the gate's steps at once, each into its own log; exit 1 when one failed.
+`--static-step NAME` marks lint/type steps whose failure cancels every `--test-step NAME`, without ordering green runs.
 Exit codes of `steps`: 0 every step passed; 1 a check failed (or was not judged); 2 usage; 70 the gate itself failed (an internal
 error in a step's run, not a check); 75 another gate holds the slot and `--wait` allowed no queuing.
 Output is small by default (`gate_runner.compact`): green is one line `gate ok: 13 steps (2 skipped), 142s`; red is per failed step
@@ -44,6 +45,8 @@ depends on (empty: never skip it). A unit whose key is in the receipts file alre
 are passed to `RUNNER` (any command taking the units as its last arguments and exiting 0 when they are green) under a lease, so gates
 started at once queue instead of thrashing the box; when it exits 0, each is recorded. When it fails but
 ran to its end, only the units it wrote, one per line, to the file named by `$GATE_RUNNER_PASSED` are recorded.
+The runner can write `$GATE_RUNNER_FAILURES` as JSON mapping suite names to failing test IDs. A later pass on the same key names
+the suite and its prior IDs as a flake. Stopped runners record only explicitly completed suites.
 Exit 0: green or nothing to run; 1: the runner failed or was stopped by the wall or idle limit; 2: usage.
 Notices go to the descriptor in `$GATE_NOTICE_FD`
 while it is still the one the gate announced (`gate_runner.notice`), else to stderr.
@@ -64,7 +67,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, TextIO
 
-from gate_runner import budget, history, inputs, reads
+from gate_runner import budget, history, inputs, reads, suite_results
 from gate_runner import changed as changed_files
 from gate_runner import opens as step_opens
 from gate_runner.capped import capped_parser, run_capped
@@ -90,7 +93,7 @@ from gate_runner.recorder import recorder
 from gate_runner.runlog import RunLog, open_run
 from gate_runner.runner import RUNNER_IDLE_S, RUNNER_STALL_S
 from gate_runner.scope import scope_steps
-from gate_runner.slot_session import RunArguments, SlotSession, run_series
+from gate_runner.slot_session import RunArguments, SlotSession, run_series, test_signals
 from gate_runner.state import GateState, common_dir
 from gate_runner.steps import Step, run_and_report
 
@@ -189,7 +192,7 @@ def _run_planned(args: RunArguments, plan: list[tuple[str, str]], receipts: Rece
     with tempfile.TemporaryDirectory() as scratch:
         passed = Path(scratch) / "passed"
         todo, outcome = session.run(args, left, passed, len(plan))
-        named = set(passed.read_text(encoding="utf-8").splitlines()) if passed.is_file() else set[str]()
+        results = suite_results.SuiteResults.read(passed, outcome)
     if outcome is None:
         notice("nothing to run")
         return 0
@@ -200,9 +203,7 @@ def _run_planned(args: RunArguments, plan: list[tuple[str, str]], receipts: Rece
             notice(f"no output and no CPU for {args.stall:g} s; process tree stopped")
         else:
             notice(f"the runner was stopped by the {outcome.stopped} limit")
-    for path, key in todo:
-        if key and (outcome.ok or (not outcome.stopped and path in named)):
-            receipts.record(path, key)
+    results.record(receipts, todo, outcome, notice)
     return 0 if outcome.ok else 1
 
 
@@ -249,6 +250,8 @@ def _green_tree(args: argparse.Namespace, repo: Path) -> bool:
 
 
 def _refused(args: argparse.Namespace, *, fail_fast: bool) -> str:
+    if set(args.test_step) & set(args.static_step):
+        return "steps: a test step cannot also be a static step"
     if len(set(args.names)) != len(args.names):
         return "steps: a step is named twice"
     if fail_fast and args.all:
@@ -357,7 +360,7 @@ def _gate_held(
 
     def ended(step: Step) -> None:
         if run is not None and step.name not in skip:
-            run.mark(step.name, "stop" if step.stopped else ("pass" if step.returncode == 0 else "FAIL"), step.seconds)
+            run.step_finished(step)
 
     gate_budget, source = _budget(args, run, [n for n in args.names if n not in skip])
     code = 1
@@ -385,6 +388,8 @@ def _gate_held(
             queued=queued,
             load=lambda: "; ".join(filter(None, [source, run.watch.text() if run is not None else ""])),
             heavy=inputs.heavy(repo),
+            test_steps=args.test_step,
+            static_steps=args.static_step,
             slot=heavy_slot(
                 _lease_root(args.lease_root), slots=args.heavy_slots, label=f"gate in {repo}", env=os.environ, say=_say, holder=holder
             ),
@@ -491,7 +496,8 @@ def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None) -> i
 
 
 def _testing(args: argparse.Namespace, parser: argparse.ArgumentParser, stdin: TextIO) -> int:
-    with SlotSession(notice, _show, dict(os.environ)) as session:
+    stop = threading.Event()
+    with test_signals(stop), SlotSession(notice, _show, dict(os.environ), stop=stop) as session:
         if args.command == "test-series":
             return run_series(parser.parse_args, stdin, _test, session)
         args.runner = args.runner[1:] if args.runner[:1] == ["--"] else args.runner

@@ -40,6 +40,14 @@ def _python(repo: Repo) -> None:
     repo.write("uv.lock", "")
 
 
+def test_lint_and_types_cancel_the_tests_of_the_everyday_gate_and_never_of_the_release(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text('[project]\nname = "example"\n[tool.blueprint.gate]\nrelease-gate = true\n')
+    (tmp_path / "uv.lock").touch()
+    base = render.parts(tmp_path)[".config/blueprint/base.just"]
+    assert "--test-step test --static-step lint-changed --static-step typecheck " in base
+    assert [line for line in base.splitlines() if "steps --all" in line and "--test-step" in line] == []
+
+
 def test_planned_manifest_renders_against_the_live_tree_without_writes(repo: Repo) -> None:
     _python(repo)
     repo.write("Dockerfile", "FROM python:3.12\n")

@@ -2,12 +2,16 @@ from __future__ import annotations
 
 import os
 import subprocess
+import threading
+from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 from unittest import mock
 
 import gate_runner_python as affected
 import pytest
 from gate_runner_python import Rules, graph, select
+from gate_runner_python.cli import main
+from gate_runner_python.run_plan import Selection, shared
 from stream_proc import Captured
 
 if TYPE_CHECKING:
@@ -71,6 +75,60 @@ def repo(tmp_path: Path) -> Path:
 
 def _pkgs(paths: list[str]) -> set[str]:
     return {p.split("/")[1] for p in paths if p.startswith("packages/")}
+
+
+def test_a_run_shares_selection_and_keys_but_not_between_repositories_or_runs(repo: Path, tmp_path: Path) -> None:
+    calls: list[Path] = []
+
+    def compute(root: Path) -> Selection:
+        calls.append(root)
+        return Selection(["source.py"], ["base"], [("packages/base/tests", "key")])
+
+    cache = tmp_path / "run-one"
+    first = shared(repo, cache, lambda: compute(repo))
+    assert shared(repo, cache, lambda: compute(repo)) == first
+    other = repo / "consumer"
+    assert shared(other, cache, lambda: compute(other)) == first
+    assert shared(repo, tmp_path / "run-two", lambda: compute(repo)) == first
+    assert calls == [repo, other, repo]
+
+
+@pytest.mark.parametrize("changed", [None, [], ["source.py"]])
+def test_concurrent_steps_share_one_completed_plan(repo: Path, tmp_path: Path, changed: list[str] | None) -> None:
+    ready = threading.Barrier(4)
+    calls: list[int] = []
+    expected = Selection(changed, ["base", "leaf"], [("tests/test_case.py", ""), ("packages/base/tests", "key")])
+
+    def compute() -> Selection:
+        calls.append(1)
+        return expected
+
+    def request(_: int) -> Selection:
+        ready.wait()
+        return shared(repo, tmp_path / "cache", compute)
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        results = list(pool.map(request, range(4)))
+    assert results == [expected] * 4
+    assert calls == [1]
+
+
+def test_packages_and_test_plans_share_keys_without_shelf_development_packages(
+    repo: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    cache = repo / "cache"
+    monkeypatch.setenv("GATE_RUN_CACHE", str(cache))
+    assert main(["packages", "--repo", str(repo)]) == 0
+    assert capsys.readouterr().out.splitlines() == ["base", "leaf", "middle", "plug", "top"]
+    assert main(["plan", "--repo", str(repo), "--plan"]) == 0
+    before = capsys.readouterr().out
+    assert [line.partition("\t")[0] for line in before.splitlines()] == ["tests", *[f"packages/{name}/tests" for name in sorted(PINS)]]
+    (repo / "packages/base/source.py").write_text("value = 2\n")
+    assert main(["plan", "--repo", str(repo), "--plan"]) == 0
+    assert capsys.readouterr().out == before
+    monkeypatch.setenv("GATE_RUN_CACHE", str(repo / "next-run"))
+    assert main(["plan", "--repo", str(repo), "--plan"]) == 0
+    assert capsys.readouterr().out != before
 
 
 def _fitness_tests(repo: Path) -> None:

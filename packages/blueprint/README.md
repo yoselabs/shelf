@@ -149,6 +149,13 @@ receipt (`slow-gate-receipts.json` beside the normal receipts; the unit runner k
 reaches, runs it, and a change the suite cannot see (docs) runs nothing. A repo whose suites have no key (a bare `tests` folder) runs slow tests only in
 `check-all`. `test-all` runs every mark and skips the pass.
 
+Normal `just check` stops scheduling tests after the first failure; already running xdist tests may finish and report more failures.
+`GATE_TEST_FAIL_FAST=0 just check` runs to the end. `check-all` and `test-all` always run to the end.
+`just check` skips tests marked `long`, except those in a test file the change edits.
+In `just check`, lint/type failures cancel the test step and name the failed checks. Green runs remain parallel.
+Completed suites retain receipts after a test failure; unfinished tests and deferred lanes do not earn them.
+A suite that previously failed on identical inputs and passes on rerun is named as a flake with its failing test IDs.
+
 A unit's `paths` may hold globs (`tests/test_*.py`): each is replaced by its sorted matches when the settings are read, so a globbed unit has the key of
 the hand-listed one, and a glob that matches nothing is a problem. A unit with `rest = true` owns the test files and folders under the test roots
 (`testpaths`, `tests`) that no other unit names, so a new test file joins it without editing the table; it is no unit when nothing is left, and only

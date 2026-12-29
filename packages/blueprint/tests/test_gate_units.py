@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -12,9 +13,42 @@ from blueprint.model import Verdict
 from blueprint.runner import run
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from blueprint.testing import Repo
+
+
+@pytest.mark.parametrize(("marks", "disabled"), [(False, False), (False, True), (True, False), (True, True)])
+def test_coverage_units_report_partial_results_and_release_runs_finish(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, marks: bool, disabled: bool
+) -> None:
+    passed = tmp_path / "passed"
+    failed = tmp_path / "failed.json"
+    monkeypatch.setenv("GATE_RUNNER_PASSED", str(passed))
+    monkeypatch.setenv("GATE_RUNNER_FAILURES", str(failed))
+    monkeypatch.setenv("GATE_TEST_FAIL_FAST", "0" if disabled else "1")
+    config = gate_units.Config((gate_units.Unit("a", ("tests/a",)), gate_units.Unit("b", ("tests/b",))), coverage="coverage")
+    stops = marks and not disabled
+    ran: list[str] = []
+
+    def execute(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        assert ("--maxfail=1" if stops else "--maxfail=0") in cmd
+        path = cmd[-1]
+        ran.append(path)
+        outcome = next((word.split("=", 1)[1] for word in cmd if word.startswith("--gate-runner-outcomes=")), None)
+        if outcome:
+            Path(outcome).write_text(json.dumps({"failed": ["tests/a/test_a.py::test_bad"] if path == "tests/a" else []}), encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, int(path == "tests/a"))
+
+    monkeypatch.setattr(subprocess, "run", execute)
+    assert (
+        unit_runner.run_units(
+            tmp_path, tmp_path / "cache", config, ["tests/a", "tests/b"], ["-s"], marks=marks, unit_keys={"a": "a", "b": "b"}
+        )
+        == 1
+    )
+    assert ran == (["tests/a"] if stops else ["tests/a", "tests/b"])
+    assert json.loads(failed.read_text()) == {"tests/a": ["tests/a/test_a.py::test_bad"]}
+    assert (passed.read_text().splitlines() if passed.exists() else []) == ([] if stops else ["tests/b"])
+
 
 _PYPROJECT = """\
 [project]

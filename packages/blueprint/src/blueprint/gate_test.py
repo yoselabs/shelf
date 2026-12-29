@@ -143,6 +143,8 @@ def commands(
         settings = gate_units.read_config(repo)
         base = settings.every_mark() if whole or only else settings.arguments()
         pytest_args = shlex.join([*base, *(["-m", only] if only else []), *shlex.split(pytest_args)])
+        if whole:
+            pytest_args = shlex.join([*shlex.split(pytest_args), "--maxfail=0"])
         workers = blueprint_tool(repo)[0].test.workers
         test += [
             "--",
@@ -197,6 +199,7 @@ def run(
     measuring = config is not None and bool(config.coverage)
     filtered = bool(pytest_args and shlex.split(pytest_args))
     args, floor = _arguments(repo, pytest_args, whole=whole, measuring=measuring)
+    args = _failure_limit(args, env, enabled=not (whole or filtered or measuring))
     named, args, outside = _narrowed_to(repo, config, args) if filtered else ([], args, [])
     if config is not None and (problems := _problems(repo, config, outside)):
         sys.stderr.write("blueprint: " + "; ".join(problems) + "\n")
@@ -226,7 +229,7 @@ def run(
             repo,
             receipts=slow_receipts(repo, receipts),
             lease_root=lease_root,
-            pytest_args="--gate-runner-skip-long",
+            pytest_args=shlex.join(["--gate-runner-skip-long", unit_runner.failure_limit(env, whole=False)]),
             cache=where,
             whole=False,
             unit_keys=unit_keys,
@@ -259,6 +262,10 @@ def _without_planner(
         return "".join(f"{path}\t\n" for unit in config.units for path in unit.paths)
     cached = unit_runner.cached(cache, config, unit_keys or {}) if config.coverage else None
     return gate_units.plan(repo, config, cached=cached, unit_keys=unit_keys)
+
+
+def _failure_limit(args: str, env: dict[str, str], *, enabled: bool) -> str:
+    return shlex.join([*shlex.split(args), unit_runner.failure_limit(env, whole=False)]) if enabled else args
 
 
 def _slow_plan(repo: Path, config: gate_units.Config | None, plan: str, unit_keys: dict[str, str] | None) -> str:

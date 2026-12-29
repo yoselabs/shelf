@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- `just check` runs the `long` tests of a test file you edited; other `long` tests still wait for `test-all` / `check-all`.
+
+- Cancel test steps after lint/type failures while keeping green runs parallel. Normal gates stop at the first test failure; `GATE_TEST_FAIL_FAST=0` restores full runs. Release runs finish all suites. Preserve completed suite receipts and report same-input recoveries as flakes.
+
 ## 0.48.0
 
 - **Upgrading needs a folder move in one consumer:** ogy moves `skills/_fixtures` to `evals/skills/fixtures` in the same change as the upgrade. a2kay and fda-docs-agent need no move.

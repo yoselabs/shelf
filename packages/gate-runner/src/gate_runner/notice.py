@@ -10,6 +10,7 @@ __all__ = ["FD_ENV", "ID_ENV", "announce", "descriptor", "scrub"]
 
 FD_ENV = "GATE_NOTICE_FD"
 ID_ENV = "GATE_NOTICE_ID"
+RUN_CACHE_ENV = "GATE_RUN_CACHE"
 
 
 def announce(env: Mapping[str, str], fd: int) -> dict[str, str]:
@@ -29,4 +30,4 @@ def descriptor(env: Mapping[str, str]) -> int | None:
 
 
 def scrub(env: Mapping[str, str]) -> dict[str, str]:
-    return {name: value for name, value in env.items() if name not in (FD_ENV, ID_ENV)}
+    return {name: value for name, value in env.items() if name not in (FD_ENV, ID_ENV, RUN_CACHE_ENV)}

@@ -32,8 +32,12 @@ def outline(report: Report, *, why: Mapping[str, str] | None = None, labels: Map
     for step in report.steps:
         if not _is_skipped(step) and _status(step, (why or {}).get(step.name, "")) == "WARN":
             lines.append(f"WARN {_label(labels, step.name)} did nothing though told to run")
-    if report.not_judged:
-        lines.append("not judged (stopped by --fail-fast): " + " ".join(_label(labels, s.name) for s in report.not_judged))
+    for step in report.not_judged:
+        if step.log.startswith("not run "):
+            lines.append(step.log.splitlines()[0])
+    stopped = [s for s in report.not_judged if not s.log.startswith("not run ")]
+    if stopped:
+        lines.append("not judged (stopped by --fail-fast): " + " ".join(_label(labels, s.name) for s in stopped))
     skipped = sum(_is_skipped(step) for step in report.steps)
     warm = sum(_is_skipped(step) and "receipt" in step.log.splitlines()[0] for step in report.steps)
     note = f"; warm: {warm} by receipt, not a cold baseline" if warm else ""

@@ -1,5 +1,13 @@
 # gate-runner-python — changelog (formerly any-gate-python)
 
+## Unreleased
+
+- Share workspace selection and suite fingerprints between typecheck and tests for one gate run; reuse the parsed test-reader rules during planning.
+
+- `--gate-runner-skip-long` keeps the `long` tests of a test file the change edits (against the merge base, untracked files included).
+
+- Keep completed suites reusable after teardown errors and first-failure exits, excluding unfinished tests, deferred lanes and long-deselected suites on early exits. Report failing IDs for same-input flake detection and say when a run stopped early.
+
 ## 0.6.0
 
 - Worker caps also respect available cores and RAM; a busy box can reduce a configured four-worker pool to one. Automatic sizing uses gate-runner's one-minute load budget; explicit pytest `-n` / `--numprocesses` still wins. Needs the load-aware gate-runner planner.
