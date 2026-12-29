@@ -7,7 +7,7 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import apply_write, floor_adoption, receipt, report, status, waiver_cleanup
+from blueprint import apply_write, floor_adoption, receipt, status, waiver_cleanup
 from blueprint.errors import BlueprintError
 from blueprint.fix import Fix
 from blueprint.model import REGISTRY, Context, Finding, Verdict, check, failing, not_applicable, not_checked, passing
@@ -118,22 +118,6 @@ def test_a_waiver_for_a_known_checkpoint_the_repo_does_not_run_is_not_unknown(re
     assert not [p for p in run(repo.root, env=repo.env, today=TODAY).problems if "not a checkpoint" in p]
 
 
-def test_a_new_row_fails_without_a_waiver_whatever_an_old_baseline_says(repo: Repo) -> None:
-    repo.write("docs/blueprint/checkpoints.txt", "")
-    repo.write("docs/blueprint/README.md", "# Blueprint\n")
-    rows = run(repo.root, env=repo.env, today=TODAY).rows
-    bad = [r for r in rows if r.verdict in {Verdict.FAILING, Verdict.NOT_SET_UP}]
-    assert bad
-    assert not hasattr(bad[0], "new")
-    assert "🆕" not in report.gate(run(repo.root, env=repo.env, today=TODAY))
-
-
-def test_write_no_longer_records_a_baseline(repo: Repo) -> None:
-    paths = report.write(run(repo.root, env=repo.env), repo.root, TODAY)
-    assert "checkpoints.txt" not in {p.name for p in paths}
-    assert not (repo.root / "docs/blueprint/checkpoints.txt").exists()
-
-
 def test_a_datetime_until_parses_instead_of_crashing(repo: Repo, red_check: None) -> None:
     _waive(repo, 'reason = "r"\nuntil = 2026-12-31T00:00:00Z')
     result = _scratch(repo)
@@ -228,6 +212,7 @@ def test_the_plan_deletes_only_waivers_proven_unused(repo: Repo, outcome: str) -
         REGISTRY[:] = before
 
 
+@pytest.mark.long
 @pytest.mark.parametrize("newline", ["\n", "\r\n"])
 def test_unused_waiver_deletion_preserves_every_other_byte_and_is_digest_bound(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, newline: str
@@ -301,6 +286,7 @@ def test_deleting_the_last_unused_waiver_clears_owner_confirmation_in_the_predic
         REGISTRY[:] = before
 
 
+@pytest.mark.long
 def test_a_waiver_needed_before_the_upgrade_is_deleted_by_the_predicted_plan(repo: Repo) -> None:
     before = list(REGISTRY)
 

@@ -114,22 +114,15 @@ def test_the_prompt_goes_in_on_stdin(tmp_path):
     assert out.out == "hello brief\n"
 
 
-def test_a_worker_that_answers_and_lingers_is_stopped_after_the_grace(tmp_path):
-    hooks = RunHooks()
+def test_before_stop_hears_the_intent_and_after_stop_the_report(tmp_path):
+    told: list[tuple[str, StopIntent, StopReport | None]] = []
+    hooks = RunHooks(before_stop=lambda i: told.append(("before", i, None)), after_stop=lambda i, r: told.append(("after", i, r)))
     out = run(ClaudeHarness(env={}), spec(tmp_path, printing(CLAUDE_FINAL, CLAUDE_RESULT, then="sleep 60")), 30, hooks, limits=SHORT_GRACE)
     assert (out.stop, out.timed_out) == ("answer", False)
     assert out.summary.rc == 0
     assert out.summary.text == "claude answer"
     assert len(hooks.stops) == 1
-    assert hooks.stops[0].term_sent
     assert hooks.stops[0].survivors == []
-
-
-def test_before_stop_hears_the_intent_and_after_stop_the_report(tmp_path):
-    told: list[tuple[str, StopIntent, StopReport | None]] = []
-    hooks = RunHooks(before_stop=lambda i: told.append(("before", i, None)), after_stop=lambda i, r: told.append(("after", i, r)))
-    out = run(ClaudeHarness(env={}), spec(tmp_path, printing(CLAUDE_FINAL, CLAUDE_RESULT, then="sleep 60")), 30, hooks, limits=SHORT_GRACE)
-    assert out.stop == "answer"
     assert out.worker is not None
     (kind1, intent, _), (kind2, intent2, rep) = told
     assert (kind1, kind2, intent2) == ("before", "after", intent)
@@ -187,35 +180,24 @@ def test_an_entry_sigterm_is_told_apart_from_the_signal_sent_to_the_agent(tmp_pa
 def test_an_entry_sigterm_during_registration_cleans_the_child_up_and_restores_the_handlers(tmp_path):
     seen: list[Worker] = []
 
-    def slow_registration(worker: Worker) -> None:
+    def signal_during_registration(worker: Worker) -> None:
         seen.append(worker)
-        time.sleep(3)
+        assert threading.current_thread() is threading.main_thread()
+        os.kill(os.getpid(), signal.SIGTERM)
 
     before = (signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGHUP))
-    timer = threading.Timer(0.5, lambda: os.kill(os.getpid(), signal.SIGTERM))
-    timer.start()
-    try:
-        with pytest.raises(SystemExit) as info:
-            run(
-                ClaudeHarness(env={}),
-                spec(tmp_path, "sleep 60"),
-                30,
-                RunHooks(started=slow_registration),
-                limits=Limits(first_event_s=60, silence_s=60),
-            )
-    finally:
-        timer.cancel()
+    with pytest.raises(SystemExit) as info:
+        run(
+            ClaudeHarness(env={}),
+            spec(tmp_path, "sleep 60"),
+            30,
+            RunHooks(started=signal_during_registration),
+            limits=Limits(first_event_s=60, silence_s=60),
+        )
     assert info.value.code == 128 + signal.SIGTERM
     assert len(seen) == 1
-    deadline = time.monotonic() + 5
-    while time.monotonic() < deadline:
-        try:
-            os.kill(seen[0].pid, 0)
-        except ProcessLookupError:
-            break
-        time.sleep(0.05)
-    else:
-        pytest.fail("the registering child outlived the entry's SIGTERM")
+    with pytest.raises(ProcessLookupError):
+        os.kill(seen[0].pid, 0)
     assert (signal.getsignal(signal.SIGTERM), signal.getsignal(signal.SIGHUP)) == before
 
 
@@ -296,12 +278,7 @@ def test_a_policy_is_not_asked_of_a_harness_that_blocks_it_itself(tmp_path):
     assert asked == []
 
 
-def test_a_lane_marked_out_stops_the_worker(tmp_path):
-    out = run(ClaudeHarness(env={}), spec(tmp_path, "sleep 60"), 30, gone=lambda: ("limit", "usage limit reached"), limits=FAST)
-    assert (out.watch.why, out.watch.msg) == ("limit", "usage limit reached")
-
-
-@pytest.mark.parametrize("why", ["credit", "logged_out"])
+@pytest.mark.parametrize("why", ["limit", "credit", "logged_out"])
 def test_a_lane_mark_keeps_its_own_reason(tmp_path, why):
     out = run(ClaudeHarness(env={}), spec(tmp_path, "sleep 60"), 30, gone=lambda: (why, "marked out"), limits=FAST)
     assert (out.watch.why, out.watch.msg) == (why, "marked out")

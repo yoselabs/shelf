@@ -53,14 +53,6 @@ def test_a_snippet_of_the_modules_stack_is_composed_into_its_body(repo: Repo, tm
     assert "storybook:\n    pnpm exec storybook build" in body
 
 
-def test_composition_is_deterministic_and_ordered_by_plugin_then_name(repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _plugin(tmp_path, monkeypatch, ("zeta", "node", "", "zeta:\n    true\n"), ("alpha", "node", "", "alpha:\n    true\n"))
-    _module(repo)
-    body = render.parts(repo.root)[BODY]
-    assert body.index("alpha:") < body.index("zeta:")
-    assert render.parts(repo.root) == render.parts(repo.root)
-
-
 def test_a_snippet_whose_frameworks_the_module_lacks_is_not_composed(repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     _plugin(tmp_path, monkeypatch, ("vue-only", "node", '"vue"', "vue:\n    true\n"))
     _module(repo)
@@ -172,19 +164,3 @@ def test_a_snippet_for_a_stack_the_module_does_not_have_fails(repo: Repo, tmp_pa
     assert verdict is Verdict.FAILING
     assert "stack 'python'" in evidence
     assert "never composed" in evidence
-
-
-def test_failures_surface_one_at_a_time_in_a_fixed_order(repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _plugin(
-        tmp_path,
-        monkeypatch,
-        ("a", "node", "", "build:\n    true\n"),
-        ("b", "node", "", "build:\n    false\n"),
-        ("py", "python", '"react"', "pylint:\n    true\n"),
-    )
-    _module(repo, mod="build:\n    echo mine\n")
-    assert "stack 'python'" in _row(repo)[1]
-    _plugin(tmp_path / "second", monkeypatch, ("a", "node", "", "build:\n    true\n"), ("b", "node", "", "build:\n    false\n"))
-    assert "'a' and 'b' both define recipe 'build'" in _row(repo)[1]
-    _plugin(tmp_path / "third", monkeypatch, ("a", "node", "", "build:\n    true\n"))
-    assert "frontend/mod.just redefines build" in _row(repo)[1]

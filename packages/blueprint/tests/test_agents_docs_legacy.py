@@ -4,7 +4,7 @@ from hashlib import sha256
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import agents_docs, render
+from blueprint import render
 from blueprint.__main__ import main
 
 from packages.blueprint.tests.agents_docs_support import EDITED, LEGACY_DRIFT, LEGACY_HEADER
@@ -53,21 +53,6 @@ def test_damaged_hash_headers_are_reported_and_preserved(tmp_path: Path, damage:
     assert render.write(root) == []
     assert target.read_bytes() == before
     assert reason in _lines(root)
-
-
-def test_render_hashes_the_substituted_body_stably_and_does_not_rewrite_it(tmp_path: Path) -> None:
-    root = _repo(tmp_path)
-    render.write(root)
-    gate = root / "docs/agents/testing.md"
-    before = gate.read_bytes()
-    header, body = before.decode().split("\n", 1)
-    digest = sha256(body.encode()).hexdigest()[:16]
-    assert header == f"<!-- rendered by `blueprint gate render` sha256={digest}: never edit -->"
-    modified = gate.stat().st_mtime_ns
-    assert render.write(root) == []
-    assert gate.read_bytes() == before
-    assert gate.stat().st_mtime_ns == modified
-    assert agents_docs.rendered(root)[0]["docs/agents/testing.md"].encode() == before
 
 
 def test_render_recognizes_body_edits_without_reading_mtime(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:

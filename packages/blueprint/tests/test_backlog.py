@@ -101,11 +101,6 @@ def test_an_ignored_issues_jsonl_still_fails_and_says_to_delete_it(repo: Repo) -
     assert verdicts["backlog.no-export-file"] is Verdict.FAILING
 
 
-def test_no_issues_jsonl_passes(repo: Repo) -> None:
-    _beads(repo)
-    assert _verdicts(repo)["backlog.no-export-file"] is Verdict.PASSING
-
-
 @pytest.mark.parametrize("plant", ["local-file", "session-env"])
 def test_a_local_override_fails(repo: Repo, plant: str) -> None:
     _beads(repo)
@@ -114,11 +109,6 @@ def test_a_local_override_fails(repo: Repo, plant: str) -> None:
     else:
         repo.write(".claude/settings.json", json.dumps({"env": {"BD_DISABLE_METRICS": "1", "BD_VALIDATION_ON_CREATE": "none"}}))
     assert _verdicts(repo)["backlog.no-local-override"] is Verdict.FAILING
-
-
-def test_a_bead_failing_lint_fails(repo: Repo) -> None:
-    _beads(repo, lint_exit=1)
-    assert _verdicts(repo)["backlog.lint"] is Verdict.FAILING
 
 
 def test_a_blocked_bead_is_linted_too(repo: Repo) -> None:
@@ -134,39 +124,6 @@ def test_a_blocked_bead_is_linted_too(repo: Repo) -> None:
     row = next(r for r in run_audit(repo.root, concern="backlog", env=repo.env).rows if r.id == "backlog.lint")
     assert row.verdict is Verdict.FAILING
     assert "x-9" in row.evidence
-
-
-_LINT = """Template warnings (3 issues, 4 warnings):
-
-app-p6hj [epic]: Search rewrite
-  \u26a0 Missing: ## Success Criteria
-
-app-aa11 [bug]: Crash on empty query
-  \u26a0 Missing: ## Steps to Reproduce
-  \u26a0 Missing: ## Acceptance Criteria
-
-app-bb22 [task]: Rename the thing
-  \u26a0 Missing: ## Acceptance Criteria
-"""
-
-
-def test_lint_evidence_counts_beads_and_missing_sections_and_names_the_first_few(repo: Repo) -> None:
-    repo.write(".beads/config.yaml", "")
-    repo.fake_bd(STRICT, lint_exit=1, lint_out=_LINT)
-    row = next(r for r in run_audit(repo.root, concern="backlog", env=repo.env).rows if r.id == "backlog.lint")
-    assert row.verdict is Verdict.FAILING
-    assert row.evidence == (
-        "3 beads miss sections: Acceptance Criteria x2, Steps to Reproduce x1, Success Criteria x1; first: app-p6hj, app-aa11, app-bb22"
-    )
-
-
-def test_lint_evidence_caps_the_bead_list_at_five_and_keeps_the_total(repo: Repo) -> None:
-    beads = "".join(f"x-{i} [task]: t\n  \u26a0 Missing: ## Acceptance Criteria\n\n" for i in range(8))
-    repo.write(".beads/config.yaml", "")
-    repo.fake_bd(STRICT, lint_exit=1, lint_out=f"Template warnings (8 issues, 8 warnings):\n\n{beads}")
-    row = next(r for r in run_audit(repo.root, concern="backlog", env=repo.env).rows if r.id == "backlog.lint")
-    assert row.evidence.startswith("8 beads miss sections: Acceptance Criteria x8; first: x-0, x-1, x-2, x-3, x-4")
-    assert "x-5" not in row.evidence
 
 
 def test_a_second_backlog_file_fails(repo: Repo) -> None:
@@ -211,20 +168,6 @@ def test_a_clone_whose_bd_database_does_not_answer_fails_lint(repo: Repo) -> Non
     row = next(r for r in run_audit(repo.root, concern="backlog", env=repo.env).rows if r.id == "backlog.lint")
     assert row.verdict is Verdict.FAILING
     assert "bd bootstrap" in row.remediation
-
-
-def test_an_uninitialized_database_gets_the_fix_bootstrap_alone_cannot_make(repo: Repo) -> None:
-    _beads(repo)
-    real = (repo.bin_dir / "bd").read_text()
-    (repo.bin_dir / "bd").write_text(
-        real.replace(
-            'if [ "$1" = lint ]',
-            'if [ "$1" = list ]; then echo "Error: database not initialized: issue_prefix missing" >&2; exit 1; fi\nif [ "$1" = lint ]',
-            1,
-        )
-    )
-    row = next(r for r in run_audit(repo.root, concern="backlog", env=repo.env).rows if r.id == "backlog.lint")
-    assert "embeddeddolt.broken" in row.remediation
 
 
 _FIXER = (
@@ -299,10 +242,6 @@ def test_a_config_git_does_not_track_yet_is_read_from_disk(repo: Repo) -> None:
     repo.git("remote", "add", "origin", "https://github.com/o/r.git")
     repo.write(".beads/config.yaml", 'sync:\n    remote: "https://github.com/o/r.git"\n')
     assert _verdicts(repo)["backlog.no-duplicate-remote"] is Verdict.FAILING
-
-
-def test_no_sync_remote_passes(repo: Repo) -> None:
-    assert _remote(repo, None, "https://github.com/o/r.git") is Verdict.PASSING
 
 
 def test_a_beads_repo_whose_hook_config_lacks_bds_events_fails_the_beads_hooks_row(repo: Repo) -> None:

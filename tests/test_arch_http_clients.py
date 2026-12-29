@@ -7,6 +7,8 @@ def _plant(tmp_path: Path, rel: str, source: str) -> set[str]:
     path = tmp_path / rel
     path.parent.mkdir(parents=True)
     path.write_text(source)
+    (tmp_path / "pyproject.toml").write_text('[tool.uv.workspace]\nmembers = ["*"]\n')
+    (tmp_path / rel.split("/", 1)[0] / "pyproject.toml").write_text('[project]\nname = "fixture"\n')
     return violations(tmp_path)
 
 

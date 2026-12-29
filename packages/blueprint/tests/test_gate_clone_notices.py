@@ -113,8 +113,3 @@ def test_real_heartbeat_prints_and_stops_on_event(monkeypatch: pytest.MonkeyPatc
     assert not monitor.is_alive()
     assert len(messages) >= 2
     assert all(line.startswith("stage check: still running ") for line in messages)
-
-
-def test_clone_heartbeat_matches_gate_runner() -> None:
-    heartbeat = pytest.importorskip("gate_runner.heartbeat")
-    assert gate_clone._CLONE_HEARTBEAT == heartbeat.HEARTBEAT

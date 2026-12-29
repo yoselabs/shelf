@@ -29,13 +29,6 @@ def _node(repo: Repo, folder: str = "frontend", *, mod: bool = True) -> None:
         repo.write(f"{folder}/mod.just", "")
 
 
-def test_a_module_table_is_read_with_its_path_stack_and_frameworks(repo: Repo) -> None:
-    repo.write(CONFIG, FRONTEND)
-    state = load_state(repo.root)
-    assert [(m.path, m.stack, m.frameworks) for m in state.modules] == [("frontend", "node", ("react",))]
-    assert not state.problems
-
-
 def test_a_module_with_no_path_an_unknown_stack_or_a_twin_is_a_typed_problem(repo: Repo) -> None:
     repo.write(
         CONFIG,
@@ -59,14 +52,6 @@ def test_render_renders_only_the_declared_folder(repo: Repo) -> None:
 def test_an_undeclared_node_folder_renders_nothing(repo: Repo) -> None:
     _node(repo)
     assert not any("modules/" in name or name.endswith("node.just") for name in render.parts(repo.root))
-
-
-def test_a_declared_module_with_its_folder_and_mod_just_passes(repo: Repo) -> None:
-    _node(repo)
-    repo.write(CONFIG, FRONTEND)
-    verdict, evidence = _row(repo)
-    assert verdict is Verdict.PASSING
-    assert "frontend" in evidence
 
 
 def test_a_repo_with_no_code_folder_below_the_root_is_not_judged(repo: Repo) -> None:

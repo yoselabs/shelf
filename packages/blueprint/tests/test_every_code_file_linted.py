@@ -54,32 +54,41 @@ def _push(repo: Repo, tmp_path: Path) -> None:
 
 
 @pytest.mark.parametrize("folder", ["", "backend/"])
-@pytest.mark.parametrize("path", _PLACES)
-def test_lint_reads_the_file(repo: Repo, capfd: pytest.CaptureFixture[str], folder: str, path: str) -> None:
+def test_lint_reads_the_file(repo: Repo, capfd: pytest.CaptureFixture[str], folder: str) -> None:
     stack = _repo(repo, folder)
     assert gate_py.lint(stack) == 0
-    repo.write(path, _text(path))
+    for path in _PLACES:
+        repo.write(path, _text(path))
     assert gate_py.lint(stack) != 0
-    assert path in capfd.readouterr().out
+    shown = capfd.readouterr().out
+    assert all(path in shown for path in _PLACES)
 
 
-@pytest.mark.parametrize("path", _PLACES)
-def test_the_changed_form_and_the_commit_hook_read_the_file(repo: Repo, tmp_path: Path, path: str) -> None:
+@pytest.mark.long
+def test_the_changed_form_and_the_commit_hook_read_the_file(repo: Repo, tmp_path: Path, capfd: pytest.CaptureFixture[str]) -> None:
     pytest.importorskip("gate_runner")
     stack = _repo(repo, "backend/")
     _push(repo, tmp_path)
-    repo.write(path, _text(path))
+    for path in _PLACES:
+        repo.write(path, _text(path))
     assert gate_py.lint_changed(stack) != 0
+    shown = capfd.readouterr().out
+    assert all(path in shown for path in _PLACES)
     repo.git("add", "-A")
-    assert gate_hook.run(repo.root) != 0
+    assert gate_hook.run(repo.root, repo.env) != 0
+    shown = capfd.readouterr().out
+    assert all(path in shown for path in _PLACES)
 
 
-@pytest.mark.parametrize("path", [*_PLACES[:4], "tools/hooks/run.sh", "web/x.js"])
-def test_spelling_reads_every_code_file(repo: Repo, capfd: pytest.CaptureFixture[str], path: str) -> None:
+def test_spelling_reads_every_code_file(repo: Repo, capfd: pytest.CaptureFixture[str]) -> None:
     stack = _repo(repo, "backend/")
-    repo.write(path, "# a " + "re" + "cie" + "ve typo\n")
+    paths = [*_PLACES[:4], "tools/hooks/run.sh", "web/x.js"]
+    for path in paths:
+        repo.write(path, "# a " + "re" + "cie" + "ve typo\n")
     assert gate_py.spell(stack) != 0
-    assert capfd.readouterr().out.count("==>") == 1
+    shown = capfd.readouterr().out
+    assert shown.count("==>") == len(paths)
+    assert all(path in shown for path in paths)
 
 
 def test_format_writes_every_python_file(repo: Repo) -> None:

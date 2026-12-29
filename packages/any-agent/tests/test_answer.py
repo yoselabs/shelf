@@ -134,16 +134,12 @@ def fake_outcome(answer: str, rc: int, refs: tuple[str, ...]) -> RunOutcome:
     )
 
 
-@pytest.mark.parametrize("implementation", ["native", "fake"])
 @pytest.mark.parametrize(
-    "answer, rc, refs",
+    ("implementation", "answer", "rc", "refs"),
     [
-        ('{"plan":"next"}', 0, ()),
-        ('{"plan":"next"}', 0, ("late-session",)),
-        ('{"plan":"next"}', 7, ("session",)),
-        ('{"plan":3}', 0, ()),
-        ("not json", 0, ()),
-        ("", 0, ()),
+        (implementation, '{"plan":"next"}', rc, refs)
+        for implementation in ("native", "fake")
+        for rc, refs in [(0, ()), (0, ("late-session",)), (7, ("session",))]
     ],
 )
 def test_same_consumer_decodes_one_execution(

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+import shutil
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
@@ -17,6 +18,23 @@ if TYPE_CHECKING:
     from git_porcelain.plumbing import Plumbing
 
 
+@pytest.fixture(scope="session")
+def plumbing_seed(tmp_path_factory: pytest.TempPathFactory) -> Path:
+    root = tmp_path_factory.mktemp("plumbing-seed")
+    path = root / "repo"
+    with pytest.MonkeyPatch.context() as patch:
+        apply_hermetic_env(patch, identity=Identity("Author", "author@example.invalid"), home=root / "home")
+        run(root, "init", "--bare", "-q", "-b", "main", "origin.git")
+        run(root, "clone", "-q", str(root / "origin.git"), str(path))
+        (path / "tracked").write_text("base\n", encoding="utf-8")
+        (path / ".gitignore").write_text("*.input\n", encoding="utf-8")
+        run(path, "add", "-A")
+        run(path, "commit", "-qm", "base")
+        run(path, "push", "-q", "origin", "main")
+        run(path, "config", "task.value", "first\nsecond")
+    return root
+
+
 @pytest.fixture(params=["real", "fake"])
 def plumbing(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> tuple[Plumbing, Path]:
     apply_hermetic_env(monkeypatch, identity=Identity("Author", "author@example.invalid"), home=tmp_path / "home")
@@ -31,14 +49,12 @@ def plumbing(request: pytest.FixtureRequest, tmp_path: Path, monkeypatch: pytest
         wt.write_file("new file", "new\n")
         wt.write_file("declared.input", "input\n")
         return repo.plumbing(), path
-    run(tmp_path, "init", "--bare", "-q", "-b", "main", "origin.git")
-    run(tmp_path, "clone", "-q", str(tmp_path / "origin.git"), str(path))
-    (path / "tracked").write_text("base\n", encoding="utf-8")
-    (path / ".gitignore").write_text("*.input\n", encoding="utf-8")
-    run(path, "add", "-A")
-    run(path, "commit", "-qm", "base")
-    run(path, "push", "-q", "origin", "main")
-    run(path, "config", "task.value", "first\nsecond")
+    seed = request.getfixturevalue("plumbing_seed")
+    assert isinstance(seed, Path)
+    shutil.copytree(seed / "origin.git", tmp_path / "origin.git")
+    shutil.copytree(seed / "repo", path)
+    config = path / ".git" / "config"
+    config.write_text(config.read_text().replace(str(seed / "origin.git"), str(tmp_path / "origin.git")))
     (path / "tracked").write_text("changed\n", encoding="utf-8")
     (path / "new file").write_text("new\n", encoding="utf-8")
     (path / "declared.input").write_text("input\n", encoding="utf-8")

@@ -4,6 +4,13 @@ AI-facing only: one line per contract-shape change, arrow notation.
 
 ## Unreleased
 
+- Give each steps invocation an isolated temporary plan cache shared by its child steps.
+
+- `steps --static-step NAME --test-step NAME` cancels tests after lint/type failures and names the cause. Suite receipts remember failing IDs and report a later pass on identical inputs as a flake. A stopped runner (wall, idle, stall) now records the suites it explicitly wrote as completed to `$GATE_RUNNER_PASSED`, never the rest.
+
+## 0.16.0
+
+- Auto worker planning budgets `max(cores // 4 (at least 2), cores - ceil(one-minute load))` cores, still bounded by RAM, test count and the cap; the pool notice reports cores and load. Explicit worker counts remain the caller's choice.
 - additive ⇒ `test --stall S`, `run_runner(stall=300)`: stop silent trees without CPU progress, 0 disables; stopped runs record no passes and release their slot; `REPEAT_WAIT_NOTICE` 300 -> 120, so a run waiting on a lease is never silent as long as the stall window.
 
 - Production slot coordination modules are `slot_queue` and `slot_session`, with `SlotSession` and `RunArguments`; background runs retain every original hang limit.

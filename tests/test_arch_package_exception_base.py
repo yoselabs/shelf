@@ -17,7 +17,7 @@ if TYPE_CHECKING:
     from any_arch import Hit, Source
 
 _ROOT = Path(__file__).resolve().parent.parent
-_SCOPE = ("packages/*/src/**/*.py",)
+_SCOPE = ("{member}/src/**/*.py",)
 _BUILTIN_EXCEPTIONS = {n for n, v in vars(builtins).items() if isinstance(v, type) and issubclass(v, BaseException)}
 
 
@@ -54,7 +54,7 @@ def _finder(root: Path) -> Callable[[Source], Iterable[Hit]]:
             built.append(_Packages(root))
         roots = built[0].roots.get(source.package, [])
         if len(roots) > 1:
-            yield from ((f"packages/{source.package}", line) for rel, line, _ in roots if rel == source.rel)
+            yield from ((source.rel.split("/src/", 1)[0], line) for rel, line, _ in roots if rel == source.rel)
 
     return find
 

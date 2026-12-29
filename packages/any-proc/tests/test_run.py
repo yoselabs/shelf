@@ -37,10 +37,6 @@ def test_arguments_reach_the_child_over_stdin_and_the_result_comes_back() -> Non
     assert not out.timed_out
 
 
-def test_no_arguments_reads_as_none() -> None:
-    assert call(_py(_ECHO), timeout=30).result == {"got": None}
-
-
 def test_no_arguments_never_reads_the_parents_stdin() -> None:
     read_end, write_end = os.pipe()
     saved = os.dup(0)

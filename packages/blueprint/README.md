@@ -149,6 +149,13 @@ receipt (`slow-gate-receipts.json` beside the normal receipts; the unit runner k
 reaches, runs it, and a change the suite cannot see (docs) runs nothing. A repo whose suites have no key (a bare `tests` folder) runs slow tests only in
 `check-all`. `test-all` runs every mark and skips the pass.
 
+Normal `just check` stops scheduling tests after the first failure; already running xdist tests may finish and report more failures.
+`GATE_TEST_FAIL_FAST=0 just check` runs to the end. `check-all` and `test-all` always run to the end.
+`just check` skips tests marked `long`, except those in a test file the change edits.
+In `just check`, lint/type failures cancel the test step and name the failed checks. Green runs remain parallel.
+Completed suites retain receipts after a test failure; unfinished tests and deferred lanes do not earn them.
+A suite that previously failed on identical inputs and passes on rerun is named as a flake with its failing test IDs.
+
 A unit's `paths` may hold globs (`tests/test_*.py`): each is replaced by its sorted matches when the settings are read, so a globbed unit has the key of
 the hand-listed one, and a glob that matches nothing is a problem. A unit with `rest = true` owns the test files and folders under the test roots
 (`testpaths`, `tests`) that no other unit names, so a new test file joins it without editing the table; it is no unit when nothing is left, and only
@@ -303,7 +310,7 @@ to `pyproject.toml`, and a test unit's `reads` that name files outside the folde
 | layer | concern | checkpoints |
 |---|---|---|
 | generic | gate | `one-command` · `runner` (a Makefile-only gate fails: the runner is just, ADR 0023; the graph is read from `just --dump --dump-format json`; a Makefile is not read) · `runs-blueprint` · `no-ci` (no repository has GitHub Actions configuration, ADR 0027) · `hooks-recipe` · `hooks-installed` (audit only) · `guards-have-red-tests` (follows `just check` into pre-commit hooks) · `checkers-wired` · `lfs-binaries` (a repo with LFS patterns: every binary blob is a pointer, read from the blob since `--eol` cannot judge a `-text` file) · `lfs-installed` (audit only: git-lfs and its filter in this clone) · `default-branch` (audit only) · `git-remote` (audit only) · `clean-clone` (audit only) |
-| stack | layout | `stacks-in-own-folders` (ADR 0034): with two code bases (language stacks; a node folder that only runs build tools is a tool) each lives in `backend/` or `frontend/`, never one at the root; the evidence names the stacks, the remedy names the `git mv`; waivable (ADR 0018) |
+| stack | layout | `stacks-in-own-folders` (ADR 0034): one code base stays at the root; with several code bases, libraries use `python/` and `typescript/` (each workspace and its packages inside its language folder), apps use `backend/` and `frontend/`; a node folder that only runs build tools is a tool; the remedy names the `git mv`; waivable (ADR 0018) |
 | generic | backlog | `tracker` · `strict-config` (audit only) · `no-tracked-export` · `no-local-override` · `lint` (audit only) · `no-tracker-file` |
 | stack | stack/`<stack>` | `profile`, then one row per role: `toolchain` · `formatter` · `linter` · `types` · `dependencies` · `tests` · `coverage` · `spelling` · `architecture`, judged from `profiles/<stack>.toml` (python-uv evidenced, dotnet provisional; the toolchain row also checks every dotnet install against global.json); `python-uv.uv-tool` (audit only): an application's installed uv tool matches uv.lock; `tool-pins`: every tool the repo runs (uv, just, prek, bd, git-lfs, godot) is pinned exactly in mise.toml, locked in mise.lock and installed by a `mise install --locked` recipe, with no second pin beside .python-version, global.json or rust-just (ADR 0024); `agent-cli-pins`: mise.toml pins no self-updating agent CLI (codex, claude code, opencode, gemini; the list is `tools.toml`), and a machine-owned tool such as git takes a floor (`>=`) instead of a pin; `tools-installed` (audit only): each pinned tool on PATH is its pinned version |
 | framework | framework/`<name>` | `profile`, then one row per role its profile names (godot, unity, mcp, provisional: framework-version · project-hygiene · binary-assets · build · tests · surface-integrity · architecture · hooks; `embedded-script-lint` projects no row); paths may use `{root}` (the project folder) and globs |

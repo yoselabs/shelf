@@ -151,8 +151,9 @@ def test_restore_skips_identical_read_only_files(tmp_path: Path, monkeypatch: py
     assert held.stat().st_mtime_ns == identity
 
 
-@pytest.mark.parametrize("stage", ["render", "verify"])
-@pytest.mark.parametrize("failure", [TypeError, KeyError, AttributeError, KeyboardInterrupt])
+@pytest.mark.parametrize(
+    ("stage", "failure"), [("render", TypeError), ("verify", KeyError), ("render", AttributeError), ("verify", KeyboardInterrupt)]
+)
 def test_engine_errors_preserve_notes_and_report_rollback(
     tmp_path: Path,
     monkeypatch: pytest.MonkeyPatch,

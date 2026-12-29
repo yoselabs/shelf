@@ -18,6 +18,8 @@ from gate_runner.state import git_out, worktree_path
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
+    from gate_runner.steps import Step
+
 __all__ = ["KEEP_RUNS", "RunLog", "open_run", "roots"]
 
 KEEP_RUNS = 10
@@ -74,11 +76,21 @@ class RunLog:
             }
         self.write()
 
-    def mark(self, name: str, status: str, seconds: int = 0) -> None:
+    def mark(self, name: str, status: str, seconds: int = 0, *, why: str = "") -> None:
         if name in self.steps:
             self.steps[name].update(status=status, seconds=seconds)
+            if why:
+                self.steps[name]["why"] = why
             self._detail(name)
             self.write()
+
+    def step_finished(self, step: Step) -> None:
+        self.mark(
+            step.name,
+            "stop" if step.stopped else ("pass" if step.returncode == 0 else "FAIL"),
+            step.seconds,
+            why=step.log.splitlines()[0] if step.log.startswith("not run ") else "",
+        )
 
     def _detail(self, name: str) -> None:
         try:

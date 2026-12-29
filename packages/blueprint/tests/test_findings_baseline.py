@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import json
+import os
+from pathlib import Path
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint import findings, floor, gate_py
 from blueprint.model import Verdict
 from blueprint.runner import run
@@ -136,6 +139,40 @@ def test_the_commit_hook_judges_staged_files_against_the_record(repo: Repo) -> N
     repo.write(_APP, _TWICE)
     repo.git("add", _APP)
     assert _gate(repo, "hook").returncode == 1
+
+
+@pytest.mark.parametrize("index_name", ["index", "commit-index"], ids=["shelf-hc8i", "shelf-hc8i-alternate-index"])
+def test_a_linked_worktree_hook_keeps_the_subprojects_frozen_findings(repo: Repo, monkeypatch: pytest.MonkeyPatch, index_name: str) -> None:
+    for name in tuple(os.environ):
+        if name.startswith("GIT_"):
+            monkeypatch.delenv(name)
+    monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
+    monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
+    for name, text in floor.rendered().items():
+        repo.write(f"backend/{name}", text)
+    repo.write("backend/pyproject.toml", _PYPROJECT)
+    repo.write("backend/src/c/__init__.py", "")
+    repo.write(f"backend/{_APP}", _UNUSED)
+    repo.write(findings.RECORD, json.dumps({f"ruff:F401 backend/{_APP}": 1}))
+    repo.git("add", "-A")
+    repo.git("commit", "-qm", "base")
+    linked = repo.root.parent / "linked"
+    repo.git("worktree", "add", "--detach", str(linked))
+    git_dir = (linked / ".git").read_text().strip().removeprefix("gitdir: ")
+    monkeypatch.setenv("GIT_DIR", git_dir)
+    monkeypatch.setenv("GIT_INDEX_FILE", str(Path(git_dir) / index_name))
+    monkeypatch.chdir(linked)
+    repo.git("-C", str(linked), "read-tree", "HEAD")
+    changed = linked / "backend" / _APP
+    changed.write_text(_UNUSED.replace('("")', '(" ")'))
+    repo.git("-C", str(linked), "add", f"backend/{_APP}")
+    result = run_cli(["gate", "hook"], cwd=linked)
+    assert result.returncode == 0, result.stdout + result.stderr
+    changed.write_text(_TWICE)
+    repo.git("-C", str(linked), "add", f"backend/{_APP}")
+    refused = run_cli(["gate", "hook"], cwd=linked)
+    assert refused.returncode == 1, refused.stdout + refused.stderr
+    assert "F401" in refused.stdout
 
 
 def test_a_warning_a_tool_prints_fails_the_step(repo: Repo) -> None:

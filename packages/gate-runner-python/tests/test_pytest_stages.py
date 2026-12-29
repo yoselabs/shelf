@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import io
 import json
 import os
 import subprocess
@@ -13,7 +14,8 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
-from gate_runner import gate_lease
+from gate_runner import Receipts, gate_lease
+from gate_runner.cli import main as gate_main
 from gate_runner.runner import RUNNER_IDLE_S
 from gate_runner_python import stages as run_module
 from gate_runner_python.cli import main
@@ -23,6 +25,46 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 _LOWEST_PRIORITY = 19
+
+
+@pytest.mark.parametrize("strict", [False, True])
+@pytest.mark.parametrize("workers", [0, 2])
+def test_cpu_overruns_warn_everyday_and_fail_in_release(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, *, strict: bool, workers: int
+) -> None:
+    monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+    monkeypatch.setenv("GATE_TEST_BUDGET", "strict" if strict else "warn")
+    pytester.makeini("[pytest]\ntest_budget_s = 1\n")
+    pytester.makeconftest(
+        "from gate_runner_python import cli_budget\ndef pytest_configure():\n    cli_budget._cpu_seconds = iter([0., 2.5]).__next__\n"
+    )
+    pytester.makepyfile("def test_costly():\n    pass\n")
+    result = pytester.runpytest_subprocess("-p", "gate_runner_python.lanes_plugin", "-p", "xdist.plugin", "-n", str(workers), "-W", "error")
+    result.assert_outcomes(**({"failed": 1} if strict else {"passed": 1}))
+    result.stdout.fnmatch_lines(["*test_costly*2.5s*1s*"])
+
+
+@pytest.mark.parametrize("strict", [False, True])
+@pytest.mark.parametrize("broken", [False, True])
+def test_hypothesis_deadlines_are_disabled_only_everyday_and_assertions_still_fail(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, *, strict: bool, broken: bool
+) -> None:
+    monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+    monkeypatch.setenv("GATE_TEST_BUDGET", "strict" if strict else "warn")
+    pytester.makepyfile(
+        "import time\nfrom hypothesis import given, settings, strategies as st\n"
+        "@settings(deadline=1, max_examples=1, derandomize=True)\n@given(st.just(0))\n"
+        "def test_example(value):\n"
+        "    end = time.process_time() + .01\n"
+        "    while time.process_time() < end:\n        pass\n"
+        f"    assert {not broken!r}, 'real assertion'\n"
+    )
+    result = pytester.runpytest_subprocess("-p", "gate_runner_python.lanes_plugin", "-p", "_hypothesis_pytestplugin")
+    result.assert_outcomes(**({"failed": 1} if strict or broken else {"passed": 1}))
+    if broken:
+        result.stdout.fnmatch_lines(["*real assertion*"])
+    elif strict:
+        result.stdout.fnmatch_lines(["*DeadlineExceeded*"])
 
 
 @pytest.mark.slow(budget=60, reason="runs real pytest to observe whether xdist workers were started")
@@ -36,8 +78,10 @@ def test_explicit_serial_pytest_argument_overrides_the_repo_pool(project: Callab
 @pytest.mark.parametrize(("functions", "parallel"), [(5, False), (40, True)])
 @pytest.mark.slow(budget=60, reason="runs real pytest to observe the worker pool and preserve the selected test count")
 def test_small_selections_avoid_the_pool_without_changing_the_paths(
-    project: Callable[..., Path], functions: int, *, parallel: bool
+    project: Callable[..., Path], monkeypatch: pytest.MonkeyPatch, functions: int, *, parallel: bool
 ) -> None:
+    monkeypatch.setattr(os, "getloadavg", lambda: (0.0, 0.0, 0.0))
+    monkeypatch.setattr(os, "sched_getaffinity", Mock(return_value=set(range(14))), raising=False)
     root = project(
         a="\n".join(f'def test_{i}(request):\n    assert hasattr(request.config, "workerinput") is {parallel}\n' for i in range(functions)),
         outside="def test_outside():\n    assert False\n",
@@ -45,6 +89,21 @@ def test_small_selections_avoid_the_pool_without_changing_the_paths(
     outcome = _run(root, "test_a.py", workers=4)
     assert outcome.ok
     assert outcome.tests == functions
+
+
+@pytest.mark.parametrize("extra", [(), ("-n", "2"), ("--numprocesses=2",)])
+@pytest.mark.slow(budget=60, reason="runs real pytest to observe a loaded worker cap and an explicit xdist override")
+def test_a_loaded_box_reduces_the_repo_pool_unless_pytest_workers_are_explicit(
+    project: Callable[..., Path], monkeypatch: pytest.MonkeyPatch, extra: tuple[str, ...]
+) -> None:
+    monkeypatch.setattr(os, "getloadavg", lambda: (33.0, 30.0, 20.0))
+    monkeypatch.setattr(os, "sched_getaffinity", Mock(return_value=set(range(14))), raising=False)
+    root = project(a="\n".join(f'def test_{i}(request):\n    assert hasattr(request.config, "workerinput")\n' for i in range(40)))
+    said: list[str] = []
+    outcome = _run(root, workers=4, extra=extra, on_output=said.append)
+    assert outcome.ok
+    assert outcome.tests == 40
+    assert extra or "pool: 3 workers" in "".join(said)
 
 
 def _run(root: Path, *paths: str, **kw: object):
@@ -94,6 +153,50 @@ def test_a_stage_with_no_tests_is_not_a_failure(project: Callable[..., Path]) ->
     assert _run(root).ok
 
 
+@pytest.mark.parametrize(
+    ("extra", "selected"),
+    [(("--gate-runner-skip-long",), (False,)), (("-m", "long"), (True,)), ((), (False, True))],
+)
+def test_long_selection_holds_in_every_lane(project: Callable[..., Path], extra: tuple[str, ...], selected: tuple[bool, ...]) -> None:
+    root = project(
+        a="import pytest\n"
+        + "\n".join(
+            f"@pytest.mark.{lane}\n" * (lane != "parallel")
+            + ("@pytest.mark.long\n" if long else "")
+            + f"def test_{lane}_{long}():\n    pass\n"
+            for lane in ("parallel", "serial", "quarantine")
+            for long in (False, True)
+        )
+    )
+    (root / "pytest.ini").write_text(
+        "[pytest]\naddopts = --strict-markers\nmarkers =\n    long: opt in\n    serial: alone\n    quarantine: flaky\n"
+    )
+    outcome = _run(root, extra=extra, env={**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"})
+    assert outcome.ok
+    assert outcome.tests == (3 if extra else 6)
+    assert outcome.passed == (".",)
+    assert set(outcome.durations) == {
+        f"test_a.py::test_{lane}_{long}" for lane in ("parallel", "serial", "quarantine") for long in selected
+    }
+
+
+def test_a_clean_fully_deselected_suite_can_receive_a_selection_receipt(project: Callable[..., Path]) -> None:
+    root = project(a="import pytest\n@pytest.mark.long\ndef test_expensive():\n    assert False\n")
+    (root / "pytest.ini").write_text("[pytest]\naddopts = --strict-markers\nmarkers =\n    long: opt in\n")
+    outcome = _run(root, extra=("--gate-runner-skip-long",), env={**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"})
+    assert outcome.ok
+    assert outcome.tests == 0
+    assert outcome.passed == (".",)
+
+
+def test_skipping_long_preserves_unregistered_projects_and_their_default_marks(project: Callable[..., Path]) -> None:
+    root = project(a="import pytest\n@pytest.mark.browser\ndef test_browser():\n    assert False\ndef test_ok():\n    pass\n")
+    (root / "pytest.ini").write_text('[pytest]\naddopts = --strict-markers -m "not browser"\nmarkers =\n    browser: optional\n')
+    outcome = _run(root, extra=("--gate-runner-skip-long",), env={**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"})
+    assert outcome.ok
+    assert outcome.tests == 1
+
+
 @pytest.mark.slow(budget=90, reason="starts two pytest-xdist workers, each importing the whole sandbox plugin set: 34 s under load")
 def test_workers_run_the_parallel_stage_across_processes(project: Callable[..., Path]) -> None:
     root = project(a="def test_a():\n    assert True\n", b="def test_b():\n    assert True\n")
@@ -120,6 +223,38 @@ def test_stall_never_awards_a_pass_even_with_a_zero_exit_code() -> None:
     outcome = run_module.Outcome((run_module.Stage("parallel", 0, 0.2, "stall"),))
     assert not outcome.ok
     assert outcome.passed == ()
+
+
+def test_failed_ids_survive_the_stage_report(project: Callable[..., Path]) -> None:
+    root = project(a="def test_a():\n    pass\n", b="def test_b():\n    assert False\n")
+    outcome = _run(root, "test_a.py", "test_b.py", env={**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"})
+    assert not outcome.ok
+    assert outcome.passed == ("test_a.py",)
+    assert outcome.failed == ("test_b.py::test_b",)
+
+
+@pytest.mark.parametrize("manifest", [True, False])
+def test_a_worker_stopped_at_maxfail_cannot_award_an_unstarted_serial_suite(project: Callable[..., Path], *, manifest: bool) -> None:
+    root = project(a=PASSES, b=FAILS, c="import pytest\n\n@pytest.mark.serial\ndef test_serial():\n    pass\n")
+    if not manifest:
+        (root / "conftest.py").write_text(
+            "import pathlib, pytest\n"
+            "@pytest.hookimpl(trylast=True)\n"
+            "def pytest_sessionfinish(session):\n"
+            "    pathlib.Path(session.config.getoption('--gate-runner-lanes')).unlink()\n"
+        )
+    outcome = _run(
+        root,
+        "test_a.py",
+        "test_b.py",
+        "test_c.py",
+        extra=("--maxfail=1",),
+        env={**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"},
+    )
+    assert not outcome.ok
+    assert outcome.passed == (("test_a.py",) if manifest else ())
+    assert outcome.failed == ("test_b.py::test_no",)
+    assert [stage.name for stage in outcome.stages] == ["parallel"]
 
 
 def test_the_cli_names_the_stall_and_its_duration(
@@ -281,8 +416,155 @@ def test_a_suite_left_unrun_by_an_early_stop_is_not_named(tmp_path: Path, monkey
 
 
 @pytest.mark.slow(budget=90, reason="starts real pytest with the installed sandbox plugins")
-def test_a_teardown_error_names_no_suite(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    assert _passed(tmp_path, monkeypatch, {"a": PASSES, "b": TEARDOWN}) == []
+def test_a_teardown_error_invalidates_only_its_own_suite(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    assert _passed(tmp_path, monkeypatch, {"a": PASSES, "b": TEARDOWN}) == ["a"]
+
+
+@pytest.mark.parametrize("workers", [1, 2])
+def test_first_failure_never_awards_unfinished_or_unstarted_lane_suites(project: Callable[..., Path], workers: int) -> None:
+    root = project(
+        a="def test_ok():\n    pass\n",
+        b="def test_fail():\n    assert False\n\ndef test_later():\n    pass\n",
+        c="import pytest\n\n@pytest.mark.serial\ndef test_serial():\n    pass\n",
+    )
+    outcome = _run(
+        root,
+        "test_a.py",
+        "test_b.py",
+        "test_c.py",
+        workers=workers,
+        extra=("--maxfail=1", "-p", "xdist.plugin", "-n", str(workers) if workers > 1 else "0"),
+        env={**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"},
+    )
+    assert not outcome.ok
+    assert set(outcome.passed) <= {"test_a.py"}
+    if workers == 1:
+        assert outcome.passed == ("test_a.py",)
+    assert [stage.name for stage in outcome.stages] == ["parallel"]
+
+
+def test_a_serial_first_failure_keeps_completed_suites_and_excludes_unstarted_quarantine(project: Callable[..., Path]) -> None:
+    root = project(
+        a="import pytest\n\n@pytest.mark.serial\ndef test_ok():\n    pass\n",
+        b="import pytest\n\n@pytest.mark.serial\ndef test_bad():\n    assert False\n",
+        c="import pytest\n\n@pytest.mark.quarantine\ndef test_later():\n    pass\n",
+    )
+    outcome = _run(
+        root,
+        "test_a.py",
+        "test_b.py",
+        "test_c.py",
+        extra=("--maxfail=1",),
+        env={**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"},
+    )
+    assert not outcome.ok
+    assert outcome.passed == ("test_a.py",)
+    assert [stage.name for stage in outcome.stages] == ["parallel", "serial"]
+
+
+@pytest.mark.parametrize("workers", [1, 2])
+def test_an_early_stop_does_not_award_a_long_deselected_suite(project: Callable[..., Path], workers: int) -> None:
+    root = project(
+        a="def test_ok():\n    pass\n",
+        b="def test_bad():\n    assert False\n",
+        c="import pytest\n@pytest.mark.long\ndef test_later():\n    pass\n",
+    )
+    (root / "pytest.ini").write_text("[pytest]\nmarkers =\n    long: opt in\n")
+    output: list[str] = []
+    outcome = _run(
+        root,
+        "test_a.py",
+        "test_b.py",
+        "test_c.py",
+        extra=("--maxfail=1", "--gate-runner-skip-long", "-p", "xdist.plugin", "-n", str(workers) if workers > 1 else "0"),
+        env={**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"},
+        on_output=output.append,
+    )
+    assert set(outcome.passed) <= {"test_a.py"}
+    if workers == 1:
+        assert outcome.passed == ("test_a.py",)
+    assert "stopped early" in "".join(output)
+
+
+def test_a_killed_pytest_keeps_completed_suites_only(project: Callable[..., Path], monkeypatch: pytest.MonkeyPatch) -> None:
+    root = project(
+        a="def test_ok():\n    pass\n",
+        b="import os\ndef test_killed():\n    os._exit(3)\n",
+        c="import pytest\n@pytest.mark.long\ndef test_later():\n    pass\n",
+        d="import pytest\n@pytest.mark.serial\ndef test_serial():\n    pass\n",
+    )
+    (root / "pytest.ini").write_text("[pytest]\nmarkers =\n    long: opt in\n    serial: alone\n")
+    monkeypatch.chdir(root)
+    monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+    report = root / "passed"
+    monkeypatch.setenv("GATE_RUNNER_PASSED", str(report))
+    assert main(["run", "--workers", "1", "--nice", "0", "--pytest-args=--gate-runner-skip-long", "."]) == 1
+    assert report.read_text().splitlines() == []
+    assert (
+        main(
+            [
+                "run",
+                "--workers",
+                "1",
+                "--nice",
+                "0",
+                "--pytest-args=--gate-runner-skip-long",
+                "test_a.py",
+                "test_b.py",
+                "test_c.py",
+                "test_d.py",
+            ]
+        )
+        == 1
+    )
+    assert report.read_text().splitlines() == ["test_a.py"]
+
+
+@pytest.mark.parametrize("changed", [False, True])
+def test_a_red_run_reuses_completed_suites_and_names_a_recovered_flake(
+    project: Callable[..., Path], monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *, changed: bool
+) -> None:
+    root = project(
+        a="from pathlib import Path\n\ndef test_ok():\n    with Path('ran_a').open('a') as log:\n        log.write('x')\n",
+        b="from pathlib import Path\n\ndef test_flake():\n    seen = Path('seen')\n    if not seen.exists():\n"
+        "        seen.touch()\n        assert False\n",
+        c="import pytest\n\n@pytest.mark.serial\ndef test_later():\n    pass\n",
+    )
+    monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+    monkeypatch.setenv("GATE_RUN_HISTORY", str(root / "machine.jsonl"))
+    receipts = root / "receipts.json"
+    args = [
+        "test",
+        "--cwd",
+        str(root),
+        "--receipts",
+        str(receipts),
+        "--",
+        sys.executable,
+        "-m",
+        "gate_runner_python",
+        "run",
+        "--workers",
+        "1",
+        "--nice",
+        "0",
+        "--pytest-args=--maxfail=1",
+    ]
+    plan = "test_a.py\ta\ntest_b.py\tb\ntest_c.py\tc\n"
+    assert gate_main(args, stdin=io.StringIO(plan)) == 1
+    assert Receipts(receipts).has("test_a.py", "a")
+    assert not Receipts(receipts).has("test_b.py", "b")
+    assert not Receipts(receipts).has("test_c.py", "c")
+    assert "stopped early" in capsys.readouterr().out
+    if changed:
+        source = root / "test_a.py"
+        source.write_text(source.read_text() + "\n")
+        plan = plan.replace("test_a.py\ta\n", "test_a.py\ta2\n")
+    assert gate_main(args, stdin=io.StringIO(plan)) == 0
+    assert (root / "ran_a").read_text() == ("xx" if changed else "x")
+    output = capsys.readouterr().err
+    assert "flake: test_b.py" in output
+    assert "test_b.py::test_flake" in output
 
 
 @pytest.mark.slow(budget=90, reason="starts real pytest with the installed sandbox plugins")
@@ -473,3 +755,9 @@ def test_probe():
     assert Leases(Path(os.environ["GATE_LEASE_ROOT"])).holders("serial", OwnLimit(1))
     Path("ran").write_text("LANE", encoding="utf-8")
 """
+
+
+def test_the_budget_plugin_loads_where_hypothesis_is_not_installed() -> None:
+    script = "import sys; sys.modules['hypothesis'] = None; import gate_runner_python.cli_budget"
+    done = subprocess.run([sys.executable, "-c", script], capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr

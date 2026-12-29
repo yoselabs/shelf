@@ -5,12 +5,16 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+from gate_runner import changed as gate_changed
+
+from gate_runner_python._toml import strs, table
 
 if TYPE_CHECKING:
     from _pytest.config import Config
     from _pytest.config.argparsing import Parser
 
 LANES = ("serial", "quarantine")
+pytest_plugins = ["gate_runner_python.cli_budget"]
 
 
 def lane_of(item: pytest.Item) -> str:
@@ -19,7 +23,24 @@ def lane_of(item: pytest.Item) -> str:
     return "serial" if item.get_closest_marker("serial") else "parallel"
 
 
+def edited_files(root: Path) -> set[Path]:
+    top = next((folder for folder in (root, *root.parents) if (folder / ".git").exists()), None)
+    if top is None:
+        return set()
+    return {(top / name).resolve() for name in gate_changed.changed(top) or ()}
+
+
+def long_to_skip(config: Config, items: list[pytest.Item]) -> list[pytest.Item]:
+    long = [item for item in items if item.get_closest_marker("long")]
+    edited = edited_files(config.rootpath) if long else set[Path]()
+    return [item for item in long if item.path.resolve() not in edited]
+
+
 def pytest_addoption(parser: Parser) -> None:
+    parser.addoption("--gate-runner-progress", default=None, help="JSON describing completed-suite reporting")
+    parser.addoption(
+        "--gate-runner-skip-long", action="store_true", help="deselect long tests, except those in a test file this change edits"
+    )
     parser.addoption("--gate-runner-lane", choices=("parallel", *LANES), default=None, help="run only this lane's tests")
     parser.addoption("--gate-runner-durations", default=None, metavar="PATH", help="write each test's seconds to this JSON file")
     parser.addoption("--gate-runner-outcomes", default=None, metavar="PATH", help="write which test files did not pass to this JSON file")
@@ -30,10 +51,26 @@ def pytest_addoption(parser: Parser) -> None:
 
 @pytest.hookimpl(trylast=True)
 def pytest_collection_modifyitems(config: Config, items: list[pytest.Item]) -> None:
+    lane = config.getoption("--gate-runner-lane")
+    if config.getoption("--gate-runner-skip-long"):
+        dropped = long_to_skip(config, items)
+        if dropped:
+            outcomes = config.pluginmanager.get_plugin("gate-runner-outcomes")
+            if isinstance(outcomes, Outcomes):
+                outcomes.long_deselected.update(str(item.path) for item in dropped)
+            config.hook.pytest_deselected(items=dropped)
+            gone = set(dropped)
+            items[:] = [item for item in items if item not in gone]
     if path := config.getoption("--gate-runner-lanes"):
         seen = [name for name in LANES if any(lane_of(item) == name for item in items)]
-        Path(path).write_text(json.dumps(seen), encoding="utf-8")
-    lane = config.getoption("--gate-runner-lane")
+        pending = set(LANES) if lane == "parallel" else ({"quarantine"} if lane == "serial" else set())
+        deferred = sorted({str(item.path) for item in items if lane_of(item) in pending})
+        remaining = [item.nodeid for item in items if lane is None or lane_of(item) in pending | {lane}]
+        outcomes = config.pluginmanager.get_plugin("gate-runner-outcomes")
+        omitted = sorted(outcomes.long_deselected) if isinstance(outcomes, Outcomes) else []
+        Path(path).write_text(
+            json.dumps({"lanes": seen, "deferred": deferred, "remaining": remaining, "long_deselected": omitted}), encoding="utf-8"
+        )
     if lane:
         kept = [item for item in items if lane_of(item) == lane]
         dropped = [item for item in items if lane_of(item) != lane]
@@ -57,12 +94,17 @@ class Durations:
 
 class Outcomes:
     def __init__(self, config: Config, path: str) -> None:
+        self.config = config
         self.root = config.rootpath
         self.path = Path(path)
         self.selected: set[str] = set()
         self.finished: set[str] = set()
         self.failed: set[str] = set()
+        self.long_deselected: set[str] = set()
         self.clean = True
+        self.progress = table(json.loads(config.getoption("--gate-runner-progress") or "{}"))
+        self.manifest: dict[str, object] | None = None
+        self.reported: set[str] = set()
 
     def _fail(self, nodeid: str) -> None:
         if nodeid:
@@ -77,10 +119,31 @@ class Outcomes:
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
         if report.when == "teardown":
             self.finished.add(report.nodeid)
-            if report.failed:
-                self.clean = False
         if report.failed:
             self._fail(report.nodeid)
+        if report.when == "teardown" and not hasattr(self.config, "workerinput"):
+            self._progress(report.nodeid)
+
+    def _progress(self, nodeid: str) -> None:
+        if not self.progress or not self.clean:
+            return
+        if self.manifest is None:
+            self.manifest = table(json.loads(Path(self.config.getoption("--gate-runner-lanes")).read_text(encoding="utf-8")))
+        required = strs(self.manifest.get("remaining"))
+        suites = table(self.progress.get("suites"))
+        blocked = [*strs(self.progress.get("blocked")), *strs(self.manifest.get("long_deselected"))]
+        current = self.root / nodeid.partition("::")[0]
+        for name, path in suites.items():
+            suite = Path(str(path))
+            if name in self.reported or not current.is_relative_to(suite):
+                continue
+            needed = {test for test in required if (self.root / test.partition("::")[0]).is_relative_to(suite)}
+            failed = any((self.root / test.partition("::")[0]).is_relative_to(suite) for test in self.failed)
+            excluded = any(Path(path).is_relative_to(suite) or suite.is_relative_to(Path(path)) for path in blocked)
+            if needed and needed <= self.finished and not failed and not excluded:
+                with Path(str(self.progress["passed"])).open("a", encoding="utf-8") as output:
+                    output.write(f"{name}\n")
+                self.reported.add(name)
 
     @pytest.hookimpl(optionalhook=True)
     def pytest_xdist_node_collection_finished(self, ids: list[str]) -> None:
@@ -93,7 +156,19 @@ class Outcomes:
         self.selected.update(item.nodeid for item in session.items)
         bad = self.failed | (self.selected - self.finished)
         files = sorted({str(self.root / nodeid.split("::")[0]) for nodeid in bad})
-        self.path.write_text(json.dumps({"clean": self.clean, "bad": files, "selected": len(self.selected)}), encoding="utf-8")
+        self.path.write_text(
+            json.dumps(
+                {
+                    "clean": self.clean,
+                    "bad": files,
+                    "selected": len(self.selected),
+                    "failed": sorted(self.failed),
+                    "long_deselected": sorted(self.long_deselected),
+                    "maxfail": bool(session.config.option.maxfail and session.testsfailed >= session.config.option.maxfail),
+                }
+            ),
+            encoding="utf-8",
+        )
 
 
 def pytest_configure(config: Config) -> None:

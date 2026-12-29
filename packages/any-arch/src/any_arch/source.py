@@ -5,6 +5,8 @@ from dataclasses import dataclass, field
 from functools import cache
 from typing import TYPE_CHECKING
 
+from any_arch.workspace import members
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -31,13 +33,24 @@ def _parse(path: Path, mtime_ns: int, size: int) -> tuple[str, ast.Module]:
 
 
 def sources(root: Path, scope: tuple[str, ...]) -> list[Source]:
-    paths = sorted({path for pattern in scope for path in root.glob(pattern) if path.is_file()})
+    directories = members(root)
+    patterns = [
+        expanded
+        for pattern in scope
+        for expanded in (
+            [pattern.replace("{member}", directory.relative_to(root).as_posix()) for directory in directories.values()]
+            if "{member}" in pattern
+            else [pattern]
+        )
+    ]
+    paths = sorted({path for pattern in patterns for path in root.glob(pattern) if path.is_file()})
     corpus = Corpus()
     found: list[Source] = []
     for path in paths:
         stat = path.stat()
         text, tree = _parse(path, stat.st_mtime_ns, stat.st_size)
         rel = path.relative_to(root)
-        found.append(Source(rel.as_posix(), rel.parts[1] if rel.parts[0] == "packages" else "", text, tree, corpus))
+        package = next((name for name, directory in directories.items() if path.is_relative_to(directory)), "")
+        found.append(Source(rel.as_posix(), package, text, tree, corpus))
     corpus.files = tuple(found)
     return found

@@ -14,13 +14,13 @@ if TYPE_CHECKING:
 
     from any_arch import Hit, Row, Source
 
-SRC_SCOPE = ("packages/*/src/**/*.py",)
+SRC_SCOPE = ("{member}/src/**/*.py",)
 
 
 def fix_text(codes: Iterable[str]) -> str:
     head = (
         "a public function calls for a Hypothesis property test and its package's tests/ has none. Each key is "
-        "path:function#CODE; read the function, then add a test in packages/<pkg>/tests/ decorated with hypothesis.given "
+        "path:function#CODE; read the function, then add a test in its workspace member's tests/ decorated with hypothesis.given "
         "(pytest-bdd's given does not count) that names the function. If it takes no free input or cannot be a property, add a "
         "row with a reason and a date, never a bare skip."
     )

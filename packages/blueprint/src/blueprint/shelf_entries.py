@@ -9,6 +9,7 @@ from blueprint.model import toml_table
 from blueprint.names import canonical_name
 from blueprint.shelf_manifest_scan import repository as _repository
 from blueprint.shelf_refs import Manifest, Reference, shelf_url
+from blueprint.tools import uv as uv_tool
 
 if TYPE_CHECKING:
     from blueprint.migration import Entry
@@ -47,15 +48,21 @@ def source_entries(ref: Reference, target_tag: str, *, mixed: bool, known_names:
         issues.append("shelf source has no string tag")
     elif ref.before is not None and (carried := shelf_snapshot.problem(ref.name, ref.before, versions, target_tag)):
         issues.append(carried)
-    if source.get("subdirectory") != f"packages/{ref.name}":
-        issues.append(f"subdirectory must be packages/{ref.name}")
+    directory = shelf_snapshot.subdirectory(ref.name) if ref.name in versions else None
+    held_directory = source.get("subdirectory")
+    if not shelf_snapshot.accepts_subdirectory(ref.name, held_directory):
+        issues.append(f"subdirectory must be {directory or shelf_snapshot.legacy_subdirectory(ref.name)}")
     if issues:
         return [ref.entry(target_tag, "; ".join(issues), blocked=True, decision=False)]
-    return [] if ref.before == target_tag else [ref.entry(target_tag, "shared shelf snapshot", blocked=False, decision=False)]
+    entries = [] if ref.before == target_tag else [ref.entry(target_tag, "shared shelf snapshot", blocked=False, decision=False)]
+    if directory is not None and held_directory != directory:
+        moved = replace(ref, selector=f"tool.uv.sources.{ref.source_key}.subdirectory", before=str(held_directory))
+        entries.append(moved.entry(directory, "shelf package moved in the target inventory", blocked=False, decision=False))
+    return entries
 
 
 def rename_entry(ref: Reference, new: str, names: frozenset[str]) -> Entry:
-    if ref.selector.startswith("tool.uv.sources."):
+    if ref.selector.startswith(uv_tool.SOURCE_PREFIX):
         renamed = replace(ref, selector=f"tool.uv.sources.{ref.source_key}", before=ref.source_key)
         after = new
         subject = "source key"
@@ -108,7 +115,7 @@ def rename_proposals(
     for ref in manifest.references:
         if ref.name != old:
             continue
-        if ref.selector.startswith("tool.uv.sources."):
+        if ref.selector.startswith(uv_tool.SOURCE_PREFIX):
             if ref.before == target_tag and shelf_url(toml_table(ref.source).get("git")):
                 reason = (
                     "incomplete snapshot: renamed package still uses its old name at the target tag; review the complete rename; "
@@ -118,16 +125,18 @@ def rename_proposals(
             source = toml_table(ref.source)
             held = source.get("subdirectory")
             checked = (
-                replace(ref, source={**source, "subdirectory": f"packages/{old}"})
-                if held in (f"packages/{ref.source_key}", f"packages/{new}")
+                replace(ref, source={**source, "subdirectory": shelf_snapshot.legacy_subdirectory(old)})
+                if held == f"{shelf_snapshot.legacy_subdirectory(ref.name).rpartition('/')[0]}/{ref.source_key}"
+                or shelf_snapshot.accepts_subdirectory(new, held)
                 else ref
             )
             entries.extend(source_entries(checked, target_tag, mixed=mixed, known_names=known_names, versions=versions))
             directory = replace(
                 ref, selector=f"tool.uv.sources.{ref.source_key}.subdirectory", before=str(held) if held is not None else None
             )
-            if held != f"packages/{new}":
-                entries.append(directory.entry(f"packages/{new}", "renamed package subdirectory", blocked=False, decision=False))
+            target_directory = shelf_snapshot.subdirectory(new)
+            if held != target_directory:
+                entries.append(directory.entry(target_directory, "renamed package subdirectory", blocked=False, decision=False))
         elif ref.before and direct_shelf_requirement(ref.before, known_names):
             entries.append(
                 ref.entry(

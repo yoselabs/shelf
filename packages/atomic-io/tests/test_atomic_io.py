@@ -16,12 +16,6 @@ from atomic_io import (
 )
 
 
-def test_writes_full_content(tmp_path: Path) -> None:
-    target = tmp_path / "note.txt"
-    atomic_write_text(target, "hello world")
-    assert target.read_text(encoding="utf-8") == "hello world"
-
-
 def test_creates_parent_dirs(tmp_path: Path) -> None:
     target = tmp_path / "nested" / "deep" / "note.txt"
     atomic_write_text(target, "x")

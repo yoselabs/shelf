@@ -2,11 +2,23 @@
 
 ## Unreleased
 
-- Unused-directive cleanup uses the consumer subprocess environment, excluding the applying engine's virtual environment so uv does not warn about a mismatched project environment. Ruff warnings still fail apply.
-- Ruff checks and unused-directive cleanup separate files by their effective config, keeping changed-file lint, whole-repo lint and baseline locks consistent across nested projects (shelf-q8ff). Apply lowers repaired Ruff findings in the rule-floor record without growing counts or changing other tools' records.
-- Unused-directive cleanup runs the consumer's Ruff through its uv project, including a nested Python project, rather than requiring Ruff in the applying engine's environment. Ruff discovers each file's effective configuration as it does in the consumer's gate.
-- On a pin upgrade, `blueprint apply` safely removes unused Ruff directives under the new floor, keeps other codes and code unchanged, and refreshes the shrink-only silencer and size records, including in already-adopted repos.
-- Deptry's host-dependent module-name assumptions no longer fail `deps`; real warnings and host-independent dependency URL parse failures still fail the gate. Redundant default module-name maps are removed.
+- Rule floor: listed heavy modules must be imported lazily; their local imports no longer need PLC0415 directives. Other local imports remain forbidden.
+- Gate-breaking: `deps` refuses real deptry warnings even with exit zero, preserving both output streams. Host-dependent module-name assumptions remain informational; dependency URL parse failures remain fatal.
+- `just check` runs the `long` tests of a test file you edited; other `long` tests still wait for `test-all` / `check-all`.
+
+- Cancel test steps after lint/type failures while keeping green runs parallel. Normal gates stop at the first test failure; `GATE_TEST_FAIL_FAST=0` restores full runs. Release runs finish all suites. Preserve completed suite receipts and report same-input recoveries as flakes.
+
+## 0.48.0
+
+- **Upgrading needs a folder move in one consumer:** ogy moves `skills/_fixtures` to `evals/skills/fixtures` in the same change as the upgrade. a2kay and fda-docs-agent need no move.
+- Release `steps-all`, Python and node `test-all` recipes set `GATE_BACKGROUND=1`; direct Python whole-suite calls do too. With a supporting gate-runner, background/release runs leave the last machine-wide gate and test slot for everyday checks. A one-slot machine has no slot to reserve. Release-train, consumer-replay and clone launches already carry the flag; older runners without background reservation ignore it.
+- Ruff checks group files by effective configuration so changed-file lint, whole-repo lint and baseline locks agree (shelf-q8ff). On pin upgrades, apply safely removes unused directives and lowers repaired records automatically using the consumer environment.
+- Library repos with several code bases use `python/` and `typescript/`, keeping each workspace and its member packages in that folder. Detection checks every code base, including pnpm workspaces; libraries need no server session.
+- Shelf upgrades take package subdirectories from the target engine's release inventory, moving uv sources and direct Git requirements together with their tag when packages move from `packages/<name>` to `python/<name>`.
+- Fix: a finishing gate run keeps the lock on its temp folder until the folder is gone, so another run's cleanup cannot remove it first and fail the finished run.
+- Everyday tests and hooks inherit gate-runner-python's CPU budget warnings and disabled Hypothesis deadlines. Full-suite and release runs set `GATE_TEST_BUDGET=strict`, retaining both failures; hard process timeouts are unchanged.
+- Counted path exclusions matching only project sample data need no approval and their records no longer fail the escapes check; recorded settings follow git renames only when matched files and rule codes stay the same (shelf-qoh5.26).
+- Default gate and hook test passes exclude `long`, including the slow pass and coverage units; explicit pytest arguments and release runs retain access to it (`just test -m long`, `test-all`, `check-all`). Default receipt keys include the exclusion policy, and explicit selections ignore receipts. Fully deselected coverage units pass; the coverage runner now forwards its slow-pass selector.
 - **Gate-breaking on upgrade:** sample data is recognised only in each manifest project's `tests/fixtures/**` or `evals/**/fixtures/**` (including workspace members). Other `fixtures` and `_fixtures` folders are ordinary code. Comments there are no longer held by a frozen record; comments in sample data are not judged. `layout.sample-data` rejects inbound imports and `conftest.py` or `__init__.py` directly in a fixtures folder; sample-only exclusions need no approval and their allow entries are removed by apply. `evals/` remains optional (shelf-qoh5.25).
 - `blueprint exception list/add/yes/no` records overrides, waivers, hidden-files entries and approvals, including import-linter settings, without hand-written records. The owner approves in chat; the agent records their actual words with `yes --said`. New or widened owner claims require that quote; command confirmations bind count and expiry. Existing default-branch approvals remain valid. No environment-variable approval step (shelf-qoh5.23).
 - Hidden-files checks recognise generated outputs, declared node builds with a rendered build-check, and `components.json` without an allow entry or the owner's yes. After a successful hidden-file scan, `blueprint apply` deletes redundant and stale allow entries while preserving unrelated bytes; stale entries keep failing until deleted, and mixed entries and builds without a build-check retain their existing requirements (shelf-qoh5.22).
@@ -17,6 +29,10 @@
 - Main and slow test passes → one `gate-runner test-series` call holding one test slot, acquired only when a pass has uncached work; receipt keys and test selection unchanged. Fresh-clone gates use `$GATE_BACKGROUND=1`; original hang limits remain active.
 - Docstring classification property → serial test lane after a loaded gate exceeded Hypothesis's 200 ms deadline; assertions and deadline retained.
 
+## 0.47.1
+
+- Linked-worktree hooks preserve frozen findings for Python subprojects; root discovery, the shelf-source guard and test children ignore inherited git locations, while staged checks retain the hook's index.
+
 ## 0.47.0
 
 - Unused waiver cleanup preserves earlier apply-stage configuration edits, matching unchanged planned tables by checkpoint id and project.
@@ -24,11 +40,8 @@
 - Gate: warnings from `ruff format` and codespell fail even with exit 0; both output streams are kept, including codespell's uppercase decoding warnings (shelf-qoh5.14).
 - Shellcheck's rule floor refuses rc settings that narrow or redirect checks. The scripts step rejects `SHELLCHECK_OPTS` and diagnostics on either output stream even when shellcheck exits zero; disable directives remain governed by the escapes check.
 
-- Gate-breaking: `deps` refuses deptry warnings even with exit 0, preserving their output in both workspace and single-project runs.
 - Fix: mise's tool locks under `.config/mise/locks/` are read by no detection or layout row, so a locked npm tool is no longer a node package the repo must spell-check or lay out.
 - Fix: `layout.service-structure` no longer counts files under a `[[tool.blueprint.gate.generated]]` output against the folder and line limits; the `generated-<name>` step already holds them equal to what the generator writes.
-- **Gate-breaking on upgrade: heavy and optional modules must be imported lazily.** The Ruff floor declares them in `banned-module-level-imports`: `TID253` refuses module-level imports, including submodules; `TYPE_CHECKING` imports stay valid. Their function-local imports no longer need `PLC0415` directives, which `RUF100` now rejects as unused. Consumers cannot override the list.
-
 - Fix: a tasks board stopped right after it printed its url removes its pid and url files.
 
 - **Gate-breaking on upgrade: an owner's yes that the default branch does not hold is refused.** `layout.exceptions-confirmed`, `gate hook` and `gate guard` fail a record carrying `decided_by = "owner"` and `confirmed_on` that is new, or wider (higher count, later or no expiry), than on the default branch. Records already there pass. The finding prints a `yes-id`; the owner, not an agent, accepts it with `BLUEPRINT_OWNER_YES=<yes-id>,...` or lands the record on the default branch. This is a tripwire, not proof of who wrote a line: an agent that sets the variable, commits with `--no-verify` and skips `just check`, or moves `refs/remotes/origin/*` gets past it.

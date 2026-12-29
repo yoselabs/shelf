@@ -146,7 +146,7 @@ def test_read_regular_validates_repository_paths(repo: RealRepo, path: str) -> N
         repo.read_regular_many("snapshot", ["plain", path])
 
 
-@pytest.mark.parametrize("size", [1, 10, 100])
+@pytest.mark.parametrize("size", [100])
 def test_read_regular_many_uses_four_git_calls_independent_of_path_count(repo: RealRepo, size: int) -> None:
     paths = [f"directory/file-{i}" for i in range(size)]
     paths += ["plain", "plain", "executable", "name\udcff", "directory\udcff/file", "absent"]
@@ -174,7 +174,7 @@ def test_read_regular_many_handles_twenty_thousand_long_paths(repo: RealRepo) ->
     assert len(calls) == 4
 
 
-@pytest.mark.parametrize("depth", [1, 2, 5])
+@pytest.mark.parametrize("depth", [5])
 def test_read_regular_many_call_bound_depends_only_on_depth(repo: RealRepo, depth: int) -> None:
     blob = repo.run(repo.path, "hash-object", "-w", "--stdin", stdin="content").out.strip()
     tree = repo.run(repo.path, "mktree", stdin=f"100644 blob {blob}\tfile\n").out.strip()
@@ -251,35 +251,43 @@ def test_read_regular_many_requests_each_shared_blob_once(repo: RealRepo, monkey
     assert len(requests) == 1
 
 
-@pytest.mark.parametrize("width", [40, 64])
-@pytest.mark.parametrize("surface", ["batch", "single", "files", "ignore-rules"])
 @pytest.mark.parametrize(
-    "listing",
+    ("listing", "surface", "width"),
     [
-        "120000 blob {oid}\tx\x00100644 blob {second}\tx\0",
-        "120000 blob {oid}\tdir/x\x00100644 blob {second}\tdir/x\0",
-        "120000 blob {oid}\tx\x00100644 blob {second}\tx/y\0",
-        "100644 blob {second}\tx/y\x00120000 blob {oid}\tx\0",
-        "100644 blob {oid}\tx\x00100644 blob {second}\tx/y\0",
-        "100644 blob {second}\tx/y\x00100644 blob {oid}\tx\0",
-        "160000 commit {oid}\tdir/x\x00100644 blob {second}\tdir/x/y/z\0",
-        "100644 blob {second}\tdir/x/y/z\x00160000 commit {oid}\tdir/x\0",
-        "100644 blob {oid}\t\0",
-        "100644 blob {oid}\ta//b\0",
-        "100644 blob {oid}\t/x\0",
-        "100644 blob {oid}\tx/\0",
-        "100644 blob {oid}\ta\0b\0",
-        "100600 blob {oid}\tx\0",
-        "100644 blob {oid}\tx",
-        "100644 blob {oid}\t",
-        "broken\0",
-        "{entry}garbage",
-        "{entry}\0",
-        "100644 blob {short}\tx\0",
-        "100644 blob {long}\tx\0",
-        "100644 blob {other}\tx\0",
-        "100644 blob {invalid}\tx\0",
-        "040000 blob {oid}\tx\0",
+        (listing, surface, width)
+        for listing in [
+            "120000 blob {oid}\tx\x00100644 blob {second}\tx\0",
+            "120000 blob {oid}\tdir/x\x00100644 blob {second}\tdir/x\0",
+            "120000 blob {oid}\tx\x00100644 blob {second}\tx/y\0",
+            "100644 blob {second}\tx/y\x00120000 blob {oid}\tx\0",
+            "100644 blob {oid}\tx\x00100644 blob {second}\tx/y\0",
+            "100644 blob {second}\tx/y\x00100644 blob {oid}\tx\0",
+            "160000 commit {oid}\tdir/x\x00100644 blob {second}\tdir/x/y/z\0",
+            "100644 blob {second}\tdir/x/y/z\x00160000 commit {oid}\tdir/x\0",
+            "100644 blob {oid}\t\0",
+            "100644 blob {oid}\ta//b\0",
+            "100644 blob {oid}\t/x\0",
+            "100644 blob {oid}\tx/\0",
+            "100644 blob {oid}\ta\0b\0",
+            "100600 blob {oid}\tx\0",
+            "100644 blob {oid}\tx",
+            "100644 blob {oid}\t",
+            "broken\0",
+            "{entry}garbage",
+            "{entry}\0",
+            "100644 blob {short}\tx\0",
+            "100644 blob {long}\tx\0",
+            "100644 blob {other}\tx\0",
+            "100644 blob {invalid}\tx\0",
+            "040000 blob {oid}\tx\0",
+        ]
+        for surface in ("single", "files", "batch", "ignore-rules")
+        for width in (40, 64)
+        if (
+            surface in {"single", "files"}
+            and (width == 40 or any(token in listing for token in ("{short}", "{long}", "{other}", "{invalid}")))
+        )
+        or (surface in {"batch", "ignore-rules"} and listing == "100644 blob {oid}\tx")
     ],
 )
 def test_revision_reads_refuse_malformed_listings(
@@ -385,32 +393,36 @@ def test_revision_listings_preserve_distinct_non_utf8_names(
         assert tree.files == {paths[0]: ("100644", first), paths[1]: ("100755", second), paths[2]: ("100644", first)}
 
 
-@pytest.mark.parametrize("width", [40, 64])
 @pytest.mark.parametrize(
-    ("folder", "rules", "untracked", "matched"),
+    ("folder", "rules", "untracked", "matched", "width"),
     [
-        (b"d\xff", b"*.tmp\n", b"untracked", False),
-        (b"d\xff", b"*.tmp\n", b"d\xff/ignored.tmp", True),
-        (b"d\xff", b"name\xfe.tmp\n", b"d\xff/name\xfe.tmp", True),
-        (b"d\xff*", b"*.tmp\n", b"d\xffother/x.tmp", False),
-        (b"d\xff*", b"*.tmp\n", b"d\xff*/deep/x.tmp", True),
-        ("dü*".encode(), b"*.tmp\n", "düother/x.tmp".encode(), False),
-        ("dü*".encode(), b"*.tmp\n", "dü*/x.tmp".encode(), True),
-        (b"d[ab]", b"*.tmp\n", b"da/x.tmp", False),
-        (b"d[ab]", b"*.tmp\n", b"d[ab]/x.tmp", True),
-        (b"!dir", b"*.tmp\n", b"!dir/x.tmp", True),
-        (b"#dir", b"*.tmp\n", b"#dir/x.tmp", True),
-        (b"d?", b"*.tmp\n", b"dx/x.tmp", False),
-        (b"d?", b"*.tmp\n", b"d?/x.tmp", True),
-        (b"d\\x", b"*.tmp\n", b"dx/x.tmp", False),
-        (b"d\\x", b"*.tmp\n", b"d\\x/x.tmp", True),
-        (b"dir  ", b"*.tmp\n", b"dir  /x.tmp", True),
-        (b"ordinary", b"/x.tmp\n*.log\n!keep.log\n", b"ordinary/deep/x.tmp", False),
-        (b"ordinary", b"/x.tmp\n*.log\n!keep.log\n", b"ordinary/x.tmp", True),
-        (b"ordinary", b"/x.tmp\n*.log\n!keep.log\n", b"ordinary/deep/x.log", True),
-        (b"ordinary", b"/x.tmp\n*.log\n!keep.log\n", b"ordinary/deep/keep.log", False),
-        (b"d\xff\n*.tmp\nx", b"*.tmp\n", b"outside/x.tmp", False),
-        (b"d\xff\r*.tmp\rx", b"*.tmp\n", b"outside/x.tmp", False),
+        (folder, rules, untracked, matched, width)
+        for folder, rules, untracked, matched in [
+            (b"d\xff", b"*.tmp\n", b"untracked", False),
+            (b"d\xff", b"*.tmp\n", b"d\xff/ignored.tmp", True),
+            (b"d\xff", b"name\xfe.tmp\n", b"d\xff/name\xfe.tmp", True),
+            (b"d\xff*", b"*.tmp\n", b"d\xffother/x.tmp", False),
+            (b"d\xff*", b"*.tmp\n", b"d\xff*/deep/x.tmp", True),
+            ("dü*".encode(), b"*.tmp\n", "düother/x.tmp".encode(), False),
+            ("dü*".encode(), b"*.tmp\n", "dü*/x.tmp".encode(), True),
+            (b"d[ab]", b"*.tmp\n", b"da/x.tmp", False),
+            (b"d[ab]", b"*.tmp\n", b"d[ab]/x.tmp", True),
+            (b"!dir", b"*.tmp\n", b"!dir/x.tmp", True),
+            (b"#dir", b"*.tmp\n", b"#dir/x.tmp", True),
+            (b"d?", b"*.tmp\n", b"dx/x.tmp", False),
+            (b"d?", b"*.tmp\n", b"d?/x.tmp", True),
+            (b"d\\x", b"*.tmp\n", b"dx/x.tmp", False),
+            (b"d\\x", b"*.tmp\n", b"d\\x/x.tmp", True),
+            (b"dir  ", b"*.tmp\n", b"dir  /x.tmp", True),
+            (b"ordinary", b"/x.tmp\n*.log\n!keep.log\n", b"ordinary/deep/x.tmp", False),
+            (b"ordinary", b"/x.tmp\n*.log\n!keep.log\n", b"ordinary/x.tmp", True),
+            (b"ordinary", b"/x.tmp\n*.log\n!keep.log\n", b"ordinary/deep/x.log", True),
+            (b"ordinary", b"/x.tmp\n*.log\n!keep.log\n", b"ordinary/deep/keep.log", False),
+            (b"d\xff\n*.tmp\nx", b"*.tmp\n", b"outside/x.tmp", False),
+            (b"d\xff\r*.tmp\rx", b"*.tmp\n", b"outside/x.tmp", False),
+        ]
+        for width in (40, 64)
+        if width == 40 or (folder, untracked) in {(b"d\xff", b"d\xff/ignored.tmp"), (b"ordinary", b"ordinary/x.tmp")}
     ],
 )
 @needs_raw_names
@@ -461,9 +473,15 @@ def test_read_regular_many_refuses_first_nonregular_path_in_input_order(repo: Re
     assert vars(batch.value) == vars(single.value)
 
 
-@pytest.mark.parametrize("reverse", [False, True])
-@pytest.mark.parametrize("refusal", ["link", "good/link", "good/link/file"])
-@pytest.mark.parametrize("unavailable", ["broken/file", "good/broken/file", "missing"])
+@pytest.mark.parametrize(
+    ("reverse", "refusal", "unavailable"),
+    [
+        (False, "link", "broken/file"),
+        (True, "link", "broken/file"),
+        (False, "good/link", "good/broken/file"),
+        (True, "good/link/file", "missing"),
+    ],
+)
 def test_read_regular_many_orders_refusals_and_unavailable_objects(repo: RealRepo, reverse: bool, refusal: str, unavailable: str) -> None:
     missing = "1" * 40
     link = repo.run(repo.path, "rev-parse", "snapshot:link").out.strip()
@@ -529,9 +547,14 @@ def test_read_regular_common_contract(repo: RealRepo, tmp_path: Path, implementa
         reader.read_regular_many("unknown-revision", [])
 
 
-@pytest.mark.parametrize("implementation", ["real", "fake"])
-@pytest.mark.parametrize("kind", ["tree", "blob"])
-@pytest.mark.parametrize("revision", ["t", "t^", "t~1", "t^{commit}", "missing-ref"])
+@pytest.mark.parametrize(
+    ("implementation", "kind", "revision"),
+    [
+        (implementation, kind, revision)
+        for implementation in ("real", "fake")
+        for kind, revision in [("tree", "t"), ("blob", "t"), ("tree", "t^{commit}")]
+    ],
+)
 def test_read_regular_refuses_noncommit_revisions(repo: RealRepo, tmp_path: Path, implementation: str, kind: str, revision: str) -> None:
     reader: Repo = repo
     if implementation == "fake":

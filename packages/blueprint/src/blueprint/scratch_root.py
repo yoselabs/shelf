@@ -88,7 +88,9 @@ def scratch_root(prefix: str = GATE_PREFIX) -> Generator[str]:
     try:
         yield str(root)
     finally:
-        os.close(held)
-        _discard(root)
+        try:
+            _discard(root)
+        finally:
+            os.close(held)
         if found := _trash(root.parent):
             _delete_apart(found)

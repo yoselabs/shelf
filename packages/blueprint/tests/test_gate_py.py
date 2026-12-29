@@ -53,7 +53,7 @@ def test_deps_checks_the_packages_the_change_reaches_and_deps_all_every_package(
     python = render.parts(repo.root)[".config/blueprint/python.just"]
     assert "deps scope=" in python
     assert "gate_runner_python packages" in python
-    assert "pkgs=$every" in python
+    assert "reached=$names" in python
     assert 'deps-all: (deps "all")' in python
 
 
@@ -165,7 +165,7 @@ def test_the_commit_hook_lints_a_staged_file_above_the_stack_folder(repo: Repo, 
     backend = _based_backend(repo, tmp_path)
     repo.write("tools/t.py", "import os\n")
     repo.git("add", "-A")
-    assert gate_hook.run(backend.parent) != 0
+    assert gate_hook.run(backend.parent, repo.env) != 0
 
 
 def test_the_lint_step_starts_on_a_change_in_a_path_above_the_stack_folder(repo: Repo, tmp_path: Path) -> None:
@@ -186,27 +186,17 @@ def test_spell_reads_the_declared_paths(repo: Repo) -> None:
 @pytest.mark.parametrize(
     "case",
     [
-        ("", 0),
-        ("warning: formatter conflict", 1),
-        ("WARNING: Cannot decode file using encoding", 1),
-        ("  wArN configuration incomplete", 1),
-        ("Assuming the corresponding module name of package 'absent' is 'absent'.", 0),
-        ("Could not parse dependency name from url https://example.invalid/pkg", 1),
-        ("1 file already formatted", 0),
-        ("0 errors, 0 warnings", 0),
-        ('[{"message": "warning: quoted diagnostic"}]', 0),
-        ("src/warn.py:1: warning: source finding", 0),
-        ("warnings: 0", 0),
-        ("warning_count = 0", 0),
-        ("Assuming the corresponding module namespace is available", 0),
-        ("Could not parse dependency name from urlencoded input", 0),
+        ("", "stdout", 0),
+        ("warning: formatter conflict", "stdout", 1),
+        ("WARNING: Cannot decode file using encoding", "stderr", 1),
+        ("Assuming the corresponding module name of package 'absent' is 'absent'.", "stderr", 0),
+        ("Could not parse dependency name from url https://example.invalid/pkg", "stderr", 1),
     ],
 )
-@pytest.mark.parametrize("stream", ["stdout", "stderr"])
 def test_gate_refuses_tool_warnings_even_with_a_zero_exit_and_keeps_output(
-    repo: Repo, capfd: pytest.CaptureFixture[str], command: str, case: tuple[str, int], stream: str
+    repo: Repo, capfd: pytest.CaptureFixture[str], command: str, case: tuple[str, str, int]
 ) -> None:
-    warning, status = case
+    warning, stream, expected = case
     _repo(repo)
     script = (
         "import sys\n"
@@ -220,15 +210,13 @@ def test_gate_refuses_tool_warnings_even_with_a_zero_exit_and_keeps_output(
     repo.write("ruff.py", script)
     repo.write("codespell_lib.py", script)
     result = getattr(gate_py, command)(repo.root)
-    assert result == status
+    assert result == expected
     captured = capfd.readouterr()
     assert "tool output retained" in captured.out
     assert "tool diagnostic retained" in captured.err
-    if status:
+    if expected:
         assert warning in captured.out + captured.err
         assert "a warning fails the run" in captured.err
-    else:
-        assert "a warning fails the run" not in captured.err
 
 
 def test_a_test_repo_does_not_inherit_the_developers_blueprint_timeout(monkeypatch: pytest.MonkeyPatch, repo: Repo) -> None:

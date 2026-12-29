@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-import pytest  # noqa: TC002
 from blueprint import apply, status
 from blueprint.model import Verdict
 from blueprint.runner import run
@@ -12,6 +11,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
+    import pytest
     from blueprint.testing import Repo
 
 _ROW = "stack.node.coverage"
@@ -47,11 +47,6 @@ class _FakePnpm:
         return 0
 
 
-def test_a_node_project_with_no_coverage_tool_fails_the_coverage_row(repo: Repo) -> None:
-    _node_script_project(repo)
-    assert _row(repo) in {Verdict.FAILING, Verdict.NOT_SET_UP}
-
-
 def test_without_the_owners_yes_the_fix_is_a_diff_and_nothing_is_written(repo: Repo) -> None:
     _node_script_project(repo)
     before = (repo.root / "package.json").read_text(encoding="utf-8")
@@ -74,14 +69,10 @@ def test_with_the_owners_yes_c8_is_installed_and_the_row_passes(repo: Repo) -> N
     assert manifest["scripts"]["test"] == "c8 --check-coverage --lines 80 node --test"
     assert manifest["devDependencies"]["c8"] == "10.1.3"
     assert _row(repo) is Verdict.PASSING
-
-
-def test_a_row_that_already_passes_has_nothing_to_apply(repo: Repo) -> None:
-    _node_script_project(repo)
-    apply.apply(repo.root, _ROW, yes=True, runner=_FakePnpm(repo.root), env=repo.env)
-    again = apply.apply(repo.root, _ROW, yes=True, runner=_FakePnpm(repo.root), env=repo.env)
-    assert again.applied is False
+    again = apply.apply(repo.root, _ROW, yes=True, runner=pnpm, env=repo.env)
+    assert not again.applied
     assert again.diff == ""
+    assert pnpm.calls == [["pnpm", "add", "-D", "-E", "c8"]]
 
 
 def test_a_row_with_no_applicable_fix_says_so(repo: Repo) -> None:
@@ -152,11 +143,6 @@ class _FakePnpmBiome:
 
 def _biome_row(repo: Repo) -> Verdict:
     return next(r.verdict for r in run(repo.root, concern="tools", env=repo.env).rows if r.id == _BIOME)
-
-
-def test_eslint_and_prettier_fail_the_biome_row(repo: Repo) -> None:
-    _eslint_prettier_project(repo)
-    assert _biome_row(repo) is Verdict.FAILING
 
 
 def test_replacing_shows_removals_and_the_install_and_writes_nothing_without_yes(repo: Repo) -> None:

@@ -35,19 +35,18 @@ def _steps(repo: Repo) -> list[str]:
 
 def test_a_declared_build_folder_renders_the_build_and_the_committed_build_check(repo: Repo) -> None:
     _vite(repo)
-    module = render.parts(repo.root)[MODULE]
+    parts = render.parts(repo.root)
+    module = parts[MODULE]
     assert "\nbuild: install\n    pnpm exec vite build\n" in module
     check = module.split("\nbuild-check: install\n")[1].split("\n\n")[0]
     assert 'pnpm exec vite build --outDir "$built" --emptyOutDir --logLevel error' in check
     assert "diff -r \"$built\" '../src/app/static'" in check
     assert "trap 'rm -rf \"$built\"' EXIT" in check
     assert "just ui::build" in check
-
-
-def test_the_check_is_a_step_and_the_dev_build_is_not(repo: Repo) -> None:
-    _vite(repo)
     assert "ui::build-check" in _steps(repo)
     assert "ui::build" not in _steps(repo)
+    assert '"ui::build-check" = ["ui/*", "src/app/static/*"' in parts[INPUTS]
+    assert '"ui::build" =' not in parts[INPUTS]
 
 
 def test_a_vite_folder_with_no_declared_build_folder_gates_on_the_build_itself(repo: Repo) -> None:
@@ -64,25 +63,15 @@ def test_a_node_folder_without_vite_renders_no_build_recipe(repo: Repo) -> None:
     assert "build" not in render.parts(repo.root)[MODULE].replace("build-", "")
 
 
-def test_the_build_check_reads_the_declared_folder_too(repo: Repo) -> None:
-    _vite(repo)
-    text = render.parts(repo.root)[INPUTS]
-    assert '"ui::build-check" = ["ui/*", "src/app/static/*"' in text
-    assert '"ui::build" =' not in text
-
-
-def test_a_hand_edit_of_the_committed_build_is_an_input_of_the_check(repo: Repo) -> None:
-    _vite(repo)
-    entry = next(line for line in render.parts(repo.root)[INPUTS].splitlines() if line.startswith('"ui::build-check"'))
-    assert "src/app/static/*" in entry
-
-
 def test_the_rendered_module_is_valid_just(repo: Repo) -> None:
     _vite(repo)
     render.write(repo.root)
     dry = subprocess.run(["just", "--dry-run", "ui::build-check"], cwd=repo.root, capture_output=True, text=True, check=False)
     assert dry.returncode == 0, dry.stderr
     assert render.check(repo.root) == 0
+    rows = _framework(repo)
+    assert rows["framework.vite.build"][0] is Verdict.PASSING
+    assert rows["framework.vite.surface-integrity"][0] is Verdict.PASSING
 
 
 def test_a_flat_vite_folder_renders_flat_names_and_a_root_relative_diff(repo: Repo) -> None:
@@ -98,14 +87,6 @@ def test_a_flat_vite_folder_renders_flat_names_and_a_root_relative_diff(repo: Re
 def _framework(repo: Repo) -> dict[str, tuple[Verdict, str]]:
     rows = run(repo.root, concern="framework", env=repo.env).rows
     return {r.id: (r.verdict, r.evidence) for r in rows if r.id.startswith("framework.vite.")}
-
-
-def test_the_vite_build_row_passes_on_what_the_render_wrote(repo: Repo) -> None:
-    _vite(repo)
-    render.write(repo.root)
-    rows = _framework(repo)
-    assert rows["framework.vite.build"][0] is Verdict.PASSING
-    assert rows["framework.vite.surface-integrity"][0] is Verdict.PASSING
 
 
 def test_the_vite_rows_pass_on_the_flat_render_too(repo: Repo) -> None:
@@ -127,14 +108,6 @@ def test_a_build_folder_on_a_python_module_is_refused(repo: Repo) -> None:
     repo.write(".config/blueprint.toml", '[[module]]\npath = "backend"\nstack = "python"\nbuild = "dist"\n')
     repo.commit()
     assert any("build" in p for p in load_state(repo.root).problems)
-
-
-def test_init_writes_the_npmrc_of_a_vite_folder(repo: Repo) -> None:
-    _vite(repo)
-    assert init.npmrc_missing(repo.root) == ["ui/.npmrc"]
-    init.write_npmrc(repo.root)
-    assert (repo.root / "ui/.npmrc").read_text() == "engine-strict=true\n"
-    assert init.npmrc_missing(repo.root) == []
 
 
 def test_init_appends_to_an_existing_npmrc_and_never_overwrites_it(repo: Repo) -> None:
@@ -163,5 +136,8 @@ def test_init_writes_no_npmrc_for_a_node_folder_without_vite(repo: Repo) -> None
 def test_the_hygiene_row_passes_once_init_wrote_the_file(repo: Repo) -> None:
     _vite(repo)
     assert _framework(repo)["framework.vite.project-hygiene"][0] in {Verdict.FAILING, Verdict.NOT_SET_UP}
+    assert init.npmrc_missing(repo.root) == ["ui/.npmrc"]
     init.write_npmrc(repo.root)
+    assert (repo.root / "ui/.npmrc").read_text() == "engine-strict=true\n"
+    assert init.npmrc_missing(repo.root) == []
     assert _framework(repo)["framework.vite.project-hygiene"][0] is Verdict.PASSING

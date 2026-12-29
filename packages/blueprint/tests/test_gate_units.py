@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -12,9 +13,42 @@ from blueprint.model import Verdict
 from blueprint.runner import run
 
 if TYPE_CHECKING:
-    from pathlib import Path
-
     from blueprint.testing import Repo
+
+
+@pytest.mark.parametrize(("marks", "disabled"), [(False, False), (False, True), (True, False), (True, True)])
+def test_coverage_units_report_partial_results_and_release_runs_finish(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, marks: bool, disabled: bool
+) -> None:
+    passed = tmp_path / "passed"
+    failed = tmp_path / "failed.json"
+    monkeypatch.setenv("GATE_RUNNER_PASSED", str(passed))
+    monkeypatch.setenv("GATE_RUNNER_FAILURES", str(failed))
+    monkeypatch.setenv("GATE_TEST_FAIL_FAST", "0" if disabled else "1")
+    config = gate_units.Config((gate_units.Unit("a", ("tests/a",)), gate_units.Unit("b", ("tests/b",))), coverage="coverage")
+    stops = marks and not disabled
+    ran: list[str] = []
+
+    def execute(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        assert ("--maxfail=1" if stops else "--maxfail=0") in cmd
+        path = cmd[-1]
+        ran.append(path)
+        outcome = next((word.split("=", 1)[1] for word in cmd if word.startswith("--gate-runner-outcomes=")), None)
+        if outcome:
+            Path(outcome).write_text(json.dumps({"failed": ["tests/a/test_a.py::test_bad"] if path == "tests/a" else []}), encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, int(path == "tests/a"))
+
+    monkeypatch.setattr(subprocess, "run", execute)
+    assert (
+        unit_runner.run_units(
+            tmp_path, tmp_path / "cache", config, ["tests/a", "tests/b"], ["-s"], marks=marks, unit_keys={"a": "a", "b": "b"}
+        )
+        == 1
+    )
+    assert ran == (["tests/a"] if stops else ["tests/a", "tests/b"])
+    assert json.loads(failed.read_text()) == {"tests/a": ["tests/a/test_a.py::test_bad"]}
+    assert (passed.read_text().splitlines() if passed.exists() else []) == ([] if stops else ["tests/b"])
+
 
 _PYPROJECT = """\
 [project]
@@ -85,6 +119,7 @@ def test_test_configuration_and_parent_initializers_invalidate_keys(repo: Repo, 
     assert all(_keys(repo)[name] != before[name] for name in before)
 
 
+@pytest.mark.long
 @pytest.mark.slow(budget=45, reason="two real gate runs, each starting pytest: 13 s alone, over 20 s when other gates share the machine")
 def test_filtered_run_cannot_supply_a_plain_runs_coverage(repo: Repo, tmp_path: Path) -> None:
     _app(repo)
@@ -139,6 +174,7 @@ def test_test_settings_change_every_units_key(repo: Repo, setting: str) -> None:
     assert all(after[name] != before[name] for name in before)
 
 
+@pytest.mark.long
 @pytest.mark.parametrize("mode", ["coverage", "pytest-cov", ""])
 @pytest.mark.slow(
     budget=45,
@@ -171,14 +207,6 @@ def test_noncoverage_command_puts_configured_arguments_before_cli_arguments(repo
     repo.write("pyproject.toml", manifest)
     _, command = gate_test.commands(repo.root, whole=False, receipts=None, lease_root=None, pytest_args="-v")
     assert command[-1] == "--pytest-args=-q -m 'not slow' -v"
-
-
-def test_the_plan_is_one_line_per_unit_path_with_the_units_key(repo: Repo) -> None:
-    _app(repo)
-    config = gate_units.load(repo.root)
-    assert config is not None
-    keys = _keys(repo)
-    assert gate_units.plan(repo.root, config) == f"tests/core\t{keys['core']}\ntests/ui\t{keys['ui']}\n"
 
 
 def test_a_change_to_shared_code_reruns_every_unit_that_reaches_it(repo: Repo) -> None:
@@ -229,26 +257,7 @@ def test_the_cache_lives_in_the_shared_git_directory_one_folder_per_checkout(rep
     assert where.name != "gate-coverage"
 
 
-def test_units_with_coverage_run_through_the_unit_runner(repo: Repo) -> None:
-    _app(repo)
-    _, test = gate_test.commands(repo.root, whole=False, receipts=None, lease_root=None, pytest_args="", cache=repo.root / "c")
-    assert test[test.index("--") + 1 :][1:3] == ["-m", "blueprint.unit_runner"]
-
-
-@pytest.mark.slow(
-    budget=45,
-    reason="starts a real gate run with pytest and coverage: 2-5 s alone, 5-10x that while the gate runs the whole suite on every core",
-)
-def test_a_green_run_caches_each_units_data_and_combines_it_whole_repo(repo: Repo, tmp_path: Path) -> None:
-    _app(repo)
-    config = gate_units.load(repo.root)
-    assert config is not None
-    cache = tmp_path / "cache"
-    assert unit_runner.run_units(repo.root, cache, config, ["tests/core", "tests/ui"], [], marks=True) == 0
-    assert unit_runner.cached(cache, config, _keys(repo)) == {f"{n}:{k}" for n, k in _keys(repo).items()}
-    assert unit_runner.combine(repo.root, cache, config) == 0
-
-
+@pytest.mark.long
 @pytest.mark.slow(
     budget=45,
     reason="starts a real gate run with pytest and coverage: 2-5 s alone, 5-10x that while the gate runs the whole suite on every core",
@@ -259,6 +268,7 @@ def test_a_skipped_unit_still_counts_toward_the_floor(repo: Repo, tmp_path: Path
     assert config is not None
     cache = tmp_path / "cache"
     assert unit_runner.run_units(repo.root, cache, config, ["tests/core", "tests/ui"], [], marks=True) == 0
+    assert unit_runner.cached(cache, config, _keys(repo)) == {f"{n}:{k}" for n, k in _keys(repo).items()}
     repo.write("src/app/ui/view.py", "from app.core import add\n\ndef show():\n    return add(1, 1)\n# edit\n")
     assert unit_runner.run_units(repo.root, cache, config, ["tests/ui"], [], marks=True) == 0
     out = subprocess.run(
@@ -272,6 +282,7 @@ def test_a_skipped_unit_still_counts_toward_the_floor(repo: Repo, tmp_path: Path
     assert unit_runner.combine(repo.root, cache, config) == 0
 
 
+@pytest.mark.long
 def test_a_failing_unit_caches_nothing_and_stops_the_run(repo: Repo, tmp_path: Path) -> None:
     _app(repo)
     repo.write("tests/core/test_core.py", "def test_bad():\n    assert False\n")
@@ -282,6 +293,7 @@ def test_a_failing_unit_caches_nothing_and_stops_the_run(repo: Repo, tmp_path: P
     assert not list(cache.glob("*.cov"))
 
 
+@pytest.mark.long
 @pytest.mark.slow(
     budget=45,
     reason="starts a real gate run with pytest and coverage: 2-5 s alone, 5-10x that while the gate runs the whole suite on every core",
@@ -318,8 +330,7 @@ def test_a_justfile_that_redefines_a_rendered_recipe_fails_naming_it(repo: Repo)
     assert "test" in evidence
 
 
-@pytest.mark.parametrize("header", ['lint path=".":', 'test x="a:b":'])
-@pytest.mark.parametrize("location", ["justfile", "local.just"])
+@pytest.mark.parametrize(("header", "location"), [('lint path=".":', "justfile"), ('test x="a:b":', "local.just")])
 def test_defaulted_and_imported_recipe_shadows_are_reported(repo: Repo, header: str, location: str) -> None:
     own = header + "\n    true\n"
     if location != "justfile":
@@ -383,6 +394,7 @@ def test_a_module_imported_by_a_computed_name_widens_the_key_to_its_package(repo
     assert _keys(repo)["ui"] == before["ui"]
 
 
+@pytest.mark.long
 @pytest.mark.slow(
     budget=45,
     reason="starts a real gate run with pytest and coverage: 2-5 s alone, 5-10x that while the gate runs the whole suite on every core",
@@ -397,6 +409,7 @@ def test_parallel_coverage_data_is_joined_into_the_units_one_file(repo: Repo, tm
     assert unit_runner.combine(repo.root, cache, config) == 0
 
 
+@pytest.mark.long
 @pytest.mark.slow(
     budget=60,
     reason="three real gate runs, one pytest process per unit each: 11 s alone, 26 s beside a gate; a fake runner proves nothing",
@@ -404,7 +417,12 @@ def test_parallel_coverage_data_is_joined_into_the_units_one_file(repo: Repo, tm
 def test_a_second_run_starts_no_test_process(repo: Repo, tmp_path: Path) -> None:
     _app(repo)
     count = tmp_path / "count"
-    probe = f"from pathlib import Path\n\ndef test_ran():\n    Path({str(count)!r}).open('a').write('%s')\n"
+    probe = (
+        "import os\nfrom pathlib import Path\n\ndef test_ran(tmp_path):\n"
+        "    root = Path(os.environ['PYTEST_DEBUG_TEMPROOT']).resolve()\n"
+        "    assert root in tmp_path.resolve().parents\n"
+        f"    Path({str(count)!r}).open('a').write('%s')\n"
+    )
     repo.write("tests/core/test_core.py", "from app.core import add\n" + probe % "x" + "    assert add(1, 2) == 3\n")
     repo.write("tests/ui/test_view.py", "from app.ui import view\n" + probe % "y" + "    assert view.show() == 2\n")
 
@@ -428,10 +446,16 @@ def test_a_second_run_starts_no_test_process(repo: Repo, tmp_path: Path) -> None
     assert count.read_text() == "xyy"
 
 
-def test_a_pytest_cov_unit_never_fails_alone_on_the_whole_repo_floor(tmp_path: Path) -> None:
-    command = unit_runner._command(tmp_path, "pytest-cov", [], ("tests/a",))
-    assert "--cov-fail-under=0" in command
-    assert command.index("--cov-fail-under=0") < command.index("tests/a")
+@pytest.mark.parametrize("mode", ["pytest-cov", "coverage"])
+@pytest.mark.parametrize("args", [[], ["--gate-runner-skip-long"], ["-k", "example"]])
+def test_coverage_units_load_the_budget_policy_and_never_fail_alone_on_the_whole_repo_floor(
+    tmp_path: Path, mode: str, args: list[str]
+) -> None:
+    command = unit_runner._command(tmp_path, mode, args, ("tests/a",))
+    assert command[command.index("-p") + 1] == "gate_runner_python.lanes_plugin"
+    if mode == "pytest-cov":
+        assert "--cov-fail-under=0" in command
+        assert command.index("--cov-fail-under=0") < command.index("tests/a")
 
 
 def _golden_app(repo: Repo) -> None:
@@ -445,10 +469,10 @@ def _golden_app(repo: Repo) -> None:
     repo.write("uv.lock", "version = 1\n")
 
 
-_GOLDEN_KEYS = {"core": "978a12d6328662c03aedd39746ecf0f1", "ui": "0785155ef09e26e4c14748ce64fbed46"}
+_GOLDEN_KEYS = {"core": "a6414e192364e3e6601b8fa9dd11a6a7", "ui": "2ccb00ec754128ae44471eec457fbf04"}
 
 
-def test_a_unit_key_is_the_one_it_has_always_been(repo: Repo) -> None:
+def test_unit_keys_match_the_default_selection_policy(repo: Repo) -> None:
     _golden_app(repo)
     assert _keys(repo) == _GOLDEN_KEYS
 
@@ -632,25 +656,6 @@ def test_a_declared_override_for_a_module_recipe_passes(repo: Repo) -> None:
     verdict, evidence = _module_repo(repo, "lint:\n    biome check --project x\n")
     assert verdict is Verdict.PASSING
     assert "ui::lint" in evidence
-
-
-@pytest.mark.slow(
-    budget=45,
-    reason="starts a real gate run with pytest and coverage: 2-5 s alone, 5-10x that while the gate runs the whole suite on every core",
-)
-def test_each_gate_run_keeps_its_tmp_paths_in_a_root_of_its_own(repo: Repo, tmp_path: Path) -> None:
-    _app(repo)
-    repo.write(
-        "tests/core/test_core.py",
-        "import os\nfrom pathlib import Path\n\n"
-        "def test_tmp_path_is_under_the_runs_own_root(tmp_path):\n"
-        "    root = Path(os.environ['PYTEST_DEBUG_TEMPROOT']).resolve()\n"
-        "    assert root in tmp_path.resolve().parents\n",
-    )
-    code = gate_test.run(
-        repo.root, whole=False, receipts=tmp_path / "r.json", lease_root=tmp_path / "leases", cache=tmp_path / "cache", env=repo.env
-    )
-    assert code == 0
 
 
 def test_reads_skip_bytecode_so_the_key_repeats(repo: Repo) -> None:

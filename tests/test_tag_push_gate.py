@@ -20,6 +20,7 @@ def _git(repo: Path, *args: str) -> str:
 
 def _release(repo: Path, version: str) -> None:
     (repo / "packages" / "pkg").mkdir(parents=True, exist_ok=True)
+    (repo / "pyproject.toml").write_text('[tool.uv.workspace]\nmembers = ["packages/*"]\n')
     (repo / "packages" / "pkg" / "pyproject.toml").write_text(f'[project]\nname = "pkg"\nversion = "{version}"\n', encoding="utf-8")
     _git(repo, "add", "-A")
     _git(repo, "commit", "-qm", f"release {version}")
@@ -32,6 +33,7 @@ def repo(tmp_path: Path) -> Path:
     _git(work, "init", "-q", "-b", "main")
     for tool in ("tag_check", "exemption"):
         shutil.copytree(ROOT / "tools" / tool, work / "tools" / tool, ignore=shutil.ignore_patterns("__pycache__"))
+    shutil.copytree(ROOT / "tools/workspace", work / "tools/workspace", ignore=shutil.ignore_patterns("__pycache__"))
     _release(work, "0.1.0")
     return work
 

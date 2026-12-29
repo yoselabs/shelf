@@ -152,7 +152,7 @@ Add `[arg('<param>', pattern='a|b')]` to a recipe whose parameter the body compa
 
 `uv lock` fails on a shelf package that no longer exists at the new tag, before the new engine can say why. So judge the pins first, with the engine at the target tag:
 
-1. `uvx --from "git+https://github.com/yoselabs/shelf@blueprint-vX.Y.Z#subdirectory=packages/blueprint" blueprint --repo . --concern stack`: `stack.shelf-sources` names each package that was **renamed** (its new name) or **removed** (what replaces it), from `shelf_sources.toml`.
+1. `uvx --from "git+https://github.com/yoselabs/shelf@blueprint-vX.Y.Z#subdirectory=packages/blueprint" blueprint --repo . --concern stack`: the subdirectory depends on the tag (`packages/blueprint` or `python/blueprint`). `stack.shelf-sources` names each package that was **renamed** (its new name) or **removed** (what replaces it), from `shelf_sources.toml`. The target engine's release inventory supplies each package's subdirectory; an upgrade moves that path together with the tag.
 2. A renamed package: rename the dependency, its `[tool.uv.sources]` key and `packages/<name>` folder, and the module (`any_gate` becomes `gate_runner`); `blueprint apply` rewrites the pyproject lines.
 3. A removed package: move off it. Until then hold it at its own last tag (`argparse-mcp-v0.1.0`); a held removed package is not counted as a second snapshot tag.
 4. Then set every other shelf source to `blueprint-vX.Y.Z`, `uv lock`, `uv sync --locked`, `uv run blueprint gate render`, and audit.

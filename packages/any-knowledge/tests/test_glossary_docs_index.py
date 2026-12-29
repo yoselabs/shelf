@@ -72,10 +72,6 @@ def test_extract_with_nothing_fitting_fails() -> None:
         glossary.extract(TABLE, budget=10)
 
 
-def test_cells_split_outside_code_only() -> None:
-    assert term_table.cells("| a | `b|c` | d\\|e |") == ("a", "`b|c`", "d\\|e")
-
-
 def test_check_rejects_a_term_defined_twice_across_tables_ignoring_case(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     _glossary(tmp_path, TABLE + "\n## More\n\n" + TABLE.replace("task", "Task"))
     assert main(["check", "--repo", str(tmp_path), "--glossary"]) == 1

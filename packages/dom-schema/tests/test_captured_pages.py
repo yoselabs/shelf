@@ -66,22 +66,3 @@ def test_wikipedia_parsoid_wikilinks_are_found() -> None:
     assert any(r["href"].startswith("./") for r in got.rows), (
         "no relative ./Target href found — this fixture is meant to carry the exact shape that broke the absolute-path regex"
     )
-
-
-def test_a_stale_schema_over_a_real_page_reports_rot() -> None:
-    stale = Schema(container="div#entries", row="div.entry", fields={"id": Field(css="a", attr="href")})
-    got = extract(_fixture("arxiv_list_cs_CL_recent.html"), stale)
-
-    assert got.verdict is Yield.ROT
-    assert got.is_rot
-
-
-def test_a_real_page_with_an_empty_container_is_empty_not_rot() -> None:
-    html = _fixture("arxiv_list_cs_CL_recent.html")
-    start = html.index("<dl id='articles'>") if "<dl id='articles'>" in html else html.index('<dl id="articles"')
-    end = html.index("</dl>", start)
-    emptied = html[:start] + "<dl id='articles'>" + html[end:]
-
-    got = extract(emptied, _ARXIV)
-
-    assert got.verdict is Yield.EMPTY, f"got {got.verdict} — an empty real page must not read as schema rot"

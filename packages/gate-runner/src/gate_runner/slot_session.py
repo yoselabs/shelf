@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import io
 import json
-from contextlib import ExitStack
+import signal
+import threading
+from contextlib import ExitStack, contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol, Self, TextIO, TypedDict
 
@@ -13,11 +15,13 @@ from gate_runner.runner import RunResult, run_runner
 from gate_runner.slot_queue import estimate
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Generator, Mapping
 
 
 class SlotSession:
-    def __init__(self, notice: Callable[[str], None], show: Callable[[str], None], env: Mapping[str, str]) -> None:
+    def __init__(
+        self, notice: Callable[[str], None], show: Callable[[str], None], env: Mapping[str, str], *, stop: threading.Event | None = None
+    ) -> None:
         self.stack = ExitStack()
         self.waited: float | None = None
         self.planned = 0
@@ -26,6 +30,7 @@ class SlotSession:
         self.wait_total = 0.0
         self.ran = self.total = 0
         self.env = env
+        self.stop = stop
 
     def acquire(self, root: Path, *, slots: int | None, env: Mapping[str, str], label: str, say: Callable[[str], None]) -> float:
         if self.waited is None:
@@ -61,7 +66,12 @@ class SlotSession:
         self.record(wait=waited, ran=len(todo), total=total)
         if not todo:
             return todo, None
-        env = {**scrub(self.env), "GATE_RUNNER_PASSED": str(passed), "GATE_LEASE_ROOT": str(root)}
+        env = {
+            **scrub(self.env),
+            "GATE_RUNNER_PASSED": str(passed),
+            "GATE_RUNNER_FAILURES": str(passed.with_suffix(".failures.json")),
+            "GATE_LEASE_ROOT": str(root),
+        }
         return todo, run_runner(
             args.runner,
             [path for path, _ in todo],
@@ -71,11 +81,31 @@ class SlotSession:
             stall=args.stall,
             on_output=self.show,
             env=env,
+            stop=self.stop,
         )
 
 
 class SeriesError(GateError, ValueError):
     pass
+
+
+@contextmanager
+def test_signals(stop: threading.Event) -> Generator[None]:
+    if threading.current_thread() is not threading.main_thread():
+        yield
+        return
+    previous = {number: signal.getsignal(number) for number in (signal.SIGTERM, signal.SIGHUP)}
+
+    def cancel(_number: int, _frame: object) -> None:
+        stop.set()
+
+    try:
+        for number in previous:
+            signal.signal(number, cancel)
+        yield
+    finally:
+        for number, handler in previous.items():
+            signal.signal(number, handler)
 
 
 class RunArguments(Protocol):

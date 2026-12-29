@@ -29,8 +29,9 @@ def _locked_linters(repo: Path) -> dict[str, str]:
 
 
 def snapshot(shelf: Path) -> dict[str, object]:
-    config = _load(shelf / "pyproject.toml")
-    return {"linters": _locked_linters(shelf), "shelf-size": toml_table(config, "tool", "shelf-size")}
+    folder = shelf / (python_folder(shelf) or ".")
+    config = _load(folder / "pyproject.toml")
+    return {"linters": _locked_linters(folder), "shelf-size": toml_table(config, "tool", "shelf-size")}
 
 
 def toml_value(item: object) -> str:
@@ -53,7 +54,7 @@ def render(snap: dict[str, object]) -> str:
 
 
 def is_shelf(repo: Path) -> bool:
-    return (repo / "packages" / "blueprint" / "src" / "blueprint" / REFERENCE.name).is_file()
+    return any((repo / base / "blueprint" / "src" / "blueprint" / REFERENCE.name).is_file() for base in ("packages", "python", "."))
 
 
 def size_drift(reference: dict[str, object], consumer: dict[str, object]) -> list[str]:

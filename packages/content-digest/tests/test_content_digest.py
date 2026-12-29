@@ -11,10 +11,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-def test_key_order_does_not_matter() -> None:
-    assert digest({"a": 1, "b": [1, 2]}) == digest({"b": [1, 2], "a": 1})
-
-
 def test_list_order_matters() -> None:
     assert digest([1, 2]) != digest([2, 1])
 

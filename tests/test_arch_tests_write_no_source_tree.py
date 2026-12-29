@@ -168,7 +168,7 @@ WRITES_TREE = Rule(
     _writes,
     _ALLOWED,
     kinds=("kept",),
-    scope=("packages/*/tests/**/*.py", "tests/**/*.py"),
+    scope=("{member}/tests/**/*.py", "tests/**/*.py"),
 )
 
 

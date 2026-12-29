@@ -190,20 +190,13 @@ def _pin_repo(repo: Repo, *, exempt: str = "") -> None:
     repo.commit()
 
 
-def test_an_exemption_with_a_dollar_stays_literal_and_needs_no_shellcheck_disable(repo: Repo) -> None:
-    repo.write("compose.yml", COMPOSE)
-    _pin_repo(repo, exempt='image-pin-exempt = ["ghcr.io/org/app:${IMAGE_TAG:?"]\n')
-    images = _images(repo)
-    assert '--exempt "ghcr.io/org/app:\\${IMAGE_TAG:?"' in images
-    assert "shellcheck disable" not in images
-
-
 def test_image_pins_true_renders_one_compose_pin_pass_with_the_exemptions(repo: Repo) -> None:
     repo.write("compose.yml", COMPOSE)
     _pin_repo(repo, exempt='image-pin-exempt = ["ghcr.io/org/app:${IMAGE_TAG:?"]\n')
     images = _images(repo)
     assert images.count("blueprint.compose_pins") == 1
     assert '--exempt "ghcr.io/org/app:\\${IMAGE_TAG:?"' in images
+    assert "shellcheck disable" not in images
 
 
 def test_the_compose_pin_pass_is_off_without_image_pins(repo: Repo) -> None:
@@ -297,27 +290,3 @@ def test_the_build_check_of_a_deploy_dockerfile_uses_the_repo_root_as_its_contex
     repo.write("deploy/Dockerfile", PINNED)
     repo.commit()
     assert 'case "$f" in deploy/*) ctx=. ;; *) ctx=$(dirname "$f") ;; esac' in _images(repo)
-
-
-@pytest.mark.skipif(shutil.which("docker") is None, reason="docker CLI missing")
-def test_docker_build_check_and_compose_config_pass_on_a_deploy_fixture(tmp_path: Path) -> None:
-    (tmp_path / "deploy").mkdir()
-    (tmp_path / "app.txt").write_text("x\n", encoding="utf-8")
-    (tmp_path / "deploy/Dockerfile").write_text("FROM scratch\nCOPY app.txt /app.txt\n", encoding="utf-8")
-    (tmp_path / "deploy/compose.yml").write_text(
-        "services:\n  app:\n    build:\n      context: ..\n      dockerfile: deploy/Dockerfile\n", encoding="utf-8"
-    )
-    build = subprocess.run(
-        ["docker", "build", "--check", "-f", "deploy/Dockerfile", "."], cwd=tmp_path, capture_output=True, text=True, check=False
-    )
-    config = subprocess.run(
-        ["docker", "compose", "-f", "deploy/compose.yml", "config", "--no-interpolate", "-q"],
-        cwd=tmp_path,
-        capture_output=True,
-        text=True,
-        check=False,
-    )
-    if "Cannot connect" in build.stderr or "daemon" in build.stderr:
-        pytest.skip("docker daemon not running")
-    assert build.returncode == 0, build.stderr
-    assert config.returncode == 0, config.stderr

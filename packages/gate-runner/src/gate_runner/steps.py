@@ -18,10 +18,14 @@ from gate_runner.errors import StoppedError
 from gate_runner.heartbeat import HEARTBEAT, Beat, cut
 from gate_runner.notice import announce
 from gate_runner.recap import recap
+from gate_runner.step_types import Report, Step
+from gate_runner.test_cancellation import TestCancellation
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Collection, Mapping, Sequence
     from contextlib import AbstractContextManager
+
+__all__ = ["Report", "Step", "failure_lines", "header", "note", "recordable", "render", "run_and_report", "run_steps", "seconds_line"]
 
 STEP_BUDGET = 60.0
 STEP_LIMIT = 3600.0
@@ -32,31 +36,6 @@ SHOWN_TAIL = 10
 TIMED_OUT = 124
 INFRASTRUCTURE = 70
 INTERNAL = 70
-
-
-@dataclass(frozen=True)
-class Step:
-    name: str
-    returncode: int
-    seconds: int
-    log: str
-    stopped: bool = False
-    log_path: str = ""
-
-
-@dataclass(frozen=True)
-class Report:
-    steps: tuple[Step, ...]
-    total: int
-    queued: int = 0
-
-    @property
-    def failed(self) -> tuple[Step, ...]:
-        return tuple(step for step in self.steps if step.returncode != 0 and not step.stopped)
-
-    @property
-    def not_judged(self) -> tuple[Step, ...]:
-        return tuple(step for step in self.steps if step.stopped)
 
 
 def seconds_line(report: Report) -> str:
@@ -118,6 +97,15 @@ class _Hooks:
     saying: threading.Lock = field(default_factory=threading.Lock)
     heard: threading.Lock = field(default_factory=threading.Lock)
 
+    def begin(self, name: str) -> None:
+        if self.started is not None:
+            self.started(name)
+
+    def launch(self, shown: str, log: Path, beat: Beat | None) -> None:
+        self.say(f"gate {shown}: running")
+        if beat is not None:
+            beat.start(shown, str(log))
+
     def say(self, line: str) -> None:
         if self.progress is not None:
             with self.saying:
@@ -130,7 +118,9 @@ class _Hooks:
             self.ended(step)
         return step
 
-    def finish(self, step: Step, shown: str, halt: threading.Event | None) -> None:
+    def finish(self, step: Step, shown: str, halt: threading.Event | None, beat: Beat | None) -> None:
+        if beat is not None:
+            beat.stop(shown)
         verdict = "stop" if step.stopped else ("pass" if step.returncode == 0 else f"FAIL (exit {step.returncode})")
         self.say(f"gate {shown}: {verdict} {step.seconds}s")
         if self.ended is not None:
@@ -163,35 +153,38 @@ def run_steps(
     ended: Callable[[Step], None] | None = None,
     labels: Mapping[str, str] | None = None,
     heavy: Collection[str] = (),
+    test_steps: Collection[str] = (),
+    static_steps: Collection[str] = (),
     slot: Callable[[str, threading.Event], AbstractContextManager[dict[str, str]]] | None = None,
 ) -> Report:
     own = terminal is None
     tty = os.dup(2) if own else terminal
-    child_env = announce(env, tty)
     results: dict[str, Step] = {}
     skipped = dict(skip or {})
     began = time.monotonic()
     stopper = halt if halt is not None else threading.Event()
     hooks = _Hooks(progress, started, ended, on_done, labels)
+    test_stop = TestCancellation(stopper, test_steps, static_steps)
     beat = Beat(heartbeat, progress) if progress is not None and heartbeat > 0 else None
 
     with tempfile.TemporaryDirectory() as scratch:
+        child_env = {**announce(env, tty), "GATE_RUN_CACHE": str(Path(scratch) / "plans")}
         folder = logs if logs is not None else Path(scratch)
 
         def one(name: str) -> None:
             shown = _label(labels, name)
-            if hooks.started is not None:
-                hooks.started(name)
+            hooks.begin(name)
             if name in skipped:
                 results[name] = hooks.skipped(name, shown, skipped[name])
                 return
             began_step = time.monotonic()
             log = folder / f"{name}.log"
+            stop = test_stop.for_step(name)
             try:
-                with slot(name, stopper) if slot is not None and name in heavy else nullcontext(dict[str, str]()) as extra:
-                    hooks.say(f"gate {shown}: running")
-                    if beat is not None:
-                        beat.start(shown, str(log))
+                test_stop.raise_if_stopped(stopped=stop.is_set())
+                with slot(name, stop) if slot is not None and name in heavy else nullcontext(dict[str, str]()) as extra:
+                    test_stop.raise_if_stopped(stopped=stop.is_set())
+                    hooks.launch(shown, log, beat)
                     code, stopped = _run_step(
                         name,
                         log,
@@ -200,7 +193,7 @@ def run_steps(
                         env=step_opens.env_for(name, opens, {**child_env, **extra}) if opens is not None else {**child_env, **extra},
                         tty=tty,
                         limit=step_limit,
-                        stop=stopper,
+                        stop=stop,
                         heard=(lambda: beat.heard(shown)) if beat is not None else (lambda: None),
                     )
                 text = log.read_text(errors="replace")  # lossy-ok: display
@@ -209,10 +202,9 @@ def run_steps(
                 step = Step(name, 143, int(time.monotonic() - began_step), "gate: stopped while waiting for a heavy slot\n", stopped=True)
             except Exception as err:  # noqa: BLE001
                 step = Step(name, INTERNAL, int(time.monotonic() - began_step), f"gate: internal error running {name}: {err!r}\n")
-            if beat is not None:
-                beat.stop(shown)
             results[name] = step
-            hooks.finish(step, shown, halt)
+            test_stop.finished(step)
+            hooks.finish(step, shown, halt, beat)
 
         done = threading.Event()
         if beat is not None:
@@ -221,6 +213,7 @@ def run_steps(
             _run_threads(names, one, stopper)
         finally:
             done.set()
+        test_stop.explain(results, folder, labels=labels, ended=hooks.ended, keep_logs=logs is not None)
     if own:
         os.close(tty)
     return Report(tuple(results[name] for name in names), int(time.monotonic() - began))
@@ -342,10 +335,13 @@ def render(
         lines.append(
             f"gate: ⚠ {report.total}s is over the {gate_budget:g}s gate budget: find the slow step above{f' ({load})' if load else ''}"
         )
-    if report.not_judged:
+    for step in report.not_judged:
+        if step.log.startswith("not run "):
+            lines.append(step.log.splitlines()[0])
+    if any(not step.log.startswith("not run ") for step in report.not_judged):
         lines.append(
             "gate: not judged (stopped by --fail-fast, run without it to see them): "
-            + " ".join(_label(labels, s.name) for s in report.not_judged)
+            + " ".join(_label(labels, s.name) for s in report.not_judged if not s.log.startswith("not run "))
         )
     verdict = (
         "FAIL " + " ".join(_label(labels, step.name) for step in report.failed)
@@ -390,6 +386,8 @@ def run_and_report(
     started: Callable[[str], None] | None = None,
     ended: Callable[[Step], None] | None = None,
     heavy: Collection[str] = (),
+    test_steps: Collection[str] = (),
+    static_steps: Collection[str] = (),
     slot: Callable[[str, threading.Event], AbstractContextManager[dict[str, str]]] | None = None,
     load: Callable[[], str] | None = None,
     outline: Callable[..., list[str]] | None = None,
@@ -430,6 +428,8 @@ def run_and_report(
         ended=ended,
         labels=labels,
         heavy=heavy,
+        test_steps=test_steps,
+        static_steps=static_steps,
         slot=slot,
     )
     report = replace(report, queued=round(queued))
@@ -446,6 +446,10 @@ def run_and_report(
     if opens is not None:
         for line in step_opens.lines(step_opens.collect(opens, names)):
             say(line)
+    return _exit_code(report)
+
+
+def _exit_code(report: Report) -> int:
     if report.failed and all(step.returncode == INTERNAL for step in report.failed):
         return INFRASTRUCTURE
     return 1 if report.failed or report.not_judged else 0

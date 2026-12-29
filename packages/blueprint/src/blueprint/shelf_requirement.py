@@ -42,17 +42,22 @@ def retag(requirement: str, target_tag: str) -> Move:
     scheme, _, rest = url.partition("://")
     ref = rest.partition("/")[2].partition("@")[2]
     fragment = (match["fragment"] or "").removeprefix("#").split("&")
-    pin = f"git+{shelf_sources.canonical_url()}@{target_tag}#subdirectory=packages/{name}"
+    if name not in shelf_snapshot.packaged_versions():
+        return _refusal(name, "absent from the target inventory", "review the dependency before upgrading")
+    directory = shelf_snapshot.subdirectory(name)
+    pin = f"git+{shelf_sources.canonical_url()}@{target_tag}#subdirectory={directory}"
+    held_directory = next((p.removeprefix("subdirectory=") for p in fragment if p.startswith("subdirectory=")), None)
     for broken, why in (
         (not scheme.startswith("git+"), f"{url} is not a git+ requirement"),
         (
             not ref.startswith(_SNAPSHOT_PREFIX) and shelf_snapshot.per_package(ref) != (name, ref.rpartition("-v")[2]),
             f"pinned to {ref or 'no ref'}, not a blueprint-v snapshot or a {name}-v<version> tag",
         ),
-        (f"subdirectory=packages/{name}" not in fragment, f"subdirectory must be packages/{name}"),
+        (not shelf_snapshot.accepts_subdirectory(name, held_directory), f"subdirectory must be {directory}"),
     ):
         if broken:
             return _refusal(name, why, f"write it as {pin}, or drop it and rely on the [tool.uv.sources] entry")
-    if ref == target_tag:
+    if ref == target_tag and held_directory == directory:
         return Move()
-    return Move(after=requirement[: match.start("url") + len(url) - len(ref)] + target_tag + requirement[match.end("url") :])
+    moved_fragment = "#" + "&".join(f"subdirectory={directory}" if p.startswith("subdirectory=") else p for p in fragment)
+    return Move(after=requirement[: match.start("url") + len(url) - len(ref)] + target_tag + moved_fragment + match["tail"])

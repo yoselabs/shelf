@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+from pathlib import Path
 from typing import TYPE_CHECKING, TypedDict
+
+from gate_runner_python.graph import member_dirs, owner
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -21,21 +24,25 @@ class Summary(TypedDict):
     packages: dict[str, float]
 
 
-IN_PACKAGE = 2
-
-
 def package_of(nodeid: str) -> str:
-    parts = nodeid.split("::", 1)[0].split("/")
-    if parts[0] == "packages" and len(parts) > IN_PACKAGE:
-        return f"packages/{parts[1]}"
+    return _package(nodeid, member_dirs(Path.cwd()))
+
+
+def _package(nodeid: str, directories: dict[str, str]) -> str:
+    path = nodeid.split("::", 1)[0]
+    if (package := owner(path, directories)) is not None:
+        return directories[package]
+    parts = path.split("/")
     return parts[0] if len(parts) > 1 else "."
 
 
 def summarize(seconds: Mapping[str, float], keep: int = 20) -> Summary:
     ranked = sorted(seconds.items(), key=lambda item: -item[1])
     per: dict[str, float] = {}
+    directories = member_dirs(Path.cwd())
     for nodeid, secs in seconds.items():
-        per[package_of(nodeid)] = round(per.get(package_of(nodeid), 0.0) + secs, 2)
+        package = _package(nodeid, directories)
+        per[package] = round(per.get(package, 0.0) + secs, 2)
     return {
         "slowest": [{"test": nodeid, "seconds": round(secs, 2)} for nodeid, secs in ranked[:keep]],
         "top5": [f"{secs:.1f}s {nodeid}" for nodeid, secs in ranked[:TOP]],

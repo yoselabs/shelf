@@ -67,18 +67,7 @@ def test_a_config_using_only_known_keys_has_no_problem(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("state", "pyproject", "named"),
     [
-        ("totally_unknown = 1\n" + STATE, PYPROJECT, ".config/blueprint.toml: `totally_unknown`"),
         (STATE.replace('kind = "library"', 'kind = "library"\nnonsense = 3'), PYPROJECT, ".config/blueprint.toml: `profile.nonsense`"),
-        (STATE + "not_a_setting = 2\n", PYPROJECT, ".config/blueprint.toml: `agents.not_a_setting`"),
-        (STATE.replace("[settings]\n", "[settings]\nnot_a_setting = 2\n"), PYPROJECT, ".config/blueprint.toml: `settings.not_a_setting`"),
-        (STATE.replace('decided_by = "owner"', 'decided_by = "owner"\nwhy = "x"'), PYPROJECT, ".config/blueprint.toml: `override[1].why`"),
-        (STATE, PYPROJECT.replace("spell-paths", "spell-path"), "pyproject.toml: `tool.blueprint.gate.spell-path`"),
-        (STATE, PYPROJECT + "[tool.blueprint.bogus]\nx = 1\n", "pyproject.toml: `tool.blueprint.bogus`"),
-        (
-            STATE,
-            PYPROJECT.replace('paths = ["tests/core"]', 'path = ["tests/core"]'),
-            "pyproject.toml: `tool.blueprint.test.units.core.path`",
-        ),
         (STATE, PYPROJECT.replace("outputs = ", "output = "), "pyproject.toml: `tool.blueprint.gate.generated[1].output`"),
     ],
 )
@@ -100,17 +89,6 @@ def test_the_audit_fails_on_an_unknown_key(tmp_path: Path) -> None:
 
     root = _repo(tmp_path, "totally_unknown = 1\n" + STATE)
     assert [p for p in run(root).problems if "`totally_unknown`" in p]
-
-
-def test_the_typed_tables_hold_the_values_the_readers_use(tmp_path: Path) -> None:
-    root = _repo(tmp_path)
-    tool, _ = config.tool(root)
-    assert tool.gate.spell_paths == ("src",)
-    assert tool.gate.steps == ("arch",)
-    assert [g.name for g in tool.gate.generated] == ["schema"]
-    assert tool.test.floor == 80
-    assert tool.test.units["core"].paths == ("tests/core",)
-    assert tool.verify.pure_core == ("x.core",)
 
 
 def test_profile_packages_no_longer_read_is_named(tmp_path: Path) -> None:

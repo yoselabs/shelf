@@ -9,6 +9,7 @@ from stream_proc import run as run_process
 from gate_runner.errors import GateError
 
 if TYPE_CHECKING:
+    import threading
     from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
@@ -38,9 +39,18 @@ def run_runner(
     stall: float = RUNNER_STALL_S,
     on_output: Callable[[str], None] | None = None,
     env: Mapping[str, str] | None = None,
+    stop: threading.Event | None = None,
 ) -> RunResult:
     result = run_process(
-        [*runner, *units], cwd=cwd, env=env, on_stdout=on_output, on_stderr=on_output, timeout=wall, idle=idle, stall=stall or None
+        [*runner, *units],
+        cwd=cwd,
+        env=env,
+        on_stdout=on_output,
+        on_stderr=on_output,
+        timeout=wall,
+        idle=idle,
+        stall=stall or None,
+        stop=stop,
     )
     return RunResult(result.returncode, result.timed_out)
 

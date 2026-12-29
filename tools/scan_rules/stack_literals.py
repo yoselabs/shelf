@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 
     from any_arch import Hit, Source
 
-_PREFIX = "packages/blueprint/src/blueprint/"
+_PREFIX = "/src/blueprint/"
 _NAMES = (
     "python", "uv", "ruff", "pytest", "pyrefly", "pyproject", "node", "npm", "pnpm", "vite", "biome", "eslint", "knip",
     "typescript", "dotnet", "cargo", "package.json", "import-linter", "importlinter",
@@ -32,7 +32,7 @@ _OWNER_MODULES = frozenset(
 
 
 def _is_owner(rel: str) -> bool:
-    inner = rel.removeprefix(_PREFIX)
+    inner = rel.split(_PREFIX, 1)[-1]
     return inner.startswith(_OWNER_PREFIXES) or inner.removesuffix(".py") in _OWNER_MODULES
 
 
@@ -47,12 +47,12 @@ def _docstrings(tree: ast.Module) -> set[int]:
 
 
 def _literals(source: Source) -> Iterator[Hit]:
-    if not source.rel.startswith(_PREFIX) or _is_owner(source.rel):
+    if source.package != "blueprint" or _PREFIX not in source.rel or _is_owner(source.rel):
         return
     skip = _docstrings(source.tree)
     for node in ast.walk(source.tree):
         if isinstance(node, ast.Constant) and isinstance(node.value, str) and id(node) not in skip and _TOKEN.search(node.value):
-            yield source.rel.removeprefix(_PREFIX), node.lineno
+            yield source.rel.split(_PREFIX, 1)[1], node.lineno
 
 
 STACK_LITERALS = Rule(
@@ -60,5 +60,5 @@ STACK_LITERALS = Rule(
     "a generic blueprint module names a stack or tool: use the stack's seam (audit 2026-12-22, R4 to R6), or lower the baseline",
     _literals,
     rows("baseline of 2026-12-22, shrink-only: cleared by refactors R4 (Toolchain), R5 (Step record), R6 (Stack seam)", *BASELINE.items()),
-    scope=("packages/blueprint/src/blueprint/**/*.py",),
+    scope=("{member}/src/blueprint/**/*.py",),
 )

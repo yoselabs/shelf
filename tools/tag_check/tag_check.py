@@ -32,21 +32,23 @@ if TYPE_CHECKING:
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "exemption"))
 from exemption import lapsed, reason_of
 
-ALLOW_FILE = Path(__file__).resolve().parents[2] / ".config" / "tag-check" / "allow.toml"
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+from tools.workspace import repository, revision_members
+
+ALLOW_FILE = repository(Path(__file__).resolve().parents[2]) / ".config" / "tag-check" / "allow.toml"
 GIT_TIMEOUT = 60.0
 
 
 def git(repo: Path, *args: str) -> str | None:
     try:
-        done = subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=False, timeout=GIT_TIMEOUT)
+        done = subprocess.run(["git", *args], cwd=repository(repo), capture_output=True, text=True, check=False, timeout=GIT_TIMEOUT)
     except subprocess.TimeoutExpired:
         return None
     return done.stdout if done.returncode == 0 else None
 
 
 def versions(repo: Path, rev: str) -> dict[str, str]:
-    listing = git(repo, "ls-tree", "--name-only", rev, "packages/") or ""
-    names = [path.removeprefix("packages/") for path in listing.splitlines()]
+    names = revision_members(repo, rev, git)
     read = versions_at(repo, [(rev, name) for name in names])
     return {name: version for name in names if (version := read[rev, name]) is not None}
 
@@ -79,16 +81,20 @@ _TAG = re.compile(r"(?P<name>.+)-v(?P<version>\d+\.\d+\.\d+)")
 
 
 def versions_at(repo: Path, specs: list[tuple[str, str]]) -> dict[tuple[str, str], str | None]:
-    if not specs:
-        return {}
-    wanted = "".join(f"{rev}:packages/{name}/pyproject.toml\n" for rev, name in specs).encode()
+    directories = {rev: revision_members(repo, rev, git) for rev in {rev for rev, _ in specs}}
+    out: dict[tuple[str, str], str | None] = dict.fromkeys(specs)
+    resolved = [(rev, name) for rev, name in specs if name in directories[rev]]
+    if not resolved:
+        return out
+    wanted = "".join(f"{rev}:{directories[rev][name]}/pyproject.toml\n" for rev, name in resolved).encode()
     try:
-        done = subprocess.run(["git", "cat-file", "--batch"], cwd=repo, input=wanted, capture_output=True, check=False, timeout=GIT_TIMEOUT)
+        done = subprocess.run(
+            ["git", "cat-file", "--batch"], cwd=repository(repo), input=wanted, capture_output=True, check=False, timeout=GIT_TIMEOUT
+        )
     except subprocess.TimeoutExpired:
-        return dict.fromkeys(specs)
-    out: dict[tuple[str, str], str | None] = {}
+        return out
     at = 0
-    for spec in specs:
+    for rev, name in resolved:
         end = done.stdout.index(b"\n", at)
         header = done.stdout[at:end].split()
         at = end + 1
@@ -98,7 +104,7 @@ def versions_at(repo: Path, specs: list[tuple[str, str]]) -> dict[tuple[str, str
             text = done.stdout[at : at + size].decode("utf-8", errors="replace")  # lossy-ok: display
             at += size + 1
         version = tomllib.loads(text)["project"].get("version") if text else None
-        out[spec] = version if isinstance(version, str) else None
+        out[rev, name] = version if isinstance(version, str) else None
     return out
 
 

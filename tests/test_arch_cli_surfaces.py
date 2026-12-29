@@ -89,7 +89,7 @@ ARGPARSE = Rule(
     "build the CLI on verb-cli, or list the file with a reason",
     _imports_argparse,
     _ALLOWED,
-    scope=("packages/*/src/**/*.py", "tools/**/*.py"),
+    scope=("{member}/src/**/*.py", "tools/**/*.py"),
 )
 
 

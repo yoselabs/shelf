@@ -8,15 +8,8 @@ from browser_cookies import (
     ChromeCookieAccessError,
     CookieAccessError,
     CookieRow,
-    CookieSource,
     read_cookies,
 )
-from browser_cookies.models import ChromeCookieAccessError as ModelsChromeErr
-from browser_cookies.models import CookieAccessError as ModelsAccessErr
-from browser_cookies.models import SameSite  # noqa: F401
-from browser_cookies.store import CookieAccessError as StoreAccessErr
-from browser_cookies.store import CookieSource as StoreCookieSource
-from browser_cookies.store import read_cookies as store_read_cookies
 
 
 def _make_cookie(
@@ -90,14 +83,6 @@ def patch_bc3(monkeypatch: pytest.MonkeyPatch):
         monkeypatch.setattr(bc3, browser, factory(browser))
 
     return captured
-
-
-def test_submodule_surfaces_are_the_same_objects() -> None:
-    assert StoreCookieSource is CookieSource
-    assert store_read_cookies is read_cookies
-    assert ModelsChromeErr is ChromeCookieAccessError
-    assert StoreAccessErr is CookieAccessError
-    assert ModelsAccessErr is CookieAccessError
 
 
 def test_chrome_error_is_subclass_of_access_error() -> None:

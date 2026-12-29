@@ -10,6 +10,8 @@ from pathlib import Path
 
 from blueprint import config, gate_py, gate_units, toolchain, unit_runner
 from blueprint.config import tool as blueprint_tool
+from blueprint.model import without_git_location
+from blueprint.projects import python_members
 from blueprint.scratch_root import scratch_root
 
 DEFAULT_PYTEST_ARGS = "-p no:cov"
@@ -55,7 +57,7 @@ def whole_suite_plan() -> str:
 
 
 def is_workspace(repo: Path) -> bool:
-    return any(repo.glob("packages/*/pyproject.toml"))
+    return bool(python_members(repo))
 
 
 def shared_git_dir(repo: Path) -> Path:
@@ -141,6 +143,8 @@ def commands(
         settings = gate_units.read_config(repo)
         base = settings.every_mark() if whole or only else settings.arguments()
         pytest_args = shlex.join([*base, *(["-m", only] if only else []), *shlex.split(pytest_args)])
+        if whole:
+            pytest_args = shlex.join([*shlex.split(pytest_args), "--maxfail=0"])
         workers = blueprint_tool(repo)[0].test.workers
         test += [
             "--",
@@ -171,6 +175,14 @@ def _cov_off(repo: Path, extra: str) -> bool:
     return any(a == "-pno:cov" or (a == "no:cov" and i > 0 and words[i - 1] == "-p") for i, a in enumerate(words))
 
 
+def _environment(repo: Path, env: dict[str, str], *, whole: bool) -> dict[str, str]:
+    child = {**env, **gate_units.read_config(repo).env}
+    child.setdefault("GATE_TEST_BUDGET", "warn")
+    if whole:
+        child.update(GATE_BACKGROUND="1", GATE_TEST_BUDGET="strict")
+    return child
+
+
 def run(
     repo: Path,
     *,
@@ -182,10 +194,12 @@ def run(
     execute: Execute = _execute,
     cache: Path | None = None,
 ) -> int:
+    env = without_git_location(env)
     config = None if is_workspace(repo) else gate_units.load(repo)
     measuring = config is not None and bool(config.coverage)
     filtered = bool(pytest_args and shlex.split(pytest_args))
     args, floor = _arguments(repo, pytest_args, whole=whole, measuring=measuring)
+    args = _failure_limit(args, env, enabled=not (whole or filtered or measuring))
     named, args, outside = _narrowed_to(repo, config, args) if filtered else ([], args, [])
     if config is not None and (problems := _problems(repo, config, outside)):
         sys.stderr.write("blueprint: " + "; ".join(problems) + "\n")
@@ -208,14 +222,14 @@ def run(
             plan = "".join(f"{line.split(chr(9))[0]}\t\n" for line in plan.splitlines() if line)
         else:
             plan = gate_units.with_settings(plan, gate_units.read_config(repo))
-    test_env = {**env, **gate_units.read_config(repo).env}
+    test_env = _environment(repo, env, whole=whole)
     passes = [{"argv": test_cmd[3:], "plan": plan}]
     if not blank and leaves_slow_out(repo) and (slow_plan := _slow_plan(repo, config, plan, unit_keys)):
         slow = commands(
             repo,
             receipts=slow_receipts(repo, receipts),
             lease_root=lease_root,
-            pytest_args="",
+            pytest_args=shlex.join(["--gate-runner-skip-long", unit_runner.failure_limit(env, whole=False)]),
             cache=where,
             whole=False,
             unit_keys=unit_keys,
@@ -250,6 +264,10 @@ def _without_planner(
     return gate_units.plan(repo, config, cached=cached, unit_keys=unit_keys)
 
 
+def _failure_limit(args: str, env: dict[str, str], *, enabled: bool) -> str:
+    return shlex.join([*shlex.split(args), unit_runner.failure_limit(env, whole=False)]) if enabled else args
+
+
 def _slow_plan(repo: Path, config: gate_units.Config | None, plan: str, unit_keys: dict[str, str] | None) -> str:
     if config is not None:
         return gate_units.plan(repo, config, cached=None, unit_keys=unit_keys)
@@ -273,6 +291,8 @@ def _arguments(repo: Path, pytest_args: str | None, *, whole: bool, measuring: b
         sys.stderr.write(f"blueprint: {message}\n")
         floor = None
     own: list[str] = []
+    if not whole and not shlex.split(given):
+        own += ["--gate-runner-skip-long"]
     if whole and config.tool(repo)[0].test.randomize:
         own += ["-p", "randomly"]
     if floor is not None:

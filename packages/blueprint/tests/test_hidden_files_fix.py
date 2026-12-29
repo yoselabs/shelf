@@ -91,7 +91,7 @@ def test_the_includes_array_is_written_compactly_for_biome_to_lay_out(repo: Repo
     assert f'"includes": ["dev/**", "tests/**", {long[1:]}' in text
 
 
-@pytest.mark.parametrize("newline", ["\n", "\r\n"])
+@pytest.mark.parametrize("newline", ["\n", pytest.param("\r\n", marks=pytest.mark.long)])
 def test_apply_deletes_stale_allow_entries_preserving_the_live_entries_and_comments(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, newline: str
 ) -> None:

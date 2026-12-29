@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Default scans derive package ownership from uv workspace members; `{member}` in a scope expands to those directories.
+
 ## 0.2.0
 
 - `any_arch.finders`: `repeated_literals(min_repeats=3)` (a string spelled 3+ times in one file; key `path::repr`), `enum_value_access(codecs=())` (`.value` read off an enum or an unresolvable receiver outside the codec globs; key `path|symbol|receiver|occurrence`), `imports_of(*modules)`, `calls_of(*names)`: ready finders for `Rule(find=...)`, carried over from task-loop's `tests/rules`.

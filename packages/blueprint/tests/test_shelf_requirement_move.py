@@ -1,10 +1,13 @@
 from __future__ import annotations
 
+import shutil
+import subprocess
+import sys
 import tomllib
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint import pin_blockers, plan
+from blueprint import pin_blockers, plan, shelf_snapshot
 from blueprint.migration_apply import prepare_patch
 from blueprint.model import Profile
 from blueprint.tally import Run
@@ -43,6 +46,57 @@ def _plan(repo: Path) -> MigrationPlan:
 
 def _write(repo: Path, text: str) -> None:
     (repo / "pyproject.toml").write_text(text, encoding="utf-8")
+
+
+def _moved_snapshot(tmp_path: Path, manifest: str, expected: str) -> None:
+    installed = shelf_snapshot.INVENTORY.parent.parent
+    copied = tmp_path / "engine" / "blueprint"
+    shutil.copytree(installed, copied, ignore=shutil.ignore_patterns("__pycache__"))
+    inventory = copied / "data/release_inventory.json"
+    inventory.write_text(
+        inventory.read_text(encoding="utf-8").replace('"subdirectory":"packages/', '"subdirectory":"python/'), encoding="utf-8"
+    )
+    consumer = tmp_path / "consumer"
+    consumer.mkdir()
+    _write(consumer, manifest)
+    script = (
+        "from pathlib import Path\n"
+        "from blueprint import plan\n"
+        "from blueprint.migration_apply import prepare_patch\n"
+        "from blueprint.model import Profile\n"
+        "from blueprint.tally import Run\n"
+        "root = Path.cwd()\n"
+        f"target = {TARGET!r}\n"
+        "run = Run(Profile('library', (), (), (), None), 'set', (), ())\n"
+        "first = plan.build(run, repo=root, target=target)\n"
+        "assert not [e for e in first.entries if e.status == 'blocked'], first.entries\n"
+        "patched = prepare_patch(root, first, first.digest)['pyproject.toml']\n"
+        f"assert patched == {expected!r}, patched\n"
+        "(root / 'pyproject.toml').write_text(patched)\n"
+        "assert plan.build(run, repo=root, target=target).entries == ()\n"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", script],
+        cwd=consumer,
+        env={"PYTHONPATH": str(copied.parent)},
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+
+
+def test_upgrade_moves_sources_and_direct_requirements_to_inventory_paths(tmp_path: Path) -> None:
+    _moved_snapshot(tmp_path, MANIFEST, MANIFEST.replace(OLD, TARGET).replace("packages/", "python/"))
+
+
+def test_renamed_package_uses_the_new_names_inventory_directory(tmp_path: Path) -> None:
+    manifest = (
+        '[project]\ndependencies=["any-gate"]\n[tool.uv.sources]\n'
+        f'any-gate = {{git="{URL}", tag="{OLD}", subdirectory="packages/any-gate"}}\n'
+    )
+    _moved_snapshot(tmp_path, manifest, manifest.replace("any-gate", "gate-runner").replace(OLD, TARGET).replace("packages/", "python/"))
 
 
 def test_shelf_git_requirements_move_with_the_sources_and_the_second_plan_is_empty(tmp_path: Path) -> None:

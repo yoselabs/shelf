@@ -22,6 +22,51 @@ def _norm(name: str) -> str:
     return re.sub(r"[-_.]+", "-", name).lower()
 
 
+def workspace_root(repo: Path) -> Path:
+    for manifest in [repo / "pyproject.toml", *sorted(repo.glob("*/pyproject.toml"))]:
+        if manifest.is_file() and "workspace" in tomllib.loads(manifest.read_text(encoding="utf-8")).get("tool", {}).get("uv", {}):
+            return manifest.parent
+    return repo
+
+
+def member_dirs(repo: Path) -> dict[str, str]:
+    root = workspace_root(repo)
+    manifest = root / "pyproject.toml"
+    data = tomllib.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else {}
+    config = data.get("tool", {}).get("uv", {}).get("workspace", {})
+    excluded = {p for pattern in config.get("exclude", []) for p in sorted(root.glob(pattern))}
+    return {
+        path.name: path.relative_to(root).as_posix()
+        for path in sorted({p for pattern in config.get("members", []) for p in sorted(root.glob(pattern))})
+        if path not in excluded and (path / "pyproject.toml").is_file()
+    }
+
+
+def member_paths(repo: Path) -> dict[str, str]:
+    root = workspace_root(repo)
+    return {name: (root / directory).relative_to(repo).as_posix() for name, directory in member_dirs(repo).items()}
+
+
+def package_path(repo: Path, name: str) -> Path:
+    return repo / member_paths(repo)[name]
+
+
+def owner(path: str, directories: Mapping[str, str]) -> str | None:
+    return next((name for name, directory in directories.items() if path.startswith(directory + "/")), None)
+
+
+def local_path(repo: Path, path: str) -> str:
+    root = repo.resolve()
+    top = repository(root)
+    prefix = root.relative_to(top).as_posix()
+    return path.removeprefix(prefix + "/") if prefix != "." else path
+
+
+def repository(root: Path) -> Path:
+    root = root.resolve()
+    return next((p for p in (root, *root.parents) if (p / ".git").exists()), root)
+
+
 def _requirements(project: Mapping[str, object], groups: Mapping[str, object]) -> set[str]:
     reqs = items(project.get("dependencies"))
     for extra in table(project.get("optional-dependencies")).values():
@@ -35,7 +80,8 @@ def workspace(repo: Path) -> tuple[dict[str, set[str]], set[str]]:
     names: dict[str, str] = {}
     raw: dict[str, set[str]] = {}
     plugins: set[str] = set()
-    for manifest in sorted(repo.glob("packages/*/pyproject.toml")):
+    for directory_path in member_dirs(repo).values():
+        manifest = workspace_root(repo) / directory_path / "pyproject.toml"
         data = tomllib.loads(manifest.read_text(encoding="utf-8"))
         project = table(data.get("project"))
         directory = manifest.parent.name
@@ -59,7 +105,8 @@ TOOL_TIMEOUT = 600.0
 
 def member_names(repo: Path) -> dict[str, str]:
     names: dict[str, str] = {}
-    for manifest in sorted(repo.glob("packages/*/pyproject.toml")):
+    for directory_path in member_dirs(repo).values():
+        manifest = workspace_root(repo) / directory_path / "pyproject.toml"
         names[manifest.parent.name] = (
             tomllib.loads(manifest.read_text(encoding="utf-8")).get("project", {}).get("name", manifest.parent.name)
         )
@@ -72,7 +119,7 @@ def package_exports(repo: Path, packages: list[str]) -> dict[str, str]:
     for directory in packages:
         cmd = ["uv", "export", "--frozen", "--package", names[directory], "--group", "dev"]
         cmd += ["--no-emit-workspace", "--no-hashes", "--no-header", "--no-annotate", "-q"]
-        done = capture(cmd, cwd=repo, timeout=TOOL_TIMEOUT)
+        done = capture(cmd, cwd=workspace_root(repo), timeout=TOOL_TIMEOUT)
         if done.exit:
             message = f"uv export --package {names[directory]} failed: {one_line(done.err_text, 200)}"
             raise ExportError(message)
@@ -88,8 +135,9 @@ def root_config(manifest: Path) -> str:
 
 
 def extract_base(repo: Path, base: str, dest: Path) -> None:
+    repo = repository(repo)
     listed = capture(["git", "ls-tree", "-r", "--name-only", base], cwd=repo, timeout=TOOL_TIMEOUT)
-    names = [n for n in listed.text.splitlines() if n in LOCK_FILES or re.fullmatch(r"packages/[^/]+/pyproject\.toml", n)]
+    names = [n for n in listed.text.splitlines() if Path(n).name in LOCK_FILES]
     if listed.exit or not names:
         message = f"the base tree {base!r} cannot be read"
         raise ExportError(message)
@@ -103,6 +151,7 @@ def extract_base(repo: Path, base: str, dest: Path) -> None:
 
 def touched_between(old: Path, new: Path, exporter: Exporter) -> set[str] | None:
     try:
+        old, new = workspace_root(old), workspace_root(new)
         if root_config(old / "pyproject.toml") != root_config(new / "pyproject.toml"):
             return None
         before = exporter(old, sorted(workspace(old)[0]))

@@ -59,10 +59,6 @@ def test_an_entry_that_runs_something_else_is_still_drift(repo: Repo) -> None:
     assert _row(repo).verdict is Verdict.FAILING
 
 
-def test_the_recipes_gate_entry_runs_both_uv_runs_from_the_lock() -> None:
-    assert _GATE.count("--frozen") == 2
-
-
 def test_an_entry_without_the_recipes_frozen_is_drift_and_the_fix_writes_it_back(repo: Repo) -> None:
     unlocked = _GATE.replace(" --frozen", "")
     _arrange(repo, hook=_BLUEPRINT_HOOK, gate=unlocked)

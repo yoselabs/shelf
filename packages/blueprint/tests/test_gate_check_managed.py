@@ -60,14 +60,6 @@ def test_a_hand_written_check_recipe_fails_naming_the_file(repo: Repo) -> None:
     assert "justfile" in evidence
 
 
-def test_the_steps_only_the_hand_written_check_ran_are_named_so_they_get_a_home(repo: Repo) -> None:
-    _delegate(repo)
-    _, evidence = _row(repo)
-    for own in ("console-test", "shell-lint"):
-        assert own in evidence
-    assert "release-notes" not in evidence
-
-
 def test_a_declared_override_does_not_excuse_it(repo: Repo) -> None:
     _delegate(repo)
     repo.write(".config/blueprint.toml", f'[[override]]\nid = "{_ROW}"\nscope = "check"\nreason = "we like it"\nexpires = 2099-01-01\n')

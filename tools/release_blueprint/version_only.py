@@ -8,6 +8,7 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 from tools.release_blueprint import inventory_check, release_lock, release_records
+from tools.workspace import revision_members, revision_package, revision_workspace
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -21,11 +22,6 @@ class Bump:
     path: str
     old: str
     new: str
-
-
-def _manifest(path: str) -> bool:
-    location = PurePosixPath(path)
-    return location.parent.parent == PurePosixPath("packages") and location.name == "pyproject.toml"
 
 
 def _floor(old: str, new: str, bumps: dict[str, Bump]) -> bool:
@@ -68,8 +64,8 @@ def _project(old: str, new: str, bumps: dict[str, Bump]) -> bool:
     return before == after
 
 
-def _lock(old: str, new: str, bumps: dict[str, Bump]) -> bool:
-    versions = {name: (str(PurePosixPath(bump.path).parent), bump.old, bump.new) for name, bump in bumps.items()}
+def _lock(old: str, new: str, bumps: dict[str, Bump], root: PurePosixPath) -> bool:
+    versions = {name: (str(PurePosixPath(bump.path).parent.relative_to(root)), bump.old, bump.new) for name, bump in bumps.items()}
     return release_lock.equivalent(old, new, versions, lambda a, b: _floor(a, b, bumps))
 
 
@@ -105,10 +101,10 @@ def _raw(repo: Path, before: str, after: str) -> list[str]:
     return paths
 
 
-def _bumps(blobs: dict[str, tuple[str, str]]) -> dict[str, Bump]:
+def _bumps(blobs: dict[str, tuple[str, str]], kinds: dict[str, str]) -> dict[str, Bump]:
     bumps: dict[str, Bump] = {}
     for path, texts in blobs.items():
-        if not _manifest(path):
+        if kinds[path] != "project":
             continue
         a, b = (tomllib.loads(text)["project"] for text in texts)
         if a.get("version") == b.get("version"):
@@ -124,17 +120,16 @@ def _bumps(blobs: dict[str, tuple[str, str]]) -> dict[str, Bump]:
     return bumps
 
 
-def _kind(path: str) -> str:
-    location = PurePosixPath(path)
-    if _manifest(path):
-        return "project"
-    if location.parent.parent == PurePosixPath("packages") and location.name == "CHANGELOG.md":
-        return "notes"
-    if path in {"catalog/README.md", "uv.lock", inventory_check.INVENTORY}:
-        return path
-    if location.parent == PurePosixPath("catalog") and path.endswith(".toml"):
-        return "catalog"
-    return "other"
+def _kinds(repo: Path, rev: str) -> dict[str, str]:
+    directories = revision_members(repo, rev, release_records.git)
+    return {
+        **{f"{directory}/pyproject.toml": "project" for directory in directories.values()},
+        **{f"{directory}/CHANGELOG.md": "notes" for directory in directories.values()},
+        **{f"catalog/{name}.toml": "catalog" for name in directories},
+        "catalog/README.md": "catalog/README.md",
+        str(revision_workspace(repo, rev, release_records.git) / "uv.lock"): "uv.lock",
+        f"{directories['blueprint']}/{inventory_check.INVENTORY}": inventory_check.INVENTORY,
+    }
 
 
 def _catalog(path: str, old: str, new: str, bumps: dict[str, Bump]) -> bool:
@@ -146,37 +141,39 @@ def _catalog(path: str, old: str, new: str, bumps: dict[str, Bump]) -> bool:
 
 
 def _inventory(repo: Path, after: str, text: str) -> bool:
-    paths = release_records.git(repo, "ls-tree", "-r", "--name-only", after, "--", "packages").splitlines()
-    manifests = {p: release_records.git(repo, "show", f"{after}:{p}") for p in paths if _manifest(p)}
-    policy = release_records.git(repo, "show", f"{after}:{inventory_check.POLICY}")
+    paths = [f"{directory}/pyproject.toml" for directory in revision_members(repo, after, release_records.git).values()]
+    manifests = {p: release_records.git(repo, "show", f"{after}:{p}") for p in paths}
+    directory = revision_package(repo, after, "blueprint", release_records.git)
+    policy = release_records.git(repo, "show", f"{after}:{directory}/{inventory_check.POLICY}")
     recorded, current = inventory_check.inventories(manifests, policy, text)
     return recorded == current
 
 
-def _equivalent(repo: Path, after: str, path: str, texts: tuple[str, str], bumps: dict[str, Bump]) -> bool:
+def _equivalent(location: tuple[Path, str], path: str, texts: tuple[str, str], bumps: dict[str, Bump], *, kinds: dict[str, str]) -> bool:
+    repo, after = location
     old, new = texts
     rules = {
         "project": lambda: _project(old, new, bumps),
         "notes": lambda: True,
         "catalog/README.md": lambda: _readme(old, new, bumps),
         "catalog": lambda: _catalog(path, old, new, bumps),
-        "uv.lock": lambda: _lock(old, new, bumps),
+        "uv.lock": lambda: _lock(old, new, bumps, revision_workspace(repo, after, release_records.git)),
         inventory_check.INVENTORY: lambda: _inventory(repo, after, new),
     }
-    return rules[_kind(path)]()
+    return rules[kinds[path]]()
 
 
 def reason(repo: Path, before: str, after: str) -> str | None:
     path = "diff"
     try:
-        paths = _raw(repo, before, after)
+        paths, kinds = _raw(repo, before, after), _kinds(repo, after)
         for path in paths:
-            if _kind(path) == "other":
+            if path not in kinds:
                 return f"{path}: change is not only release versions or notes"
         blobs = {p: (release_records.git(repo, "show", f"{before}:{p}"), release_records.git(repo, "show", f"{after}:{p}")) for p in paths}
-        bumps = _bumps(blobs)
+        bumps = _bumps(blobs, kinds)
         for path, texts in blobs.items():
-            if not _equivalent(repo, after, path, texts, bumps):
+            if not _equivalent((repo, after), path, texts, bumps, kinds=kinds):
                 return f"{path}: change is not only release versions or notes"
     except (OSError, subprocess.SubprocessError, ValueError, TypeError, KeyError, AttributeError) as error:
         return f"{path}: cannot prove release-only change: {error}"

@@ -17,12 +17,17 @@ import shlex
 import sys
 import tempfile
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from gate_runner_python.compact import Compact
 from gate_runner_python.durations import summarize
 from gate_runner_python.graph import lock_touched, workspace
+from gate_runner_python.run_plan import build, shared
 from gate_runner_python.select import affected, affected_packages, changed_files, everything, merge_base, plan, reach, wide_alarm, wideners
-from gate_runner_python.stages import STAGE_IDLE_S, STAGE_STALL_S, run_tests
+from gate_runner_python.stages import STAGE_IDLE_S, STAGE_STALL_S, failed_suites, run_tests
+
+if TYPE_CHECKING:
+    from gate_runner_python.stages import Outcome
 
 PASSED_ENV = "GATE_RUNNER_PASSED"
 
@@ -41,6 +46,9 @@ def _run(args: argparse.Namespace) -> int:
     workers = None if args.workers == "auto" else int(args.workers)
     env = dict(os.environ)
     report = env.pop(PASSED_ENV, None)
+    if report:
+        Path(report).write_text("", encoding="utf-8")
+    failures = env.pop("GATE_RUNNER_FAILURES", None)
     outcome = run_tests(
         args.paths,
         cwd=Path.cwd(),
@@ -52,11 +60,11 @@ def _run(args: argparse.Namespace) -> int:
         on_output=compact.feed if compact else show,
         extra=shlex.split(args.pytest_args),
         nice=args.nice,
+        progress=Path(report) if report else None,
     )
     if compact:
         compact.finish()
-    if report:
-        Path(report).write_text("".join(f"{path}\n" for path in outcome.passed), encoding="utf-8")
+    _suite_results(args.paths, outcome, report=report, failures=failures)
     if (detail := os.environ.get("GATE_DETAIL_DIR")) and outcome.durations:
         (Path(detail) / "test.detail.json").write_text(json.dumps(summarize(outcome.durations)), encoding="utf-8")
     for stage in outcome.stages:
@@ -68,6 +76,14 @@ def _run(args: argparse.Namespace) -> int:
     if outcome.quarantined_failed:
         sys.stderr.write("gate-runner-python: a quarantined test failed: reported, not blocking\n")
     return 0 if outcome.ok else 1
+
+
+def _suite_results(paths: list[str], outcome: Outcome, *, report: str | None, failures: str | None) -> None:
+    if report:
+        completed = set(Path(report).read_text(encoding="utf-8").split("\n")[:-1]) | set(outcome.passed)
+        Path(report).write_text("".join(f"{path}\n" for path in paths if path in completed), encoding="utf-8")
+    if failures:
+        Path(failures).write_text(json.dumps(failed_suites(paths, Path.cwd(), outcome.failed)), encoding="utf-8")
 
 
 def _lock(repo: Path) -> set[str] | None:
@@ -117,8 +133,18 @@ def main(argv: list[str] | None = None) -> int:
     if args.command == "run":
         return _run(args)
     repo = Path(args.repo).resolve()
+    cache = os.environ.get("GATE_RUN_CACHE")
+    selected = (
+        shared(repo, Path(cache), lambda: build(repo, os.environ)) if cache and not args.all and not getattr(args, "reach", None) else None
+    )
     if args.command == "packages":
-        names = sorted(workspace(repo)[0]) if args.all else sorted(affected_packages(repo, changed_files(repo), lambda: _lock(repo)))
+        names = (
+            selected.packages
+            if selected is not None
+            else sorted(workspace(repo)[0])
+            if args.all
+            else sorted(affected_packages(repo, changed_files(repo), lambda: _lock(repo)))
+        )
         sys.stdout.write("".join(f"{name}\n" for name in names))
         return 0
     if args.reach:
@@ -129,8 +155,14 @@ def main(argv: list[str] | None = None) -> int:
         median, top = (sizes[len(sizes) // 2], sizes[-1]) if sizes else (0, 0)
         sys.stdout.write(f"commits={len(rows)} median={median} max={top} of {len(workspace(repo)[0])} packages\n")
         return 0
-    changed = [] if args.all else changed_files(repo)
-    paths = everything(repo) if args.all else affected(repo, changed, lambda: _lock(repo))
+    changed = selected.changed if selected is not None else [] if args.all else changed_files(repo)
+    paths = (
+        [path for path, _ in selected.suites]
+        if selected is not None
+        else everything(repo)
+        if args.all
+        else affected(repo, changed, lambda: _lock(repo))
+    )
     if args.explain:
         sys.stderr.write(explain_line(changed) + "\n")
     if (alarm := wide_alarm(repo, paths)) is not None:
@@ -139,6 +171,7 @@ def main(argv: list[str] | None = None) -> int:
         fix = "commit, ignore or remove it, or map it in [tool.gate-runner.python]"
         why = f" -- widened by {', '.join(named[:5])}{more}: {fix}" if named else ""
         sys.stderr.write(f"gate-runner-python: {alarm}{why}\n")
-    lines = [f"{path}\t{key}" for path, key in plan(repo, paths, env=os.environ)] if args.plan else paths
+    keyed = selected.suites if selected is not None else plan(repo, paths, env=os.environ) if args.plan else []
+    lines = [f"{path}\t{key}" for path, key in keyed] if args.plan else paths
     sys.stdout.write("".join(f"{line}\n" for line in lines))
     return 0

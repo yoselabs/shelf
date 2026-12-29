@@ -5,7 +5,7 @@ statement: Import-graph rules run in-toolchain (import-linter in pyproject; ruff
 concerns: [gate, tooling]
 status: accepted
 decided_by: owner
-updated: 2026-11-05
+updated: 2026-12-28
 expires: 2027-01-08
 distilled_into: blueprint python-uv architecture role; tests/test_arch_rules.py for the AST facts
 ---
@@ -16,10 +16,11 @@ distilled_into: blueprint python-uv architecture role; tests/test_arch_rules.py 
 
 Two classes of rule, two enforcers:
 
-- **Import graph** (layers, dependency direction, cycles, the one invariant, undeclared sibling edges):
-  **import-linter** contracts in `[tool.importlinter]` in `pyproject.toml`, run by `just arch`. A guard
-  test keeps `root_packages` equal to `packages/*/src` and the `independence` ignore list equal to the
-  workspace dependencies the packages declare.
+- **Import graph** (layers, dependency direction, cycles, private modules, the one invariant):
+  **import-linter** contracts in `[tool.importlinter]` in `pyproject.toml`, run by `just arch`.
+- **Between shelf packages:** any package imports any other it declares in its own `pyproject.toml`. Native
+  tests hold the rest: every import is declared, the declared edges are acyclic, and `root_packages` equals the
+  packages on disk.
 - **Banned APIs** (a consumer app in a package's tests, a clock or `uuid4` in a core): ruff `TID251`
   banned-api, one `msg` per entry, run by `just lint`.
 - **AST facts** (RG001-RG004, below): stay native, pure-stdlib pytest.
@@ -72,3 +73,5 @@ needs cross-repo fact-sharing only a policy engine can give, that is a new fork 
 - 2026-11-05: amended. Article III makes redundancy a defect, so cross-package body duplication blocks and
   `just advisory` / `tools/arch_advisory.py` are removed. Zero cross-package body duplicates existed; the
   advisory's findings were all private-name collisions, which are no longer checked across packages.
+- 2026-12-28: owner ruling: any shelf package may import any other with no approval; the `independence` contract, its
+  ignore list and the test syncing them are removed. Cycles, private imports, consumer imports and declarations stay.

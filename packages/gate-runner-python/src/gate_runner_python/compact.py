@@ -30,6 +30,8 @@ class Compact:
 
     def feed(self, line: str) -> None:
         self._log.write(line)
+        if line.startswith("gate-runner-python: stopped early"):
+            self._hiding = False
         header = _HEADER.match(line)
         if header:
             self._hiding = header.group("name") in _HIDDEN
