@@ -23,11 +23,13 @@ In order:
 3. `corpus_diff`: a row that now fails stops the run. Read each one: a false positive is fixed first, a real gap is named in the CHANGELOG
    (ADR 0018: the pin is the rollout, no warn state). Rerun with the `--accept-moves DIGEST` it printed. A repo it could not judge is red.
 4. `consumer_smoke`: a2kay's `origin/main` on this tree; an engine break that still renders is found here.
-5. `just check-all`. The [suite reuse helper](../../tools/release_blueprint/suite_reuse.py) records a successful guard on a clean,
+5. `just check-all`, with `BLUEPRINT_RELEASE_CHAIN=blueprint-vX.Y.Z` when the guard runs. The
+   [suite reuse helper](../../tools/release_blueprint/suite_reuse.py) records a successful guard on a clean,
    unchanged commit in `.blueprint-replay/check-all-<sha>.json`. A previous pass in
    any worktree can replace this guard only for the release-only changes below. The reused guard still runs `uv lock --check` and
    `just test python/tests/test_catalog_release_is_current.py python/tests/test_release_inventory_is_current.py python/tests/test_tool_versions_export.py`.
    Red guards and dirty trees never record a pass; a skipped guard never creates another receipt.
+   A failed guard can still retain passed test suites and failed test IDs for the next attempt; details below.
    `test-all` uses eight workers only when load leaves eight CPUs and 8 GB is free; otherwise the configured workers or fewer.
 6. `consumer_replay`: **a2kay only** by default, selected from `.config/consumer-replay/consumers.toml`, with the record in
    `.blueprint-replay/<sha>.json`. An original green trial from any worktree can be
@@ -41,15 +43,39 @@ In order:
    authorize a release. The tag guard requires the green a2kay result. `corpus_diff` still surveys the corpus.
 7. `release_blueprint.py check`, then the annotated tags, all on that commit; `tag` still refuses without the green record.
 
-Reuse permits only in-place changes with the same file mode: package versions and dependency floors raised to a bumped workspace
+Whole-guard and consumer-trial reuse permit only in-place changes with the same file mode: package versions and dependency floors raised to a bumped workspace
 package's new version, corresponding catalog releases and catalog rows, package CHANGELOG text, workspace versions and those floors in
-`uv.lock`, and a release inventory matching the new commit's manifests and policy. Every other change forces fresh guards, including
+`uv.lock`, and a release inventory matching the new commit's manifests and policy. Every other change forces these guards to run, including
 third-party lock versions, hashes or sources; added or deleted files; code; tools; tests; tool versions; source policy; and the justfile.
 Both commands print whether they reused a pass or ran in full, with the reason. Check-all receipts, preview records and partial records
 never authorize a blueprint tag: it always needs the exact commit's green trial record, original or qualified reuse.
 
-After a red: fix, commit, rerun the same command. A version with no tag is not bumped again, and the inventory is re-emitted. Step output is
-shown live and kept in `.blueprint-replay/release-<step>.log`. Once the tags are pushed, merge the branch as it is.
+After a red: fix, commit, rerun the same command. A version with no tag is not bumped again, and the inventory is re-emitted.
+The guard sequence starts again: corpus diff and consumer smoke rerun; check-all and consumer replay use their reuse rules above.
+Within a running check-all, unfiltered workspace `test-all` uses separate release evidence:
+
+- Passed suites with the same nonempty planner key → skipped. Suites without a key → scheduled again.
+- Same clean HEAD and toolchain identity as the preceding attempt → a completely executed failing suite retries only its failed test IDs.
+  A successful retry earns the original suite's receipt. Collection/plugin failures, early stops and incomplete lanes prevent affected
+  suites from narrowing to failed IDs; those suites run in full. An outer runner stop clears the retry file.
+- Evidence lives in `.blueprint-replay/blueprint-vX.Y.Z/<identity>/<sha>/`: `receipts.json`, `retry.json`, and `coverage`.
+  Same-commit coverage accumulates across attempts; once tests pass, the floor is judged again. A floor failure need not rerun passed keyed suites.
+  Missing coverage clears that commit's suite receipts and failed-ID retries when a floor is configured.
+- A different commit gets separate coverage and drops failed-ID retries. Passed suite keys can be inherited within the chain and identity;
+  with a floor configured, inheritance requires an earlier full coverage pass at least as high. If any planned key is inherited, the command
+  reports coverage incomplete, names the last full pass, skips the current commit's floor, and can succeed. This suite reuse is based on
+  planner keys, not the release-only diff check above; it also applies after code changes when some keys remain unchanged.
+
+Release reuse assumes serial attempts: the chain's last-attempt markers, retry files and coverage have no lock spanning an attempt.
+Toolchain identity hashes Python's version, executable path and platform, installed distribution names and version metadata, plus
+`PYTEST_ADDOPTS`, `PYTEST_PLUGINS`, `PYTEST_DISABLE_PLUGIN_AUTOLOAD`, `COVERAGE_RCFILE` and `COVERAGE_PROCESS_START`.
+It does not hash installed tool contents: a tool edited in place without a metadata change can retain its identity.
+Clean HEAD is checked before and after tests; a detected change discards that commit's release evidence and fails the attempt.
+Transient edits restored between those checks are not detected. A dirty starting tree disables release reuse; explicit pytest arguments
+also disable it. Version-only suite reuse is intentional: an unchanged planner key can retain a pass without a new coverage judgment.
+Ordinary `just test-all` without the release-chain marker still ignores suite receipts.
+
+Step output is shown live and kept in `.blueprint-replay/release-<step>.log`. Once the tags are pushed, merge the branch as it is.
 Adoption by repositories is a separate step, with the corpus diff as its list.
 
 ## By hand

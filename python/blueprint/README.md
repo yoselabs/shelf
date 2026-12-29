@@ -170,12 +170,19 @@ The key of a unit hashes its files, every first-party module they import (found 
 `uv.lock` and the dependency and pytest/coverage parts of `pyproject.toml`. An import it cannot see (`importlib` with a computed name) goes in `reads`.
 Do not define your own `test` recipe: `gate.recipe-shadowing` fails it unless an `[[override]]` says why (ADR 0033).
 
-`blueprint gate test-all` is `gate test` over every suite and mark with receipts ignored: one runner, one plan shape, one queue for the
+`blueprint gate test-all` normally runs `gate test` over every suite and mark with suite receipts ignored: one runner, one plan shape, one queue for the
 test slot, so `check` and `check-all` run the same steps and `check` only filters by what changed. A floor applies only when the repo
 declares one (`[tool.blueprint.test] floor`, else `[tool.coverage.report] fail_under`; none declared, none judged). With `coverage`
 set the units' data is combined as in `test`; without it pytest-cov measures across the stages and one `coverage report` judges the
 floor. A repo whose `pytest-args` hold `-p no:cov` and no `coverage` mode gets a notice that the floor was not judged. Pytest arguments
 (`just test-all -m slow`) make it an override: no receipts, no floor.
+
+The blueprint release command sets `BLUEPRINT_RELEASE_CHAIN=blueprint-vX.Y.Z`. For an unfiltered workspace `test-all` on a clean HEAD,
+this retains passed keyed suites, retries failed IDs from completely executed suites on the same commit and toolchain identity, and
+accumulates coverage for that commit. Incomplete suites run in full. Across commits, inherited suite keys can skip tests; with a floor,
+an earlier full coverage pass is required, and inherited keys make the current floor unjudged. Serial attempts are assumed; tool identity
+uses version metadata, and transient edits restored between clean-tree checks are invisible. Exact reuse boundaries and evidence paths:
+[release runbook](../../docs/runbooks/release-blueprint.md).
 
 `fail_under` in `[tool.coverage.report]` is the whole repo's floor: with units, each unit runs under `--cov-fail-under=0` and the
 combined data is judged once. A package that tests run against its installed wheel measures 0% unless `[tool.coverage.run]`
