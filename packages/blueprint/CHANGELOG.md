@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.49.0
 
 - Typecheck receipts cover new Python shebang scripts without re-rendering: source discovery keys every path, while the existing shared package selector still scopes pyrefly (shelf-qoh5.5).
 - Hidden module folders render valid just module names while retaining their original filesystem paths (shelf-qoh5.8).
