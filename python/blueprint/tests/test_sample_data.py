@@ -9,10 +9,36 @@ from blueprint.model import Verdict
 from blueprint.projects import discover
 from blueprint.runner import run
 
-from blueprint import code_files, hidden_files
+from blueprint import code_files, hidden_files, sample_data
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
+
+
+@pytest.mark.parametrize(
+    ("rel", "roots", "expected"),
+    [
+        ("evals/fixtures/evals/fixtures/x", (".", "evals/fixtures"), "evals/fixtures"),
+        ("evals/fixtures/evals/fixtures/x", ("evals/fixtures", "."), "evals/fixtures/evals/fixtures"),
+        ("app/tests/fixtures/x", (".", "app"), "app/tests/fixtures"),
+        ("evals/a/fixtures/x", ("evals/a", "."), "evals/a/fixtures"),
+        ("tests/fixtures/x", (".",), "tests/fixtures"),
+        ("/tests/fixtures/x", (".",), None),
+        ("/tests/fixtures/x", ("/",), "/tests/fixtures"),
+        ("//tests/fixtures/x", ("/",), None),
+        ("//tests/fixtures/x", ("//",), "//tests/fixtures"),
+        ("./app//tests/fixtures/x/", ("./app//",), "app/tests/fixtures"),
+        ("./evals//a/fixtures/", ("./",), "evals/a/fixtures"),
+        ("app/../tests/fixtures/x", ("app/../",), "app/../tests/fixtures"),
+        ("app/../tests/fixtures/x", (".",), None),
+        ("../evals/a/../fixtures/x", ("../",), "../evals/a/../fixtures"),
+        ("app/tests/fixtures/x", ("./app/", "app", "app//"), "app/tests/fixtures"),
+        ("tests/fixtures", ("",), "tests/fixtures"),
+        ("tests/fixtures/x", (), None),
+    ],
+)
+def test_sample_positions_preserve_root_order_and_path_spelling(rel: str, roots: tuple[str, ...], expected: str | None) -> None:
+    assert sample_data.position(rel, roots) == expected
 
 
 @pytest.mark.parametrize(
