@@ -7,4 +7,4 @@ capability = "Stop hand-rolling shell-text guards: quote-aware parsing, recursiv
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Extracted from delegate's domain/policy tokenizer and task-loop's hook/rules.py, two independent tokenizers. Stdlib only so delegate can vendor it. Candidate contract: packages/any-shell-policy/CONTRACT.md. Consumers adopt separately; no release tag created by this change."
+notes = "Extracted from delegate's domain/policy tokenizer and task-loop's hook/rules.py, two independent tokenizers. Stdlib only so delegate can vendor it. Candidate contract: python/any-shell-policy/CONTRACT.md. Consumers adopt separately; no release tag created by this change."

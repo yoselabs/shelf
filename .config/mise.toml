@@ -6,7 +6,7 @@ uv = "0.13.13"
 prek = "0.6.1"
 conftest = "0.71.1"
 shellcheck = "0.12.0"
-# The ui/ workspace runs on this node: jsdom 31 needs ^24.15.
+# The typescript/ workspace runs on this node: jsdom 31 needs ^24.15.
 node = "24.22.2"
 # Loose JavaScript (the gate's `js-lint` step).
 "github:biomejs/biome" = { version = "2.6.11", bin = "biome", version_prefix = "@biomejs/biome@" }

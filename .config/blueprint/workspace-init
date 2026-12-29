@@ -35,8 +35,8 @@ lock=
 for candidate in .config/mise.lock mise.lock; do
     [ -f "$candidate" ] && lock=$candidate && break
 done
-uv_folder='.'
-node_folders='ui'
+uv_folder='python'
+node_folders='typescript'
 
 marker=$(git rev-parse --git-path blueprint-workspace-init)
 inputs=".config/blueprint/workspace-init $mise_config $lock $uv_folder/uv.lock $uv_folder/pyproject.toml .beads/config.yaml .config/pre-commit-config.yaml"

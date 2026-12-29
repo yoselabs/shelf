@@ -6,4 +6,4 @@ capability = "Stop hand-drawing the slot floor — one row per slot with its sta
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Moved from yosefactory ui/src/packages/floor (factory-to-shelf plan). TypeScript source under ui/packages/floor, npm name @shelf/ui-floor, no build step. Install: pnpm add 'github:yoselabs/shelf#ui-floor-v0.1.0&path:/ui/packages/floor'. Kind ui-lib approved by Deni 2026-12-27. Born candidate."
+notes = "Moved from yosefactory typescript/src/python/floor (factory-to-shelf plan). TypeScript source under typescript/floor, npm name @shelf/ui-floor, no build step. Install: pnpm add 'github:yoselabs/shelf#ui-floor-v0.1.0&path:/typescript/floor'. Kind ui-lib approved by Deni 2026-12-27. Born candidate."

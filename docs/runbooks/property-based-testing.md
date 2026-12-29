@@ -120,7 +120,7 @@ gets run once in CI and never rerun locally during authoring is a suite whose re
 nobody has actually checked.
 
 ```sh
-for i in 1 2 3 4 5 6 7 8; do uv run pytest packages/<pkg>/tests/test_property_<pkg>.py -q; done
+for i in 1 2 3 4 5 6 7 8; do uv run pytest python/<pkg>/tests/test_property_<pkg>.py -q; done
 ```
 
 ## The CI seeding policy (decided when CI was stood up, `shelf-2xb`)

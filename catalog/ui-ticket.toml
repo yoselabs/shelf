@@ -6,4 +6,4 @@ capability = "Stop hand-drawing a ticket's work view — what we are doing, what
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Moved from yosefactory ui/src/packages/ticket (factory-to-shelf plan). TypeScript source under ui/packages/ticket, npm name @shelf/ui-ticket, no build step. Install: pnpm add 'github:yoselabs/shelf#ui-ticket-v0.1.0&path:/ui/packages/ticket'. Kind ui-lib approved by Deni 2026-12-27. Born candidate."
+notes = "Moved from yosefactory typescript/src/python/ticket (factory-to-shelf plan). TypeScript source under typescript/ticket, npm name @shelf/ui-ticket, no build step. Install: pnpm add 'github:yoselabs/shelf#ui-ticket-v0.1.0&path:/typescript/ticket'. Kind ui-lib approved by Deni 2026-12-27. Born candidate."

@@ -155,9 +155,9 @@ finding below differs, that file wins.
   invocation** — append `|| true` to anything that exits 1 on findings (CC).
 - Reach bundled files with `${CLAUDE_SKILL_DIR}`. No plugin `bin/`: claude.ai and Cowork refuse to
   install a plugin with one (PR).
-- **In the shelf:** script logic goes under `tools/` with tests under `tests/`, and the skill holds
-  a thin caller (the pattern). Today pyrefly and coverage cover `packages/` only,
-  so `tools/` is outside the type gate too until shelf-yz4 extends it.
+- **In the shelf:** script logic goes under `python/tools/` with tests under `python/tests/`, and the skill holds
+  a thin caller (the pattern). Today pyrefly and coverage cover `python/` only,
+  so `python/tools/` is outside the type gate too until shelf-yz4 extends it.
 
 ## 7. Evals — `claude plugin eval`
 
@@ -190,7 +190,7 @@ Layout (PE):
 - **Pressure scenarios** for discipline rules (the agent marking ✅ without proof); a RED baseline
   before writing the rule (SP).
 - **Keep evals out of `just check`.** Live runs take minutes and cost money; run them on demand and
-  before a tag (SP `tests/` vs `evals/` split). The gate keeps the static checks: frontmatter,
+  before a tag (SP `python/tests/` vs `evals/` split). The gate keeps the static checks: frontmatter,
   description length, name = directory, generated files fresh.
 - **CI form:** `claude plugin eval . --trust-plugin --json results.json --threshold 0.8
   --model <pinned> --judge-model <pinned> --no-publish --max-cost-usd 20` — exit 0 pass, 1 below

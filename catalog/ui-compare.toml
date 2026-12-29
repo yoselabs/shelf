@@ -6,4 +6,4 @@ capability = "Stop hand-building a side-by-side of two trials of one ticket — 
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Moved from yosefactory ui/src/packages/compare (factory-to-shelf plan). TypeScript source under ui/packages/compare, npm name @shelf/ui-compare, no build step. Install: pnpm add 'github:yoselabs/shelf#ui-compare-v0.1.0&path:/ui/packages/compare'. Kind ui-lib approved by Deni 2026-12-27. Born candidate."
+notes = "Moved from yosefactory typescript/src/python/compare (factory-to-shelf plan). TypeScript source under typescript/compare, npm name @shelf/ui-compare, no build step. Install: pnpm add 'github:yoselabs/shelf#ui-compare-v0.1.0&path:/typescript/compare'. Kind ui-lib approved by Deni 2026-12-27. Born candidate."

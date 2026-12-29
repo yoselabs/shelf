@@ -7,4 +7,4 @@ capability = "Find the Python a type checker cannot make predictable, as any-arc
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Finders only; the engine is any-arch and the consumer owns its rows (beads shelf-i8bj and shelf-86fo, home decided 2026-12-02). Born candidate; the shelf's tests/test_arch_hypothesis_needed.py and tests/test_arch_exhaustive_branches.py are its first consumers. Not here: default-else chains (about 40% deliberate), ternary chains, flows through a plain str. Revisit if the pack stays at these two rules with no second consumer after 90 days."
+notes = "Finders only; the engine is any-arch and the consumer owns its rows (beads shelf-i8bj and shelf-86fo, home decided 2026-12-02). Born candidate; the shelf's python/tests/test_arch_hypothesis_needed.py and python/tests/test_arch_exhaustive_branches.py are its first consumers. Not here: default-else chains (about 40% deliberate), ternary chains, flows through a plain str. Revisit if the pack stays at these two rules with no second consumer after 90 days."

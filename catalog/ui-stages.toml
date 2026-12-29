@@ -6,4 +6,4 @@ capability = "Stop hand-drawing a workflow's stages — chips with the proof sta
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Moved from yosefactory ui/src/packages/stages (factory-to-shelf plan). TypeScript source under ui/packages/stages, npm name @shelf/ui-stages, no build step. Install: pnpm add 'github:yoselabs/shelf#ui-stages-v0.1.0&path:/ui/packages/stages'. Kind ui-lib approved by Deni 2026-12-27. Born candidate."
+notes = "Moved from yosefactory typescript/src/python/stages (factory-to-shelf plan). TypeScript source under typescript/stages, npm name @shelf/ui-stages, no build step. Install: pnpm add 'github:yoselabs/shelf#ui-stages-v0.1.0&path:/typescript/stages'. Kind ui-lib approved by Deni 2026-12-27. Born candidate."

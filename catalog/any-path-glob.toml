@@ -7,4 +7,4 @@ capability = "Stop copying the repo-relative glob dialect: immutable cached Glob
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Extracted from lifesim tools/gate_inputs.py and the task-loop matcher. Stdlib only. Candidate contract: packages/any-path-glob/CONTRACT.md; differential acceptance preserves the original compiler's valid inputs. Consumers adopt separately; no release tag created by this change."
+notes = "Extracted from lifesim python/tools/gate_inputs.py and the task-loop matcher. Stdlib only. Candidate contract: python/any-path-glob/CONTRACT.md; differential acceptance preserves the original compiler's valid inputs. Consumers adopt separately; no release tag created by this change."

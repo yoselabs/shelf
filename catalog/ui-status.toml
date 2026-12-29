@@ -6,4 +6,4 @@ capability = "Stop hand-writing an agent header — a one-sentence health, a qui
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Moved from yosefactory ui/src/packages/status (factory-to-shelf plan). TypeScript source under ui/packages/status, npm name @shelf/ui-status, no build step. Install: pnpm add 'github:yoselabs/shelf#ui-status-v0.1.0&path:/ui/packages/status'. Kind ui-lib approved by Deni 2026-12-27. Born candidate."
+notes = "Moved from yosefactory typescript/src/python/status (factory-to-shelf plan). TypeScript source under typescript/status, npm name @shelf/ui-status, no build step. Install: pnpm add 'github:yoselabs/shelf#ui-status-v0.1.0&path:/typescript/status'. Kind ui-lib approved by Deni 2026-12-27. Born candidate."

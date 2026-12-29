@@ -68,7 +68,7 @@ TRIGGER (either one fires this workflow):
   includes **how much you must type to use X**.
 
 STEPS:
-1. Compare against the **CATALOG** (`<shelf>/catalog/README.md` + `<shelf>/packages/` +
+1. Compare against the **CATALOG** (`<shelf>/catalog/README.md` + `<shelf>/python/` +
    `CONTEXT.md`) — never against another consumer; you cannot see what else is being built, so
    the catalog is the frame. **Reason generic-first, weight consumer-second** (ADR 0010):
    define what the capability needs across the *class* of inputs at large, then use your live
@@ -166,7 +166,7 @@ STEPS:
    (or `pull --ff-only` if the branch has no local commits yet). Worktrees share git objects but
    **not** branch position — a worktree opened days ago can silently be behind `main`.
 2. On branch `work/<project>` (create if absent).
-3. Extract into the unit dir the candidate's **Kind** owns — `packages/<name>/` for code,
+3. Extract into the unit dir the candidate's **Kind** owns — `python/<name>/` for code,
    `skills/<name>/` for a general-purpose, auto-triggering skill (ADR 0014; how to write one:
    `docs/skill-authoring.md`) — behind a
    stable **Capability**, with:
@@ -201,7 +201,7 @@ STEPS:
 6. **Repoint the origin consumer:** add the git+tag source, delete the in-repo copy, keep tests green.
 7. **Breaking change?** Ship its migration in the same change, in two places:
    - a prose migration note where the change is announced (README, commit message);
-   - a terse, arrow-notation entry in `packages/<name>/CHANGELOG.md` — one line per contract-shape
+   - a terse, arrow-notation entry in `python/<name>/CHANGELOG.md` — one line per contract-shape
      change (old call/return/failure shape ⇒ new), **no prose, no rationale** (that's the ledger's
      job). AI-facing only: it exists so `RECEIVE` can answer "what do I change" without reading
      source. Example: `LLMAdapter.complete(prompt) -> str  ⇒  LLMProvider.complete(*, user, ...) -> Completion`.
@@ -238,7 +238,7 @@ TRIGGER: at your `SESSION-RESOLVE` checkpoint pull, a piece you pin has a newer 
 STEPS:
 1. Surface the newer tag; upgrading is never forced (old tags are never deleted — a shelf change
    can never silently break you).
-2. Decide to upgrade? **Read `packages/<name>/CHANGELOG.md` first** — before source, before the
+2. Decide to upgrade? **Read `python/<name>/CHANGELOG.md` first** — before source, before the
    README — for the exact contract-shape deltas.
 3. Point the pin at the newer tag, `uv lock`.
 4. **Migrate to the new idiom, not the smallest diff.** Rename call sites to match the new
@@ -329,7 +329,7 @@ Rare, structurally guarded.
 
 STEPS:
 1. Point the consumer's source at your project's shelf worktree
-   (`../shelf-<project>/packages/<name>`).
+   (`../shelf-<project>/python/<name>`).
 2. **Keep that `pyproject.toml` change unstaged** — `git add` everything *except* `pyproject.toml`.
    uv reads the working-tree file, so co-dev stays live; other commits carry the committed git+tag
    pin and sail through.
@@ -358,7 +358,7 @@ STEPS:
    `N/A — self-enforcing via <test/tool>` if the ADR doesn't change agent behavior at all.
 4. Never split steps 2–3 across changes. An ADR merged without its distillation is
    incomplete, not "to be done later" — `just check` enforces the field is filled (see
-   `tests/test_adr_distillation.py`), but only a human/agent discipline enforces that the
+   `python/tests/test_adr_distillation.py`), but only a human/agent discipline enforces that the
    *distillation itself* actually happened, so treat step 3 as non-optional.
 
 OUTPUT: this file and its authoring ADR land in the same commit — the loop never silently

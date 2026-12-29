@@ -7,4 +7,4 @@ capability = "Stop walking ast by hand to name Python code: a symbol's source sp
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Promoted from ogy's evidence.symbol_hash and locate._spans. Stdlib only; hash is sha256 12 hex (no content-digest package on the shelf yet). Candidate contract: packages/py-symbols/CONTRACT.md. No release tag created by this change."
+notes = "Promoted from ogy's evidence.symbol_hash and locate._spans. Stdlib only; hash is sha256 12 hex (no content-digest package on the shelf yet). Candidate contract: python/py-symbols/CONTRACT.md. No release tag created by this change."

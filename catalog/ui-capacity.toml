@@ -6,4 +6,4 @@ capability = "Stop hand-drawing license capacity — one row per license worst f
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Moved from yosefactory ui/src/packages/capacity (factory-to-shelf plan). TypeScript source under ui/packages/capacity, npm name @shelf/ui-capacity, no build step. Install: pnpm add 'github:yoselabs/shelf#ui-capacity-v0.1.0&path:/ui/packages/capacity'. Kind ui-lib approved by Deni 2026-12-27. Born candidate."
+notes = "Moved from yosefactory typescript/src/python/capacity (factory-to-shelf plan). TypeScript source under typescript/capacity, npm name @shelf/ui-capacity, no build step. Install: pnpm add 'github:yoselabs/shelf#ui-capacity-v0.1.0&path:/typescript/capacity'. Kind ui-lib approved by Deni 2026-12-27. Born candidate."

@@ -1,0 +1,1602 @@
+# shelf — the shared home of small, ownable, contract-guaranteed software pieces.
+#
+# Virtual uv workspace root: there is NO root package. The members ARE the
+# software (*). Consumers (a2kay, a2web, …) live in their OWN repos and
+# pin each package by git tag; they are never workspace members here.
+#
+# Working name only — branding is deliberately deferred.
+
+# uv's floor: a different uv rewrites uv.lock's revision (blueprint stack.python-uv.uv-version).
+[tool.uv]
+required-version = ">=0.10.12"
+
+[tool.uv.workspace]
+members = ["*"]
+exclude = ["tests", "tools"]
+
+# The dev group references convert-md's [documents] and any-llm's SDK extras (so
+# their engine/provider tests resolve); resolve both from the workspace, not PyPI.
+[tool.uv.sources]
+asgi-gate = { workspace = true }
+any-local-service = { workspace = true }
+convert-md = { workspace = true }
+# Named here only because the dev group installs `async-scope[asgi]` to exercise
+# the real-socket lane; the package itself depends on no sibling.
+async-scope = { workspace = true }
+any-llm = { workspace = true }
+# page-tsv composes lean-wire. Resolve the sibling from the workspace, not PyPI.
+lean-wire = { workspace = true }
+# any-frontmatter's `merge` extra is yaml-merge; the dev group installs it.
+yaml-merge = { workspace = true }
+any-frontmatter = { workspace = true }
+page-tsv = { workspace = true }
+# any-lease composes process-lock and content-digest.
+process-lock = { workspace = true }
+child-env = { workspace = true }
+# any-frontmatter, dir-trust and any-net compose atomic-io.
+# any-yaml composes yaml-merge and atomic-io.
+any-yaml = { workspace = true }
+# any-stt composes any-clock, any-pipeline, any-versioned, any-lease, process-lock, atomic-io, content-digest, app-dirs and verb-cli.
+# any-net composes any-versioned too.
+any-stt = { workspace = true }
+# any-tts composes any-stt (its ports, its MLX memory cap, its shared slot pool) and any-lease.
+any-tts = { workspace = true }
+any-clock = { workspace = true }
+any-plan = { workspace = true }
+mcp-app = { workspace = true }
+any-pipeline = { workspace = true }
+any-versioned = { workspace = true }
+# layered-config is standalone (pydantic, pydantic-settings).
+layered-config = { workspace = true }
+any-printable = { workspace = true }
+# the shelf's own arch tests (tests/test_arch_*.py) compose any-arch.
+any-arch = { workspace = true }
+# any-predictable composes any-arch; the shelf's arch tests (test_arch_hypothesis_needed, test_arch_exhaustive_branches) compose it.
+any-predictable = { workspace = true }
+any-lease = { workspace = true }
+# any-work composes any-lease, any-failure-fp and sqlite-store.
+any-work = { workspace = true }
+# any-supervise composes atomic-io, child-env, process-lock and stream-proc.
+any-supervise = { workspace = true }
+# any-dev composes any-proc, app-dirs, async-scope, atomic-io, child-env, content-digest, process-lock and stream-proc.
+any-dev = { workspace = true }
+any-proc = { workspace = true }
+any-failure-fp = { workspace = true }
+sqlite-store = { workspace = true }
+content-digest = { workspace = true }
+any-objectstore = { workspace = true }
+any-tracker = { workspace = true }
+any-outbox = { workspace = true }
+any-document-store = { workspace = true }
+any-drain = { workspace = true }
+any-eventlog = { workspace = true }
+any-question = { workspace = true }
+any-allowlist = { workspace = true }
+any-test-results = { workspace = true }
+any-repo-detect = { workspace = true }
+factory-ui = { workspace = true }
+any-stall = { workspace = true }
+any-budget = { workspace = true }
+any-route = { workspace = true }
+any-usage = { workspace = true }
+any-machine = { workspace = true }
+any-fence = { workspace = true }
+beads-client = { workspace = true }
+app-dirs = { workspace = true }
+verb-cli = { workspace = true }
+# dir-trust, jsonl-log and any-stt compose any-file.
+any-file = { workspace = true }
+atomic-io = { workspace = true }
+# sqlite-store composes sqlite-sidecar.
+sqlite-sidecar = { workspace = true }
+sqlite-backup = { workspace = true }
+any-workflow = { workspace = true }
+any-sandbox = { workspace = true }
+sqlite-journal = { workspace = true }
+# any-agent composes stream-proc, child-env and app-dirs.
+stream-proc = { workspace = true }
+any-agent = { workspace = true }
+any-mailbox = { workspace = true }
+any-disk = { workspace = true }
+coupling-report = { workspace = true }
+test-lineage = { workspace = true }
+any-recorded-fixture = { workspace = true }
+task-spec = { workspace = true }
+# test-reach composes py-symbols.
+py-symbols = { workspace = true }
+shelf-vendor = { workspace = true }
+any-contract = { workspace = true }
+# The dev group installs `anyembed[llamacpp,transformers]` so both backends' imports resolve.
+anyembed = { workspace = true }
+
+# Dev tooling as a PEP 735 dependency-group (NOT an optional-extra): `uv sync`
+# always installs it, so the venv carries the linters and `uv run` can never fall
+# back to a global tool. The repo stays hermetic. (Inherited from a2kay.)
+[dependency-groups]
+dev = [
+    "pytest>=9.2,<10",  # 9.2 renames CallSpec2; the alias stays until 10/11, so anyio 4.14 still imports it (try; see bump note)
+    "pytest-bdd>=8,<10",  # Gherkin: how every shelf package states its tests (scenarios + outlines); property tests stay plain pytest
+    "pytest-cov>=6,<8",       # coverage measurement + floor
+    "ruff>=0.17.6,<1",           # lint + format
+    "pyrefly>=1.5.2,<2",        # type checking
+    "codespell>=2.4.3,<3",      # typos in code, docstrings, and docs
+    "deptry>=0.20,<1",        # dependency hygiene: unused / missing / transitive
+    "pytest-asyncio>=1.3,<2",  # async test support (the first async packages: sqlite-resource, http-*)
+    "hypothesis>=6.170,<7",   # property-based testing — invariant-rich packages get a property suite alongside their example tests, never instead of. See docs/runbooks/property-based-testing.md.
+    "browser-cookie3>=0.20,<1",  # browser-cookies' optional [read] engine — installed here so its tests exercise the real reader path (the package itself keeps it optional/lazy)
+    "python-docx>=1.1,<2",       # docx WRITER for convert-md's dispatch tests (build a .docx fixture in-test); convert-md itself only READS docx, never writes — so this is test-only, not a package dep
+    "convert-md[documents]",     # convert-md's heavy document engines (mammoth/office; docling dropped v0.5.0, pandoc dropped v0.7.0) — moved to the [documents] extra in v0.3.0; installed here so convert-md's dispatch tests still exercise the real engines (base stays HTML-only)
+    "any-llm[agent,anthropic,openai,claude-code-sdk]",  # any-llm's SDK-backed provider extras — installed here so the anthropic/openai/claude-code-sdk backends' imports resolve for tests + deptry (base any-llm stays SDK-free; each backend is opt-in)
+    "zendriver>=0.18,<1",  # any-browser's CDP engine — installed here (NOT patchright, whose vendored Chromium is heavy) so its fake-fidelity contract (`test_fake_config_matches_real_add_argument`) checks the fake against the REAL Config every commit instead of importorskip-ing away. patchright + the browser binaries are installed only in the `just test-browser` lane.
+    "pyrefly>=1.5.2,<2",
+    "types-openpyxl>=3.1.5.20260827",
+    "types-jsonschema>=4,<5",
+    "types-croniter>=6.2.4.20260711",  # due-schedule imports croniter, which ships no types; pyrefly's untyped-import is an error
+    "async-scope[asgi]",  # async-scope's uvicorn extra — installed here so the asgi lane serves a REAL server; base async-scope stays dependency-free and imports uvicorn lazily
+    "httpx>=0.27,<1",     # the client half of that lane: a real request over the real socket
+    "anyembed[llamacpp,transformers]",  # anyembed's two backend extras — installed here so `llama_cpp`, `torch` and `transformers` resolve for its tests + deptry (base anyembed carries neither backend; each is opt-in)
+    "any-frontmatter[merge]",  # with_frontmatter's comment-keeping merge (yaml-merge) — an extra so a consumer that pins yaml-merge itself is not handed a second source for it
+    "sse-starlette>=3.7,<4",  # NOT an async-scope dependency — the library whose unreset module-global the asgi lane exists to defend against, installed so that defence is actually exercised rather than suppressed away
+    "pytest-xdist>=3.6,<4",
+    "pytest-timeout>=2.3,<3",  # a hung test fails the run instead of hanging the gate (no repository has CI to kill it)
+    "prek>=0.6.1,<1",
+    "import-linter>=2.17,<3",
+    "rust-just>=1.59,<2",  # the gate runner (ADR 0023): `uv run just check`
+    "vulture>=2.14,<3",        # dead private code (tests/test_arch_no_dead_private_code.py)
+    "pytest-randomly>=5.1,<6",
+    "pip-audit>=2.7,<3",         # known vulnerabilities in the lock (the rendered dep-audit step, blueprint.dep_audit)
+]
+
+# ── The reference linter preset ───────────────────────────────────────────────
+# This is the canonical "how things are done" for every consumer of the shelf: a
+# new project inherits THIS setup (ADR 0004 — a config-preset, not a CLI).
+# Curated-broad on purpose: an explicit, grouped select reads as a reference far
+# better than `ALL` minus a wall of ignores, and it does not silently break on a
+# ruff upgrade that adds a rule. Every family below earns its place; every ignore
+# below states why. Keep it legible — this file teaches the convention.
+[tool.ruff]
+extend = "../.config/blueprint/ruff.base.toml"
+cache-dir = ".cache/ruff"
+target-version = "py312"
+
+# The shelf sits below its consumers: a package (its tests included) never imports an app.
+# import-linter's `forbidden` contract covers src; this covers */tests, which the
+# import graph does not see. A submodule import (`import a2kay.x`) is matched by the same entry.
+[tool.ruff.lint.flake8-tidy-imports.banned-api]
+"signal.setitimer".msg = "Bound a test with @pytest.mark.timeout: a self-armed SIGALRM cancels that timeout and can deadlock coverage's tracer."
+"signal.alarm".msg = "Bound a test with @pytest.mark.timeout: a self-armed SIGALRM cancels that timeout and can deadlock coverage's tracer."
+"a2kay".msg = "A shelf package must not import a consumer app (the arrow points up into the apps); see AGENTS.md, The one invariant."
+"a2web".msg = "A shelf package must not import a consumer app (the arrow points up into the apps); see AGENTS.md, The one invariant."
+"a2kit".msg = "A shelf package must not import a consumer app (the arrow points up into the apps); see AGENTS.md, The one invariant."
+"a2db".msg = "A shelf package must not import a consumer app (the arrow points up into the apps); see AGENTS.md, The one invariant."
+"a2atlassian".msg = "A shelf package must not import a consumer app (the arrow points up into the apps); see AGENTS.md, The one invariant."
+
+[tool.pytest.ini_options]
+pythonpath = ["..", "any-document-store/tests"]
+test_budget_s = "20"
+consider_namespace_packages = true
+timeout = 900
+# `thread`, not the default signal: an exception raised by SIGALRM inside coverage's tracer leaves its lock held and the run hangs for good.
+timeout_method = "thread"
+# A leaked process, file or stream fails the test that leaked it. Two known ignores, each for a third party's own warning.
+filterwarnings = [
+    "error",
+    "ignore:Using `httpx` with `starlette.testclient` is deprecated",
+    "ignore:builtin type .* has no __module__ attribute:DeprecationWarning",  # pymupdf's swig; an error here segfaults the run
+]
+# testpaths lists the shelf's own fitness tests + every package's tests.
+# HAND-MAINTAINED, and therefore guarded: `tests/test_gate_covers_every_package.py`
+# asserts this list is exactly the set of `*/tests` on disk. It went
+# stale silently once — 8 of 26 suites (174 tests, a2effect's 12 files among
+# them) ran in NO gate, so a package could ship a green `just check` while its
+# own tests were never executed. A missing entry now fails the gate itself.
+testpaths = [
+    "tests",
+    "a2effect/tests",
+    "blueprint/tests",
+    "blueprint-engine/tests",
+    "any-browser/tests",
+    "any-file/tests",
+    "any-proc/tests",
+    "any-markdown/tests",
+    "anyembed/tests",
+    "any-frontmatter/tests",
+    "any-llm/tests",
+    "app-dirs/tests",
+    "asgi-gate/tests",
+    "any-local-service/tests",
+    "async-scope/tests",
+    "bdd-tags/tests",
+    "beads-client/tests",
+    "atomic-io/tests",
+    "browser-cookies/tests",
+    "child-env/tests",
+    "content-extract/tests",
+    "dir-trust/tests",
+    "gate-runner/tests",
+    "gate-runner-python/tests",
+    "any-knowledge/tests",
+    "content-digest/tests",
+    "any-objectstore/tests",
+    "any-tracker/tests",
+    "any-outbox/tests",
+    "any-document-store/tests",
+    "any-drain/tests",
+    "any-eventlog/tests",
+    "any-question/tests",
+    "any-allowlist/tests",
+    "any-test-results/tests",
+    "any-repo-detect/tests",
+    "factory-ui/tests",
+    "any-stall/tests",
+    "any-budget/tests",
+    "any-route/tests",
+    "any-usage/tests",
+    "any-machine/tests",
+    "any-fence/tests",
+    "convert-md/tests",
+    "dom-schema/tests",
+    "duckdb-sidecar/tests",
+    "event-bus/tests",
+    "due-schedule/tests",
+    "fts-query/tests",
+    "git-porcelain/tests",
+    "html-fragment/tests",
+    "http-cache/tests",
+    "http-fetch/tests",
+    "json-in-html/tests",
+    "json-match/tests",
+    "jsonl-log/tests",
+    "launchd-agent/tests",
+    "lean-wire/tests",
+    "llm-cache/tests",
+    "llm-wobble/tests",
+    "managed-region/tests",
+    "mcp-bridge/tests",
+    "verbs/tests",
+    "mcp-call/tests",
+    "mcp-clients/tests",
+    "mcp-steps/tests",
+    "page-tsv/tests",
+    "partial-time/tests",
+    "path-pattern/tests",
+    "any-breaker/tests",
+    "any-json-doc/tests",
+    "any-path-glob/tests",
+    "any-failure-fp/tests",
+    "any-work/tests",
+    "any-supervise/tests",
+    "any-dev/tests",
+    "any-shell-policy/tests",
+    "any-net/tests",
+    "any-clock/tests",
+    "any-plan/tests",
+    "mcp-app/tests",
+    "any-disk/tests",
+    "coupling-report/tests",
+    "test-lineage/tests",
+    "any-plugin-cache/tests",
+    "any-agent-session/tests",
+    "plugin-surface/tests",
+    "process-lock/tests",
+    "any-lease/tests",
+    "any-yaml/tests",
+    "any-stt/tests",
+    "any-tts/tests",
+    "any-pipeline/tests",
+    "any-versioned/tests",
+    "layered-config/tests",
+    "any-printable/tests",
+    "any-arch/tests",
+    "any-predictable/tests",
+    "any-ttl-cache/tests",
+    "py-symbols/tests",
+    "test-reach/tests",
+    "mutation-prune/tests",
+    "any-agent/tests",
+    "any-mailbox/tests",
+    "any-recorded-fixture/tests",
+    "task-spec/tests",
+    "shelf-vendor/tests",
+    "any-contract/tests",
+    "record-mine/tests",
+    "static-kit/tests",
+    "static-page-check/tests",
+    "stream-proc/tests",
+    "sqlite-resource/tests",
+    "sqlite-backup/tests",
+    "any-workflow/tests",
+    "sqlite-journal/tests",
+    "sqlite-sidecar/tests",
+    "sqlite-store/tests",
+    "timefmt/tests",
+    "verb-cli/tests",
+    "yaml-merge/tests",
+]
+# `-m "not browser"` deselects the real-launch smoke by default: nothing in the
+# ordinary gate launches a real engine (that needs a Chromium binary). The
+# `just test-browser` lane re-includes it via `-m browser`, and CI runs that
+# lane with SHELF_REQUIRE_BROWSER=1 where a non-launching engine is a hard fail.
+addopts = '-ra --import-mode=importlib --strict-markers -p no:randomly -m "not browser and not engines"'
+markers = [
+    "long: costs seconds (real tools, full apply or upgrade lifecycles, sweeps). Left out of `just check`; run with `just test -m long`, and by the release run.",
+    "engines: runs a real speech engine (any-stt: FluidAudio, parakeet-mlx) on a real clip named by ANY_STT_CLIP; needs GB of model weights, so it is opt-in and excluded from the default run; `-m engines` runs it and each test skips when its engine or input is missing.",
+    "contract: a scenario of a package's contract suite that runs the same steps against the real implementation and its in-memory fake (git-porcelain's RealRepo and FakeRepo), so the fake cannot drift. Runs in the default gate and in `just check`; `-m contract` runs just this lane.",
+    "real_only: a contract scenario that only the real implementation can run: it names a fidelity gap of the in-memory fake (git-porcelain's FakeRepo), which the suite leaves out of the fake run.",
+    "browser: real-browser test that launches a headless engine (any-browser); opt-in, excluded from the default run and `just check`; `just test-browser` runs it, and CI runs it with SHELF_REQUIRE_BROWSER=1 where a missing engine FAILS instead of skipping",
+    "serial: must not share the box with other tests (it takes a whole core, a global lock or a fixed port). `gate_runner_python run` runs these after the parallel stage, one process, no workers.",
+    "quarantine: a test known to fail sometimes (name the bead in its reason). It runs apart, is reported when it fails, and never blocks the gate; fix it or delete it.",
+    "net: binds a real loopback TCP port and serves HTTP over it (async-scope's asgi lane). Names the slice, does NOT carve one out: it runs in the default gate and in `just check`, because the behaviours it covers are invisible without a real socket and a promotion that ships them unverified ships a blind spot to every consumer. `-m net` runs just this lane.",
+]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+
+# ── import-linter — the import graph, enforced (ADR 0005) ─────────────────────
+# Two package contracts (then blueprint's own, below). The root_packages list is every package's import name; a guard test
+# (tests/test_arch_rules.py) fails when a package is added to  and not here, and
+# when `ignore_imports` below differs from the workspace dependencies the packages declare.
+# `just arch` runs it; a violation prints the importing line.
+[tool.importlinter]
+root_packages = [
+    "any_local_service",
+    "a2effect",
+    "any_agent",
+    "any_browser",
+    "any_file",
+    "any_frontmatter",
+    "any_markdown",
+    "any_proc",
+    "anyembed",
+    "any_llm",
+    "app_dirs",
+    "asgi_gate",
+    "async_scope",
+    "atomic_io",
+    "bdd_tags",
+    "beads_client",
+    "blueprint",
+    "blueprint_engine",
+    "browser_cookies",
+    "child_env",
+    "gate_runner",
+    "gate_runner_python",
+    "any_knowledge",
+    "content_digest",
+    "any_objectstore",
+    "any_tracker",
+    "any_outbox",
+    "any_document_store",
+    "any_drain",
+    "any_eventlog",
+    "any_question",
+    "any_allowlist",
+    "any_test_results",
+    "any_repo_detect",
+    "factory_ui",
+    "any_stall",
+    "any_budget",
+    "any_route",
+    "any_usage",
+    "any_machine",
+    "any_fence",
+    "content_extract",
+    "convert_md",
+    "dir_trust",
+    "dom_schema",
+    "duckdb_sidecar",
+    "due_schedule",
+    "event_bus",
+    "fts_query",
+    "git_porcelain",
+    "html_fragment",
+    "http_cache",
+    "http_fetch",
+    "json_in_html",
+    "json_match",
+    "jsonl_log",
+    "launchd_agent",
+    "lean_wire",
+    "llm_cache",
+    "llm_wobble",
+    "managed_region",
+    "mcp_bridge",
+    "verbs",
+    "mcp_call",
+    "mcp_clients",
+    "mcp_steps",
+    "page_tsv",
+    "partial_time",
+    "path_pattern",
+    "any_breaker",
+    "any_json_doc",
+    "any_path_glob",
+    "any_failure_fp",
+    "any_work",
+    "any_supervise",
+    "any_dev",
+    "any_shell_policy",
+    "any_net",
+    "any_clock",
+    "any_plan",
+    "mcp_app",
+    "any_ttl_cache",
+    "any_disk",
+    "coupling_report",
+    "test_lineage",
+    "any_plugin_cache",
+    "any_agent_session",
+    "plugin_surface",
+    "process_lock",
+    "py_symbols",
+    "test_reach",
+    "mutation_prune",
+    "any_lease",
+    "any_yaml",
+    "any_stt",
+    "any_tts",
+    "any_pipeline",
+    "any_versioned",
+    "layered_config",
+    "any_printable",
+    "any_arch",
+    "any_predictable",
+    "any_mailbox",
+    "any_recorded_fixture",
+    "task_spec",
+    "shelf_vendor",
+    "any_contract",
+    "record_mine",
+    "sqlite_backup",
+    "any_workflow",
+    "any_sandbox",
+    "sqlite_journal",
+    "sqlite_resource",
+    "sqlite_sidecar",
+    "sqlite_store",
+    "static_kit",
+    "static_page_check",
+    "stream_proc",
+    "timefmt",
+    "verb_cli",
+    "yaml_merge",
+]
+include_external_packages = true
+
+# The one invariant: the arrow points up into the apps, never down out of them. The consumers
+# are not installed here, so they are external packages the graph can still name. Test files
+# are outside the graph; ruff's TID251 banned-api (below) covers */tests.
+[[tool.importlinter.contracts]]
+name = "no shelf package imports a consumer app"
+type = "forbidden"
+broken_contract_guidance = "The arrow points up: a shelf package never imports a consumer app. If you need a consumer type, the dependency is backwards; move the thing to the shelf or pass it in."
+source_modules = [
+    "any_local_service",
+    "a2effect",
+    "any_agent",
+    "any_browser",
+    "any_file",
+    "any_frontmatter",
+    "any_markdown",
+    "any_proc",
+    "anyembed",
+    "any_llm",
+    "app_dirs",
+    "asgi_gate",
+    "async_scope",
+    "atomic_io",
+    "bdd_tags",
+    "beads_client",
+    "blueprint",
+    "blueprint_engine",
+    "browser_cookies",
+    "child_env",
+    "gate_runner",
+    "gate_runner_python",
+    "any_knowledge",
+    "content_digest",
+    "any_objectstore",
+    "any_tracker",
+    "any_outbox",
+    "any_document_store",
+    "any_drain",
+    "any_eventlog",
+    "any_question",
+    "any_allowlist",
+    "any_test_results",
+    "any_repo_detect",
+    "factory_ui",
+    "any_stall",
+    "any_budget",
+    "any_route",
+    "any_usage",
+    "any_machine",
+    "any_fence",
+    "content_extract",
+    "convert_md",
+    "dir_trust",
+    "dom_schema",
+    "duckdb_sidecar",
+    "due_schedule",
+    "event_bus",
+    "fts_query",
+    "git_porcelain",
+    "html_fragment",
+    "http_cache",
+    "http_fetch",
+    "json_in_html",
+    "json_match",
+    "jsonl_log",
+    "launchd_agent",
+    "lean_wire",
+    "llm_cache",
+    "llm_wobble",
+    "managed_region",
+    "mcp_bridge",
+    "verbs",
+    "mcp_call",
+    "mcp_clients",
+    "mcp_steps",
+    "page_tsv",
+    "partial_time",
+    "path_pattern",
+    "any_breaker",
+    "any_json_doc",
+    "any_path_glob",
+    "any_failure_fp",
+    "any_work",
+    "any_supervise",
+    "any_dev",
+    "any_shell_policy",
+    "any_net",
+    "any_clock",
+    "any_plan",
+    "mcp_app",
+    "any_ttl_cache",
+    "any_disk",
+    "coupling_report",
+    "test_lineage",
+    "any_plugin_cache",
+    "any_agent_session",
+    "plugin_surface",
+    "process_lock",
+    "py_symbols",
+    "test_reach",
+    "mutation_prune",
+    "any_lease",
+    "any_yaml",
+    "any_stt",
+    "any_tts",
+    "any_pipeline",
+    "any_versioned",
+    "layered_config",
+    "any_printable",
+    "any_arch",
+    "any_predictable",
+    "any_mailbox",
+    "any_recorded_fixture",
+    "task_spec",
+    "shelf_vendor",
+    "any_contract",
+    "record_mine",
+    "sqlite_backup",
+    "any_workflow",
+    "any_sandbox",
+    "sqlite_journal",
+    "sqlite_resource",
+    "sqlite_sidecar",
+    "sqlite_store",
+    "static_kit",
+    "static_page_check",
+    "stream_proc",
+    "timefmt",
+    "verb_cli",
+    "yaml_merge",
+]
+forbidden_modules = ["a2kay", "a2web", "a2kit", "a2db", "a2atlassian"]
+allow_indirect_imports = true
+
+# ── ty — type checking ─────────────────────────────────────────────────────
+# ── pyrefly — type checking ───────────────────────────────────────────────────
+# `preset = "strict"` is the annotation-completeness level: no bare `dict`/`tuple`,
+# no unannotated parameter, no untyped empty container, `@override` required. The
+# six opt-ins below sit above it and are each about correctness rather than style.
+#
+# Severity is spelled out rather than `= true`: `true` means "this kind's DEFAULT
+# severity", and for `deprecated` and `unnecessary-type-conversion` that default is
+# `warn` — set that way they are found, reported as "N warnings not shown", and never
+# counted. A run must end at `0 errors` with no warning tail.
+[tool.pyrefly]
+extends = "../.config/blueprint/pyrefly.base.toml"
+# The frozen counts in .config/rule-floor.json are macOS counts: every host checks the macOS branches.
+python-platform = "darwin"
+# Editable workspace sources appear on the interpreter search path; they are still project code.
+disable-project-excludes-heuristics = true
+project-includes = ["**/*.py"]
+# tools/ scripts import their siblings by path (onboard.*).
+search-path = [
+    "..",
+    "tools/exemption",
+    "tools/tag_check",
+    "tools/consumer_smoke",
+    "tools/consumer_replay",
+    "tools/release_blueprint",
+    "git-porcelain/tests",
+    "gate-runner/tests",
+    "any-document-store/tests",
+]
+
+# ── codespell — typos across code, docstrings, and docs ───────────────────────
+[tool.codespell]
+# bench/corpus (source PDFs, binary) + bench/outputs (raw engine output, incl.
+# scanned-page OCR text) are generated/fixture data, not authored content —
+# real typos there are the engines' problem, not this repo's.
+#
+# tests/fixtures/*.html likewise: those are pages CAPTURED VERBATIM from live
+# sites. Editing one to satisfy a spellchecker would make it a hand-written
+# approximation — the precise defect dom-schema exists to prevent — so the
+# fixture is authoritative and the linter yields to it, never the reverse.
+#
+# docs/thoughts and docs/research are raw evidence (quoted owner words, tool output, notes written in passing), kept as written.
+# Shell activity corpus is captured source: search expressions must retain their original spelling.
+skip = "uv.lock,.venv,.git,*.pyc,.ruff_cache,.pytest_cache,../docs/thoughts/*,../docs/research/*,*/bench/corpus/*,*/bench/outputs/*,*/tests/fixtures/*.html,any-shell-policy/tests/read_only_corpus.jsonl"
+# doctrine/glossary coinages the dictionary flags but we mean on purpose.
+ignore-words-list = "notin,wins,ontology,noqa,crate,ba,te,alls,errorprone,haa,statics,uptodate"
+# A glob's case class (`[Ll]ibrary/` in a .gitignore) is not a word.
+ignore-regex = "\\[[A-Za-z]{2}\\][a-z]+"
+check-filenames = ""
+
+# deptry is configured PER PACKAGE (it reads each package's own pyproject when run
+# from that dir) and invoked via `just deps` with `--known-first-party`. No root
+# [tool.deptry] block: it would never be read from the package working directory.
+
+# ── coverage — measured on every `just test`; floor enforced (no silent rot) ───
+[tool.coverage.run]
+data_file = ".cache/coverage"
+branch = true
+source = ["."]
+omit = ["*/tests/*"]
+patch = ["subprocess"]  # pytest-cov 7 no longer follows child processes; coverage 7.10+ does, and a tool run as `python -I tool.py` counts (shelf-691)
+
+[tool.coverage.report]
+show_missing = true
+skip_covered = false
+exclude_lines = [
+    "pragma: no cover",
+    "if TYPE_CHECKING:",
+    "raise NotImplementedError",
+    "\\.\\.\\.",  # protocol/abstract stubs
+]
+
+# Shared SLOC caps, copied to consumers with the linter preset.
+# The shelf's gate differs from the rendered python steps in data only (blueprint gate_py, ADR 0033).
+[tool.blueprint.gate]
+release-gate = true
+spell-paths = [
+    ".",
+    "../docs",
+    "../catalog",
+    "../use-cases",
+    "../ledger",
+    "../README.md",
+    "../AGENTS.md",
+    "../typescript/package.json",
+    "../typescript/board",
+    "../typescript/briefing",
+    "../typescript/capacity",
+    "../typescript/compare",
+    "../typescript/contract",
+    "../typescript/cost",
+    "../typescript/factory",
+    "../typescript/floor",
+    "../typescript/hold",
+    "../typescript/landing",
+    "../typescript/stages",
+    "../typescript/status",
+    "../typescript/ticket",
+    "../typescript/timeline",
+    "../typescript/transcript",
+]
+steps = ["tag-check", "arch-scans"]
+# `just preflight` adds the whole-repo rule scans to the quick steps: a rule only the gate shows lands in about a minute (the scans are no pytest test).
+preflight = ["arch-scans"]
+
+[tool.blueprint.test]
+floor = 65
+# Budgeted tests (`@pytest.mark.slow`, 20s default) tripped when 8 workers shared a busy Mac with Chrome, Defender and other sessions (2026-12-08); 4 does not.
+workers = 4
+# `just check-all` runs the suite in random order (pytest-randomly, seed printed): an order dependency fails the release run, not a task's gate.
+randomize = true
+
+[tool.shelf-size]
+code-file = 400
+function = 80
+test-file = 800
+
+
+
+# The shelf's own paths for the Python adapter of the gate (`python -m gate_runner_python`, python/gate-runner-python).
+# `no-effect`: paths no package test can observe (docs, the ontology, agent files); the repo tests in `python/tests/` cover what of these is checked.
+# The onboarding tests build real consumer repos (8-14 s each, 2026-10-11) and read only the onboarding machinery, so they run when an input of
+# it changes; every other repo test runs on every change, and `check-all` runs them all.
+[tool.gate-runner.python]
+no-effect = [
+    "tests/",
+    "tools/",
+    "docs/",
+    "catalog/",
+    "use-cases/",
+    "ledger/",
+    "skills/",
+    "evals/",
+    ".beads/",
+    ".agents/",
+    ".claude/",
+    ".claude-plugin/",
+    ".gitignore",
+    "LICENSE",
+    "README.md",
+    "AGENTS.md",
+    "CONTEXT.md",
+]
+repo-tests = "tests"
+
+# A root file -> the packages whose tests read it (fnmatch on the whole path, `*` crosses `/`). A change to one selects those packages and their
+# dependents instead of every package; a root file named nowhere here (and not in `no-effect`) still selects every package.
+# Evidence per entry (2026-11-27, grep over `*/tests`, tests/, the root conftest and the plugins it loads) is in the commit that added it;
+# the arch-scans step (`tools/scan_rules`, gate_runner_python.reads_audit) fails when a test names a mapped file its package is not mapped for.
+# Left unmapped on purpose: `pyproject.toml`/`uv.lock` (the lock rule), `conftest.py` (loads into every suite), .codex/, .task-loop.json.
+[tool.gate-runner.python.reads]
+"test-vectors/repo_paths.toml" = ["any-file", "git-porcelain"]
+"justfile" = ["blueprint", "gate-runner", "gate-runner-python"]
+".config/blueprint/*" = ["blueprint", "gate-runner"]
+"gate-inputs.toml" = ["blueprint", "gate-runner"]
+".pre-commit-config.yaml" = ["blueprint"]
+".python-version" = ["blueprint"]
+".config/gate-inputs.toml" = ["blueprint", "gate-runner"]
+# The other .config files, one by one: blueprint's tests read them, gate-runner's do not (grep of */tests, 2026-12-18), so a change
+# there no longer selects gate-runner and with it every suite. A new .config file is unmapped on purpose: it selects every package until named here.
+".config/blueprint.toml" = ["blueprint"]
+".config/hidden-files/*" = ["blueprint"]
+".config/dep-audit/*" = ["blueprint"]
+".config/stdlib-shadow/*" = ["blueprint"]
+".config/corpus-diff/*" = ["blueprint"]
+".config/tag-check/*" = ["blueprint"]
+".config/gitleaks.toml" = ["blueprint"]
+".config/mise.*" = ["blueprint"]
+".config/pre-commit-config.yaml" = ["blueprint"]
+".config/rule-floor.json" = ["blueprint"]
+".config/escapes.json" = ["blueprint"]
+".config/setting-ignores.json" = ["blueprint"]
+".config/constructs.json" = ["blueprint"]
+
+# What each repo test (tests/test_*.py) reads, as fnmatch globs (`*` crosses `/`): a test runs when a path it reads changed, else it is skipped.
+# `*`: what every test sees (the root conftest and its plugins, the pytest settings, the lock, the shared helpers in tests/). A test no key
+# names runs on every change. Granularity is the folder a test names (`tools/*`), tighter only for `` (src, tests, bench, pyproject).
+# Whole-repo scans stay triggered by any change in what they scan; a docs-only or yaml-only change skips them. the arch-scans step
+# (gate_runner_python.reads_audit.audit_repo_tests) fails when a test is not keyed or names a top-level path no pattern of its key covers.
+[tool.gate-runner.python.repo-reads]
+"test_package_test_selection.py" = ["*", "pyproject.toml", ".config/*", "docs/*", "tests/*"]
+"*" = [
+    "conftest.py",
+    "pyproject.toml",
+    "uv.lock",
+    ".python-version",
+    "tests/__init__.py",
+    "tests/arch_*",
+    "tests/tool_path.py",
+    "tools/blueprint_fitness/*",
+    "tools/test_budget/*",
+]
+"test_adr_distillation.py" = ["docs/*"]
+"test_api_surface.py" = ["README.md", "*/README.md", "*/src/*", "tools/*"]
+"test_one_gate_per_tree.py" = [".config/*", "blueprint/src/*", "gate-runner-python/src/*"]
+"test_arch_atomic_writes.py" = ["!*", "!tools/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py", "tools/scan_rules/*", "!*/src/*"]
+"test_arch_bool_modes.py" = ["!*/src/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py"]
+"test_arch_bounded_retry.py" = ["!*/src/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py"]
+"test_arch_cancellation_not_lost.py" = ["!*/src/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py"]
+"test_arch_check_then_act.py" = ["!*/src/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py"]
+"test_arch_cli_surfaces.py" = ["!*/src/*", "!tools/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py"]
+# It prunes docs, catalog and ledger (`_PRUNE`): named, never read, hence the `!`.
+"test_arch_dead_public_api.py" = ["!README.md", "!justfile", "!pyproject.toml", "!*", "!tests/*", "!tools/*", "!skills/*", "!use-cases/*", "!evals/*", "!docs/*", "!catalog/*", "!ledger/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py", "!*/src/*"]
+"test_arch_duplicate_names.py" = ["!*/src/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py"]
+"test_arch_exhaustive_branches.py" = ["!*/src/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py", "any-predictable/src/*"]
+"test_arch_environment.py" = ["!*/src/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py"]
+"test_arch_error_erasure.py" = ["!*/src/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py"]
+"test_arch_exe_env.py" = ["!*/src/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py"]
+"test_arch_hashing.py" = ["!*/src/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py"]
+"test_arch_hypothesis_needed.py" = ["!*/src/*", "!*/tests/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py", "any-predictable/src/*"]
+"test_arch_http_clients.py" = ["!*", "!tools/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py", "tools/scan_rules/*", "!*/src/*"]
+"test_arch_module_level_state.py" = ["!*/src/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py"]
+"test_arch_no_dead_private_code.py" = ["!*/src/*", "!tools/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py"]
+"test_arch_no_sleep_in_tests.py" = ["!*/src/*", "!*/tests/*", "!tests/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py"]
+"test_any_plan_rows_checker.py" = ["*"]
+"test_arch_tests_assume_no_host.py" = ["!*/src/*", "!*/tests/*", "!tests/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py"]
+"test_arch_tests_probe_host_tools.py" = ["!*/src/*", "!*/tests/*", "!tests/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py"]
+"test_arch_tests_write_no_source_tree.py" = ["!*/src/*", "!*/tests/*", "!tests/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py"]
+"test_arch_tests_run_pytester_apart.py" = ["*/src/*", "*/tests/*", "tests/*"]
+"test_arch_outcome_unions_consumed.py" = ["!*/src/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py"]
+"test_arch_output_shape_flags.py" = ["!*/src/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py"]
+"test_arch_package_exception_base.py" = ["!*/src/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py"]
+"test_arch_platform_sites.py" = ["!*/src/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py"]
+"test_arch_plugin_imports.py" = ["*/src/*"]
+"test_arch_process_spawn.py" = ["!*/src/*", "!tools/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py"]
+"test_arch_public_any.py" = ["*/pyproject.toml", "*/src/*"]
+"test_arch_readme_names_its_value.py" = ["!README.md", "!*/README.md", "!*/src/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py"]
+"test_arch_rules.py" = ["!*/pyproject.toml", "!*/src/*", "!*/tests/*", "!tests/*", "!tools/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py", "tools/arch_rules/*", "tools/scan_rules/*"]
+"test_preflight.py" = [".config/*", "tests/*", "tools/*", "*/src/*", "*/tests/*", "*/pyproject.toml"]
+"test_arch_sqlite_access.py" = ["!*/src/*", "!*/tests/*", "!skills/*", "!tests/*", "!tools/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py"]
+"test_arch_stack_literals.py" = ["!*", "!tools/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py", "tools/scan_rules/*", "!*/src/*"]
+"test_arch_swallowed_exceptions.py" = ["!*/src/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py"]
+"test_arch_test_module_names.py" = ["*/src/*", "*/tests/*"]
+"test_arch_text_hygiene.py" = ["!*/bench/*", "!*/src/*", "!tools/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py"]
+"test_arch_threads.py" = ["!*/src/*", "!tools/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py"]
+"test_arch_time_json.py" = ["!*/src/*", "!tools/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py"]
+"test_arch_ttl_cache.py" = ["*/src/*"]
+"test_any_sandbox.py" = ["any-sandbox/src/*", "any-sandbox/pyproject.toml"]
+"test_blueprint_skill.py" = ["skills/*", ".config/*", "blueprint/src/*"]
+"test_catalog_projection.py" = ["catalog/*", "tools/*", "use-cases/*"]
+"test_catalog_release_is_current.py" = ["catalog/*", "*/pyproject.toml", "*/src/*", "skills/*", "typescript/*"]
+"test_consumer_smoke.py" = ["tools/*", "*"]
+"test_consumer_replay*.py" = ["tools/*", "*", "tests/*", ".config/*", "justfile", ".blueprint-replay", ".blueprint-replay/*"]
+"test_release_requires_replay.py" = ["tools/*", "*", "tests/test_release_check.py"]
+"test_corpus_diff.py" = ["tools/*"]
+"test_tools_run_on_system_python.py" = ["tools/*"]
+"test_gate_covers_every_package.py" = ["*/pyproject.toml", "*/src/*", "*/tests/*"]
+"test_gate_covers_every_skill.py" = ["evals/*", "skills/*"]
+"test_skill_fitness.py" = ["catalog/*", "evals/*", "skills/*", ".claude-plugin/*"]
+"test_hermetic_git_env.py" = ["conftest.py"]
+"test_hermetic_mise_env.py" = ["conftest.py"]
+"test_package_tests_declare_their_dependencies.py" = ["*/pyproject.toml", "*/src/*", "*/tests/*", "tests/*"]
+"test_release_blueprint.py" = ["catalog/*", "*", "tools/*"]
+"test_release_check_all_reuse.py" = ["tools/*", "*", "catalog/*", "tests/*", ".gitignore", ".blueprint-replay", ".blueprint-replay/*"]
+"test_release_equivalence.py" = ["tools/*", "*", "catalog/*", "tests/*", ".gitignore", "uv.lock", "justfile", ".blueprint-replay", ".blueprint-replay/*"]
+"test_release_inventory_is_current.py" = ["*", "tools/*"]
+"test_release_train.py" = ["tools/*", "*", "catalog/*", ".gitignore", ".blueprint-replay/*", "tests/test_release_check.py"]
+"test_version_watch.py" = ["tools/*"]
+"test_stale_pins.py" = ["tools/*"]
+"test_fleet_report.py" = [".config/*", "docs/*", "justfile", "tools/*"]
+"test_preset_refresh_script.py" = ["blueprint/src/*", "gate-runner-python/src/*", "tools/*"]
+"test_preset_snapshot_is_fresh.py" = ["blueprint/src/*", "gate-runner-python/src/*"]
+"test_scripts_answer_help.py" = ["*/bench/*", "*/src/*", "tools/*"]
+"test_shelf_discovery_on_this_repo.py" = ["*"]
+"test_size_caps.py" = ["*/pyproject.toml", "*/src/*", "*/tests/*", "tests/*", "tools/*"]
+"test_integrate.py" = ["tools/*"]
+"test_worktrees.py" = ["tools/*"]
+"test_tag_check.py" = ["*/pyproject.toml", "*/src/*", "tools/*"]
+"test_tag_package.py" = ["*/pyproject.toml", "*/src/*", "tools/*"]
+"test_release_check.py" = ["catalog/*", "*", "tools/*"]
+"test_tag_push_gate.py" = ["*/pyproject.toml", "*/src/*", "tools/*"]
+"test_test_budget.py" = ["tools/*"]
+"test_tool_versions_export.py" = ["blueprint/src/*", "gate-runner-python/src/*", "tools/*"]
+"test_typecheck_covers_workspace.py" = [".config/*", "*", "tools/*", "tests/*"]
+"test_workspace_imports_are_declared.py" = ["*/pyproject.toml", "*/src/*", "*/tests/*", "tests/*"]
+
+# blueprint's own layering (audit docs/missions/blueprint-next/fable-encapsulation-audit-2026-12-22.md section 7, refactor R1).
+# Module groups are the audit's classification (section 2.1); direct imports only (allow_indirect_imports), TYPE_CHECKING imports count.
+# Each ignore_imports list is a SHRINK-ONLY baseline of today's breaks: delete a line when its refactor lands, never add one.
+# C11 to C13 are not here: they need the Stack seam, the folders and the Tool bindings first.
+
+# C2 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 0 edge(s); holds today; keep it held
+[[tool.importlinter.contracts]]
+name = "blueprint C2: audit never imports write or the CLI"
+type = "forbidden"
+broken_contract_guidance = "An internal blueprint layering rule (C2, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
+source_modules = [
+    "blueprint.runner",
+    "blueprint.tally",
+    "blueprint.checkpoints",
+    "blueprint.report",
+    "blueprint.audit_clone",
+    "blueprint.audit_memory",
+    "blueprint.owner_card",
+    "blueprint.owner_rows",
+    "blueprint.owners",
+    "blueprint.exceptions_table",
+    "blueprint.verification",
+]
+forbidden_modules = [
+    "blueprint.plan",
+    "blueprint.apply",
+    "blueprint.apply_transaction",
+    "blueprint.apply_write",
+    "blueprint.predicted",
+    "blueprint.status",
+    "blueprint.init",
+    "blueprint.init_hooks",
+    "blueprint.hidden_files_fix",
+    "blueprint.reconcile",
+    "blueprint.receipt",
+    "blueprint.receipt_record",
+    "blueprint.receipt_report",
+    "blueprint.relay",
+    "blueprint.__main__",
+]
+allow_indirect_imports = true
+
+# C3 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 2 edge(s); it will shrink as refactor R2 (known_flags to a leaf) and testing.main out of the kernel.
+[[tool.importlinter.contracts]]
+name = "blueprint C3: nothing imports blueprint.__main__"
+type = "forbidden"
+broken_contract_guidance = "An internal blueprint layering rule (C3, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
+source_modules = [
+    "blueprint",
+]
+forbidden_modules = [
+    "blueprint.__main__",
+]
+allow_indirect_imports = true
+ignore_imports = [
+    "blueprint.testing -> blueprint.__main__",
+]
+
+# C4 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 2 edge(s); it will shrink as refactor R2 (facts stops importing rows).
+[[tool.importlinter.contracts]]
+name = "blueprint C4: the kernel never imports rows"
+type = "forbidden"
+broken_contract_guidance = "An internal blueprint layering rule (C4, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
+source_modules = [
+    "blueprint.model",
+    "blueprint.config",
+    "blueprint.config_at",
+    "blueprint.config_removed",
+    "blueprint.config_unknown",
+    "blueprint.profile",
+    "blueprint.facts",
+    "blueprint.plugins",
+    "blueprint.waivers",
+    "blueprint.stack_manifests",
+    "blueprint.module_decl",
+    "blueprint.reads",
+    "blueprint.listing",
+    "blueprint.toml_shape",
+    "blueprint.toml_spans",
+    "blueprint.errors",
+    "blueprint.names",
+    "blueprint.values",
+    "blueprint.exemption",
+    "blueprint.stack_seam",
+    "blueprint.gate_step",
+    "blueprint.config_step",
+    "blueprint.config_table",
+]
+forbidden_modules = [
+    "blueprint.concerns",
+]
+allow_indirect_imports = true
+ignore_imports = [
+]
+
+# C5 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 5 edge(s); it will shrink as refactor R2 (config_at under tools/) and the pyrefly adapter.
+[[tool.importlinter.contracts]]
+name = "blueprint C5: tools/ imports only tools/ and the kernel"
+type = "forbidden"
+broken_contract_guidance = "An internal blueprint layering rule (C5, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
+source_modules = [
+    "blueprint.tools",
+]
+forbidden_modules = [
+    "blueprint.gate_py",
+    "blueprint.gate_test",
+    "blueprint.gate_units",
+    "blueprint.unit_runner",
+    "blueprint.gate_hook",
+    "blueprint.gate_fix",
+    "blueprint.dep_audit",
+    "blueprint.stdlib_shadow",
+    "blueprint.preset",
+    "blueprint.ruff_rules",
+    "blueprint.import_sort",
+    "blueprint.coverage_lint",
+    "blueprint.size",
+    "blueprint.pyproject_shape",
+    "blueprint.node_gate",
+    "blueprint.node_test",
+    "blueprint.node_audit",
+    "blueprint.biome_format",
+    "blueprint.secret_scan",
+    "blueprint.guard",
+    "blueprint.guard_args",
+    "blueprint.guards_gate",
+    "blueprint.images_gate",
+    "blueprint.workflows_gate",
+    "blueprint.ratchet",
+    "blueprint.protected",
+    "blueprint.generated",
+    "blueprint.hidden_files",
+    "blueprint.workflow_pins",
+    "blueprint.compose_pins",
+    "blueprint.concerns",
+    "blueprint.gate_inputs",
+    "blueprint.render",
+    "blueprint.gate_graph",
+    "blueprint.hook_config",
+    "blueprint.module_parts",
+    "blueprint.snippets",
+    "blueprint.agents_block",
+    "blueprint.agents_docs",
+    "blueprint.agent_docs_manifest",
+    "blueprint.template",
+    "blueprint.workspace_init",
+    "blueprint.dev_session",
+    "blueprint.own_recipes",
+    "blueprint.tool_manifest",
+    "blueprint.rendered_header",
+    "blueprint.parts_folder",
+    "blueprint.pinned_render",
+    "blueprint.adr_index",
+    "blueprint.runner",
+    "blueprint.tally",
+    "blueprint.checkpoints",
+    "blueprint.report",
+    "blueprint.audit_clone",
+    "blueprint.audit_memory",
+    "blueprint.owner_card",
+    "blueprint.owner_rows",
+    "blueprint.owners",
+    "blueprint.exceptions_table",
+    "blueprint.verification",
+    "blueprint.plan",
+    "blueprint.apply",
+    "blueprint.apply_transaction",
+    "blueprint.apply_write",
+    "blueprint.predicted",
+    "blueprint.status",
+    "blueprint.init",
+    "blueprint.init_hooks",
+    "blueprint.hidden_files_fix",
+    "blueprint.reconcile",
+    "blueprint.receipt",
+    "blueprint.receipt_record",
+    "blueprint.receipt_report",
+    "blueprint.relay",
+    "blueprint.shelf_discovery",
+    "blueprint.shelf_entries",
+    "blueprint.shelf_manifest_scan",
+    "blueprint.shelf_refs",
+    "blueprint.shelf_requirement",
+    "blueprint.shelf_snapshot",
+    "blueprint.shelf_sources",
+    "blueprint.migration",
+    "blueprint.migration_apply",
+    "blueprint.migration_snapshot",
+    "blueprint.snapshot_patch",
+    "blueprint.impact",
+    "blueprint.release_impact",
+    "blueprint.release_inventory",
+    "blueprint.upgrade",
+    "blueprint.upgrade_steps",
+    "blueprint.import_moves",
+    "blueprint.import_survey",
+    "blueprint.versions",
+    "blueprint.rename_edits",
+    "blueprint.pin_blockers",
+    "blueprint.__main__",
+    "blueprint.config_at",
+]
+allow_indirect_imports = true
+ignore_imports = [
+    "blueprint.tools.biome -> blueprint.config_at",
+    "blueprint.tools.pyrefly -> blueprint.config_at",
+    "blueprint.tools.pyrefly -> blueprint.stdlib_shadow",
+    "blueprint.tools.ruff -> blueprint.config_at",
+    "blueprint.tools.typescript -> blueprint.config_at",
+]
+
+# C6 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 5 edge(s); it will shrink as refactor R2 (owner_card, snippets, gate_graph, parts_folder move to the kernel).
+[[tool.importlinter.contracts]]
+name = "blueprint C6: gate steps import no row, audit, write, render or migrator module"
+type = "forbidden"
+broken_contract_guidance = "An internal blueprint layering rule (C6, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
+source_modules = [
+    "blueprint.gate_py",
+    "blueprint.gate_test",
+    "blueprint.gate_units",
+    "blueprint.unit_runner",
+    "blueprint.gate_hook",
+    "blueprint.gate_fix",
+    "blueprint.dep_audit",
+    "blueprint.stdlib_shadow",
+    "blueprint.preset",
+    "blueprint.ruff_rules",
+    "blueprint.import_sort",
+    "blueprint.coverage_lint",
+    "blueprint.size",
+    "blueprint.pyproject_shape",
+    "blueprint.node_gate",
+    "blueprint.node_test",
+    "blueprint.node_audit",
+    "blueprint.biome_format",
+    "blueprint.secret_scan",
+    "blueprint.guard",
+    "blueprint.guard_args",
+    "blueprint.guards_gate",
+    "blueprint.images_gate",
+    "blueprint.workflows_gate",
+    "blueprint.ratchet",
+    "blueprint.protected",
+    "blueprint.generated",
+    "blueprint.hidden_files",
+    "blueprint.workflow_pins",
+    "blueprint.compose_pins",
+]
+forbidden_modules = [
+    "blueprint.concerns",
+    "blueprint.runner",
+    "blueprint.tally",
+    "blueprint.checkpoints",
+    "blueprint.report",
+    "blueprint.audit_clone",
+    "blueprint.audit_memory",
+    "blueprint.owner_card",
+    "blueprint.owner_rows",
+    "blueprint.owners",
+    "blueprint.exceptions_table",
+    "blueprint.verification",
+    "blueprint.plan",
+    "blueprint.apply",
+    "blueprint.apply_transaction",
+    "blueprint.apply_write",
+    "blueprint.predicted",
+    "blueprint.status",
+    "blueprint.init",
+    "blueprint.init_hooks",
+    "blueprint.hidden_files_fix",
+    "blueprint.reconcile",
+    "blueprint.receipt",
+    "blueprint.receipt_record",
+    "blueprint.receipt_report",
+    "blueprint.relay",
+    "blueprint.gate_inputs",
+    "blueprint.render",
+    "blueprint.gate_graph",
+    "blueprint.hook_config",
+    "blueprint.module_parts",
+    "blueprint.snippets",
+    "blueprint.agents_block",
+    "blueprint.agents_docs",
+    "blueprint.agent_docs_manifest",
+    "blueprint.template",
+    "blueprint.workspace_init",
+    "blueprint.dev_session",
+    "blueprint.own_recipes",
+    "blueprint.tool_manifest",
+    "blueprint.rendered_header",
+    "blueprint.parts_folder",
+    "blueprint.pinned_render",
+    "blueprint.adr_index",
+    "blueprint.shelf_discovery",
+    "blueprint.shelf_entries",
+    "blueprint.shelf_manifest_scan",
+    "blueprint.shelf_refs",
+    "blueprint.shelf_requirement",
+    "blueprint.shelf_snapshot",
+    "blueprint.shelf_sources",
+    "blueprint.migration",
+    "blueprint.migration_apply",
+    "blueprint.migration_snapshot",
+    "blueprint.snapshot_patch",
+    "blueprint.impact",
+    "blueprint.release_impact",
+    "blueprint.release_inventory",
+    "blueprint.upgrade",
+    "blueprint.upgrade_steps",
+    "blueprint.import_moves",
+    "blueprint.import_survey",
+    "blueprint.versions",
+    "blueprint.rename_edits",
+    "blueprint.pin_blockers",
+]
+allow_indirect_imports = true
+ignore_imports = [
+    "blueprint.coverage_lint -> blueprint.owner_card",
+    "blueprint.import_sort -> blueprint.owner_card",
+    "blueprint.node_gate -> blueprint.gate_graph",
+    "blueprint.node_gate -> blueprint.parts_folder",
+    "blueprint.node_gate -> blueprint.snippets",
+]
+
+# C7 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 7 edge(s); it will shrink as refactors R2 (versions, __main__) and R3 (rows own their fix); the four migrator edges wait for the migrator split.
+[[tool.importlinter.contracts]]
+name = "blueprint C7: rows never import write, the CLI, the audit runner or the migrator"
+type = "forbidden"
+broken_contract_guidance = "An internal blueprint layering rule (C7, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
+source_modules = [
+    "blueprint.concerns",
+]
+forbidden_modules = [
+    "blueprint.plan",
+    "blueprint.apply",
+    "blueprint.apply_transaction",
+    "blueprint.apply_write",
+    "blueprint.predicted",
+    "blueprint.status",
+    "blueprint.init",
+    "blueprint.init_hooks",
+    "blueprint.hidden_files_fix",
+    "blueprint.reconcile",
+    "blueprint.receipt",
+    "blueprint.receipt_record",
+    "blueprint.receipt_report",
+    "blueprint.relay",
+    "blueprint.__main__",
+    "blueprint.runner",
+    "blueprint.tally",
+    "blueprint.audit_clone",
+    "blueprint.shelf_discovery",
+    "blueprint.shelf_entries",
+    "blueprint.shelf_manifest_scan",
+    "blueprint.shelf_refs",
+    "blueprint.shelf_requirement",
+    "blueprint.shelf_snapshot",
+    "blueprint.shelf_sources",
+    "blueprint.migration",
+    "blueprint.migration_apply",
+    "blueprint.migration_snapshot",
+    "blueprint.snapshot_patch",
+    "blueprint.impact",
+    "blueprint.release_impact",
+    "blueprint.release_inventory",
+    "blueprint.upgrade",
+    "blueprint.upgrade_steps",
+    "blueprint.import_moves",
+    "blueprint.import_survey",
+    "blueprint.versions",
+    "blueprint.rename_edits",
+    "blueprint.pin_blockers",
+]
+allow_indirect_imports = true
+ignore_imports = [
+    "blueprint.concerns.gate.gate_clone -> blueprint.audit_clone",
+    "blueprint.concerns.mise.tool_pins -> blueprint.versions",
+    "blueprint.concerns.stacks.shelf_renamed_imports -> blueprint.import_moves",
+    "blueprint.concerns.stacks.shelf_renamed_imports -> blueprint.import_survey",
+    "blueprint.concerns.stacks.shelf_sources -> blueprint.shelf_sources",
+    "blueprint.concerns.stacks.stack -> blueprint.versions",
+]
+
+# C8 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 43 edge(s); it will shrink as refactor R2 (gate_graph and hook_config become kernel readers) then R5 (Step record).
+[[tool.importlinter.contracts]]
+name = "blueprint C8: rows never import render"
+type = "forbidden"
+broken_contract_guidance = "An internal blueprint layering rule (C8, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
+source_modules = [
+    "blueprint.concerns",
+]
+forbidden_modules = [
+    "blueprint.gate_inputs",
+    "blueprint.render",
+    "blueprint.gate_graph",
+    "blueprint.hook_config",
+    "blueprint.module_parts",
+    "blueprint.snippets",
+    "blueprint.agents_block",
+    "blueprint.agents_docs",
+    "blueprint.agent_docs_manifest",
+    "blueprint.template",
+    "blueprint.workspace_init",
+    "blueprint.dev_session",
+    "blueprint.own_recipes",
+    "blueprint.tool_manifest",
+    "blueprint.rendered_header",
+    "blueprint.parts_folder",
+    "blueprint.pinned_render",
+    "blueprint.adr_index",
+]
+allow_indirect_imports = true
+ignore_imports = [
+    "blueprint.concerns.agents.agents -> blueprint.workspace_init",
+    "blueprint.concerns.agents.allowlist -> blueprint.tool_manifest",
+    "blueprint.concerns.beads.backlog -> blueprint.hook_config",
+    "blueprint.concerns.beads.hooks -> blueprint.hook_config",
+    "blueprint.concerns.dev.session -> blueprint.dev_session",
+    "blueprint.concerns.dev.surfaces -> blueprint.dev_session",
+    "blueprint.concerns.gate.gate_arg -> blueprint.gate_graph",
+    "blueprint.concerns.gate.gate_check_managed -> blueprint.gate_graph",
+    "blueprint.concerns.gate.gate_check_managed -> blueprint.own_recipes",
+    "blueprint.concerns.gate.gate_check_managed -> blueprint.render",
+    "blueprint.concerns.gate.gate_clone -> blueprint.gate_graph",
+    "blueprint.concerns.gate.gate_command -> blueprint.gate_graph",
+    "blueprint.concerns.gate.gate_guards -> blueprint.gate_graph",
+    "blueprint.concerns.gate.gate_guards -> blueprint.hook_config",
+    "blueprint.concerns.gate.gate_inputs -> blueprint.gate_graph",
+    "blueprint.concerns.gate.gate_inputs -> blueprint.parts_folder",
+    "blueprint.concerns.gate.gate_just_comment_paths -> blueprint.gate_graph",
+    "blueprint.concerns.gate.gate_just_fmt -> blueprint.gate_graph",
+    "blueprint.concerns.gate.gate_just_quoting -> blueprint.gate_graph",
+    "blueprint.concerns.gate.gate_minimum_version -> blueprint.gate_graph",
+    "blueprint.concerns.gate.gate_module_snippets -> blueprint.snippets",
+    "blueprint.concerns.gate.gate_one_test_run -> blueprint.gate_graph",
+    "blueprint.concerns.gate.gate_recipes -> blueprint.gate_graph",
+    "blueprint.concerns.gate.gate_recipes -> blueprint.own_recipes",
+    "blueprint.concerns.gate.gate_recipes -> blueprint.parts_folder",
+    "blueprint.concerns.gate.gate_script -> blueprint.gate_graph",
+    "blueprint.concerns.gate.gate_shellcheck -> blueprint.gate_graph",
+    "blueprint.concerns.gate.gate_unreadable -> blueprint.gate_graph",
+    "blueprint.concerns.git_hooks.gate_hooks -> blueprint.hook_config",
+    "blueprint.concerns.git_hooks.hooks -> blueprint.hook_config",
+    "blueprint.concerns.layout.blueprint_parts -> blueprint.gate_graph",
+    "blueprint.concerns.layout.blueprint_parts -> blueprint.parts_folder",
+    "blueprint.concerns.layout.root_files -> blueprint.hook_config",
+    "blueprint.concerns.layout.stale_twin -> blueprint.parts_folder",
+    "blueprint.concerns.mise.tool_pins -> blueprint.gate_graph",
+    "blueprint.concerns.mise.tool_pins -> blueprint.hook_config",
+    "blueprint.concerns.secret_scan.secrets_scanner -> blueprint.gate_graph",
+    "blueprint.concerns.secret_scan.secrets_scanner -> blueprint.hook_config",
+    "blueprint.concerns.stacks.stack -> blueprint.gate_graph",
+    "blueprint.concerns.stacks.stack -> blueprint.hook_config",
+    "blueprint.concerns.uv.uv_tool -> blueprint.gate_graph",
+    "blueprint.concerns.uv.uv_tool -> blueprint.hook_config",
+    "blueprint.concerns.workflows.workflows -> blueprint.gate_graph",
+]
+
+# C9 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 0 edge(s); holds today; keep it held
+[[tool.importlinter.contracts]]
+name = "blueprint C9a: render never imports rows"
+type = "forbidden"
+broken_contract_guidance = "An internal blueprint layering rule (C9a, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
+source_modules = [
+    "blueprint.gate_inputs",
+    "blueprint.render",
+    "blueprint.gate_graph",
+    "blueprint.hook_config",
+    "blueprint.module_parts",
+    "blueprint.snippets",
+    "blueprint.agents_block",
+    "blueprint.agents_docs",
+    "blueprint.agent_docs_manifest",
+    "blueprint.template",
+    "blueprint.workspace_init",
+    "blueprint.dev_session",
+    "blueprint.own_recipes",
+    "blueprint.tool_manifest",
+    "blueprint.rendered_header",
+    "blueprint.parts_folder",
+    "blueprint.pinned_render",
+    "blueprint.adr_index",
+]
+forbidden_modules = [
+    "blueprint.concerns",
+]
+allow_indirect_imports = true
+
+# C9 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 3 edge(s); it will shrink as refactor R2 (agents_block, agents_docs, parts_folder leave the audit runner and report).
+[[tool.importlinter.contracts]]
+name = "blueprint C9b: audit never imports render"
+type = "forbidden"
+broken_contract_guidance = "An internal blueprint layering rule (C9b, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
+source_modules = [
+    "blueprint.runner",
+    "blueprint.tally",
+    "blueprint.checkpoints",
+    "blueprint.report",
+    "blueprint.audit_clone",
+    "blueprint.audit_memory",
+    "blueprint.owner_card",
+    "blueprint.owner_rows",
+    "blueprint.owners",
+    "blueprint.exceptions_table",
+    "blueprint.verification",
+]
+forbidden_modules = [
+    "blueprint.gate_inputs",
+    "blueprint.render",
+    "blueprint.gate_graph",
+    "blueprint.hook_config",
+    "blueprint.module_parts",
+    "blueprint.snippets",
+    "blueprint.agents_block",
+    "blueprint.agents_docs",
+    "blueprint.agent_docs_manifest",
+    "blueprint.template",
+    "blueprint.workspace_init",
+    "blueprint.dev_session",
+    "blueprint.own_recipes",
+    "blueprint.tool_manifest",
+    "blueprint.rendered_header",
+    "blueprint.parts_folder",
+    "blueprint.pinned_render",
+    "blueprint.adr_index",
+]
+allow_indirect_imports = true
+ignore_imports = [
+    "blueprint.report -> blueprint.parts_folder",
+    "blueprint.runner -> blueprint.agents_block",
+    "blueprint.runner -> blueprint.agents_docs",
+]
+
+# C10 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 1 edge(s); it will shrink as refactor R2 (the shared audit core leaves dep_audit; coverage_lint stops naming node_gate).
+[[tool.importlinter.contracts]]
+name = "blueprint C10a: Python gate steps never import node gate steps"
+type = "forbidden"
+broken_contract_guidance = "An internal blueprint layering rule (C10a, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
+source_modules = [
+    "blueprint.gate_py",
+    "blueprint.gate_test",
+    "blueprint.gate_units",
+    "blueprint.unit_runner",
+    "blueprint.gate_hook",
+    "blueprint.gate_fix",
+    "blueprint.dep_audit",
+    "blueprint.stdlib_shadow",
+    "blueprint.preset",
+    "blueprint.ruff_rules",
+    "blueprint.import_sort",
+    "blueprint.coverage_lint",
+    "blueprint.size",
+    "blueprint.pyproject_shape",
+]
+forbidden_modules = [
+    "blueprint.node_gate",
+    "blueprint.node_test",
+    "blueprint.node_audit",
+    "blueprint.biome_format",
+]
+allow_indirect_imports = true
+ignore_imports = [
+    "blueprint.coverage_lint -> blueprint.node_gate",
+]
+
+# C10 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 1 edge(s); it will shrink as refactor R2 (the shared audit core leaves dep_audit).
+[[tool.importlinter.contracts]]
+name = "blueprint C10b: node gate steps never import Python gate steps"
+type = "forbidden"
+broken_contract_guidance = "An internal blueprint layering rule (C10b, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
+source_modules = [
+    "blueprint.node_gate",
+    "blueprint.node_test",
+    "blueprint.node_audit",
+    "blueprint.biome_format",
+]
+forbidden_modules = [
+    "blueprint.gate_py",
+    "blueprint.gate_test",
+    "blueprint.gate_units",
+    "blueprint.unit_runner",
+    "blueprint.gate_hook",
+    "blueprint.gate_fix",
+    "blueprint.dep_audit",
+    "blueprint.stdlib_shadow",
+    "blueprint.preset",
+    "blueprint.ruff_rules",
+    "blueprint.import_sort",
+    "blueprint.coverage_lint",
+    "blueprint.size",
+    "blueprint.pyproject_shape",
+]
+allow_indirect_imports = true
+ignore_imports = [
+    "blueprint.node_audit -> blueprint.dep_audit",
+]
+
+# import-linter 2.17: a `_private` module is importable only inside its parent package.
+[[tool.importlinter.contracts]]
+name = "a private module is imported only inside its own package"
+type = "private_modules"
+broken_contract_guidance = "Import the package's public name instead; if the thing is needed outside, make it public (drop the underscore) or add a public re-export."
+
+[[tool.importlinter.contracts]]
+name = "no import cycles between siblings"
+type = "acyclic_siblings"
+ancestors = [
+    "any_local_service",
+    "a2effect",
+    "any_agent",
+    "any_browser",
+    "any_file",
+    "any_frontmatter",
+    "any_markdown",
+    "any_proc",
+    "anyembed",
+    "any_llm",
+    "app_dirs",
+    "asgi_gate",
+    "async_scope",
+    "atomic_io",
+    "bdd_tags",
+    "beads_client",
+    "blueprint",
+    "blueprint_engine",
+    "browser_cookies",
+    "child_env",
+    "gate_runner",
+    "gate_runner_python",
+    "any_knowledge",
+    "content_digest",
+    "any_objectstore",
+    "any_tracker",
+    "any_outbox",
+    "any_document_store",
+    "any_drain",
+    "any_eventlog",
+    "any_question",
+    "any_allowlist",
+    "any_test_results",
+    "any_repo_detect",
+    "factory_ui",
+    "any_stall",
+    "any_budget",
+    "any_route",
+    "any_usage",
+    "any_machine",
+    "any_fence",
+    "content_extract",
+    "convert_md",
+    "dir_trust",
+    "dom_schema",
+    "duckdb_sidecar",
+    "due_schedule",
+    "event_bus",
+    "fts_query",
+    "git_porcelain",
+    "html_fragment",
+    "http_cache",
+    "http_fetch",
+    "json_in_html",
+    "json_match",
+    "jsonl_log",
+    "launchd_agent",
+    "lean_wire",
+    "llm_cache",
+    "llm_wobble",
+    "managed_region",
+    "mcp_bridge",
+    "verbs",
+    "mcp_call",
+    "mcp_clients",
+    "mcp_steps",
+    "page_tsv",
+    "partial_time",
+    "path_pattern",
+    "any_breaker",
+    "any_json_doc",
+    "any_path_glob",
+    "any_failure_fp",
+    "any_work",
+    "any_supervise",
+    "any_dev",
+    "any_shell_policy",
+    "any_net",
+    "any_clock",
+    "any_plan",
+    "mcp_app",
+    "any_ttl_cache",
+    "any_disk",
+    "coupling_report",
+    "test_lineage",
+    "any_plugin_cache",
+    "any_agent_session",
+    "plugin_surface",
+    "process_lock",
+    "py_symbols",
+    "test_reach",
+    "mutation_prune",
+    "any_lease",
+    "any_yaml",
+    "any_stt",
+    "any_tts",
+    "any_pipeline",
+    "any_versioned",
+    "layered_config",
+    "any_printable",
+    "any_arch",
+    "any_predictable",
+    "any_mailbox",
+    "any_recorded_fixture",
+    "task_spec",
+    "shelf_vendor",
+    "any_contract",
+    "record_mine",
+    "sqlite_backup",
+    "any_workflow",
+    "any_sandbox",
+    "sqlite_journal",
+    "sqlite_resource",
+    "sqlite_sidecar",
+    "sqlite_store",
+    "static_kit",
+    "static_page_check",
+    "stream_proc",
+    "timefmt",
+    "verb_cli",
+    "yaml_merge",
+]

@@ -7,4 +7,4 @@ capability = "Which package suites a change reaches in a uv workspace, and the k
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Extracted from the shelf's tools/affected.py, per ADR 0021 and docs/missions/gate-kit-package (the Python adapter of the gate core). Diagnostic cleaning uses any-printable; shells out to uv and git. Born candidate."
+notes = "Extracted from the shelf's python/tools/affected.py, per ADR 0021 and docs/missions/gate-kit-package (the Python adapter of the gate core). Diagnostic cleaning uses any-printable; shells out to uv and git. Born candidate."

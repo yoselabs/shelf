@@ -6,4 +6,4 @@ capability = "Stop hand-writing an owner-question inbox — one durable question
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Moved from yosefactory ui/src/packages/hold (factory-to-shelf plan). TypeScript source under ui/packages/hold, npm name @shelf/ui-hold, no build step. Install: pnpm add 'github:yoselabs/shelf#ui-hold-v0.1.0&path:/ui/packages/hold'. Kind ui-lib approved by Deni 2026-12-27. Born candidate."
+notes = "Moved from yosefactory typescript/src/python/hold (factory-to-shelf plan). TypeScript source under typescript/hold, npm name @shelf/ui-hold, no build step. Install: pnpm add 'github:yoselabs/shelf#ui-hold-v0.1.0&path:/typescript/hold'. Kind ui-lib approved by Deni 2026-12-27. Born candidate."

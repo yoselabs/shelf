@@ -1,6 +1,6 @@
 # Bool-mode triage (shelf-cypc follow-up)
 
-Input: the `mode:` and `fact:` rows of `tests/test_arch_bool_modes.py` (Article III, no optionality; ADR 0022 for exceptions).
+Input: the `mode:` and `fact:` rows of `python/tests/test_arch_bool_modes.py` (Article III, no optionality; ADR 0022 for exceptions).
 Method: each row read in its code, not from the old reason. Verdicts:
 
 - **A** split: the flag picks between two behaviours of one operation; the proposal names the separate type or function.

@@ -83,27 +83,27 @@ Each rule names its check; where the check does not exist yet, adopting the rule
 
 | Rule | Check | State |
 |---|---|---|
-| Injection (II) | `tests/test_arch_module_level_state.py` import-time I/O, `global` statements and function-mutated module containers in `packages/*/src`, one exact-count reasoned row per file; the 11 `debt:` file rows (14 hits) are conversions still owed, 4 `outcome:` rows (6 hits) are documented registries; module-level instances of stateful classes are hit, a collaborator constructed inside its user is not checked to an injected collaborator | blocking |
-| Decay (VIII) | `tests/test_arch_dead_public_api.py` a name in a package's `__all__` that no other package, test, use-case, config or script mentions beside the package; a hit is a deletion candidate | report only (consumers outside this repo are invisible to it) |
-| README names its value, default view, opt-ins (IX) | `tests/test_arch_readme_names_its_value.py` first paragraph is prose, plus a `Default view:` and an `Opt-ins:` line ([convention](arch-rules.md#readme-convention)); every package has a `debt:` row until its README gains the lines | blocking |
-| No optionality | `tests/test_arch_bool_modes.py` bool-with-default parameters, keyword-only included, one reasoned allowlist row per current hit | blocking; extends task shelf-cypc |
-| One dispatch on the OS (III) | `tests/test_arch_platform_sites.py` platform reads only in allowlisted modules | blocking |
-| One value, no output-shape flags (IX) | `tests/test_arch_output_shape_flags.py` flag parameters that select the return shape | blocking |
-| Async hygiene (III) | ruff `ASYNC` repo-wide (blocking calls inside `async def`) and `tests/test_arch_threads.py` hand-made threads only in reasoned files | blocking |
-| One CLI home (III) | `tests/test_arch_cli_surfaces.py` `import argparse` only in verb-cli, `__main__` modules and reasoned files | blocking |
+| Injection (II) | `python/tests/test_arch_module_level_state.py` import-time I/O, `global` statements and function-mutated module containers in `python/*/src`, one exact-count reasoned row per file; the 11 `debt:` file rows (14 hits) are conversions still owed, 4 `outcome:` rows (6 hits) are documented registries; module-level instances of stateful classes are hit, a collaborator constructed inside its user is not checked to an injected collaborator | blocking |
+| Decay (VIII) | `python/tests/test_arch_dead_public_api.py` a name in a package's `__all__` that no other package, test, use-case, config or script mentions beside the package; a hit is a deletion candidate | report only (consumers outside this repo are invisible to it) |
+| README names its value, default view, opt-ins (IX) | `python/tests/test_arch_readme_names_its_value.py` first paragraph is prose, plus a `Default view:` and an `Opt-ins:` line ([convention](arch-rules.md#readme-convention)); every package has a `debt:` row until its README gains the lines | blocking |
+| No optionality | `python/tests/test_arch_bool_modes.py` bool-with-default parameters, keyword-only included, one reasoned allowlist row per current hit | blocking; extends task shelf-cypc |
+| One dispatch on the OS (III) | `python/tests/test_arch_platform_sites.py` platform reads only in allowlisted modules | blocking |
+| One value, no output-shape flags (IX) | `python/tests/test_arch_output_shape_flags.py` flag parameters that select the return shape | blocking |
+| Async hygiene (III) | ruff `ASYNC` repo-wide (blocking calls inside `async def`) and `python/tests/test_arch_threads.py` hand-made threads only in reasoned files | blocking |
+| One CLI home (III) | `python/tests/test_arch_cli_surfaces.py` `import argparse` only in verb-cli, `__main__` modules and reasoned files | blocking |
 | No backward compatibility | shim / legacy / compat ban | task shelf-au97 |
 | No silent failures | planted-violation test for a swallowed exception (effects research, task shelf-tyld.22) | task |
-| Tolerance is a handler | `tests/test_arch_bool_modes.py` public parameters named force/overwrite/missing_ok/exist_ok/ignore_errors/check, or annotated Literal/Enum (aliases included); `debt:` rows are conversions still owed | blocking |
-| Two kinds of failure (III) | swallowed handlers: `tests/test_arch_swallowed_exceptions.py` silent `except` handlers and `contextlib.suppress`, one exact-count reasoned row per file; a handler that returns a typed value is not flagged; no `debt:` hits remain: every handler is an `outcome:` row | blocking |
-| Outcome unions are consumed (III) | `tests/test_arch_outcome_unions_consumed.py` a call to a function whose return is a union of shelf outcome types (frozen dataclasses), used as a statement, never narrowed, or matched non-exhaustively; callees resolved by name and import map, methods only when every `def` of the name is an outcome union; the 2 `debt:` hits are fakes that drop `Offline` | blocking |
-| Cancellation is not lost (III) | `tests/test_arch_cancellation_not_lost.py` `except BaseException` / `CancelledError` / `KeyboardInterrupt` / `SystemExit` / bare `except:` that does not raise on every path, one reasoned row per file | blocking |
-| No error erasure (III) | `tests/test_arch_error_erasure.py` an `except` that returns `None` / `False` / `0` / `''` / an empty container and does not raise, unless it catches only absence types; `return` inside `finally`; disjoint from the swallowed-exceptions test; `debt:` rows are conversions still owed | blocking |
-| No check-then-act (III) | `tests/test_arch_check_then_act.py` `exists` / `is_file` / `is_dir` / `os.access` whose answer guards a mutation of the same path expression in the same function; `outcome:` rows are lock-protected or single-owner cases | blocking |
-| Bounded retry (III) | `tests/test_arch_bounded_retry.py` `while True` / `while <flag>` loop with a handler that continues and a sleep, but no attempt counter, deadline or clock read | blocking |
-| Package exception base (III) | `tests/test_arch_package_exception_base.py` every exception a package defines derives from one root class of that package (convention: `<Package>Error`); one `debt:` row per package with several roots | blocking |
+| Tolerance is a handler | `python/tests/test_arch_bool_modes.py` public parameters named force/overwrite/missing_ok/exist_ok/ignore_errors/check, or annotated Literal/Enum (aliases included); `debt:` rows are conversions still owed | blocking |
+| Two kinds of failure (III) | swallowed handlers: `python/tests/test_arch_swallowed_exceptions.py` silent `except` handlers and `contextlib.suppress`, one exact-count reasoned row per file; a handler that returns a typed value is not flagged; no `debt:` hits remain: every handler is an `outcome:` row | blocking |
+| Outcome unions are consumed (III) | `python/tests/test_arch_outcome_unions_consumed.py` a call to a function whose return is a union of shelf outcome types (frozen dataclasses), used as a statement, never narrowed, or matched non-exhaustively; callees resolved by name and import map, methods only when every `def` of the name is an outcome union; the 2 `debt:` hits are fakes that drop `Offline` | blocking |
+| Cancellation is not lost (III) | `python/tests/test_arch_cancellation_not_lost.py` `except BaseException` / `CancelledError` / `KeyboardInterrupt` / `SystemExit` / bare `except:` that does not raise on every path, one reasoned row per file | blocking |
+| No error erasure (III) | `python/tests/test_arch_error_erasure.py` an `except` that returns `None` / `False` / `0` / `''` / an empty container and does not raise, unless it catches only absence types; `return` inside `finally`; disjoint from the swallowed-exceptions test; `debt:` rows are conversions still owed | blocking |
+| No check-then-act (III) | `python/tests/test_arch_check_then_act.py` `exists` / `is_file` / `is_dir` / `os.access` whose answer guards a mutation of the same path expression in the same function; `outcome:` rows are lock-protected or single-owner cases | blocking |
+| Bounded retry (III) | `python/tests/test_arch_bounded_retry.py` `while True` / `while <flag>` loop with a handler that continues and a sleep, but no attempt counter, deadline or clock read | blocking |
+| Package exception base (III) | `python/tests/test_arch_package_exception_base.py` every exception a package defines derives from one root class of that package (convention: `<Package>Error`); one `debt:` row per package with several roots | blocking |
 | Exception handled by the caller (III) | static call-graph check | refused for now: with types (pyrefly `--report-pysa`) 96.7% of calls resolve, but the shelf's 9 cross-package hits were all deliberate pass-through (docstring paperwork, 0 bugs), the check costs 114 s, and Result-everywhere contradicts ADR 0030; reopen if hits pass about 50 or another codebase shows real bugs; [research](research/checked-exceptions.md), [typed calls](research/typed-call-resolution.md) |
-| No redundancy | `tests/test_arch_rules.py` body-duplication tests, within and across packages | blocking |
-| Size limit (IV) | `tests/test_size_caps.py` file and function SLOC caps | blocking on changed files |
+| No redundancy | `python/tests/test_arch_rules.py` body-duplication tests, within and across packages | blocking |
+| Size limit (IV) | `python/tests/test_size_caps.py` file and function SLOC caps | blocking on changed files |
 
 ### IV. Size is a hard limit for code; structure is the cure.
 Code files stay under a per-repo line limit (set in the repo's linter, no exceptions list, no ratchet file).
@@ -173,8 +173,8 @@ its law.
 - **The pit of success.** The default is safe and correct; misuse fails loud; a missing dependency raises, never
   silently falls back.
 Check: the package's README names its value, its default view and its opt-ins; a review rejects a flag that
-selects an output shape. State: the flag rule is blocking (`tests/test_arch_output_shape_flags.py`, row "One value, no output-shape
-flags (IX)" in the Article III table). The README naming is blocking too (`tests/test_arch_readme_names_its_value.py`, convention in
+selects an output shape. State: the flag rule is blocking (`python/tests/test_arch_output_shape_flags.py`, row "One value, no output-shape
+flags (IX)" in the Article III table). The README naming is blocking too (`python/tests/test_arch_readme_names_its_value.py`, convention in
 [arch-rules](arch-rules.md#readme-convention)). "One value, one file" is review-only: two files for one result needs meaning a parser cannot see.
 
 ### X. The shelf decides how; an app keeps why and what.

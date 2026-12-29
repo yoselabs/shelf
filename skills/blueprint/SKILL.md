@@ -22,8 +22,8 @@ owner only what is theirs.
 
 Prefix every engine command with `sh ${CLAUDE_SKILL_DIR}/trust-first` (`sh ${CLAUDE_SKILL_DIR}/trust-first uv run blueprint --repo .`): in a clone whose mise config is untrusted, `uv` and `python3` are shims that die with raw mise errors before blueprint starts; the launcher prints the one-line diagnosis naming `mise trust --yes <config>` (exit 3) and runs nothing. Never run that command for the owner.
 
-`uv run blueprint …` in a repo that pins it. Else the shelf's `packages/blueprint`, first that exists (`$SHELF_HOME`,
-`../shelf`, `~/Workspaces/shelf`, `${CLAUDE_SKILL_DIR}/../..`): locate `packages/blueprint/pyproject.toml` or `python/blueprint/pyproject.toml`, then `uv run --project <that folder>
+`uv run blueprint …` in a repo that pins it. Else the shelf's `python/blueprint`, first that exists (`$SHELF_HOME`,
+`../shelf`, `~/Workspaces/shelf`, `${CLAUDE_SKILL_DIR}/../..`): locate `python/blueprint/pyproject.toml` or `python/blueprint/pyproject.toml`, then `uv run --project <that folder>
 blueprint …` (a repo with a `.python-version` newer than the engine's: add `--python <that version>`, or the engine cannot parse its source). `blueprint --help`: every command. `blueprint --list [prefix]`: every checkpoint, its
 statement, the fact that turns it on. A failing row's install fix (ADR 0042; today `stack.node.coverage` and `tools.biome-only`, which removes eslint and prettier and installs Biome) shows as a diff in the Plan, and `apply --approve DIGEST` runs it.
 
