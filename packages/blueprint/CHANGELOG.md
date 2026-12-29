@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `blueprint apply <row>` checks only the row it fixes, so it starts faster.
 - Typecheck receipts cover new Python shebang scripts without re-rendering: source discovery keys every path, while the existing shared package selector still scopes pyrefly (shelf-qoh5.5).
 - Hidden module folders render valid just module names while retaining their original filesystem paths (shelf-qoh5.8).
 - Docstrings in files the running Python cannot parse are reported as not checked, never as banned docstrings (shelf-qoh5.28).

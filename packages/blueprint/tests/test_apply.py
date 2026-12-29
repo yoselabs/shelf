@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import json
+from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import pytest
 from blueprint import apply, status
+from blueprint.approvals import local_today
 from blueprint.model import Verdict
-from blueprint.runner import run
+from blueprint.runner import run, run_audit
+
+from packages.blueprint.tests.test_audit_sharing import count_children
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -80,6 +84,44 @@ def test_a_row_with_no_applicable_fix_says_so(repo: Repo) -> None:
     result = apply.apply(repo.root, "stack.node.spelling", yes=True, runner=_FakePnpm(repo.root), env=repo.env)
     assert result.applied is False
     assert "no fix Blueprint can apply" in result.message
+
+
+def test_a_row_fix_does_not_probe_the_other_rows_tools(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    _node_script_project(repo)
+    started = count_children(monkeypatch)
+    row = next(r for r in run_audit(repo.root, concern="stack", env=repo.env).rows if r.id == _ROW)
+    assert row.verdict.is_bad
+    full = list(started)
+    started.clear()
+    pnpm = _FakePnpm(repo.root)
+    shown = apply.apply(repo.root, _ROW, yes=False, runner=pnpm, env=repo.env)
+    assert "pnpm add -D -E c8" in shown.diff
+    assert "c8 --check-coverage --lines 80 node --test" in shown.diff
+    assert not shown.applied
+    assert pnpm.calls == []
+    assert len(started) < len(full)
+
+
+@pytest.mark.parametrize("excuse", ["override", "waiver", "plugin"])
+def test_a_row_fix_respects_the_audits_excuses_and_plugin_selection(repo: Repo, excuse: str) -> None:
+    _node_script_project(repo)
+    today = local_today()
+    until = today + timedelta(days=30)
+    state = {
+        "override": f'[[override]]\nid = "{_ROW}"\nreason = "owner choice"\nadr = "0001"\n',
+        "waiver": f'[[tool.blueprint.waivers]]\nid = "{_ROW}"\nreason = "waiting"\nsince = {today}\nuntil = {until}\n',
+        "plugin": "[plugins]\nstacks = false\n",
+    }[excuse]
+    repo.write(".config/blueprint.toml", state)
+    rows = [r for r in run_audit(repo.root, concern="stack", env=repo.env).rows if r.id == _ROW]
+    assert not rows or not rows[0].verdict.is_bad
+    before = (repo.root / "package.json").read_bytes()
+    pnpm = _FakePnpm(repo.root)
+    shown = apply.apply(repo.root, _ROW, yes=True, runner=pnpm, env=repo.env)
+    assert not shown.applied
+    assert shown.diff == ""
+    assert pnpm.calls == []
+    assert (repo.root / "package.json").read_bytes() == before
 
 
 def test_the_fix_is_listed_in_the_plan_and_changes_its_digest(repo: Repo) -> None:
