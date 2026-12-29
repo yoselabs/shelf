@@ -2,13 +2,11 @@ from __future__ import annotations
 
 import json
 import posixpath
-import re
 import shlex
 import subprocess
 import sys
 from collections.abc import Callable
 from dataclasses import dataclass
-from importlib import metadata
 from pathlib import Path
 
 from blueprint import config, gate_member, gate_py, gate_units, release_coverage, toolchain, unit_runner
@@ -71,41 +69,6 @@ def shared_git_dir(repo: Path) -> Path:
 
 def cache_dir(repo: Path) -> Path:
     return unit_runner.worktree_cache(shared_git_dir(repo) / "gate-coverage", repo)
-
-
-def _release_cache(repo: Path, chain: str, floor: float | None, env: dict[str, str]) -> release_coverage.ReleaseCoverage | None:
-    if re.fullmatch(r"blueprint-v[0-9]+\.[0-9]+\.[0-9]+", chain) is None:
-        msg = f"invalid release chain: {chain}"
-        raise ValueError(msg)
-    head = release_coverage.clean_head(repo)
-    if head is None:
-        sys.stdout.write("release: clean HEAD not proven; full suites run without release reuse\n")
-        return None
-    names = {dist.name for dist in metadata.distributions()}
-    settings = {
-        name: env.get(name)
-        for name in ("PYTEST_ADDOPTS", "PYTEST_PLUGINS", "PYTEST_DISABLE_PLUGIN_AUTOLOAD", "COVERAGE_RCFILE", "COVERAGE_PROCESS_START")
-    }
-    identity = json.dumps(
-        [
-            sys.version,
-            sys.executable,
-            gate_units.identity_hash(Path(sys.executable).read_bytes()),
-            settings,
-            {name: metadata.version(name) for name in sorted(names)},
-        ],
-        sort_keys=True,
-    )
-    where = repo / ".blueprint-replay" / chain / gate_units.identity_hash(identity.encode())[:16]
-    where.mkdir(parents=True, exist_ok=True)
-    kept = release_coverage.ReleaseCoverage.open(where, head, floor)
-    previous = where.parent / "last-attempt"
-    identity = f"{where.name}/{head}"
-    if not previous.is_file() or previous.read_text(encoding="utf-8") != identity:
-        kept.retry.unlink(missing_ok=True)
-    previous.write_text(identity, encoding="utf-8")
-    sys.stdout.write(f"release: full-suite receipts {kept.receipts}; coverage belongs to {head}\n")
-    return kept
 
 
 def slow_receipts(repo: Path, receipts: Path | None) -> Path:
@@ -239,7 +202,7 @@ def run(
     filtered = bool(pytest_args and shlex.split(pytest_args))
     args, floor = gate_member.test_arguments(member, *_arguments(repo, pytest_args, whole=whole, measuring=measuring))
     chain = (
-        _release_cache(repo, env["BLUEPRINT_RELEASE_CHAIN"], floor, env)
+        release_coverage.for_chain(repo, env["BLUEPRINT_RELEASE_CHAIN"], floor, env)
         if whole and not filtered and is_workspace(repo) and env.get("BLUEPRINT_RELEASE_CHAIN")
         else None
     )

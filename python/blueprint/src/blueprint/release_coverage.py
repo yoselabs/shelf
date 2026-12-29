@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 import json
+import re
 import subprocess
+import sys
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from importlib import metadata
+from pathlib import Path
 
-if TYPE_CHECKING:
-    from pathlib import Path
+from blueprint import gate_units
 
 
 def clean_head(repo: Path) -> str | None:
@@ -89,3 +91,38 @@ class ReleaseCoverage:
             pending = self.root / "full-pass.pending"
             pending.write_text(json.dumps({"commit": self.commit, "floor": self.floor}), encoding="utf-8")
             pending.replace(self.root / "full-pass.json")
+
+
+def for_chain(repo: Path, chain: str, floor: float | None, env: dict[str, str]) -> ReleaseCoverage | None:
+    if re.fullmatch(r"blueprint-v[0-9]+\.[0-9]+\.[0-9]+", chain) is None:
+        msg = f"invalid release chain: {chain}"
+        raise ValueError(msg)
+    head = clean_head(repo)
+    if head is None:
+        sys.stdout.write("release: clean HEAD not proven; full suites run without release reuse\n")
+        return None
+    names = {dist.name for dist in metadata.distributions()}
+    settings = {
+        name: env.get(name)
+        for name in ("PYTEST_ADDOPTS", "PYTEST_PLUGINS", "PYTEST_DISABLE_PLUGIN_AUTOLOAD", "COVERAGE_RCFILE", "COVERAGE_PROCESS_START")
+    }
+    identity = json.dumps(
+        [
+            sys.version,
+            sys.executable,
+            gate_units.identity_hash(Path(sys.executable).read_bytes()),
+            settings,
+            {name: metadata.version(name) for name in sorted(names)},
+        ],
+        sort_keys=True,
+    )
+    where = repo / ".blueprint-replay" / chain / gate_units.identity_hash(identity.encode())[:16]
+    where.mkdir(parents=True, exist_ok=True)
+    kept = ReleaseCoverage.open(where, head, floor)
+    previous = where.parent / "last-attempt"
+    identity = f"{where.name}/{head}"
+    if not previous.is_file() or previous.read_text(encoding="utf-8") != identity:
+        kept.retry.unlink(missing_ok=True)
+    previous.write_text(identity, encoding="utf-8")
+    sys.stdout.write(f"release: full-suite receipts {kept.receipts}; coverage belongs to {head}\n")
+    return kept
