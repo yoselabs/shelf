@@ -52,7 +52,7 @@ preflight:
 # step, GATE_BUDGET (default 180) for the whole gate.
 [private]
 steps +names:
-    uv run python -m gate_runner steps --runner {{ just_executable() }} @LABELS@{{ names }}
+    uv run python -m gate_runner steps --runner {{ just_executable() }} @LABELS@@TEST_ORDER@{{ names }}
 
 # `steps` for the release gate: every step runs, whatever changed (a step otherwise skips when `.config/gate-inputs.toml` says its inputs did not change).
 [private]

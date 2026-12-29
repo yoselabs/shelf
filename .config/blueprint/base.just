@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=4ffc57a5925f8b56: never edit
+# rendered by `blueprint gate render` sha256=63b9be778281ef41: never edit
 # Rendered by `blueprint gate render` -- never edit this file; `blueprint gate render` rewrites it and `just render` fails on any difference.
 # The base of this repo's gate. The repo's own `justfile` imports it and owns everything else: `check-extra` is the extension point
 # for one more step, and `[tool.blueprint.gate]` in pyproject.toml holds its paths and extra steps. A recipe of the same name replaces one here only
@@ -57,7 +57,7 @@ preflight:
 # step, GATE_BUDGET (default 180) for the whole gate.
 [private]
 steps +names:
-    uv run python -m gate_runner steps --runner {{ just_executable() }} {{ names }}
+    uv run python -m gate_runner steps --runner {{ just_executable() }} --test-step test --static-step js-lint --static-step lint-changed --static-step typecheck {{ names }}
 
 # `steps` for the release gate: every step runs, whatever changed (a step otherwise skips when `.config/gate-inputs.toml` says its inputs did not change).
 [private]

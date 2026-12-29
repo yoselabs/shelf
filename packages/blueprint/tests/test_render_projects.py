@@ -37,7 +37,8 @@ def test_a_one_project_repo_renders_no_label(repo: Repo) -> None:
     assert "--label" not in base
     assert "@LABELS@" not in base
     assert "invocation_directory" not in base
-    assert "gate_runner steps --runner {{ just_executable() }} {{ names }}" in base
+    assert "gate_runner steps --runner {{ just_executable() }} --test-step test " in base
+    assert "--static-step lint-changed --static-step typecheck {{ names }}" in base
 
 
 def test_backend_and_frontend_steps_are_tagged_with_their_project(repo: Repo) -> None:
