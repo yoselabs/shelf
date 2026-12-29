@@ -11,7 +11,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
-CHECK_ALL = ["uv", "run", "just", "check-all"]
+CHECK_ALL = ["uv", "run", "--project", "python", "just", "check-all"]
 VERSION_TESTS = [
     "tests/test_catalog_release_is_current.py",
     "tests/test_release_inventory_is_current.py",

@@ -7,8 +7,8 @@ Red replay and preview records compare failed steps against an untouched worktre
 
 One command, from a clean branch that holds `origin/main`, with its `## Unreleased` notes written:
 
-    uv run just release-blueprint X.Y.Z --dry-run
-    uv run just release-blueprint X.Y.Z
+    uv run --project python just release-blueprint X.Y.Z --dry-run
+    uv run --project python just release-blueprint X.Y.Z
 
 It stops at the first red, tags only after every guard passed or qualified for reuse on the release commit, and never pushes. Then run what it prints: **push the
 tags, then the branch**, open the PR, merge with a merge commit. In that order main never declares an untagged version, so `tag-check` stays
