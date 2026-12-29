@@ -73,6 +73,7 @@ def _apply(repo: Repo, capsys: pytest.CaptureFixture[str]) -> tuple[int, list[st
     return code, out.out.splitlines()
 
 
+@pytest.mark.slow(budget=45, reason="real lint runs on a whole repo; a release run with coverage took 23 s on the clock")
 @pytest.mark.long
 def test_a_red_lint_on_the_widened_folders_is_a_card_with_the_autofix_and_a_waiver(
     ui_repo: Repo, capsys: pytest.CaptureFixture[str]
@@ -94,6 +95,7 @@ def test_a_red_lint_on_the_widened_folders_is_a_card_with_the_autofix_and_a_waiv
     assert code != 0
 
 
+@pytest.mark.slow(budget=45, reason="real lint runs on a whole repo; a release run with coverage took 25 s on the clock")
 @pytest.mark.long
 def test_a_lint_that_could_not_run_is_not_checked_with_the_install_fix_never_green(
     ui_repo: Repo, capsys: pytest.CaptureFixture[str]

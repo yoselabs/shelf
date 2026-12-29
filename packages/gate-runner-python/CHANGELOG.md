@@ -1,6 +1,6 @@
 # gate-runner-python — changelog (formerly any-gate-python)
 
-## Unreleased
+## 0.7.0
 
 - Recording completed suites costs the same per test however many suites run: it had added minutes to runs with thousands of tests.
 
