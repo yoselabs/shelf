@@ -2,6 +2,10 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
+## Unreleased
+
+- Agent templates → test paths relative to the Python project; preflight after the first implementation file and before reporting.
+
 ## 0.5.0
 
 - Agent gate template → start once, background when slow, wait for the completion notice and never poll the log.

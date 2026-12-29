@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render` sha256=2bb9ec331fbe0504: never edit -->
+<!-- rendered by `blueprint gate render` sha256=a325ae7160dc3918: never edit -->
 # Python conventions
 
 Stack: python-uv. Gate: `just check`. One tool per role, strictest preset; always `uv run <tool>`, never a global interpreter or `pip`.
@@ -16,7 +16,7 @@ Stack: python-uv. Gate: `just check`. One tool per role, strictest preset; alway
 | architecture | import-linter contracts in `[tool.importlinter]`; ruff TID251 banned-api for banned APIs | `just arch` (banned APIs ride `just lint`); see [architecture.md](architecture.md) |
 | hooks | prek: ruff check and ruff format on staged `.py` | [gate.md](gate.md) |
 
-Inner loop: just test                # the tests the change reaches
+Inner loop: just test                # the tests the change reaches; one file/test: `just test <path>` / `just test <path>::<name>`, path relative to the Python project directory containing `pyproject.toml`.
 
 ## Code rules
 
