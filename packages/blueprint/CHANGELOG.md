@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- `blueprint apply <row>` checks only the row it fixes, so it starts faster.
+
 ## 0.49.0
 
 - Typecheck receipts cover new Python shebang scripts without re-rendering: source discovery keys every path, while the existing shared package selector still scopes pyrefly (shelf-qoh5.5).

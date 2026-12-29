@@ -225,6 +225,10 @@ class RealRepo(DerivedRepo):
     def commit_tree(self, tree: str, parents: Sequence[str], message: str, *, when: int | None = None) -> Sha:
         return real_capture.commit_tree(self, tree, tuple(parents), message, when=when)
 
+    def empty_commit(self, message: str) -> Sha:
+        tree = self.run(self.path, "mktree", stdin="").out.strip()
+        return self.commit_tree(tree, (), message)
+
     def update_ref(self, ref: str, new: str, *, expected: str | None) -> RefUpdate:
         return real_capture.update_ref(self, ref, new, expected)
 

@@ -69,6 +69,51 @@ if r.state == "conflict":                                        # markers left,
   re-reads them. `finish_merge` stages the conflicted paths as they now stand (edited or
   deleted) and commits once none holds a marker, so the person resolving never runs git.
 
+## A consumer that resolves contents
+
+```python
+merged = git.merge_tree(repo, ours, theirs, ambient=env)
+resolutions = {
+    path: decide(entry.base, entry.ours, entry.theirs)
+    for path, entry in merged.paths.items()
+}
+sha = git.commit_merge(repo, merged, resolutions, author=me, committer=me,
+                       message="Merge notes", trailers=[("App-Entity", "note/a")], ambient=env)
+git.advance_merge(repo, merged, sha, ambient=env)
+```
+
+`TreeMerge` holds resolved parent SHAs (`ours`, `theirs`), the single merge-base SHA (`base`),
+Git's tentative merged tree ID (`tree`), and an immutable `paths` mapping to `MergePath`.
+Each entry carries `base`, `ours`, `theirs` as exact bytes or `None` for absence, plus
+`conflicted`. Every path changed on both sides is included, even a clean text merge,
+identical edits, both-side deletions, delete/edit and add/add. Additional paths Git reports
+as conflicted are included too. Renames are disabled: each path stands alone. LFS pointers
+are ordinary blobs; these operations run no LFS transfer or clean/smudge filter.
+
+`merge_tree` uses `git merge-tree --write-tree` (Git >= 2.38), writes only Git objects,
+and leaves working files, the index and refs alone. Unrelated histories and multiple merge
+bases raise `GitUnavailable`. The tentative tree retains all automatically merged paths;
+conflicted entries may contain markers until resolved. Blob paths include symlinks;
+an overlapping gitlink cannot supply blob bytes and raises a Git failure.
+
+`commit_merge` applies resolutions to that tree through a temporary index and creates a
+commit with parents `(ours, theirs)`, explicit author/committer, message and trailers.
+Bytes replace a blob; `None` deletes it. Existing modes are retained (tentative tree first,
+then ours, theirs, base; a newly introduced blob is regular). Every conflicted entry needs
+a resolution or `UnmergedPaths` is raised; clean overlaps may be overridden or left to Git.
+A resolution outside `paths` raises `ValueError`. No ref moves, no checkout or real-index
+access, no hooks or signing. `config` supplies per-command Git configuration as on `commit_paths`.
+
+`advance_merge` checks that HEAD still equals `merged.ours` (`RefRace` otherwise), then
+runs a fast-forward-only merge with hooks and autostash disabled. Local edits or untracked
+files that would be overwritten cause Git to refuse; compatible edits survive. This step
+updates the branch, index and checkout. The caller must serialize concurrent writers to
+this checkout: the HEAD check and Git's merge are separate commands.
+
+`FakeRepo.plumbing()` supports all three calls. It shares the existing fake text-merge
+algorithm and regular-file-only mode model; identities, attributes, filters, hooks and
+Git version failures are not simulated.
+
 ## A hook's index
 
 Bind the index while still in the hook's working directory, before changing directory:
@@ -101,6 +146,50 @@ provide an atomic snapshot across concurrent writers. Each returned tree id is i
 
 To create a commit from the tree, use `RealRepo(identity=...)` and `repo.commit_tree(tree_id, parents, message)`
 with explicit identity and parents. The handle creates no commit and selects no refs or landing rules.
+
+## Claim refs and atomic publication
+
+`push_refs(repo, remote, edits, *, ambient, timeout=120, config=None)` sends one
+atomic push. `push_refs_partial` sends one push allowing independent successes.
+Both return a tuple in request order of `RefTaken(ref)` or `RefRefused(ref, reason)`;
+transport/authentication failures raise `RemoteError`. Atomic support is required
+from the server; there is no fallback. Use one remote destination: atomicity does
+not span multiple configured push URLs.
+
+```python
+token = git.empty_commit(repo, "unique owner/job identity", ambient=env,
+                         author=me, committer=me)
+claim = "refs/claims/job-42"
+git.push_refs(repo, "origin", [git.RefLease(claim, token, None)], ambient=env)
+git.push_refs(repo, "origin", [git.RefLease(claim, token, observed)], ambient=env)  # take over
+results = git.push_refs(repo, "origin", [
+    git.RefPush("refs/heads/main", new_commit),       # ordinary fast-forward required
+    git.RefLease(claim, None, token),                 # release only our claim
+], ambient=env)
+for result in results:
+    match result:
+        case git.RefTaken(ref): ...
+        case git.RefRefused(ref, reason): ...
+```
+
+`RefLease(ref, new, expected)` uses an explicit `--force-with-lease=<ref>:<expected>`:
+`expected=None` requires absence; `new=None` deletes. `RefPush(ref, new)` has no
+lease and never forces. Destinations must be full `refs/` names, values full
+nonzero object IDs (SHA-1 or SHA-256), and destinations distinct. Empty batches
+raise `ValueError`. Git treats already identical tips as up to date, without
+checking their lease; these are successful no-ops, not ownership evidence. Use
+unique claim tokens and inspect each outcome before running a job. Atomicity
+covers the updates Git sends, not preconditions on up-to-date refs.
+
+Both operations disable local hooks, follow-tags and recursive submodule pushes;
+remote receive policy still applies. `Worktree.push_refs` and `push_refs_partial`
+provide the same results (timeout defaults to `DEFAULT_TIMEOUT`), with matching
+`FakeWorktree` behavior. The older `push_lease` retains its implicit tracking lease.
+
+`empty_commit` writes a parentless empty-tree commit with the given message and
+explicit author/committer; it changes no ref, index or working file and runs no
+hook. `Repo.empty_commit(message)` uses the repo identity; `FakeRepo` supports it
+too. Put a unique owner/job nonce in the message when creating claim tokens.
 
 ## Git LFS
 
@@ -143,9 +232,9 @@ land(FakeRepo.init(Path("/virtual")).worktree(Path("/virtual")))   # memory, no 
 ```
 
 - **`Repo`**: `identity sync fetch remote_url remote_push_url remote_urls remote_push_urls ls_remote delete_remote_at is_ancestor merge_base cherry relate history count refs tag branches rename_branch delete_branch commit tree read_regular read_regular_many squash commit_tree update_ref worktrees add_worktree drop_worktree discard_worktree
-  prune_worktrees worktree_state exclude_locally worktree`.
+  prune_worktrees worktree_state exclude_locally empty_commit worktree`.
 - **`Worktree`**: `health branch checkout checkout_new clean clean_ignored clean_nested reset checkout_force snapshot diff dirty stage stage_tracked record record_with_hooks record_empty amend merge_ff take_branch restart_branch release_branch park exclude capture start_merge merging finish_merge abort_merge rebase_onto
-  rebase continue_rebase abort_rebase rebasing unmerged push push_refspecs push_request push_lease lfs_push landed grep_tracked`.
+  rebase continue_rebase abort_rebase rebasing unmerged push push_refspecs push_request push_lease push_refs push_refs_partial lfs_push landed grep_tracked`.
 - **Reading files, commit or disk** (0.24): `Repo.commit(rev)` is the commit id (`MissingRevision` if none); `Repo.tree("rev:folder")` and `worktree_tree(root, folder)` both give a `Tree` (`files` path to `(mode, blob sha)`, `read`, `read_many`, `sha`), so a commit's folder and the same folder on disk compare entry by entry; `blob_sha(data)` is Git's id for bytes.
 - **Reading a regular revision file** (0.34): `repo.read_regular(rev, path) -> bytes | None` resolves `rev` once to a commit (annotated tags work), accepts `100644` and `100755`, and returns exact bytes from Git objects without a checkout. Missing paths return `None`, as for `Tree.read`; invalid paths raise `ValueError` using `unsafe_repo_path`, and missing revisions raise `MissingRevision`. Symlinks (`120000`), gitlinks (`160000`), trees (`040000`) and non-tree ancestors raise `NotRegularFile`, carrying `.path` (the requested path), `.revision` (the requested revision), `.commit` (the resolved SHA) and `.mode` (the refused entry's mode); every field appears in the message. A path through a symlinked directory is refused without following it. `FakeRepo` supports the same read for its regular files and inferred directories; it does not model symlink, executable or gitlink modes.
 - **Reading regular revision files in a batch** (0.35): `repo.read_regular_many(rev, paths) -> dict[str, bytes | None]` has the same per-path semantics and raises the first refusal or unavailable object in input order. All paths pass `unsafe_repo_path` validation before the revision is resolved once. At most **d + 2 Git calls**, independent of path count, where d is the maximum number of path components: one revision resolution, one immediate root listing, at most d - 1 `cat-file --batch` calls for needed subtree levels, and one batch for regular blobs. Paths never enter argv: names are matched literally against tree entries, and only object IDs enter batch stdin. Each distinct subtree object is read once; unrelated subtrees are never opened. Listing and tree names use `surrogateescape`, preserving non-UTF-8 names. Malformed subtree entries raise `GitUnavailable` naming the tree object. Duplicate paths collapse; an empty input resolves the revision and returns `{}` (one call). Missing paths stop at their first absent component; missing root entries need two calls. Only regular entries before the first known failure need a blob read, so an earlier missing blob wins over a later refusal. `FakeRepo` supports the batch with the same regular-file and inferred-directory refusals as its single read.
@@ -506,7 +595,8 @@ ignored inputs; ordinary snapshots retain `tree_of` semantics.
 
 `run_git`, `try_git`, `git_returncode`, `is_repo`, `git_dir`, `has_upstream`, `upstream`, `head`,
 `merge_in_progress`, `operation_in_progress` (`"rebase"`, `"merge"`, `"cherry-pick"`, `"revert"`, `"sequencer"`, `"bisect"` or `None`; per-worktree), `sync_status`, `readiness`, `status`, `dirty_rels`, `unmerged_paths`,
-`has_conflict_markers`, `show_stage`, `show_at`, `commit_paths`, `log_grep`, `push`,
+`has_conflict_markers`, `show_stage`, `show_at`, `commit_paths`, `log_grep`,
+`log_range` (all commits in `base..tip`, oldest first in topological order, including merges; invalid revisions raise), `push`,
 `fetch`, `merge`, `finish_merge`, `is_ancestor`, `classify_remote_failure`, `lfs_available`,
 `lfs_setup`, `lfs_checkout`, `lfs_paths`, `lfs_push`, `lfs_fetch`, and the types
 `Identity`, `Commit`, `MergeResult`, `StatusEntry`, `GitError`, `RemoteError`, and the

@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, Protocol, Unpack
 
 from git_porcelain.api_results import Ref, Refs
 
@@ -11,6 +11,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from git_porcelain.api import CommandResult
+    from git_porcelain.operation_options import MergeCommitOptions
+    from git_porcelain.tree_merge import TreeMerge
 
 
 class Plumbing(Protocol):
@@ -21,6 +23,15 @@ class Plumbing(Protocol):
     def config_entries(self, repo: Path, pattern: str, *, ambient: Mapping[str, str]) -> list[tuple[str, str]]: ...
     def symbolic_ref(self, repo: Path, name: str, *, ambient: Mapping[str, str]) -> str | None: ...
     def merge_ff(self, repo: Path, ref: str, *, ambient: Mapping[str, str]) -> None: ...
+    def merge_tree(self, repo: Path, ours: str, theirs: str, *, ambient: Mapping[str, str]) -> TreeMerge: ...
+    def commit_merge(
+        self,
+        repo: Path,
+        merged: TreeMerge,
+        resolutions: Mapping[str, bytes | None],
+        **options: Unpack[MergeCommitOptions],
+    ) -> str: ...
+    def advance_merge(self, repo: Path, merged: TreeMerge, sha: str, *, ambient: Mapping[str, str]) -> None: ...
     def pull_rebase(self, repo: Path, remote: str, branch: str, *, ambient: Mapping[str, str]) -> CommandResult: ...
     def check_ignore(self, repo: Path, paths: Sequence[str], *, ambient: Mapping[str, str]) -> set[str]: ...
     def ls_files(self, repo: Path, *, ambient: Mapping[str, str], scope: str = "tracked") -> list[str]: ...
