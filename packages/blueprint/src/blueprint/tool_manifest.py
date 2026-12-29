@@ -5,13 +5,14 @@ from dataclasses import dataclass
 from enum import Enum
 from functools import cache
 from pathlib import Path
-from typing import Final
+from typing import Final, assert_never
 
 MANIFEST: Final = Path(__file__).with_name("tool_manifest.toml")
 
 
 class ToolClass(Enum):
     READ = "read"
+    GATE = "gate"
     WRITE_LOCAL = "write-local"
     NETWORK = "network"
     DESTRUCTIVE = "destructive"
@@ -25,6 +26,8 @@ class Rule:
     flags: tuple[str, ...]
 
     def covers(self) -> tuple[str, ...]:
+        if self.tool_class is ToolClass.GATE:
+            return tuple(f"Bash({self.command} {words})" for words in self.args)
         return tuple(_pattern(self.command, words, flag) for words in self.args for flag in self.flags or ("",))
 
 
@@ -89,6 +92,25 @@ def allow(stacks: tuple[str, ...]) -> tuple[str, ...]:
 def widened(rule: str) -> bool:
     for tool in tools():
         for manifest_rule in tool.rules:
-            if manifest_rule.tool_class is not ToolClass.READ and rule in manifest_rule.covers():
-                return True
+            match manifest_rule.tool_class:
+                case ToolClass.READ | ToolClass.GATE:
+                    continue
+                case ToolClass.WRITE_LOCAL | ToolClass.NETWORK | ToolClass.DESTRUCTIVE:
+                    if rule in manifest_rule.covers():
+                        return True
+                case _:
+                    assert_never(manifest_rule.tool_class)
     return False
+
+
+def gate_allow(stacks: tuple[str, ...]) -> tuple[str, ...]:
+    return _unique(
+        [
+            pattern
+            for tool in tools()
+            if _reached(tool, stacks)
+            for rule in tool.rules
+            if rule.tool_class is ToolClass.GATE
+            for pattern in rule.covers()
+        ]
+    )

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `agents.gate-allowlist` keeps exact `just check` and `uv run just check` permissions in consumer settings, plus variadic `just test` and `uv run just test` permissions for Python stacks; workspace init includes them in new settings files.
 - `blueprint apply <row>` checks only the row it fixes, so it starts faster.
 
 ## 0.49.0

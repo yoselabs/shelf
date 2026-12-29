@@ -224,7 +224,7 @@ godot = "src/Game.Godot"
 
 [settings]
 clean-clone-seconds = 120 # gate.clean-clone's budget
-allow = ["Bash(just check:*)"] # added to the allow rules computed from tool_manifest.toml (the read class of the detected stacks)
+allow = ["Bash(custom report:*)"] # repo additions to the read-only rules computed from tool_manifest.toml
 
 ```
 
@@ -314,9 +314,14 @@ to `pyproject.toml`, and a test unit's `reads` that name files outside the folde
 | generic | backlog | `tracker` · `strict-config` (audit only) · `no-tracked-export` · `no-local-override` · `lint` (audit only) · `no-tracker-file` |
 | stack | stack/`<stack>` | `profile`, then one row per role: `toolchain` · `formatter` · `linter` · `types` · `dependencies` · `tests` · `coverage` · `spelling` · `architecture`, judged from `profiles/<stack>.toml` (python-uv evidenced, dotnet provisional; the toolchain row also checks every dotnet install against global.json); `python-uv.uv-tool` (audit only): an application's installed uv tool matches uv.lock; `tool-pins`: every tool the repo runs (uv, just, prek, bd, git-lfs, godot) is pinned exactly in mise.toml, locked in mise.lock and installed by a `mise install --locked` recipe, with no second pin beside .python-version, global.json or rust-just (ADR 0024); `agent-cli-pins`: mise.toml pins no self-updating agent CLI (codex, claude code, opencode, gemini; the list is `tools.toml`), and a machine-owned tool such as git takes a floor (`>=`) instead of a pin; `tools-installed` (audit only): each pinned tool on PATH is its pinned version |
 | framework | framework/`<name>` | `profile`, then one row per role its profile names (godot, unity, mcp, provisional: framework-version · project-hygiene · binary-assets · build · tests · surface-integrity · architecture · hooks; `embedded-script-lint` projects no row); paths may use `{root}` (the project folder) and globs |
-| agent | agents | `instructions` · `bd-metrics-off` · `session-hooks` · `worktrees` |
+| agent | agents | `instructions` · `bd-metrics-off` · `session-hooks` · `worktrees` · `read-only-allowlist` · `gate-allowlist` |
 
 With `--audit`, a gate row that is failing or not set up (`one-command`, `runner`, `hooks-recipe`, `runs-blueprint`, `clean-clone`) also names any remote-tracking branch (`origin/*`, local refs, no fetch) ahead of the default branch that changes a gate file (justfile, Makefile, hook config), and hands the fix to the owner: merge that branch or remediate on main, not a parallel gate. The branch itself is never checked.
+
+`agents.gate-allowlist` appends `Bash(just check)` and `Bash(uv run just check)` to managed `.claude/settings.json` permissions.
+Python stacks also get `Bash(just test *)` and `Bash(uv run just test *)` for the rendered variadic test recipe. Existing rules
+and other settings stay; a missing file is created when `[settings] allow` requests settings. Workspace init includes both
+allowlists in a new file. Gate checks are exact: a wildcard would also allow a second recipe such as `just check deploy`.
 
 Hooks follow one recipe: prek owns them through `.config/pre-commit-config.yaml` (the root `.pre-commit-config.yaml` is read second, while a repo moves) and bd's five events run
 from it (`blueprint apply` writes it, and runs `prek install -c .config/pre-commit-config.yaml` unless `no-hooks = true` in `[settings]`; a clone made before the move re-runs that command); bd never installs hooks itself. A framework's or stack's own gate script is a recipe too (unity-integrity, dockerfile-pins, compose-policy, godot, dotnet-coverage): `blueprint apply` writes it into `tools/` (a rego policy into `policy/`) when the stack is detected, and the repo owns the copy.
