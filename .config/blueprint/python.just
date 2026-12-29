@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=5edb9bae034ec553: never edit
+# rendered by `blueprint gate render` sha256=2556f74cece21990: never edit
 # Rendered by `blueprint gate render` -- never edit; a recipe of the same name in the repo's justfile replaces it only through a declared override (gate.recipe-shadowing).
 # The python+uv stack: its linter (ruff and codespell), type, dependency and test steps.
 
@@ -9,17 +9,17 @@ export HYPOTHESIS_STORAGE_DIRECTORY := justfile_directory() / ".cache/hypothesis
 [group('gate')]
 [working-directory('python')]
 lint:
-    uv run blueprint gate lint
+    GATE_INVOKED_FROM="${GATE_INVOKED_FROM:-{{ invocation_directory() }}}" uv run blueprint gate lint
 
 # `lint` (ruff, then codespell) over the files changed against the base (gate-runner changed), for `check`; `lint` itself is the whole repo.
 [group('gate')]
 [working-directory('python')]
 lint-changed:
-    uv run blueprint gate lint --changed
+    GATE_INVOKED_FROM="${GATE_INVOKED_FROM:-{{ invocation_directory() }}}" uv run blueprint gate lint --changed
 
 [working-directory('python')]
 format:
-    uv run blueprint gate format
+    GATE_INVOKED_FROM="${GATE_INVOKED_FROM:-{{ invocation_directory() }}}" uv run blueprint gate format
 
 # Once after a worker finishes, before the gate: ruff's safe fixes and the formatter over the files changed against the base only, then one line per file
 # it touched. Never the whole tree (format is that); the gate stays a check.
@@ -34,7 +34,7 @@ fix:
 [group('gate')]
 [working-directory('python')]
 typecheck scope="changed":
-    uv run blueprint gate typecheck --scope '{{ scope }}'
+    GATE_INVOKED_FROM="${GATE_INVOKED_FROM:-{{ invocation_directory() }}}" uv run blueprint gate typecheck --scope '{{ scope }}'
 
 # The release gate's form of `typecheck`: the whole project, not only the packages the change reaches.
 [group('gate')]
@@ -60,11 +60,13 @@ spell-changed:
 [script]
 [working-directory('python')]
 deps scope="changed":
+    export GATE_INVOKED_FROM="${GATE_INVOKED_FROM:-{{ invocation_directory() }}}"
     env -u UV_FROZEN uv lock --check
+    member=$(uv run python -c 'import os; from pathlib import Path; from blueprint.gate_member import selected; print(selected(Path.cwd(), os.environ) or "")')
     every=$(uv run python -c 'from pathlib import Path; from blueprint.projects import python_members; print("\n".join(python_members(Path.cwd()).values()))')
     if [ -n "$every" ]; then
         names=$(printf '%s\n' "$every" | sed 's|.*/||')
-        if [ "{{ scope }}" = all ]; then reached=$names; else reached=$(uv run python -m gate_runner_python packages 2>/dev/null) || reached=$names; fi
+        if [ "{{ scope }}" != all ] && [ -n "$member" ]; then reached=${member##*/}; elif [ "{{ scope }}" = all ]; then reached=$names; else reached=$(uv run python -m gate_runner_python packages 2>/dev/null) || reached=$names; fi
         reached=$(printf '%s\n' "$reached" | tr '\n' ' ')
         pkgs=$(printf '%s\n' "$every" | while IFS= read -r p; do case " $reached " in *" ${p##*/} "*) printf '%s\n' "$p" ;; esac; done)
         [ -n "$pkgs" ] || { echo "skipped deps: no package reached"; exit 0; }
@@ -106,7 +108,7 @@ dep-audit:
 [positional-arguments]
 [working-directory('python')]
 test *args:
-    uv run blueprint gate test -- "$@"
+    GATE_INVOKED_FROM="${GATE_INVOKED_FROM:-{{ invocation_directory() }}}" uv run blueprint gate test -- "$@"
 
 # `test` over every suite and every mark, receipts ignored (the release gate's test step): the same runner, plan and test slot. A coverage
 # floor applies only when the repo declares one (`[tool.blueprint.test] floor`, else `[tool.coverage.report] fail_under`); a whole-repo
@@ -115,7 +117,7 @@ test *args:
 [positional-arguments]
 [working-directory('python')]
 test-all *args:
-    GATE_BACKGROUND=1 GATE_TEST_BUDGET=strict uv run blueprint gate test-all -- "$@"
+    GATE_INVOKED_FROM="${GATE_INVOKED_FROM:-{{ invocation_directory() }}}" GATE_BACKGROUND=1 GATE_TEST_BUDGET=strict uv run blueprint gate test-all -- "$@"
 
 # Coverage report only (human view).
 [working-directory('python')]

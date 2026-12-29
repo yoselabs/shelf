@@ -8,7 +8,7 @@ import sys
 from collections.abc import Callable
 from pathlib import Path
 
-from blueprint import config, gate_py, gate_units, toolchain, unit_runner
+from blueprint import config, gate_member, gate_py, gate_units, toolchain, unit_runner
 from blueprint.config import tool as blueprint_tool
 from blueprint.model import without_git_location
 from blueprint.projects import python_members
@@ -195,11 +195,11 @@ def run(
     execute: Execute = _execute,
     cache: Path | None = None,
 ) -> int:
-    env = without_git_location(env)
+    member, env = gate_member.test_scope(repo, without_git_location(env), split_paths(repo, pytest_args or "")[0], whole=whole)
     config = None if is_workspace(repo) else gate_units.load(repo)
     measuring = config is not None and bool(config.coverage)
     filtered = bool(pytest_args and shlex.split(pytest_args))
-    args, floor = _arguments(repo, pytest_args, whole=whole, measuring=measuring)
+    args, floor = gate_member.test_arguments(member, *_arguments(repo, pytest_args, whole=whole, measuring=measuring))
     args = _failure_limit(args, env, enabled=not (whole or filtered or measuring))
     named, args, outside = _narrowed_to(repo, config, args) if filtered else ([], args, [])
     if config is not None and (problems := _problems(repo, config, outside)):
@@ -216,13 +216,14 @@ def run(
     elif plan_cmd is None:
         plan = whole_suite_plan()
     else:
-        code, plan = execute(plan_cmd, cwd=repo, stdin=None, env=env)
+        code, plan = execute(gate_member.planner(plan_cmd, member), cwd=repo, stdin=None, env=env)
         if code != 0:
             return code
         if blank:
             plan = "".join(f"{line.split(chr(9))[0]}\t\n" for line in plan.splitlines() if line)
         else:
             plan = gate_units.with_settings(plan, gate_units.read_config(repo))
+    plan = gate_member.plan_for(plan, member)
     test_env = _environment(repo, env, whole=whole)
     passes = [{"argv": test_cmd[3:], "plan": plan}]
     if not blank and leaves_slow_out(repo) and (slow_plan := _slow_plan(repo, config, plan, unit_keys)):

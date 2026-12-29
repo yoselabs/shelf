@@ -339,7 +339,9 @@ def test_the_plan_flag_all_lists_every_suite_with_keys(
     _fitness_tests(repo)
     monkeypatch.chdir(repo)
     assert main(["plan", "--repo", str(repo), "--plan", "--all"]) == 0
-    lines = capsys.readouterr().out.splitlines()
+    captured = capsys.readouterr()
+    assert "over half" not in captured.err
+    lines = captured.out.splitlines()
     assert lines[0] == "tests\t"
     assert {line.split("\t")[0] for line in lines[1:]} == {f"packages/{d}/tests" for d in ("base", "middle", "top", "leaf", "plug")}
 
