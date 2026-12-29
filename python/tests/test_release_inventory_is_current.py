@@ -38,7 +38,7 @@ def test_packaged_release_inventory_is_current() -> None:
     assert_release_inventory(ROOT)
 
 
-@pytest.mark.slow(budget=60, reason="build the release wheel to verify Hatch includes the manifest inventory")
+@pytest.mark.slow
 def test_release_inventory_ships_in_the_wheel(tmp_path: Path) -> None:
     package = tmp_path / "blueprint"
     shutil.copytree(package_path(ROOT, "blueprint"), package)

@@ -78,7 +78,7 @@ def test_an_apply_that_fails_at_uv_lock_leaves_the_whole_tree_as_it_was(
 
 
 @pytest.mark.long
-@pytest.mark.slow(budget=35, reason="plan a real repo and roll back a failing pinned render; loaded Linux measured 27.4 CPU s")
+@pytest.mark.slow
 def test_an_apply_restores_files_it_deleted_and_folders_it_made(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

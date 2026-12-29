@@ -35,7 +35,7 @@ def test_reach_names_executed_functions_not_imports_or_tests(tmp_path: Path) -> 
     assert "reach_probe_namespace" not in sys.modules
 
 
-@pytest.mark.slow(budget=150, reason="a real pytest session with tmp_path under coverage: 26 s alone, 71 s beside other gates")
+@pytest.mark.slow
 def test_a_test_may_use_pytest_fixtures(tmp_path: Path) -> None:
     write(
         tmp_path,

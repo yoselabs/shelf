@@ -83,7 +83,7 @@ def test_hidden_files_prints_the_hidden_path_and_the_command(repo: Repo) -> None
 
 
 @pytest.mark.long
-@pytest.mark.slow(budget=35, reason="two complete repo audits predict the plan; loaded Linux measured 27.5 CPU s")
+@pytest.mark.slow
 def test_hidden_files_names_an_allow_entry_that_ran_out_without_splitting_its_text(repo: Repo) -> None:
     _hiding_helpers(repo)
     repo.write(".config/hidden-files/allow.toml", '[allow]\n"ui/tests/support" = { reason = "data", until = 2026-01-01 }\n')

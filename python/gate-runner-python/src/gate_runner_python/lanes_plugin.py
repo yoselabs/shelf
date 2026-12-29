@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import importlib
 import json
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -110,6 +111,7 @@ class Outcomes:
         self.selected: set[str] = set()
         self.finished: set[str] = set()
         self.failed: set[str] = set()
+        self.cpu_pending: set[str] = set()
         self.long_deselected: set[str] = set()
         self.clean = True
         self.progress = table(json.loads(config.getoption("--gate-runner-progress") or "{}"))
@@ -130,6 +132,8 @@ class Outcomes:
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
         if report.when == "teardown":
             self.finished.add(report.nodeid)
+        if any(name == "cpu_budget_overrun" for name, _ in report.user_properties):
+            self.cpu_pending.add(report.nodeid)
         if report.failed:
             self._fail(report.nodeid)
         if report.when == "teardown" and not hasattr(self.config, "workerinput"):
@@ -146,7 +150,10 @@ class Outcomes:
             pending.discard(nodeid)
             if nodeid in self.failed:
                 del self.waiting[name]
-            elif not pending:
+            elif not pending and not any(
+                (self.root / test.partition("::")[0]).is_relative_to(Path(str(table(self.progress.get("suites"))[name])))
+                for test in self.cpu_pending
+            ):
                 with Path(str(self.progress["passed"])).open("a", encoding="utf-8") as output:
                     output.write(f"{name}\n")
                 del self.waiting[name]
@@ -178,6 +185,14 @@ class Outcomes:
         yield
         if hasattr(session.config, "workerinput"):
             return
+        budget = importlib.import_module("gate_runner_python.cli_budget")
+        if self.config.stash.get(budget.RETRY_ERROR, False):
+            self.clean = False
+        resolved = self.config.stash.get(budget.RETRY_PASSED, set())
+        self.cpu_pending.difference_update(resolved)
+        for nodeid in resolved:
+            if isinstance(nodeid, str):
+                self._progress(nodeid)
         self.selected.update(item.nodeid for item in session.items)
         bad = self.failed | (self.selected - self.finished)
         files = sorted({str(self.root / nodeid.split("::")[0]) for nodeid in bad})

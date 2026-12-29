@@ -43,4 +43,10 @@ top-level path (a string constant, an import of a workspace package or `tools`) 
 selects its lane through a pytest plugin, not `-m`, so the repo's own `-m` default stays in force. A stage over the wall or idle limit has its
 whole process tree stopped. The repo declares the `serial` and `quarantine` markers itself.
 
+Set pytest's `test_budget_s` to the repo's single call-phase CPU limit (the shelf uses 10 seconds), including subprocesses.
+An over-limit passing test reruns once at session end, after all xdist workers stop, in a subprocess without xdist workers.
+A rerun that exceeds the same limit or fails makes the run fail and prevents a pass receipt. `slow` never raises the limit;
+`GATE_TEST_BUDGET` controls only Hypothesis deadlines: ordinary runs disable them, strict runs retain them.
+Wall-clock stage and test timeouts catch hangs.
+
 Selection shells out to `uv` and `git`; diagnostics use `any-printable`. The runner uses `gate-runner` (box sizing) and `stream-proc` (the limits).

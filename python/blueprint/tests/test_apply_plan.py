@@ -106,9 +106,7 @@ def test_the_repos_own_config_survives_an_apply(repo: Repo) -> None:
 
 
 @pytest.mark.long
-@pytest.mark.slow(
-    budget=155, reason="judge before and after copying the real repo, then apply and verify; loaded Linux measured 120.2 CPU s"
-)
+@pytest.mark.slow
 def test_a_hand_edited_doc_is_overwritten_only_when_the_digest_was_read_with_it(repo: Repo) -> None:
     repo.write("pyproject.toml", PY)
     repo.write("uv.lock", "version = 1\n")
@@ -127,7 +125,7 @@ def test_a_hand_edited_doc_is_overwritten_only_when_the_digest_was_read_with_it(
 
 
 @pytest.mark.long
-@pytest.mark.slow(budget=45, reason="two real-repo plans prove refusal before writing; loaded Linux measured 35.8 CPU s")
+@pytest.mark.slow
 def test_uncommitted_work_in_a_file_apply_would_overwrite_stops_it_before_any_write(repo: Repo) -> None:
     repo.write("pyproject.toml", PY)
     repo.write("uv.lock", "version = 1\n")

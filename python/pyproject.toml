@@ -173,7 +173,7 @@ target-version = "py312"
 
 [tool.pytest.ini_options]
 pythonpath = [".", "..", "any-document-store/tests"]
-test_budget_s = "20"
+test_budget_s = "10"
 consider_namespace_packages = true
 timeout = 900
 # `thread`, not the default signal: an exception raised by SIGALRM inside coverage's tracer leaves its lock held and the run hangs for good.
@@ -702,7 +702,7 @@ preflight = ["arch-scans"]
 
 [tool.blueprint.test]
 floor = 65
-# Budgeted tests (`@pytest.mark.slow`, 20s default) tripped when 8 workers shared a busy Mac with Chrome, Defender and other sessions (2026-12-08); 4 does not.
+# Tests share a 10 s call-phase CPU limit; overruns rerun alone once before failing.
 workers = 4
 # `just check-all` runs the suite in random order (pytest-randomly, seed printed): an order dependency fails the release run, not a task's gate.
 randomize = true
