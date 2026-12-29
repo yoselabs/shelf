@@ -110,3 +110,93 @@ reason = "a benchmark corpus fetcher, not shipped shell"
 expires = 2027-06-01
 decided_by = "owner"
 confirmed_on = 2026-12-16
+[["approval"]]
+rule = "setting:codespell.skip=./any-shell-policy/tests/read_only_corpus.jsonl"
+file = "python/pyproject.toml"
+count = 1
+reason = "the same captured shell corpus skipped before the python/ move, at its new path"
+decided_by = "owner"
+confirmed_on = 2026-12-29
+said = "And yes, the record can check exceptions and stuff. Move on."
+approved_claim = "9cc53edeb8c6"
+[["approval"]]
+rule = "setting:gitleaks.fingerprint=c8a326b207a77182a5b2a672ebc6f127f98e2343:packages/blueprint/tests/test_secret_scan.py:aws-access-token:116"
+file = ".gitleaksignore"
+count = 1
+reason = "history only: the planted test key or cost-test model id at its packages/ path from before the python/ move"
+decided_by = "owner"
+confirmed_on = 2026-12-29
+said = "And yes, the record can check exceptions and stuff. Move on."
+approved_claim = "8344d4550e9a"
+[["approval"]]
+rule = "setting:gitleaks.fingerprint=8072e22b08dfae7b9cc429f56b131272c0078daf:packages/blueprint/tests/test_secret_scan.py:aws-access-token:15"
+file = ".gitleaksignore"
+count = 1
+reason = "history only: the planted test key or cost-test model id at its packages/ path from before the python/ move"
+decided_by = "owner"
+confirmed_on = 2026-12-29
+said = "And yes, the record can check exceptions and stuff. Move on."
+approved_claim = "b1efe118c344"
+[["approval"]]
+rule = "setting:gitleaks.fingerprint=8072e22b08dfae7b9cc429f56b131272c0078daf:packages/blueprint/tests/test_secret_scan.py:aws-access-token:16"
+file = ".gitleaksignore"
+count = 1
+reason = "history only: the planted test key or cost-test model id at its packages/ path from before the python/ move"
+decided_by = "owner"
+confirmed_on = 2026-12-29
+said = "And yes, the record can check exceptions and stuff. Move on."
+approved_claim = "8439d99c3015"
+[["approval"]]
+rule = "setting:gitleaks.fingerprint=8072e22b08dfae7b9cc429f56b131272c0078daf:packages/blueprint/tests/test_secret_scan.py:aws-access-token:86"
+file = ".gitleaksignore"
+count = 1
+reason = "history only: the planted test key or cost-test model id at its packages/ path from before the python/ move"
+decided_by = "owner"
+confirmed_on = 2026-12-29
+said = "And yes, the record can check exceptions and stuff. Move on."
+approved_claim = "53172a1ccb33"
+[["approval"]]
+rule = "setting:gitleaks.fingerprint=8072e22b08dfae7b9cc429f56b131272c0078daf:packages/blueprint/tests/test_secret_scan.py:aws-access-token:116"
+file = ".gitleaksignore"
+count = 1
+reason = "history only: the planted test key or cost-test model id at its packages/ path from before the python/ move"
+decided_by = "owner"
+confirmed_on = 2026-12-29
+said = "And yes, the record can check exceptions and stuff. Move on."
+approved_claim = "c77efeef8768"
+[["approval"]]
+rule = "setting:gitleaks.fingerprint=92d0e9cdabb79719931ea5dcbef219b3f026e6e0:packages/blueprint/tests/test_secret_scan.py:aws-access-token:13"
+file = ".gitleaksignore"
+count = 1
+reason = "history only: the planted test key or cost-test model id at its packages/ path from before the python/ move"
+decided_by = "owner"
+confirmed_on = 2026-12-29
+said = "And yes, the record can check exceptions and stuff. Move on."
+approved_claim = "535835d5cc01"
+[["approval"]]
+rule = "setting:gitleaks.fingerprint=92d0e9cdabb79719931ea5dcbef219b3f026e6e0:packages/blueprint/tests/test_secret_scan.py:aws-access-token:14"
+file = ".gitleaksignore"
+count = 1
+reason = "history only: the planted test key or cost-test model id at its packages/ path from before the python/ move"
+decided_by = "owner"
+confirmed_on = 2026-12-29
+said = "And yes, the record can check exceptions and stuff. Move on."
+approved_claim = "1dc036dfe8f3"
+[["approval"]]
+rule = "setting:gitleaks.fingerprint=92d0e9cdabb79719931ea5dcbef219b3f026e6e0:packages/blueprint/tests/test_secret_scan.py:aws-access-token:84"
+file = ".gitleaksignore"
+count = 1
+reason = "history only: the planted test key or cost-test model id at its packages/ path from before the python/ move"
+decided_by = "owner"
+confirmed_on = 2026-12-29
+said = "And yes, the record can check exceptions and stuff. Move on."
+approved_claim = "3f465c02c1c2"
+[["approval"]]
+rule = "setting:gitleaks.fingerprint=90452581809c282a1f23d2201515d5c8dfc59b9b:packages/anyllm/tests/test_cost.py:generic-api-key:45"
+file = ".gitleaksignore"
+count = 1
+reason = "history only: the planted test key or cost-test model id at its packages/ path from before the python/ move"
+decided_by = "owner"
+confirmed_on = 2026-12-29
+said = "And yes, the record can check exceptions and stuff. Move on."
+approved_claim = "2239a050231f"

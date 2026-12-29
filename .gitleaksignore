@@ -1,0 +1,10 @@
+# History from before the python/ move: the same planted test keys and cost-test model id, at their old packages/ paths.
+c8a326b207a77182a5b2a672ebc6f127f98e2343:packages/blueprint/tests/test_secret_scan.py:aws-access-token:116
+8072e22b08dfae7b9cc429f56b131272c0078daf:packages/blueprint/tests/test_secret_scan.py:aws-access-token:15
+8072e22b08dfae7b9cc429f56b131272c0078daf:packages/blueprint/tests/test_secret_scan.py:aws-access-token:16
+8072e22b08dfae7b9cc429f56b131272c0078daf:packages/blueprint/tests/test_secret_scan.py:aws-access-token:86
+8072e22b08dfae7b9cc429f56b131272c0078daf:packages/blueprint/tests/test_secret_scan.py:aws-access-token:116
+92d0e9cdabb79719931ea5dcbef219b3f026e6e0:packages/blueprint/tests/test_secret_scan.py:aws-access-token:13
+92d0e9cdabb79719931ea5dcbef219b3f026e6e0:packages/blueprint/tests/test_secret_scan.py:aws-access-token:14
+92d0e9cdabb79719931ea5dcbef219b3f026e6e0:packages/blueprint/tests/test_secret_scan.py:aws-access-token:84
+90452581809c282a1f23d2201515d5c8dfc59b9b:packages/anyllm/tests/test_cost.py:generic-api-key:45

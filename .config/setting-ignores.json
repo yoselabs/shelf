@@ -21,7 +21,6 @@
   "setting:codespell.skip=.pytest_cache python/pyproject.toml": 1,
   "setting:codespell.skip=.ruff_cache python/pyproject.toml": 1,
   "setting:codespell.skip=.venv python/pyproject.toml": 1,
-  "setting:codespell.skip=any-shell-policy/tests/read_only_corpus.jsonl python/pyproject.toml": 1,
   "setting:codespell.skip=uv.lock python/pyproject.toml": 1,
   "setting:coverage.exclude-lines=\\.\\.\\. python/pyproject.toml": 1,
   "setting:coverage.exclude-lines=if%20TYPE_CHECKING: python/pyproject.toml": 1,
