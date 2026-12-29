@@ -11,8 +11,6 @@ from dataclasses import dataclass
 from importlib import metadata
 from pathlib import Path
 
-from content_digest import digest_file, digest_text
-
 from blueprint import config, gate_py, gate_units, release_coverage, toolchain, unit_runner
 from blueprint.config import tool as blueprint_tool
 from blueprint.model import without_git_location
@@ -92,13 +90,13 @@ def _release_cache(repo: Path, chain: str, floor: float | None, env: dict[str, s
         [
             sys.version,
             sys.executable,
-            digest_file(Path(sys.executable), length=64),
+            gate_units.identity_hash(Path(sys.executable).read_bytes()),
             settings,
             {name: metadata.version(name) for name in sorted(names)},
         ],
         sort_keys=True,
     )
-    where = repo / ".blueprint-replay" / chain / digest_text(identity, length=16)
+    where = repo / ".blueprint-replay" / chain / gate_units.identity_hash(identity.encode())[:16]
     where.mkdir(parents=True, exist_ok=True)
     kept = release_coverage.ReleaseCoverage.open(where, head, floor)
     previous = where.parent / "last-attempt"
