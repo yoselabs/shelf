@@ -8,14 +8,14 @@ import pytest
 
 _ROOT = Path(__file__).resolve().parent.parent
 _SCRIPTS = [
-    "packages/blueprint/src/blueprint/recipes/check_coverage.py",
-    "packages/blueprint/src/blueprint/recipes/check_dockerfile_pins.py",
-    "packages/blueprint/src/blueprint/recipes/check_godot.py",
-    "packages/blueprint/src/blueprint/recipes/unity_integrity.py",
-    "packages/convert-md/bench/engines/run_mammoth.py",
-    "packages/convert-md/bench/engines/run_markitdown.py",
-    "packages/convert-md/bench/engines/run_pymupdf4llm.py",
-    "packages/convert-md/bench/run_bench.py",
+    "blueprint/src/blueprint/recipes/check_coverage.py",
+    "blueprint/src/blueprint/recipes/check_dockerfile_pins.py",
+    "blueprint/src/blueprint/recipes/check_godot.py",
+    "blueprint/src/blueprint/recipes/unity_integrity.py",
+    "convert-md/bench/engines/run_mammoth.py",
+    "convert-md/bench/engines/run_markitdown.py",
+    "convert-md/bench/engines/run_pymupdf4llm.py",
+    "convert-md/bench/run_bench.py",
     "tools/api_surface/api_surface.py",
     "tools/catalog/catalog.py",
     "tools/integrate/integrate.py",
