@@ -13,6 +13,7 @@
 
 ## 0.50.0
 
+- `just check` and `just preflight` first lower repaired escape, construct, setting-ignore and changed-file Ruff counts, before the gate captures its tree. Commit the lowered records with the change. A ledger with new or grown problems stays untouched; pre-push checks write nothing. Other tools' frozen counts and owner approvals keep their existing behavior.
 - Frozen findings follow chained exact renames recorded in commit history after heavy edits, only from a removed base path to a path absent at base; unrelated new files keep zero allowance.
 - `agents.gate-allowlist` keeps exact `just check` and `uv run just check` permissions in consumer settings, plus variadic `just test` and `uv run just test` permissions for Python stacks; workspace init includes them in new settings files.
 - `blueprint apply <row>` checks only the row it fixes, so it starts faster.

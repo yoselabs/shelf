@@ -214,6 +214,17 @@ def lock(repo: Path, judged: Judged, ledger: Ledger = SILENCERS) -> bool:
     return True
 
 
+def lower(repo: Path, judged: Judged, ledger: Ledger) -> int:
+    path = repo / ledger.record
+    if not judged.recorded or judged.added or judged.grown:
+        return 0
+    written = recorded_counts(ledger.record, path.read_text(encoding="utf-8"))
+    if written == judged.debt:
+        return 0
+    changed = sum(n != judged.debt.get(key) for key, n in written.items())
+    return changed if lock(repo, judged, ledger) else 0
+
+
 LEDGERS = ((SILENCERS, "silencers"), (CONSTRUCT_LEDGER, "counted constructs"), (SETTINGS, "ignores in tool settings"))
 
 

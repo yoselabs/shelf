@@ -27,8 +27,12 @@ check-extra:
 
 # Notes the working tree as the gate starts, for `check` to record when it passes.
 [private]
-gate-start:
+gate-start: gate-lower
     uv run --project python python -m gate_runner start
+
+[private]
+gate-lower:
+    uv run --project python blueprint gate lower --repo .
 
 # Every bead still to be started (open or blocked) carries its acceptance criteria. bd's database lives in this clone.
 [group('gate')]
@@ -49,7 +53,7 @@ beads-lint:
 # about a minute instead of after the long test step. The same recipes the gate runs, no copy of any check; a pass is recorded like the gate's
 # own, so `check` does not run that step again on the same inputs. No gate slot: it is cheap, and a queue behind running gates defeats it.
 [group('gate')]
-preflight:
+preflight: gate-lower
     uv run --project python python -m gate_runner steps --gate-slots 0 --runner {{ just_executable() }} --invoked-from {{ invocation_directory() }} --label blueprint=repo:blueprint --label secrets=repo:secrets --label js-lint=repo:js-lint --label lint-changed=python:lint-changed --label typecheck=python:typecheck --label deps=python:deps --label test=python:test --label stdlib-shadow=python:stdlib-shadow --label dep-audit=python:dep-audit --label arch=python:arch --label scripts=repo:scripts --label typescript::lint=typescript:typescript::lint --label typescript::types=typescript:typescript::types --label typescript::deps=typescript:typescript::deps --label typescript::arch=typescript:typescript::arch --label typescript::test=typescript:typescript::test --label typescript::dep-audit=typescript:typescript::dep-audit --label typescript::build-check=typescript:typescript::build-check --label size=repo:size --label tag-check=repo:tag-check --label arch-scans=repo:arch-scans --label secrets-all=repo:secrets-all --label js-lint-all=repo:js-lint-all --label lint=python:lint --label typecheck-all=python:typecheck-all --label deps-all=python:deps-all --label test-all=python:test-all --label scripts-all=repo:scripts-all --label typescript::test-all=typescript:typescript::test-all --label size-all=repo:size-all "blueprint" "lint-changed" "arch" "size" "stdlib-shadow" "scripts" "typecheck" "arch-scans"
 
 # Runs the gate's steps at once (`gate-runner steps`): each into its own log, then one timing line and the log of every step that

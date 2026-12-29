@@ -10,7 +10,7 @@ from blueprint.model import Verdict
 from blueprint.runner import run
 from blueprint.testing import run_cli
 
-from blueprint import findings, floor, gate_py
+from blueprint import approvals, findings, floor, gate_py
 
 if TYPE_CHECKING:
     import subprocess
@@ -47,6 +47,63 @@ def _gate(repo: Repo, *args: str) -> subprocess.CompletedProcess[str]:
 def _record(repo: Repo) -> dict[str, int]:
     record: dict[str, int] = json.loads((repo.root / findings.RECORD).read_text())
     return record
+
+
+@pytest.mark.parametrize("change", ["fallen", "removed", "added", "grown", "moved", "push"])
+def test_gate_lowers_ruff_only_without_accepting_regressions(repo: Repo, monkeypatch: pytest.MonkeyPatch, change: str) -> None:
+    monkeypatch.delenv("PRE_COMMIT_TO_REF", raising=False)
+    _based(repo, _TWICE, record=f'{{"ruff:F401 {_APP}": 2}}\n')
+    before = (repo.root / findings.RECORD).read_bytes()
+    repo.write(_APP, _UNUSED)
+    if change == "removed":
+        repo.write(_APP, _CLEAN)
+    elif change == "added":
+        repo.write("src/c/new.py", _UNUSED)
+    elif change == "grown":
+        repo.write(_APP, _TWICE.replace("import re\n", "import re\nimport pathlib\n"))
+    elif change == "moved":
+        repo.git("mv", _APP, "src/c/moved.py")
+    elif change == "push":
+        monkeypatch.setenv("PRE_COMMIT_TO_REF", "refs/heads/main")
+    result = _gate(repo, "lower")
+    assert result.returncode == 0, result.stdout + result.stderr
+    if change in {"added", "grown", "push"}:
+        assert (repo.root / findings.RECORD).read_bytes() == before
+        assert result.stdout == ""
+        assert _gate(repo, "lint").returncode == 1
+    else:
+        assert list(_record(repo).values()) == ([] if change == "removed" else [1])
+        assert result.stdout == f"lowered 1 counts in {findings.RECORD}: commit it with your change\n"
+        assert _gate(repo, "lint").returncode == 0
+        assert _gate(repo, "lower").stdout == ""
+
+
+@pytest.mark.parametrize("moved", [False, True])
+def test_partial_lowering_preserves_unread_files_and_other_tools(repo: Repo, *, moved: bool) -> None:
+    held = {f"ruff:F401 {_APP}": 2, "ruff:F401 unread.py": 4, f"pyrefly:bad-return {_APP}": 3}
+    _based(repo, _TWICE, record=json.dumps(held))
+    repo.write("unread.py", _UNUSED)
+    path = "src/c/moved.py" if moved else _APP
+    if moved:
+        repo.git("mv", _APP, path)
+    found = findings.Found(findings.RUFF, {("ruff:F401", path): ("remaining",)})
+    assert findings.lower_changed(repo.root, found, approvals.local_today(), [path]) == 1
+    held.pop(f"ruff:F401 {_APP}")
+    assert _record(repo) == {**held, f"ruff:F401 {path}": 1}
+
+
+@pytest.mark.parametrize("problem", ["warning", "failed", "syntax"])
+def test_an_unreliable_ruff_report_cannot_lower_the_record(repo: Repo, problem: str) -> None:
+    _based(repo, _TWICE, record=f'{{"ruff:F401 {_APP}": 2}}\n')
+    before = (repo.root / findings.RECORD).read_bytes()
+    found = findings.Found(
+        findings.RUFF,
+        {("ruff:invalid-syntax", _APP): ("syntax error",)} if problem == "syntax" else {},
+        warnings=("warning",) if problem == "warning" else (),
+        failed="cannot read" if problem == "failed" else "",
+    )
+    assert findings.lower_changed(repo.root, found, approvals.local_today(), [_APP]) == 0
+    assert (repo.root / findings.RECORD).read_bytes() == before
 
 
 @pytest.mark.long

@@ -148,6 +148,8 @@ def _cycle_step(steps: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
 
 
 def _record_steps(steps: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    lower = steps.add_parser("lower", help="lower repaired escape and changed-file Ruff counts before the gate records its tree")
+    lower.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     ban = steps.add_parser("comments", help="refuse comments and docstrings no program reads; with --fix, remove them")
     ban.add_argument("--fix", action="store_true", help="remove them, keeping bare tool directives")
     ban.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
