@@ -27,6 +27,7 @@ def test_a_private_package_test_edit_selects_only_its_own_suite(path: str, owner
     assert affected_packages(repo, [path], rules=selection_rules) == {owner}
 
 
+@pytest.mark.slow(budget=45, reason="plans test selection over the whole workspace; a release run with coverage took 28 s on the clock")
 @pytest.mark.parametrize("name", ["rule-floor", "escapes", "setting-ignores", "constructs"])
 def test_rule_records_select_their_reader_instead_of_every_package(name: str, selection_rules: Rules) -> None:
     repo = Path(__file__).resolve().parents[1]
@@ -42,6 +43,7 @@ def test_sandbox_tests_follow_the_package_they_exercise(path: str, selection_rul
     assert ("tests/test_any_sandbox.py" in affected(repo, [path], rules=selection_rules)) is selected
 
 
+@pytest.mark.slow(budget=65, reason="a release run on a busy box measured 36 s on the clock")
 @pytest.mark.parametrize("test", ["test_one_gate_per_tree.py", "test_preset_refresh_script.py", "test_preset_snapshot_is_fresh.py"])
 def test_blueprint_wiring_tests_skip_other_packages(test: str, selection_rules: Rules) -> None:
     repo = Path(__file__).resolve().parents[1]

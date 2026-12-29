@@ -87,8 +87,23 @@ def test_node_child_process_with_inherited_stdio_drops_the_descriptor_which_is_w
         "const { spawnSync } = require('child_process');\nspawnSync(process.argv[2], process.argv.slice(3), { stdio: 'inherit' });\n",
         encoding="utf-8",
     )
+    move_the_socket_to_3_because_node_keeps_one_numbered_17_or_higher = (
+        "import os, sys; fd = int(sys.argv[1]); os.dup2(fd, 3); os.closerange(4, fd + 1); os.execv(sys.argv[2], sys.argv[2:])"
+    )
     sock = yard.keep(hold(preferred_port("any-dev-tests", "node", "handoff")))
-    child = spawn_with_socket([node, str(script), sys.executable, yard.child_server, "fds", FD], sock, cwd=tmp_path, stdout=subprocess.PIPE)
+    argv = [
+        sys.executable,
+        "-c",
+        move_the_socket_to_3_because_node_keeps_one_numbered_17_or_higher,
+        FD,
+        node,
+        str(script),
+        sys.executable,
+        yard.child_server,
+        "fds",
+        "3",
+    ]
+    child = spawn_with_socket(argv, sock, cwd=tmp_path, stdout=subprocess.PIPE)
     yard.child(child)
     out, _ = child.communicate(timeout=120)
     assert out.decode().strip() == "[]"

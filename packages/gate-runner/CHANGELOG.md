@@ -2,7 +2,7 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
-## Unreleased
+## 0.17.0
 
 - Give each steps invocation an isolated temporary plan cache shared by its child steps.
 
