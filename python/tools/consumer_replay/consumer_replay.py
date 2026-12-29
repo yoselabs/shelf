@@ -7,8 +7,8 @@ DIGEST`, bare `blueprint` again (the plan must be empty, a shelf pin must sit on
 Any deviation is a flag in the record, `.blueprint-replay/<sha>.json`; the record is green only with no flag on any consumer, and a consumer
 that is missing on this machine is a flag, never a skip. `release_blueprint.py tag` refuses a commit without a green record.
 
-A normal full-config run first seeks an original green trial across worktrees. Only release versions, their workspace floors,
-validated inventory and release notes may differ, and every fetched consumer commit must match. A verification-free upgrade
+A normal full-config run first seeks an original green trial across worktrees. Installed content, trial tools and configuration must
+be identical, and every fetched consumer commit must match. A verification-free upgrade
 (plan, apply, empty plan, moved pin) then writes a green record with `reused_from`; any uncertainty runs the full trial.
 `--fresh` forces the full trial. Preview and custom consumer lists never reuse a trial.
 

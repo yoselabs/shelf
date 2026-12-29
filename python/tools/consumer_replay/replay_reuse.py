@@ -4,7 +4,7 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING
 
-from tools.release_blueprint import release_records, version_only
+from tools.release_blueprint import installed_content, release_records
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -62,7 +62,7 @@ def _reuse(repo: Path, ref: str, consumers: Sequence[Consumer], root: Path, exec
         if "reused_from" in evidence.data:
             why = f"{evidence.sha}: trial was itself reused"
             continue
-        why = _consumer_problem(evidence.data, commits) or version_only.reason(repo, evidence.sha, head) or ""
+        why = _consumer_problem(evidence.data, commits) or installed_content.reason(repo, evidence.sha, head) or ""
         if why:
             continue
         sys.stdout.write(f"consumer-replay: checking upgrade to {head} before reusing {evidence.sha}\n")

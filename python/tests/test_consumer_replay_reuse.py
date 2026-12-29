@@ -9,7 +9,7 @@ import pytest
 from tests.test_consumer_replay import commands, consumers, fake_shelf
 from tests.test_consumer_smoke import fake_consumer
 from tests.test_release_check import commit, git, write
-from tests.test_release_equivalence import bump, hermetic_git, repo
+from tests.test_release_equivalence import hermetic_git, repo
 from tools.consumer_replay import consumer_replay as cr
 from tools.consumer_replay import replay_reuse
 from tools.release_blueprint import release_records
@@ -37,10 +37,29 @@ def trial(tmp_path: Path, repo: Path) -> tuple[Path, str, str]:
     root = tmp_path / "consumers"
     root.mkdir()
     consumer = fake_consumer(root, "a2kay")
+    assert repo == tmp_path / "shelf"
+    for name in ("blueprint", "child", "other"):
+        manifest = tmp_path / f"shelf/packages/{name}/pyproject.toml"
+        write(
+            repo,
+            f"packages/{name}/pyproject.toml",
+            manifest.read_text().replace("[project]\n", '[project]\nreadme="README.md"\n', 1)
+            + '\n[build-system]\nrequires=["hatchling"]\nbuild-backend="hatchling.build"\n'
+            + f'\n[tool.hatch.build.targets.wheel]\npackages=["src/{name}"]\n',
+        )
+        write(repo, f"packages/{name}/src/{name}/__init__.py", "x = 1\n")
+        write(repo, f"packages/{name}/README.md", "installed description\n")
+    write(repo, ".config/consumer-replay/consumers.toml", '[[consumer]]\nname="a2kay"\nproject="backend"\n')
+    write(repo, "frontend/pnpm-workspace.yaml", 'packages: ["*"]\n')
+    write(repo, "frontend/widget/package.json", '{"name":"widget","version":"1.0.0"}\n')
+    write(repo, "frontend/widget/src/index.ts", "export const x = 1;\n")
+    for tool in ("consumer_replay/replay_trial.py", "release_blueprint/installed_content.py", "workspace/__init__.py"):
+        write(repo, f"tools/{tool}", "x = 1\n")
+    commit(repo, "packaged trial")
     before = git(repo, "rev-parse", "HEAD")
     cr.write_record(repo, record(before, git(consumer, "rev-parse", "HEAD")))
-    bump(repo)
-    commit(repo, "versions only")
+    write(repo, ".config/settings.toml", 'setting = "changed"\n')
+    commit(repo, "settings only")
     return root, before, git(repo, "rev-parse", "HEAD")
 
 
@@ -210,7 +229,7 @@ def test_only_a_normal_full_config_cli_run_can_reuse_a_trial(tmp_path: Path, mon
 
 def test_real_code_changes_explain_the_full_trial(repo: Path, trial: tuple[Path, str, str], capsys: pytest.CaptureFixture[str]) -> None:
     root, _, _ = trial
-    write(repo, "code.py", "x = 2\n")
+    write(repo, "packages/blueprint/src/blueprint/__init__.py", "x = 2\n")
     commit(repo, "real code")
     modes: list[str] = []
 
@@ -220,4 +239,132 @@ def test_real_code_changes_explain_the_full_trial(repo: Path, trial: tuple[Path,
 
     replay_reuse.run(repo, "HEAD", consumers("a2kay"), root, execute)
     assert modes == ["trial"]
-    assert "code.py" in capsys.readouterr().out
+    assert "__init__.py" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize(
+    ("path", "text", "expected"),
+    [
+        ("packages/blueprint/tests/test_new.py", "assert True\n", "upgrade"),
+        ("tests/test_new.py", "assert True\n", "upgrade"),
+        ("docs/notes.md", "notes\n", "upgrade"),
+        ("tools/unrelated.py", "changed\n", "upgrade"),
+        ("tools/consumer_replay/replay_trial.py", "x = 2\n", "trial"),
+        ("tools/release_blueprint/installed_content.py", "x = 2\n", "trial"),
+        ("tools/workspace/__init__.py", "x = 2\n", "trial"),
+        ("packages/child/src/child/__init__.py", "x = 2\n", "trial"),
+        ("packages/other/src/other/data/new.json", "{}\n", "trial"),
+        ("packages/child/README.md", "changed installed description\n", "trial"),
+        ("packages/other/LICENSE", "changed license\n", "trial"),
+        ("packages/other/notes.md", "conservatively counted\n", "trial"),
+        ("packages/other/CHANGELOG.md", "release notes\n", "upgrade"),
+        ("uv.lock", "version = 2\n", "trial"),
+        ("uv.toml", 'override-dependencies = ["child==2"]\n', "trial"),
+        (".python-version", "3.12\n", "trial"),
+        ("frontend/widget/src/index.ts", "export const x = 2;\n", "trial"),
+        (".config/consumer-replay/consumers.toml", '[[consumer]]\nname="a2kay"\nproject="other"\n', "trial"),
+    ],
+)
+def test_trial_reuse_follows_installed_content(repo: Path, trial: tuple[Path, str, str], path: str, text: str, expected: str) -> None:
+    root, before, _ = trial
+    write(repo, path, text)
+    commit(repo, "candidate")
+    modes: list[str] = []
+
+    def execute(mode: str) -> cr.Record:
+        modes.append(mode)
+        return record(git(repo, "rev-parse", "HEAD"), git(root / "a2kay", "rev-parse", "HEAD"))
+
+    found = replay_reuse.run(repo, "HEAD", consumers("a2kay"), root, execute)
+    assert modes == [expected]
+    assert found.get("reused_from") == (before if expected == "upgrade" else None)
+
+
+@pytest.mark.parametrize(("path", "expected"), [("pyproject.toml", "upgrade"), ("packages/blueprint/pyproject.toml", "trial")])
+def test_only_workspace_manifest_settings_are_projected(repo: Path, trial: tuple[Path, str, str], path: str, expected: str) -> None:
+    root, before, _ = trial
+    manifest = repo / path
+    write(repo, path, manifest.read_text() + "\n[tool.ruff]\nline-length=100\n")
+    commit(repo, "lint settings")
+    modes: list[str] = []
+
+    def execute(mode: str) -> cr.Record:
+        modes.append(mode)
+        return record(git(repo, "rev-parse", "HEAD"), git(root / "a2kay", "rev-parse", "HEAD"))
+
+    found = replay_reuse.run(repo, "HEAD", consumers("a2kay"), root, execute)
+    assert modes == [expected]
+    assert found.get("reused_from") == (before if expected == "upgrade" else None)
+
+
+def test_member_local_dependency_inputs_cannot_reuse_a_trial(repo: Path, trial: tuple[Path, str, str]) -> None:
+    root, _, _ = trial
+    manifest = repo / "packages/blueprint/pyproject.toml"
+    write(repo, "packages/blueprint/pyproject.toml", manifest.read_text() + '\n[tool.uv.sources]\nchild={path="vendor/child"}\n')
+    write(repo, "packages/blueprint/vendor/child/data.json", "{}\n")
+    commit(repo, "local dependency trial")
+    before = git(repo, "rev-parse", "HEAD")
+    cr.write_record(repo, record(before, git(root / "a2kay", "rev-parse", "HEAD")))
+    write(repo, "packages/blueprint/vendor/child/data.json", '{"changed":true}\n')
+    commit(repo, "local dependency changed")
+    modes: list[str] = []
+
+    def execute(mode: str) -> cr.Record:
+        modes.append(mode)
+        return record(git(repo, "rev-parse", "HEAD"), git(root / "a2kay", "rev-parse", "HEAD"))
+
+    replay_reuse.run(repo, "HEAD", consumers("a2kay"), root, execute)
+    assert modes == ["trial"]
+
+
+def test_unreadable_content_requires_a_full_trial(repo: Path, trial: tuple[Path, str, str], monkeypatch: pytest.MonkeyPatch) -> None:
+    root, _, after = trial
+    original = release_records.git
+    modes: list[str] = []
+
+    def unreadable(directory: Path, *args: str) -> str:
+        if args[0] == "ls-tree":
+            msg = "unreadable trial content"
+            raise OSError(msg)
+        return original(directory, *args)
+
+    def execute(mode: str) -> cr.Record:
+        modes.append(mode)
+        return record(after, git(root / "a2kay", "rev-parse", "HEAD"))
+
+    monkeypatch.setattr(release_records, "git", unreadable)
+    replay_reuse.run(repo, "HEAD", consumers("a2kay"), root, execute)
+    assert modes == ["trial"]
+
+
+@pytest.mark.parametrize("change", ["version", "dependency", "move", "mode", "build-config", "metadata", "new-member"])
+def test_installed_metadata_and_paths_require_a_new_trial(repo: Path, trial: tuple[Path, str, str], tmp_path: Path, change: str) -> None:
+    root, _, _ = trial
+    assert repo == tmp_path / "shelf"
+    manifest = tmp_path / "shelf/packages/blueprint/pyproject.toml"
+    module = tmp_path / "shelf/packages/blueprint/src/blueprint/__init__.py"
+    if change == "version":
+        write(repo, "packages/blueprint/pyproject.toml", manifest.read_text().replace('version = "1.0.0"', 'version = "1.1.0"'))
+    elif change == "dependency":
+        write(repo, "packages/blueprint/pyproject.toml", manifest.read_text().replace("child[fast]>=1.0.0", "child[fast]>=1.1.0"))
+    elif change == "move":
+        module.rename(module.with_name("moved.py"))
+    elif change == "mode":
+        module.chmod(0o755)
+    elif change == "build-config":
+        write(repo, "packages/blueprint/pyproject.toml", manifest.read_text() + '\n[tool.hatch.build.hooks.custom]\npath="hook.py"\n')
+    elif change == "new-member":
+        write(repo, "packages/new/pyproject.toml", manifest.read_text().replace('name = "blueprint"', 'name = "new"'))
+        write(repo, "packages/new/README.md", "new member\n")
+        write(repo, "packages/new/src/blueprint/__init__.py", "x = 1\n")
+    else:
+        write(repo, "packages/blueprint/README.md", "changed installed description\n")
+    commit(repo, change)
+    modes: list[str] = []
+
+    def execute(mode: str) -> cr.Record:
+        modes.append(mode)
+        return record(git(repo, "rev-parse", "HEAD"), git(root / "a2kay", "rev-parse", "HEAD"))
+
+    replay_reuse.run(repo, "HEAD", consumers("a2kay"), root, execute)
+    assert modes == ["trial"]

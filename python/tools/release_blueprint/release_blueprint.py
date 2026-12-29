@@ -11,7 +11,8 @@ tag locally or on origin) and prints EVERY failure with the command that fixes i
 and again on the merge commit, so a package that moved after `emit` is found while it is still one commit to fix.
 `tag X.Y.Z` cuts the annotated tag `blueprint-vX.Y.Z` on HEAD, only when HEAD declares that version and no version file has an uncommitted
 change, the committed inventory matches that commit's manifests and policy, and a green replay record exists for HEAD
-(`tools/consumer_replay/consumer_replay.py`, owner ruling 2026-12-22). A trial may be reused after release-only version and note changes,
+(`tools/consumer_replay/consumer_replay.py`, owner ruling 2026-12-22). A trial may be reused for identical installed content and
+configuration,
 unchanged consumer commits and a green upgrade without verification. It never pushes. Its refusals name the fix command.
 Run through `uv run python -I` to use the workspace Blueprint engine.
 """
