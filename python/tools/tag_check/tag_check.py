@@ -1,10 +1,9 @@
 #!/usr/bin/env python3
-"""Every package version on the released branch has its tag: `<name>-v<version>` on origin.
+"""Check package release tags on origin, blocking findings only for packages in this change.
 
-A version bump merged to main with no tag is an unreleased package that reads as released (anyllm 0.8.0 sat so, 2026-11-09). The catalog
-test only compares the `release` string with pyproject; this is the check that the tag exists. It runs before every push and reads
-the local `origin/main` tracking ref: a release is bump, merge, then tag, so a feature branch cannot be
-tagged yet, but main with an untagged version blocks the next push until the tag is made or the package is explicitly allowed.
+A version bump merged to main with no tag is an unreleased package that reads as released. This check reads the local `origin/main`
+tracking ref. Findings block only packages changed by the pushed branch since its merge base; other findings warn with the fix command.
+The post-merge hook tags merged versions, except blueprint and explicitly allowed packages.
 
 A tag must also hold what its name says: `<name>-v<version>` points at a commit whose package manifest says that version
 (`blueprint-v0.14.0` was cut on a commit that still said 0.13.2). A tag already cut wrongly is never deleted or moved; it is listed under
@@ -163,6 +162,34 @@ def _mark_unjudged(repo: Path, reason: str) -> None:
         Path(found.stdout.strip()).write_text(reason + "\n", encoding="utf-8")
 
 
+def changed_packages(repo: Path, rev: str) -> set[str] | None:
+    base = git(repo, "merge-base", rev, "HEAD")
+    if not base:
+        return None
+    paths = git(repo, "diff", "--name-only", "--no-renames", base.strip())
+    untracked = git(repo, "ls-files", "--others", "--exclude-standard")
+    if paths is None or untracked is None:
+        return None
+    members = {**revision_members(repo, base.strip(), git), **revision_members(repo, "HEAD", git)}
+    moved = [*paths.splitlines(), *untracked.splitlines()]
+    return {name for name, folder in members.items() if any(p.startswith(f"{folder}/") for p in moved)}
+
+
+def scoped_problems(repo: Path, tags: set[str], found: dict[str, str], table: dict[str, dict[str, object]], today: date) -> list[str]:
+    return problems(found, tags, table.get("allow", {}), today) + mismatched_tags(repo, tags, found, table.get("mismatched-tag", {}), today)
+
+
+def scoped_table(table: dict[str, dict[str, object]], names: set[str]) -> dict[str, dict[str, object]]:
+    return {
+        "allow": {name: entry for name, entry in table.get("allow", {}).items() if name in names},
+        "mismatched-tag": {
+            tag: entry
+            for tag, entry in table.get("mismatched-tag", {}).items()
+            if (match := _TAG.fullmatch(tag)) is not None and match["name"] in names
+        },
+    }
+
+
 def main(argv: Sequence[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__.split("\n", maxsplit=1)[0])
     parser.add_argument("--repo", type=Path, default=Path.cwd())
@@ -188,9 +215,16 @@ def main(argv: Sequence[str] | None = None) -> int:
         _mark_unjudged(repo, "tag-check could not reach the remote")
     table = tomllib.loads(args.allow.read_text(encoding="utf-8")) if args.allow.is_file() else {}
     found = versions(repo, args.rev)
-    allow: dict[str, object] = table.get("allow", {})
-    mismatched: dict[str, object] = table.get("mismatched-tag", {})
-    bad = problems(found, tags, allow, args.today) + mismatched_tags(repo, tags, found, mismatched, args.today)
+    changed = changed_packages(repo, args.rev)
+    if changed is None:
+        sys.stderr.write("tag-check: could not determine the pushed branch's changes; refusing to judge\n")
+        return 1
+    all_problems = scoped_problems(repo, tags, found, table, args.today)
+    touched = {name: version for name, version in found.items() if name in changed}
+    bad = scoped_problems(repo, tags, touched, scoped_table(table, changed), args.today)
+    for line in all_problems:
+        if line not in bad:
+            sys.stderr.write(f"tag-check: warning: {line}\n")
     for line in bad:
         sys.stderr.write(f"tag-check: {line}\n")
     return 1 if bad else 0

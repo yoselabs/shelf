@@ -6,6 +6,7 @@ import sys
 from pathlib import Path
 
 import pytest
+from gate_runner.steps import run_steps
 
 HERE = Path(__file__).parent
 HOOK = {
@@ -15,6 +16,17 @@ HOOK = {
     "GATE_FAIL_FAST": "1",
     "GATE_SLOTS": "0",
 }
+
+
+@pytest.mark.parametrize("opens", ["", "opens"])
+def test_steps_drop_inherited_pythonpath_before_adding_their_own(tmp_path: Path, opens: str) -> None:
+    runner = tmp_path / "runner"
+    runner.write_text('#!/bin/sh\nprintf "%s" "${PYTHONPATH-unset}"\n')
+    runner.chmod(0o755)
+    folder = tmp_path / opens if opens else None
+    report = run_steps(["typecheck"], env={**os.environ, "PYTHONPATH": "/harness"}, runner=str(runner), opens=folder)
+    assert report.steps[0].returncode == 0
+    assert report.steps[0].log == (str(folder) if folder else "unset")
 
 
 def test_a_test_starts_outside_the_checkout_that_runs_the_suite() -> None:

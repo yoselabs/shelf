@@ -54,6 +54,10 @@ Adoption by repositories is a separate step, with the corpus diff as its list.
 
 ## By hand
 
-`release_blueprint.py bump | emit | check | tag X.Y.Z` are the parts the command uses. A package released without blueprint: bump, then
-`just tag-package NAME` or `--all-missing` after the merge (it never pushes). A push of only tags runs the tag check, not the code gate
-(`python/tools/tag_check/tag_check.py --tags`). Old tags are never moved or deleted.
+`release_blueprint.py bump | emit | check | tag X.Y.Z` are the parts the command uses. For a package released without blueprint, bump and merge.
+The post-merge hook tags missing package versions and pushes those exact tags from a clean main checkout at freshly fetched origin/main.
+It excludes blueprint and packages in `.config/tag-check/allow.toml`; blueprint still requires the owner's release approval. Existing local
+tags are left for manual inspection. `just tag-package NAME` or `--all-missing` tags manually and prints the push command; `--all-missing`
+also excludes blueprint. Tag-check blocks only packages changed by the pushed branch since its merge base with origin/main; other findings
+warn with the fix command. A push of only tags runs the tag check, not the code gate (`python/tools/tag_check/tag_check.py --tags`).
+Old tags are never moved or deleted.

@@ -2,6 +2,10 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
+## Unreleased
+
+- Step launches drop inherited `PYTHONPATH` before adding the gate's own optional instrumentation path.
+
 ## 0.17.0
 
 - Give each steps invocation an isolated temporary plan cache shared by its child steps.

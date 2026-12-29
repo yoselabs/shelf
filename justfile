@@ -35,13 +35,12 @@ check-extra: adr-check
 adr-check:
     uv run --project python python -m any_knowledge check
 
-# Every package version on origin/main has its `<name>-v<version>` tag (2026-11-09: anyllm 0.8.0 was merged and never tagged, so a consumer
-# could not pin it). A release is bump, merge, tag, so the next gate after an untagged merge is the one that stops. Offline it reads local tags.
+# Missing tags on origin/main block only packages changed by this branch; other packages warn with the fix command.
 [group('gate')]
 tag-check:
     python3 -I python/tools/tag_check/tag_check.py
 
-# After merging a package release: tag every untagged package version on the commit that introduced it (never pushes; prints the push).
+# Manual releases print the push. The post-merge hook tags and pushes eligible versions on main, excluding blueprint and allowed packages.
 tag-package *args:
     python3 -I python/tools/tag_package/tag_package.py {{ args }}
 

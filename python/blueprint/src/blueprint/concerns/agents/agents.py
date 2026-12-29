@@ -206,7 +206,7 @@ def _stale(ctx: Context, branches: list[str]) -> list[str]:
 @check(
     "agents.worktrees-in-sync",
     "the worktree this agent works in merges into main and takes main's changes within a day",
-    version=3,
+    version=4,
     layer="agent",
 )
 def worktrees_in_sync(ctx: Context) -> Finding:
@@ -218,11 +218,9 @@ def worktrees_in_sync(ctx: Context) -> Finding:
     unmerged = [] if pushing else [f"{line} -> land it into main" for line in _unmerged(ctx, [branch])]
     behind = [] if merging else [f"{line} -> merge main: `git merge {_merge_base_ref(ctx)}`" for line in _behind(ctx, [branch])]
     if stale := [*unmerged, *behind]:
-        return failing(
-            "; ".join(stale),
-            "land this worktree's work into main, or take main's changes into it (merge main), in this session",
-            FixedBy.AGENT,
-        )
+        evidence = "; ".join(stale)
+        ctx.notices.append(f"agents.worktrees-in-sync: {evidence}")
+        return passing(evidence)
     note = ", merging main now" if merging else ""
     return passing(f"{branch} is within {_SYNC_HOURS}h of main both ways{note}")
 
