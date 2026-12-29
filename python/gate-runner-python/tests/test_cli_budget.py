@@ -60,10 +60,14 @@ def test_cpu_overruns_are_rerun_once_after_all_workers_exit(
         f"        assert {rerun != 'fails'!r}, 'rerun assertion'\n"
         "    with Path('runs').open('a') as log:\n        log.write('r' if retry else 'i')\n"
     )
-    result = pytester.runpytest_subprocess("-p", "gate_runner_python.lanes_plugin", "-p", "xdist.plugin", "-n", str(workers), "-W", "error")
+    result = pytester.runpytest_subprocess(
+        "-p", "gate_runner_python.lanes_plugin", "-p", "xdist.plugin", "-n", str(workers), "-W", "error", "--tb=no"
+    )
     assert result.ret == (0 if rerun == "fast" else 1)
     assert (pytester.path / "runs").read_text() == ("i" if rerun == "fails" else "ir")
     result.stdout.fnmatch_lines(["*Rerunning*CPU*alone*"])
+    if rerun == "fails":
+        result.stdout.fnmatch_lines(["*rerun assertion*"])
 
 
 @pytest.mark.parametrize("workers", [0, 2])

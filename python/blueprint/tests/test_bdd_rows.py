@@ -39,6 +39,7 @@ def _(c):
 
 
 def _row(repo: Repo):
+    repo.env["PYTEST_PLUGINS"] += ",pytest_bdd.plugin"
     repo.write("pyproject.toml", '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n')
     repo.write("uv.lock", "version = 1\n")
     uv = repo.bin_dir / "uv"

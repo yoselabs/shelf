@@ -6,13 +6,14 @@ import math
 import os
 import resource
 import subprocess
-import sys
 import tempfile
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+
+from gate_runner_python.toolchain import argv
 
 if importlib.util.find_spec("hypothesis"):
     from hypothesis import settings
@@ -153,11 +154,10 @@ class BudgetReruns:
             results = Path(scratch) / "results.json"
             done = subprocess.run(
                 [
-                    sys.executable,
-                    "-m",
-                    "pytest",
+                    *argv("pytest", self.config.invocation_params.dir),
                     *_rerun_args(self.config),
                     "--maxfail=0",
+                    "--tb=long",
                     f"--basetemp={scratch}/pytest",
                     "--gate-budget-rerun",
                     f"--gate-budget-results={results}",

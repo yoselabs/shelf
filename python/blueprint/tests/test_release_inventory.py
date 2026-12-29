@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import FrozenInstanceError
 from typing import TYPE_CHECKING
 
 import pytest
@@ -249,3 +250,13 @@ def test_rename_chains_are_invalid_even_with_live_destinations() -> None:
     manifests = {f"packages/{name}/pyproject.toml": f'[project]\nname="{name}"\nversion="1"' for name in ("b", "c")}
     target = build_inventory(manifests, {}, removal_map='[renamed]\na="b"\nb="c"')
     assert any("rename chain" in problem and "a -> b -> c" in problem for problem in target.removal_problems(target))
+
+
+@pytest.mark.parametrize("attribute", ["packages", "policy"])
+def test_cached_inventory_contains_only_immutable_values_and_changed_text_is_read(attribute: str) -> None:
+    first = Inventory.from_json('{"packages":{},"policy":{"renamed":[],"removed":[]}}')
+    assert first.packages == ()
+    with pytest.raises(FrozenInstanceError):
+        setattr(first, attribute, ())
+    changed = Inventory.from_json('{"packages":{},"policy":{"renamed":[],"removed":[["old","2026-01-01","new"]]}}')
+    assert changed.policy.removed != first.policy.removed
