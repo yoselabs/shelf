@@ -391,10 +391,14 @@ def _apply_ready_entries(path: Path, entries) -> None:
     path.write_text(text, encoding="utf-8")
 
 
-def test_complete_rename_is_one_decision_and_converges_after_applying_only_ready_entries(tmp_path: Path, offline) -> None:
+@pytest.mark.parametrize("folder", ["packages", pytest.param("python", id="shelf-s1x0-python")])
+def test_complete_rename_is_one_decision_and_converges_after_applying_only_ready_entries(tmp_path: Path, offline, folder: str) -> None:
     path = tmp_path / "pyproject.toml"
-    path.write_text('[project]\ndependencies = ["any-gate[pytest]>=1"]\n[tool.uv.sources]\n' + source("any-gate"))
+    path.write_text(
+        '[project]\ndependencies = ["any-gate[pytest]>=1"]\n[tool.uv.sources]\n' + source("any-gate").replace("packages/", f"{folder}/")
+    )
     entries = discover(tmp_path, TARGET)
+    assert all(e.status == "ready" for e in entries)
     assert len({e.decision_id for e in entries}) == 1
     assert {e.selector for e in entries} == {
         "project.dependencies[0]",

@@ -124,9 +124,14 @@ def rename_proposals(
                 entries.append(ref.entry(None, reason, blocked=True, decision=True))
             source = toml_table(ref.source)
             held = source.get("subdirectory")
+            target_directory = shelf_snapshot.subdirectory(new)
             checked = (
                 replace(ref, source={**source, "subdirectory": shelf_snapshot.legacy_subdirectory(old)})
-                if held == f"{shelf_snapshot.legacy_subdirectory(ref.name).rpartition('/')[0]}/{ref.source_key}"
+                if held
+                in {
+                    f"{directory.rpartition('/')[0]}/{ref.source_key}"
+                    for directory in (shelf_snapshot.legacy_subdirectory(old), target_directory)
+                }
                 or shelf_snapshot.accepts_subdirectory(new, held)
                 else ref
             )
@@ -134,7 +139,6 @@ def rename_proposals(
             directory = replace(
                 ref, selector=f"tool.uv.sources.{ref.source_key}.subdirectory", before=str(held) if held is not None else None
             )
-            target_directory = shelf_snapshot.subdirectory(new)
             if held != target_directory:
                 entries.append(directory.entry(target_directory, "renamed package subdirectory", blocked=False, decision=False))
         elif ref.before and direct_shelf_requirement(ref.before, known_names):

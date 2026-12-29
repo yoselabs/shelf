@@ -15,7 +15,7 @@ Stack: python-uv. Gate: `just check`. One tool per role, strictest preset; alway
 | architecture | {{architecture_tool}} | {{architecture_run}} |
 | hooks | {{hooks_tool}} | {{hooks_run}} |
 
-Inner loop: {{inner_loop}}
+Inner loop: {{inner_loop}}; one file/test: `just test <path>` / `just test <path>::<name>`, path relative to the Python project directory containing `pyproject.toml`.
 
 ## Code rules
 
