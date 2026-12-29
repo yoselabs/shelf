@@ -5,11 +5,12 @@ import re
 import sys
 import tempfile
 from contextlib import nullcontext
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from child_env import NotFound, find
+from gate_runner.gate_lease import cpu_share
 from gate_runner.plan import detect, serial_slot
 from gate_runner.plan import limiter as pool_line
 from gate_runner.plan import workers as plan_workers
@@ -157,16 +158,32 @@ def _lanes(path: str) -> tuple[set[str], tuple[str, ...] | None]:
 
 
 def _sized_pool(
-    paths: Sequence[str], cwd: Path, workers: int | None, on_output: Callable[[str], None] | None, *, grow_to: int | None = None
+    count: int,
+    workers: int | None,
+    on_output: Callable[[str], None] | None,
+    *,
+    env: Mapping[str, str],
+    grow_to: int | None = None,
 ) -> int:
-    count = _size(paths, cwd)
     if count <= _SERIAL_SIZE:
         return 1
     resources = detect()
+    try:
+        share = cpu_share(resources.cpus, env)
+    except OSError as error:
+        message = f"pool: test lease folder unavailable ({error}); using load-based sizing"
+        if on_output is None:
+            _say(message)
+        else:
+            on_output(message + "\n")
+        share = None
     sizing = {} if workers is None else {"cap": workers, "per_worker_tests": 1}
     if grow_to is not None:
         free = plan_workers(count, resources, cap=grow_to, per_worker_tests=1, ram_per_worker_gb=RELEASE_RAM_GB) == grow_to
         sizing = {"cap": grow_to if free else min(workers or grow_to // 2, grow_to), "per_worker_tests": 1}
+        if share is not None:
+            sizing["cap"] = min(share, plan_workers(count, resources, **sizing))
+    resources = replace(resources, fair_share=share)
     if on_output is not None:
         on_output(pool_line(count, resources, **sizing) + "\n")
     return plan_workers(count, resources, **sizing)
@@ -284,7 +301,7 @@ def run_tests(
     if retry is not None:
         retry.unlink(missing_ok=True)
     lanes = set(LANES)
-    pool = _sized_pool(selected, cwd, workers, on_output, grow_to=grow_to)
+    pool = _sized_pool(_size(selected, cwd), workers, on_output, env=env, grow_to=grow_to)
     stages: list[Stage] = []
     results = _Results()
     scratch = tempfile.TemporaryDirectory()

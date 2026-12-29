@@ -36,6 +36,7 @@ __all__ = [
     "STALE_AFTER",
     "WAIT_LIMIT",
     "LeaseBusyError",
+    "cpu_share",
     "default_gate_slots",
     "default_root",
     "default_test_slots",
@@ -121,6 +122,21 @@ def default_test_slots(env: Mapping[str, str]) -> int:
     except NotFound:
         return min(2, max(1, (os.cpu_count() or 1) // 6))
     return 1
+
+
+def cpu_share(cpus: int, env: Mapping[str, str]) -> int | None:
+    root = default_root(env)
+    try:
+        if not sorted(root.iterdir()):
+            return None
+    except FileNotFoundError:
+        return None
+    slots = default_test_slots(env)
+    owner = env.get("GATE_RUNNER_TEST_PID", str(os.getpid()))
+    held = Leases(root).holders("tests", OwnLimit(slots))
+    if any(one.holder is None or str(one.holder.pid) != owner for one in held):
+        return max(1, cpus // slots)
+    return None
 
 
 def queue_order(root: Path, *, now: float) -> list[Path]:

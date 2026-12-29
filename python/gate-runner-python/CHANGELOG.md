@@ -1,5 +1,9 @@
 # gate-runner-python — changelog (formerly any-gate-python)
 
+## Unreleased
+
+- Peer-held test slots replace the ordinary load budget with `cores // slots`; release pools retain their sizing rules under that ceiling. Pool notices name the share; unreadable lease folders warn and retain load sizing.
+
 ## 0.7.0
 
 - Recording completed suites costs the same per test however many suites run: it had added minutes to runs with thousands of tests.

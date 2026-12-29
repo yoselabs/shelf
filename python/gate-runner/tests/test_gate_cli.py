@@ -435,6 +435,8 @@ root = Path(os.environ["GATE_LEASE_ROOT"])
 assert root == Path.cwd() / "leases"
 leases = Leases(root)
 assert len(leases.holders("tests", OwnLimit(EXPECTED))) == 1
+assert os.environ["GATE_TEST_SLOTS"] == "EXPECTED"
+assert int(os.environ["GATE_RUNNER_TEST_PID"]) == leases.holders("tests", OwnLimit(EXPECTED))[0].holder.pid
 assert not (root / "tests.limit").exists()
 with ExitStack() as stack:
     for _ in range(EXPECTED - 1):
