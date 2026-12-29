@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Rule floor: listed heavy modules must be imported lazily; their local imports no longer need PLC0415 directives. Other local imports remain forbidden.
+- Gate-breaking: `deps` refuses real deptry warnings even with exit zero, preserving both output streams. Host-dependent module-name assumptions remain informational; dependency URL parse failures remain fatal.
 - Clone and snapshot trees go to `~/.cache/blueprint-scratch` when the temp directory is `/tmp` (RAM on many Linux boxes); any other temp directory and the gate test temp are unchanged, and abandoned folders are swept in both places.
 - Coverage collection keeps readable data when a subprocess leaves an unreadable partial file, reports the rejected file by name, and refuses to judge the floor when any unit has no readable data.
 

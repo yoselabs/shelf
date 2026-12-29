@@ -184,16 +184,19 @@ def test_spell_reads_the_declared_paths(repo: Repo) -> None:
 
 @pytest.mark.parametrize("command", ["lint", "lint_changed", "format_", "spell", "spell_changed"])
 @pytest.mark.parametrize(
-    ("warning", "stream"),
+    "case",
     [
-        ("", "stdout"),
-        ("warning: formatter conflict", "stdout"),
-        ("WARNING: Cannot decode file using encoding", "stderr"),
+        ("", "stdout", 0),
+        ("warning: formatter conflict", "stdout", 1),
+        ("WARNING: Cannot decode file using encoding", "stderr", 1),
+        ("Assuming the corresponding module name of package 'absent' is 'absent'.", "stderr", 0),
+        ("Could not parse dependency name from url https://example.invalid/pkg", "stderr", 1),
     ],
 )
 def test_gate_refuses_tool_warnings_even_with_a_zero_exit_and_keeps_output(
-    repo: Repo, capfd: pytest.CaptureFixture[str], command: str, warning: str, stream: str
+    repo: Repo, capfd: pytest.CaptureFixture[str], command: str, case: tuple[str, str, int]
 ) -> None:
+    warning, stream, expected = case
     _repo(repo)
     script = (
         "import sys\n"
@@ -207,11 +210,11 @@ def test_gate_refuses_tool_warnings_even_with_a_zero_exit_and_keeps_output(
     repo.write("ruff.py", script)
     repo.write("codespell_lib.py", script)
     result = getattr(gate_py, command)(repo.root)
-    assert result == (1 if warning else 0)
+    assert result == expected
     captured = capfd.readouterr()
     assert "tool output retained" in captured.out
     assert "tool diagnostic retained" in captured.err
-    if warning:
+    if expected:
         assert warning in captured.out + captured.err
         assert "a warning fails the run" in captured.err
 

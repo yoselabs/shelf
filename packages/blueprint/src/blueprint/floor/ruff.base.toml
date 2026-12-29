@@ -52,6 +52,13 @@ max-args = 5
 [lint.flake8-type-checking]
 runtime-evaluated-base-classes = ["pydantic.BaseModel"]
 
+[lint.flake8-tidy-imports]
+banned-module-level-imports = [
+    "anthropic", "boto3", "browser_cookie3", "camoufox", "claude_agent_sdk", "huggingface_hub", "libcst", "llama_cpp",
+    "mammoth", "markitdown", "mlx", "mlx_audio", "mlx_whisper", "mutmut", "onnxruntime", "openai", "openpyxl",
+    "parakeet_mlx", "patchright", "pptx", "pymupdf4llm", "pypandoc", "sherpa_onnx", "tokenizers", "torch", "transformers", "zendriver",
+]
+
 [lint.per-file-ignores]
 # Patterns are read from this file's folder (.config/blueprint/).
 "../../**/tests/**" = ["S101", "S104", "S105", "S106", "PLR2004", "ARG001", "ARG002", "ARG005"]

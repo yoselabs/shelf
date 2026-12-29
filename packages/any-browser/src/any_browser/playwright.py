@@ -29,7 +29,7 @@ _SCROLL_STABLE_MAX_PASSES = 8
 
 
 def camoufox_launcher() -> BrowserLauncher:
-    from camoufox.async_api import AsyncCamoufox  # noqa: PLC0415
+    from camoufox.async_api import AsyncCamoufox
 
     return AsyncCamoufox(headless=True)
 
