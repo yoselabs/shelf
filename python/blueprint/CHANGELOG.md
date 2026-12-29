@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Python gate recipes invoked inside a declared uv workspace member select that member, preserving test suite receipts and explicit pytest overrides. Partial checks record no whole-step or whole-gate pass and never judge the workspace coverage floor; other invocation folders and non-workspace projects retain their scope.
+
 ## 0.51.0
 
 - The shelf's Python packages live in `python/<name>` and its TypeScript packages in `typescript/<name>`. An upgrade rewrites each shelf source's subdirectory together with its tag; old tags on `packages/<name>` keep working.

@@ -5,7 +5,7 @@ statement: One code base sits at the root; apps use backend/ and frontend/, libr
 concerns: [gate, packaging]
 status: accepted
 decided_by: owner
-updated: 2026-12-28
+updated: 2026-12-29
 distilled_into: N/A — self-enforcing via the blueprint audit row layout.stacks-in-own-folders and the per-stack-root gate render
 ---
 
@@ -23,6 +23,16 @@ Owner decision 2026-11-28 (bead shelf-e722; a2kay is the first repo to move).
 - **Blueprint** detects a stack at the root or one folder down, judges each root with its own profile, and renders each stack's gate steps to run in its folder. A step reads only its own folder, so a frontend edit runs no Python step. The audit row `layout.stacks-in-own-folders` fails a repo with two code bases where one sits at the root and names the `git mv` fix; a repo may waive it (ADR 0018).
 - A "code base" is a language-family stack (the `family` of its profile) except `node-tooling`, which is a tool.
 
+## Packages, workspaces and commands
+
+Owner, 2026-12-29.
+
+- A workspace says one code base holds several packages. It is not a third layout: the layout says where code bases sit (the root, or a folder each).
+- A uv workspace member is its own project (its own manifest, tests and version) and has no justfile. `just test`, `lint`, `format` and `check` run from inside its folder act on that package.
+- The root `just check` alone decides whether a push goes through. A run from a package folder records no pass for the gate, and its suite receipts are the ones the root run reuses.
+- The repo root has no `dev` recipe in a library repo: there is nothing to run.
+- Folder names stay as above. Several independent projects of one language beside each other are not supported until a repo needs them.
+
 ## Rejected
 
 - **Options** (`src/`, `server/`, `ui/`, `apps/*`): the owner wants one rule. Folder names are fixed.
@@ -34,3 +44,4 @@ Owner decision 2026-11-28 (bead shelf-e722; a2kay is the first repo to move).
 - 2026-11-28: decided by the owner; a2kay (Python at root + `ui/`) is the reference case.
 - 2026-12-18: amended by ADR 0043: one code base is the root and never sits in a folder; each service is judged on its own.
 - 2026-12-28: owner decision: library repos keep `python/` and `typescript/`.
+- 2026-12-29: owner: a package gets its commands from the folder they run in, not from a justfile of its own.

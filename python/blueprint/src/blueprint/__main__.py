@@ -39,6 +39,7 @@ from blueprint import (
     gate_hook,
     gate_js,
     gate_lower,
+    gate_member,
     gate_py,
     gate_shell,
     gate_test,
@@ -260,6 +261,8 @@ def _test(args: argparse.Namespace, *, whole: bool) -> int:
 
 def _lint(args: argparse.Namespace) -> int:
     repo = args.repo.expanduser().resolve()
+    if (member := gate_member.selected(repo, os.environ)) is not None:
+        return gate_member.lint(repo, member, changed=args.changed)
     return gate_py.lint_changed(repo) if args.changed else gate_py.lint(repo)
 
 
@@ -269,7 +272,10 @@ def _spell(args: argparse.Namespace) -> int:
 
 
 def _typecheck(args: argparse.Namespace) -> int:
-    return gate_types.typecheck(args.repo.expanduser().resolve(), whole=args.scope == "all")
+    repo = args.repo.expanduser().resolve()
+    if args.scope != "all" and (member := gate_member.selected(repo, os.environ)) is not None:
+        return gate_member.typecheck(repo, member)
+    return gate_types.typecheck(repo, whole=args.scope == "all")
 
 
 def _cycles(args: argparse.Namespace) -> int:
@@ -289,7 +295,10 @@ def _node_step(args: argparse.Namespace) -> int:
 
 
 def _format(args: argparse.Namespace) -> int:
-    return gate_py.format_(args.repo.expanduser().resolve())
+    repo = args.repo.expanduser().resolve()
+    if (member := gate_member.selected(repo, os.environ)) is not None:
+        return gate_member.format_(repo, member)
+    return gate_py.format_(repo)
 
 
 def _fix(args: argparse.Namespace) -> int:

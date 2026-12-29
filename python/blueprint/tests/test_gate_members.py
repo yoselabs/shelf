@@ -27,6 +27,35 @@ def test_direct_children_of_a_language_workspace_are_packages(repo: Repo) -> Non
     assert is_workspace(repo.root / "python")
 
 
+@pytest.mark.parametrize("scope", ["changed", "all"])
+def test_deps_from_a_member_checks_the_lock_and_only_that_member(repo: Repo, scope: str) -> None:
+    repo.write("justfile", "import '.config/blueprint/base.just'\n")
+    repo.write("python/pyproject.toml", '[tool.uv.workspace]\nmembers = ["*"]\n')
+    repo.write("python/uv.lock", "")
+    for name in ("one", "two"):
+        repo.write(f"python/{name}/pyproject.toml", f'[project]\nname = "{name}"\nversion = "0"\n')
+        repo.write(f"python/{name}/src/{name}/__init__.py", "")
+    render.write(repo.root)
+    repo.write_executable(
+        "stubs/uv",
+        '#!/bin/sh\nif [ "$1" = lock ]; then printf "lock\\n" >> "$JUDGED"; exit 0; fi\nshift\nexec "$@"\n',
+    )
+    repo.write_executable("stubs/blueprint", f'#!/bin/sh\nexec "{sys.executable}" -m blueprint "$@"\n')
+    repo.write_executable("stubs/deptry", _STUBS["deptry"])
+    judged = repo.root / "judged.log"
+    env = {
+        **repo.env,
+        "PATH": f"{repo.root / 'stubs'}{os.pathsep}{os.environ['PATH']}",
+        "PYTHONPATH": str(Path(render.__file__).parents[1]),
+        "JUDGED": str(judged),
+    }
+    env.pop("GATE_INVOKED_FROM", None)
+    done = subprocess.run(["just", "deps", scope], cwd=repo.root / "python/one/src", env=env, capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert judged.read_text().splitlines()[0] == "lock"
+    assert sorted(judged.read_text().splitlines()[1:]) == (["one", "two"] if scope == "all" else ["one"])
+
+
 @pytest.mark.skipif(shutil.which("just") is None, reason="just is not installed")
 @pytest.mark.parametrize(("folder", "members"), [("", "packages/"), ("python/", "")])
 def test_a_folder_a_deleted_package_left_behind_is_not_a_package(repo: Repo, folder: str, members: str) -> None:

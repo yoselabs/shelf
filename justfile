@@ -1,5 +1,3 @@
-mod ui 'typescript/mod.just'
-
 import '.config/blueprint/node.just'
 
 import '.config/blueprint/js.just'
