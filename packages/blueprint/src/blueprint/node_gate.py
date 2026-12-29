@@ -53,7 +53,7 @@ class NodePlan:
 
 
 def module_name(folder: str) -> str:
-    return PurePosixPath(folder).name
+    return PurePosixPath(folder).name.lstrip(".")
 
 
 def module_body_path(folder: str) -> str:

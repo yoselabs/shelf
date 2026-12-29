@@ -57,7 +57,7 @@ def test_only_the_stacks_own_steps_are_scoped_to_its_folder(repo: Repo) -> None:
     inputs = _inputs(repo)
     assert inputs["test"] == ["backend/*"]
     assert inputs["lint-changed"] == ["*"]
-    assert inputs["typecheck"][0] == "*.py"
+    assert inputs["typecheck"] == ["*"]
     assert inputs["stdlib-shadow"] == ["*.py", "*.config/stdlib-shadow/*"]
     assert inputs["step-own"] == ["s/*", "*pyproject.toml"]
 

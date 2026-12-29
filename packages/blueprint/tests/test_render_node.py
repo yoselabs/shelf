@@ -150,13 +150,14 @@ def test_check_reports_a_module_justfile_that_does_not_import_its_rendered_part(
 
 
 @pytest.mark.skipif(shutil.which("just") is None, reason="just is not installed")
-def test_the_rendered_module_is_valid_just_and_check_resolves_it(repo: Repo) -> None:
-    _node(repo)
+@pytest.mark.parametrize("folder", ["ui", ".hweb"])
+def test_the_rendered_module_is_valid_just_and_check_resolves_it(repo: Repo, folder: str) -> None:
+    _node(repo, folder=folder)
     render.write(repo.root)
     done = subprocess.run(["just", "--list", "--list-submodules"], cwd=repo.root, capture_output=True, text=True, check=False)
     assert done.returncode == 0, done.stderr
-    assert "ui::lint" in done.stdout or "lint" in done.stdout
-    dry = subprocess.run(["just", "--dry-run", "ui::lint"], cwd=repo.root, capture_output=True, text=True, check=False)
+    assert "lint" in done.stdout
+    dry = subprocess.run(["just", "--dry-run", f"{folder.lstrip('.')}::lint"], cwd=repo.root, capture_output=True, text=True, check=False)
     assert dry.returncode == 0, dry.stderr
     assert render.check(repo.root) == 0
 

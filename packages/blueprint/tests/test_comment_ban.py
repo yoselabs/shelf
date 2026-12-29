@@ -291,7 +291,10 @@ def test_docstrings_of_holds_or_publishes_never_both(pairs: list[tuple[str, str]
 def test_a_file_the_parser_refuses_keeps_its_docstrings(repo: Repo) -> None:
     text = 'class A:\n    """Doc."""\n\n    x = (\n'
     repo.write("a.py", text)
-    assert run_cli(["gate", "comments", "--fix", "--repo", str(repo.root)]).returncode == 1
+    result = run_cli(["gate", "comments", "--fix", "--repo", str(repo.root)])
+    assert result.returncode == 1
+    assert "not checked" in result.stdout
+    assert "py-no-docstring" not in result.stdout
     assert (repo.root / "a.py").read_text() == text
 
 

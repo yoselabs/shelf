@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=b76218681316275b: never edit
+# rendered by `blueprint gate render` sha256=09c97274c9f7d9ee: never edit
 # The files each gate step reads (gate-runner):
 # a step none of whose inputs changed is not started.
 # The repo's .config/gate-inputs.toml holds only its exceptions: a list there widens a step, `[narrow]` with a reason narrows it.
@@ -6,7 +6,7 @@ blueprint = ["*"]
 secrets = ["*"]
 js-lint = ["*.js", "*.mjs", "*.cjs", "*.jsx", "*.ts", "*.tsx", "*.mts", "*.cts", "mise.*", "*config/mise.*", "*.config/rule-floor.json", "*.config/blueprint.toml", "*.config/blueprint/*.base.json", "*biome.json*", "*package.json", "*tsconfig*.json"]
 lint-changed = ["*"]
-typecheck = ["*.py", "*.pyi", "*.pyw", "*pyproject.toml", "*uv.lock", "*pyrefly.toml", ".python-version", "*.config/rule-floor.json", "*.config/blueprint.toml"]
+typecheck = ["*"]
 deps = ["*.py", "*.pyi", "*pyproject.toml", "*uv.lock", ".python-version"]
 test = ["*"]
 stdlib-shadow = ["*.py", "*.config/stdlib-shadow/*"]
@@ -19,4 +19,5 @@ size = ["*.py", "*pyproject.toml"]
 blueprint = "reads-everything: guard, preset, the render check and the audit read repo-wide facts"
 secrets = "change-set: scans the commits since the base"
 lint-changed = "change-set: codespell checks the changed files, whatever they are"
+typecheck = "reads-everything: Python discovery reads shebangs at any path; the shared package selection scopes the type checker"
 test = "self-keyed: each unit and the reach selection key their own inputs"

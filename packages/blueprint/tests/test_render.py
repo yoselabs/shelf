@@ -12,6 +12,7 @@ from blueprint import render, template
 from blueprint.__main__ import main
 from blueprint.concerns.gate import gate_inputs
 from blueprint.errors import BlueprintError
+from gate_runner import inputs
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -282,8 +283,8 @@ def test_the_defaults_cover_exactly_the_steps_this_gate_runs(repo: Repo) -> None
         "dep-audit",
         "scripts",
     }
-    assert "*.py" in table["typecheck"]
-    assert "*" not in table["typecheck"]
+    assert table["typecheck"] == ["*"]
+    assert table["wide"]["typecheck"].startswith("reads-everything:")
 
 
 @pytest.mark.parametrize(
@@ -308,6 +309,22 @@ def test_a_change_to_a_read_file_invalidates_the_rendered_step_receipt(repo: Rep
         repo.write_executable(path, "#!/usr/bin/env python3\nx = 1\n")
     table = tomllib.loads(render.parts(repo.root)[render.INPUTS_PART])
     assert any(fnmatch.fnmatchcase(path, pattern) for pattern in table[step]), (step, path, table[step])
+
+
+@pytest.mark.parametrize("folder", ["", "backend/"])
+@pytest.mark.parametrize("path", ["hook", ".hidden/hooks/job", "tools/job.custom"])
+def test_a_new_python_script_invalidates_typecheck_without_rendering_again(repo: Repo, folder: str, path: str) -> None:
+    repo.write(f"{folder}pyproject.toml", '[project]\nname = "x"\n')
+    repo.write(f"{folder}uv.lock", "")
+    render.write(repo.root)
+    rendered = (repo.root / render.INPUTS_PART).read_bytes()
+    files = {f"{folder}pyproject.toml": "manifest", f"{folder}uv.lock": "lock"}
+    before = inputs.step_keys(repo.root, ["typecheck"], files)["typecheck"]
+    repo.write_executable(path, "#!/usr/bin/env python3\nx = 1\n")
+    added = inputs.step_keys(repo.root, ["typecheck"], {**files, path: "script"})["typecheck"]
+    edited = inputs.step_keys(repo.root, ["typecheck"], {**files, path: "edited script"})["typecheck"]
+    assert before != added != edited
+    assert (repo.root / render.INPUTS_PART).read_bytes() == rendered
 
 
 def test_a_shell_stack_adds_the_scripts_default(repo: Repo) -> None:
