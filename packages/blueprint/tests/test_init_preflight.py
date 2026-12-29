@@ -174,6 +174,7 @@ def test_planned_manifest_derives_additional_render_targets(setup_repo: Repo) ->
     assert set(after) - set(before) == {".config/blueprint/guards.just"}
 
 
+@pytest.mark.long
 def test_mise_lock_tool_writes_the_preflighted_lock(setup_repo: Repo) -> None:
     repo = setup_repo
     repo.fake_tool(repo.bin_dir / "uv", "uv 0.13.0")
@@ -183,6 +184,7 @@ def test_mise_lock_tool_writes_the_preflighted_lock(setup_repo: Repo) -> None:
     assert any(".config/mise.lock" in row for row in written)
 
 
+@pytest.mark.long
 @pytest.mark.parametrize("linked", ["gitfile", "commondir"])
 def test_hook_preflight_resolves_linked_git_metadata(setup_repo: Repo, linked: str) -> None:
     repo = setup_repo
@@ -338,6 +340,7 @@ def test_looping_render_target_is_an_exit_two_refusal(setup_repo: Repo, capsys: 
     assert not (repo.root / "justfile").exists()
 
 
+@pytest.mark.long
 @pytest.mark.parametrize("scope", ["local", "global"])
 def test_empty_hooks_path_allows_installation(setup_repo: Repo, capsys: pytest.CaptureFixture[str], scope: str) -> None:
     repo = setup_repo
@@ -365,6 +368,7 @@ def test_hooks_install_from_a_subfolder_of_a_git_worktree(setup_repo: Repo) -> N
     assert (repo.root / ".git/hooks/pre-commit").read_text() == "installed\n"
 
 
+@pytest.mark.long
 def test_git_timeout_after_writes_reports_the_completed_setup(setup_repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     repo = setup_repo
     _installer(repo)
@@ -410,6 +414,7 @@ def test_state_move_is_reported_when_a_later_step_refuses(
     assert (setup_repo.root / ".config/blueprint.toml").is_file()
 
 
+@pytest.mark.long
 def test_beads_git_failure_reports_the_files_already_written(setup_repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     script = setup_repo.bin_dir / "bd"
     script.write_text("#!/bin/sh\nexit 0\n")

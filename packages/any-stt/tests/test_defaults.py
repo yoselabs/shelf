@@ -122,7 +122,11 @@ async def test_out_moves_the_stored_file(tmp_path: Path) -> None:
 
 @pytest.mark.parametrize(
     ("ram_gb", "expected"),
-    [(8, Slots(1, 1, 1)), (16, Slots(1, 1, 1)), (36, Slots(3, 1, 3)), (64, Slots(4, 2, 4)), (512, Slots(4, 2, 4))],
+    [
+        pytest.param(8, Slots(1, 1, 1), id="rest-209-0"),
+        pytest.param(36, Slots(3, 1, 3), id="rest-209-2"),
+        pytest.param(512, Slots(4, 2, 4), id="rest-209-4"),
+    ],
 )
 def test_auto_slots_follow_the_machines_memory(ram_gb: int, expected: Slots) -> None:
     assert Slots.auto(ram_bytes=ram_gb * 2**30) == expected

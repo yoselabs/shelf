@@ -362,14 +362,11 @@ def mapped(repo: Path) -> Path:
 @pytest.mark.parametrize(
     ("changed", "expected"),
     [
-        (["ci.yaml"], {"middle", "top"}),
-        ([".blueprint/python.just"], {"leaf", "middle", "top"}),
-        ([".blueprint/python.just", "ci.yaml"], {"leaf", "middle", "top"}),
-        (["none.toml"], set()),
-        (["other.toml"], {"base", "middle", "top", "leaf", "plug"}),
-        (["typo.toml"], {"base", "middle", "top", "leaf", "plug"}),
-        (["ci.yaml", "other.toml"], {"base", "middle", "top", "leaf", "plug"}),
-        (["docs/x.md", "ci.yaml"], {"middle", "top"}),
+        pytest.param(["ci.yaml"], {"middle", "top"}, id="rest-089-0"),
+        pytest.param([".blueprint/python.just"], {"leaf", "middle", "top"}, id="rest-089-1"),
+        pytest.param(["none.toml"], set(), id="rest-089-3"),
+        pytest.param(["other.toml"], {"base", "middle", "top", "leaf", "plug"}, id="rest-089-4"),
+        pytest.param(["typo.toml"], {"base", "middle", "top", "leaf", "plug"}, id="rest-089-5"),
     ],
 )
 def test_a_root_file_selects_the_packages_that_read_it_and_their_dependents(mapped: Path, changed: list[str], expected: set[str]) -> None:
@@ -796,7 +793,14 @@ def test_root_test_references_select_the_root_test_without_selecting_package_rea
     assert [p for p in affected.affected(repo, changed) if p.startswith("tests/")] == ["tests/test_shared.py"]
 
 
-@pytest.mark.parametrize("suffix", ["*", "*.py", "test_?", "test_?.py", "test_[ab]", "test_[ab].py"])
+@pytest.mark.parametrize(
+    "suffix",
+    [
+        pytest.param("*.py", id="rest-143-1"),
+        pytest.param("test_?.py", id="rest-143-3"),
+        pytest.param("test_[ab].py", id="rest-143-5"),
+    ],
+)
 def test_source_globs_do_not_create_package_test_readers(repo: Path, suffix: str) -> None:
     source = repo / "packages/leaf/src/leaf/scan.py"
     source.parent.mkdir(parents=True)

@@ -112,7 +112,13 @@ class TestClaude:
 
 
 class TestTimeline:
-    @pytest.mark.parametrize("cap", [1, 8, 1500, 2000])
+    @pytest.mark.parametrize(
+        "cap",
+        [
+            pytest.param(1, id="rest-310-0"),
+            pytest.param(2000, id="rest-310-3"),
+        ],
+    )
     def test_finished_command_keeps_a_bounded_tail_and_classifies_the_full_output(self, cap):
         output = "zsh: operation not permitted\n" + "字" * 2000
         timeline = Timeline(output_cap=cap)

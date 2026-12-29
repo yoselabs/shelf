@@ -46,6 +46,7 @@ def test_current_outputs_pass(tmp_path: Path, capsys: pytest.CaptureFixture[str]
     assert "current" in capsys.readouterr().out
 
 
+@pytest.mark.long
 def test_a_changed_file_fails_and_is_named_with_the_regenerate_command(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     root = _repo(tmp_path)
     _commit_outputs(root)
@@ -89,6 +90,7 @@ def test_an_unknown_name_is_exit_2(tmp_path: Path, capsys: pytest.CaptureFixture
     assert "nope" in capsys.readouterr().err
 
 
+@pytest.mark.long
 def test_a_single_file_output_is_compared_too(tmp_path: Path) -> None:
     root = _repo(tmp_path, outputs='["gen/a.txt"]')
     (root / "gen").mkdir()

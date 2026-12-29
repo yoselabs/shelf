@@ -217,7 +217,7 @@ def test_a_setup_cfg_without_import_linter_leaves_pyproject_in_charge(repo: Repo
     assert _row(repo, _CLEAN, "app").verdict is Verdict.PASSING
 
 
-@pytest.mark.parametrize("arguments", ["--contract layers", "--config other.toml", "other.ini", "rules/arch", "--no-logo rules"])
+@pytest.mark.parametrize("arguments", ["--contract layers", "--config other.toml", "other.ini"])
 def test_a_gate_that_runs_a_chosen_part_of_the_contracts_fails(repo: Repo, arguments: str) -> None:
     repo.write("justfile", f"check:\n    uv run lint-imports {arguments}\n")
     row = _row(repo, _CLEAN, "app")

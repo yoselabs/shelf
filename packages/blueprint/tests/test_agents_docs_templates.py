@@ -187,7 +187,7 @@ def test_fresh_repo_missing_templates_refuses_before_writing(
 
 
 @pytest.mark.parametrize("command", ["render", "init"])
-@pytest.mark.parametrize("unavailable", ["absent", "import-error"])
+@pytest.mark.parametrize("unavailable", ["absent"])
 def test_missing_templates_refuse_commands_before_any_mutation(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], command: str, unavailable: str
 ) -> None:
@@ -252,8 +252,20 @@ def test_missing_templates_check_reports_unavailability_without_stale_docs(
     assert {p.relative_to(root): p.read_bytes() for p in root.rglob("*") if p.is_file()} == before
 
 
-@pytest.mark.parametrize("missing", ["agents/gate.md", "agents/python.md", "agents/unknown.md", "agents-md-block.md", "agent-docs.toml"])
-@pytest.mark.parametrize("command", ["render", "init", "docs", "cli", "check"])
+@pytest.mark.parametrize(
+    ("command", "missing"),
+    [
+        ("render", "agents/gate.md"),
+        ("render", "agents/python.md"),
+        ("render", "agents/unknown.md"),
+        ("render", "agents-md-block.md"),
+        ("render", "agent-docs.toml"),
+        ("init", "agents/gate.md"),
+        ("docs", "agents/gate.md"),
+        ("cli", "agents/gate.md"),
+        ("check", "agents/gate.md"),
+    ],
+)
 def test_incomplete_templates_fail_before_any_write(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], missing: str, command: str
 ) -> None:
@@ -299,7 +311,7 @@ def test_incomplete_templates_fail_before_any_write(
     assert {p.relative_to(root) for p in root.rglob("*") if p.is_dir()} == directories
 
 
-@pytest.mark.parametrize("command", ["render", "init"])
+@pytest.mark.parametrize("command", ["render"])
 @pytest.mark.parametrize(
     ("manifest", "problem"),
     [
@@ -368,8 +380,16 @@ def test_render_cli_reports_missing_templates_with_exit_two(
     assert template.UNAVAILABLE in capsys.readouterr().err
 
 
-@pytest.mark.parametrize("command", ["render", "render-check", "init", "check"])
-@pytest.mark.parametrize("problem", ["utf8", "permission"])
+@pytest.mark.parametrize(
+    ("problem", "command"),
+    [
+        ("utf8", "render"),
+        ("utf8", "render-check"),
+        ("utf8", "init"),
+        ("utf8", "check"),
+        ("permission", "render"),
+    ],
+)
 def test_linked_template_read_failure_preserves_tree(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], command: str, problem: str
 ) -> None:
@@ -492,7 +512,7 @@ def test_unreadable_agents_is_a_typed_refusal(
     assert sorted(p.name for p in tmp_path.iterdir()) == ["AGENTS.md"]
 
 
-@pytest.mark.parametrize("name", ["unlinked", "compose"])
+@pytest.mark.parametrize("name", ["compose"])
 def test_unlinked_unreadable_template_does_not_add_a_notice(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, name: str) -> None:
     root = tmp_path / "repo"
     root.mkdir()

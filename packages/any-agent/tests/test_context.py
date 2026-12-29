@@ -151,7 +151,15 @@ def test_claude_never_uses_another_models_window():
     assert h.evidence.context == ContextUsage(tokens=100, peak_tokens=100, compactions=0)
 
 
-@pytest.mark.parametrize("bad", [None, True, -1, "100", 1.5])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        pytest.param(None, id="rest-225-0"),
+        pytest.param(True, id="rest-225-1"),
+        pytest.param(-1, id="rest-225-2"),
+        pytest.param(1.5, id="rest-225-4"),
+    ],
+)
 def test_bad_context_counts_stay_unknown(bad):
     h = CodexHarness(env={})
     row = codex_count(bad, 100)

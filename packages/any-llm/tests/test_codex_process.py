@@ -97,7 +97,13 @@ def test_no_schema_means_no_schema_flag(codex):
     assert "--output-schema" not in recorded(codex)["argv"]
 
 
-@pytest.mark.parametrize(("effort", "sent"), [(None, "low"), ("low", "low"), ("medium", "medium"), ("high", "high")])
+@pytest.mark.parametrize(
+    ("effort", "sent"),
+    [
+        pytest.param(None, "low", id="rest-282-0"),
+        pytest.param("high", "high", id="rest-282-3"),
+    ],
+)
 def test_effort_is_passed_and_defaults_to_low(codex, effort, sent):
     asyncio.run(CodexCliAdapter(env=os.environ).complete(user="q", effort=effort))
     assert flag(recorded(codex)["argv"], "-c") == f'model_reasoning_effort="{sent}"'

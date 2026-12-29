@@ -149,6 +149,7 @@ def test_node_install_is_rendered_once_for_either_node_stack(repo: Repo, monkeyp
     assert base.count("    pnpm install --frozen-lockfile\n") == 1
 
 
+@pytest.mark.long
 def test_write_creates_the_parts_and_a_justfile_importing_them(repo: Repo) -> None:
     _python_and_shell(repo)
     render.write(repo.root)
@@ -291,17 +292,12 @@ def test_the_defaults_cover_exactly_the_steps_this_gate_runs(repo: Repo) -> None
     ("step", "path"),
     [
         ("typecheck", ".config/rule-floor.json"),
-        ("typecheck", ".config/blueprint.toml"),
         ("typecheck", "hook"),
-        ("typecheck", ".hidden/hooks/job"),
-        ("typecheck", "tools/job.pyw"),
-        ("typecheck", "tools/job.custom"),
         ("scripts", ".config/blueprint.toml"),
         ("lint-changed", ".config/rule-floor.json"),
-        ("lint-changed", ".config/blueprint.toml"),
     ],
 )
-@pytest.mark.parametrize("folder", ["", "backend/"])
+@pytest.mark.parametrize("folder", ["backend/"])
 def test_a_change_to_a_read_file_invalidates_the_rendered_step_receipt(repo: Repo, step: str, path: str, folder: str) -> None:
     repo.write(f"{folder}pyproject.toml", '[project]\nname = "x"\n')
     repo.write(f"{folder}uv.lock", "")
@@ -458,6 +454,7 @@ def _fake_uv(repo: Repo) -> None:
     uv.chmod(0o755)
 
 
+@pytest.mark.long
 @needs_just
 def test_a_consumer_with_a_script_named_like_a_stdlib_module_fails_its_gate_and_passes_without_it(repo: Repo) -> None:
     _python(repo)

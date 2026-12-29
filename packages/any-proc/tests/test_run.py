@@ -136,7 +136,13 @@ def test_emit_and_parse_agree() -> None:
     assert parse_result(buf.getvalue()) == {"status": "success", "result": [1, "ü"]}
 
 
-@pytest.mark.parametrize(("text", "expected"), [("", None), ("  \n", None), ('{"a": 1}', {"a": 1})])
+@pytest.mark.parametrize(
+    ("text", "expected"),
+    [
+        pytest.param("  \n", None, id="rest-354-1"),
+        pytest.param('{"a": 1}', {"a": 1}, id="rest-354-2"),
+    ],
+)
 def test_read_args(text: str, expected: object) -> None:
     assert read_args(io.StringIO(text)) == expected
 

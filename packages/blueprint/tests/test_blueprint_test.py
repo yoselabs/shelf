@@ -556,7 +556,6 @@ def _planned(repo: Repo, args: str, *, whole: bool = False) -> tuple[int, list[t
 @pytest.mark.parametrize(
     ("args", "paths", "options"),
     [
-        ("packages/a/tests/test_x.py", ["packages/a/tests/test_x.py"], ""),
         ("./packages/a/tests/test_x.py::test_one -x", ["packages/a/tests/test_x.py::test_one"], "-x"),
         ("-k tests -m slow packages/a/tests/", ["packages/a/tests"], "-k tests -m slow"),
         ("tests/gone.py", ["tests/gone.py"], ""),

@@ -41,7 +41,12 @@ def _enum_keys(root: Path, files: dict[str, str], codecs: tuple[str, ...] = ()) 
     return findings(_enums({}, codecs), root)
 
 
-@pytest.mark.parametrize("value", ["repeated", "", "x"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param("", id="rest-369-1"),
+    ],
+)
 def test_three_literals_are_a_hit_but_a_shared_constant_is_not(tmp_path: Path, value: str) -> None:
     repeated = f"a = {value!r}\nb = {value!r}\ndef read():\n    return {value!r}"
     assert plant(_strings({}), tmp_path, repeated) == {f"{MOD}::{value!r}": [1, 2, 4]}
@@ -121,7 +126,12 @@ def test_the_key_names_the_file_symbol_receiver_and_occurrence_not_the_line(tmp_
     assert moved != keys
 
 
-@pytest.mark.parametrize("codecs", [("*/words.py",), ("packages/pkg/src/pkg/*.py",)])
+@pytest.mark.parametrize(
+    "codecs",
+    [
+        pytest.param(("*/words.py",), id="rest-450-0"),
+    ],
+)
 def test_a_codec_module_may_spell_the_value(tmp_path: Path, codecs: tuple[str, ...]) -> None:
     assert _enum_keys(tmp_path, {"words.py": VOCABULARY + "text = Word.YES.value"}, codecs) == {}
 

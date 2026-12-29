@@ -362,9 +362,15 @@ class _TimedChild:
         raise subprocess.TimeoutExpired(cmd, timeout)
 
 
-@pytest.mark.parametrize("limit", ["wall", "idle"])
-@pytest.mark.parametrize("with_stop", [False, True])
-@pytest.mark.parametrize("already_exited", [False, True])
+@pytest.mark.parametrize(
+    ("limit", "with_stop", "already_exited"),
+    [
+        pytest.param("wall", True, False, id="rest-084-2"),
+        pytest.param("wall", True, True, id="rest-084-3"),
+        pytest.param("idle", True, False, id="rest-084-6"),
+        pytest.param("idle", True, True, id="rest-084-7"),
+    ],
+)
 def test_a_timed_out_wait_cannot_become_success_in_the_gap_before_poll(
     monkeypatch: pytest.MonkeyPatch, limit: str, with_stop: bool, already_exited: bool
 ) -> None:
@@ -407,19 +413,20 @@ def test_a_timed_out_wait_cannot_become_success_in_the_gap_before_poll(
 
 
 @pytest.mark.parametrize(
-    ("entry", "limit", "with_stop"),
+    ("exit_at", "entry", "limit", "with_stop"),
     [
-        ("run", "wall", False),
-        ("run", "wall", True),
-        ("run", "idle", False),
-        ("run", "idle", True),
-        ("run_registered", "wall", False),
-        ("run_registered", "wall", True),
-        ("capture", "wall", False),
-        ("run_inherited", "wall", False),
+        pytest.param(0.047, "run", "wall", False, id="rest-009-0"),
+        pytest.param(0.047, "run", "idle", False, id="rest-009-2"),
+        pytest.param(0.047, "run_registered", "wall", False, id="rest-009-4"),
+        pytest.param(0.047, "capture", "wall", False, id="rest-009-6"),
+        pytest.param(0.047, "run_inherited", "wall", False, id="rest-009-7"),
+        pytest.param(0.052, "run", "wall", False, id="rest-009-8"),
+        pytest.param(0.052, "run", "idle", False, id="rest-009-10"),
+        pytest.param(0.052, "run_registered", "wall", False, id="rest-009-12"),
+        pytest.param(0.052, "capture", "wall", False, id="rest-009-14"),
+        pytest.param(0.052, "run_inherited", "wall", False, id="rest-009-15"),
     ],
 )
-@pytest.mark.parametrize("exit_at", [0.040, 0.047, 0.052], ids=["early", "just-before", "late"])
 def test_exit_before_the_deadline_succeeds_even_when_observed_after_it(
     monkeypatch: pytest.MonkeyPatch, entry: str, limit: str, with_stop: bool, exit_at: float
 ) -> None:

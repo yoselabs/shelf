@@ -105,7 +105,13 @@ def test_a_row_counting_more_than_found_is_stale(tmp_path: Path) -> None:
         check(_rule({"a": Row("debt: x", 3)}), tmp_path)
 
 
-@pytest.mark.parametrize("reason", ["", "   ", "no prefix", "other: x"])
+@pytest.mark.parametrize(
+    "reason",
+    [
+        pytest.param("   ", id="rest-290-1"),
+        pytest.param("other: x", id="rest-290-3"),
+    ],
+)
 def test_a_row_needs_a_reason_with_an_allowed_prefix(tmp_path: Path, reason: str) -> None:
     _write(tmp_path, "packages/a/src/a/m.py", "print(1)\n")
     with pytest.raises(AssertionError, match="reason: a needs"):

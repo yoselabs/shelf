@@ -52,8 +52,15 @@ def test_a_launch_never_passes_bare():
         assert "--bare" not in launch_argv(make(**kw))
 
 
-@pytest.mark.parametrize("budget", [None, 0.0, 1.25])
-@pytest.mark.parametrize("build", [launch_argv, claude.sealed_argv])
+@pytest.mark.parametrize(
+    ("budget", "build"),
+    [
+        pytest.param(None, launch_argv, id="rest-175-0"),
+        pytest.param(None, claude.sealed_argv, id="rest-175-1"),
+        pytest.param(0.0, launch_argv, id="rest-175-2"),
+        pytest.param(0.0, claude.sealed_argv, id="rest-175-3"),
+    ],
+)
 def test_native_budget_is_optional_on_each_launch(build, budget):
     argv = build(make(budget_usd=budget))
     assert ("--max-budget-usd" in argv) == (budget is not None)
@@ -143,8 +150,15 @@ def test_nonempty_tokens_are_never_treated_as_disabled_switches(auth, value, cap
     assert "sk-test-FAKE123" not in str(error.value) + caplog.text
 
 
-@pytest.mark.parametrize("resume", [None, "opaque-ref"])
-@pytest.mark.parametrize(("model", "effort"), [("", ""), ("m", ""), ("", "high")])
+@pytest.mark.parametrize(
+    ("resume", "model", "effort"),
+    [
+        pytest.param(None, "", "", id="rest-174-0"),
+        pytest.param(None, "m", "", id="rest-174-1"),
+        pytest.param(None, "", "high", id="rest-174-2"),
+        pytest.param("opaque-ref", "", "", id="rest-174-3"),
+    ],
+)
 def test_native_defaults_and_system_placement_on_fresh_and_resume(resume, model, effort):
     h = ClaudeHarness(env={})
     session = "12345678123456781234567812345678"

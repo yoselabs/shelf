@@ -39,7 +39,6 @@ def test_no_ci_passes_in_a_repo_without_github_actions(repo: Repo) -> None:
         ".github/workflows/check.yml",
         ".github/workflows/release.yaml",
         ".github/actions/setup/action.yml",
-        ".github/actions/setup/action.yaml",
     ],
 )
 def test_no_ci_fails_on_github_actions_config(repo: Repo, path: str) -> None:

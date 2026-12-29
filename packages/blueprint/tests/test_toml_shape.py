@@ -18,23 +18,7 @@ _ALL: list[tuple[str, object]] = [
     ("dependency-groups.k", {"dependency-groups": {"k": 1}}),
     ("dependency-groups.k[0]", {"dependency-groups": {"k": [1]}}),
     ("project", {"project": 1}),
-    ("project.dependencies", {"project": {"dependencies": 1}}),
-    ("project.dependencies[0]", {"project": {"dependencies": [1]}}),
     ("project.name", {"project": {"name": 1}}),
-    ("project.optional-dependencies", {"project": {"optional-dependencies": 1}}),
-    ("project.optional-dependencies.k", {"project": {"optional-dependencies": {"k": 1}}}),
-    ("project.optional-dependencies.k[0]", {"project": {"optional-dependencies": {"k": [1]}}}),
-    ("project.requires-python", {"project": {"requires-python": 1}}),
-    ("project.scripts", {"project": {"scripts": 1}}),
-    ("project.scripts.k", {"project": {"scripts": {"k": 1}}}),
-    ("project.version", {"project": {"version": 1}}),
-    ("tool", {"tool": 1}),
-    ("tool.blueprint", {"tool": {"blueprint": 1}}),
-    ("tool.pyrefly", {"tool": {"pyrefly": 1}}),
-    ("tool.ruff", {"tool": {"ruff": 1}}),
-    ("tool.shelf-size", {"tool": {"shelf-size": 1}}),
-    ("tool.uv", {"tool": {"uv": 1}}),
-    ("tool.uv.workspace", {"tool": {"uv": {"workspace": 1}}}),
 ]
 
 

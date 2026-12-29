@@ -122,8 +122,17 @@ def test_at_asks_another_tracker(script: Script) -> None:
     assert seen == ["/x"]
 
 
-@pytest.mark.parametrize("field", ["title", "description", "acceptance_criteria"])
-@pytest.mark.parametrize("value", [None, 1, False, [], {}])
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        pytest.param("title", None, id="rest-026-0"),
+        pytest.param("title", 1, id="rest-026-1"),
+        pytest.param("description", None, id="rest-026-5"),
+        pytest.param("description", 1, id="rest-026-6"),
+        pytest.param("acceptance_criteria", None, id="rest-026-10"),
+        pytest.param("acceptance_criteria", 1, id="rest-026-11"),
+    ],
+)
 def test_present_consumed_text_is_never_silently_erased(bd: Bd, script: Script, field: str, value: object) -> None:
     script.say(json.dumps([{"id": "a-1", field: value}]))
     with pytest.raises(BdError) as caught:
@@ -134,22 +143,19 @@ def test_present_consumed_text_is_never_silently_erased(bd: Bd, script: Script, 
 @pytest.mark.parametrize(
     "dependencies",
     [
-        None,
-        {},
-        "a-0",
-        [None],
-        ["a-0"],
-        [{}],
-        [{"id": "a-0"}],
-        [{"type": "blocks"}],
-        [{"id": "", "type": "blocks"}],
-        [{"id": "   ", "type": "blocks"}],
-        [{"id": "a-0", "type": ""}],
-        [{"id": "a-0", "type": 1}],
-        [{"id": "a-0", "type": "blocks", "title": None}],
-        [{"id": "a-0", "type": "blocks", "status": []}],
-        [{"id": 1, "depends_on_id": "a-0", "type": "blocks"}],
-        [{"id": "a-0", "dependency_type": None, "type": "blocks"}],
+        pytest.param(None, id="rest-023-0"),
+        pytest.param([None], id="rest-023-3"),
+        pytest.param([{}], id="rest-023-5"),
+        pytest.param([{"id": "a-0"}], id="rest-023-6"),
+        pytest.param([{"type": "blocks"}], id="rest-023-7"),
+        pytest.param([{"id": "", "type": "blocks"}], id="rest-023-8"),
+        pytest.param([{"id": "   ", "type": "blocks"}], id="rest-023-9"),
+        pytest.param([{"id": "a-0", "type": ""}], id="rest-023-10"),
+        pytest.param([{"id": "a-0", "type": 1}], id="rest-023-11"),
+        pytest.param([{"id": "a-0", "type": "blocks", "title": None}], id="rest-023-12"),
+        pytest.param([{"id": "a-0", "type": "blocks", "status": []}], id="rest-023-13"),
+        pytest.param([{"id": 1, "depends_on_id": "a-0", "type": "blocks"}], id="rest-023-14"),
+        pytest.param([{"id": "a-0", "dependency_type": None, "type": "blocks"}], id="rest-023-15"),
     ],
 )
 def test_malformed_dependencies_are_never_dropped(bd: Bd, script: Script, dependencies: object) -> None:

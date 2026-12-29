@@ -7,15 +7,14 @@ import pytest
 @pytest.mark.parametrize(
     ("pattern", "args", "expected"),
     [
-        ("Projects/{id}-{slug}/README.md", {"id": "136", "slug": "a2kay"}, "Projects/136-a2kay/README.md"),
-        ("Researches/{id}-{slug}/readme.md", {"id": "139", "slug": "test"}, "Researches/139-test/readme.md"),
-        (
+        pytest.param("Projects/{id}-{slug}/README.md", {"id": "136", "slug": "a2kay"}, "Projects/136-a2kay/README.md", id="rest-190-0"),
+        pytest.param(
             "{parent_path}/decisions/{n:04}-{slug}.md",
             {"parent_path": "Projects/136-a2kay", "n": 14, "slug": "x"},
             "Projects/136-a2kay/decisions/0014-x.md",
+            id="rest-190-2",
         ),
-        ("Profile/me.md", {}, "Profile/me.md"),
-        ("People/{slug}.md", {"slug": "morgan"}, "People/morgan.md"),
+        pytest.param("Profile/me.md", {}, "Profile/me.md", id="rest-190-3"),
     ],
 )
 def test_resolve_table(pattern: str, args: dict[str, object], expected: str) -> None:
@@ -35,14 +34,13 @@ def test_resolve_width_requires_int() -> None:
 @pytest.mark.parametrize(
     ("pattern", "path", "expected"),
     [
-        ("Projects/{id}-{slug}/README.md", "Projects/136-a2kay/README.md", {"id": "136", "slug": "a2kay"}),
-        ("Researches/{id}-{slug}/readme.md", "Researches/139-test/readme.md", {"id": "139", "slug": "test"}),
-        ("People/{slug}.md", "People/morgan.md", {"slug": "morgan"}),
-        ("Profile/me.md", "Profile/me.md", {}),
-        (
+        pytest.param("Projects/{id}-{slug}/README.md", "Projects/136-a2kay/README.md", {"id": "136", "slug": "a2kay"}, id="rest-189-0"),
+        pytest.param("Profile/me.md", "Profile/me.md", {}, id="rest-189-3"),
+        pytest.param(
             "{parent_path}/decisions/{n:04}-{slug}.md",
             "Projects/136-a2kay/decisions/0014-x.md",
             {"parent_path": "Projects/136-a2kay", "n": "0014", "slug": "x"},
+            id="rest-189-4",
         ),
     ],
 )

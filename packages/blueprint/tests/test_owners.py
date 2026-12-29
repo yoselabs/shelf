@@ -37,6 +37,7 @@ def test_mise_pinning_python_fails_naming_python_version(repo: Repo) -> None:
     assert "the owner is .python-version" in evidence
 
 
+@pytest.mark.long
 def test_a_tool_versions_python_line_fails(repo: Repo) -> None:
     _sound(repo)
     repo.write(".tool-versions", "python 3.12.9\n")

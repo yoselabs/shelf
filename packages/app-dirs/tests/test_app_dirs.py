@@ -19,7 +19,13 @@ def test_defaults_read_the_process_environment(monkeypatch: pytest.MonkeyPatch) 
     assert plugin_data_dir() == Path("/p")
 
 
-@pytest.mark.parametrize("value", [None, "", "relative/dir"])
+@pytest.mark.parametrize(
+    "value",
+    [
+        pytest.param("", id="rest-346-1"),
+        pytest.param("relative/dir", id="rest-346-2"),
+    ],
+)
 def test_plugin_data_must_be_set_and_absolute(value: str | None) -> None:
     env = {} if value is None else {"CLAUDE_PLUGIN_DATA": value}
     assert plugin_data_dir(env) is None

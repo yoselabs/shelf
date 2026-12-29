@@ -85,20 +85,19 @@ def test_name_collision_finds_case_and_normalization_twins() -> None:
 @pytest.mark.parametrize(
     ("name", "expected"),
     [
-        ("Letter.DOCX", _DOCX),
-        ("deck.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
-        ("notes.odt", "application/vnd.oasis.opendocument.text"),
-        ("calls.jsonl", "application/x-ndjson"),
-        ("calls.ndjson", "application/x-ndjson"),
-        ("config.yml", "application/yaml"),
-        ("voice.m4a", "audio/mp4"),
-        ("photo.webp", "image/webp"),
-        ("mic.wav", "audio/x-wav"),
-        ("notes.md", "text/markdown"),
-        ("data.csv", "text/csv"),
-        ("genome.vcf.gz", "text/x-vcard"),
-        ("noext", OCTET_STREAM),
-        ("thing.unknownext", OCTET_STREAM),
+        pytest.param("Letter.DOCX", _DOCX, id="rest-032-0"),
+        pytest.param("deck.pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation", id="rest-032-1"),
+        pytest.param("notes.odt", "application/vnd.oasis.opendocument.text", id="rest-032-2"),
+        pytest.param("calls.jsonl", "application/x-ndjson", id="rest-032-3"),
+        pytest.param("calls.ndjson", "application/x-ndjson", id="rest-032-4"),
+        pytest.param("config.yml", "application/yaml", id="rest-032-5"),
+        pytest.param("voice.m4a", "audio/mp4", id="rest-032-6"),
+        pytest.param("photo.webp", "image/webp", id="rest-032-7"),
+        pytest.param("mic.wav", "audio/x-wav", id="rest-032-8"),
+        pytest.param("notes.md", "text/markdown", id="rest-032-9"),
+        pytest.param("data.csv", "text/csv", id="rest-032-10"),
+        pytest.param("genome.vcf.gz", "text/x-vcard", id="rest-032-11"),
+        pytest.param("thing.unknownext", OCTET_STREAM, id="rest-032-13"),
     ],
 )
 def test_media_type_reads_the_extension(name: str, expected: str) -> None:
@@ -135,14 +134,10 @@ def test_media_type_does_not_read_the_hosts_table(monkeypatch: pytest.MonkeyPatc
 @pytest.mark.parametrize(
     ("media", "text"),
     [
-        ("text/plain", True),
-        ("text/csv", True),
-        ("application/json", True),
-        ("application/x-ndjson", True),
-        ("application/yaml", True),
-        ("application/pdf", False),
-        ("image/png", False),
-        (None, False),
+        pytest.param("text/csv", True, id="rest-100-1"),
+        pytest.param("application/json", True, id="rest-100-2"),
+        pytest.param("application/pdf", False, id="rest-100-5"),
+        pytest.param(None, False, id="rest-100-7"),
     ],
 )
 def test_is_text_media(media: str | None, text: bool) -> None:

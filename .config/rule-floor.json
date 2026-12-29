@@ -2083,7 +2083,6 @@
   "ruff:PT006 packages/blueprint/tests/test_shelf_discovery.py": 6,
   "ruff:PT006 packages/blueprint/tests/test_shelf_discovery_inputs.py": 1,
   "ruff:PT006 packages/git-porcelain/tests/test_real_write.py": 1,
-  "ruff:PT006 packages/http-fetch/tests/test_links.py": 1,
   "ruff:PT006 packages/layered-config/tests/test_layers.py": 1,
   "ruff:PT006 packages/sqlite-store/tests/test_filesystem.py": 1,
   "ruff:PT006 packages/stream-proc/tests/test_owned.py": 2,

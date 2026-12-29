@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint.init import RECIPES
 from blueprint.model import Verdict
 
@@ -61,6 +62,7 @@ def test_guard_scripts_do_not_apply_when_check_runs_none(repo: Repo) -> None:
     assert verdict_of(repo, "gate.guards-have-red-tests")[0] is Verdict.NOT_APPLICABLE
 
 
+@pytest.mark.long
 def test_guards_run_through_pre_commit_hooks_are_judged_for_a_naming_test(repo: Repo) -> None:
     _hook_config_shaped(repo)
     verdict, evidence = verdict_of(repo, "gate.guards-have-red-tests")

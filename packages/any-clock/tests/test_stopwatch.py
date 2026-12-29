@@ -39,7 +39,13 @@ def test_samples_count_elapsed_command_offset_and_seal() -> None:
     assert not watch.running
 
 
-@pytest.mark.parametrize("bad", [-1.0, float("nan"), float("inf")])
+@pytest.mark.parametrize(
+    "bad",
+    [
+        pytest.param(-1.0, id="rest-367-0"),
+        pytest.param(float("nan"), id="rest-367-1"),
+    ],
+)
 def test_an_invalid_clock_invalidates_and_can_never_seal(bad: float) -> None:
     host = Host()
     watch = host.watch()

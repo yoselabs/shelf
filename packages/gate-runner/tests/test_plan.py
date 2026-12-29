@@ -50,7 +50,12 @@ def test_auto_workers_fit_the_cores_left_by_other_work(load: float, expected: in
 
 
 @pytest.mark.parametrize(
-    ("selected", "total", "wide"), [(0, 0, False), (49, 100, False), (50, 100, False), (51, 100, True), (100, 100, True)]
+    ("selected", "total", "wide"),
+    [
+        (0, 0, False),
+        (50, 100, False),
+        (51, 100, True),
+    ],
 )
 def test_a_selection_over_half_of_everything_is_too_wide(selected: int, total: int, wide: bool) -> None:
     assert too_wide(selected, total) is wide

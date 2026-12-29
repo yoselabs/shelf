@@ -76,6 +76,7 @@ def test_an_unrecorded_ratchet_fails_until_locked_then_passes(repo: Repo) -> Non
     assert _gate(repo)[0] == 0
 
 
+@pytest.mark.long
 def test_growth_fails_the_row_and_the_step_naming_old_and_new(repo: Repo) -> None:
     _declare(repo, "ruff")
     _measure(repo, 1142)
@@ -105,6 +106,7 @@ def test_lock_lowers_and_never_raises(repo: Repo) -> None:
     assert _record(repo) == {"ruff": 7}
 
 
+@pytest.mark.long
 def test_by_key_a_new_offender_fails_and_a_cleaned_key_is_dropped_on_lock(repo: Repo) -> None:
     _declare(repo, "size")
     _measure(repo, {"a.py": 500, "b.py": 450})
@@ -119,6 +121,7 @@ def test_by_key_a_new_offender_fails_and_a_cleaned_key_is_dropped_on_lock(repo: 
     assert _record(repo) == {"size": {"a.py": 480}}
 
 
+@pytest.mark.long
 def test_a_ratchet_that_is_no_longer_declared_leaves_the_record_on_lock(repo: Repo) -> None:
     _declare(repo, "ruff", "pyrefly")
     _measure(repo, 3)
@@ -128,6 +131,7 @@ def test_a_ratchet_that_is_no_longer_declared_leaves_the_record_on_lock(repo: Re
     assert _record(repo) == {"ruff": 3}
 
 
+@pytest.mark.long
 def test_a_command_that_prints_no_number_fails_the_row(repo: Repo) -> None:
     _declare(repo, "ruff")
     repo.write("measure.json", "not json")
@@ -136,6 +140,7 @@ def test_a_command_that_prints_no_number_fails_the_row(repo: Repo) -> None:
     assert "ruff: command" in text
 
 
+@pytest.mark.long
 def test_a_broken_record_fails_the_row(repo: Repo) -> None:
     _declare(repo, "ruff")
     _measure(repo, 1)

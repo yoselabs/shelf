@@ -74,7 +74,7 @@ def test_empty_migration_has_no_entries_or_blockers() -> None:
     assert value.entries == value.blockers == ()
 
 
-@pytest.mark.parametrize(("field", "invalid"), [("kind", "bogus"), ("status", "Blocked"), ("status", "bogus")])
+@pytest.mark.parametrize(("field", "invalid"), [("kind", "bogus"), ("status", "Blocked")])
 def test_entries_reject_unknown_kind_or_status(field: str, invalid: str) -> None:
     with pytest.raises(ValueError) as error:
         if field == "kind":

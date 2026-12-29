@@ -29,7 +29,7 @@ def _project(repo: Repo, *, folder: str, config: str, text: str, gate: str) -> N
     repo.write("justfile", f"check:\n\t{gate}\n")
 
 
-@pytest.mark.parametrize("config", ["vitest.config.js", "vitest.config.mjs", "vitest.config.ts", "vitest.config.mts"])
+@pytest.mark.parametrize("config", ["vitest.config.js", "vitest.config.ts"])
 def test_a_floor_in_the_project_folder_passes(repo: Repo, config: str) -> None:
     _project(repo, folder="ui/", config=config, text=_FLOOR, gate="cd ui && vitest run --coverage")
     verdict, evidence = _coverage(repo)

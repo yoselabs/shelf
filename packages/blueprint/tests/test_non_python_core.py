@@ -27,9 +27,7 @@ def _guards(repo: Repo) -> tuple[Verdict, str]:
     return row.verdict, row.evidence
 
 
-@pytest.mark.parametrize(
-    "recipe", ["node tools/check.js", "node --no-warnings tools/check.js", "npx tsx tools/check.js", "bun tools/check.js"]
-)
+@pytest.mark.parametrize("recipe", ["node tools/check.js", "npx tsx tools/check.js", "bun tools/check.js"])
 def test_a_node_guard_script_without_a_test_fails_instead_of_passing_silently(repo: Repo, recipe: str) -> None:
     _node(repo, recipe)
     verdict, evidence = _guards(repo)

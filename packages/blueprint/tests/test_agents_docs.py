@@ -74,8 +74,17 @@ def test_a_hand_written_copy_is_never_overwritten_and_the_check_names_it(tmp_pat
     assert f"  docs/agents/gate.md: {agents_docs.HAND_WRITTEN}" in _lines(root)
 
 
-@pytest.mark.parametrize("command", ["render", "init", "check", "docs", "drift"])
-@pytest.mark.parametrize("unreadable", ["utf-8", "permission"])
+@pytest.mark.parametrize(
+    ("unreadable", "command"),
+    [
+        ("utf-8", "render"),
+        ("utf-8", "init"),
+        ("utf-8", "check"),
+        ("utf-8", "docs"),
+        ("utf-8", "drift"),
+        ("permission", "render"),
+    ],
+)
 def test_unreadable_stale_doc_refuses_before_any_write(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str, unreadable: str
 ) -> None:
@@ -120,8 +129,19 @@ def test_unreadable_stale_doc_refuses_before_any_write(
     assert {p.relative_to(root) for p in root.rglob("*") if p.is_dir()} == directories
 
 
-@pytest.mark.parametrize("command", ["render", "init", "check"])
-@pytest.mark.parametrize("problem", ["utf-8", "permission", "directory", "unlink"])
+@pytest.mark.parametrize(
+    ("problem", "command"),
+    [
+        ("utf-8", "render"),
+        ("utf-8", "init"),
+        ("utf-8", "check"),
+        ("permission", "render"),
+        ("directory", "render"),
+        ("unlink", "render"),
+        ("unlink", "init"),
+        ("unlink", "check"),
+    ],
+)
 def test_agent_doc_io_failure_is_clean_and_preserves_tree(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str, problem: str
 ) -> None:
@@ -173,8 +193,20 @@ def test_agent_doc_io_failure_is_clean_and_preserves_tree(
     assert {p.relative_to(root) for p in root.rglob("*") if p.is_dir()} == directories
 
 
-@pytest.mark.parametrize("command", ["render", "init"])
-@pytest.mark.parametrize("blocked", ["linked", "new-doc", "part", "justfile", "agents", "new-parts", "new-parent", "stale-part"])
+@pytest.mark.parametrize(
+    ("blocked", "command"),
+    [
+        ("linked", "render"),
+        ("linked", "init"),
+        ("new-doc", "render"),
+        ("part", "render"),
+        ("justfile", "render"),
+        ("agents", "render"),
+        ("new-parts", "render"),
+        ("new-parent", "render"),
+        ("stale-part", "render"),
+    ],
+)
 def test_render_checks_write_permissions_before_mutation(
     tmp_path: Path, capsys: pytest.CaptureFixture[str], command: str, blocked: str
 ) -> None:

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint.model import FixedBy, Verdict
 from blueprint.runner import run
 
@@ -122,6 +123,7 @@ def test_a_workspace_with_an_entry_point_is_an_application_and_still_detects_its
     assert "framework.mcp.profile" in _rows(repo)
 
 
+@pytest.mark.long
 def test_a_declared_framework_wins_over_detection(repo: Repo) -> None:
     _mcp(repo)
     repo.write(".config/blueprint.toml", '[profile.frameworks]\nmcp = "elsewhere"\n')

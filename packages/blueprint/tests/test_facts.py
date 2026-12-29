@@ -100,6 +100,7 @@ def test_a_bad_judgement_is_refused_as_a_state_problem(repo: Repo, entry: str, t
 _REJECT = '[[profile.rejected]]\nclaim = "mcp-server"\nwhere = "pyproject.toml:4"\ndecided_by = "agent"\nreason = "a client library"\n'
 
 
+@pytest.mark.long
 def test_rejected_evidence_disappears_from_the_report_and_returns_when_its_file_changes(repo: Repo) -> None:
     repo.write("pyproject.toml", _MCP_DEP)
     _classify(repo, _REJECT)

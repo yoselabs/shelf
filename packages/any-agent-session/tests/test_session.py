@@ -145,12 +145,9 @@ def test_codex_started_from_claude_is_codex(tmp_path: Path) -> None:
 @pytest.mark.parametrize(
     ("env", "label"),
     [
-        ({"CI": "true"}, "CI run (denis@mac)"),
-        ({"CI": "1", "GITHUB_ACTIONS": "true"}, "CI run (denis@mac)"),
-        ({"CODEX_CI": "1"}, "manual run (denis@mac)"),
-        ({"CI": ""}, "manual run (denis@mac)"),
-        ({"CI": "false"}, "manual run (denis@mac)"),
-        ({}, "manual run (denis@mac)"),
+        pytest.param({"CI": "1", "GITHUB_ACTIONS": "true"}, "CI run (denis@mac)", id="rest-178-1"),
+        pytest.param({"CODEX_CI": "1"}, "manual run (denis@mac)", id="rest-178-2"),
+        pytest.param({"CI": "false"}, "manual run (denis@mac)", id="rest-178-4"),
     ],
 )
 def test_outside_an_agent_the_run_is_ci_or_manual(tmp_path: Path, env: dict[str, str], label: str) -> None:

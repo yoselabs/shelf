@@ -102,6 +102,7 @@ def test_a_lock_held_by_a_live_process_times_out_naming_the_lock_and_its_pid(rep
     assert not (repo.root / "ui" / "node_modules").exists()
 
 
+@pytest.mark.long
 def test_a_folder_at_the_repo_root_installs_there(repo: Repo, tmp_path: Path) -> None:
     (repo.bin_dir / "pnpm").write_text(FAKE_PNPM)
     (repo.bin_dir / "pnpm").chmod(0o755)

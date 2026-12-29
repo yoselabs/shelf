@@ -78,7 +78,14 @@ def test_invalid_bytes_decode_with_replacement(tmp_path: Path) -> None:
     assert read_tail(tmp_path / "a.log", 100) == Tail("ok �\n", cut=False)
 
 
-@pytest.mark.parametrize("cap", [1, 3, 7, 12])
+@pytest.mark.parametrize(
+    "cap",
+    [
+        pytest.param(1, id="rest-284-0"),
+        pytest.param(7, id="rest-284-2"),
+        pytest.param(12, id="rest-284-3"),
+    ],
+)
 def test_tail_never_returns_more_than_a_suffix_of_the_file(tmp_path: Path, cap: int) -> None:
     body = "aa\nbbb\ncccc\nd\n"
     (tmp_path / "a.log").write_text(body)

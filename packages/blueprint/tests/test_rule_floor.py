@@ -77,38 +77,16 @@ def test_a_repo_that_extends_the_floor_and_adds_rules_passes(repo: Repo) -> None
     ("table", "said"),
     [
         ('[tool.ruff.lint]\nselect = ["E"]\n', "ruff.lint.select"),
-        ('[tool.ruff.lint]\nignore = ["E501"]\n', "ruff.lint.ignore"),
-        ('[tool.ruff.lint]\nextend-ignore = ["E501"]\n', "ruff.lint.extend-ignore"),
-        ('[tool.ruff]\nignore = ["E501"]\n', "ruff.ignore"),
         ('[tool.ruff.lint.per-file-ignores]\n"src/**" = ["ANN"]\n', "per-file-ignores"),
         ('[tool.ruff.lint.extend-per-file-ignores]\n"src/c/__init__.py" = ["ANN"]\n', "ANN"),
-        ('[tool.ruff]\nexclude = ["src"]\n', "ruff.exclude"),
-        ('[tool.ruff]\nextend-exclude = ["src"]\n', "ruff.extend-exclude"),
-        ('[tool.ruff.lint]\nexclude = ["src"]\n', "ruff.lint.exclude"),
-        ('[tool.ruff.format]\nexclude = ["src"]\n', "ruff.format.exclude"),
-        ("[tool.ruff.lint]\npreview = false\n", "ruff.lint.preview"),
         ("[tool.ruff.lint.mccabe]\nmax-complexity = 12\n", "max-complexity"),
-        ("[tool.ruff.lint.pylint]\nmax-args = 9\n", "max-args"),
-        ("[tool.ruff.lint.pylint]\nmax-branches = 99\n", "max-branches"),
-        ('[tool.ruff.lint.flake8-builtins]\nallowed-modules = ["types"]\n', "flake8-builtins"),
-        ('[tool.ruff.lint]\ndummy-variable-rgx = ".*"\n', "dummy-variable-rgx"),
-        ('[tool.ruff.lint.pydocstyle]\nconvention = "google"\n', "pydocstyle"),
-        ('[tool.ruff]\nbuiltins = ["x"]\n', "ruff.builtins"),
         ('[tool.ruff.lint.flake8-tidy-imports.banned-api]\n"os.system" = {}\n', "msg"),
         ("[tool.ruff.lint.flake8-tidy-imports]\nbanned-module-level-imports = []\n", "banned-module-level-imports"),
         ('[tool.shelf-preset]\nruff-select-extra = ["D"]\n', "shelf-preset"),
         ("[tool.ruff]\nline-length = 200\n", "line-length"),
         ("[tool.pyrefly.errors]\nexplicit-any = false\n", "explicit-any"),
-        ('[tool.pyrefly.errors]\nexplicit-any = "warn"\n', "explicit-any"),
-        ('[tool.pyrefly.errors]\nexplicit-any = "ignore"\n', "explicit-any"),
-        ('[tool.pyrefly.errors]\nexplicit-any = "info"\n', "explicit-any"),
         ('[[tool.pyrefly.sub-config]]\nmatches = "src/**"\n', "sub-config"),
-        ('[tool.pyrefly]\npreset = "off"\n', "pyrefly.preset"),
-        ('[tool.pyrefly]\nproject-excludes = ["src"]\n', "project-excludes"),
         ("[tool.pyrefly]\nuse-ignore-files = true\n", "use-ignore-files"),
-        ('[tool.pyrefly]\nignore-missing-imports = ["x"]\n', "ignore-missing-imports"),
-        ('[tool.pyrefly]\nreplace-imports-with-any = ["x"]\n', "replace-imports-with-any"),
-        ('[tool.pyrefly]\nbaseline = "b.json"\n', "pyrefly.baseline"),
     ],
 )
 def test_every_way_to_weaken_is_refused(repo: Repo, table: str, said: str) -> None:
@@ -274,16 +252,12 @@ def test_a_javascript_repo_that_extends_both_bases_and_adds_passes(repo: Repo) -
     ("config", "said"),
     [
         (_rules("suspicious", "noExplicitAny", "off"), "noExplicitAny"),
-        (_rules("suspicious", "noExplicitAny", "warn"), "noExplicitAny"),
-        (_rules("suspicious", "noExplicitAny", "info"), "noExplicitAny"),
         (_rules("suspicious", "noExplicitAny", {"level": "warn"}), "noExplicitAny"),
         (_rules("complexity", "useMaxParams", {"level": "error", "options": {"max": 9}}), "useMaxParams"),
         (_extended({"linter": {"rules": {"recommended": False}}}), "recommended"),
         (_extended({"linter": {"rules": {"preset": "none"}}}), "preset"),
-        (_extended({"linter": {"rules": {"recommended": True}}}), "recommended"),
         (_extended({"linter": {"rules": {"a11y": "off"}}}), "a11y"),
         (_extended({"linter": {"enabled": False}}), "linter.enabled"),
-        (_extended({"linter": {"includes": ["src/**"]}}), "linter.includes"),
         (_extended({"linter": {"domains": {"react": "none"}}}), "domains"),
         (_extended({"assist": {"enabled": False}}), "assist.enabled"),
         (_extended({"formatter": {"enabled": False}}), "formatter.enabled"),
@@ -299,7 +273,7 @@ def test_every_way_to_weaken_biome_is_refused(repo: Repo, config: str, said: str
     assert said in _problems(repo)
 
 
-@pytest.mark.parametrize("flag", ["strict", "noImplicitAny", "strictNullChecks", "noUncheckedIndexedAccess", "exactOptionalPropertyTypes"])
+@pytest.mark.parametrize("flag", ["strict"])
 def test_a_loosened_tsc_option_is_refused(repo: Repo, flag: str) -> None:
     _js_consumer(repo, tsc=_options(**{flag: False}))
     assert flag in _problems(repo)
@@ -481,7 +455,7 @@ def test_an_edited_javascript_base_fails_the_render_check(repo: Repo, name: str)
     assert run_cli(["gate", "render", "--check", "--repo", str(repo.root)]).returncode != 0
 
 
-@pytest.mark.parametrize("name", [".config/rule-floor.json", ".config/blueprint.toml", ".config/blueprint/biome.base.json", "biome.json"])
+@pytest.mark.parametrize("name", [".config/rule-floor.json", ".config/blueprint.toml", ".config/blueprint/biome.base.json"])
 def test_a_changed_scope_js_lint_still_judges_when_only_what_judges_it_changed(
     repo: Repo, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:

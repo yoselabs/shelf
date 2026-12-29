@@ -213,6 +213,7 @@ def test_the_brief_form_lists_only_what_is_not_passing(repo: Repo, capsys: pytes
     assert out.strip().splitlines()[-1].startswith("blueprint: ")
 
 
+@pytest.mark.long
 def test_the_summary_without_audit_says_it_omits_audit_rows_and_matches_the_readme_with_it(
     repo: Repo, scratch_concern: None, capsys: pytest.CaptureFixture[str]
 ) -> None:

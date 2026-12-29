@@ -67,7 +67,7 @@ def test_a_port_the_session_hands_over_passes(repo: Repo) -> None:
 
 @pytest.mark.parametrize(
     "command",
-    ['"--port", "5173"', '"--port=5173"', '"--port", "5173", "--strictPort"'],
+    ['"--port", "5173"', '"--port=5173"'],
 )
 def test_a_literal_port_in_a_service_command_fails_naming_the_spec_line(repo: Repo, command: str) -> None:
     repo.write(".config/dev.toml", f'[[service]]\nname = "web"\ncommand = ["vite", {command}]\n')

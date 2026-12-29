@@ -143,6 +143,7 @@ def _module(*args: str, cwd: Path) -> subprocess.CompletedProcess[str]:
     )
 
 
+@pytest.mark.long
 def test_the_entry_point_fails_an_unpinned_image_and_passes_a_pinned_one(tmp_path: Path) -> None:
     (tmp_path / "a.Dockerfile").write_text(UNPINNED)
     (tmp_path / "b.Dockerfile").write_text(PINNED)

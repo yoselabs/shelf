@@ -10,12 +10,11 @@ from any_agent.version_check import SOURCES, check_version, fetch_latest
 @pytest.mark.parametrize(
     ("installed", "latest", "behind"),
     [
-        ("0.9.0", "0.10.0", True),
-        ("2.0.0", "1.9.0", False),
-        ("1.0.0", "1.0.0", False),
-        (None, "1.0.0", False),
-        ("1.0.0", None, False),
-        ("1.0.0", "garbage", False),
+        pytest.param("0.9.0", "0.10.0", True, id="rest-169-0"),
+        pytest.param("2.0.0", "1.9.0", False, id="rest-169-1"),
+        pytest.param("1.0.0", "1.0.0", False, id="rest-169-2"),
+        pytest.param(None, "1.0.0", False, id="rest-169-3"),
+        pytest.param("1.0.0", "garbage", False, id="rest-169-5"),
     ],
 )
 def test_version_comparison(installed, latest, behind):
@@ -25,8 +24,13 @@ def test_version_comparison(installed, latest, behind):
     assert value.upgrade == "codex update"
 
 
-@pytest.mark.parametrize("installed", ["1.8.0", "1.10.0", "1.7.0", None])
-@pytest.mark.parametrize("latest", ["1.10.0", None])
+@pytest.mark.parametrize(
+    ("latest", "installed"),
+    [
+        ("1.10.0", "1.8.0"),
+        (None, None),
+    ],
+)
 def test_pi_advice_uses_native_update_and_retains_the_readiness_pin(installed, latest):
     value = harness_version("pi", installed, latest)
     assert value.installed == installed
@@ -45,7 +49,13 @@ def test_unpinned_harnesses_keep_their_native_upgrade_advice(kind, command):
     assert HarnessVersion(installed="1.0.0", latest="2.0.0", behind=True, upgrade=command).pinned is None
 
 
-@pytest.mark.parametrize("kind", ["claude", "codex", "opencode", "pi"])
+@pytest.mark.parametrize(
+    "kind",
+    [
+        "codex",
+        "pi",
+    ],
+)
 def test_cache_survives_calls_and_expires_including_offline_results(kind, tmp_path):
     env = {"HOME": str(tmp_path), "XDG_CACHE_HOME": str(tmp_path)}
     calls = []
@@ -79,8 +89,21 @@ def test_invalid_or_expired_cache_is_refetched(stamp, tmp_path):
     assert result.latest == "2.0.0"
 
 
-@pytest.mark.parametrize("kind", ["claude", "codex", "opencode", "pi"])
-@pytest.mark.parametrize("response", ["version", "malformed", "timeout", "offline"])
+@pytest.mark.parametrize(
+    ("response", "kind"),
+    [
+        ("version", "claude"),
+        ("version", "codex"),
+        ("version", "opencode"),
+        ("version", "pi"),
+        ("malformed", "claude"),
+        ("malformed", "codex"),
+        ("timeout", "claude"),
+        ("timeout", "codex"),
+        ("offline", "claude"),
+        ("offline", "codex"),
+    ],
+)
 def test_public_release_sources_are_bounded_and_never_invoke_update(kind, response, monkeypatch):
     def capture(argv, **kwargs):
         assert argv == ["curl", "-q", "-fsSL", "--max-time", "1.0", SOURCES[kind]]

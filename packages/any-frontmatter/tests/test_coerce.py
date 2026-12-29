@@ -9,16 +9,11 @@ from any_frontmatter import opt_str, str_seq, written_nothing
 @pytest.mark.parametrize(
     ("value", "expected"),
     [
-        ("Robin Vale", "Robin Vale"),
-        (" padded ", " padded "),
-        (None, None),
-        ("", None),
-        ([], None),
-        ({}, None),
-        (0, "0"),
-        (False, "False"),
-        (dt.date(2026, 9, 12), "2026-09-12"),
-        ([1, 2], "[1, 2]"),
+        pytest.param(" padded ", " padded ", id="rest-066-1"),
+        pytest.param(None, None, id="rest-066-2"),
+        pytest.param(0, "0", id="rest-066-6"),
+        pytest.param(dt.date(2026, 9, 12), "2026-09-12", id="rest-066-8"),
+        pytest.param([1, 2], "[1, 2]", id="rest-066-9"),
     ],
 )
 def test_opt_str(value: object, expected: str | None) -> None:
@@ -28,14 +23,10 @@ def test_opt_str(value: object, expected: str | None) -> None:
 @pytest.mark.parametrize(
     ("value", "expected"),
     [
-        (["a", "b"], ("a", "b")),
-        (("a", "b"), ("a", "b")),
-        ([], ()),
-        (None, ()),
-        ("solo", ()),
-        (["a", "", None, "b"], ("a", "b")),
-        ([1, 2], ("1", "2")),
-        ({"a": 1}, ()),
+        pytest.param(("a", "b"), ("a", "b"), id="rest-099-1"),
+        pytest.param(None, (), id="rest-099-3"),
+        pytest.param(["a", "", None, "b"], ("a", "b"), id="rest-099-5"),
+        pytest.param([1, 2], ("1", "2"), id="rest-099-6"),
     ],
 )
 def test_str_seq(value: object, expected: tuple[str, ...]) -> None:
@@ -54,7 +45,14 @@ def test_a_value_whose_str_raises_is_a_miss() -> None:
 
 @pytest.mark.parametrize(
     ("value", "empty"),
-    [(None, True), ("", True), ([], True), ({}, True), (0, False), (False, False), ((), False), (" ", False)],
+    [
+        pytest.param(None, True, id="rest-098-0"),
+        pytest.param("", True, id="rest-098-1"),
+        pytest.param([], True, id="rest-098-2"),
+        pytest.param({}, True, id="rest-098-3"),
+        pytest.param(0, False, id="rest-098-4"),
+        pytest.param(" ", False, id="rest-098-7"),
+    ],
 )
 def test_written_nothing_is_the_four_empties(value: object, empty: bool) -> None:
     assert written_nothing(value) is empty

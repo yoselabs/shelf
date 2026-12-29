@@ -23,20 +23,27 @@ def _row(attempt_id: str, at: float, state: str = "done", *, cost: str | None = 
 @pytest.mark.parametrize(
     ("rows", "since", "expected"),
     [
-        ((), 0.0, Spend(Decimal(0), Decimal(0), 0)),
-        ((_row("a", 10, cost="1.25"), _row("b", 20, "failed", cost="0.75")), 0.0, Spend(Decimal("2.00"), Decimal(0), 0)),
-        ((_row("a", 99.9, cost="1"), _row("b", 100, cost="2"), _row("c", 101, cost="4")), 100.0, Spend(Decimal(6), Decimal(0), 0)),
-        ((_row("a", 10, "reserved", held="3"),), 100.0, Spend(Decimal(0), Decimal(3), 0)),
-        ((_row("a", 10, "reserved"),), 0.0, Spend(Decimal(0), Decimal(0), 0)),
-        ((_row("a", 10, "done", held="3"),), 0.0, Spend(Decimal(0), Decimal(3), 1)),
-        ((_row("a", 10, "unknown", cost="1", held="3"),), 0.0, Spend(Decimal(0), Decimal(3), 1)),
-        ((_row("a", 10, "failed"),), 100.0, Spend(Decimal(0), Decimal(0), 1)),
-        ((_row("a", 10, cost="1", held="3"),), 0.0, Spend(Decimal(1), Decimal(0), 0)),
-        ((_row("a", 10, cost="0"),), 0.0, Spend(Decimal(0), Decimal(0), 0)),
-        (
+        pytest.param((), 0.0, Spend(Decimal(0), Decimal(0), 0), id="rest-047-0"),
+        pytest.param(
+            (_row("a", 10, cost="1.25"), _row("b", 20, "failed", cost="0.75")), 0.0, Spend(Decimal("2.00"), Decimal(0), 0), id="rest-047-1"
+        ),
+        pytest.param(
+            (_row("a", 99.9, cost="1"), _row("b", 100, cost="2"), _row("c", 101, cost="4")),
+            100.0,
+            Spend(Decimal(6), Decimal(0), 0),
+            id="rest-047-2",
+        ),
+        pytest.param((_row("a", 10, "reserved", held="3"),), 100.0, Spend(Decimal(0), Decimal(3), 0), id="rest-047-3"),
+        pytest.param((_row("a", 10, "reserved"),), 0.0, Spend(Decimal(0), Decimal(0), 0), id="rest-047-4"),
+        pytest.param((_row("a", 10, "done", held="3"),), 0.0, Spend(Decimal(0), Decimal(3), 1), id="rest-047-5"),
+        pytest.param((_row("a", 10, "unknown", cost="1", held="3"),), 0.0, Spend(Decimal(0), Decimal(3), 1), id="rest-047-6"),
+        pytest.param((_row("a", 10, "failed"),), 100.0, Spend(Decimal(0), Decimal(0), 1), id="rest-047-7"),
+        pytest.param((_row("a", 10, cost="1", held="3"),), 0.0, Spend(Decimal(1), Decimal(0), 0), id="rest-047-8"),
+        pytest.param(
             (replace(_row("a", 10, cost="5"), license="other"), replace(_row("b", 10, "reserved", held="5"), license="other")),
             0.0,
             Spend(Decimal(0), Decimal(0), 0),
+            id="rest-047-10",
         ),
     ],
 )

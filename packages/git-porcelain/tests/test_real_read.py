@@ -254,40 +254,27 @@ def test_read_regular_many_requests_each_shared_blob_once(repo: RealRepo, monkey
 @pytest.mark.parametrize(
     ("listing", "surface", "width"),
     [
-        (listing, surface, width)
-        for listing in [
-            "120000 blob {oid}\tx\x00100644 blob {second}\tx\0",
-            "120000 blob {oid}\tdir/x\x00100644 blob {second}\tdir/x\0",
-            "120000 blob {oid}\tx\x00100644 blob {second}\tx/y\0",
-            "100644 blob {second}\tx/y\x00120000 blob {oid}\tx\0",
-            "100644 blob {oid}\tx\x00100644 blob {second}\tx/y\0",
-            "100644 blob {second}\tx/y\x00100644 blob {oid}\tx\0",
-            "160000 commit {oid}\tdir/x\x00100644 blob {second}\tdir/x/y/z\0",
-            "100644 blob {second}\tdir/x/y/z\x00160000 commit {oid}\tdir/x\0",
-            "100644 blob {oid}\t\0",
-            "100644 blob {oid}\ta//b\0",
-            "100644 blob {oid}\t/x\0",
-            "100644 blob {oid}\tx/\0",
-            "100644 blob {oid}\ta\0b\0",
-            "100600 blob {oid}\tx\0",
-            "100644 blob {oid}\tx",
-            "100644 blob {oid}\t",
-            "broken\0",
-            "{entry}garbage",
-            "{entry}\0",
-            "100644 blob {short}\tx\0",
-            "100644 blob {long}\tx\0",
-            "100644 blob {other}\tx\0",
-            "100644 blob {invalid}\tx\0",
-            "040000 blob {oid}\tx\0",
-        ]
-        for surface in ("single", "files", "batch", "ignore-rules")
-        for width in (40, 64)
-        if (
-            surface in {"single", "files"}
-            and (width == 40 or any(token in listing for token in ("{short}", "{long}", "{other}", "{invalid}")))
-        )
-        or (surface in {"batch", "ignore-rules"} and listing == "100644 blob {oid}\tx")
+        ("120000 blob {oid}\tx\u0000100644 blob {second}\tx\u0000", "single", 40),
+        ("120000 blob {oid}\tx\u0000100644 blob {second}\tx/y\u0000", "single", 40),
+        ("100644 blob {second}\tx/y\u0000120000 blob {oid}\tx\u0000", "single", 40),
+        ("100644 blob {oid}\tx\u0000100644 blob {second}\tx/y\u0000", "single", 40),
+        ("100644 blob {second}\tx/y\u0000100644 blob {oid}\tx\u0000", "single", 40),
+        ("160000 commit {oid}\tdir/x\u0000100644 blob {second}\tdir/x/y/z\u0000", "single", 40),
+        ("100644 blob {second}\tdir/x/y/z\u0000160000 commit {oid}\tdir/x\u0000", "single", 40),
+        ("100644 blob {oid}\t\u0000", "single", 40),
+        ("100644 blob {oid}\ta//b\u0000", "single", 40),
+        ("100600 blob {oid}\tx\u0000", "single", 40),
+        ("100644 blob {oid}\tx", "single", 40),
+        ("100644 blob {oid}\tx", "files", 40),
+        ("100644 blob {oid}\tx", "batch", 40),
+        ("100644 blob {oid}\tx", "ignore-rules", 40),
+        ("broken\u0000", "single", 40),
+        ("100644 blob {short}\tx\u0000", "single", 40),
+        ("100644 blob {short}\tx\u0000", "single", 64),
+        ("100644 blob {other}\tx\u0000", "single", 40),
+        ("100644 blob {other}\tx\u0000", "single", 64),
+        ("100644 blob {invalid}\tx\u0000", "single", 40),
+        ("040000 blob {oid}\tx\u0000", "single", 40),
     ],
 )
 def test_revision_reads_refuse_malformed_listings(

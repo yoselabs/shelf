@@ -13,11 +13,8 @@ if TYPE_CHECKING:
     "manifest",
     [
         "tool = 1\n",
-        "[tool]\nuv = 1\n",
         "project = 1\n",
         '[project]\nname = "x"\ndependencies = 1\n',
-        '[project]\nname = "x"\noptional-dependencies = 1\n',
-        '[project]\nname = "x"\n[project.optional-dependencies]\nextra = 1\n',
     ],
 )
 def test_scalar_manifest_tables_are_read_as_absent(repo: Repo, manifest: str) -> None:

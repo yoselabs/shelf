@@ -32,6 +32,7 @@ def _apply(repo: Repo, *, yes: bool) -> apply.Result:
     return apply.apply(repo.root, _ROW, yes=yes, env=repo.env)
 
 
+@pytest.mark.long
 def test_biome_includes_gain_the_code_folders_it_did_not_reach(repo: Repo) -> None:
     _ui(repo, '{\n  "files": {\n    "includes": ["src/**", "!src/gen"]\n  }\n}\n')
     shown = _apply(repo, yes=False)
@@ -44,6 +45,7 @@ def test_biome_includes_gain_the_code_folders_it_did_not_reach(repo: Repo) -> No
     assert hidden_files.problems(repo.root, date(2026, 12, 20)) == []
 
 
+@pytest.mark.long
 def test_a_ruff_exclude_naming_a_node_folder_is_dropped_so_its_python_is_linted(repo: Repo) -> None:
     repo.write("backend/pyproject.toml", _PYPROJECT + '[tool.ruff]\nextend-exclude = ["../frontend", "gen", "node_modules"]\n')
     repo.write("backend/uv.lock", "version = 1\n")
@@ -74,6 +76,7 @@ def test_dropping_the_only_entry_of_a_replacing_exclude_removes_the_key_so_ruffs
     assert "line-length = 100" in text
 
 
+@pytest.mark.long
 def test_a_hidden_folder_the_fix_has_no_rule_for_is_left_alone(repo: Repo) -> None:
     repo.write("pyproject.toml", _PYPROJECT + '[tool.ruff]\nextend-exclude = ["gen"]\n')
     repo.write("uv.lock", "version = 1\n")
@@ -83,6 +86,7 @@ def test_a_hidden_folder_the_fix_has_no_rule_for_is_left_alone(repo: Repo) -> No
     assert _apply(repo, yes=True).applied is False
 
 
+@pytest.mark.long
 def test_the_includes_array_is_written_compactly_for_biome_to_lay_out(repo: Repo) -> None:
     long = '["src/**", "!src/generated/api", "!src/generated/schemas", "!src/vendor/legacy"]'
     _ui(repo, f'{{\n  "files": {{\n    "includes": {long}\n  }}\n}}\n')
