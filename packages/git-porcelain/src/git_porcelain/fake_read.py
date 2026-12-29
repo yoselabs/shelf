@@ -30,6 +30,7 @@ __all__ = [
     "history",
     "identity",
     "is_ancestor",
+    "landed",
     "read_regular",
     "read_regular_many",
     "relate",
@@ -287,3 +288,11 @@ def worktrees(repo: RepoState, *, with_dirty: bool) -> tuple[WorktreeInfo, ...]:
 
 def grep(wt: CheckoutState, term: str) -> tuple[str, ...]:
     return tuple(grep_files(wt, term))
+
+
+def landed(repo: RepoState, wt: CheckoutState, base: str, title_suffix: str) -> Sha | None:
+    validate_revisions(base)
+    tip = repo.head_sha(wt)
+    if tip is None or not repo.store.commits[tip].message.partition("\n")[0].endswith(title_suffix):
+        return None
+    return Sha(tip) if relate(repo, wt, tip, base).ahead == 0 else None

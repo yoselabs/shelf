@@ -70,3 +70,13 @@ def abort_rebase(repo: RepoState, state: CheckoutState, *, restore_to: Sha | Non
     except GitUnavailable as exc:
         return CommandResult(ok=False, output=exc.output)
     return CommandResult(ok=True, output="")
+
+
+def lfs_push(repo: RepoState) -> CommandResult:
+    if repo.hooks.lfs_spawn_failure is not None:
+        raise GitUnavailable(repo.hooks.lfs_spawn_failure)
+    if not repo.hooks.lfs_available:
+        return CommandResult(ok=False, output="git: 'lfs' is not a git command")
+    if repo.hooks.lfs_push_failure is not None:
+        return CommandResult(ok=False, output=repo.hooks.lfs_push_failure)
+    return CommandResult(ok=True, output="")

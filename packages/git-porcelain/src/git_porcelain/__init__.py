@@ -99,6 +99,7 @@ from git_porcelain.history import (
     head,
     is_ancestor,
     log_grep,
+    log_range,
     merge,
     push,
     show_at,
@@ -126,6 +127,8 @@ from git_porcelain.porcelain import (
     try_git,
     unmerged_paths,
 )
+from git_porcelain.push_refs import empty_commit, push_refs, push_refs_partial
+from git_porcelain.push_refs_results import PushEdit, RefLease, RefOutcome, RefPush, RefRefused, RefTaken
 from git_porcelain.real import RealRepo, RealWorktree
 from git_porcelain.real_config import config_entries, config_get
 from git_porcelain.real_files import check_ignore, ls_files
@@ -134,6 +137,7 @@ from git_porcelain.real_integrate import merge_ff, pull_rebase
 from git_porcelain.real_refs import branches, delete_ref_at, ls_remote, symbolic_ref
 from git_porcelain.rejection import Ahead, Behind, Collision, Diverged, Explanation, Policy, Satisfied, UnknownHere
 from git_porcelain.repo_paths import dot_git, unsafe_checkout_deletion, unsafe_checkout_file, unsafe_repo_path
+from git_porcelain.tree_merge import MergePath, TreeMerge, advance_merge, commit_merge, merge_tree
 from git_porcelain.worktree_inspect import Checkout, NotListed, Redirected, WorktreeProblem
 from git_porcelain.worktree_tree import blob_sha, worktree_tree
 
@@ -177,6 +181,7 @@ __all__ = [
     "IndexLocked",
     "LogEntry",
     "Marked",
+    "MergePath",
     "MergeResult",
     "MergeStarted",
     "MergeState",
@@ -195,6 +200,7 @@ __all__ = [
     "Outcome",
     "Pick",
     "Policy",
+    "PushEdit",
     "PushRefused",
     "Pushed",
     "Readiness",
@@ -206,9 +212,14 @@ __all__ = [
     "Redirected",
     "Ref",
     "RefEntry",
+    "RefLease",
     "RefMoved",
+    "RefOutcome",
+    "RefPush",
     "RefRace",
+    "RefRefused",
     "RefRejected",
+    "RefTaken",
     "RefUpdate",
     "RefUpdated",
     "Refs",
@@ -236,6 +247,7 @@ __all__ = [
     "Transient",
     "Tree",
     "TreeId",
+    "TreeMerge",
     "UnknownHere",
     "UnmergedPaths",
     "Unmoved",
@@ -245,11 +257,13 @@ __all__ = [
     "WorktreeInfo",
     "WorktreeProblem",
     "WorktreeRemoveRefused",
+    "advance_merge",
     "appended_config",
     "blob_sha",
     "branches",
     "check_ignore",
     "classify_remote_failure",
+    "commit_merge",
     "commit_paths",
     "compose_message",
     "config_entries",
@@ -257,6 +271,7 @@ __all__ = [
     "delete_ref_at",
     "dirty_rels",
     "dot_git",
+    "empty_commit",
     "fetch",
     "finish_merge",
     "git_dir",
@@ -274,17 +289,21 @@ __all__ = [
     "lfs_push",
     "lfs_setup",
     "log_grep",
+    "log_range",
     "ls_files",
     "ls_remote",
     "mark_head",
     "merge",
     "merge_ff",
     "merge_in_progress",
+    "merge_tree",
     "one_line",
     "operation_in_progress",
     "pull_rebase",
     "push",
     "push_barred_env",
+    "push_refs",
+    "push_refs_partial",
     "readiness",
     "run_git",
     "show_at",

@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from git_porcelain.api_results import RefMoved, RefUpdated, Sha, TreeId
-from git_porcelain.errors import GitUnavailable, MissingRevision, UnmergedPaths
+from git_porcelain.errors import GitUnavailable, UnmergedPaths
 from git_porcelain.fake_ops import stage
 from git_porcelain.fake_read import resolve_commit
 from git_porcelain.revision_validation import validate_revisions
@@ -30,10 +30,8 @@ def capture(repo: RepoState, wt: CheckoutState) -> TreeId:
 
 def commit_tree(repo: RepoState, wt: CheckoutState, tree: str, parents: tuple[str, ...], message: str, *, when: int | None) -> Sha:
     validate_revisions(tree, *parents)
-    files = repo.store.trees.get(tree)
-    if files is None:
-        msg = f"git: bad revision '{tree}'"
-        raise MissingRevision(msg)
+    files = repo.tree_named(tree, wt)
+    tree = repo.store.put_tree(files)
     shas = tuple(resolve_commit(repo, wt, parent) for parent in parents)
     if when is not None:
         for known in repo.store.commits.values():
