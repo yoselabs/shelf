@@ -59,16 +59,20 @@ def test_a_snippet_whose_frameworks_the_module_lacks_is_not_composed(repo: Repo,
     assert "vue:" not in render.parts(repo.root)[BODY]
 
 
+@needs_just
+@pytest.mark.parametrize("folder", ["api", ".api"])
 def test_a_module_the_node_stack_does_not_render_still_gets_its_snippets(
-    repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, folder: str
 ) -> None:
     _plugin(tmp_path, monkeypatch, ("lint-py", "python", "", "pylint:\n    uv run ruff check\n"))
-    repo.write("api/pyproject.toml", '[project]\nname = "a"\n')
-    repo.write("api/mod.just", "")
-    repo.write(".config/blueprint.toml", '[[module]]\npath = "api"\nstack = "python"\n')
+    repo.write(f"{folder}/pyproject.toml", '[project]\nname = "a"\n')
+    repo.write(".config/blueprint.toml", f'[[module]]\npath = "{folder}"\nstack = "python"\n')
     parts = render.parts(repo.root)
     assert "pylint:" in parts[".config/blueprint/modules/api.just"]
-    assert "mod api '../../api/mod.just'" in parts[".config/blueprint/snippets.just"]
+    assert f"mod api '../../{folder}/mod.just'" in parts[".config/blueprint/snippets.just"]
+    render.write(repo.root)
+    done = subprocess.run(["just", "--dry-run", "api::pylint"], cwd=repo.root, capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
 
 
 @pytest.mark.parametrize("command", ["render", "render-check"])

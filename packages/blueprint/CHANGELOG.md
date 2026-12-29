@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Typecheck receipts cover new Python shebang scripts without re-rendering: source discovery keys every path, while the existing shared package selector still scopes pyrefly (shelf-qoh5.5).
+- Hidden module folders render valid just module names while retaining their original filesystem paths (shelf-qoh5.8).
+- Docstrings in files the running Python cannot parse are reported as not checked, never as banned docstrings (shelf-qoh5.28).
 - Rule floor: listed heavy modules must be imported lazily; their local imports no longer need PLC0415 directives. Other local imports remain forbidden.
 - Gate-breaking: `deps` refuses real deptry warnings even with exit zero, preserving both output streams. Host-dependent module-name assumptions remain informational; dependency URL parse failures remain fatal.
 - Clone and snapshot trees go to `~/.cache/blueprint-scratch` when the temp directory is `/tmp` (RAM on many Linux boxes); any other temp directory and the gate test temp are unchanged, and abandoned folders are swept in both places.
