@@ -50,19 +50,10 @@ def drop_params(tool: Tool, *names: str) -> Tool:
     if not isinstance(tool, FunctionTool):
         msg = f"{tool.name}: only a function tool has parameters to drop"
         raise TypeError(msg)
-    rebuilt = FunctionTool.from_function(
-        without(tool.fn, names, what=tool.name),
-        name=tool.name,
-        title=tool.title,
-        description=tool.description,
-        tags=tool.tags,
-        annotations=tool.annotations,
-        meta=tool.meta,
-        output_schema=None,
-    )
+    fn = without(tool.fn, names, what=tool.name)
     schema = copy.deepcopy(tool.parameters)
     for name in names:
         schema.get("properties", {}).pop(name, None)
     if "required" in schema:
         schema["required"] = [r for r in schema["required"] if r not in names]
-    return rebuilt.model_copy(update={"parameters": schema})
+    return tool.model_copy(deep=True, update={"fn": fn, "parameters": schema, "output_schema": None})

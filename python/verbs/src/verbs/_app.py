@@ -143,17 +143,9 @@ class App:
 
     @staticmethod
     def _tool_of(entry: _Entry) -> Tool:
-        from fastmcp.tools import FunctionTool  # noqa: PLC0415
+        from verbs._function_tool import function_tools  # noqa: PLC0415
 
-        declared = entry.declared
-        return FunctionTool.from_function(
-            entry.fn,
-            name=declared.name,
-            title=declared.title,
-            description=declared.description,
-            tags=entry.tags,
-            annotations=declared.annotations(),
-        )
+        return function_tools.build(entry.fn, entry.declared, entry.tags)
 
     def _register(self, entry: _Entry) -> None:
         assert self._registry is not None  # noqa: S101
