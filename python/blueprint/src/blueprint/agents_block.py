@@ -3,7 +3,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 from blueprint import agent_docs_manifest, dev_session, template
-from blueprint.model_walk import manifest_profile_once
+from blueprint.model_types import Profile
+from blueprint.model_walk import walk_memo
 from blueprint.profile import load_state, manifest_profile
 
 if TYPE_CHECKING:
@@ -39,8 +40,19 @@ def read_agents(repo: Path) -> str:
         raise ModuleNotFoundError(message, path=FILE) from exc
 
 
+def _profile(repo: Path) -> Profile:
+    memo = walk_memo()
+    known = None if memo is None else memo.get(("manifest-profile", repo))
+    if isinstance(known, Profile):
+        return known
+    profile = manifest_profile(repo, load_state(repo))
+    if memo is not None:
+        memo["manifest-profile", repo] = profile
+    return profile
+
+
 def _doc_names(repo: Path, folder: Path) -> list[str]:
-    profile = manifest_profile_once(repo, lambda: manifest_profile(repo, load_state(repo)))
+    profile = _profile(repo)
     subjects = agent_docs_manifest.read(folder / "agent-docs.toml").required
     names: list[str] = []
     for found in (*profile.stacks, *(f for f, _ in profile.frameworks)):
