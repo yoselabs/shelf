@@ -10,14 +10,14 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from blueprint.comment_ban import Hit
-    from blueprint.design_rules.node_sources import Import, Part
+    from blueprint.design_rules.node_sources import SourceImport, WorkspacePart
     from blueprint.escape_scan import Key
 
 RULES = ("node-part-contract", "node-contract-imports")
 _MULTIPART = 2
 
 
-def _destination(sources: Sources, imported: Import) -> Part | None:
+def _destination(sources: Sources, imported: SourceImport) -> WorkspacePart | None:
     if imported.specifier.startswith("."):
         target = PurePosixPath(normalized(PurePosixPath(imported.path).parent / imported.specifier))
         return next((sources.parts[str(parent)] for parent in (target, *target.parents) if str(parent) in sources.parts), None)
@@ -58,7 +58,7 @@ def _part_import_findings(sources: Sources, selected: set[str]) -> dict[Key, tup
 def _contract_import_findings(sources: Sources, selected: set[str]) -> dict[Key, tuple[str, ...]]:
     entries = _contract_entries(sources)
     found: dict[Key, tuple[str, ...]] = {}
-    by_path: dict[str, list[Import]] = {}
+    by_path: dict[str, list[SourceImport]] = {}
     for imported in sources.imports:
         by_path.setdefault(imported.path, []).append(imported)
     pending = sorted(entries)

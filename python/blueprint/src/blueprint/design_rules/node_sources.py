@@ -69,7 +69,7 @@ def _export_targets(value: ExportTarget) -> tuple[str, ...]:
 
 
 @dataclass(frozen=True)
-class Part:
+class WorkspacePart:
     root: str
     name: str
     web: bool
@@ -85,14 +85,14 @@ class Part:
 
 
 @dataclass(frozen=True)
-class Import:
+class SourceImport:
     path: str
     line: int
     specifier: str
     type_only: bool
 
 
-def _import(hit: Hit, text: str) -> Import | None:
+def _import(hit: Hit, text: str) -> SourceImport | None:
     tokens: list[str] = [token for token in _TOKENS.findall(text) if not token.startswith(("//", "/*"))]
     if not tokens:
         return None
@@ -108,14 +108,14 @@ def _import(hit: Hit, text: str) -> Import | None:
             type_only = bool(bindings) and all(binding.startswith("type ") and not binding.startswith("type as ") for binding in bindings)
     elif len(tokens) >= _CALL_TOKENS and tokens[0] in {"import", "require"} and tokens[1] == "(" and tokens[2].startswith(("'", '"')):
         source = tokens[2][1:-1]
-    return Import(hit.path, hit.line, source, type_only) if source else None
+    return SourceImport(hit.path, hit.line, source, type_only) if source else None
 
 
 class Sources:
     def __init__(self, repo: Path, files: Sequence[str], hits: Sequence[Hit]) -> None:
         self.files = frozenset(files)
         parents = {parent for name in files for parent in PurePosixPath(name).parents}
-        self.parts: dict[str, Part] = {}
+        self.parts: dict[str, WorkspacePart] = {}
         for parent in sorted(parents):
             manifest = repo / parent / "package.json"
             if not manifest.is_file():
@@ -128,13 +128,13 @@ class Sources:
                 for section in ("dependencies", "devDependencies", "peerDependencies", "optionalDependencies")
                 for key in data.get(section, {})
             }
-            self.parts[str(parent)] = Part(str(parent), data.get("name", ""), bool(FRAMEWORKS.intersection(deps)), targets)
+            self.parts[str(parent)] = WorkspacePart(str(parent), data.get("name", ""), bool(FRAMEWORKS.intersection(deps)), targets)
         self.owners = {
             path: next((self.parts[str(parent)] for parent in PurePosixPath(path).parents if str(parent) in self.parts), None)
             for path in files
         }
         data_by_path: dict[str, bytes] = {}
-        imports: list[Import] = []
+        imports: list[SourceImport] = []
         self.queries: list[Hit] = []
         for hit in hits:
             rule = hit.rule.removesuffix("-tsx")
