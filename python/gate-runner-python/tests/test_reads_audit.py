@@ -153,6 +153,13 @@ def test_a_package_folder_beside_src_needs_its_own_pattern(tmp_path: Path) -> No
     assert "packages/p/tests/x.py" in problem
 
 
+def test_changelog_fragments_need_a_read_pattern_beside_package_source(tmp_path: Path) -> None:
+    source = 'p / "packages" / "src"; (p / "changes").glob("*.md")'
+    repo = _repo_tests(tmp_path, '"test_a.py" = ["packages/*/src/*"]\n', **{"test_a.py": source})
+    [problem] = reads_audit.audit_repo_tests(repo)
+    assert "packages/p/changes/x.md" in problem
+
+
 def test_a_package_test_reading_a_no_effect_path_is_reported(tmp_path: Path) -> None:
     (tmp_path / "docs").mkdir()
     (tmp_path / "docs" / "guide.md").write_text("")

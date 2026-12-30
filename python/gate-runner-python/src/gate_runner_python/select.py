@@ -70,7 +70,10 @@ def affected_packages(
 
 def _package_doc(path: str, graph: dict[str, str]) -> bool:
     name = owner(path, graph)
-    return name is not None and path.removeprefix(graph[name] + "/").split("/") in PACKAGE_DOCS
+    if name is None:
+        return False
+    parts = path.removeprefix(graph[name] + "/").split("/")
+    return parts in PACKAGE_DOCS or (parts[:-1] == ["changes"] and parts[-1].endswith(".md"))
 
 
 def _mapped(path: str, graph: dict[str, set[str]], rules: Rules) -> set[str] | None:

@@ -2,27 +2,13 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
-## Unreleased
-
-- Pool coordination locks never wait; contention reports fallback, and cleanup closes the lifetime lock even when removal cannot acquire coordination.
-
-- `pool_claims.reserve_jobs(count, env, say)` sizes non-pytest work with the same CPU activity, RAM and live claims as tests. All CPU budgets now retain only one worker when saturated.
-
-- Pool claims use lifetime file locks rather than PID liveness, so crashed pools lose their reservations across PID namespaces and PID reuse. Claims younger than ten seconds are added to busy cores before taking the maximum with all claims. Notices/history add starting workers.
-
-- Sized test pools use cached affinity-only `/proc/stat` busy cores and locked live worker claims beside gate leases; peer fair share becomes an additional ceiling. Claims release on completion/failure and nested runners reuse the parent reservation. Unavailable measurement/claims report load-based fallback; pool notices and history add source, busy and claimed.
-
-- Test-slot metrics accumulate all acquisitions and test steps under a lock instead of overwriting earlier waits; inherited slots add no wait. Run history retains per-step waits so queue estimates subtract total waiting from the matching test-step durations.
-
-- Machine run records include every `test_pools` sizing decision, with workers, estimated tests, cores, sampled load, nullable fair share, sizing bounds and limiting term; `GATE_STEP` attributes child decisions to their step. Pool evidence failures report a diagnostic and preserve the verdict.
-
 ## 0.21.0
 
 - Optional open/read instrumentation reports malformed rows, undecodable paths or commands and failed log writes with their cause; missing instrumentation remains quiet and check verdicts stay unchanged.
 
 - Lost history, malformed history/detail JSON, unavailable log roots and failed summary or machine-history writes report their path and cause; optional diagnostic failures preserve the check's verdict. Concurrent summary writers use separate temporary files.
 
-- Linux pool RAM: free pages → `MemAvailable`, bounded by cgroup v2 ancestor headroom including reclaimable inactive file cache; missing data falls back to sysconf or other readable bounds. Pool notice says `available RAM`; macOS RAM sizing is unchanged.
+- Linux pool RAM: free pages → `MemAvailable`, bounded by cgroup v2 ancestor headroom including reclaimable inactive file cache; missing data falls back to sysconf or other readable bounds. Pool notice says `available RAM`; macOS sizing, CPU caps and concurrent-run fair sharing unchanged.
 
 ## 0.20.0
 

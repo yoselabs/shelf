@@ -111,6 +111,31 @@ def test_the_tag_passes_the_tag_only_push_check(shelf: tuple[Path, dict[str, str
     assert tag_check.pushed_problems(work, ["a-v0.2.0"], {}, tag_check.date(2026, 12, 20)) == []
 
 
+def test_tag_refuses_the_introducing_commit_with_uncollected_notes(shelf: tuple[Path, dict[str, str]]) -> None:
+    work, _ = shelf
+    manifest(work, "a", "0.3.0")
+    changes = work / "packages/a/changes"
+    changes.mkdir(parents=True)
+    (changes / "new.md").write_text("- not collected\n", encoding="utf-8")
+    commit(work, "unfinished release")
+    git(work, "push", "origin", "main")
+    assert tag_package.main(["a", "--repo", str(work), "--allow", str(work / "none.toml")]) == 1
+    assert git(work, "tag", "--list", "a-v0.3.0") == ""
+
+
+def test_a_note_merged_beside_a_collected_release_waits_for_the_next_one(shelf: tuple[Path, dict[str, str]]) -> None:
+    work, _ = shelf
+    manifest(work, "a", "0.3.0")
+    changes = work / "packages/a/changes"
+    changes.mkdir(parents=True)
+    (changes / "later.md").write_text("- next release\n", encoding="utf-8")
+    (work / "packages/a/CHANGELOG.md").write_text("# Changelog\n\n## 0.3.0\n", encoding="utf-8")
+    commit(work, "release beside a new note")
+    git(work, "push", "origin", "main")
+    assert tag_package.main(["a", "--repo", str(work), "--allow", str(work / "none.toml")]) == 0
+    assert git(work, "tag", "--list", "a-v0.3.0").strip() == "a-v0.3.0"
+
+
 def test_all_missing_tags_every_untagged_package_each_on_its_own_commit(shelf: tuple[Path, dict[str, str]]) -> None:
     work, merges = shelf
     assert tag_package.main(["--all-missing", "--repo", str(work), "--allow", str(work / "none.toml")]) == 0
