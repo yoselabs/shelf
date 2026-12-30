@@ -22,10 +22,12 @@ def fresh(repo: Path) -> bool:
         return False
     if (repo / findings.RECORD).is_file() or load_state(repo).waivers:
         return False
+    own_pin = pin_project.text(shelf_sources.canonical_url(), shelf_sources.snapshot_tag())
     for path in walk(repo, python_dependencies.PROJECT):
-        if pin_project.owns(repo, path.parent.relative_to(repo).as_posix()):
+        text = path.read_text()
+        if text == own_pin and pin_project.owns(repo, path.parent.relative_to(repo).as_posix()):
             continue
-        data = tomllib.loads(path.read_text())
+        data = tomllib.loads(text)
         if python_dependencies.adopted(data, shelf_manifest_scan.requirement_values(data)):
             return False
     return True
