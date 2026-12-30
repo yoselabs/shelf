@@ -80,3 +80,25 @@ def test_the_cache_ends_with_its_block_so_a_later_write_is_seen(tmp_path: Path) 
         model.walk(tmp_path, "*.py")
     (tmp_path / "late.py").write_text("")
     assert tmp_path / "late.py" in model.walk(tmp_path, "*.py")
+
+
+def test_repeated_walk_queries_reuse_filtering_but_return_independent_lists(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "one.py").touch()
+    expected = tmp_path / "one.py"
+    real = type(tmp_path).__truediv__
+    calls: list[str] = []
+
+    def joined(path: Path, name: str) -> Path:
+        calls.append(name)
+        return real(path, name)
+
+    monkeypatch.setattr(type(tmp_path), "__truediv__", joined)
+    with model.walk_cache():
+        first = model.walk(tmp_path, "*.py")
+        count = len(calls)
+        first.clear()
+        assert model.walk(tmp_path, "*.py") == [expected]
+        assert len(calls) == count
+        assert model.walk(tmp_path, "*.txt") == []
+    (tmp_path / "two.py").touch()
+    assert len(model.walk(tmp_path, "*.py")) == 2

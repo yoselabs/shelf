@@ -92,6 +92,7 @@ def test_isolated_cpu_retry_preserves_coverage_and_reports_infrastructure_errors
     pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, mode: str
 ) -> None:
     monkeypatch.setenv("COVERAGE_FILE", str(pytester.path / ".coverage"))
+    (pytester.path / ".coveragerc").write_text("[run]\npatch = subprocess\n")
     coverage = ["--cov=subject", "--cov-fail-under=100", "--cov-report=term"]
     if mode == "append":
         coverage += ["--cov-append"]
@@ -104,8 +105,11 @@ def test_isolated_cpu_retry_preserves_coverage_and_reports_infrastructure_errors
         + ("        raise pytest.UsageError('retry infrastructure sentinel')\n" if mode == "usage" else "        pass\n")
     )
     pytester.makepyfile(
-        "from pathlib import Path\nimport time\nimport subject\n"
-        "def test_costly():\n"
+        "from pathlib import Path\nimport time\nimport subject\nimport sys\nimport os\n"
+        "def test_costly(request):\n"
+        "    if request.config.getoption('--gate-budget-rerun', default=False):\n"
+        "        assert sys.gettrace() is None\n"
+        "        assert not any(k.startswith(('COVERAGE_', 'COV_CORE_')) for k in os.environ)\n"
         "    subject.first()\n"
         "    marker = Path('once')\n"
         "    if not marker.exists():\n"

@@ -163,6 +163,7 @@ class BudgetReruns:
                     f"--gate-budget-results={results}",
                     *self.over,
                 ],
+                env={k: v for k, v in os.environ.items() if not k.startswith(("COVERAGE_", "COV_CORE_"))},
                 cwd=self.config.invocation_params.dir,
                 capture_output=True,
                 text=True,

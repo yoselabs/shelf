@@ -3,6 +3,8 @@
 ## Unreleased
 
 - CLI planning/running and direct `run_tests` calls remove inherited Git location variables before starting pytest.
+- Strip coverage startup variables from isolated CPU retries so coverage subprocess tracing cannot survive `--no-cov`.
+- Start isolated CPU retries through the Python toolchain and retain long failure tracebacks even when the initial run suppresses them.
 
 - Peer-held test slots replace the ordinary load budget with `cores // slots`; release pools retain their sizing rules under that ceiling. Pool notices name the share; unreadable lease folders warn and retain load sizing.
 - Start isolated CPU retries through the Python toolchain and retain long failure tracebacks even when the initial run suppresses them.

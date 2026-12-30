@@ -46,7 +46,8 @@ def _counter_app(value: str, shape: Callable[[Tool], Tool | None] | None = None)
 
 
 @pytest.mark.parametrize("surface", ["sync", "async", "api"])
-async def test_schema_is_built_once_and_each_tool_calls_its_owner(surface: str) -> None:
+@pytest.mark.parametrize("foreign_tools", [0, 4])
+async def test_schema_is_built_once_and_each_tool_calls_its_owner(surface: str, foreign_tools: int) -> None:
     class Owner:
         def __init__(self, value: str) -> None:
             self.value = value
@@ -57,12 +58,17 @@ async def test_schema_is_built_once_and_each_tool_calls_its_owner(surface: str) 
             return f"{self.value}:{key}"
 
     with patch.object(FunctionTool, "from_function", wraps=FunctionTool.from_function) as build:
+        for _ in range(foreign_tools):
+            FunctionTool.from_function(Counter("unrelated").value_of)
         servers = []
         for value in ("first", "second"):
             app = verbs.App("owners", version="1")
             app.include(Owner(value), group=None)
             servers.append(app.build_server() if surface == "sync" else await app.api_server() if surface == "api" else await app.server())
-        assert build.call_count == 1
+        assert (
+            sum(getattr(call.args[0] if call.args else call.kwargs.get("fn"), "__name__", None) == "own" for call in build.call_args_list)
+            == 1
+        )
     for server, value in zip(servers, ("first", "second"), strict=True):
         async with Client(server) as client:
             result = await client.call_tool("own", {"key": "k"})

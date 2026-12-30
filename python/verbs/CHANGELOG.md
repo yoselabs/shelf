@@ -6,6 +6,8 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 
 ## Unreleased
 
+- Scope schema-cache assertions to the owner function, including unrelated concurrent schema creation.
+
 - Unreleased: typing declarations ⇒ Python 3.12 annotations; generic subscriptions, call arguments and results unchanged.
 - changed: `verbs.lint` accepts a bare `# verbs: raw` (was: a reason was required)
 - added: `cli/build_cli/Cli(command_docs=)`: help of `commands=` as data (was: their docstrings only); names must equal the commands

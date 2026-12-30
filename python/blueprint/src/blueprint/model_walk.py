@@ -69,6 +69,8 @@ def repository_root(path: Path) -> Path:
 
 
 _Folder = tuple[Path, str, int, list[str]]
+_Query = tuple[Path, str, int | None, tuple[str, ...]]
+_QUERIES: ContextVar[dict[_Query, tuple[Path, ...]] | None] = ContextVar("blueprint_walk_queries", default=None)
 _TREES: ContextVar[dict[Path, list[_Folder]] | None] = ContextVar("blueprint_trees", default=None)
 
 
@@ -98,12 +100,14 @@ def walk_cache() -> Generator[None]:
         return
     token, listings = _TREES.set({}), _LISTINGS.set({})
     memo = _MEMO.set({})
+    queries = _QUERIES.set({})
     try:
         yield
     finally:
         _TREES.reset(token)
         _LISTINGS.reset(listings)
         _MEMO.reset(memo)
+        _QUERIES.reset(queries)
 
 
 def _listing(root: Path) -> list[_Folder]:
@@ -127,6 +131,11 @@ def _listing(root: Path) -> list[_Folder]:
 
 
 def walk(root: Path, pattern: str, max_depth: int | None = None, skip: tuple[str, ...] = ()) -> list[Path]:
+    reads.everything()
+    cache = _QUERIES.get()
+    key = (root, pattern, max_depth, skip)
+    if cache is not None and key in cache:
+        return list(cache[key])
     found: list[Path] = []
     pruned: set[str] = set()
     for here, rel, depth, files in _listing(root):
@@ -138,7 +147,10 @@ def walk(root: Path, pattern: str, max_depth: int | None = None, skip: tuple[str
         found.extend(
             here / name for name in files if fnmatch(name, pattern) and not (skip and is_skipped(f"{rel}/{name}" if rel else name, skip))
         )
-    return sorted(found)
+    result = sorted(found)
+    if cache is not None:
+        cache[key] = tuple(result)
+    return result
 
 
 DOCKERFILES = ("Dockerfile", "*.Dockerfile", "Dockerfile.*", "Containerfile")
