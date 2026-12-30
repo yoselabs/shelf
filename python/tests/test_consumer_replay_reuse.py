@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from tests.consumer_replay_fixtures import isolate_replay_scratch
 from tests.test_consumer_replay import commands, consumers, fake_shelf
 from tests.test_consumer_smoke import fake_consumer
 from tests.test_release_check import commit, git, write
@@ -14,7 +15,7 @@ from tools.consumer_replay import consumer_replay as cr
 from tools.consumer_replay import replay_reuse
 from tools.release_blueprint import release_records
 
-pytestmark = pytest.mark.usefixtures("_replay_scratch")
+_replay_scratch = pytest.fixture(autouse=True)(isolate_replay_scratch)
 
 if TYPE_CHECKING:
     from pathlib import Path

@@ -5,10 +5,11 @@ from pathlib import Path
 
 import pytest
 
+from tests.consumer_replay_fixtures import isolate_replay_scratch
 from tools.consumer_replay import consumer_replay as cr
 from tools.consumer_replay import replay_steps
 
-pytestmark = pytest.mark.usefixtures("_replay_scratch")
+_replay_scratch = pytest.fixture(autouse=True)(isolate_replay_scratch)
 
 
 @pytest.mark.parametrize(

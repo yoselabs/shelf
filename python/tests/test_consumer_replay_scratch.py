@@ -8,9 +8,17 @@ from pathlib import Path
 
 import pytest
 
+from tests.consumer_replay_fixtures import isolate_replay_scratch
 from tools.consumer_replay import replay_scratch
 
-pytestmark = pytest.mark.usefixtures("_replay_scratch")
+_replay_scratch = pytest.fixture(autouse=True)(isolate_replay_scratch)
+
+
+def test_shared_tests_have_no_conftest() -> None:
+    assert not Path(__file__).with_name("conftest.py").exists(), (
+        "python/tests/conftest.py collides as tests.conftest with blueprint and any-dev, "
+        "breaking combined pytest collection and any-dev's typechecked fixture imports"
+    )
 
 
 @pytest.mark.parametrize("xdg", [False, True])
