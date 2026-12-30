@@ -9,11 +9,12 @@ from pathlib import Path
 import pytest
 from gate_runner_python.graph import package_path
 
+from tests.consumer_replay_fixtures import isolate_replay_scratch
 from tests.test_consumer_replay import commands, consumers, fake_shelf, replay_in, run_git
 from tests.test_consumer_smoke import fake_consumer
 from tools.consumer_replay import consumer_replay as cr
 
-pytestmark = pytest.mark.usefixtures("_replay_scratch")
+_replay_scratch = pytest.fixture(autouse=True)(isolate_replay_scratch)
 
 
 def test_preview_record_never_satisfies_the_release_tag(tmp_path: Path) -> None:

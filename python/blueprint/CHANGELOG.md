@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.53.0
 
 - Release trials retain one locked, registered consumer upgrade outside repositories and reuse it only for the exact candidate, consumer commit, tooling/config and working-tree content. Reruns skip apply after a successful empty plan and retry the consumer check using its existing receipts; stopped steps and surviving processes discard the upgrade. `--fresh` replaces it; preview and evidence-only upgrade runs remain throwaway. Replay version-declaration commits use the candidate's dates.
 - Consumer trial and preview scratch copies use `$XDG_CACHE_HOME/sr` (default `~/.cache/sr`), overridden by `SHELF_REPLAY_SCRATCH` outside repositories. Copies are removed on exit; startup sweeps abandoned copies under locks that preserve concurrent runs. Child cache and temporary-directory settings stay unchanged.
