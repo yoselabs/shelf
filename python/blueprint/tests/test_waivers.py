@@ -13,15 +13,24 @@ from blueprint.model import REGISTRY, Context, Finding, Verdict, check, failing,
 from blueprint.runner import run
 from python.blueprint.tests.apply_plan_support import fake_the_cli_tools
 
-from blueprint import apply_write, floor_adoption, receipt, status, waiver_cleanup
+from blueprint import apply_write, floor_adoption, receipt, status, waiver_cleanup, waivers
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
+    from pathlib import Path
 
     from blueprint.tally import Run
     from blueprint.testing import Repo
 
 TODAY = date(2026, 12, 1)
+
+
+def test_failed_stray_waiver_search_explains_why_it_has_no_notices(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    folder = tmp_path / "not-a-repository"
+    folder.mkdir()
+    assert waivers.stray(folder) == ()
+    assert "stray waiver search" in caplog.text
+    assert "not a git repository" in caplog.text
 
 
 @pytest.fixture

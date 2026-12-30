@@ -1,6 +1,19 @@
 # Changelog
 
-## Unreleased
+## 0.54.0
+
+- Affected repos: a2kay, iorlas-task-loop, ogy, yosefactory ; each fails `hooks.beads-sync` until `blueprint apply`
+  installs the new task-sync hooks. The comparison also shows `stack.python-uv.cli-help-tested` as not checked on ogy and
+  iorlas-task-loop, and `stack.node.architecture` as not set up on a2kay: it reads each repo without installed
+  dependencies and with Python 3.12, which cannot parse ogy's code; a2kay's row passes on its own checkout.
+- A task sync is skipped when nothing changed and the last one is under 2 minutes old.
+- Audit, plan and apply verification create no commit and run no setup in their scratch copies.
+- Narrowing a gate step's inputs needs the owner's approval.
+- Test pools are sized on available memory rather than free memory, so a busy file cache no longer shrinks them.
+- Import-linter layers contracts show a bounded informational notice for unmapped direct modules, respecting grouped and optional layers and `exhaustive_ignores`. Static file listing only; notices change no verdict, state or exit code. Repositories without layers contracts receive no notice.
+
+- Invalid SDK pins and incomplete direct-script or comment parsing cannot pass their checks. Sample data keeps its authored-code boundary. Unreadable or unparsable test-unit inputs run uncached with their cause; malformed unit manifests report a configuration problem. Failed waiver searches, report reads and engine metadata probes, and conservative report cleanup report their reasons.
+
 
 - Knip, dependency-cruiser, typos and Hadolint exclusions and downgrades (including Dockerfile ignore directives) use the frozen settings ledger and exact rule/file owner approvals. Existing records remain shrink-only; newly discovered entries absent from a frozen record require approval.
   Apply can create missing records for historical entries within the existing base ceiling. Affected repos: shelf removes unused exclusions and its unused direct tslib dependency; ogy's eleven Node and typos entries can be frozen against its selected comparison base; a2kay has no new findings.
@@ -13,6 +26,7 @@
   three bounded attempts and a status SessionStart reports. A tracker failure no longer blocks a code push, and
   `BD_DOLT_PUSH_OPTIONAL` is gone. `hooks.beads-sync` requires the new hooks; `blueprint apply` installs them. The
   gate's `bd lint` is read-only. bd still locks its database while syncing, so a `bd` command can wait for it.
+  Unchanged local databases skip sync for 120s after success; local writes and failures still trigger sync.
 
 - Upgrades need less hand repair: the uv tool check reads the Python project's own lockfile; the unused Dockerfile pin checker is no longer copied and apply removes a clean, unused copy; apply repairs the Python pin, uv version floor, bd metrics and session hooks; the shelf-sources remedy names the manifest edits.
 - Docstrings with a reader that resolves to them (`__doc__`, `getdoc`, help text, CLI, tool and model descriptions) produce no comment-ban or docstring-style finding, and autofix restores the file rather than change one. Rule names and frozen counts are unchanged.

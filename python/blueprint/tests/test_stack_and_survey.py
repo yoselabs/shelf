@@ -330,6 +330,24 @@ def test_installs_that_each_carry_an_accepted_sdk_pass(repo: Repo, roll_forward:
     assert _rows(repo)["stack.dotnet.toolchain"][0] is Verdict.PASSING
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        '{"sdk": {"version": "10.0.301", "rollForward": "latestPatch"}, broken',
+        '["version", "rollForward"]',
+        '{"sdk": ["version", "rollForward"]}',
+        '{"sdk": {"version": "nonsense", "rollForward": "latestPatch"}}',
+    ],
+)
+def test_invalid_global_json_cannot_leave_the_sdk_verdict_passing(repo: Repo, text: str) -> None:
+    _dotnet_repo(repo)
+    _two_installs(repo, on_path="10.0.301", elsewhere="10.0.301")
+    repo.write("global.json", text)
+    verdict, evidence, _ = _rows(repo)["stack.dotnet.toolchain"]
+    assert verdict in {Verdict.NOT_CHECKED, Verdict.FAILING}
+    assert "global.json" in evidence
+
+
 def test_the_one_install_there_is_must_satisfy_the_pin_too(repo: Repo) -> None:
     _dotnet_repo(repo, "disable")
     repo.fake_tool(repo.bin_dir / "dotnet", "10.0.302 [/opt/homebrew/sdk]")

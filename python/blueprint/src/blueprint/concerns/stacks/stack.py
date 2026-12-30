@@ -24,6 +24,7 @@ from blueprint.model import (
     not_checked,
     not_set_up,
     passing,
+    toml_table,
 )
 from blueprint.tools.architecture import missing_restriction
 
@@ -299,10 +300,16 @@ def _sdk_versions(ctx: Context, exe: Path) -> list[tuple[int, int, int]]:
 
 def _sdk_installs(ctx: Context, stack: str, spec: Role, judged: _Judged) -> _Judged:
     try:
-        sdk = json.loads(ctx.read("global.json") or "{}").get("sdk", {})
-    except json.JSONDecodeError:
-        return judged
+        text = ctx.read("global.json")
+        data = json.loads(text if text is not None else "{}")
+    except ValueError as exc:
+        return _Judged(stack, "failing", f"global.json: cannot judge SDK pin: {exc}", "repair global.json")
+    if not isinstance(data, dict) or not isinstance(data.get("sdk", {}), dict):
+        return _Judged(stack, "failing", "global.json: expected an object with an sdk object", "repair global.json")
+    sdk = toml_table(data, "sdk")
     want = _sdk_triple(str(sdk.get("version", "")))
+    if "version" in sdk and want is None:
+        return _Judged(stack, "failing", f"global.json: invalid sdk.version {sdk['version']!r}", "repair the SDK version")
     exes = _dotnet_executables(ctx, spec)
     if want is None or not exes:
         return judged
