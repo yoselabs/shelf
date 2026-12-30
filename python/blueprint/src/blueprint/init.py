@@ -29,8 +29,8 @@ from blueprint import (
     shelf_sources,
     values,
 )
+from blueprint import initial_tracker as initial_beads
 from blueprint.approvals import local_today
-from blueprint.concerns.beads import initial as initial_beads
 from blueprint.concerns.mise import tool_pins
 from blueprint.concerns.python import marker_contracts
 from blueprint.concerns.python import setup as python_setup
@@ -178,7 +178,7 @@ def _write_mise(repo: Path, profile: Profile, env: Mapping[str, str], *, command
     if fresh:
         needed["bd"] = "the initial local task tracker"
     lines = [
-        python_setup.pin(tool, version) if fresh else floor_pins.line(tool, version)
+        (python_setup.pin(tool, version) if fresh else None) or floor_pins.line(tool, version)
         for tool in needed
         if (version := (tool_pins.installed_version(tool, env, repo) or (python_setup.PINS.get(tool) if fresh else None)))
     ]
@@ -191,7 +191,7 @@ def _write_mise(repo: Path, profile: Profile, env: Mapping[str, str], *, command
         failed = _launch(["mise", "lock"], repo, env)
         changed.append(".config/mise.lock" if failed is None else f"mise.lock FAILED: {failed}")
         if fresh and failed is None:
-            python_setup.install(repo, env)
+            gate_dependencies.install_tools(repo, env)
     return changed
 
 

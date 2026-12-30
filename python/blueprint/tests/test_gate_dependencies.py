@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint.concerns.beads import initial
 from blueprint.config import SettingsConfig
 from blueprint.runner import run
 from blueprint.tools import python_dependencies
@@ -16,6 +15,7 @@ from hypothesis import strategies as st
 from python.blueprint.tests.apply_plan_support import tree_digest
 
 from blueprint import gate_dependencies, init, shelf_sources, status
+from blueprint import initial_tracker as initial
 
 if TYPE_CHECKING:
     from collections.abc import Callable

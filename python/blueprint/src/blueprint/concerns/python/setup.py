@@ -4,7 +4,7 @@ import json
 import tomllib
 from typing import TYPE_CHECKING
 
-from blueprint import config, floor_pins, install_process, toml_spans, upgrade_steps
+from blueprint import config, install_process, toml_spans
 from blueprint.concerns.python import starter
 from blueprint.model import toml_table
 from blueprint.profile import load_state
@@ -67,18 +67,6 @@ def files(repo: Path, changes: dict[str, str]) -> dict[str, str]:
     return starter.files(repo, changes)
 
 
-def install(repo: Path, env: Mapping[str, str]) -> None:
-    upgrade_steps.run_process(
-        ("mise", "install", "--locked"),
-        cwd=repo,
-        env={
-            **env,
-            "MISE_IGNORED_CONFIG_PATHS": env["HOME"] + "/.config/mise",
-            "MISE_SYSTEM_CONFIG_FILE": "/nonexistent/mise/config.toml",
-        },
-    )
-
-
 def environment(repo: Path, env: Mapping[str, str]) -> Mapping[str, str]:
     if not (repo / "pyproject.toml").is_file() or not (repo / ".config/mise.toml").is_file():
         return env
@@ -101,7 +89,7 @@ def step(name: str) -> str:
     return f"create starter file {name}" if name.startswith("src/") else f"create {name}"
 
 
-def pin(tool: str, version: str) -> str:
+def pin(tool: str, version: str) -> str | None:
     if tool == "prek":
         return f'"github:j178/prek" = {{ version = "{version}", bin = "prek" }}'
-    return floor_pins.line(tool, version)
+    return None

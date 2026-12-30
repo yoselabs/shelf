@@ -33,6 +33,14 @@ def environment(repo: Path, env: Mapping[str, str], *, first_setup: bool) -> Map
     return python_setup.environment(repo, env) if first_setup else env
 
 
+def install_tools(repo: Path, env: Mapping[str, str]) -> None:
+    upgrade_steps.run_process(
+        ("mise", "install", "--locked"),
+        cwd=repo,
+        env={**env, "MISE_IGNORED_CONFIG_PATHS": env["HOME"] + "/.config/mise", "MISE_SYSTEM_CONFIG_FILE": "/nonexistent/mise/config.toml"},
+    )
+
+
 def planned(repo: Path) -> dict[str, str]:
     if not fresh(repo):
         return {}
