@@ -133,8 +133,6 @@ def _section(key: str, value: object, base: dict[str, object], prefix: str) -> I
         size = toml_table(value).get("maxSize", _DEFAULT_MAX_SIZE)
         if not isinstance(size, int) or size < _DEFAULT_MAX_SIZE:
             yield f"{prefix}files.maxSize", "drops files below Biome's default size limit"
-    elif key == "vcs" and toml_table(value).get("enabled") is True and toml_table(value).get("useIgnoreFile") is True:
-        yield f"{prefix}vcs", "lets Git ignores hide authored files from Biome"
     elif key == "css":
         yield from ((f"{prefix}css.{name}", _WHY) for name in toml_table(value) if name != "parser")
 

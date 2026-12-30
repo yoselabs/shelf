@@ -37,7 +37,11 @@ def _setting_key(found: str) -> str:
 _PLANTS = [
     ("knip.json", '{"ignoreDependencies": ["unused"]}', "knip.ignoreDependencies=unused"),
     ("knip.jsonc", '{/* note */ "workspaces": {"ui": {"ignore": ["old.ts"]}}}', "knip.workspaces.ui.ignore=old.ts"),
-    (".dependency-cruiser.cjs", 'module.exports = {options: {exclude: {path: "dist"}}};', "dependency-cruiser.options.exclude.path=dist"),
+    (
+        ".dependency-cruiser.cjs",
+        'module.exports = {options: {exclude: {path: "src/private"}}};',
+        "dependency-cruiser.options.exclude.path=src/private",
+    ),
     (
         ".dependency-cruiser.cjs",
         'module.exports = {forbidden: [{name: "cycles", severity: "warn"}]};',
@@ -57,6 +61,26 @@ def test_extra_tool_settings_cannot_introduce_ignores(repo: Repo, path: str, tex
     code, said = _settings_judgment(repo, lock_it=True)
     assert code == 1
     assert _setting_key(found) in said
+
+
+@pytest.mark.parametrize(
+    "options",
+    [
+        '{exclude: {path: "node_modules"}}',
+        '{exclude: {path: "(^|/)(dist|built)/"}}',
+        '{doNotFollow: {path: "^node_modules/"}}',
+        "{}",
+    ],
+)
+def test_dependency_rule_logic_and_output_exclusions_are_not_settings_debt(options: str) -> None:
+    text = 'module.exports = {forbidden: [{severity: "error", from: {pathNot: "src"}, to: {viaNot: "src"}}], options: ' + options + "};"
+    assert setting_ignores.rules(".dependency-cruiser.cjs", text) == []
+
+
+def test_dependency_global_include_only_is_settings_debt() -> None:
+    assert setting_ignores.rules(".dependency-cruiser.cjs", 'module.exports = {options: {includeOnly: "src"}};') == [
+        "setting:dependency-cruiser.options.includeOnly=src"
+    ]
 
 
 @pytest.mark.parametrize(("path", "text", "found"), _PLANTS)

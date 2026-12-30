@@ -95,11 +95,11 @@ class _Literal:
         return result
 
 
-def _selected(tool: str, key: str, value: object) -> bool:
+def _selected(tool: str, key: str, value: object, prefix: str) -> bool:
     if tool == "knip":
         return key.startswith("ignore") or key in {"exclude", "include"} or value is False
     if tool == "dependency-cruiser":
-        return key in {"exclude", "doNotFollow", "pathNot", "viaNot"}
+        return prefix == "options" and key in {"exclude", "doNotFollow", "includeOnly"}
     return (
         ("ignore" in key and value is not False)
         or "exclude" in key
@@ -129,8 +129,10 @@ def _walk_settings(tool: str, data: object, prefix: str = "") -> Iterator[tuple[
                 if severity != "error":
                     yield f"{tool}.{name}.{code}", str(severity)
             continue
-        if _selected(tool, key, value):
-            yield from _setting_values(f"{tool}.{name}", value)
+        if _selected(tool, key, value, prefix):
+            for entry, held in _setting_values(f"{tool}.{name}", value):
+                if tool != "dependency-cruiser" or not output_only(held):
+                    yield entry, held
         elif tool == "dependency-cruiser" and key == "severity" and value != "error":
             yield f"{tool}.{name}", str(value)
         else:
@@ -146,6 +148,13 @@ def _setting_values(key: str, value: object) -> Iterator[tuple[str, str]]:
             yield from _setting_values(key, item)
     elif value is not None:
         yield key, str(value)
+
+
+def output_only(pattern: str) -> bool:
+    plain = pattern.replace("(?:", "(")
+    cleaned = plain.replace("(^|/)", "").removesuffix("(/|$)").removeprefix("^").removesuffix("$")
+    cleaned = cleaned.removesuffix(".*").strip("/").strip("()")
+    return all(part in {"node_modules", "dist", "built", "build", "coverage"} for part in cleaned.split("|"))
 
 
 def _hadolint_section(section: str, value: str) -> bool:

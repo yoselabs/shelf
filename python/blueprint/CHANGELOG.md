@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- Biome hidden-file audits inspect nested configs, double negations and CSS/CTS/MTS include gaps. VCS ignore-file filtering needs approval only when Git ignores a tracked Biome-readable file. Apply preserves harmless VCS settings and repairs actual coverage gaps and size limits below Biome's default.
+- Knip, dependency-cruiser, typos and Hadolint suppressions use exact rule/file approvals and shrink-only settings records. Dependency-cruiser checks global options and severity downgrades, not authored rule predicates; entries naming only installed dependencies or build output are exempt. Apply can create missing records within the historical ceiling. Affected repos: ogy's two Knip ignores, tests exclusion and five typos entries are eligible for initial freezing; a2kay has no new findings.
+
+
 ## 0.54.0
 
 - Affected repos: a2kay, iorlas-task-loop, ogy, yosefactory ; each fails `hooks.beads-sync` until `blueprint apply`
@@ -15,12 +21,7 @@
 - Invalid SDK pins and incomplete direct-script or comment parsing cannot pass their checks. Sample data keeps its authored-code boundary. Unreadable or unparsable test-unit inputs run uncached with their cause; malformed unit manifests report a configuration problem. Failed waiver searches, report reads and engine metadata probes, and conservative report cleanup report their reasons.
 
 
-- Knip, dependency-cruiser, typos and Hadolint exclusions and downgrades (including Dockerfile ignore directives) use the frozen settings ledger and exact rule/file owner approvals. Existing records remain shrink-only; newly discovered entries absent from a frozen record require approval.
-  Apply can create missing records for historical entries within the existing base ceiling. Affected repos: shelf removes unused exclusions and its unused direct tslib dependency; ogy's eleven Node and typos entries can be frozen against its selected comparison base; a2kay has no new findings.
 
-- Biome hidden-file audits inspect nested configs, double negations and CSS/CTS/MTS include gaps. The floor
-  requires approval for VCS ignore-file filtering and size limits below Biome's default. Apply widens nested
-  include gaps and removes unapproved floor settings; shelf disables VCS filtering.
 
 - Task sync runs detached: `blueprint task-sync` at pre-push, post-merge, post-checkout, SessionStart and Stop, with
   three bounded attempts and a status SessionStart reports. A tracker failure no longer blocks a code push, and

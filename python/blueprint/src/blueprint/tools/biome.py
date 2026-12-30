@@ -1,9 +1,14 @@
 from __future__ import annotations
 
 import posixpath
+import subprocess
+from typing import TYPE_CHECKING
 
 from blueprint.config_at import as_table, files_under, gap, join, norm, read_jsonc, strings
 from blueprint.tools.base import At, Hider, Tool
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 NAME = "biome"
 JSON = "biome.json"
@@ -14,6 +19,16 @@ WRITE = "biome check --write"
 FORMAT = "biome format --write"
 SETUP = "pnpm install --frozen-lockfile"
 _BIOME_SUFFIXES = (".ts", ".tsx", ".cts", ".mts", ".js", ".jsx", ".mjs", ".cjs", ".json", ".jsonc", ".css")
+
+
+def ignored_tracked(repo: Path, config: str) -> bool:
+    done = subprocess.run(["git", "ls-files", "-ci", "--exclude-standard", "-z"], cwd=repo, capture_output=True, check=False, timeout=120)
+    if done.returncode:
+        message = "git cannot list ignored tracked files for Biome"
+        raise ValueError(message)
+    folder = posixpath.dirname(config)
+    prefix = folder + "/" if folder else ""
+    return any(name.startswith(prefix) and name.endswith(_BIOME_SUFFIXES) for name in done.stdout.decode().split("\0") if name)
 
 
 def _hidden_biome(at: At) -> list[Hider]:
