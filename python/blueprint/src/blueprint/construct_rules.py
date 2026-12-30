@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING, assert_never
 from blueprint.tools import test_marks
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Iterable, Iterator
 
 Key = tuple[str, str]
 
@@ -38,9 +38,9 @@ def _is_test(path: str) -> bool:
 
 
 class _Names:
-    def __init__(self, tree: ast.Module) -> None:
+    def __init__(self, nodes: Iterable[ast.AST]) -> None:
         self.bound: dict[str, str] = {}
-        for node in ast.walk(tree):
+        for node in nodes:
             if isinstance(node, ast.Import):
                 for alias in node.names:
                     local = alias.asname or alias.name.partition(".")[0]
@@ -71,8 +71,8 @@ def _annotation(text: str) -> ast.expr | InvalidAnnotation:
         return InvalidAnnotation(error)
 
 
-def _annotations(tree: ast.Module) -> Iterator[ast.expr]:
-    for node in ast.walk(tree):
+def _annotations(nodes: Iterable[ast.AST]) -> Iterator[ast.expr]:
+    for node in nodes:
         found: list[ast.expr | None] = []
         if isinstance(node, ast.arg):
             found = [node.annotation]
@@ -127,9 +127,10 @@ def rules(path: str, text: str, own: frozenset[str]) -> list[str]:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", SyntaxWarning)
         tree = ast.parse(text)
-    names, test, out = _Names(tree), _is_test(path), list[str]()
-    quoted = [part for expr in _annotations(tree) for part in ast.walk(expr)]
-    for node in [*ast.walk(tree), *quoted]:
+    nodes = list(ast.walk(tree))
+    names, test, out = _Names(nodes), _is_test(path), list[str]()
+    quoted = [part for expr in _annotations(nodes) for part in ast.walk(expr)]
+    for node in [*nodes, *quoted]:
         if isinstance(node, ast.ExceptHandler) and _broad(names, node.type):
             out.append("broad-except")
         elif isinstance(node, ast.Call):

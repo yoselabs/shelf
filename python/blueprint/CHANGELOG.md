@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Gate lowering shares repository discovery and history across its read-only ledger scans, then discards the scan before writing; later invocations see edits.
 - `blueprint apply` repairs worktree and task-lock ignore rules, removes tracked audit leftovers without staging, and formats authored justfiles. Row repairs refuse dirty or protected files before writing; deletion content and formatter inputs are covered by the approval digest.
 - `gate.no-audit-leftovers` no longer reports a tracked report that is already missing from the working tree; one still on disk keeps failing.
 - Hook remedies that wait on the owner's gate-branch decision say so, including backlog hooks, and `apply` runs no row fix for a row held that way. Hook remedies and init plans say that installing or removing hooks changes the git directory every worktree shares.
