@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Release trials retain one locked, registered consumer upgrade outside repositories and reuse it only for the exact candidate, consumer commit, tooling/config and working-tree content. Reruns skip apply after a successful empty plan and retry the consumer check using its existing receipts; stopped steps and surviving processes discard the upgrade. `--fresh` replaces it; preview and evidence-only upgrade runs remain throwaway. Replay version-declaration commits use the candidate's dates.
 - Consumer trial and preview scratch copies use `$XDG_CACHE_HOME/sr` (default `~/.cache/sr`), overridden by `SHELF_REPLAY_SCRATCH` outside repositories. Copies are removed on exit; startup sweeps abandoned copies under locks that preserve concurrent runs. Child cache and temporary-directory settings stay unchanged.
 - Consumer replay commands, including apply verification, final checks and failure baselines, and release-train guards set `GATE_TEST_PRIORITY=1`. Consumer gates use their pinned gate-runner: priority is guaranteed only after that pin and competing runners adopt the priority-aware release; older pins retain their existing scheduling.
 - Apply upgrades and gate lowering remove frozen sample-data counts for every tool using the project's manifest roots, preserving real-code records and pre-push checks.

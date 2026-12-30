@@ -14,6 +14,8 @@ class ConsumerResult(TypedDict):
     flags: list[str]
     commit: NotRequired[str]
     causes: NotRequired[list[dict[str, str]]]
+    upgrade_reused: NotRequired[bool]
+    upgrade_ready: NotRequired[bool]
 
 
 class Record(TypedDict):
@@ -49,6 +51,8 @@ class Commands:
     stop: threading.Event | None = None
     steps: tuple[str, ...] = ("just",)
     mode: str = "trial"
+    fresh: bool = False
+    config: Path | None = None
 
 
 @dataclass(frozen=True)

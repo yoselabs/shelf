@@ -15,7 +15,7 @@ DIGEST = re.compile(r"^Digest: (\w+)$", re.MULTILINE)
 PLAN_EMPTY = re.compile(r"^State: (?:current|failing)\b.*^\s+nothing to write$", re.MULTILINE | re.DOTALL)
 
 
-def run(tree: Path, trial: Trial, env: dict[str, str]) -> ConsumerResult:
+def run(tree: Path, trial: Trial, env: dict[str, str], *, reused: bool = False) -> ConsumerResult:
     result: ConsumerResult = {"steps": [], "flags": []}
     engine = trial.commands.engine(trial.candidate)
     engine_env = {**env, "BLUEPRINT_TIMEOUT": str(trial.limit), **engine_python(tree, trial.consumer.project)}
@@ -32,6 +32,9 @@ def run(tree: Path, trial: Trial, env: dict[str, str]) -> ConsumerResult:
         return out
 
     first = go("plan", (*engine, "--repo", "."))
+    if reused and not reusable_plan(result, first):
+        return result
+    result["upgrade_reused"] = reused
     digest = DIGEST.search(first or "")
     if not digest:
         lines = " | ".join((first or "no output").strip().splitlines()[-4:])
@@ -44,10 +47,19 @@ def run(tree: Path, trial: Trial, env: dict[str, str]) -> ConsumerResult:
         if after is not None and not PLAN_EMPTY.search(after):
             result["flags"].append("plan is not empty after apply")
     if applied:
-        if not pin_moved(tree, trial):
-            result["flags"].append(f"no shelf pin moved to {trial.candidate.tag} in {trial.consumer.project}/pyproject.toml")
+        result["upgrade_ready"] = upgrade_complete(tree, trial, result, reused=reused)
         finish(tree, trial, env, result)
     return result
+
+
+def reusable_plan(result: ConsumerResult, first: str | None) -> bool:
+    return not result["steps"][0]["exit"] and bool(PLAN_EMPTY.search(first or ""))
+
+
+def upgrade_complete(tree: Path, trial: Trial, result: ConsumerResult, *, reused: bool) -> bool:
+    if not pin_moved(tree, trial):
+        result["flags"].append(f"no shelf pin moved to {trial.candidate.tag} in {trial.consumer.project}/pyproject.toml")
+    return not result["flags"] and (reused or any(step["name"] == "apply" for step in result["steps"]))
 
 
 def finish(tree: Path, trial: Trial, env: dict[str, str], result: ConsumerResult) -> None:

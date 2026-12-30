@@ -2,7 +2,7 @@
 """Replay a candidate blueprint ref on a2kay before its tag; name other consumers with --consumer.
 
 For each selected consumer of `.config/consumer-replay/consumers.toml` (the corpus root is `--root`, default ~/Workspaces):
-a throwaway worktree of its `origin/main`, then with the candidate engine: bare `blueprint` (the plan and its digest), `apply --approve
+a worktree of its `origin/main`, then with the candidate engine: bare `blueprint` (the plan and its digest), `apply --approve
 DIGEST`, bare `blueprint` again (the plan must be empty, a shelf pin must sit on the candidate tag), and the consumer's own `just check`.
 Any deviation is a flag in the record, `.blueprint-replay/<sha>.json`; the record is green only with no flag on any consumer, and a consumer
 that is missing on this machine is a flag, never a skip. `release_blueprint.py tag` refuses a commit without a green record.
@@ -10,7 +10,9 @@ that is missing on this machine is a flag, never a skip. `release_blueprint.py t
 A normal full-config run first seeks an original green trial across worktrees. Installed content, trial tools and configuration must
 be identical, and every fetched consumer commit must match. A verification-free upgrade
 (plan, apply, empty plan, moved pin) then writes a green record with `reused_from`; any uncertainty runs the full trial.
-`--fresh` forces the full trial. Preview and custom consumer lists never reuse a trial.
+Successful trial upgrades stay registered under the replay scratch root. The same candidate, consumer commit, tooling and tree content
+reuse that upgrade: an empty first plan skips apply and runs pin validation and `just check` using the consumer's existing receipts.
+`--fresh` replaces the kept upgrade and forces the full trial. Preview and upgrade-only runs remain throwaway.
 
 Consumers run at the same time, each with its own copy of the candidate clone (so no two share an environment), no more at once than
 this box runs gates (`GATE_SLOTS`, else 2 under Defender, else 5); every gate still takes its own lease.
@@ -55,6 +57,7 @@ sys.path.append(str(package_path(Path(__file__).resolve().parents[2], "stream-pr
 sys.path.append(str(package_path(Path(__file__).resolve().parents[2], "async-scope") / "src"))
 import consumer_smoke
 import replay_attribution
+import replay_kept
 import replay_reuse
 import replay_scratch
 import replay_trial
@@ -175,7 +178,15 @@ def _declare_next(repo: Path, manifest: Path, version: str) -> str:
     after = f"{major}.{minor}.{patch}"
     text = manifest.read_text(encoding="utf-8").replace(f'version = "{version}"', f'version = "{after}"', 1)
     manifest.write_text(text, encoding="utf-8")
-    consumer_smoke.git(repo, *IDENTITY, "commit", "-q", "-am", f"replay: declare {after}")
+    dates = consumer_smoke.git(repo, "show", "-s", "--format=%aI%n%cI", "HEAD").stdout.splitlines()
+    subprocess.run(
+        ["git", *IDENTITY, "commit", "-q", "-am", f"replay: declare {after}"],
+        cwd=repo,
+        env={**consumer_smoke.clean_env(), "GIT_AUTHOR_DATE": dates[0], "GIT_COMMITTER_DATE": dates[1]},
+        capture_output=True,
+        check=True,
+        timeout=consumer_smoke.TIMEOUT,
+    )
     return after
 
 
@@ -199,13 +210,15 @@ def redirect_works(env: dict[str, str], found: Candidate, cwd: Path) -> bool:
     return done.returncode == 0 and found.tag in done.stdout
 
 
-def _step(name: str, argv: Sequence[str], tree: Path, env: dict[str, str], kept_by: Kept) -> tuple[dict[str, object], str]:
+def run_step(name: str, argv: Sequence[str], tree: Path, env: dict[str, str], kept_by: Kept) -> tuple[dict[str, object], str]:
     start = time.monotonic()
     log = kept_by.log
     before = _verify_marks(tree)
     code, out = run_limited(argv, tree, env, Limit(HANG_LIMIT, stop=kept_by.stop, warn_every=SLOW_AFTER))
     spent = round(time.monotonic() - start, 1)
     step: dict[str, object] = {"name": name, "cmd": " ".join(argv), "exit": code, "seconds": spent, "load": _load()}
+    if "processes left running after the stop:" in out:
+        step["survivors"] = True
     if code:
         step["tail"] = out.splitlines()[-TAIL_LINES:]
         if log is not None:
@@ -308,6 +321,10 @@ def _replay_consumer(consumer: Consumer, root: Path, found: Candidate, commands:
     if not (repo / ".git").exists():
         return {"steps": [], "flags": [f"{consumer.name} not found under {root}: replayed on nothing"]}
     consumer_smoke.git(repo, "fetch", "--quiet", "origin", check=False)
+    if commands.mode == "trial":
+        with replay_kept.slot(repo) as folder:
+            if folder is not None:
+                return _kept_consumer(repo, folder, Trial(consumer, found, commands, run_step, HANG_LIMIT), env)
     with replay_scratch.scratch() as tmp:
         tree = Path(tmp) / "tree"
         consumer_smoke.git(repo, "worktree", "prune", check=False)
@@ -315,8 +332,9 @@ def _replay_consumer(consumer: Consumer, root: Path, found: Candidate, commands:
         try:
             commit = consumer_smoke.git(tree, "rev-parse", "HEAD").stdout.strip()
             trusted = {**env, "MISE_TRUSTED_CONFIG_PATHS": trusted_paths(tree, found)}
-            trial = Trial(consumer, found, commands, _step, HANG_LIMIT)
+            trial = Trial(consumer, found, commands, run_step, HANG_LIMIT)
             result = replay_trial.run(tree, trial, trusted)
+            result.pop("upgrade_ready", None)
             result["commit"] = commit
             if commands.mode != "upgrade":
                 replay_attribution.attribute(repo, commit, result, trial)
@@ -324,6 +342,48 @@ def _replay_consumer(consumer: Consumer, root: Path, found: Candidate, commands:
         finally:
             consumer_smoke.git(repo, "worktree", "remove", "--force", str(tree), check=False)
             consumer_smoke.git(repo, "worktree", "prune", check=False)
+
+
+def _kept_consumer(repo: Path, folder: Path, trial: Trial, env: dict[str, str]) -> ConsumerResult:
+    commit = consumer_smoke.git(repo, "rev-parse", "origin/main^{commit}").stdout.strip()
+    expected = replay_kept.identity(repo, trial, commit)
+    reused = not trial.commands.fresh and replay_kept.valid(folder, repo, expected)
+    replay_kept.invalidate(folder)
+    tree = folder / "tree"
+
+    def discard() -> None:
+        if tree.exists():
+            consumer_smoke.git(repo, "worktree", "remove", "--force", str(tree), check=False)
+            shutil.rmtree(tree, ignore_errors=True)
+        consumer_smoke.git(repo, "worktree", "prune")
+
+    def create() -> None:
+        discard()
+        consumer_smoke.git(repo, "worktree", "add", "--detach", str(tree), commit)
+
+    keep = False
+    try:
+        if not reused:
+            create()
+        trusted = {**env, "MISE_TRUSTED_CONFIG_PATHS": trusted_paths(tree, trial.candidate)}
+        result = replay_trial.run(tree, trial, trusted, reused=reused)
+        safe = replay_kept.uninterrupted(result)
+        if reused and not result.get("upgrade_reused"):
+            create()
+            result = replay_trial.run(tree, trial, trusted)
+        if result.get("upgrade_reused"):
+            sys.stdout.write(f"consumer-replay: {trial.consumer.name} upgrade reused\n")
+        result["commit"] = commit
+        replay_attribution.attribute(repo, commit, result, trial)
+        safe = safe and replay_kept.uninterrupted(result)
+        if result.pop("upgrade_ready", False) and safe and not (trial.commands.stop and trial.commands.stop.is_set()):
+            replay_kept.publish(folder, expected)
+            keep = True
+        return result
+    finally:
+        if not keep:
+            replay_kept.invalidate(folder)
+            discard()
 
 
 def gate_slots(env: Mapping[str, str], which: Callable[[str], str | None] = shutil.which) -> int:
@@ -381,7 +441,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--root", type=Path, default=Path.home() / "Workspaces", help="the consumers' parent folder (default ~/Workspaces)")
     parser.add_argument("--config", type=Path, default=CONFIG, help="the consumer list")
     parser.add_argument("--consumer", action="append", default=[], help="consumer to trial (repeatable; default: a2kay)")
-    parser.add_argument("--fresh", action="store_true", help="force a full trial instead of reusing a green trial")
+    parser.add_argument("--fresh", action="store_true", help="replace any kept upgrade and force a full trial")
     parser.add_argument(
         "--preview", action="store_true", help="apply without verification; force non-test gate steps without a gate test slot"
     )
@@ -400,7 +460,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     full = args.config.resolve() == CONFIG and [c.name for c in consumers] == ["a2kay"]
 
     def execute(mode: str) -> Record:
-        return replay(SHELF, args.ref, consumers, args.root, real_commands(SHELF / RECORD_DIR, mode=mode))
+        commands = replace(real_commands(SHELF / RECORD_DIR, mode=mode), fresh=args.fresh, config=args.config)
+        return replay(SHELF, args.ref, consumers, args.root, commands)
 
     if not args.preview and not args.fresh and full:
         record = replay_reuse.run(SHELF, args.ref, consumers, args.root, execute)

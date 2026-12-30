@@ -200,6 +200,8 @@ def test_only_a_normal_full_config_cli_run_can_reuse_a_trial(tmp_path: Path, mon
     selections: list[list[str]] = []
 
     def execute(shelf: Path, ref: str, selected: list[cr.Consumer], root: Path, commands: cr.Commands) -> cr.Record:
+        assert commands.fresh is (option == "fresh")
+        assert commands.config is not None
         selections.append([c.name for c in selected])
         modes.append(commands.mode)
         return record("a" * 40, "b" * 40)

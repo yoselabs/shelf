@@ -76,8 +76,9 @@ def test_a_git_failure_is_flagged_with_its_stderr_and_the_other_consumers_stay_o
     record = cr.replay(fake_shelf(tmp_path), "HEAD", consumers("good", "broken"), root, commands(tmp_path, "ok"))
     assert record["consumers"]["good"]["flags"] == []
     [flag] = record["consumers"]["broken"]["flags"]
-    assert "worktree add" in flag
-    assert "invalid reference: origin/main" in flag
+    assert "git" in flag
+    assert "origin/main" in flag
+    assert "fatal:" in flag
     assert record["green"] is False
 
 
