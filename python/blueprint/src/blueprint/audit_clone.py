@@ -40,7 +40,7 @@ def runs_in_clone(chk: Check) -> bool:
 
 
 def clone_head(ctx: Context, dest: Path, *, checkout: bool) -> subprocess.CompletedProcess[str] | None:
-    return ctx.run_fresh(
+    cloned = ctx.run_fresh(
         "git",
         "-c",
         f"core.hooksPath={os.devnull}",
@@ -52,6 +52,36 @@ def clone_head(ctx: Context, dest: Path, *, checkout: bool) -> subprocess.Comple
         timeout=300,
         env={**ctx.env, "GIT_LFS_SKIP_SMUDGE": "1"},
     )
+    if cloned is None or cloned.returncode != 0:
+        return cloned
+    refs = ctx.run_fresh("git", "for-each-ref", "--format=%(refname) %(symref)", "refs/remotes/origin/")
+    if refs is None or refs.returncode != 0:
+        return refs
+    if not refs.stdout:
+        return cloned
+    commands: list[tuple[str, ...]] = [
+        ("update-ref", "--no-deref", "-d", "refs/remotes/origin/HEAD"),
+        (
+            "fetch",
+            "--quiet",
+            "--no-tags",
+            "--no-write-fetch-head",
+            "--no-recurse-submodules",
+            "--no-auto-maintenance",
+            "--prune",
+            str(ctx.repo),
+            "+refs/remotes/origin/*:refs/remotes/origin/*",
+        ),
+    ]
+    for line in refs.stdout.splitlines():
+        ref, _, target = line.partition(" ")
+        if target:
+            commands.append(("symbolic-ref", ref, target))
+    for argv in commands:
+        done = ctx.run_fresh("git", "-c", f"core.hooksPath={os.devnull}", *argv, cwd=dest, timeout=300)
+        if done is None or done.returncode != 0:
+            return done
+    return cloned
 
 
 def snapshot(ctx: Context, folder: Path) -> bool:
