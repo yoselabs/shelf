@@ -5,10 +5,11 @@ from pathlib import Path
 from blueprint import sample_data
 from blueprint.model import SKIP_DIRS, Context, Finding, FixedBy, check, failing, not_applicable, passing, walk
 from blueprint.projects import fixture_roots
+from blueprint.tools import pin_project
 from blueprint.tools import uv as uv_tool
 
 _ID = "layout.no-stray-pyproject"
-_STATEMENT = "a pyproject.toml has Python code under it; with none it is deprecated and removed (ADR 0042)"
+_STATEMENT = "a pyproject.toml has Python code under it or pins Blueprint in the checks tooling project (ADR 0042)"
 _DEPTH = 4
 _NOT_OURS = frozenset({"examples", "testdata", "vendor", "third_party", "site-packages"})
 
@@ -32,9 +33,9 @@ def judge(ctx: Context) -> Finding:
     ]
     if not manifests:
         return not_applicable("no pyproject.toml")
-    stray = [rel for rel in manifests if not _has_python((ctx.repo / rel).parent)]
+    stray = [rel for rel in manifests if not pin_project.owns(ctx.repo, str(Path(rel).parent)) and not _has_python((ctx.repo / rel).parent)]
     if not stray:
-        return passing("every pyproject.toml has Python code under it")
+        return passing("every pyproject.toml has Python code under it or pins Blueprint tooling")
     removals = " ".join(
         stray
         + [

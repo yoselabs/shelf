@@ -4,18 +4,18 @@ import json
 import re
 import sys
 import tempfile
-from contextlib import nullcontext
-from dataclasses import dataclass, field, replace
+from contextlib import contextmanager, nullcontext
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from child_env import NotFound, find
 from gate_runner import machine_history
-from gate_runner.gate_lease import cpu_share
 from gate_runner.git_env import without_git_location
-from gate_runner.plan import detect, pool_decision, serial_slot
+from gate_runner.plan import Resources, detect, pool_decision, serial_slot
 from gate_runner.plan import limiter as pool_line
 from gate_runner.plan import workers as plan_workers
+from gate_runner.pool_claims import Pool, cpu_activity, reserve
 from stream_proc import run as run_process
 
 from gate_runner_python._toml import items, strs, table
@@ -24,7 +24,7 @@ from gate_runner_python.lanes_plugin import LANES
 from gate_runner_python.toolchain import argv
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Generator, Mapping, Sequence
 
 __all__ = ["RELEASE_CAP", "STAGE_IDLE_S", "STAGE_STALL_S", "Outcome", "Stage", "failed_suites", "run_tests"]
 
@@ -159,38 +159,56 @@ def _lanes(path: str) -> tuple[set[str], tuple[str, ...] | None]:
     return set(strs(found.get("lanes"))), strs(found.get("deferred")) if "deferred" in found else None
 
 
+@contextmanager
 def _sized_pool(
     count: int,
-    workers: int | None,
+    limits: tuple[int | None, int | None],
     on_output: Callable[[str], None] | None,
     *,
     env: Mapping[str, str],
-    grow_to: int | None = None,
-) -> int:
+    activity: Callable[[Path], float] = cpu_activity,
+) -> Generator[Pool]:
+    workers, grow_to = limits
     if count <= _SERIAL_SIZE:
-        _record_pool(env, {"workers": 1, "tests": count, "cores": None, "load": None, "fair_share": None, "limited_by": "small selection"})
-        return 1
-    resources = detect()
-    try:
-        share = cpu_share(resources.cpus, env)
-    except OSError as error:
-        message = f"pool: test lease folder unavailable ({error}); using load-based sizing"
+        _record_pool(
+            env,
+            {
+                "workers": 1,
+                "tests": count,
+                "cores": None,
+                "load": None,
+                "fair_share": None,
+                "source": None,
+                "busy": None,
+                "claimed": None,
+                "starting": None,
+                "limited_by": "small selection",
+            },
+        )
+        yield Pool(1, Resources(1, 0), env)
+        return
+
+    def say(message: str) -> None:
         if on_output is None:
             _say(message)
         else:
             on_output(message + "\n")
-        share = None
-    sizing = {} if workers is None else {"cap": workers, "per_worker_tests": 1}
-    if grow_to is not None:
-        free = plan_workers(count, resources, cap=grow_to, per_worker_tests=1, ram_per_worker_gb=RELEASE_RAM_GB) == grow_to
-        sizing = {"cap": grow_to if free else min(workers or grow_to // 2, grow_to), "per_worker_tests": 1}
-        if share is not None:
-            sizing["cap"] = min(share, plan_workers(count, resources, **sizing))
-    resources = replace(resources, fair_share=share)
-    _record_pool(env, pool_decision(count, resources, **sizing))
-    if on_output is not None:
-        on_output(pool_line(count, resources, **sizing) + "\n")
-    return plan_workers(count, resources, **sizing)
+
+    def bounds(resources: Resources) -> dict[str, int]:
+        sizing = {} if workers is None else {"cap": workers, "per_worker_tests": 1}
+        if grow_to is not None:
+            free = plan_workers(count, resources, cap=grow_to, per_worker_tests=1, ram_per_worker_gb=RELEASE_RAM_GB) == grow_to
+            sizing = {"cap": grow_to if free else min(workers or grow_to // 2, grow_to), "per_worker_tests": 1}
+        return sizing
+
+    def size(resources: Resources) -> int:
+        return plan_workers(count, resources, **bounds(resources))
+
+    with reserve(detect(), env, size, say, activity=activity) as pool:
+        sizing = bounds(pool.resources)
+        _record_pool(env, pool_decision(count, pool.resources, **sizing))
+        say(pool_line(count, pool.resources, **sizing))
+        yield pool
 
 
 def _record_pool(env: Mapping[str, str], decision: Mapping[str, object]) -> None:
@@ -299,6 +317,7 @@ def run_tests(
     progress: Path | None = None,
     grow_to: int | None = None,
     command: Sequence[str] | None = None,
+    activity: Callable[[Path], float] = cpu_activity,
 ) -> Outcome:
     env = {k: v for k, v in without_git_location(env).items() if k != "PYTHONDONTWRITEBYTECODE"}
     retry_name = env.pop("BLUEPRINT_RELEASE_RETRY", None)
@@ -307,53 +326,54 @@ def run_tests(
     if retry is not None:
         retry.unlink(missing_ok=True)
     lanes = set(LANES)
-    pool = _sized_pool(_size(selected, cwd), workers, on_output, env=env, grow_to=grow_to)
-    stages: list[Stage] = []
-    results = _Results()
-    scratch = tempfile.TemporaryDirectory()
-    env = {"PYTEST_DEBUG_TEMPROOT": scratch.name, **env}
-    for name, alone in _STAGES:
-        if name != "parallel" and name not in lanes:
-            continue
-        cmd = [
-            *(argv("pytest", cwd) if command is None else command),
-            "-p",
-            "no:cacheprovider",
-            "-q",
-            "-p",
-            "gate_runner_python.lanes_plugin",
-            f"--gate-runner-lane={name}",
-            f"--gate-runner-durations={scratch.name}/{name}.json",
-            f"--gate-runner-outcomes={scratch.name}/{name}.outcomes.json",
-            f"--gate-runner-lanes={scratch.name}/{name}.lanes.json",
-            *extra,
-        ]
-        if pool > 1 and not alone and not any(word == "-n" or word.startswith(("-n", "--numprocesses")) for word in extra):
-            cmd += ["-n", str(pool)]
-        if progress is not None:
-            cmd.append(f"--gate-runner-progress={results.reporting(progress, paths, cwd)}")
-        forward = None if on_output is None else Forward(on_output)
-        slot = serial_slot(env=env, label=f"gate in {cwd}: {name}", say=_say) if alone else nullcontext(env)
-        with slot as child:
-            result = run_process(
-                _niced([*cmd, *selected], nice, child),
-                cwd=cwd,
-                env=child,
-                on_stdout_chunk=None if forward is None else forward.feed,
-                on_stderr=on_output,
-                timeout=wall,
-                idle=idle,
-                stall=stall or None,
-            )
-        if forward is not None:
-            forward.close()
-        stages.append(Stage(name, result.returncode, result.secs, result.timed_out))
-        seen, early = results.record(stages[-1], scratch.name, on_output)
-        if name == "parallel":
-            lanes = seen
-        if early or (result.timed_out and name == "parallel"):
-            break
-    scratch.cleanup()
-    if retry is not None:
-        results.save_retry(retry, paths, cwd)
-    return results.outcome(stages, paths, cwd)
+    with (
+        _sized_pool(_size(selected, cwd), (workers, grow_to), on_output, env=env, activity=activity) as pool,
+        tempfile.TemporaryDirectory() as scratch,
+    ):
+        stages: list[Stage] = []
+        results = _Results()
+        env = {"PYTEST_DEBUG_TEMPROOT": scratch, **{k: v for k, v in pool.env.items() if k not in {"GATE_DETAIL_DIR", "GATE_STEP"}}}
+        for name, alone in _STAGES:
+            if name != "parallel" and name not in lanes:
+                continue
+            cmd = [
+                *(argv("pytest", cwd) if command is None else command),
+                "-p",
+                "no:cacheprovider",
+                "-q",
+                "-p",
+                "gate_runner_python.lanes_plugin",
+                f"--gate-runner-lane={name}",
+                f"--gate-runner-durations={scratch}/{name}.json",
+                f"--gate-runner-outcomes={scratch}/{name}.outcomes.json",
+                f"--gate-runner-lanes={scratch}/{name}.lanes.json",
+                *extra,
+            ]
+            if pool.workers > 1 and not alone and not any(word == "-n" or word.startswith(("-n", "--numprocesses")) for word in extra):
+                cmd += ["-n", str(pool.workers)]
+            if progress is not None:
+                cmd.append(f"--gate-runner-progress={results.reporting(progress, paths, cwd)}")
+            forward = None if on_output is None else Forward(on_output)
+            slot = serial_slot(env=env, label=f"gate in {cwd}: {name}", say=_say) if alone else nullcontext(env)
+            with slot as child:
+                result = run_process(
+                    _niced([*cmd, *selected], nice, child),
+                    cwd=cwd,
+                    env=child,
+                    on_stdout_chunk=None if forward is None else forward.feed,
+                    on_stderr=on_output,
+                    timeout=wall,
+                    idle=idle,
+                    stall=stall or None,
+                )
+            if forward is not None:
+                forward.close()
+            stages.append(Stage(name, result.returncode, result.secs, result.timed_out))
+            seen, early = results.record(stages[-1], scratch, on_output)
+            if name == "parallel":
+                lanes = seen
+            if early or (result.timed_out and name == "parallel"):
+                break
+        if retry is not None:
+            results.save_retry(retry, paths, cwd)
+        return results.outcome(stages, paths, cwd)

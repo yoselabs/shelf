@@ -1,0 +1,109 @@
+from __future__ import annotations
+
+import difflib
+import tomllib
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from blueprint import agents_docs, findings, parts_folder, shelf_manifest_scan, shelf_snapshot, shelf_sources, upgrade_steps
+from blueprint.concerns.python import setup as python_setup
+from blueprint.model_walk import walk
+from blueprint.profile import detect, load_state
+from blueprint.release_inventory import Inventory
+from blueprint.stack_manifests import python_stack_folder
+from blueprint.tools import node_dependencies, python_dependencies
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+
+def fresh(repo: Path) -> bool:
+    if any((repo / folder).is_dir() for folder in (parts_folder.FOLDER, parts_folder.LEGACY)):
+        return False
+    if (repo / findings.RECORD).is_file() or load_state(repo).waivers:
+        return False
+    for path in walk(repo, python_dependencies.PROJECT):
+        data = tomllib.loads(path.read_text())
+        if python_dependencies.adopted(data, shelf_manifest_scan.requirement_values(data)):
+            return False
+    return True
+
+
+def planned(repo: Path) -> dict[str, str]:
+    if not fresh(repo):
+        return {}
+    profile = detect(repo, load_state(repo))
+    if not set(profile.stacks) & python_dependencies.SUPPORTED:
+        return {}
+    folders = {folder for stack, folder in profile.stack_folders if stack in python_dependencies.STACKS}
+    wanted = python_dependencies.requirements(shelf_snapshot.packaged_versions())
+    changes = {
+        **python_dependencies.repo_plan(repo, folders, python_stack_folder(repo), wanted, _shelf_sources()),
+        **node_dependencies.repo_plan(repo, profile.stacks, profile.stack_folders),
+    }
+    return python_setup.files(repo, changes) if set(profile.stacks) & python_dependencies.STACKS else changes
+
+
+def _shelf_sources() -> dict[str, dict[str, str]]:
+    inventory = Inventory.from_json(shelf_snapshot.INVENTORY.read_text())
+    packages = {package.name: package.dependencies for package in inventory.packages}
+    return {
+        name: {
+            "git": shelf_sources.canonical_url(),
+            "subdirectory": shelf_snapshot.subdirectory(name),
+            "tag": shelf_sources.snapshot_tag(),
+        }
+        for name in python_dependencies.shelf_packages(packages)
+    }
+
+
+def diffs(repo: Path) -> dict[str, str]:
+    changes = planned(repo)
+    found = {
+        name: "\n".join(
+            difflib.unified_diff(
+                (path.read_text() if (path := repo / name).is_file() else "").splitlines(),
+                after.splitlines(),
+                f"a/{name}",
+                f"b/{name}",
+                lineterm="",
+            )
+        )
+        for name, after in changes.items()
+    }
+    for argv, folder in _commands(repo, changes):
+        name = next(iter(changes))
+        found[name] += f"\nthen run in {folder.relative_to(repo).as_posix()}: {' '.join(argv)}"
+    return found
+
+
+def _commands(repo: Path, changes: Mapping[str, str]) -> list[tuple[tuple[str, ...], Path]]:
+    manifests = tuple(name for name in changes if name.endswith(python_dependencies.PROJECT))
+    owners = upgrade_steps.lock_owners(repo, manifests)
+    return [*python_dependencies.commands(repo, owners), *node_dependencies.commands(repo, changes)]
+
+
+def steps(repo: Path) -> list[str]:
+    return [f"dev dependencies in {name}" for name in diffs(repo)]
+
+
+def write(repo: Path, env: Mapping[str, str], *, commands: bool) -> list[str]:
+    changes = planned(repo)
+    for name in changes:
+        agents_docs.require_writable(repo, name)
+    for name, text in changes.items():
+        (repo / name).parent.mkdir(parents=True, exist_ok=True)
+        (repo / name).write_text(text, encoding="utf-8")
+    if commands:
+        for argv, folder in _commands(repo, changes):
+            asked = (
+                {
+                    **env,
+                    "MISE_IGNORED_CONFIG_PATHS": str(Path(env["HOME"]) / ".config" / "mise"),
+                    "MISE_SYSTEM_CONFIG_FILE": "/nonexistent/mise/config.toml",
+                }
+                if argv[0] == "mise"
+                else env
+            )
+            upgrade_steps.run_process(argv, cwd=folder, env=asked)
+    return list(changes)

@@ -8,7 +8,7 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from blueprint import approvals, code_files, escape_ledger, escape_scan, findings
-from blueprint.design_rules import design_ast
+from blueprint.design_rules import design_ast, node_generated
 from blueprint.tools.languages import ENDINGS
 
 if TYPE_CHECKING:
@@ -19,7 +19,14 @@ if TYPE_CHECKING:
     from blueprint.escape_scan import Key
 
 RECORD = findings.RECORD
-REGISTRY = ("blueprint.design_rules.node_env", "blueprint.design_rules.node_behavior")
+REGISTRY = (
+    "blueprint.design_rules.node_env",
+    "blueprint.design_rules.node_behavior",
+    "blueprint.design_rules.node_coverage_sources",
+    "blueprint.design_rules.node_features",
+    "blueprint.design_rules.node_repositories",
+    "blueprint.design_rules.node_contracts",
+)
 _COMMAND = "blueprint apply"
 
 
@@ -43,6 +50,7 @@ def modules() -> tuple[RuleModule, ...]:
 
 def scan(repo: Path, files: Sequence[str], all_files: Sequence[str]) -> dict[Key, tuple[str, ...]]:
     whole = code_files.authored([path for path in all_files if (repo / path).is_file() and not (repo / path).is_symlink()], repo)
+    whole = node_generated.authored(repo, whole)
     authored = [path for path in files if path in whole and ENDINGS.get(PurePosixPath(path).suffix) == code_files.NODE]
     hits = design_ast.scan(repo, [path for path in whole if ENDINGS.get(PurePosixPath(path).suffix) == code_files.NODE])
     found: dict[Key, tuple[str, ...]] = {}

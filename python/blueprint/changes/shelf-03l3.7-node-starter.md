@@ -1,0 +1,2 @@
+- Add a root-service Node starter with Fastify 5, Zod 4 request and reply schemas, a framework-free greetings service, and one HTTP test. Node 24 runs TypeScript directly; pnpm 10, blueprint's Biome and TypeScript bases, Knip, dependency-cruiser and Vitest coverage configure the checks without a build step.
+- Recognize dependency-cruiser's three standard JavaScript config filenames as tool configuration rather than application sources requiring test coverage.

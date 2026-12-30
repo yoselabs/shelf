@@ -10,6 +10,7 @@ typecheck = ["*"]
 deps = ["*.py", "*.pyi", "*pyproject.toml", "*uv.lock", ".python-version"]
 arch = ["*.py", "*.pyi", "*pyproject.toml", "*uv.lock", "*.importlinter"]
 scripts = ["*.sh", "*.bash", "*.bats", "*.ksh", "*.shellcheckrc", "*.config/blueprint.toml"]
+shell-test = ["*.sh", "*.bash", "*.bats", "*.config/blueprint.toml", "mise.*", "*config/mise.*"]
 js-lint = ["*.js", "*.mjs", "*.cjs", "*.jsx", "*.ts", "*.tsx", "*.mts", "*.cts", "mise.*", "*config/mise.*", "*.config/rule-floor.json", "*.config/blueprint.toml", "*.config/blueprint/*.base.json", "*biome.json*", "*package.json", "*tsconfig*.json"]
 # stdlib-shadow reads every Python file (and the package folders their `__init__.py` make) and the repo's allowlist; dep-audit reads the
 # lock, the manifests that decide what it holds, and the repo's dated exceptions (it asks the advisory service, so it also runs on `check-all`).
@@ -20,7 +21,7 @@ protected = ["*"]
 dep-audit = ["*uv.lock", "*pyproject.toml", "*.config/dep-audit/*"]
 # The node steps: the node folder (`@NODE@/*`, rendered) and the pinned node and tools (mise.toml, mise.lock).
 # The image tools read the Dockerfiles, the compose files, their configs and the pinned tools (mise.toml, mise.lock).
-images = ["*Dockerfile*", "*Containerfile*", "*compose*", ".dockerignore", "*.hadolint.yaml", "*.dclintrc*", "*dclint.config.js", "*.yamlfmt*", "*config/hadolint.yaml", "*config/yamlfmt.yaml", "*config/dclintrc*", "mise.*", "*config/mise.*"]
+images = ["*Dockerfile*", "*Containerfile*", "*compose*", "*blueprint.toml", ".dockerignore", "*.hadolint.yaml", "*.yamlfmt*", "*config/hadolint.yaml", "*config/yamlfmt.yaml", "mise.*", "*config/mise.*"]
 # The workflows step reads the workflows and the pinned actionlint.
 workflows = [".github/workflows/*", "mise.*", "*config/mise.*"]
 ui-lint = ["@NODE@/*", "mise.*", "*config/mise.*", "*.config/rule-floor.json", "*.config/blueprint.toml", "*.config/blueprint/*.base.json", "*biome.json*", "*tsconfig*.json", "*package.json"]

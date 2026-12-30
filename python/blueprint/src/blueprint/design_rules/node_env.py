@@ -3,6 +3,8 @@ from __future__ import annotations
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
+from blueprint.design_rules.node_sources import is_config, is_test
+
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from pathlib import Path
@@ -11,7 +13,6 @@ if TYPE_CHECKING:
     from blueprint.escape_scan import Key
 
 RULES = ("node-env-outside-settings",)
-_TEST_FOLDERS = frozenset({"test", "tests", "__tests__"})
 
 
 def scan(_repo: Path, files: Sequence[str], _all_files: Sequence[str], hits: Sequence[Hit]) -> Mapping[Key, tuple[str, ...]]:
@@ -22,7 +23,7 @@ def scan(_repo: Path, files: Sequence[str], _all_files: Sequence[str], hits: Seq
         rule = hit.rule.removesuffix("-tsx")
         if rule not in RULES or hit.path not in selected or path.stem in {"settings", "config"}:
             continue
-        if not _TEST_FOLDERS.isdisjoint(path.parts) or path.stem.endswith((".test", ".spec")) or ".config." in path.name:
+        if is_test(hit.path) or is_config(hit.path):
             continue
         key = rule, hit.path
         found[key] = (*found.get(key, ()), f"{hit.path}:{hit.line}: {hit.message}")

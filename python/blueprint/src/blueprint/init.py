@@ -12,12 +12,13 @@ from blueprint import (
     agents_block,
     agents_docs,
     config,
-    facts,
     floor,
     floor_adoption,
     floor_pins,
+    gate_dependencies,
     hook_config,
     init_hooks,
+    install_process,
     node_gate,
     parts_folder,
     pinned_render,
@@ -31,15 +32,20 @@ from blueprint import (
 from blueprint.approvals import local_today
 from blueprint.concerns.mise import tool_pins
 from blueprint.concerns.python import marker_contracts
+from blueprint.concerns.python import setup as python_setup
 from blueprint.concerns.stacks.profile_data import load_profiles, profile_for
 from blueprint.design_rules import node_design
 from blueprint.floor import adopt
 from blueprint.model import Context, toml_table, without_git_location
+from blueprint.model_walk import walk_cache
 from blueprint.profile import detect, load_state
 from blueprint.protected import APPROVED_ENV
 from blueprint.stack_manifests import python_stack_folder
 from blueprint.tools import mise as mise_tool
+from blueprint.tools import node_commands as node_tool
+from blueprint.tools import pin_project
 from blueprint.tools import ruff as ruff_tool
+from blueprint.tools import uv as uv_tool
 from blueprint.tools.pyrefly import FILE as PYREFLY_FILE
 
 if TYPE_CHECKING:
@@ -52,13 +58,11 @@ if TYPE_CHECKING:
 
 RECIPES = init_hooks.RECIPES
 RECIPE_TARGETS = {
-    "compose": (("compose_policy.rego", "policy/compose.rego"),),
     "dotnet": (("check_coverage.py", "tools/check_coverage.py"),),
     "godot": (("check_godot.py", "tools/check_godot.py"), ("godot-test.just", "tools/godot-test.just")),
     "unity": (("unity_integrity.py", "tools/unity_integrity.py"),),
 }
 _PYTHON = {"python-uv", "python"}
-_TOOL_TIMEOUT = 300
 _EXTENDS = "the rule floor's extends lines in the linter and type checker configs"
 
 
@@ -112,9 +116,9 @@ def _planned_preset(repo: Path) -> tuple[str, list[str]]:
 
 def _launch(argv: list[str], repo: Path, env: Mapping[str, str]) -> str | None:
     try:
-        done = subprocess.run(argv, cwd=repo, env=dict(env), capture_output=True, text=True, check=False, timeout=_TOOL_TIMEOUT)
+        done = install_process.capture(argv, cwd=repo, env=env)
     except subprocess.TimeoutExpired:
-        return f"timed out after {_TOOL_TIMEOUT}s"
+        return f"timed out after {install_process.LIMIT}s"
     return None if done.returncode == 0 else done.stderr.strip()
 
 
@@ -156,12 +160,11 @@ def _write_recipes(repo: Path, names: tuple[str, ...]) -> list[str]:
 
 
 def _kinds(profile: Profile) -> tuple[str, ...]:
-    names = (*profile.stacks, *(name for name, _ in profile.frameworks))
-    return names if facts.is_deployed(profile) else tuple(n for n in names if n != "compose")
+    return (*profile.stacks, *(name for name, _ in profile.frameworks))
 
 
 def _installed_version(tool: str, env: Mapping[str, str], repo: Path) -> str | None:
-    argv = tool_pins.VERSION_ARGV.get(tool)
+    argv = ("gitleaks", "version") if tool == "gitleaks" else tool_pins.VERSION_ARGV.get(tool)
     if argv is None or shutil.which(argv[0], path=env.get("PATH")) is None:
         return None
     asked = {**env, **mise_tool.NO_AUTO_INSTALL}
@@ -170,13 +173,17 @@ def _installed_version(tool: str, env: Mapping[str, str], repo: Path) -> str | N
 
 
 def _mise_needed(repo: Path, profile: Profile, env: Mapping[str, str]) -> dict[str, str]:
-    return tool_pins.needed(Context(repo=repo, profile=profile, env=dict(env)))
+    needed = tool_pins.needed(Context(repo=repo, profile=profile, env=dict(env)))
+    if _PYTHON & set(profile.stacks) and gate_dependencies.fresh(repo):
+        needed.update(dict.fromkeys(python_setup.INITIAL_TOOLS, "the initial Python gate"))
+    return needed
 
 
-def _write_mise(repo: Path, profile: Profile, env: Mapping[str, str], *, commands: bool) -> list[str]:
-    lines = [
-        floor_pins.line(tool, version) for tool in _mise_needed(repo, profile, env) if (version := _installed_version(tool, env, repo))
-    ]
+def _write_mise(repo: Path, profile: Profile, env: Mapping[str, str], *, commands: bool, hooks: bool) -> list[str]:
+    needed = _mise_needed(repo, profile, env)
+    if hooks and _PYTHON & set(profile.stacks) and gate_dependencies.fresh(repo):
+        needed["prek"] = "the initial Python hooks"
+    lines = [floor_pins.line(tool, version) for tool in needed if (version := _installed_version(tool, env, repo))]
     if not lines:
         return []
     (repo / ".config").mkdir(exist_ok=True)
@@ -240,17 +247,22 @@ def _floor_steps(repo: Path, env: Mapping[str, str]) -> list[str]:
     return [*extends, floor_adoption.LABEL, *marker_contracts.marker_breaks(repo, today, env)]
 
 
+@walk_cache()
 def plan_steps(
     repo: Path, stacks: tuple[str, ...], env: Mapping[str, str], *, hooks: bool, beads: bool, drift: Sequence[str] | None = None
 ) -> list[str]:
+    drift = pinned_render.drift(repo, env) if drift is None else drift
     profile = detect(repo, load_state(repo))
     steps: list[str] = []
+    if node_tool.LANGUAGE in stacks and not _PYTHON & set(stacks) and not pin_project.existing(repo):
+        steps.append(f"{pin_project.LABEL} ({pin_project.FOLDER}/{uv_tool.PROJECT})")
     if any(name != config.STATE_FILE for name in config.state_files(repo)):
         steps.append("the blueprint state file in .config/blueprint.toml")
-    if pinned_render.drift(repo, env) if drift is None else drift:
+    if drift:
         steps.append("the justfile parts (.config/blueprint/*.just)")
     if _PYTHON & set(stacks) and _preset_text(repo)[1]:
         steps.append("the linter preset tables absent from pyproject.toml")
+    steps += gate_dependencies.steps(repo)
     steps += _floor_steps(repo, env)
     steps += node_design.plan(repo)
     if _recipes_missing(repo, _kinds(profile)):
@@ -277,13 +289,16 @@ def _apply(
     taken: frozenset[str],
     commands: bool,
 ) -> list[str]:
-    written = list(moved)
+    written = [*moved, *pin_project.write(repo, steps, shelf_sources.canonical_url(), shelf_sources.snapshot_tag())]
     if floor_adoption.MODULES_LABEL in steps:
         written += floor_adoption.declare_modules(repo, local_today())
     text, names = planned_preset
     if names:
         (repo / "pyproject.toml").write_text(text, encoding="utf-8")
         written.append(f"pyproject.toml ({', '.join(names)})")
+    if any(s.startswith(mise_tool.CONFIG) for s in steps):
+        written += _write_mise(repo, detect(repo, load_state(repo)), env, commands=commands, hooks=hooks)
+    written += gate_dependencies.write(repo, env, commands=commands)
     if written or any(s.startswith("the justfile") for s in steps):
         written += render.write(repo, taken)
     if _EXTENDS in steps:
@@ -296,15 +311,13 @@ def _apply(
         written += _write_hooks(repo, env, commands=commands)
     if commands and any(s.startswith("beads") for s in steps):
         written += _write_beads(repo, env)
-    if any(s.startswith(mise_tool.CONFIG) for s in steps):
-        written += _write_mise(repo, detect(repo, load_state(repo)), env, commands=commands)
     return written
 
 
 def _preflight(repo: Path, steps: list[str], env: Mapping[str, str], planned_preset: tuple[str, list[str]]) -> None:
     config.validate_state_move(repo)
     render.preflight(repo, pyproject_text=planned_preset[0] if planned_preset[1] else None)
-    targets: list[str] = []
+    targets = pin_project.targets(repo, steps)
     if legacy := [name for name in config.state_files(repo) if name != config.STATE_FILE]:
         targets.append(config.STATE_FILE)
         agents_docs.require_removable(repo, legacy[0])
@@ -329,6 +342,7 @@ def _preflight(repo: Path, steps: list[str], env: Mapping[str, str], planned_pre
         targets += [".gitignore", ".gitattributes"]
     if any(s.startswith(mise_tool.CONFIG) for s in steps):
         targets += _mise_targets(repo, steps, env)
+    targets += list(gate_dependencies.planned(repo))
     for target in targets:
         agents_docs.require_writable(repo, target)
 

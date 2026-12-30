@@ -4,6 +4,8 @@ import re
 from collections import defaultdict
 from typing import TYPE_CHECKING
 
+from blueprint.design_rules.node_sources import is_test
+
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence
     from pathlib import Path
@@ -156,7 +158,7 @@ def boolean_behavior(parts: list[str]) -> bool:
 
 
 def fixed_wait(parts: list[str], path: str) -> bool:
-    if not re.search(r"(^|/)(__tests__|tests?|e2e)(/|$)|\.(test|spec)\.", path):
+    if not is_test(path):
         return False
     for at, part in enumerate(parts):
         if (

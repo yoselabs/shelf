@@ -69,7 +69,7 @@ def _the_cli_runs_with_the_repos_fake_tools(repo: Repo, monkeypatch: pytest.Monk
 
 def _a_repo_apply_writes_to(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v1")
-    repo.write("pyproject.toml", _PY + _PIN)
+    repo.write("pyproject.toml", _PY + '[dependency-groups]\ndev = ["blueprint"]\n' + _PIN)
     repo.write("uv.lock", "version = 1\n")
     repo.write(".config/mise.toml", "[tools]\n")
     repo.write(".claude/settings.json", '{"permissions": {"allow": ["Bash(ls)"]}}\n')

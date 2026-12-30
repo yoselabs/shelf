@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from blueprint import allow_cleanup, apply, audit_clone, init, mise_trust, reconcile, waiver_cleanup
 from blueprint.audit_memory import Answers
 from blueprint.model import Context
+from blueprint.model_walk import walk_cache
 from blueprint.profile import detect, load_state
 
 if TYPE_CHECKING:
@@ -26,6 +27,7 @@ def _as_it_is(found: Run) -> Planned:
     return Planned(found, tuple(found.rows))
 
 
+@walk_cache()
 def _has_writes(repo: Path, env: Mapping[str, str], drift: Sequence[str]) -> bool:
     profile = detect(repo, load_state(repo))
     return bool(reconcile.candidates(repo)) or bool(

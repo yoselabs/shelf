@@ -1,0 +1,29 @@
+id: node-design-import
+language: typescript
+severity: hint
+message: Resolve module dependencies for Node design rules.
+rule:
+  any:
+    - kind: import_statement
+    - all:
+        - kind: export_statement
+        - has:
+            field: source
+            kind: string
+    - pattern: require($MODULE)
+    - pattern: import($MODULE)
+---
+id: node-design-import-tsx
+language: tsx
+severity: hint
+message: Resolve module dependencies for Node design rules.
+rule:
+  any:
+    - kind: import_statement
+    - all:
+        - kind: export_statement
+        - has:
+            field: source
+            kind: string
+    - pattern: require($MODULE)
+    - pattern: import($MODULE)

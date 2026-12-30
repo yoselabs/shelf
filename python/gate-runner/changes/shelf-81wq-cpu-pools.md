@@ -1,0 +1,4 @@
+- Sized test pools use cached affinity-only `/proc/stat` busy cores and locked live worker claims beside gate leases; peer fair share is an additional ceiling. Claims release on completion or failure and nested runners reuse the parent reservation. Unavailable measurement or claims report a load-based fallback; pool notices and history add source, busy, claimed and starting.
+- `pool_claims.reserve_jobs(count, env, say)` sizes non-pytest work with the same CPU activity, RAM and live claims as tests. A saturated machine leaves one worker.
+- Pool claims use lifetime file locks rather than PID liveness, so crashed pools lose their reservations. Claims younger than ten seconds are added to busy cores before taking the maximum with all claims.
+- Pool coordination locks never wait; contention reports the fallback.

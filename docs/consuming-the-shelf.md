@@ -7,8 +7,8 @@ projects) the linter reference. The full agent behaviour lives in one place —
 exists.
 
 **To onboard a project, run bare `uv run blueprint`, then `uv run blueprint apply --approve DIGEST`** in its root (a dev dependency pinned by git tag; no shelf clone). It detects the
-stack, audits, then writes only what is missing: the justfile parts, the linter preset tables, the
-stack's recipe files, and the hook config with `prek install` (`no-hooks = true` under `[settings]` in `.config/blueprint.toml` skips both). It never overwrites a file you have, and ends with
+stack, audits, then applies the reviewed setup: the justfile parts, the linter preset tables, the
+stack's recipe files, and the hook config with `prek install` (`no-hooks = true` under `[settings]` in `.config/blueprint.toml` skips both). It updates owned generated files, refuses uncommitted edits to files it must change, and ends with
 the rows it could not set up. It also writes `.config/mise.toml` (the tools the repo runs, at the versions found on PATH) and runs `mise lock`. Beads is opt-in: `[settings] beads = true` in `.config/blueprint.toml` makes `apply` run `bd init --skip-hooks` (see `runbooks/adopt-beads.md`). Not done by `apply`: the shelf git+tag dependencies of §1 (it points at
 the catalog) and the resolver block of §3; bare `blueprint` lists what is still missing. This file stays the reference
 for *what* each piece is and *why*. `docs/runbooks/onboard-a-consumer.md` covers the broader adoption sweep.
@@ -17,7 +17,7 @@ for *what* each piece is and *why*. `docs/runbooks/onboard-a-consumer.md` covers
 
 ```toml
 # <project>/pyproject.toml  →  [tool.uv.sources]
-any-llm = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/any-llm", tag = "anyllm-v0.1.0" }
+any-llm = { git = "https://github.com/yoselabs/shelf", subdirectory = "python/any-llm", tag = "<released-tag>" }
 ```
 
 `uv.lock` pins the commit, so the project clones + builds anywhere. Never commit a local `{ path = … }`
@@ -39,8 +39,8 @@ shelf's own repo and went unnoticed. Do not rely on a hook as the enforcement po
 Note what the gate does *not* read: your working tree. An **uncommitted** local override is the
 supported co-development workflow (§1) and stays legitimate.
 
-**The hooks are prek's** (blueprint's hook recipe, `research/hooks-and-beads.md` in the blueprint
-change). `blueprint apply` writes `.config/pre-commit-config.yaml` and runs `prek install -c .config/pre-commit-config.yaml` (prek finds no config in `.config/` by itself; every existing clone re-runs that command once after the file moves):
+**The hooks are prek's.** `blueprint apply --approve DIGEST` writes `.config/pre-commit-config.yaml` as part of the reviewed plan
+and runs `prek install -c .config/pre-commit-config.yaml` (prek finds no config in `.config/` by itself; every existing clone re-runs that command once after the file moves):
 
 | entry | stage | what it does |
 |---|---|---|
@@ -51,25 +51,9 @@ change). `blueprint apply` writes `.config/pre-commit-config.yaml` and runs `pre
 `.config/pre-commit-config.yaml` holds the hooks. A consumer recipe runs the pinned engine (`uv run blueprint ...`), never a shelf clone: `gate.recipe-calls` (ADR 0033).
 Both are the same trade the guard makes: the hook is fast feedback, `just check` is the enforcement.
 
-Idempotent. It asks git where hooks live (`git rev-parse --git-path hooks`, which honors
-`core.hooksPath`) rather than assuming `.git/hooks`, then **proves the guard blocks** by running it
-against a throwaway index before reporting success. Three outcomes, deliberately distinct:
-
-| exit | meaning |
-|:--:|---|
-| `0` | installed **and verified live** — it refused a probe |
-| `1` | refused (a foreign hook owns the slot, and the message names which tool and its extension point), or written but **not live** |
-| `2` | **could not verify** — e.g. no shelf clone found, so the hook's fail-open branch is active. Never treat this as installed. |
-
-**If your repo also uses beads, install this before `bd init`.** `bd init` chains into an existing
-native hook, but claims `core.hooksPath` when it finds none — which installs the guard dead.
-
-**Already onboarded before this existed?** Re-run it. A guard installed by the older version may be
-silently dead, and nothing in your repo will tell you; only re-running checks.
-
-**One inversion worth knowing:** where `core.hooksPath` points *inside* the working tree (beads'
-`.beads/hooks`, which `bd init` commits), the hooks are **tracked files that travel with a clone** —
-the "hooks are per-clone and cannot be committed" premise above has that exception.
+For an existing clone, re-run `prek install -c .config/pre-commit-config.yaml`, then
+`uv run blueprint --audit --concern gate` to judge the installed hooks. Initialize beads with `bd init --skip-hooks`;
+prek owns hook installation. Bare `uv run blueprint` then prints any remaining setup plan.
 
 **Using the pre-commit framework instead?** the onboarding writes `.config/pre-commit-config.yaml` for you (prek). The commit entry is `uv run blueprint gate hook` (guard, preset drift, secret scan, ruff, one process), from the `blueprint` dev dependency the onboarding adds, pinned by git tag. The shelf ships no hook repository.
 
@@ -152,7 +136,7 @@ Add `[arg('<param>', pattern='a|b')]` to a recipe whose parameter the body compa
 
 `uv lock` fails on a shelf package that no longer exists at the new tag, before the new engine can say why. So judge the pins first, with the engine at the target tag:
 
-1. `uvx --from "git+https://github.com/yoselabs/shelf@blueprint-vX.Y.Z#subdirectory=packages/blueprint" blueprint --repo . --concern stack`: the subdirectory depends on the tag (`packages/blueprint` or `python/blueprint`). `stack.shelf-sources` names each package that was **renamed** (its new name) or **removed** (what replaces it), from `shelf_sources.toml`. The target engine's release inventory supplies each package's subdirectory; an upgrade moves that path together with the tag.
+1. `uvx --from "git+https://github.com/yoselabs/shelf@blueprint-vX.Y.Z#subdirectory=python/blueprint" blueprint --repo . --concern stack`: replace the tag with the target release and verify its tree contains `python/blueprint/pyproject.toml` (historical tags may use another path). `stack.shelf-sources` names each package that was **renamed** (its new name) or **removed** (what replaces it), from `shelf_sources.toml`. The target engine's release inventory supplies each package's subdirectory; an upgrade moves that path together with the tag.
 2. A renamed package: rename the dependency, its `[tool.uv.sources]` key and `python/<name>` folder, and the module (`any_gate` becomes `gate_runner`); `blueprint apply` rewrites the pyproject lines.
 3. A removed package: move off it. Until then hold it at its own last tag (`argparse-mcp-v0.1.0`); a held removed package is not counted as a second snapshot tag.
 4. Then set every other shelf source to `blueprint-vX.Y.Z`, `uv lock`, `uv sync --locked`, `uv run blueprint gate render`, and audit.

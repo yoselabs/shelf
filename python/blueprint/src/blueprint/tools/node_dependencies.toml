@@ -1,0 +1,11 @@
+[tools]
+node = "24.22.2"
+pnpm = "10.28.0"
+
+[dependencies]
+typescript = "5.9.3"
+knip = "6.58.0"
+dependency-cruiser = "18.9.1"
+vitest = "5.1.2"
+"@vitest/coverage-v8" = "5.1.2"
+vite = "7.3.8"

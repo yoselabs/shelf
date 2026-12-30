@@ -11,6 +11,12 @@ if TYPE_CHECKING:
 
 
 @pytest.fixture
+def _private_pool_sizing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GATE_LEASE_ROOT", str(tmp_path / "leases"))
+    monkeypatch.delenv("GATE_RUNNER_POOL_CLAIM", raising=False)
+
+
+@pytest.fixture
 def _private_gate_history(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GATE_RUN_HISTORY", str(tmp_path / "runs.jsonl"))
     monkeypatch.delenv("GATE_DETAIL_DIR", raising=False)
@@ -18,7 +24,7 @@ def _private_gate_history(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
 
 
 @pytest.fixture
-def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[..., Path]:
+def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, _private_pool_sizing: None) -> Callable[..., Path]:
     monkeypatch.setenv("GATE_LEASE_ROOT", str(tmp_path / "leases"))
     monkeypatch.delenv("GATE_RUNNER_SERIAL", raising=False)
 

@@ -175,7 +175,8 @@ def test_an_adopted_repos_pin_upgrade_removes_only_unused_directives(
     repo.env["VIRTUAL_ENV"] = str(repo.root.parent / "engine-build-env")
     repo.write_executable(
         "../bin/uv",
-        '#!/bin/sh\n[ "$1 $2 $3 $5" = "run --offline --project ruff" ] || exit 1\n'
+        '#!/bin/sh\ncase "$*" in *"gate render") exit 0;; esac\n'
+        '[ "$1 $2 $3 $5" = "run --offline --project ruff" ] || exit 1\n'
         'if [ -n "$VIRTUAL_ENV" ]; then\n'
         "  printf 'warning: `VIRTUAL_ENV=%s` does not match the project environment path `.venv` "
         'and will be ignored\\n\' "$VIRTUAL_ENV" >&2\n'
@@ -238,8 +239,9 @@ def test_apply_upgrade_removes_frozen_sample_counts(repo: Repo, monkeypatch: pyt
     repo.commit()
     repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
     assert _write_plan(repo) in {0, 1}
-    seeded = {f"seed:node-env-outside-settings {findings.RECORD}": 0}
-    assert json.loads((repo.root / findings.RECORD).read_text()) == real | seeded
+    recorded = json.loads((repo.root / findings.RECORD).read_text())
+    assert {key: count for key, count in recorded.items() if not key.startswith("seed:")} == real
+    assert any(key.startswith("seed:") for key in recorded)
     assert findings.judge(repo.root, findings.Found("tsc", {("tsc:2304", "src/app.ts"): ("missing",)}), None) == 0
 
 
