@@ -32,7 +32,7 @@ the file holds the reasons, the rejected options and the history.
 - [0035](0035-tool-config-lives-in-dot-config.md) **Tool config lives in .config/, caches in .cache/, deploy files in deploy/**: Tool config leaves the repo root for .config/, caches for .cache/, deploy files for deploy/, unless the tool cannot, moving breaks it, or it is an IDE or ecosystem file.
 - [0036](0036-the-project-is-the-unit-config-and-logs-are-scoped-by.md) **The project (a folder with its own manifest) is the unit config and gate logs are scoped by**: A project is a folder with a manifest; waivers and overrides take an optional `project = "<folder>"`, the gate tags lines `project:step`, a run from a project folder judges only it.
 - [0043](0043-a-repo-is-one-service-or-many-services-each-judged-on-its-own.md) **A repo is one service at its root or many services at paths; each is judged on its own**: One stack is the repo root; several each sit at a path, never one at the root. Per service: its stack's own layout (Python: src/<pkg>/), 25 files a folder, 500/800 lines, as a shrink-only ratchet.
-- ["0044"](0044-docker-standard.md) **Blueprint owns the Docker standard**: Blueprint checks Dockerfiles and Compose locally; shipped amd64 images are built, started, scanned and published by one workflow after merge; base updates require an owner's yes.
+- [0044](0044-docker-standard.md) **Blueprint owns the Docker standard**: Blueprint checks Dockerfiles and Compose locally; shipped amd64 images are built, started, scanned and published by one workflow after merge; base updates require an owner's yes.
 
 ## knowledge
 

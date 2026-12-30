@@ -1,5 +1,5 @@
 ---
-id: "0044"
+id: 0044
 title: Blueprint owns the Docker standard
 statement: Blueprint checks Dockerfiles and Compose locally; shipped amd64 images are built, started, scanned and published by one workflow after merge; base updates require an owner's yes.
 concerns: [gate, stack, workflow]
