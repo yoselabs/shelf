@@ -1,13 +1,14 @@
 from __future__ import annotations
 
 import os
+import shlex
 import sys
 from typing import TYPE_CHECKING, NamedTuple, TextIO
 
 from stream_proc import capture
 
 from gate_runner import inputs, tag_push
-from gate_runner.state import GIT_TIMEOUT, GateState, git_out
+from gate_runner.state import GIT_TIMEOUT, commit_key, git_out
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
@@ -42,8 +43,13 @@ def _exec(push: PrePush, cmd: Sequence[str]) -> int:
 
 def _push_refs(lines: str, env: Mapping[str, str]) -> list[list[str]]:
     refs = [line.split() for line in lines.splitlines() if line.strip()]
-    if not refs and "PRE_COMMIT_TO_REF" in env:
-        refs = [[env.get("PRE_COMMIT_LOCAL_BRANCH", "HEAD"), env["PRE_COMMIT_TO_REF"], env.get("PRE_COMMIT_REMOTE_BRANCH", "HEAD"), ""]]
+    if not refs and ("PRE_COMMIT_TO_REF" in env or "PRE_COMMIT_REMOTE_BRANCH" in env):
+        refs = [
+            [env.get("PRE_COMMIT_LOCAL_BRANCH", "HEAD"), env.get("PRE_COMMIT_TO_REF", ""), env.get("PRE_COMMIT_REMOTE_BRANCH", "HEAD"), ""]
+        ]
+        remote = refs[0][2]
+        if remote != "HEAD" and not remote.startswith("refs/"):
+            refs[0][2] = f"refs/heads/{remote}"
     return refs
 
 
@@ -64,70 +70,93 @@ def _push_checkout_problem(push: PrePush) -> str | None:
         return None
     entries = iter(done.text.split("\0"))
     paths: list[str] = []
+    changed: list[str] = []
+    untracked: list[str] = []
     for entry in entries:
         if not entry:
             continue
         status, path = entry[:2], entry[3:]
         paths.append(f"  {status} {path!r}")
+        changed.append(path)
+        if status == "??":
+            untracked.append(path)
         if "R" in status or "C" in status:
-            paths.append(f"     from {next(entries)!r}")
+            source = next(entries)
+            changed.append(source)
+            paths.append(f"     from {source!r}")
+    commands = f"git add -- {shlex.join(changed)} && git commit\n"
+    if untracked:
+        commands += f"mv -- {shlex.join(untracked)} /tmp/\n"
     return (
         "checkout differs from the commit being pushed:\n"
         + "\n".join(paths)
-        + "\nCommit the intended files and changes, or move aside/revert unintended changes, then retry. "
-        "For submodules, commit their changes and record the intended submodule commit in the parent. "
-        "Untracked files cannot be distinguished from irrelevant files: add and commit required files, "
-        "move them outside the checkout, or explicitly git-ignore disposable output."
+        + "\nCommit intended changes, or move untracked files outside the checkout:\n"
+        + commands
+        + "Or add disposable output patterns to .gitignore. Untracked files cannot be distinguished from irrelevant files.\n"
+        + "For submodules, commit changes there first and record their commit in the parent.\nThen run: just check && git push"
     )
 
 
-def _push_commit_problem(push: PrePush, refs: list[list[str]]) -> str | None:
-    head = git_out(push.repo, push.env, "rev-parse", "HEAD")
-    if not head:
-        return "cannot resolve checked-out HEAD; fix Git's HEAD error and retry the push"
-    mismatched = [f"  {remote}: {sha}" for _local, sha, remote, _old in refs if not remote.startswith("refs/tags/") and sha != head]
-    if mismatched:
-        return (
-            f"pushed branch commits differ from checked-out HEAD ({head}):\n"
-            + "\n".join(mismatched)
-            + "\nPush only branches at HEAD, or check out each branch's commit in a clean checkout and push it separately."
-        )
-    return _push_checkout_problem(push)
+def _push_ready(push: PrePush, refs: list[list[str]], head: str) -> str | None:
+    needs_gate = False
+    for local, sha, remote, _old in refs:
+        key = commit_key(push.repo, push.env, sha, local)
+        if key and push.receipts is not None and push.receipts.has(f"gate-{push.gate}", key):
+            continue
+        if sha != head:
+            destination = f"../gate-{sha[:12]}"
+            checkout = (
+                f"git switch -- {shlex.quote(local.removeprefix('refs/heads/'))}"
+                if local != "HEAD" and not local.startswith("refs/tags/")
+                else f"git worktree add --detach {shlex.quote(destination)} {shlex.quote(sha)} && cd -- {shlex.quote(destination)}"
+            )
+            return (
+                f"unjudged branch {remote} at {sha} differs from HEAD; check out its commit and check it:\n"
+                f"{checkout} && just check && git push origin HEAD:{shlex.quote(remote)}"
+            )
+        needs_gate = True
+    return (_push_checkout_problem(push) or "") if needs_gate else None
 
 
-def _push_checked(push: PrePush, cmd: Sequence[str]) -> int:
-    if push.receipts is not None and GateState(push.repo, push.receipts, push.env).green(push.gate):
-        always = inputs.always_steps(push.repo)
-        if always:
-            push.say(f"tree already passed `{push.gate}`; still running {', '.join(always)} (they read more than the tree)")
-            steps = [sys.executable, "-m", "gate_runner", "steps", "--all", "--repo", str(push.repo), "--runner", push.runner, *always]
-            return _exec(push, steps)
-        push.say(f"tree already passed `{push.gate}`; not run again")
+def _push_receipted(push: PrePush, refs: list[list[str]], head: str) -> int:
+    if any(ref[1] != head for ref in refs):
+        push.say("pushed commits already passed; always steps not rerun for non-HEAD commits (wrong checkout)")
         return 0
-    return _exec(push, cmd)
+    always = inputs.always_steps(push.repo)
+    if always:
+        push.say(f"tree already passed `{push.gate}`; still running {', '.join(always)} (they read more than the tree)")
+        steps = [sys.executable, "-m", "gate_runner", "steps", "--all", "--repo", str(push.repo), "--runner", push.runner, *always]
+        return _exec(push, steps)
+    push.say(f"tree already passed `{push.gate}`; not run again")
+    return 0
 
 
-def run_pre_push(push: PrePush, stdin: TextIO) -> int:
-    lines = "" if stdin.isatty() else stdin.read()
-    if tags := tag_push.pushed_tags(lines, push.env):
-        return tag_push.check_pushed_tags(push.repo, tags)
+def _push_branches(push: PrePush, refs: list[list[str]]) -> int:
     cmd = push.cmd[1:] if push.cmd[:1] == ["--"] else push.cmd
     if not cmd:
         push.say("pre-push: give the command after --")
         return 2
-    refs = _push_refs(lines, push.env)
-    if any(len(ref) != _PUSH_REF_FIELDS for ref in refs):
-        push.say("pre-push refused: cannot read pushed refs; use Git's pre-push ref input or the hook runner's ref environment")
-        return 1
-    updates = [ref for ref in refs if not _push_deleted(ref[1])]
-    if refs and not updates:
-        push.say("pre-push: ref deletions only; no code to check")
-        return 0
+    head = git_out(push.repo, push.env, "rev-parse", "HEAD")
+    refs = refs or [["HEAD", head, "HEAD", ""]]
+    refs = [[local, sha or git_out(push.repo, push.env, "rev-parse", local), remote, old] for local, sha, remote, old in refs]
     try:
-        problem = _push_commit_problem(push, updates)
+        problem = _push_ready(push, refs, head) if head else "cannot resolve checked-out HEAD"
     except OSError as err:
         problem = f"cannot inspect the pushed checkout: {err}; fix the Git invocation and retry the push"
     if problem:
         push.say(f"pre-push refused: {problem}")
         return 1
-    return _push_checked(push, cmd)
+    return _exec(push, cmd) if problem == "" else _push_receipted(push, refs, head)
+
+
+def run_pre_push(push: PrePush, stdin: TextIO) -> int:
+    refs = _push_refs("" if stdin.isatty() else stdin.read(), push.env)
+    if any(len(ref) != _PUSH_REF_FIELDS for ref in refs):
+        push.say("pre-push refused: cannot read pushed refs; use Git's pre-push ref input or the hook runner's ref environment")
+        return 1
+    updates = [ref for ref in refs if not _push_deleted(ref[1])]
+    branches = [ref for ref in updates if ref[2].startswith("refs/heads/") or ref[2] == "HEAD"]
+    if branches or not refs:
+        return _push_branches(push, branches)
+    tags = [ref[0].removeprefix("refs/tags/") for ref in updates if ref[2].startswith("refs/tags/")]
+    return tag_push.check_pushed_tags(push.repo, tags) if tags else 0

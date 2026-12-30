@@ -1,3 +1,4 @@
-- Refuse pre-push before receipt reuse or gate execution when tracked changes, nonignored untracked files or dirty submodules make the checkout differ from the pushed commit; name the paths and explain how to resolve them.
-- Require every pushed branch update to match checked-out HEAD, using Git's stdin refs or prek's ref environment; deletion-only pushes check no code and tag-only pushes keep their tag checker.
-- The existing blueprint hook entry inherits this guard when gate-runner is upgraded, without hook edits or extra work in everyday `just check`.
+- Check only branch updates at pre-push; skip deletions, Dolt, notes and other nonbranch refs, and run the tag checker for tags even beside nonbranch updates.
+- Reuse commit-tree receipts from the repository's shared receipts file regardless of checkout dirt or HEAD. Keep always steps for HEAD pushes; report that they are not rerun for receipted non-HEAD pushes.
+- Require a clean checkout only for unjudged HEAD commits. Refuse unjudged non-HEAD commits with exact worktree, check and push commands; dirty refusals name paths and quote commit and move commands without suggesting stash or discarding work.
+- Blueprint's existing gate-runner hook inherits the change on upgrade; everyday just check gains no work.

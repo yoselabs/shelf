@@ -116,7 +116,6 @@ def test_push_refuses_a_forgotten_import_even_if_the_working_tree_passed(repo: G
 
 @pytest.mark.parametrize("change", ["modified", "staged", "deleted", "staged-deletion", "added", "renamed", "untracked"])
 def test_push_names_each_kind_of_checkout_difference(repo: Git, change: str) -> None:
-    _push_receipt(repo)
     if change in {"modified", "staged"}:
         repo.write("app.py", "x = 2\n")
         if change == "staged":
@@ -269,7 +268,8 @@ def test_deletion_beside_a_branch_update_does_not_skip_the_guard(repo: Git) -> N
 def test_submodule_content_is_checked_even_when_git_config_ignores_it(repo: Git, gate_repo_seed: Path, change: str) -> None:
     repo.git("-c", "protocol.file.allow=always", "submodule", "add", str(gate_repo_seed), "vendor")
     repo.commit()
-    _push_receipt(repo)
+    if change == "clean":
+        _push_receipt(repo)
     repo.git("config", "submodule.vendor.ignore", "all")
     repo.git("config", "diff.ignoreSubmodules", "all")
     if change in {"modified", "commit"}:
@@ -294,3 +294,58 @@ def test_malformed_refs_refuse_instead_of_running_the_gate(repo: Git) -> None:
     pushed = _invoke_push(repo, "refs/heads/main missing-fields\n")
     assert (pushed.returncode, pushed.stdout) == (1, "")
     assert "refs" in pushed.stderr
+
+
+@pytest.mark.parametrize("remote", ["refs/dolt/data", "refs/notes/commits", "refs/custom/data"])
+@pytest.mark.parametrize("transport", ["stdin", "prek"])
+def test_non_branch_updates_ignore_the_checkout(repo: Git, remote: str, transport: str) -> None:
+    repo.write("helper.py", "untracked\n")
+    sha = repo.git("rev-parse", "HEAD")
+    if transport == "stdin":
+        pushed = _invoke_push(repo, f"{remote} {sha} {remote} {'0' * 40}\n")
+    else:
+        pushed = _invoke_push(repo, PRE_COMMIT_LOCAL_BRANCH=remote, PRE_COMMIT_REMOTE_BRANCH=remote, PRE_COMMIT_TO_REF=sha)
+    assert (pushed.returncode, pushed.stdout) == (0, "")
+
+
+def test_tags_mixed_with_nonbranches_still_get_the_tag_checker(repo: Git) -> None:
+    repo.write("tools/tag_check/tag_check.py", "raise SystemExit(7)\n")
+    sha = repo.git("rev-parse", "HEAD")
+    refs = f"refs/tags/v1 {sha} refs/tags/v1 {'0' * 40}\n"
+    refs += f"refs/dolt/data {sha} refs/dolt/data {'0' * 40}\n(delete) {'0' * 40} refs/heads/old {sha}\n"
+    assert _invoke_push(repo, refs).returncode == 7
+
+
+@pytest.mark.parametrize("checkout", ["head", "other"])
+def test_a_receipted_commit_passes_with_a_dirty_checkout(repo: Git, checkout: str) -> None:
+    _push_receipt(repo)
+    sha = repo.git("rev-parse", "HEAD")
+    if checkout == "other":
+        repo.write("app.py", "x = 2\n")
+        repo.commit()
+    repo.write("helper.py", "untracked\n")
+    repo.write("app.py", "dirty\n")
+    pushed = _invoke_push(repo, f"refs/heads/main {sha} refs/heads/main {'0' * 40}\n")
+    assert (pushed.returncode, pushed.stdout) == (0, "")
+    if checkout == "other":
+        assert "not rerun" in pushed.stderr
+
+
+def test_dirty_refusal_quotes_exact_commands(repo: Git) -> None:
+    repo.write("a b.py", "untracked\n")
+    pushed = _invoke_push(repo)
+    assert "git add -- 'a b.py' && git commit" in pushed.stderr
+    assert "mv -- 'a b.py' /tmp/" in pushed.stderr
+    assert "just check" in pushed.stderr
+
+
+def test_receipted_nonhead_does_not_run_always_steps(repo: Git) -> None:
+    repo.write(".config/gate-inputs.toml", '[wide]\nsecrets = "change-set: checks commits"\n')
+    repo.commit()
+    _push_receipt(repo)
+    sha = repo.git("rev-parse", "HEAD")
+    repo.write("app.py", "x = 2\n")
+    repo.commit()
+    pushed = _invoke_push(repo, f"refs/heads/main {sha} refs/heads/main {'0' * 40}\n")
+    assert (pushed.returncode, pushed.stdout) == (0, "")
+    assert "not rerun" in pushed.stderr
