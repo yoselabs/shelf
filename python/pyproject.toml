@@ -701,8 +701,7 @@ preflight = ["arch-scans"]
 
 [tool.blueprint.test]
 floor = 65
-# Tests share a 10 s call-phase CPU limit; overruns rerun alone once before failing.
-workers = 4
+# No worker pin: the pool follows free CPU and RAM (up to 8). A pin of 4 kept per-test budgets green on a busy box; overruns now rerun alone.
 # `just check-all` runs the suite in random order (pytest-randomly, seed printed): an order dependency fails the release run, not a task's gate.
 randomize = true
 
