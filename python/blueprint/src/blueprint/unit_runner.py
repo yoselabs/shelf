@@ -48,7 +48,11 @@ def data_file(cache: Path, unit: str, key: str) -> Path:
 
 
 def cached(cache: Path, config: gate_units.Config, unit_keys: dict[str, str]) -> set[str]:
-    return {f"{u.name}:{unit_keys[u.name]}" for u in config.units if data_file(cache, u.name, unit_keys[u.name]).is_file()}
+    return {
+        f"{u.name}:{unit_keys[u.name]}"
+        for u in config.units
+        if not unit_keys[u.name].startswith(gate_units.UNCACHED) and data_file(cache, u.name, unit_keys[u.name]).is_file()
+    }
 
 
 def _command(repo: Path, mode: str, pytest_args: list[str], paths: tuple[str, ...]) -> list[str]:
