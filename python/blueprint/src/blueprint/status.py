@@ -13,6 +13,7 @@ from blueprint import (
     apply_write,
     config,
     exceptions_table,
+    floor_adoption,
     init,
     mise_trust,
     owner_rows,
@@ -311,9 +312,10 @@ def _drift_names(drift: Sequence[str], name: str) -> bool:
     return any(name in line for line in drift)
 
 
-def _uncommitted(repo: Path, drift: Sequence[str]) -> list[str]:
+def _uncommitted(repo: Path, drift: Sequence[str], writes: Sequence[str]) -> list[str]:
+    targets = (config.STATE_FILE,) if floor_adoption.MODULES_LABEL in writes else ()
     done = subprocess.run(
-        ["git", "status", "--porcelain", "--untracked-files=no", "--", *_OWNED],
+        ["git", "status", "--porcelain", "--untracked-files=no", "--", *_OWNED, *targets],
         cwd=repo,
         capture_output=True,
         text=True,
@@ -323,7 +325,7 @@ def _uncommitted(repo: Path, drift: Sequence[str]) -> list[str]:
     if done.returncode != 0:
         return []
     dirty = [line[3:] for line in done.stdout.splitlines() if line.strip()]
-    return [name for name in dirty if _drift_names(drift, name)]
+    return [name for name in dirty if name in targets or _drift_names(drift, name)]
 
 
 def _taken(drift: Sequence[str]) -> frozenset[str]:
@@ -359,7 +361,7 @@ def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
         sys.stdout.write(f"apply: nothing to write (plan {digest})\n")
         sys.stdout.write("apply: nothing written\n")
         return 1 if state == "failing" else 0
-    if dirty := _uncommitted(repo, drift):
+    if dirty := _uncommitted(repo, drift, writes):
         sys.stderr.write(
             f"apply: uncommitted changes in files it would overwrite: {', '.join(dirty)}; commit or stash them, then run "
             f"`blueprint apply --approve {digest}` again\napply: nothing written\n"

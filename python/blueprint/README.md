@@ -304,6 +304,15 @@ committed file (an `[[edge]]`).
 
 Sample data belongs only in a manifest project's `python/tests/fixtures/**` or optional `evals/**/fixtures/**`, including workspace members; it needs no exception or owner's yes. Other `fixtures` and `_fixtures` folders are ordinary code. `layout.sample-data` rejects imports into sample data and `conftest.py` or `__init__.py` directly in its fixtures folder; launching a sample repo by path is allowed.
 
+Moving ordinary code into fixtures keeps its inline-silencer and banned-construct checks until the move lands on main
+(the gate's base branch). Land the move first; only a later change can treat it as sample data for those checks.
+Even an exact rename cannot prove the moved file is data: execution by path and computed imports can still run it,
+and the sample-data import guard cannot establish that arbitrary code is never executed. Rename-plus-edit retains
+the guard as well; a fixture path is not permission to hide new violations in moved code.
+
+For a repo with rule-floor records and no `[[module]]` declarations, `blueprint apply` offers to declare modules in its
+plan and writes them on approval. Existing module declarations are left unchanged; first adoption keeps its existing rules.
+
 The engine finds each stack's root, from its manifest at the repo root or one folder down (never `python/*`, `tests`,
 `examples`, dependency folders, or a second folder with its own `pyproject.toml`: two Python folders are two projects, not a backend):
 

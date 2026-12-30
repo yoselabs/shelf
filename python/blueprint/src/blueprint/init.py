@@ -236,7 +236,7 @@ def _floor_steps(repo: Path, env: Mapping[str, str]) -> list[str]:
     today = local_today()
     extends = [_EXTENDS] if adopt.pending(repo, today) else []
     if not floor_adoption.due(repo, today):
-        return extends
+        return [*extends, *([floor_adoption.MODULES_LABEL] if floor_adoption.modules_due(repo, today) else [])]
     return [*extends, floor_adoption.LABEL, *marker_contracts.marker_breaks(repo, today, env)]
 
 
@@ -276,6 +276,8 @@ def _apply(
     taken: frozenset[str],
 ) -> list[str]:
     written = list(moved)
+    if floor_adoption.MODULES_LABEL in steps:
+        written += floor_adoption.declare_modules(repo, local_today())
     text, names = planned_preset
     if names:
         (repo / "pyproject.toml").write_text(text, encoding="utf-8")
@@ -308,6 +310,8 @@ def _preflight(repo: Path, steps: list[str], env: Mapping[str, str], planned_pre
             targets.append(agents_block.FILE)
     if planned_preset[1]:
         targets.append("pyproject.toml")
+    if floor_adoption.MODULES_LABEL in steps:
+        targets.append(config.STATE_FILE)
     if _EXTENDS in steps:
         targets += [path for _, path in adopt.pending(repo, local_today()) if (repo / path).is_file()]
     if any(s.startswith("the stack's recipe") for s in steps):

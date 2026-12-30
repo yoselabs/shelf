@@ -52,6 +52,7 @@ _BATCH = 400
 _SHOWN = 2000
 _ENGINE = "blueprint"
 LABEL = "the rule floor's first adoption (replaced settings cut, comments stripped, safe fixes and format, frozen records)"
+MODULES_LABEL = "declare modules for the adopted rule floor's code"
 
 
 @dataclass(frozen=True)
@@ -254,7 +255,7 @@ def package_markers(repo: Path, today: date, env: Mapping[str, str]) -> list[str
     return written
 
 
-def declare_modules(repo: Path, today: date) -> list[str]:
+def _missing_modules(repo: Path, today: date) -> list[tuple[str, str]]:
     found = code_files.code_files(repo) or []
     modules = tuple((m.path, m.stack) for m in load_state(repo, today).modules)
     excepted = code_files.exceptions(repo, today)
@@ -264,7 +265,20 @@ def declare_modules(repo: Path, today: date) -> list[str]:
         for f in found
         if f.path in allowed and f.language != code_files.UNKNOWN and not code_files.owned(f, modules) and not excepted(f.path)
     ]
-    wanted = _topmost({(_home(repo, f.path, f.language), f.language) for f in loose})
+    return _topmost({(_home(repo, f.path, f.language), f.language) for f in loose})
+
+
+def modules_due(repo: Path, today: date) -> bool:
+    return (
+        bool(config.state_files(repo))
+        and (repo / findings.RECORD).is_file()
+        and not load_state(repo, today).modules
+        and bool(_missing_modules(repo, today))
+    )
+
+
+def declare_modules(repo: Path, today: date) -> list[str]:
+    wanted = _missing_modules(repo, today)
     if not wanted:
         return []
     state = repo / config.STATE_FILE
