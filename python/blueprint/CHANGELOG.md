@@ -1,7 +1,15 @@
 # Changelog
 
-## Unreleased
+## 0.54.0
 
+- Affected repos: a2kay, iorlas-task-loop, ogy, yosefactory ; each fails `hooks.beads-sync` until `blueprint apply`
+  installs the new task-sync hooks. The comparison also shows `stack.python-uv.cli-help-tested` as not checked on ogy and
+  iorlas-task-loop, and `stack.node.architecture` as not set up on a2kay: it reads each repo without installed
+  dependencies and with Python 3.12, which cannot parse ogy's code; a2kay's row passes on its own checkout.
+- A task sync is skipped when nothing changed and the last one is under 2 minutes old.
+- Audit, plan and apply verification create no commit and run no setup in their scratch copies.
+- Narrowing a gate step's inputs needs the owner's approval.
+- Test pools are sized on available memory rather than free memory, so a busy file cache no longer shrinks them.
 - Import-linter layers contracts show a bounded informational notice for unmapped direct modules, respecting grouped and optional layers and `exhaustive_ignores`. Static file listing only; notices change no verdict, state or exit code. Repositories without layers contracts receive no notice.
 
 - Invalid SDK pins and incomplete direct-script or comment parsing cannot pass their checks. Sample data keeps its authored-code boundary. Unreadable or unparsable test-unit inputs run uncached with their cause; malformed unit manifests report a configuration problem. Failed waiver searches, report reads and engine metadata probes, and conservative report cleanup report their reasons.
