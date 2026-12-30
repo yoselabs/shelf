@@ -392,7 +392,7 @@ def lint(ctx: Context) -> Finding:
         return failing(f"bd's database does not answer in this clone: {cause}", fix)
     failed: list[str] = []
     for status in LINTED_STATUSES:
-        done = ctx.run("bd", "lint", "--status", status, timeout=120)
+        done = ctx.run("bd", "--readonly", "lint", "--status", status, timeout=120)
         if done is None:
             return not_checked("`bd lint` did not answer", _NO_BD)
         if done.returncode != 0:

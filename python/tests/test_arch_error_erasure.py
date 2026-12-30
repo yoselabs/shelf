@@ -238,7 +238,6 @@ _ALLOWED = {
         ("any-proc/src/any_proc/run.py:read_args", 1),
         ("any-proc/src/any_proc/testing.py:runnable_tool", 1),
         ("blueprint/src/blueprint/exemption.py:_is_iso", 1),
-        ("blueprint/src/blueprint/gate_units.py:_project_part", 1),
         ("blueprint/src/blueprint/stack_manifests.py:_builds_tooling_only", 1),
         ("git-porcelain/src/git_porcelain/porcelain.py:_head_from_files", 1),
         ("git-porcelain/src/git_porcelain/porcelain.py:git_dir", 1),

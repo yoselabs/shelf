@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint.model import Verdict
 from blueprint.runner import run
 
@@ -73,6 +74,38 @@ def test_a_test_running_the_script_with_help_passes(repo: Repo) -> None:
     repo.write("tools/x.py", _PARSING_SCRIPT)
     repo.write("tests/test_x.py", 'import subprocess\nsubprocess.run(["python", "tools/x.py", "--help"], check=True)\n')
     assert _direct_row(repo)[0] is Verdict.PASSING
+
+
+def test_unparseable_authored_source_cannot_hide_a_direct_command(repo: Repo) -> None:
+    repo.write("tools/broken.py", "def broken(:\n")
+    verdict, evidence = _direct_row(repo)
+    assert verdict in {Verdict.NOT_CHECKED, Verdict.FAILING}
+    assert "tools/broken.py" in evidence
+    assert "syntax" in evidence.lower()
+
+
+def test_broken_sample_source_does_not_prevent_help_judgment(repo: Repo) -> None:
+    repo.write("tests/fixtures/broken.py", "def broken(:\n")
+    repo.write("evals/parse/fixtures/broken.py", "def broken(:\n")
+    repo.write("tools/x.py", _PARSING_SCRIPT)
+    repo.write("tests/test_x.py", 'run("tools/x.py", "--help")\n')
+    assert _direct_row(repo)[0] is Verdict.PASSING
+
+
+@pytest.mark.parametrize(
+    ("answer", "expected"),
+    [("[]", Verdict.NOT_APPLICABLE), ('["tools/future.py"]', Verdict.FAILING), ("{}", Verdict.NOT_CHECKED)],
+)
+def test_newer_syntax_is_judged_by_the_declared_interpreter(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, answer: str, expected: Verdict
+) -> None:
+    repo.write("tools/future.py", 'value = t"template"\n')
+    repo.write(".python-version", "3.13\n")
+    target = repo.bin_dir / "target-python"
+    repo.fake_tool(target, answer)
+    repo.fake_tool(repo.bin_dir / "uv", str(target))
+    monkeypatch.setenv("PATH", repo.env["PATH"])
+    assert _direct_row(repo)[0] is expected
 
 
 def test_a_main_script_that_parses_nothing_is_not_a_command(repo: Repo) -> None:

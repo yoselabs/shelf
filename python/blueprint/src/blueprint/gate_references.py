@@ -217,10 +217,13 @@ class ReferenceResolver:
 def references(repo: Path, file: Path, data: bytes, module: Callable[[list[str]], Path | None]) -> References:
     try:
         tree = ast.parse(data.decode("utf-8"))
-    except (SyntaxError, UnicodeError, ValueError):
-        return References(unresolved=[f"{file.relative_to(repo)}:1: cannot parse references"])
+    except (SyntaxError, UnicodeError, ValueError) as exc:
+        return References(unresolved=[f"{file.relative_to(repo)}:1: cannot parse references: {exc}"])
     resolver = ReferenceResolver(repo, file, tree, module)
     for node in ast.walk(tree):
         if isinstance(node, ast.Call):
-            resolver.call(node)
+            try:
+                resolver.call(node)
+            except ValueError as exc:
+                resolver.result.unresolved.append(f"{file.relative_to(repo)}:{node.lineno}: cannot parse reference: {exc}")
     return resolver.result

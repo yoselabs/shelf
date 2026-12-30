@@ -293,6 +293,8 @@ def test_hooks_in_a_module_folder_name_the_project_so_they_run_from_the_root(rep
     config = (repo.root / ".config/pre-commit-config.yaml").read_text()
     entries = [ln.strip() for ln in config.splitlines() if ln.strip().startswith("entry: uv run")]
     assert entries == [
+        "entry: uv run --project backend --frozen blueprint task-sync",
+        "entry: uv run --project backend --frozen blueprint task-sync",
         "entry: uv run --project backend --frozen blueprint gate hook",
         (
             "entry: uv run --project backend --frozen python -m gate_runner pre-push --gate check "
