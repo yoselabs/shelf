@@ -2,6 +2,10 @@
 
 ## 0.54.0
 
+- Affected repos: a2kay, iorlas-task-loop, ogy, yosefactory. All four fail `hooks.beads-sync` until `blueprint apply`
+  installs the new task-sync hooks. The comparison also shows `stack.python-uv.cli-help-tested` as not checked on ogy and
+  iorlas-task-loop, and `stack.node.architecture` as not set up on a2kay: it reads each repo without installed
+  dependencies and with Python 3.12, which cannot parse ogy's code; a2kay's row passes on its own checkout.
 - A task sync is skipped when nothing changed and the last one is under 2 minutes old.
 - Audit, plan and apply verification create no commit and run no setup in their scratch copies.
 - Narrowing a gate step's inputs needs the owner's approval.
