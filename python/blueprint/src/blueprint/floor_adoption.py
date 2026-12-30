@@ -281,40 +281,64 @@ def declare_modules(repo: Path, today: date) -> list[str]:
     return [config.STATE_FILE]
 
 
+def _progress(step: str) -> None:
+    sys.stderr.write(f"adopt: {step} ...\n")
+    sys.stderr.flush()
+
+
 def run(repo: Path, today: date, env: Mapping[str, str]) -> Adopted:
+    _progress("extend configs")
     written = adopt.write(repo, today)
+    _progress("freeze initial escapes")
     if error := _freeze(repo, today):
         return Adopted(error=error)
+    _progress("protect hidden files and samples")
     held = adoption_moves.protected(repo)
+    _progress("drop replaced settings")
     written += replaced.drop(repo, today)
+    _progress("lift exclusions")
     written += adoption_moves.lift_exclusions(repo)
+    _progress("add root Ruff config")
     written += root_ruff(repo, today)
+    _progress("declare modules")
     written += declare_modules(repo, today)
+    _progress("add package markers")
     written += package_markers(repo, today, env)
+    _progress("pin tools")
     pinned = floor_pins.write(repo, env)
     if pinned.error:
         return Adopted(error=pinned.error)
     written += pinned.written
+    _progress("move descriptions")
     written += adoption_moves.describe_and_move(repo)
+    _progress("strip comments")
     published = comment_ban.publishes_records(repo)
     written += comment_ban.fix(repo, comment_sources.code(repo), records_published=published)
+    _progress("fix and format Python")
     try:
         python_cleanup.fix(repo, _python_targets(repo))
     except ValueError as exc:
         return Adopted(error=str(exc))
+    _progress("fix and format JavaScript")
     if error := _biome_fixes(repo):
         return Adopted(error=error)
+    _progress("restore protected files")
     adoption_moves.restore(repo, held)
     written = [rel for rel in written if rel not in held]
+    _progress("regenerate outputs")
     written += adoption_moves.regenerate(repo)
+    _progress("drop dead hidden-file entries")
     written += adoption_moves.drop_dead_entries(repo)
+    _progress("rebuild changed modules and freeze final escapes")
     if error := _rebuild(repo) or _freeze(repo, today):
         return Adopted(error=error)
     return _finish_adoption(repo, env, written)
 
 
 def _finish_adoption(repo: Path, env: Mapping[str, str], written: list[str]) -> Adopted:
+    _progress("freeze sizes")
     written += freeze_sizes(repo, env)
+    _progress("freeze findings")
     code, said = _quiet(findings_baseline.baseline, repo, lock_it=True)
     if code:
         return Adopted(error=f"the rule floor record cannot be locked: {said.strip()[-_SHOWN:]}")
@@ -331,9 +355,12 @@ def command(repo: Path, today: date, env: Mapping[str, str]) -> int:
 
 
 def apply(repo: Path, env: Mapping[str, str], today: date) -> str:
+    _progress("check package-marker contracts")
     sys.stdout.writelines(f"{line}\n" for line in marker_contracts.marker_breaks(repo, today, env))
+    _progress("select pinned engine")
     argv = pinned_render.command(repo, "adopt")
     if argv is None:
         return run(repo, today, env).error
+    _progress("start pinned engine and sync its environment")
     done = pinned_render.run_check(argv, cwd=repo, env=upgrade_steps.process_environment(env))
     return "" if done.code == 0 else done.stderr.strip()[-_SHOWN:] or f"adopt exit {done.code}"

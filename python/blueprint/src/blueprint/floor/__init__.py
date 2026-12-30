@@ -9,6 +9,7 @@ from blueprint import code_files, config, parts_folder
 from blueprint.floor import javascript
 from blueprint.floor.judge import Judge, fixtures, paths, toml_file, under
 from blueprint.model import toml_table
+from blueprint.model_walk import walk_cache
 from blueprint.tools import floor_pyrefly, floor_ruff, floor_shellcheck, ruff
 
 if TYPE_CHECKING:
@@ -117,6 +118,7 @@ def _pyrefly_configs(judge: Judge, paths: list[str], stack_manifest: str) -> Non
         judge.settings(path, floor_pyrefly.NAME, table, floor_pyrefly.weakens)
 
 
+@walk_cache()
 def judged(repo: Path, today: date) -> Judge:
     judge = Judge(repo, today)
     _judge_python(judge)

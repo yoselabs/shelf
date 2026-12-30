@@ -1,18 +1,20 @@
 from __future__ import annotations
 
 import os
+import subprocess
+from datetime import date
 from typing import TYPE_CHECKING
 
+import pytest
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from blueprint import init, model, projects, stack_manifests
+from blueprint import escape_ledger, floor, init, listing, model, projects, stack_manifests
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator
+    from collections.abc import Callable, Iterator
     from pathlib import Path
 
-    import pytest
     from blueprint.testing import Repo
 
 _TREE = {
@@ -115,3 +117,41 @@ def test_planning_lists_the_repo_once_and_sees_writes_between_plans(repo: Repo, 
     preset = "the linter preset tables absent from pyproject.toml"
     assert preset not in before
     assert preset in after
+
+
+@pytest.mark.parametrize("phase", ["floor", "settings"])
+def test_adoption_judgements_share_scans_only_until_the_next_edit(repo: Repo, monkeypatch: pytest.MonkeyPatch, phase: str) -> None:
+    repo.write("pyproject.toml", '[project]\nname = "demo"\nversion = "0"\n')
+    repo.write("src/demo/app.py", "value = 1\n")
+    scans: list[Path] = []
+    listings: list[tuple[str, ...]] = []
+    real_walk = os.walk
+    real_run: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
+
+    def walking(top: Path) -> Iterator[tuple[str, list[str], list[str]]]:
+        scans.append(top)
+        return real_walk(top)
+
+    def running(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        if tuple(argv) == ("git", *listing.LS_FILES):
+            listings.append(tuple(argv))
+        return real_run(argv, **kwargs)
+
+    def judged() -> object:
+        today = date(2026, 12, 30)
+        if phase == "floor":
+            return floor.judged(repo.root, today).found
+        return escape_ledger.judge(repo.root, today, escape_ledger.SETTINGS).debt
+
+    monkeypatch.setattr(os, "walk", walking)
+    monkeypatch.setattr(subprocess, "run", running)
+    before = judged()
+    assert scans.count(repo.root) == 1
+    assert len(listings) == 1
+    repo.write("late.py", "value = 2\n")
+    repo.write(".codespellrc", "[codespell]\nignore-words-list = example\n")
+    scans.clear()
+    listings.clear()
+    assert judged() != before
+    assert scans.count(repo.root) == 1
+    assert len(listings) == 1

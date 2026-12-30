@@ -18,8 +18,13 @@ def _announced(argv: Sequence[str], cwd: Path, launch: Callable[[], subprocess.C
     sys.stderr.flush()
     try:
         return launch()
-    except subprocess.TimeoutExpired:
+    except subprocess.TimeoutExpired as error:
         sys.stderr.write(f"killed: {command} in {cwd} after {LIMIT}s\n")
+        if error.stderr:
+            stderr = error.stderr
+            if isinstance(stderr, bytes):
+                stderr = stderr.decode(errors="replace")  # lossy-ok: display
+            sys.stderr.write(stderr[-2000:].rstrip() + "\n")
         sys.stderr.flush()
         raise
 

@@ -132,8 +132,9 @@ def test_dependency_commands_announce_start_and_kill_at_a_short_deadline(
     assert f"killed: {tool} {action}" in capsys.readouterr().err
 
 
+@pytest.mark.parametrize("stderr", ["adopt: pin tools ...\n", b"adopt: pin tools ...\n"])
 def test_the_pinned_engine_probe_cannot_hide_an_unbounded_implicit_sync(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], stderr: str | bytes
 ) -> None:
     argv = ("uv", "run", "--frozen", "blueprint", "gate", "render", "--check")
 
@@ -141,9 +142,11 @@ def test_the_pinned_engine_probe_cannot_hide_an_unbounded_implicit_sync(
         assert command == argv
         assert kwargs["timeout"] == 300
         assert "starting: uv run" in capsys.readouterr().err
-        raise subprocess.TimeoutExpired(command, 300)
+        raise subprocess.TimeoutExpired(command, 300, stderr=stderr)
 
     monkeypatch.setattr(subprocess, "run", hanging)
     with pytest.raises(subprocess.TimeoutExpired):
         pinned_render.run_check(argv, cwd=tmp_path, env={})
-    assert "killed: uv run" in capsys.readouterr().err
+    output = capsys.readouterr().err
+    assert "killed: uv run" in output
+    assert "adopt: pin tools ..." in output

@@ -164,11 +164,12 @@ def _script_block(lines: list[str]) -> range:
 def _read_by_the_launcher(repo: Path, found: _Match) -> bool:
     if not found.get("ruleId", "").endswith("no-comment"):
         return False
-    data = (repo / found["file"]).read_bytes().removeprefix(codecs.BOM_UTF8)
-    if found["text"].startswith("#!"):
-        return data.startswith(found["text"].encode(errors="surrogateescape"))
-    if found.get("ruleId") != "py-no-comment":
+    shebang = found["text"].startswith("#!")
+    if not shebang and found.get("ruleId") != "py-no-comment":
         return False
+    data = (repo / found["file"]).read_bytes().removeprefix(codecs.BOM_UTF8)
+    if shebang:
+        return data.startswith(found["text"].encode(errors="surrogateescape"))
     lines = data.decode(errors="surrogateescape").splitlines()
     line = found["range"]["start"]["line"]
     return line + 1 in _script_block(lines) and lines[line] == found["text"].rstrip()
