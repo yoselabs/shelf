@@ -2,10 +2,13 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from blueprint import image_updates
+from blueprint import image_registry, image_updates
 from blueprint.model import check, passing
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+
     from blueprint.model import Context, Finding
 
 
@@ -18,6 +21,12 @@ if TYPE_CHECKING:
     applies_when="the repository has Dockerfiles or Compose files",
 )
 def current(ctx: Context) -> Finding:
-    report = image_updates.audit(ctx.repo, image_updates.tracked(ctx.repo))
+    return audit_current(ctx, image_registry.resolve, image_updates.tracked)
+
+
+def audit_current(
+    ctx: Context, resolver: Callable[[str], str] = image_registry.resolve, paths: Callable[[Path], list[str]] = image_updates.tracked
+) -> Finding:
+    report = image_updates.audit(ctx.repo, paths(ctx.repo), resolver)
     ctx.notices.extend(report.text.splitlines())
     return passing(report.text)

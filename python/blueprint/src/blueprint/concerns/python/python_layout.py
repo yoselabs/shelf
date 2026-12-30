@@ -9,7 +9,7 @@ from blueprint.concerns.python.folder_imports import folder_imports
 from blueprint.exception_help import override_command
 from blueprint.model import FixedBy, check, failing, not_applicable, passing, toml_table
 from blueprint.projects import fixture_roots
-from blueprint.tools import importlinter
+from blueprint.tools import container_starters, importlinter
 
 if TYPE_CHECKING:
     from blueprint.model import Context, Finding, Profile
@@ -37,8 +37,15 @@ def _uv_workspace_root(ctx: Context, path: str) -> bool:
     return "workspace" in toml_table(ctx.toml(pyproject), "tool", "uv")
 
 
+def container_probe(url: str) -> list[str]:
+    return ["python", "-c", f"import urllib.request; urllib.request.urlopen({url!r}, timeout=3).close()"]
+
+
 stack_seam.LAYOUTS["python"] = stack_seam.Stack(
-    "python",
+    container_manifest="pyproject.toml",
+    container=container_starters.python_stages,
+    container_probe=container_probe,
+    id="python",
     profiles=("python-uv", "python"),
     suffixes=(".py",),
     layout=_python_layout,

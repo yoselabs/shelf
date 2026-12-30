@@ -4,10 +4,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.__main__ import main
+from blueprint.concerns.stacks.image_updates import audit_current
 from blueprint.model import REGISTRY, Context, Profile, Verdict
-from blueprint.runner import judge_row
+from blueprint.testing import run_image_update_cli
 
-from blueprint import image_registry, image_updates
+from blueprint import image_updates
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -120,48 +121,44 @@ def test_update_requires_owner_words_and_rejects_symlinks(tmp_path: Path) -> Non
     assert not report.updates
 
 
-def test_image_update_cli_help_and_explicit_approval(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_image_update_cli_help_and_explicit_approval(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as stop:
         main(["image-update", "--help"])
     assert stop.value.code == 0
     capsys.readouterr()
-    monkeypatch.setattr(image_updates, "tracked", _tracked_dockerfile)
-    monkeypatch.setattr(image_registry, "resolve", _new_digest)
     path = tmp_path / "Dockerfile"
     original = f"FROM python:3.13@{OLD}\n"
     path.write_text(original)
     with pytest.raises(SystemExit):
         main(["image-update", "--repo", str(tmp_path)])
     assert path.read_text() == original
-    report = image_updates.audit(tmp_path, ["Dockerfile"])
-    assert main(["image-update", "--repo", str(tmp_path), "--approve", report.updates[0].id, "--said", "Yes"]) == 0
+    report = image_updates.audit(tmp_path, ["Dockerfile"], _new_digest)
+    assert (
+        run_image_update_cli(
+            ["image-update", "--repo", str(tmp_path), "--approve", report.updates[0].id, "--said", "Yes"], _new_digest, _tracked_dockerfile
+        )
+        == 0
+    )
     assert path.read_text() == original.replace(OLD, NEW)
 
 
-def test_registry_row_is_audit_only_and_unavailable_is_never_failing(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(image_updates, "tracked", _tracked_dockerfile)
+def test_registry_row_is_audit_only_and_unavailable_is_never_failing(tmp_path: Path) -> None:
     (tmp_path / "Dockerfile").write_text(f"FROM private.example/app:1@{OLD}\n")
 
     def offline(_: str) -> str:
         message = "unavailable"
         raise OSError(message)
 
-    monkeypatch.setattr(image_registry, "resolve", offline)
     row = next(c for c in REGISTRY if c.id == "stack.images-current")
     assert row.audit_only
     context = Context(repo=tmp_path, profile=Profile("application", (), (), ("dockerfile",), None), env={})
-    result = judge_row(row.id, context)
-    assert result.finding.verdict is Verdict.PASSING
-    assert "unreachable or private" in result.finding.evidence
+    result = audit_current(context, offline, _tracked_dockerfile)
+    assert result.verdict is Verdict.PASSING
+    assert "unreachable or private" in result.evidence
     assert any("unreachable or private" in notice for notice in context.notices)
 
 
-def test_update_command_refuses_unverifiable_approval_when_registry_is_offline(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
-) -> None:
-    monkeypatch.setattr(image_updates, "tracked", _tracked_dockerfile)
+def test_update_command_refuses_unverifiable_approval_when_registry_is_offline(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     path = tmp_path / "Dockerfile"
     before = f"FROM python:3.13@{OLD}\n"
     path.write_text(before)
@@ -171,8 +168,12 @@ def test_update_command_refuses_unverifiable_approval_when_registry_is_offline(
         message = "offline"
         raise OSError(message)
 
-    monkeypatch.setattr(image_registry, "resolve", offline)
-    assert main(["image-update", "--repo", str(tmp_path), "--approve", approval, "--said", "Yes"]) == 1
+    assert (
+        run_image_update_cli(
+            ["image-update", "--repo", str(tmp_path), "--approve", approval, "--said", "Yes"], offline, _tracked_dockerfile
+        )
+        == 1
+    )
     assert "unreachable or private" in capsys.readouterr().out
     assert path.read_text() == before
 
@@ -198,11 +199,10 @@ def test_current_tagless_and_invalid_registry_digests_never_offer_updates(tmp_pa
     assert "did not return a SHA256 digest" in invalid.text
 
 
-def test_discovery_covers_image_files_without_reading_ignore_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_discovery_covers_image_files_without_reading_ignore_files(tmp_path: Path) -> None:
     files = ["Dockerfile", "backend/Dockerfile.worker", "deploy/app.Dockerfile", "Containerfile", "deploy/compose.prod.yaml"]
 
     def git_lines(_: Path, *args: str) -> list[str]:
         return [*files, "Dockerfile.dockerignore", "notes.md", ".env"]
 
-    monkeypatch.setattr(image_updates, "git_lines", git_lines)
-    assert image_updates.tracked(tmp_path) == files
+    assert image_updates.tracked(tmp_path, git_lines) == files

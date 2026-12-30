@@ -54,8 +54,8 @@ class Report:
         )
 
 
-def tracked(repo: Path) -> list[str]:
-    return [p for p in git_lines(repo, "ls-files", "-z") if (NAME.search(p) or COMPOSE.search(p)) and not p.endswith(".dockerignore")]
+def tracked(repo: Path, listing: Callable[..., list[str]] = git_lines) -> list[str]:
+    return [p for p in listing(repo, "ls-files", "-z") if (NAME.search(p) or COMPOSE.search(p)) and not p.endswith(".dockerignore")]
 
 
 def _safe(repo: Path, rel: str) -> bool:
@@ -155,10 +155,12 @@ def apply(repo: Path, report: Report, approved: list[str], said: str) -> str:
     return "\n".join(messages)
 
 
-def command(args: argparse.Namespace) -> int:
+def command(
+    args: argparse.Namespace, resolver: Callable[[str], str] = image_registry.resolve, paths: Callable[[Path], list[str]] = tracked
+) -> int:
     repo = args.repo.expanduser().resolve()
     try:
-        report = audit(repo, tracked(repo))
+        report = audit(repo, paths(repo), resolver)
         if report.unavailable and set(args.approve) - {u.id for u in report.updates}:
             sys.stdout.write(report.text + "\nRegistry comparison incomplete; no approved pins were changed.\n")
             return 1
