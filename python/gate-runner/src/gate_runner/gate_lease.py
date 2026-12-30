@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 from any_agent_session import current
 from any_lease import LeaseCancelledError, Leases, LeaseTimeoutError, OwnLimit, Waiting
 from child_env import NotFound, find
+from process_lock import holder_alive
 from stream_proc import alive
 
 from gate_runner.errors import GateError, StoppedError
@@ -354,10 +355,10 @@ def hold(
                 raise LeaseBusyError(message) from None
             occupant = timeout.occupants[0].holder if timeout.occupants else None
             age = time.time() - occupant.created if occupant is not None and occupant.created else 0.0
-            if occupant is None or not alive(occupant.pid) or age > stale_after:
+            if occupant is None or not holder_alive(occupant) or age > stale_after:
                 why = (
                     "its holder is gone"
-                    if occupant is None or not alive(occupant.pid)
+                    if occupant is None or not holder_alive(occupant)
                     else f"its holder (pid {occupant.pid}) is stale, {age / 60:.0f} min old"
                 )
                 say(f"gate: no gate slot after {wait_limit:.0f}s and {why}: running anyway, the box is shared")

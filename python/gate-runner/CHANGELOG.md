@@ -2,6 +2,10 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
+## 0.22.1
+
+- A gate slot whose holder was recorded from another pid namespace (a sandboxed gate) is no longer judged gone by its pid, so a waiting gate does not run past a live one (needs process-lock 0.9.0).
+
 ## 0.22.0
 
 - Machine run records include every `test_pools` sizing decision, with workers, estimated tests, cores, sampled load, nullable fair share, sizing bounds and limiting term; `GATE_STEP` attributes child decisions to their step. Pool evidence failures report a diagnostic and preserve the verdict.
