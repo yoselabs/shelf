@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from blueprint import agents_docs, apply_transaction, code_files, gate_units, install_process, protected, values
+from blueprint import agents_adoption, agents_docs, apply_transaction, code_files, gate_units, install_process, protected, values
 from blueprint.concerns.gate import gate_git
 from blueprint.concerns.tools import banned
 from blueprint.model import REGISTRY, Context, fix_of
@@ -99,7 +99,20 @@ def _execute_fix(root: Path, fix: Fix, runner: Runner) -> str:
     return f"`{failed}` failed after the files were written" if failed else ""
 
 
+def _apply_agent_docs_adoption(root: Path, *, yes: bool) -> Result:
+    fix, notes = agents_adoption.proposal(root)
+    if fix is None:
+        return Result(applied=False, message="; ".join(notes) or "agent docs: nothing to adopt")
+    diff = _diff(root, fix)
+    if not yes:
+        return Result(applied=False, diff=diff, message="dry run: nothing written")
+    _write_files(root, fix)
+    return Result(applied=True, diff=diff, message="adopted agent docs")
+
+
 def apply(root: Path, row_id: str, *, yes: bool, env: Mapping[str, str], runner: Runner | None = None) -> Result:
+    if row_id == agents_adoption.ID:
+        return _apply_agent_docs_adoption(root, yes=yes)
     fixer = fix_of(row_id)
     if fixer is None:
         return Result(applied=False, message=f"{row_id}: no fix Blueprint can apply; the row's install text says what to do")
@@ -119,9 +132,7 @@ def apply(root: Path, row_id: str, *, yes: bool, env: Mapping[str, str], runner:
         fix,
         runner if runner is not None else lambda argv, cwd: install_process.attached(argv, cwd=cwd, env=env).returncode,
     )
-    if failure:
-        return Result(applied=False, diff=diff, message=failure)
-    return Result(applied=True, diff=diff, message="applied" + _left_over(root, env))
+    return Result(applied=not failure, diff=diff, message=failure or "applied" + _left_over(root, env))
 
 
 def _fix_of_row(row: Row, root: Path, env: Mapping[str, str]) -> Fix | None:
@@ -134,6 +145,8 @@ def preflight(root: Path, env: Mapping[str, str], row_ids: Sequence[str]) -> str
     for row_id in row_ids:
         fixer = fix_of(row_id)
         fix = None if fixer is None else fixer(_context(root, env))
+        if row_id == agents_adoption.ID:
+            fix = agents_adoption.proposal(root)[0]
         if fix is not None:
             targets.update([*fix.edits, *fix.creates, *fix.deletes, *fix.command_files])
     if not targets:
@@ -174,4 +187,6 @@ def fixes(root: Path, env: Mapping[str, str], rows: Sequence[Row]) -> dict[str, 
         fix = _fix_of_row(row, root, env)
         if fix is not None:
             found[row.id] = _diff(root, fix)
+    if adoption := agents_adoption.proposal(root)[0]:
+        found[agents_adoption.ID] = _diff(root, adoption)
     return found

@@ -8,8 +8,8 @@ the remediation with who applies it (auto, agent, owner). Stdlib only.
 ## Run it
 
 A stale shelf pin shows in the Plan of bare `blueprint` (`shelf pins to <tag> (migration <digest>)`).
-Review that plan, then run `blueprint apply --approve DIGEST` using the digest from a full bare run, without `--audit`
-or `--concern`. Apply recomputes that plan and refuses a changed digest or uncommitted edits to owned files it must change.
+Review that plan, then run `blueprint apply --approve DIGEST` using the digest from a full run, bare or `--audit`,
+without `--concern`. Apply recomputes the bare plan, then the audit plan if the digest differs, and refuses a changed digest or uncommitted edits to owned files it must change.
 It has no `--no-git-check` or `--json` option. Bare `blueprint --json` prints the status value, including `state`, `writes`, `drift`,
 `digest`, `next`, and checkpoint `rows`; `blueprint classify --json` prints the ownership receipt.
 Apply prints text, stage timings, and a closing result; after writes it judges the repo again, so remaining findings can
@@ -429,6 +429,12 @@ Decision records and the glossary belong to `any-knowledge`: `python -m any_know
 glossary view. Create the source ADRs and glossary yourself; there is no seed verb. Wire checks into the repo's own
 `check-extra`. Blueprint owns `docs/agents/` through `blueprint gate render`. An override may cite a decision record with
 `adr = "NNNN"`; blueprint does not read it.
+
+A hand-written `AGENTS.md` can adopt the managed block and agent docs through the Plan of bare `blueprint`.
+The offer lists every missing `[agents]` value in `.config/blueprint.toml`; supply those values, rerun bare `blueprint`,
+then approve its digest with `blueprint apply --approve DIGEST`. Adoption appends the block and preserves the existing
+instructions byte for byte. Existing agent-doc files block adoption rather than being overwritten. Declining adoption
+leaves audit verdicts and `blueprint gate render` unchanged.
 
 ## Survey
 

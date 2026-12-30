@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import shutil
 import subprocess
+from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.model import Context, Finding, Profile, Verdict
 from blueprint.runner import judge_row
 
-from blueprint import gate_graph
+from blueprint import apply, floor_adoption, gate_graph
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -112,3 +113,88 @@ def test_a_loop_over_a_variadic_parameter_is_not_a_single_iteration_loop(repo: R
     repo.write("justfile", 'check: lint\n\nlint *names:\n    #!/usr/bin/env bash\n    for w in {{ names }}; do echo "$w"; done\n')
     verdict, evidence = _row(repo)
     assert verdict is Verdict.PASSING, evidence
+
+
+@needs_just
+@needs_shellcheck
+@pytest.mark.parametrize("prefix", ["", "@", "-", "@-", "-@"])
+def test_line_recipes_lint_each_shell_command(repo: Repo, prefix: str) -> None:
+    repo.write("justfile", f"check: lint\n\nlint:\n    {prefix}echo $unknown\n")
+    verdict, evidence = _row(repo)
+    assert verdict is Verdict.FAILING
+    assert "SC2086" in evidence
+    assert "lint:1" in evidence
+
+
+@needs_just
+@needs_shellcheck
+@pytest.mark.parametrize(
+    "body",
+    [
+        'echo "{{ value }}"\n@-echo finished',
+        'name=value\necho "$name"',
+        "echo ok " + chr(92) + "\n    && echo finished",
+        'for name in {{ value }}; do echo "$name"; done',
+    ],
+)
+def test_line_recipe_shells_do_not_share_state_or_just_syntax(repo: Repo, body: str) -> None:
+    repo.write("justfile", 'value := "one two"\ncheck: lint\n\nlint:\n' + "".join(f"    {line}\n" for line in body.splitlines()))
+    verdict, evidence = _row(repo)
+    if body.startswith("name="):
+        assert verdict is Verdict.FAILING
+        assert "SC2034" in evidence
+    else:
+        assert verdict is Verdict.PASSING, evidence
+
+
+@needs_just
+@needs_shellcheck
+def test_apply_freezes_historical_line_findings_once_and_new_findings_fail(repo: Repo) -> None:
+    repo.write("justfile", "check: lint\n\nlint:\n    echo $unknown\n")
+    repo.commit()
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    accepted = apply.apply(repo.root, ROW, yes=True, env=repo.env)
+    assert accepted.applied, accepted.message
+    assert _row(repo)[0] is Verdict.PASSING
+    repo.write("justfile", "check: lint\n\nlint:\n    echo $unknown\n    echo $another\n")
+    assert _row(repo)[0] is Verdict.FAILING
+    apply.apply(repo.root, ROW, yes=True, env=repo.env)
+    assert _row(repo)[0] is Verdict.FAILING
+
+
+@needs_just
+@needs_shellcheck
+@pytest.mark.parametrize("absolute", [False, True])
+def test_line_recipes_use_the_declared_shell(repo: Repo, *, absolute: bool) -> None:
+    shell = shutil.which("bash") if absolute else "bash"
+    assert shell is not None
+    repo.write("justfile", f'set shell := ["{shell}", "-c"]\ncheck: lint\nlint:\n    [[ -n "$PATH" ]]\n')
+    verdict, evidence = _row(repo)
+    assert verdict is Verdict.PASSING, evidence
+
+
+@needs_just
+@needs_shellcheck
+def test_floor_upgrade_freezes_before_new_line_findings_and_never_freezes_scripts(repo: Repo) -> None:
+    repo.write("justfile", "check: lint\nlint:\n    echo $unknown\n")
+    repo.commit()
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    assert floor_adoption.remove_unused(repo.root, date(2026, 12, 30), repo.env) == ""
+    assert _row(repo)[0] is Verdict.PASSING
+    repo.write("justfile", "check: lint\nlint:\n    #!/bin/sh\n    echo $unknown\n")
+    floor_adoption.freeze_recipes(repo.root, repo.env)
+    verdict, evidence = _row(repo)
+    assert verdict is Verdict.FAILING
+    assert "SC2086" in evidence
+
+
+@needs_just
+@needs_shellcheck
+def test_a_clean_upgrade_records_zero_and_later_findings_cannot_be_adopted(repo: Repo) -> None:
+    repo.write("justfile", "check: lint\nlint:\n    echo ok\n")
+    repo.commit()
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    assert floor_adoption.freeze_recipes(repo.root, repo.env)
+    repo.write("justfile", "check: lint\nlint:\n    echo $unknown\n")
+    floor_adoption.freeze_recipes(repo.root, repo.env)
+    assert _row(repo)[0] is Verdict.FAILING

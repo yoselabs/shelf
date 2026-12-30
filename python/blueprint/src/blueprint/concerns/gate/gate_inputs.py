@@ -3,12 +3,16 @@ from __future__ import annotations
 import json
 import shlex
 import tomllib
+from typing import TYPE_CHECKING
 
 from blueprint import approvals, exception_records, gate_graph, owner_yes, parts_folder
-from blueprint.concerns.gate import gate_unreadable
+from blueprint.concerns.gate import gate_input_names, gate_unreadable
 from blueprint.exemption import Shape
 from blueprint.model import Context, Finding, failing, not_applicable, passing, toml_table
 from blueprint.tools import setting_ignores
+
+if TYPE_CHECKING:
+    from blueprint.fix import Fix
 
 FILE = ".config/gate-inputs.toml"
 ROOT_FILE = "gate-inputs.toml"
@@ -27,6 +31,25 @@ def own_file(ctx: Context) -> str:
 
 def _lists(text: str | None) -> dict[str, list[object]]:
     return {k: v for k, v in tomllib.loads(text or "").items() if isinstance(v, list) and v}
+
+
+def _step_names(ctx: Context) -> tuple[str, ...]:
+    gate = gate_graph.load(ctx)
+    return gate.stepped if gate else ()
+
+
+def input_orphans(ctx: Context) -> dict[str, int]:
+    return gate_input_names.measure(ctx, _step_names(ctx), own_file(ctx))
+
+
+def input_names(ctx: Context) -> Finding:
+    if (blind := gate_unreadable.unreadable(ctx, "the gate input declaration names")) is not None:
+        return blind
+    return gate_input_names.judge(ctx, _step_names(ctx), own_file(ctx))
+
+
+def repair_input_names(ctx: Context) -> Fix | None:
+    return gate_input_names.repair(ctx, _step_names(ctx), own_file(ctx))
 
 
 def step_inputs(ctx: Context) -> Finding:
