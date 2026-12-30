@@ -1,0 +1,1 @@
+- Node design detection adds swallowed errors, boolean behavior parameters, fixed test waits and helpers copied across files, using the existing ast-grep scan.

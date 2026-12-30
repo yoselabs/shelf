@@ -19,7 +19,7 @@ if TYPE_CHECKING:
     from blueprint.escape_scan import Key
 
 RECORD = findings.RECORD
-REGISTRY = ("blueprint.design_rules.node_env",)
+REGISTRY = ("blueprint.design_rules.node_env", "blueprint.design_rules.node_behavior")
 _COMMAND = "blueprint apply"
 
 
