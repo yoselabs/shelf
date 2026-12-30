@@ -67,11 +67,11 @@ _WHOLE = {
 _COMMON_STEPS = ("blueprint", "secrets")
 
 
-def _stack_parts(repo: Path) -> list[tuple[str, tuple[str, ...]]]:
+def _stack_parts(repo: Path, shell: list[str] | None, javascript: list[str] | None) -> list[tuple[str, tuple[str, ...]]]:
     found = [_STACKS[s] for s in detect_stacks(repo, load_state(repo).skip) if s in _STACKS and s != "shell"]
-    if code_files.listed(repo, code_files.SHELL) or workspace_init.wanted(repo, _python_folder(repo)):
+    if shell or workspace_init.wanted(repo, _python_folder(repo)):
         found.append(_STACKS["shell"])
-    if gate_js.loose(repo):
+    if gate_js.loose_from(repo, javascript):
         found.append(_STACKS["js"])
     seen: dict[str, tuple[str, ...]] = {}
     for name, steps in found:
@@ -79,9 +79,9 @@ def _stack_parts(repo: Path) -> list[tuple[str, tuple[str, ...]]]:
     return sorted(seen.items())
 
 
-def _unsuffixed_shell(repo: Path) -> list[str]:
+def _unsuffixed_shell(repo: Path, shell: list[str] | None) -> list[str]:
     ends = (".sh", ".bash", ".bats", ".ksh")
-    found = {f for f in code_files.listed(repo, code_files.SHELL) or () if not f.endswith(ends)}
+    found = {f for f in shell or () if not f.endswith(ends)}
     if workspace_init.wanted(repo, _python_folder(repo)):
         found.add(workspace_init.PATH)
     return sorted(found)
@@ -149,7 +149,14 @@ def _template_step(name: str, owner: str | None = None, *, whole: str | None = N
 
 
 def _compose(
-    repo: Path, settings: config.GateConfig, pyproject_text: str | None, *, node: node_gate.NodePlan | None, arch: bool, py_folder: str
+    repo: Path,
+    settings: config.GateConfig,
+    pyproject_text: str | None,
+    *,
+    node: node_gate.NodePlan | None,
+    arch: bool,
+    py_folder: str,
+    stacks: list[tuple[str, tuple[str, ...]]],
 ) -> tuple[list[Step], list[Part]]:
     fixed = [
         images_gate.part(repo, settings=settings),
@@ -168,7 +175,7 @@ def _compose(
         *(_template_step(s) for s in _COMMON_STEPS),
         *(
             _template_step(step, py_folder if name == "python" else None)
-            for name, group in _stack_parts(repo)
+            for name, group in stacks
             for step in (*group, *(("arch",) if name == "python" and arch else ()))
         ),
         *node_steps,
@@ -190,7 +197,11 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
     node = node_gate.plan(repo)
     arch = _import_contracts(repo, pyproject_text=pyproject_text)
     py_folder = _python_folder(repo)
-    ordered, held = _compose(repo, settings, pyproject_text, node=node, arch=arch, py_folder=py_folder)
+    files = code_files.code_files(repo)
+    shell = code_files.listed_from(repo, code_files.SHELL, files)
+    javascript = code_files.listed_from(repo, code_files.NODE, files)
+    stacks = _stack_parts(repo, shell, javascript)
+    ordered, held = _compose(repo, settings, pyproject_text, node=node, arch=arch, py_folder=py_folder, stacks=stacks)
     steps = [s.name for s in ordered]
     quick = _preflight_steps(ordered, settings)
     release = _release_gate(repo, settings)
@@ -227,16 +238,16 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
         node.inputs_keys if node and node.module else None,
         node_build=node.build if node else "",
         settings_file=config.STATE_FILE if state else "",
-        named={"scripts": _unsuffixed_shell(repo)},
+        named={"scripts": _unsuffixed_shell(repo, shell)},
     ):
         rendered[INPUTS_PART] = inputs
-    for name, _ in _stack_parts(repo):
+    for name, _ in stacks:
         text = (_TEMPLATES / f"{name}.just").read_text()
         text = gate_py.python_template(text, repo / py_folder)
         rendered[f"{FOLDER}/{name}.just"] = text + (
             "\n" + (_TEMPLATES / "python_arch.just").read_text() if name == "python" and arch else ""
         )
-    rendered.update(floor.rendered_for(dict(_stack_parts(repo)), javascript_code=bool(code_files.listed(repo, code_files.NODE))))
+    rendered.update(floor.rendered_for(dict(stacks), javascript_code=bool(javascript)))
     if not release:
         rendered = _without_release_recipes(repo, rendered, steps)
     rendered = _in_python_folder(rendered, py_folder)
@@ -329,13 +340,18 @@ def _root_parts(rendered: dict[str, str]) -> list[str]:
 
 def preflight(repo: Path, *, pyproject_text: str | None = None) -> dict[str, str]:
     with walk_cache():
-        return _preflighted(repo, pyproject_text=pyproject_text)
+        rendered = _expected(repo, pyproject_text=pyproject_text)
+        _preflighted(repo, rendered)
+        return rendered
 
 
-def _preflighted(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
+def _expected(repo: Path, *, pyproject_text: str | None = None) -> dict[str, str]:
     if agents_block.on(repo):
         agents_docs.preflight(repo)
-    rendered = parts(repo, pyproject_text=pyproject_text)
+    return parts(repo, pyproject_text=pyproject_text)
+
+
+def _preflighted(repo: Path, rendered: dict[str, str]) -> None:
     rendered_header.require_parts(repo, rendered, _present(repo))
     for name, text in rendered.items():
         target = repo / name
@@ -355,7 +371,6 @@ def _preflighted(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
         agents_docs.require_writable(repo, justfile.relative_to(repo).as_posix())
     if agents_block.drift(repo) or values.drift(repo):
         agents_docs.require_writable(repo, agents_block.FILE)
-    return rendered
 
 
 def write(repo: Path, taken: frozenset[str] = frozenset()) -> list[str]:
@@ -421,13 +436,14 @@ def legacy_parts(repo: Path) -> list[str]:
 
 def drift(repo: Path) -> list[str]:
     with walk_cache():
-        return _drift(repo)
+        return _drift(repo, None)
 
 
-def _drift(repo: Path) -> list[str]:
+def _drift(repo: Path, rendered: dict[str, str] | None) -> list[str]:
     if unavailable := agents_docs.template_diagnostics(repo):
         return unavailable
-    rendered = parts(repo)
+    if rendered is None:
+        rendered = parts(repo)
     found = rendered_header.part_drift(repo, rendered, _present(repo))
     if gate_py.adr_index(repo):
         found += [f"  {line}" for line in adr_index.problems(repo)]
@@ -447,14 +463,21 @@ def _drift(repo: Path) -> list[str]:
 
 
 def check(repo: Path) -> int:
+    with walk_cache():
+        return _check(repo)
+
+
+def _check(repo: Path) -> int:
+    rendered = None
     try:
-        preflight(repo)
+        rendered = _expected(repo)
+        _preflighted(repo, rendered)
     except agents_docs.UnwritableError as exc:
         sys.stderr.write(f"render: read-only checkout, judging drift only ({exc})\n")
     except ModuleNotFoundError as exc:
         sys.stderr.write(f"render: {exc}\n")
         return 2
-    found = drift(repo)
+    found = _drift(repo, rendered)
     if not found:
         sys.stdout.write(f"render: {repo.name}'s justfile parts are current\n")
         return 0
