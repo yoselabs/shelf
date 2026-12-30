@@ -4,10 +4,6 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 (see the ledger for why). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).
 
-## Unreleased
-
-- Test offline environment isolation at the model-loader boundary without importing torch/transformers; keep the real offline failure lane. Remove per-test CPU overrides.
-
 ## 0.6.0
 
 - `# Any: <reason>` on the public signature that names `Any`; no behaviour or stored byte changes (shelf public-any rule, tests/test_arch_public_any.py)

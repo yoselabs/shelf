@@ -182,6 +182,11 @@ def _probes(repo: Path, directories: dict[str, str], source: str) -> set[str]:
     probes = {_probe(repo, directories, top) for top in found}
     if walks:
         probes.add(WALK)
+    return probes | _package_probes(directories, found, constants)
+
+
+def _package_probes(directories: dict[str, str], found: set[str], constants: set[str]) -> set[str]:
+    probes: set[str] = set()
     for directory in directories.values():
         if not any(directory == top or directory.startswith(top + "/") for top in found):
             continue
@@ -189,6 +194,8 @@ def _probes(repo: Path, directories: dict[str, str], source: str) -> set[str]:
             f"{directory}/{part}/x.py" for part, name in _PACKAGE_PARTS.items() if any(name in re.split(r"[/\\]", c) for c in constants)
         )
         probes.update(f"{directory}/{name}" for name in _PACKAGE_FILES if name in constants)
+        if any("changes" in re.split(r"[/\\]", c) for c in constants):
+            probes.add(f"{directory}/changes/x.md")
     return probes
 
 

@@ -14,6 +14,15 @@ if TYPE_CHECKING:
 
 _LEAK = 'aws_key = "AKIAZ7VRSQ2WKNBTXPLM"\n'
 _LEAK_TOO = 'other = "AKIAZ7VRSQ2WKNBTXPLN"\n'
+_AWS_RULE = "[[rules]]\nid = \"aws-access-token\"\ndescription = \"AWS access token\"\nregex = 'AKIA[0-9A-Z]{16}'\nkeywords = ['AKIA']\n"
+
+
+@pytest.fixture
+def repo(repo: Repo) -> Repo:
+    repo.env["GOMAXPROCS"] = "1"
+    repo.env.pop("GITLEAKS_CONFIG", None)
+    repo.env["GITLEAKS_CONFIG_TOML"] = _AWS_RULE
+    return repo
 
 
 def _branch(repo: Repo) -> None:
@@ -124,6 +133,7 @@ def test_range_mode_on_the_default_branch_without_an_upstream_scans_its_own_hist
 
 
 def test_a_finding_never_carries_the_secret(repo: Repo) -> None:
+    repo.env.pop("GITLEAKS_CONFIG_TOML")
     repo.write("leak.py", _LEAK)
     repo.commit()
     (finding,) = scan_full(repo.root, env=repo.env)
@@ -148,6 +158,7 @@ def test_help_exits_zero_and_an_unknown_flag_exits_two() -> None:
 
 
 def test_the_command_line_exits_one_on_a_finding_and_zero_when_clean(repo: Repo) -> None:
+    repo.env.pop("GITLEAKS_CONFIG_TOML")
     repo.write("a.py", "x = 1\n")
     repo.commit()
     cmd = [sys.executable, "-m", "blueprint.secret_scan", "full", "--repo", str(repo.root)]
@@ -173,7 +184,7 @@ def test_untracked_files_are_scanned_in_one_process_and_named_by_their_own_path(
     assert sum(1 for argv in starts if argv[0] == "gitleaks" and "dir" in argv) == 1
 
 
-_ALLOW = '[extend]\nuseDefault = true\n[allowlist]\npaths = ["fixtures/"]\n'
+_ALLOW = _AWS_RULE + '\n[allowlist]\npaths = ["fixtures/"]\n'
 
 
 @pytest.mark.parametrize("where", [".gitleaks.toml", ".config/gitleaks.toml"])

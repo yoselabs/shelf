@@ -19,11 +19,11 @@ The only instructions file (Claude Code, opencode, Codex, …); no `CLAUDE.md`.
 ### Done
 
 `just check` green (whole-repo linters, types, architecture; tests the change reaches). No carve-outs: "pre-existing", "unrelated
-file", "a separate change" are not done. `just check-all` (every test, coverage floor) runs only before a release tag. Natively on the Mac, one way. Details:
+file", "a separate change" are not done. `just check-all` (every test, coverage floor) runs only before a release tag. Natively on macOS or Linux, one way. Details:
 [docs/agents/gate.md](docs/agents/gate.md). This toolchain is the reference every consumer inherits ([docs/linting.md](docs/linting.md),
 a config preset, not a CLI: ADR 0004).
 
-Fresh clone, as plain commands: `mise trust --yes && MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" mise install --locked` → `uv sync --project python --locked` → `bd bootstrap` →
+Fresh clone, as plain commands: `mise trust --yes && MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" mise install --locked` → `uv sync --project python --locked` → `pnpm --dir typescript install --frozen-lockfile` → `bd bootstrap` →
 `prek install -c .config/pre-commit-config.yaml` (a clone made before 2026-11-30 re-runs it once). The same, idempotent and timed: `sh .config/blueprint/workspace-init` (the SessionStart hook runs it; an untrusted mise config is
 diagnosed, never trusted for you). After a pin bump: `uv run --project python just tools`.
 Never install those tools another way.

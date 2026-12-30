@@ -5,7 +5,7 @@ import sys
 from typing import TYPE_CHECKING
 
 import pytest
-from python.blueprint.tests.apply_plan_support import fake_the_cli_tools
+from python.blueprint.tests.apply_plan_support import audit_checks, fake_the_cli_tools
 
 from blueprint import receipt, receipt_record, shelf_sources, status, upgrade_steps
 
@@ -59,8 +59,9 @@ def _a2kay(
 
 
 def _found(repo: Repo) -> status.Status:
-    planned = status.judged(repo.root, repo.env, audit=False, concern=None)
-    return status.build(repo.root, repo.env, planned.run, planned.fixable)
+    verdict = status.render_verdict(repo.root, repo.env)
+    planned = status.judged(repo.root, repo.env, audit=False, concern=None, verdict=verdict)
+    return status.build(repo.root, repo.env, planned.run, planned.fixable, verdict)
 
 
 def _failing(found: status.Status) -> set[str]:
@@ -87,8 +88,9 @@ def test_the_plan_shows_the_import_edit_and_the_pin_move_is_not_blocked(repo: Re
 
 
 def test_apply_renames_the_source_the_dependency_and_the_folder_and_moves_the_import_in_one_apply_and_the_second_plan_is_empty(
-    repo: Repo,
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    audit_checks(monkeypatch, _AUTO, _HAND, "stack.shelf-sources")
     _a2kay(repo)
     samples = ["evals/x/fixtures/a.py", "backend/tests/fixtures/a.py", "backend/evals/x/fixtures/a.py"]
     before = "from settings_base import SecretsFileSource\n"
@@ -180,18 +182,13 @@ _UNSORTED_AFTER_MOVE = "from pathlib import Path\n\nfrom pydantic import BaseMod
 _SORTED_AFTER_MOVE = "from pathlib import Path\n\nfrom layered_config.env import SecretsFileSource\nfrom pydantic import BaseModel\n"
 
 
-def test_the_moved_import_lands_in_its_sorted_place_so_the_repos_own_lint_stays_green(repo: Repo) -> None:
-    _a2kay(repo, _UNSORTED_AFTER_MOVE)
-    status.apply(repo.root, repo.env, _found(repo).digest)
-    assert (repo.root / _CONFIG).read_text() == _SORTED_AFTER_MOVE
-
-
-def test_only_the_files_the_rename_touched_are_sorted(repo: Repo) -> None:
+def test_the_moved_import_is_sorted_and_only_the_files_the_rename_touched_are_sorted(repo: Repo) -> None:
     _a2kay(repo, _UNSORTED_AFTER_MOVE)
     untouched = "import sys\nimport os\n"
     repo.write("backend/src/app/other.py", untouched)
     repo.commit()
     status.apply(repo.root, repo.env, _found(repo).digest)
+    assert (repo.root / _CONFIG).read_text() == _SORTED_AFTER_MOVE
     assert (repo.root / "backend/src/app/other.py").read_text() == untouched
 
 

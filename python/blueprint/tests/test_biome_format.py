@@ -9,7 +9,7 @@ from any_proc.testing import runnable_tool
 from blueprint.model import Context
 from blueprint.profile import detect, load_state
 from blueprint.tools import Covered
-from python.blueprint.tests.apply_plan_support import audit_checks, copy_of, fake_the_cli_tools
+from python.blueprint.tests.apply_plan_support import audit_checks, fake_the_cli_tools
 
 from blueprint import biome_format, hidden_files_fix, status
 
@@ -22,10 +22,17 @@ _LAID_OUT = '{\n  "files": {\n    "includes": ["dev/**", "tests/**", "src/**"]\n
 
 
 @pytest.fixture
-def ui_repo(prepared_node: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Repo:
+def ui_repo(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> Repo:
     audit_checks(monkeypatch, "stack.hidden-files")
-    repo = copy_of(prepared_node, tmp_path / "node-copy")
-    fake_the_cli_tools(repo, monkeypatch)
+    repo.write(".config/mise.toml", "[tools]\n")
+    repo.write("ui/package.json", '{"name": "ui"}')
+    repo.declare_module("ui")
+    repo.write("ui/biome.jsonc", '{\n  "files": {\n    "includes": ["src/**"]\n  }\n}\n')
+    repo.write("ui/pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+    for path in ("src/a.ts", "dev/server.mjs", "tests/a_checks.mjs", "tests/b_checks.mjs"):
+        repo.write(f"ui/{path}", "export {}\n")
+    repo.fake_tool(repo.bin_dir / "pnpm", "")
+    repo.commit()
     return repo
 
 

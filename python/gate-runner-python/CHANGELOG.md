@@ -1,9 +1,5 @@
 # gate-runner-python — changelog (formerly any-gate-python)
 
-## Unreleased
-
-- Publish each pool decision through `GATE_DETAIL_DIR` for machine run history, including repeated units and runs without output callbacks. Small selections record one worker with null cores/load because they do not sample resources; pool sizing is unchanged and evidence write failures never fail tests.
-
 ## 0.10.0
 
 - The staged runner accepts a test command so coverage units share its pool and lanes. The coverage worker plugin measures xdist workers using the project's existing coverage and subprocess settings without pytest-cov.

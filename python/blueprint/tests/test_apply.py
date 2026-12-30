@@ -9,7 +9,7 @@ import pytest
 from blueprint.approvals import local_today
 from blueprint.model import Verdict
 from blueprint.runner import run, run_audit
-from python.blueprint.tests.apply_plan_support import audit_checks
+from python.blueprint.tests.apply_plan_support import audit_checks, fake_the_cli_tools
 from python.blueprint.tests.test_audit_sharing import count_children
 
 from blueprint import apply, status
@@ -139,6 +139,7 @@ def test_the_fix_is_listed_in_the_plan_and_changes_its_digest(repo: Repo) -> Non
 
 def test_apply_runs_the_listed_fix(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     audit_checks(monkeypatch, _ROW)
+    fake_the_cli_tools(repo, monkeypatch)
     _node_script_project(repo)
     repo.commit()
     seen: list[str] = []
@@ -148,26 +149,29 @@ def test_apply_runs_the_listed_fix(repo: Repo, monkeypatch: pytest.MonkeyPatch) 
         return apply.Result(applied=yes, message="applied")
 
     monkeypatch.setattr(status.row_fixes, "apply", fake)
-    planned = status.judged(repo.root, repo.env, audit=False, concern=None)
-    digest = status.build(repo.root, repo.env, planned.run, planned.fixable).digest
+    verdict = status.render_verdict(repo.root, repo.env)
+    planned = status.judged(repo.root, repo.env, audit=False, concern=None, verdict=verdict)
+    digest = status.build(repo.root, repo.env, planned.run, planned.fixable, verdict).digest
     assert status.apply(repo.root, repo.env, digest) in {0, 1}
     assert _ROW in seen
 
 
 @pytest.mark.parametrize("existing", [False, True])
+@pytest.mark.parametrize("kind", ["settings", "source"])
 def test_full_plan_and_apply_report_frozen_setting_entries(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *, existing: bool
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], kind: str, *, existing: bool
 ) -> None:
     audit_checks(monkeypatch, "stack.inline-escapes")
     _node_script_project(repo)
-    repo.write("knip.json", '{"ignore": ["historical", "historical"]}')
+    path = "knip.json" if kind == "settings" else "testdata/runtime.py"
+    repo.write(path, '{"ignore": ["historical", "historical"]}' if kind == "settings" else "value: int = 'wrong'\n")
     if existing:
         repo.write(".config/setting-ignores.json", "{}")
     repo.commit()
     repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
     planned = status.judged(repo.root, repo.env, audit=False, concern=None)
     found = status.build(repo.root, repo.env, planned.run, planned.fixable)
-    entry = '"setting:knip.ignore=historical knip.json": 2'
+    entry = '"setting:knip.ignore=historical knip.json": 2' if kind == "settings" else '"source-folder testdata/runtime.py": 1'
     assert entry in status.text(found)
     capsys.readouterr()
     status.apply(repo.root, repo.env, found.digest)

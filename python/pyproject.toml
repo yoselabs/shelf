@@ -774,6 +774,7 @@ repo-tests = "tests"
 # Whole-repo scans stay triggered by any change in what they scan; a docs-only or yaml-only change skips them. the arch-scans step
 # (gate_runner_python.reads_audit.audit_repo_tests) fails when a test is not keyed or names a top-level path no pattern of its key covers.
 [tool.gate-runner.python.repo-reads]
+"test_changelog.py" = ["*/CHANGELOG.md", "*/changes/*", "tools/*", "tests/test_release_check.py", "pyproject.toml"]
 "test_package_test_selection.py" = ["*", "pyproject.toml", ".config/*", "docs/*", "tests/*"]
 "*" = [
     "conftest.py",
@@ -862,7 +863,7 @@ repo-tests = "tests"
 "test_integrate.py" = ["tools/*"]
 "test_worktrees.py" = ["tools/*"]
 "test_tag_check.py" = ["*/pyproject.toml", "*/src/*", "tools/*"]
-"test_tag_package.py" = ["*/pyproject.toml", "*/src/*", "tools/*"]
+"test_tag_package.py" = ["*/pyproject.toml", "*/src/*", "*/changes/*", "*/CHANGELOG.md", "tools/*"]
 "test_release_check.py" = ["catalog/*", "*", "tools/*"]
 "test_tag_push_gate.py" = ["*/pyproject.toml", "*/src/*", "tools/*"]
 "test_test_budget.py" = ["tools/*"]

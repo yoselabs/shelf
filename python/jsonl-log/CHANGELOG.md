@@ -4,7 +4,6 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 (see the ledger for why). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).
 
-- Unreleased: typing declarations ⇒ Python 3.12 annotations; generic subscriptions, call arguments and results unchanged.
 
 - 0.9.0: additive  ⇒  `Cursor(dev, inode, offset)` (+`START`, `parse`, `str`), `Page(entries, cursor, replaced, available)`, `follow(path, cursor, decode, *, max_bytes, tail_n=20)`, `snapshot(path, decode, *, max_bytes)`, `last_matching(path, decode, matches, *, max_bytes)` + `ScanLimitError`; `read_from(..., *, max_bytes=None)`, `tail(..., *, max_bytes=None)`; `CappedAppender.lines(path, cap, *, marker, mode)`, `.raw(...)` with `write`, `write_json`, `truncated`, `close`; `truncate_utf8`; `TRUNCATED`, `PRIVATE`; `open_append(path, *, mode=)`
 - 0.8.0: breaking (types only)  ⇒  `decode_object()`, `Cursor` entries `dict[str, Any]` ⇒ `dict[str, object]`
