@@ -167,6 +167,10 @@ one may be `rest`.
 `COVERAGE_FILE` takes precedence. Invalid types for these keys are ignored. Changing any of
 the three settings changes every unit's key. `gate test-all` honors them too, except `marks` (every mark runs).
 
+Coverage units use the same resource-sized worker pool as other Python tests, honoring `workers`. Each unit runs its parallel,
+serial and quarantine lanes before its coverage data is combined and cached. Worker coverage uses the existing project settings,
+including subprocess tracing; consumers need no additional coverage configuration.
+
 The key of a unit hashes its files, every first-party module they import (found by reading the imports), the `conftest.py` above them, the `reads` files,
 `uv.lock` and the dependency and pytest/coverage parts of `pyproject.toml`. An import it cannot see (`importlib` with a computed name) goes in `reads`.
 Do not define your own `test` recipe: `gate.recipe-shadowing` fails it unless an `[[override]]` says why (ADR 0033).

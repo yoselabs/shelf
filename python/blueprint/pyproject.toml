@@ -11,6 +11,7 @@ dependencies = [
     "any-knowledge>=0.8.0,<1",
     "ast-grep-cli==0.51.4",
     "gate-runner>=0.19.0,<1",
+    "gate-runner-python>=0.9.0,<1",
     "grimp>=3.14,<4",
 ]  # the agent-doc templates: located with find_spec (template.py), never imported
 
@@ -20,6 +21,7 @@ blueprint = "blueprint.__main__:main"
 [tool.uv.sources]
 any-knowledge = { workspace = true }
 gate-runner = { workspace = true }
+gate-runner-python = { workspace = true }
 
 [tool.deptry.per_rule_ignores]
 DEP002 = ["any-knowledge", "ast-grep-cli"]  # located with find_spec or run as a program, not imported

@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Deptry, codespell, inline escapes, shellcheck, size, stdlib-shadow, Biome and TypeScript exclude the same frozen sample-data positions as Ruff and Pyrefly. Empty inputs skip execution; native deptry and Biome exclusions preserve project settings; TypeScript uses the project’s own config and filters fixture diagnostics. Commands stay unchanged when no fixtures are in scope. Real-code silencer counts survive moves into fixtures; secret scanning still reads fixtures.
+- Coverage units reuse the Python runner's resource-sized worker pool and serial/quarantine lanes. Coverage from workers is combined under each unit's existing key; subprocess settings, suite reports, fail-fast, random order and isolated CPU-budget reruns retain their behavior. Upgrade blueprint and gate-runner-python together.
 
 ## 0.52.0
 

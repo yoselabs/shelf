@@ -1,5 +1,9 @@
 # gate-runner-python — changelog (formerly any-gate-python)
 
+## Unreleased
+
+- The staged runner accepts a test command so coverage units share its pool and lanes. The coverage worker plugin measures xdist workers using the project's existing coverage and subprocess settings without pytest-cov.
+
 ## 0.9.0
 
 - Remove `--gate-runner-skip-long`, edited-file exceptions and long-deselection receipt bookkeeping. Every selected test runs regardless of duration labels. Register legacy `long` and `slow` markers as inert labels so strict-marker consumers keep collecting; the single configured CPU limit still applies. Upgrade blueprint alongside the runner and remove custom uses of the deleted flag.

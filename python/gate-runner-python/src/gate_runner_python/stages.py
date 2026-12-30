@@ -290,6 +290,7 @@ def run_tests(
     nice: int = 0,
     progress: Path | None = None,
     grow_to: int | None = None,
+    command: Sequence[str] | None = None,
 ) -> Outcome:
     env = {k: v for k, v in without_git_location(env).items() if k != "PYTHONDONTWRITEBYTECODE"}
     retry_name = env.pop("BLUEPRINT_RELEASE_RETRY", None)
@@ -307,7 +308,7 @@ def run_tests(
         if name != "parallel" and name not in lanes:
             continue
         cmd = [
-            *argv("pytest", cwd),
+            *(argv("pytest", cwd) if command is None else command),
             "-p",
             "no:cacheprovider",
             "-q",

@@ -2177,6 +2177,7 @@ dependencies = [
     { name = "any-knowledge" },
     { name = "ast-grep-cli" },
     { name = "gate-runner" },
+    { name = "gate-runner-python" },
     { name = "grimp" },
 ]
 
@@ -2195,6 +2196,7 @@ requires-dist = [
     { name = "any-knowledge", editable = "any-knowledge" },
     { name = "ast-grep-cli", specifier = "==0.51.4" },
     { name = "gate-runner", editable = "gate-runner" },
+    { name = "gate-runner-python", editable = "gate-runner-python" },
     { name = "grimp", specifier = ">=3.14,<4" },
 ]
 
@@ -3751,6 +3753,7 @@ dependencies = [
 
 [package.optional-dependencies]
 pytest = [
+    { name = "coverage" },
     { name = "hypothesis" },
     { name = "pytest" },
     { name = "pytest-xdist" },
@@ -3769,6 +3772,7 @@ requires-dist = [
     { name = "any-printable", editable = "any-printable" },
     { name = "child-env", editable = "child-env" },
     { name = "content-digest", editable = "content-digest" },
+    { name = "coverage", marker = "extra == 'pytest'", specifier = ">=7.10.6,<8" },
     { name = "gate-runner", editable = "gate-runner" },
     { name = "hypothesis", marker = "extra == 'pytest'", specifier = ">=6.100,<7" },
     { name = "pytest", marker = "extra == 'pytest'", specifier = ">=8" },

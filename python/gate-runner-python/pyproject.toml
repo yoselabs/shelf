@@ -16,7 +16,7 @@ dependencies = [
 
 [project.optional-dependencies]
 # The stages load `gate_runner_python.lanes_plugin` into the pytest of the project under test and pass it `-n` (xdist) for the parallel stage.
-pytest = ["pytest>=8", "pytest-xdist>=3.6,<4", "hypothesis>=6.100,<7"]
+pytest = ["pytest>=8", "pytest-xdist>=3.6,<4", "hypothesis>=6.100,<7", "coverage>=7.10.6,<8"]
 
 [tool.uv.sources]
 any-printable = { workspace = true }
