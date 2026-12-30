@@ -2,6 +2,8 @@ import re
 from pathlib import Path
 
 import pytest
+from gate_runner import inputs
+from gate_runner_python import Rules
 
 from tools.scan_rules import scan_rules
 
@@ -28,6 +30,17 @@ def test_preflight_runs_steps_the_gate_runs() -> None:
 def test_the_gate_runs_the_scans_beside_the_test_step_not_inside_it() -> None:
     gate = _step_names(_recipe_line("check:"))
     assert {"arch-scans", "size", "test"} <= set(gate)
+
+
+@pytest.mark.parametrize("folder", ["tests", "blueprint/tests", "gate-runner-python/tests/nested"])
+@pytest.mark.parametrize("name", ["conftest.py", "__init__.py"])
+def test_test_package_names_invalidate_arch_scans(folder: str, name: str) -> None:
+    path = f"python/{folder}/{name}"
+    before = inputs.step_keys(_ROOT, ["arch-scans"], {})
+    after = inputs.step_keys(_ROOT, ["arch-scans"], {path: "added"})
+    assert before["arch-scans"] != after["arch-scans"]
+    patterns = Rules.load(_ROOT / "python").repo_reads["test_arch_test_module_names.py"]
+    assert {"!*/src/*", "!*/tests/*", "!tests/*"} <= set(patterns)
 
 
 def test_a_seeded_private_name_collision_fails_the_scan_step_both_ways(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
