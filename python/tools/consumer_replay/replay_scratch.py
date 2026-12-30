@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from collections.abc import Generator
 
 
-def _root() -> Path:
+def scratch_root() -> Path:
     cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
     root = Path(os.environ.get("SHELF_REPLAY_SCRATCH") or cache / "sr").expanduser().resolve()
     for parent in (root, *root.parents):
@@ -37,7 +37,7 @@ def _sweep(root: Path) -> None:
 
 @contextmanager
 def scratch() -> Generator[str]:
-    root = _root()
+    root = scratch_root()
     with (root / ".lock").open("a") as allocation:
         fcntl.flock(allocation, fcntl.LOCK_EX)
         _sweep(root)

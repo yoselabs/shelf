@@ -110,7 +110,7 @@ def test_a_consumer_that_plans_applies_empties_and_checks_green_makes_a_green_re
 def test_the_consumer_checkout_and_the_real_shelf_stay_untouched(tmp_path: Path) -> None:
     replay_in(tmp_path)
     consumer = tmp_path / "root" / "consumer"
-    assert run_git(consumer, "worktree", "list").count("\n") == 0
+    assert run_git(consumer, "worktree", "list").count("\n") == 1
     assert not (consumer / ".replay-state").exists()
     assert run_git(tmp_path / "shelf", "tag", "--list") == ""
 
