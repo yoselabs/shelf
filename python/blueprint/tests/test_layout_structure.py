@@ -67,6 +67,15 @@ def test_a_folder_of_26_code_files_fails_and_25_passes(repo: Repo) -> None:
     assert "src/app/ holds 26 files" in row.evidence
 
 
+def test_an_unparseable_file_explains_the_missing_grouping_advice(repo: Repo) -> None:
+    _python(repo)
+    for i in range(25):
+        repo.write(f"src/app/m{i}.py", "broken = [" if i == 0 else "")
+    row, notices = _result(repo)
+    assert row.verdict is Verdict.FAILING
+    assert any("src/app/m0.py" in n and "import" in n and "parse" in n for n in notices)
+
+
 def test_a_file_over_500_lines_warns_and_over_800_fails(repo: Repo) -> None:
     _python(repo)
     repo.write("src/app/long.py", "x = 1\n" * 678)

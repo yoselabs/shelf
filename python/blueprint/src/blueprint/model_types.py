@@ -272,8 +272,9 @@ class Context:
     def toml(self, rel: str) -> dict[str, object]:
         try:
             return tomllib.loads(self.read(rel) or "")
-        except tomllib.TOMLDecodeError:
-            return {}
+        except tomllib.TOMLDecodeError as error:
+            message = f"{rel}: invalid TOML: {error}"
+            raise ValueError(message) from error
 
     def has(self, tool: str) -> bool:
         return shutil.which(tool, path=self.env.get("PATH")) is not None

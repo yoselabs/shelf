@@ -25,6 +25,7 @@ from blueprint.model import (
     not_set_up,
     passing,
 )
+from blueprint.tools.architecture import missing_restriction
 
 if TYPE_CHECKING:
     from blueprint.model import Context
@@ -247,6 +248,8 @@ def _judge_set_up(ctx: Context, stack: str, spec: Role, role: str, gate_text: st
         why = "; ".join([*([f"missing {'; '.join(missing)}"] if missing else []), *forbidden])
         return _Judged(stack, "not-set-up", f"{spec.tool} not set up ({why})", spec.install)
     judged = _gate_verdict(ctx, stack, spec, gate_text, root)
+    if role == "architecture" and (missing := missing_restriction(ctx, stack, root)):
+        return _Judged(stack, "not-set-up", f"{spec.tool} not set up ({missing})", spec.install)
     if judged.verdict == "pass" and spec.installs and stack == "dotnet" and role == "toolchain":
         return _sdk_installs(ctx, stack, spec, judged)
     return judged
@@ -415,7 +418,7 @@ def _profile_row(stack: str, prof: StackProfile | None, origin: str = "") -> Sub
     "stack.roles",
     "each stack's tool for each role, from its profile, is set up and run by `just check`",
     layer="stack",
-    version=5,
+    version=6,
     fix="blueprint.fixes.c8_coverage:c8_for_a_test_script",
     fix_rows=("stack.node.coverage",),
 )

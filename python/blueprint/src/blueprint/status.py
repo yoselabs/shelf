@@ -127,6 +127,8 @@ def _facts(
         for step in deletion.steps
     ]
     failing = [row.id for row in result.rows if tally.fails_exit(row)]
+    if result.exit_code or verdict.fallback:
+        failing.append("audit could not pass")
     state = classify(has_state=bool(config.state_files(repo)), writes=writes, drift=drift, failing=failing)
     return profile, writes, drift, state, diffs, legacy
 
@@ -166,12 +168,22 @@ def build(repo: Path, env: Mapping[str, str], result: Run, fixable: Sequence[Row
     )
 
 
+def _diagnostics(run: Run) -> list[str]:
+    sections = {
+        "Notices": run.notices,
+        "Problems": run.problems,
+        "Not judged": tuple(f"{r.id}: {r.evidence}; {r.remediation}" for r in run.rows if r.verdict is tally.Verdict.NOT_CHECKED),
+    }
+    return [line for label, entries in sections.items() if entries for line in ("", f"{label}:", *(f"  {entry}" for entry in entries))]
+
+
 def text(found: Status) -> str:
     engine = f" (the render was judged by the running engine, not the pinned one: {found.fallback})" if found.fallback else ""
     out = [f"State: {found.state}{engine}", "", "Detected:"]
     out += [f"  {line}" for line in found.detected]
     if found.exceptions:
         out += ["", "Exceptions:", *(f"  {line}" for line in exceptions_table.lines(found.exceptions))]
+    out += _diagnostics(found.run)
     out += ["", "Plan:"]
     out += [f"  would write: {step}" for step in found.writes]
     out += [f"  blocked: {line.strip()}" if _blocked(line) else f"  would change: {line.strip()}" for line in found.drift]
@@ -190,7 +202,9 @@ def text(found: Status) -> str:
             card = dict(found.cards)
             for r in rows:
                 out += (
-                    [f"    {line}" for line in card[r.id].splitlines()] if r.id in card else [f"    {r.id}: {r.remediation or r.evidence}"]
+                    [f"    {line}" for line in card[r.id].splitlines()]
+                    if r.id in card
+                    else [f"    {r.id}: {r.evidence}" + (f"; {r.remediation}" if r.remediation else "")]
                 )
     out += ["", f"Not run: {tally.line(found.run)}", f"Digest: {found.digest}", _next(found)]
     return "\n".join(out)
@@ -215,7 +229,10 @@ def _next(found: Status) -> str:
         return f"Next: blueprint apply --approve {found.digest}"
     if found.state == "failing":
         open_rows = [row for row in found.run.rows if tally.fails_exit(row)]
-        return f"Next: nothing to write; {len(open_rows)} failing row(s) are listed under Plan, each for its fixer"
+        return (
+            f"Next: nothing to write; {len(open_rows)} failing row(s) are listed under Plan; "
+            "resolve the reported failures, problems and unjudged checks, then rerun `blueprint`"
+        )
     return "Next: nothing to write"
 
 
@@ -248,6 +265,7 @@ def as_json(found: Status) -> str:
             "next": _next_command(found),
             "engine_fallback": found.fallback,
             "not_run": tally.line(found.run),
+            **{key: value for key, value in json.loads(report.as_json(found.run)).items() if key in {"rows", "notices", "problems"}},
         },
         indent=2,
     )
@@ -301,7 +319,7 @@ def _reported(
             sys.stderr.write(f"wrote {path}\n")
     bad = sum(tally.fails_exit(r) for r in found.run.rows)
     unjudged = bool(found.fallback)
-    return (1 if found.state != "current" or bad or unjudged else 0), bad + len(found.writes) + len(found.drift)
+    return (found.run.exit_code or (1 if found.state != "current" or bad or unjudged else 0)), bad + len(found.writes) + len(found.drift)
 
 
 _OWNED = (".config/blueprint/", "docs/agents/")

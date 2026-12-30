@@ -71,6 +71,12 @@ def test_tsconfig_copies_name_extends(repo: Repo) -> None:
     assert '"extends"' in row.remediation
 
 
+def test_a_text_comparison_fallback_explains_why_the_config_was_not_parsed(repo: Repo) -> None:
+    repo.write("web/tsconfig.json", '{"compilerOptions": {"strict": true,}}')
+    result = run(repo.root, concern="layout", env=repo.env, today=date(2026, 12, 1))
+    assert any("web/tsconfig.json" in n and "text" in n and "JSON" in n for n in result.notices)
+
+
 def test_one_definition_and_fixture_copies_pass(repo: Repo) -> None:
     repo.write("ruff.toml", _RUFF)
     repo.write("tests/fixtures/x/ruff.toml", _RUFF)

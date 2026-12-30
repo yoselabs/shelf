@@ -5,6 +5,10 @@
 - Upgrades need less hand repair: the uv tool check reads the Python project's own lockfile; the unused Dockerfile pin checker is no longer copied and apply removes a clean, unused copy; apply repairs the Python pin, uv version floor, bd metrics and session hooks; the shelf-sources remedy names the manifest edits.
 - Docstrings with a reader that resolves to them (`__doc__`, `getdoc`, help text, CLI, tool and model descriptions) produce no comment-ban or docstring-style finding, and autofix restores the file rather than change one. Rule names and frozen counts are unchanged.
 - A release is compared on ogy too, against each repo's origin/main; every changed verdict needs one line per repo and an "Affected repos" entry here; each release writes a record with smoke, corpus, check-all time and deviations.
+- Architecture audits require a real import-linter contract or an error-level dependency-cruiser forbidden rule. Empty configurations and presets whose rules cannot be established report the missing restriction instead of passing on gate wiring alone.
+- Status preserves unjudged checks and configuration problems in its state and exit code, and prints every run notice. JSON includes checkpoint verdicts, evidence and remediation. Invalid TOML, unreadable manifests/workspace declarations/coverage floors and failed BDD scenario inspection cannot become empty successful inputs; detection substitutions, text config comparison and missing import-grouping advice explain their cause.
+- Node tests run the full Vitest suite, with the configured coverage floor, when a declared non-source gate input changes, including files outside the Node folder. Undeclared documentation still skips; source changes keep related-test selection.
+
 - Module build exclusions share one proof across code inventory, comment policy and hidden-file checks. Unproved,
   source-overlapping or symlinked claims keep their files visible and fail `gate.module-declared`.
 

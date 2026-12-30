@@ -33,24 +33,26 @@ class Project:
     workspace: str = ""
 
 
+def _workspace_toml(path: Path) -> dict[str, object]:
+    try:
+        return tomllib.loads(path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        return {}
+    except tomllib.TOMLDecodeError as error:
+        message = f"{path}: invalid workspace manifest: {error}"
+        raise ValueError(message) from error
+
+
 def _workspaces(folder: Path) -> dict[str, Workspace]:
     found: dict[str, Workspace] = {}
-    data: dict[str, object]
-    try:
-        data = tomllib.loads((folder / uv_tool.PROJECT).read_text(encoding="utf-8"))
-    except (OSError, tomllib.TOMLDecodeError):
-        data = {}
+    data = _workspace_toml(folder / uv_tool.PROJECT)
     uv = toml_table(data, "tool", uv_tool.TABLE)
     if "workspace" in uv:
         workspace = toml_table(uv, "workspace")
         found[uv_tool.LANGUAGE] = Workspace(
             tuple(str(m) for m in as_list(workspace.get("members"))), tuple(str(m) for m in as_list(workspace.get("exclude")))
         )
-    cargo: dict[str, object]
-    try:
-        cargo = tomllib.loads((folder / "Cargo.toml").read_text(encoding="utf-8"))
-    except (OSError, tomllib.TOMLDecodeError):
-        cargo = {}
+    cargo = _workspace_toml(folder / "Cargo.toml")
     if "workspace" in cargo:
         workspace = toml_table(cargo, "workspace")
         found["rust"] = Workspace(
@@ -59,8 +61,11 @@ def _workspaces(folder: Path) -> dict[str, Workspace]:
     package: object
     try:
         package = json.loads((folder / node_tool.PROJECT).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
+    except FileNotFoundError:
         package = {"name": ""}
+    except json.JSONDecodeError as error:
+        message = f"{folder / node_tool.PROJECT}: invalid workspace manifest: {error}"
+        raise ValueError(message) from error
     declared = package.get("workspaces") if isinstance(package, dict) else None
     if isinstance(declared, dict):
         declared = declared.get("packages")

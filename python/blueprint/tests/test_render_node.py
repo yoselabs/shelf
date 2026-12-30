@@ -20,7 +20,9 @@ ALL_CONFIG = {
     "biome.json": '{"extends": ["../.config/blueprint/biome.base.json"]}',
     "tsconfig.json": '{"extends": "../.config/blueprint/tsconfig.base.json"}',
     "knip.json": "{}",
-    ".dependency-cruiser.cjs": "module.exports = {}",
+    ".dependency-cruiser.cjs": (
+        'module.exports = { forbidden: [{ name: "no-circular", severity: "error", from: {}, to: { circular: true } }] }'
+    ),
 }
 MODULE = ".config/blueprint/modules/ui.just"
 NODE = ".config/blueprint/node.just"

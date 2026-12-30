@@ -76,6 +76,25 @@ def test_a_collection_error_is_not_checked_not_a_pass(repo: Repo) -> None:
     assert _row(repo).verdict is Verdict.NOT_CHECKED
 
 
+def test_a_scenario_inspection_error_cannot_hide_behind_other_collected_rows(repo: Repo) -> None:
+    repo.write("tests/features/cuts.feature", _OUTLINE)
+    repo.write("tests/test_cuts.py", _STEPS.format(paths='"features/cuts.feature"') + "\n\ndef test_plain():\n    pass\n")
+    repo.write(
+        "tests/conftest.py",
+        """import pytest
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_modifyitems(items):
+    for item in items:
+        if item.name == "test_plain":
+            item.obj.__scenario__ = object()
+""",
+    )
+    row = _row(repo)
+    assert row.verdict is Verdict.NOT_CHECKED
+    assert "collect" in row.evidence
+
+
 def test_the_expected_count_is_one_per_examples_row_and_one_per_plain_scenario() -> None:
     from blueprint.concerns.python.bdd_rows import expected  # noqa: PLC0415
 
