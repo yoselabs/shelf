@@ -16,6 +16,7 @@ from blueprint import (
     escape_ledger,
     floor_adoption,
     floor_pins,
+    gate_dependencies,
     hidden_files_fix,
     image_apply,
     import_sort,
@@ -47,6 +48,7 @@ class Applied:
     written: bool
     gate_red: str = ""
     lint_open: str = ""
+    env: Mapping[str, str] | None = None
 
 
 @dataclass(frozen=True)
@@ -208,6 +210,7 @@ def write_plan(
     ledger: dict[str, float],
 ) -> Applied:
     held = apply_transaction.Transaction.begin(repo)
+    first_setup = gate_dependencies.fresh(repo)
     said: list[str] = []
     adopting = floor_adoption.due(repo, approvals.local_today())
     upgrading = isinstance(upgrade.pending(repo, env), tuple)
@@ -216,6 +219,7 @@ def write_plan(
         if failed := _write_stages(repo, env, taken, ledger, said, noted=noted):
             held.restore()
             return Applied(failed, written=False)
+        env = gate_dependencies.environment(repo, env, first_setup=first_setup)
         covered = tuple(hidden_files_fix.covered(repo)) if "stack.hidden-files" in changes.diffs else ()
         configs = tuple(hidden_files_fix.written_configs(repo)) if "stack.hidden-files" in changes.diffs else ()
         moved = (
@@ -236,10 +240,8 @@ def write_plan(
         ):
             held.restore()
             return Applied(rendered, written=False)
-        cleaned = waiver_cleanup.write(repo, changes.deletions)
-        noted.mark("waivers.delete-unused", cleaned)
-        dropped = allow_cleanup.write(repo, changes.allows)
-        noted.mark("hidden-files.delete-redundant", dropped)
+        noted.mark("waivers.delete-unused", waiver_cleanup.write(repo, changes.deletions))
+        noted.mark("hidden-files.delete-redundant", allow_cleanup.write(repo, changes.allows))
         said.extend(f"apply: {step}\n" for deletion in (*changes.deletions, *changes.allows) for step in deletion.steps)
         noted.absorb()
         noted.finish()
@@ -255,4 +257,4 @@ def write_plan(
         held.restore()
         raise
     sys.stdout.write("".join(said))
-    return Applied(fixes or int(bool(red or lint_open)), written=True, gate_red=red, lint_open=lint_open)
+    return Applied(fixes or int(bool(red or lint_open)), written=True, gate_red=red, lint_open=lint_open, env=env)
