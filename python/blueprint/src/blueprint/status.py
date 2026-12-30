@@ -374,13 +374,16 @@ def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
         return mise_trust.EXIT
     err = sys.stderr
     ledger: dict[str, float] = {}
-    with progress.stage("audit", err, ledger):
-        verdict = render_verdict(repo, env)
-        planned = judged(repo, env, audit=False, concern=None, verdict=verdict)
-    with progress.stage("plan", err, ledger):
-        _, writes, drift, state, diffs, _ = _facts(repo, env, planned.run, planned.fixable, verdict)
-    now = _digest(state, writes, drift)
-    if digest != now:
+    for audit in (False, True):
+        with progress.stage("audit", err, ledger):
+            verdict = render_verdict(repo, env)
+            planned = judged(repo, env, audit=audit, concern=None, verdict=verdict)
+        with progress.stage("plan", err, ledger):
+            _, writes, drift, state, diffs, _ = _facts(repo, env, planned.run, planned.fixable, verdict)
+        now = _digest(state, writes, drift)
+        if digest == now:
+            break
+    else:
         sys.stderr.write(
             f"apply: the plan changed since it was read (you approved {digest}, it is now {now}); run `blueprint` and read it again\n"
             "apply: nothing written\n"
