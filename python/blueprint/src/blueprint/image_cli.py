@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import os
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -12,6 +11,7 @@ from blueprint.toml_spans import headers, lex
 
 if TYPE_CHECKING:
     import argparse
+    from collections.abc import Mapping
 
 
 def _without_image(text: str) -> str:
@@ -24,14 +24,14 @@ def _without_image(text: str) -> str:
     return text
 
 
-def _prepare_delivery(repo: Path) -> None:
+def _prepare_delivery(repo: Path, env: Mapping[str, str]) -> None:
     render.preflight(repo)
-    pinned = floor_pins.write_workflows(repo, os.environ)
+    pinned = floor_pins.write_workflows(repo, env)
     if pinned.error:
         raise ValueError(pinned.error)
 
 
-def _record(repo: Path, args: argparse.Namespace) -> str:
+def _record(repo: Path, args: argparse.Namespace, env: Mapping[str, str]) -> str:
     context = args.context or ("." if args.dockerfile.startswith("deploy/") else str(Path(args.dockerfile).parent))
     entry = ImageEntry(
         args.image,
@@ -77,7 +77,7 @@ def _record(repo: Path, args: argparse.Namespace) -> str:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(after)
     try:
-        _prepare_delivery(repo)
+        _prepare_delivery(repo, env)
     except (OSError, ValueError, ModuleNotFoundError):
         if before:
             target.write_text(before)
@@ -87,10 +87,10 @@ def _record(repo: Path, args: argparse.Namespace) -> str:
     return source
 
 
-def command(args: argparse.Namespace) -> int:
+def command(args: argparse.Namespace, env: Mapping[str, str]) -> int:
     repo = args.repo.expanduser().resolve()
     try:
-        source = _record(repo, args)
+        source = _record(repo, args, env)
         written = render.write(repo)
     except (ValueError, OSError, ModuleNotFoundError) as exc:
         sys.stderr.write(f"blueprint image: {exc}\n")

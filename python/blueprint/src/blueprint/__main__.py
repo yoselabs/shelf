@@ -105,6 +105,8 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _dispatch(args: argparse.Namespace) -> int:
+    if args.command == "image":
+        return image_cli.command(args, os.environ)
     if args.command is None:
         return _run_named_verb(_bare, args)
     if args.command == "gate":
@@ -369,7 +371,6 @@ _VERBS = {
     "exception": exception_cli.command,
     "image-update": image_updates.command,
     "docker": docker_scaffold.command,
-    "image": image_cli.command,
 }
 
 

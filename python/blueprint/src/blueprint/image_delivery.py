@@ -18,14 +18,12 @@ _HEADER = "# rendered image delivery sha256="
 _PATH = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*")
 
 
-def _path(repo: Path, name: str, *, folder: bool = False) -> None:
+def _delivery_path(repo: Path, name: str) -> Path:
     target = repo / name
     if not _PATH.fullmatch(name) or ".." in Path(name).parts or not target.resolve().is_relative_to(repo.resolve()):
         message = f"image path must stay inside the repository: {name!r}"
         raise ValueError(message)
-    if not (target.is_dir() if folder else target.is_file()):
-        message = f"image delivery needs {'directory' if folder else 'file'} {name}"
-        raise ValueError(message)
+    return target
 
 
 def validate(repo: Path, entry: ImageEntry) -> None:
@@ -39,11 +37,15 @@ def validate(repo: Path, entry: ImageEntry) -> None:
         message = "--homelab-stack needs a lowercase stack name and --homelab-said quoting the owner's yes"
         raise ValueError(message)
     for name in (entry.dockerfile, entry.compose, "deploy/smoke.sh"):
-        _path(repo, name)
-    _path(repo, entry.context, folder=True)
+        if not _delivery_path(repo, name).is_file():
+            message = f"image delivery needs file {name}"
+            raise ValueError(message)
+    if not _delivery_path(repo, entry.context).is_dir():
+        message = f"image delivery needs directory {entry.context}"
+        raise ValueError(message)
 
 
-def _exceptions(repo: Path) -> str:
+def _scan_exceptions(repo: Path) -> str:
     docs = exception_records.documents(repo)
     entries = []
     for record in exception_records.records(docs):
@@ -86,7 +88,7 @@ def files(repo: Path) -> dict[str, str]:
         "CONTEXT": entry.context,
         "DOCKERFILE": entry.dockerfile,
         "COMPOSE": entry.compose,
-        "EXCEPTIONS": _exceptions(repo),
+        "EXCEPTIONS": _scan_exceptions(repo),
     }.items():
         body = body.replace(f"@{key}@", value)
     if entry.homelab_stack:

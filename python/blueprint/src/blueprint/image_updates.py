@@ -1,10 +1,11 @@
 from __future__ import annotations
 
-import hashlib
 import re
 import sys
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+
+from content_digest import digest_text
 
 from blueprint import image_registry
 from blueprint.compose_pins import COMPOSE
@@ -29,7 +30,7 @@ class Update:
     @property
     def id(self) -> str:
         value = f"{self.pin.path}\0{self.pin.start}\0{self.pin.end}\0{self.before}\0{self.replacement}"
-        return hashlib.sha256(value.encode()).hexdigest()[:24]
+        return digest_text(value, length=24)
 
 
 @dataclass(frozen=True)
@@ -73,7 +74,7 @@ def _tag_problem(pin: Pin) -> str:
     return ""
 
 
-def _resolve(tagged: str, resolver: Callable[[str], str], resolved: dict[str, str]) -> str:
+def _registry_digest(tagged: str, resolver: Callable[[str], str], resolved: dict[str, str]) -> str:
     if tagged not in resolved:
         resolved[tagged] = resolver(tagged)
     newer = resolved[tagged]
@@ -83,7 +84,7 @@ def _resolve(tagged: str, resolver: Callable[[str], str], resolved: dict[str, st
     return newer
 
 
-def _compare(pin: Pin, before: str, resolver: Callable[[str], str], resolved: dict[str, str]) -> Report:
+def _compare_image_pin(pin: Pin, before: str, resolver: Callable[[str], str], resolved: dict[str, str]) -> Report:
     where = f"{pin.path}:{pin.line}"
     problem = _tag_problem(pin)
     if problem:
@@ -91,7 +92,7 @@ def _compare(pin: Pin, before: str, resolver: Callable[[str], str], resolved: di
         return Report((), messages)
     tagged, _, digest = pin.image.partition("@")
     try:
-        newer = _resolve(tagged, resolver, resolved)
+        newer = _registry_digest(tagged, resolver, resolved)
     except (OSError, ValueError) as error:
         return Report((), (f"{where}: {tagged}: registry unreachable or private: {error}; left unchanged",), unavailable=True)
     if newer == digest:
@@ -121,7 +122,7 @@ def audit(repo: Path, paths: list[str], resolver: Callable[[str], str] | None = 
             messages.append(f"{rel}: cannot read image declarations: {error}")
             continue
         for pin in references(rel, before, compose=bool(COMPOSE.search(rel))):
-            comparison = _compare(pin, before, resolve, resolved)
+            comparison = _compare_image_pin(pin, before, resolve, resolved)
             messages.extend(comparison.messages)
             updates.extend(comparison.updates)
             unavailable |= comparison.unavailable

@@ -165,7 +165,7 @@ def _compose(
     return [python_gate.standard(s) for s in expanded], held
 
 
-def _base(repo: Path, ordered: list[Step], settings: config.GateConfig, py_folder: str) -> str:
+def _base_recipes(repo: Path, ordered: list[Step], settings: config.GateConfig, py_folder: str) -> str:
     steps = [s.name for s in ordered]
     quick = _preflight_steps(ordered, settings)
     release = _release_gate(repo, settings)
@@ -203,7 +203,7 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
     ordered, held = _compose(repo, settings, pyproject_text, node=node, stacks=stacks)
     steps = [s.name for s in ordered]
     release = _release_gate(repo, settings)
-    base = _base(repo, ordered, settings, py_folder)
+    base = _base_recipes(repo, ordered, settings, py_folder)
     rendered = {f"{FOLDER}/base.just": base + _tasks_recipes(repo)}
     if node:
         rendered.update(node.files)

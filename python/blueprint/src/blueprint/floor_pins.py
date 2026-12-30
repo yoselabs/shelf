@@ -153,7 +153,7 @@ def write_workflows(repo: Path, env: Mapping[str, str]) -> Pinned:
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(_added(before, [line("actionlint", "1.7.12")]), encoding="utf-8")
     main_lock = repo / config.replace(".toml", ".lock")
-    locks = [main_lock, *(repo / ".config/mise/locks").rglob("*")]
+    locks = [main_lock, *sorted((repo / ".config/mise/locks").rglob("*"))]
     held = {p: p.read_bytes() for p in locks if p.is_file()}
     try:
         error = _relock(repo, env, ["mise", "lock", "actionlint"])
@@ -164,8 +164,11 @@ def write_workflows(repo: Path, env: Mapping[str, str]) -> Pinned:
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes(data)
     if error:
-        if main_lock not in held and main_lock.exists():
-            main_lock.unlink()
+        if main_lock not in held:
+            try:
+                main_lock.unlink()
+            except FileNotFoundError:
+                error += "; no new lock file to remove"
         if before:
             target.write_text(before, encoding="utf-8")
         else:

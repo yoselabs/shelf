@@ -68,7 +68,7 @@ def _declaration(number: int, token: str, text: str, declarations: dict[str, tup
     return number, token, "shared or composed ARG declaration; cannot safely rewrite only this reference"
 
 
-def _pin(path: str, text: str, item: tuple[int, str, str, list[str]], declarations: dict[str, tuple[int, str]]) -> Pin:
+def _reference_pin(path: str, text: str, item: tuple[int, str, str, list[str]], declarations: dict[str, tuple[int, str]]) -> Pin:
     number, token, image, missing = item
     target_line, literal, reason = _declaration(number, token, text, declarations)
     if missing or "$" in image:
@@ -83,4 +83,4 @@ def _pin(path: str, text: str, item: tuple[int, str, str, list[str]], declaratio
 
 def references(path: str, text: str, *, compose: bool) -> list[Pin]:
     images, declarations = _images(text, compose=compose)
-    return [_pin(path, text, item, declarations) for item in images]
+    return [_reference_pin(path, text, item, declarations) for item in images]
