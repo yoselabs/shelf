@@ -13,6 +13,7 @@ from blueprint import (
     approvals,
     biome_format,
     coverage_lint,
+    escape_ledger,
     floor_adoption,
     hidden_files_fix,
     import_sort,
@@ -70,7 +71,7 @@ def _run_fixes(repo: Path, env: Mapping[str, str], diffs: Mapping[str, str], sai
         fixed = row_fixes.apply(repo, row_id, yes=True, env=env)
         noted.mark(row_id)
         said.append(f"apply: {row_id}: {fixed.message}\n")
-        if fixed.applied and setting_record.PATH in fixed.diff:
+        if fixed.applied and any(path in fixed.diff for path in (setting_record.PATH, escape_ledger.PROGRAMS.record)):
             said.append(f"{fixed.diff}\n")
         if not fixed.applied:
             return 1
