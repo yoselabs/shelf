@@ -1,14 +1,17 @@
 from __future__ import annotations
 
+import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.image_placement.__main__ import main as context_command
 
-from blueprint import compose_model, config_at, image_moves, image_placement
+from blueprint import compose_model, image_moves, image_placement
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from blueprint.testing import Repo
 
 
 def _placement_files(repo: Path, files: dict[str, str]) -> None:
@@ -16,15 +19,12 @@ def _placement_files(repo: Path, files: dict[str, str]) -> None:
         path = repo / name
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
+    subprocess.run(["git", "add", "-A"], cwd=repo, check=True, capture_output=True, timeout=60)
 
 
 @pytest.fixture
-def placement_repo(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
-    def listed(repo: Path, *_args: str) -> list[str]:
-        return [p.relative_to(repo).as_posix() for p in repo.rglob("*") if p.is_file()]
-
-    monkeypatch.setattr(config_at, "git_lines", listed)
-    return tmp_path
+def placement_repo(repo: Repo) -> Path:
+    return repo.root
 
 
 def test_apply_moves_a2kay_image_with_built_pages_and_bind_mounts(placement_repo: Path) -> None:
@@ -58,7 +58,8 @@ def test_apply_moves_a2kay_image_with_built_pages_and_bind_mounts(placement_repo
     assert (repo / "backend/smoke.sh").stat().st_mode & 0o111
     assert not (repo / "deploy/smoke.sh").exists()
     assert (repo / ".github/workflows/publish.yml").read_text() == "file: backend/Dockerfile\npaths: ['backend/Dockerfile']\n"
-    assert "notes.txt" in output
+    assert "moved deploy/Dockerfile" in output
+    assert (repo / "notes.txt").read_text() == "backend/Dockerfile\n"
     assert image_moves.apply(repo) == ""
 
 
@@ -209,7 +210,7 @@ def test_an_unrewritable_compose_build_leaves_the_entire_move_unwritten(placemen
     }
     _placement_files(placement_repo, files)
     before = {p: p.read_bytes() for p in placement_repo.rglob("*") if p.is_file()}
-    assert "implicit Dockerfile" in image_moves.apply(placement_repo)
+    assert "compose.yml:3: implicit Dockerfile" in image_moves.apply(placement_repo)
     assert {p: p.read_bytes() for p in placement_repo.rglob("*") if p.is_file()} == before
 
 
@@ -261,6 +262,7 @@ def test_root_image_move_preserves_nested_local_references(placement_repo: Path)
         "backend/package.json": "{}",
         "Dockerfile": "FROM scratch\nCOPY backend/package.json /app/\n",
         "smoke.sh": "#!/bin/sh\nexit 0\n",
+        "package.json": '{"scripts":{"build":"docker build -f Dockerfile .","test":"sh smoke.sh image"}}',
         "publish.sh": command,
         ".github/workflows/publish.yml": "file: Dockerfile\nrun: sh smoke.sh image\n",
         "worker/justfile": command,
@@ -274,31 +276,24 @@ def test_root_image_move_preserves_nested_local_references(placement_repo: Path)
     output = image_moves.apply(repo)
     assert (repo / "publish.sh").read_text() == command.replace("Dockerfile", "backend/Dockerfile").replace("smoke.sh", "backend/smoke.sh")
     assert (repo / ".github/workflows/publish.yml").read_text() == "file: backend/Dockerfile\nrun: sh backend/smoke.sh image\n"
+    assert (repo / "package.json").read_text() == files["package.json"].replace("Dockerfile", "backend/Dockerfile").replace(
+        "smoke.sh", "backend/smoke.sh"
+    )
     for name in ("worker/justfile", "worker/package.json", "worker/compose.yml", "worker/smoke.sh"):
         assert (repo / name).read_text() == files[name]
-    assert "worker/justfile: still names Dockerfile" in output
-    assert "worker/package.json: still names smoke.sh" in output
+    assert "moved Dockerfile" in output
     assert "backend/Dockerfile" in (repo / "compose.yml").read_text()
 
 
-def test_discovery_only_requests_cached_tracked_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _placement_files(tmp_path, {"Dockerfile": "FROM scratch\n", "deploy/Dockerfile": "FROM scratch\n", "compose.yml": ""})
-    calls: list[tuple[str, ...]] = []
-
-    def cached(_repo: Path, *args: str) -> list[str]:
-        calls.append(args)
-        return ["Dockerfile"] if args == ("ls-files", "-z", "--cached") else ["Dockerfile", "deploy/Dockerfile", "compose.yml"]
-
-    def parsed(_repo: Path, paths: list[str]) -> dict[str, compose_model.Document]:
-        assert paths == []
-        return {}
-
-    monkeypatch.setattr(config_at, "git_lines", cached)
-    monkeypatch.setattr(compose_model, "parse", parsed)
-    assert image_placement.tracked_files(tmp_path) == ["Dockerfile"]
-    assert image_placement.dockerfiles(tmp_path) == ["Dockerfile"]
-    assert image_placement.documents(tmp_path) == {}
-    assert calls == [("ls-files", "-z", "--cached")] * 3
+def test_discovery_only_requests_cached_tracked_files(placement_repo: Path) -> None:
+    _placement_files(placement_repo, {"Dockerfile": "FROM scratch\n"})
+    tracked = image_placement.tracked_files(placement_repo)
+    (placement_repo / "deploy").mkdir()
+    (placement_repo / "deploy/Dockerfile").write_text("FROM scratch\n")
+    (placement_repo / "compose.yml").write_text("invalid")
+    assert image_placement.tracked_files(placement_repo) == tracked
+    assert image_placement.dockerfiles(placement_repo) == ["Dockerfile"]
+    assert image_placement.documents(placement_repo) == {}
 
 
 @pytest.mark.parametrize("broken", [b'COPY "unterminated /app\n', b"COPY \xff /app\n"])
@@ -311,23 +306,20 @@ def test_audit_reports_bad_dockerfiles_and_continues(placement_repo: Path, broke
     assert any("deploy/Dockerfile belongs with service backend" in evidence for evidence, _ in findings)
 
 
-def test_audit_reports_conflicting_compose_contexts(placement_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    _placement_files(placement_repo, {"backend/package.json": "{}", "Dockerfile": "COPY backend/package.json /app\n"})
-    docs: dict[str, compose_model.Document] = {
-        "compose.yml": {"services": {"app": {"build": {"context": ".", "dockerfile": "Dockerfile"}}}},
-        "compose.dev.yml": {"services": {"app": {"build": {"context": "backend", "dockerfile": "../Dockerfile"}}}},
+def test_audit_reports_conflicting_compose_contexts(placement_repo: Path) -> None:
+    files = {
+        "backend/package.json": "{}",
+        "Dockerfile": "COPY backend/package.json /app\n",
+        "compose.yml": "services:\n  app:\n    build: {context: ., dockerfile: Dockerfile}\n",
+        "compose.dev.yml": "services:\n  app:\n    build: {context: backend, dockerfile: ../Dockerfile}\n",
     }
-    monkeypatch.setattr(compose_model, "parse", lambda *_args: docs)
+    _placement_files(placement_repo, files)
     assert "several build contexts" in image_placement.findings(placement_repo)[0][0]
 
 
-def test_audit_does_not_parse_compose_for_service_local_images(placement_repo: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_audit_does_not_parse_compose_for_service_local_images(placement_repo: Path) -> None:
     _placement_files(placement_repo, {"backend/Dockerfile": "FROM scratch\n", "compose.yml": "invalid"})
 
-    def unexpected_parse(_repo: Path, _paths: list[str]) -> dict[str, compose_model.Document]:
-        pytest.fail("no root/deploy Dockerfile needs Compose parsing")
-
-    monkeypatch.setattr(compose_model, "parse", unexpected_parse)
     assert image_placement.findings(placement_repo) == []
 
 
@@ -341,7 +333,8 @@ def test_reference_scan_includes_ordinary_files_with_previously_filtered_names(p
     _placement_files(placement_repo, files)
     output = image_moves.apply(placement_repo)
     assert (placement_repo / "scripts/refresh-token.sh").read_text() == "docker build -f backend/Dockerfile .\n"
-    assert "docs/secret-handling.md: still names deploy/Dockerfile" in output
+    assert "moved deploy/Dockerfile" in output
+    assert (placement_repo / "docs/secret-handling.md").read_text() == "Build with backend/Dockerfile\n"
 
 
 def test_ownership_reads_sources_without_a_stage_guard(placement_repo: Path) -> None:

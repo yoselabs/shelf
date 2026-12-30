@@ -74,7 +74,7 @@ def _placement_exists(folder: Path, source: str) -> bool:
         return False
     if not any(c in source for c in "*?["):
         return (folder / source).exists()
-    return next(folder.glob(source), None) is not None
+    return bool(sorted(folder.glob(source)))
 
 
 def _placement_compose_context(repo: Path, dockerfile: str, docs: dict[str, compose_model.Document]) -> str | None:
