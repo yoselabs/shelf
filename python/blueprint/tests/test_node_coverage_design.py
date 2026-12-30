@@ -45,6 +45,9 @@ def test_every_source_is_counted_without_running_tests(tmp_path: Path, config_na
         "tools/.eslintrc.cjs",
         "src/generated/schema.ts",
         "src/client.generated.ts",
+        ".dependency-cruiser.cjs",
+        ".dependency-cruiser.js",
+        ".dependency-cruiser.mjs",
         config_name,
     ]
     for path in files[:-1]:
