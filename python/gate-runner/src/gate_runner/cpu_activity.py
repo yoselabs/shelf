@@ -8,11 +8,32 @@ from time import monotonic, sleep
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Mapping
 
 SAMPLE_SECONDS = 0.5
 CACHE_SECONDS = 3
 CPU_COUNTERS = 8
+BUSY_ENV = "GATE_RUNNER_BUSY"
+
+
+def at_start(env: Mapping[str, str], cache: Path, activity: Callable[[Path], float], say: Callable[[str], None]) -> dict[str, str]:
+    child = dict(env)
+    if BUSY_ENV not in child:
+        try:
+            child[BUSY_ENV] = str(activity(cache))
+        except (OSError, ValueError) as error:
+            say(f"gate: CPU activity unavailable at start ({error}); pools measuring live")
+    return child
+
+
+def inherited_busy(env: Mapping[str, str], cpus: int, activity: Callable[[], float]) -> float:
+    if BUSY_ENV not in env:
+        return activity()
+    busy = float(env[BUSY_ENV])
+    if not math.isfinite(busy) or not 0 <= busy <= cpus:
+        message = f"invalid {BUSY_ENV}: {env[BUSY_ENV]!r} for {cpus} CPUs"
+        raise ValueError(message)
+    return busy
 
 
 def affinity() -> frozenset[int]:

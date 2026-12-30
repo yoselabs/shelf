@@ -84,7 +84,7 @@ def test_a_release_pool_grows_only_when_cpu_and_memory_are_free(
 
 @pytest.mark.parametrize(
     "case",
-    [(0, None, "other", 4), (33, None, "other", 1), (33, None, "self", 1), (0, 8, "other", 4), (33, 8, "other", 1)],
+    [(0, None, "other", 4), (33, None, "other", 2), (33, None, "self", 2), (0, 8, "other", 4), (33, 8, "other", 2)],
 )
 @pytest.mark.usefixtures("memory_files")
 def test_a_pool_shares_cpus_with_another_test_run(
@@ -130,7 +130,7 @@ def test_an_unreadable_pool_lease_folder_warns_and_keeps_load_sizing(project: Ca
         activity=_unavailable_activity,
     ).ok
     output = "".join(said)
-    assert "pool: 1 workers" in output
+    assert "pool: 3 workers" in output
     assert "lease folder" in output
     assert str(blocked) in output
 
