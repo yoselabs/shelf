@@ -96,7 +96,7 @@ STEPS:
      the failure). If it does → converge everyone onto it; the thin caller ignores the extra. Keep
      a narrower contract **only** where a consumer has a *stated, specific requirement* for it —
      otherwise a second contract is just quirk. A breaking evolution of an `active` package ships
-     as a new tag with a migration note (see `PROMOTE` step 6); the old tag stays (opt-in upgrade).
+     as a new tag with its CHANGELOG line (see `PROMOTE` step 7); the old tag stays (opt-in upgrade).
    - **PROMOTE** — nothing covers it and it's generic → capitalize it now. The cheap moment; once
      it's wired into your app the chance is lost. Default posture: **promote, not defer** — a
      self-assessed "this feels reusable" is enough. Two guards only: **extracted** (real code your
@@ -113,7 +113,7 @@ STEPS:
      evolution) while it makes a forfeited challenge un-recoverable. So shape-uncertainty is a reason
      to promote *sooner*. The one thing that must travel *with* the promotion is its **verification
      lane**: if the piece needs real substrate to be trusted (a browser launch, a container boot, a
-     live call), port that lane into the shelf's CI **in the same change** — a skip-forbidden
+     live call), port that lane into the shelf's local gate **in the same change** — a skip-forbidden
      real-substrate gate, not a TODO. Promote-and-walk-away (the gate left as a promise) is the one
      move this does not license — that ships a blind spot to every consumer.
 
@@ -199,8 +199,7 @@ STEPS:
    before tagging, refusing a mismatch — ADR 0014). **Never delete an old tag** — that is what
    makes every consumer's upgrade opt-in.
 6. **Repoint the origin consumer:** add the git+tag source, delete the in-repo copy, keep tests green.
-7. **Breaking change?** Ship its migration in the same change, in two places:
-   - a prose migration note where the change is announced (README, commit message);
+7. **Breaking change?** Ship its migration in the same change:
    - a terse, arrow-notation entry in `python/<name>/CHANGELOG.md` — one line per contract-shape
      change (old call/return/failure shape ⇒ new), **no prose, no rationale** (that's the ledger's
      job). AI-facing only: it exists so `RECEIVE` can answer "what do I change" without reading
@@ -272,7 +271,7 @@ STEPS: walk `<shelf>/catalog/README.md`, ask per piece:
 3. **Bag of functions?** A package exposes free functions that each take the same third-party type
    as their first argument, and consumers pass that raw type around → the domain has a **thing**
    nobody extracted (ADR 0015). Evolve to the type (monotonic: it exposes more and removes
-   nothing), keep the functions as thin delegates for one release.
+   nothing) and remove the free functions in the same breaking release; consumers move or stay pinned.
 4. **Unused?** No active use-case past its TTL → **delete** (decay is a virtue; never a `deprecated` step).
 5. **Over-promoted?** Turned out too niche / wrong shape → **demote**: duplicate back into its one
    consumer, remove the package. Expected and cheap to undo here — that's the deal.
