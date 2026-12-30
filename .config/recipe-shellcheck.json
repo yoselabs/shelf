@@ -1,0 +1,4 @@
+{
+  "recipe-shellcheck:SC2035 justfile": 1,
+  "recipe-shellcheck:SC2046 justfile": 1
+}

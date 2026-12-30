@@ -48,6 +48,7 @@ class Recipe:
     shebang: bool = False
     attributes: tuple[object, ...] = ()
     doc: str = ""
+    interpreter: str = "sh"
 
     @property
     def patterns(self) -> dict[str, str]:
@@ -193,7 +194,7 @@ def _just(ctx: Context, name: str, text: str, modules: dict[str, str]) -> Gate:
     flat = dict(flatten(graph, ""))
     known = set(flat)
     recipes: dict[str, Recipe] = {}
-    for full, (prefix, recipe, assignments) in flat.items():
+    for full, (prefix, recipe, assignments, interpreter) in flat.items():
         body = "\n".join("".join(_fragment(part, assignments, 0) for part in as_list(line)) for line in as_list(recipe.get("body")))
         dependencies = as_tables(recipe.get("dependencies"))
         names = [prefix + str(dep["recipe"]) for dep in dependencies]
@@ -211,6 +212,7 @@ def _just(ctx: Context, name: str, text: str, modules: dict[str, str]) -> Gate:
             shebang=bool(recipe.get("shebang")),
             attributes=tuple(as_tables(recipe.get("attributes"))),
             doc=str(recipe.get("doc") or ""),
+            interpreter=interpreter,
         )
     check = toml_table(toml_table(graph.get("recipes")).get("check"))
     stepped = tuple(
@@ -274,13 +276,14 @@ def _module_files(graph: dict[str, object], repo: Path) -> tuple[str, ...]:
     return tuple(sorted(dict.fromkeys(found)))
 
 
-Flat = tuple[str, dict[str, object], dict[str, object]]
+Flat = tuple[str, dict[str, object], dict[str, object], str]
 
 
 def flatten(graph: dict[str, object], prefix: str) -> Iterator[tuple[str, Flat]]:
     assignments = {n: toml_table(a).get("value") for n, a in toml_table(graph.get("assignments")).items()}
+    interpreter = str(toml_table(toml_table(graph.get("settings")).get("shell")).get("command", "sh"))
     for name, recipe in toml_table(graph.get("recipes")).items():
-        yield prefix + name, (prefix, toml_table(recipe), assignments)
+        yield prefix + name, (prefix, toml_table(recipe), assignments, interpreter)
     for module, sub in toml_table(graph.get("modules")).items():
         yield from flatten(toml_table(sub), f"{prefix}{module}::")
 

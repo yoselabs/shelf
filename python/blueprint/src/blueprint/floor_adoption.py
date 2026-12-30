@@ -34,6 +34,7 @@ from blueprint import (
     shelf_sources,
     upgrade_steps,
 )
+from blueprint.concerns.gate import gate_shellcheck
 from blueprint.concerns.layout import structure
 from blueprint.concerns.python import marker_contracts, python_layout
 from blueprint.floor import adopt, javascript, replaced
@@ -124,6 +125,7 @@ def remove_unused(repo: Path, today: date, env: Mapping[str, str]) -> str:
         findings.lower_samples(repo, today)
     files = _python_targets(repo)
     if not files:
+        freeze_recipes(repo, env)
         return ""
     project = config.manifest(repo).parent
     files = [posixpath.relpath(repo / name, project) for name in files]
@@ -161,6 +163,7 @@ def remove_unused(repo: Path, today: date, env: Mapping[str, str]) -> str:
     error = _freeze(repo, today)
     if not error:
         freeze_sizes(repo, env)
+        freeze_recipes(repo, env)
     return error
 
 
@@ -207,6 +210,20 @@ def freeze_sizes(repo: Path, env: Mapping[str, str]) -> list[str]:
         return []
     ratchet.command(repo, config.state(repo)[0].ratchets, dict(env), lock_it=True, own={structure.ROW: sizes})
     return [ratchet.RECORD]
+
+
+def freeze_recipes(repo: Path, env: Mapping[str, str]) -> list[str]:
+    fixed = gate_shellcheck.freeze(coverage_lint.context(repo, env))
+    if fixed is None:
+        return []
+    for name, text in fixed.creates.items():
+        path = repo / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(text, encoding="utf-8")
+    for name, edit in fixed.edits.items():
+        path = repo / name
+        path.write_text(edit(path.read_text(encoding="utf-8")), encoding="utf-8")
+    return [*fixed.creates, *fixed.edits]
 
 
 def _freeze(repo: Path, today: date) -> str:
@@ -315,6 +332,7 @@ def run(repo: Path, today: date, env: Mapping[str, str]) -> Adopted:
 
 def _finish_adoption(repo: Path, env: Mapping[str, str], written: list[str]) -> Adopted:
     written += freeze_sizes(repo, env)
+    written += freeze_recipes(repo, env)
     code, said = _quiet(findings_baseline.baseline, repo, lock_it=True)
     if code:
         return Adopted(error=f"the rule floor record cannot be locked: {said.strip()[-_SHOWN:]}")

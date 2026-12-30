@@ -359,7 +359,6 @@
   "pyrefly:unknown-argument-type python/blueprint/src/blueprint/concerns/agents/allowlist.py": 2,
   "pyrefly:unknown-argument-type python/blueprint/src/blueprint/concerns/beads/backlog.py": 5,
   "pyrefly:unknown-argument-type python/blueprint/src/blueprint/concerns/gate/gate_script.py": 1,
-  "pyrefly:unknown-argument-type python/blueprint/src/blueprint/concerns/gate/gate_shellcheck.py": 1,
   "pyrefly:unknown-argument-type python/blueprint/src/blueprint/concerns/layout/one_config.py": 1,
   "pyrefly:unknown-argument-type python/blueprint/src/blueprint/concerns/mise/no_ranges.py": 2,
   "pyrefly:unknown-argument-type python/blueprint/src/blueprint/concerns/mise/tool_pins.py": 6,
