@@ -15,6 +15,7 @@ from hypothesis import strategies as st
 from python.blueprint.tests.apply_plan_support import tree_digest
 
 from blueprint import gate_dependencies, init, shelf_sources, status
+from blueprint import initial_tracker as initial
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -259,13 +260,72 @@ def test_first_setup_preserves_owner_configuration(repo: Repo) -> None:
     assert ".gitignore" not in changes
 
 
+@pytest.mark.parametrize("edited", [False, True])
+def test_only_the_untouched_uv_sample_gets_a_tested_starter(repo: Repo, *, edited: bool) -> None:
+    repo.write("pyproject.toml", _PYTHON + '[project.scripts]\nfresh = "fresh:main"\n')
+    sample = 'def main() -> None:\n    print("Hello from fresh!")\n'
+    original = sample + ("\nvalue = 1\n" if edited else "")
+    repo.write("src/fresh/__init__.py", original)
+    changes = gate_dependencies.planned(repo.root)
+    assert "AGENTS.md" in changes
+    assert "mise exec -- printenv PATH" in changes["justfile"]
+    assert "[tool.importlinter]" in changes["pyproject.toml"]
+    if edited:
+        assert "src/fresh/__init__.py" not in changes
+    else:
+        assert changes["src/fresh/__init__.py"] == ""
+        assert "uvicorn.run" in changes["src/fresh/main.py"]
+        assert "Starlette" in changes["src/fresh/greetings/routes.py"]
+        assert "starlette" not in changes["src/fresh/greetings/service.py"]
+        assert "tests/test_greetings.py" in changes
+        assert "fresh.main:main" in changes["pyproject.toml"]
+        contracts = tomllib.loads(changes["pyproject.toml"])["tool"]["importlinter"]["contracts"]
+        protected = next(contract for contract in contracts if contract["type"] == "protected")
+        assert protected["allowed_importers"] == ["fresh.main", "fresh.greetings.routes"]
+    assert (repo.root / "src/fresh/__init__.py").read_text() == original
+
+
+def test_initial_tool_environment_is_loaded_only_for_new_python_repos(repo: Repo) -> None:
+    repo.write("pyproject.toml", _PYTHON)
+    repo.write(".config/mise.toml", '[tools]\nuv = "0.13.13"\n')
+    tool = repo.bin_dir / "mise"
+    tool.write_text('#!/bin/sh\nprintf \'{"PATH":"/pinned/tools"}\\n\'\n')
+    tool.chmod(0o755)
+    activated = gate_dependencies.environment(repo.root, repo.env, first_setup=True)
+    assert activated["PATH"] == str(repo.root / ".venv/bin") + ":/pinned/tools"
+    assert gate_dependencies.environment(repo.root, repo.env, first_setup=False) == repo.env
+
+
+def test_first_setup_plans_local_tracker_and_pins_missing_tools(repo: Repo) -> None:
+    repo.write("pyproject.toml", _PYTHON)
+    steps = init.plan_steps(repo.root, ("python",), repo.env, hooks=True, beads=False)
+    assert any("local task tracker" in step for step in steps)
+    assert isinstance(init.write_plan(repo.root, repo.env, frozenset(), SettingsConfig()), list)
+    pins = tomllib.loads((repo.root / ".config/mise.toml").read_text())["tools"]
+    assert pins["shellcheck"] == "0.12.0"
+    assert pins["gitleaks"] == "8.30.1"
+    assert pins["github:j178/prek"] == {"version": "0.6.1", "bin": "prek"}
+
+
+def test_tracker_initialization_leaves_previously_planned_fixes_for_the_apply_stage(repo: Repo) -> None:
+    repo.write("pyproject.toml", _PYTHON)
+    repo.write(".config/mise.toml", '[tools]\nuv = "0.13.13"\n')
+    tool = repo.bin_dir / "mise"
+    tool.write_text('#!/bin/sh\nmkdir -p .beads\nprintf "{}\\n" > .beads/config.yaml\n')
+    tool.chmod(0o755)
+    assert initial.write(repo.root, repo.env, ["initialize the local task tracker"])
+    settings = (repo.root / ".claude/settings.json").read_text()
+    assert "bd prime" in settings
+    assert "workspace-init" not in settings
+
+
 def test_first_setup_pins_tools_that_the_generated_gate_introduces(repo: Repo) -> None:
     repo.write("pyproject.toml", _PYTHON)
     for tool, version in (("uv", "0.13.13"), ("shellcheck", "0.12.0"), ("prek", "0.6.1"), ("gitleaks", "8.30.1")):
         repo.fake_tool(repo.bin_dir / tool, f"{tool} {version}")
     assert isinstance(init.write_plan(repo.root, repo.env, frozenset(), SettingsConfig()), list)
     pins = tomllib.loads((repo.root / ".config/mise.toml").read_text())["tools"]
-    assert {"uv", "shellcheck", "prek", "gitleaks"} <= pins.keys()
+    assert {"uv", "shellcheck", "github:j178/prek", "gitleaks"} <= pins.keys()
     data = tomllib.loads((repo.root / "pyproject.toml").read_text())
     assert data["tool"]["uv"]["required-version"] == ">=0.13.13"
 
@@ -368,3 +428,12 @@ def test_fresh_setup_handles_an_inline_tool_table_without_changing_owned_setting
         assert data["tool"]["pytest"]["ini_options"] == {"timeout": 120}
     else:
         assert data["tool"]["pytest"]["ini_options"]["timeout"] == 900
+
+
+def test_untouched_uv_library_gets_only_hello_logic_and_its_test(repo: Repo) -> None:
+    repo.write("pyproject.toml", _PYTHON)
+    repo.write("src/fresh/__init__.py", 'def hello() -> str:\n    return "Hello from fresh!"\n')
+    changes = gate_dependencies.planned(repo.root)
+    assert "tests/test_greetings.py" in changes
+    assert "src/fresh/main.py" not in changes
+    assert "starlette" not in changes["pyproject.toml"]
