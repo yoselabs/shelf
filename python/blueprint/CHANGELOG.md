@@ -2,18 +2,20 @@
 
 ## Unreleased
 
-- `blueprint apply` repairs worktree and task-lock ignore rules, removes tracked audit leftovers without staging, declares the minimum Just version and formats authored justfiles. Row repairs refuse dirty or protected files before writing; deletion content and formatter inputs are covered by the approval digest. Agent instructions and generated-file formatting defects remain manual.
-- Owner-gated hook remedies share the gate-branch decision, including backlog hooks, and owner rows are excluded
-  from automatic file fixes. Hook remedies and init plans disclose that installation/removal changes the shared
-  git directory for every worktree. Strict tracker configuration reads the edited worktree's `.beads/config.yaml`
-  through a command-scoped `BEADS_DIR`; task sync and required auto-push stay intact. Added regression scenarios
-  were not run (owner's timing window). Affected repos: a2kay, ogy, fda-docs-agent, yosefactory have not been
-  checked; their worktree audit can newly fail when branch configuration is weaker than the main checkout's.
-- Unattended context hooks remain unresolved: Claude Code and Codex document no reliable attendance field.
-  Research records the missing harness contract and proposes an external-store audit row; neither a guessed
-  attendance gate nor a new verdict is installed. Generated Claude context hooks have an unrun BEADS_DIR
-  forwarding scenario; task-sync SessionStart/Stop hooks continue in unattended sessions.
+- `blueprint apply` repairs worktree and task-lock ignore rules, removes tracked audit leftovers without staging, declares the minimum Just version and formats authored justfiles. Row repairs refuse dirty or protected files before writing; deletion content and formatter inputs are covered by the approval digest.
+- `gate.no-audit-leftovers` no longer reports a tracked report that is already missing from the working tree; one still on disk keeps failing.
+- Hook remedies that wait on the owner's gate-branch decision say so, including backlog hooks, and `apply` writes no file for an owner row. Hook remedies and init plans say that installing or removing hooks changes the git directory every worktree shares.
 
+## 0.54.0
+
+- Affected repos: a2kay, iorlas-task-loop, ogy, yosefactory ; each fails `hooks.beads-sync` until `blueprint apply`
+  installs the new task-sync hooks. The comparison also shows `stack.python-uv.cli-help-tested` as not checked on ogy and
+  iorlas-task-loop, and `stack.node.architecture` as not set up on a2kay: it reads each repo without installed
+  dependencies and with Python 3.12, which cannot parse ogy's code; a2kay's row passes on its own checkout.
+- A task sync is skipped when nothing changed and the last one is under 2 minutes old.
+- Audit, plan and apply verification create no commit and run no setup in their scratch copies.
+- Narrowing a gate step's inputs needs the owner's approval.
+- Test pools are sized on available memory rather than free memory, so a busy file cache no longer shrinks them.
 - Import-linter layers contracts show a bounded informational notice for unmapped direct modules, respecting grouped and optional layers and `exhaustive_ignores`. Static file listing only; notices change no verdict, state or exit code. Repositories without layers contracts receive no notice.
 
 - Invalid SDK pins and incomplete direct-script or comment parsing cannot pass their checks. Sample data keeps its authored-code boundary. Unreadable or unparsable test-unit inputs run uncached with their cause; malformed unit manifests report a configuration problem. Failed waiver searches, report reads and engine metadata probes, and conservative report cleanup report their reasons.
@@ -23,6 +25,7 @@
   three bounded attempts and a status SessionStart reports. A tracker failure no longer blocks a code push, and
   `BD_DOLT_PUSH_OPTIONAL` is gone. `hooks.beads-sync` requires the new hooks; `blueprint apply` installs them. The
   gate's `bd lint` is read-only. bd still locks its database while syncing, so a `bd` command can wait for it.
+  Unchanged local databases skip sync for 120s after success; local writes and failures still trigger sync.
 
 - Upgrades need less hand repair: the uv tool check reads the Python project's own lockfile; the unused Dockerfile pin checker is no longer copied and apply removes a clean, unused copy; apply repairs the Python pin, uv version floor, bd metrics and session hooks; the shelf-sources remedy names the manifest edits.
 - Docstrings with a reader that resolves to them (`__doc__`, `getdoc`, help text, CLI, tool and model descriptions) produce no comment-ban or docstring-style finding, and autofix restores the file rather than change one. Rule names and frozen counts are unchanged.

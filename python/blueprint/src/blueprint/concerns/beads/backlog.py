@@ -52,18 +52,11 @@ def tracker(ctx: Context) -> Finding:
     applies=uses_beads,
     applies_when=USES_BEADS,
     audit_only=True,
-    version=3,
+    version=2,
 )
 def strict_config(ctx: Context) -> Finding:
-    linked = ctx.path(".git").is_file()
-    env = {**ctx.env, "BEADS_DIR": str(ctx.path(".beads").resolve())} if linked else ctx.env
-    done = ctx.run("bd", "config", "show", "--json", timeout=60, env=env)
+    done = ctx.run("bd", "config", "show", "--json", timeout=60)
     if done is None or done.returncode != 0:
-        if linked:
-            return not_checked(
-                "`bd config show --json` did not answer for the edited worktree's .beads/config.yaml",
-                "inspect this branch's .beads/config.yaml and bd's config probe failure; do not initialize a private worktree database",
-            )
         return not_checked("`bd config show --json` did not answer", _NO_BD)
     try:
         shown = [(str(e["key"]), str(e["value"]), str(e.get("source", ""))) for e in json.loads(done.stdout)]
@@ -83,7 +76,12 @@ def strict_config(ctx: Context) -> Finding:
         elif source != "config.yaml":
             wrong.append(f"{key} comes from {source}, not .beads/config.yaml")
     if wrong:
-        return failing("; ".join(wrong), _remediation(wrong), FixedBy.AGENT)
+        fix = _remediation(wrong)
+        if ctx.path(".git").is_file():
+            fix += (
+                "; in a git worktree bd reads the main checkout's .beads/config.yaml (`bd where`): the row passes once this branch merges"
+            )
+        return failing("; ".join(wrong), fix, FixedBy.AGENT)
     return passing(f"{len(STRICT)} strict settings in effect from .beads/config.yaml")
 
 

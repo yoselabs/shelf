@@ -290,25 +290,6 @@ def test_a_worktree_without_its_own_database_passes(repo: Repo) -> None:
     assert row.verdict is Verdict.PASSING
 
 
-def test_strict_config_reads_the_edited_worktree_without_changing_the_store(repo: Repo) -> None:
-    folder = _worktree(repo)
-    tool = repo.bin_dir / "bd"
-    script = tool.read_text()
-    tool.write_text(
-        script.replace(
-            "#!/bin/sh\n",
-            '#!/bin/sh\nif [ "$1 $2" = "config show" ]; then printf "%s" "$BEADS_DIR" > "$CONFIG_SEEN"; fi\n',
-        )
-    )
-    seen = repo.root / "config-seen"
-    env = {**repo.env, "CONFIG_SEEN": str(seen), "BEADS_DIR": str(repo.root / ".beads")}
-    rows = {r.id: r for r in run_audit(folder, concern="backlog", env=env).rows}
-    assert rows["backlog.strict-config"].verdict is Verdict.PASSING
-    assert seen.read_text() == str(folder / ".beads")
-    assert not (folder / ".beads/embeddeddolt").exists()
-    assert env["BEADS_DIR"] == str(repo.root / ".beads")
-
-
 def test_removing_injected_hooks_discloses_the_shared_git_directory(repo: Repo) -> None:
     folder = _worktree(repo)
     repo.write(".git/hooks/pre-commit", "BEGIN BEADS INTEGRATION\n")

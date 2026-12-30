@@ -2,7 +2,7 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
-## Unreleased
+## 0.21.0
 
 - Optional open/read instrumentation reports malformed rows, undecodable paths or commands and failed log writes with their cause; missing instrumentation remains quiet and check verdicts stay unchanged.
 
