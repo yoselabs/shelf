@@ -276,11 +276,14 @@ def judged_ruff(folder: Path, targets: list[str], *, only_these: bool) -> int:
 
 def format_(repo: Path) -> int:
     files = code(repo, code_files.PYTHON)
-    judged = None if files is None else code_files.laid_out(files, repo)
+    if files is None:
+        sys.stderr.write("format: git cannot list files; nothing touched\n")
+        return 2
+    judged = code_files.writable(files, repo)
     if judged == []:
         return 0
     ruff = toolchain.for_stack("python").argv("ruff", repo)
-    return call_tool([*ruff, "format", *_NO_DOCUMENTS, *_EVERY_NAMED, *(judged or ["."])], repo)
+    return call_tool([*ruff, "format", *_NO_DOCUMENTS, *_EVERY_NAMED, *judged], repo)
 
 
 def spell(repo: Path) -> int:

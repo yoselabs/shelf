@@ -7,7 +7,7 @@ import subprocess
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from blueprint import approvals, versions
+from blueprint import approvals, code_files, versions
 from blueprint.concerns.mise import tool_pins
 from blueprint.floor import judge as floor_judge
 from blueprint.model import Context, toml_table
@@ -79,7 +79,7 @@ def _added(text: str, lines: list[str]) -> str:
 
 def _moved_biome(repo: Path) -> list[str]:
     written = []
-    for name in floor_judge.paths(repo):
+    for name in code_files.writable(floor_judge.paths(repo), repo):
         base = name.rsplit("/", 1)[-1]
         if name in floor_biome.PINS:
             old = list(floor_biome.pins(toml_table(floor_judge.toml_file(repo, name) or {}, "tools")))

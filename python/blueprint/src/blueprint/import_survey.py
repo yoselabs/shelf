@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from blueprint import config_at, import_moves, shelf_manifest_scan, shelf_sources
+from blueprint import code_files, config_at, import_moves, shelf_manifest_scan, shelf_sources
 from blueprint.names import canonical_name
 
 if TYPE_CHECKING:
@@ -51,7 +51,7 @@ def scan(repo: Path, wanted: Iterable[tuple[str, dict[str, str]]], manifests: li
     folders = [posixpath.dirname(m) or "." for m in (_manifests(repo) if manifests is None else manifests)]
     found: list[Found] = []
     for folder, modules in wanted:
-        for file in config_at.grep(repo, re.escape(modules["old"]), folder, (".py",)):
+        for file in code_files.writable(config_at.grep(repo, re.escape(modules["old"]), folder, (".py",)), repo):
             if _folder_of(file, folders) != folder:
                 continue
             try:

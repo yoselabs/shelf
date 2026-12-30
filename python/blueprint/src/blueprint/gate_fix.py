@@ -34,7 +34,7 @@ def fix(repo: Path) -> int:
         return 1
     code = gate_py.code(repo, code_files.PYTHON)
     picked = gate_py.changed(repo, [gate_py.everywhere(repo)], (), scope="changed")
-    files = None if code is None or picked is None else [f for f in code if f in set(picked)]
+    files = None if code is None or picked is None else code_files.writable([f for f in code if f in set(picked)], repo)
     if files is None:
         sys.stdout.write("fix: cannot tell which files changed; nothing touched\n")
         return 1
@@ -43,8 +43,7 @@ def fix(repo: Path) -> int:
         return 0
     before = _digests(repo, files)
     _ruff_pass(repo, ["check", "--fix", "--exit-zero", "--quiet"], files)
-    if judged := code_files.laid_out(files, repo):
-        _ruff_pass(repo, ["format"], judged)
+    _ruff_pass(repo, ["format"], files)
     left = gate_py.judged_ruff(repo, files, only_these=True)
     touched = [f for f, digest in _digests(repo, files).items() if before.get(f) != digest]
     sys.stdout.write(f"fix: {len(files)} files read, {len(touched)} touched\n")

@@ -3,7 +3,7 @@ from __future__ import annotations
 import shlex
 from typing import TYPE_CHECKING
 
-from blueprint import node_gate
+from blueprint import code_files, node_gate
 from blueprint.tools import biome as biome_tool
 
 if TYPE_CHECKING:
@@ -24,6 +24,8 @@ def settle(ctx: Context, written: tuple[Covered, ...]) -> tuple[list[str], str]:
     notes: list[str] = []
     for item in written:
         for name in item.paths:
+            if not code_files.writable([f"{item.folder}/{name}"], ctx.repo):
+                continue
             line, note = _format_one(ctx, item.folder, name)
             lines.append(line)
             notes += [note] if note else []

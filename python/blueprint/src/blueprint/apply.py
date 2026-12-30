@@ -6,6 +6,7 @@ import subprocess
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from blueprint import code_files
 from blueprint.concerns.tools import banned
 from blueprint.model import REGISTRY, Context, fix_of
 from blueprint.profile import detect, load_state
@@ -59,13 +60,20 @@ def _left_over(root: Path, env: Mapping[str, str]) -> str:
 
 
 def _write_files(root: Path, fix: Fix) -> None:
+    allowed = set(code_files.writable([*fix.edits, *fix.creates, *fix.deletes], root))
     for rel, edit in fix.edits.items():
+        if rel not in allowed:
+            continue
         target = root / rel
         target.write_text(edit(target.read_text(encoding="utf-8")), encoding="utf-8")
     for rel, text in fix.creates.items():
+        if rel not in allowed:
+            continue
         (root / rel).parent.mkdir(parents=True, exist_ok=True)
         (root / rel).write_text(text, encoding="utf-8")
     for rel in fix.deletes:
+        if rel not in allowed:
+            continue
         (root / rel).unlink(missing_ok=True)
 
 
@@ -114,14 +122,8 @@ def write_files(root: Path, env: Mapping[str, str], rows: Sequence[Row]) -> froz
         fix = _fix_of_row(row, root, env)
         if fix is None:
             continue
-        for rel, edit in fix.edits.items():
-            (root / rel).write_text(edit((root / rel).read_text(encoding="utf-8")), encoding="utf-8")
-        for rel, text in fix.creates.items():
-            (root / rel).parent.mkdir(parents=True, exist_ok=True)
-            (root / rel).write_text(text, encoding="utf-8")
-        for rel in fix.deletes:
-            (root / rel).unlink(missing_ok=True)
-        done |= {*fix.edits, *fix.creates, *fix.deletes}
+        _write_files(root, fix)
+        done.update(code_files.writable([*fix.edits, *fix.creates, *fix.deletes], root))
     return frozenset(done)
 
 

@@ -2,13 +2,27 @@ from __future__ import annotations
 
 import subprocess
 import tomllib
+from datetime import date
 from fnmatch import fnmatchcase
 from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.__main__ import main
+from blueprint.tools import Covered
 
-from blueprint import gate_fix, gate_hook, gate_py, render
+from blueprint import (
+    biome_format,
+    code_files,
+    comment_ban,
+    coverage_lint,
+    floor_adoption,
+    gate_fix,
+    gate_hook,
+    gate_member,
+    gate_py,
+    import_sort,
+    render,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -290,6 +304,104 @@ def test_fix_refuses_to_widen_when_the_changed_files_cannot_be_told(repo: Repo, 
     assert gate_fix.fix(repo.root) == 1
     assert "nothing touched" in capsys.readouterr().out
     assert (repo.root / "src" / "messy.py").read_text() == "x=1\n"
+
+
+@pytest.mark.long
+def test_fix_preserves_frozen_evidence(repo: Repo) -> None:
+    _repo(repo)
+    repo.commit()
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    paths = ["evals/x/fixtures/a.py", "tests/fixtures/a.py", "src/a.py"]
+    before = b"import os\nx=1\n"
+    for path in paths:
+        repo.write(path, before.decode())
+    gate_fix.fix(repo.root)
+    assert (repo.root / paths[0]).read_bytes() == before
+    assert (repo.root / paths[1]).read_bytes() == before
+    assert (repo.root / paths[2]).read_bytes() == b"x = 1\n"
+
+
+@pytest.mark.long
+@pytest.mark.parametrize("writer", ["format", "member-format", "adoption", "comments"])
+def test_python_writers_preserve_frozen_evidence(repo: Repo, writer: str) -> None:
+    _repo(repo)
+    repo.write("pyproject.toml", _PYPROJECT + '\n[tool.uv.workspace]\nmembers = ["backend"]\n')
+    paths = ["evals/x/fixtures/a.py", "backend/tests/fixtures/a.py", "backend/src/a.py"]
+    repo.write("backend/pyproject.toml", _PYPROJECT)
+    before = b"# evidence\nx=1\n"
+    for path in paths:
+        repo.write(path, before.decode())
+    match writer:
+        case "format":
+            gate_py.format_(repo.root / "backend")
+        case "member-format":
+            gate_member.format_(repo.root, "backend")
+        case "adoption":
+            floor_adoption.run(repo.root, date(2026, 12, 30), repo.env)
+        case "comments":
+            comment_ban.fix(repo.root, comment_ban.code(repo.root), records_published=True)
+        case _:
+            pytest.fail(writer)
+    for path in paths[:2]:
+        assert (repo.root / path).read_bytes() == before
+    assert (repo.root / paths[2]).read_bytes() != before
+
+
+@pytest.mark.parametrize("folder", [".", "backend"])
+def test_writable_uses_only_sample_positions(repo: Repo, folder: str) -> None:
+    _repo(repo)
+    repo.write("backend/pyproject.toml", _PYPROJECT)
+    paths = ["evals/x/fixtures/a.py", "backend/tests/fixtures/a.py", "tests/fixtures/a.py"]
+    ordinary = ["src/fixtures/a.py", "tests/unit/fixtures/a.py", "testdata/a.py", "__snapshots__/a.py"]
+    prefix = "../" if folder == "backend" else ""
+    assert code_files.writable([prefix + p for p in paths + ordinary], repo.root / folder) == [prefix + p for p in ordinary]
+
+
+@pytest.mark.long
+def test_shared_ruff_checks_cannot_inherit_configured_fixes(repo: Repo) -> None:
+    repo.write("pyproject.toml", '[tool.ruff]\nfix = true\n[tool.ruff.lint]\nselect = ["F401"]\n')
+    paths = ["evals/x/fixtures/a.py", "src/a.py"]
+    for path in paths:
+        repo.write(path, "import os\n")
+    assert gate_py.judged_ruff(repo.root, paths, only_these=True) == 1
+    for path in paths:
+        assert (repo.root / path).read_bytes() == b"import os\n"
+
+
+@pytest.mark.long
+@pytest.mark.parametrize("writer", ["biome-format", "biome-adoption", "import-sort", "unused-directives"])
+def test_other_writers_preserve_frozen_evidence(repo: Repo, monkeypatch: pytest.MonkeyPatch, writer: str) -> None:
+    _repo(repo)
+    paths = ["evals/x/fixtures/a.py", "tests/fixtures/a.py", "src/a.py"]
+    if writer.startswith("biome"):
+        paths = [path.removesuffix(".py") + ".js" for path in paths]
+    for path in paths:
+        repo.write(path, "import sys\nimport os\n")
+    for name in ("pnpm", "uv", "biome"):
+        tool = repo.bin_dir / name
+        tool.write_text('#!/bin/sh\nfor arg; do case "$arg" in *.py|*.js) printf "after\\n" > "$arg";; esac; done\n', encoding="utf-8")
+        tool.chmod(0o755)
+    monkeypatch.setenv("PATH", repo.env["PATH"])
+    ctx = coverage_lint.context(repo.root, repo.env)
+    match writer:
+        case "biome-format":
+            biome_format.settle(ctx, (Covered("biome", ".", tuple(paths)),))
+        case "biome-adoption":
+            repo.write("package.json", '{"name":"app"}')
+            repo.write("pnpm-lock.yaml", "")
+            repo.write("biome.json", "{}")
+            repo.declare_module(".")
+            (repo.root / "node_modules").mkdir()
+            floor_adoption.run(repo.root, date(2026, 12, 30), repo.env)
+        case "import-sort":
+            import_sort.sort(ctx, paths)
+        case "unused-directives":
+            floor_adoption.remove_unused(repo.root, date(2026, 12, 30), repo.env)
+        case _:
+            pytest.fail(writer)
+    for path in paths[:2]:
+        assert (repo.root / path).read_bytes() == b"import sys\nimport os\n"
+    assert (repo.root / paths[2]).read_bytes() != b"import sys\nimport os\n"
 
 
 def test_fix_says_so_when_nothing_changed(repo: Repo, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch) -> None:
