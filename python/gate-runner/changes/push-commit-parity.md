@@ -1,0 +1,3 @@
+- Refuse pre-push before receipt reuse or gate execution when tracked changes, nonignored untracked files or dirty submodules make the checkout differ from the pushed commit; name the paths and explain how to resolve them.
+- Require every pushed branch update to match checked-out HEAD, using Git's stdin refs or prek's ref environment; deletion-only pushes check no code and tag-only pushes keep their tag checker.
+- The existing blueprint hook entry inherits this guard when gate-runner is upgraded, without hook edits or extra work in everyday `just check`.

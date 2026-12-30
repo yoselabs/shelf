@@ -144,11 +144,15 @@ def test_the_push_hook_runs_the_gate_and_returns_its_exit_code_on_any_doubt(repo
     assert (pushed.returncode, pushed.stdout) == (9, "gate ran\n")
 
 
-def test_the_push_hook_runs_the_gate_when_pushing_a_commit_that_is_not_head(repo: Git, tmp_path: Path) -> None:
+def test_the_push_hook_refuses_a_commit_that_is_not_head(repo: Git, tmp_path: Path) -> None:
     receipts = tmp_path / "r.json"
+    old = repo.git("rev-parse", "HEAD")
+    repo.write("app.py", "x = 2\n")
+    repo.commit()
     _record(repo, receipts)
-    pushed = _push(repo, receipts, PRE_COMMIT_TO_REF="0" * 40)
-    assert (pushed.returncode, pushed.stdout) == (9, "gate ran\n")
+    pushed = _push(repo, receipts, PRE_COMMIT_TO_REF=old)
+    assert (pushed.returncode, pushed.stdout) == (1, "")
+    assert "HEAD" in pushed.stderr
 
 
 def test_the_pushed_ref_comes_from_the_environment_the_state_was_given(repo: Git, tmp_path: Path) -> None:
