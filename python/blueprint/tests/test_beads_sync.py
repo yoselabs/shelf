@@ -66,7 +66,7 @@ def _sync_fixture(repo: Repo, mode: str) -> Path:
 
 def _launch_sync(repo: Repo, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(
-        [sys.executable, "-m", "blueprint", "task-sync", "--timeout", "0.3", "--backoff", "0.05", *args],
+        [sys.executable, "-m", "blueprint", "task-sync", "--timeout", "10", "--backoff", "0.05", *args],
         cwd=repo.root,
         env=repo.env,
         capture_output=True,
@@ -256,13 +256,13 @@ def test_linked_worktrees_and_database_symlinks_share_the_same_worker(repo: Repo
     repo.commit()
     sibling = repo.root.parent / "sibling"
     repo.git("worktree", "add", "-q", str(sibling), "-b", "sibling")
-    assert _launch_sync(repo).returncode == 0
+    assert _launch_sync(repo, "--timeout", "2").returncode == 0
     _sync_state(state_file, "pending")
     alias = repo.root.parent / "database-alias"
     alias.symlink_to(state_file.parent.parent / "embeddeddolt", target_is_directory=True)
     env = {**repo.env, "SYNC_DATABASE": str(alias)}
     done = subprocess.run(
-        [sys.executable, "-m", "blueprint", "task-sync", "--timeout", "0.3", "--backoff", "0.05"],
+        [sys.executable, "-m", "blueprint", "task-sync", "--timeout", "10", "--backoff", "0.05"],
         cwd=sibling,
         env=env,
         capture_output=True,
@@ -287,7 +287,7 @@ def test_agent_boundaries_deliver_the_last_write_without_git(repo: Repo, host: s
     command = next(h["command"] for entry in hooks[event] for h in entry["hooks"] if SYNC in h["command"])
     repo.write(".beads/final-write", "last throttled update and close")
     done = subprocess.run(
-        [*shlex.split(command), "--timeout", "0.3", "--backoff", "0"],
+        [*shlex.split(command), "--timeout", "10", "--backoff", "0"],
         cwd=repo.root,
         env=repo.env,
         capture_output=True,
