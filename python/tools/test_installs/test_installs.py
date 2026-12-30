@@ -6,7 +6,7 @@ import shutil
 import subprocess
 from collections.abc import Callable, Mapping, Sequence
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import pytest
 
@@ -47,7 +47,7 @@ def _arguments(argv: object) -> list[str]:
     if isinstance(argv, str):
         return shlex.split(argv)
     if isinstance(argv, Sequence):
-        return [str(word) for word in cast("Sequence[object]", argv)]
+        return list(map(str, argv))
     return []
 
 
