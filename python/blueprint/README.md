@@ -372,6 +372,12 @@ glossary view. Create the source ADRs and glossary yourself; there is no seed ve
 `check-extra`. Blueprint owns `docs/agents/` through `blueprint gate render`. An override may cite a decision record with
 `adr = "NNNN"`; blueprint does not read it.
 
+A hand-written `AGENTS.md` can adopt the managed block and agent docs through the Plan of bare `blueprint`.
+The offer lists every missing `[agents]` value in `.config/blueprint.toml`; supply those values, rerun bare `blueprint`,
+then approve its digest with `blueprint apply --approve DIGEST`. Adoption appends the block and preserves the existing
+instructions byte for byte. Existing agent-doc files block adoption rather than being overwritten. Declining adoption
+leaves audit verdicts and `blueprint gate render` unchanged.
+
 ## Survey
 
 The run survey is packaged data, `src/blueprint/survey.toml` (experience, completeness, correctness, cost; closed answers); the skill

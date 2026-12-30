@@ -1,0 +1,3 @@
+- Offer adoption of managed agent docs for hand-written AGENTS.md through the existing plan and digest approval flow, listing missing owner values.
+- Preserve existing instructions byte for byte and refuse conflicting agent-doc files; unadopted repos retain their audit and render behaviour.
+- Keep optional adoption out of repository state classification and allow unrelated repairs when adoption has file conflicts.
