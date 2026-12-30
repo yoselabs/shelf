@@ -3,8 +3,12 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint.model import Verdict
+from blueprint.model import Context, Verdict
+from blueprint.profile import detect, load_state
 from blueprint.runner import run
+
+from blueprint import apply as row_fixes
+from blueprint import beads_sync
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -156,11 +160,43 @@ def _beads_rows(repo: Repo, config: str) -> dict[str, tuple[Verdict, str]]:
     return _rows(repo, config)
 
 
-_SYNC_HOOKS = _hook("bd-sync-push", "bd sync", stages="[pre-push]") + _hook("bd-sync-pull", "bd sync", stages="[post-merge, post-checkout]")
+_SYNC_COMMAND = "uv run --frozen blueprint task-sync"
+_SYNC_HOOKS = _hook("bd-sync-push", _SYNC_COMMAND, stages="[pre-push]") + _hook(
+    "bd-sync-pull", _SYNC_COMMAND, stages="[post-merge, post-checkout]"
+)
 
 
 def test_a_beads_repo_that_syncs_at_push_merge_and_checkout_passes(repo: Repo) -> None:
+    repo.write(".beads/config.yaml", "no-git-ops: true\n")
+    context = Context(repo=repo.root, profile=detect(repo.root, load_state(repo.root)), env=repo.env)
+    for path, text in {**beads_sync.session_files(context)}.items():
+        repo.write(path, text)
     assert _beads_rows(repo, _GOOD + _SYNC_HOOKS)["hooks.beads-sync"][0] is Verdict.PASSING
+
+
+def test_foreground_sync_hooks_need_the_managed_upgrade(repo: Repo) -> None:
+    old = _SYNC_HOOKS.replace(_SYNC_COMMAND, "bd sync")
+    verdict, evidence = _beads_rows(repo, _GOOD + old)["hooks.beads-sync"]
+    assert verdict is Verdict.FAILING
+    assert "detached" in evidence
+
+
+@pytest.mark.parametrize("suffix", ["", " --status", " && echo hidden"])
+def test_only_the_exact_task_sync_command_is_allowed_beside_the_gate(repo: Repo, suffix: str) -> None:
+    config = _GOOD + _hook("bd-sync-push", _SYNC_COMMAND + suffix, stages="[pre-push]")
+    verdict, _ = _rows(repo, config)["hooks.pre-push-is-the-gate"]
+    assert verdict is (Verdict.FAILING if suffix else Verdict.PASSING)
+
+
+def test_apply_upgrades_foreground_sync_and_both_agent_hosts_without_transport(repo: Repo) -> None:
+    repo.write(".beads/config.yaml", "no-git-ops: true\n")
+    repo.write(".codex/hooks.json", '{"hooks": {"UserPromptSubmit": []}}\n')
+    old = _GOOD + _SYNC_HOOKS.replace(_SYNC_COMMAND, "bd sync")
+    assert _beads_rows(repo, old)["hooks.beads-sync"][0] is Verdict.FAILING
+    fixed = row_fixes.apply(repo.root, "hooks.beads-sync", yes=True, env=repo.env)
+    assert fixed.applied, fixed.message
+    assert _beads_rows(repo, (repo.root / ".pre-commit-config.yaml").read_text())["hooks.beads-sync"][0] is Verdict.PASSING
+    assert "UserPromptSubmit" in (repo.root / ".codex/hooks.json").read_text()
 
 
 def test_a_beads_repo_pushing_with_bare_dolt_push_and_never_pulling_fails(repo: Repo) -> None:

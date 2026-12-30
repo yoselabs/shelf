@@ -5,6 +5,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from blueprint import beads_sync as task_hooks
 from blueprint import hook_config
 from blueprint.fix import Fix
 from blueprint.model import check, failing, not_applicable, passing
@@ -52,7 +53,7 @@ def hooks_in(config: str) -> list[Hook]:
     found = list(_ID.finditer(config))
     ends = [m.start() for m in found[1:]] + [len(config)]
     hooks: list[Hook] = []
-    for m, end in zip(found, ends, strict=True):
+    for m, end in zip(found, ends[: len(found)], strict=True):
         text = config[m.start() : end]
         stages = _STAGES.search(text)
         names = {s.strip().strip("'\"") for s in stages.group(1).split(",")} if stages else {"pre-commit"}
@@ -97,7 +98,14 @@ def pre_push_is_the_gate(ctx: Context) -> Finding:
     extra = [
         h
         for h in hooks_in(config)
-        if "pre-push" in h.stages and not (_is_gate(h) or _runs_gate_script(ctx, h) or _BD.search(h.entry) or _LFS.search(h.entry))
+        if "pre-push" in h.stages
+        and not (
+            _is_gate(h)
+            or _runs_gate_script(ctx, h)
+            or _BD.search(h.entry)
+            or _LFS.search(h.entry)
+            or h.entry == task_hooks.command(ctx.repo)
+        )
     ]
     if extra:
         return failing(

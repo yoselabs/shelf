@@ -1,10 +1,17 @@
-<!-- rendered by `blueprint gate render` sha256=ca6609b282556fc0: never edit -->
+<!-- rendered by `blueprint gate render` sha256=b1c7f81ed3aaaf13: never edit -->
 # Issue tracker: beads
 
 Beads (`bd`): a local Dolt database synced through the git remote. Commands: `bd --help`, `bd prime`.
 
 - Never hand-edit `.beads/issues.jsonl`. Never `bd edit` (opens an editor).
 - `bd` tracks work only, never project memory (no `bd remember`).
+- Task sync is always allowed, including under "don't push" (code only). Keep `dolt.auto-push: true`.
+- `uv run --frozen blueprint task-sync` → detached sync, three attempts, 90s each, 2s then 4s backoff; exits afterward.
+  Git pre-push/post-merge/post-checkout, SessionStart and Stop schedule it. SessionStart reports failed or pending delivery;
+  `--status` reports and retries. State: `.blueprint-sync/<database>.json` beside the resolved database; one worker per database.
+- bd still auto-pushes synchronously on writes and holds its database lock during transport. The launcher bounds its own
+  transport and removes hook waits; it cannot prevent native bd writes or concurrent commands waiting on that lock.
+  No continuous sync after retries end: the next hook retries. Resolve reported conflicts or stuck working sets by hand.
 
 ## Commands
 
@@ -29,8 +36,8 @@ Beads (`bd`): a local Dolt database synced through the git remote. Commands: `bd
   criteria → deferred (`bd defer`), not open. Claimed work is past that gate.
 - `bd config set` edits the tracked `.beads/config.yaml`; a `git checkout` silently reverts it → read back with `bd config get <key>`.
 - In a worktree `bd` uses the main checkout's `.beads` database (correct: one database for all worktrees). Never set
-  `BEADS_DIR` to a worktree's `.beads`, never `bd init` or `bd bootstrap` there: bd makes a private, empty database (auto-push
-  warns `remote 'origin' not found`; its beads die with the worktree). Before the first write, `bd where` must name the main
+  `BEADS_DIR` to a worktree's `.beads`, never `bd init` there. Ordinary `bd bootstrap` reuses the main database;
+  an explicit `BEADS_DIR` can create a private database whose beads die with the worktree. Before the first write, `bd where` must name the main
   checkout's `.beads/embeddeddolt`; `backlog.worktree-database` fails the audit when a worktree holds its own.
 - Remote over SSH: `bd dolt remote add origin git+ssh://git@github.com/<owner>/<repo>.git --allow-git-origin` (bd refuses a remote matching the git origin).
 - Hooks are prek's, not bd's ([gate.md](gate.md)).
