@@ -1,6 +1,6 @@
 # gate-runner-python — changelog (formerly any-gate-python)
 
-## Unreleased
+## 0.9.0
 
 - CLI planning/running and direct `run_tests` calls remove inherited Git location variables before starting pytest.
 - Strip coverage startup variables from isolated CPU retries so coverage subprocess tracing cannot survive `--no-cov`.
