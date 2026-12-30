@@ -1,6 +1,9 @@
 from __future__ import annotations
 
+import json
+
 from blueprint import approvals, escape_ledger
+from blueprint.fix import Fix
 from blueprint.model import Context, Finding, FixedBy, check, failing, passing
 
 _ID = "stack.inline-escapes"
@@ -38,4 +41,15 @@ def judge(ctx: Context) -> Finding:
     return failing(escape_ledger.summary(tuple(problems)), f"{_NEW}. Then {_LOCK}" if needs_fix else _LOCK, FixedBy.AGENT)
 
 
-check(_ID, _STATEMENT, layer="stack")(judge)
+def freeze_settings(ctx: Context) -> Fix | None:
+    creates: dict[str, str] = {}
+    for ledger, _ in escape_ledger.LEDGERS:
+        judged = escape_ledger.judge(ctx.repo, ctx.today or approvals.local_today(), ledger)
+        if judged.recorded or judged.grown or not judged.debt:
+            continue
+        record = {f"{rule} {path}": count for (rule, path), count in judged.debt.items()}
+        creates[ledger.record] = json.dumps(record, indent=2, sort_keys=True) + "\n"
+    return Fix(creates=creates) if creates else None
+
+
+check(_ID, _STATEMENT, layer="stack", fix=freeze_settings)(judge)

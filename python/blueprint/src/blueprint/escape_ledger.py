@@ -156,6 +156,11 @@ def judge(repo: Path, today: date, ledger: Ledger = SILENCERS, view: View | None
     view = view or View()
     found = ledger.measure(repo, view.files)
     granted = approvals.granted(repo, today)
+    if ledger is SILENCERS:
+        granted = dict(granted)
+        for (rule, path), count in tuple(granted.items()):
+            if rule.startswith("setting:hadolint.ignore="):
+                granted[f"hadolint-ignore:{rule.partition('=')[2]}", path] = count
     path = repo / ledger.record
     written = recorded_counts(ledger.record, path.read_text(encoding="utf-8")) if path.is_file() else {}
     history = view.history or History(repo)

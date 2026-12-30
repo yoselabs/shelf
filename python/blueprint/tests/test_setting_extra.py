@@ -1,0 +1,110 @@
+from __future__ import annotations
+
+from datetime import date
+from typing import TYPE_CHECKING
+
+import pytest
+from blueprint.tools import setting_ignores
+
+from blueprint import apply, escape_ledger
+
+if TYPE_CHECKING:
+    from blueprint.testing import Repo
+
+_ID = "stack.inline-escapes"
+_STATE = ".config/blueprint.toml"
+_TODAY = date(2026, 12, 25)
+
+
+def _settings_base(repo: Repo, files: dict[str, str]) -> None:
+    for path, text in files.items():
+        repo.write(path, text)
+    repo.commit()
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    repo.git("checkout", "-q", "-b", "work")
+
+
+def _settings_judgment(repo: Repo, *, lock_it: bool = False) -> tuple[int, str]:
+    code, lines = escape_ledger.command(repo.root, _TODAY, lock_it=lock_it)
+    return code, "\n".join(lines)
+
+
+def _setting_key(found: str) -> str:
+    key, _, value = found.partition("=")
+    return setting_ignores.rule(key, value)
+
+
+_PLANTS = [
+    ("knip.json", '{"ignoreDependencies": ["unused"]}', "knip.ignoreDependencies=unused"),
+    ("knip.jsonc", '{/* note */ "workspaces": {"ui": {"ignore": ["old.ts"]}}}', "knip.workspaces.ui.ignore=old.ts"),
+    (".dependency-cruiser.cjs", 'module.exports = {options: {exclude: {path: "dist"}}};', "dependency-cruiser.options.exclude.path=dist"),
+    (
+        ".dependency-cruiser.cjs",
+        'module.exports = {forbidden: [{name: "cycles", severity: "warn"}]};',
+        "dependency-cruiser.forbidden.cycles.severity=warn",
+    ),
+    ("typos.toml", '[files]\nextend-exclude = ["vendor"]\n', "typos.files.extend-exclude=vendor"),
+    ("_typos.toml", "[default]\ncheck-file = false\n", "typos.default.check-file=False"),
+    (".hadolint.yaml", "ignored: [DL3008]\n", "hadolint.ignored=DL3008"),
+    ("Dockerfile", "# hadolint ignore=DL3008\nRUN true\n", "hadolint.ignore=DL3008"),
+]
+
+
+@pytest.mark.parametrize(("path", "text", "found"), _PLANTS)
+def test_extra_tool_settings_cannot_introduce_ignores(repo: Repo, path: str, text: str, found: str) -> None:
+    _settings_base(repo, {"README.md": "x\n"})
+    repo.write(path, text)
+    code, said = _settings_judgment(repo, lock_it=True)
+    assert code == 1
+    assert _setting_key(found) in said
+
+
+@pytest.mark.parametrize(("path", "text", "found"), _PLANTS)
+def test_tool_settings_approval_is_exact_and_cannot_cover_another_file(repo: Repo, path: str, text: str, found: str) -> None:
+    _settings_base(repo, {"README.md": "x\n"})
+    repo.write(path, text)
+    approval = (
+        f'[[approval]]\nrule = "{_setting_key(found)}"\nfile = "{path}"\ncount = 1\nreason = "why"\n'
+        'decided_by = "owner"\nconfirmed_on = 2026-12-20\n'
+    )
+    repo.write(_STATE, approval)
+    assert _settings_judgment(repo)[0] == 0
+    repo.write(_STATE, approval.replace(_setting_key(found), "setting:unrelated.entry=value"))
+    assert _settings_judgment(repo)[0] == 1
+    repo.write(_STATE, approval)
+    repo.write(f"nested/{path}", text)
+    assert _settings_judgment(repo)[0] == 1
+
+
+@pytest.mark.parametrize(("path", "text", "found"), _PLANTS)
+def test_tool_settings_follow_the_existing_freeze_and_shrink_contract(repo: Repo, path: str, text: str, found: str) -> None:
+    _settings_base(repo, {path: text})
+    assert _settings_judgment(repo, lock_it=True)[0] == 0
+    assert _settings_judgment(repo)[0] == 0
+    repo.commit()
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    repo.write(f"nested/{path}", text)
+    assert _settings_judgment(repo, lock_it=True)[0] == 1
+    (repo.root / f"nested/{path}").unlink()
+    (repo.root / path).unlink()
+    assert _settings_judgment(repo)[0] == 1
+    assert _settings_judgment(repo, lock_it=True)[0] == 0
+
+
+@pytest.mark.parametrize(("path", "text", "found"), _PLANTS)
+def test_apply_freezes_only_historical_settings_without_an_existing_record(repo: Repo, path: str, text: str, found: str) -> None:
+    _settings_base(repo, {path: text})
+    apply.apply(repo.root, _ID, yes=True, env=repo.env)
+    assert (repo.root / escape_ledger.SETTINGS.record).is_file()
+    assert _settings_judgment(repo)[0] == 0
+    repo.write(f"nested/{path}", text)
+    apply.apply(repo.root, _ID, yes=True, env=repo.env)
+    assert _settings_judgment(repo)[0] == 1
+
+
+@pytest.mark.parametrize(("path", "text", "found"), _PLANTS)
+def test_a_frozen_settings_record_cannot_adopt_preexisting_unrecorded_entries(repo: Repo, path: str, text: str, found: str) -> None:
+    _settings_base(repo, {path: text, escape_ledger.SETTINGS.record: "{}\n"})
+    code, said = _settings_judgment(repo, lock_it=True)
+    assert code == 1
+    assert _setting_key(found) in said

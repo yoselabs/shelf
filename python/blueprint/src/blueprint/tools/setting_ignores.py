@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 from urllib.parse import unquote
 
 from blueprint.model_walk import as_list, as_tables, toml_table
+from blueprint.tools import setting_extra
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
@@ -187,6 +188,8 @@ def excluded_path(found: str) -> str | None:
 
 
 def rules(path: str, text: str) -> list[str]:
+    if setting_extra.holds(posixpath.basename(path)):
+        return list(starmap(rule, setting_extra.entries(posixpath.basename(path), text)))
     reader = _READERS.get(posixpath.basename(path))
     if reader is None:
         return []
