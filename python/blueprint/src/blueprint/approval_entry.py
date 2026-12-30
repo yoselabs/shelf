@@ -17,6 +17,7 @@ class ApprovalEntry:
     confirmed_on: object = None
     said: str = ""
     approved_claim: str = ""
+    until: object = None
 
 
 def read(state: Table) -> tuple[ApprovalEntry, ...]:
@@ -30,6 +31,7 @@ def read(state: Table) -> tuple[ApprovalEntry, ...]:
             a.raw("confirmed_on"),
             a.text("said"),
             a.text("approved_claim"),
+            a.raw("until"),
         )
         for a in state.tables("approval")
     )
