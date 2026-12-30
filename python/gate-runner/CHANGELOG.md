@@ -2,6 +2,10 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
+## Unreleased
+
+- Linux pool RAM: free pages → `MemAvailable`, bounded by cgroup v2 ancestor headroom including reclaimable inactive file cache; missing data falls back to sysconf or other readable bounds. Pool notice says `available RAM`; macOS sizing, CPU caps and concurrent-run fair sharing unchanged.
+
 ## 0.20.0
 
 - `GATE_TEST_PRIORITY=1` also gives whole-gate waiters priority for the next free `gate` lease across repos and processes; running holders, stale-holder give-up behavior and explicit wait limits stay unchanged. Killed priority waiters are ignored. Older consumer pins ignore the gate queue and may win the lease race until upgraded.
