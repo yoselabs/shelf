@@ -353,7 +353,7 @@ def _taken(drift: Sequence[str]) -> frozenset[str]:
     )
 
 
-def _refusal(repo: Path, env: Mapping[str, str], dirty: Sequence[str], row_ids: Sequence[str], digest: str) -> str:
+def _apply_refusal(repo: Path, env: Mapping[str, str], dirty: Sequence[str], row_ids: Sequence[str], digest: str) -> str:
     if dirty:
         return (
             f"uncommitted changes in files it would overwrite: {', '.join(dirty)}; commit or stash them, then run "
@@ -391,7 +391,7 @@ def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
         sys.stdout.write(f"apply: nothing to write (plan {digest})\n")
         sys.stdout.write("apply: nothing written\n")
         return 1 if state == "failing" else 0
-    if refused := _refusal(repo, env, _uncommitted(repo, drift, writes), list(diffs), digest):
+    if refused := _apply_refusal(repo, env, _uncommitted(repo, drift, writes), list(diffs), digest):
         sys.stderr.write(f"apply: {refused}\napply: nothing written\n")
         return 2
     applied = apply_write.write_plan(
