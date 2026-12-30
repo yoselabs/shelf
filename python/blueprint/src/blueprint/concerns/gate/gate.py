@@ -44,9 +44,11 @@ check(
     "gate.step-inputs",
     "every `check` step has inputs: the blueprint default or the repo exception in gate-inputs.toml, so an unaffected commit does no work",
 )(gate_inputs.step_inputs)
-check("gate.narrowed-inputs-have-a-reason", "a step whose default inputs gate-inputs.toml narrows says why in [narrow]")(
-    gate_inputs.narrowed_inputs
-)
+check(
+    "gate.narrowed-inputs-have-a-reason",
+    "a step narrowing its default inputs has a reason and an exact, valid owner approval recorded through blueprint exception",
+    version=2,
+)(gate_inputs.narrowed_inputs)
 check("gate.wide-inputs-have-a-reason", "every gate step declared `*` (runs on any change) says why in gate-inputs.toml's [wide]")(
     gate_inputs.wide_inputs
 )

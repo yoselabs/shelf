@@ -120,6 +120,44 @@ def test_the_clone_holds_the_working_tree_as_it_is_uncommitted_work_included(rep
     assert seen == ["u\n"]
 
 
+def test_audit_preserves_history_without_creating_a_commit(repo: Repo, probes: None) -> None:
+    repo.write("removed.txt", "old\n")
+    repo.commit()
+    head = repo.git("rev-parse", "HEAD")
+    commits = repo.git("rev-list", "--all")
+    (repo.root / "removed.txt").unlink()
+    repo.write("untracked.txt", "new\n")
+    seen: list[tuple[str | None, str | None, str | None, bool]] = []
+
+    @check("scratch.history", "preserves history and indexes working files without a commit", audit_only=True)
+    def history(ctx: Context) -> Finding:
+        seen.append(
+            (
+                ctx.git("rev-parse", "HEAD"),
+                ctx.git("rev-list", "--all"),
+                ctx.git("show", ":untracked.txt"),
+                (ctx.repo / "removed.txt").exists(),
+            )
+        )
+        return passing("read")
+
+    run_audit(repo.root, env=repo.env)
+    assert seen == [(head, commits, "new\n", False)]
+
+
+def test_an_unborn_audit_indexes_files_without_inventing_head(repo: Repo, probes: None) -> None:
+    repo.write("untracked.txt", "new\n")
+    seen: list[tuple[str | None, str | None]] = []
+
+    @check("scratch.unborn", "an unborn repository stays unborn", audit_only=True)
+    def unborn(ctx: Context) -> Finding:
+        seen.append((ctx.git("rev-parse", "--verify", "HEAD"), ctx.git("show", ":untracked.txt")))
+        return passing("read")
+
+    run_audit(repo.root, env=repo.env)
+    assert seen == [(None, "new\n")]
+
+
 def _tree_bytes(repo: Repo) -> dict[str, bytes]:
     return {p.relative_to(repo.root).as_posix(): p.read_bytes() for p in sorted(repo.root.rglob("*")) if p.is_file()}
 

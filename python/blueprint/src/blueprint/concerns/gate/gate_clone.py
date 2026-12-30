@@ -233,7 +233,7 @@ def clean_clone(ctx: Context) -> Finding:
     timings = _CloneTimings()
     with scratch_root(CLONE_PREFIX, home=Path(ctx.env["HOME"])) as tmp:
         with timings.stage("clone") as stage:
-            clone = audit_clone.clone_head(ctx, Path(tmp))
+            clone = audit_clone.clone_head(ctx, Path(tmp), checkout=True)
             stage.passed = clone is not None and clone.returncode == 0
         if clone is None or clone.returncode != 0:
             return timings.finding(not_checked("could not clone the repository"))
@@ -274,7 +274,9 @@ def _working_tree_pass(ctx: Context, budget: object) -> Finding:
     timings = _CloneTimings(tree=SNAPSHOT_TREE)
     with scratch_root(SNAPSHOT_PREFIX, home=Path(ctx.env["HOME"])) as tmp:
         if not audit_clone.snapshot(ctx, Path(tmp)):
-            return not_checked("could not copy the working tree into a fresh clone", "make `git ls-files` and `git commit` work here")
+            return not_checked(
+                "could not copy the working tree into a fresh clone", "make `git ls-files`, `git clone` and `git add` work here"
+            )
         return _gate_in(ctx, Path(tmp), budget, timings)
 
 
