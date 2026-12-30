@@ -8,7 +8,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from blueprint import approvals, code_files, comment_sources, escape_ledger, escape_scan, floor, toolchain
+from blueprint import approvals, code_files, comment_sources, escape_ledger, escape_scan, floor, node_coverage, toolchain
 from blueprint.tools import floor_biome, floor_pyrefly, floor_ruff, floor_tsc
 from blueprint.tools import ruff as ruff_tool
 
@@ -140,7 +140,8 @@ def _floor_grew(repo: Path, base: str, held: Mapping[Key, int]) -> Callable[[Key
     known = {rule for rule, _ in held}
     current = escape_ledger.recorded_counts(RECORD, text_of(repo, RECORD))
     adopted = seeded(current) - seeded(held)
-    return lambda key: (changed and key[0] not in known) or key[0] in adopted
+    newly_checked = node_coverage.adopting(repo, base)
+    return lambda key: (changed and key[0] not in known) or key[0] in adopted or (key not in held and newly_checked(key))
 
 
 def seeded(record: Mapping[Key, int]) -> frozenset[str]:

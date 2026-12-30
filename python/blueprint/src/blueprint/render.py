@@ -126,7 +126,7 @@ def _compose(
     settings: config.GateConfig,
     pyproject_text: str | None,
     *,
-    node: node_gate.NodePlan | None,
+    node: tuple[node_gate.NodePlan, ...],
     arch: bool,
     py_folder: str,
     stacks: list[tuple[str, tuple[str, ...]]],
@@ -143,7 +143,7 @@ def _compose(
         *step_parts.generated(generated),
         *step_parts.declared(declared),
     ]
-    node_steps = [_template_step(s, node.folder, whole=node.whole.get(s)) for s in node.steps] if node else []
+    node_steps = [_template_step(s, part.folder, whole=part.whole.get(s)) for part in node for s in part.steps]
     composed = [
         *(_template_step(s) for s in _COMMON_STEPS),
         *(
@@ -167,7 +167,7 @@ def _compose(
 def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
     pyproject = None if pyproject_text is None else tomllib.loads(pyproject_text)
     settings = config.tool(repo, pyproject=pyproject)[0].gate
-    node = node_gate.plan(repo)
+    node = node_gate.plans(repo)
     arch = _import_contracts(repo, pyproject_text=pyproject_text)
     py_folder = _python_folder(repo)
     files = code_files.code_files(repo)
@@ -194,22 +194,23 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
     base = base.replace("@SCRIPT_INTERPRETER@", "" if own_script else f"{gate_graph.SCRIPT_INTERPRETER}\n\n")
     installs = [
         f"cd {shlex.quote(folder)} && {node_gate.INSTALL}" if folder != "." else node_gate.INSTALL
-        for folder in node_gate.node_folders(repo)
-        if (repo / folder / node_gate.LOCKFILE).is_file()
+        for folder in node_gate.install_folders(repo)
     ]
     base = base.replace("@TOOLS@\n", "".join(f"    {line}\n" for line in installs))
     rendered = {f"{FOLDER}/base.just": base + _tasks_recipes(repo)}
-    if node:
-        rendered.update(node.files)
+    for part in node:
+        for path, text in part.files.items():
+            rendered[path] = rendered.get(path, "") + text
     rendered.update({**module_parts.standalone(repo), **dev_session.parts(repo)})
     rendered.update({f"{FOLDER}/{p.file}": p.text(capper=gate_py.CAPPER) for p in held})
     state = config.engine_file(repo)
     if inputs := gate_inputs.table(
         ordered,
-        node.folder if node else ".",
+        node[0].folder if node else ".",
         py_folder,
-        node.inputs_keys if node and node.module else None,
-        node_build=node.build if node else "",
+        node[0].inputs_keys if len(node) == 1 and node[0].module else None,
+        node_build=node[0].build if node else "",
+        nodes=node,
         settings_file=config.STATE_FILE if state else "",
         named={"scripts": _unsuffixed_shell(repo, shell)},
     ):
@@ -227,7 +228,11 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
     for index, folder in enumerate(python_gate.folders(repo, load_state(repo).skip)[1:], 2):
         rendered[python_gate.part_path(index)] = python_gate.template(repo, folder, index, _TEMPLATES)
     if workspace_init.wanted(repo, py_folder):
-        rendered[workspace_init.PATH] = workspace_init.render(py_folder, node_gate.install_folders(repo))
+        rendered[workspace_init.PATH] = workspace_init.render(
+            py_folder,
+            node_gate.install_folders(repo),
+            node_inputs={folder: node_gate.install_files(repo, folder) for folder in node_gate.install_folders(repo)},
+        )
     if settings.adr_index and adr_index.files(repo):
         rendered[adr_index.INDEX_PATH] = adr_index.index(repo)
     return rendered_header.just_parts(rendered)

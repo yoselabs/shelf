@@ -25,6 +25,7 @@ from blueprint import (
     floor,
     floor_pins,
     gate_js,
+    node_coverage,
     node_gate,
     node_lint,
     parts_folder,
@@ -124,7 +125,7 @@ def remove_unused(repo: Path, today: date, env: Mapping[str, str]) -> str:
         findings.lower_samples(repo, today)
     files = _python_targets(repo)
     if not files:
-        return ""
+        return _freeze_node_coverage(repo, today, env)
     project = config.manifest(repo).parent
     files = [posixpath.relpath(repo / name, project) for name in files]
     context = coverage_lint.context(repo, env)
@@ -161,7 +162,15 @@ def remove_unused(repo: Path, today: date, env: Mapping[str, str]) -> str:
     error = _freeze(repo, today)
     if not error:
         freeze_sizes(repo, env)
-    return error
+    return error or _freeze_node_coverage(repo, today, env)
+
+
+def _freeze_node_coverage(repo: Path, today: date, env: Mapping[str, str]) -> str:
+    if not node_coverage.pending(repo):
+        return ""
+    if error := _biome_fixes(repo) or _rebuild(repo) or _freeze(repo, today):
+        return error
+    return _finish_adoption(repo, env, []).error
 
 
 def _node_projects(repo: Path) -> list[Path]:
@@ -172,7 +181,9 @@ def _biome_fixes(repo: Path) -> str:
     for where in _node_projects(repo):
         if not (where / node_commands.MODULES).is_dir() and (error := _ran(where, node_commands.INSTALL)):
             return error
-        if any((where / name).is_file() for name in biome_tool.FILES):
+    for part in node_gate.plans(repo):
+        where = repo / part.folder
+        if node_gate.biome_config(repo, part.folder):
             files = code_files.authored(node_lint.under_folder(repo, where), repo)
             targets = [posixpath.relpath(repo / file, where) for file in files if (repo / file).is_file()]
             if targets:
@@ -186,7 +197,7 @@ def _biome_fixes(repo: Path) -> str:
 
 
 def _rebuild(repo: Path) -> str:
-    built = [m for m in load_state(repo).modules if m.build and m.path in node_gate.install_folders(repo)]
+    built = [m for m in load_state(repo).modules if m.build and node_gate.lock_folder(repo, m.path) is not None]
     for module in built:
         changed = subprocess.run(
             ["git", "status", "--porcelain", "--", module.path], cwd=repo, capture_output=True, text=True, check=False, timeout=_TIMEOUT
@@ -228,9 +239,9 @@ def _topmost(wanted: set[tuple[str, str]]) -> list[tuple[str, str]]:
 
 def _home(repo: Path, rel: str, stack: str) -> str:
     folder = posixpath.dirname(rel) or "."
-    if stack != code_files.PYTHON:
+    if stack not in {code_files.PYTHON, code_files.NODE}:
         return folder
-    name = config.manifest(repo).name
+    name = node_commands.PROJECT if stack == code_files.NODE else config.manifest(repo).name
     above = (str(parent) for parent in PurePosixPath(rel).parents)
     return next((parent for parent in above if (repo / parent / name).is_file()), folder)
 
@@ -261,11 +272,10 @@ def _missing_modules(repo: Path, today: date) -> list[tuple[str, str]]:
 
 
 def modules_due(repo: Path, today: date) -> bool:
-    return (
-        bool(config.state_files(repo))
-        and (repo / findings.RECORD).is_file()
-        and not load_state(repo, today).modules
-        and bool(_missing_modules(repo, today))
+    missing = _missing_modules(repo, today)
+    return bool(missing) and (
+        any(stack == code_files.NODE and (repo / path / node_commands.PROJECT).is_file() for path, stack in missing)
+        or (bool(config.state_files(repo)) and (repo / findings.RECORD).is_file() and not load_state(repo, today).modules)
     )
 
 

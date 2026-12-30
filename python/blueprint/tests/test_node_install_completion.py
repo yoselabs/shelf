@@ -33,8 +33,7 @@ def _module(repo: Repo, folder: str) -> str:
     repo.write(f"{prefix}biome.json", "{}")
     repo.write(f"{prefix}vite.config.ts", "")
     repo.declare_module(folder)
-    plan = node_gate.plan(repo.root)
-    assert plan is not None
+    (plan,) = node_gate.plans(repo.root)
     return plan.files[".config/blueprint/node.just" if folder == "." else ".config/blueprint/modules/ui.just"]
 
 
