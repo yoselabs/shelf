@@ -34,6 +34,7 @@ from blueprint.concerns.python import marker_contracts
 from blueprint.concerns.stacks.profile_data import load_profiles, profile_for
 from blueprint.floor import adopt
 from blueprint.model import Context, toml_table, without_git_location
+from blueprint.model_walk import walk_cache
 from blueprint.profile import detect, load_state
 from blueprint.protected import APPROVED_ENV
 from blueprint.stack_manifests import python_stack_folder
@@ -239,14 +240,16 @@ def _floor_steps(repo: Path, env: Mapping[str, str]) -> list[str]:
     return [*extends, floor_adoption.LABEL, *marker_contracts.marker_breaks(repo, today, env)]
 
 
+@walk_cache()
 def plan_steps(
     repo: Path, stacks: tuple[str, ...], env: Mapping[str, str], *, hooks: bool, beads: bool, drift: Sequence[str] | None = None
 ) -> list[str]:
+    drift = pinned_render.drift(repo, env) if drift is None else drift
     profile = detect(repo, load_state(repo))
     steps: list[str] = []
     if any(name != config.STATE_FILE for name in config.state_files(repo)):
         steps.append("the blueprint state file in .config/blueprint.toml")
-    if pinned_render.drift(repo, env) if drift is None else drift:
+    if drift:
         steps.append("the justfile parts (.config/blueprint/*.just)")
     if _PYTHON & set(stacks) and _preset_text(repo)[1]:
         steps.append("the linter preset tables absent from pyproject.toml")

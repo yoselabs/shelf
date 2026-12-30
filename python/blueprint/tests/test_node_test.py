@@ -3,15 +3,49 @@ from __future__ import annotations
 import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
+from unittest.mock import Mock
 
 import pytest
+from gate_runner import Resources, workers
+from gate_runner.pool_claims import reserve
 
-from blueprint import node_test, protected
+from blueprint import cli_vitest, node_test, protected
 
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
 _ROOT = Path("/repo")
+
+
+@pytest.mark.parametrize("failure", [False, True])
+def test_vitest_shares_the_cpu_claim_until_the_process_exits(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, failure: bool) -> None:
+    env = {"GATE_LEASE_ROOT": str(tmp_path / "leases")}
+    monkeypatch.setattr(cli_vitest.os, "environ", env)
+    monkeypatch.setattr("gate_runner.pool_claims.detect", lambda: Resources(4, 16))
+    monkeypatch.setattr("gate_runner.pool_claims.measure", Mock(return_value=0.0))
+    monkeypatch.setattr("gate_runner.pool_claims.affinity", lambda: frozenset(range(4)))
+    monkeypatch.setattr("gate_runner.pool_claims.cpu_share", Mock(return_value=None))
+
+    def launch(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        assert cmd == ["pnpm", "exec", "vitest", "run", "--maxWorkers=2"]
+        assert len(list((tmp_path / "leases" / "pool-claims").glob("*.json"))) == 2
+        child = kwargs["env"]
+        assert isinstance(child, dict)
+        assert child["GATE_RUNNER_POOL_CLAIM"] != parent.env["GATE_RUNNER_POOL_CLAIM"]
+        if failure:
+            message = "launch failed"
+            raise OSError(message)
+        return subprocess.CompletedProcess(cmd, 7)
+
+    monkeypatch.setattr(cli_vitest.subprocess, "run", Mock(side_effect=launch))
+    with reserve(Resources(4, 16), env, lambda r: workers(5000, r, cap=2), lambda line: None) as parent:
+        if failure:
+            with pytest.raises(OSError, match="launch failed"):
+                node_test.run(tmp_path, ".", coverage=False, whole=True, changed=None)
+        else:
+            assert node_test.run(tmp_path, ".", coverage=False, whole=True, changed=None) == 7
+        assert len(list((tmp_path / "leases" / "pool-claims").glob("*.json"))) == 1
+    assert not list((tmp_path / "leases" / "pool-claims").glob("*.json"))
 
 
 def _plan(changed: Iterable[str] | None, folder: str = "ui", *, existing: Iterable[str] | None = None) -> node_test.Plan:

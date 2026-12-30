@@ -11,7 +11,7 @@ from blueprint.errors import BlueprintError
 from blueprint.fix import Fix
 from blueprint.model import REGISTRY, Context, Finding, Verdict, check, failing, not_applicable, not_checked, passing
 from blueprint.runner import run
-from python.blueprint.tests.apply_plan_support import fake_the_cli_tools
+from python.blueprint.tests.apply_plan_support import audit_checks, fake_the_cli_tools
 
 from blueprint import apply_write, floor_adoption, receipt, status, waiver_cleanup, waivers
 
@@ -115,14 +115,16 @@ def test_a_waiver_without_a_usable_date_fails(repo: Repo, red_check: None, until
     assert any("until" in p for p in result.problems)
 
 
-def test_a_waiver_for_an_unknown_checkpoint_fails(repo: Repo) -> None:
+def test_a_waiver_for_an_unknown_checkpoint_fails(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    audit_checks(monkeypatch)
     _waive(repo, 'reason = "r"\nuntil = "2026-12-31"', wid="gate.no-such-row")
     result = run(repo.root, env=repo.env, today=TODAY)
     assert any("gate.no-such-row" in p and "not a checkpoint" in p for p in result.problems)
     assert result.exit_code == 1
 
 
-def test_a_waiver_for_a_known_checkpoint_the_repo_does_not_run_is_not_unknown(repo: Repo) -> None:
+def test_a_waiver_for_a_known_checkpoint_the_repo_does_not_run_is_not_unknown(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    audit_checks(monkeypatch)
     _waive(repo, 'reason = "r"\nuntil = "2026-12-31"', wid="stack.python-uv.linter")
     assert not [p for p in run(repo.root, env=repo.env, today=TODAY).problems if "not a checkpoint" in p]
 
@@ -171,13 +173,14 @@ def test_a_waiver_does_not_turn_not_checked_into_a_pass(repo: Repo) -> None:
     assert "waiver ignored" in row.evidence
 
 
-def test_a_waiver_on_a_passing_row_is_reported_unused(repo: Repo) -> None:
+def test_a_waiver_on_a_passing_row_is_reported_unused(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     before = list(REGISTRY)
 
     @check("scratch.green", "always green")
     def _green(_ctx: object) -> Finding:
         return passing("fine")
 
+    audit_checks(monkeypatch, "scratch.green")
     try:
         _waive(repo, 'reason = "r"\nuntil = "2026-12-31"', wid="scratch.green")
         result = run(repo.root, env=repo.env, today=TODAY)
@@ -186,7 +189,8 @@ def test_a_waiver_on_a_passing_row_is_reported_unused(repo: Repo) -> None:
     assert any("waiver `scratch.green` is unused" in n for n in result.notices)
 
 
-def test_a_waiver_in_a_toml_the_audit_does_not_read_is_named(repo: Repo, red_check: None) -> None:
+def test_a_waiver_in_a_toml_the_audit_does_not_read_is_named(repo: Repo, red_check: None, monkeypatch: pytest.MonkeyPatch) -> None:
+    audit_checks(monkeypatch, "scratch.red")
     repo.write("notes/waivers.toml", '[[tool.blueprint.waivers]]\nid = "scratch.red"\n')
     result = run(repo.root, env=repo.env, today=TODAY)
     assert any("notes/waivers.toml" in n and "not read" in n for n in result.notices)
@@ -238,6 +242,7 @@ def test_unused_waiver_deletion_preserves_every_other_byte_and_is_digest_bound(
     def _red(_ctx: object) -> Finding:
         return failing("broken", "fix it")
 
+    audit_checks(monkeypatch, "scratch.green", "scratch.red", "layout.exceptions-confirmed")
     prefix = "# café\n[settings]\nno-hooks = true\n\n"
     dead = (
         '[[tool."blueprint".waivers]] # obsolete\nid = "scratch.green"\n'
@@ -274,13 +279,14 @@ def test_unused_waiver_deletion_preserves_every_other_byte_and_is_digest_bound(
         REGISTRY[:] = before
 
 
-def test_deleting_the_last_unused_waiver_clears_owner_confirmation_in_the_prediction(repo: Repo) -> None:
+def test_deleting_the_last_unused_waiver_clears_owner_confirmation_in_the_prediction(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     before = list(REGISTRY)
 
     @check("scratch.green", "fixed")
     def _green(_ctx: object) -> Finding:
         return passing("fixed")
 
+    audit_checks(monkeypatch, "scratch.green", "layout.exceptions-confirmed")
     try:
         _waive(repo, 'reason = "r"\nuntil = "2026-12-31"', wid="scratch.green")
         raw = run(repo.root, env=repo.env)
@@ -294,13 +300,14 @@ def test_deleting_the_last_unused_waiver_clears_owner_confirmation_in_the_predic
         REGISTRY[:] = before
 
 
-def test_a_waiver_needed_before_the_upgrade_is_deleted_by_the_predicted_plan(repo: Repo) -> None:
+def test_a_waiver_needed_before_the_upgrade_is_deleted_by_the_predicted_plan(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     before = list(REGISTRY)
 
     @check("scratch.upgrade", "the upgraded repo has rendered gate parts")
     def _upgraded(ctx: Context) -> Finding:
         return passing("installed") if ctx.path(".config/blueprint/base.just").exists() else failing("old pin", "upgrade")
 
+    audit_checks(monkeypatch, "scratch.upgrade", "layout.exceptions-confirmed")
     try:
         repo.write("pyproject.toml", '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n')
         _waive(repo, 'reason = "r"\nuntil = "2026-12-31"', wid="scratch.upgrade")

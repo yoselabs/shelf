@@ -138,7 +138,12 @@ def _facts(
 def build(repo: Path, env: Mapping[str, str], result: Run, fixable: Sequence[Row] | None = None, verdict: Verdict | None = None) -> Status:
     repo = repo.resolve()
     verdict = verdict or render_verdict(repo, env)
-    profile, writes, drift, state, diffs, legacy = _facts(repo, env, result, result.rows if fixable is None else fixable, verdict)
+    with walk_cache():
+        return _build(repo, env, result, result.rows if fixable is None else fixable, verdict)
+
+
+def _build(repo: Path, env: Mapping[str, str], result: Run, fixable: Sequence[Row], verdict: Verdict) -> Status:
+    profile, writes, drift, state, diffs, legacy = _facts(repo, env, result, fixable, verdict)
     files = dict(profile.stack_files)
     named = [f"{stack} ({files.get(stack, 'declared')})" for stack in profile.stacks]
     detected = ["stacks: " + (", ".join(named) or "none: declare one in .config/blueprint.toml")]

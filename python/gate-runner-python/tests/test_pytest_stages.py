@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
-from gate_runner import Receipts, gate_lease
+from gate_runner import Receipts, Resources, gate_lease
 from gate_runner.cli import main as gate_main
 from gate_runner.runlog import RunLog
 from gate_runner.runner import RUNNER_IDLE_S
@@ -32,7 +32,7 @@ pytestmark = pytest.mark.usefixtures("_available_resources", "_private_gate_hist
 
 @pytest.mark.parametrize(
     "case",
-    [(40, None, None, 3, "cpus"), (40, 2, None, 2, "fair share"), (40, None, 8, 3, "cpus"), (2, None, None, 1, "small selection")],
+    [(40, None, None, 1, "cpus"), (40, 2, None, 1, "cpus"), (40, None, 8, 1, "cpus"), (2, None, None, 1, "small selection")],
 )
 def test_pool_decisions_reach_machine_history_without_an_output_callback(
     project: Callable[..., Path],
@@ -105,7 +105,8 @@ def test_pytest_starts_without_git_location(project: Callable[..., Path], monkey
 
 
 @pytest.fixture
-def _available_resources(monkeypatch: pytest.MonkeyPatch) -> None:
+def _available_resources(monkeypatch: pytest.MonkeyPatch, _private_pool_sizing: None) -> None:
+    monkeypatch.setattr(run_module, "detect", lambda: Resources(14, 16, load=os.getloadavg()[0]))
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
     monkeypatch.setenv("PYTEST_PLUGINS", "xdist.plugin,pytest_timeout")
     monkeypatch.setattr(os, "getloadavg", lambda: (0.0, 0.0, 0.0))
@@ -145,12 +146,14 @@ def test_a_loaded_box_reduces_the_repo_pool_unless_pytest_workers_are_explicit(
     project: Callable[..., Path], monkeypatch: pytest.MonkeyPatch, extra: tuple[str, ...]
 ) -> None:
     monkeypatch.setattr(os, "getloadavg", lambda: (33.0, 30.0, 20.0))
-    root = project(a="\n".join(f'def test_{i}(request):\n    assert hasattr(request.config, "workerinput")\n' for i in range(40)))
+    root = project(
+        a="\n".join(f'def test_{i}(request):\n    assert hasattr(request.config, "workerinput") is {bool(extra)}\n' for i in range(40))
+    )
     said: list[str] = []
     outcome = _run(root, workers=4, extra=extra, on_output=said.append)
     assert outcome.ok
     assert outcome.tests == 40
-    assert extra or "pool: 3 workers" in "".join(said)
+    assert extra or "pool: 1 workers" in "".join(said)
 
 
 def _run(root: Path, *paths: str, **kw: object):
@@ -464,13 +467,26 @@ def test_a_niced_run_starts_pytest_at_that_priority(project: Callable[..., Path]
     assert not _run(root).ok
 
 
-def test_a_hosts_ban_on_bytecode_does_not_reach_pytest_and_every_other_variable_does(project: Callable[..., Path]) -> None:
+@pytest.mark.parametrize("lane", ["parallel", "serial", "quarantine"])
+def test_pytest_children_keep_application_variables_and_drop_outer_history(project: Callable[..., Path], lane: str) -> None:
+    marker = "" if lane == "parallel" else f"@pytest.mark.{lane}\n"
     root = project(
-        a="import os, sys\n\ndef test_a():\n    assert 'PYTHONDONTWRITEBYTECODE' not in os.environ\n"
+        a=f"import os, sys, pytest\n\n{marker}def test_a():\n"
+        "    assert 'PYTHONDONTWRITEBYTECODE' not in os.environ\n"
+        "    assert 'GATE_DETAIL_DIR' not in os.environ\n"
+        "    assert 'GATE_STEP' not in os.environ\n"
+        "    from pathlib import Path\n"
+        "    from gate_runner_python.stages import run_tests\n"
+        "    run_tests([], cwd=Path.cwd(), env=os.environ, command=[sys.executable, '-c', 'pass'])\n"
         "    assert not sys.dont_write_bytecode\n    assert os.environ['GATE_PASSTHROUGH'] == 'kept'\n",
     )
-    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "GATE_PASSTHROUGH": "kept"}
-    assert _run(root, env=env).ok
+    detail = root / "detail"
+    detail.mkdir()
+    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "GATE_PASSTHROUGH": "kept", "GATE_DETAIL_DIR": str(detail), "GATE_STEP": "outer"}
+    outcome = _run(root, env=env)
+    assert outcome.ok
+    assert not outcome.quarantined_failed
+    assert len((detail / "test.pools.jsonl").read_text().splitlines()) == 1
 
 
 def test_the_outcome_holds_the_seconds_of_every_test(project: Callable[..., Path]) -> None:

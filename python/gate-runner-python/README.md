@@ -43,6 +43,24 @@ top-level path (a string constant, an import of a workspace package or `tools`) 
 selects its lane through a pytest plugin, not `-m`, so the repo's own `-m` default stays in force. A stage over the wall or idle limit has its
 whole process tree stopped. The repo declares the `serial` and `quarantine` markers itself.
 
+Pool sizing measures busy affinity CPUs over 0.5 seconds on Linux, with a three-second shared cache and a reported
+load-average fallback on macOS or unreadable counters. Worker claims beside the test leases reserve cores before workers
+start and stay locked for the pool's lifetime; nested runs reuse their parent's claim. A crash or kill releases the OS lock,
+making the reservation immediately inactive; the next sizer removes the file. PID namespaces and PID reuse do not affect
+claim liveness. Available cores subtract `ceil(max(busy + starting claims, all live claims))`, keeping a floor of one worker
+and using peer fair share as an additional ceiling. Starting claims are younger than ten seconds: the three-second cache
+plus seven seconds of worker startup margin. They are added to busy cores so unrelated work cannot hide reservations;
+after the window, the maximum avoids double counting.
+Release `grow_to` checks this same availability with its existing RAM requirement; test-count and cap terms stay unchanged.
+The pool line and run-history decisions report `source`, `busy`, `claimed` and `starting`. Small selections still skip resource sampling
+and claims, recording null resource evidence. Explicit pytest worker arguments still take precedence over the sized pool.
+Claims are advisory: floors, uncoordinated CPU users, cached measurements, older runners and parallel nested tests can
+oversubscribe cores, as can worker startup beyond ten seconds. An unusable claim directory reports the fallback and retains
+the previous load/fair-share sizing.
+
+The parent records its pool before launching pytest. Pytest children receive neither `GATE_DETAIL_DIR` nor `GATE_STEP`, so
+runners launched inside tests cannot append pool decisions to the outer gate's history.
+
 Set pytest's `test_budget_s` to the repo's single call-phase CPU limit (the shelf uses 10 seconds), including subprocesses.
 An over-limit passing test reruns once at session end, after all xdist workers stop, in a subprocess without xdist workers.
 A rerun that exceeds the same limit or fails makes the run fail and prevents a pass receipt. `slow` never raises the limit;

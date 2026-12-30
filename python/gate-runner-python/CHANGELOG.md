@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+- Pytest launch environments drop `GATE_DETAIL_DIR` and `GATE_STEP` after the parent records its pool decision, isolating nested test runners from the outer gate history in every lane.
+
+- Test pools share their worker reservations with architecture scans and Blueprint's Vitest launches; the saturated CPU floor is one worker.
+
+- Pool reservations inherit gate-runner's crash-safe lifetime locks and ten-second startup accounting; sizing evidence includes starting workers.
+
+- Sized pools reserve workers through gate-runner for their full lifetime, releasing on failure and passing the reservation to nested runners. Release growth uses measured/claimed CPU availability under the peer fair-share ceiling; notices and run history include source, busy and claimed. Small selections remain unsampled; explicit pytest worker arguments retain precedence.
+
 - Publish each pool decision through `GATE_DETAIL_DIR` for machine run history, including repeated units and runs without output callbacks. Small selections record one worker with null cores/load because they do not sample resources; pool sizing is unchanged and evidence write failures never fail tests.
 
 ## 0.10.0

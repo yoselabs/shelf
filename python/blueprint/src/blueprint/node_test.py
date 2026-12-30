@@ -27,7 +27,6 @@ from __future__ import annotations
 import argparse
 import fnmatch
 import os
-import subprocess
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -36,13 +35,13 @@ from pathlib import Path, PurePosixPath
 from gate_runner.inputs import declared
 
 from blueprint import protected
+from blueprint.cli_vitest import spawn
 from blueprint.model_walk import repository_root
 
 SOURCE = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".vue", ".svelte")
 NOTES = (".md", ".txt")
 CONFIG_NAMES = frozenset({"package.json", "pnpm-lock.yaml", "pnpm-workspace.yaml", ".npmrc", ".nvmrc", ".node-version"})
 CONFIG_PREFIXES = ("vitest.config.", "vite.config.", "vitest.workspace.", "vitest.setup.")
-TIMEOUT = 1800.0
 Execute = Callable[[list[str], Path], int]
 
 
@@ -96,11 +95,7 @@ def command(chosen: Plan, *, coverage: bool, root: Path) -> list[str]:
     return ["pnpm", "exec", "vitest", "run", *(["--coverage"] if coverage else [])]
 
 
-def _spawn(cmd: list[str], cwd: Path) -> int:
-    return subprocess.run(cmd, cwd=cwd, check=False, timeout=TIMEOUT).returncode
-
-
-def run(repo: Path, folder: str, *, coverage: bool, whole: bool, changed: Sequence[str] | None, execute: Execute = _spawn) -> int:
+def run(repo: Path, folder: str, *, coverage: bool, whole: bool, changed: Sequence[str] | None, execute: Execute = spawn) -> int:
     step = "ui-test" if folder == "." else f"{PurePosixPath(folder).name.lstrip('.')}::test"
     chosen = (
         Plan("all", (), "release run: every test")
