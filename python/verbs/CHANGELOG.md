@@ -4,16 +4,6 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 (the ledger carries that). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).
 
-## Unreleased
-
-- Scope schema-cache assertions to the owner function, including unrelated concurrent schema creation.
-
-- Unreleased: typing declarations ⇒ Python 3.12 annotations; generic subscriptions, call arguments and results unchanged.
-- changed: `verbs.lint` accepts a bare `# verbs: raw` (was: a reason was required)
-- added: `cli/build_cli/Cli(command_docs=)`: help of `commands=` as data (was: their docstrings only); names must equal the commands
-- fixed: the OpenAPI description of an operation is the tool's `description=` when the function has no docstring (was: empty)
-- requires: `verb-cli>=0.11`
-
 ## 0.7.0
 
 - changed: the CLI refuses an abbreviated flag (`--prev` for `--preview`) and a single-value flag given twice (shared ones too), both exit 2 (was: the abbreviation ran, the last value won, the first for a shared one); MCP and API unchanged
@@ -94,6 +84,3 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 - routes: `GET /openapi.json`; `/v1/<tool>` or `/v1/<tool>_<n>` per overload; flat-scalar read-only tool  ⇒  `GET` (+ `POST` for a big input), else `POST`
 - failure  ⇒  `application/problem+json` of the a2effect envelope, status from the class's `http_status`
 
-## unreleased
-
-- new: `mcp_http.testing_stale304.assert_writes_invalidate_reads(server, *, etag, reads, writes)`; extra `testing` (httpx)

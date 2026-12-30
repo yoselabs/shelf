@@ -48,7 +48,8 @@ Read `rubric.md` before judging: the tests behind each verdict, the naming rule,
 - Glue stays: a client for the host's own backend, a dashboard on its API. Dependent on the host's
   contracts means skip.
 - Count a repo as a consumer or prior art only if it is alive. Ask the owner when unsure.
-- A name with the `any-` prefix promises swappable backends. A wrapper of one tool is named for the tool.
+- A name with the `any-` prefix promises ownership of a domain, not swappable backends: a surface over exactly one library
+  earns it too (ADR 0015).
 - When the host vendors a shelf package but never imports it, the verdict is adopt; the fix is to import it.
 - A host with no pyproject (stdlib-only plugin) can use only packages that vendor cleanly: check the
   package's dependencies before promising it.
