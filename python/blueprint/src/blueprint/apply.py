@@ -60,7 +60,7 @@ def _left_over(root: Path, env: Mapping[str, str]) -> str:
 
 
 def _write_files(root: Path, fix: Fix) -> None:
-    allowed = set(code_files.writable([*fix.edits, *fix.creates, *fix.deletes], root))
+    allowed = set(code_files.authored([*fix.edits, *fix.creates, *fix.deletes], root))
     for rel, edit in fix.edits.items():
         if rel not in allowed:
             continue
@@ -123,7 +123,7 @@ def write_files(root: Path, env: Mapping[str, str], rows: Sequence[Row]) -> froz
         if fix is None:
             continue
         _write_files(root, fix)
-        done.update(code_files.writable([*fix.edits, *fix.creates, *fix.deletes], root))
+        done.update(code_files.authored([*fix.edits, *fix.creates, *fix.deletes], root))
     return frozenset(done)
 
 

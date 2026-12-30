@@ -69,7 +69,7 @@ def typecheck(folder: Path, member: str) -> int:
     sys.stdout.write(f"gate-note: {len(targets)} files\n")
     top, prefix = gate_py.anchor(folder)
     read = [posixpath.normpath(f"{prefix}{path}") for path in targets]
-    return findings.judge(top, findings.pyrefly(top, folder, [*gate_py.search_paths(folder), *targets]), read)
+    return findings.judge(top, findings.pyrefly(top, folder, targets, search_paths=gate_py.search_paths(folder)), read)
 
 
 def format_(folder: Path, member: str) -> int:
@@ -77,7 +77,7 @@ def format_(folder: Path, member: str) -> int:
     if found is None:
         sys.stderr.write("format: git cannot list files; nothing touched\n")
         return 2
-    targets = code_files.writable(found, folder)
+    targets = code_files.authored(found, folder)
     if not targets:
         return 0
     return gate_py.call_tool(
@@ -118,12 +118,13 @@ def _member_spelling(folder: Path, member: str, changed: list[str] | None) -> in
 
 def lint(folder: Path, member: str, *, changed: bool) -> int:
     found = files(folder, member)
-    targets = [member] if found is None else found
+    if found is None:
+        sys.stderr.write("lint: git cannot list the files of this repository\n")
+        return 2
+    targets = found
     picked = gate_py.changed(folder, [gate_py.everywhere(folder)], gate_py.LINT_CONFIGS, scope="changed") if changed else None
     if picked is not None:
-        targets = [
-            f for f in picked if gate_py.under(f, [member]) and (f in set(found) if found is not None else f.endswith((".py", ".pyi")))
-        ]
+        targets = [f for f in picked if gate_py.under(f, [member]) and f in set(found)]
     checked = gate_py.judged_ruff(folder, targets, only_these=True) if targets else 0
     laid_out = code_files.laid_out(targets, folder)
     formatted = (

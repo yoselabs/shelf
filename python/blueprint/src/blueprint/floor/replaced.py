@@ -210,7 +210,7 @@ def drop(repo: Path, today: date) -> list[str]:
     for _ in range(_PASSES):
         changed = False
         for file, keys in _refused_keys(repo, today).items():
-            if not code_files.writable([file], repo):
+            if not code_files.authored([file], repo):
                 continue
             target = repo / file
             before = target.read_text(encoding="utf-8")

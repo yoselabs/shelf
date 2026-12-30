@@ -8,12 +8,12 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from blueprint import approvals, escape_ledger, escape_scan, floor, toolchain
+from blueprint import approvals, code_files, escape_ledger, escape_scan, floor, toolchain
 from blueprint.tools import floor_biome, floor_pyrefly, floor_ruff, floor_tsc
 from blueprint.tools import ruff as ruff_tool
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Mapping, Sequence
     from datetime import date
     from pathlib import Path
 
@@ -73,9 +73,12 @@ def read_report(
         entries = items(done.stdout)
     except (ValueError, KeyError, TypeError):
         return Found(tool, {}, warnings, failed=(done.stderr or done.stdout).strip() or f"exit {done.returncode}")
+    paths = [_repo_path(repo, folder, name) for _, name, _, _ in entries]
+    authored = set(code_files.authored(paths, repo)) if tool in {RUFF, PYREFLY} else set(paths)
     lines: dict[Key, list[str]] = {}
-    for rule, name, line, message in entries:
-        path = _repo_path(repo, folder, name)
+    for (rule, _, line, message), path in zip(entries, paths, strict=True):
+        if path not in authored:
+            continue
         lines.setdefault((f"{tool}:{rule}", path), []).append(f"{path}:{line}: {rule} {message}")
     return Found(tool, {k: tuple(v) for k, v in lines.items()}, warnings)
 
@@ -94,6 +97,7 @@ def merged(tool: str, reports: list[Found]) -> Found:
 
 
 def ruff(repo: Path, folder: Path, targets: list[str]) -> Found:
+    targets = code_files.authored(targets, folder)
     argv = [*toolchain.for_stack(floor_ruff.STACK).argv(RUFF, folder), "check", "--no-fix", "--no-force-exclude", "--output-format", "json"]
     return merged(
         RUFF,
@@ -104,7 +108,10 @@ def ruff(repo: Path, folder: Path, targets: list[str]) -> Found:
     )
 
 
-def pyrefly(repo: Path, folder: Path, args: list[str]) -> Found:
+def pyrefly(repo: Path, folder: Path, targets: list[str], *, search_paths: Sequence[str] = ()) -> Found:
+    targets = code_files.authored(targets, folder)
+    if not targets:
+        return Found(PYREFLY, {})
     argv = [
         *toolchain.for_stack(floor_ruff.STACK).argv(PYREFLY, folder),
         "check",
@@ -117,7 +124,7 @@ def pyrefly(repo: Path, folder: Path, args: list[str]) -> Found:
         PYREFLY,
         repo,
         folder,
-        run_tool(folder, [*argv, *args]),
+        run_tool(folder, [*argv, *search_paths, *targets]),
         lambda out: [(d["name"], d["path"], d["line"], d["concise_description"]) for d in json.loads(out)["errors"]],
     )
 

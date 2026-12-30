@@ -305,7 +305,7 @@ def blocking_first(hits: list[Hit]) -> list[Hit]:
 
 
 def fix(repo: Path, targets: dict[str, str], *, records_published: bool) -> list[str]:
-    targets = {rel: targets[rel] for rel in code_files.writable(list(targets), repo)}
+    targets = {rel: targets[rel] for rel in code_files.authored(list(targets), repo)}
     touched: set[str] = set()
     for _ in range(3):
         removable: dict[str, list[Hit]] = {}

@@ -51,7 +51,7 @@ def _python_findings(repo: Path, folder: Path) -> list[findings.Found] | None:
         return None
     if not files:
         return [findings.Found(findings.RUFF, {}), findings.Found(findings.PYREFLY, {})]
-    return [findings.ruff(repo, folder, files), findings.pyrefly(repo, folder, [*gate_py.search_paths(folder), *files])]
+    return [findings.ruff(repo, folder, files), findings.pyrefly(repo, folder, files, search_paths=gate_py.search_paths(folder))]
 
 
 def baseline(repo: Path, *, lock_it: bool) -> int:

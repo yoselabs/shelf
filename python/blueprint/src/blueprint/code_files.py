@@ -76,11 +76,12 @@ def is_fixture(rel: str, roots: tuple[str, ...] = (".",)) -> bool:
 
 
 def laid_out(files: list[str], repo: Path | None = None) -> list[str]:
-    roots = fixture_roots(repo) if repo is not None else (".",)
-    return [rel for rel in files if not is_fixture(rel, roots)]
+    if repo is None:
+        return [rel for rel in files if not is_fixture(rel)]
+    return [rel for rel in authored(files, repo) if FIXTURE_FOLDERS.isdisjoint(PurePosixPath(rel).parts)]
 
 
-def writable(files: list[str], folder: Path) -> list[str]:
+def authored(files: list[str], folder: Path) -> list[str]:
     repo = repository_root(folder)
     prefix = folder.resolve().relative_to(repo).as_posix()
     roots = (".", *fixture_roots(repo))

@@ -123,7 +123,7 @@ def _python_fixes(repo: Path) -> None:
 
 def _python_targets(repo: Path) -> list[str]:
     files = code_files.listed(repo, code_files.PYTHON) or []
-    return [f for f in code_files.writable(files, repo) if (repo / f).is_file() and not floor.under(f, (parts_folder.FOLDER,))]
+    return [f for f in code_files.authored(files, repo) if (repo / f).is_file() and not floor.under(f, (parts_folder.FOLDER,))]
 
 
 def remove_unused(repo: Path, today: date, env: Mapping[str, str]) -> str:
@@ -178,11 +178,11 @@ def _biome_fixes(repo: Path) -> str:
         if not (where / node_commands.MODULES).is_dir() and (error := _ran(where, node_commands.INSTALL)):
             return error
         if any((where / name).is_file() for name in biome_tool.FILES):
-            files = code_files.writable(node_lint.under_folder(repo, where), repo)
+            files = code_files.authored(node_lint.under_folder(repo, where), repo)
             targets = [posixpath.relpath(repo / file, where) for file in files if (repo / file).is_file()]
             if targets:
                 _tool(where, [*node_commands.EXEC, *biome_tool.WRITE.split(), *targets])
-    if files := code_files.writable(gate_js.loose(repo) or [], repo):
+    if files := code_files.authored(gate_js.loose(repo) or [], repo):
         with tempfile.TemporaryDirectory() as folder:
             config = {**javascript.biome_base(), "files": {"includes": ["**"]}}
             (Path(folder) / biome_tool.JSON).write_text(json.dumps(config), encoding="utf-8")
@@ -244,7 +244,7 @@ def package_markers(repo: Path, today: date, env: Mapping[str, str]) -> list[str
     context = Context(repo=repo, profile=detect(repo, load_state(repo, today)), env=dict(env))
     written = []
     for folder in python_layout.bare_folders(context)[1]:
-        if not code_files.writable([f"{folder}/__init__.py"], repo):
+        if not code_files.authored([f"{folder}/__init__.py"], repo):
             continue
         marker = repo / folder / "__init__.py"
         with marker.open("a", encoding="utf-8"):
@@ -256,7 +256,7 @@ def declare_modules(repo: Path, today: date) -> list[str]:
     found = code_files.code_files(repo) or []
     modules = tuple((m.path, m.stack) for m in load_state(repo, today).modules)
     excepted = code_files.exceptions(repo, today)
-    allowed = set(code_files.writable([f.path for f in found], repo))
+    allowed = set(code_files.authored([f.path for f in found], repo))
     loose = [
         f
         for f in found

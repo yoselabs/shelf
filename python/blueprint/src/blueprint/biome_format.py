@@ -24,7 +24,7 @@ def settle(ctx: Context, written: tuple[Covered, ...]) -> tuple[list[str], str]:
     notes: list[str] = []
     for item in written:
         for name in item.paths:
-            if not code_files.writable([f"{item.folder}/{name}"], ctx.repo):
+            if not code_files.authored([f"{item.folder}/{name}"], ctx.repo):
                 continue
             line, note = _format_one(ctx, item.folder, name)
             lines.append(line)

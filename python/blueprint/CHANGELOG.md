@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Ruff lint and Pyrefly checks exclude frozen sample-data fixtures at repository and project roots, including changed files, staged hooks, workspace members and frozen finding counts. Empty file lists skip the tools; imports from real code remain forbidden.
+
 - Autofix and format preserve sample-data fixtures using repository and project roots, including rule-floor adoption, comment removal, import sorting and Biome writes.
 - Gate commands and rendered just recipes remove inherited Git location variables; commit hooks and staged guards retain their alternate index. `GIT_CONFIG_*` remains available for caller configuration and isolation overrides.
 
