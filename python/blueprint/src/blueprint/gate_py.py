@@ -235,15 +235,24 @@ def call_tool(cmd: list[str], repo: Path) -> int:
 
 
 def lint(repo: Path) -> int:
-    return _linter().lint(repo, only_changed=False)
+    return _python_lint().lint(repo, only_changed=False)
 
 
 def lint_changed(repo: Path) -> int:
-    return _linter().lint(repo, only_changed=True)
+    return _python_lint().lint(repo, only_changed=True)
 
 
-def _linter() -> python_lint.Lint:
-    return python_lint.Lint(anchor, code, changed, everywhere, judged_ruff, call_tool, (spell, spell_changed))
+def _python_lint() -> python_lint.Lint:
+    return python_lint.Lint(
+        anchor,
+        code,
+        changed,
+        everywhere,
+        judged_ruff,
+        call_tool,
+        lambda repo: [*toolchain.for_stack("python").argv("ruff", repo)],
+        (spell, spell_changed),
+    )
 
 
 def search_paths(folder: Path) -> list[str]:

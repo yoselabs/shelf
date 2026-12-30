@@ -4,7 +4,7 @@ import sys
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
 
-from blueprint import code_files, comment_ban, comment_sources, toolchain
+from blueprint import code_files, comment_ban, comment_sources
 from blueprint.tools.ruff import FILES
 
 if TYPE_CHECKING:
@@ -28,16 +28,17 @@ class Lint:
     everywhere: Callable[[Path], str]
     judge: Judge
     call_tool: Callable[[list[str], Path], int]
+    formatter: Callable[[Path], list[str]]
     spelling: tuple[Callable[[Path], int], Callable[[Path], int]]
 
     def lint(self, repo: Path, *, only_changed: bool) -> int:
         reader = comment_sources.Reader(lambda: comment_sources.python_sources(self.anchor(repo)[0]))
-        linted = self._run(repo, only_changed=only_changed, reader=reader)
+        linted = self._judged_files(repo, only_changed=only_changed, reader=reader)
         spell, spell_changed = self.spelling
         spelled = spell_changed(repo) if only_changed else spell(repo)
         return linted or spelled or comment_ban.judge(self.anchor(repo)[0], reader=reader)
 
-    def _run(self, repo: Path, *, only_changed: bool, reader: comment_sources.Reader) -> int:
+    def _judged_files(self, repo: Path, *, only_changed: bool, reader: comment_sources.Reader) -> int:
         files = self.code(repo, code_files.PYTHON)
         if files is None:
             sys.stderr.write("lint: git cannot list the files of this repository\n")
@@ -52,7 +53,7 @@ class Lint:
             return 0
         sys.stdout.write(f"gate-note: {len(targets)} files\n")
         checked = self.judge(repo, targets, only_these=only_changed, reader=reader)
-        ruff = toolchain.for_stack("python").argv("ruff", repo)
+        ruff = self.formatter(repo)
         judged = code_files.laid_out(targets, repo)
         formatted = (
             self.call_tool([*ruff, "format", "--check", "--extend-exclude", "*.md", "--no-force-exclude", *judged], repo) if judged else 0
