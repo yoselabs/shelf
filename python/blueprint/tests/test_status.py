@@ -140,6 +140,33 @@ def test_concern_limits_the_rows_judged(repo: Repo) -> None:
     assert run_cli(["--repo", str(repo.root), "--concern", "stack"]).stdout.startswith("State:")
 
 
+@pytest.mark.parametrize("concern", ["stakc", "stack/python-uv"], ids=["shelf-itit-typo", "shelf-itit-report-name"])
+@pytest.mark.parametrize("flags", [[], ["--audit"], ["--json"], ["--write"], ["--list"]])
+def test_unknown_concern_refuses_with_valid_names(repo: Repo, concern: str, flags: list[str]) -> None:
+    before = _tree(repo.root)
+    done = run_cli(["--repo", str(repo.root), "--concern", concern, *flags])
+    assert done.returncode == 2
+    assert "invalid choice" in done.stderr
+    assert concern in done.stderr
+    assert all(name in done.stderr.partition("choose from ")[2] for name in {c.concern for c in REGISTRY}), done.stderr
+    assert not done.stdout
+    assert _tree(repo.root) == before
+
+
+@pytest.mark.parametrize("flags", [[], ["--audit"]], ids=["shelf-itit-bare", "shelf-itit-audit"])
+def test_valid_concern_without_applicable_checks_is_accepted(repo: Repo, scratch_concern: None, flags: list[str]) -> None:
+    @check("unneeded.probe", "only applies to a Python repository", applies=lambda profile: False)
+    def probe(ctx: Context) -> Finding:
+        message = "an inapplicable check must not run"
+        raise AssertionError(message)
+
+    repo.write(".config/blueprint.toml", "")
+    render.write(repo.root)
+    done = run_cli(["--repo", str(repo.root), "--concern", "unneeded", "--json", *flags])
+    assert done.returncode == 0, done.stderr
+    assert json.loads(done.stdout)["rows"] == []
+
+
 def test_json_output_is_silent_on_stderr(repo: Repo) -> None:
     _python(repo)
     done = run_cli(["--repo", str(repo.root), "--json"])

@@ -66,6 +66,9 @@ name = "verbs: raw"
 
 # Values for the {{name}} slots of the docs/agents templates (`blueprint gate render` fills them; shelf-m9xf.2).
 [agents]
+decision_dir = "docs/adr"
+decision_index_command = "uv run --project python python -m any_knowledge index --write"
+render_command = "uv run --project python blueprint gate render"
 scenario_dir = "python/<name>/tests/features/"
 unit_dir = "python/<name>/tests/"
 architecture_dir = "python/tests/"

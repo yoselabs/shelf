@@ -1,0 +1,59 @@
+from __future__ import annotations
+
+import json
+import tomllib
+from typing import TYPE_CHECKING
+
+from blueprint import config, toml_spans
+from blueprint.model import toml_table
+from blueprint.profile import load_state
+from blueprint.tools.ruff import FILES as RUFF_FILES
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+
+INITIAL_TOOLS = ("uv", "shellcheck", "gitleaks")
+_TABLES = {
+    "tool.pytest.ini_options": ('addopts = "--strict-markers"\nfilterwarnings = ["error"]\ntimeout = 900\ntestpaths = ["tests"]\n'),
+    "tool.codespell": "check-hidden = true\n",
+    "tool.coverage.run": 'source = ["src"]\ndata_file = ".cache/coverage"\n',
+    "tool.blueprint.test": 'coverage = "pytest-cov"\nfloor = 65\n',
+    "tool.blueprint.test.units.suite": 'paths = ["tests"]\n',
+}
+
+
+def manifest(text: str) -> str:
+    data = tomllib.loads(text)
+    for name, body in _TABLES.items():
+        parts = name.split(".")
+        if parts[-1] not in toml_table(data, *parts[:-1]):
+            for key, value in tomllib.loads(body).items():
+                text = toml_spans.add(text, (*parts, key), json.dumps(value))
+    tomllib.loads(text)
+    return text
+
+
+def files(repo: Path, changes: dict[str, str]) -> dict[str, str]:
+    name = "pyproject.toml"
+    if not (repo / name).is_file():
+        return changes
+    changes[name] = manifest(changes.get(name, (repo / name).read_text()))
+    data = tomllib.loads(changes[name])
+    if "cache-dir" not in toml_table(data, "tool", "ruff") and not any((repo / p).is_file() for p in RUFF_FILES[:2]):
+        changes[name] = toml_spans.add(changes[name], ("tool", "ruff", "cache-dir"), '".cache/ruff"')
+    mise = next((repo / p for p in (".config/mise.toml", "mise.toml") if (repo / p).is_file()), None)
+    pins = toml_table(tomllib.loads(mise.read_text()), "tools") if mise else {}
+    version = pins.get("uv")
+    if isinstance(version, str) and "required-version" not in toml_table(data, "tool", "uv") and not (repo / "uv.toml").is_file():
+        changes[name] = toml_spans.add(changes[name], ("tool", "uv", "required-version"), f'">={version}"')
+    if not load_state(repo).modules:
+        path = repo / config.STATE_FILE
+        before = path.read_text() if path.is_file() else ""
+        changes[config.STATE_FILE] = before.rstrip() + '\n\n[[module]]\npath = "."\nstack = "python"\n'
+    path = repo / ".gitignore"
+    before = path.read_text() if path.is_file() else ""
+    missing = [p for p in (".cache/", ".claude/worktrees/", ".worktrees/") if p not in before.splitlines()]
+    if missing:
+        changes[".gitignore"] = before + ("\n" if before and not before.endswith("\n") else "") + "\n".join(missing) + "\n"
+    return changes

@@ -13,6 +13,7 @@ from blueprint.runner import run
 from blueprint.testing import run_cli
 from hypothesis import given, settings
 from hypothesis import strategies as st
+from python.blueprint.tests.apply_plan_support import audit_checks
 
 from blueprint import approvals, findings, floor, gate_py
 
@@ -313,7 +314,8 @@ def test_a_warning_a_tool_prints_fails_the_step(repo: Repo) -> None:
     assert "warning" in (result.stdout + result.stderr).lower()
 
 
-def test_a_child_ignore_adds_to_the_parents(repo: Repo) -> None:
+def test_a_child_ignore_adds_to_the_parents(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    audit_checks(monkeypatch, "stack.python-uv.ruff-rules-kept")
     repo.write("base.toml", '[lint]\nselect = ["ALL"]\nignore = ["B"]\n')
     repo.write("pyproject.toml", '[tool.ruff]\nextend = "base.toml"\n[tool.ruff.lint]\nignore = ["E501"]\n')
     repo.write("a.py", "")
@@ -323,7 +325,13 @@ def test_a_child_ignore_adds_to_the_parents(repo: Repo) -> None:
     assert row.verdict is Verdict.FAILING
 
 
-def test_a_repo_on_the_floor_passes_the_config_rows(repo: Repo) -> None:
+def test_a_repo_on_the_floor_passes_the_config_rows(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    audit_checks(
+        monkeypatch,
+        "stack.python-uv.ruff-rules-kept",
+        "stack.python-uv.pyrefly-errors",
+        "stack.roles",
+    )
     _based(repo, _CLEAN)
     repo.write("uv.lock", "")
     rows = {r.id: r for r in run(repo.root, env=repo.env).rows}

@@ -6,16 +6,11 @@ it — bootstrap once, then keep it wired — so the next consumer doesn't re-de
 (a2web hit three of them adopting it, 2026-08-05/06: the status-mapping mismatch below, a personal-
 identifier scan that would have silently narrowed, and the git-sync gap in Phase 2).
 
-**Beads is part of onboarding a shelf consumer, opt-out by default.** Since 2026-11-20 no script does it
-(the `onboard-consumer` skill and `python/tools/onboard` were replaced by `blueprint init`, which leaves beads to the owner): run
-`bd init --skip-hooks`, then set the
-blueprint's strict settings with readback (never trust the success message, see §1.2 below), and the
-session settings (metrics off, `bd prime` at session start). Since 2026-10-11 bd never installs hooks:
-its events, and the `bd dolt push` of §2.2, run from prek's `.config/pre-commit-config.yaml` (the `hooks`
-operation), because bd's injection into other managers' hook files made failing checks stop blocking.
-The hook sections below are kept as the history of why. This runbook is now that operation's justification:
-every finding below is *why* the operation asserts what it asserts, kept here rather than folded
-silently into the code so the next person hitting a bd surprise can see it was already found once.
+**Beads is opt-in when onboarding a shelf consumer.** Approve `[settings] beads = true` in `.config/blueprint.toml`,
+then run bare `blueprint` and approve its plan with `blueprint apply --approve DIGEST`. Apply initializes bd with
+`--skip-hooks`, sets the strict tracker settings with readback, and wires session settings (metrics off, `bd prime` at
+session start). For manual initialization use §1.2. Prek owns `.config/pre-commit-config.yaml`, including bd's events
+and task sync; bd never installs its own hooks. The hook investigations in §2.1–2.2 are historical evidence for this setup.
 
 ---
 
@@ -23,7 +18,7 @@ silently into the code so the next person hitting a bd surprise can see it was a
 
 ### 1.1 Prerequisites
 
-- `bd` installed (`brew install beads` or per `github.com/gastownhall/beads`'s own instructions).
+- `bd` installed at the repo's mise pin (`mise install --locked`).
 - A git remote the repo already pushes to — `bd` piggybacks its own ref namespace on it, no
   separate service to stand up.
 - Decide **embedded vs server mode** before running `bd init`. Embedded (default) serves one writer
@@ -34,7 +29,7 @@ silently into the code so the next person hitting a bd surprise can see it was a
 ### 1.2 Initialize
 
 ```sh
-bd init --non-interactive --role maintainer
+bd init --skip-hooks --non-interactive --role maintainer
 ```
 
 Not `--team` or `--contributor` — both are interactive-only wizards and reject
@@ -53,44 +48,32 @@ marker pair (`BEADS INTEGRATION` and `BEADS CODEX SETUP`). Both are bd-managed; 
 them (a future `bd` upgrade rewrites both). Just know the duplication is bd's doing, not drift, and
 say so in your own section so the next reader doesn't try to "fix" it.
 
-Then enable synchronous export so `.beads/issues.jsonl` never goes stale between writes:
+Apply the strict tracker settings and read each one back. Dolt is the shared task store; no JSONL export or automatic git staging:
 
 ```sh
-bd config set export.auto true
-bd config set export.git-add true
+bd config set no-git-ops true
+bd config set create.require-description true
+bd config set validation.on-create error
+bd config set validation.on-close error
+bd config set validation.metadata.mode error
+bd config set export.auto false
+bd config set export.git-add false
+bd config set import.auto false
+bd config set dolt.auto-push true
+bd config get no-git-ops
+bd config get create.require-description
+bd config get validation.on-create
+bd config get validation.on-close
+bd config get validation.metadata.mode
+bd config get export.auto
+bd config get export.git-add
+bd config get import.auto
+bd config get dolt.auto-push
 ```
 
-Verify empirically, don't assume: `bd create "..." ; ls -la .beads/issues.jsonl` — check whether the
-file appears/updates immediately or only at commit time. **Both behaviors have now been observed:**
-a2web (2026-08-06) found export happened synchronously on write, not hook-batched. homelab
-(2026-08-12, same `bd` 1.1.2) found the opposite: `.beads/issues.jsonl` did not appear after several
-plain `bd create`/`bd update` calls, only after `bd hooks run pre-commit` actually ran (the export
-call lives inside `.beads/hooks/pre-commit`, chained into the repo's real pre-commit hook) — i.e.
-export is git-commit-triggered here, which lines up with `export.git-add` existing as a setting at
-all (staging a file into git only makes sense at commit time). Don't assume either behavior; the
-two data points suggest it may depend on install/config details neither adoption pinned down. Test
-it for real on your own repo before relying on it: `bd create "..."; ls -la .beads/issues.jsonl`
-(synchronous?) then, if empty, `bd hooks run pre-commit` and re-check (commit-triggered?).
-
-**A third adoption (shelf, 2026-08-12, `bd` 1.1.2) probably resolves the contradiction — and the
-cause is a trap worth knowing on its own. `bd config set` writes to `.beads/config.yaml`, which
-`bd init` **commits**.** It is a *tracked* file, so any ordinary git operation that restores tracked
-state — `git reset --hard`, `git checkout -- .`, `git stash` — silently reverts your `bd config set`
-calls, with no warning from `bd` and no sign in `bd`'s own output. shelf hit exactly this: the two
-`bd config set` calls succeeded and printed `Set export.auto = true (in config.yaml)`, an unrelated
-`git reset --hard HEAD~1` (cleaning up a scratch commit) reverted them, and 13 `bd create` calls
-later `.beads/issues.jsonl` did not exist — *looking exactly like the "export is commit-triggered"
-hypothesis*. `bd config get export.auto` returned `false`. Re-setting it and repeating the test gave
-a **synchronous** export, immediately on the next write, matching a2web. So the likely reading of
-all three data points is: **export is synchronous; a repo that observes otherwise probably has
-`export.auto` not actually in effect.**
-
-Two rules follow, and the second is the general one:
-
-- **Never trust `bd config set`'s success message — confirm with `bd config get <key>`.** The
-  message reports the intent to write, not the surviving state.
-- **Re-check `bd config get` after any git operation that rewinds the working tree.** Config that
-  lives in a tracked file is config that git can revert underneath you.
+`bd config set` writes tracked `.beads/config.yaml`: a git restore can undo it. Confirm every readback and re-check after
+restoring tracked state. Set `BD_DISABLE_METRICS=1` in the session environment and wire `bd prime` at session start;
+blueprint's approved setup writes these integrations when `[settings] beads = true`.
 
 **`bd create` has no `--status` flag (verified on 1.1.2).** You cannot create an issue directly as
 `deferred` in one call. The working sequence is `bd create "title" ...` followed by `bd defer <id>
@@ -102,8 +85,8 @@ trusting flag availability across versions.
 
 **Don't hand-roll a `.gitignore` for the Dolt internals — `bd init` already ships one.** It writes
 `.beads/.gitignore`, which excludes `embeddeddolt/`, `backup/`, lock files, and other runtime state
-on its own; only small text-ish files (`issues.jsonl`, `interactions.jsonl`, `config.yaml`,
-`metadata.json`, hooks, README) end up tracked by default. Confirmed against a real adoption
+on its own; small text files can remain eligible for tracking. Keep `issues.jsonl` untracked (§1.5).
+The historical default included `interactions.jsonl`, `config.yaml`, `metadata.json`, hooks and README. Confirmed against a real adoption
 (a2web): total tracked `.beads/` content was ~180KB, not the ~11MB the embedded Dolt database
 actually occupies on disk. Don't add your own top-level `.gitignore` rules for this preemptively;
 verify with `git ls-files .beads/` after `bd init` instead, and only add rules if something
@@ -196,7 +179,7 @@ If a flat-file queue already exists, don't dump it into beads verbatim — class
 5. **Rewrite live citations.** Grep the repo for the old file's name (config comments, code
    comments, other docs) and rewrite each to cite the equivalent bead ID. Accept this as a modest,
    real readability regression — a phrase is greppable by anyone with a text editor, a bead ID needs
-   `bd` installed (or the committed `.beads/issues.jsonl`, see 1.5) to resolve to its title. Expect
+   `bd show <id>` to resolve to its title; no committed export (§1.5). Expect
    this list to be longer than a first grep on the primary file suggests — homelab's version turned
    up citations in READMEs, ADRs, a `.sops.yaml` comment, and informal "backlogged" mentions in
    unrelated docs, not just the obvious config/code references. **Exclude archived change-history
@@ -205,20 +188,11 @@ If a flat-file queue already exists, don't dump it into beads verbatim — class
    written, not a live reference, and rewriting them to point at a bead that didn't exist yet
    falsifies the history.
 
-### 1.5 Decide whether to commit `.beads/issues.jsonl`
+### 1.5 Keep `.beads/issues.jsonl` out of git
 
-`bd export`'s output is gitignored by default. Commit it (`export.auto`/`export.git-add`, set in
-1.2) if the repo has — or after migration, will have — comments/config that cite an issue by ID
-where a reader without `bd` installed needs to resolve what that ID means (a plaintext, greppable
-fallback). Skip it if nothing outside `bd` itself ever needs to resolve an ID.
-
-If you commit it: **any personal-identifier / secret-scanning guard the repo already runs must be
-widened to cover `.jsonl`.** This is a real, not hypothetical, gap — a2web's own scanner's suffix
-allowlist omitted `.jsonl`, which would have let migrated backlog prose carrying a denylisted
-string (an operator IP, in that case) move from a scanned `.md` file into an unscanned export while
-the guard kept reading green. Verify the widened scan **red-before-green**: seed a known-bad string
-into a throwaway bead, export, confirm the guard fails, then delete the throwaway bead and
-re-export.
+Keep `export.auto = false`, `export.git-add = false` and `import.auto = false` (§1.2).
+`backlog.no-tracked-export` rejects a committed `.beads/issues.jsonl`; remove an old export through the repo's normal
+review process. Resolve issue IDs with `bd show <id>`. Recovery and sharing use Dolt sync, not a committed snapshot.
 
 ### 1.6 Document the convention in CLAUDE.md/AGENTS.md
 
@@ -238,7 +212,13 @@ Add, as your own section (not inside `bd`'s managed markers):
 
 ---
 
-## Phase 2 — Ongoing hygiene (keep it wired, catch drift)
+## Phase 2 — Hook history and ongoing hygiene
+
+**Historical hook investigations (§2.1–2.2).** Do not repeat their native-hook installation or manual push chaining.
+Current setup uses `bd init --skip-hooks` and prek's `.config/pre-commit-config.yaml`, written by approved
+`blueprint apply --approve DIGEST`; it runs the bd events and task sync. For a fresh clone run `bd bootstrap`, then
+`prek install -c .config/pre-commit-config.yaml`. Audit with `blueprint --audit --concern backlog` and
+`blueprint --audit --concern gate`. The investigations below explain the traps this arrangement replaces.
 
 ### 2.1 Verify the git hooks are actually installed and actually do what they claim
 
@@ -417,8 +397,7 @@ bd list --all --json | jq -r '.[].status' | sort | uniq -c   # true status break
   top of whatever already exists; don't let it default in silently (see 1.6).
 - **Server mode** — don't adopt it speculatively; embedded mode is correct until concurrent-write
   conflicts are an observed problem, not a theoretical one.
-- **Committing `.beads/issues.jsonl`** — see 1.5; only commit it if something outside `bd` actually
-  needs to resolve an ID without `bd` installed.
+- **Committing `.beads/issues.jsonl`** — forbidden by the strict tracker settings; see 1.5.
 
 ---
 

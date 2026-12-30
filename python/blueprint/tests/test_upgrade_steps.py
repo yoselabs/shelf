@@ -149,7 +149,7 @@ def test_upgrade_default_process_is_bounded_and_scrubs_git(monkeypatch: pytest.M
             {
                 "cwd": tmp_path,
                 "env": {"PATH": "/tools"},
-                "check": True,
+                "check": False,
                 "capture_output": True,
                 "text": True,
                 "timeout": 300,

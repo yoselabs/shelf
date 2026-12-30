@@ -6,13 +6,14 @@ from typing import TYPE_CHECKING
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from blueprint import model, projects, stack_manifests
+from blueprint import init, model, projects, stack_manifests
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
     from pathlib import Path
 
     import pytest
+    from blueprint.testing import Repo
 
 _TREE = {
     "a.py": "",
@@ -93,3 +94,24 @@ def test_discovery_sees_manifest_edits_after_each_scan(tmp_path: Path) -> None:
     with model.walk_cache():
         assert projects.discover(tmp_path)[0].languages == ("go",)
         assert stack_manifests.manifest_files(tmp_path, ()) == {"go": ["go.mod"]}
+
+
+def test_planning_lists_the_repo_once_and_sees_writes_between_plans(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    scans: list[Path] = []
+    real = os.walk
+
+    def counting(top: Path) -> Iterator[tuple[str, list[str], list[str]]]:
+        scans.append(top)
+        return real(top)
+
+    monkeypatch.setattr(os, "walk", counting)
+    before = init.plan_steps(repo.root, (), repo.env, hooks=False, beads=False, drift=())
+    assert scans.count(repo.root) == 1
+    repo.write("pyproject.toml", '[project]\nname = "demo"\nversion = "0"\n')
+    repo.write("src/demo/__init__.py", "")
+    scans.clear()
+    after = init.plan_steps(repo.root, ("python-uv",), repo.env, hooks=False, beads=False, drift=())
+    assert scans.count(repo.root) == 1
+    preset = "the linter preset tables absent from pyproject.toml"
+    assert preset not in before
+    assert preset in after
