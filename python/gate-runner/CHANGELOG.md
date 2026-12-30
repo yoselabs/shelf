@@ -2,7 +2,7 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
-## Unreleased
+## 0.19.0
 
 - All CLI entries and direct step launches remove inherited Git repository location variables before starting children; `GIT_CONFIG_*` stays intact so caller configuration and isolation overrides still apply.
 

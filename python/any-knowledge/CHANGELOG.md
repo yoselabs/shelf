@@ -2,7 +2,7 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
-## Unreleased
+## 0.8.0
 
 - Document the single call-phase CPU limit, one isolated rerun and failure without a receipt; markers cannot raise the limit.
 

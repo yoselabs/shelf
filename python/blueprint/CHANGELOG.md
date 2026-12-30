@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.52.0
 
 - Ruff lint and Pyrefly checks exclude frozen sample-data fixtures at repository and project roots, including changed files, staged hooks, workspace members and frozen finding counts. Empty file lists skip the tools; imports from real code remain forbidden.
 
