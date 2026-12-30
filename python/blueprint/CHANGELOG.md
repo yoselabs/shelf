@@ -5,6 +5,10 @@
 - Knip, dependency-cruiser, typos and Hadolint exclusions and downgrades (including Dockerfile ignore directives) use the frozen settings ledger and exact rule/file owner approvals. Existing records remain shrink-only; newly discovered entries absent from a frozen record require approval.
   Apply can create missing records for historical entries within the existing base ceiling. Affected repos: shelf removes unused exclusions and its unused direct tslib dependency; ogy's eleven Node and typos entries can be frozen against its selected comparison base; a2kay has no new findings.
 
+- Biome hidden-file audits inspect nested configs, double negations and CSS/CTS/MTS include gaps. The floor
+  requires approval for VCS ignore-file filtering and size limits below Biome's default. Apply widens nested
+  include gaps and removes unapproved floor settings; shelf disables VCS filtering.
+
 - Task sync runs detached: `blueprint task-sync` at pre-push, post-merge, post-checkout, SessionStart and Stop, with
   three bounded attempts and a status SessionStart reports. A tracker failure no longer blocks a code push, and
   `BD_DOLT_PUSH_OPTIONAL` is gone. `hooks.beads-sync` requires the new hooks; `blueprint apply` installs them. The
