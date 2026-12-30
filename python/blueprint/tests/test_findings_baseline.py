@@ -51,6 +51,34 @@ def _record(repo: Repo) -> dict[str, int]:
     return record
 
 
+@pytest.mark.parametrize("change", ["fixtures", "push", "record-grown"])
+def test_gate_lower_removes_sample_counts_for_every_tool(repo: Repo, monkeypatch: pytest.MonkeyPatch, change: str) -> None:
+    monkeypatch.delenv("PRE_COMMIT_TO_REF", raising=False)
+    samples = ["evals/skills/fixtures/x.py", "tests/fixtures/x.py", "backend/tests/fixtures/x.py"]
+    held = {f"{tool}:rule {path}": 3 for tool in ("ruff", "pyrefly", "biome", "tsc", "shellcheck", "comments") for path in samples}
+    real = {f"ruff:F401 {_APP}": 1, "pyrefly:rule src/fixtures/x.py": 2, "pyrefly:rule other/tests/fixtures/x.py": 2}
+    _based(repo, _UNUSED, record=json.dumps(held | real))
+    repo.write("backend/pyproject.toml", '[project]\nname = "backend"\nversion = "0"\n')
+    for path in [*samples, "src/fixtures/x.py", "other/tests/fixtures/x.py"]:
+        repo.write(path, _CLEAN)
+    if change == "push":
+        monkeypatch.setenv("PRE_COMMIT_TO_REF", "refs/heads/main")
+    elif change == "record-grown":
+        repo.write(findings.RECORD, json.dumps(held | real | {"pyrefly:rule src/fixtures/x.py": 3}))
+    before = (repo.root / findings.RECORD).read_bytes()
+    result = _gate(repo, "lower")
+    assert result.returncode == 0, result.stdout + result.stderr
+    if change != "fixtures":
+        assert (repo.root / findings.RECORD).read_bytes() == before
+    else:
+        assert _record(repo) == real
+        found = findings.Found(
+            "pyrefly", {("pyrefly:rule", path): ("one", "two") for path in ("src/fixtures/x.py", "other/tests/fixtures/x.py")}
+        )
+        assert findings.judge(repo.root, found, None) == 0
+        assert _gate(repo, "lower").stdout == ""
+
+
 @pytest.mark.parametrize("change", ["fallen", "removed", "added", "grown", "moved", "push"])
 def test_gate_lowers_ruff_only_without_accepting_regressions(repo: Repo, monkeypatch: pytest.MonkeyPatch, change: str) -> None:
     monkeypatch.delenv("PRE_COMMIT_TO_REF", raising=False)

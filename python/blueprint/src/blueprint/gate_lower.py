@@ -37,6 +37,7 @@ def run(repo: Path, env: Mapping[str, str]) -> list[str]:
         judged = escape_ledger.judge(repo, today, ledger)
         if changed := escape_ledger.lower(repo, judged, ledger):
             lines.append(f"lowered {changed} counts in {ledger.record}: commit it with your change")
-    if changed := _lower_ruff(repo):
+    changed = findings.lower_samples(repo, today) + _lower_ruff(repo)
+    if changed:
         lines.append(f"lowered {changed} counts in {findings.RECORD}: commit it with your change")
     return lines
