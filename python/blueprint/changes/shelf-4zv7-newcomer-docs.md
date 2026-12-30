@@ -1,0 +1,1 @@
+- Correct onboarding commands, package paths, strict tracker setup, CLI output claims and test selection guidance; require approval of the full bare plan after approved config edits, and locate the packaged survey and report summary for the blueprint skill.
