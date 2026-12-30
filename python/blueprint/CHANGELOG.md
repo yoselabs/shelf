@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A task sync is skipped when nothing changed and the last one is under 2 minutes old.
 - Audit, plan and apply verification create no commit and run no setup in their scratch copies.
 - Narrowing a gate step's inputs needs the owner's approval.
 - Test pools are sized on available memory rather than free memory, so a busy file cache no longer shrinks them.
