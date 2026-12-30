@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 WORKFLOW = ".github/workflows/image.yml"
 LOCAL = ".config/blueprint/image.just"
 SCAN_RULE = "image.vulnerability"
-_TEMPLATES = Path(__file__).with_name("recipes")
+_TEMPLATES = Path(__file__).with_name("image_templates")
 _HEADER = "# rendered image delivery sha256="
 _PATH = re.compile(r"[A-Za-z0-9_.-]+(?:/[A-Za-z0-9_.-]+)*")
 

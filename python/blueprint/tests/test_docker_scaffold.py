@@ -167,10 +167,16 @@ def test_scaffold_refuses_unknown_flags(tmp_path: Path) -> None:
 @pytest.mark.parametrize("stack", ["python", "node"])
 @pytest.mark.parametrize("tool", ["hadolint", "dockerfmt", "shellcheck"])
 def test_generated_files_pass_the_image_and_shell_linters(tmp_path: Path, registry: list[str], stack: str, tool: str) -> None:
+    _service(tmp_path, stack)
+    pins = tmp_path / ".config/mise.toml"
+    pins.write_text(pins.read_text() + 'hadolint = "2.15.1"\n"aqua:reteps/dockerfmt" = "0.5.4"\n')
     executable = shutil.which(tool)
+    if tool in {"hadolint", "dockerfmt"} and (mise := shutil.which("mise")):
+        resolved = subprocess.run([mise, "which", tool], cwd=tmp_path, capture_output=True, text=True, check=False, timeout=30)
+        assert resolved.returncode == 0, resolved.stderr
+        executable = resolved.stdout.strip()
     if executable is None:
         pytest.skip(f"{tool} is not installed")
-    _service(tmp_path, stack)
     assert _init(tmp_path).returncode == 0
     arguments = {
         "hadolint": [str(tmp_path / "Dockerfile")],
