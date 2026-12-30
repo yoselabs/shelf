@@ -76,6 +76,7 @@ _GATE_FILES = (
     "lefthook.yml",
     "lefthook.yaml",
 )
+_HELD = "unmerged remote branch(es) hold gate files"
 BRANCH_AWARE = frozenset(
     {
         "gate.one-command",
@@ -108,10 +109,14 @@ def unmerged_gate_branches(ctx: Context) -> dict[str, list[str]]:
     return found
 
 
+def held_by_branch(evidence: str) -> bool:
+    return _HELD in evidence
+
+
 def branch_note(evidence: str, remediation: str, branches: dict[str, list[str]]) -> tuple[str, str]:
     held = "; ".join(f"{ref} changes {', '.join(files)}" for ref, files in branches.items())
     return (
-        f"{evidence}; unmerged remote branch(es) hold gate files: {held}",
+        f"{evidence}; {_HELD}: {held}",
         f"do not build a parallel gate: the owner decides whether to merge that branch or remediate on main "
         f"(the branch is not judged here). After the owner decision only: {remediation}".rstrip(": "),
     )

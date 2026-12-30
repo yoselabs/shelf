@@ -7,8 +7,9 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from blueprint import agents_docs, apply_transaction, code_files, gate_units, protected, values
+from blueprint.concerns.gate import gate_git
 from blueprint.concerns.tools import banned
-from blueprint.model import REGISTRY, Context, FixedBy, fix_of
+from blueprint.model import REGISTRY, Context, fix_of
 from blueprint.profile import detect, load_state
 from blueprint.runner import run_audit
 
@@ -126,7 +127,7 @@ def apply(root: Path, row_id: str, *, yes: bool, env: Mapping[str, str], runner:
 
 
 def _fix_of_row(row: Row, root: Path, env: Mapping[str, str]) -> Fix | None:
-    fixer = fix_of(row.id) if row.verdict.is_bad and row.fixed_by is not FixedBy.OWNER else None
+    fixer = fix_of(row.id) if row.verdict.is_bad and not gate_git.held_by_branch(row.evidence) else None
     return None if fixer is None else fixer(_context(root, env))
 
 
