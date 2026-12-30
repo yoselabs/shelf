@@ -28,7 +28,10 @@ _EVERY_FILE_BUT_A_NESTED_CONFIG = ["**", *(f"!!**/{name}" for name in floor_biom
 
 
 def loose(repo: Path, known: FileListing | None = None) -> list[str] | None:
-    files = code_files.listed(repo, code_files.NODE, known)
+    return loose_from(repo, code_files.listed(repo, code_files.NODE, known))
+
+
+def loose_from(repo: Path, files: list[str] | None) -> list[str] | None:
     if not files:
         return files
     plan = node_gate.plan(repo)

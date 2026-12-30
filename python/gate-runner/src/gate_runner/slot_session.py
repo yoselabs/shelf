@@ -24,8 +24,6 @@ class SlotSession:
         self.waited: float | None = None
         self.notice = notice
         self.show = show
-        self.wait_total = 0.0
-        self.ran = self.total = 0
         self.env = env
         self.stop = stop
 
@@ -42,10 +40,8 @@ class SlotSession:
         self.stack.close()
 
     def record(self, *, wait: float, ran: int, total: int) -> None:
-        self.wait_total += wait
-        self.ran += ran
-        self.total += total
-        machine_history.record_metrics(self.env, wait=self.wait_total, ran=self.ran, total=self.total)
+        if unwritten := machine_history.record_metrics(self.env, wait=wait, ran=ran, total=total):
+            self.notice(f"could not record test metrics: {unwritten.error}")
 
     def run(
         self, args: RunArguments, left: Callable[[], list[tuple[str, str]]], passed: Path, total: int

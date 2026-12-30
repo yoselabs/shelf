@@ -2,6 +2,12 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
+## Unreleased
+
+- Test-slot metrics accumulate all acquisitions and test steps under a lock instead of overwriting earlier waits; inherited slots add no wait. Run history retains per-step waits so queue estimates subtract total waiting from the matching test-step durations.
+
+- Machine run records include every `test_pools` sizing decision, with workers, estimated tests, cores, sampled load, nullable fair share, sizing bounds and limiting term; `GATE_STEP` attributes child decisions to their step. Pool evidence failures report a diagnostic and preserve the verdict.
+
 ## 0.21.0
 
 - Optional open/read instrumentation reports malformed rows, undecodable paths or commands and failed log writes with their cause; missing instrumentation remains quiet and check verdicts stay unchanged.

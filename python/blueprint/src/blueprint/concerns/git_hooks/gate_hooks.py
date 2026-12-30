@@ -20,18 +20,20 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 HOOK_CONFIG = hook_config.MOVED
-_RECIPE = f"`uv run blueprint apply --approve DIGEST` (writes {HOOK_CONFIG} and runs `{hook_config.MOVED_INSTALL}`)"
+_RECIPE = (
+    f"`uv run blueprint apply --approve DIGEST` (writes {HOOK_CONFIG} and runs `{hook_config.MOVED_INSTALL}`); {hook_config.SHARED_HOOKS}"
+)
 
 
 def _merge_fix(where: str, install: str) -> str:
     return (
         f"merge the recipe into the existing {where}, never overwrite it: `default_install_hook_types` at the top and the "
         "recipe's hooks under `repos:`, and keep every hook the repo already has "
-        f"(`blueprint apply` writes the recipe); then `{install}`"
+        f"(`blueprint apply` writes the recipe); {hook_config.SHARED_HOOKS}; then `{install}`"
     )
 
 
-_REINSTALL_EACH_CLONE = "run it in every existing clone and worktree (hooks are per git directory; the shim is not versioned)"
+_REINSTALL_EACH_CLONE = "run it in every existing clone (its worktrees share the hooks; the shim is not versioned)"
 
 
 _HOOK_START = re.compile(r"^\s*-\s*id:", re.MULTILINE)

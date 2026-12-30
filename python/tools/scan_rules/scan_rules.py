@@ -26,13 +26,13 @@ def _atomic_writes(root: Path) -> list[str]:
 
 
 def _http_clients(root: Path) -> list[str]:
-    packages = root
+    built = http_clients.bare_client_files(root)
     problems = [
         f"bare httpx client outside mcp-call/verbs: use http-fetch or list it with a reason: {rel}"
-        for rel in sorted(http_clients.violations(packages))
+        for rel in sorted(http_clients.violations(built))
     ]
-    problems += [f"no longer builds an httpx client: delete its entry: {rel}" for rel in sorted(http_clients.stale_entries(packages))]
-    problems += [f"{owner} no longer builds a client: drop it from the owners" for owner in http_clients.missing_owners(packages)]
+    problems += [f"no longer builds an httpx client: delete its entry: {rel}" for rel in sorted(http_clients.stale_entries(built))]
+    problems += [f"{owner} no longer builds a client: drop it from the owners" for owner in http_clients.missing_owners(built)]
     if not http_clients.reasons_are_stated():
         problems.append("every listed test file must say `legitimate: <why>`")
     return problems

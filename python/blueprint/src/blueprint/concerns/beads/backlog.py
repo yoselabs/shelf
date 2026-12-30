@@ -104,7 +104,11 @@ _ROOT_LOCK = ".beads.gate.lock"
 
 
 @check(
-    "backlog.lock-ignored", "bd's lock file beside .beads/ (.beads.gate.lock) is git-ignored", applies=uses_beads, applies_when=USES_BEADS
+    "backlog.lock-ignored",
+    "bd's lock file beside .beads/ (.beads.gate.lock) is git-ignored",
+    applies=uses_beads,
+    applies_when=USES_BEADS,
+    fix="blueprint.fixes.ignore_paths:backlog_lock",
 )
 def lock_ignored(ctx: Context) -> Finding:
     done = ctx.run("git", "check-ignore", "-q", "--no-index", _ROOT_LOCK)
@@ -190,6 +194,7 @@ def no_duplicate_remote(ctx: Context) -> Finding:
 
 _BD_EVENTS = ("pre-commit", "post-merge", "pre-push", "post-checkout", "prepare-commit-msg")
 _BEADS_MARKER = "BEGIN BEADS INTEGRATION"
+_WRITE_RECIPE = f"`uv run blueprint apply --approve DIGEST` writes the recipe; {hook_config.SHARED_HOOKS}"
 
 
 @check(
@@ -203,7 +208,7 @@ def hooks_recipe(ctx: Context) -> Finding:
     where = hook_config.locate(ctx.repo)
     config = hook_config.read(ctx)
     if config is None:
-        return not_set_up(f"no hook config ({where})", "`uv run blueprint apply --approve DIGEST` writes the recipe", FixedBy.AUTO)
+        return not_set_up(f"no hook config ({where})", _WRITE_RECIPE, FixedBy.AUTO)
     problems: list[str] = []
     listed = ctx.listing()
     tracked: list[str] = []
@@ -225,7 +230,8 @@ def hooks_recipe(ctx: Context) -> Finding:
         return failing(
             "; ".join(problems),
             f"merge the recipe's bd `repo: local` block first under `repos:` in {where} and `default_install_hook_types` at the top, "
-            f"keeping the hooks the repo already has (`blueprint apply` writes the recipe); then `{hook_config.install_command(ctx.repo)}`",
+            f"keeping the hooks the repo already has (`blueprint apply` writes the recipe); "
+            f"{hook_config.SHARED_HOOKS}; then `{hook_config.install_command(ctx.repo)}`",
         )
     return passing(f"{where} runs bd's five events")
 
@@ -249,7 +255,7 @@ def hooks_installed(ctx: Context) -> Finding:
     )  # lossy-ok: parse
     if injected:
         fix = f"bd hooks uninstall; {hook_config.install_command(ctx.repo)}"
-        return failing(f"bd injected its block into {', '.join(injected)}", fix, FixedBy.AUTO)
+        return failing(f"bd injected its block into {', '.join(injected)} (every worktree shares these hooks)", fix, FixedBy.AUTO)
     return passing("no bd block in the installed hooks")
 
 

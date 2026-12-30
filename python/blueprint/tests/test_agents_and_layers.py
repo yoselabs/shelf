@@ -10,7 +10,7 @@ from blueprint.model import Verdict
 from blueprint.readonly_allowlist import render_permissions
 from blueprint.runner import run
 
-from blueprint import report, tool_manifest, workspace_init
+from blueprint import apply, report, tool_manifest, workspace_init
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -186,6 +186,31 @@ def test_a_missing_session_hook_is_not_set_up(repo: Repo) -> None:
     _sound(repo)
     repo.write(".claude/settings.json", json.dumps({"env": {"BD_DISABLE_METRICS": "1"}, "hooks": {"SessionStart": _HOOKS["SessionStart"]}}))
     assert _verdicts(repo)["agents.session-hooks"] is Verdict.NOT_SET_UP
+
+
+@pytest.mark.parametrize("event", ["SessionStart", "Stop"])
+def test_installed_task_context_hooks_inherit_the_selected_store(repo: Repo, tmp_path: Path, event: str) -> None:
+    repo.write(".beads/config.yaml", "")
+    selected = tmp_path / "selected-store"
+    selected.mkdir()
+    tool = repo.bin_dir / "bd"
+    tool.write_text('#!/bin/sh\nprintf "%s" "$BEADS_DIR"\n')
+    tool.chmod(0o755)
+    assert apply.apply(repo.root, "agents.session-hooks", yes=True, env=repo.env).applied
+    settings = json.loads((repo.root / ".claude/settings.json").read_text())
+    command = settings["hooks"][event][0]["hooks"][0]["command"]
+    done = subprocess.run(
+        ["sh", "-c", command],
+        cwd=repo.root,
+        env={**repo.env, "BEADS_DIR": str(selected)},
+        input=json.dumps({"hook_event_name": event, "cwd": str(repo.root)}),
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0
+    assert done.stdout == str(selected)
+    assert list(selected.iterdir()) == []
 
 
 def test_write_adds_a_summary_index_and_one_file_per_concern(repo: Repo) -> None:

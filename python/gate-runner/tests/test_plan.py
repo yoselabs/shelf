@@ -210,7 +210,15 @@ def test_a_box_without_available_pages_reports_the_memory_vm_stat_calls_free(mon
     ],
 )
 def test_a_run_records_the_term_that_sized_its_pool(tests: int, cpus: int, ram: float, size: int, held: str) -> None:
-    line = plan.limiter(tests, Resources(cpus=cpus, ram_gb=ram))
+    resources = Resources(cpus=cpus, ram_gb=ram)
+    decision = plan.pool_decision(tests, resources)
+    assert decision["workers"] == size
+    assert decision["tests"] == tests
+    assert decision["cores"] == cpus
+    assert decision["load"] == pytest.approx(0.0)
+    assert decision["fair_share"] is None
+    assert decision["limited_by"] == held
+    line = plan.limiter(tests, resources)
     assert line.startswith(f"pool: {size} workers for {tests} tests")
     assert f"available RAM {ram:.1f} GB" in line
     assert line.endswith(f"limited by {held})")

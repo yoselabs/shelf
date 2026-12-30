@@ -46,6 +46,16 @@ def test_detect_names_the_stacks_and_the_files_it_read_before_anything_is_writte
     assert {p for p in repo.root.rglob("*") if ".git/" not in p.as_posix()} == before
 
 
+def test_the_hook_install_plan_discloses_the_shared_git_directory(repo: Repo) -> None:
+    _python_repo(repo)
+    steps = init.plan_steps(repo.root, ("python-uv",), repo.env, hooks=True, beads=False, drift=[])
+    step = next(step for step in steps if step.startswith("the hook config"))
+    assert "shared git directory" in step
+    assert "every worktree" in step
+    assert "coordinator" in step
+    assert not (repo.root / ".config/pre-commit-config.yaml").exists()
+
+
 def test_it_writes_what_is_missing_and_a_second_run_writes_nothing(repo: Repo) -> None:
     _python_repo(repo)
     assert _init(repo) == 0
