@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render` sha256=b1c7f81ed3aaaf13: never edit -->
+<!-- rendered by `blueprint gate render` sha256=88f5b793eb1302d7: never edit -->
 # Issue tracker: beads
 
 Beads (`bd`): a local Dolt database synced through the git remote. Commands: `bd --help`, `bd prime`.
