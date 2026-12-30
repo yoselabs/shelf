@@ -24,6 +24,7 @@ class Ticket:
     created: float
     seconds: float
     background: bool
+    priority: bool
 
 
 def read_ticket(path: Path) -> Ticket | InvalidTicket:
@@ -34,14 +35,16 @@ def read_ticket(path: Path) -> Ticket | InvalidTicket:
     if not isinstance(row, dict):
         return InvalidTicket(row)
     pid, created, seconds, background = (row.get(key) for key in ("pid", "created", "seconds", "background"))
+    priority = row.get("priority", False)
     if (
         not isinstance(pid, int)
         or not isinstance(created, (int, float))
         or not isinstance(seconds, (int, float))
         or not isinstance(background, bool)
+        or not isinstance(priority, bool)
     ):
         return InvalidTicket(row)
-    return Ticket(pid, float(created), float(seconds), background)
+    return Ticket(pid, float(created), float(seconds), background, priority)
 
 
 def order(root: Path, *, now: float, alive: Callable[[int], bool]) -> list[Path]:
@@ -51,7 +54,7 @@ def order(root: Path, *, now: float, alive: Callable[[int], bool]) -> list[Path]
         if isinstance(row, InvalidTicket) or row.pid <= 1 or not alive(row.pid) or not math.isfinite(row.created + row.seconds):
             continue
         rank = (0.0, row.created, 0.0) if now - row.created >= MAX_AGE else (1.0 + row.background, row.seconds, row.created)
-        ranked.append((rank, path))
+        ranked.append(((-1.0, row.created, 0.0) if row.priority else rank, path))
     return [path for _, path in sorted(ranked, key=lambda item: (item[0], item[1].name))]
 
 

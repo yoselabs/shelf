@@ -12,6 +12,7 @@ from tools.consumer_replay import consumer_replay as cr
 
 ENGINE = """\
 import os, pathlib, re, sys
+assert os.environ.get("GATE_TEST_PRIORITY") == "1"
 mode, tag, *args = sys.argv[1:]
 state, pin = pathlib.Path(".replay-state"), pathlib.Path("backend/pyproject.toml")
 if mode == "needs-trust" and str(pathlib.Path.cwd().resolve()) not in os.environ.get("MISE_TRUSTED_CONFIG_PATHS", "").split(os.pathsep):

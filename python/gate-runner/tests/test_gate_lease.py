@@ -13,6 +13,7 @@ from any_lease import Leases, OwnLimit
 from gate_runner.gate_lease import (
     GATE_LEASE,
     LEASED_ENV,
+    LeaseBusyError,
     cpu_share,
     default_gate_slots,
     default_root,
@@ -75,12 +76,14 @@ def test_invalid_test_slot_counts_are_refused_before_joining_the_queue(tmp_path:
         pytest.fail("invalid capacity was accepted")
 
 
-def test_short_waiters_go_first_beside_a_runner_that_ignores_the_queue(tmp_path: Path) -> None:
+@pytest.mark.parametrize("priority", [False, True])
+def test_waiters_take_the_next_slot_by_priority_then_duration(tmp_path: Path, *, priority: bool) -> None:
     queued = {name: threading.Event() for name in ("long", "short")}
     ran: list[str] = []
 
     def run(name: str, seconds: int) -> None:
-        with suite_slot(tmp_path, slots=1, env={"GATE_TEST_ESTIMATE": str(seconds)}, label=name, say=lambda _: queued[name].set()):
+        env = {"GATE_TEST_ESTIMATE": str(seconds), "GATE_TEST_PRIORITY": "1" if priority and name == "long" else "0"}
+        with suite_slot(tmp_path, slots=1, env=env, label=name, say=lambda _: queued[name].set()):
             ran.append(name)
 
     with ThreadPoolExecutor(max_workers=2) as pool:
@@ -89,9 +92,85 @@ def test_short_waiters_go_first_beside_a_runner_that_ignores_the_queue(tmp_path:
             assert queued["long"].wait(5)
             short = pool.submit(run, "short", 1)
             assert queued["short"].wait(5)
+            assert not ran
         short.result(timeout=5)
         long.result(timeout=5)
-    assert ran == ["short", "long"]
+    assert ran == (["long", "short"] if priority else ["short", "long"])
+
+
+@pytest.mark.parametrize("dead", [False, True])
+def test_release_priority_precedes_aged_checks_and_ignores_dead_waiters(tmp_path: Path, *, dead: bool) -> None:
+    pid = 999999999 if dead else os.getpid()
+    for name, owner, created, priority in (("check", os.getpid(), 0, False), ("trial", pid, 1000, True)):
+        (tmp_path / f"{name}.json").write_text(
+            json.dumps({"pid": owner, "created": created, "seconds": 600, "background": False, "priority": priority})
+        )
+    assert [path.stem for path in queue_order(tmp_path, now=1000)] == (["check"] if dead else ["trial", "check"])
+
+
+@pytest.mark.parametrize("resource", ["tests", "gate"])
+def test_release_priority_can_take_the_reserved_background_slot(tmp_path: Path, resource: str) -> None:
+    env = {"GATE_BACKGROUND": "1", "GATE_TEST_PRIORITY": "1"}
+    slot = (
+        hold(tmp_path, slots=2, wait_limit=5, env=env, label="release", say=lambda _: None)
+        if resource == "gate"
+        else suite_slot(tmp_path, slots=2, env=env, label="release", say=lambda _: None)
+    )
+    with (
+        Leases(tmp_path).acquire(resource, OwnLimit(2)),
+        slot,
+    ):
+        assert len(Leases(tmp_path).holders(resource, OwnLimit(2))) == 2
+
+
+@pytest.mark.parametrize("killed", [False, True])
+@pytest.mark.parametrize("resource", ["tests", "gate"])
+def test_release_waiters_coordinate_across_repos_and_processes(tmp_path: Path, resource: str, *, killed: bool) -> None:
+    script = """
+import os
+import sys
+from pathlib import Path
+from gate_runner.gate_lease import hold, suite_slot
+kwargs = dict(slots=1, env=os.environ, label=sys.argv[2], say=lambda _: print('queued', flush=True))
+slot = hold(Path(sys.argv[1]), wait_limit=5, poll=0.02, **kwargs) if sys.argv[4] == 'gate' else suite_slot(Path(sys.argv[1]), **kwargs)
+with slot:
+    with Path(sys.argv[3]).open('a') as log:
+        log.write(sys.argv[2] + '\\n')
+"""
+    children: list[subprocess.Popen[str]] = []
+    log = tmp_path / "admissions"
+    try:
+        with Leases(tmp_path).acquire(resource, OwnLimit(1), label="running check"):
+            for name in ("check", "trial"):
+                repo = tmp_path / name
+                repo.mkdir()
+                child = subprocess.Popen(
+                    [sys.executable, "-c", script, str(tmp_path), name, str(log), resource],
+                    cwd=repo,
+                    env={**os.environ, "GATE_TEST_PRIORITY": "1" if name == "trial" else "0"},
+                    stdout=subprocess.PIPE,
+                    text=True,
+                )
+                children.append(child)
+                assert child.stdout is not None
+                assert child.stdout.readline() == "queued\n"
+            assert not log.exists()
+            if killed:
+                children[1].kill()
+                children[1].wait(timeout=5)
+        for child in children:
+            child.wait(timeout=10)
+        assert log.read_text().splitlines() == (["check"] if killed else ["trial", "check"])
+        assert children[0].returncode == 0
+        if not killed:
+            assert children[1].returncode == 0
+    finally:
+        for child in children:
+            if child.poll() is None:
+                child.kill()
+            child.wait(timeout=5)
+            if child.stdout is not None:
+                child.stdout.close()
 
 
 def test_a_short_background_run_queues_behind_a_long_interactive_run(tmp_path: Path) -> None:
@@ -177,6 +256,14 @@ def test_a_free_box_runs_at_once_and_says_nothing(tmp_path: Path) -> None:
     child, said = _hold(tmp_path)
     assert said == []
     assert child[LEASED_ENV] == str(os.getpid())
+
+
+def test_an_everyday_gate_yields_a_free_slot_to_a_priority_waiter(tmp_path: Path) -> None:
+    queue = tmp_path / "gate-queue"
+    queue.mkdir()
+    (queue / "trial.json").write_text(json.dumps({"pid": os.getpid(), "created": 0, "seconds": 0, "background": False, "priority": True}))
+    with pytest.raises(LeaseBusyError), hold(tmp_path, slots=1, wait_limit=1, wait_total=0, label="check", env={}, say=lambda _: None):
+        pytest.fail("an everyday gate overtook a waiting trial")
 
 
 def test_a_busy_box_is_waited_for_with_one_line_naming_the_holder(tmp_path: Path) -> None:

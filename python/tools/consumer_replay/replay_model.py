@@ -68,4 +68,4 @@ class Trial:
     def run(self, name: str, argv: Sequence[str], tree: Path, env: dict[str, str]) -> tuple[dict[str, object], str]:
         log = self.commands.logs
         path = log / f"{self.candidate.sha}-{self.consumer.name}-{name}.log" if log else None
-        return self.execute(name, argv, tree, env, Kept(path, self.commands.stop))
+        return self.execute(name, argv, tree, {**env, "GATE_TEST_PRIORITY": "1"}, Kept(path, self.commands.stop))

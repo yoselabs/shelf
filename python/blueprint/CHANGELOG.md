@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Consumer replay commands, including apply verification, final checks and failure baselines, and release-train guards set `GATE_TEST_PRIORITY=1`. Consumer gates use their pinned gate-runner: priority is guaranteed only after that pin and competing runners adopt the priority-aware release; older pins retain their existing scheduling.
 - Apply upgrades and gate lowering remove frozen sample-data counts for every tool using the project's manifest roots, preserving real-code records and pre-push checks.
 
 - Deptry, codespell, inline escapes, shellcheck, size, stdlib-shadow, Biome and TypeScript exclude the same frozen sample-data positions as Ruff and Pyrefly. Empty inputs skip execution; native deptry and Biome exclusions preserve project settings; TypeScript uses the project’s own config and filters fixture diagnostics. Commands stay unchanged when no fixtures are in scope. Real-code silencer counts survive moves into fixtures; secret scanning still reads fixtures.

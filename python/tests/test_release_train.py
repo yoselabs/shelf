@@ -224,6 +224,7 @@ def test_release_steps_keep_their_hang_limits_in_the_background_lane(
     env = seen["env"]
     assert isinstance(env, dict)
     assert env["GATE_BACKGROUND"] == "1"
+    assert env["GATE_TEST_PRIORITY"] == "1"
     assert env["GATE_TEST_BUDGET"] == "strict"
 
 

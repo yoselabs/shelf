@@ -16,6 +16,8 @@ from child_env import NotFound, find
 from stream_proc import alive
 
 from gate_runner.errors import GateError, StoppedError
+from gate_runner.gate_queue import GateAdmission
+from gate_runner.gate_queue import acquire as acquire_gate
 from gate_runner.slot_queue import InvalidTicket, order, read_ticket
 from gate_runner.state import branch
 
@@ -157,7 +159,8 @@ def suite_slot(root: Path, *, slots: int | None, env: Mapping[str, str], label: 
     if slots < 1:
         message = f"test slots must be at least 1, got {slots}"
         raise ValueError(message)
-    background = env.get("GATE_BACKGROUND") == "1"
+    priority = env.get("GATE_TEST_PRIORITY") == "1"
+    background = env.get("GATE_BACKGROUND") == "1" and not priority
     estimate = float(env.get("GATE_TEST_ESTIMATE", "60"))
     limit = OwnLimit(max(1, slots - 1) if background else slots)
     leases = Leases(root)
@@ -166,7 +169,9 @@ def suite_slot(root: Path, *, slots: int | None, env: Mapping[str, str], label: 
     began = time.monotonic()
     try:
         queue.mkdir(parents=True, exist_ok=True)
-        ticket.write_text(json.dumps({"pid": os.getpid(), "created": time.time(), "seconds": estimate, "background": background}))
+        ticket.write_text(
+            json.dumps({"pid": os.getpid(), "created": time.time(), "seconds": estimate, "background": background, "priority": priority})
+        )
     except OSError as error:
         say(f"test queue unavailable: {error}; using the test lease")
         with leases.acquire("tests", limit, label=label, on_wait=waiting) as held:
@@ -320,12 +325,15 @@ def hold(
     while True:
         try:
             left = None if wait_total is None else max(0.0, wait_total - (time.monotonic() - queued))
-            held = leases.acquire(
-                GATE_LEASE,
-                OwnLimit(max(1, slots - 1) if env.get("GATE_BACKGROUND") == "1" else slots),
+            held = acquire_gate(
+                leases,
+                GateAdmission(
+                    OwnLimit(max(1, slots - 1) if env.get("GATE_BACKGROUND") == "1" and env.get("GATE_TEST_PRIORITY") != "1" else slots),
+                    env.get("GATE_TEST_PRIORITY") == "1",
+                    label,
+                    {"holder": holder} if holder else None,
+                ),
                 timeout=wait_limit if left is None else min(wait_limit, left),
-                label=label,
-                meta={"holder": holder} if holder else None,
                 on_wait=waiting,
                 poll=poll,
             )

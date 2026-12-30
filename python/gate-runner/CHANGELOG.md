@@ -2,6 +2,12 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
+## Unreleased
+
+- `GATE_TEST_PRIORITY=1` also gives whole-gate waiters priority for the next free `gate` lease across repos and processes; running holders, stale-holder give-up behavior and explicit wait limits stay unchanged. Killed priority waiters are ignored. Older consumer pins ignore the gate queue and may win the lease race until upgraded.
+
+- `GATE_TEST_PRIORITY=1` test waiters take the next free slot before ordinary, aged or background waiters, without interrupting holders; priority overrides the background slot restriction. Dead waiters are ignored. All contenders must use a priority-aware runner for guaranteed ordering: older queue readers ignore priority, and runners without the queue race for the same leases. An unusable queue retains the ordinary lease fallback without priority guarantees.
+
 ## 0.19.0
 
 - Remove `test-series` and its multi-pass parser: blueprint's removed slow pass was its only repository caller. Ordinary `test` keeps lazy slot acquisition and suite receipts. Upgrade blueprint alongside gate-runner and remove custom callers of this command.

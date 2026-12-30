@@ -104,7 +104,7 @@ def run_step(argv: list[str], cwd: Path, log: Path) -> int:
         done = stream_proc.run(
             argv,
             cwd=cwd,
-            env={**os.environ, "GATE_BACKGROUND": "1", "GATE_TEST_BUDGET": "strict"},
+            env={**os.environ, "GATE_BACKGROUND": "1", "GATE_TEST_PRIORITY": "1", "GATE_TEST_BUDGET": "strict"},
             on_stdout=hear,
             on_stderr=hear,
             timeout=limit,
