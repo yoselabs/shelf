@@ -17,7 +17,7 @@ from blueprint.tools import floor_biome, floor_tsc, node_commands
 from blueprint.tools import mise as mise_tool
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
     from pathlib import Path
 
 MISE_LINE = {
@@ -26,7 +26,7 @@ MISE_LINE = {
     biome_tool.NAME: floor_biome.MISE_LINE,
 }
 _KEYS = {"bd": "github:gastownhall/beads", biome_tool.NAME: floor_biome.MISE_KEY, floor_tsc.PACKAGE: floor_tsc.MISE_KEY}
-_EXACT = {biome_tool.NAME: floor_biome.VERSION}
+_EXACT = {biome_tool.NAME: floor_biome.VERSION, "conftest": "0.71.1"}
 _TIMEOUT = 600
 
 
@@ -129,3 +129,33 @@ def write(repo: Path, env: Mapping[str, str]) -> Pinned:
         if error := _relock(repo, env, ["mise", "lock", *dict.fromkeys(keys)]):
             return Pinned(tuple(written), error)
     return Pinned(tuple(written))
+
+
+def compose_plan(repo: Path) -> str:
+    config = _mise_config(repo)
+    if config is None or "compose" not in detect(repo, load_state(repo)).stacks:
+        return ""
+    held = toml_table(floor_judge.toml_file(repo, config) or {}, "tools")
+    if any(tool_pins.tool_name(key, spec) == "conftest" for key, spec in held.items()):
+        return ""
+    return "pin conftest 0.71.1 and lock it, preserving existing mise lock files"
+
+
+def write_compose(
+    repo: Path,
+    env: Mapping[str, str],
+    lock: Callable[[Path, Mapping[str, str], list[str]], str] = _relock,
+) -> Pinned:
+    if not compose_plan(repo) or (config := _mise_config(repo)) is None:
+        return Pinned()
+    target = repo / config
+    target.write_text(_added(target.read_text(encoding="utf-8"), [line("conftest", "0.71.1")]), encoding="utf-8")
+    locks = repo / ".config/mise/locks"
+    held = {p: p.read_bytes() for p in sorted(locks.rglob("*")) if p.is_file()}
+    try:
+        error = lock(repo, env, ["mise", "lock", "conftest"])
+    finally:
+        for path, data in held.items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+    return Pinned((config,), error)

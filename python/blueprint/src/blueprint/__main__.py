@@ -63,7 +63,7 @@ from blueprint import (
 from blueprint.cli_args import build_parser
 from blueprint.concerns.gate import gate_audit_leftovers
 from blueprint.concerns.layout import structure
-from blueprint.model import walk_cache
+from blueprint.model import REGISTRY, walk_cache
 from blueprint.projects import locate
 from blueprint.runner import run, scoped
 
@@ -87,6 +87,9 @@ def main(argv: list[str] | None = None) -> int:
         words, rest = words[:cut], words[cut + 1 :]
     parser = build_parser(__doc__)
     args = parser.parse_args(words)
+    valid_concerns = sorted({c.concern for c in REGISTRY})
+    if args.bare_concern is not None and args.bare_concern not in valid_concerns:
+        parser.error(f"argument --concern: invalid choice: {args.bare_concern!r} (choose from {', '.join(valid_concerns)})")
     if rest and args.command == "exception":
         parser.error(f"unrecognized arguments: {' '.join(rest)}")
     if rest:

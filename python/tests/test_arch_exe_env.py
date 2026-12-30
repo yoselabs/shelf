@@ -24,6 +24,10 @@ _WHICH_ALLOWED = {
         "outcome: detection asks which tools this machine has; the caller injects `which`, and the default is the host's own PATH",
         "any-repo-detect/src/any_repo_detect/detect.py",
     ),
+    **rows(
+        "outcome: stdlib-only images entry point discovers docker-compose on the caller's PATH",
+        "blueprint/src/blueprint/compose_schema.py",
+    ),
     **rows(_WHICH_DEBT, "blueprint/src/blueprint/concerns/stacks/stack.py", "blueprint/src/blueprint/model_types.py"),
     **rows(
         "outcome: a test helper asks the host's own PATH for a tool and probes that it starts; there is no injected env",

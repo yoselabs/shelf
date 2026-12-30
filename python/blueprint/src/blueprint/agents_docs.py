@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import os
 import re
+import tomllib
 from errno import ELOOP
 from typing import TYPE_CHECKING
 
@@ -98,7 +99,9 @@ def names(repo: Path) -> list[str]:
 
 
 def values(repo: Path) -> dict[str, str]:
-    return config.state(repo)[0].agents
+    folder = template.require_templates(["agent-doc-defaults.toml"])
+    defaults = tomllib.loads(agents_block.read_template(folder, "agent-doc-defaults.toml"))
+    return {**{key: str(value) for key, value in defaults.items()}, **config.state(repo)[0].agents}
 
 
 def slots(repo: Path) -> set[str]:
