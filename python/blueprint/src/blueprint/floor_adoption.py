@@ -34,6 +34,7 @@ from blueprint import (
     shelf_sources,
     upgrade_steps,
 )
+from blueprint.concerns.gate import gate_input_names, gate_inputs
 from blueprint.concerns.layout import structure
 from blueprint.concerns.python import marker_contracts, python_layout
 from blueprint.floor import adopt, javascript, replaced
@@ -202,10 +203,14 @@ def _ran(where: Path, argv: tuple[str, ...]) -> str:
 
 
 def freeze_sizes(repo: Path, env: Mapping[str, str]) -> list[str]:
-    sizes = structure.measure(coverage_lint.context(repo, env))
-    if not sizes:
-        return []
-    ratchet.command(repo, config.state(repo)[0].ratchets, dict(env), lock_it=True, own={structure.ROW: sizes})
+    context = coverage_lint.context(repo, env)
+    sizes = structure.measure(context)
+    own = {gate_input_names.ROW: gate_inputs.input_orphans(context)}
+    if sizes:
+        own[structure.ROW] = sizes
+    code, lines = ratchet.command(repo, config.state(repo)[0].ratchets, dict(env), lock_it=True, own=own)
+    if code:
+        sys.stderr.writelines(f"{line}\n" for line in lines)
     return [ratchet.RECORD]
 
 

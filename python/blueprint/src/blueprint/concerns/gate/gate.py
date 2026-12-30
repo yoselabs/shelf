@@ -9,6 +9,7 @@ from blueprint.concerns.gate import (
     gate_command,
     gate_git,
     gate_guards,
+    gate_input_names,
     gate_inputs,
     gate_just_comment_paths,
     gate_just_fmt,
@@ -41,6 +42,11 @@ check(
     "docs/blueprint holds no tracked audit baseline (checkpoints.txt) or narrative report: the audit writes nothing tracked (ADR 0018)",
     fix=gate_audit_leftovers.remove_leftovers,
 )(gate_audit_leftovers.audit_leftovers)
+check(
+    gate_input_names.ROW,
+    "every gate input declaration names a live step, beyond the once-recorded historical orphans",
+    fix=gate_inputs.repair_input_names,
+)(gate_inputs.input_names)
 check(
     "gate.step-inputs",
     "every `check` step has inputs: the blueprint default or the repo exception in gate-inputs.toml, so an unaffected commit does no work",
