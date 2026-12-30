@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=8346a88485a539d4: never edit
+# rendered by `blueprint gate render` sha256=2577ea3c95c16390: never edit
 # Rendered by `blueprint gate render` -- never edit. The body of the `typescript` module: `typescript/mod.just` imports it and holds the
 # repo's own recipes for the folder (a recipe of the same name there replaces one here only through a declared override).
 # The node stack: each step runs the tool whose config the folder commits (Biome, tsc, knip, dependency-cruiser,
@@ -73,7 +73,7 @@ deps: install
 # dependency-cruiser: the layering rules of the folder's config.
 [group('gate')]
 arch: install
-    pnpm exec depcruise */src --config .dependency-cruiser.cjs
+    pnpm exec depcruise ./*/src --config .dependency-cruiser.cjs
 
 # vitest, headless, run once: the test files the change reaches (`vitest related`, no coverage), every one when it cannot tell.
 [group('gate')]
