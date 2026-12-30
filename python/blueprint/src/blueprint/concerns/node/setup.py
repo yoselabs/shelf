@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from blueprint import config, initial_setup
+from blueprint import config, initial_setup, stack_seam
 from blueprint.concerns.node import starter
 
 if TYPE_CHECKING:
@@ -23,10 +23,10 @@ HOOKS = """- repo: local
 
 def eligible(repo: Path) -> bool:
     manifest = repo / "package.json"
-    if not manifest.is_file() or manifest.is_symlink() or any(path.name not in {".git", "package.json"} for path in repo.iterdir()):
+    if not manifest.is_file() or manifest.is_symlink() or any(path.name not in {".git", "package.json"} for path in sorted(repo.iterdir())):
         return False
     data = json.loads(manifest.read_text())
-    expected = {
+    expected: dict[str, object] = {
         "name": repo.name,
         "version": "1.0.0",
         "description": "",
@@ -49,3 +49,7 @@ def files(repo: Path) -> dict[str, str]:
     changes[".codespellrc"] = "[codespell]\ncheck-hidden = true\n"
     changes[".gitignore"] += ".claude/worktrees/\n.worktrees/\n"
     return initial_setup.files(repo, changes, "dependency-cruiser rules in `.dependency-cruiser.cjs`", ".config/checks/.venv")
+
+
+def initial_tools() -> dict[str, str]:
+    return dict.fromkeys(stack_seam.LAYOUTS["node"].setup_tools, "the initial Node gate")

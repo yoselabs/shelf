@@ -17,6 +17,12 @@ from blueprint.tools import node_dependencies, pin_project, python_dependencies
 if TYPE_CHECKING:
     from collections.abc import Mapping
 
+    from blueprint.model import Profile
+
+
+def initial(repo: Path, profile: Profile) -> bool:
+    return bool(python_dependencies.STACKS & set(profile.stacks) or node_setup.eligible(repo)) and fresh(repo)
+
 
 def fresh(repo: Path) -> bool:
     if any((repo / folder).is_dir() for folder in (parts_folder.FOLDER, parts_folder.LEGACY)):

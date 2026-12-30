@@ -3,16 +3,14 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from blueprint import install_process
+from blueprint import install_process, stack_seam
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
 
-INITIAL_TOOLS = ("uv", "shellcheck", "gitleaks")
 PINS = {
-    "uv": "0.13.13",
     "shellcheck": "0.12.0",
     "gitleaks": "8.30.1",
     "prek": "0.6.1",
@@ -56,7 +54,10 @@ def environment(repo: Path, env: Mapping[str, str]) -> Mapping[str, str]:
         message = f"cannot activate installed tools: {done.stderr}"
         raise ValueError(message)
     activated = {**env, **json.loads(done.stdout.strip() or "{}")}
-    venv = ".venv" if (repo / "pyproject.toml").is_file() else ".config/checks/.venv"
+    venv = next(
+        (s.setup_venv for s in stack_seam.LAYOUTS.values() if s.setup_venv and (repo / s.container_manifest).is_file()),
+        ".config/checks/.venv",
+    )
     activated["PATH"] = str(repo / venv / "bin") + ":" + activated["PATH"]
     return activated
 
@@ -65,3 +66,7 @@ def pin(tool: str, version: str) -> str | None:
     if tool == "prek":
         return f'"github:j178/prek" = {{ version = "{version}", bin = "prek" }}'
     return None
+
+
+def pins() -> dict[str, str]:
+    return PINS | {tool: version for s in stack_seam.LAYOUTS.values() for tool, version in s.setup_pins.items()}

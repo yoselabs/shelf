@@ -14,6 +14,8 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+INITIAL_TOOLS = ("uv", "shellcheck", "gitleaks")
+
 _TABLES = {
     "tool.pytest.ini_options": ('addopts = "--strict-markers"\nfilterwarnings = ["error"]\ntimeout = 900\ntestpaths = ["tests"]\n'),
     "tool.codespell": "check-hidden = true\n",

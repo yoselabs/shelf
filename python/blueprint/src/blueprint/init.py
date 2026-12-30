@@ -14,11 +14,10 @@ from blueprint import (
     config,
     floor,
     floor_adoption,
-    floor_pins,
     gate_dependencies,
     hook_config,
     init_hooks,
-    initial_setup,
+    init_pins,
     install_process,
     node_gate,
     parts_folder,
@@ -34,6 +33,7 @@ from blueprint.approvals import local_today
 from blueprint.concerns.mise import tool_pins
 from blueprint.concerns.node import setup as node_setup
 from blueprint.concerns.python import marker_contracts
+from blueprint.concerns.python import setup as python_setup
 from blueprint.concerns.stacks.profile_data import load_profiles, profile_for
 from blueprint.design_rules import node_design
 from blueprint.floor import adopt
@@ -42,8 +42,8 @@ from blueprint.model_walk import walk_cache
 from blueprint.profile import detect, load_state
 from blueprint.protected import APPROVED_ENV
 from blueprint.stack_manifests import python_stack_folder
-from blueprint.tools import floor_biome, floor_tsc, node_dependencies, pin_project
 from blueprint.tools import mise as mise_tool
+from blueprint.tools import pin_project
 from blueprint.tools import ruff as ruff_tool
 from blueprint.tools.pyrefly import FILE as PYREFLY_FILE
 
@@ -169,35 +169,21 @@ def _kinds(profile: Profile) -> tuple[str, ...]:
 
 def _mise_needed(repo: Path, profile: Profile, env: Mapping[str, str]) -> dict[str, str]:
     needed = tool_pins.needed(Context(repo=repo, profile=profile, env=dict(env)))
-    if _initial_setup(repo, profile):
-        needed.update(dict.fromkeys(initial_setup.INITIAL_TOOLS, "the initial gate"))
+    if gate_dependencies.initial(repo, profile):
+        needed.update(dict.fromkeys(python_setup.INITIAL_TOOLS, "the initial gate"))
         if node_setup.eligible(repo):
-            needed.update(dict.fromkeys((*node_dependencies.pins(), "just", "biome", floor_tsc.PACKAGE), "the initial Node gate"))
+            needed.update(node_setup.initial_tools())
     return needed
-
-
-def _initial_setup(repo: Path, profile: Profile) -> bool:
-    return bool(_PYTHON & set(profile.stacks) or node_setup.eligible(repo)) and gate_dependencies.fresh(repo)
 
 
 def _write_mise(repo: Path, profile: Profile, env: Mapping[str, str], *, commands: bool, hooks: bool) -> list[str]:
     needed = _mise_needed(repo, profile, env)
-    fresh = _initial_setup(repo, profile)
+    fresh = gate_dependencies.initial(repo, profile)
     if hooks and fresh:
         needed["prek"] = "the initial hooks"
     if fresh:
         needed["bd"] = "the initial local task tracker"
-    defaults = {
-        **initial_setup.PINS,
-        **node_dependencies.pins(),
-        "biome": floor_biome.VERSION,
-        floor_tsc.PACKAGE: "7.1.2",
-    }
-    lines = [
-        (initial_setup.pin(tool, version) if fresh else None) or floor_pins.line(tool, version)
-        for tool in needed
-        if (version := (tool_pins.installed_version(tool, env, repo) or (defaults.get(tool) if fresh else None)))
-    ]
+    lines = init_pins.lines(repo, needed, env, fresh=fresh)
     if not lines:
         return []
     (repo / ".config").mkdir(exist_ok=True)
@@ -278,7 +264,7 @@ def plan_steps(
     if _PYTHON & set(stacks) and _preset_text(repo)[1]:
         steps.append("the linter preset tables absent from pyproject.toml")
     steps += gate_dependencies.steps(repo)
-    if _initial_setup(repo, profile) and not (repo / ".beads").exists():
+    if gate_dependencies.initial(repo, profile) and not (repo / ".beads").exists():
         steps.append(
             "initialize the local task tracker; bd init creates a tracker setup commit; no remote is created; task auto-push stays enabled"
         )
