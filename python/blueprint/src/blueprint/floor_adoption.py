@@ -127,6 +127,8 @@ def _python_targets(repo: Path) -> list[str]:
 
 
 def remove_unused(repo: Path, today: date, env: Mapping[str, str]) -> str:
+    if "PRE_COMMIT_TO_REF" not in env:
+        findings.lower_samples(repo, today)
     files = _python_targets(repo)
     if not files:
         return ""

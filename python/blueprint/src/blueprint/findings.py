@@ -13,7 +13,7 @@ from blueprint.tools import floor_biome, floor_pyrefly, floor_ruff, floor_tsc
 from blueprint.tools import ruff as ruff_tool
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Callable, Iterable, Mapping, Sequence
     from datetime import date
     from pathlib import Path
 
@@ -153,6 +153,25 @@ def ledger(counts: Counter[Key]) -> escape_ledger.Ledger:
 
 def counts(found: Found) -> Counter[Key]:
     return Counter({key: len(lines) for key, lines in found.lines.items() if not _never_frozen_rule(key[0])})
+
+
+def lower_samples(repo: Path, today: date) -> int:
+    text = text_of(repo, RECORD)
+    if text is None:
+        return 0
+    recorded = escape_ledger.recorded_counts(RECORD, text)
+    authored = set(code_files.authored([path for _, path in recorded], repo))
+    samples = frozenset(key for key in recorded if key[1] not in authored)
+    if not samples:
+        return 0
+    kept = {key: count for key, count in recorded.items() if key not in samples}
+
+    def exempt(_repo: Path, _keys: Iterable[Key]) -> frozenset[Key]:
+        return samples
+
+    held = replace(ledger(Counter(kept)), exempt=exempt)
+    judged = escape_ledger.judge(repo, today, held)
+    return escape_ledger.lower(repo, replace(judged, debt=kept), held)
 
 
 def lower(repo: Path, found: Found, today: date, read: list[str]) -> bool:
