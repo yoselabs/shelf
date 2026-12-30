@@ -124,6 +124,15 @@ class Judged:
         return (*self.added, *self.grown, *self.stale)
 
 
+def setting_adoption(repo: Path, base: str, keys: set[Key]) -> dict[Key, int]:
+    text = escape_scan.file_at(repo, base, SETTINGS.record)
+    held = recorded_counts(SETTINGS.record, text) if text is not None else {}
+    tools = {rule.split(".", 1)[0] for rule, _ in held}
+    wanted = {key for key in keys if key[0].split(".", 1)[0] in setting_ignores.NEW_TOOLS - tools}
+    historical = setting_scan.at_commit(repo, base, {path for _, path in wanted})
+    return {key: historical[key] for key in wanted if historical[key]}
+
+
 def _ceiling(ledger: Ledger, repo: Path, view: View, keys: set[Key]) -> dict[Key, int]:
     history = view.history or History(repo)
     base = history.base or ""
@@ -135,6 +144,8 @@ def _ceiling(ledger: Ledger, repo: Path, view: View, keys: set[Key]) -> dict[Key
         return dict.fromkeys(old, _ADOPTED)
     count = ledger.at_commit
     held = recorded_counts(ledger.record, text) if text is not None or count is None else count(repo, base, {p for _, p in old.values()})
+    if ledger is SETTINGS:
+        held.update(setting_adoption(repo, base, set(old.values())))
     authored = set(code_files.authored([path for _, path in held], repo))
     held = {key: n for key, n in held.items() if key[1] in authored}
     free = ledger.unbounded(repo, base, held) if text is not None else lambda _key: False
@@ -200,7 +211,10 @@ def _compare(repo: Path, ledger: Ledger, view: View, debt: dict[Key, int], writt
         if n > debt.get(k, 0) and view.holds(k)
     )
     stale += tuple(f"{_pair_text(k)}: recorded under its old path" for k in sorted(set(written) - set(record)))
-    new_rules = tuple(f"{_pair_text(k)}: {n}, allowed {record.get(k, 0)}" for k, n in more.items() if ceiling[k] == _UNBOUNDED)
+    adopting = setting_adoption(repo, history.base or "", set(more)) if ledger is SETTINGS else {}
+    new_rules = tuple(
+        f"{_pair_text(k)}: {n}, allowed {record.get(k, 0)}" for k, n in more.items() if ceiling[k] == _UNBOUNDED or n <= adopting.get(k, 0)
+    )
     return Judged(debt, added, grown or over, stale, new_rules)
 
 

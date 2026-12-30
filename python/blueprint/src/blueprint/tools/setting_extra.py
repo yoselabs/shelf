@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import re
 import tomllib
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from blueprint.model_walk import as_list, toml_table
@@ -10,7 +11,9 @@ from blueprint.model_walk import as_list, toml_table
 if TYPE_CHECKING:
     from collections.abc import Iterator
 
-_TOKEN = re.compile(r"""\s+|//[^\n]*|/\*[\s\S]*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[A-Za-z_$][\w$-]*|-?\d+(?:\.\d+)?|[^\s]""")
+_TOKEN = re.compile(
+    r"""\s+|//[^\n]*|/\*[\s\S]*?\*/|`(?:\\.|[^`\\])*`|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[A-Za-z_$][\w$-]*|-?\d+(?:\.\d+)?|[^\s]"""
+)
 _CONFIGS = {
     "knip.json",
     "knip.jsonc",
@@ -40,9 +43,20 @@ def holds(name: str) -> bool:
     return name in _CONFIGS or name == "Dockerfile" or name.startswith("Dockerfile.") or name.endswith(".Dockerfile")
 
 
+@dataclass(frozen=True)
+class _Dynamic:
+    expression: str
+
+    def refuse(self, key: str) -> None:
+        message = f"{key} cannot be judged statically"
+        raise ValueError(message)
+
+
 class _Literal:
     def __init__(self, text: str) -> None:
         self.pieces = [m.group() for m in _TOKEN.finditer(text) if not m.group().isspace() and not m.group().startswith(("//", "/*"))]
+        if "module" in self.pieces:
+            self.pieces = self.pieces[self.pieces.index("module") :]
         for prefix in (["module", ".", "exports", "="], ["export", "default"]):
             if self.pieces[: len(prefix)] == prefix:
                 self.pieces = self.pieces[len(prefix) :]
@@ -67,9 +81,9 @@ class _Literal:
                 if self.take() != ":" or key in table:
                     message = "tool configuration needs unique literal properties"
                     raise ValueError(message)
-                table[key] = self.value()
+                table[key] = self.expression()
             else:
-                items.append(self.value())
+                items.append(self.expression())
             if self.position < len(self.pieces) and self.pieces[self.position] != closing and self.take() != ",":
                 message = "tool configuration must use literal values"
                 raise ValueError(message)
@@ -84,11 +98,23 @@ class _Literal:
             return json.loads(piece)
         if piece.startswith("'"):
             return piece[1:-1].replace("\\'", "'").replace("\\\\", "\\")
-        message = "tool configuration cannot be judged statically; use literal values"
-        raise ValueError(message)
+        return _Dynamic(piece)
+
+    def expression(self) -> object:
+        value = self.value()
+        depth = int(isinstance(value, _Dynamic) and value.expression == "(")
+        while self.position < len(self.pieces):
+            piece = self.pieces[self.position]
+            if not depth and piece in {",", "}", "]"}:
+                break
+            depth += int(piece in {"(", "[", "{"}) - int(piece in {")", "]", "}"})
+            value = _Dynamic(str(value) + self.take())
+        return value
 
     def read(self) -> object:
         result = self.value()
+        if isinstance(result, _Dynamic):
+            result.refuse("exported tool configuration")
         if self.pieces[self.position :] not in ([], [";"]):
             message = "tool configuration contains nonliteral code"
             raise ValueError(message)
@@ -119,11 +145,19 @@ def _setting_children(tool: str, name: str, value: object) -> Iterator[tuple[str
             yield from _walk_settings(tool, item, f"{name}.{label}")
 
 
+def _require_setting(tool: str, key: str, value: object, prefix: str) -> None:
+    if isinstance(value, _Dynamic) and (
+        key in {"options", "severity", "forbidden", "allowed", "required"} or _selected(tool, key, value, prefix)
+    ):
+        value.refuse(f"{tool}.{prefix}.{key}")
+
+
 def _walk_settings(tool: str, data: object, prefix: str = "") -> Iterator[tuple[str, str]]:
     if not isinstance(data, dict):
         return
     for key, value in toml_table(data).items():
         name = f"{prefix}.{key}" if prefix else key
+        _require_setting(tool, key, value, prefix)
         if tool == "knip" and key == "rules" and isinstance(value, dict):
             for code, severity in toml_table(value).items():
                 if severity != "error":
@@ -140,6 +174,8 @@ def _walk_settings(tool: str, data: object, prefix: str = "") -> Iterator[tuple[
 
 
 def _setting_values(key: str, value: object) -> Iterator[tuple[str, str]]:
+    if isinstance(value, _Dynamic):
+        value.refuse(key)
     if isinstance(value, dict):
         for name, held in toml_table(value).items():
             yield from _setting_values(f"{key}.{name}", held)

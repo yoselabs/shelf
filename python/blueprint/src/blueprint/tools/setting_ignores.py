@@ -14,6 +14,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Iterator
 
 PREFIX = "setting:"
+NEW_TOOLS = frozenset({"setting:knip", "setting:dependency-cruiser", "setting:typos", "setting:hadolint"})
 RUFF_PER_FILE = "ruff.per-file-ignores"
 PYREFLY_ERRORS = "pyrefly.errors"
 _PYPROJECT = "pyproject.toml"

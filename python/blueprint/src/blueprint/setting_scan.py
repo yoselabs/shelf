@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import configparser
 import posixpath
-import tomllib
 from collections import Counter
 from fnmatch import fnmatchcase
 from typing import TYPE_CHECKING
@@ -25,7 +24,7 @@ def _ignores_in(path: str, data: bytes) -> Counter[Key]:
     text = data.decode("utf-8-sig", errors="replace")  # lossy-ok: detect
     try:
         found = setting_ignores.rules(path, text)
-    except (tomllib.TOMLDecodeError, configparser.Error) as exc:
+    except (ValueError, configparser.Error) as exc:
         message = f"{path} cannot be read, so its ignores cannot be judged: {exc}"
         raise ValueError(message) from exc
     return Counter((rule, path) for rule in found)

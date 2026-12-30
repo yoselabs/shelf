@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 from datetime import date
 from typing import TYPE_CHECKING
 
@@ -127,8 +128,62 @@ def test_apply_freezes_only_historical_settings_without_an_existing_record(repo:
 
 
 @pytest.mark.parametrize(("path", "text", "found"), _PLANTS)
-def test_a_frozen_settings_record_cannot_adopt_preexisting_unrecorded_entries(repo: Repo, path: str, text: str, found: str) -> None:
+def test_a_frozen_settings_record_can_adopt_a_new_tools_historical_entries(repo: Repo, path: str, text: str, found: str) -> None:
     _settings_base(repo, {path: text, escape_ledger.SETTINGS.record: "{}\n"})
     code, said = _settings_judgment(repo, lock_it=True)
-    assert code == 1
-    assert _setting_key(found) in said
+    assert code == 0, said
+    assert _setting_key(found) in (repo.root / escape_ledger.SETTINGS.record).read_text()
+
+
+def test_nonliteral_rule_predicates_do_not_hide_literal_global_settings() -> None:
+    text = (
+        'const X = "src"; module.exports = {forbidden: [{severity: "warn", from: {path: `^${X}`}, '
+        'to: {path: X + "/"}}], options: {exclude: "src/private"}};'
+    )
+    assert setting_ignores.rules(".dependency-cruiser.cjs", text) == [
+        "setting:dependency-cruiser.forbidden.0.severity=warn",
+        "setting:dependency-cruiser.options.exclude=src/private",
+    ]
+
+
+@pytest.mark.parametrize("adopted", [False, True])
+def test_apply_only_adopts_identical_base_entries_for_a_tool_once(repo: Repo, *, adopted: bool) -> None:
+    record = {"setting:knip.ignore=old knip.json": 1} if adopted else {}
+
+    _settings_base(repo, {"knip.json": '{"ignore": ["old"]}', escape_ledger.SETTINGS.record: json.dumps(record)})
+    apply.apply(repo.root, _ID, yes=True, env=repo.env)
+    assert _settings_judgment(repo)[0] == 0
+    repo.write("knip.json", '{"ignore": ["old", "new"]}')
+    apply.apply(repo.root, _ID, yes=True, env=repo.env)
+    assert _settings_judgment(repo)[0] == 1
+
+
+def test_unreadable_judged_setting_is_a_named_finding_and_apply_does_not_crash(repo: Repo) -> None:
+    _settings_base(repo, {"README.md": "x"})
+    repo.write("knip.js", "const X = getIgnores(); module.exports = {ignore: X};")
+    code, said = _settings_judgment(repo)
+    assert code != 0
+    assert "knip.js" in said
+    apply.apply(repo.root, _ID, yes=True, env=repo.env)
+
+
+@pytest.mark.parametrize(
+    ("body", "record"),
+    [
+        ('{"ignore": ["old", "second"]}', {"setting:knip.ignore=old knip.json": 1}),
+        ('{"ignore": ["old"]}', {}),
+    ],
+)
+def test_apply_refuses_tool_growth_and_entries_missing_from_the_base(repo: Repo, body: str, record: dict[str, int]) -> None:
+    _settings_base(repo, {"knip.json": body, escape_ledger.SETTINGS.record: json.dumps(record)})
+    if not record:
+        repo.write("knip.json", '{"ignore": ["new"]}')
+    apply.apply(repo.root, _ID, yes=True, env=repo.env)
+    assert _settings_judgment(repo)[0] == 1
+
+
+@pytest.mark.parametrize("text", ['[tool.codespell]\nskip = "old"\n', '[tool.ruff.lint.per-file-ignores]\n"old.py" = ["T201"]\n'])
+def test_previously_judged_tools_do_not_gain_first_tool_adoption(repo: Repo, text: str) -> None:
+    _settings_base(repo, {"pyproject.toml": text, escape_ledger.SETTINGS.record: "{}"})
+    apply.apply(repo.root, _ID, yes=True, env=repo.env)
+    assert _settings_judgment(repo)[0] == 1
