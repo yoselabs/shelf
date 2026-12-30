@@ -19,14 +19,6 @@ Nothing breaking: every addition is optional and keyword-only.
 - `quarantine` moves the `-wal`/`-shm` sidecars before the database through sqlite-sidecar's `move_aside`; names unchanged.
 - The journal-mode retry reads the SQLite busy/locked result code, not the words "locked" in the message.
 
-## Unreleased
-
-- Unreleased: typing declarations ⇒ Python 3.12 annotations; generic subscriptions, call arguments and results unchanged.
-- `Schema.read_from` (default None = `version`): the oldest version a read-only open accepts; it never upgrades, below it still raises `SchemaError` (writer has not upgraded).
-- A read-only open re-reads `user_version` after seeing a non-empty `sqlite_master`, so a creator committing between the two reads no longer raises `SchemaError` v0.
-- A read-only open of an empty, version-0 file (a writer is creating it) returns None like a missing file instead of
-  raising `SchemaError`; a non-empty version-0 file still raises.
-
 ## 0.1.0
 
 - Evict dead threads' shared writers on every request and register process-exit

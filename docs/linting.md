@@ -49,10 +49,10 @@ ratchet file. This changed-file scope also applies when the test runs in `check-
   code — *leave it smaller*, constitution III/VIII), `EM`/`TRY`/`BLE` (clean exceptions, no blind
   catches), `ANN` (everything typed), `C90` (complexity ceiling), `PTH` (pathlib), `FBT` (no boolean
   traps), `TC` (typing-only imports).
-- **`D` (pydocstyle) is deliberately absent**, since 2026-09-12. Docstrings here are written where
-  they carry a decision — why a thing exists, what breaks without it — and most of this repo's do.
-  Mandating one on every public name produces the other kind: a restatement of the signature that
-  ages into a lie. a2kay measured 379 findings, 110 of them on methods whose name already said it.
+- **`D` (pydocstyle) is deliberately absent**, since 2026-09-12. Which docstrings to write is
+  [docs/agents/python.md](agents/python.md)'s rule: only those a program reads.
+  Mandating one on every public name produces restatements of the
+  signature that age into lies. a2kay measured 379 findings, 110 of them on methods whose name already said it.
   The docstrings already written stay; they are no longer enforced.
 - **Tests get a lighter bar** (per-file-ignores): asserts allowed, magic numbers fine, fake tokens,
   a boolean bound positionally, and reaching into the private of the thing under test. One list,
