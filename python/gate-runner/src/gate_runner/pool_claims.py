@@ -9,7 +9,7 @@ from dataclasses import dataclass, replace
 from time import monotonic
 from typing import IO, TYPE_CHECKING
 
-from gate_runner.cpu_activity import affinity, measure
+from gate_runner.cpu_activity import affinity, inherited_busy, measure
 from gate_runner.gate_lease import cpu_share, default_root
 from gate_runner.plan import detect, workers
 
@@ -79,7 +79,7 @@ def _claimed_resources(
     parent = env.get(CLAIM_ENV, "")
     inherited = claims.get(parent)
     try:
-        busy = activity()
+        busy = inherited_busy(env, resources.cpus, activity)
         source = "measured"
     except (OSError, ValueError) as error:
         warn(error)

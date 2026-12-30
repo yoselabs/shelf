@@ -1,0 +1,2 @@
+- Gate steps size CPU pools from one fresh activity sample taken before sibling steps launch; nested gates preserve the outer sample and live pool claims still share the CPU budget. Failed start sampling leaves pools measuring live; invalid inherited samples retain the warning and load-based fallback.
+- One busy moment no longer leaves a large pool with a single worker: it keeps a quarter of the cores (8 cores or more), never more than the cores other pools have not claimed.

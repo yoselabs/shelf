@@ -32,7 +32,7 @@ pytestmark = pytest.mark.usefixtures("_available_resources", "_private_gate_hist
 
 @pytest.mark.parametrize(
     "case",
-    [(40, None, None, 1, "cpus"), (40, 2, None, 1, "cpus"), (40, None, 8, 1, "cpus"), (2, None, None, 1, "small selection")],
+    [(40, None, None, 3, "cpus"), (40, 2, None, 2, "fair share"), (40, None, 8, 3, "cpus"), (2, None, None, 1, "small selection")],
 )
 def test_pool_decisions_reach_machine_history_without_an_output_callback(
     project: Callable[..., Path],
@@ -145,14 +145,12 @@ def test_a_loaded_box_reduces_the_repo_pool_unless_pytest_workers_are_explicit(
     project: Callable[..., Path], monkeypatch: pytest.MonkeyPatch, extra: tuple[str, ...]
 ) -> None:
     monkeypatch.setattr(os, "getloadavg", lambda: (33.0, 30.0, 20.0))
-    root = project(
-        a="\n".join(f'def test_{i}(request):\n    assert hasattr(request.config, "workerinput") is {bool(extra)}\n' for i in range(40))
-    )
+    root = project(a="\n".join(f'def test_{i}(request):\n    assert hasattr(request.config, "workerinput")\n' for i in range(40)))
     said: list[str] = []
     outcome = _run(root, workers=4, extra=extra, on_output=said.append)
     assert outcome.ok
     assert outcome.tests == 40
-    assert extra or "pool: 1 workers" in "".join(said)
+    assert extra or "pool: 3 workers" in "".join(said)
 
 
 def _unavailable_activity(cache: Path) -> float:

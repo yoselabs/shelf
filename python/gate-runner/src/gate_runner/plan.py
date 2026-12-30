@@ -34,7 +34,8 @@ class Resources:
         if self.fair_share is not None and self.busy is None:
             return self.fair_share
         busy = self.load if self.busy is None else self.busy
-        available = max(1, self.cpus - math.ceil(max(busy + self.starting, self.claimed)))
+        floor = min(self.cpus // 4, self.cpus - self.claimed)
+        available = max(1, floor, self.cpus - math.ceil(max(busy + self.starting, self.claimed)))
         return min(available, self.fair_share) if self.fair_share is not None else available
 
 
