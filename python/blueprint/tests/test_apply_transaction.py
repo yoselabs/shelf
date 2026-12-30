@@ -55,7 +55,6 @@ def _approve(repo: Repo) -> int:
     return status.apply(repo.root, repo.env, status.build(repo.root, repo.env, planned.run, planned.fixable).digest)
 
 
-@pytest.mark.long
 def test_an_apply_that_fails_at_uv_lock_leaves_the_whole_tree_as_it_was(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -77,8 +76,6 @@ def test_an_apply_that_fails_at_uv_lock_leaves_the_whole_tree_as_it_was(
     assert "reconciled" not in seen.out + seen.err
 
 
-@pytest.mark.long
-@pytest.mark.slow
 def test_an_apply_restores_files_it_deleted_and_folders_it_made(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -97,7 +94,6 @@ def test_an_apply_restores_files_it_deleted_and_folders_it_made(
     assert "wrote" not in capsys.readouterr().out
 
 
-@pytest.mark.long
 def test_a_repo_that_pins_no_blueprint_is_not_rendered_by_a_second_engine(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -148,7 +144,6 @@ def _plan(repo: Repo) -> status.Status:
     return status.build(repo.root, repo.env, planned.run, planned.fixable)
 
 
-@pytest.mark.long
 def test_an_apply_that_moves_the_pin_also_leaves_a_plan_with_nothing_to_write(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -229,7 +224,6 @@ def test_an_adopted_repos_pin_upgrade_removes_only_unused_directives(
     }
 
 
-@pytest.mark.long
 def test_a_pinned_engine_that_cannot_answer_prints_its_stderr_and_the_report_exits_non_zero(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

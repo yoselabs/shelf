@@ -3,7 +3,6 @@ from __future__ import annotations
 import hashlib
 from typing import TYPE_CHECKING
 
-import pytest
 from blueprint.runner import run_audit
 from blueprint.testing import run_cli
 
@@ -50,8 +49,6 @@ def _legacy(repo: Repo, *, committed: bool = True) -> None:
         repo.commit()
 
 
-@pytest.mark.slow
-@pytest.mark.long
 def test_the_first_plan_lists_the_rows_the_second_plan_will(repo: Repo) -> None:
     _legacy(repo)
     before = _tree(repo.root)
@@ -63,7 +60,6 @@ def test_the_first_plan_lists_the_rows_the_second_plan_will(repo: Repo) -> None:
     assert _rows(repo) == first
 
 
-@pytest.mark.long
 def test_a_blocked_part_stays_blocked_and_is_judged_as_it_is(repo: Repo) -> None:
     _legacy(repo, committed=False)
     found = _build(repo)
@@ -72,7 +68,6 @@ def test_a_blocked_part_stays_blocked_and_is_judged_as_it_is(repo: Repo) -> None
     assert (repo.root / _PARTS[0]).read_text() == _LEGACY
 
 
-@pytest.mark.long
 def test_the_plans_copy_is_judged_as_trusted_as_the_repo(repo: Repo) -> None:
     _legacy(repo)
     repo.write(".config/mise.toml", "[tools]\n")

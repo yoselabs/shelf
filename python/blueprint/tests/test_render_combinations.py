@@ -95,8 +95,6 @@ def _just(repo: Repo, *args: str) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["just", *args], cwd=repo.root, capture_output=True, text=True, check=False, timeout=60)
 
 
-@pytest.mark.long
-@pytest.mark.slow
 def test_every_combination_renders_a_gate_just_accepts(tmp_path: Path) -> None:
     formatted: dict[str, str] = {}
     problems: list[str] = []

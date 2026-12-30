@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=2556f74cece21990: never edit
+# rendered by `blueprint gate render` sha256=8b33adf50e0cc63d: never edit
 # Rendered by `blueprint gate render` -- never edit; a recipe of the same name in the repo's justfile replaces it only through a declared override (gate.recipe-shadowing).
 # The python+uv stack: its linter (ruff and codespell), type, dependency and test steps.
 
@@ -100,9 +100,8 @@ dep-audit:
     uv run python -I -m blueprint.dep_audit
 
 # The tests the change reaches, through gate-runner (`blueprint gate test`): suites that already passed on this input are skipped, the rest
-# queue for one test slot. Declared test units combine cached coverage before enforcing their whole-repo floor. With
-# `[tool.blueprint.test] marks = "not slow"` a suite's `slow` tests run in a second pass, only when that suite's key changed since they last
-# passed (a docs-only change runs none). Arguments go to pytest: `just test -m slow`, `just test -k name`.
+# queue for one test slot. Every reached test runs together. Declared test units combine cached coverage before enforcing their
+# whole-repo floor. Arguments go to pytest: `just test -k name`.
 # A run with arguments is an override: it writes no receipt, so a later plain run cannot skip a unit this one never ran in full.
 [group('gate')]
 [positional-arguments]
@@ -112,7 +111,7 @@ test *args:
 
 # `test` over every suite and every mark, receipts ignored (the release gate's test step): the same runner, plan and test slot. A coverage
 # floor applies only when the repo declares one (`[tool.blueprint.test] floor`, else `[tool.coverage.report] fail_under`); a whole-repo
-# measure cannot ride on a partial run, so with arguments (`just test-all -m slow`) the floor is off.
+# measure cannot ride on a partial run, so with arguments (`just test-all -k name`) the floor is off.
 [group('gate')]
 [positional-arguments]
 [working-directory('python')]

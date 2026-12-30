@@ -35,7 +35,6 @@ def test_the_rendered_recipes_parse(repo: Repo) -> None:
     assert "`" not in base[base.index("\ntasks:") :]
 
 
-@pytest.mark.long
 def test_the_board_help_runs_as_a_module() -> None:
     done = subprocess.run(
         ["python3", "-I", "-m", "blueprint.tasks_board", "--help"], capture_output=True, text=True, check=False, timeout=60

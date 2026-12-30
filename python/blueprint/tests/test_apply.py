@@ -136,7 +136,6 @@ def test_the_fix_is_listed_in_the_plan_and_changes_its_digest(repo: Repo) -> Non
     assert before.digest != after.digest
 
 
-@pytest.mark.long
 def test_apply_runs_the_listed_fix(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     audit_checks(monkeypatch, _ROW)
     _node_script_project(repo)

@@ -122,7 +122,6 @@ def test_two_component_pins_still_fail_for_other_ecosystems(repo: Repo, key: str
     assert rows["stack.mise-no-ranges"] is Verdict.FAILING
 
 
-@pytest.mark.long
 def test_latest_or_a_prefix_is_not_a_pin(repo: Repo) -> None:
     _tools_repo(repo, _PINS.replace('prek = "0.5.5"', 'prek = "latest"').replace('just = "1.58.0"', 'just = "1.58"'))
     verdict, evidence = _pins(repo)
@@ -138,7 +137,6 @@ def test_a_tool_the_repo_runs_but_does_not_pin_fails(repo: Repo) -> None:
     assert "bd is not pinned" in evidence
 
 
-@pytest.mark.long
 def test_a_pin_missing_from_the_lock_fails(repo: Repo) -> None:
     _tools_repo(repo, lock=_LOCK.replace('version = "0.5.5"', 'version = "0.5.4"'))
     verdict, evidence = _pins(repo)

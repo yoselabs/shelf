@@ -80,8 +80,6 @@ def _approve(repo: Repo) -> int:
     return status.apply(repo.root, repo.env, status.build(repo.root, repo.env, planned.run, planned.fixable).digest)
 
 
-@pytest.mark.long
-@pytest.mark.slow
 def test_apply_records_every_file_it_wrote_and_a_second_apply_leaves_the_receipt_byte_identical(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -100,7 +98,6 @@ def test_apply_records_every_file_it_wrote_and_a_second_apply_leaves_the_receipt
     assert (repo.root / receipt.FILE).read_bytes() == first
 
 
-@pytest.mark.long
 def test_a_receipt_written_before_a_failed_verification_is_taken_back_with_the_other_files(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:

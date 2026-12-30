@@ -5,7 +5,6 @@ import sys
 from datetime import date
 from typing import TYPE_CHECKING
 
-import pytest
 from blueprint.model import Verdict
 from blueprint.runner import run
 
@@ -31,7 +30,6 @@ def _row(repo: Repo) -> tuple[Verdict, str]:
     return got.verdict, f"{got.evidence} {got.remediation}"
 
 
-@pytest.mark.long
 def test_a_plain_ratchet_needs_nothing(repo: Repo) -> None:
     _declare(repo, "")
     assert _row(repo)[0] is Verdict.PASSING
@@ -44,7 +42,6 @@ def test_a_baseline_needs_no_owner_fields_no_until_and_never_expires(repo: Repo)
     assert _row(repo)[0] is Verdict.PASSING
 
 
-@pytest.mark.long
 def test_a_baseline_is_still_checked_for_growth(repo: Repo) -> None:
     _declare(repo, "baseline = true\n")
     repo.write("measure.json", "6")
@@ -58,7 +55,6 @@ def _cli(repo: Repo, *, lock_it: bool) -> tuple[int, str]:
     return code, "\n".join(lines)
 
 
-@pytest.mark.long
 def test_the_cli_runs_a_bare_baseline_and_an_expired_one_and_locks_it(repo: Repo) -> None:
     _declare(repo, "baseline = true\n")
     assert _cli(repo, lock_it=False)[0] == 0

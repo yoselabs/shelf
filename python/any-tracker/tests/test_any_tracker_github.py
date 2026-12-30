@@ -109,7 +109,6 @@ def test_a_key_that_would_break_the_marker_is_refused(key: str) -> None:
     assert not fake.issues
 
 
-@pytest.mark.slow
 @pytest.mark.skipif(
     not os.environ.get("ANY_TRACKER_GITHUB_REPO"), reason="set ANY_TRACKER_GITHUB_REPO to a throwaway owner/name to run the live lane"
 )

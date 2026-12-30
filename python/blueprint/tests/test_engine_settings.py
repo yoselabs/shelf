@@ -124,7 +124,6 @@ def test_an_unknown_key_of_a_neutral_table_names_the_state_file(repo: Repo) -> N
     assert "gate.lint-path" in problem
 
 
-@pytest.mark.long
 def test_neutral_settings_start_the_stack_steps_and_the_whole_lint(repo: Repo) -> None:
     repo.write(STATE, '[gate]\nspell-paths = ["app"]\n')
     repo.write("backend/app/a.py", "x = 1\n")
@@ -161,7 +160,7 @@ def _suite_keys(repo: Repo) -> str:
     return seen[0]
 
 
-@pytest.mark.parametrize("setting", ['pytest-args = ["-x"]', 'env = {A = "1"}', 'marks = "fast"'])
+@pytest.mark.parametrize("setting", ['pytest-args = ["-x"]', 'env = {A = "1"}'])
 def test_a_test_setting_of_the_state_file_changes_every_suite_key(repo: Repo, setting: str) -> None:
     repo.write("packages/a/pyproject.toml", '[project]\nname = "a"\n')
     bare = _suite_keys(repo)

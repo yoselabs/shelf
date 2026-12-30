@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 import os
 import shlex
 import subprocess
@@ -41,7 +40,7 @@ LOCATION = (
 )
 
 
-@pytest.mark.parametrize("entry", ["pre-push", "steps", "test", "test-series"])
+@pytest.mark.parametrize("entry", ["pre-push", "steps", "test"])
 def test_every_command_starts_children_without_git_location(tmp_path: Path, entry: str) -> None:
     runner = tmp_path / "probe"
     runner.write_text(
@@ -64,14 +63,11 @@ def test_every_command_starts_children_without_git_location(tmp_path: Path, entr
         args = [entry, "--", str(runner)]
     elif entry == "steps":
         args = [entry, "--all", "--gate-slots", "0", "--runner", str(runner), "probe"]
-    plan = json.dumps([{"argv": args, "plan": "suite\tkey\n"}]) if entry == "test-series" else "suite\tkey\n"
-    if entry == "test-series":
-        args = [entry]
     done = subprocess.run(
         [sys.executable, "-m", "gate_runner", *args],
         cwd=tmp_path,
         env=env,
-        input=plan,
+        input="suite\tkey\n",
         capture_output=True,
         text=True,
         check=False,
@@ -145,7 +141,6 @@ def test_a_test_starts_outside_the_checkout_that_runs_the_suite() -> None:
     assert subprocess.run(["git", "rev-parse", "--git-dir"], capture_output=True, check=False).returncode != 0
 
 
-@pytest.mark.slow
 def test_the_golden_inputs_tests_pass_under_a_pre_push_hooks_environment() -> None:
     target = f"{HERE / 'test_inputs.py'}::test_a_skipped_step_names_its_receipt"
     done = subprocess.run(

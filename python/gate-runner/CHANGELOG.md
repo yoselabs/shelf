@@ -4,10 +4,12 @@ AI-facing only: one line per contract-shape change, arrow notation.
 
 ## 0.19.0
 
+- Remove `test-series` and its multi-pass parser: blueprint's removed slow pass was its only repository caller. Ordinary `test` keeps lazy slot acquisition and suite receipts. Upgrade blueprint alongside gate-runner and remove custom callers of this command.
+
 - All CLI entries and direct step launches remove inherited Git repository location variables before starting children; `GIT_CONFIG_*` stays intact so caller configuration and isolation overrides still apply.
 
 - `Resources.fair_share` overrides the load budget; test runners inherit the owning test-slot PID and resolved slot count for peer-aware sizing.
-- Use the repo CPU limit for slow test scenarios, removing marker-specific ceilings.
+- Use the repo CPU limit for every test scenario, removing marker-specific ceilings.
 
 - Step launches drop inherited `PYTHONPATH` before adding the gate's own optional instrumentation path.
 

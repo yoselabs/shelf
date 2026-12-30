@@ -6,7 +6,6 @@ import tomllib
 from datetime import date
 from typing import TYPE_CHECKING
 
-import pytest
 from blueprint.config import SettingsConfig
 from python.blueprint.tests.apply_support import apply_plan
 
@@ -15,9 +14,9 @@ from blueprint import floor, floor_adoption, init, runner, status
 if TYPE_CHECKING:
     from pathlib import Path
 
+    import pytest
     from blueprint.testing import Repo
 
-pytestmark = pytest.mark.slow
 
 _PYPROJECT = '[project]\nname = "x"\nversion = "0"\nrequires-python = ">=3.12"\n'
 
@@ -39,7 +38,6 @@ def _left(repo: Repo) -> set[str]:
     return {r.id for r in runner.run(repo.root, env=dict(repo.env)).rows if r.verdict.is_bad}
 
 
-@pytest.mark.long
 def test_detect_names_the_stacks_and_the_files_it_read_before_anything_is_written(repo: Repo) -> None:
     _python_repo(repo)
     before = {p for p in repo.root.rglob("*") if ".git/" not in p.as_posix()}
@@ -48,7 +46,6 @@ def test_detect_names_the_stacks_and_the_files_it_read_before_anything_is_writte
     assert {p for p in repo.root.rglob("*") if ".git/" not in p.as_posix()} == before
 
 
-@pytest.mark.long
 def test_it_writes_what_is_missing_and_a_second_run_writes_nothing(repo: Repo) -> None:
     _python_repo(repo)
     assert _init(repo) == 0
@@ -59,7 +56,6 @@ def test_it_writes_what_is_missing_and_a_second_run_writes_nothing(repo: Repo) -
     assert before == {p: p.read_bytes() for p in repo.root.rglob("*") if p.is_file() and ".git/" not in p.as_posix()}
 
 
-@pytest.mark.long
 def test_the_preset_tables_are_added_to_pyproject_and_it_stays_valid_toml(repo: Repo) -> None:
     _python_repo(repo)
     _init(repo)
@@ -70,7 +66,6 @@ def test_the_preset_tables_are_added_to_pyproject_and_it_stays_valid_toml(repo: 
     assert data["project"]["name"] == "x"
 
 
-@pytest.mark.long
 def test_an_existing_ruff_file_and_pyrefly_file_keep_their_lines_and_gain_the_floor_and_are_never_shadowed(repo: Repo) -> None:
     _python_repo(repo)
     repo.write("ruff.toml", '[lint]\nselect = ["E"]\n')
@@ -84,7 +79,6 @@ def test_an_existing_ruff_file_and_pyrefly_file_keep_their_lines_and_gain_the_fl
     assert data["tool"]["pyrefly"] == {"extends": ".config/blueprint/pyrefly.base.toml"}, "the gate reads pyrefly from the manifest"
 
 
-@pytest.mark.long
 def test_an_existing_pyproject_table_is_kept_exactly_as_written(repo: Repo) -> None:
     mine = _PYPROJECT + '\n[tool.ruff.lint]\nselect = ["E", "F"]  # my own\n'
     repo.write("pyproject.toml", mine)
@@ -95,7 +89,6 @@ def test_an_existing_pyproject_table_is_kept_exactly_as_written(repo: Repo) -> N
     assert tomllib.loads(text)["tool"]["ruff"]["lint"]["select"] == ["E", "F"]
 
 
-@pytest.mark.long
 def test_an_existing_justfile_keeps_its_recipes(repo: Repo) -> None:
     _python_repo(repo)
     repo.write("justfile", "mine:\n    echo mine\n")
@@ -103,7 +96,6 @@ def test_an_existing_justfile_keeps_its_recipes(repo: Repo) -> None:
     assert "mine:\n    echo mine\n" in (repo.root / "justfile").read_text()
 
 
-@pytest.mark.long
 def test_no_hooks_installs_no_hook_and_writes_no_hook_config(repo: Repo) -> None:
     _python_repo(repo)
     repo.fake_tool(repo.bin_dir / "prek", "ran")
@@ -115,7 +107,6 @@ def test_no_hooks_installs_no_hook_and_writes_no_hook_config(repo: Repo) -> None
     assert any(note.startswith("hooks: off") for note in init.setup_notes(repo.root, repo.env, hooks=False, beads=False))
 
 
-@pytest.mark.long
 def test_hooks_write_the_config_and_run_prek_install(repo: Repo) -> None:
     _python_repo(repo)
     repo.fake_tool(repo.bin_dir / "prek", "ran")
@@ -126,8 +117,6 @@ def test_hooks_write_the_config_and_run_prek_install(repo: Repo) -> None:
     assert "install -c .config/pre-commit-config.yaml" in (repo.bin_dir / "prek.calls").read_text().splitlines()
 
 
-@pytest.mark.long
-@pytest.mark.slow
 def test_an_existing_hook_config_is_kept(repo: Repo) -> None:
     _python_repo(repo)
     repo.write(".pre-commit-config.yaml", "repos: []\n")
@@ -136,8 +125,6 @@ def test_an_existing_hook_config_is_kept(repo: Repo) -> None:
     assert not (repo.root / ".config/pre-commit-config.yaml").exists()
 
 
-@pytest.mark.long
-@pytest.mark.slow
 def test_an_existing_hook_config_in_config_is_kept(repo: Repo) -> None:
     _python_repo(repo)
     repo.write(".config/pre-commit-config.yaml", "repos: []\n")
@@ -146,14 +133,12 @@ def test_an_existing_hook_config_in_config_is_kept(repo: Repo) -> None:
     assert not (repo.root / ".pre-commit-config.yaml").exists()
 
 
-@pytest.mark.long
 def test_the_output_ends_with_the_rows_it_could_not_set_up(repo: Repo) -> None:
     _python_repo(repo)
     assert _init(repo) == 0
     assert "stack.python-uv.python-pin" in _left(repo)
 
 
-@pytest.mark.long
 def test_a_detected_stack_with_no_profile_is_an_error(
     repo: Repo, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -164,7 +149,6 @@ def test_a_detected_stack_with_no_profile_is_an_error(
     assert not (repo.root / "justfile").exists()
 
 
-@pytest.mark.long
 def test_a_repo_with_no_detectable_stack_is_an_error_that_writes_nothing(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
     repo.write("notes.txt", "hello\n")
     assert _init(repo) == 2
@@ -179,7 +163,6 @@ def _fake(repo: Repo, name: str, version_out: str, log: bool = True) -> None:
     (repo.bin_dir / name).chmod(0o755)
 
 
-@pytest.mark.long
 def test_beads_opt_in_runs_bd_init_without_hooks_and_the_suggestion_goes(repo: Repo) -> None:
     _python_repo(repo)
     _fake(repo, "bd", "bd version 1.3.1 (abc)")
@@ -189,7 +172,6 @@ def test_beads_opt_in_runs_bd_init_without_hooks_and_the_suggestion_goes(repo: R
     assert "beads = true" not in notes
 
 
-@pytest.mark.long
 def test_beads_opt_in_in_a_linked_worktree_never_runs_bd_init_it_would_write_into_the_main_checkout(repo: Repo, tmp_path: Path) -> None:
     _python_repo(repo)
     repo.commit()
@@ -202,7 +184,6 @@ def test_beads_opt_in_in_a_linked_worktree_never_runs_bd_init_it_would_write_int
     assert not (repo.bin_dir / "bd.calls").exists() or "init" not in (repo.bin_dir / "bd.calls").read_text()
 
 
-@pytest.mark.long
 def test_without_the_flag_bd_is_never_run(repo: Repo) -> None:
     _python_repo(repo)
     _fake(repo, "bd", "bd version 1.3.1 (abc)")
@@ -210,7 +191,6 @@ def test_without_the_flag_bd_is_never_run(repo: Repo) -> None:
     assert not (repo.bin_dir / "bd.calls").exists()
 
 
-@pytest.mark.long
 def test_mise_toml_is_written_from_the_versions_of_the_tools_on_path(repo: Repo) -> None:
     _python_repo(repo)
     _fake(repo, "uv", "uv 0.13.0 (abc 2026-01-01)")
@@ -221,7 +201,6 @@ def test_mise_toml_is_written_from_the_versions_of_the_tools_on_path(repo: Repo)
     assert (repo.bin_dir / "mise.calls").read_text().splitlines()[-1] == "lock"
 
 
-@pytest.mark.long
 def test_a_labelled_release_is_pinned_whole_not_truncated(repo: Repo) -> None:
     _python_repo(repo)
     _fake(repo, "uv", "uv 0.13.0-rc.1 (abc 2026-01-01)")
@@ -229,7 +208,6 @@ def test_a_labelled_release_is_pinned_whole_not_truncated(repo: Repo) -> None:
     assert tomllib.loads((repo.root / ".config" / "mise.toml").read_text())["tools"]["uv"] == "0.13.0-rc.1"
 
 
-@pytest.mark.long
 def test_unicode_digits_or_a_bare_pair_are_no_version_to_pin(repo: Repo) -> None:
     _python_repo(repo)
     _fake(repo, "uv", "uv \uff10.\uff11\uff13.\uff10 and 0.13 (abc)")
@@ -238,7 +216,6 @@ def test_unicode_digits_or_a_bare_pair_are_no_version_to_pin(repo: Repo) -> None
     assert "uv" not in (tomllib.loads(written.read_text())["tools"] if written.exists() else {})
 
 
-@pytest.mark.long
 def test_an_existing_mise_toml_in_dot_config_is_kept(repo: Repo) -> None:
     _python_repo(repo)
     repo.write(".config/mise.toml", '[tools]\nuv = "0.9.0"\n')
@@ -248,7 +225,6 @@ def test_an_existing_mise_toml_in_dot_config_is_kept(repo: Repo) -> None:
     assert not (repo.root / "mise.toml").exists()
 
 
-@pytest.mark.long
 def test_an_existing_mise_toml_is_kept(repo: Repo) -> None:
     _python_repo(repo)
     repo.write("mise.toml", '[tools]\nuv = "0.9.0"\n')
@@ -257,7 +233,6 @@ def test_an_existing_mise_toml_is_kept(repo: Repo) -> None:
     assert (repo.root / "mise.toml").read_text() == '[tools]\nuv = "0.9.0"\n'
 
 
-@pytest.mark.long
 def test_a_tool_whose_version_cannot_be_read_stays_a_left_row(repo: Repo) -> None:
     _python_repo(repo)
     (repo.bin_dir / "git").symlink_to(shutil.which("git") or "git")
@@ -267,14 +242,12 @@ def test_a_tool_whose_version_cannot_be_read_stays_a_left_row(repo: Repo) -> Non
     assert "stack.tool-pins" in _left(repo)
 
 
-@pytest.mark.long
 def test_init_writes_no_compose_policy_for_a_repo_that_is_not_deployed(repo: Repo) -> None:
     repo.write("compose.yml", "services:\n  db:\n    image: postgres:17\n")
     _init(repo)
     assert not (repo.root / "policy/compose.rego").exists()
 
 
-@pytest.mark.long
 def test_init_writes_the_compose_policy_for_a_deployed_repo(repo: Repo) -> None:
     repo.write("compose.yml", "services:\n  db:\n    image: postgres:17\n")
     repo.write("docs/blueprint/blueprint.toml", '[profile]\nkind = "infrastructure"\ntraits = ["deployed"]\n')
@@ -282,7 +255,6 @@ def test_init_writes_the_compose_policy_for_a_deployed_repo(repo: Repo) -> None:
     assert (repo.root / "policy/compose.rego").is_file()
 
 
-@pytest.mark.long
 def test_a_fresh_uv_package_gets_none_of_the_shelfs_own_dev_deps_or_paths(repo: Repo) -> None:
     repo.write("pyproject.toml", _PYPROJECT + '\n[build-system]\nrequires = ["uv_build>=0.13.0,<0.14.0"]\nbuild-backend = "uv_build"\n')
     repo.write("uv.lock", "")
@@ -297,7 +269,6 @@ def test_a_fresh_uv_package_gets_none_of_the_shelfs_own_dev_deps_or_paths(repo: 
     assert not (repo.root / "tools").exists()
 
 
-@pytest.mark.long
 def test_a_repo_without_a_python_project_is_told_the_gate_needs_one_before_anything_is_written(repo: Repo) -> None:
     repo.write("package.json", '{"name": "x", "version": "1.0.0", "private": true}\n')
     notes = "\n".join(init.setup_notes(repo.root, repo.env, hooks=False, beads=False))
@@ -308,14 +279,12 @@ def test_a_repo_without_a_python_project_is_told_the_gate_needs_one_before_anyth
     assert "needs:" not in again
 
 
-@pytest.mark.long
 def test_the_needs_line_checks_the_project_folder_the_gate_names(repo: Repo) -> None:
     repo.write("backend/pyproject.toml", _PYPROJECT)
     repo.write("backend/uv.lock", "")
     assert "needs:" not in "\n".join(init.setup_notes(repo.root, repo.env, hooks=False, beads=False))
 
 
-@pytest.mark.long
 def test_hooks_in_a_module_folder_name_the_project_so_they_run_from_the_root(repo: Repo) -> None:
     repo.write("backend/pyproject.toml", _PYPROJECT)
     repo.write("backend/uv.lock", "")
@@ -333,7 +302,6 @@ def test_hooks_in_a_module_folder_name_the_project_so_they_run_from_the_root(rep
     assert "five `uv run` starts" in config
 
 
-@pytest.mark.long
 def test_configs_below_the_root_gain_the_floor_and_a_second_apply_writes_nothing(repo: Repo) -> None:
     repo.write("backend/pyproject.toml", _PYPROJECT + "[tool.ruff]\nline-length = 100\n")
     repo.write("backend/uv.lock", "")
@@ -372,7 +340,6 @@ _GENERATED = (
 _PNPM = '#!/bin/sh\nif [ "$1 $2" = "run build" ]; then mkdir -p dist && cp src/gen.ts dist/gen.js; fi\n'
 
 
-@pytest.mark.long
 def test_the_first_adoption_rebuilds_the_build_from_the_regenerated_sources(
     repo: Repo, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -425,7 +392,6 @@ def _hidden_debt(repo: Repo) -> None:
 _EXPOSED = "src/c/core/samples/__init__.py newly breaks import contract"
 
 
-@pytest.mark.long
 def test_the_plan_names_the_contracts_a_package_marker_newly_breaks_and_writes_nothing(repo: Repo) -> None:
     _hidden_debt(repo)
     said = "\n".join(init.plan_steps(repo.root, ("python-uv",), repo.env, hooks=False, beads=False))
@@ -435,7 +401,6 @@ def test_the_plan_names_the_contracts_a_package_marker_newly_breaks_and_writes_n
     assert not (repo.root / "src/c/core/samples/__init__.py").exists()
 
 
-@pytest.mark.long
 def test_the_adoption_keeps_the_marker_and_names_the_contract_it_newly_breaks(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
     _hidden_debt(repo)
     repo.write("pyproject.toml", _PROJECT + _ADOPTING + _PYREFLY + _CONTRACTS)

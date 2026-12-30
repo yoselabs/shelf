@@ -83,7 +83,6 @@ def test_the_plan_shows_the_import_edit_and_the_pin_move_is_not_blocked(repo: Re
     assert "would write: shelf pins to blueprint-v2" in shown
 
 
-@pytest.mark.slow
 def test_apply_renames_the_source_the_dependency_and_the_folder_and_moves_the_import_in_one_apply_and_the_second_plan_is_empty(
     repo: Repo,
 ) -> None:
@@ -107,7 +106,6 @@ def test_apply_renames_the_source_the_dependency_and_the_folder_and_moves_the_im
     assert "settings_base" not in shown
 
 
-@pytest.mark.slow
 def test_a_dependency_renamed_by_hand_with_the_old_import_left_is_still_red_and_apply_moves_the_import(repo: Repo) -> None:
     _a2kay(repo, manifest=_manifest(key="layered-config", dependency="layered-config"))
     found = _found(repo)
@@ -140,7 +138,6 @@ def test_a_site_only_an_agent_can_move_blocks_the_whole_move_with_the_steps_and_
     assert capsys.readouterr().err.rstrip().endswith("apply: nothing written")
 
 
-@pytest.mark.slow
 def test_once_the_agent_has_edited_the_sites_the_pin_moves_and_the_rows_are_gone(repo: Repo) -> None:
     _a2kay(repo, code="from settings_base.sub import A\n")
     assert _HAND in _failing(_found(repo))
@@ -210,7 +207,6 @@ def test_when_ruff_cannot_run_the_apply_puts_everything_back_and_prints_the_comm
     assert "cd backend && uv sync --locked" in shown.out + shown.err
 
 
-@pytest.mark.slow
 def test_the_sort_runs_from_the_repo_when_the_process_stands_in_another_checkout(
     repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

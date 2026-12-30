@@ -247,7 +247,6 @@ def test_no_base_runs_every_step(tmp_path: Path) -> None:
     assert runs == ["guard"]
 
 
-@pytest.mark.slow
 def test_moving_a_file_out_of_a_steps_folder_still_starts_that_step(clone: Path, tmp_path: Path) -> None:
     _put(clone, 'ui = ["ui/*"]\n')
     (clone / "ui").mkdir()
@@ -289,7 +288,6 @@ def test_a_repo_with_no_declaration_file_skips_on_the_rendered_defaults(tmp_path
     assert runs == ["typecheck"]
 
 
-@pytest.mark.slow
 def test_a_repo_list_widens_the_default_and_never_narrows_it(tmp_path: Path) -> None:
     work = _repo_with(tmp_path, 'typecheck = ["*.py"]\n', 'typecheck = ["*.cfg"]\n')
     assert inputs.declared(work)["typecheck"] == ["*.py", "*.cfg"]

@@ -132,7 +132,6 @@ A workspace is planned per `python/*`. Any other repo declares units, so `just t
 coverage = "coverage"      # or "pytest-cov"; absent: no coverage, no floor
 floor = 90                 # whole-repo percent, over every unit's data (cached ones too)
 pytest-args = ["-n", "auto", "--dist", "loadgroup", "-q"]
-marks = "not slow"         # pytest's -m expression
 env = { COVERAGE_CORE = "sysmon" }
 workers = 4                # a workspace: the xdist pool, instead of the runner sizing it to the box; budgeted tests stop competing on a busy host
 
@@ -144,10 +143,10 @@ reads = ["src/app/typescript/*.js"]   # files tests read that no import names (J
 rest = true                   # every test file and folder under the test roots that no other unit claims
 ```
 
-`marks = "not slow"` keeps `slow` tests out of the per-commit pass, not out of `check`: a second pass runs `-m slow` for each suite whose key has no slow-green
-receipt (`slow-gate-receipts.json` beside the normal receipts; the unit runner keeps no coverage data for it), so editing a slow test, or code it
-reaches, runs it, and a change the suite cannot see (docs) runs nothing. A repo whose suites have no key (a bare `tests` folder) runs slow tests only in
-`check-all`. `test-all` runs every mark and skips the pass.
+Every reached test runs in one pass, regardless of duration labels. Old `slow` and `long` markers remain accepted as inert labels;
+`[tool.blueprint.test] marks` (or `[test] marks` in blueprint.toml) is ignored and reported by `stack.removed-config-keys` for
+`blueprint apply` to delete. Existing partial-suite receipts expire because their selection keys changed. Explicit pytest
+arguments still select tests and write no receipts. `test-all` runs every suite.
 
 Inside a declared uv workspace member, `just test`, `lint`, `lint-changed`, `format`, `typecheck` and `deps` select that member, including from its subfolders. `just check` carries the invocation folder into its steps and records no whole-gate pass. Tests keep the normal suite receipts; explicit pytest arguments retain their override meaning. Partial runs never judge the workspace coverage floor. Root, workspace-root, non-member and single-project invocations keep their existing scope.
 

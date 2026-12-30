@@ -1,16 +1,13 @@
 from __future__ import annotations
 
-import io
-import json
 import os
 import signal
 import threading
 from contextlib import ExitStack, contextmanager
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol, Self, TextIO, TypedDict
+from typing import TYPE_CHECKING, Protocol, Self
 
 from gate_runner import gate_lease, machine_history
-from gate_runner.errors import GateError
 from gate_runner.notice import scrub
 from gate_runner.runner import RunResult, run_runner
 from gate_runner.slot_queue import estimate
@@ -25,7 +22,6 @@ class SlotSession:
     ) -> None:
         self.stack = ExitStack()
         self.waited: float | None = None
-        self.planned = 0
         self.notice = notice
         self.show = show
         self.wait_total = 0.0
@@ -89,10 +85,6 @@ class SlotSession:
         )
 
 
-class SeriesError(GateError, ValueError):
-    pass
-
-
 @contextmanager
 def test_signals(stop: threading.Event) -> Generator[None]:
     if threading.current_thread() is not threading.main_thread():
@@ -121,49 +113,3 @@ class RunArguments(Protocol):
     wall: float
     idle: float
     stall: float
-
-
-class _Pass(TypedDict):
-    argv: list[str]
-    plan: str
-
-
-def _passes(parse: Callable[[list[str]], RunArguments], text: str) -> list[tuple[RunArguments, str]]:
-    rows: list[_Pass] = json.loads(text)
-    if not isinstance(rows, list) or not rows:
-        message = "test-series needs a nonempty list of {argv, plan}"
-        raise SeriesError(message)
-    passes: list[tuple[RunArguments, str]] = []
-    for row in rows:
-        if not isinstance(row, dict) or not isinstance(row.get("argv"), list) or not isinstance(row.get("plan"), str):
-            message = "test-series needs test argv and a plan string"
-            raise SeriesError(message)
-        argv, plan = row["argv"], row["plan"]
-        if argv[:1] != ["test"] or not all(isinstance(word, str) for word in argv):
-            message = "test-series only accepts test commands"
-            raise SeriesError(message)
-        args = parse(argv)
-        args.runner = args.runner[1:] if args.runner[:1] == ["--"] else args.runner
-        passes.append((args, plan))
-    if len({(args.cwd, args.lease_root, args.slots) for args, _ in passes}) != 1:
-        message = "test-series passes must share cwd, lease root and slots"
-        raise SeriesError(message)
-    return passes
-
-
-def run_series(
-    parse: Callable[[list[str]], RunArguments],
-    stdin: TextIO,
-    run: Callable[[RunArguments, TextIO, SlotSession], int],
-    session: SlotSession,
-) -> int:
-    try:
-        passes = _passes(parse, stdin.read())
-    except (ValueError, KeyError, TypeError) as error:
-        session.notice(str(error))
-        return 2
-    session.planned = sum(len(plan.splitlines()) for _, plan in passes)
-    for args, plan in passes:
-        if code := run(args, io.StringIO(plan), session):
-            return code
-    return 0

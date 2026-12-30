@@ -127,7 +127,6 @@ def test_release_retries_keep_planner_keys_and_coverage_in_their_own_chain(repo:
         assert receipt.is_relative_to(repo.root / ".blueprint-replay" / "blueprint-v0.51.0")
         assert Path(child["COVERAGE_FILE"]).parent == receipt.parent
         assert child["GATE_TEST_BUDGET"] == "strict"
-        assert "--gate-runner-skip-long" not in " ".join(cmd)
         assert "--cov-append" in " ".join(cmd)
     assert runs[0][2]["COVERAGE_FILE"] == runs[1][2]["COVERAGE_FILE"]
     assert Path(runs[0][2]["COVERAGE_FILE"]).read_text(encoding="utf-8") == "kept"

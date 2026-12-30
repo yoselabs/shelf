@@ -32,7 +32,7 @@ def test_environment_selection_keeps_no_coverage_or_suite_reports(
 
     monkeypatch.setattr(subprocess, "run", execute)
     cache = tmp_path / "cache"
-    assert unit_runner.run_units(tmp_path, cache, config, ["tests"], [], marks=False, unit_keys={"app": "a" * 32}) == 0
+    assert unit_runner.run_units(tmp_path, cache, config, ["tests"], [], whole=True, unit_keys={"app": "a" * 32}) == 0
     assert len(seen) == 1
     assert not list(cache.glob("*.cov"))
     assert not passed.exists()
@@ -61,7 +61,7 @@ def test_unreadable_subprocess_data_is_named_and_cannot_increase_coverage(
     config = gate_units.Config((gate_units.Unit("app", ("tests",)),), coverage=mode, floor=50)
     cache = tmp_path / "cache"
     keys: dict[str, str] = {"app": "a" * unit_runner.KEY_LENGTH}
-    assert unit_runner.run_units(repo.root, cache, config, ["tests"], [], marks=False, unit_keys=keys) == 0
+    assert unit_runner.run_units(repo.root, cache, config, ["tests"], [], whole=True, unit_keys=keys) == 0
     captured = capfd.readouterr()
     assert "broken-child" in captured.out + captured.err
     assert unit_runner.combine(repo.root, cache, config, keys) == 0
@@ -84,7 +84,7 @@ def test_an_unreadable_cached_unit_cannot_be_omitted(repo: Repo, tmp_path: Path)
     cache = tmp_path / "cache"
     config = gate_units.Config((gate_units.Unit("app", ("tests",)),), coverage="coverage", floor=0)
     keys: dict[str, str] = {"app": "a" * unit_runner.KEY_LENGTH}
-    assert unit_runner.run_units(repo.root, cache, config, ["tests"], [], marks=False, unit_keys=keys) == 0
+    assert unit_runner.run_units(repo.root, cache, config, ["tests"], [], whole=True, unit_keys=keys) == 0
     config = gate_units.Config((*config.units, gate_units.Unit("other", ("other",))), coverage="coverage", floor=0)
     keys["other"] = "b" * unit_runner.KEY_LENGTH
     unit_runner.data_file(cache, "other", keys["other"]).write_bytes(b"broken")

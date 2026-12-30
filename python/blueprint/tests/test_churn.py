@@ -201,7 +201,6 @@ def test_a_scoped_override_on_a_check_that_never_asks_is_named(repo: Repo, scrat
     assert any("scratch.deaf" in n for n in _dead_notices(repo))
 
 
-@pytest.mark.long
 def test_a_detection_override_for_a_path_that_is_gone_is_named(repo: Repo) -> None:
     repo.write("scripts/here.sh", "#!/bin/sh\n")
     _scoped(repo, "detection", "scripts/gone.sh")

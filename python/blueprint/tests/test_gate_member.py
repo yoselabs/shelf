@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import json
 from typing import TYPE_CHECKING
 
 import pytest
@@ -132,7 +131,7 @@ def test_release_tests_from_a_member_keep_the_workspace_floor(tmp_path: Path) ->
     assert any("--cov" in word for cmd, _ in seen for word in cmd)
 
 
-def test_member_slow_pass_uses_only_the_members_normal_key(tmp_path: Path) -> None:
+def test_member_legacy_marks_keep_one_pass_with_the_members_normal_key(tmp_path: Path) -> None:
     folder = _workspace(tmp_path)
     with (folder / "pyproject.toml").open("a") as handle:
         handle.write('\n[tool.blueprint.test]\nmarks = "not slow"\n')
@@ -154,9 +153,9 @@ def test_member_slow_pass_uses_only_the_members_normal_key(tmp_path: Path) -> No
         )
         == 0
     )
-    passes = json.loads(str(seen[-1]))
-    assert len(passes) == 2
-    assert all(p["plan"].startswith("one/tests\tkey-one-") and "two/tests" not in p["plan"] for p in passes)
+    assert len(seen) == 2
+    assert str(seen[-1]).startswith("one/tests\tkey-one-")
+    assert "two/tests" not in str(seen[-1])
 
 
 def test_member_suite_uses_the_root_receipt_command_cwd_and_key(tmp_path: Path) -> None:

@@ -241,10 +241,6 @@ class _Results:
         pending = seen if stage.name == "parallel" else seen & {"quarantine"}
         self.judged = self.judged and (not pending or deferred is not None)
         self.bad.extend(Path(path).resolve() for path in deferred or ())
-        self.bad.extend(Path(path).resolve() for path in strs(outcomes.get("long_deselected")))
-        manifest = _outcomes(f"{folder}/{stage.name}.lanes.json")
-        if manifest is not None:
-            self.bad.extend(Path(path).resolve() for path in strs(manifest.get("long_deselected")))
         if output is not None:
             output("gate-runner-python: stopped early after the first test failure (GATE_TEST_FAIL_FAST=0 runs to the end)\n")
         return seen, True

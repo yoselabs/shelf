@@ -73,7 +73,6 @@ def _messy_checkout(repo: Repo) -> None:
     repo.write("untracked.txt", "u\n")
 
 
-@pytest.mark.long
 def test_the_live_checkout_git_state_is_byte_identical_after_an_audit(repo: Repo, probes: None) -> None:
     _messy_checkout(repo)
     before = _git_state(repo)
@@ -125,7 +124,6 @@ def _tree_bytes(repo: Repo) -> dict[str, bytes]:
     return {p.relative_to(repo.root).as_posix(): p.read_bytes() for p in sorted(repo.root.rglob("*")) if p.is_file()}
 
 
-@pytest.mark.long
 def test_the_real_rows_leave_the_whole_checkout_byte_identical(repo: Repo) -> None:
     repo.write("justfile", "check:\n\ttrue\n")
     repo.write(".beads/config.yaml", "issue-prefix: t\n")

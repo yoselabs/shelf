@@ -6,6 +6,8 @@
 
 ## 0.52.0
 
+- Remove the duration test tier: every reached test runs in one pass, including former `long` and `slow` tests. Partial-suite receipt keys expire; there is no slow pass or separate slow receipt. Legacy `test.marks` settings are ignored, reported by `stack.removed-config-keys` and deleted by `blueprint apply`; legacy marker labels stay accepted. Explicit pytest selection remains an override without receipts. Upgrade blueprint, gate-runner and gate-runner-python together; remove custom uses of `--gate-runner-skip-long` and `test-series`.
+
 - Ruff lint and Pyrefly checks exclude frozen sample-data fixtures at repository and project roots, including changed files, staged hooks, workspace members and frozen finding counts. Empty file lists skip the tools; imports from real code remain forbidden.
 
 - Autofix and format preserve sample-data fixtures using repository and project roots, including rule-floor adoption, comment removal, import sorting and Biome writes.
