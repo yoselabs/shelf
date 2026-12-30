@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render` sha256=2496cd0150af2daf: never edit -->
+<!-- rendered by `blueprint gate render` sha256=0045b99b0036a8c0: never edit -->
 # Constitution
 
 Extends the shelf constitution (https://github.com/yoselabs/shelf/blob/main/docs/constitution.md). On conflict this file wins
@@ -6,7 +6,7 @@ and says why. Done and no-bypass rules: the AGENTS.md block.
 
 ## Articles
 
-1. **`just check-all`** (every test) → release tag, shared-file changes, keystone beads. Otherwise `just check` (shelf ADR 0021).
+1. **`just check-all`** (every test, coverage floor) → only before a release tag. Otherwise `just check` (shelf ADR 0021).
 2. **Test first, from a scenario.** Planner writes the acceptance as Gherkin; writer implements the steps, then the code. No
    free-written unit tests → [testing.md](testing.md).
 3. **See a guard red before trusting it**: plant the violation, watch the gate fail, remove it.
@@ -14,7 +14,7 @@ and says why. Done and no-bypass rules: the AGENTS.md block.
 5. **Leave the code smaller**: delete the dead, collapse the duplicate.
 6. **No silent suppression**: fix the finding. Exception → `blueprint exception add approval <rule> --file <file> --reason "<why>"`; ask the owner in chat, one question per exception; record only their actual words with `blueprint exception yes <id> --said "<their words>"`. A tool directive in code stays bare.
 7. **Reversible → decide yourself**, record it as a bead comment starting `Assumption:`. Ask only before an irreversible step.
-8. **Decisions → ADRs** ([domain.md](domain.md)). Chat is not a record.
+8. **Decisions → `docs/adr/`** ([domain.md](domain.md)). Chat is not a record.
 9. **Compatibility is a declared phase**: `.config/blueprint.toml` `phase = "early"` | `"released"`. `early` → nothing is
    precious (code, saves, screenshots): no migrations, shims or compatibility tests.
 10. **Slice by feature.** One bead = one checkable behaviour in one feature folder + its Core contract. More → child beads,

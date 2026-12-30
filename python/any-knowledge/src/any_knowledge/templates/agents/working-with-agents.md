@@ -23,9 +23,9 @@ Both folders are git-ignored (`agents.worktrees`): no linter, test run or `git a
 - Code commit and push only on the owner's explicit yes, per request. One yes ≠ a standing yes.
 - Task sync is always allowed, including under "don't push". Push tasks sooner and more often than code; keep auto-push enabled.
 - Legwork (search, bulk edits, research reading) → Sonnet-class helpers. Judgement and design stay in the main session.
-- Helper brief: the goal, the files, what is ruled out, "do not commit".
+- Helper brief: the goal, the files, what is ruled out, the provided isolated worktree and branch; relay an owner grant to commit, else "do not commit; return the diff".
 - No TODO files, no `TODO` comments, no markdown task lists.
-- Project facts → ADRs, CONTEXT.md or a bead. Never memory files.
+- Project facts → `{{decision_dir}}/`, CONTEXT.md or a bead. Never memory files.
 - A "done" report names what was run. "Untested" and "not done" are stated, never implied.
 - A rule here blocks the task → stop and ask. Never route around it.
 

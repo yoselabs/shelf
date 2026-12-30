@@ -36,7 +36,7 @@ Stack-neutral. The stack file names the tools.
 ## Test runtime
 
 Every test runs when the change reaches its suite; no duration tier. `just check-all` runs every suite.
-Arguments to `just test` / `test-all` are an override → no receipts.
+Arguments to a test recipe are an override → no receipts. Use the commands in the stack file.
 
 One CPU limit per repo, call phase including subprocesses. Over → rerun once, alone, after the session's workers stop.
 Still over or failing → fail the run; no receipt. No marker overrides or warning mode. Wall-clock timeouts catch hangs.
