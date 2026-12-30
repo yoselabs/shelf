@@ -3,17 +3,19 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.__main__ import main
 from blueprint.model import Verdict
 from blueprint.runner import run
+from gate_runner_python.stages import Outcome, Stage
 
 from blueprint import gate_test, gate_units, unit_runner
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from blueprint.testing import Repo
 
 
@@ -30,19 +32,26 @@ def test_coverage_units_report_partial_results_and_release_runs_finish(
     stops = not whole and not disabled
     ran: list[str] = []
 
-    def execute(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
-        assert ("--maxfail=1" if stops else "--maxfail=0") in cmd
-        path = cmd[-1]
+    def execute(paths: tuple[str, ...], *, extra: list[str], **_kwargs: object) -> Outcome:
+        assert ("--maxfail=1" if stops else "--maxfail=0") in extra
+        path = paths[-1]
         ran.append(path)
-        outcome = next((word.split("=", 1)[1] for word in cmd if word.startswith("--gate-runner-outcomes=")), None)
-        if outcome:
-            Path(outcome).write_text(json.dumps({"failed": ["tests/a/test_a.py::test_bad"] if path == "tests/a" else []}), encoding="utf-8")
-        return subprocess.CompletedProcess(cmd, int(path == "tests/a"))
+        return Outcome(
+            (Stage("parallel", int(path == "tests/a"), 0, None),),
+            tests=1,
+            failed=("tests/a/test_a.py::test_bad",) if path == "tests/a" else (),
+        )
 
-    monkeypatch.setattr(subprocess, "run", execute)
     assert (
         unit_runner.run_units(
-            tmp_path, tmp_path / "cache", config, ["tests/a", "tests/b"], ["-s"], whole=whole, unit_keys={"a": "a", "b": "b"}
+            tmp_path,
+            tmp_path / "cache",
+            config,
+            ["tests/a", "tests/b"],
+            ["-s"],
+            whole=whole,
+            unit_keys={"a": "a", "b": "b"},
+            execute=execute,
         )
         == 1
     )
@@ -197,6 +206,25 @@ def test_test_processes_honor_configured_args_and_environment(repo: Repo, tmp_pa
         == 0
     )
     assert not (repo.root / "wrong.cov").exists()
+
+
+@pytest.mark.parametrize("mode", ["coverage", "pytest-cov"])
+def test_randomized_release_keeps_every_units_coverage(repo: Repo, tmp_path: Path, mode: str) -> None:
+    _app(repo)
+    repo.write(
+        "pyproject.toml",
+        _PYPROJECT.replace('coverage = "coverage"', f'coverage = "{mode}"\nrandomize = true'),
+    )
+    repo.write(
+        "tests/core/test_core.py",
+        "from app.core import add\ndef test_randomized(request):\n"
+        "    assert request.config.pluginmanager.hasplugin('randomly')\n    assert add(1, 2) == 3\n",
+    )
+    cache = tmp_path / "cache"
+    assert (
+        gate_test.run(repo.root, whole=True, receipts=tmp_path / "r.json", lease_root=tmp_path / "leases", cache=cache, env=repo.env) == 0
+    )
+    assert len(list(cache.glob("*.cov"))) == 2
 
 
 def test_noncoverage_command_puts_configured_arguments_before_cli_arguments(repo: Repo) -> None:

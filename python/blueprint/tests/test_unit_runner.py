@@ -1,9 +1,11 @@
 from __future__ import annotations
 
+import json
 import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
+from gate_runner_python.stages import Outcome, Stage
 
 from blueprint import gate_units, unit_runner
 
@@ -11,6 +13,94 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from blueprint.testing import Repo
+
+
+@pytest.mark.parametrize("mode", ["coverage", "pytest-cov"])
+@pytest.mark.parametrize("subprocesses", [False, True])
+def test_worker_coverage_matches_serial_with_subprocesses_and_lanes(
+    repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str, *, subprocesses: bool
+) -> None:
+    monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+    monkeypatch.setenv("PYTEST_PLUGINS", "pytest_cov,xdist.plugin")
+    repo.write(
+        "pyproject.toml",
+        '[project]\nname="app"\nversion="0"\n[tool.pytest.ini_options]\nmarkers=["serial", "quarantine"]\n'
+        '[tool.coverage.run]\nsource=["app"]\nbranch=true\n' + ('patch=["subprocess"]\n' if subprocesses else ""),
+    )
+    repo.write("app/__init__.py", "")
+    repo.write("app/code.py", "def used(x):\n    if x:\n        return 1\n    return 2\n\ndef missed():\n    return 3\n")
+    repo.write(
+        "tests/test_app.py",
+        "import os, subprocess, sys\nimport pytest\nfrom app.code import used\n"
+        + "\n".join(f"def test_used_{i}():\n    assert used(True) == 1\n" for i in range(36))
+        + "\ndef test_child():\n"
+        "    subprocess.run([sys.executable, '-c', 'from app.code import used; assert used(False) == 2'], check=True)\n"
+        + "\n@pytest.mark.serial\ndef test_serial(request):\n    assert not hasattr(request.config, 'workerinput')\n"
+        + "\n@pytest.mark.quarantine\ndef test_quarantine(request):\n    assert not hasattr(request.config, 'workerinput')\n"
+        + "\ndef test_pool(request):\n    assert hasattr(request.config, 'workerinput') == (os.environ['EXPECTED_POOL'] == '2')\n",
+    )
+    keys: dict[str, str] = {"app": "a" * unit_runner.KEY_LENGTH}
+    reports = []
+    for workers in (2, 1):
+        repo.write(".config/blueprint.toml", f"[test]\nworkers={workers}\n")
+        monkeypatch.setenv("EXPECTED_POOL", str(workers))
+        config = gate_units.Config((gate_units.Unit("app", ("tests",)),), coverage=mode, floor=60)
+        cache = tmp_path / f"cache-{workers}"
+        assert unit_runner.run_units(repo.root, cache, config, ["tests"], [], whole=False, unit_keys=keys) == 0
+        data = unit_runner.data_file(cache, "app", keys["app"])
+        assert data.is_file()
+        output = tmp_path / f"report-{workers}.json"
+        done = subprocess.run(
+            [*unit_runner.toolchain.for_stack("python").argv("coverage", repo.root), "json", f"--data-file={data}", f"-o{output}"],
+            cwd=repo.root,
+            check=False,
+        )
+        assert done.returncode == 0
+        reports.append(json.loads(output.read_text())["files"])
+        assert unit_runner.combine(repo.root, cache, config, keys) == 0
+        assert unit_runner.combine(repo.root, cache, gate_units.Config(config.units, coverage=mode, floor=100), keys) == 1
+    assert reports[0] == reports[1]
+    assert reports[0]["app/code.py"]["executed_lines"] == ([1, 2, 3, 4, 6] if subprocesses else [1, 2, 3, 6])
+
+
+@pytest.mark.parametrize("declared", [False, True])
+@pytest.mark.parametrize("mode", ["coverage", "pytest-cov"])
+def test_cpu_retry_keeps_worker_coverage_and_awards_the_unit(
+    repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str, *, declared: bool
+) -> None:
+    monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+    monkeypatch.setenv("PYTEST_PLUGINS", "pytest_cov,xdist.plugin")
+    passed = tmp_path / "passed"
+    monkeypatch.setenv("GATE_RUNNER_PASSED", str(passed))
+    repo.write(
+        "pyproject.toml",
+        '[project]\nname="app"\nversion="0"\n[tool.pytest.ini_options]\ntest_budget_s="10"\n'
+        '[tool.coverage.run]\nsource=["app"]\n' + ('patch=["subprocess"]\n' if declared else ""),
+    )
+    repo.write("app/__init__.py", "def used():\n    return 1\n")
+    repo.write(
+        "conftest.py",
+        "from gate_runner_python import cli_budget\n"
+        "def pytest_configure(config):\n"
+        "    cost = 1. if config.getoption('--gate-budget-rerun', default=False) else 11.\n"
+        "    cli_budget._cpu_seconds = iter([0., cost]).__next__\n",
+    )
+    repo.write(
+        "tests/test_app.py",
+        "import os, sys\nfrom app import used\n"
+        "def test_used(request):\n"
+        "    assert used() == 1\n"
+        "    if request.config.getoption('--gate-budget-rerun', default=False):\n"
+        "        assert not hasattr(request.config, 'workerinput')\n"
+        "        assert sys.gettrace() is None\n"
+        "        assert not any(k.startswith('COVERAGE_') for k in os.environ)\n",
+    )
+    config = gate_units.Config((gate_units.Unit("app", ("tests",)),), coverage=mode, floor=100, pytest_args=("-n", "2"))
+    keys: dict[str, str] = {"app": "a" * unit_runner.KEY_LENGTH}
+    cache = tmp_path / "cache"
+    assert unit_runner.run_units(repo.root, cache, config, ["tests"], [], whole=False, unit_keys=keys) == 0
+    assert passed.read_text() == "tests\n"
+    assert unit_runner.combine(repo.root, cache, config, keys) == 0
 
 
 @pytest.mark.parametrize("declared", [False, True])
@@ -26,13 +116,12 @@ def test_environment_selection_keeps_no_coverage_or_suite_reports(
     )
     seen: list[list[str]] = []
 
-    def execute(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
-        seen.append(cmd)
-        return subprocess.CompletedProcess(cmd, 0)
+    def execute(_paths: tuple[str, ...], *, extra: list[str], **_kwargs: object) -> Outcome:
+        seen.append(extra)
+        return Outcome((Stage("parallel", 0, 0, None),), tests=1)
 
-    monkeypatch.setattr(subprocess, "run", execute)
     cache = tmp_path / "cache"
-    assert unit_runner.run_units(tmp_path, cache, config, ["tests"], [], whole=True, unit_keys={"app": "a" * 32}) == 0
+    assert unit_runner.run_units(tmp_path, cache, config, ["tests"], [], whole=True, unit_keys={"app": "a" * 32}, execute=execute) == 0
     assert len(seen) == 1
     assert not list(cache.glob("*.cov"))
     assert not passed.exists()

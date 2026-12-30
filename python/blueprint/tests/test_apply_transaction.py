@@ -224,6 +224,20 @@ def test_an_adopted_repos_pin_upgrade_removes_only_unused_directives(
     }
 
 
+def test_apply_upgrade_removes_frozen_sample_counts(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    _stale_pin_and_a_legacy_part(repo, "blueprint", monkeypatch)
+    real = {"tsc:2304 src/app.ts": 1}
+    repo.write("src/app.ts", "missing;\n")
+    sample = "evals/skills/fixtures/x.py"
+    repo.write(sample, "def f(a):\n    return a\n")
+    repo.write(findings.RECORD, json.dumps(real | {f"ruff:F401 {sample}": 1, f"pyrefly:implicit-any-parameter {sample}": 3}))
+    repo.commit()
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    assert _approve(repo) in {0, 1}
+    assert json.loads((repo.root / findings.RECORD).read_text()) == real
+    assert findings.judge(repo.root, findings.Found("tsc", {("tsc:2304", "src/app.ts"): ("missing",)}), None) == 0
+
+
 def test_a_pinned_engine_that_cannot_answer_prints_its_stderr_and_the_report_exits_non_zero(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

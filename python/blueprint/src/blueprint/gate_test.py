@@ -331,7 +331,7 @@ def _arguments(repo: Path, pytest_args: str | None, *, whole: bool, measuring: b
         sys.stderr.write(f"blueprint: {message}\n")
         floor = None
     own: list[str] = []
-    if whole and config.tool(repo)[0].test.randomize:
+    if whole and not measuring and config.tool(repo)[0].test.randomize:
         own += ["-p", "randomly"]
     if floor is not None:
         own += ["--cov", "--cov-append", "--cov-report=", "--cov-fail-under=0"]
