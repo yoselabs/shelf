@@ -86,14 +86,12 @@ def reject_install(argv: object, env: object, fake_root: Path, *, local_tools: f
     raise AssertionError(message)
 
 
-def _guarded[**P, R](launch: Callable[P, R], fake_root: Path, local_tools: frozenset[str]) -> Callable[P, R]:
-    def call(*args: P.args, **kwargs: P.kwargs) -> R:
-        reject_install(
-            args[0] if args else kwargs.get("args"), kwargs.get("env"), fake_root, local_tools=local_tools, cwd=kwargs.get("cwd")
-        )
-        return launch(*args, **kwargs)
+def _guarded(real_init: Callable[..., None], fake_root: Path, local_tools: frozenset[str]) -> Callable[..., None]:
+    def init(popen: subprocess.Popen[bytes], args: object, *rest: object, **kwargs: object) -> None:
+        reject_install(args, kwargs.get("env"), fake_root, local_tools=local_tools, cwd=kwargs.get("cwd"))
+        real_init(popen, args, *rest, **kwargs)
 
-    return call
+    return init
 
 
 @pytest.fixture(name="_no_real_package_installs")
@@ -101,5 +99,6 @@ def no_real_package_installs(tmp_path_factory: pytest.TempPathFactory, request: 
     marker = request.node.get_closest_marker("local_tool_metadata")
     local_tools = frozenset(str(tool) for tool in marker.args) if marker else frozenset()
     with pytest.MonkeyPatch.context() as patch:
-        patch.setattr(subprocess, "Popen", _guarded(subprocess.Popen, tmp_path_factory.getbasetemp().parent, local_tools))
+        root = tmp_path_factory.getbasetemp().parent
+        patch.setattr(subprocess.Popen, "__init__", _guarded(subprocess.Popen.__init__, root, local_tools))
         yield
