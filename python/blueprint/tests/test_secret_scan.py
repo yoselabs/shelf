@@ -24,7 +24,6 @@ def _branch(repo: Repo) -> None:
     repo.git("branch", "--set-upstream-to=base")
 
 
-@pytest.mark.long
 def test_a_clean_tree_has_no_findings_in_every_scan(repo: Repo) -> None:
     _branch(repo)
     repo.write("a.py", "x = 1\n")
@@ -32,7 +31,6 @@ def test_a_clean_tree_has_no_findings_in_every_scan(repo: Repo) -> None:
     assert [scan(repo.root, env=repo.env) for scan in (scan_staged, scan_range, scan_full)] == [[], [], []]
 
 
-@pytest.mark.long
 def test_staged_mode_sees_the_index_and_nothing_older(repo: Repo) -> None:
     repo.write("old.py", _LEAK)
     repo.commit()
@@ -42,7 +40,6 @@ def test_staged_mode_sees_the_index_and_nothing_older(repo: Repo) -> None:
     assert [(f.file, f.rule) for f in found] == [("new.py", "aws-access-token")]
 
 
-@pytest.mark.long
 def test_range_mode_sees_commits_since_the_upstream_base(repo: Repo) -> None:
     _branch(repo)
     repo.write("leak.py", _LEAK)
@@ -50,7 +47,6 @@ def test_range_mode_sees_commits_since_the_upstream_base(repo: Repo) -> None:
     assert [f.file for f in scan_range(repo.root, env=repo.env)] == ["leak.py"]
 
 
-@pytest.mark.long
 def test_range_mode_skips_history_the_base_already_holds(repo: Repo) -> None:
     repo.write("old.py", _LEAK)
     repo.commit()
@@ -63,7 +59,6 @@ def test_range_mode_skips_history_the_base_already_holds(repo: Repo) -> None:
     assert [f.file for f in scan_full(repo.root, env=repo.env)] == ["old.py"]
 
 
-@pytest.mark.long
 @pytest.mark.parametrize("stage", ["staged", "unstaged", "untracked"])
 def test_range_mode_sees_uncommitted_work(repo: Repo, stage: str) -> None:
     _branch(repo)
@@ -77,7 +72,6 @@ def test_range_mode_sees_uncommitted_work(repo: Repo, stage: str) -> None:
     assert [f.rule for f in found] == ["aws-access-token"]
 
 
-@pytest.mark.long
 def test_range_mode_without_an_upstream_scans_everything(repo: Repo) -> None:
     repo.write("leak.py", _LEAK)
     repo.commit()
@@ -94,7 +88,6 @@ def _two_unpushed_branches(repo: Repo) -> None:
     repo.git("checkout", "-q", "-b", "work")
 
 
-@pytest.mark.long
 def test_range_mode_without_an_upstream_ignores_another_branchs_leak(repo: Repo) -> None:
     _two_unpushed_branches(repo)
     repo.write("fine.py", "x = 1\n")
@@ -103,7 +96,6 @@ def test_range_mode_without_an_upstream_ignores_another_branchs_leak(repo: Repo)
     assert [f.file for f in scan_full(repo.root, env=repo.env)] == ["other_leak.py"]
 
 
-@pytest.mark.long
 def test_range_mode_without_an_upstream_still_sees_this_branchs_leak(repo: Repo) -> None:
     _two_unpushed_branches(repo)
     repo.write("leak.py", _LEAK_TOO)
@@ -111,7 +103,6 @@ def test_range_mode_without_an_upstream_still_sees_this_branchs_leak(repo: Repo)
     assert [f.file for f in scan_range(repo.root, env=repo.env)] == ["leak.py"]
 
 
-@pytest.mark.long
 def test_range_mode_on_the_default_branch_without_an_upstream_scans_its_own_history_only(repo: Repo) -> None:
     repo.write("old.py", _LEAK)
     repo.commit()
@@ -123,7 +114,6 @@ def test_range_mode_on_the_default_branch_without_an_upstream_scans_its_own_hist
     assert [f.file for f in scan_range(repo.root, env=repo.env)] == ["old.py"]
 
 
-@pytest.mark.long
 def test_a_finding_never_carries_the_secret(repo: Repo) -> None:
     repo.write("leak.py", _LEAK)
     repo.commit()
@@ -132,7 +122,6 @@ def test_a_finding_never_carries_the_secret(repo: Repo) -> None:
     assert finding.line == 1
 
 
-@pytest.mark.long
 def test_a_missing_scanner_is_an_error_not_a_pass(repo: Repo) -> None:
     repo.write("a.py", "x = 1\n")
     repo.commit()
@@ -141,7 +130,6 @@ def test_a_missing_scanner_is_an_error_not_a_pass(repo: Repo) -> None:
         scan_full(repo.root, env=env)
 
 
-@pytest.mark.long
 def test_help_exits_zero_and_an_unknown_flag_exits_two() -> None:
     run = lambda *a: subprocess.run([sys.executable, "-m", "blueprint.secret_scan", *a], capture_output=True, text=True, check=False)  # noqa: E731
     helped = run("--help")
@@ -150,7 +138,6 @@ def test_help_exits_zero_and_an_unknown_flag_exits_two() -> None:
     assert run("--bogus").returncode == 2
 
 
-@pytest.mark.long
 def test_the_command_line_exits_one_on_a_finding_and_zero_when_clean(repo: Repo) -> None:
     repo.write("a.py", "x = 1\n")
     repo.commit()
@@ -164,7 +151,6 @@ def test_the_command_line_exits_one_on_a_finding_and_zero_when_clean(repo: Repo)
     assert "AKIAZ7VRSQ2WKNBTXPLM" not in done.stderr
 
 
-@pytest.mark.long
 def test_untracked_files_are_scanned_in_one_process_and_named_by_their_own_path(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     _branch(repo)
     for name in ("a.py", "b.py", "sub/c.py"):
@@ -181,7 +167,6 @@ def test_untracked_files_are_scanned_in_one_process_and_named_by_their_own_path(
 _ALLOW = '[extend]\nuseDefault = true\n[allowlist]\npaths = ["fixtures/"]\n'
 
 
-@pytest.mark.long
 @pytest.mark.parametrize("where", [".gitleaks.toml", ".config/gitleaks.toml"])
 def test_the_repos_gitleaks_config_is_read_from_the_root_or_from_dot_config(repo: Repo, where: str) -> None:
     repo.write(where, _ALLOW)

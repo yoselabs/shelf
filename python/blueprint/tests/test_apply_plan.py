@@ -79,7 +79,6 @@ def legacy_applied(tmp_path_factory: pytest.TempPathFactory) -> _Applied:
     return _applied(tmp_path_factory, "legacy", _legacy_part)
 
 
-@pytest.mark.long
 def test_a_digest_that_does_not_name_the_plan_writes_nothing(repo: Repo) -> None:
     _python(repo)
     before = tree_digest(repo.root)
@@ -89,14 +88,12 @@ def test_a_digest_that_does_not_name_the_plan_writes_nothing(repo: Repo) -> None
     assert tree_digest(repo.root) == before
 
 
-@pytest.mark.long
 def test_the_digest_of_the_plan_writes_the_parts_and_the_plan_shrinks(python_applied: _Applied) -> None:
     assert python_applied.done.returncode == 1, python_applied.done.stderr
     assert (python_applied.repo.root / ".config/blueprint").is_dir()
     assert python_applied.after.digest != python_applied.plan.digest
 
 
-@pytest.mark.long
 def test_the_repos_own_config_survives_an_apply(repo: Repo) -> None:
     _python(repo)
     own = '[[module]]\npath = "."\nstack = "python-uv"\n\n# the owner wrote this\n'
@@ -105,8 +102,6 @@ def test_the_repos_own_config_survives_an_apply(repo: Repo) -> None:
     assert "# the owner wrote this" in (repo.root / ".config/blueprint.toml").read_text()
 
 
-@pytest.mark.long
-@pytest.mark.slow
 def test_a_hand_edited_doc_is_overwritten_only_when_the_digest_was_read_with_it(repo: Repo) -> None:
     repo.write("pyproject.toml", PY)
     repo.write("uv.lock", "version = 1\n")
@@ -124,8 +119,6 @@ def test_a_hand_edited_doc_is_overwritten_only_when_the_digest_was_read_with_it(
     assert doc.read_text() == rendered, done.stderr + done.stdout
 
 
-@pytest.mark.long
-@pytest.mark.slow
 def test_uncommitted_work_in_a_file_apply_would_overwrite_stops_it_before_any_write(repo: Repo) -> None:
     repo.write("pyproject.toml", PY)
     repo.write("uv.lock", "version = 1\n")
@@ -152,7 +145,6 @@ def _pinned(repo: Repo, tag: str) -> None:
     repo.commit()
 
 
-@pytest.mark.long
 def test_a_stale_shelf_pin_is_part_of_the_plan_and_apply_moves_it(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -180,7 +172,6 @@ def _legacy_part(repo: Repo, *, committed: bool = True) -> None:
         repo.commit()
 
 
-@pytest.mark.long
 def test_a_legacy_part_is_a_plan_item_with_a_diff_and_apply_reconciles_it(legacy_applied: _Applied) -> None:
     repo, found, done = legacy_applied.repo, legacy_applied.plan, legacy_applied.done
     assert any(step.startswith(f"reconcile legacy part {_BASE}") for step in found.writes)
@@ -196,7 +187,6 @@ def test_a_legacy_part_is_a_plan_item_with_a_diff_and_apply_reconciles_it(legacy
     assert "-    echo the old hand-copied base" in shown
 
 
-@pytest.mark.long
 def test_a_legacy_part_git_does_not_hold_is_blocked_with_the_step_and_apply_offers_no_write_of_it(repo: Repo) -> None:
     _legacy_part(repo, committed=False)
     found = _build(repo)
@@ -207,7 +197,6 @@ def test_a_legacy_part_git_does_not_hold_is_blocked_with_the_step_and_apply_offe
     assert (repo.root / _BASE).read_text() == _LEGACY
 
 
-@pytest.mark.long
 def test_a_legacy_part_with_uncommitted_edits_is_blocked_and_apply_never_deletes_it(repo: Repo) -> None:
     _legacy_part(repo)
     edited = _LEGACY + "\nmine:\n    echo mine\n"
@@ -219,7 +208,6 @@ def test_a_legacy_part_with_uncommitted_edits_is_blocked_and_apply_never_deletes
     assert (repo.root / _BASE).read_text() == edited
 
 
-@pytest.mark.long
 def test_a_hand_edited_rendered_part_is_never_reconciled(repo: Repo) -> None:
     _python(repo)
     repo.write(".config/blueprint.toml", "")
@@ -234,7 +222,6 @@ def _build(repo: Repo) -> status.Status:
     return status.build(repo.root, repo.env, planned.run, planned.fixable)
 
 
-@pytest.mark.long
 def test_a_repo_with_a_failing_row_is_not_current(configured_applied: _Applied) -> None:
     found = configured_applied.after
     assert any(r.verdict.is_bad for r in found.run.rows)
@@ -243,7 +230,6 @@ def test_a_repo_with_a_failing_row_is_not_current(configured_applied: _Applied) 
     assert run_cli(["--repo", str(root)], cwd=root).returncode == 1
 
 
-@pytest.mark.long
 def test_apply_writes_the_workspace_init_hook_into_claude_settings(repo: Repo) -> None:
     _python(repo)
     repo.write(".config/mise.toml", "[tools]\n")
@@ -260,7 +246,6 @@ def test_apply_writes_the_workspace_init_hook_into_claude_settings(repo: Repo) -
     assert rows["agents.workspace-init-hook"].is_bad is False
 
 
-@pytest.mark.long
 def test_a_blocked_pin_is_shown_blocked_and_is_not_in_the_digest(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     _python(repo)
     repo.write(".config/blueprint.toml", "")
@@ -288,7 +273,6 @@ def _legacy_part_the_justfile_imports(repo: Repo) -> None:
     repo.commit()
 
 
-@pytest.mark.long
 def test_removing_a_legacy_part_also_drops_the_justfile_import_of_it_and_the_plan_shows_the_edit(repo: Repo) -> None:
     _legacy_part_the_justfile_imports(repo)
     found = _build(repo)
@@ -303,7 +287,6 @@ def test_removing_a_legacy_part_also_drops_the_justfile_import_of_it_and_the_pla
     assert "mine:\n    echo mine" in text
 
 
-@pytest.mark.long
 def test_the_import_edit_is_covered_by_the_digest(repo: Repo) -> None:
     _legacy_part_the_justfile_imports(repo)
     with_import = _build(repo).digest
@@ -312,7 +295,6 @@ def test_the_import_edit_is_covered_by_the_digest(repo: Repo) -> None:
     assert _build(repo).digest != with_import
 
 
-@pytest.mark.long
 def test_a_rendered_legacy_part_keeps_its_justfile_import(repo: Repo) -> None:
     _legacy_part(repo)
     repo.write("justfile", f"import '{_BASE}'\n")
@@ -321,7 +303,6 @@ def test_a_rendered_legacy_part_keeps_its_justfile_import(repo: Repo) -> None:
     assert f"import '{_BASE}'" in (repo.root / "justfile").read_text()
 
 
-@pytest.mark.long
 def test_a_second_apply_before_a_commit_says_nothing_to_write_and_exits_zero(
     legacy_applied: _Applied, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -335,7 +316,6 @@ def test_a_second_apply_before_a_commit_says_nothing_to_write_and_exits_zero(
     assert "nothing to write" in out.out
 
 
-@pytest.mark.long
 def test_a_dirty_owned_file_that_differs_from_the_render_still_refuses(legacy_applied: _Applied, tmp_path: Path) -> None:
     repo = copy_of(legacy_applied.repo, tmp_path / "copy")
     path = repo.root / _BASE

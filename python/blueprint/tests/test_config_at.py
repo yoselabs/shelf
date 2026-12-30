@@ -45,13 +45,11 @@ _NAME = st.from_regex(r"[a-z]{1,6}", fullmatch=True)
 _FILES = st.lists(st.lists(_NAME, min_size=1, max_size=3).map("/".join), max_size=6)
 
 
-@pytest.mark.long
 @given(files=_FILES)
 def test_a_pattern_that_reaches_everything_leaves_no_gap(files: list[str]) -> None:
     assert gap(["**"], files, ".") == []
 
 
-@pytest.mark.long
 @given(files=_FILES)
 def test_with_no_pattern_every_top_name_is_a_gap(files: list[str]) -> None:
     top = {f"{f.split('/', 1)[0]}/*" if "/" in f else f for f in files}

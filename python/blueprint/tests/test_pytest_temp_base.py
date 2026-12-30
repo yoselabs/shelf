@@ -4,7 +4,6 @@ import getpass
 import os
 from typing import TYPE_CHECKING
 
-import pytest
 from blueprint.concerns.python.pytest_temp import count_files
 from blueprint.model import Verdict
 from blueprint.runner import run, run_audit
@@ -12,6 +11,7 @@ from blueprint.runner import run, run_audit
 if TYPE_CHECKING:
     from pathlib import Path
 
+    import pytest
     from blueprint.testing import Repo
 
 _ROW = "stack.pytest-temp-base"
@@ -30,12 +30,10 @@ def _row(repo: Repo, tmp: Path, *, files: int, threshold: int = 50):
     return {r.id: r for r in run_audit(repo.root, concern="stack", env=env).rows}[_ROW]
 
 
-@pytest.mark.long
 def test_a_small_temp_base_passes(repo: Repo, tmp_path: Path) -> None:
     assert _row(repo, tmp_path / "t", files=5).verdict is Verdict.PASSING
 
 
-@pytest.mark.long
 def test_a_temp_base_over_the_threshold_fails_with_the_clear_command(repo: Repo, tmp_path: Path) -> None:
     row = _row(repo, tmp_path / "t", files=60)
     assert row.verdict is Verdict.FAILING
@@ -43,7 +41,6 @@ def test_a_temp_base_over_the_threshold_fails_with_the_clear_command(repo: Repo,
     assert "rm -rf" in row.remediation
 
 
-@pytest.mark.long
 def test_the_row_is_left_out_of_the_per_commit_run(repo: Repo, tmp_path: Path) -> None:
     _row(repo, tmp_path / "t", files=1)
     assert _ROW not in {r.id for r in run(repo.root, concern="stack", env=repo.env).rows}

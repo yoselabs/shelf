@@ -32,7 +32,6 @@ def test_gate_rules_are_exact_and_stack_scoped(stacks: tuple[str, ...], expected
     assert not any(tool_manifest.widened(rule) for rule in expected)
 
 
-@pytest.mark.long
 @pytest.mark.parametrize(
     ("project", "folder"), [(None, "."), ("pyproject.toml", "."), ("uv.lock", "."), ("pyproject.toml", "python"), ("uv.lock", "python")]
 )
@@ -63,7 +62,6 @@ def test_gate_apply_appends_only_missing_rules_and_keeps_settings(repo: Repo, pr
     assert (repo.root / _SETTINGS).read_text() == first
 
 
-@pytest.mark.long
 def test_gate_apply_creates_settings_when_additions_request_them(repo: Repo) -> None:
     repo.write(".config/blueprint.toml", '[settings]\nallow = ["Bash(custom:*)"]\n')
     assert _gate_verdict(repo) is Verdict.NOT_SET_UP
@@ -90,7 +88,6 @@ def test_read_only_row_accepts_gate_rules_and_leaves_hand_added_check_wildcards(
     assert _gate_verdict(repo, "agents.read-only-allowlist") is Verdict.PASSING
 
 
-@pytest.mark.long
 @pytest.mark.parametrize("project", [None, "pyproject.toml", "uv.lock"])
 def test_fresh_workspace_hook_settings_already_pass_both_allowlists(repo: Repo, project: str | None) -> None:
     repo.write(".config/mise.toml", "[tools]\n")

@@ -75,7 +75,6 @@ def test_apply_with_a_blocked_pin_refuses_as_a_whole_naming_the_decision_and_wri
     assert repo.git("status", "--porcelain") == ""
 
 
-@pytest.mark.long
 def test_the_pin_that_moves_is_synced_before_the_final_render_so_the_new_engine_renders(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -97,7 +96,6 @@ def test_the_pin_that_moves_is_synced_before_the_final_render_so_the_new_engine_
     assert tags == ['tag="blueprint-v2"']
 
 
-@pytest.mark.long
 def test_a_receipt_that_does_not_match_the_bytes_on_disk_fails_the_apply_and_puts_everything_back(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:

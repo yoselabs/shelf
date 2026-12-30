@@ -3,7 +3,6 @@ from __future__ import annotations
 from fnmatch import fnmatchcase
 from typing import TYPE_CHECKING
 
-import pytest
 from blueprint.plugins import DEFAULTS, Plugin, load_plugins, owners_of, resolve
 from blueprint.runner import run
 
@@ -73,7 +72,6 @@ def test_switching_beads_off_removes_every_beads_row_and_says_so(repo: Repo) -> 
     assert any(n.startswith("plugin `beads` is not asked: switched off") for n in notices)
 
 
-@pytest.mark.long
 def test_switching_git_hooks_off_switches_off_what_requires_it(repo: Repo) -> None:
     ids, notices, _ = _rows_with(repo, "[plugins]\ngit-hooks = false\n")
     assert not {i for i in ids if i.startswith(("hooks.", "backlog."))}
@@ -81,7 +79,6 @@ def test_switching_git_hooks_off_switches_off_what_requires_it(repo: Repo) -> No
     assert any("plugin `gate` is not asked: requires git-hooks" in n for n in notices)
 
 
-@pytest.mark.long
 def test_an_unknown_plugin_or_a_non_boolean_switch_is_a_problem(repo: Repo) -> None:
     _, _, problems = _rows_with(repo, '[plugins]\nnope = false\nbeads = "no"\n')
     assert any("'nope' is not a plugin" in p for p in problems)

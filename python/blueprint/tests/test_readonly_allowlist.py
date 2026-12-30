@@ -4,7 +4,6 @@ import json
 import re
 from typing import TYPE_CHECKING
 
-import pytest
 from blueprint.config import parse_state
 from blueprint.model import Verdict
 from blueprint.readonly_allowlist import render_allow, render_permissions
@@ -114,7 +113,6 @@ def test_a_repo_with_no_agent_settings_and_no_additions_is_not_asked_for_the_all
     assert _verdict(repo) is Verdict.NOT_APPLICABLE
 
 
-@pytest.mark.long
 def test_settings_missing_a_base_rule_fail_and_apply_adds_only_the_missing_rules(repo: Repo) -> None:
     repo.write(_SETTINGS, json.dumps({"permissions": {"allow": ["Bash(ls:*)", "Bash(just check:*)"]}, "env": {"A": "1"}}))
     repo.write(".config/blueprint.toml", '[settings]\nallow = ["Bash(just test:*)"]\n')
@@ -132,7 +130,6 @@ def test_settings_missing_a_base_rule_fail_and_apply_adds_only_the_missing_rules
     assert (repo.root / _SETTINGS).read_text() == first
 
 
-@pytest.mark.long
 def test_the_plan_lists_the_allowlist_item_with_its_diff(repo: Repo) -> None:
     repo.write(_SETTINGS, "{}\n")
     repo.commit()
@@ -150,7 +147,6 @@ def test_a_settings_file_that_is_not_an_object_is_left_to_its_owner(repo: Repo) 
     assert not apply.apply(repo.root, _ROW, yes=True, env=repo.env).applied
 
 
-@pytest.mark.long
 def test_a_settings_file_born_from_the_workspace_hook_already_carries_the_allowlist(repo: Repo) -> None:
     repo.write(".config/mise.toml", "[tools]\n")
     repo.commit()

@@ -40,15 +40,8 @@ class Config:
     floor: float | None = None
     pytest_args: tuple[str, ...] = ()
     env: dict[str, str] = field(default_factory=dict)
-    marks: str = ""
     problems: tuple[str, ...] = ()
     test_roots: tuple[str, ...] = ("tests",)
-
-    def arguments(self) -> list[str]:
-        return [*self.pytest_args, *(["-m", self.marks] if self.marks else [])]
-
-    def every_mark(self) -> list[str]:
-        return list(self.pytest_args)
 
     def unit_of(self, path: str) -> Unit | None:
         return next((u for u in self.units if path in u.paths), None)
@@ -74,7 +67,6 @@ def read_config(repo: Path) -> Config:
         test.floor,
         test.pytest_args,
         dict(test.env),
-        test.marks,
         tuple(problems),
         roots,
     )
@@ -305,12 +297,12 @@ def _project_part(repo: Path, config: Config, reader: Reader) -> str:
         "coverage": tool.get("coverage", {}),
         "uv": tool.get("uv", {}),
     }
-    seen["blueprint-test"] = {"pytest-args": config.pytest_args, "env": config.env, "marks": config.marks, "skip-long": True}
+    seen["blueprint-test"] = {"pytest-args": config.pytest_args, "env": config.env}
     return json.dumps(seen, sort_keys=True, default=repr)
 
 
 def with_settings(plan: str, settings: Config) -> str:
-    seen = json.dumps([settings.pytest_args, settings.env, settings.marks, "skip-long"], sort_keys=True)
+    seen = json.dumps([settings.pytest_args, settings.env], sort_keys=True)
     digest = hashlib.sha256(seen.encode()).hexdigest()[:12]
     lines = (line.partition("\t") for line in plan.splitlines())
     return "".join(f"{path}\t{key}-{digest}\n" if key else f"{path}\t\n" for path, _, key in lines if path)

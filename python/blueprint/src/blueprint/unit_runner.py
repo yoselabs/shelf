@@ -47,12 +47,6 @@ def cached(cache: Path, config: gate_units.Config, unit_keys: dict[str, str]) ->
     return {f"{u.name}:{unit_keys[u.name]}" for u in config.units if data_file(cache, u.name, unit_keys[u.name]).is_file()}
 
 
-def _selection(config: gate_units.Config, *, marks: bool, only: str) -> list[str]:
-    if only:
-        return [*config.every_mark(), "-m", only]
-    return config.arguments() if marks else config.every_mark()
-
-
 def _command(repo: Path, mode: str, pytest_args: list[str], paths: tuple[str, ...]) -> list[str]:
     pytest_args = ["-p", "gate_runner_python.lanes_plugin", *pytest_args]
     if mode == "pytest-cov":
@@ -125,8 +119,7 @@ class _Units:
     cache: Path
     config: gate_units.Config
     pytest_args: list[str]
-    marks: bool
-    only: str
+    whole: bool
     reports: _UnitReports
 
     def run(self, unit: gate_units.Unit, todo: tuple[str, ...], key: str) -> int:
@@ -139,9 +132,9 @@ class _Units:
                 if k not in {"GATE_RUNNER_PASSED", "GATE_RUNNER_FAILURES"}
             }
             options = [
-                *_selection(self.config, marks=self.marks, only=self.only),
+                *self.config.pytest_args,
                 *self.pytest_args,
-                failure_limit(env, whole=not self.marks),
+                failure_limit(env, whole=self.whole),
                 f"--gate-runner-outcomes={outcomes}",
             ]
             command = _command(self.repo, self.config.coverage, options, todo)
@@ -149,12 +142,12 @@ class _Units:
             unfiltered = pytest_unfiltered(env)
             if unfiltered:
                 self.reports.failures(todo, outcomes)
-            if done.returncode != 0 and not (done.returncode == _NO_TESTS and (self.marks or self.only)):
+            if done.returncode != 0 and not (done.returncode == _NO_TESTS and not self.whole):
                 return done.returncode
             if not unfiltered:
                 return 0
-            filtered = any(arg not in {"--gate-runner-skip-long", "--maxfail=0", "--maxfail=1"} for arg in self.pytest_args)
-            if self.only or filtered:
+            filtered = any(arg not in {"--maxfail=0", "--maxfail=1"} for arg in self.pytest_args)
+            if filtered:
                 self.reports.completed(todo, partial=partial)
                 return 0
             if partial:
@@ -177,14 +170,13 @@ def run_units(
     paths: list[str],
     pytest_args: list[str],
     *,
-    marks: bool,
+    whole: bool,
     unit_keys: dict[str, str] | None = None,
-    only: str = "",
 ) -> int:
     cache.mkdir(parents=True, exist_ok=True)
     unit_keys = unit_keys if unit_keys is not None else gate_units.keys(repo, config)
     reports = _UnitReports(os.environ.get("GATE_RUNNER_PASSED"), os.environ.get("GATE_RUNNER_FAILURES"))
-    runner = _Units(repo, cache, config, pytest_args, marks, only, reports)
+    runner = _Units(repo, cache, config, pytest_args, whole, reports)
     code = 0
     for unit in config.units:
         declared = [posixpath.normpath(p) for p in unit.paths]
@@ -193,7 +185,7 @@ def run_units(
             continue
         if failed := runner.run(unit, todo, unit_keys[unit.name]):
             code = failed
-            if failure_limit({**os.environ, **config.env}, whole=not marks) == "--maxfail=1":
+            if failure_limit({**os.environ, **config.env}, whole=whole) == "--maxfail=1":
                 sys.stderr.write("blueprint: stopped early after the first test failure (GATE_TEST_FAIL_FAST=0 runs to the end)\n")
                 return code
     return code
@@ -235,8 +227,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--pytest-args", default="")
     parser.add_argument("--keys", default="", help="the units' keys as JSON, computed by the caller (default: computed here)")
-    parser.add_argument("--only", default="", help="run just this mark expression (the slow pass); keeps no coverage data")
-    parser.add_argument("--whole", action="store_true", help="run every mark: the release run")
+    parser.add_argument("--whole", action="store_true", help="run every unit to completion: the release run")
     parser.add_argument("paths", nargs="+")
     args = parser.parse_args(argv)
     config = gate_units.load(args.repo)
@@ -249,9 +240,8 @@ def main(argv: list[str] | None = None) -> int:
         config,
         args.paths,
         shlex.split(args.pytest_args),
-        marks=not args.whole,
+        whole=args.whole,
         unit_keys=json.loads(args.keys) if args.keys else None,
-        only=args.only,
     )
 
 

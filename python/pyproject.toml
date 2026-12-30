@@ -319,7 +319,6 @@ testpaths = [
 # lane with SHELF_REQUIRE_BROWSER=1 where a non-launching engine is a hard fail.
 addopts = '-ra --import-mode=importlib --strict-markers -p no:randomly -m "not browser and not engines"'
 markers = [
-    "long: costs seconds (real tools, full apply or upgrade lifecycles, sweeps). Left out of `just check`; run with `just test -m long`, and by the release run.",
     "engines: runs a real speech engine (any-stt: FluidAudio, parakeet-mlx) on a real clip named by ANY_STT_CLIP; needs GB of model weights, so it is opt-in and excluded from the default run; `-m engines` runs it and each test skips when its engine or input is missing.",
     "contract: a scenario of a package's contract suite that runs the same steps against the real implementation and its in-memory fake (git-porcelain's RealRepo and FakeRepo), so the fake cannot drift. Runs in the default gate and in `just check`; `-m contract` runs just this lane.",
     "real_only: a contract scenario that only the real implementation can run: it names a fidelity gap of the in-memory fake (git-porcelain's FakeRepo), which the suite leaves out of the fake run.",

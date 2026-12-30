@@ -363,12 +363,11 @@ def test_hidden_output_needs_no_exception_only_when_the_gate_proves_it(repo: Rep
     ].evidence
 
 
-@pytest.mark.slow
 @pytest.mark.parametrize(
     ("spelling", "newline"),
     [("inline", "\r\n")]
     + [
-        pytest.param(spelling, newline, marks=pytest.mark.long)
+        (spelling, newline)
         for spelling, newline in (("inline", "\n"), ("table", "\n"), ("table", "\r\n"), ("dotted", "\n"), ("dotted", "\r\n"))
     ],
 )

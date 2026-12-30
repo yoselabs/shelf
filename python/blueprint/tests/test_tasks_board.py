@@ -5,7 +5,6 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING
 
-import pytest
 from blueprint.tasks_board import board
 from hypothesis import given
 from hypothesis import strategies as st
@@ -78,7 +77,6 @@ def test_text_is_escaped() -> None:
     assert "<script>alert" not in _page(_bead("a-1", title="<script>alert(1)</script>"))
 
 
-@pytest.mark.long
 def test_help_exits_zero_and_changes_nothing() -> None:
     done = subprocess.run(
         [sys.executable, "-I", "-m", "blueprint.tasks_board", "--help"], capture_output=True, text=True, check=False, timeout=60

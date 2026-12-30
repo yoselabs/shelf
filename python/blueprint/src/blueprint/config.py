@@ -64,7 +64,6 @@ class TestConfig:
     floor: float | None = None
     pytest_args: tuple[str, ...] = ()
     env: dict[str, str] = field(default_factory=dict[str, str])
-    marks: str = ""
     randomize: bool = False
     workers: int | None = None
     units: dict[str, UnitConfig] = field(default_factory=dict[str, UnitConfig])
@@ -313,7 +312,6 @@ def _test_table(t: Table) -> TestConfig:
         t.number("floor"),
         t.texts("pytest-args"),
         t.texts_map("env"),
-        t.text("marks"),
         t.flag("randomize"),
         t.count("workers"),
         {name: _unit(units.table(name)) for name in units.names()},
@@ -489,4 +487,4 @@ def problems(repo: Path, *, agent_slots: set[str] | None = None) -> list[str]:
     found = [line(name, p) for p in unknown if p.path not in config_removed.removed()]
     tool_unknown = parse_tool(_pyproject(repo))[1]
     label = manifest(repo).relative_to(repo).as_posix()
-    return found + [line(label, p) for p in tool_unknown]
+    return found + [line(label, p) for p in tool_unknown if p.path.removeprefix("tool.blueprint.") not in config_removed.removed()]

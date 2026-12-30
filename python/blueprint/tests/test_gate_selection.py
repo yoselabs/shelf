@@ -93,7 +93,6 @@ def test_a_named_path_no_unit_holds_is_refused(repo: Repo, capsys: pytest.Captur
     assert "elsewhere/test_e.py" in capsys.readouterr().err
 
 
-@pytest.mark.long
 def test_the_unit_runner_runs_a_named_file_and_stores_no_data_for_it(repo: Repo) -> None:
     _units(repo)
     repo.write("tests/a/test_other.py", "def test_other():\n    assert False\n")

@@ -4,6 +4,8 @@ AI-facing only: one line per contract-shape change, arrow notation.
 
 ## 0.8.0
 
+- Agent testing template → every reached test runs together, with no slow or long tier; suite selection and the single CPU limit remain.
+
 - Document the single call-phase CPU limit, one isolated rerun and failure without a receipt; markers cannot raise the limit.
 
 - Agent templates → test paths relative to the Python project; preflight after the first implementation file and before reporting.

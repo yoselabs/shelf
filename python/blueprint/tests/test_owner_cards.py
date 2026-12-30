@@ -56,7 +56,6 @@ def _hiding_helpers(repo: Repo) -> None:
     repo.commit()
 
 
-@pytest.mark.long
 def test_service_structure_prints_the_layout_problem_and_offers_no_move(repo: Repo) -> None:
     _misplaced_package(repo)
     card = _card(_plan(repo), "layout.service-structure")
@@ -69,7 +68,6 @@ def test_service_structure_prints_the_layout_problem_and_offers_no_move(repo: Re
     assert len(card.encode()) <= _BUDGET
 
 
-@pytest.mark.long
 def test_hidden_files_prints_the_hidden_path_and_the_command(repo: Repo) -> None:
     _hiding_helpers(repo)
     card = _card(_plan(repo), "stack.hidden-files")
@@ -82,8 +80,6 @@ def test_hidden_files_prints_the_hidden_path_and_the_command(repo: Repo) -> None
     assert len(card.encode()) <= _BUDGET
 
 
-@pytest.mark.long
-@pytest.mark.slow
 def test_hidden_files_names_an_allow_entry_that_ran_out_without_splitting_its_text(repo: Repo) -> None:
     _hiding_helpers(repo)
     repo.write(".config/hidden-files/allow.toml", '[allow]\n"ui/tests/support" = { reason = "data", until = 2026-01-01 }\n')

@@ -127,7 +127,6 @@ def test_two_worktrees_never_share_a_log_folder(fake: str, repo: Git, tmp_path: 
     assert "/worktrees/" in os.path.realpath(two)
 
 
-@pytest.mark.slow
 def test_a_summary_exists_after_a_green_run_and_after_a_red_one(fake: str, tmp_path: Path) -> None:
     green = _run(fake, "ok")
     body = json.loads((tmp_path / "gate-logs" / "summary.json").read_text())

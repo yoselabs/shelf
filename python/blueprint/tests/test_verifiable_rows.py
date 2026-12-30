@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import pytest
 from blueprint.concerns.python import verifiable
 from blueprint.model import Verdict
 from blueprint.runner import run
@@ -38,7 +37,6 @@ def test_a_missing_unused_coroutine_fails_and_is_named(repo: Repo) -> None:
     assert "unused-coroutine" in row.evidence
 
 
-@pytest.mark.long
 def test_a_kind_turned_off_fails_each_required_kind(repo: Repo) -> None:
     for kind in verifiable.PYREFLY_KINDS:
         kept = [k for k in verifiable.PYREFLY_KINDS if k != kind]
@@ -66,7 +64,6 @@ def test_all_passes_too(repo: Repo) -> None:
     assert _row(repo, _RUFF, _ruff('["ALL"]')).verdict is Verdict.PASSING
 
 
-@pytest.mark.long
 def test_dropping_any_one_family_fails_naming_its_rules(repo: Repo) -> None:
     for family, codes in {"B": "B023", "RUF": "RUF012", "PLW": "PLW0603", "A": "A001", "F": "F811", "ASYNC": "ASYNC"}.items():
         families = [f for f in ("A", "ASYNC", "B", "F", "PLW", "RUF") if f != family]

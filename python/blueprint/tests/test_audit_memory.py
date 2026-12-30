@@ -51,7 +51,6 @@ def _rows(found: runner.Run) -> list[tuple[str, str, str]]:
     return [(r.id, r.verdict.name, r.evidence) for r in found.rows]
 
 
-@pytest.mark.long
 def test_only_the_checks_that_read_a_written_file_are_judged_again(repo: Repo, probes: None) -> None:
     repo.write("pyproject.toml", PY)
     repo.write("a.txt", "one")
@@ -68,7 +67,6 @@ def test_only_the_checks_that_read_a_written_file_are_judged_again(repo: Repo, p
     assert _rows(second) == _rows(runner.run(repo.root, env=repo.env))
 
 
-@pytest.mark.long
 def test_a_check_that_looked_into_a_folder_is_judged_again_for_a_file_created_in_it(repo: Repo, probes: None) -> None:
     repo.write("pyproject.toml", PY)
     repo.commit()
@@ -81,7 +79,6 @@ def test_a_check_that_looked_into_a_folder_is_judged_again_for_a_file_created_in
     assert _rows(second) == _rows(runner.run(repo.root, env=repo.env))
 
 
-@pytest.mark.long
 def test_a_written_state_file_voids_every_answer(repo: Repo, probes: None) -> None:
     repo.write("pyproject.toml", PY)
     repo.commit()
@@ -92,7 +89,6 @@ def test_a_written_state_file_voids_every_answer(repo: Repo, probes: None) -> No
     assert memory.reused == 0
 
 
-@pytest.mark.long
 def test_the_whole_registry_agrees_with_a_full_judgment_after_a_write(repo: Repo) -> None:
     repo.write("pyproject.toml", PY)
     repo.write("uv.lock", "version = 1\n")
@@ -107,8 +103,6 @@ def test_the_whole_registry_agrees_with_a_full_judgment_after_a_write(repo: Repo
     assert _rows(second) == _rows(runner.run(repo.root, env=repo.env))
 
 
-@pytest.mark.long
-@pytest.mark.slow
 def test_a_plan_that_writes_nothing_judges_once(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     repo.write("pyproject.toml", PY)
     repo.write("uv.lock", "version = 1\n")

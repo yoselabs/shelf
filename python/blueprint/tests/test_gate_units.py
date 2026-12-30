@@ -17,9 +17,9 @@ if TYPE_CHECKING:
     from blueprint.testing import Repo
 
 
-@pytest.mark.parametrize(("marks", "disabled"), [(False, False), (False, True), (True, False), (True, True)])
+@pytest.mark.parametrize(("whole", "disabled"), [(False, False), (False, True), (True, False), (True, True)])
 def test_coverage_units_report_partial_results_and_release_runs_finish(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, marks: bool, disabled: bool
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, whole: bool, disabled: bool
 ) -> None:
     passed = tmp_path / "passed"
     failed = tmp_path / "failed.json"
@@ -27,7 +27,7 @@ def test_coverage_units_report_partial_results_and_release_runs_finish(
     monkeypatch.setenv("GATE_RUNNER_FAILURES", str(failed))
     monkeypatch.setenv("GATE_TEST_FAIL_FAST", "0" if disabled else "1")
     config = gate_units.Config((gate_units.Unit("a", ("tests/a",)), gate_units.Unit("b", ("tests/b",))), coverage="coverage")
-    stops = marks and not disabled
+    stops = not whole and not disabled
     ran: list[str] = []
 
     def execute(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
@@ -42,7 +42,7 @@ def test_coverage_units_report_partial_results_and_release_runs_finish(
     monkeypatch.setattr(subprocess, "run", execute)
     assert (
         unit_runner.run_units(
-            tmp_path, tmp_path / "cache", config, ["tests/a", "tests/b"], ["-s"], marks=marks, unit_keys={"a": "a", "b": "b"}
+            tmp_path, tmp_path / "cache", config, ["tests/a", "tests/b"], ["-s"], whole=whole, unit_keys={"a": "a", "b": "b"}
         )
         == 1
     )
@@ -128,8 +128,6 @@ def test_test_configuration_and_parent_initializers_invalidate_keys(repo: Repo, 
     assert all(_keys(repo)[name] != before[name] for name in before)
 
 
-@pytest.mark.long
-@pytest.mark.slow
 def test_filtered_run_cannot_supply_a_plain_runs_coverage(repo: Repo, tmp_path: Path) -> None:
     _app(repo)
     repo.write("tests/core/test_core.py", "def test_ok():\n    assert True\n\ndef test_bad():\n    assert False\n")
@@ -155,10 +153,8 @@ def test_filtered_run_cannot_supply_a_plain_runs_coverage(repo: Repo, tmp_path: 
     [
         ('pytest-args = ["-n", "auto", "--dist", "loadgroup", "-q"]', "pytest_args", ("-n", "auto", "--dist", "loadgroup", "-q")),
         ('env = { COVERAGE_CORE = "sysmon" }', "env", {"COVERAGE_CORE": "sysmon"}),
-        ('marks = "not slow"', "marks", "not slow"),
         ('pytest-args = "-q"', "pytest_args", ()),
         ('env = "wrong"', "env", {}),
-        ('marks = ["slow"]', "marks", ""),
     ],
 )
 def test_test_settings_load_valid_values_and_ignore_wrong_types(repo: Repo, setting: str, attribute: str, expected: object) -> None:
@@ -172,7 +168,7 @@ def test_test_settings_load_valid_values_and_ignore_wrong_types(repo: Repo, sett
     assert getattr(config, attribute) == expected
 
 
-@pytest.mark.parametrize("setting", ['pytest-args = ["-q"]', 'env = { COVERAGE_CORE = "sysmon" }', 'marks = "not slow"'])
+@pytest.mark.parametrize("setting", ['pytest-args = ["-q"]', 'env = { COVERAGE_CORE = "sysmon" }'])
 def test_test_settings_change_every_units_key(repo: Repo, setting: str) -> None:
     _app(repo)
     before = _keys(repo)
@@ -181,12 +177,10 @@ def test_test_settings_change_every_units_key(repo: Repo, setting: str) -> None:
     assert all(after[name] != before[name] for name in before)
 
 
-@pytest.mark.long
 @pytest.mark.parametrize("mode", ["coverage", "pytest-cov", ""])
-@pytest.mark.slow
-def test_test_processes_honor_configured_args_marks_and_environment(repo: Repo, tmp_path: Path, mode: str) -> None:
+def test_test_processes_honor_configured_args_and_environment(repo: Repo, tmp_path: Path, mode: str) -> None:
     _app(repo)
-    settings = '\npytest-args = ["-q", "--override-ini=markers=skipme: excluded"]\nmarks = "not skipme"'
+    settings = '\npytest-args = ["-q", "--override-ini=markers=skipme: excluded", "-m", "not skipme"]'
     settings += '\nenv = { BLUEPRINT_TEST_VALUE = "configured", COVERAGE_FILE = "wrong.cov" }'
     manifest = _PYPROJECT.replace('coverage = "coverage"', f'coverage = "{mode}"').replace("floor = 50", "floor = 50" + settings)
     repo.write("pyproject.toml", manifest)
@@ -207,10 +201,10 @@ def test_test_processes_honor_configured_args_marks_and_environment(repo: Repo, 
 
 def test_noncoverage_command_puts_configured_arguments_before_cli_arguments(repo: Repo) -> None:
     _app(repo)
-    manifest = _PYPROJECT.replace('coverage = "coverage"', 'pytest-args = ["-q"]\nmarks = "not slow"')
+    manifest = _PYPROJECT.replace('coverage = "coverage"', 'pytest-args = ["-q"]')
     repo.write("pyproject.toml", manifest)
     _, command = gate_test.commands(repo.root, whole=False, receipts=None, lease_root=None, pytest_args="-v")
-    assert command[-1] == "--pytest-args=-q -m 'not slow' -v"
+    assert command[-1] == "--pytest-args=-q -v"
 
 
 def test_a_change_to_shared_code_reruns_every_unit_that_reaches_it(repo: Repo) -> None:
@@ -261,17 +255,15 @@ def test_the_cache_lives_in_the_shared_git_directory_one_folder_per_checkout(rep
     assert where.name != "gate-coverage"
 
 
-@pytest.mark.long
-@pytest.mark.slow
 def test_a_skipped_unit_still_counts_toward_the_floor(repo: Repo, tmp_path: Path) -> None:
     _app(repo)
     config = gate_units.load(repo.root)
     assert config is not None
     cache = tmp_path / "cache"
-    assert unit_runner.run_units(repo.root, cache, config, ["tests/core", "tests/ui"], [], marks=True) == 0
+    assert unit_runner.run_units(repo.root, cache, config, ["tests/core", "tests/ui"], [], whole=False) == 0
     assert unit_runner.cached(cache, config, _keys(repo)) == {f"{n}:{k}" for n, k in _keys(repo).items()}
     repo.write("src/app/ui/view.py", "from app.core import add\n\ndef show():\n    return add(1, 1)\n# edit\n")
-    assert unit_runner.run_units(repo.root, cache, config, ["tests/ui"], [], marks=True) == 0
+    assert unit_runner.run_units(repo.root, cache, config, ["tests/ui"], [], whole=False) == 0
     out = subprocess.run(
         [sys.executable, "-m", "coverage", "report", "--data-file", str(next(cache.glob("core-*.cov")))],
         cwd=repo.root,
@@ -283,7 +275,6 @@ def test_a_skipped_unit_still_counts_toward_the_floor(repo: Repo, tmp_path: Path
     assert unit_runner.combine(repo.root, cache, config) == 0
 
 
-@pytest.mark.long
 def test_a_failing_unit_caches_nothing_and_stops_the_run(repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("GATE_TEST_FAIL_FAST", "1")
     _app(repo)
@@ -291,12 +282,10 @@ def test_a_failing_unit_caches_nothing_and_stops_the_run(repo: Repo, tmp_path: P
     config = gate_units.load(repo.root)
     assert config is not None
     cache = tmp_path / "cache"
-    assert unit_runner.run_units(repo.root, cache, config, ["tests/core", "tests/ui"], [], marks=True) != 0
+    assert unit_runner.run_units(repo.root, cache, config, ["tests/core", "tests/ui"], [], whole=False) != 0
     assert not list(cache.glob("*.cov"))
 
 
-@pytest.mark.long
-@pytest.mark.slow
 def test_the_floor_fails_when_the_combined_coverage_is_under_it(repo: Repo, tmp_path: Path) -> None:
     _app(repo)
     repo.write("pyproject.toml", _PYPROJECT.replace("floor = 50", "floor = 100"))
@@ -304,7 +293,7 @@ def test_the_floor_fails_when_the_combined_coverage_is_under_it(repo: Repo, tmp_
     config = gate_units.load(repo.root)
     assert config is not None
     cache = tmp_path / "cache"
-    assert unit_runner.run_units(repo.root, cache, config, ["tests/core", "tests/ui"], [], marks=True) == 0
+    assert unit_runner.run_units(repo.root, cache, config, ["tests/core", "tests/ui"], [], whole=False) == 0
     assert unit_runner.combine(repo.root, cache, config) == 1
 
 
@@ -393,20 +382,16 @@ def test_a_module_imported_by_a_computed_name_widens_the_key_to_its_package(repo
     assert _keys(repo)["ui"] == before["ui"]
 
 
-@pytest.mark.long
-@pytest.mark.slow
 def test_parallel_coverage_data_is_joined_into_the_units_one_file(repo: Repo, tmp_path: Path) -> None:
     _app(repo)
     repo.write("pyproject.toml", _PYPROJECT + "parallel = true\n")
     config = gate_units.load(repo.root)
     assert config is not None
     cache = tmp_path / "cache"
-    assert unit_runner.run_units(repo.root, cache, config, ["tests/core", "tests/ui"], [], marks=True) == 0
+    assert unit_runner.run_units(repo.root, cache, config, ["tests/core", "tests/ui"], [], whole=False) == 0
     assert unit_runner.combine(repo.root, cache, config) == 0
 
 
-@pytest.mark.long
-@pytest.mark.slow
 def test_a_second_run_starts_no_test_process(repo: Repo, tmp_path: Path) -> None:
     _app(repo)
     count = tmp_path / "count"
@@ -440,7 +425,7 @@ def test_a_second_run_starts_no_test_process(repo: Repo, tmp_path: Path) -> None
 
 
 @pytest.mark.parametrize("mode", ["pytest-cov", "coverage"])
-@pytest.mark.parametrize("args", [[], ["--gate-runner-skip-long"], ["-k", "example"]])
+@pytest.mark.parametrize("args", [[], ["-k", "example"]])
 def test_coverage_units_load_the_budget_policy_and_never_fail_alone_on_the_whole_repo_floor(
     tmp_path: Path, mode: str, args: list[str]
 ) -> None:
