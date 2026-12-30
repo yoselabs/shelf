@@ -205,3 +205,62 @@ async def test_dropping_parameters_does_not_rebuild_or_change_the_next_app() -> 
         result = await client.call_tool("own", {})
         assert isinstance(result.content[0], TextContent)
         assert result.content[0].text == "first:default"
+
+
+async def test_class_inclusions_reuse_the_schema_and_still_refuse_execution() -> None:
+    class Owner:
+        @verbs.read(open_world=False)
+        async def own(self, key: str) -> str:
+            return key
+
+    tools = []
+    with patch.object(FunctionTool, "from_function", wraps=FunctionTool.from_function) as build:
+        for _ in range(2):
+            app = verbs.App("unbound", version="1")
+            app.include(Owner, group=None)
+            tools.extend(app.build_tools())
+        assert build.call_count == 1
+    for tool in tools:
+        assert isinstance(tool, FunctionTool)
+        with pytest.raises(verbs.UnboundVerbError, match="included as a class"):
+            await tool.fn(key="value")
+
+
+def test_class_inclusion_wrappers_do_not_keep_the_member_alive() -> None:
+    class Owner:
+        @verbs.read(open_world=False)
+        async def own(self) -> str:
+            return "value"
+
+    reference = weakref.ref(Owner.own)
+    app = verbs.App("unbound", version="1")
+    app.include(Owner, group=None)
+    app.build_tools()
+    bound = verbs.App("bound", version="1")
+    bound.include(Owner(), group=None)
+    bound.build_tools()
+    del app, bound, Owner
+    gc.collect()
+    assert reference() is None
+
+
+def test_a_rewrapped_member_of_an_included_class_keeps_its_own_behaviour() -> None:
+    class Base:
+        @verbs.read(open_world=False)
+        def own(self, key: str) -> str:
+            return key
+
+    verbs.App("base", version="1").include(Base, group=None)
+
+    @functools.wraps(Base.__dict__["own"])
+    def rewrapped(self: object, key: str, extra: str = "x") -> str:
+        return key + extra
+
+    rewrapped.__dict__["__signature__"] = inspect.signature(rewrapped, follow_wrapped=False)
+
+    class Other:
+        own = rewrapped
+
+    app = verbs.App("other", version="1")
+    app.include(Other, group=None)
+    assert "extra" in app.build_tools()[0].parameters["properties"]
