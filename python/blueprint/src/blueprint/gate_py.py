@@ -9,9 +9,10 @@ import sys
 import tomllib
 from pathlib import Path
 
-from blueprint import code_files, comment_ban, config, findings, gate_units, toolchain
+from blueprint import code_files, comment_ban, config, findings, gate_units, listing, toolchain
+from blueprint.floor.judge import paths as listed_paths
 from blueprint.gate_step import Limits, Step
-from blueprint.model import Finding, FixedBy, failing, toml_table
+from blueprint.model import Finding, FixedBy, as_list, failing, toml_table
 from blueprint.model_walk import repository_root
 from blueprint.profile import load_state, python_stack_folder
 from blueprint.projects import python_members, python_tool_only, roots
@@ -301,13 +302,18 @@ def walked(path: str, roots: list[str]) -> bool:
     return not hidden and under(path, roots)
 
 
-def skip_patterns(repo: Path) -> list[str]:
+def spelling_settings(repo: Path) -> dict[str, object]:
     manifest = repo / "pyproject.toml"
     table = toml_table(tomllib.loads(manifest.read_text(encoding="utf-8")), "tool", "codespell") if manifest.is_file() else {}
     if (rc := repo / codespell_tool.RC).is_file():
         parsed = configparser.ConfigParser(interpolation=None)
         parsed.read(rc, encoding="utf-8")
         table = {**table, **(dict(parsed["codespell"]) if parsed.has_section("codespell") else {})}
+    return table
+
+
+def skip_patterns(repo: Path) -> list[str]:
+    table = spelling_settings(repo)
     found = table.get("skip", "")
     spelled = found if isinstance(found, list) else str(found).split(",")
     return [word for item in spelled if (word := str(item).strip())]
@@ -326,19 +332,67 @@ def skipped(path: str, patterns: list[str]) -> bool:
 
 
 def _run_spell(repo: Path, *, only_changed: bool) -> int:
-    paths = spell_paths(repo)
-    files = code(repo, code_files.PYTHON, code_files.SHELL, code_files.NODE) or []
-    patterns = skip_patterns(repo)
-    targets = [*(paths or ["."]), *(f for f in files if not walked(f, paths) and not skipped(f, patterns))]
+    picked = None
     if only_changed:
-        picked = changed(repo, [*_globs(repo, paths), everywhere(repo)], SPELL_CONFIGS, scope="changed")
-        if picked is not None:
-            targets = [f for f in picked if f in set(files) or (under(f, paths) and (paths or not f.startswith("..")))]
-            targets = [f for f in targets if not skipped(f, patterns)]
-            if not targets:
-                sys.stdout.write("skipped spell: no file changed\n")
-                return 0
+        picked = changed(repo, [*_globs(repo, spell_paths(repo)), everywhere(repo)], SPELL_CONFIGS, scope="changed")
+    targets = spelling_targets(repo, picked)
+    if not targets:
+        sys.stdout.write("skipped spell: no file reached\n")
+        return 0
     return call_tool([*toolchain.for_stack("python").argv("codespell", repo), *targets], repo)
+
+
+def spelling_files(folder: Path, changed_files: list[str] | None) -> list[str]:
+    roots = spell_paths(folder)
+    found = set(code(folder, code_files.PYTHON, code_files.SHELL, code_files.NODE) or [])
+    top, prefix = anchor(folder)
+    files = changed_files if changed_files is not None else [posixpath.relpath(p, prefix or ".") for p in listed_paths(top)]
+    patterns = skip_patterns(folder)
+    hidden = str(spelling_settings(folder).get("check-hidden", False)).lower() in {"true", "yes", "1", "on"}
+    covered = {f for f in files if under(f, roots) and (changed_files is not None or hidden or walked(f, roots) or f in roots)}
+    return [
+        f
+        for f in files
+        if (folder / f).is_file() and (f in found or (f in covered and (roots or not f.startswith("..")))) and not skipped(f, patterns)
+    ]
+
+
+def spelling_targets(folder: Path, changed_files: list[str] | None, member: str | None = None) -> list[str]:
+    scope: list[str] = [] if member is None else [member]
+    inputs = [f for f in spelling_files(folder, changed_files) if under(f, scope)]
+    if not inputs or code_files.sample_folders(inputs, folder):
+        return code_files.authored(inputs, folder)
+    paths = spell_paths(folder)
+    found = code(folder, code_files.PYTHON, code_files.SHELL, code_files.NODE) or []
+    patterns = skip_patterns(folder)
+    roots = [path for path in paths or ["."] if under(path, scope)]
+    if member is not None and any(under(member, [path]) for path in paths or ["."]):
+        roots.append(member)
+    targets = [*roots, *(f for f in found if under(f, scope) and not walked(f, paths) and not skipped(f, patterns))]
+    if changed_files is not None:
+        targets = [
+            f for f in changed_files if under(f, scope) and (f in set(found) or (under(f, paths) and (paths or not f.startswith(".."))))
+        ]
+        targets = [f for f in targets if not skipped(f, patterns)]
+    return targets
+
+
+def deptry(folder: Path, args: list[str]) -> int:
+    top, prefix = anchor(folder)
+    files = [posixpath.relpath(p, prefix or ".") for p in listing.tracked_python(top) if under(p, [prefix or "."])]
+    if not code_files.authored(files, folder):
+        sys.stdout.write("skipped deps: no Python file reached\n")
+        return 0
+    samples = code_files.sample_folders(files, folder)
+    if not samples:
+        return call_tool(["deptry", *args], folder)
+    config = folder / "pyproject.toml"
+    table = toml_table(tomllib.loads(config.read_text(encoding="utf-8")), "tool", "deptry") if config.is_file() else {}
+    configured = table.get("extend_exclude", [])
+    patterns = [str(pattern) for pattern in as_list(configured)]
+    patterns += [rf"(?:\./)?{re.escape(path)}(?:/|$)" for path in samples]
+    excludes = [arg for pattern in patterns for arg in ("--extend-exclude", pattern)]
+    return call_tool(["deptry", *args, *excludes], folder)
 
 
 def python_template(text: str, folder: Path) -> str:

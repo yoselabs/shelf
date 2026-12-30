@@ -8,7 +8,7 @@ import tokenize
 import tomllib
 from typing import TYPE_CHECKING
 
-from blueprint import gate_py, guard_args
+from blueprint import code_files, gate_py, guard_args
 from blueprint.model import toml_table
 
 if TYPE_CHECKING:
@@ -76,7 +76,7 @@ def caps(repo: Path) -> tuple[dict[str, int], list[str]]:
 
 def problems(repo: Path, paths: list[str], limits: dict[str, int]) -> list[str]:
     found: list[str] = []
-    for rel in paths:
+    for rel in code_files.authored(paths, repo):
         total, sizes = measure((repo / rel).read_text(encoding="utf-8"))
         cap = limits["test-file"] if "tests" in rel.split("/") else limits["code-file"]
         if total > cap:

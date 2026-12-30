@@ -33,6 +33,16 @@ def test_a_clean_tree_has_no_findings_in_every_scan(repo: Repo) -> None:
 
 
 @pytest.mark.long
+@pytest.mark.parametrize("folder", ["tests/fixtures", "evals/case/fixtures", "backend/tests/fixtures"])
+def test_frozen_sample_data_is_still_scanned_for_secrets(repo: Repo, folder: str) -> None:
+    _branch(repo)
+    repo.write("backend/pyproject.toml", '[project]\nname = "app"\nversion = "0"\n')
+    path = f"{folder}/sample.py"
+    repo.write(path, _LEAK)
+    assert [finding.file for finding in scan_range(repo.root, env=repo.env)] == [path]
+
+
+@pytest.mark.long
 def test_staged_mode_sees_the_index_and_nothing_older(repo: Repo) -> None:
     repo.write("old.py", _LEAK)
     repo.commit()

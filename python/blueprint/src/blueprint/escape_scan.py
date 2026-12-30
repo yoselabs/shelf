@@ -4,7 +4,7 @@ import subprocess
 from collections import Counter
 from typing import TYPE_CHECKING
 
-from blueprint import listing
+from blueprint import code_files, listing
 from blueprint.tools.comments import comments, family
 from blueprint.tools.silencers import CANDIDATES, rules
 
@@ -53,17 +53,29 @@ def measure(repo: Path, files: listing.FileListing | None = None) -> Counter[Key
         message = f"git grep failed: {done.stderr.decode(errors='replace').strip()}"  # lossy-ok: display
         raise ValueError(message)
     out: Counter[Key] = Counter()
-    for name in done.stdout.decode(errors="surrogateescape").split("\0"):
+    names = [name for name in done.stdout.decode(errors="surrogateescape").split("\0") if name]
+    for name in judged_paths(repo, names):
         if name and (repo / name).is_file() and not (repo / name).is_symlink():
             out += _counted(name, (repo / name).read_bytes())
     return out + _linked_code(repo, files)
+
+
+def judged_paths(repo: Path, paths: list[str]) -> list[str]:
+    allowed = set(code_files.authored(paths, repo))
+    if allowed == set(paths):
+        return paths
+    if base := base_of(repo):
+        moved = renamed(repo, base)
+        origins = set(code_files.authored(list(moved.values()), repo))
+        allowed.update(new for new, old in moved.items() if old in origins)
+    return [path for path in paths if path in allowed]
 
 
 def _linked_code(repo: Path, files: listing.FileListing | None) -> Counter[Key]:
     out: Counter[Key] = Counter()
     if files is None:
         files = listing.parse((_git(repo, *listing.LS_FILES) or b"").decode(errors="surrogateescape"))
-    for name in sorted([p for p, mode in files.modes.items() if mode == _LINK] + list(files.untracked)):
+    for name in sorted(judged_paths(repo, [p for p, mode in files.modes.items() if mode == _LINK] + list(files.untracked))):
         link = repo / name
         if not link.is_symlink() or not link.is_file():
             continue
@@ -155,7 +167,7 @@ def blobs(repo: Path, commit: str, paths: Iterable[str]) -> Iterator[tuple[str, 
 
 def at_commit(repo: Path, commit: str, paths: Iterable[str]) -> Counter[Key]:
     found: Counter[Key] = Counter()
-    for path, data in blobs(repo, commit, paths):
+    for path, data in blobs(repo, commit, code_files.authored(list(paths), repo)):
         found += _counted(path, data)
     return found
 

@@ -47,6 +47,49 @@ def _based(repo: Repo, files: dict[str, str]) -> None:
     repo.git("checkout", "-q", "-b", "work")
 
 
+@pytest.mark.parametrize("prefix", ["tests/fixtures", "evals/case/fixtures", "backend/tests/fixtures"])
+@pytest.mark.parametrize("recorded", [False, True])
+@pytest.mark.parametrize(
+    ("ledger", "body"),
+    [(escape_ledger.SILENCERS, _NOQA), (escape_ledger.CONSTRUCT_LEDGER, "from typing import Any\nvalue: Any\n")],
+)
+def test_sample_silencers_have_no_historical_allowance(
+    repo: Repo, prefix: str, ledger: escape_ledger.Ledger, body: str, *, recorded: bool
+) -> None:
+    repo.write("backend/pyproject.toml", '[project]\nname = "backend"\nversion = "0"\n')
+    frozen = f"{prefix}/bad.py"
+    rule = "noqa:S608" if ledger is escape_ledger.SILENCERS else "any"
+    files = {frozen: body}
+    if recorded:
+        files[ledger.record] = json.dumps({f"{rule} {frozen}": 1})
+    _based(repo, files)
+    assert not ledger.measure(repo.root, None)
+    assert ledger.at_commit is not None
+    assert not ledger.at_commit(repo.root, "HEAD", [frozen])
+    (repo.root / "src").mkdir()
+    repo.git("mv", frozen, "src/bad.py")
+    assert escape_ledger.judge(repo.root, _TODAY, ledger).grown
+
+
+@pytest.mark.parametrize("committed", [False, True])
+@pytest.mark.parametrize(
+    ("ledger", "body", "rule"),
+    [(escape_ledger.SILENCERS, _NOQA, "noqa:S608"), (escape_ledger.CONSTRUCT_LEDGER, "from typing import Any\nvalue: Any\n", "any")],
+)
+def test_moving_real_silencers_into_samples_cannot_hide_growth(
+    repo: Repo, ledger: escape_ledger.Ledger, body: str, rule: str, *, committed: bool
+) -> None:
+    _based(repo, {"bad.py": body, ledger.record: json.dumps({f"{rule} bad.py": 1})})
+    target = "tests/fixtures/bad.py"
+    (repo.root / "tests/fixtures").mkdir(parents=True)
+    repo.git("mv", "bad.py", target)
+    if committed:
+        repo.commit()
+    repo.write(target, body * 2)
+    assert ledger.measure(repo.root, None)[rule, target] == 2
+    assert escape_ledger.judge(repo.root, _TODAY, ledger).grown
+
+
 def _approval(rule: str, file: str, count: int, extra: str = 'decided_by = "owner"\nconfirmed_on = 2026-12-20\n') -> str:
     return f'[[approval]]\nrule = "{rule}"\nfile = "{file}"\ncount = {count}\nreason = "agreed"\n{extra}'
 

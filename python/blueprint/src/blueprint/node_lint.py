@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import posixpath
 import subprocess
 import sys
 import tempfile
@@ -42,13 +43,19 @@ def _report(
 
 
 def biome(repo: Path, folder: Path, command: Sequence[str], targets: Sequence[str]) -> findings.Found:
-    found = _report(floor_biome.NAME, repo, folder, [*command, *floor_biome.CHECK, *targets], floor_biome.rows)
+    options = [target for target in targets if target.startswith("-")]
+    files = code_files.authored([target for target in targets if not target.startswith("-")], folder)
+    if not files:
+        return findings.Found(floor_biome.NAME, {})
+    found = _report(floor_biome.NAME, repo, folder, [*command, *floor_biome.CHECK, *options, *files], floor_biome.rows)
     layout = {"biome:format", "biome:assist/source/organizeImports"}
     judged = set(code_files.laid_out([path for _, path in found.lines], repo))
     return replace(found, lines={key: lines for key, lines in found.lines.items() if key[0] not in layout or key[1] in judged})
 
 
 def tsc(repo: Path, folder: Path) -> findings.Found:
+    if not set(code_files.listed(repo, code_files.NODE) or []).intersection(under_folder(repo, folder)):
+        return findings.Found(floor_tsc.NAME, {})
     return _report(floor_tsc.NAME, repo, folder, [*node_gate.RUN.split(), floor_tsc.NAME, *floor_tsc.CHECK], floor_tsc.rows)
 
 
@@ -81,7 +88,8 @@ def _checked_under(repo: Path, config: Path | None, files: Sequence[str]) -> fin
 
 def loose_tsc(repo: Path, files: Sequence[str]) -> findings.Found | None:
     grouped: dict[Path | None, list[str]] = {}
-    for file in files:
+    for path in code_files.authored(list(files), repo):
+        file = posixpath.normpath(path)
         if file.endswith(floor_tsc.SOURCES):
             grouped.setdefault(_own_tsconfig(repo, file), []).append(file)
     if not grouped:
@@ -98,12 +106,32 @@ def loose_tsc(repo: Path, files: Sequence[str]) -> findings.Found | None:
 
 
 def folder_biome(repo: Path, folder: Path) -> findings.Found:
-    return biome(repo, folder, [*node_gate.RUN.split(), floor_biome.NAME], ["."])
+    rel = folder.resolve().relative_to(repo.resolve()).as_posix()
+    files = [posixpath.relpath(repo / path, folder) for path in paths(repo) if rel == "." or path.startswith(f"{rel}/")]
+    if not code_files.authored(files, folder):
+        return findings.Found(floor_biome.NAME, {})
+    command = [*node_gate.RUN.split(), floor_biome.NAME]
+    samples = code_files.sample_folders(files, folder)
+    if not samples:
+        return biome(repo, folder, command, ["."])
+    config = next(
+        (parent / name for parent in (folder, *folder.parents) for name in floor_biome.CONFIGS if (parent / name).is_file()), None
+    )
+    with tempfile.NamedTemporaryFile(mode="w", prefix=".blueprint-biome-", suffix=".json", dir=folder, encoding="utf-8") as written:
+        settings = {
+            **({"extends": [str(config)]} if config else {}),
+            "files": {"includes": ["..." if config else "**", *(f"!!{path}/**" for path in samples), f"!!{Path(written.name).name}"]},
+        }
+        written.write(json.dumps(settings))
+        written.flush()
+        found = biome(repo, folder, command, [f"--config-path={written.name}", "."])
+        generated = Path(written.name).relative_to(repo).as_posix()
+        return replace(found, lines={key: lines for key, lines in found.lines.items() if key != ("biome:format", generated)})
 
 
 def under_folder(repo: Path, folder: Path) -> list[str]:
     rel = folder.resolve().relative_to(repo.resolve()).as_posix()
-    return [p for p in paths(repo) if rel == "." or p.startswith(f"{rel}/")]
+    return [p for p in code_files.authored(paths(repo), repo) if rel == "." or p.startswith(f"{rel}/")]
 
 
 def floor_and_comments(repo: Path, files: Sequence[str]) -> int:

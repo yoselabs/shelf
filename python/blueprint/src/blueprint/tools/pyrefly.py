@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from blueprint.config_at import as_table, gap, join, norm, read_toml, strings
-from blueprint.stdlib_shadow import tracked_python
+from blueprint.listing import tracked_python
 from blueprint.tools.base import At, Hider, Tool
 
 FILE = "pyrefly.toml"

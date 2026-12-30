@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Deptry, codespell, inline escapes, shellcheck, size, stdlib-shadow, Biome and TypeScript exclude the same frozen sample-data positions as Ruff and Pyrefly. Empty inputs skip execution; native deptry and Biome exclusions preserve project settings; TypeScript uses the project’s own config and filters fixture diagnostics. Commands stay unchanged when no fixtures are in scope. Real-code silencer counts survive moves into fixtures; secret scanning still reads fixtures.
+
 - Ruff lint and Pyrefly checks exclude frozen sample-data fixtures at repository and project roots, including changed files, staged hooks, workspace members and frozen finding counts. Empty file lists skip the tools; imports from real code remain forbidden.
 
 - Autofix and format preserve sample-data fixtures using repository and project roots, including rule-floor adoption, comment removal, import sorting and Biome writes.

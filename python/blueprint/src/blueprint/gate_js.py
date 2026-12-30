@@ -51,6 +51,7 @@ def js_lint(repo: Path, *, whole: bool) -> int:
     if files is None:
         sys.stderr.write("js-lint: git cannot list the files of this repository\n")
         return 2
+    files = code_files.authored(files, repo)
     if not whole and (picked := gate_py.changed(repo, ["*"], _CONFIGS, scope="changed")) is not None:
         files = [f for f in files if f in set(picked)]
     if not files:

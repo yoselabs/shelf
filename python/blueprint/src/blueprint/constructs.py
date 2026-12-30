@@ -69,9 +69,9 @@ def _tallied(repo: Path, files: Iterable[tuple[str, bytes]], own: frozenset[str]
 
 def measure(repo: Path) -> Counter[Key]:
     files = _python_files(repo)
-    return _tallied(repo, ((path, (repo / path).read_bytes()) for path in files), own_packages(files))
+    return _tallied(repo, ((path, (repo / path).read_bytes()) for path in escape_scan.judged_paths(repo, files)), own_packages(files))
 
 
 def at_commit(repo: Path, commit: str, paths: Iterable[str]) -> Counter[Key]:
     own = own_packages(_python_files(repo))
-    return _tallied(repo, escape_scan.blobs(repo, commit, paths), own)
+    return _tallied(repo, escape_scan.blobs(repo, commit, code_files.authored(list(paths), repo)), own)

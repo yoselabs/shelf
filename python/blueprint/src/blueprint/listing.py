@@ -1,6 +1,11 @@
 from __future__ import annotations
 
+import subprocess
 from dataclasses import dataclass, field
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from pathlib import Path
 
 LS_FILES = ("ls-files", "-s", "-t", "-z", "--cached", "--others", "--exclude-standard")
 _UNTRACKED = "?"
@@ -37,3 +42,15 @@ def parse(output: str) -> FileListing:
 
 def under(paths: tuple[str, ...], folder: str) -> list[str]:
     return [p for p in paths if p == folder or p.startswith(f"{folder}/")]
+
+
+def tracked_python(repo: Path) -> list[str]:
+    done = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.py"],
+        cwd=repo,
+        capture_output=True,
+        text=True,
+        check=True,
+        timeout=60.0,
+    )
+    return sorted({p for p in done.stdout.split("\0") if p and (repo / p).is_file()})
