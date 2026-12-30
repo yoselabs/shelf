@@ -124,7 +124,15 @@ class Judged:
         return (*self.added, *self.grown, *self.stale)
 
 
-def _ceiling(ledger: Ledger, repo: Path, view: View, keys: set[Key]) -> dict[Key, int]:
+def setting_adoption(repo: Path, base: str, text: str | None, keys: set[Key]) -> dict[Key, int]:
+    held = recorded_counts(SETTINGS.record, text) if text is not None else {}
+    tools = {rule.split(".", 1)[0] for rule, _ in held}
+    wanted = {key for key in keys if key[0].split(".", 1)[0] in setting_ignores.NEW_TOOLS - tools}
+    historical = setting_scan.at_commit(repo, base, {path for _, path in wanted})
+    return {key: historical[key] for key in wanted if historical[key]}
+
+
+def _ceiling(ledger: Ledger, repo: Path, view: View, keys: set[Key]) -> tuple[dict[Key, int], dict[Key, int]]:
     history = view.history or History(repo)
     base = history.base or ""
     moved = history.moved
@@ -132,13 +140,16 @@ def _ceiling(ledger: Ledger, repo: Path, view: View, keys: set[Key]) -> dict[Key
     old = {key: view.relocated.get(key, (key[0], moved.get(key[1], "" if key[1] in left else key[1]))) for key in keys}
     text = escape_scan.file_at(repo, base, ledger.record)
     if text is None and ledger.at_commit is None:
-        return dict.fromkeys(old, _ADOPTED)
+        return dict.fromkeys(old, _ADOPTED), {}
     count = ledger.at_commit
     held = recorded_counts(ledger.record, text) if text is not None or count is None else count(repo, base, {p for _, p in old.values()})
+    adopted = setting_adoption(repo, base, text, set(old.values())) if ledger is SETTINGS else {}
+    held.update(adopted)
     authored = set(code_files.authored([path for _, path in held], repo))
     held = {key: n for key, n in held.items() if key[1] in authored}
     free = ledger.unbounded(repo, base, held) if text is not None else lambda _key: False
-    return {key: _UNBOUNDED if free(key) else held.get(was, 0) for key, was in old.items()}
+    ceiling = {key: _UNBOUNDED if free(key) else held.get(was, 0) for key, was in old.items()}
+    return ceiling, {key: adopted[was] for key, was in old.items() if was in adopted}
 
 
 @dataclass(frozen=True)
@@ -156,6 +167,11 @@ def judge(repo: Path, today: date, ledger: Ledger = SILENCERS, view: View | None
     view = view or View()
     found = ledger.measure(repo, view.files)
     granted = approvals.granted(repo, today)
+    if ledger is SILENCERS:
+        granted = dict(granted)
+        for (rule, path), count in tuple(granted.items()):
+            if rule.startswith("setting:hadolint.ignore="):
+                granted[f"hadolint-ignore:{rule.partition('=')[2]}", path] = count
     path = repo / ledger.record
     written = recorded_counts(ledger.record, path.read_text(encoding="utf-8")) if path.is_file() else {}
     history = view.history or History(repo)
@@ -184,7 +200,7 @@ def _compare(repo: Path, ledger: Ledger, view: View, debt: dict[Key, int], writt
     new_of = {old: new for new, old in moved.items()}
     new_keys = {old: new for new, old in view.relocated.items()}
     record = {new_keys.get((rule, file), (rule, new_of.get(file, file))): n for (rule, file), n in written.items()}
-    ceiling = _ceiling(ledger, repo, view, set(record) | set(debt))
+    ceiling, adopting = _ceiling(ledger, repo, view, set(record) | set(debt))
     more = {k: n for k, n in debt.items() if n > record.get(k, 0)}
     added = tuple(f"{_pair_text(k)}: {n}, allowed {record.get(k, 0)}" for k, n in more.items())
     grown = tuple(f"{_pair_text(k)}: record {n}, the base allows {ceiling[k]}" for k, n in sorted(record.items()) if n > ceiling[k])
@@ -195,7 +211,9 @@ def _compare(repo: Path, ledger: Ledger, view: View, debt: dict[Key, int], writt
         if n > debt.get(k, 0) and view.holds(k)
     )
     stale += tuple(f"{_pair_text(k)}: recorded under its old path" for k in sorted(set(written) - set(record)))
-    new_rules = tuple(f"{_pair_text(k)}: {n}, allowed {record.get(k, 0)}" for k, n in more.items() if ceiling[k] == _UNBOUNDED)
+    new_rules = tuple(
+        f"{_pair_text(k)}: {n}, allowed {record.get(k, 0)}" for k, n in more.items() if ceiling[k] == _UNBOUNDED or n <= adopting.get(k, 0)
+    )
     return Judged(debt, added, grown or over, stale, new_rules)
 
 

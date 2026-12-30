@@ -22,6 +22,7 @@ from blueprint import escape_ledger, escape_scan, floor, gate_lower
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from blueprint.tally import Row
     from blueprint.testing import Repo
 
 _ID = "stack.inline-escapes"
@@ -38,7 +39,7 @@ def repo(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> Repo:
     return repo
 
 
-def _row(repo: Repo):
+def _row(repo: Repo) -> Row:
     return next(r for r in run(repo.root, env=repo.env, today=_TODAY).rows if r.id == _ID)
 
 
