@@ -310,6 +310,8 @@ def test_the_environment_a_test_runner_reads_from_a_comment_stays(repo: Repo, na
 
 def test_a_node_modules_declared_build_output_is_generated_so_no_linter_reads_it(repo: Repo) -> None:
     repo.write(".config/blueprint.toml", '[[module]]\npath = "ui"\nstack = "node"\nbuild = "served"\n')
+    repo.write("ui/pnpm-lock.yaml", "")
+    repo.write("ui/vite.config.ts", "export default {}\n")
     repo.write("served/app.js", "// bundled\nexport const x = 1;\n")
     repo.write("ui/src/a.js", "export const x = 1;\n")
     assert "served/app.js" not in comment_ban.code(repo.root)
