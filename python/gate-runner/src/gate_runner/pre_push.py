@@ -172,5 +172,5 @@ def run_pre_push(push: PrePush, stdin: TextIO) -> int:
     if any(len(ref) != _PUSH_REF_FIELDS for ref in refs):
         push.say("pre-push refused: cannot read pushed refs; use Git's pre-push ref input or the hook runner's ref environment")
         return 1
-    checked = [ref for ref in refs if not _push_deleted(ref[1]) and not ref[2].startswith("refs/dolt/")]
+    checked = [ref for ref in refs if not _push_deleted(ref[1])]
     return _push_branches(push, checked) if checked or not refs else 0
