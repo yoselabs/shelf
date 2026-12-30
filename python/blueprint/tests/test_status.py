@@ -9,6 +9,7 @@ import pytest
 from blueprint.model import REGISTRY, Context, Finding, check, failing, not_checked, passing
 from blueprint.runner import run
 from blueprint.testing import run_cli
+from python.blueprint.tests.apply_support import apply_plan
 
 from blueprint import render, report, status
 
@@ -189,6 +190,35 @@ def test_a_state_with_no_write_says_so_and_still_prints_the_digest(repo: Repo) -
     lines = status.text(nothing).splitlines()
     assert lines[-1] == "Next: nothing to write"
     assert "Digest: abc123abc123" in lines
+
+
+def test_layer_information_preserves_a_successful_current_state(
+    repo: Repo, scratch_concern: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    @check("scratch.layers", "probe works")
+    def probe(ctx: Context) -> Finding:
+        return passing("probe answered")
+
+    repo.write(".config/blueprint.toml", "[settings]\nno-hooks = true\n")
+    repo.write(
+        "pyproject.toml",
+        PY + '[tool.importlinter]\nroot_package = "app"\n'
+        '[[tool.importlinter.contracts]]\nname = "stack"\ntype = "layers"\nlayers = ["app.domain"]\n',
+    )
+    repo.write("src/app/__init__.py", "")
+    repo.write("src/app/domain.py", "")
+    assert apply_plan(repo.root, repo.env, hooks=False, beads=False) == 0
+    capsys.readouterr()
+    state_file = repo.root / ".config/blueprint.toml"
+    original = state_file.read_bytes()
+    for unmapped in (False, True):
+        if unmapped:
+            repo.write("src/app/adapter.py", "raise RuntimeError('must not import')\n")
+        assert status.command(repo.root, repo.env, audit=False, as_json_=True, concern="scratch", write=False) == 0
+        data = json.loads(capsys.readouterr().out)
+        assert data["state"] == "current"
+        assert any("unmapped direct modules" in notice for notice in data["notices"]) == unmapped
+        assert state_file.read_bytes() == original
 
 
 def test_blocked_rows_still_print_the_digest_and_name_what_unblocks_them(repo: Repo) -> None:

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Import-linter layers contracts show a bounded informational notice for unmapped direct modules, respecting grouped and optional layers and `exhaustive_ignores`. Static file listing only; notices change no verdict, state or exit code. Repositories without layers contracts receive no notice.
+
 - Invalid SDK pins and incomplete direct-script or comment parsing cannot pass their checks. Sample data keeps its authored-code boundary. Unreadable or unparsable test-unit inputs run uncached with their cause; malformed unit manifests report a configuration problem. Failed waiver searches, report reads and engine metadata probes, and conservative report cleanup report their reasons.
 
 - Architecture audits require a real import-linter contract or an error-level dependency-cruiser forbidden rule. Empty configurations and presets whose rules cannot be established report the missing restriction instead of passing on gate wiring alone.
