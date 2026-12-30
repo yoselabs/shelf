@@ -5,6 +5,12 @@
 - Upgrades need less hand repair: the uv tool check reads the Python project's own lockfile; the unused Dockerfile pin checker is no longer copied and apply removes a clean, unused copy; apply repairs the Python pin, uv version floor, bd metrics and session hooks; the shelf-sources remedy names the manifest edits.
 - Docstrings with a reader that resolves to them (`__doc__`, `getdoc`, help text, CLI, tool and model descriptions) produce no comment-ban or docstring-style finding, and autofix restores the file rather than change one. Rule names and frozen counts are unchanged.
 - A release is compared on ogy too, against each repo's origin/main; every changed verdict needs one line per repo and an "Affected repos" entry here; each release writes a record with smoke, corpus, check-all time and deviations.
+- Module build exclusions share one proof across code inventory, comment policy and hidden-file checks. Unproved,
+  source-overlapping or symlinked claims keep their files visible and fail `gate.module-declared`.
+
+- A `detection` approval now affects stack detection only. It no longer turns a folder into sample data, so lint
+  floors, frozen settings and inline-silencer rules apply inside it.
+
 - Test unit receipts include static patch targets, path loaders, Python subprocesses and file reads. Unresolved references run every time and report their source location instead of reusing potentially incomplete receipts.
 
 - `blueprint apply` plans and writes missing `[[module]]` declarations for adopted repos with rule-floor records and no modules, without repeating first adoption. Existing declarations remain unchanged; normal approval and uncommitted-file protections apply.

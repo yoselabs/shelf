@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from blueprint import code_files, node_gate, projects
+from blueprint import code_files, node_build_outputs, node_gate, projects
 from blueprint.model import Context, Finding, FixedBy, failing, not_applicable, passing
 from blueprint.profile import Module, detected_stack_roots, load_state
 
@@ -37,6 +37,11 @@ def mod_just_text(repo: Path, folder: str) -> str:
 
 def _problem(ctx: Context, module: Module) -> tuple[str, str] | None:
     folder = module.path
+    if reason := node_build_outputs.problem(ctx.repo, module):
+        return (
+            f"module {folder!r} build {module.build!r} {reason}",
+            "remove the build claim or declare a separate generated output with a rendered build-check step",
+        )
     if not (ctx.repo / folder).is_dir():
         return f"module {folder!r} is declared but the folder does not exist", f"create the folder {folder}, or delete its [[module]]"
     node_project = module.stack == code_files.NODE and (ctx.repo / folder / dict(projects.MANIFESTS)[module.stack]).is_file()
