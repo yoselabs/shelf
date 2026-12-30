@@ -15,6 +15,7 @@ import stream_proc
 from gate_runner import changed
 from gate_runner import opens as step_opens
 from gate_runner.errors import StoppedError
+from gate_runner.git_env import without_git_location
 from gate_runner.heartbeat import HEARTBEAT, Beat, cut
 from gate_runner.notice import announce
 from gate_runner.recap import recap
@@ -135,7 +136,7 @@ class _Hooks:
 
 
 def _without_harness_path(env: Mapping[str, str]) -> dict[str, str]:
-    return {name: value for name, value in env.items() if name != "PYTHONPATH"}
+    return {name: value for name, value in without_git_location(env).items() if name != "PYTHONPATH"}
 
 
 def run_steps(

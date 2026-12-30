@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=ad81db35f75e56f0: never edit
+# rendered by `blueprint gate render` sha256=4d948448cdd7d14d: never edit
 # Rendered by `blueprint gate render` -- never edit this file; `blueprint gate render` rewrites it and `just render` fails on any difference.
 # The base of this repo's gate. The repo's own `justfile` imports it and owns everything else: `check-extra` is the extension point
 # for one more step, and `[tool.blueprint.gate]` in pyproject.toml holds its paths and extra steps. A recipe of the same name replaces one here only
@@ -9,6 +9,16 @@
 set minimum-version := '1.58.0'
 
 set script-interpreter := ['bash', '-euo', 'pipefail']
+
+unexport GIT_DIR
+unexport GIT_WORK_TREE
+unexport GIT_INDEX_FILE
+unexport GIT_PREFIX
+unexport GIT_COMMON_DIR
+unexport GIT_OBJECT_DIRECTORY
+unexport GIT_ALTERNATE_OBJECT_DIRECTORIES
+unexport GIT_NAMESPACE
+unexport GIT_IMPLICIT_WORK_TREE
 
 # The gate: every step at once (`steps`), one timing line, a warning for a step over its budget. A green run records the tree it
 # checked (gate-runner), so the pre-push hook does not run it again on that tree.

@@ -68,9 +68,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING, TextIO
 
 from gate_runner import budget, history, inputs, reads, suite_results
-from gate_runner import changed as changed_files
 from gate_runner import opens as step_opens
 from gate_runner.capped import capped_parser, run_capped
+from gate_runner.cli_changed import run_changed
 from gate_runner.cli_history import history_parser, run_history
 from gate_runner.cli_steps import steps_parser
 from gate_runner.compact import outline
@@ -86,6 +86,7 @@ from gate_runner.gate_lease import (
     lease_label,
     wait_message,
 )
+from gate_runner.git_env import clear_git_location
 from gate_runner.notice import descriptor
 from gate_runner.pre_push import PrePush, run_pre_push
 from gate_runner.receipts import Receipts
@@ -212,12 +213,6 @@ def _run_planned(args: RunArguments, plan: list[tuple[str, str]], receipts: Rece
             notice(f"the runner was stopped by the {outcome.stopped} limit")
     results.record(receipts, todo, outcome, notice)
     return 0 if outcome.ok else 1
-
-
-def _changed(args: argparse.Namespace) -> int:
-    files = changed_files.select(Path(args.repo).resolve(), args.patterns, args.config, skip=args.skip, scope=args.scope)
-    sys.stdout.write("".join(f"{path}\0" for path in files))
-    return 0
 
 
 def _say(line: str) -> None:
@@ -441,6 +436,7 @@ def _state(args: argparse.Namespace, stdin: TextIO) -> int:
 
 
 def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None) -> int:
+    clear_git_location(os.environ)
     parser = argparse.ArgumentParser(prog="gate-runner", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     sub.add_parser("test-series", help="run JSON {argv, plan} test passes from stdin, sharing one lazily acquired test slot")
@@ -489,7 +485,7 @@ def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None) -> i
     if args.command == "steps":
         return _steps(args)
     if args.command == "changed":
-        return _changed(args)
+        return run_changed(Path(args.repo).resolve(), args.patterns, args.config, skip=args.skip, scope=args.scope)
     if args.command == "history":
         return run_history(args)
     if args.command == "capped":

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -31,6 +32,36 @@ def _hook(repo: Repo) -> subprocess.CompletedProcess[str]:
 def test_a_clean_staged_change_passes(repo: Repo) -> None:
     _stage(repo, "a.py", "x = 1\n")
     assert _hook(repo).returncode == 0
+
+
+def test_gate_commands_start_tools_without_git_location(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    names = (
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_PREFIX",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_NAMESPACE",
+        "GIT_IMPLICIT_WORK_TREE",
+    )
+    for name in names:
+        monkeypatch.setenv(name, "/unused")
+    probe = tmp_path / "probe.py"
+    probe.write_text(f"import os\nassert not set({names!r}).intersection(os.environ)\n")
+    result = run_cli(["gate", "run-tool", sys.executable, "--", str(probe)])
+    assert result.returncode == 0, result.stdout + result.stderr
+
+
+@pytest.mark.parametrize("command", [["gate", "hook"], ["gate", "guard"]])
+def test_commit_checks_keep_the_alternate_staged_index(repo: Repo, monkeypatch: pytest.MonkeyPatch, command: list[str]) -> None:
+    index = repo.root / ".git" / "alternate-index"
+    monkeypatch.setenv("GIT_INDEX_FILE", str(index))
+    _stage(repo, "pyproject.toml", _LOCAL_SOURCE)
+    result = run_cli(command, cwd=repo.root)
+    assert result.returncode == 1
+    assert "any-llm" in result.stderr
 
 
 def test_a_staged_secret_is_refused(repo: Repo) -> None:

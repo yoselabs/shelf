@@ -11,6 +11,8 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, assert_never, cast
 
+from gate_runner.git_env import without_git_location
+
 from blueprint import listing as listing_mod
 from blueprint import reads
 from blueprint.config import SettingsConfig
@@ -21,8 +23,6 @@ from blueprint.tools import mise as mise_tool
 CONFIG_HOMED = frozenset({mise_tool.CONFIG, mise_tool.LOCK})
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
-
     from blueprint.fact_types import Evidence, Fact, Judgement
 
 
@@ -207,15 +207,6 @@ def uses_beads(profile: Profile) -> bool:
 
 
 USES_BEADS = "Whether the repo tracks its work in beads (an `applies` predicate)"
-
-
-_GIT_LOCATION = frozenset(
-    {"GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY", "GIT_NAMESPACE"}
-)
-
-
-def without_git_location(env: Mapping[str, str]) -> dict[str, str]:
-    return {k: v for k, v in env.items() if k not in _GIT_LOCATION}
 
 
 @dataclass

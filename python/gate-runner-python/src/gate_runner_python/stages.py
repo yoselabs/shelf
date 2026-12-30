@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING, Literal
 
 from child_env import NotFound, find
 from gate_runner.gate_lease import cpu_share
+from gate_runner.git_env import without_git_location
 from gate_runner.plan import detect, serial_slot
 from gate_runner.plan import limiter as pool_line
 from gate_runner.plan import workers as plan_workers
@@ -294,7 +295,7 @@ def run_tests(
     progress: Path | None = None,
     grow_to: int | None = None,
 ) -> Outcome:
-    env = {k: v for k, v in env.items() if k != "PYTHONDONTWRITEBYTECODE"}
+    env = {k: v for k, v in without_git_location(env).items() if k != "PYTHONDONTWRITEBYTECODE"}
     retry_name = env.pop("BLUEPRINT_RELEASE_RETRY", None)
     retry = Path(retry_name) if retry_name else None
     selected = _retry_paths(paths, retry)
