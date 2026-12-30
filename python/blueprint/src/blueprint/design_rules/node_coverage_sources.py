@@ -29,6 +29,7 @@ def _source(path: str) -> bool:
         _NON_SOURCE.isdisjoint(file.parts)
         and not file.stem.endswith((".test", ".spec", ".d", ".generated", ".gen"))
         and ".config." not in file.name
+        and file.name not in {".dependency-cruiser.cjs", ".dependency-cruiser.js", ".dependency-cruiser.mjs"}
         and not file.name.startswith(("vitest.setup.", "vite-env.", "eslint.", "prettier."))
     )
 
