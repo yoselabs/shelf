@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import hashlib
+import json
 import subprocess
 from typing import TYPE_CHECKING
 
+from blueprint.model import Verdict
 from blueprint.profile import detect, load_state
 from blueprint.runner import run_audit
 from blueprint.tally import Run
@@ -54,11 +56,10 @@ def _legacy(repo: Repo, *, committed: bool = True) -> None:
 def test_the_first_plan_lists_the_rows_the_second_plan_will(repo: Repo) -> None:
     _legacy(repo)
     before = _tree(repo.root)
-    found = _build(repo)
-    first = {(row.id, row.verdict.name) for row in found.run.rows}
-    run_cli(["--repo", str(repo.root)], cwd=repo.root)
+    found = json.loads(run_cli(["--repo", str(repo.root), "--json"], cwd=repo.root).stdout)
+    first = {(row["id"], Verdict(row["verdict"]).name) for row in found["rows"]}
     assert _tree(repo.root) == before
-    assert status.apply(repo.root, repo.env, found.digest) in {0, 1}
+    assert status.apply(repo.root, repo.env, found["digest"]) in {0, 1}
     assert _rows(repo) == first
 
 

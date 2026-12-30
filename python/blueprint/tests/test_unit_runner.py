@@ -1,10 +1,10 @@
 from __future__ import annotations
 
 import json
-import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
+from coverage import Coverage
 from gate_runner_python.stages import Outcome, Stage
 
 from blueprint import gate_units, unit_runner
@@ -50,12 +50,11 @@ def test_worker_coverage_matches_serial_with_subprocesses_and_lanes(
         data = unit_runner.data_file(cache, "app", keys["app"])
         assert data.is_file()
         output = tmp_path / f"report-{workers}.json"
-        done = subprocess.run(
-            [*unit_runner.toolchain.for_stack("python").argv("coverage", repo.root), "json", f"--data-file={data}", f"-o{output}"],
-            cwd=repo.root,
-            check=False,
-        )
-        assert done.returncode == 0
+        with monkeypatch.context() as reporting:
+            reporting.chdir(repo.root)
+            coverage = Coverage(data_file=str(data), config_file="pyproject.toml")
+            coverage.load()
+            coverage.json_report(outfile=str(output))
         reports.append(json.loads(output.read_text())["files"])
         assert unit_runner.combine(repo.root, cache, config, keys) == 0
         assert unit_runner.combine(repo.root, cache, gate_units.Config(config.units, coverage=mode, floor=100), keys) == 1

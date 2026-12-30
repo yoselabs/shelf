@@ -28,6 +28,7 @@ from blueprint import (
     template,
     upgrade,
 )
+from blueprint.model_walk import walk_cache
 from blueprint.profile import detect, load_state
 from blueprint.rendered_header import LEGACY_PART
 from blueprint.runner import run as audit_run
@@ -100,6 +101,7 @@ def render_verdict(repo: Path, env: Mapping[str, str]) -> Verdict:
     return Verdict(pins, tuple(judged_.lines), judged_.fallback)
 
 
+@walk_cache()
 def _facts(
     repo: Path, env: Mapping[str, str], result: Run, fixable: Sequence[Row], verdict: Verdict
 ) -> tuple[Profile, list[str], list[str], str, dict[str, str], dict[str, str]]:

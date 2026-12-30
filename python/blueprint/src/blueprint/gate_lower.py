@@ -4,6 +4,7 @@ import posixpath
 from typing import TYPE_CHECKING
 
 from blueprint import approvals, code_files, escape_ledger, findings, gate_py
+from blueprint.model_walk import walk_cache
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -31,13 +32,19 @@ def run(repo: Path, env: Mapping[str, str]) -> list[str]:
         return []
     today = approvals.local_today()
     lines = []
-    for ledger, _ in escape_ledger.LEDGERS:
-        if not (repo / ledger.record).is_file():
-            continue
-        judged = escape_ledger.judge(repo, today, ledger)
+    with walk_cache():
+        view = escape_ledger.View(history=escape_ledger.History(repo))
+        judged_ledgers = [
+            (ledger, escape_ledger.judge(repo, today, ledger, view))
+            for ledger, _ in escape_ledger.LEDGERS
+            if (repo / ledger.record).is_file()
+        ]
+    for ledger, judged in judged_ledgers:
         if changed := escape_ledger.lower(repo, judged, ledger):
             lines.append(f"lowered {changed} counts in {ledger.record}: commit it with your change")
-    changed = findings.lower_samples(repo, today) + _lower_ruff(repo)
+    changed = findings.lower_samples(repo, today)
+    with walk_cache():
+        changed += _lower_ruff(repo)
     if changed:
         lines.append(f"lowered {changed} counts in {findings.RECORD}: commit it with your change")
     return lines
