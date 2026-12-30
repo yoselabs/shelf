@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Import-linter layers contracts show a bounded informational notice for unmapped direct modules, respecting grouped and optional layers and `exhaustive_ignores`. Static file listing only; notices change no verdict, state or exit code. Repositories without layers contracts receive no notice.
+
+- Invalid SDK pins and incomplete direct-script or comment parsing cannot pass their checks. Sample data keeps its authored-code boundary. Unreadable or unparsable test-unit inputs run uncached with their cause; malformed unit manifests report a configuration problem. Failed waiver searches, report reads and engine metadata probes, and conservative report cleanup report their reasons.
+
+
 - Task sync runs detached: `blueprint task-sync` at pre-push, post-merge, post-checkout, SessionStart and Stop, with
   three bounded attempts and a status SessionStart reports. A tracker failure no longer blocks a code push, and
   `BD_DOLT_PUSH_OPTIONAL` is gone. `hooks.beads-sync` requires the new hooks; `blueprint apply` installs them. The

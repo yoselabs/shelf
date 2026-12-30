@@ -104,6 +104,27 @@ def test_a_repo_with_no_declared_units_has_none(repo: Repo) -> None:
     assert gate_units.load(repo.root) is None
 
 
+@pytest.mark.parametrize("file", ["pyproject.toml", "src/app/core.py"])
+def test_unparseable_inputs_never_reuse_unit_receipts(repo: Repo, caplog: pytest.LogCaptureFixture, file: str) -> None:
+    _app(repo)
+    config = gate_units.read_config(repo.root)
+    repo.write(file, "[broken =\n")
+    first = gate_units.keys(repo.root, config)
+    second = gate_units.keys(repo.root, config)
+    assert all(value.startswith(gate_units.UNCACHED) for value in first.values())
+    assert first != second
+    assert file in caplog.text
+    assert "always runs" in caplog.text
+    assert gate_units.plan(repo.root, config, cached={f"{name}:{value}" for name, value in first.items()}, unit_keys=second)
+
+
+def test_invalid_unit_manifest_reports_its_parse_problem(repo: Repo) -> None:
+    repo.write("pyproject.toml", "[broken =\n")
+    config = gate_units.read_config(repo.root)
+    assert config.problems
+    assert "pyproject.toml" in config.problems[0]
+
+
 def test_unit_receipts_expire_when_the_result_environment_changes(repo: Repo) -> None:
     _app(repo)
     config = gate_units.read_config(repo.root)
@@ -713,6 +734,7 @@ def test_indirect_input_invalidates_receipt(tmp_path: Path, reference: str) -> N
         "runpy.run_path(path)",
         "importlib.util.spec_from_file_location('x', path)",
         "subprocess.run(command)",
+        'subprocess.run("unterminated quotes \'")',
         "mock.patch(target)",
     ],
 )
