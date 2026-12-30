@@ -17,7 +17,6 @@ _FIXED_ROWS = (
     "agents.worktrees",
     "backlog.lock-ignored",
     "gate.no-audit-leftovers",
-    "gate.just-minimum-version",
     "gate.just-fmt",
     "agents.bd-metrics-off",
     "agents.session-hooks",
@@ -44,7 +43,6 @@ _FIXED_ROWS = (
     [
         ("agents.worktrees", ".gitignore", "# kept\n!.worktrees/", ".claude/worktrees/\n.worktrees/\n"),
         ("backlog.lock-ignored", ".gitignore", "# kept", ".beads.gate.lock*\n"),
-        ("gate.just-minimum-version", "justfile", "# kept\ncheck:\n    true\n", "set minimum-version :="),
     ],
 )
 def test_apply_repairs_exact_local_edits_and_keeps_existing_text(repo: Repo, row_id: str, path: str, before: str, expected: str) -> None:

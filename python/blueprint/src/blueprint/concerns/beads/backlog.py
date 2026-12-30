@@ -254,8 +254,8 @@ def hooks_installed(ctx: Context) -> Finding:
         p.name for p in hooks_dir.iterdir() if p.is_file() and _BEADS_MARKER in p.read_text(encoding="utf-8", errors="replace")
     )  # lossy-ok: parse
     if injected:
-        fix = f"{hook_config.SHARED_HOOKS}; bd hooks uninstall; {hook_config.install_command(ctx.repo)}"
-        return failing(f"bd injected its block into {', '.join(injected)}", fix, FixedBy.AUTO)
+        fix = f"bd hooks uninstall; {hook_config.install_command(ctx.repo)}"
+        return failing(f"bd injected its block into {', '.join(injected)} (every worktree shares these hooks)", fix, FixedBy.AUTO)
     return passing("no bd block in the installed hooks")
 
 

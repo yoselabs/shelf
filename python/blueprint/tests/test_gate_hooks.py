@@ -62,7 +62,7 @@ def test_no_hook_config_is_not_set_up_with_the_recipe_as_auto_fix(repo: Repo) ->
 
 def test_hook_install_remedies_disclose_the_coordinators_shared_git_directory(repo: Repo) -> None:
     for row in run_audit(repo.root, concern="gate", env=repo.env).rows:
-        if row.id in {"gate.hooks-recipe", "gate.hooks-installed"}:
+        if row.id == "gate.hooks-recipe":
             assert "shared git directory" in row.remediation
             assert "coordinator" in row.remediation
 

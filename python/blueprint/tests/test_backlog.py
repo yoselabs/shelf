@@ -295,8 +295,7 @@ def test_removing_injected_hooks_discloses_the_shared_git_directory(repo: Repo) 
     repo.write(".git/hooks/pre-commit", "BEGIN BEADS INTEGRATION\n")
     row = next(r for r in run_audit(folder, concern="backlog", env=repo.env).rows if r.id == "backlog.hooks-installed")
     assert row.verdict is Verdict.FAILING
-    assert "shared git directory" in row.remediation
-    assert "coordinator" in row.remediation
+    assert "every worktree shares these hooks" in row.evidence
 
 
 def test_the_main_checkout_may_hold_the_database(repo: Repo) -> None:

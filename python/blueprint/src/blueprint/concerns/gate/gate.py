@@ -100,11 +100,9 @@ check(
 check("gate.one-test-run", "the suite runs in the rendered `test` step only: a pytest under `check-extra` runs it twice")(
     gate_one_test_run.one_test_run
 )
-check(
-    "gate.just-minimum-version",
-    "the just text declares `set minimum-version`, so an older just says which version it needs",
-    fix=gate_minimum_version.declare_minimum_version,
-)(gate_minimum_version.minimum_version)
+check("gate.just-minimum-version", "the just text declares `set minimum-version`, so an older just says which version it needs")(
+    gate_minimum_version.minimum_version
+)
 check("gate.just-quoting", "no recipe parameter stands outside quotes in a shell body (it splits on spaces)")(
     gate_just_quoting.just_quoting
 )
