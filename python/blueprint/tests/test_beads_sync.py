@@ -34,6 +34,7 @@ def _sync_fixture(repo: Repo, mode: str) -> Path:
         "import os, pathlib, sys, time\n"
         "db = pathlib.Path(os.environ['SYNC_DATABASE'])\n"
         "if sys.argv[1:] == ['--readonly', 'where']:\n"
+        "    if os.environ.get('SYNC_WHERE') == 'locked': time.sleep(60)\n"
         "    print(f'{db.parent}\\n  database: {db}')\n"
         "    sys.exit(0)\n"
         "assert sys.argv[1:] == ['sync']\n"
@@ -113,6 +114,16 @@ def test_concurrent_launches_share_one_worker_for_a_resolved_database(repo: Repo
         assert _launch_sync(repo).returncode == 0
     _sync_state(state_file, "failed")
     assert len((state_file.parent / "calls").read_text().splitlines()) == 3
+
+
+def test_a_launch_during_a_sync_needs_no_locked_database_to_request_another(repo: Repo) -> None:
+    state_file = _sync_fixture(repo, "hang")
+    assert _launch_sync(repo, "--timeout", "2").returncode == 0
+    _sync_state(state_file, "pending")
+    repo.env["SYNC_WHERE"] = "locked"
+    assert _launch_sync(repo).returncode == 0
+    threading.Event().wait(0.5)
+    assert "failed" not in _launch_sync(repo, "--status").stdout
 
 
 def test_conflict_is_visible_and_a_later_launch_recovers(repo: Repo) -> None:

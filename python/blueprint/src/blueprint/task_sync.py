@@ -78,29 +78,38 @@ def _sync_status(alias: Path) -> None:
         sys.stdout.write("beads-sync: task sync pending\n")
 
 
-def _sync_worker(alias: Path, timeout: float, backoff: float) -> None:
-    code, output = _sync_command(["bd", "--readonly", "where"], 10)
+def _sync_runtime(alias: Path, timeout: float) -> Path | None:
+    if alias.is_symlink() and (known := alias.resolve()).parent.is_dir():
+        return known
+    code, output = _sync_command(["bd", "--readonly", "where"], timeout)
     database = next((line.strip().removeprefix("database: ") for line in output.splitlines() if line.strip().startswith("database: ")), "")
     if code or not database:
-        _sync_write(alias, {"status": "failed", "last_failure": f"database discovery failed: {output}", "attempt_time": time.time()})
-        return
+        return None
     db = Path(database).resolve()
-    runtime = db.parent / ".blueprint-sync"
+    return db.parent / ".blueprint-sync" / f"{db.name}.json"
+
+
+def _sync_worker(alias: Path, timeout: float, backoff: float) -> None:
+    state_file = _sync_runtime(alias, timeout)
+    if state_file is None:
+        _sync_write(alias, {"status": "failed", "last_failure": "database discovery failed", "attempt_time": time.time()})
+        return
+    runtime = state_file.parent
     runtime.mkdir(exist_ok=True)
     (runtime / ".gitignore").write_text("*\n", encoding="utf-8")
-    state_file = runtime / f"{db.name}.json"
-    request = runtime / f"{db.name}.request"
+    request = state_file.with_suffix(".request")
     request.touch()
     link = alias.with_name(f"{alias.name}.{os.getpid()}.link")
     link.symlink_to(state_file)
     link.replace(alias)
-    with (runtime / f"{db.name}.lock").open("a") as lock:
+    with state_file.with_suffix(".lock").open("a") as lock:
         try:
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             sys.stderr.write("beads-sync: another worker owns this database; sync requested\n")
             return
         state = _sync_read(state_file)
+        code = 0
         for attempt in range(_ATTEMPTS):
             started = time.time()
             requested = request.stat().st_mtime_ns

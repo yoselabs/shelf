@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Task sync runs detached: `blueprint task-sync` at pre-push, post-merge, post-checkout, SessionStart and Stop, with
+  three bounded attempts and a status SessionStart reports. A tracker failure no longer blocks a code push, and
+  `BD_DOLT_PUSH_OPTIONAL` is gone. `hooks.beads-sync` requires the new hooks; `blueprint apply` installs them. The
+  gate's `bd lint` is read-only. bd still locks its database while syncing, so a `bd` command can wait for it.
+
 - Module build exclusions share one proof across code inventory, comment policy and hidden-file checks. Unproved,
   source-overlapping or symlinked claims keep their files visible and fail `gate.module-declared`.
 
