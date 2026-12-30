@@ -15,7 +15,9 @@ from blueprint import (
     coverage_lint,
     escape_ledger,
     floor_adoption,
+    floor_pins,
     hidden_files_fix,
+    image_apply,
     import_sort,
     init,
     pinned_render,
@@ -109,6 +111,13 @@ def _write_stages(
         said.append(f"apply: wrote {', '.join(written)}\n")
     elif not published and not legacy:
         said.append("apply: wrote nothing\n")
+    image_tools = floor_pins.write_compose(repo, env)
+    if image_tools.error:
+        said.append(image_tools.error + "\n")
+        return 1
+    noted.mark("images.tool-pins")
+    said.append(image_apply.run(repo, approvals.local_today()) + "\n")
+    noted.mark("images.safety")
     return 0
 
 
