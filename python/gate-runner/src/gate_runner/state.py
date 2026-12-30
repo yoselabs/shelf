@@ -107,7 +107,7 @@ def head_key(repo: Path, env: Mapping[str, str]) -> str | None:
 
 def commit_key(repo: Path, env: Mapping[str, str], sha: str, local: str) -> str | None:
     tree = _git(repo, env, "rev-parse", f"{sha}^{{tree}}")
-    base = _git(repo, env, "merge-base", sha, f"{local}@{{upstream}}") or "none"
+    base = _git(repo, env, "merge-base", sha, f"{local.removeprefix('refs/heads/')}@{{upstream}}") or "none"
     return f"{tree} {base} {execution_key(repo, env)}" if tree else None
 
 

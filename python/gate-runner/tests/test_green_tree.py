@@ -184,9 +184,13 @@ def test_untracked_files_are_refused_even_when_git_config_hides_them(repo: Git) 
     assert "helper.py" in pushed.stderr
 
 
-@pytest.mark.parametrize("refs", ["none", "head", "several", "mixed", "prek"])
+@pytest.mark.parametrize("refs", ["none", "head", "several", "mixed", "prek", "prek-full"])
 @pytest.mark.parametrize("receipt", [False, True])
-def test_clean_head_is_allowed_with_or_without_ref_metadata(repo: Git, refs: str, *, receipt: bool) -> None:
+@pytest.mark.parametrize("upstream", [False, True])
+def test_clean_head_is_allowed_with_or_without_ref_metadata(repo: Git, refs: str, *, receipt: bool, upstream: bool) -> None:
+    if upstream:
+        repo.git("branch", "base")
+        repo.git("branch", "--set-upstream-to=base", "main")
     if receipt:
         _push_receipt(repo)
     lines = ""
@@ -197,9 +201,9 @@ def test_clean_head_is_allowed_with_or_without_ref_metadata(repo: Git, refs: str
         lines = _branch_update(repo) + _branch_update(repo, target="alias")
     elif refs == "mixed":
         lines = _branch_update(repo) + f"refs/tags/v1 {repo.git('rev-parse', 'HEAD')} refs/tags/v1 {'0' * 40}\n"
-    elif refs == "prek":
+    elif refs in {"prek", "prek-full"}:
         env = {
-            "PRE_COMMIT_LOCAL_BRANCH": "main",
+            "PRE_COMMIT_LOCAL_BRANCH": "refs/heads/main" if refs == "prek-full" else "main",
             "PRE_COMMIT_REMOTE_BRANCH": "main",
             "PRE_COMMIT_TO_REF": repo.git("rev-parse", "HEAD"),
         }
@@ -285,7 +289,8 @@ def test_submodule_content_is_checked_even_when_git_config_ignores_it(repo: Git,
 
 
 def test_git_failure_refuses_instead_of_running_the_gate(repo: Git) -> None:
-    pushed = _invoke_push(repo, GIT_INDEX_FILE=str(repo.root / ".git"))
+    repo.write(".git/index", "invalid index\n")
+    pushed = _invoke_push(repo)
     assert (pushed.returncode, pushed.stdout) == (1, "")
     assert "cannot" in pushed.stderr
 

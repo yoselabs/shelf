@@ -41,7 +41,7 @@ LOCATION = (
 
 
 @pytest.mark.parametrize("entry", ["pre-push", "steps", "test"])
-def test_every_command_starts_children_without_git_location(tmp_path: Path, entry: str) -> None:
+def test_every_command_starts_children_without_git_location(tmp_path: Path, repo: Git, entry: str) -> None:
     runner = tmp_path / "probe"
     runner.write_text(
         f"#!{sys.executable}\nimport os\n"
@@ -53,6 +53,7 @@ def test_every_command_starts_children_without_git_location(tmp_path: Path, entr
     runner.chmod(0o755)
     env = {
         **os.environ,
+        **repo.env,
         **dict.fromkeys(LOCATION, str(tmp_path / "unused")),
         "GIT_CONFIG_COUNT": "1",
         "GIT_CONFIG_KEY_0": "user.name",
@@ -65,9 +66,9 @@ def test_every_command_starts_children_without_git_location(tmp_path: Path, entr
         args = [entry, "--all", "--gate-slots", "0", "--runner", str(runner), "probe"]
     done = subprocess.run(
         [sys.executable, "-m", "gate_runner", *args],
-        cwd=tmp_path,
+        cwd=repo.root,
         env=env,
-        input="suite\tkey\n",
+        input=f"refs/heads/main {repo.git('rev-parse', 'HEAD')} refs/heads/main {'0' * 40}\n" if entry == "pre-push" else "suite\tkey\n",
         capture_output=True,
         text=True,
         check=False,

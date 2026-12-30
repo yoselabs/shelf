@@ -282,15 +282,17 @@ def test_a_nested_steps_run_cannot_refresh_a_note_that_is_already_held(repo: Git
     assert not state.passed("check")
 
 
-def test_commit_keys_use_the_named_branch_upstream_and_ignore_checkout_dirt(repo: Git) -> None:
+@pytest.mark.parametrize("local", ["main", "refs/heads/main"])
+def test_commit_keys_use_the_named_branch_upstream_and_ignore_checkout_dirt(repo: Git, local: str) -> None:
     repo.git("branch", "base")
     repo.git("branch", "--set-upstream-to=base", "main")
     sha = repo.git("rev-parse", "HEAD")
     expected = head_key(repo.root, repo.env)
+    repo.git("checkout", "-qb", "other")
     repo.write("app.py", "x = 2\n")
     repo.commit()
     repo.write("scratch.py", "dirty\n")
-    assert commit_key(repo.root, repo.env, sha, "refs/heads/main") == expected
+    assert commit_key(repo.root, repo.env, sha, local) == expected
 
 
 def test_a_commit_checked_in_another_worktree_has_a_shared_push_receipt(repo: Git, tmp_path: Path) -> None:
