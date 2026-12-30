@@ -22,6 +22,51 @@ def tokens(text: str) -> list[str]:
     return [m.group() for m in _TOKEN.finditer(text) if not m.group().startswith(("//", "/*"))]
 
 
+def _generated_header(source: bytes) -> bool:
+    text = source.decode("utf-8").lstrip("\ufeff \t\r\n")
+    for match in _TOKEN.finditer(text):
+        comment = match.group()
+        if not comment.startswith(("//", "/*")):
+            break
+        if re.search(r"@generated\b|\bdo not edit\b", comment, re.IGNORECASE):
+            return True
+    return False
+
+
+def _test_callback(prefix: bytes) -> bool:
+    parts = tokens(prefix.decode("utf-8"))
+    stack: list[int] = []
+    for at, part in enumerate(parts):
+        if part in {"(", "[", "{"}:
+            stack.append(at)
+        elif part in {")", "]", "}"} and stack:
+            stack.pop()
+    if not stack or parts[stack[-1]] != "(" or parts[-1] not in {"(", ","}:
+        return False
+    return _test_callee(parts, stack[-1] - 1)
+
+
+def _test_callee(parts: list[str], at: int) -> bool:
+    while at >= 0:
+        if parts[at] == ")":
+            depth = 1
+            at -= 1
+            while at >= 0 and depth:
+                depth += (parts[at] == ")") - (parts[at] == "(")
+                at -= 1
+            if at < 0 or parts[at] != "each":
+                return False
+        elif parts[at].startswith("`"):
+            at -= 1
+            if at < 0 or parts[at] != "each":
+                return False
+        if parts[at] in {"only", "skip", "each"} and at >= 1 and parts[at - 1] == ".":
+            at -= 2
+        else:
+            return parts[at] in {"it", "test"} and (at == 0 or parts[at - 1] != ".")
+    return False
+
+
 def closing(parts: list[str], start: int) -> int:
     depth = 0
     opener = parts[start]
@@ -139,6 +184,7 @@ def scan(_repo: Path, files: Sequence[str], _all_files: Sequence[str], hits: Seq
     }
     jsx = [hit for hit in hits if hit.rule.removesuffix("-tsx") == "node-jsx-render"]
     selected = set(files)
+    generated = {path for path, source in sources.items() if _generated_header(source)}
     waits: set[tuple[str, int]] = set()
     for hit in hits:
         if hit.rule.removesuffix("-tsx") != "node-behavior-candidate":
@@ -147,7 +193,12 @@ def scan(_repo: Path, files: Sequence[str], _all_files: Sequence[str], hits: Seq
         parsed = function(parts)
         if parsed is not None:
             _, body, name = parsed
-            if len(body) >= _MIN_TOKENS and body.count(";") >= _MIN_STATEMENTS:
+            if (
+                len(body) >= _MIN_TOKENS
+                and body.count(";") >= _MIN_STATEMENTS
+                and hit.path not in generated
+                and not _test_callback(sources[hit.path][: hit.start])
+            ):
                 copies[tuple("$self" if name and p == name else p for p in body)].append(hit)
         if hit.path not in selected:
             continue
@@ -167,13 +218,18 @@ def scan(_repo: Path, files: Sequence[str], _all_files: Sequence[str], hits: Seq
 
 
 def _report_copies(copies: Iterable[list[Hit]], selected: set[str], found: dict[Key, tuple[str, ...]]) -> None:
-    for group in copies:
-        if len({h.path for h in group}) < _MIN_FILES:
+    groups = [group for group in copies if len({h.path for h in group}) >= _MIN_FILES]
+    for group in groups:
+        if any(outer is not group and all(any(_contains(parent, child) for parent in outer) for child in group) for outer in groups):
             continue
         for hit in group:
             if hit.path in selected:
                 key = RULES[3], hit.path
                 found[key] = (*found.get(key, ()), f"{hit.path}:{hit.line}: Extract the helper copied across files.")
+
+
+def _contains(parent: Hit, child: Hit) -> bool:
+    return parent.path == child.path and parent.start < child.start and child.end <= parent.end
 
 
 def _renders_jsx(function_hit: Hit, jsx: Sequence[Hit]) -> bool:
