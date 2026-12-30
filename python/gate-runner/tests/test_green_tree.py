@@ -296,24 +296,74 @@ def test_malformed_refs_refuse_instead_of_running_the_gate(repo: Git) -> None:
     assert "refs" in pushed.stderr
 
 
-@pytest.mark.parametrize("remote", ["refs/dolt/data", "refs/notes/commits", "refs/custom/data"])
-@pytest.mark.parametrize("transport", ["stdin", "prek"])
-def test_non_branch_updates_ignore_the_checkout(repo: Git, remote: str, transport: str) -> None:
-    repo.write("helper.py", "untracked\n")
-    sha = repo.git("rev-parse", "HEAD")
+def _ref_push(repo: Git, local: str, remote: str, transport: str, sha: str) -> subprocess.CompletedProcess[str]:
     if transport == "stdin":
-        pushed = _invoke_push(repo, f"{remote} {sha} {remote} {'0' * 40}\n")
-    else:
-        pushed = _invoke_push(repo, PRE_COMMIT_LOCAL_BRANCH=remote, PRE_COMMIT_REMOTE_BRANCH=remote, PRE_COMMIT_TO_REF=sha)
+        return _invoke_push(repo, f"{local} {sha} {remote} {'0' * 40}\n")
+    return _invoke_push(repo, PRE_COMMIT_LOCAL_BRANCH=local, PRE_COMMIT_REMOTE_BRANCH=remote, PRE_COMMIT_TO_REF=sha)
+
+
+@pytest.mark.parametrize("transport", ["stdin", "prek"])
+def test_task_data_updates_ignore_the_checkout(repo: Git, transport: str) -> None:
+    repo.write("helper.py", "untracked\n")
+    pushed = _ref_push(repo, "refs/dolt/data", "refs/dolt/data", transport, "1" * 40)
     assert (pushed.returncode, pushed.stdout) == (0, "")
 
 
-def test_tags_mixed_with_nonbranches_still_get_the_tag_checker(repo: Git) -> None:
+@pytest.mark.parametrize("remote", ["refs/notes/commits", "refs/custom/data", "refs/for/main", "refs/tags/v1"])
+@pytest.mark.parametrize("object_is_head", [True, False])
+def test_other_refs_get_the_gate_on_head_whatever_their_object(repo: Git, remote: str, *, object_is_head: bool) -> None:
+    other = repo.git("rev-parse", "HEAD")
+    repo.write("app.py", "x = 2\n")
+    repo.commit()
+    sha = repo.git("rev-parse", "HEAD") if object_is_head else other
+    pushed = _ref_push(repo, "HEAD" if "tags" in remote else remote, remote, "stdin", sha)
+    assert (pushed.returncode, pushed.stdout) == (9, "gate ran\n")
+
+
+def test_other_refs_use_the_receipt_of_head_even_on_a_dirty_checkout(repo: Git) -> None:
+    other = repo.git("rev-parse", "HEAD")
+    _push_receipt(repo)
+    repo.write("helper.py", "untracked\n")
+    dirty = _ref_push(repo, "refs/notes/commits", "refs/notes/commits", "stdin", other)
+    assert (dirty.returncode, dirty.stdout) == (0, "")
+
+
+def test_other_refs_without_a_receipt_refuse_a_dirty_checkout(repo: Git) -> None:
+    repo.write("helper.py", "untracked\n")
+    pushed = _ref_push(repo, "refs/notes/commits", "refs/notes/commits", "stdin", repo.git("rev-parse", "HEAD"))
+    assert (pushed.returncode, pushed.stdout) == (1, "")
+    assert "helper.py" in pushed.stderr
+
+
+def test_a_head_ref_to_a_tag_name_is_gated_not_passed(repo: Git) -> None:
+    sha = repo.git("rev-parse", "HEAD")
+    pushed = _invoke_push(repo, f"HEAD {sha} refs/tags/x {'0' * 40}\nrefs/heads/main {sha} refs/heads/main {'0' * 40}\n")
+    assert (pushed.returncode, pushed.stdout) == (9, "gate ran\n")
+    pushed = _invoke_push(repo, f"HEAD {sha} refs/tags/x {'0' * 40}\nrefs/dolt/data {sha} refs/dolt/data {'0' * 40}\n")
+    assert (pushed.returncode, pushed.stdout) == (9, "gate ran\n")
+
+
+def test_a_lone_tag_push_uses_the_tag_checker_not_the_gate(repo: Git) -> None:
     repo.write("tools/tag_check/tag_check.py", "raise SystemExit(7)\n")
     sha = repo.git("rev-parse", "HEAD")
+    assert _invoke_push(repo, f"refs/tags/v1 {sha} refs/tags/v1 {'0' * 40}\n").returncode == 7
+
+
+@pytest.mark.parametrize("beside", ["dolt", "deletion"])
+def test_tags_mixed_with_task_data_or_deletions_still_run_the_gate(repo: Git, beside: str) -> None:
+    sha = repo.git("rev-parse", "HEAD")
     refs = f"refs/tags/v1 {sha} refs/tags/v1 {'0' * 40}\n"
-    refs += f"refs/dolt/data {sha} refs/dolt/data {'0' * 40}\n(delete) {'0' * 40} refs/heads/old {sha}\n"
-    assert _invoke_push(repo, refs).returncode == 7
+    refs += f"refs/dolt/data {sha} refs/dolt/data {'0' * 40}\n" if beside == "dolt" else f"(delete) {'0' * 40} refs/heads/old {sha}\n"
+    pushed = _invoke_push(repo, refs)
+    assert (pushed.returncode, pushed.stdout) == (9, "gate ran\n")
+
+
+def test_deletion_and_task_data_only_pushes_pass(repo: Git) -> None:
+    repo.write("helper.py", "untracked\n")
+    sha = repo.git("rev-parse", "HEAD")
+    refs = f"refs/dolt/data {sha} refs/dolt/data {'0' * 40}\n(delete) {'0' * 40} refs/heads/old {sha}\n"
+    pushed = _invoke_push(repo, refs)
+    assert (pushed.returncode, pushed.stdout) == (0, "")
 
 
 @pytest.mark.parametrize("checkout", ["head", "other"])
@@ -327,8 +377,6 @@ def test_a_receipted_commit_passes_with_a_dirty_checkout(repo: Git, checkout: st
     repo.write("app.py", "dirty\n")
     pushed = _invoke_push(repo, f"refs/heads/main {sha} refs/heads/main {'0' * 40}\n")
     assert (pushed.returncode, pushed.stdout) == (0, "")
-    if checkout == "other":
-        assert "not rerun" in pushed.stderr
 
 
 def test_dirty_refusal_quotes_exact_commands(repo: Git) -> None:
@@ -339,7 +387,7 @@ def test_dirty_refusal_quotes_exact_commands(repo: Git) -> None:
     assert "just check" in pushed.stderr
 
 
-def test_receipted_nonhead_does_not_run_always_steps(repo: Git) -> None:
+def test_receipted_nonhead_branch_is_refused_when_always_steps_exist(repo: Git) -> None:
     repo.write(".config/gate-inputs.toml", '[wide]\nsecrets = "change-set: checks commits"\n')
     repo.commit()
     _push_receipt(repo)
@@ -347,5 +395,16 @@ def test_receipted_nonhead_does_not_run_always_steps(repo: Git) -> None:
     repo.write("app.py", "x = 2\n")
     repo.commit()
     pushed = _invoke_push(repo, f"refs/heads/main {sha} refs/heads/main {'0' * 40}\n")
+    assert (pushed.returncode, pushed.stdout) == (1, "")
+    assert "secrets" in pushed.stderr
+    assert "Check out" in pushed.stderr
+    assert "push again" in pushed.stderr
+
+
+def test_receipted_nonhead_branch_passes_when_no_always_steps_exist(repo: Git) -> None:
+    _push_receipt(repo)
+    sha = repo.git("rev-parse", "HEAD")
+    repo.write("app.py", "x = 2\n")
+    repo.commit()
+    pushed = _invoke_push(repo, f"refs/heads/main {sha} refs/heads/main {'0' * 40}\n")
     assert (pushed.returncode, pushed.stdout) == (0, "")
-    assert "not rerun" in pushed.stderr

@@ -1,4 +1,4 @@
-- Check only branch updates at pre-push; skip deletions, Dolt, notes and other nonbranch refs, and run the tag checker for tags even beside nonbranch updates.
-- Reuse commit-tree receipts from the repository's shared receipts file regardless of checkout dirt or HEAD. Keep always steps for HEAD pushes; report that they are not rerun for receipted non-HEAD pushes.
+- Send tag-only pushes with both local and remote refs under refs/tags/ to the tag checker. Skip deletions and refs/dolt/* updates; gate every other nonbranch update on HEAD, regardless of its object.
+- Reuse commit-tree receipts from the repository's shared receipts file regardless of checkout dirt. Rerun always steps for receipted HEAD pushes; refuse non-HEAD branch commits unless already passed and no always steps exist.
 - Require a clean checkout only for unjudged HEAD commits. Refuse unjudged non-HEAD commits with exact worktree, check and push commands; dirty refusals name paths and quote commit and move commands without suggesting stash or discarding work.
 - Blueprint's existing gate-runner hook inherits the change on upgrade; everyday just check gains no work.

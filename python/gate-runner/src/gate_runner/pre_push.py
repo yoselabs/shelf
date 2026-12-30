@@ -97,31 +97,39 @@ def _push_checkout_problem(push: PrePush) -> str | None:
     )
 
 
+def _checkout_hint(local: str, sha: str) -> str:
+    if local != "HEAD" and not local.startswith("refs/tags/"):
+        return f"git switch -- {shlex.quote(local.removeprefix('refs/heads/'))}"
+    destination = f"../gate-{sha[:12]}"
+    return f"git worktree add --detach {shlex.quote(destination)} {shlex.quote(sha)} && cd -- {shlex.quote(destination)}"
+
+
 def _push_ready(push: PrePush, refs: list[list[str]], head: str) -> str | None:
     needs_gate = False
+    always: list[str] | None = None
     for local, sha, remote, _old in refs:
         key = commit_key(push.repo, push.env, sha, local)
-        if key and push.receipts is not None and push.receipts.has(f"gate-{push.gate}", key):
+        passed = bool(key) and push.receipts is not None and push.receipts.has(f"gate-{push.gate}", key)
+        if sha == head:
+            needs_gate = needs_gate or not passed
             continue
-        if sha != head:
-            destination = f"../gate-{sha[:12]}"
-            checkout = (
-                f"git switch -- {shlex.quote(local.removeprefix('refs/heads/'))}"
-                if local != "HEAD" and not local.startswith("refs/tags/")
-                else f"git worktree add --detach {shlex.quote(destination)} {shlex.quote(sha)} && cd -- {shlex.quote(destination)}"
-            )
+        checkout = _checkout_hint(local, sha)
+        if not passed:
             return (
                 f"unjudged branch {remote} at {sha} differs from HEAD; check out its commit and check it:\n"
                 f"{checkout} && just check && git push origin HEAD:{shlex.quote(remote)}"
             )
-        needs_gate = True
+        always = inputs.always_steps(push.repo) if always is None else always
+        if always:
+            return (
+                f"branch {remote} at {sha} differs from HEAD; {', '.join(always)} read the checked-out folder "
+                f"and cannot judge another commit. Check out that branch and push again:\n"
+                f"{checkout} && git push origin HEAD:{shlex.quote(remote)}"
+            )
     return (_push_checkout_problem(push) or "") if needs_gate else None
 
 
-def _push_receipted(push: PrePush, refs: list[list[str]], head: str) -> int:
-    if any(ref[1] != head for ref in refs):
-        push.say("pushed commits already passed; always steps not rerun for non-HEAD commits (wrong checkout)")
-        return 0
+def _push_receipted(push: PrePush) -> int:
     always = inputs.always_steps(push.repo)
     if always:
         push.say(f"tree already passed `{push.gate}`; still running {', '.join(always)} (they read more than the tree)")
@@ -131,6 +139,10 @@ def _push_receipted(push: PrePush, refs: list[list[str]], head: str) -> int:
     return 0
 
 
+def _is_branch(remote: str) -> bool:
+    return remote.startswith("refs/heads/") or remote == "HEAD"
+
+
 def _push_branches(push: PrePush, refs: list[list[str]]) -> int:
     cmd = push.cmd[1:] if push.cmd[:1] == ["--"] else push.cmd
     if not cmd:
@@ -138,7 +150,10 @@ def _push_branches(push: PrePush, refs: list[list[str]]) -> int:
         return 2
     head = git_out(push.repo, push.env, "rev-parse", "HEAD")
     refs = refs or [["HEAD", head, "HEAD", ""]]
-    refs = [[local, sha or git_out(push.repo, push.env, "rev-parse", local), remote, old] for local, sha, remote, old in refs]
+    refs = [
+        [local, sha or git_out(push.repo, push.env, "rev-parse", local), remote, old] if _is_branch(remote) else ["HEAD", head, remote, old]
+        for local, sha, remote, old in refs
+    ]
     try:
         problem = _push_ready(push, refs, head) if head else "cannot resolve checked-out HEAD"
     except OSError as err:
@@ -146,17 +161,16 @@ def _push_branches(push: PrePush, refs: list[list[str]]) -> int:
     if problem:
         push.say(f"pre-push refused: {problem}")
         return 1
-    return _exec(push, cmd) if problem == "" else _push_receipted(push, refs, head)
+    return _exec(push, cmd) if problem == "" else _push_receipted(push)
 
 
 def run_pre_push(push: PrePush, stdin: TextIO) -> int:
-    refs = _push_refs("" if stdin.isatty() else stdin.read(), push.env)
+    lines = "" if stdin.isatty() else stdin.read()
+    if tags := tag_push.pushed_tags(lines, push.env):
+        return tag_push.check_pushed_tags(push.repo, tags)
+    refs = _push_refs(lines, push.env)
     if any(len(ref) != _PUSH_REF_FIELDS for ref in refs):
         push.say("pre-push refused: cannot read pushed refs; use Git's pre-push ref input or the hook runner's ref environment")
         return 1
-    updates = [ref for ref in refs if not _push_deleted(ref[1])]
-    branches = [ref for ref in updates if ref[2].startswith("refs/heads/") or ref[2] == "HEAD"]
-    if branches or not refs:
-        return _push_branches(push, branches)
-    tags = [ref[0].removeprefix("refs/tags/") for ref in updates if ref[2].startswith("refs/tags/")]
-    return tag_push.check_pushed_tags(push.repo, tags) if tags else 0
+    checked = [ref for ref in refs if not _push_deleted(ref[1]) and not ref[2].startswith("refs/dolt/")]
+    return _push_branches(push, checked) if checked or not refs else 0
