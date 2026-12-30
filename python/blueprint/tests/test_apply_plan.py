@@ -10,7 +10,7 @@ import pytest
 from blueprint.runner import run
 from blueprint.testing import Repo, run_cli
 from python.blueprint.tests.agents_docs_support import VALUES, agent_repo
-from python.blueprint.tests.apply_plan_support import copy_of, fake_the_cli_tools, plan_cli_env, tree_digest
+from python.blueprint.tests.apply_plan_support import audit_checks, copy_of, fake_the_cli_tools, plan_cli_env, tree_digest
 
 from blueprint import findings, init, render, shelf_sources, status, upgrade, workspace_init
 
@@ -104,7 +104,10 @@ def test_the_repos_own_config_survives_an_apply(repo: Repo) -> None:
 
 
 @pytest.mark.parametrize("state", ["missing", "undeclared", "declared", "partial", "unadopted"])
-def test_apply_plans_missing_modules_only_for_an_adopted_floor_without_declarations(repo: Repo, state: str) -> None:
+def test_apply_plans_missing_modules_only_for_an_adopted_floor_without_declarations(
+    repo: Repo, state: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    audit_checks(monkeypatch, "layout.stacks-in-own-folders")
     _python(repo)
     before = "[settings]\nno-hooks = true\n"
     if state in {"declared", "partial"}:
@@ -154,7 +157,8 @@ def test_module_declarations_refuse_to_overwrite_uncommitted_state(repo: Repo) -
     assert tree_digest(repo.root) == before
 
 
-def test_a_hand_edited_doc_is_overwritten_only_when_the_digest_was_read_with_it(repo: Repo) -> None:
+def test_a_hand_edited_doc_is_overwritten_only_when_the_digest_was_read_with_it(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    audit_checks(monkeypatch, "agents.instructions")
     repo.write("pyproject.toml", PY)
     repo.write("uv.lock", "version = 1\n")
     root = agent_repo(repo.root, values=VALUES)
@@ -167,7 +171,8 @@ def test_a_hand_edited_doc_is_overwritten_only_when_the_digest_was_read_with_it(
     shown = run_cli(["--repo", str(root)], cwd=root).stdout
     assert "docs/agents/gate.md" in shown
     assert "edited by hand" in shown
-    done = _apply(repo, _digest(repo))
+    digest = next(line.removeprefix("Digest: ") for line in shown.splitlines() if line.startswith("Digest: "))
+    done = _apply(repo, digest)
     assert doc.read_text() == rendered, done.stderr + done.stdout
 
 
@@ -200,6 +205,7 @@ def _pinned(repo: Repo, tag: str) -> None:
 def test_a_stale_shelf_pin_is_part_of_the_plan_and_apply_moves_it(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    audit_checks(monkeypatch, "stack.shelf-sources")
     monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v1")
     _pinned(repo, "blueprint-v0")
     found = _build(repo)
@@ -270,8 +276,9 @@ def test_a_hand_edited_rendered_part_is_never_reconciled(repo: Repo) -> None:
 
 
 def _build(repo: Repo) -> status.Status:
-    planned = status.judged(repo.root, repo.env, audit=False, concern=None)
-    return status.build(repo.root, repo.env, planned.run, planned.fixable)
+    verdict = status.render_verdict(repo.root, repo.env)
+    planned = status.judged(repo.root, repo.env, audit=False, concern=None, verdict=verdict)
+    return status.build(repo.root, repo.env, planned.run, planned.fixable, verdict)
 
 
 def test_a_repo_with_a_failing_row_is_not_current(configured_applied: _Applied) -> None:
@@ -454,10 +461,8 @@ def test_a_dirty_owned_file_that_differs_from_the_render_still_refuses(legacy_ap
     assert status._uncommitted(repo.root, render.drift(repo.root), []) == [_BASE]
 
 
-@pytest.mark.parametrize("row_id", ["agents.worktrees", "backlog.lock-ignored", "gate.no-audit-leftovers"])
-def test_approved_local_repairs_recheck_the_rows_and_report_remaining_failures(
-    repo: Repo, row_id: str, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_approved_local_repairs_recheck_the_rows_and_report_remaining_failures(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+    row_ids = {"agents.worktrees", "backlog.lock-ignored", "gate.no-audit-leftovers"}
     _python(repo)
     repo.write(".config/blueprint.toml", "[settings]\nno-hooks = true\n")
     repo.write(".beads/config.yaml", "")
@@ -465,12 +470,12 @@ def test_approved_local_repairs_recheck_the_rows_and_report_remaining_failures(
     repo.write("docs/blueprint/checkpoints.txt", "old baseline\n")
     repo.commit()
     found = _build(repo)
-    assert row_id in dict(found.diffs)
+    assert row_ids <= dict(found.diffs).keys()
     before = tree_digest(repo.root)
     assert status.apply(repo.root, repo.env, "000000000000") == 2
     assert tree_digest(repo.root) == before
     assert status.apply(repo.root, repo.env, found.digest) in {0, 1}
-    assert row_id not in dict(_build(repo).diffs)
+    assert row_ids.isdisjoint(dict(_build(repo).diffs))
     out = capsys.readouterr().out
     assert "apply: failing rows after verification:" in out
     assert "# owner text" in (repo.root / ".gitignore").read_text()

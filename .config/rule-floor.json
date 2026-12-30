@@ -2175,7 +2175,6 @@
   "ruff:pytest-fixture-autouse python/blueprint/tests/test_lfs_checks.py": 1,
   "ruff:pytest-fixture-autouse python/blueprint/tests/test_locked_parity.py": 1,
   "ruff:pytest-fixture-autouse python/blueprint/tests/test_owner_cards.py": 1,
-  "ruff:pytest-fixture-autouse python/blueprint/tests/test_receipt.py": 1,
   "ruff:pytest-fixture-autouse python/blueprint/tests/test_upgrade.py": 1,
   "ruff:pytest-fixture-autouse python/conftest.py": 1,
   "ruff:pytest-fixture-autouse python/gate-runner/tests/conftest.py": 1,

@@ -112,9 +112,10 @@ def _listing(root: Path) -> list[_Folder]:
     if cache is not None and root in cache:
         return cache[root]
     found: list[_Folder] = []
+    root_depth = len(root.parts)
     for here, dirs, files in os.walk(root):
         here_path = Path(here)
-        parts = here_path.relative_to(root).parts
+        parts = here_path.parts[root_depth:]
         dirs[:] = [
             d
             for d in dirs

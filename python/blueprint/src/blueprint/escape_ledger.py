@@ -6,7 +6,18 @@ from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import TYPE_CHECKING
 
-from blueprint import approvals, code_files, constructs, escape_scan, ratchet, setting_moves, setting_record, setting_scan
+from blueprint import (
+    approvals,
+    code_files,
+    constructs,
+    escape_scan,
+    ratchet,
+    setting_moves,
+    setting_record,
+    setting_scan,
+    source_paths,
+    typescript_programs,
+)
 from blueprint.escape_scan import Key
 from blueprint.tools import floor_biome, floor_pyrefly, floor_ruff, floor_tsc, setting_ignores
 
@@ -50,10 +61,12 @@ _SWITCHES = (
     "floor:",
     setting_ignores.PREFIX,
     "ignore:",
+    source_paths.PREFIX,
     f"{floor_ruff.NAME}:",
     f"{floor_pyrefly.NAME}:",
     f"{floor_biome.NAME}:",
     f"{floor_tsc.NAME}:",
+    f"{typescript_programs.RULE.split(':', 1)[0]}:",
 )
 
 
@@ -93,6 +106,22 @@ SETTINGS = Ledger(
     lambda rule: rule.startswith(setting_ignores.PREFIX),
     exempt=setting_scan.sample_only,
     relocated=setting_moves.renamed,
+)
+
+SOURCE_PATHS = Ledger(
+    source_paths.RECORD,
+    "blueprint gate escapes --lock",
+    source_paths.measure,
+    source_paths.at_commit,
+    lambda rule: rule.startswith(source_paths.PREFIX),
+)
+
+PROGRAMS = Ledger(
+    typescript_programs.RECORD,
+    LOCK_COMMAND,
+    typescript_programs.measure,
+    typescript_programs.at_commit,
+    lambda rule: rule == typescript_programs.RULE,
 )
 
 
@@ -144,6 +173,8 @@ def _ceiling(ledger: Ledger, repo: Path, view: View, keys: set[Key]) -> tuple[di
     count = ledger.at_commit
     held = recorded_counts(ledger.record, text) if text is not None or count is None else count(repo, base, {p for _, p in old.values()})
     adopted = setting_adoption(repo, base, text, set(old.values())) if ledger is SETTINGS else {}
+    if ledger is PROGRAMS and (text is None or not held) and count is not None:
+        adopted = dict(held) if text is None else dict(count(repo, base, {p for _, p in old.values()}))
     held.update(adopted)
     authored = set(code_files.authored([path for _, path in held], repo))
     held = {key: n for key, n in held.items() if key[1] in authored}
@@ -245,7 +276,13 @@ def lower(repo: Path, judged: Judged, ledger: Ledger) -> int:
     return changed if lock(repo, judged, ledger) else 0
 
 
-LEDGERS = ((SILENCERS, "silencers"), (CONSTRUCT_LEDGER, "counted constructs"), (SETTINGS, "ignores in tool settings"))
+LEDGERS = (
+    (SILENCERS, "silencers"),
+    (CONSTRUCT_LEDGER, "counted constructs"),
+    (SETTINGS, "ignores in tool settings"),
+    (SOURCE_PATHS, "source paths hidden from linters"),
+    (PROGRAMS, "files outside checked TypeScript programs"),
+)
 
 
 def command(repo: Path, today: date, *, lock_it: bool) -> tuple[int, list[str]]:

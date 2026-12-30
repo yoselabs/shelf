@@ -10,6 +10,8 @@ from blueprint.__main__ import main
 from blueprint.model import Verdict
 from blueprint.runner import run
 from gate_runner_python.stages import Outcome, Stage
+from python.blueprint.tests.apply_plan_support import audit_checks
+from python.blueprint.tests.runtime_support import gate_execute
 
 from blueprint import gate_test, gate_units, unit_runner
 
@@ -17,6 +19,15 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from blueprint.testing import Repo
+
+
+@pytest.fixture
+def repo(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> Repo:
+    monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+    monkeypatch.setenv("PYTEST_PLUGINS", "pytest_cov,xdist.plugin")
+    audit_checks(monkeypatch, "gate.recipe-shadowing")
+    repo.env.update(PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", PYTEST_PLUGINS="pytest_cov,xdist.plugin")
+    return repo
 
 
 @pytest.mark.parametrize(("whole", "disabled"), [(False, False), (False, True), (True, False), (True, True)])
@@ -96,7 +107,7 @@ def _app(repo: Repo) -> None:
 def _keys(repo: Repo) -> dict[str, str]:
     config = gate_units.load(repo.root)
     assert config is not None
-    return {u.name: gate_units.key(repo.root, u) for u in config.units}
+    return gate_units.keys(repo.root, config)
 
 
 def test_a_repo_with_no_declared_units_has_none(repo: Repo) -> None:
@@ -155,7 +166,8 @@ def test_test_configuration_and_parent_initializers_invalidate_keys(repo: Repo, 
     repo.write(file, "# before\n")
     before = _keys(repo)
     repo.write(file, "# after\n")
-    assert all(_keys(repo)[name] != before[name] for name in before)
+    after = _keys(repo)
+    assert all(after[name] != before[name] for name in before)
 
 
 def test_filtered_run_cannot_supply_a_plain_runs_coverage(repo: Repo, tmp_path: Path) -> None:
@@ -171,6 +183,7 @@ def test_filtered_run_cannot_supply_a_plain_runs_coverage(repo: Repo, tmp_path: 
             cache=tmp_path / "cache",
             env=repo.env,
             pytest_args=args,
+            execute=gate_execute,
         )
 
     assert filtered_go("--deselect=tests/core/test_core.py::test_bad") == 0
@@ -222,7 +235,13 @@ def test_test_processes_honor_configured_args_and_environment(repo: Repo, tmp_pa
     )
     assert (
         gate_test.run(
-            repo.root, whole=False, receipts=tmp_path / "r.json", lease_root=tmp_path / "leases", cache=tmp_path / "cache", env=repo.env
+            repo.root,
+            whole=False,
+            receipts=tmp_path / "r.json",
+            lease_root=tmp_path / "leases",
+            cache=tmp_path / "cache",
+            env=repo.env,
+            execute=gate_execute,
         )
         == 0
     )
@@ -243,7 +262,16 @@ def test_randomized_release_keeps_every_units_coverage(repo: Repo, tmp_path: Pat
     )
     cache = tmp_path / "cache"
     assert (
-        gate_test.run(repo.root, whole=True, receipts=tmp_path / "r.json", lease_root=tmp_path / "leases", cache=cache, env=repo.env) == 0
+        gate_test.run(
+            repo.root,
+            whole=True,
+            receipts=tmp_path / "r.json",
+            lease_root=tmp_path / "leases",
+            cache=cache,
+            env=repo.env,
+            execute=gate_execute,
+        )
+        == 0
     )
     assert len(list(cache.glob("*.cov"))) == 2
 
@@ -278,8 +306,9 @@ def test_a_file_named_in_reads_changes_the_key_though_no_import_names_it(repo: R
     _app(repo)
     before = _keys(repo)
     repo.write("src/app/ui/view.js", "export const x = 2\n")
-    assert _keys(repo)["ui"] != before["ui"]
-    assert _keys(repo)["core"] == before["core"]
+    after = _keys(repo)
+    assert after["ui"] != before["ui"]
+    assert after["core"] == before["core"]
 
 
 def test_the_lock_and_the_dependencies_change_every_key_but_lint_config_does_not(repo: Repo) -> None:
@@ -288,7 +317,8 @@ def test_the_lock_and_the_dependencies_change_every_key_but_lint_config_does_not
     repo.write("pyproject.toml", _PYPROJECT + "\n[tool.ruff]\nline-length = 99\n")
     assert _keys(repo) == before
     repo.write("uv.lock", "version = 1\n")
-    assert all(_keys(repo)[n] != before[n] for n in before)
+    after = _keys(repo)
+    assert all(after[n] != before[n] for n in before)
 
 
 def test_a_unit_with_cached_coverage_is_left_out_and_one_without_runs_keyless(repo: Repo) -> None:
@@ -427,8 +457,9 @@ def test_a_module_imported_by_a_computed_name_widens_the_key_to_its_package(repo
     )
     before = _keys(repo)
     repo.write("src/app/other/thing.py", "X = 2\n")
-    assert _keys(repo)["core"] != before["core"]
-    assert _keys(repo)["ui"] == before["ui"]
+    after = _keys(repo)
+    assert after["core"] != before["core"]
+    assert after["ui"] == before["ui"]
 
 
 def test_parallel_coverage_data_is_joined_into_the_units_one_file(repo: Repo, tmp_path: Path) -> None:
@@ -462,6 +493,7 @@ def test_a_second_run_starts_no_test_process(repo: Repo, tmp_path: Path) -> None
             pytest_args="",
             cache=tmp_path / "cache",
             env=repo.env,
+            execute=gate_execute,
         )
 
     assert go() == 0
@@ -500,9 +532,12 @@ def test_unit_keys_match_the_default_selection_policy(repo: Repo) -> None:
     _golden_app(repo)
     before = _keys(repo)
     assert set(before) == {"core", "ui"}
+    config = gate_units.read_config(repo.root)
+    assert before == {unit.name: gate_units.key(repo.root, unit) for unit in config.units}
     assert _keys(repo) == before
     repo.write("src/app/core.py", "def add(a, b):\n    return a - b\n")
-    assert all(_keys(repo)[name] != before[name] for name in before)
+    after = _keys(repo)
+    assert all(after[name] != before[name] for name in before)
 
 
 def _count_reads(monkeypatch: pytest.MonkeyPatch) -> dict[str, int]:
@@ -653,8 +688,9 @@ def test_a_reads_glob_ending_in_double_star_keys_every_file_below_it(repo: Repo)
     repo.write("fixtures/deep/sample.json", "{}\n")
     before = _keys(repo)
     repo.write("fixtures/deep/sample.json", '{"a": 1}\n')
-    assert _keys(repo)["ui"] != before["ui"]
-    assert _keys(repo)["core"] == before["core"]
+    after = _keys(repo)
+    assert after["ui"] != before["ui"]
+    assert after["core"] == before["core"]
 
 
 def _module_repo(repo: Repo, own: str) -> tuple[Verdict, str]:

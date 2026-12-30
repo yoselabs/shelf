@@ -3,6 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
+from python.blueprint.tests.runtime_support import gate_execute
 
 from blueprint import gate_test
 
@@ -49,6 +50,7 @@ def _run_long_unit(repo: Repo, args: str | None = None, *, whole: bool) -> int:
             "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1",
         },
         pytest_args=args,
+        execute=gate_execute,
     )
 
 
