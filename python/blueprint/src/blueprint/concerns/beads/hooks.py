@@ -16,8 +16,10 @@ _SYNC_FIX = "run `blueprint apply`: install the detached task-sync launcher and 
 
 
 def _sync_upgrade(ctx: Context) -> Fix:
+    text = hook_config.read(ctx)
+    if text is None:
+        return Fix(creates=sync_launcher.session_files(ctx))
     where = hook_config.locate(ctx.repo)
-    text = hook_config.read(ctx) or "repos: []\n"
     shipped = {h.id: h for h in hooks_in(hook_config.recipe_text(ctx.repo)) if h.id.startswith("bd-sync-")}
     updated = text
     for hook in reversed(hooks_in(text)):

@@ -53,7 +53,7 @@ def hooks_in(config: str) -> list[Hook]:
     found = list(_ID.finditer(config))
     ends = [m.start() for m in found[1:]] + [len(config)]
     hooks: list[Hook] = []
-    for m, end in zip(found, ends, strict=True):
+    for m, end in zip(found, ends[: len(found)], strict=True):
         text = config[m.start() : end]
         stages = _STAGES.search(text)
         names = {s.strip().strip("'\"") for s in stages.group(1).split(",")} if stages else {"pre-commit"}
