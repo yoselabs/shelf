@@ -128,6 +128,7 @@ class RunLog:
                 "steps": self.steps,
                 "gate_wait_seconds": self.gate_wait_seconds,
                 "test_wait_seconds": metrics.get("wait_seconds", 0.0),
+                "test_step_wait_seconds": metrics.get("step_wait_seconds", {}),
                 "suites_run": metrics.get("suites_run"),
                 "suites_total": metrics.get("suites_total"),
                 "load": {"start": self.watch.start, "end": self.watch.end, "max": self.watch.top},

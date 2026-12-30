@@ -5,7 +5,7 @@ import json
 import sys
 from dataclasses import dataclass
 from pathlib import Path
-from typing import IO, TYPE_CHECKING
+from typing import IO, TYPE_CHECKING, TypedDict
 
 from gate_runner.gate_lease import default_root
 
@@ -60,16 +60,38 @@ def metrics(folder: Path) -> dict[str, object] | Unwritten:
     return value if isinstance(value, dict) else Unwritten("test metrics are not an object")
 
 
+class _Metrics(TypedDict):
+    wait_seconds: float
+    suites_run: int
+    suites_total: int
+    step_wait_seconds: dict[str, float]
+
+
 def record_metrics(env: Mapping[str, str], *, wait: float, ran: int, total: int) -> Unwritten | None:
     if not (folder := env.get("GATE_DETAIL_DIR")):
         return None
     try:
-        (Path(folder) / "test.metrics.json").write_text(
-            json.dumps({"wait_seconds": wait, "suites_run": ran, "suites_total": total}), encoding="utf-8"
-        )
-    except OSError as error:
+        _add_metrics(Path(folder) / "test.metrics.json", env.get("GATE_STEP", "test"), wait, ran, total)
+    except (OSError, ValueError, TypeError, AttributeError, KeyError) as error:
         return Unwritten(str(error))
     return None
+
+
+def _add_metrics(target: Path, step: str, wait: float, ran: int, total: int) -> None:
+    with target.with_suffix(".lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        try:
+            row: _Metrics = json.loads(target.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            row = {"wait_seconds": 0.0, "suites_run": 0, "suites_total": 0, "step_wait_seconds": {}}
+        row["wait_seconds"] += wait
+        row["suites_run"] += ran
+        row["suites_total"] += total
+        steps = row["step_wait_seconds"]
+        steps[step] = steps.get(step, 0.0) + wait
+        part = target.with_suffix(".part")
+        part.write_text(json.dumps(row), encoding="utf-8")
+        part.replace(target)
 
 
 def record_pool(env: Mapping[str, str], decision: Mapping[str, object]) -> Unwritten | None:

@@ -17,6 +17,8 @@ from gate_runner import machine_history, runlog
 from gate_runner.history import RUN, read, top_steps, trend
 from gate_runner.machine_history import MAX_BYTES
 from gate_runner.runlog import KEEP_RUNS, RunLog, open_run
+from gate_runner.slot_queue import estimate
+from gate_runner.slot_session import SlotSession
 
 
 class Git(Protocol):
@@ -25,6 +27,46 @@ class Git(Protocol):
     def git(self, *args: str) -> str: ...
 
     def write(self, rel: str, text: str) -> None: ...
+
+
+@pytest.mark.parametrize("names", [("test", "coverage"), ("coverage",)])
+def test_waits_accumulate_across_sessions_and_steps_without_recounting_a_session(tmp_path: Path, names: tuple[str, ...]) -> None:
+    target = tmp_path / "runs.jsonl"
+    log = RunLog(tmp_path, tmp_path, "run", tmp_path, ["gate"], "just", machine_path=target)
+    log.plan(names, {}, {})
+    for step in names:
+        env = {"GATE_DETAIL_DIR": str(tmp_path), "GATE_STEP": step}
+        first = SlotSession(lambda _: None, lambda _: None, env)
+        first.record(wait=201.0, ran=1, total=1)
+        first.record(wait=0.0, ran=1, total=1)
+        later = SlotSession(lambda _: None, lambda _: None, env)
+        later.record(wait=0.003, ran=1, total=1)
+        log.mark(step, "pass", 231)
+    log.finish("ok")
+    row = json.loads(target.read_text())
+    assert row["test_wait_seconds"] == pytest.approx(201.003 * len(names))
+    assert row["suites_run"] == 3 * len(names)
+    assert estimate(target, 3 * len(names)) == pytest.approx(29.997 * len(names))
+
+
+def test_concurrent_metric_writers_sum_every_acquisition(tmp_path: Path) -> None:
+    def record(number: int) -> None:
+        env = {"GATE_DETAIL_DIR": str(tmp_path), "GATE_STEP": f"test-{number}"}
+        assert machine_history.record_metrics(env, wait=2.0, ran=1, total=1) is None
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(record, range(20)))
+    found = machine_history.metrics(tmp_path)
+    assert isinstance(found, dict)
+    assert found["wait_seconds"] == pytest.approx(40.0)
+    assert found["suites_run"] == 20
+
+
+def test_an_inherited_test_slot_has_no_wait(tmp_path: Path) -> None:
+    env = {"GATE_RUNNER_TEST_PID": str(os.getpid()), "GATE_LEASE_ROOT": str(tmp_path)}
+    with SlotSession(lambda _: None, lambda _: None, env) as session:
+        assert session.acquire(tmp_path, slots=1, env=env, label="nested", say=lambda _: None) == pytest.approx(0.0)
+    assert not (tmp_path / "test-queue").exists()
 
 
 class MachineRow(TypedDict):
