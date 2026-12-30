@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import subprocess
 import sys
 from typing import TYPE_CHECKING
@@ -20,7 +21,7 @@ def _stale(ctx: Context) -> list[str] | None:
     listed = ctx.listing()
     if listed is None:
         return None
-    tracked = [p for p in listing.under(listed.tracked, _DIR) if ctx.path(p).is_file()]
+    tracked = [p for p in listing.under(listed.tracked, _DIR) if os.path.lexists(ctx.path(p))]
     return _leftovers(tracked, lambda p: _is_report(ctx, p))
 
 
