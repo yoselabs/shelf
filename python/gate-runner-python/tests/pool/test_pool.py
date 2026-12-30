@@ -33,7 +33,7 @@ def memory_files(monkeypatch: pytest.MonkeyPatch) -> dict[Path, str]:
     return files
 
 
-@pytest.mark.parametrize("case", [(0.0, 16, 8), (8.0, 16, 4), (0.0, 7, 4)])
+@pytest.mark.parametrize("case", [(0.0, 16, 4), (11.0, 16, 2), (0.0, 3, 2)])
 def test_a_release_pool_grows_only_when_cpu_and_memory_are_free(
     project: Callable[..., Path], monkeypatch: pytest.MonkeyPatch, case: tuple[float, int, int], memory_files: dict[Path, str]
 ) -> None:
@@ -43,13 +43,13 @@ def test_a_release_pool_grows_only_when_cpu_and_memory_are_free(
     monkeypatch.setattr(os, "sched_getaffinity", Mock(return_value=set(range(14))), raising=False)
     root = project(a="\n".join(f"def test_{i}():\n    pass\n" for i in range(40)))
     said: list[str] = []
-    assert run_tests(["."], cwd=root, env=os.environ, workers=4, grow_to=8, on_output=said.append).ok
+    assert run_tests(["."], cwd=root, env=os.environ, workers=2, grow_to=4, on_output=said.append).ok
     assert f"pool: {size} workers" in "".join(said)
 
 
 @pytest.mark.parametrize(
     "case",
-    [(0, None, "other", 7), (33, None, "other", 7), (33, None, "self", 3), (0, 8, "other", 7), (33, 8, "other", 3)],
+    [(0, None, "other", 4), (33, None, "other", 4), (33, None, "self", 2), (0, 8, "other", 4), (33, 8, "other", 2)],
 )
 @pytest.mark.usefixtures("memory_files")
 def test_a_pool_shares_cpus_with_another_test_run(
@@ -57,7 +57,7 @@ def test_a_pool_shares_cpus_with_another_test_run(
 ) -> None:
     load, grow_to, owner, size = case
     monkeypatch.setattr(os, "getloadavg", lambda: (load, load, load))
-    monkeypatch.setattr(os, "sched_getaffinity", Mock(return_value=set(range(14))), raising=False)
+    monkeypatch.setattr(os, "sched_getaffinity", Mock(return_value=set(range(8))), raising=False)
     root = project(a="\n".join(f"def test_{i}():\n    pass\n" for i in range(40)))
     env = {**os.environ, "GATE_TEST_SLOTS": "2", "GATE_RUNNER_TEST_PID": str(os.getpid()) if owner == "self" else "999999999"}
     said: list[str] = []
@@ -65,7 +65,7 @@ def test_a_pool_shares_cpus_with_another_test_run(
         assert run_tests(["."], cwd=root, workers=8, grow_to=grow_to, env=env, on_output=said.append).ok
     output = "".join(said)
     assert f"pool: {size} workers" in output
-    assert ("fair share 7" in output) == (owner == "other")
+    assert ("fair share 4" in output) == (owner == "other")
 
 
 @pytest.mark.usefixtures("memory_files")
