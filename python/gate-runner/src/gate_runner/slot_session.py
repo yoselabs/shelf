@@ -9,6 +9,7 @@ from typing import TYPE_CHECKING, Protocol, Self
 
 from gate_runner import gate_lease, machine_history
 from gate_runner.notice import scrub
+from gate_runner.run_memory import RunMemory
 from gate_runner.runner import RunResult, run_runner
 from gate_runner.slot_queue import estimate
 
@@ -25,7 +26,8 @@ class SlotSession:
         self.notice = notice
         self.show = show
         self.env = env
-        self.stop = stop
+        self.stop = stop if stop is not None else threading.Event()
+        self.memory: RunMemory | None = None
 
     def acquire(self, root: Path, *, slots: int | None, env: Mapping[str, str], label: str, say: Callable[[str], None]) -> float:
         if self.waited is None:
@@ -69,17 +71,21 @@ class SlotSession:
             "GATE_TEST_SLOTS": str(slots),
             "GATE_RUNNER_TEST_PID": str(os.getpid()),
         }
-        return todo, run_runner(
-            args.runner,
-            [path for path, _ in todo],
-            cwd=cwd,
-            wall=args.wall,
-            idle=args.idle,
-            stall=args.stall,
-            on_output=self.show,
-            env=env,
-            stop=self.stop,
-        )
+        self.memory = RunMemory(self.stop, self.notice, env)
+        self.memory.prepare(passed.with_suffix(".memory-stop"))
+        with self.memory:
+            outcome = run_runner(
+                args.runner,
+                [path for path, _ in todo],
+                cwd=cwd,
+                wall=args.wall,
+                idle=args.idle,
+                stall=args.stall,
+                on_output=self.show,
+                env=self.memory.env,
+                stop=self.stop,
+            )
+        return todo, RunResult(1, "rss") if self.memory.reason else outcome
 
 
 @contextmanager

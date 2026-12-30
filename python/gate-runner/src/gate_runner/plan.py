@@ -63,7 +63,8 @@ def workers(
     ram_per_worker_gb: float = RAM_PER_WORKER_GB,
 ) -> int:
     wanted = math.ceil(tests / per_worker_tests)
-    return max(1, min(resources.available_cpus, int(resources.ram_gb // ram_per_worker_gb), wanted, cap))
+    ram = max(0.0, resources.ram_gb - resources.starting * ram_per_worker_gb)
+    return max(1, min(resources.available_cpus, int(ram // ram_per_worker_gb), wanted, cap))
 
 
 def pool_decision(
@@ -76,7 +77,7 @@ def pool_decision(
 ) -> dict[str, int | float | str | None]:
     terms = {
         "fair share" if resources.fair_share == resources.available_cpus else "cpus": resources.available_cpus,
-        "ram": int(resources.ram_gb // ram_per_worker_gb),
+        "ram": int(max(0.0, resources.ram_gb - resources.starting * ram_per_worker_gb) // ram_per_worker_gb),
         "tests": math.ceil(tests / per_worker_tests),
         "cap": cap,
     }

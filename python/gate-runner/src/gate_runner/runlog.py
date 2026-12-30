@@ -115,10 +115,16 @@ class RunLog:
             return None
         found = machine_history.metrics(self.folder)
         metrics = found if isinstance(found, dict) else {}
+        try:
+            memory = json.loads((self.folder / "memory.json").read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            memory = {}
         return machine_history.append(
             self.machine_path,
             {
                 "run": self.run,
+                "peak_tree_rss_bytes": memory.get("peak_tree_rss_bytes"),
+                "memory_limit_bytes": memory.get("memory_limit_bytes"),
                 "at": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(self.began)),
                 "repo": str(self.repo),
                 "commit": self.commit,

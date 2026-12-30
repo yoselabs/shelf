@@ -1,0 +1,3 @@
+- Reserve RAM for starting peer pools before sizing workers, preserving the one-worker floor.
+- Bound each gate or standalone test run's resident process tree to half of physical RAM or the smaller cgroup v2 limit; cancel over-limit work as not judged, with one diagnostic and no pass or selective failure retry.
+- Record peak sampled tree RSS and the memory limit in machine run history; nested runs share the outer monitor.

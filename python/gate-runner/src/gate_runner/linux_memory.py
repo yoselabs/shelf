@@ -1,9 +1,13 @@
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path, PurePosixPath
 
+from stream_proc import capture
+
 MOUNTINFO_REQUIRED_FIELDS = 6
+RUN_MEMORY_DIVISOR = 2
 
 
 def _read_memory_file(path: Path) -> str | OSError:
@@ -77,3 +81,15 @@ def available_bytes(fallback: int) -> int:
         headroom = max(0, limit - max(0, current - reclaimable))
         budget = min(budget, headroom)
     return budget
+
+
+def run_limit() -> int:
+    if "SC_PHYS_PAGES" in os.sysconf_names:
+        physical = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+    else:
+        physical = int(capture(["sysctl", "-n", "hw.memsize"], timeout=10.0).text.strip())
+    for directory in _cgroup_directories():
+        limit = _number(_read_memory_file(directory / "memory.max"))
+        if limit is not None:
+            physical = min(physical, limit)
+    return physical // RUN_MEMORY_DIVISOR

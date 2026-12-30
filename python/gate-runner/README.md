@@ -44,6 +44,14 @@ verdict = door.finish(Claim(run_id))  # written only if every required check pas
 
 ## The command
 
+Each gate and standalone test run samples its whole process tree's resident memory every 0.2 seconds and cancels through the
+existing stop path above half of physical RAM (or half of a smaller cgroup v2 limit). Nested runs share the outer monitor. A
+memory stop reports held bytes, the limit and the largest processes, exits nonzero and withholds passes and selective test
+retries; machine history records `peak_tree_rss_bytes` and `memory_limit_bytes`. Without a process table it warns once and
+continues. Starting peer pools also reserve RAM for ten seconds before new pools size themselves. This sampled RSS guard
+cannot account for reparented children, unmapped tmpfs files, kernel memory or allocations between samples; it is not a
+kernel-enforced machine memory guarantee.
+
 Automatic test pools fit the available CPU budget, RAM, test count and worker cap. On Linux RAM is `MemAvailable` from
 `/proc/meminfo`, bounded by cgroup v2 memory headroom at the process's group and every visible ancestor. Headroom counts
 `inactive_file` cache as reclaimable; unlimited groups impose no bound. Missing or unreadable cgroup data leaves the other

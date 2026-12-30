@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import tempfile
 import time
+from dataclasses import replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -16,6 +17,7 @@ if TYPE_CHECKING:
     from typing import TextIO
 
     from gate_runner.receipts import Receipts
+    from gate_runner.runner import RunResult
     from gate_runner.slot_session import RunArguments, SlotSession
 
 
@@ -82,22 +84,29 @@ def run_planned(args: RunArguments, plan: list[tuple[str, str]], receipts: Recei
         passed = Path(scratch) / "passed"
         todo, outcome = session.run(args, left, passed, len(plan))
         results = suite_results.SuiteResults.read(passed, outcome)
+        if session.memory is not None and (reason := session.memory.reason):
+            results = replace(results, passed=set(), failed={}, not_judged=reason)
     if outcome is None:
         session.notice("nothing to run")
         return 0
     skipped, secs = len(plan) - len(todo), time.monotonic() - began
     session.notice(f"test: ran {len(todo)} of {len(plan)} suite(s), {skipped} unchanged since they passed -- {secs:.0f}s")
-    if outcome.stopped:
-        forget_retry(session.env)
-        if outcome.stopped == "stall":
-            session.notice(f"no output and no CPU for {args.stall:g} s; process tree stopped")
-        else:
-            session.notice(f"the runner was stopped by the {outcome.stopped} limit")
+    _notice_stopped(outcome, args, session)
     results.record(receipts, todo, outcome, session.notice)
     if results.not_judged:
         _invalidate_run(Path(args.cwd).resolve(), receipts, session, results.not_judged)
         suite_results.not_judged(session.env, results.not_judged)
     return 0 if outcome.ok else 1
+
+
+def _notice_stopped(outcome: RunResult, args: RunArguments, session: SlotSession) -> None:
+    if not outcome.stopped:
+        return
+    forget_retry(session.env)
+    if outcome.stopped == "stall":
+        session.notice(f"no output and no CPU for {args.stall:g} s; process tree stopped")
+    elif outcome.stopped != "rss":
+        session.notice(f"the runner was stopped by the {outcome.stopped} limit")
 
 
 def _invalidate_run(repo: Path, receipts: Receipts, session: SlotSession, reason: str) -> None:

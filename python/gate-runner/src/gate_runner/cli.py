@@ -262,7 +262,6 @@ def _gate_held(
     if run is not None:
         run.judged(held)
     hooked = step_opens.prepare(Path(folder)) if args.opens or args.reads else None
-    counted = hooked if args.opens else None
     step_env = {**env, "GATE_READS_ROOT": reads.root_env(repo)} if args.reads else env
     step_env = {**step_env, "GATE_RUNNER_UNJUDGED": str(Path(folder) / "unjudged")}
     if args.invoked_from and not args.all:
@@ -287,7 +286,7 @@ def _gate_held(
             labels=labels,
             step_limit=args.step_limit,
             halt=threading.Event() if fail_fast else None,
-            opens=counted,
+            opens=hooked if args.opens else None,
             hook=hooked,
             finished=recorder(repo, receipts, files, os.environ, notice),
             logs=run.folder if run is not None else None,
@@ -313,7 +312,10 @@ def _gate_held(
         if run is not None:
             run.finish("interrupted")
         raise
-    return finish_gate(run, code, Path(folder) / "unjudged", _say)
+    pending = Path(folder) / "unjudged"
+    if pending.is_file() and receipts is not None:
+        GateState(repo, receipts, os.environ).unjudged(pending.read_text(encoding="utf-8"))
+    return finish_gate(run, code, pending, _say)
 
 
 def _budget(args: argparse.Namespace, run: RunLog | None, ran: Sequence[str]) -> tuple[float, str]:

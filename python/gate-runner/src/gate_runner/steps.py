@@ -18,6 +18,7 @@ from gate_runner.errors import StoppedError
 from gate_runner.heartbeat import HEARTBEAT, Beat, cut
 from gate_runner.pool_claims import cpu_activity
 from gate_runner.recap import recap
+from gate_runner.run_memory import RunMemory, memory_notice
 from gate_runner.step_env import child_env as _child_env
 from gate_runner.step_types import Report, Step
 from gate_runner.test_cancellation import TestCancellation
@@ -120,6 +121,13 @@ class _Hooks:
             self.ended(step)
         return step
 
+    def judged(self, memory: RunMemory, report: Report) -> Report:
+        report = memory.judged(report)
+        if memory.reason and self.ended is not None:
+            for step in report.steps:
+                self.ended(step)
+        return report
+
     def finish(self, step: Step, shown: str, halt: threading.Event | None, beat: Beat | None) -> None:
         if beat is not None:
             beat.stop(shown)
@@ -159,6 +167,7 @@ def run_steps(
     static_steps: Collection[str] = (),
     slot: Callable[[str, threading.Event], AbstractContextManager[dict[str, str]]] | None = None,
     activity: Callable[[Path], float] = cpu_activity,
+    memory_say: Callable[[str], None] = memory_notice,
 ) -> Report:
     own = terminal is None
     tty = os.dup(2) if own else terminal
@@ -171,6 +180,9 @@ def run_steps(
 
     with tempfile.TemporaryDirectory() as scratch:
         child_env = _child_env(env, tty, scratch, activity, hooks.say)
+        memory = RunMemory(stopper, memory_say, child_env)
+        memory.prepare(Path(scratch) / "memory-stop")
+        child_env = memory.env
         folder = logs if logs is not None else Path(scratch)
 
         def one(name: str) -> None:
@@ -208,17 +220,24 @@ def run_steps(
             test_stop.finished(step)
             hooks.finish(step, shown, halt, beat)
 
-        done = threading.Event()
-        if beat is not None:
-            threading.Thread(target=beat.loop, args=(done,), daemon=True).start()
+        done = _start_heartbeat(beat)
         try:
-            _run_threads(names, one, stopper)
+            with memory:
+                _run_threads(names, one, stopper)
         finally:
             done.set()
         test_stop.explain(results, folder, labels=labels, ended=hooks.ended, keep_logs=logs is not None)
+        report = hooks.judged(memory, Report(tuple(results[name] for name in names), int(time.monotonic() - began)))
     if own:
         os.close(tty)
-    return Report(tuple(results[name] for name in names), int(time.monotonic() - began))
+    return report
+
+
+def _start_heartbeat(beat: Beat | None) -> threading.Event:
+    done = threading.Event()
+    if beat is not None:
+        threading.Thread(target=beat.loop, args=(done,), daemon=True).start()
+    return done
 
 
 def _run_threads(names: Sequence[str], one: Callable[[str], None], stopper: threading.Event) -> None:
@@ -433,6 +452,7 @@ def run_and_report(
         test_steps=test_steps,
         static_steps=static_steps,
         slot=slot,
+        memory_say=told,
     )
     report = replace(report, queued=round(queued))
     if finished is not None:
