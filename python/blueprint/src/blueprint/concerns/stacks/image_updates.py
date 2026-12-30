@@ -16,7 +16,7 @@ RESOLVER = "image-resolver"
 
 
 @dataclass(frozen=True)
-class Resolver:
+class DigestSource:
     resolve: Callable[[str], str]
 
 
@@ -30,7 +30,7 @@ class Resolver:
 )
 def current(ctx: Context) -> Finding:
     given = ctx.memo.get(RESOLVER)
-    return audit_current(ctx, given.resolve if isinstance(given, Resolver) else image_registry.resolve, image_updates.tracked)
+    return audit_current(ctx, given.resolve if isinstance(given, DigestSource) else image_registry.resolve, image_updates.tracked)
 
 
 def audit_current(

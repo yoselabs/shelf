@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.__main__ import main
-from blueprint.concerns.stacks.image_updates import RESOLVER, Resolver, audit_current
+from blueprint.concerns.stacks.image_updates import RESOLVER, DigestSource, audit_current
 from blueprint.model import REGISTRY, Context, Profile, Verdict
 from blueprint.runner import judge_row
 from blueprint.testing import run_image_update_cli
@@ -215,7 +215,7 @@ def test_the_audit_row_fails_when_a_pin_is_behind_and_passes_when_current(repo: 
     repo.write("Dockerfile", f"FROM python:3.13@{OLD}\n")
     repo.commit()
     context = Context(repo=repo.root, profile=Profile("application", (), (), ("dockerfile",), None), env=repo.env)
-    context.memo[RESOLVER] = Resolver(_new_digest)
+    context.memo[RESOLVER] = DigestSource(_new_digest)
     assert judge_row("stack.images-current", context).finding.verdict is Verdict.FAILING
-    context.memo[RESOLVER] = Resolver(lambda _: OLD)
+    context.memo[RESOLVER] = DigestSource(lambda _: OLD)
     assert judge_row("stack.images-current", context).finding.verdict is Verdict.PASSING
