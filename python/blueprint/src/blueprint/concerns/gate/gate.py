@@ -126,9 +126,12 @@ check("gate.just-script", "a bash recipe is `[script]` under one strict `set scr
 check(
     "gate.just-arg", "a recipe parameter its body compares against fixed words carries an `[arg(pattern=...)]` (a bad value fails at parse)"
 )(gate_arg.arg)
-check("gate.just-shellcheck", "every shebang-bash or `[script]` recipe body passes shellcheck (interpolations replaced by a word)")(
-    gate_shellcheck.shellcheck
-)
+check(
+    "gate.just-shellcheck",
+    "every shell recipe passes shellcheck; line recipes run in separate shells and historical findings only shrink",
+    version=2,
+    fix=gate_shellcheck.freeze,
+)(gate_shellcheck.shellcheck)
 check("gate.code-owned", "every code file belongs to a [[module]], hidden folders included")(gate_code_owned.code_owned)
 check(
     "gate.module-declared",
