@@ -16,8 +16,10 @@ from blueprint import (
     floor,
     floor_adoption,
     floor_pins,
+    gate_dependencies,
     hook_config,
     init_hooks,
+    install_process,
     node_gate,
     parts_folder,
     pinned_render,
@@ -31,6 +33,7 @@ from blueprint import (
 from blueprint.approvals import local_today
 from blueprint.concerns.mise import tool_pins
 from blueprint.concerns.python import marker_contracts
+from blueprint.concerns.python import setup as python_setup
 from blueprint.concerns.stacks.profile_data import load_profiles, profile_for
 from blueprint.floor import adopt
 from blueprint.model import Context, toml_table, without_git_location
@@ -58,7 +61,6 @@ RECIPE_TARGETS = {
     "unity": (("unity_integrity.py", "tools/unity_integrity.py"),),
 }
 _PYTHON = {"python-uv", "python"}
-_TOOL_TIMEOUT = 300
 _EXTENDS = "the rule floor's extends lines in the linter and type checker configs"
 
 
@@ -112,9 +114,9 @@ def _planned_preset(repo: Path) -> tuple[str, list[str]]:
 
 def _launch(argv: list[str], repo: Path, env: Mapping[str, str]) -> str | None:
     try:
-        done = subprocess.run(argv, cwd=repo, env=dict(env), capture_output=True, text=True, check=False, timeout=_TOOL_TIMEOUT)
+        done = install_process.capture(argv, cwd=repo, env=env)
     except subprocess.TimeoutExpired:
-        return f"timed out after {_TOOL_TIMEOUT}s"
+        return f"timed out after {install_process.LIMIT}s"
     return None if done.returncode == 0 else done.stderr.strip()
 
 
@@ -161,7 +163,7 @@ def _kinds(profile: Profile) -> tuple[str, ...]:
 
 
 def _installed_version(tool: str, env: Mapping[str, str], repo: Path) -> str | None:
-    argv = tool_pins.VERSION_ARGV.get(tool)
+    argv = ("gitleaks", "version") if tool == "gitleaks" else tool_pins.VERSION_ARGV.get(tool)
     if argv is None or shutil.which(argv[0], path=env.get("PATH")) is None:
         return None
     asked = {**env, **mise_tool.NO_AUTO_INSTALL}
@@ -170,13 +172,17 @@ def _installed_version(tool: str, env: Mapping[str, str], repo: Path) -> str | N
 
 
 def _mise_needed(repo: Path, profile: Profile, env: Mapping[str, str]) -> dict[str, str]:
-    return tool_pins.needed(Context(repo=repo, profile=profile, env=dict(env)))
+    needed = tool_pins.needed(Context(repo=repo, profile=profile, env=dict(env)))
+    if _PYTHON & set(profile.stacks) and gate_dependencies.fresh(repo):
+        needed.update(dict.fromkeys(python_setup.INITIAL_TOOLS, "the initial Python gate"))
+    return needed
 
 
-def _write_mise(repo: Path, profile: Profile, env: Mapping[str, str], *, commands: bool) -> list[str]:
-    lines = [
-        floor_pins.line(tool, version) for tool in _mise_needed(repo, profile, env) if (version := _installed_version(tool, env, repo))
-    ]
+def _write_mise(repo: Path, profile: Profile, env: Mapping[str, str], *, commands: bool, hooks: bool) -> list[str]:
+    needed = _mise_needed(repo, profile, env)
+    if hooks and _PYTHON & set(profile.stacks) and gate_dependencies.fresh(repo):
+        needed["prek"] = "the initial Python hooks"
+    lines = [floor_pins.line(tool, version) for tool in needed if (version := _installed_version(tool, env, repo))]
     if not lines:
         return []
     (repo / ".config").mkdir(exist_ok=True)
@@ -253,6 +259,7 @@ def plan_steps(
         steps.append("the justfile parts (.config/blueprint/*.just)")
     if _PYTHON & set(stacks) and _preset_text(repo)[1]:
         steps.append("the linter preset tables absent from pyproject.toml")
+    steps += gate_dependencies.steps(repo)
     steps += _floor_steps(repo, env)
     if _recipes_missing(repo, _kinds(profile)):
         steps.append("the stack's recipe files (tools/, policy/)")
@@ -285,6 +292,9 @@ def _apply(
     if names:
         (repo / "pyproject.toml").write_text(text, encoding="utf-8")
         written.append(f"pyproject.toml ({', '.join(names)})")
+    if any(s.startswith(mise_tool.CONFIG) for s in steps):
+        written += _write_mise(repo, detect(repo, load_state(repo)), env, commands=commands, hooks=hooks)
+    written += gate_dependencies.write(repo, env, commands=commands)
     if written or any(s.startswith("the justfile") for s in steps):
         written += render.write(repo, taken)
     if _EXTENDS in steps:
@@ -297,8 +307,6 @@ def _apply(
         written += _write_hooks(repo, env, commands=commands)
     if commands and any(s.startswith("beads") for s in steps):
         written += _write_beads(repo, env)
-    if any(s.startswith(mise_tool.CONFIG) for s in steps):
-        written += _write_mise(repo, detect(repo, load_state(repo)), env, commands=commands)
     return written
 
 
@@ -330,6 +338,7 @@ def _preflight(repo: Path, steps: list[str], env: Mapping[str, str], planned_pre
         targets += [".gitignore", ".gitattributes"]
     if any(s.startswith(mise_tool.CONFIG) for s in steps):
         targets += _mise_targets(repo, steps, env)
+    targets += list(gate_dependencies.planned(repo))
     for target in targets:
         agents_docs.require_writable(repo, target)
 

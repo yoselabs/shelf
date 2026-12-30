@@ -6,6 +6,7 @@ import tomllib
 from datetime import date
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint.config import SettingsConfig
 from python.blueprint.tests.apply_support import apply_plan
 
@@ -14,11 +15,19 @@ from blueprint import floor, floor_adoption, init, runner, status
 if TYPE_CHECKING:
     from pathlib import Path
 
-    import pytest
     from blueprint.testing import Repo
 
 
 _PYPROJECT = '[project]\nname = "x"\nversion = "0"\nrequires-python = ">=3.12"\n'
+pytestmark = pytest.mark.usefixtures("_dependency_commands")
+
+
+@pytest.fixture
+def _dependency_commands(repo: Repo) -> None:
+    for tool in ("uv", "pnpm"):
+        path = repo.bin_dir / tool
+        path.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        path.chmod(0o755)
 
 
 def _python_repo(repo: Repo) -> None:
@@ -265,13 +274,14 @@ def test_init_writes_the_compose_policy_for_a_deployed_repo(repo: Repo) -> None:
     assert (repo.root / "policy/compose.rego").is_file()
 
 
-def test_a_fresh_uv_package_gets_none_of_the_shelfs_own_dev_deps_or_paths(repo: Repo) -> None:
+def test_a_fresh_uv_package_gets_gate_dependencies_without_the_shelfs_own_paths(repo: Repo) -> None:
     repo.write("pyproject.toml", _PYPROJECT + '\n[build-system]\nrequires = ["uv_build>=0.13.0,<0.14.0"]\nbuild-backend = "uv_build"\n')
     repo.write("uv.lock", "")
     _init(repo)
     data = tomllib.loads((repo.root / "pyproject.toml").read_text())
-    assert "dependency-groups" not in data
-    assert "coverage" not in data["tool"]
+    assert any(dep.startswith("gate-runner==") for dep in data["dependency-groups"]["dev"])
+    assert data["tool"]["coverage"]["run"] == {"source": ["src"], "data_file": ".cache/coverage"}
+    assert data["tool"]["blueprint"]["test"]["floor"] == 65
     written = "".join(p.read_text() for p in (repo.root / ".config/blueprint").glob("*.just")) + (repo.root / "justfile").read_text()
     for shelf_only in ("catalog", "use-cases", "ledger", "conftest.py", "packages tools"):
         assert shelf_only not in written

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
@@ -14,7 +15,7 @@ from python.blueprint.tests.test_audit_sharing import count_children
 from blueprint import apply, status
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Mapping
     from pathlib import Path
 
     from blueprint.testing import Repo
@@ -243,3 +244,21 @@ def test_a_recipe_line_that_still_runs_the_foreign_tool_is_named_not_edited(repo
     done = apply.apply(repo.root, _BIOME, yes=True, runner=_FakePnpmBiome(), env=repo.env)
     assert "justfile:2" in done.message
     assert "pnpm exec eslint ." in (repo.root / "justfile").read_text(encoding="utf-8")
+
+
+def test_apply_installs_with_the_requested_environment_and_a_short_deadline(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    _node_script_project(repo)
+    calls: list[dict[str, object]] = []
+    original: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run
+
+    def installer(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        if argv == ["pnpm", "add", "-D", "-E", "c8"]:
+            calls.append(kwargs)
+            return subprocess.CompletedProcess(argv, 0, "", "")
+        return original(argv, **kwargs)
+
+    monkeypatch.setattr(subprocess, "run", installer)
+    assert apply.apply(repo.root, _ROW, yes=True, env=repo.env).applied
+    assert len(calls) == 1
+    assert calls[0]["env"] == repo.env
+    assert calls[0]["timeout"] == 300

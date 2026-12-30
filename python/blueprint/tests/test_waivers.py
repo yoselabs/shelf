@@ -392,7 +392,8 @@ def test_apply_receipts_only_the_waiver_cleanup_writes(repo: Repo, monkeypatch: 
     repo.write(".config/mise.toml", "[tools]\n")
     repo.fake_tool(repo.bin_dir / "mise", '[{"version": "1.0.0"}]')
     (repo.bin_dir / "uv").write_text(
-        f'#!/bin/sh\nif [ "$5" = adopt ]; then\nexec {shlex.quote(sys.executable)} -m blueprint gate adopt\nfi\nexit 1\n',
+        '#!/bin/sh\ncase "$*" in *"gate render") exit 0;; esac\n'
+        f'if [ "$5" = adopt ]; then\nexec {shlex.quote(sys.executable)} -m blueprint gate adopt\nfi\nexit 1\n',
         encoding="utf-8",
     )
     unmarked = repo.write("tests/test_forbidden_word.py", "# remove during adoption\nvalue = 1\n")
