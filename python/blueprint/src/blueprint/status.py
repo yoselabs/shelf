@@ -406,7 +406,7 @@ def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
     failed, left = applied.code, 0
     if applied.written:
         sys.stdout.write("\n")
-        again, left = _reported(repo, env, audit=False, as_json_=False, concern=None, write=False, ledger=ledger)
+        again, left = _reported(repo, applied.env or env, audit=False, as_json_=False, concern=None, write=False, ledger=ledger)
         failed = failed or again
     sys.stdout.write(f"apply: time per stage: {progress.spent(ledger)}\n{apply_write.closing(applied, left)}\n")
     return failed

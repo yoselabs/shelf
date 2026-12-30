@@ -1,0 +1,3 @@
+- First setup replaces only untouched uv samples with a tested Starlette service or a hello library, supplies owned agent instructions and import contracts, and plans local tracker initialization and pinned tool installation.
+- Release trials exercise a fresh Python package from initialization through apply and its gate; unit tests fake all installation commands.
+- First setup activates pinned tools even when absent from PATH, preserves the local runner, and uses the explicit prek GitHub backend on Linux ARM64.

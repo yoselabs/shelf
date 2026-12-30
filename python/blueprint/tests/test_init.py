@@ -184,6 +184,7 @@ def _fake(repo: Repo, name: str, version_out: str, log: bool = True) -> None:
 
 def test_beads_opt_in_runs_bd_init_without_hooks_and_the_suggestion_goes(repo: Repo) -> None:
     _python_repo(repo)
+    repo.write("pyproject.toml", _PYPROJECT + '[dependency-groups]\ndev = ["blueprint"]\n')
     _fake(repo, "bd", "bd version 1.3.1 (abc)")
     assert _init(repo, beads=True) == 0
     assert (repo.bin_dir / "bd.calls").read_text().splitlines()[0] == "init --skip-hooks"
@@ -205,6 +206,7 @@ def test_beads_opt_in_in_a_linked_worktree_never_runs_bd_init_it_would_write_int
 
 def test_without_the_flag_bd_is_never_run(repo: Repo) -> None:
     _python_repo(repo)
+    repo.write("pyproject.toml", _PYPROJECT + '[dependency-groups]\ndev = ["blueprint"]\n')
     _fake(repo, "bd", "bd version 1.3.1 (abc)")
     _init(repo)
     assert not (repo.bin_dir / "bd.calls").exists()
@@ -212,6 +214,7 @@ def test_without_the_flag_bd_is_never_run(repo: Repo) -> None:
 
 def test_mise_toml_is_written_from_the_versions_of_the_tools_on_path(repo: Repo) -> None:
     _python_repo(repo)
+    repo.write("pyproject.toml", _PYPROJECT + '[dependency-groups]\ndev = ["blueprint"]\n')
     _fake(repo, "uv", "uv 0.13.0 (abc 2026-01-01)")
     _fake(repo, "mise", "2026.1.1")
     _init(repo)
@@ -229,6 +232,7 @@ def test_a_labelled_release_is_pinned_whole_not_truncated(repo: Repo) -> None:
 
 def test_unicode_digits_or_a_bare_pair_are_no_version_to_pin(repo: Repo) -> None:
     _python_repo(repo)
+    repo.write("pyproject.toml", _PYPROJECT + '[dependency-groups]\ndev = ["blueprint"]\n')
     _fake(repo, "uv", "uv \uff10.\uff11\uff13.\uff10 and 0.13 (abc)")
     _init(repo)
     written = repo.root / ".config" / "mise.toml"
@@ -254,6 +258,7 @@ def test_an_existing_mise_toml_is_kept(repo: Repo) -> None:
 
 def test_a_tool_whose_version_cannot_be_read_stays_a_left_row(repo: Repo) -> None:
     _python_repo(repo)
+    repo.write("pyproject.toml", _PYPROJECT + '[dependency-groups]\ndev = ["blueprint"]\n')
     (repo.bin_dir / "git").symlink_to(shutil.which("git") or "git")
     repo.env["PATH"] = str(repo.bin_dir)
     _init(repo)

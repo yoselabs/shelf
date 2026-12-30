@@ -54,7 +54,7 @@ GUARDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("corpus-diff", ("python3", "-I", "tools/corpus_diff/corpus_diff.py")),
     ("consumer-smoke", ("python3", "-I", "tools/consumer_smoke/consumer_smoke.py")),
     ("check-all", tuple(suite_reuse.CHECK_ALL)),
-    ("replay", ("python3", "-I", "tools/consumer_replay/consumer_replay.py", "--ref", "HEAD", "--consumer", "a2kay")),
+    ("replay", ("python3", "-I", "tools/consumer_replay/consumer_replay.py", "--ref", "HEAD", "--consumer", "a2kay", "--starter")),
 )
 
 

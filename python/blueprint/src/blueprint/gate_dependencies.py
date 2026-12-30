@@ -29,6 +29,10 @@ def fresh(repo: Path) -> bool:
     return True
 
 
+def environment(repo: Path, env: Mapping[str, str], *, first_setup: bool) -> Mapping[str, str]:
+    return python_setup.environment(repo, env) if first_setup else env
+
+
 def planned(repo: Path) -> dict[str, str]:
     if not fresh(repo):
         return {}
@@ -84,7 +88,7 @@ def _commands(repo: Path, changes: Mapping[str, str]) -> list[tuple[tuple[str, .
 
 
 def steps(repo: Path) -> list[str]:
-    return [f"dev dependencies in {name}" for name in diffs(repo)]
+    return [python_setup.step(name) for name in diffs(repo)]
 
 
 def write(repo: Path, env: Mapping[str, str], *, commands: bool) -> list[str]:

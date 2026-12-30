@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import re
+import subprocess
 import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+import child_env
 
 from blueprint import code_files, gate_graph, gate_js, hook_config, stack_manifests, versions
 from blueprint.concerns.stacks.profile_data import load_profiles
@@ -13,9 +16,26 @@ from blueprint.tools import floor_tsc
 from blueprint.tools import mise as mise_tool
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from blueprint.model import Context, Finding
 
 _MISE, _LOCK = mise_tool.CONFIG, mise_tool.LOCK
+
+
+def installed_version(tool: str, env: Mapping[str, str], repo: Path) -> str | None:
+    argv = ("gitleaks", "version") if tool == "gitleaks" else VERSION_ARGV.get(tool)
+    if argv is None:
+        return None
+    try:
+        executable = child_env.find(argv[0], env).path
+    except child_env.NotFound:
+        return None
+    asked = {**env, **mise_tool.NO_AUTO_INSTALL}
+    done = subprocess.run((str(executable), *argv[1:]), cwd=repo, env=asked, capture_output=True, text=True, check=False, timeout=30)
+    return versions.printed_release(done.stdout) if done.returncode == 0 else None
+
+
 _PYTHON_EXACT = re.compile(
     r"v?(?:[0-9]+!)?[0-9]+(?:\.[0-9]+)*"
     r"(?:[-_.]?(?:alpha|beta|preview|pre|a|b|rc|c)[-_.]?[0-9]*)?"

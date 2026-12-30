@@ -28,9 +28,9 @@ from blueprint import (
     render,
     shelf_sources,
     values,
-    versions,
 )
 from blueprint.approvals import local_today
+from blueprint.concerns.beads import initial as initial_beads
 from blueprint.concerns.mise import tool_pins
 from blueprint.concerns.python import marker_contracts
 from blueprint.concerns.python import setup as python_setup
@@ -51,6 +51,8 @@ if TYPE_CHECKING:
     from blueprint.config import SettingsConfig
     from blueprint.model import Profile
     from blueprint.profile import State
+
+_installed_version = tool_pins.installed_version
 
 RECIPES = init_hooks.RECIPES
 RECIPE_TARGETS = {
@@ -161,15 +163,6 @@ def _kinds(profile: Profile) -> tuple[str, ...]:
     return names if facts.is_deployed(profile) else tuple(n for n in names if n != "compose")
 
 
-def _installed_version(tool: str, env: Mapping[str, str], repo: Path) -> str | None:
-    argv = ("gitleaks", "version") if tool == "gitleaks" else tool_pins.VERSION_ARGV.get(tool)
-    if argv is None or shutil.which(argv[0], path=env.get("PATH")) is None:
-        return None
-    asked = {**env, **mise_tool.NO_AUTO_INSTALL}
-    done = subprocess.run(argv, cwd=repo, env=asked, capture_output=True, text=True, check=False, timeout=30)
-    return versions.printed_release(done.stdout) if done.returncode == 0 else None
-
-
 def _mise_needed(repo: Path, profile: Profile, env: Mapping[str, str]) -> dict[str, str]:
     needed = tool_pins.needed(Context(repo=repo, profile=profile, env=dict(env)))
     if _PYTHON & set(profile.stacks) and gate_dependencies.fresh(repo):
@@ -181,7 +174,14 @@ def _write_mise(repo: Path, profile: Profile, env: Mapping[str, str], *, command
     needed = _mise_needed(repo, profile, env)
     if hooks and _PYTHON & set(profile.stacks) and gate_dependencies.fresh(repo):
         needed["prek"] = "the initial Python hooks"
-    lines = [floor_pins.line(tool, version) for tool in needed if (version := _installed_version(tool, env, repo))]
+    fresh = bool(_PYTHON & set(profile.stacks)) and gate_dependencies.fresh(repo)
+    if fresh:
+        needed["bd"] = "the initial local task tracker"
+    lines = [
+        python_setup.pin(tool, version) if fresh else floor_pins.line(tool, version)
+        for tool in needed
+        if (version := (tool_pins.installed_version(tool, env, repo) or (python_setup.PINS.get(tool) if fresh else None)))
+    ]
     if not lines:
         return []
     (repo / ".config").mkdir(exist_ok=True)
@@ -190,6 +190,8 @@ def _write_mise(repo: Path, profile: Profile, env: Mapping[str, str], *, command
     if commands and shutil.which("mise", path=env.get("PATH")) is not None:
         failed = _launch(["mise", "lock"], repo, env)
         changed.append(".config/mise.lock" if failed is None else f"mise.lock FAILED: {failed}")
+        if fresh and failed is None:
+            python_setup.install(repo, env)
     return changed
 
 
@@ -257,6 +259,10 @@ def plan_steps(
     if _PYTHON & set(stacks) and _preset_text(repo)[1]:
         steps.append("the linter preset tables absent from pyproject.toml")
     steps += gate_dependencies.steps(repo)
+    if _PYTHON & set(stacks) and gate_dependencies.fresh(repo) and not (repo / ".beads").exists():
+        steps.append(
+            "initialize the local task tracker; bd init creates a tracker setup commit; no remote is created; task auto-push stays enabled"
+        )
     steps += _floor_steps(repo, env)
     if _recipes_missing(repo, _kinds(profile)):
         steps.append("the stack's recipe files (tools/, policy/)")
@@ -283,6 +289,7 @@ def _apply(
     commands: bool,
 ) -> list[str]:
     written = list(moved)
+    first_setup = gate_dependencies.fresh(repo)
     if floor_adoption.MODULES_LABEL in steps:
         written += floor_adoption.declare_modules(repo, local_today())
     text, names = planned_preset
@@ -292,6 +299,7 @@ def _apply(
     if any(s.startswith(mise_tool.CONFIG) for s in steps):
         written += _write_mise(repo, detect(repo, load_state(repo)), env, commands=commands, hooks=hooks)
     written += gate_dependencies.write(repo, env, commands=commands)
+    env = gate_dependencies.environment(repo, env, first_setup=first_setup) if commands else env
     if written or any(s.startswith("the justfile") for s in steps):
         written += render.write(repo, taken)
     if _EXTENDS in steps:
@@ -304,6 +312,7 @@ def _apply(
         written += _write_hooks(repo, env, commands=commands)
     if commands and any(s.startswith("beads") for s in steps):
         written += _write_beads(repo, env)
+    written += initial_beads.write(repo, env, steps) if commands else []
     return written
 
 
@@ -347,7 +356,7 @@ def _mise_targets(repo: Path, steps: list[str], env: Mapping[str, str]) -> list[
     if not rust_just:
         tools.add("just")
     tools.update(tool for tool, prefix in (("prek", "the hook"), ("bd", "beads")) if any(s.startswith(prefix) for s in steps))
-    if not any(_installed_version(tool, env, repo) for tool in sorted(tools)):
+    if not any(tool_pins.installed_version(tool, env, repo) for tool in sorted(tools)):
         return []
     return [".config/mise.toml", *([".config/mise.lock"] if shutil.which("mise", path=env.get("PATH")) is not None else [])]
 
