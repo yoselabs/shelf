@@ -15,6 +15,7 @@ from blueprint.tools import comments as escape_comments
 from blueprint.tools import silencers as escape_rules
 from hypothesis import given, settings
 from hypothesis import strategies as st
+from python.blueprint.tests.apply_plan_support import audit_checks
 
 from blueprint import escape_ledger, escape_scan, floor, gate_lower
 
@@ -30,6 +31,12 @@ _STATE = ".config/blueprint.toml"
 _NOQA = "x = 1  # noqa: S608\n"
 _LEAK = "gitleaks@allow".replace("@", ":")
 _SPELL = "codespell@ignore".replace("@", ":")
+
+
+@pytest.fixture
+def repo(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> Repo:
+    audit_checks(monkeypatch, _ID)
+    return repo
 
 
 def _row(repo: Repo) -> Row:
@@ -135,6 +142,10 @@ def test_gate_lowering_keeps_each_ledger_shrink_only(repo: Repo, case: tuple[esc
         assert not judged.problems
         assert list(json.loads((repo.root / ledger.record).read_text()).values()) == ([] if change == "removed" else [1])
         assert lines == [f"lowered 1 counts in {ledger.record}: commit it with your change"]
+        if change == "fallen":
+            repo.write(path, "")
+            assert gate_lower.run(repo.root, env) == lines
+            assert (repo.root / ledger.record).read_bytes() == b"{}\n"
 
 
 def test_automatic_lowering_keeps_missing_records_absent(repo: Repo) -> None:

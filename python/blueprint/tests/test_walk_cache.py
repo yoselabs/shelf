@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
-from blueprint import model
+from blueprint import model, projects, stack_manifests
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -80,3 +80,16 @@ def test_the_cache_ends_with_its_block_so_a_later_write_is_seen(tmp_path: Path) 
         model.walk(tmp_path, "*.py")
     (tmp_path / "late.py").write_text("")
     assert tmp_path / "late.py" in model.walk(tmp_path, "*.py")
+
+
+def test_discovery_sees_manifest_edits_after_each_scan(tmp_path: Path) -> None:
+    manifest = tmp_path / "pyproject.toml"
+    manifest.write_text('[project]\nname = "demo"\nversion = "0"\n')
+    with model.walk_cache():
+        assert projects.discover(tmp_path)[0].languages == ("python",)
+        assert stack_manifests.manifest_files(tmp_path, ()) == {"python": ["pyproject.toml"]}
+    manifest.unlink()
+    (tmp_path / "go.mod").write_text("module demo\n")
+    with model.walk_cache():
+        assert projects.discover(tmp_path)[0].languages == ("go",)
+        assert stack_manifests.manifest_files(tmp_path, ()) == {"go": ["go.mod"]}

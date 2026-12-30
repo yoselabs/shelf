@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 import pytest
 from python.blueprint.tests.apply_plan_support import fake_the_cli_tools
 
-from blueprint import receipt, shelf_sources, status, upgrade_steps
+from blueprint import apply_write, receipt, receipt_record, shelf_sources, status, upgrade_steps
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -90,7 +90,7 @@ def test_the_pin_that_moves_is_synced_before_the_final_render_so_the_new_engine_
             )
 
     monkeypatch.setattr(upgrade_steps, "run_process", record)
-    status.apply(repo.root, repo.env, _found(repo).digest)
+    apply_write.write_plan(repo.root, repo.env, frozenset(), apply_write.Changes({}), {})
     names = [" ".join(argv[:3]) for argv in calls]
     assert names.index("uv sync --locked") < next(at for at, argv in enumerate(calls) if "gate" in argv)
     assert tags == ['tag="blueprint-v2"']
@@ -101,8 +101,6 @@ def test_a_receipt_that_does_not_match_the_bytes_on_disk_fails_the_apply_and_put
 ) -> None:
     _repo_with(repo, _MOVABLE, monkeypatch)
     before = _tree(repo.root)
-    from blueprint import receipt_record  # noqa: PLC0415
-
     finish = receipt_record.Recorder.finish
 
     def finish_then_a_late_write(self: receipt_record.Recorder) -> None:
@@ -114,7 +112,7 @@ def test_a_receipt_that_does_not_match_the_bytes_on_disk_fails_the_apply_and_put
 
     monkeypatch.setattr(receipt_record.Recorder, "finish", finish_then_a_late_write)
     capsys.readouterr()
-    assert status.apply(repo.root, repo.env, _found(repo).digest) != 0
+    assert apply_write.write_plan(repo.root, repo.env, frozenset(), apply_write.Changes({}), {}).code != 0
     assert "receipt" in capsys.readouterr().err
     assert _tree(repo.root) == before
     assert not (repo.root / receipt.FILE).exists()

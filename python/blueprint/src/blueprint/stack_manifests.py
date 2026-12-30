@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import json
 import re
+from dataclasses import dataclass
 from pathlib import Path
 
 from blueprint import sample_data
-from blueprint.model_walk import dockerfiles, python_folder, walk
+from blueprint.model_walk import dockerfiles, python_folder, walk, walk_memo
 from blueprint.projects import fixture_roots, python_tool_only, roots
 from blueprint.tools import typescript as typescript_tool
 from blueprint.tools import uv as uv_tool
@@ -58,7 +59,24 @@ def _builds_tooling_only(manifest: Path) -> bool:
 NODE_MANIFEST_DEPTH = 6
 
 
+@dataclass(frozen=True)
+class _Manifests:
+    value: dict[str, list[str]]
+
+
 def manifest_files(repo: Path, skip: tuple[str, ...]) -> dict[str, list[str]]:
+    memo = walk_memo()
+    key = (f"stack-manifests:{skip!r}", repo)
+    known = None if memo is None else memo.get(key)
+    if isinstance(known, _Manifests):
+        return {stack: list(files) for stack, files in known.value.items()}
+    found = _manifest_files(repo, skip)
+    if memo is not None:
+        memo[key] = _Manifests({stack: list(files) for stack, files in found.items()})
+    return found
+
+
+def _manifest_files(repo: Path, skip: tuple[str, ...]) -> dict[str, list[str]]:
     found: dict[str, list[str]] = {}
     manifest_skip = (*skip, ".*", "*/.*")
     found_roots = roots(repo, manifest_skip)

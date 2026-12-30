@@ -7,7 +7,8 @@ import pytest
 from blueprint.errors import BlueprintError
 from python.blueprint.tests.apply_plan_support import fake_the_cli_tools, tree_digest
 
-from blueprint import receipt, receipt_report, shelf_sources, status, verification
+from blueprint import apply as row_fixes
+from blueprint import apply_write, receipt, receipt_report, runner, shelf_sources, verification
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -61,7 +62,7 @@ _PY = '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n'
 _PIN = '[tool.uv.sources]\nany-agent = {git="https://github.com/yoselabs/shelf", subdirectory="packages/any-agent", tag="blueprint-v0"}\n'
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def _the_cli_runs_with_the_repos_fake_tools(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     fake_the_cli_tools(repo, monkeypatch)
 
@@ -75,16 +76,18 @@ def _a_repo_apply_writes_to(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None
     repo.commit()
 
 
-def _approve(repo: Repo) -> int:
-    planned = status.judged(repo.root, repo.env, audit=False, concern=None)
-    return status.apply(repo.root, repo.env, status.build(repo.root, repo.env, planned.run, planned.fixable).digest)
+def _apply(repo: Repo) -> int:
+    planned = runner.run(repo.root, env=repo.env)
+    changes = apply_write.Changes(row_fixes.fixes(repo.root, repo.env, planned.rows))
+    return apply_write.write_plan(repo.root, repo.env, frozenset(), changes, {}).code
 
 
+@pytest.mark.usefixtures("_the_cli_runs_with_the_repos_fake_tools")
 def test_apply_records_every_file_it_wrote_and_a_second_apply_leaves_the_receipt_byte_identical(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
     _a_repo_apply_writes_to(repo, monkeypatch)
-    _approve(repo)
+    _apply(repo)
     recorded = receipt.load(repo.root)
     assert recorded[".claude/settings.json"].write == receipt.MERGED
     assert recorded[".claude/settings.json"].row.startswith("agents.")
@@ -93,11 +96,12 @@ def test_apply_records_every_file_it_wrote_and_a_second_apply_leaves_the_receipt
     first = (repo.root / receipt.FILE).read_bytes()
     repo.commit()
     before = tree_digest(repo.root)
-    _approve(repo)
+    _apply(repo)
     assert tree_digest(repo.root) == before
     assert (repo.root / receipt.FILE).read_bytes() == first
 
 
+@pytest.mark.usefixtures("_the_cli_runs_with_the_repos_fake_tools")
 def test_a_receipt_written_before_a_failed_verification_is_taken_back_with_the_other_files(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -110,5 +114,5 @@ def test_a_receipt_written_before_a_failed_verification_is_taken_back_with_the_o
         raise BlueprintError(message)
 
     monkeypatch.setattr(verification, "once", cannot_verify)
-    assert _approve(repo) != 0
+    assert apply_write.write_plan(repo.root, repo.env, frozenset(), apply_write.Changes({}), {}).code != 0
     assert tree_digest(repo.root) == before
