@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.__main__ import main
-from blueprint.model import REGISTRY, Check, Finding, FixedBy, Profile, Verdict, check, failing, not_checked, passing
+from blueprint.model import REGISTRY, Check, Context, Finding, FixedBy, Profile, Verdict, check, failing, not_checked, passing
 from blueprint.report import clip
 from blueprint.runner import active, run, run_audit, set_hash
 from blueprint.tally import Row, Run
@@ -57,6 +57,17 @@ def test_a_crashing_check_and_an_evidence_free_pass_are_both_not_checked(repo: R
     assert rows["scratch.crash"].verdict is Verdict.NOT_CHECKED
     assert "boom" in rows["scratch.crash"].evidence
     assert rows["scratch.silent"].verdict is Verdict.NOT_CHECKED
+
+
+def test_invalid_toml_cannot_be_judged_as_an_empty_configuration(repo: Repo, scratch_concern: None) -> None:
+    @check("scratch.config", "configuration contains no forbidden setting")
+    def _config(ctx: Context) -> Finding:
+        return failing("forbidden", "remove it") if ctx.toml("settings.toml").get("forbidden") else passing("no forbidden setting")
+
+    repo.write("settings.toml", "forbidden = [")
+    row = run(repo.root, concern="scratch", env=repo.env).rows[0]
+    assert row.verdict is Verdict.NOT_CHECKED
+    assert "settings.toml" in row.evidence
 
 
 @pytest.mark.parametrize("scope", ["", "src/x.py"], ids=["unscoped", "scoped"])
@@ -336,7 +347,29 @@ def test_a_detection_override_skips_its_path(repo: Repo) -> None:
     result = run(repo.root, env=repo.env)
     assert result.profile.stacks == ()
     assert result.problems == ()
-    assert result.notices == ()
+    assert any("prototype" in n and "throwaway spikes bind nothing" in n for n in result.notices)
+
+
+def test_declared_stacks_report_which_detection_they_replace(repo: Repo) -> None:
+    repo.write("app/App.csproj", "<Project/>")
+    repo.write(".config/blueprint.toml", '[profile]\nstacks = ["python-uv"]\n')
+    result = run(repo.root, concern="scratch", env=repo.env)
+    assert result.profile.stacks == ("python-uv",)
+    assert any("declared" in n and "python-uv" in n and "dotnet" in n and "App.csproj" in n for n in result.notices)
+
+
+@pytest.mark.parametrize(
+    ("fields", "expected"),
+    [
+        ('kind = "library"', ("kind", "library", "application")),
+        ('frameworks = {vite = "ui"}', ("vite", "ui", "web")),
+    ],
+)
+def test_declared_profile_values_explain_the_detection_they_replace(repo: Repo, fields: str, expected: tuple[str, ...]) -> None:
+    repo.write("web/vite.config.ts", "export default {}")
+    repo.write(".config/blueprint.toml", f"[profile]\n{fields}\n")
+    result = run(repo.root, concern="scratch", env=repo.env)
+    assert any("declared" in notice and all(part in notice for part in expected) for notice in result.notices)
 
 
 @pytest.mark.parametrize(("fields", "named"), [("expires = 2099-01-01", "reason"), ('reason = "r"', "expires")])
@@ -358,8 +391,11 @@ def test_a_detection_override_naming_one_file_keeps_that_file_out_of_the_stack(r
     result = run(repo.root, env=repo.env)
     assert "shell" not in result.profile.stacks
     assert result.problems == ()
-    assert len(result.notices) == 1
-    assert "blueprint exception add override detection --reason r --scope tools/a.sh --expires 2099-01-01" in result.notices[0]
+    assert any("detection skips 'scripts/b.sh': r" in notice for notice in result.notices)
+    assert any(
+        "blueprint exception add override detection --reason r --scope tools/a.sh --expires 2099-01-01" in notice
+        for notice in result.notices
+    )
 
 
 def test_a_detection_override_needs_a_scope(repo: Repo) -> None:

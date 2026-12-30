@@ -4,14 +4,31 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint.facts import detect_facts
+from blueprint.facts import detect_facts, package_json, runtime_dependencies
 from blueprint.model import Context
 from blueprint.profile import detect, load_state
 from blueprint.report import as_json, markdown
 from blueprint.runner import run
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from blueprint.testing import Repo
+
+
+@pytest.mark.parametrize(("body", "error"), [("{broken", ValueError), ("[]", TypeError)])
+def test_an_invalid_node_manifest_cannot_erase_detection_evidence(tmp_path: Path, body: str, error: type[Exception]) -> None:
+    path = tmp_path / "package.json"
+    path.write_text(body)
+    with pytest.raises(error, match=r"package\.json"):
+        package_json(path)
+
+
+def test_an_invalid_python_manifest_cannot_erase_runtime_dependencies(tmp_path: Path) -> None:
+    path = tmp_path / "pyproject.toml"
+    path.write_text("[project]\ndependencies = [")
+    with pytest.raises(ValueError, match=r"pyproject\.toml"):
+        runtime_dependencies(path)
 
 
 def _detected(repo: Repo) -> tuple[set[tuple[str, str]], set[tuple[str, str, str]]]:

@@ -17,19 +17,23 @@ rule). Everything runs (run too much rather than too little) when:
 - a setup file changed (vitest runs it before every test, the import graph of a test never reaches it);
 - a source file was deleted or moved (the related search starts from files that exist);
 - a file in the folder is neither source nor a note (`.md`, `.txt`): a fixture or data file the import graph cannot see.
-Source files outside the folder (a test importing `../docs/qa/x.ts`) are asked about too; other files outside it are ignored.
+Source files outside the folder (a test importing `../docs/qa/x.ts`) are asked about too; declared non-source gate inputs
+run every test, including notes and inputs outside the folder. Other files outside it are ignored.
 Stdlib only, like every module a rendered step runs.
 """
 
 from __future__ import annotations
 
 import argparse
+import fnmatch
 import os
 import subprocess
 import sys
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
+
+from gate_runner.inputs import declared
 
 from blueprint import protected
 from blueprint.model_walk import repository_root
@@ -67,7 +71,7 @@ def _trigger(path: str, folder: str) -> bool:
     return path.endswith(SOURCE) and _inside(path, folder) and "setup" in path.lower()
 
 
-def plan(changed: Sequence[str] | None, folder: str, *, exists: Callable[[str], bool]) -> Plan:
+def plan(changed: Sequence[str] | None, folder: str, *, exists: Callable[[str], bool], inputs: Sequence[str] = ()) -> Plan:
     if changed is None:
         return Plan("all", (), "base unknown: every test")
     related: list[str] = []
@@ -79,8 +83,8 @@ def plan(changed: Sequence[str] | None, folder: str, *, exists: Callable[[str], 
             if not exists(path):
                 return Plan("all", (), f"{path} was deleted or moved: the related search starts from files that exist")
             related.append(path)
-        elif _inside(path, folder) and not path.endswith(NOTES):
-            return Plan("all", (), f"{name} changed ({path}): neither source nor a note, the import graph cannot see it")
+        elif any(fnmatch.fnmatchcase(path, glob) for glob in inputs) or (_inside(path, folder) and not path.endswith(NOTES)):
+            return Plan("all", (), f"{name} changed ({path}): a non-source input the import graph cannot see")
     if related:
         return Plan("related", tuple(related), f"{len(related)} changed source file(s)")
     return Plan("none", (), "no node source changed")
@@ -97,7 +101,12 @@ def _spawn(cmd: list[str], cwd: Path) -> int:
 
 
 def run(repo: Path, folder: str, *, coverage: bool, whole: bool, changed: Sequence[str] | None, execute: Execute = _spawn) -> int:
-    chosen = Plan("all", (), "release run: every test") if whole else plan(changed, folder, exists=lambda p: (repo / p).exists())
+    step = "ui-test" if folder == "." else f"{PurePosixPath(folder).name.lstrip('.')}::test"
+    chosen = (
+        Plan("all", (), "release run: every test")
+        if whole
+        else plan(changed, folder, exists=lambda p: (repo / p).exists(), inputs=declared(repo).get(step, ()))
+    )
     sys.stdout.write(f"gate-note: {chosen.mode}: {chosen.reason}\n")
     if chosen.mode == "none":
         sys.stdout.write("skipped node tests: no node source changed\n")

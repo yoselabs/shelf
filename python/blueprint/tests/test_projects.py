@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import subprocess
 from typing import TYPE_CHECKING
 
@@ -28,6 +29,13 @@ def _folders(repo: Repo) -> list[str]:
 def test_a_single_project_is_the_root(repo: Repo) -> None:
     _py(repo, "")
     assert _folders(repo) == ["."]
+
+
+@pytest.mark.parametrize("manifest", ["pyproject.toml", "Cargo.toml", "package.json"])
+def test_an_unreadable_workspace_declaration_cannot_become_a_non_workspace(repo: Repo, manifest: str) -> None:
+    repo.write(manifest, "{broken")
+    with pytest.raises(ValueError, match=re.escape(manifest)):
+        discover(repo.root)
 
 
 def test_backend_and_frontend_are_two_projects_found_by_manifest(repo: Repo) -> None:

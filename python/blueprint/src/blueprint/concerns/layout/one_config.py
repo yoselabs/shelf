@@ -83,9 +83,13 @@ def _read_config(ctx: Context, rel: str, text: str) -> dict[str, object] | set[s
         body = "\n".join(line for line in text.splitlines() if not _COMMENT.match(line))
         try:
             data = json.loads(body)
-        except json.JSONDecodeError:
+        except json.JSONDecodeError as error:
+            ctx.notices.append(f"{rel}: cannot parse config as JSON; comparing config as text: {error}")
             return _config_lines(text)
-        return data if isinstance(data, dict) else _config_lines(text)
+        if isinstance(data, dict):
+            return data
+        ctx.notices.append(f"{rel}: JSON config is not an object; comparing config as text")
+        return _config_lines(text)
     return _config_lines(text)
 
 

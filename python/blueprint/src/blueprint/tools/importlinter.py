@@ -20,6 +20,14 @@ _SECTION = "importlinter"
 _DEFAULT_DEPTH = 10
 _TRUE = (True, "True", "true")
 _RUN = re.compile(r"(?:lint-imports|import-linter lint)\b((?:>&|[^\n;&|#])*)")
+_RESTRICTIONS = {
+    "forbidden": ("source_modules", "forbidden_modules"),
+    "layers": ("layers",),
+    "independence": ("modules",),
+    "acyclic_siblings": ("ancestors",),
+    "protected": ("protected_modules",),
+    "private_modules": ("packages_with_private_modules",),
+}
 
 
 @dataclass(frozen=True)
@@ -27,6 +35,10 @@ class Config:
     file: str
     session: dict[str, object]
     contracts: list[dict[str, object]]
+
+    @property
+    def restricts(self) -> bool:
+        return any(_restricts(contract) for contract in self.contracts)
 
     @property
     def acyclic(self) -> list[dict[str, object]]:
@@ -58,6 +70,14 @@ class Config:
 
 def _words(value: object) -> list[str]:
     return value.split() if isinstance(value, str) else [str(v) for v in as_list(value)]
+
+
+def _restricts(contract: dict[str, object]) -> bool:
+    kind = str(contract.get("type", ""))
+    if not contract.get("name"):
+        return False
+    fields = _RESTRICTIONS.get(kind)
+    return fields is not None and all(_words(contract.get(field)) for field in fields)
 
 
 def _shallow(depth: object) -> bool:

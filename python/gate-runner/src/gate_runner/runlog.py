@@ -4,11 +4,13 @@ import json
 import os
 import shlex
 import shutil
+import sys
 import tempfile
 import time
 import zlib
 from dataclasses import dataclass, field
 from pathlib import Path
+from threading import get_ident
 from typing import TYPE_CHECKING
 
 from gate_runner import history, machine_history, summary
@@ -95,15 +97,18 @@ class RunLog:
     def _detail(self, name: str) -> None:
         try:
             self.steps[name]["detail"] = json.loads((self.folder / f"{name}.detail.json").read_text(encoding="utf-8"))
-        except (FileNotFoundError, json.JSONDecodeError):
+        except FileNotFoundError:
             return
+        except json.JSONDecodeError as error:
+            sys.stderr.write(f"gate-runner: invalid {self.folder / f'{name}.detail.json'}; omitting step detail: {error}\n")
 
     def finish(self, state: str) -> None:
         self.state = state
         self.watch.stop()
         self.write()
         self.remember()
-        self.remember_machine()
+        if unwritten := self.remember_machine():
+            sys.stderr.write(f"gate-runner: could not append {self.machine_path}: {unwritten.error}\n")
 
     def remember_machine(self) -> machine_history.Unwritten | None:
         if self.machine_path is None:
@@ -202,17 +207,18 @@ class RunLog:
         text = json.dumps(body, indent=2) + "\n"
         for target in (self.folder / SUMMARY, self.root / SUMMARY):
             try:
-                part = target.with_name(f".{target.name}.{os.getpid()}")
+                part = target.with_name(f".{target.name}.{os.getpid()}.{get_ident()}")
                 part.write_text(text, encoding="utf-8")
                 part.replace(target)
-            except OSError:
-                continue
+            except OSError as error:
+                sys.stderr.write(f"gate-runner: could not write {target}: {error}\n")
 
 
 def _prune(root: Path, keep: Path) -> None:
     try:
         runs = sorted(p for p in root.iterdir() if p.is_dir() and p != keep)
-    except OSError:
+    except OSError as error:
+        sys.stderr.write(f"gate-runner: could not prune old logs in {root}: {error}\n")
         return
     for old in runs[: max(0, len(runs) - (KEEP_RUNS - 1))]:
         shutil.rmtree(old, ignore_errors=True)
@@ -224,7 +230,8 @@ def open_run(repo: Path, env: Mapping[str, str], *, argv: Sequence[str], runner:
         folder = root / run
         try:
             folder.mkdir(parents=True, exist_ok=True)
-        except OSError:
+        except OSError as error:
+            sys.stderr.write(f"gate-runner: could not open log root {root}: {error}; trying the next log root if available\n")
             continue
         _prune(root, folder)
         log = RunLog(folder, root, run, repo, list(argv), runner, degraded=number > 0, sha="", machine_path=machine_history.path(env))

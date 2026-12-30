@@ -4,6 +4,8 @@ import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import pytest
+
 from blueprint import node_test, protected
 
 if TYPE_CHECKING:
@@ -139,6 +141,47 @@ def test_a_plan_of_nothing_runs_no_vitest(tmp_path: Path) -> None:
     calls: list[list[str]] = []
     code = node_test.run(tmp_path, "ui", coverage=True, whole=False, changed=["ui/README.md"], execute=lambda c, _: calls.append(c) or 0)
     assert code == 0
+    assert calls == []
+
+
+@pytest.mark.parametrize(
+    ("folder", "changed"),
+    [
+        ("frontend", ["backend/src/render.py"]),
+        ("frontend", ["backend/fixtures/parity.json"]),
+        ("frontend", ["frontend/fixtures/parity.json"]),
+        ("frontend", ["design/spec.md"]),
+        ("frontend", ["backend/src/deleted.py", "frontend/src/a.ts"]),
+        (".", ["backend/src/render.py"]),
+    ],
+)
+def test_declared_data_inputs_run_every_node_test(tmp_path: Path, folder: str, changed: list[str]) -> None:
+    config = tmp_path / ".config"
+    (config / "blueprint").mkdir(parents=True)
+    step = "ui-test" if folder == "." else "frontend::test"
+    (config / "blueprint/step-inputs.toml").write_text(f'"{step}" = ["{folder}/*"]\n')
+    (config / "gate-inputs.toml").write_text(f'"{step}" = ["backend/*", "design/spec.md"]\n')
+    for path in changed:
+        if path.endswith(".ts"):
+            source = tmp_path / path
+            source.parent.mkdir(parents=True, exist_ok=True)
+            source.touch()
+    calls: list[list[str]] = []
+    code = node_test.run(tmp_path, folder, coverage=True, whole=False, changed=changed, execute=lambda c, _: calls.append(c) or 7)
+    assert code == 7
+    assert calls == [["pnpm", "exec", "vitest", "run", "--coverage"]]
+
+
+@pytest.mark.parametrize("changed", [["docs/README.md"], ["backend/unrelated.py"], ["frontend/README.md"]])
+def test_undeclared_notes_and_narrowed_inputs_skip_node_tests(tmp_path: Path, changed: list[str]) -> None:
+    config = tmp_path / ".config"
+    (config / "blueprint").mkdir(parents=True)
+    (config / "blueprint/step-inputs.toml").write_text('"frontend::test" = ["backend/*", "frontend/*"]\n')
+    (config / "gate-inputs.toml").write_text(
+        '"frontend::test" = ["frontend/src/*"]\n[narrow]\n"frontend::test" = "tests read only frontend source"\n'
+    )
+    calls: list[list[str]] = []
+    assert node_test.run(tmp_path, "frontend", coverage=True, whole=False, changed=changed, execute=lambda c, _: calls.append(c) or 0) == 0
     assert calls == []
 
 

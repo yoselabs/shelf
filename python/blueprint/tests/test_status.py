@@ -5,18 +5,27 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
+from blueprint.model import REGISTRY, Context, Finding, check, failing, not_checked, passing
 from blueprint.runner import run
 from blueprint.testing import run_cli
 
-from blueprint import status
+from blueprint import render, status
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
 
     from blueprint.testing import Repo
 
 PY = '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n'
 SECTIONS = ("State", "Detected", "Plan", "Not run", "Next")
+
+
+@pytest.fixture
+def scratch_concern() -> Iterator[None]:
+    before = list(REGISTRY)
+    yield
+    REGISTRY[:] = before
 
 
 def _tree(root: Path) -> dict[str, str]:
@@ -124,6 +133,42 @@ def test_json_output_is_silent_on_stderr(repo: Repo) -> None:
     assert "blueprint:" not in done.stderr
     loaded = json.loads(done.stdout)
     assert loaded["next"] == f"blueprint apply --approve {loaded['digest']}"
+
+
+@pytest.mark.parametrize("outcome", ["unjudged", "problem", "failing", "notice"])
+@pytest.mark.parametrize("as_json", [False, True])
+def test_status_preserves_the_judgement_and_its_reason(
+    repo: Repo, scratch_concern: None, capsys: pytest.CaptureFixture[str], outcome: str, *, as_json: bool
+) -> None:
+    @check("scratch.probe", "probe works")
+    def probe(ctx: Context) -> Finding:
+        ctx.notices.append("dead exception excuses nothing")
+        if outcome == "unjudged":
+            return not_checked("probe unavailable", "install the probe")
+        return failing("probe unavailable", "install the probe") if outcome == "failing" else passing("probe answered")
+
+    repo.write(".config/blueprint.toml", "")
+    render.write(repo.root)
+    if outcome == "problem":
+        repo.write(".config/blueprint.toml", "invalid_configuration = true")
+    code = status.command(repo.root, repo.env, audit=False, as_json_=as_json, concern="scratch", write=False)
+    output = capsys.readouterr().out
+    assert (code == 0) == (outcome == "notice"), output
+    assert "dead exception excuses nothing" in output
+    if outcome == "problem":
+        assert "invalid_configuration" in output
+    if outcome in {"unjudged", "failing"}:
+        assert "scratch.probe" in output
+        assert "probe unavailable" in output
+        assert "install the probe" in output
+    if as_json:
+        data = json.loads(output)
+        assert (data["state"] == "current") == (outcome == "notice")
+        assert "dead exception excuses nothing" in data["notices"]
+        assert bool(data["problems"]) == (outcome == "problem")
+        assert data["rows"][0]["id"] == "scratch.probe"
+        if outcome == "unjudged":
+            assert data["rows"][0]["verdict"] == "not checked"
 
 
 def test_a_state_with_no_write_says_so_and_still_prints_the_digest(repo: Repo) -> None:
