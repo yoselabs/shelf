@@ -66,8 +66,17 @@ def trial(tmp_path: Path, repo: Path) -> tuple[Path, str, str]:
     return root, before, git(repo, "rev-parse", "HEAD")
 
 
-def test_green_trial_is_reused_after_upgrade_without_running_a_gate(repo: Path, trial: tuple[Path, str, str]) -> None:
+@pytest.mark.parametrize("clone_verdict", [False, True])
+def test_green_trial_is_reused_after_upgrade_without_running_a_gate(
+    repo: Path, trial: tuple[Path, str, str], *, clone_verdict: bool
+) -> None:
     root, before, after = trial
+    if clone_verdict:
+        path = cr.record_path(repo, before)
+        original = json.loads(path.read_text(encoding="utf-8"))
+        original["consumers"]["a2kay"]["check_source"] = "apply-clean-clone"
+        original["consumers"]["a2kay"]["steps"] = [{"name": "apply", "exit": 0}, {"name": "plan-after", "exit": 0}]
+        path.write_text(json.dumps(original), encoding="utf-8")
     modes: list[str] = []
 
     def execute(mode: str) -> cr.Record:
