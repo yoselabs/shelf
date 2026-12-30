@@ -19,6 +19,8 @@ from blueprint.tally import Run
 from blueprint import plan, shelf_sources, snapshot_patch, upgrade, upgrade_steps
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
+
     from blueprint.migration import MigrationPlan
     from blueprint.migration_snapshot import Snapshot
     from blueprint.testing import Repo
@@ -58,6 +60,29 @@ def _upgrade_fixture(repo: Path) -> MigrationPlan:
 
 def _upgrade_tree(repo: Path) -> dict[str, bytes]:
     return {p.relative_to(repo).as_posix(): p.read_bytes() for p in repo.rglob("*") if p.is_file()}
+
+
+@pytest.mark.parametrize("folder", ["checks", ".config/checks"])
+def test_node_pin_projects_upgrade_in_place(tmp_path: Path, folder: str) -> None:
+    root = tmp_path / folder
+    root.mkdir(parents=True)
+    manifest = root / "pyproject.toml"
+    manifest.write_text(
+        '[dependency-groups]\ndev=["blueprint"]\n[tool.uv.sources]\n'
+        'blueprint={git="https://github.com/yoselabs/shelf",subdirectory="python/blueprint",tag="blueprint-v0.53.0"}\n'
+    )
+    proposal = plan.build(Run(Profile("application", ("node",), (), (), None), "", (), ()), repo=tmp_path, target="blueprint-v0.54.0")
+    assert proposal.entries
+    calls: list[Path] = []
+
+    def process(argv: tuple[str, ...], *, cwd: Path, env: Mapping[str, str]) -> None:
+        calls.append(cwd)
+
+    outcome = upgrade.apply(tmp_path, proposal, proposal.digest, no_git_check=True, env={}, process=process)
+    assert f"{folder}/pyproject.toml" in outcome.wrote
+    assert "blueprint-v0.54.0" in manifest.read_text()
+    assert calls == [root, root]
+    assert not (tmp_path / ("checks" if folder.startswith(".") else ".config/checks")).exists()
 
 
 def test_upgrade_applies_exact_snapshot_patch_and_preserves_mode(tmp_path: Path) -> None:

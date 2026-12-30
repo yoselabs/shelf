@@ -42,7 +42,10 @@ from blueprint.profile import detect, load_state
 from blueprint.protected import APPROVED_ENV
 from blueprint.stack_manifests import python_stack_folder
 from blueprint.tools import mise as mise_tool
+from blueprint.tools import node_commands as node_tool
+from blueprint.tools import pin_project
 from blueprint.tools import ruff as ruff_tool
+from blueprint.tools import uv as uv_tool
 from blueprint.tools.pyrefly import FILE as PYREFLY_FILE
 
 if TYPE_CHECKING:
@@ -251,6 +254,8 @@ def plan_steps(
     drift = pinned_render.drift(repo, env) if drift is None else drift
     profile = detect(repo, load_state(repo))
     steps: list[str] = []
+    if node_tool.LANGUAGE in stacks and not _PYTHON & set(stacks) and not pin_project.existing(repo):
+        steps.append(f"{pin_project.LABEL} ({pin_project.FOLDER}/{uv_tool.PROJECT})")
     if any(name != config.STATE_FILE for name in config.state_files(repo)):
         steps.append("the blueprint state file in .config/blueprint.toml")
     if drift:
@@ -284,7 +289,7 @@ def _apply(
     taken: frozenset[str],
     commands: bool,
 ) -> list[str]:
-    written = list(moved)
+    written = [*moved, *pin_project.write(repo, steps, shelf_sources.canonical_url(), shelf_sources.snapshot_tag())]
     if floor_adoption.MODULES_LABEL in steps:
         written += floor_adoption.declare_modules(repo, local_today())
     text, names = planned_preset
@@ -312,7 +317,7 @@ def _apply(
 def _preflight(repo: Path, steps: list[str], env: Mapping[str, str], planned_preset: tuple[str, list[str]]) -> None:
     config.validate_state_move(repo)
     render.preflight(repo, pyproject_text=planned_preset[0] if planned_preset[1] else None)
-    targets: list[str] = []
+    targets = pin_project.targets(repo, steps)
     if legacy := [name for name in config.state_files(repo) if name != config.STATE_FILE]:
         targets.append(config.STATE_FILE)
         agents_docs.require_removable(repo, legacy[0])

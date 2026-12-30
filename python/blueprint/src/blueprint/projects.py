@@ -12,7 +12,7 @@ from blueprint.model import as_list, toml_table, walk, without_git_location
 from blueprint.model_walk import walk_memo
 from blueprint.project_roots import Manifest, Root, Workspace, grouped
 from blueprint.sample_data import position
-from blueprint.tools import languages
+from blueprint.tools import languages, pin_project
 from blueprint.tools import node_commands as node_tool
 from blueprint.tools import uv as uv_tool
 
@@ -177,7 +177,9 @@ def python_tool_only(repo: Path, root: Root, found: tuple[Root, ...]) -> bool:
     if root.language != uv_tool.LANGUAGE or root.workspace:
         return False
     data = tomllib.loads((repo / root.folder / uv_tool.PROJECT).read_text())
-    return bool(data.get("tool")) and "project" not in data and not has_sources(repo, root, found)
+    return (pin_project.owns(repo, root.folder) or (bool(data.get("tool")) and "project" not in data)) and not has_sources(
+        repo, root, found
+    )
 
 
 def discover(repo: Path, skip: tuple[str, ...] = ()) -> tuple[Project, ...]:
