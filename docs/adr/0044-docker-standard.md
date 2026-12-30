@@ -38,6 +38,11 @@ after merge to main. This is the image-delivery exception to ADR 0027, recorded 
 - Exceptions use `blueprint exception add override <rule> --scope <scope>`, followed by the owner's chat approval through
   `blueprint exception yes`. Compose scopes remain `service:<name>`; Dockerfile scopes name a file or file:line.
 
+Part 1b removes dclint from the gate and Compose profile. Existing consumer dclint pins, locks and configuration remain
+harmless: Blueprint no longer requires or invokes them, and removing them could break custom recipes outside the managed
+gate. Compose remains a host-provided plugin, not a Blueprint version pin. dockerfmt remains 0.5.4: 1.0.0 changes a2kay
+formatting verdicts (spacing after shell redirection). Hadolint is unchanged.
+
 Part 1 implements the local Compose safety and Dockerfile syntax-pin, user and secret checks. Existing lint, format, schema
 and optional image-pin checks remain. The shipped policy runs inside the engine; existing copied policies and recipes remain
 usable. Apply pins an unpinned syntax frontend by resolving its manifest digest over HTTPS, without a daemon or pull;
@@ -52,7 +57,7 @@ authentication for private images are not built. An upgrade therefore does not a
 
 **Not built yet:** the managed publish workflow and its no-CI checkpoint allowance, start-test command, Grype scan and scan
 exceptions, publication/audit freshness reporting, outdated-base report and pin update command, initial Dockerfile/ignore/start
-test templates, general base/Compose declaration pin repair, dclint replacement, and tool upgrades. Consumer adoption follows a release;
+test templates, general base/Compose declaration pin repair and tool upgrades. Consumer adoption follows a release;
 this part changes neither a2kay nor Let It Brr.
 
 ## Rejected

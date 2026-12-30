@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Remove dclint from Compose images checks and profile requirements. Existing consumer pins/config/locks stay harmless for custom recipes. Keep dockerfmt 0.5.4 (1.0.0 changes a2kay verdicts); Compose is host-provided and unpinned. Hadolint stays unchanged.
+
 - Adopted Compose repos plan and apply the missing conftest pin and lock while preserving existing backend locks; HTTPS image resolution uses verified system CA bundles.
 
 - Apply repairs syntax frontend digests over HTTPS and prepares expiring owner questions for unsafe image findings. Published IMAGE_TAG images need no manual pin exemption.

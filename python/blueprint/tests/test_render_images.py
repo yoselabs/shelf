@@ -57,7 +57,7 @@ def test_a_compose_file_renders_the_compose_tools_only(repo: Repo) -> None:
     repo.write("compose.yml", COMPOSE)
     repo.commit()
     images = _images(repo)
-    for tool in ("dclint --max-warnings 0", "yamlfmt -lint", "blueprint.compose_schema"):
+    for tool in ("blueprint.compose_safety", "yamlfmt -lint", "blueprint.compose_schema"):
         assert tool in images
     assert "hadolint" not in images
     assert "dockerfmt" not in images
@@ -70,8 +70,8 @@ def test_both_kinds_render_every_tool_and_name_only_what_is_present(repo: Repo) 
     repo.write("deploy/compose.yaml", COMPOSE)
     repo.commit()
     images = _images(repo)
-    assert all(t in images for t in ("hadolint", "dockerfmt", "dclint", "yamlfmt", "docker build --check", "blueprint.compose_schema"))
-    assert "for t in hadolint dockerfmt docker dclint yamlfmt" in images
+    assert all(t in images for t in ("hadolint", "dockerfmt", "yamlfmt", "docker build --check", "blueprint.compose_schema"))
+    assert "for t in hadolint dockerfmt docker yamlfmt" in images
 
 
 def test_the_digest_pin_check_is_off_by_default_and_never_copied(repo: Repo) -> None:
@@ -91,7 +91,7 @@ def test_the_images_defaults_name_the_image_files_and_their_configs(repo: Repo) 
     repo.write("Dockerfile", PINNED)
     repo.commit()
     globs = tomllib.loads(render.parts(repo.root)[render.INPUTS_PART])["images"]
-    for glob in ("*Dockerfile*", "*compose*", "*.hadolint.yaml", "*.dclintrc*", "*.yamlfmt*", "mise.*"):
+    for glob in ("*Dockerfile*", "*compose*", "*.hadolint.yaml", "*.yamlfmt*", "mise.*"):
         assert glob in globs
 
 
@@ -255,7 +255,6 @@ def test_a_digest_must_be_64_hex_at_the_end(tmp_path: Path) -> None:
 _PY_CONFIGS = {
     ".config/hadolint.yaml": "hadolint -c .config/hadolint.yaml",
     ".config/yamlfmt.yaml": "yamlfmt -conf .config/yamlfmt.yaml -lint",
-    ".config/dclintrc.json": "dclint -c .config/dclintrc.json --max-warnings 0",
 }
 
 
@@ -287,7 +286,6 @@ def test_the_images_inputs_include_the_configs_in_dot_config(repo: Repo) -> None
     globs = tomllib.loads(render.parts(repo.root)[render.INPUTS_PART])["images"]
     assert any(fnmatch.fnmatch(".config/hadolint.yaml", g) for g in globs)
     assert any(fnmatch.fnmatch(".config/yamlfmt.yaml", g) for g in globs)
-    assert any(fnmatch.fnmatch(".config/dclintrc.json", g) for g in globs)
 
 
 def test_image_files_under_deploy_are_found_and_named_by_path(repo: Repo) -> None:
@@ -295,7 +293,7 @@ def test_image_files_under_deploy_are_found_and_named_by_path(repo: Repo) -> Non
     repo.write("deploy/compose.yml", COMPOSE)
     repo.commit()
     images = _images(repo)
-    for tool in ("hadolint", "dclint", "yamlfmt", "docker build --check", "blueprint.compose_schema"):
+    for tool in ("hadolint", "yamlfmt", "docker build --check", "blueprint.compose_schema"):
         assert tool in images
     assert "images" in _steps(repo)
 
@@ -304,3 +302,10 @@ def test_the_build_check_of_a_deploy_dockerfile_uses_the_repo_root_as_its_contex
     repo.write("deploy/Dockerfile", PINNED)
     repo.commit()
     assert 'case "$f" in deploy/*) ctx=. ;; *) ctx=$(dirname "$f") ;; esac' in _images(repo)
+
+
+def test_compose_gate_no_longer_runs_or_requires_dclint(repo: Repo) -> None:
+    repo.write("compose.yml", COMPOSE)
+    repo.write(".config/dclintrc.json", "{}\n")
+    repo.commit()
+    assert "dclint" not in _images(repo)

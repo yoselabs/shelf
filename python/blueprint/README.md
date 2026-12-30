@@ -383,3 +383,5 @@ Before it merges, review it against the false pass the planted test does not pla
 [docs/runbooks/review-a-blueprint-row.md](../../docs/runbooks/review-a-blueprint-row.md).
 
 Apply resolves unpinned Dockerfile syntax frontends over HTTPS (no Docker daemon); an unreachable registry leaves the file unchanged. Unsafe image findings produce individual plain-language questions with a 180-day end date. Use the printed `blueprint exception yes` or `no` command to record each owner answer; pending entries excuse nothing. Compose `${IMAGE_TAG...}` images are recognised automatically, and explicit pin exemptions still work. General base/Compose pin repair remains deferred for ARG and variable declarations; those pins remain opt-in.
+
+Compose uses the engine safety policy, yamlfmt and Docker Compose schema validation; no dclint is required. Upgrades retain existing dclint pins, lock files and config for custom recipes. Docker Compose is supplied by the host, with no Blueprint version pin. dockerfmt stays at 0.5.4 because 1.0.0 changes formatting verdicts on a2kay.

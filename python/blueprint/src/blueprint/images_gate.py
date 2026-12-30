@@ -29,7 +29,7 @@ def part(repo: Path, *, settings: GateConfig | None = None) -> Part | None:
         return None
     tools = [
         *(("hadolint", "dockerfmt", "docker") if dockerfiles else ()),
-        *(("dclint", "yamlfmt", "docker", "conftest") if composes else ()),
+        *(("yamlfmt", "docker", "conftest") if composes else ()),
     ]
     lines = [
         f"for t in {' '.join(dict.fromkeys(tools))}; do",
@@ -46,7 +46,7 @@ def part(repo: Path, *, settings: GateConfig | None = None) -> Part | None:
         kind
         for kind, present in (
             ("Dockerfiles (hadolint, dockerfmt, BuildKit's `docker build --check`)", dockerfiles),
-            ("compose files (dclint, yamlfmt, Compose's schema check)", composes),
+            ("compose files (safety policy, yamlfmt, Compose's schema check)", composes),
         )
         if present
     )
@@ -91,7 +91,6 @@ def _compose_lines(repo: Path, gate: GateConfig) -> list[str]:
     return [
         *pins,
         f"{gate_py.ENGINE} blueprint.compose_safety || rc=1",
-        f"{files} | xargs -0 -r {_flag(repo, 'dclint', '-c', '.config/dclintrc.json')} --max-warnings 0 || rc=1",
         f"{files} | xargs -0 -r {_flag(repo, 'yamlfmt', '-conf', '.config/yamlfmt.yaml')} -lint || rc=1",
         f"{gate_py.ENGINE} blueprint.compose_schema || rc=1",
     ]
