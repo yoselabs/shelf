@@ -1,0 +1,1 @@
+- Resolve source ownership by indexed ancestors instead of checking every workspace member, preserving file scopes, owner precedence, findings and parse-cache invalidation.
