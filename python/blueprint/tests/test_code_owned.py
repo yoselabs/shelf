@@ -7,7 +7,7 @@ import pytest
 from blueprint.profile import load_state
 from blueprint.runner import run
 
-from blueprint import code_files, comment_ban, hidden_files
+from blueprint import code_files, comment_sources, hidden_files
 
 if TYPE_CHECKING:
     from blueprint.model import Verdict
@@ -186,7 +186,7 @@ def test_build_claims_need_one_proof_for_every_scan(repo: Repo, build: str, proo
     subject = "src" if proof == "symlink" else posixpath.relpath(build, "frontend") if build != "frontend" else "**"
     repo.write("frontend/biome.json", '{"files":{"includes":["**","!' + subject + '"]}}')
     assert (target not in (code_files.listed(repo.root, "node") or [])) is excluded
-    assert (target not in comment_ban.code(repo.root)) is excluded
+    assert (target not in comment_sources.code(repo.root)) is excluded
     assert (not hidden_files.found(repo.root)) is excluded
     rows = {r.id: r for r in run(repo.root, concern="gate", env=repo.env).rows}
     row = rows["gate.module-declared"]
