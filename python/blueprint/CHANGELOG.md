@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.54.0
 
 - A task sync is skipped when nothing changed and the last one is under 2 minutes old.
 - Audit, plan and apply verification create no commit and run no setup in their scratch copies.
