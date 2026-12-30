@@ -64,7 +64,7 @@ from blueprint import (
     task_sync,
 )
 from blueprint.cli_args import build_parser
-from blueprint.concerns.gate import gate_audit_leftovers, gate_input_names, gate_inputs
+from blueprint.concerns.gate import gate_audit_leftovers, gate_inputs
 from blueprint.concerns.layout import structure
 from blueprint.model import REGISTRY, walk_cache
 from blueprint.projects import locate
@@ -194,7 +194,7 @@ def _ratchet(args: argparse.Namespace) -> int:
     repo = args.repo.expanduser().resolve()
     context = coverage_lint.context(repo, os.environ)
     sizes = structure.measure(context)
-    own = {gate_input_names.ROW: gate_inputs.input_orphans(context)}
+    own: dict[str, dict[str, int]] = gate_inputs.input_ratchet(context)
     if sizes:
         own[structure.ROW] = sizes
     code, lines = ratchet.command(repo, config.state(repo)[0].ratchets, dict(os.environ), lock_it=args.lock, own=own)

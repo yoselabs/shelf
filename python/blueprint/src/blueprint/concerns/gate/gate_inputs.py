@@ -5,7 +5,7 @@ import shlex
 import tomllib
 from typing import TYPE_CHECKING
 
-from blueprint import approvals, exception_records, gate_graph, owner_yes, parts_folder
+from blueprint import approvals, exception_records, gate_graph, owner_yes, parts_folder, ratchet
 from blueprint.concerns.gate import gate_input_names, gate_unreadable
 from blueprint.exemption import Shape
 from blueprint.model import Context, Finding, failing, not_applicable, passing, toml_table
@@ -40,6 +40,13 @@ def _step_names(ctx: Context) -> tuple[str, ...]:
 
 def input_orphans(ctx: Context) -> dict[str, int]:
     return gate_input_names.measure(ctx, _step_names(ctx), own_file(ctx))
+
+
+def input_ratchet(context: Context) -> dict[str, dict[str, int]]:
+    orphans = input_orphans(context)
+    record = ratchet.read_record(context.read(ratchet.RECORD))
+    held = isinstance(record, dict) and gate_input_names.ROW in record
+    return {gate_input_names.ROW: orphans} if orphans or held else {}
 
 
 def input_names(ctx: Context) -> Finding:
