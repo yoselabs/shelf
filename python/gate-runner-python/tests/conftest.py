@@ -11,6 +11,13 @@ if TYPE_CHECKING:
 
 
 @pytest.fixture
+def _private_gate_history(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("GATE_RUN_HISTORY", str(tmp_path / "runs.jsonl"))
+    monkeypatch.delenv("GATE_DETAIL_DIR", raising=False)
+    monkeypatch.delenv("GATE_STEP", raising=False)
+
+
+@pytest.fixture
 def project(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Callable[..., Path]:
     monkeypatch.setenv("GATE_LEASE_ROOT", str(tmp_path / "leases"))
     monkeypatch.delenv("GATE_RUNNER_SERIAL", raising=False)

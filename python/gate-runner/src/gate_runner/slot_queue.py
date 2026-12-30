@@ -75,7 +75,12 @@ def _sample(line: str) -> float | InvalidTicket:
     try:
         row = json.loads(line)
         count = row["suites_run"]
-        seconds = row["steps"]["test"]["seconds"] - row.get("test_wait_seconds", 0)
+        waits = row.get("test_step_wait_seconds")
+        seconds = (
+            sum(row["steps"][name]["seconds"] - wait for name, wait in waits.items())
+            if waits
+            else row["steps"]["test"]["seconds"] - row.get("test_wait_seconds", 0)
+        )
         return float(seconds / count) if count > 0 and seconds > 0 and math.isfinite(seconds) else InvalidTicket(row)
     except (ValueError, KeyError, TypeError) as error:
         return InvalidTicket(error)

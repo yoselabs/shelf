@@ -1828,7 +1828,6 @@
   "ruff:PLR2004 python/blueprint/src/blueprint/ratchet.py": 1,
   "ruff:PLR2004 python/blueprint/src/blueprint/relay.py": 1,
   "ruff:PLR2004 python/blueprint/src/blueprint/release_inventory.py": 2,
-  "ruff:PLR2004 python/blueprint/src/blueprint/render.py": 1,
   "ruff:PLR2004 python/blueprint/src/blueprint/snapshot_patch.py": 3,
   "ruff:PLR2004 python/content-digest/src/content_digest/engine.py": 1,
   "ruff:PLR2004 python/convert-md/src/convert_md/fidelity.py": 3,

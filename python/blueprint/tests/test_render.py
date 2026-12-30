@@ -43,6 +43,45 @@ def _python(repo: Repo) -> None:
     repo.write("uv.lock", "")
 
 
+def test_check_refreshes_after_tree_changes(repo: Repo) -> None:
+    _python(repo)
+    render.write(repo.root)
+    assert render.check(repo.root) == 0
+    repo.write("loose.js", "const x = 1;\n")
+    assert render.check(repo.root) == 1
+    render.write(repo.root)
+    assert render.check(repo.root) == 0
+    (repo.root / "loose.js").unlink()
+    assert render.check(repo.root) == 1
+
+
+def test_render_refreshes_rewritten_shebangs(repo: Repo) -> None:
+    repo.write("tool", "#!/usr/bin/env node\nconst x = 1;\n")
+    first = render.parts(repo.root)
+    assert f"{render.FOLDER}/js.just" in first
+    repo.write("tool", "#!/usr/bin/env bash\necho hello\n")
+    second = render.parts(repo.root)
+    assert f"{render.FOLDER}/js.just" not in second
+    assert f"{render.FOLDER}/shell.just" in second
+
+
+def test_check_judges_drift_after_write_protection_refuses(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _python(repo)
+    render.write(repo.root)
+    (repo.root / render.FOLDER / "base.just").unlink()
+
+    def denied(_path: object, _mode: int) -> bool:
+        return False
+
+    monkeypatch.setattr(os, "access", denied)
+    assert render.check(repo.root) == 1
+    error = capsys.readouterr().err
+    assert "render: read-only checkout, judging drift only" in error
+    assert f"{render.FOLDER}/base.just: missing" in error
+
+
 @needs_just
 def test_rendered_recipes_remove_git_location_before_starting_python(repo: Repo) -> None:
     _python(repo)

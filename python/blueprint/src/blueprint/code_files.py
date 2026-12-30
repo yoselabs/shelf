@@ -133,7 +133,10 @@ def exceptions(repo: Path, today: date | None = None) -> Callable[[str], bool]:
 
 
 def listed(repo: Path, language: str, known: listing.FileListing | None = None) -> list[str] | None:
-    found = code_files(repo, known)
+    return listed_from(repo, language, code_files(repo, known))
+
+
+def listed_from(repo: Path, language: str, found: list[CodeFile] | None) -> list[str] | None:
     if found is None:
         return None
     excepted = exceptions(repo)
