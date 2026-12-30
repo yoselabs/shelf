@@ -2,6 +2,20 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
+## 0.22.0
+
+- Machine run records include every `test_pools` sizing decision, with workers, estimated tests, cores, sampled load, nullable fair share, sizing bounds and limiting term; `GATE_STEP` attributes child decisions to their step. Pool evidence failures report a diagnostic and preserve the verdict.
+
+- Test-slot metrics accumulate all acquisitions and test steps under a lock instead of overwriting earlier waits; inherited slots add no wait. Run history retains per-step waits so queue estimates subtract total waiting from the matching test-step durations.
+
+- Sized test pools use cached affinity-only `/proc/stat` busy cores and locked live worker claims beside gate leases; peer fair share is an additional ceiling. Claims release on completion or failure and nested runners reuse the parent reservation. Unavailable measurement or claims report a load-based fallback; pool notices and history add source, busy, claimed and starting.
+- `pool_claims.reserve_jobs(count, env, say)` sizes non-pytest work with the same CPU activity, RAM and live claims as tests. A saturated machine leaves one worker.
+- Pool claims use lifetime file locks rather than PID liveness, so crashed pools lose their reservations. Claims younger than ten seconds are added to busy cores before taking the maximum with all claims.
+- Pool coordination locks never wait; contention reports the fallback.
+
+- Gate steps size CPU pools from one fresh activity sample taken before sibling steps launch; nested gates preserve the outer sample and live pool claims still share the CPU budget. Failed start sampling leaves pools measuring live; invalid inherited samples retain the warning and load-based fallback.
+- One busy moment no longer leaves a large pool with a single worker: it keeps a quarter of the cores (8 cores or more), never more than the cores other pools have not claimed.
+
 ## 0.21.0
 
 - Optional open/read instrumentation reports malformed rows, undecodable paths or commands and failed log writes with their cause; missing instrumentation remains quiet and check verdicts stay unchanged.
