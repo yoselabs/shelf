@@ -22,9 +22,12 @@ class Resources:
     cpus: int
     ram_gb: float
     load: float = 0.0
+    fair_share: int | None = None
 
     @property
     def available_cpus(self) -> int:
+        if self.fair_share is not None:
+            return self.fair_share
         floor = min(self.cpus, max(2, self.cpus // 4))
         return max(floor, self.cpus - math.ceil(self.load))
 
@@ -64,7 +67,7 @@ def limiter(
     ram_per_worker_gb: float = RAM_PER_WORKER_GB,
 ) -> str:
     terms = {
-        "cpus": resources.available_cpus,
+        "cpus" if resources.fair_share is None else "fair share": resources.available_cpus,
         "ram": int(resources.ram_gb // ram_per_worker_gb),
         "tests": math.ceil(tests / per_worker_tests),
         "cap": cap,

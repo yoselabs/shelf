@@ -32,6 +32,16 @@ def test_the_cap_and_the_size_of_a_worker_are_the_callers_to_change() -> None:
     assert workers(5000, Resources(cpus=14, ram_gb=64), cap=14, per_worker_tests=1000) == 5
 
 
+@pytest.mark.parametrize(
+    ("tests", "ram", "cap", "load", "expected"),
+    [(5000, 64, 8, 0, 7), (5000, 64, 8, 33, 7), (200, 64, 8, 33, 2), (5000, 1.5, 8, 33, 3), (5000, 64, 4, 33, 4)],
+)
+def test_a_shared_pool_uses_its_cpu_share_instead_of_load(tests: int, ram: float, cap: int, load: float, expected: int) -> None:
+    resources = Resources(cpus=14, ram_gb=ram, load=load, fair_share=7)
+    assert workers(tests, resources, cap=cap) == expected
+    assert "fair share 7" in plan.limiter(tests, resources, cap=cap)
+
+
 @pytest.mark.parametrize(("load", "expected"), [(0.0, 8), (4.74, 8), (7.08, 6), (12.2, 3), (14.0, 3), (33.0, 3)])
 def test_auto_workers_fit_the_cores_left_by_other_work(load: float, expected: int, monkeypatch: pytest.MonkeyPatch) -> None:
     def affinity(pid: int) -> set[int]:

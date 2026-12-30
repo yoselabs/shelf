@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import io
 import json
+import os
 import signal
 import threading
 from contextlib import ExitStack, contextmanager
@@ -55,9 +56,10 @@ class SlotSession:
     ) -> tuple[list[tuple[str, str]], RunResult | None]:
         cwd = Path(args.cwd).resolve()
         root = (Path(args.lease_root) if args.lease_root else gate_lease.default_root(self.env)).resolve()
+        slots = gate_lease.default_test_slots(self.env) if args.slots is None else args.slots
         waited = self.acquire(
             root,
-            slots=args.slots,
+            slots=slots,
             env={**self.env, "GATE_TEST_ESTIMATE": str(estimate(machine_history.path(self.env), len(left())))},
             label=f"gate in {cwd}",
             say=self.notice,
@@ -71,6 +73,8 @@ class SlotSession:
             "GATE_RUNNER_PASSED": str(passed),
             "GATE_RUNNER_FAILURES": str(passed.with_suffix(".failures.json")),
             "GATE_LEASE_ROOT": str(root),
+            "GATE_TEST_SLOTS": str(slots),
+            "GATE_RUNNER_TEST_PID": str(os.getpid()),
         }
         return todo, run_runner(
             args.runner,
