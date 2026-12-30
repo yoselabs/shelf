@@ -39,6 +39,7 @@ check("gate.no-ci", "the repo holds no GitHub Actions configuration (no reposito
 check(
     "gate.no-audit-leftovers",
     "docs/blueprint holds no tracked audit baseline (checkpoints.txt) or narrative report: the audit writes nothing tracked (ADR 0018)",
+    fix=gate_audit_leftovers.remove_leftovers,
 )(gate_audit_leftovers.audit_leftovers)
 check(
     "gate.step-inputs",
@@ -99,16 +100,22 @@ check(
 check("gate.one-test-run", "the suite runs in the rendered `test` step only: a pytest under `check-extra` runs it twice")(
     gate_one_test_run.one_test_run
 )
-check("gate.just-minimum-version", "the just text declares `set minimum-version`, so an older just says which version it needs")(
-    gate_minimum_version.minimum_version
-)
+check(
+    "gate.just-minimum-version",
+    "the just text declares `set minimum-version`, so an older just says which version it needs",
+    fix=gate_minimum_version.declare_minimum_version,
+)(gate_minimum_version.minimum_version)
 check("gate.just-quoting", "no recipe parameter stands outside quotes in a shell body (it splits on spaces)")(
     gate_just_quoting.just_quoting
 )
 check("gate.just-comment-paths", "a backticked path in a justfile comment exists (from the repo root or the comment's module folder)")(
     gate_just_comment_paths.comment_paths
 )
-check("gate.just-fmt", "every justfile (the root one, the rendered parts, each module) is what `just --fmt` writes")(gate_just_fmt.just_fmt)
+check(
+    "gate.just-fmt",
+    "every justfile (the root one, the rendered parts, each module) is what `just --fmt` writes",
+    fix=gate_just_fmt.format_justfiles,
+)(gate_just_fmt.just_fmt)
 check("gate.just-script", "a bash recipe is `[script]` under one strict `set script-interpreter`, not a shebang header written by hand")(
     gate_script.script
 )

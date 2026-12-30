@@ -5,6 +5,7 @@ import sys
 from typing import TYPE_CHECKING
 
 from blueprint import listing
+from blueprint.fix import Fix
 from blueprint.model import Context, Finding, FixedBy, failing, passing
 
 if TYPE_CHECKING:
@@ -15,12 +16,23 @@ _DIR = "docs/blueprint"
 BASELINE = f"{_DIR}/checkpoints.txt"
 
 
-def audit_leftovers(ctx: Context) -> Finding:
+def _stale(ctx: Context) -> list[str] | None:
     listed = ctx.listing()
     if listed is None:
+        return None
+    tracked = [p for p in listing.under(listed.tracked, _DIR) if ctx.path(p).is_file()]
+    return _leftovers(tracked, lambda p: _is_report(ctx, p))
+
+
+def remove_leftovers(ctx: Context) -> Fix | None:
+    stale = _stale(ctx)
+    return Fix(deletes=stale) if stale else None
+
+
+def audit_leftovers(ctx: Context) -> Finding:
+    stale = _stale(ctx)
+    if stale is None:
         return ctx.not_a_repository()
-    tracked = listing.under(listed.tracked, _DIR)
-    stale = _leftovers(tracked, lambda p: _is_report(ctx, p))
     if not stale:
         return passing(f"{_DIR} holds no tracked baseline or audit report")
     return failing(

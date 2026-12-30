@@ -1,7 +1,16 @@
 from __future__ import annotations
 
 from blueprint import gate_graph
+from blueprint.fix import Fix
 from blueprint.model import Context, Finding, FixedBy, failing, not_applicable, passing
+
+
+def declare_minimum_version(ctx: Context) -> Fix | None:
+    gate = gate_graph.load(ctx)
+    if gate is None or gate_graph.MINIMUM_VERSION.search(gate.text):
+        return None
+    setting = f"set minimum-version := '{gate_graph.MINIMUM_JUST}'\n\n"
+    return Fix(edits={gate.path: lambda text: setting + text})
 
 
 def minimum_version(ctx: Context) -> Finding:

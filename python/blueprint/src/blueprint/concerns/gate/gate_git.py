@@ -68,13 +68,26 @@ def git_config_clean(ctx: Context) -> Finding:
     return passing("no core.worktree and no core.bare in .git/config")
 
 
-_GATE_FILES = ("justfile", "Makefile", ".pre-commit-config.yaml", "lefthook.yml", "lefthook.yaml")
+_GATE_FILES = (
+    "justfile",
+    "Makefile",
+    ".pre-commit-config.yaml",
+    ".config/pre-commit-config.yaml",
+    "lefthook.yml",
+    "lefthook.yaml",
+)
 BRANCH_AWARE = frozenset(
     {
         "gate.one-command",
         "gate.runner",
         "gate.hooks-recipe",
+        "gate.hooks-installed",
         "gate.runs-blueprint",
+        "backlog.hooks-recipe",
+        "backlog.hooks-installed",
+        "hooks.beads-sync",
+        "hooks.entry-is-the-recipe",
+        "tools.prek-only",
     }
 )
 
@@ -100,5 +113,5 @@ def branch_note(evidence: str, remediation: str, branches: dict[str, list[str]])
     return (
         f"{evidence}; unmerged remote branch(es) hold gate files: {held}",
         f"do not build a parallel gate: the owner decides whether to merge that branch or remediate on main "
-        f"(the branch is not judged here). Without the branch: {remediation}".rstrip(": "),
+        f"(the branch is not judged here). After the owner decision only: {remediation}".rstrip(": "),
     )

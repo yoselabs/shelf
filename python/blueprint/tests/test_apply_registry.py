@@ -14,6 +14,11 @@ if TYPE_CHECKING:
 concerns.load()
 
 _FIXED_ROWS = (
+    "agents.worktrees",
+    "backlog.lock-ignored",
+    "gate.no-audit-leftovers",
+    "gate.just-minimum-version",
+    "gate.just-fmt",
     "agents.bd-metrics-off",
     "agents.session-hooks",
     "stack.python-uv.python-pin",
@@ -32,6 +37,43 @@ _FIXED_ROWS = (
     "hooks.entry-is-the-recipe",
     "stack.shelf-renamed-imports",
 )
+
+
+@pytest.mark.parametrize(
+    ("row_id", "path", "before", "expected"),
+    [
+        ("agents.worktrees", ".gitignore", "# kept\n!.worktrees/", ".claude/worktrees/\n.worktrees/\n"),
+        ("backlog.lock-ignored", ".gitignore", "# kept", ".beads.gate.lock*\n"),
+        ("gate.just-minimum-version", "justfile", "# kept\ncheck:\n    true\n", "set minimum-version :="),
+    ],
+)
+def test_apply_repairs_exact_local_edits_and_keeps_existing_text(repo: Repo, row_id: str, path: str, before: str, expected: str) -> None:
+    repo.write(".beads/config.yaml", "")
+    repo.write(path, before)
+    shown = apply.apply(repo.root, row_id, yes=False, env=repo.env)
+    assert shown.diff
+    assert (repo.root / path).read_text() == before
+    assert apply.apply(repo.root, row_id, yes=True, env=repo.env).applied
+    after = (repo.root / path).read_text()
+    assert before in after
+    assert expected in after
+    assert not apply.apply(repo.root, row_id, yes=True, env=repo.env).applied
+
+
+def test_apply_deletes_only_tracked_audit_leftovers_without_staging(repo: Repo) -> None:
+    repo.write("docs/blueprint/checkpoints.txt", "old baseline\n")
+    repo.write("docs/blueprint/gate.md", "# Blueprint: gate\n")
+    repo.write("docs/blueprint/notes.md", "# My notes\n")
+    repo.commit()
+    shown = apply.apply(repo.root, "gate.no-audit-leftovers", yes=False, env=repo.env)
+    assert "old baseline" in shown.diff
+    assert (repo.root / "docs/blueprint/checkpoints.txt").exists()
+    assert apply.apply(repo.root, "gate.no-audit-leftovers", yes=True, env=repo.env).applied
+    assert not (repo.root / "docs/blueprint/checkpoints.txt").exists()
+    assert not (repo.root / "docs/blueprint/gate.md").exists()
+    assert (repo.root / "docs/blueprint/notes.md").read_text() == "# My notes\n"
+    assert repo.git("diff", "--cached", "--name-only") == ""
+    assert not apply.apply(repo.root, "gate.no-audit-leftovers", yes=True, env=repo.env).applied
 
 
 def test_apply_holds_no_table_of_row_ids() -> None:

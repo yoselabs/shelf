@@ -7,7 +7,7 @@ import pytest
 from blueprint.model import Context, Finding, FixedBy, Profile, Verdict
 from blueprint.runner import judge_row
 
-from blueprint import render
+from blueprint import apply, render
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -102,3 +102,37 @@ def test_formatted_modules_of_any_file_name_pass(repo: Repo) -> None:
     repo.write("justfile", "mod x 'tools/x.just'\n" + CLEAN)
     repo.write("tools/x.just", CLEAN)
     assert _row(repo)[0] is Verdict.PASSING
+
+
+@needs_just
+def test_apply_formats_own_justfiles_after_preview_and_the_row_passes(repo: Repo) -> None:
+    repo.write("justfile", "mod ui\n" + DIRTY)
+    repo.write("ui/mod.just", DIRTY)
+    shown = apply.apply(repo.root, ROW, yes=False, env=repo.env)
+    assert "--fmt --justfile justfile" in shown.diff
+    assert "ui/mod.just" in shown.diff
+    assert (repo.root / "ui/mod.just").read_text() == DIRTY
+    assert apply.apply(repo.root, ROW, yes=True, env=repo.env).applied
+    assert _row(repo)[0] is Verdict.PASSING
+    assert not apply.apply(repo.root, ROW, yes=True, env=repo.env).applied
+
+
+@needs_just
+def test_apply_leaves_a_renderer_formatting_defect_manual(repo: Repo) -> None:
+    repo.write("justfile", CLEAN)
+    repo.write(".config/blueprint/extra.just", DIRTY)
+    assert not apply.apply(repo.root, ROW, yes=True, env=repo.env).applied
+    assert (repo.root / ".config/blueprint/extra.just").read_text() == DIRTY
+
+
+@needs_just
+def test_the_formatting_preview_covers_input_bytes_and_preflight_refuses_dirty_inputs(repo: Repo) -> None:
+    repo.write("justfile", DIRTY)
+    repo.commit()
+    before = apply.apply(repo.root, ROW, yes=False, env=repo.env)
+    repo.write("justfile", DIRTY + "\n")
+    after = apply.apply(repo.root, ROW, yes=False, env=repo.env)
+    assert before.diff != after.diff
+    assert "justfile" in apply.preflight(repo.root, repo.env, [ROW])
+    assert "uncommitted" in apply.preflight(repo.root, repo.env, [ROW])
+    assert (repo.root / "justfile").read_text() == DIRTY + "\n"

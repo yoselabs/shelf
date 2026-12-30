@@ -52,11 +52,18 @@ def tracker(ctx: Context) -> Finding:
     applies=uses_beads,
     applies_when=USES_BEADS,
     audit_only=True,
-    version=2,
+    version=3,
 )
 def strict_config(ctx: Context) -> Finding:
-    done = ctx.run("bd", "config", "show", "--json", timeout=60)
+    linked = ctx.path(".git").is_file()
+    env = {**ctx.env, "BEADS_DIR": str(ctx.path(".beads").resolve())} if linked else ctx.env
+    done = ctx.run("bd", "config", "show", "--json", timeout=60, env=env)
     if done is None or done.returncode != 0:
+        if linked:
+            return not_checked(
+                "`bd config show --json` did not answer for the edited worktree's .beads/config.yaml",
+                "inspect this branch's .beads/config.yaml and bd's config probe failure; do not initialize a private worktree database",
+            )
         return not_checked("`bd config show --json` did not answer", _NO_BD)
     try:
         shown = [(str(e["key"]), str(e["value"]), str(e.get("source", ""))) for e in json.loads(done.stdout)]
@@ -76,12 +83,7 @@ def strict_config(ctx: Context) -> Finding:
         elif source != "config.yaml":
             wrong.append(f"{key} comes from {source}, not .beads/config.yaml")
     if wrong:
-        fix = _remediation(wrong)
-        if ctx.path(".git").is_file():
-            fix += (
-                "; in a git worktree bd reads the main checkout's .beads/config.yaml (`bd where`): the row passes once this branch merges"
-            )
-        return failing("; ".join(wrong), fix, FixedBy.AGENT)
+        return failing("; ".join(wrong), _remediation(wrong), FixedBy.AGENT)
     return passing(f"{len(STRICT)} strict settings in effect from .beads/config.yaml")
 
 
@@ -104,7 +106,11 @@ _ROOT_LOCK = ".beads.gate.lock"
 
 
 @check(
-    "backlog.lock-ignored", "bd's lock file beside .beads/ (.beads.gate.lock) is git-ignored", applies=uses_beads, applies_when=USES_BEADS
+    "backlog.lock-ignored",
+    "bd's lock file beside .beads/ (.beads.gate.lock) is git-ignored",
+    applies=uses_beads,
+    applies_when=USES_BEADS,
+    fix="blueprint.fixes.ignore_paths:backlog_lock",
 )
 def lock_ignored(ctx: Context) -> Finding:
     done = ctx.run("git", "check-ignore", "-q", "--no-index", _ROOT_LOCK)
@@ -203,7 +209,11 @@ def hooks_recipe(ctx: Context) -> Finding:
     where = hook_config.locate(ctx.repo)
     config = hook_config.read(ctx)
     if config is None:
-        return not_set_up(f"no hook config ({where})", "`uv run blueprint apply --approve DIGEST` writes the recipe", FixedBy.AUTO)
+        return not_set_up(
+            f"no hook config ({where})",
+            f"`uv run blueprint apply --approve DIGEST` writes the recipe; {hook_config.SHARED_HOOKS}",
+            FixedBy.AUTO,
+        )
     problems: list[str] = []
     listed = ctx.listing()
     tracked: list[str] = []
@@ -225,7 +235,8 @@ def hooks_recipe(ctx: Context) -> Finding:
         return failing(
             "; ".join(problems),
             f"merge the recipe's bd `repo: local` block first under `repos:` in {where} and `default_install_hook_types` at the top, "
-            f"keeping the hooks the repo already has (`blueprint apply` writes the recipe); then `{hook_config.install_command(ctx.repo)}`",
+            f"keeping the hooks the repo already has (`blueprint apply` writes the recipe); "
+            f"{hook_config.SHARED_HOOKS}; then `{hook_config.install_command(ctx.repo)}`",
         )
     return passing(f"{where} runs bd's five events")
 
@@ -248,7 +259,7 @@ def hooks_installed(ctx: Context) -> Finding:
         p.name for p in hooks_dir.iterdir() if p.is_file() and _BEADS_MARKER in p.read_text(encoding="utf-8", errors="replace")
     )  # lossy-ok: parse
     if injected:
-        fix = f"bd hooks uninstall; {hook_config.install_command(ctx.repo)}"
+        fix = f"{hook_config.SHARED_HOOKS}; bd hooks uninstall; {hook_config.install_command(ctx.repo)}"
         return failing(f"bd injected its block into {', '.join(injected)}", fix, FixedBy.AUTO)
     return passing("no bd block in the installed hooks")
 

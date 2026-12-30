@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import itertools
 import re
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from blueprint import hook_config
@@ -20,18 +21,20 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 HOOK_CONFIG = hook_config.MOVED
-_RECIPE = f"`uv run blueprint apply --approve DIGEST` (writes {HOOK_CONFIG} and runs `{hook_config.MOVED_INSTALL}`)"
+_RECIPE = (
+    f"`uv run blueprint apply --approve DIGEST` (writes {HOOK_CONFIG} and runs `{hook_config.MOVED_INSTALL}`); {hook_config.SHARED_HOOKS}"
+)
 
 
 def _merge_fix(where: str, install: str) -> str:
     return (
         f"merge the recipe into the existing {where}, never overwrite it: `default_install_hook_types` at the top and the "
         "recipe's hooks under `repos:`, and keep every hook the repo already has "
-        f"(`blueprint apply` writes the recipe); then `{install}`"
+        f"(`blueprint apply` writes the recipe); {hook_config.SHARED_HOOKS}; then `{install}`"
     )
 
 
-_REINSTALL_EACH_CLONE = "run it in every existing clone and worktree (hooks are per git directory; the shim is not versioned)"
+_REINSTALL_EACH_CLONE = "run it once per clone, shared by all its worktrees (the shim is not versioned)"
 
 
 _HOOK_START = re.compile(r"^\s*-\s*id:", re.MULTILINE)
@@ -109,6 +112,13 @@ def unset_hooks_path(ctx: Context) -> Fix | None:
 
 
 def hooks_installed(ctx: Context) -> Finding:
+    finding = _hooks_installed(ctx)
+    if finding.verdict.is_bad and finding.remediation:
+        return replace(finding, remediation=f"{hook_config.SHARED_HOOKS}; {finding.remediation}")
+    return finding
+
+
+def _hooks_installed(ctx: Context) -> Finding:
     if ctx.git("rev-parse", "--git-dir") is None:
         return ctx.not_a_repository()
     install = hook_config.install_command(ctx.repo)

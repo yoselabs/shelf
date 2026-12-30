@@ -1,14 +1,15 @@
 from __future__ import annotations
 
 import difflib
+import hashlib
 import re
 import subprocess
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from blueprint import code_files
+from blueprint import agents_docs, apply_transaction, code_files, protected, values
 from blueprint.concerns.tools import banned
-from blueprint.model import REGISTRY, Context, fix_of
+from blueprint.model import REGISTRY, Context, FixedBy, fix_of
 from blueprint.profile import detect, load_state
 from blueprint.runner import run_audit
 
@@ -35,11 +36,25 @@ class Result:
 
 def _diff(root: Path, fix: Fix) -> str:
     lines = [f"run: {' '.join(c)}" for c in fix.commands]
+    for rel in sorted({*fix.edits, *fix.creates, *fix.deletes, *fix.command_files}):
+        path = root / rel
+        digest = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else "absent"
+        lines.append(f"input: {rel} sha256={digest}")
     for rel, edit in fix.edits.items():
         old = (root / rel).read_text(encoding="utf-8")
         lines.extend(difflib.unified_diff(old.splitlines(), edit(old).splitlines(), f"a/{rel}", f"b/{rel}", lineterm=""))
-    lines += [f"delete: {rel}" for rel in fix.deletes]
-    lines += [f"create: {rel}" for rel in fix.creates]
+    for rel in fix.deletes:
+        lines.append(f"delete: {rel}")
+        if (root / rel).is_file():
+            try:
+                old = (root / rel).read_text(encoding="utf-8")
+            except UnicodeDecodeError:
+                lines.append(f"binary file: {rel}")
+            else:
+                lines.extend(difflib.unified_diff(old.splitlines(), [], f"a/{rel}", "/dev/null", lineterm=""))
+    for rel, text in fix.creates.items():
+        lines.append(f"create: {rel}")
+        lines.extend(difflib.unified_diff([], text.splitlines(), "/dev/null", f"b/{rel}", lineterm=""))
     lines += [f"then run: {' '.join(c)}" for c in fix.after]
     return "\n".join(lines)
 
@@ -112,8 +127,36 @@ def apply(root: Path, row_id: str, *, yes: bool, env: Mapping[str, str], runner:
 
 
 def _fix_of_row(row: Row, root: Path, env: Mapping[str, str]) -> Fix | None:
-    fixer = fix_of(row.id) if row.verdict.is_bad else None
+    fixer = fix_of(row.id) if row.verdict.is_bad and row.fixed_by is not FixedBy.OWNER else None
     return None if fixer is None else fixer(_context(root, env))
+
+
+def preflight(root: Path, env: Mapping[str, str], row_ids: Sequence[str]) -> str:
+    targets: set[str] = set()
+    for row_id in row_ids:
+        fixer = fix_of(row_id)
+        fix = None if fixer is None else fixer(_context(root, env))
+        if fix is not None:
+            targets.update([*fix.edits, *fix.creates, *fix.deletes, *fix.command_files])
+    if not targets:
+        return ""
+    changed = apply_transaction.changed_files(root)
+    if changed is None:
+        return "git cannot establish whether the row fix targets have uncommitted changes"
+    if dirty := sorted(targets & changed.keys()):
+        return f"uncommitted changes in files it would overwrite: {', '.join(dirty)}"
+    approved = frozenset(p for p in env.get(protected.APPROVED_ENV, "").split(",") if p)
+    if denied := protected.problems(sorted(targets), values.protected_paths(root), approved):
+        return "; ".join(denied)
+    for rel in sorted(targets):
+        path = root / rel
+        outside = not path.resolve().is_relative_to(root.resolve())
+        linked = any(p.is_symlink() for p in (path, *path.parents) if p != root)
+        if outside or linked:
+            return f"refusing row fix through a symlink or outside the repository: {rel}"
+        agents_docs.require_writable(root, rel)
+        agents_docs.require_removable(root, rel)
+    return ""
 
 
 def write_files(root: Path, env: Mapping[str, str], rows: Sequence[Row]) -> frozenset[str]:

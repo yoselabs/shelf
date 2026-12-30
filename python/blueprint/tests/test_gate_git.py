@@ -8,6 +8,8 @@ from blueprint.model import FixedBy, Verdict
 from blueprint.report import gate as gate_report
 from blueprint.runner import run, run_audit
 
+from blueprint import apply
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -107,6 +109,32 @@ def test_the_branch_note_is_audit_only(repo: Repo) -> None:
     _remote_branch(repo, "wip/bootstrap", {"justfile": "check:\n\ttrue\n"})
     row = {r.id: r for r in run(repo.root, concern="gate", env=repo.env).rows}["gate.one-command"]
     assert "wip/bootstrap" not in row.evidence
+
+
+@pytest.mark.parametrize("config", [None, "repos: []\n"])
+@pytest.mark.parametrize("held", ["justfile", ".config/pre-commit-config.yaml"])
+def test_backlog_hook_remedies_share_the_gate_owner_decision(repo: Repo, config: str | None, held: str) -> None:
+    repo.write(".beads/config.yaml", "no-git-ops: true\n")
+    if config is not None:
+        repo.write(".pre-commit-config.yaml", config)
+    _remote_branch(repo, "claude/dg-dxl", {held: "held gate recipe\n"})
+    rows = {r.id: r for r in run_audit(repo.root, concern="backlog", env=repo.env).rows}
+    row = rows["backlog.hooks-recipe"]
+    assert row.verdict is (Verdict.NOT_SET_UP if config is None else Verdict.FAILING)
+    assert row.fixed_by is FixedBy.OWNER
+    assert "origin/claude/dg-dxl" in row.evidence
+    assert "After the owner decision only" in row.remediation
+
+
+def test_a_hook_entry_fix_waits_for_the_gate_branch_owner(repo: Repo) -> None:
+    repo.write(".pre-commit-config.yaml", "repos:\n- repo: local\n  hooks:\n  - id: gate\n    entry: wrong\n")
+    _remote_branch(repo, "release/A1", {"justfile": "check:\n\ttrue\n"})
+    rows = run_audit(repo.root, concern="hooks", env=repo.env).rows
+    row = next(r for r in rows if r.id == "hooks.entry-is-the-recipe")
+    assert row.fixed_by is FixedBy.OWNER
+    assert "hooks.entry-is-the-recipe" not in apply.fixes(repo.root, repo.env, rows)
+    assert apply.write_files(repo.root, repo.env, [row]) == frozenset()
+    assert "entry: wrong" in (repo.root / ".pre-commit-config.yaml").read_text()
 
 
 def test_a_clean_git_config_passes(repo: Repo) -> None:

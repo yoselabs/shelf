@@ -60,6 +60,13 @@ def test_no_hook_config_is_not_set_up_with_the_recipe_as_auto_fix(repo: Repo) ->
     assert row.fixed_by == "auto"
 
 
+def test_hook_install_remedies_disclose_the_coordinators_shared_git_directory(repo: Repo) -> None:
+    for row in run_audit(repo.root, concern="gate", env=repo.env).rows:
+        if row.id in {"gate.hooks-recipe", "gate.hooks-installed"}:
+            assert "shared git directory" in row.remediation
+            assert "coordinator" in row.remediation
+
+
 def test_a_config_missing_bds_events_fails(repo: Repo) -> None:
     repo.write(".beads/config.yaml", "")
     repo.write(".pre-commit-config.yaml", _recipe().replace("bd hooks run post-checkout", "true"))
