@@ -12,7 +12,6 @@ from blueprint import (
     agents_block,
     agents_docs,
     config,
-    facts,
     floor,
     floor_adoption,
     floor_pins,
@@ -51,7 +50,6 @@ if TYPE_CHECKING:
 
 RECIPES = init_hooks.RECIPES
 RECIPE_TARGETS = {
-    "compose": (("compose_policy.rego", "policy/compose.rego"),),
     "dotnet": (("check_coverage.py", "tools/check_coverage.py"),),
     "godot": (("check_godot.py", "tools/check_godot.py"), ("godot-test.just", "tools/godot-test.just")),
     "unity": (("unity_integrity.py", "tools/unity_integrity.py"),),
@@ -155,8 +153,7 @@ def _write_recipes(repo: Path, names: tuple[str, ...]) -> list[str]:
 
 
 def _kinds(profile: Profile) -> tuple[str, ...]:
-    names = (*profile.stacks, *(name for name, _ in profile.frameworks))
-    return names if facts.is_deployed(profile) else tuple(n for n in names if n != "compose")
+    return (*profile.stacks, *(name for name, _ in profile.frameworks))
 
 
 def _installed_version(tool: str, env: Mapping[str, str], repo: Path) -> str | None:

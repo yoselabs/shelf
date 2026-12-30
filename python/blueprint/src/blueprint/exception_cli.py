@@ -136,7 +136,7 @@ def _exception_question(record: Record) -> str:
     return f"Ask the owner in chat: May we {requests[record.kind]} {duration}, because {data['reason']}?"
 
 
-def _add_exception(repo: Path, args: Arguments, docs: dict[str, str], today: date) -> tuple[dict[str, str], str]:
+def prepare_add(repo: Path, args: Arguments, docs: dict[str, str], today: date) -> tuple[dict[str, str], str]:
     data = _pending_exception(args, today)
     if args.kind == "approval" and (repo / args.file).is_dir():
         message = "an approval names one file, not a directory"
@@ -196,7 +196,7 @@ def _exception_action(args: Arguments, today: date) -> str:
         return _exception_listing(repo, docs, today)
     if args.exception_verb == "add":
         config.validate_state_move(repo)
-        after, output = _add_exception(repo, args, docs, today)
+        after, output = prepare_add(repo, args, docs, today)
     else:
         after = _change_exceptions(args, docs, today)
         output = f"{args.exception_verb}: {', '.join(args.ids)}"

@@ -58,6 +58,13 @@ def test_a_repo_with_no_tools_to_pin_is_not_applicable(repo: Repo) -> None:
     assert _pins(repo)[0] is Verdict.NOT_APPLICABLE
 
 
+def test_compose_requires_conftest_without_a_deployed_trait(repo: Repo) -> None:
+    repo.write("compose.yml", "services: {}\n")
+    verdict, evidence = _pins(repo)
+    assert verdict is Verdict.NOT_SET_UP
+    assert "conftest" in evidence
+
+
 def test_no_mise_toml_is_not_set_up_and_names_the_tools(repo: Repo) -> None:
     _tools_repo(repo)
     (repo.root / "mise.toml").unlink()

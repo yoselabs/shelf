@@ -23,20 +23,22 @@ owner only what is theirs.
 Prefix every engine command with `sh ${CLAUDE_SKILL_DIR}/trust-first` (`sh ${CLAUDE_SKILL_DIR}/trust-first uv run blueprint --repo .`): in a clone whose mise config is untrusted, `uv` and `python3` are shims that die with raw mise errors before blueprint starts; the launcher prints the one-line diagnosis naming `mise trust --yes <config>` (exit 3) and runs nothing. Never run that command for the owner.
 
 `uv run blueprint …` in a repo that pins it. Else the shelf's `python/blueprint`, first that exists (`$SHELF_HOME`,
-`../shelf`, `~/Workspaces/shelf`, `${CLAUDE_SKILL_DIR}/../..`): locate `python/blueprint/pyproject.toml` or `python/blueprint/pyproject.toml`, then `uv run --project <that folder>
+`../shelf`, `~/Workspaces/shelf`, `${CLAUDE_SKILL_DIR}/../..`): locate `python/blueprint/pyproject.toml`, then `uv run --project <that folder>
 blueprint …` (a repo with a `.python-version` newer than the engine's: add `--python <that version>`, or the engine cannot parse its source). `blueprint --help`: every command. `blueprint --list [prefix]`: every checkpoint, its
 statement, the fact that turns it on. A failing row's install fix (ADR 0042; today `stack.node.coverage` and `tools.biome-only`, which removes eslint and prettier and installs Biome) shows as a diff in the Plan, and `apply --approve DIGEST` runs it.
 
 ## 2. Audit (changes nothing tracked)
 
-1. Run bare `blueprint --repo . --audit --write`: read-only. Read the README and `--audit` only; open a concern's file only to remediate it.
+1. Run `blueprint --repo . --audit --write`: writes git-ignored reports and the audit record, no tracked files. Read `.config/blueprint/reports/README.md` and the printed plan; open a concern's report only to remediate it.
 2. A `not checked` row that is not a blueprint gap → find why (a missing tool, no commits).
-3. The same output is the plan (State, Detected, Plan with its DIGEST, Not run, Next): rows by who fixes them, facts to classify. Judge each fact first, in
-   `.config/blueprint.toml`: `[[profile.classified]]` accepts, `[[profile.rejected]]` silences evidence; `decided_by`
+3. The output is an audit plan (State, Detected, Plan with its DIGEST, Not run, Next); apply recomputes a full bare plan,
+   so an audit or concern-filtered digest is not the approval digest. Propose fact classifications and config edits in chat,
+   without editing tracked files: in `.config/blueprint.toml`, `[[profile.classified]]` accepts, `[[profile.rejected]]` silences evidence; `decided_by`
    = `agent`, or `owner` with the reason in their words. Accept facts and high-confidence evidence; judge low-confidence
    evidence yourself; ask the owner what nothing detects: one numbered question round, grouped, each with your recommended
    answer. Only the owner can decide those (and every `owner` row); settings such as `[settings] beads = true` or `no-hooks = true` in `.config/blueprint.toml` are theirs to choose.
-4. Reply as §4 says and stop.
+4. Reply as §4 says and stop. After the config proposals are approved, write them, run full bare `blueprint --repo .`
+   without `--audit` or `--concern`, and show its Plan and digest for approval before apply. Any later config edit → fresh bare plan and approval.
 
 A checkpoint the shelf added fails right after a pin bump (ADR 0018). If the owner requests a waiver, run
 `blueprint exception add waiver <row> --reason "<why>" --until YYYY-MM-DD`.
@@ -49,12 +51,12 @@ approval (`blueprint exception add approval <rule> --file <file> --count <n> --r
 An import exception uses `blueprint exception add approval 'setting:importlinter.ignore-imports=source -> target' --file <config> --contract "<name>" --reason "<why>"`; it writes the tool setting too.
 A hidden-files entry uses `blueprint exception add allow <path> --reason "<why>" [--until YYYY-MM-DD]`.
 A comment that silences a linter fails `stack.inline-escapes`: fix the finding; never add one. A `detection` override (a declared fixture
-folder or build output) and a `[[ratchet]]` with `baseline = true` are facts, not exceptions: write them yourself, no owner fields. Bare
+folder or build output) and a `[[ratchet]]` with `baseline = true` are facts, not exceptions: include them in the config proposal, no owner fields. Bare
 `blueprint` prints the `Exceptions:` table, dead ones included; delete a dead one.
 
 ## 3. Remediate (after the owner's yes)
 
-The owner's one yes covers the `auto` and `agent` rows, never the `owner` rows. Per concern, in the plan's order. Once the owner has answered what only they can decide, run `blueprint apply --approve DIGEST` (the digest from the plan you showed; it writes that plan only, and stops if the plan changed or owned files have uncommitted changes). Then the rest:
+The owner's one yes covers the `auto` and `agent` rows, never the `owner` rows. Per concern, in the plan's order. Once the owner has answered what only they can decide and approved the full bare plan (§2), run `blueprint apply --approve DIGEST` with that bare run's digest. It stops if the plan changed or owned files have uncommitted changes; ask the owner to commit reviewed config edits when required, then regenerate and approve the bare plan. Then the rest:
 
 - `auto` rows: run the remediation as written. `agent` rows: do it, or delegate (§4).
 - `owner` rows: one decision per row, asked by name; a blanket yes never applies an owner row. An `unproven-standard:` row is
@@ -62,13 +64,14 @@ The owner's one yes covers the `auto` and `agent` rows, never the `owner` rows. 
 - A row right to leave failing → `blueprint exception add override <row> --reason "<why>" --expires YYYY-MM-DD`
   (or `--adr <decision>`; optional `--scope <path>` and `--project <folder>`). Ask in chat, then record the owner's words with `blueprint exception yes`.
   `blueprint --list` names the row ids. Never type an exception record.
-- Re-run `blueprint --concern <c> --audit`. Finish: the repo's `just check` green, then `--write` again. Never `just check-all`
+- Re-run `blueprint --concern <c> --audit` with a registered name (`stack` for `stack/python-uv` report rows; invalid names print the choices). Finish: the repo's `just check` green, then `--write` again. Never `just check-all`
   here (the release gate).
 - Rows still not ✅ → beads. AGENTS.md block, docs/agents → `blueprint gate render`; their values: `[agents]` in `.config/blueprint.toml`.
 
 ## 4. What the owner sees, who does the work
 
-Outcomes and decisions only. The chat reply is exactly, in order: the summary table (`blueprint --audit` as printed), **Need
+Outcomes and decisions only. The chat reply is exactly, in order: the summary table copied from `.config/blueprint/reports/README.md`
+(produced by `blueprint --audit --write`; stdout prints the plan, not this table), **Need
 from you** (≤3, one line each with your default), mistakes that reached the owner (one line each), the relay (§6).
 Nothing else: no opening line, no per-concern findings (the table's `first to fix` column is the findings), no
 tool-by-tool narration. Marks: ✅ ❌ ⚠️ needs the owner · 🔒 not checked.
@@ -79,7 +82,7 @@ report file and rows, take back "done / not done + why". Your context: the READM
 
 ## 5. Start, reabsorb
 
-- **Start:** audit the empty repo; on the yes `blueprint apply --approve DIGEST`; fill every `{{name}}` from the repo, then the profile. Never
+- **Start:** audit the empty repo; approve config proposals, then the full bare plan (§2); `blueprint apply --approve DIGEST`; fill every `{{name}}` from the repo, then the profile. Never
   add CI (ADR 0027).
 - **Reabsorb:** a blueprint gap, or anything no checkpoint covers → one bead in the **shelf**, `blueprint lacks: <what>`
   (repo, evidence, the checkpoint you'd add). Never change blueprint from the consumer.
@@ -89,7 +92,9 @@ report file and rows, take back "done / not done + why". Your context: the READM
 
 ## 6. Survey and relay (end of every run)
 
-Copy `survey.toml`'s questions to `docs/blueprint/survey.md`, one table per section (`id | question | answer | evidence`),
+Read the engine's `python/blueprint/src/blueprint/survey.toml` in a shelf checkout, or from the installed package with
+`uv run python -c 'from importlib.resources import files; print(files("blueprint").joinpath("survey.toml").read_text())'`
+(add `--project <engine folder>` to `uv run` when using the shelf clone). Copy its questions to `docs/blueprint/survey.md`, one table per section (`id | question | answer | evidence`),
 answered from the closed set, one line of evidence each. As a critic: "yes" without evidence = "partly".
 
 **No run ends without the relay.** `blueprint relay --repo . --bead ID=TITLE … --friction KIND=TEXT …` prints the block;

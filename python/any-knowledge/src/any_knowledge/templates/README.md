@@ -26,6 +26,14 @@ a repo's own rules go in its AGENTS.md, outside the blueprint markers.
 Follow [agents/writing-for-agents.md](agents/writing-for-agents.md): it is the method for every text an agent reads, these
 templates included.
 
+## Repo-specific decision stores and commands
+
+Optional `[agents]` values: `decision_dir` (default `docs/adr`), `decision_index_command`
+(default `uv run python -m any_knowledge index --write`), `render_command` (default `uv run blueprint gate render`).
+Commands run from the repo root: a workspace with Python under `python/` sets the latter two to
+`uv run --project python python -m any_knowledge index --write` and `uv run --project python blueprint gate render`.
+A different decision store sets both its directory and its own index command; the override changes docs, not the indexer's storage format.
+
 ## Filling `python.md`
 
 The file states no tool of its own: every cell in the tools-per-role table is the repo's. Fill the

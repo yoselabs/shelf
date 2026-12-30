@@ -42,7 +42,7 @@ After a pin bump: `just tools`.
 
 ## No CI
 
-No GitHub Actions. The pre-push hook and `just check` on the pushing machine are the only enforcement → `just check` before every push, never skip the hook. `.github/workflows` fails `gate.no-ci`: delete it.
+GitHub Actions configuration requires an owner-approved `[[override]] id = "gate.no-ci"` scoped to each workflow or action file; otherwise delete it. The local gate stays mandatory → `just check` before every push, never skip the hook. A workflow exception replaces no local check.
 
 ## Exceptions
 

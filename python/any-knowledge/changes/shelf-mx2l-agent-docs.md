@@ -1,0 +1,2 @@
+- Align generated agent docs on release-only full checks, helper authority and isolation, render repairs, and declared workflow exceptions.
+- Allow repo-specific decision stores and root commands; name test commands through the stack file.

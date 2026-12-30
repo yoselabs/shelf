@@ -28,6 +28,9 @@ _ALLOWED = {
         for key, reason in {
             "blueprint/src/blueprint/cli_args.py": "the blueprint CLI's parser, split from __main__: stdlib only, no verb-cli",
             "blueprint/src/blueprint/secret_scan.py": "blueprint is stdlib only (bare clone, PYTHONPATH): no verb-cli",
+            "blueprint/src/blueprint/compose_safety.py": "stdlib-only images gate entry point (`python -m`): no verb-cli",
+            "blueprint/src/blueprint/compose_schema.py": "stdlib-only images gate entry point (`python -m`): no verb-cli",
+            "blueprint/src/blueprint/dockerfile_safety.py": "stdlib-only images gate entry point (`python -m`): no verb-cli",
             "blueprint/src/blueprint/compose_pins.py": "blueprint is stdlib only (the gate runs it as `python -m`): no verb-cli",
             "blueprint/src/blueprint/stdlib_shadow.py": "blueprint is stdlib only (the gate runs it as `python -m`): no verb-cli",
             "blueprint/src/blueprint/dep_audit.py": "blueprint is stdlib only (the gate runs it as `python -m`): no verb-cli",
