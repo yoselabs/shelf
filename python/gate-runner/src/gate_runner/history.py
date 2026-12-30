@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import statistics
+import sys
 from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
@@ -19,8 +20,8 @@ def append(root: Path, rows: Sequence[Mapping[str, object]]) -> None:
     try:
         with (root / HISTORY).open("a", encoding="utf-8") as sink:
             sink.write(text)
-    except OSError:
-        return
+    except OSError as error:
+        sys.stderr.write(f"gate-runner: could not append {root / HISTORY}: {error}\n")
 
 
 def read(root: Path) -> list[dict[str, object]]:
@@ -29,13 +30,16 @@ def read(root: Path) -> list[dict[str, object]]:
     except FileNotFoundError:
         return []
     rows: list[dict[str, object]] = []
-    for line in text.splitlines():
+    for number, line in enumerate(text.splitlines(), start=1):
         try:
             row = json.loads(line)
-        except json.JSONDecodeError:
+        except json.JSONDecodeError as error:
+            sys.stderr.write(f"gate-runner: skipped {root / HISTORY}:{number}: invalid JSON: {error}\n")
             continue
         if isinstance(row, dict):
             rows.append(row)
+        else:
+            sys.stderr.write(f"gate-runner: skipped {root / HISTORY}:{number}: expected a JSON object\n")
     return rows
 
 

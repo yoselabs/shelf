@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Architecture audits require a real import-linter contract or an error-level dependency-cruiser forbidden rule. Empty configurations and presets whose rules cannot be established report the missing restriction instead of passing on gate wiring alone.
+- Status preserves unjudged checks and configuration problems in its state and exit code, and prints every run notice. JSON includes checkpoint verdicts, evidence and remediation. Invalid TOML, unreadable manifests/workspace declarations/coverage floors and failed BDD scenario inspection cannot become empty successful inputs; detection substitutions, text config comparison and missing import-grouping advice explain their cause.
+- Node tests run the full Vitest suite, with the configured coverage floor, when a declared non-source gate input changes, including files outside the Node folder. Undeclared documentation still skips; source changes keep related-test selection.
+
 - Test unit receipts include static patch targets, path loaders, Python subprocesses and file reads. Unresolved references run every time and report their source location instead of reusing potentially incomplete receipts.
 
 - `blueprint apply` plans and writes missing `[[module]]` declarations for adopted repos with rule-floor records and no modules, without repeating first adoption. Existing declarations remain unchanged; normal approval and uncommitted-file protections apply.

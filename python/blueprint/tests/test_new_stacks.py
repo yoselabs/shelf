@@ -24,7 +24,9 @@ _NODE_FILES = {
     "tsconfig.json": '{"extends": "./.config/blueprint/tsconfig.base.json"}',
     "knip.json": "{}",
     "vitest.config.ts": "export default { test: { coverage: { thresholds: { lines: 90 } } } }",
-    ".dependency-cruiser.cjs": "module.exports = { forbidden: [] }",
+    ".dependency-cruiser.cjs": (
+        'module.exports = { forbidden: [{ name: "no-circular", severity: "error", from: {}, to: { circular: true } }] }'
+    ),
     "docs/agents/node.md": "node\n",
     "AGENTS.md": "docs/agents/node.md\n",
     _HOOKS_FILE: "biome typos\n",

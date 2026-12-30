@@ -83,9 +83,15 @@ def is_deployed(profile: Profile) -> bool:
 def package_json(path: Path) -> dict[str, object]:
     try:
         data = json.loads(path.read_text(encoding="utf-8"))
-    except (json.JSONDecodeError, OSError):
+    except FileNotFoundError:
         return {}
-    return data if isinstance(data, dict) else {}
+    except json.JSONDecodeError as error:
+        message = f"{path}: invalid JSON: {error}"
+        raise ValueError(message) from error
+    if not isinstance(data, dict):
+        message = f"{path}: expected a JSON object"
+        raise TypeError(message)
+    return data
 
 
 def _package_runtime_dependencies(data: dict[str, object]) -> set[str]:
@@ -138,8 +144,11 @@ def _sops(ctx: Context) -> list[Fact]:
 def runtime_dependencies(pyproject: Path) -> set[str]:
     try:
         project = toml_table(tomllib.loads(pyproject.read_text(encoding="utf-8")), "project")
-    except (tomllib.TOMLDecodeError, OSError):
+    except FileNotFoundError:
         return set()
+    except tomllib.TOMLDecodeError as error:
+        message = f"{pyproject}: invalid TOML: {error}"
+        raise ValueError(message) from error
     specs = list(as_list(project.get("dependencies")))
     for extra in toml_table(project, "optional-dependencies").values():
         specs += as_list(extra)

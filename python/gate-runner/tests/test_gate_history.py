@@ -8,16 +8,15 @@ import subprocess
 import sys
 import threading
 import time
-from typing import TYPE_CHECKING, Protocol, TypedDict
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Protocol, TypedDict
 
 import pytest
 from gate_runner import runlog
 from gate_runner.history import RUN, read, top_steps, trend
 from gate_runner.machine_history import MAX_BYTES
 from gate_runner.runlog import KEEP_RUNS, RunLog, open_run
-
-if TYPE_CHECKING:
-    from pathlib import Path
 
 
 class Git(Protocol):
@@ -110,6 +109,27 @@ def test_the_history_reads_back_the_top_steps_and_the_trend_of_one(tmp_path: Pat
 def test_a_torn_line_is_skipped_not_fatal(tmp_path: Path) -> None:
     (tmp_path / "history.jsonl").write_text('{"step": "a", "status": "pass", "seconds": 3, "run": "r"}\n{"step": "b", "sta\n')
     assert [row["step"] for row in read(tmp_path)] == ["a"]
+
+
+def test_history_write_failure_is_reported_without_changing_the_verdict(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    log = RunLog(tmp_path / "run", tmp_path, "run", tmp_path, ["just", "check"], "just")
+    log.folder.mkdir()
+    log.plan(["lint"], {}, {})
+    log.mark("lint", "pass")
+    (tmp_path / "history.jsonl").mkdir()
+    log.finish("ok")
+    assert log.verdict == "pass"
+    error = capsys.readouterr().err
+    assert "history.jsonl" in error
+    assert "directory" in error.lower()
+
+
+def test_a_torn_history_line_explains_what_was_dropped(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    (tmp_path / "history.jsonl").write_text('{"step": "a"}\nbroken\n')
+    assert read(tmp_path) == [{"step": "a"}]
+    error = capsys.readouterr().err
+    assert "history.jsonl:2" in error
+    assert "JSON" in error
 
 
 def test_the_history_verb_prints_the_slowest_steps_and_a_trend(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -349,7 +369,7 @@ def test_machine_history_cannot_hold_up_or_fail_the_gate(tmp_path: Path) -> None
         _machine_rows(target, "ok")
 
 
-def test_an_unwritable_machine_history_cannot_change_the_verdict(tmp_path: Path) -> None:
+def test_an_unwritable_machine_history_cannot_change_the_verdict(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     target = tmp_path / "a-file"
     target.touch()
     log = open_run(
@@ -358,6 +378,56 @@ def test_an_unwritable_machine_history_cannot_change_the_verdict(tmp_path: Path)
     assert log is not None
     _finished(log, ["lint"], results={"lint": "pass"})
     assert log.verdict == "pass"
+    error = capsys.readouterr().err
+    assert "runs.jsonl" in error
+    assert "File exists" in error
+
+
+@pytest.mark.parametrize("lost", ["summary", "detail", "root"])
+def test_unavailable_run_evidence_reports_the_path_and_reason(tmp_path: Path, capsys: pytest.CaptureFixture[str], lost: str) -> None:
+    if lost == "root":
+        (tmp_path / "blocked").touch()
+        assert open_run(tmp_path, {"GATE_LOG_ROOT": str(tmp_path / "blocked" / "logs")}, argv=["gate"], runner="just") is None
+        named = "blocked"
+    else:
+        folder = tmp_path / "run"
+        folder.mkdir()
+        log = RunLog(folder, tmp_path, "run", tmp_path, ["just", "check"], "just")
+        if lost == "summary":
+            (folder / "summary.json").mkdir()
+            named = "summary.json"
+        else:
+            (folder / "lint.detail.json").write_text("broken")
+            named = "lint.detail.json"
+        log.plan(["lint"], {}, {})
+        log.mark("lint", "pass")
+        assert log.verdict == "running"
+    error = capsys.readouterr().err
+    assert named in error
+    assert "could not" in error or "invalid" in error
+
+
+def test_concurrent_summary_writers_keep_their_own_temporary_files(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    folder = tmp_path / "run"
+    folder.mkdir()
+    log = RunLog(folder, tmp_path, "run", tmp_path, ["just", "check"], "just")
+    together = threading.Barrier(2)
+    original = Path.replace
+
+    def replace(path: Path, target: Path | str) -> Path:
+        if path.parent == folder:
+            together.wait(timeout=5)
+        return original(path, target)
+
+    monkeypatch.setattr(Path, "replace", replace)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        futures = [pool.submit(log.write) for _ in range(2)]
+        for future in futures:
+            future.result(timeout=10)
+    assert "could not write" not in capsys.readouterr().err
+    assert json.loads((folder / "summary.json").read_text())["state"] == "running"
 
 
 def test_overlapping_runs_from_separate_repos_append_complete_lines_to_one_machine_history(tmp_path: Path) -> None:

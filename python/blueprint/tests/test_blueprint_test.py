@@ -6,13 +6,19 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint.__main__ import main
 
-from blueprint import config, gate_test, unit_runner
+from blueprint import config, gate_py, gate_test, unit_runner
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from blueprint.gate_test import Execute
     from blueprint.testing import Repo
+
+
+def test_an_unreadable_coverage_floor_cannot_become_no_floor(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text("[tool.coverage.report]\nfail_under = [")
+    with pytest.raises(ValueError, match=r"pyproject\.toml"):
+        gate_py.coverage_fail_under(tmp_path)
 
 
 @pytest.mark.parametrize(("whole", "disabled"), [(False, False), (False, True), (True, False), (True, True)])
