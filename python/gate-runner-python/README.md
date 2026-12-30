@@ -47,7 +47,7 @@ Pool sizing measures busy affinity CPUs over 0.5 seconds on Linux, with a three-
 load-average fallback on macOS or unreadable counters. Worker claims beside the test leases reserve cores before workers
 start and stay locked for the pool's lifetime; nested runs reuse their parent's claim. A crash or kill releases the OS lock,
 making the reservation immediately inactive; the next sizer removes the file. PID namespaces and PID reuse do not affect
-claim liveness. Available cores subtract `ceil(max(busy + starting claims, all live claims))`, keeping a floor of one worker
+claim liveness. Available cores subtract `ceil(max(busy + starting claims, all live claims))`, keeping a quarter of the cores other pools have not claimed (at least one worker)
 and using peer fair share as an additional ceiling. Starting claims are younger than ten seconds: the three-second cache
 plus seven seconds of worker startup margin. They are added to busy cores so unrelated work cannot hide reservations;
 after the window, the maximum avoids double counting.

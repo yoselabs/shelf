@@ -19,6 +19,10 @@ def sizing(tmp_path: Path) -> dict[str, str]:
     return {"GATE_LEASE_ROOT": str(tmp_path)}
 
 
+def _roomy() -> Resources:
+    return Resources(4, 16)
+
+
 def test_two_sizers_reserve_the_free_cores_before_workers_start(sizing: dict[str, str]) -> None:
     notices: list[str] = []
     with (
@@ -126,13 +130,12 @@ def test_sizing_failures_report_once_and_keep_running(sizing: dict[str, str], mo
 
 
 @pytest.mark.parametrize("busy", [0.0, 2.0, 4.0])
-def test_job_pools_and_test_pools_reserve_the_same_cores(sizing: dict[str, str], monkeypatch: pytest.MonkeyPatch, busy: float) -> None:
-    monkeypatch.setattr(os, "sched_getaffinity", Mock(return_value=set(range(4))), raising=False)
+def test_job_pools_and_test_pools_reserve_the_same_cores(sizing: dict[str, str], busy: float) -> None:
     notices: list[str] = []
     with (
         reserve(Resources(4, 16), sizing, lambda r: workers(5000, r, cap=2), notices.append, activity=Mock(return_value=busy)) as tests,
-        reserve_jobs(8, sizing, notices.append, activity=Mock(return_value=busy)) as scans,
-        reserve_jobs(8, sizing, notices.append, activity=Mock(return_value=busy)) as another,
+        reserve_jobs(8, sizing, notices.append, activity=Mock(return_value=busy), machine=_roomy) as scans,
+        reserve_jobs(8, sizing, notices.append, activity=Mock(return_value=busy), machine=_roomy) as another,
     ):
         assert tests.workers == max(1, min(2, 4 - int(busy)))
         assert scans.workers == max(1, 4 - int(busy) - tests.workers)
@@ -142,18 +145,17 @@ def test_job_pools_and_test_pools_reserve_the_same_cores(sizing: dict[str, str],
     assert notices == []
 
 
-def test_job_count_caps_the_claim_and_job_failure_releases_it(sizing: dict[str, str], monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(os, "sched_getaffinity", Mock(return_value=set(range(4))), raising=False)
+def test_job_count_caps_the_claim_and_job_failure_releases_it(sizing: dict[str, str]) -> None:
 
     def fail_job() -> None:
-        with reserve_jobs(1, sizing, lambda line: None, activity=Mock(return_value=0.0)) as pool:
+        with reserve_jobs(1, sizing, lambda line: None, activity=Mock(return_value=0.0), machine=_roomy) as pool:
             assert pool.workers == 1
             message = "job failed"
             raise RuntimeError(message)
 
     with pytest.raises(RuntimeError, match="job failed"):
         fail_job()
-    with reserve_jobs(8, sizing, lambda line: None, activity=Mock(return_value=0.0)) as pool:
+    with reserve_jobs(8, sizing, lambda line: None, activity=Mock(return_value=0.0), machine=_roomy) as pool:
         assert pool.workers == 4
 
 

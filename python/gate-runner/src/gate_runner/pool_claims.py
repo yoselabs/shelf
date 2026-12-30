@@ -42,9 +42,16 @@ class _Claim:
 
 @contextmanager
 def reserve_jobs(
-    count: int, env: Mapping[str, str], say: Callable[[str], None], *, activity: Callable[[Path], float] = cpu_activity
+    count: int,
+    env: Mapping[str, str],
+    say: Callable[[str], None],
+    *,
+    activity: Callable[[Path], float] = cpu_activity,
+    machine: Callable[[], Resources] = detect,
 ) -> Generator[Pool]:
-    with reserve(detect(), env, lambda resources: workers(count, resources, cap=count, per_worker_tests=1), say, activity=activity) as pool:
+    with reserve(
+        machine(), env, lambda resources: workers(count, resources, cap=count, per_worker_tests=1), say, activity=activity
+    ) as pool:
         yield pool
 
 
