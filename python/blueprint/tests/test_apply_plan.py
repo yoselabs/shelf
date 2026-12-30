@@ -10,7 +10,7 @@ import pytest
 from blueprint.runner import run
 from blueprint.testing import Repo, run_cli
 from python.blueprint.tests.agents_docs_support import VALUES, agent_repo
-from python.blueprint.tests.apply_plan_support import copy_of, fake_the_cli_tools, plan_cli_env, tree_digest
+from python.blueprint.tests.apply_plan_support import audit_checks, copy_of, fake_the_cli_tools, plan_cli_env, tree_digest
 
 from blueprint import findings, init, render, shelf_sources, status, upgrade, workspace_init
 
@@ -104,7 +104,10 @@ def test_the_repos_own_config_survives_an_apply(repo: Repo) -> None:
 
 
 @pytest.mark.parametrize("state", ["missing", "undeclared", "declared", "partial", "unadopted"])
-def test_apply_plans_missing_modules_only_for_an_adopted_floor_without_declarations(repo: Repo, state: str) -> None:
+def test_apply_plans_missing_modules_only_for_an_adopted_floor_without_declarations(
+    repo: Repo, state: str, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    audit_checks(monkeypatch, "layout.stacks-in-own-folders")
     _python(repo)
     before = "[settings]\nno-hooks = true\n"
     if state in {"declared", "partial"}:
@@ -154,7 +157,8 @@ def test_module_declarations_refuse_to_overwrite_uncommitted_state(repo: Repo) -
     assert tree_digest(repo.root) == before
 
 
-def test_a_hand_edited_doc_is_overwritten_only_when_the_digest_was_read_with_it(repo: Repo) -> None:
+def test_a_hand_edited_doc_is_overwritten_only_when_the_digest_was_read_with_it(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    audit_checks(monkeypatch, "agents.instructions")
     repo.write("pyproject.toml", PY)
     repo.write("uv.lock", "version = 1\n")
     root = agent_repo(repo.root, values=VALUES)
@@ -201,6 +205,7 @@ def _pinned(repo: Repo, tag: str) -> None:
 def test_a_stale_shelf_pin_is_part_of_the_plan_and_apply_moves_it(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
+    audit_checks(monkeypatch, "stack.shelf-sources")
     monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v1")
     _pinned(repo, "blueprint-v0")
     found = _build(repo)
@@ -271,8 +276,9 @@ def test_a_hand_edited_rendered_part_is_never_reconciled(repo: Repo) -> None:
 
 
 def _build(repo: Repo) -> status.Status:
-    planned = status.judged(repo.root, repo.env, audit=False, concern=None)
-    return status.build(repo.root, repo.env, planned.run, planned.fixable)
+    verdict = status.render_verdict(repo.root, repo.env)
+    planned = status.judged(repo.root, repo.env, audit=False, concern=None, verdict=verdict)
+    return status.build(repo.root, repo.env, planned.run, planned.fixable, verdict)
 
 
 def test_a_repo_with_a_failing_row_is_not_current(configured_applied: _Applied) -> None:
