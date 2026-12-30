@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 import shutil
 import subprocess
@@ -14,12 +15,44 @@ from blueprint.testing import run_exception_cli
 from blueprint import findings, findings_baseline, floor, gate_js, init, node_lint
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
 
     from blueprint.testing import Repo
 
 _RULE = "node-env-outside-settings"
 _READ = "export const secret = process.env.SECRET;\n"
+
+
+@pytest.mark.parametrize("suffix", ["ts", "tsx", "mjs"])
+@pytest.mark.parametrize(
+    ("body", "count"),
+    [
+        ("const env = { ...process.env };", 0),
+        ("const kept = Object.entries(process.env).filter(([n]) => KEEP.test(n));", 0),
+        ("const own = { PATH: process.env.PATH, HOME: cwd };", 0),
+        (
+            "const kept = Object.entries(process.env).filter(([n]) => KEEP.test(n)); const own = { PATH: process.env.PATH, HOME: cwd };",
+            0,
+        ),
+        ("const own = { OTHER: process.env.PATH };", 1),
+        ("const own = { PATH: process.env.PATH || fallback };", 1),
+        ("const value = process.env.PATH;", 1),
+        ("const own = { ...process.env.PATH };", 1),
+        ("const value = Object.keys(process.env);", 1),
+        ("const own = { ...process.env }; const secret = process.env.SECRET;", 1),
+    ],
+)
+def test_child_process_environment_forwarding(tmp_path: Path, suffix: str, body: str, count: int) -> None:
+    path = f"spawn.{suffix}"
+    (tmp_path / path).write_text('import { spawn } from "node:child_process";\n' + body)
+    assert len(node_design.scan(tmp_path, [path], [path]).get((_RULE, path), ())) == count
+
+
+@pytest.mark.parametrize("prefix", ["", '// import { spawn } from "node:child_process";\n'])
+def test_forwarding_requires_a_real_child_process_import(tmp_path: Path, prefix: str) -> None:
+    (tmp_path / "app.ts").write_text(prefix + "const env = { ...process.env, PATH: process.env.PATH }; Object.entries(process.env);")
+    assert len(node_design.scan(tmp_path, ["app.ts"], ["app.ts"])[_RULE, "app.ts"]) == 3
 
 
 @pytest.mark.parametrize("suffix", ["js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts"])
@@ -224,3 +257,48 @@ def test_all_languages_share_one_ast_scan(tmp_path: Path, monkeypatch: pytest.Mo
     assert len(design_ast.scan(tmp_path, ["app.ts", "component.tsx", "script.js"])) == 3
     assert len(calls) == 1
     assert calls[0][1] == "scan"
+
+
+@pytest.mark.parametrize("surface", ["folder", "loose"])
+def test_lint_reuses_discovery_and_refreshes_on_the_next_call(
+    design_repo: Path, repo: Repo, monkeypatch: pytest.MonkeyPatch, surface: str
+) -> None:
+    for name, text in floor.rendered().items():
+        repo.write(name, text)
+    repo.fake_tool(repo.bin_dir / "pnpm", '{"diagnostics": []}')
+    script = (repo.bin_dir / "git").read_text()
+    repo.write_executable(
+        "../bin/git",
+        script.replace("#!/bin/sh\n", '#!/bin/sh\nif [ "$1" = ls-files ]; then echo listed >> "${0%/*}/listings"; fi\n'),
+    )
+    walk = os.walk
+    discoveries: list[str] = []
+
+    def count_walk(root: Path) -> Iterator[tuple[str, list[str], list[str]]]:
+        if root == design_repo:
+            discoveries.append(str(root))
+        return walk(root)
+
+    monkeypatch.setattr(os, "walk", count_walk)
+    for iteration in range(2):
+        if iteration:
+            repo.write("new.ts", _READ)
+        code = node_lint.lint(design_repo, design_repo) if surface == "folder" else gate_js.js_lint(design_repo, whole=True)
+        assert code == 1
+        assert len((repo.bin_dir / "listings").read_text().splitlines()) == iteration + 1
+        assert len(discoveries) == iteration + 1
+
+
+def test_coverage_findings_freeze_per_source_and_refuse_new_files(design_repo: Path, repo: Repo) -> None:
+    rule = "node-coverage-all-sources"
+    repo.write("app.ts", "export {};")
+    repo.write("package.json", '{"scripts":{"test":"vitest run --coverage"}}')
+    repo.write("vitest.config.ts", "export default { test: { coverage: {} } };")
+    repo.write("src/old.ts", "export {};")
+    assert node_design.adopt(design_repo) == 0
+    held = (design_repo / node_design.RECORD).read_bytes()
+    assert json.loads(held)[f"{rule} src/old.ts"] == 1
+    repo.write("src/new.ts", "export {};")
+    assert node_design.adopt(design_repo) == 1
+    assert (design_repo / node_design.RECORD).read_bytes() == held
+    assert node_design.judge(design_repo, ["src/new.ts"], ["src/old.ts", "src/new.ts", "vitest.config.ts"]) == 1

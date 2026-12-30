@@ -3,11 +3,57 @@ language: typescript
 severity: error
 message: Read process.env in the settings module and pass the value in.
 rule:
-  pattern: process.env
+  all:
+    - pattern: process.env
+    - not:
+        all:
+          - inside:
+              kind: program
+              stopBy: end
+              has:
+                kind: import_statement
+                regex: "['\"]node:child_process['\"]"
+          - any:
+              - inside:
+                  stopBy: end
+                  pattern:
+                    context: '({ ...process.env })'
+                    selector: spread_element
+              - inside:
+                  stopBy: end
+                  pattern: Object.entries(process.env)
+              - inside:
+                  stopBy: end
+                  pattern:
+                    context: '({ $NAME: process.env.$NAME })'
+                    selector: pair
 ---
 id: node-env-outside-settings-tsx
 language: tsx
 severity: error
 message: Read process.env in the settings module and pass the value in.
 rule:
-  pattern: process.env
+  all:
+    - pattern: process.env
+    - not:
+        all:
+          - inside:
+              kind: program
+              stopBy: end
+              has:
+                kind: import_statement
+                regex: "['\"]node:child_process['\"]"
+          - any:
+              - inside:
+                  stopBy: end
+                  pattern:
+                    context: '({ ...process.env })'
+                    selector: spread_element
+              - inside:
+                  stopBy: end
+                  pattern: Object.entries(process.env)
+              - inside:
+                  stopBy: end
+                  pattern:
+                    context: '({ $NAME: process.env.$NAME })'
+                    selector: pair
