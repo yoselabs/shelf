@@ -177,18 +177,13 @@ _UNSORTED_AFTER_MOVE = "from pathlib import Path\n\nfrom pydantic import BaseMod
 _SORTED_AFTER_MOVE = "from pathlib import Path\n\nfrom layered_config.env import SecretsFileSource\nfrom pydantic import BaseModel\n"
 
 
-def test_the_moved_import_lands_in_its_sorted_place_so_the_repos_own_lint_stays_green(repo: Repo) -> None:
-    _a2kay(repo, _UNSORTED_AFTER_MOVE)
-    status.apply(repo.root, repo.env, _found(repo).digest)
-    assert (repo.root / _CONFIG).read_text() == _SORTED_AFTER_MOVE
-
-
-def test_only_the_files_the_rename_touched_are_sorted(repo: Repo) -> None:
+def test_the_moved_import_is_sorted_and_only_the_files_the_rename_touched_are_sorted(repo: Repo) -> None:
     _a2kay(repo, _UNSORTED_AFTER_MOVE)
     untouched = "import sys\nimport os\n"
     repo.write("backend/src/app/other.py", untouched)
     repo.commit()
     status.apply(repo.root, repo.env, _found(repo).digest)
+    assert (repo.root / _CONFIG).read_text() == _SORTED_AFTER_MOVE
     assert (repo.root / "backend/src/app/other.py").read_text() == untouched
 
 

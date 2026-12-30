@@ -172,7 +172,6 @@
   "noqa:PLC0415 python/blueprint/src/blueprint/profile.py": 1,
   "noqa:PLC0415 python/blueprint/src/blueprint/runner.py": 1,
   "noqa:PLC0415 python/blueprint/src/blueprint/testing.py": 1,
-  "noqa:PLC0415 python/blueprint/tests/test_apply_blocked_pin.py": 1,
   "noqa:PLC0415 python/blueprint/tests/test_apply_verify_once.py": 1,
   "noqa:PLC0415 python/blueprint/tests/test_bdd_rows.py": 1,
   "noqa:PLC0415 python/blueprint/tests/test_blueprint_config.py": 3,

@@ -167,7 +167,8 @@ def test_a_hand_edited_doc_is_overwritten_only_when_the_digest_was_read_with_it(
     shown = run_cli(["--repo", str(root)], cwd=root).stdout
     assert "docs/agents/gate.md" in shown
     assert "edited by hand" in shown
-    done = _apply(repo, _digest(repo))
+    digest = next(line.removeprefix("Digest: ") for line in shown.splitlines() if line.startswith("Digest: "))
+    done = _apply(repo, digest)
     assert doc.read_text() == rendered, done.stderr + done.stdout
 
 
@@ -454,10 +455,8 @@ def test_a_dirty_owned_file_that_differs_from_the_render_still_refuses(legacy_ap
     assert status._uncommitted(repo.root, render.drift(repo.root), []) == [_BASE]
 
 
-@pytest.mark.parametrize("row_id", ["agents.worktrees", "backlog.lock-ignored", "gate.no-audit-leftovers"])
-def test_approved_local_repairs_recheck_the_rows_and_report_remaining_failures(
-    repo: Repo, row_id: str, capsys: pytest.CaptureFixture[str]
-) -> None:
+def test_approved_local_repairs_recheck_the_rows_and_report_remaining_failures(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+    row_ids = {"agents.worktrees", "backlog.lock-ignored", "gate.no-audit-leftovers"}
     _python(repo)
     repo.write(".config/blueprint.toml", "[settings]\nno-hooks = true\n")
     repo.write(".beads/config.yaml", "")
@@ -465,12 +464,12 @@ def test_approved_local_repairs_recheck_the_rows_and_report_remaining_failures(
     repo.write("docs/blueprint/checkpoints.txt", "old baseline\n")
     repo.commit()
     found = _build(repo)
-    assert row_id in dict(found.diffs)
+    assert row_ids <= dict(found.diffs).keys()
     before = tree_digest(repo.root)
     assert status.apply(repo.root, repo.env, "000000000000") == 2
     assert tree_digest(repo.root) == before
     assert status.apply(repo.root, repo.env, found.digest) in {0, 1}
-    assert row_id not in dict(_build(repo).diffs)
+    assert row_ids.isdisjoint(dict(_build(repo).diffs))
     out = capsys.readouterr().out
     assert "apply: failing rows after verification:" in out
     assert "# owner text" in (repo.root / ".gitignore").read_text()

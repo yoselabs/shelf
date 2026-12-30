@@ -12,8 +12,10 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint.concerns.git_hooks.hooks import hooks_in
 from blueprint.init import RECIPES
+from python.blueprint.tests.runtime_support import call
 
 from blueprint import apply as row_fixes
+from blueprint import task_sync
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -65,8 +67,11 @@ def _sync_fixture(repo: Repo, mode: str) -> Path:
 
 
 def _launch_sync(repo: Repo, *args: str) -> subprocess.CompletedProcess[str]:
+    argv = ["--timeout", "0.3", "--backoff", "0.05", *args]
+    if "--worker" in args:
+        return call(repo, ["blueprint", "task-sync", *argv], lambda: task_sync.main(argv))
     return subprocess.run(
-        [sys.executable, "-m", "blueprint", "task-sync", "--timeout", "0.3", "--backoff", "0.05", *args],
+        [sys.executable, "-m", "blueprint", "task-sync", *argv],
         cwd=repo.root,
         env=repo.env,
         capture_output=True,
