@@ -70,6 +70,9 @@ def _advertised(tool: Tool) -> Tool:
 
 
 def _unbound(fn: Callable[..., object]) -> Callable[..., object]:
+    cached: object = fn.__dict__.get("_verbs_unbound")
+    if callable(cached) and getattr(cached, "__wrapped__", None) is fn:
+        return cached
     sig = inspect.signature(fn)
 
     @functools.wraps(fn)
@@ -79,6 +82,7 @@ def _unbound(fn: Callable[..., object]) -> Callable[..., object]:
 
     setattr(_no_instance, "__signature__", sig.replace(parameters=list(sig.parameters.values())[1:]))  # noqa: B010
     setattr(_no_instance, UNBOUND, True)
+    fn.__dict__["_verbs_unbound"] = _no_instance
     return _no_instance
 
 

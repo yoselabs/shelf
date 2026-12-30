@@ -66,6 +66,7 @@ def _schema_callable(fn: Callable[..., object]) -> Callable[..., object]:
     functools.update_wrapper(fresh, source)
     fresh.__dict__.pop("__wrapped__")
     fresh.__dict__.update({name: value for name, value in source.__dict__.items() if name != "__wrapped__"})
+    fresh.__dict__.pop("_verbs_unbound", None)
     fresh.__dict__["__signature__"] = inspect.signature(fn)
     fresh.__annotations__ = typing.get_type_hints(fn, include_extras=True)
     return fresh
