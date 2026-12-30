@@ -329,7 +329,7 @@ def test_init_does_not_hide_an_unrelated_missing_module(tmp_path: Path, monkeypa
         apply_plan(root, {"PATH": ""}, hooks=False, beads=False)
 
 
-@pytest.mark.parametrize("blocked", ["new-size-part", "tools", "policy", "npmrc", "pyproject", "hooks", "beads", "mise"])
+@pytest.mark.parametrize("blocked", ["new-size-part", "tools", "npmrc", "pyproject", "hooks", "beads", "mise"])
 def test_init_checks_all_planned_writes_before_mutation(tmp_path: Path, capsys: pytest.CaptureFixture[str], blocked: str) -> None:
     if os.geteuid() == 0:
         pytest.skip("root bypasses mode permissions")
@@ -347,7 +347,6 @@ def test_init_checks_all_planned_writes_before_mutation(tmp_path: Path, capsys: 
     (root / "vite.config.js").write_text("export default {}\n")
     (root / ".npmrc").write_text("engine-strict=false\n")
     (root / "tools").mkdir()
-    (root / "policy").mkdir()
     if blocked == "tools":
         (root / "dotnet").mkdir()
         (root / "dotnet/App.csproj").write_text('<Project Sdk="Microsoft.NET.Sdk" />\n')
@@ -366,7 +365,6 @@ def test_init_checks_all_planned_writes_before_mutation(tmp_path: Path, capsys: 
     target = {
         "new-size-part": ".config/blueprint/guards.just",
         "tools": "tools/check_coverage.py",
-        "policy": "policy/compose.rego",
         "npmrc": ".npmrc",
         "pyproject": "pyproject.toml",
         "hooks": ".config/pre-commit-config.yaml",
@@ -374,7 +372,7 @@ def test_init_checks_all_planned_writes_before_mutation(tmp_path: Path, capsys: 
         "mise": ".config/mise.toml",
     }[blocked]
     restricted = root / target
-    if blocked in {"new-size-part", "tools", "policy", "hooks", "mise"}:
+    if blocked in {"new-size-part", "tools", "hooks", "mise"}:
         restricted = restricted.parent
     elif blocked == "beads":
         restricted = root
