@@ -1,12 +1,16 @@
 from __future__ import annotations
 
+import re
+import shlex
 import shutil
+from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint.model import Context, Profile, Verdict
+from blueprint.model import Context, Finding, Profile, Verdict
 from blueprint.profile import load_state
 from blueprint.runner import judge_row, run
+from blueprint.testing import run_exception_cli
 
 from blueprint import gate_graph
 
@@ -273,11 +277,11 @@ def test_a_widening_list_needs_no_reason(repo: Repo) -> None:
     assert _row(repo, "gate.step-inputs")[0] is Verdict.PASSING
 
 
-def test_narrowing_with_a_reason_passes(repo: Repo) -> None:
+def test_narrowing_with_only_a_reason_fails(repo: Repo) -> None:
     repo.write("justfile", _STEPS)
     repo.write(".config/blueprint/step-inputs.toml", _DEFAULTS)
     repo.write("gate-inputs.toml", 'lint = ["src/*.py"]\n[narrow]\nlint = "only src is linted; scripts are shellchecked elsewhere"\n')
-    assert _row(repo, "gate.narrowed-inputs-have-a-reason")[0] is Verdict.PASSING
+    assert _row(repo, "gate.narrowed-inputs-have-a-reason")[0] is Verdict.FAILING
 
 
 @pytest.mark.parametrize("reason", [""])
@@ -322,6 +326,87 @@ def test_dot_config_wins_and_the_message_names_the_file_read(repo: Repo) -> None
     verdict, evidence = _row(repo, "gate.step-inputs")
     assert verdict is Verdict.FAILING
     assert ".config/gate-inputs.toml" in evidence
+
+
+_NARROW_TODAY = date(2026, 12, 28)
+_NARROW_LIST = 'lint = ["src/*.py"]\n[narrow]\nlint = "only src is linted; scripts are shellchecked elsewhere"\n'
+
+
+def _narrow_finding(repo: Repo, today: date = _NARROW_TODAY) -> Finding:
+    return judge_row(
+        "gate.narrowed-inputs-have-a-reason",
+        Context(repo.root, Profile("library", (), (), (), None), env=repo.env, today=today),
+    ).finding
+
+
+@pytest.mark.parametrize("file", ["gate-inputs.toml", ".config/gate-inputs.toml"])
+@pytest.mark.parametrize(
+    "change",
+    [
+        "none",
+        "permanent",
+        "on-expiry",
+        "pending",
+        "list",
+        "defaults",
+        "step",
+        "file",
+        "reason",
+        "expired",
+        "expiry-edited",
+        "invalid-until",
+        "unsigned",
+        "future",
+        "token",
+        "count",
+        "words",
+    ],
+)
+def test_narrowing_requires_the_recorded_yes_for_its_exact_claim(repo: Repo, file: str, change: str) -> None:
+    repo.write("justfile", _STEPS)
+    repo.write(".config/blueprint/step-inputs.toml", _DEFAULTS)
+    repo.write(file, _NARROW_LIST)
+    finding = _narrow_finding(repo)
+    assert finding.verdict is Verdict.FAILING
+    commands = re.findall(r"`(blueprint exception add approval [^`]+)`", finding.remediation)
+    assert len(commands) == 1, finding.remediation
+    expiry = [] if change == "permanent" else ["--until", "2026-12-29"]
+    added = run_exception_cli(repo.root, [*shlex.split(commands[0])[2:], *expiry], _NARROW_TODAY)
+    assert added.returncode == 0, added.stderr
+    identifier = re.search(r"\b[0-9a-f]{12}\b", added.stdout)
+    assert identifier is not None, added.stdout
+    assert _narrow_finding(repo).verdict is Verdict.FAILING
+    if change != "pending":
+        yes = run_exception_cli(repo.root, ["yes", identifier.group(), "--said", "Yes, allow exactly these lint inputs"], _NARROW_TODAY)
+        assert yes.returncode == 0, yes.stderr
+    if change in {"list", "step", "reason"}:
+        before, after = {
+            "list": ("src/*.py", "src/only.py"),
+            "step": ("lint", "test"),
+            "reason": ("only src", "only source"),
+        }[change]
+        repo.write(file, _NARROW_LIST.replace(before, after))
+    if change == "defaults":
+        repo.write(".config/blueprint/step-inputs.toml", _DEFAULTS.replace("*.py", "*"))
+    if change == "file":
+        other = ".config/gate-inputs.toml" if file == "gate-inputs.toml" else "gate-inputs.toml"
+        (repo.root / file).unlink()
+        repo.write(other, _NARROW_LIST)
+    if change in {"expiry-edited", "invalid-until", "unsigned", "future", "token", "count", "words"}:
+        state = (repo.root / ".config/blueprint.toml").read_text()
+        before, after = {
+            "expiry-edited": ("2026-12-29", "2027-01-01"),
+            "invalid-until": ("until = 2026-12-29", 'until = "never"'),
+            "unsigned": ('decided_by = "owner"', 'decided_by = "agent"'),
+            "future": ("confirmed_on = 2026-12-28", "confirmed_on = 2027-01-01"),
+            "token": ("approved_claim =", "old_claim ="),
+            "count": ("count = 1", "count = 2"),
+            "words": ("said =", "old_said ="),
+        }[change]
+        repo.write(".config/blueprint.toml", state.replace(before, after))
+    today = {"expired": date(2026, 12, 30), "on-expiry": date(2026, 12, 29)}.get(change, _NARROW_TODAY)
+    expected = Verdict.PASSING if change in {"none", "permanent", "on-expiry"} else Verdict.FAILING
+    assert _narrow_finding(repo, today).verdict is expected
 
 
 def test_gate_graph_reads_the_recipes_of_a_just_module(repo: Repo) -> None:
