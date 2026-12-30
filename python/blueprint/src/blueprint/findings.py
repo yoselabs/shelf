@@ -94,7 +94,7 @@ def merged(tool: str, reports: list[Found]) -> Found:
 
 
 def ruff(repo: Path, folder: Path, targets: list[str]) -> Found:
-    argv = [*toolchain.for_stack(floor_ruff.STACK).argv(RUFF, folder), "check", "--no-force-exclude", "--output-format", "json"]
+    argv = [*toolchain.for_stack(floor_ruff.STACK).argv(RUFF, folder), "check", "--no-fix", "--no-force-exclude", "--output-format", "json"]
     return merged(
         RUFF,
         [

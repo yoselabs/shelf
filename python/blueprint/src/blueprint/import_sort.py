@@ -4,7 +4,7 @@ import posixpath
 import shlex
 from typing import TYPE_CHECKING
 
-from blueprint import owner_card
+from blueprint import code_files, owner_card
 from blueprint.tools import ruff as ruff_tool
 
 if TYPE_CHECKING:
@@ -31,7 +31,7 @@ def _sort_argv(project: str, names: list[str]) -> list[str]:
 
 def sort(ctx: Context, files: Iterable[str]) -> tuple[list[str], str]:
     by_folder: dict[str, list[str]] = {}
-    for path in sorted(files):
+    for path in sorted(code_files.writable(list(files), ctx.repo)):
         folder = _ruff_folder(ctx, path)
         by_folder.setdefault(folder, []).append(posixpath.relpath(path, folder))
     lines: list[str] = []

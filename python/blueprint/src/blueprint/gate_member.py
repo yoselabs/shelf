@@ -74,7 +74,10 @@ def typecheck(folder: Path, member: str) -> int:
 
 def format_(folder: Path, member: str) -> int:
     found = files(folder, member)
-    targets = [member] if found is None else code_files.laid_out(found, folder)
+    if found is None:
+        sys.stderr.write("format: git cannot list files; nothing touched\n")
+        return 2
+    targets = code_files.writable(found, folder)
     if not targets:
         return 0
     return gate_py.call_tool(

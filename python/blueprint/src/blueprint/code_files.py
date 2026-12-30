@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import posixpath
 import subprocess
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
@@ -7,7 +8,7 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
 from blueprint import listing, sample_data
-from blueprint.model_walk import listed_once
+from blueprint.model_walk import listed_once, repository_root
 from blueprint.parts_folder import FOLDER
 from blueprint.profile import load_state
 from blueprint.projects import fixture_roots
@@ -77,6 +78,13 @@ def is_fixture(rel: str, roots: tuple[str, ...] = (".",)) -> bool:
 def laid_out(files: list[str], repo: Path | None = None) -> list[str]:
     roots = fixture_roots(repo) if repo is not None else (".",)
     return [rel for rel in files if not is_fixture(rel, roots)]
+
+
+def writable(files: list[str], folder: Path) -> list[str]:
+    repo = repository_root(folder)
+    prefix = folder.resolve().relative_to(repo).as_posix()
+    roots = (".", *fixture_roots(repo))
+    return [rel for rel in files if sample_data.position(posixpath.normpath(f"{prefix}/{rel}"), roots) is None]
 
 
 def built(repo: Path) -> tuple[str, ...]:

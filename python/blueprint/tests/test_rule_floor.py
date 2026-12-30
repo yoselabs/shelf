@@ -501,7 +501,10 @@ def _text(repo: Repo, rel: str) -> str:
 def test_the_python_manifest_gets_both_lines_and_keeps_its_own(repo: Repo, before: str, kept: str) -> None:
     repo.write("backend/pyproject.toml", before)
     repo.write("backend/a.py", "")
+    sample = "backend/evals/x/fixtures/pyproject.toml"
+    repo.write(sample, before)
     assert _adopted(repo) == ["backend/pyproject.toml"]
+    assert (repo.root / sample).read_bytes() == before.encode()
     after = _text(repo, "backend/pyproject.toml")
     tool = tomllib.loads(after)["tool"]
     assert tool["ruff"]["extend"] == "../.config/blueprint/ruff.base.toml"
@@ -728,6 +731,20 @@ _ADOPTING = (
     '[tool.ruff]\nextend = ".config/blueprint/ruff.base.toml"\n\n[tool.ruff.lint]\nignore = ["T201"]\n'
     '\n[tool.ruff.lint.per-file-ignores]\n"tools/*.py" = ["T201"]\n\n'
 )
+
+
+def test_replaced_settings_preserve_fixture_manifests(repo: Repo) -> None:
+    before = '[tool.shelf-preset]\nversion = "old"\n'
+    samples = ["evals/x/fixtures/pyproject.toml", "tests/fixtures/pyproject.toml"]
+    repo.write("pyproject.toml", '[project]\nname = "app"\n' + before)
+    for path in samples:
+        repo.write(path, before)
+    replaced.drop(repo.root, _TODAY)
+    for path in samples:
+        assert (repo.root / path).read_bytes() == before.encode()
+    assert "shelf-preset" not in (repo.root / "pyproject.toml").read_text()
+
+
 _OLD_PIN = (
     '[tool.uv.sources]\nblueprint = { git = "https://github.com/yoselabs/shelf", subdirectory = "packages/blueprint", '
     'tag = "blueprint-v0.1.0" }\n\n'
@@ -795,6 +812,18 @@ def test_adoption_pins_the_missing_tools_and_moves_biome_to_the_floors_version(r
     assert tools["shellcheck"] == "0.12.0"
 
 
+def test_biome_repinning_preserves_fixture_packages(repo: Repo) -> None:
+    before = '{"devDependencies":{"@biomejs/biome":"2.6.8"}}\n'
+    samples = ["evals/x/fixtures/package.json", "tests/fixtures/package.json"]
+    for path in ["package.json", *samples]:
+        repo.write(path, before)
+    repo.fake_tool(repo.bin_dir / "pnpm", "")
+    assert floor_pins.write(repo.root, repo.env).error == ""
+    for path in samples:
+        assert (repo.root / path).read_bytes() == before.encode()
+    assert (repo.root / "package.json").read_bytes() != before.encode()
+
+
 def test_adoption_declares_a_module_for_code_no_module_holds(repo: Repo) -> None:
     repo.write(".config/blueprint.toml", '[[module]]\npath = "backend"\nstack = "python"\n')
     repo.write("backend/a.py", "x = 1\n")
@@ -834,11 +863,15 @@ def test_adoption_declares_python_at_its_project_and_marks_its_bare_folders(repo
     repo.write("src/c/data/samples.py", "x = 1\n")
     repo.write("src/c/feature/__init__.py", "")
     repo.write("src/c/feature/a.py", "x = 1\n")
+    sample = "evals/x/fixtures/src/c/data/samples.py"
+    repo.write(sample, "x = 1\n")
     repo.commit()
     floor_adoption.declare_modules(repo.root, _TODAY)
     held = tomllib.loads((repo.root / ".config/blueprint.toml").read_text(encoding="utf-8"))["module"]
     assert [m["path"] for m in held] == ["."]
     assert floor_adoption.package_markers(repo.root, _TODAY, repo.env) == ["src/c/data/__init__.py"]
+    assert (repo.root / sample).read_bytes() == b"x = 1\n"
+    assert not (repo.root / sample).with_name("__init__.py").exists()
 
 
 _GENERATOR = (
@@ -868,14 +901,19 @@ def test_an_allow_entry_that_hides_nothing_is_deleted(repo: Repo) -> None:
 def test_a_stale_generated_file_is_written_from_its_generator(repo: Repo) -> None:
     repo.write(
         "pyproject.toml",
-        _PYPROJECT + _GENERATOR,
+        _PYPROJECT + _GENERATOR.replace('outputs = ["gen"]', 'outputs = ["gen", "evals/x/fixtures", "tests/fixtures"]'),
     )
     repo.write("gen/a.txt", "old\n")
     repo.write("gen/left.txt", "old\n")
+    samples = ["evals/x/fixtures/a.txt", "tests/fixtures/a.txt"]
+    for sample in samples:
+        repo.write(sample, "old\n")
     repo.commit()
     assert sorted(adoption_moves.regenerate(repo.root)) == ["gen/a.txt", "gen/left.txt"]
     assert (repo.root / "gen/a.txt").read_text(encoding="utf-8") == "new\n"
     assert not (repo.root / "gen/left.txt").exists()
+    for sample in samples:
+        assert (repo.root / sample).read_bytes() == b"old\n"
 
 
 def test_a_biome_negation_that_skips_hand_written_files_is_cut_and_one_for_generated_files_stays(repo: Repo) -> None:

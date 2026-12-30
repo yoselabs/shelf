@@ -103,6 +103,8 @@ _EDITS: dict[str, Callable[[str, str], str]] = {
 
 
 def _extended(repo: Path, tool: str, path: str) -> str | None:
+    if not code_files.writable([path], repo):
+        return None
     target = repo / path
     before = target.read_text(encoding="utf-8")
     after = _EDITS[tool](path, before)

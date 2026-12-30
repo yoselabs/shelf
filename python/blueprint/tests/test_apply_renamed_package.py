@@ -88,7 +88,13 @@ def test_apply_renames_the_source_the_dependency_and_the_folder_and_moves_the_im
     repo: Repo,
 ) -> None:
     _a2kay(repo)
+    samples = ["evals/x/fixtures/a.py", "backend/tests/fixtures/a.py", "backend/evals/x/fixtures/a.py"]
+    before = "from settings_base import SecretsFileSource\n"
+    for sample in samples:
+        repo.write(sample, before)
     status.apply(repo.root, repo.env, _found(repo).digest)
+    for sample in samples:
+        assert (repo.root / sample).read_bytes() == before.encode()
     manifest = (repo.root / "backend/pyproject.toml").read_text()
     assert 'dependencies = ["any-agent", "layered-config", "pydantic-settings>=2.5,<3"]' in manifest
     assert f'layered-config = {{ {_GIT}, subdirectory = "python/layered-config", tag = "blueprint-v2" }}' in manifest

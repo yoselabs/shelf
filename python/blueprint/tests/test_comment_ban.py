@@ -361,9 +361,11 @@ def test_a_published_schema_docstring_moves_into_the_schema_config_and_the_schem
     repo.write("pyproject.toml", _PYDANTIC)
     path = repo.write("a.py", _RECORDS)
     before = _schemas(path)
+    repo.write("evals/x/fixtures/a.py", _RECORDS)
     assert adoption_moves.move_schema_docstrings(repo.root) == ["a.py"]
     assert '"""' not in path.read_text(encoding="utf-8")
     assert _schemas(path) == before
+    assert (repo.root / "evals/x/fixtures/a.py").read_bytes() == _RECORDS.encode()
 
 
 def test_a_docstring_that_cannot_move_stays_and_the_others_move(repo: Repo) -> None:
@@ -379,9 +381,12 @@ def test_a_docstring_that_cannot_move_stays_and_the_others_move(repo: Repo) -> N
 def test_a_group_registered_without_text_gets_its_class_docstring_as_description(repo: Repo) -> None:
     repo.write("a.py", 'class Cls:\n    """Group text."""\n')
     repo.write("b.py", 'from a import Cls\n\napp.include(Cls, group="g")\n')
+    sample = 'from a import Cls\n\napp.include(Cls, group="g")\n'
+    repo.write("tests/fixtures/b.py", sample)
     assert adoption_moves.describe_and_move(repo.root) == ["b.py"]
     text = (repo.root / "b.py").read_text(encoding="utf-8")
     assert 'app.include(Cls, group="g", description="Group text.")' in text
+    assert (repo.root / "tests/fixtures/b.py").read_bytes() == sample.encode()
 
 
 _UNMOVABLE = 'from enum import Enum\n\n\nclass Kind(Enum):\n    """Kept."""\n\n    A = 1\n'

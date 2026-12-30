@@ -6,7 +6,7 @@ import re
 import tomllib
 from typing import TYPE_CHECKING, override
 
-from blueprint import floor
+from blueprint import code_files, floor
 from blueprint.floor import judge as floor_judge
 from blueprint.model_walk import as_list, toml_table
 from blueprint.toml_spans import Spans
@@ -210,6 +210,8 @@ def drop(repo: Path, today: date) -> list[str]:
     for _ in range(_PASSES):
         changed = False
         for file, keys in _refused_keys(repo, today).items():
+            if not code_files.writable([file], repo):
+                continue
             target = repo / file
             before = target.read_text(encoding="utf-8")
             after = _cut_text(file, before, keys)

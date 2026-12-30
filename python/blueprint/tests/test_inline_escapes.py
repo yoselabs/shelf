@@ -63,7 +63,8 @@ def _approval(rule: str, file: str, count: int, extra: str = 'decided_by = "owne
 def test_gate_lowering_keeps_each_ledger_shrink_only(repo: Repo, case: tuple[escape_ledger.Ledger, str, str, str], change: str) -> None:
     ledger, path, text, key = case
     record = json.dumps({key: 2}) + "\n"
-    _based(repo, {path: text * 2, ledger.record: record})
+    samples = [f"evals/x/fixtures/{ledger.record}", f"tests/fixtures/{ledger.record}"]
+    _based(repo, {path: text * 2, ledger.record: record, **dict.fromkeys(samples, record)})
     repo.write(path, text)
     env: dict[str, str] = {}
     if change == "removed":
@@ -78,6 +79,8 @@ def test_gate_lowering_keeps_each_ledger_shrink_only(repo: Repo, case: tuple[esc
     elif change == "push":
         env["PRE_COMMIT_TO_REF"] = "refs/heads/main"
     lines = gate_lower.run(repo.root, env)
+    for sample in samples:
+        assert (repo.root / sample).read_bytes() == record.encode()
     judged = escape_ledger.judge(repo.root, _TODAY, ledger)
     if change in {"added", "grown", "push"}:
         assert (repo.root / ledger.record).read_text() == record
