@@ -19,6 +19,8 @@ import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from gate_runner.git_env import clear_git_location
+
 from gate_runner_python.compact import Compact
 from gate_runner_python.durations import summarize
 from gate_runner_python.graph import lock_touched, workspace
@@ -106,6 +108,7 @@ def explain_line(changed: list[str] | None) -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    clear_git_location(os.environ)
     parser = argparse.ArgumentParser(prog="gate_runner_python", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
     sel = sub.add_parser("plan", help="the package suites a change reaches")

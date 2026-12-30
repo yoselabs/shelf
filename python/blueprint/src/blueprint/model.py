@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from gate_runner.git_env import without_git_location
+
 from blueprint.model_registry import REGISTRY, Check, check, check_each, fix_of
 from blueprint.model_types import (
     CONFIG_HOMED,
@@ -18,7 +20,6 @@ from blueprint.model_types import (
     override_toml,
     passing,
     uses_beads,
-    without_git_location,
 )
 from blueprint.model_walk import (
     DOCKERFILES,

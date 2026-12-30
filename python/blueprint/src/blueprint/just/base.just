@@ -5,7 +5,17 @@
 #
 # No backticks anywhere: `just --dry-run` evaluates them, and blueprint's gate.one-command dry-runs `check`.
 
-@MINIMUM@@SCRIPT_INTERPRETER@# The gate: every step at once (`steps`), one timing line, a warning for a step over its budget. A green run records the tree it
+@MINIMUM@@SCRIPT_INTERPRETER@unexport GIT_DIR
+unexport GIT_WORK_TREE
+unexport GIT_INDEX_FILE
+unexport GIT_PREFIX
+unexport GIT_COMMON_DIR
+unexport GIT_OBJECT_DIRECTORY
+unexport GIT_ALTERNATE_OBJECT_DIRECTORIES
+unexport GIT_NAMESPACE
+unexport GIT_IMPLICIT_WORK_TREE
+
+# The gate: every step at once (`steps`), one timing line, a warning for a step over its budget. A green run records the tree it
 # checked (gate-runner), so the pre-push hook does not run it again on that tree.
 [group('gate')]
 check: gate-start beads-lint (steps @STEPS@) check-extra

@@ -23,6 +23,8 @@ from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from gate_runner.git_env import clear_git_location
+
 from blueprint import (
     approvals,
     checkpoints,
@@ -97,6 +99,8 @@ def _dispatch(args: argparse.Namespace) -> int:
     if args.command is None:
         return _run_named_verb(_bare, args)
     if args.command == "gate":
+        if args.step != "hook" and (args.step != "guard" or args.committed):
+            clear_git_location(os.environ)
         return _GATE_STEPS[args.step](args)
     if args.command in _VERBS:
         return _run_named_verb(_VERBS[args.command], args) if args.command == "apply" else _VERBS[args.command](args)

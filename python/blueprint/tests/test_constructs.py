@@ -6,8 +6,10 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint.model import Verdict
 from blueprint.runner import run
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
-from blueprint import constructs, escape_ledger
+from blueprint import construct_rules, constructs, escape_ledger
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -28,6 +30,7 @@ _BROAD = "try:\n    pass\nexcept Exception:\n    pass\n"
         ("a.py", "def cast(x):\n    return x\ncast(1)\n", []),
         ("a.py", "from typing import Any\ndef f(a: Any) -> 'list[Any]': ...\n", ["any", "any"]),
         ("a.py", "x = 'Any'\n", []),
+        ("a.py", "x: 'not an expression'\n", []),
         ("tests/test_a.py", "import pytest\n@pytest.mark.skip\ndef test_a(): ...\n", ["test-skip"]),
         ("tests/test_a.py", "import pytest\npytestmark = pytest.mark.xfail\n", ["test-xfail"]),
         ("tests/test_a.py", "import mine.core\ndef test_a(monkeypatch):\n    monkeypatch.setattr(mine.core, 'f', 1)\n", ["patch-own"]),
@@ -41,7 +44,16 @@ _BROAD = "try:\n    pass\nexcept Exception:\n    pass\n"
     ],
 )
 def test_what_counts(path: str, text: str, found: list[str]) -> None:
-    assert sorted(constructs.rules(path, text, frozenset({"mine"}))) == sorted(found)
+    assert sorted(construct_rules.rules(path, text, frozenset({"mine"}))) == sorted(found)
+
+
+@pytest.mark.timeout(1, method="thread")
+@settings(derandomize=True, max_examples=30, deadline=None)
+@given(st.lists(st.sampled_from(["Any", "typing.Any", "str", "list[int]"]), max_size=20))
+def test_counted_counts_each_quoted_any_reference(annotations: list[str]) -> None:
+    source = f"from typing import Any\nimport typing\nx: 'tuple[{', '.join(annotations)}]'\n".encode()
+    counted = construct_rules.counted("a.py", source, frozenset())
+    assert counted["any", "a.py"] == sum(item in {"Any", "typing.Any"} for item in annotations)
 
 
 def _based(repo: Repo, files: dict[str, str]) -> None:

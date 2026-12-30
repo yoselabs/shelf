@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import fnmatch
+import os
 import shutil
 import subprocess
 import sys
@@ -40,6 +41,37 @@ def test_missing_templates_raise_for_library_and_exit_two_for_cli(
 def _python(repo: Repo) -> None:
     repo.write("pyproject.toml", '[project]\nname = "x"\n')
     repo.write("uv.lock", "")
+
+
+@needs_just
+def test_rendered_recipes_remove_git_location_before_starting_python(repo: Repo) -> None:
+    _python(repo)
+    base = render.parts(repo.root)[".config/blueprint/base.just"]
+    repo.write("base.just", base)
+    repo.write("justfile", "import 'base.just'\nprobe:\n    @env\n")
+    names = (
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_PREFIX",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_NAMESPACE",
+        "GIT_IMPLICIT_WORK_TREE",
+    )
+    done = subprocess.run(
+        ["just", "probe"],
+        cwd=repo.root,
+        env={**os.environ, **dict.fromkeys(names, "/unused"), "GIT_CONFIG_COUNT": "0"},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stderr
+    inherited = dict(line.split("=", 1) for line in done.stdout.splitlines() if "=" in line)
+    assert not set(names).intersection(inherited)
+    assert inherited["GIT_CONFIG_COUNT"] == "0"
 
 
 def test_lowering_precedes_the_gate_tree_and_preflight_steps(repo: Repo) -> None:

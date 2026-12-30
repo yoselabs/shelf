@@ -27,6 +27,30 @@ if TYPE_CHECKING:
 _LOWEST_PRIORITY = 19
 
 
+@pytest.mark.parametrize("entry", ["cli", "library"])
+@pytest.mark.slow(budget=60, reason="runs a real pytest session to inspect its inherited git environment")
+def test_pytest_starts_without_git_location(project: Callable[..., Path], monkeypatch: pytest.MonkeyPatch, entry: str) -> None:
+    location = (
+        "GIT_DIR",
+        "GIT_WORK_TREE",
+        "GIT_INDEX_FILE",
+        "GIT_PREFIX",
+        "GIT_COMMON_DIR",
+        "GIT_OBJECT_DIRECTORY",
+        "GIT_ALTERNATE_OBJECT_DIRECTORIES",
+        "GIT_NAMESPACE",
+        "GIT_IMPLICIT_WORK_TREE",
+    )
+    root = project(a=f"import os\ndef test_environment():\n    assert not set({location!r}).intersection(os.environ)\n")
+    for name in location:
+        monkeypatch.setenv(name, str(root / "unused"))
+    if entry == "cli":
+        monkeypatch.chdir(root)
+        assert main(["run", "--workers", "1", "test_a.py"]) == 0
+    else:
+        assert run_tests(["test_a.py"], cwd=root, env=os.environ).ok
+
+
 @pytest.mark.parametrize("strict", [False, True])
 @pytest.mark.parametrize("workers", [0, 2])
 def test_cpu_overruns_warn_everyday_and_fail_in_release(
