@@ -14,6 +14,8 @@ from tools.consumer_replay import consumer_replay as cr
 from tools.consumer_replay import replay_reuse
 from tools.release_blueprint import release_records
 
+pytestmark = pytest.mark.usefixtures("_replay_scratch")
+
 if TYPE_CHECKING:
     from pathlib import Path
 

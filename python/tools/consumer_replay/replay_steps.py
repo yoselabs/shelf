@@ -2,12 +2,12 @@ from __future__ import annotations
 
 import re
 import shlex
-import tempfile
 from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import replay_recipes
+import replay_scratch
 
 if TYPE_CHECKING:
     from collections.abc import Generator, Sequence
@@ -101,7 +101,7 @@ def command(tree: Path, names: Sequence[str], runner: tuple[str, ...], mode: str
         message = f"missing supported {step} recipe"
         raise ValueError(message)
     setting = "" if re.search(r"^set allow-duplicate-recipes\b", text, re.MULTILINE) else "set allow-duplicate-recipes\n"
-    with tempfile.TemporaryDirectory(prefix="consumer-replay-steps-") as tmp:
+    with replay_scratch.scratch() as tmp:
         overlay = Path(tmp) / "justfile"
         runner_path = Path(tmp) / "runner"
         replay_recipes.runner(runner_path, overlay, tree)

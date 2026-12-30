@@ -8,6 +8,8 @@ import pytest
 from tools.consumer_replay import consumer_replay as cr
 from tools.consumer_replay import replay_steps
 
+pytestmark = pytest.mark.usefixtures("_replay_scratch")
+
 
 @pytest.mark.parametrize(
     ("label", "project", "expected"),
