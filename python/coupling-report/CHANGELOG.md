@@ -4,7 +4,6 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 (see the ledger for why). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).
 
-- Unreleased: typing declarations ⇒ Python 3.12 annotations; generic subscriptions, call arguments and results unchanged.
 
 - 0.3.0: additive  ⇒  `slice_contracts(root, package, config_text, *, source="src", max_depth=2) -> str` (one `protected` contract per folder in a managed region; keeps existing `ignore_imports`); `exception_lists(config_text)`, `check_ceiling(config_text, approved)`, `check_strict(config_text)` (exceptions only shrink, unmatched-ignore = error); depends on `managed-region>=0.2,<1`
 - 0.2.0: breaking (types only)  ⇒  `build_report()` `dict[str, Any]` ⇒ `Report`; `ANTIPATTERNS` `tuple[dict[str, Any], ...]` ⇒ `tuple[Antipattern, ...]`; `render_markdown(report: dict[str, Any])` ⇒ `(report: Report)`

@@ -31,6 +31,8 @@ if TYPE_CHECKING:
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tag_check"))
 import tag_check
 
+from tools.changelog import changelog
+
 SELF = Path(__file__).resolve().relative_to(tag_check.repository(Path(__file__).resolve().parents[2])).as_posix()
 
 
@@ -57,11 +59,33 @@ def cut(repo: Path, name: str, version: str, rev: str, today: date) -> tuple[str
         return f"{name} {version}: no commit on {rev} introduces this version; nothing tagged", False
     if tag_check.versions_at(repo, [(commit, name)])[commit, name] != version:
         return f"{name} {version}: {commit[:12]} does not declare this version; nothing tagged", False
+    if problem := _notes_problem(repo, commit, name, version):
+        return problem, False
     if tag_check.git(repo, "tag", "-a", tag, commit, "-m", f"{name} {version}") is None:
         return f"{tag}: git could not create the tag on {commit[:12]}", False
     if bad := tag_check.pushed_problems(repo, [tag], {}, today):
         return f"{tag}: the tag-only push check refuses it: {'; '.join(bad)}", False
     return f"{tag}: tagged {commit[:12]} (not pushed): git push origin {tag}", True
+
+
+def _notes_problem(repo: Path, commit: str, name: str, version: str) -> str | None:
+    directory = tag_check.revision_members(repo, commit, tag_check.git)[name]
+    paths = tag_check.git(repo, "ls-tree", "-r", "--name-only", commit)
+    if paths is None:
+        return f"{name}: cannot read release notes on {commit}; nothing tagged"
+    text = ""
+    if f"{directory}/CHANGELOG.md" in paths.splitlines():
+        text = tag_check.git(repo, "show", f"{commit}:{directory}/CHANGELOG.md")
+        if text is None:
+            return f"{name}: cannot read CHANGELOG.md; nothing tagged"
+        try:
+            changelog.validate(text)
+        except ValueError as error:
+            return f"{name}: {error}; nothing tagged"
+    pending = any(p.startswith(f"{directory}/changes/") and p.endswith(".md") for p in paths.splitlines())
+    if pending and not re.search(rf"^## {re.escape(version)}[ \t]*$", text, re.MULTILINE):
+        return f"{name}: uncollected changes/*.md on {commit}; collect notes before merging the version bump; nothing tagged"
+    return None
 
 
 def merged_main(repo: Path) -> tuple[str | None, str]:

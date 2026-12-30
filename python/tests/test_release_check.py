@@ -18,7 +18,7 @@ def replayed(monkeypatch: pytest.MonkeyPatch) -> None:
 
 PYPROJECT = '[project]\nname = "blueprint"\nversion = "0.26.0"\n'
 CATALOG = 'name = "blueprint"\nrelease = "blueprint-v0.26.0"\ncapability = "x"\n'
-CHANGELOG = "# Changelog\n\n## Unreleased\n\n- a change\n\n## 0.26.0\n\n- older\n"
+CHANGELOG = "# Changelog\n\n## 0.26.0\n\n- older\n"
 
 
 def nothing(argv: list[str], cwd: Path) -> None:
@@ -61,6 +61,7 @@ def release(tmp_path: Path) -> Path:
     subprocess.run(["git", "init", "-q", "--bare", "--initial-branch=main", str(remote)], check=True)
     write(work, "packages/blueprint/pyproject.toml", PYPROJECT)
     write(work, "packages/blueprint/CHANGELOG.md", CHANGELOG)
+    write(work, "packages/blueprint/changes/a-change.md", "- a change\n")
     write(work, rb.CATALOG_ENTRY, CATALOG)
     write(work, "packages/blueprint/src/blueprint/shelf_sources.toml", "")
     write(work, "packages/child/pyproject.toml", '[project]\nname="child"\nversion="1"\n')
@@ -79,6 +80,14 @@ def test_a_finished_release_commit_is_ready_and_check_changes_nothing(release: P
     assert "ready to tag blueprint-v0.26.1" in capsys.readouterr().out
     assert git(release, "status", "--porcelain") == ""
     assert git(release, "tag", "--list") == ""
+
+
+def test_a_release_with_leftover_fragments_is_refused(release: Path) -> None:
+    write(release, "packages/blueprint/changes/late.md", "- late change\n")
+    commit(release, "late note")
+    assert any("uncollected" in problem for problem in rb.check(release, "0.26.1"))
+    with pytest.raises(SystemExit, match="uncollected"):
+        rb.tag(release, "0.26.1")
 
 
 def test_a_package_that_moved_after_emit_is_caught_before_the_tag_with_the_fix(release: Path, capsys: pytest.CaptureFixture[str]) -> None:

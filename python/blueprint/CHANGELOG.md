@@ -1,31 +1,5 @@
 # Changelog
 
-## Unreleased
-
-- Remove dclint from Compose images checks and profile requirements. Existing consumer pins/config/locks stay harmless for custom recipes. Keep dockerfmt 0.5.4 (1.0.0 changes a2kay verdicts); Compose is host-provided and unpinned. Hadolint stays unchanged.
-
-- Adopted Compose repos plan and apply the missing conftest pin and lock while preserving existing backend locks; HTTPS image resolution uses verified system CA bundles.
-
-- Apply repairs syntax frontend digests over HTTPS and prepares expiring owner questions for unsafe image findings. Published IMAGE_TAG images need no manual pin exemption.
-
-- Docker standard part 1 (ADR 0044): every Compose repo runs the engine's safety policy from `images`, without a deployed
-  trait, and pins conftest. Healthchecks count local Dockerfile inheritance and build targets, including own published
-  `${IMAGE_TAG}` images; additions are checked with their main file. The declared-network rule is removed. Dockerfiles
-  require numbered non-root final users and keep secrets out of ARG/ENV/COPY; `image-pins` also checks `# syntax=` digests.
-  Exceptions use `blueprint exception add override`. Workflow publishing, pin updates, templates and consumer adoption
-  remain later work; dclint and tool versions stay unchanged.
-- Gate lowering shares repository discovery and history across its read-only ledger scans, then discards the scan before writing; later invocations see edits.
-- Refuse new runtime code under `testdata` or `__snapshots__` and new source symlinks, including linked directories and dangling source links. `blueprint apply` freezes comparison-base paths once in `.config/source-paths.json` and lists each entry; the record only shrinks and redirected links need a new allowance. Real snapshots, data, and conventional fixture/eval samples stay exempt.
-- Every authored TS/TSX/CTS/MTS file, including declarations, must belong to a TypeScript program invoked by the gate. Static coverage follows inherited files/include/exclude, relative imports and build references; skipLibCheck stays an owner choice. Apply lists and freezes comparison-base gaps once in `.config/typescript-programs.json`; new gaps need an exact owner approval. Sample data is exempt.
-- Biome hidden-file audits inspect nested configs, double negations and CSS/CTS/MTS include gaps. VCS ignore-file filtering needs approval only when Git ignores a tracked Biome-readable file. Apply preserves harmless VCS settings and repairs actual coverage gaps and size limits below Biome's default.
-- Knip, dependency-cruiser, typos and Hadolint suppressions use exact rule/file approvals. Dependency-cruiser checks global options and severity downgrades, not authored rule predicates; dependency/build-only paths are exempt. Nonliteral rule predicates do not prevent judging literal settings; unreadable judged settings fail normally with their filename. At each newly judged tool's first adoption, apply may extend an existing record only with identical entries from the comparison base when that base has no record key for the tool. Other tools and subsequent adoption remain shrink-only. Affected current checkouts: a2kay gains its Hadolint ignore; ogy gains eight entries; fda-docs-agent gains four Knip and eleven typos entries, all eligible for initial freezing.
-  Plans and apply output list every frozen entry with its rule, file and count, including newly created records.
-- `blueprint apply` repairs worktree and task-lock ignore rules, removes tracked audit leftovers without staging, and formats authored justfiles. Row repairs refuse dirty or protected files before writing; deletion content and formatter inputs are covered by the approval digest.
-- `gate.no-audit-leftovers` no longer reports a tracked report that is already missing from the working tree; one still on disk keeps failing.
-- Hook remedies that wait on the owner's gate-branch decision say so, including backlog hooks, and `apply` runs no row fix for a row held that way. Hook remedies and init plans say that installing or removing hooks changes the git directory every worktree shares.
-- Gate rendering classifies files and discovers stack parts once per invocation; its check shares the expected parts between write-protection preflight and drift. Both judgements and their diagnostics remain; subsequent calls rediscover edits made by apply or other writers.
-- Recipe invocation flags live in their own module; rendered recipes are unchanged.
-
 ## 0.54.0
 
 - Affected repos: a2kay, iorlas-task-loop, ogy, yosefactory ; each fails `hooks.beads-sync` until `blueprint apply`

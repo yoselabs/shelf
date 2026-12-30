@@ -1,0 +1,1 @@
+- A read-only open re-reads `user_version` after seeing a non-empty `sqlite_master`, so a creator committing between the two reads no longer raises `SchemaError` v0.

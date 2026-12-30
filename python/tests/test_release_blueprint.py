@@ -19,7 +19,7 @@ def replayed(monkeypatch: pytest.MonkeyPatch) -> None:
 
 PYPROJECT = '[project]\nname = "blueprint"\nversion = "0.26.0"\n'
 CATALOG = 'name = "blueprint"\nrelease = "blueprint-v0.26.0"\ncapability = "x"\n'
-CHANGELOG = "# Changelog\n\n## Unreleased\n\n- a change\n\n## 0.26.0\n\n- older\n"
+CHANGELOG = "# Changelog\n\n## 0.26.0\n\n- older\n"
 
 
 def committed_repo(monkeypatch: pytest.MonkeyPatch, repo: Path, *, dirty: bool) -> list[tuple[str, ...]]:
@@ -56,6 +56,9 @@ def manifest_repo(tmp_path: Path, changelog: str = CHANGELOG) -> Path:
     (repo / "pyproject.toml").write_text('[tool.uv.workspace]\nmembers = ["packages/*"]\n')
     (repo / "packages" / "blueprint" / "pyproject.toml").write_text(PYPROJECT, encoding="utf-8")
     (repo / "packages" / "blueprint" / "CHANGELOG.md").write_text(changelog, encoding="utf-8")
+    changes = repo / "packages/blueprint/changes"
+    changes.mkdir()
+    (changes / "a-change.md").write_text("- a change\n", encoding="utf-8")
     (repo / "catalog" / "blueprint.toml").write_text(CATALOG, encoding="utf-8")
     policy = repo / "packages/blueprint/src/blueprint/shelf_sources.toml"
     policy.parent.mkdir(parents=True)
@@ -81,8 +84,9 @@ def test_bump_edits_the_three_files_then_runs_the_lock_and_the_projection(tmp_pa
     assert "packages/blueprint/src/blueprint/data/release_inventory.json" in rb.version_files(repo)
 
 
-def test_bump_adds_a_heading_when_the_changelog_has_no_unreleased(tmp_path: Path) -> None:
+def test_bump_adds_an_empty_heading_when_there_are_no_fragments(tmp_path: Path) -> None:
     repo = manifest_repo(tmp_path, "# Changelog\n\n## 0.26.0\n\n- older\n")
+    (repo / "packages/blueprint/changes/a-change.md").unlink()
     rb.bump(repo, "0.26.1", run=lambda argv, cwd: None)
     assert (repo / "packages/blueprint/CHANGELOG.md").read_text(encoding="utf-8").startswith("# Changelog\n\n## 0.26.1\n\n## 0.26.0")
 
