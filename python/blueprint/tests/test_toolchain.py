@@ -9,7 +9,7 @@ from blueprint.toolchain import for_stack
 
 import blueprint
 
-_ENGINE = {"gate_runner", "gate_runner_python", "blueprint", "blueprint.unit_runner"}
+_ENGINE = {"gate_runner", "gate_runner_python", "blueprint", "blueprint.task_sync", "blueprint.unit_runner"}
 _OWNERS = {"toolchain_python.py", "toolchain.py"}
 
 
