@@ -49,6 +49,8 @@ def process_environment(env: Mapping[str, str]) -> dict[str, str]:
         "UV_OFFLINE",
         "UV_NO_GITHUB_FAST_PATH",
         "MISE_TRUSTED_CONFIG_PATHS",
+        "MISE_IGNORED_CONFIG_PATHS",
+        "MISE_SYSTEM_CONFIG_FILE",
         "UV_PYTHON_DOWNLOADS",
         "UV_INSECURE_HOST",
         "NETRC",

@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Apply plans and installs the Python and Node gate dev dependencies from release pins, preserving existing declarations and sources.
+
 ## 0.54.0
 
 - Affected repos: a2kay, iorlas-task-loop, ogy, yosefactory ; each fails `hooks.beads-sync` until `blueprint apply`

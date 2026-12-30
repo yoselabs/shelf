@@ -16,6 +16,7 @@ from blueprint import (
     floor,
     floor_adoption,
     floor_pins,
+    gate_dependencies,
     hook_config,
     init_hooks,
     node_gate,
@@ -250,6 +251,7 @@ def plan_steps(
         steps.append("the justfile parts (.config/blueprint/*.just)")
     if _PYTHON & set(stacks) and _preset_text(repo)[1]:
         steps.append("the linter preset tables absent from pyproject.toml")
+    steps += gate_dependencies.steps(repo)
     steps += _floor_steps(repo, env)
     if _recipes_missing(repo, _kinds(profile)):
         steps.append("the stack's recipe files (tools/, policy/)")
@@ -282,6 +284,9 @@ def _apply(
     if names:
         (repo / "pyproject.toml").write_text(text, encoding="utf-8")
         written.append(f"pyproject.toml ({', '.join(names)})")
+    if any(s.startswith(mise_tool.CONFIG) for s in steps):
+        written += _write_mise(repo, detect(repo, load_state(repo)), env, commands=commands)
+    written += gate_dependencies.write(repo, env, commands=commands)
     if written or any(s.startswith("the justfile") for s in steps):
         written += render.write(repo, taken)
     if _EXTENDS in steps:
@@ -294,8 +299,6 @@ def _apply(
         written += _write_hooks(repo, env, commands=commands)
     if commands and any(s.startswith("beads") for s in steps):
         written += _write_beads(repo, env)
-    if any(s.startswith(mise_tool.CONFIG) for s in steps):
-        written += _write_mise(repo, detect(repo, load_state(repo)), env, commands=commands)
     return written
 
 
@@ -303,6 +306,7 @@ def _preflight(repo: Path, steps: list[str], env: Mapping[str, str], planned_pre
     config.validate_state_move(repo)
     render.preflight(repo, pyproject_text=planned_preset[0] if planned_preset[1] else None)
     targets: list[str] = []
+    targets += list(gate_dependencies.planned(repo))
     if legacy := [name for name in config.state_files(repo) if name != config.STATE_FILE]:
         targets.append(config.STATE_FILE)
         agents_docs.require_removable(repo, legacy[0])
