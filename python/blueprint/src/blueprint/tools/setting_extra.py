@@ -163,7 +163,7 @@ def _setting_children(tool: str, name: str, value: object) -> Iterator[tuple[str
     elif isinstance(value, list):
         for index, item in enumerate(as_list(value)):
             if isinstance(item, _Dynamic):
-                yield f"{tool}.{name}", item
+                yield f"{tool}.{name}.@item", item
                 continue
             if tool == "knip" and isinstance(item, str) and item.startswith("!"):
                 yield f"{tool}.{name}", item
@@ -218,6 +218,19 @@ def output_only(pattern: str) -> bool:
     return all(part in {"node_modules", "dist", "built", "build", "coverage"} for part in cleaned.split("|"))
 
 
+def sensitive_code(key: str) -> bool:
+    tool, *parts = key.split(".")
+    if not parts:
+        return True
+    if parts[-1] == "@item":
+        return tool == "knip"
+    if parts[-1] in {"options", "severity", "forbidden", "allowed", "required", "pathNot"}:
+        return True
+    if tool == "knip":
+        return "rules" in parts or any(part.startswith("ignore") or part in {"exclude", "include"} for part in parts)
+    return "options" in parts and any(part in {"exclude", "doNotFollow", "includeOnly"} for part in parts)
+
+
 def _hadolint_section(section: str, value: str) -> bool:
     return (
         section in {"ignored", "failure-threshold"}
@@ -254,7 +267,7 @@ def _hadolint(text: str) -> Iterator[tuple[str, str]]:
             yield f"hadolint.{section}", stripped[1:].strip().strip("\"'")
 
 
-def entries(name: str, text: str) -> Iterator[tuple[str, str | _Dynamic]]:
+def _extra_entries(name: str, text: str) -> Iterator[tuple[str, str | _Dynamic]]:
     if name == "package.json":
         data = json.loads(text)
         if isinstance(data, dict):
@@ -274,3 +287,13 @@ def entries(name: str, text: str) -> Iterator[tuple[str, str | _Dynamic]]:
         for match in re.finditer(r"(?m)^\s*#\s*hadolint\s+(?:global\s+)?ignore\s*=\s*([^\n]+)", text):
             for code in match[1].split(","):
                 yield "hadolint.ignore", code.strip()
+
+
+def entries(name: str, text: str) -> Iterator[tuple[str, str | Skipped]]:
+    for key, value in _extra_entries(name, text):
+        if isinstance(value, str):
+            yield key, value
+        elif sensitive_code(key):
+            yield key, f"code:{value.expression}"
+        else:
+            yield key, Skipped(key, value.expression)

@@ -44,16 +44,10 @@ def _setting_entries(repo: Path, files: FileListing | None) -> Iterable[tuple[st
 
 def skipped(repo: Path, files: FileListing | None = None) -> dict[Key, str]:
     return {
-        (f"{setting_ignores.PREFIX}{entry.key}", name): f"{name}: skipped {entry.key}: code cannot be read as a plain value"
+        (f"{setting_ignores.PREFIX}{entry.key}", name): f"{name}: not read {entry.key}: code cannot be read as a plain value"
         for name, entry in _setting_entries(repo, files)
         if isinstance(entry, setting_extra.Skipped)
     }
-
-
-def covered(key: Key, skipped: Iterable[Key]) -> bool:
-    rule, path = key
-    name = rule.partition("=")[0]
-    return any(path == file and (name == prefix or name.startswith(f"{prefix}.")) for prefix, file in skipped)
 
 
 def _approved_for_the_floor(repo: Path, found: Key, granted: Mapping[tuple[str, str], int]) -> bool:
