@@ -4,7 +4,7 @@ AI-facing only: one line per contract-shape change, arrow notation.
 
 ## 0.22.1
 
-- A gate slot whose holder was recorded from another pid namespace (a sandboxed gate) is no longer judged gone by its pid, so a waiting gate does not run past a live one (needs process-lock 0.9.0).
+- A gate slot whose holder, and a queue ticket whose owner, was recorded from another pid namespace (a sandboxed gate) is no longer judged gone by its pid; tickets gain `ns` (needs process-lock 0.9.0).
 
 ## 0.22.0
 

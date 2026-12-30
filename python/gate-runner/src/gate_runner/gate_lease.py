@@ -13,7 +13,7 @@ from typing import TYPE_CHECKING
 from any_agent_session import current
 from any_lease import LeaseCancelledError, Leases, LeaseTimeoutError, OwnLimit, Waiting
 from child_env import NotFound, find
-from process_lock import holder_alive
+from process_lock import holder_alive, pid_namespace
 from stream_proc import alive
 
 from gate_runner.errors import GateError, StoppedError
@@ -143,7 +143,7 @@ def cpu_share(cpus: int, env: Mapping[str, str]) -> int | None:
 
 
 def queue_order(root: Path, *, now: float) -> list[Path]:
-    return order(root, now=now, alive=alive)
+    return order(root, now=now, alive=alive, namespace=pid_namespace())
 
 
 @contextmanager
@@ -180,7 +180,16 @@ def _suite_slot(root: Path, *, slots: int | None, env: Mapping[str, str], label:
     try:
         queue.mkdir(parents=True, exist_ok=True)
         ticket.write_text(
-            json.dumps({"pid": os.getpid(), "created": time.time(), "seconds": estimate, "background": background, "priority": priority})
+            json.dumps(
+                {
+                    "pid": os.getpid(),
+                    "ns": pid_namespace(),
+                    "created": time.time(),
+                    "seconds": estimate,
+                    "background": background,
+                    "priority": priority,
+                }
+            )
         )
     except OSError as error:
         say(f"test queue unavailable: {error}; using the test lease")

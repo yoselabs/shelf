@@ -29,7 +29,8 @@ class Holder:
     ns: str | None = None
 
 
-def _pid_namespace() -> str | None:
+def pid_namespace() -> str | None:
+    """The pid namespace this process is in, as a record can name it; None where the OS has none."""
     try:
         return os.readlink("/proc/self/ns/pid")
     except OSError:
@@ -42,7 +43,7 @@ def holder_alive(who: Holder) -> bool:
     A holder recorded from another pid namespace (a sandboxed gate) wrote a pid that means nothing here: that number may name
     some unrelated process, or none. The flock is the authority for such a holder, so it is never judged gone by its pid.
     """
-    mine = _pid_namespace()
+    mine = pid_namespace()
     if who.ns is not None and mine is not None and who.ns != mine:
         return True
     return alive(who.pid, who.start)
@@ -270,7 +271,7 @@ def _write(fd: int, record: dict[str, object]) -> None:
     body = {"pid": os.getpid(), "created": time.time(), **record}
     if (token := proc_start(os.getpid())) is not None:
         body["start"] = token
-    if (namespace := _pid_namespace()) is not None:
+    if (namespace := pid_namespace()) is not None:
         body["ns"] = namespace
     data = json.dumps(body).encode()
     os.pwrite(fd, data, 0)
@@ -301,4 +302,4 @@ def _parse(raw: bytes) -> Holder | None:
     )
 
 
-__all__ = ["Holder", "LockHeldError", "Probe", "ProcessLock", "Waiting", "held", "holder", "holder_alive", "probe"]
+__all__ = ["Holder", "LockHeldError", "Probe", "ProcessLock", "Waiting", "held", "holder", "holder_alive", "pid_namespace", "probe"]

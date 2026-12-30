@@ -6,7 +6,7 @@ import os
 from typing import TYPE_CHECKING
 
 import pytest
-from process_lock import Holder, LockHeldError, ProcessLock, holder, holder_alive
+from process_lock import Holder, LockHeldError, ProcessLock, holder, holder_alive, pid_namespace
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -61,3 +61,7 @@ def test_a_lock_held_by_a_dead_pid_of_this_namespace_is_still_broken(tmp_path: P
             assert lock.path == path.resolve()
     finally:
         os.close(fd)
+
+
+def test_pid_namespace_names_this_process_namespace() -> None:
+    assert pid_namespace() == os.readlink(NAMESPACE)
