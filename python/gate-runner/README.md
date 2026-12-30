@@ -77,7 +77,11 @@ python -m gate_runner_python plan --plan | python -m gate_runner test --receipts
 The plan is `unit<TAB>key` per line on stdin (empty key: never skipped). A unit whose key has a receipt is skipped; the rest are appended to
 the runner command (after `--`: any command that takes the units last and exits 0 when they are green) and run under a lease (`--slots`,
 default 1, so gates started at once queue and say who holds the slot) and under `--wall` and `--idle` limits that stop the runner's whole
-process tree. Each unit is recorded when the runner exits 0. Exit 0: green or nothing to run; 1: the runner failed or was stopped; 2: usage.
+process tree. Each unit is recorded when the runner exits 0, unless it reports nonjudgment by writing a reason to
+`$GATE_RUNNER_UNJUDGED`. Nonjudgment withholds every suite pass from that invocation, even explicitly reported passes,
+and propagates to step receipts and the whole-gate receipt used by pre-push. The gate log records an incomplete verdict.
+Matching older suite, step and gate pass keys are discarded, so restarting cannot revive the evidence withheld by that run.
+Exit 0: green, not judged, or nothing to run; 1: the runner failed or was stopped; 2: usage.
 The core knows no language: the Python adapter's runner is `python -m gate_runner_python run` (pytest in parallel, serial and quarantine
 stages); a .NET one would wrap `dotnet test`.
 

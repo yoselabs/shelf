@@ -63,7 +63,19 @@ runners launched inside tests cannot append pool decisions to the outer gate's h
 
 Set pytest's `test_budget_s` to the repo's single call-phase CPU limit (the shelf uses 10 seconds), including subprocesses.
 An over-limit passing test reruns once at session end, after all xdist workers stop, in a subprocess without xdist workers.
-A rerun that exceeds the same limit or fails makes the run fail and prevents a pass receipt. `slow` never raises the limit;
+Before the reruns, wait at most 30 seconds for a quiet machine, polling every two seconds. Each rerun gets fresh activity
+samples immediately before launch and after exit, using `gate_runner.cpu_activity.measure` over the available affinity CPUs.
+More than half those cores busy means overloaded: half the capacity stays free as headroom. Samples use fresh temporary
+cache paths and run without the rerun process, excluding its CPU use. The wait is bounded once per session, not once per test.
+If either sample is overloaded and the rerun fails only its CPU limit, name that test **not judged: machine overloaded** in
+the summary. This does not fail the run, but withholds suite receipts, coverage unit caches, release full-pass evidence,
+step receipts and the whole-gate pass used by pre-push. The next run judges the suite again, without a failed-node shortcut.
+A quiet rerun over the same limit still fails, with no multiplier. Assertions, errors, crashes and timeouts still fail under
+load; under-limit reruns still pass. A failed load measurement is reported and retains the strict CPU judgment. Fresh CPU
+counters currently require Linux `/proc/stat`; other systems report the unavailable probe and judge strictly. Historical
+load averages include the rerun's subprocess tree, so they cannot safely replace fresh samples. Low free memory or occupied
+swap alone does not establish current contention and is not an overload signal.
+The load probe, pause, monotonic clock and rerun executor are injected for deterministic tests. `slow` never raises the limit;
 `GATE_TEST_BUDGET` controls only Hypothesis deadlines: ordinary runs disable them, strict runs retain them.
 Wall-clock stage and test timeouts catch hangs.
 

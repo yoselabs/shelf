@@ -112,6 +112,12 @@ class Receipts:
     def remembers(self, name: str) -> bool:
         return bool(self._recorded_passes().get(name))
 
+    def discard(self, key: str) -> None:
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        with self._locked():
+            receipts = {name: [found for found in keys if found != key] for name, keys in self._recorded_passes().items()}
+            self._write(receipts, self._failures())
+
     def record(self, name: str, key: str) -> tuple[str, ...]:
         self._path.parent.mkdir(parents=True, exist_ok=True)
         with self._locked():

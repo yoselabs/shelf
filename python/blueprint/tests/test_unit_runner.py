@@ -16,6 +16,26 @@ if TYPE_CHECKING:
     from blueprint.testing import Repo
 
 
+def test_an_overloaded_unit_keeps_no_coverage_or_pass_receipt(repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    passed = tmp_path / "passed"
+    unjudged = tmp_path / "unjudged"
+    monkeypatch.setenv("GATE_RUNNER_PASSED", str(passed))
+    monkeypatch.setenv("GATE_RUNNER_UNJUDGED", str(unjudged))
+    config = gate_units.Config((gate_units.Unit("app", ("tests",)),), coverage="coverage")
+
+    def execute(*_args: object, **_kwargs: object) -> Outcome:
+        return Outcome((Stage("parallel", 0, 0.0, None),), tests=1, not_judged=("tests/test_app.py::test_used",))
+
+    cache = tmp_path / "cache"
+    keys = {"app": "a" * unit_runner.KEY_LENGTH}
+    cache.mkdir()
+    unit_runner.data_file(cache, "app", keys["app"]).write_text("older coverage")
+    assert unit_runner.run_units(repo.root, cache, config, ["tests"], [], whole=False, unit_keys=keys, execute=execute) == 0
+    assert not passed.exists()
+    assert not unit_runner.data_file(cache, "app", keys["app"]).exists()
+    assert unjudged.read_text()
+
+
 @pytest.mark.parametrize("mode", ["coverage", "pytest-cov"])
 @pytest.mark.parametrize("subprocesses", [False, True])
 def test_worker_coverage_matches_serial_with_subprocesses_and_lanes(
@@ -83,10 +103,14 @@ def test_cpu_retry_keeps_worker_coverage_and_awards_the_unit(
     repo.write("app/__init__.py", "def used():\n    return 1\n")
     repo.write(
         "conftest.py",
-        "from gate_runner_python import cli_budget\n"
+        "import pytest\nfrom gate_runner.machine_load import QuietMachine\n"
+        "from gate_runner_python.cli_budget import BudgetReruns\n"
+        "@pytest.hookimpl(trylast=True)\n"
         "def pytest_configure(config):\n"
         "    cost = 1. if config.getoption('--gate-budget-rerun', default=False) else 11.\n"
-        "    cli_budget._cpu_seconds = iter([0., cost]).__next__\n",
+        "    config.pluginmanager.unregister(name='gate-budget-reruns')\n"
+        "    reruns = BudgetReruns(config, machine=QuietMachine(lambda: False), cpu_seconds=iter([0., cost]).__next__)\n"
+        "    config.pluginmanager.register(reruns, 'gate-budget-reruns')\n",
     )
     repo.write(
         "tests/test_app.py",

@@ -1,0 +1,2 @@
+- Rerun CPU overruns after a bounded quiet-machine wait; report overloaded CPU-only reruns per test as not judged without failing them or awarding receipts.
+- Preserve strict quiet-machine limits and all other failures; keep deferred tests out of successful reruns and failed-node retry shortcuts.

@@ -64,6 +64,7 @@ class SlotSession:
             **scrub(self.env),
             "GATE_RUNNER_PASSED": str(passed),
             "GATE_RUNNER_FAILURES": str(passed.with_suffix(".failures.json")),
+            "GATE_RUNNER_UNJUDGED": str(passed.with_suffix(".unjudged")),
             "GATE_LEASE_ROOT": str(root),
             "GATE_TEST_SLOTS": str(slots),
             "GATE_RUNNER_TEST_PID": str(os.getpid()),

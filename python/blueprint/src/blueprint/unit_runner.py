@@ -25,7 +25,7 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from gate_runner.suite_results import pytest_unfiltered
+from gate_runner.suite_results import not_judged, pytest_unfiltered
 from gate_runner_python.stages import RELEASE_CAP, Outcome, run_tests
 
 from blueprint import gate_units, toolchain
@@ -176,9 +176,12 @@ class _Units:
             unfiltered = pytest_unfiltered(env)
             if unfiltered:
                 self.reports.failures(todo, outcome.failed)
+            if outcome.not_judged:
+                not_judged(env, "not judged: machine overloaded: " + ", ".join(outcome.not_judged))
+                data_file(self.cache, unit.name, key).unlink(missing_ok=True)
             if not outcome.ok or (not outcome.tests and self.whole):
                 return _NO_TESTS if outcome.ok else 1
-            if not unfiltered:
+            if outcome.not_judged or not unfiltered:
                 return 0
             filtered = any(arg not in {"--maxfail=0", "--maxfail=1"} for arg in self.pytest_args)
             if filtered:

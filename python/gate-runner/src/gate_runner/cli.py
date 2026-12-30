@@ -67,14 +67,15 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, TextIO
 
-from gate_runner import budget, history, inputs, reads, suite_results
+from gate_runner import budget, history, inputs, reads
 from gate_runner import opens as step_opens
 from gate_runner.capped import capped_parser, run_capped
 from gate_runner.cli_changed import run_changed
 from gate_runner.cli_history import history_parser, run_history
+from gate_runner.cli_state import finish_gate, receipts_for, run_events, run_state
 from gate_runner.cli_steps import steps_parser
+from gate_runner.cli_test import PlanError, parse_plan, run_test
 from gate_runner.compact import outline
-from gate_runner.errors import GateError
 from gate_runner.gate_lease import (
     BUSY,
     REPEAT_WAIT_NOTICE,
@@ -88,41 +89,22 @@ from gate_runner.gate_lease import (
 )
 from gate_runner.git_env import clear_git_location
 from gate_runner.notice import descriptor
-from gate_runner.pre_push import PrePush, run_pre_push
 from gate_runner.receipts import Receipts
 from gate_runner.recorder import recorder
-from gate_runner.release_env import forget_retry, notice_reused
 from gate_runner.runlog import RunLog, open_run
 from gate_runner.runner import RUNNER_IDLE_S, RUNNER_STALL_S
 from gate_runner.scope import member_invocation, scope_steps
-from gate_runner.slot_session import RunArguments, SlotSession, test_signals
-from gate_runner.state import GateState, common_dir
-from gate_runner.steps import Step, run_and_report
+from gate_runner.slot_session import SlotSession, test_signals
+from gate_runner.state import GateState
+from gate_runner.steps import run_and_report
 from gate_runner.stop import stop_on_terminate
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
-__all__ = ["REPEAT_WAIT_NOTICE", "main", "notice", "parse_plan", "wait_message"]
+__all__ = ["REPEAT_WAIT_NOTICE", "PlanError", "main", "notice", "parse_plan", "wait_message"]
 
 GATE = "check"
-
-
-class PlanError(GateError, ValueError):
-    pass
-
-
-def parse_plan(text: str) -> list[tuple[str, str]]:
-    plan: list[tuple[str, str]] = []
-    for number, line in enumerate(text.splitlines(), start=1):
-        if not line.strip():
-            continue
-        fields = line.split("\t")
-        if len(fields) > 2:
-            message = f"plan line {number} has {len(fields)} fields, want path or path<TAB>key"
-            raise PlanError(message)
-        plan.append((fields[0], fields[1] if len(fields) == 2 else ""))
-    return plan
 
 
 def notice(text: str) -> None:
@@ -139,13 +121,6 @@ def notice(text: str) -> None:
     sys.stderr.flush()
 
 
-def _receipts(given: str | None, repo: Path) -> Receipts | None:
-    run = os.environ.get("GATE_DETAIL_DIR") or f"{time.strftime('%Y%m%d-%H%M%S')}-{os.getpid()}"
-    shared = Path(given) if given else common_dir(repo, os.environ)
-    path = shared if given else shared / "gate-receipts.json" if shared else None
-    return Receipts(path, run=run) if path is not None else None
-
-
 def _show(line: str) -> None:
     sys.stdout.write(line)
     sys.stdout.flush()
@@ -155,64 +130,6 @@ def _lease_root(given: str | None) -> Path:
     if given:
         return Path(given)
     return default_root(os.environ)
-
-
-def _test(args: RunArguments, stdin: TextIO, session: SlotSession) -> int:
-    if not args.runner:
-        notice("test: give the runner command after --")
-        return 2
-    try:
-        plan = parse_plan(stdin.read())
-    except PlanError as err:
-        notice(str(err))
-        return 2
-    receipts = _receipts(args.receipts, Path(args.cwd).resolve())
-    if receipts is None:
-        notice("not in a git repository: give --receipts")
-        return 2
-    if not plan:
-        notice("test: the plan holds 0 suites: nothing judged, so this run records no pass")
-        GateState(Path(args.cwd).resolve(), receipts, os.environ).unjudged("test planned 0 suites")
-    return _run_planned(args, plan, receipts, session)
-
-
-def _run_planned(args: RunArguments, plan: list[tuple[str, str]], receipts: Receipts, session: SlotSession) -> int:
-    if not suite_results.pytest_unfiltered(session.env):
-        plan = [(path, "") for path, _ in plan]
-    reported = 0
-
-    def left() -> list[tuple[str, str]]:
-        nonlocal reported
-        todo = [(path, key) for path, key in plan if not (key and receipts.has(path, key))]
-        if len(plan) - len(todo) > reported:
-            reported = len(plan) - len(todo)
-            notice(f"{reported} suite(s) skipped, unchanged since they passed")
-            receipts.report_reused(plan, todo, notice)
-            notice_reused(plan, todo, os.environ, notice)
-        return todo
-
-    if not left():
-        session.record(wait=0.0, ran=0, total=len(plan))
-        notice("nothing to run")
-        return 0
-    began = time.monotonic()
-    with tempfile.TemporaryDirectory() as scratch:
-        passed = Path(scratch) / "passed"
-        todo, outcome = session.run(args, left, passed, len(plan))
-        results = suite_results.SuiteResults.read(passed, outcome)
-    if outcome is None:
-        notice("nothing to run")
-        return 0
-    skipped, secs = len(plan) - len(todo), time.monotonic() - began
-    notice(f"test: ran {len(todo)} of {len(plan)} suite(s), {skipped} unchanged since they passed -- {secs:.0f}s")
-    if outcome.stopped:
-        forget_retry(os.environ)
-        if outcome.stopped == "stall":
-            notice(f"no output and no CPU for {args.stall:g} s; process tree stopped")
-        else:
-            notice(f"the runner was stopped by the {outcome.stopped} limit")
-    results.record(receipts, todo, outcome, notice)
-    return 0 if outcome.ok else 1
 
 
 def _say(line: str) -> None:
@@ -229,7 +146,7 @@ def _decide(
 
 
 def _plan(args: argparse.Namespace, repo: Path) -> int:
-    receipts = _receipts(None, repo)
+    receipts = receipts_for(None, repo)
     skip, why = _decide(args, repo, receipts, inputs.files_of(repo, os.environ) if receipts is not None else None)
     for name in args.names:
         _show((skip[name] if name in skip else why.get(name, f"run {name}")) + "\n")
@@ -276,12 +193,12 @@ def _steps(args: argparse.Namespace) -> int:
             _say(f"gate: run from {project}/: only the {project} project's steps")
         else:
             _say(f"gate: run from {project}/: only the {project} project's steps; no pass is recorded for the whole tree")
-            GateState(repo, _receipts(None, repo) or Receipts(Path(os.devnull)), os.environ).unjudged(
+            GateState(repo, receipts_for(None, repo) or Receipts(Path(os.devnull)), os.environ).unjudged(
                 f"only the {project} project was judged"
             )
     if args.plan:
         return _plan(args, repo)
-    args.receipts = None if partial else _receipts(None, repo)
+    args.receipts = None if partial else receipts_for(None, repo)
     if _green_tree(args, repo):
         return 0
     run = open_run(repo, os.environ, argv=["python", "-m", "gate_runner", *args.argv], runner=args.runner)
@@ -347,20 +264,14 @@ def _gate_held(
     hooked = step_opens.prepare(Path(folder)) if args.opens or args.reads else None
     counted = hooked if args.opens else None
     step_env = {**env, "GATE_READS_ROOT": reads.root_env(repo)} if args.reads else env
+    step_env = {**step_env, "GATE_RUNNER_UNJUDGED": str(Path(folder) / "unjudged")}
     if args.invoked_from and not args.all:
         step_env = {**step_env, "GATE_INVOKED_FROM": str(Path(args.invoked_from).resolve())}
     if run is not None:
         step_env = {**step_env, "GATE_DETAIL_DIR": str(run.folder)}
         run.plan(args.names, skip, why)
 
-    def began(name: str) -> None:
-        if run is not None and name not in skip:
-            run.mark(name, "running")
-
-    def ended(step: Step) -> None:
-        if run is not None and step.name not in skip:
-            run.step_finished(step)
-
+    began, ended = run_events(run, skip)
     gate_budget, source = _budget(args, run, [n for n in args.names if n not in skip])
     code = 1
     try:
@@ -402,37 +313,12 @@ def _gate_held(
         if run is not None:
             run.finish("interrupted")
         raise
-    if run is not None:
-        run.finish("ok" if code == 0 else f"FAIL (exit {code})")
-        if code == 0 and (unproven := run.skipped_unproven()):
-            _say(f"gate: exit 0 but {', '.join(unproven)} were skipped without a receipt: the run is {run.verdict}, not a pass")
-            return 1
-    return code
+    return finish_gate(run, code, Path(folder) / "unjudged", _say)
 
 
 def _budget(args: argparse.Namespace, run: RunLog | None, ran: Sequence[str]) -> tuple[float, str]:
     rows = history.read(run.root) if run is not None and args.gate_budget is None else []
     return budget.gate_budget(args.gate_budget, rows, ran)
-
-
-def _state(args: argparse.Namespace, stdin: TextIO) -> int:
-    repo = Path(args.repo).resolve()
-    receipts = _receipts(args.receipts, repo)
-    if args.command == "pre-push":
-        return run_pre_push(PrePush(repo, receipts, args.gate, args.cmd, args.runner, os.environ, notice), stdin)
-    if receipts is None:
-        return 0
-    gate = GateState(repo, receipts, os.environ)
-    if args.command == "start":
-        gate.start()
-    elif args.command == "unjudged":
-        gate.unjudged(args.reason)
-    elif (reason := gate.unjudged_reason()) is not None:
-        gate.passed(args.gate)
-        notice(f"judged nothing ({reason}): nothing recorded for `{args.gate}`")
-    elif not gate.passed(args.gate):
-        notice(f"the tree did not stay as `start` noted it, or no start was noted: nothing recorded for `{args.gate}`")
-    return 0
 
 
 def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None) -> int:
@@ -490,7 +376,7 @@ def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None) -> i
     if args.command == "capped":
         return run_capped(args)
     if args.command != "test":
-        return _state(args, stdin if stdin is not None else sys.stdin)
+        return run_state(args, stdin if stdin is not None else sys.stdin, notice)
     return _testing(args, stdin if stdin is not None else sys.stdin)
 
 
@@ -498,4 +384,4 @@ def _testing(args: argparse.Namespace, stdin: TextIO) -> int:
     stop = threading.Event()
     with test_signals(stop), SlotSession(notice, _show, dict(os.environ), stop=stop) as session:
         args.runner = args.runner[1:] if args.runner[:1] == ["--"] else args.runner
-        return _test(args, stdin, session)
+        return run_test(args, stdin, session, receipts_for)

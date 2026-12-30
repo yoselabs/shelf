@@ -22,7 +22,11 @@ def recorder(
     stable = inputs.step_keys(repo, tuple(inputs.declared(repo)), before, env) if before is not None and receipts is not None else {}
 
     def record(report: Report) -> None:
-        if receipts is None or before is None or GateState(repo, receipts, env).unjudged_reason() is not None:
+        if receipts is None or before is None:
+            return
+        if GateState(repo, receipts, env).unjudged_reason() is not None:
+            for found in stable.values():
+                receipts.discard(found)
             return
         passed = [step.name for step in report.steps if recordable(step)]
         after = inputs.files_of(repo, env) if passed else None

@@ -42,6 +42,28 @@ def test_nothing_is_remembered_before_anything_is_recorded(receipts: Receipts) -
     assert not receipts.has("tests", "k1")
 
 
+def test_an_unjudged_success_awards_no_suite_receipts(receipts: Receipts, tmp_path: Path) -> None:
+    passed = tmp_path / "passed"
+    passed.write_text("tests\n")
+    passed.with_suffix(".unjudged").write_text("not judged: machine overloaded\n")
+    results = SuiteResults.read(passed, RunResult(0, None))
+    assert results.not_judged
+    results.record(receipts, [("tests", "key")], RunResult(0, None), lambda _line: None)
+    assert not receipts.has("tests", "key")
+
+
+def test_discarding_a_key_preserves_other_inputs_and_failure_history(receipts: Receipts) -> None:
+    receipts.record("tests", "other")
+    receipts.record_failure("tests", "current", ["test_bad"])
+    receipts.record("tests", "current")
+    receipts.record("types", "current")
+    receipts.discard("current")
+    assert receipts.has("tests", "other")
+    assert not receipts.has("tests", "current")
+    assert not receipts.has("types", "current")
+    assert receipts.record("tests", "current") == ("test_bad",)
+
+
 def test_the_oldest_keys_of_a_name_are_forgotten_past_the_keep_limit(receipts: Receipts) -> None:
     for number in range(5):
         receipts.record("tests", f"k{number}")

@@ -158,12 +158,13 @@ class Outcomes:
         if self.config.stash.get(budget.RETRY_ERROR, False):
             self.clean = False
         resolved = self.config.stash.get(budget.RETRY_PASSED, set())
+        not_judged = self.config.stash.get(budget.RETRY_NOT_JUDGED, set())
         self.cpu_pending.difference_update(resolved)
         for nodeid in resolved:
             if isinstance(nodeid, str):
                 self._progress(nodeid)
         self.selected.update(item.nodeid for item in session.items)
-        bad = self.failed | (self.selected - self.finished)
+        bad = self.failed | (self.selected - self.finished) | not_judged
         files = sorted({str(self.root / nodeid.split("::")[0]) for nodeid in bad})
         self.path.write_text(
             json.dumps(
@@ -173,6 +174,7 @@ class Outcomes:
                     "selected": len(self.selected),
                     "complete": not (self.selected - self.finished),
                     "failed": sorted(self.failed),
+                    "not_judged": sorted(not_judged),
                     "maxfail": bool(session.config.option.maxfail and session.testsfailed >= session.config.option.maxfail),
                 }
             ),

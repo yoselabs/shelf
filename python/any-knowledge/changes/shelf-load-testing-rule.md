@@ -1,0 +1,1 @@
+- Define quiet-machine CPU reruns and overloaded nonjudgment without suite, coverage, release or gate pass receipts in the testing rule template.
