@@ -9,6 +9,7 @@ from fnmatch import fnmatch
 from typing import TYPE_CHECKING
 
 from blueprint.model import as_list, toml_table, walk, without_git_location
+from blueprint.model_walk import walk_memo
 from blueprint.project_roots import Manifest, Root, Workspace, grouped
 from blueprint.sample_data import position
 from blueprint.tools import languages
@@ -31,6 +32,16 @@ class Project:
     folder: str
     languages: tuple[str, ...]
     workspace: str = ""
+
+
+@dataclass(frozen=True)
+class _Roots:
+    value: tuple[Root, ...]
+
+
+@dataclass(frozen=True)
+class _Projects:
+    value: tuple[Project, ...]
 
 
 def _workspace_toml(path: Path) -> dict[str, object]:
@@ -123,6 +134,18 @@ def _matches(folder: str, globs: list[str]) -> bool:
 
 
 def roots(repo: Path, skip: tuple[str, ...] = ()) -> tuple[Root, ...]:
+    memo = walk_memo()
+    key = (f"project-roots:{skip!r}", repo)
+    known = None if memo is None else memo.get(key)
+    if isinstance(known, _Roots):
+        return known.value
+    found = _discover_roots(repo, skip)
+    if memo is not None:
+        memo[key] = _Roots(found)
+    return found
+
+
+def _discover_roots(repo: Path, skip: tuple[str, ...]) -> tuple[Root, ...]:
     candidates = [
         (path.parent.relative_to(repo).as_posix(), language)
         for language, manifest in MANIFESTS
@@ -158,6 +181,18 @@ def python_tool_only(repo: Path, root: Root, found: tuple[Root, ...]) -> bool:
 
 
 def discover(repo: Path, skip: tuple[str, ...] = ()) -> tuple[Project, ...]:
+    memo = walk_memo()
+    key = (f"projects:{skip!r}", repo)
+    known = None if memo is None else memo.get(key)
+    if isinstance(known, _Projects):
+        return known.value
+    found = _discover(repo, skip)
+    if memo is not None:
+        memo[key] = _Projects(found)
+    return found
+
+
+def _discover(repo: Path, skip: tuple[str, ...]) -> tuple[Project, ...]:
     languages: dict[str, list[str]] = {}
     for root in roots(repo, skip):
         for folder in (root.folder, *root.members):

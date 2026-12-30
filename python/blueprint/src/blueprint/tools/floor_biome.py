@@ -35,6 +35,7 @@ _LIMITS = {"noExcessiveCognitiveComplexity": "maxAllowedComplexity", "useMaxPara
 _LINE_WIDTH = "lineWidth"
 _OFF = "off"
 _WHY = "can switch off or narrow a rule"
+_DEFAULT_MAX_SIZE = 1048576
 
 
 def pinned_tool(key: str) -> bool:
@@ -129,6 +130,9 @@ def _section(key: str, value: object, base: dict[str, object], prefix: str) -> I
         yield from _assist(value, prefix)
     elif key == "files":
         yield from ((f"{prefix}files.{name}", _WHY) for name in toml_table(value) if name not in _FILES)
+        size = toml_table(value).get("maxSize", _DEFAULT_MAX_SIZE)
+        if not isinstance(size, int) or size < _DEFAULT_MAX_SIZE:
+            yield f"{prefix}files.maxSize", "drops files below Biome's default size limit"
     elif key == "css":
         yield from ((f"{prefix}css.{name}", _WHY) for name in toml_table(value) if name != "parser")
 

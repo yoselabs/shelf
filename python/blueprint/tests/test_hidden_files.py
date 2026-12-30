@@ -12,9 +12,11 @@ from hypothesis import given
 from hypothesis import strategies as st
 from python.blueprint.tests.apply_plan_support import audit_checks, fake_the_cli_tools
 
-from blueprint import hidden_files, status
+from blueprint import allow_cleanup, hidden_files, status
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from blueprint.testing import Repo
 
 _ROW = "stack.hidden-files"
@@ -274,6 +276,42 @@ def test_a_biome_negation_of_a_lock_file_is_not_listed(repo: Repo) -> None:
     assert _problems(repo) == []
 
 
+@pytest.mark.parametrize("config", ["biome.json", "biome.jsonc"])
+@pytest.mark.parametrize("negation", ["!", "!!"])
+def test_a_nested_biome_exclusion_of_authored_code_needs_a_reason(repo: Repo, config: str, negation: str) -> None:
+    _node_ui(repo, '{"files": {"includes": ["**"]}}', {"src/private/a.ts": "export const a: any = 1;\n"})
+    repo.write(
+        f"ui/src/{config}",
+        '{"root": false, "files": {"includes": ["**", "' + negation + 'private/**"]}}',
+    )
+    assert any("ui/src/private" in problem and "biome" in problem for problem in _problems(repo))
+
+
+@pytest.mark.parametrize(
+    ("suffix", "violation"),
+    [
+        ("css", "a { color: red; color: blue; }\n"),
+        ("cts", "export const a: any = 1;\n"),
+        ("mts", "export const a: any = 1;\n"),
+        ("json", '{"a": 1, "a": 2}\n'),
+        ("js", "debugger;\n"),
+    ],
+)
+def test_a_biome_positive_include_gap_covers_each_authored_language(repo: Repo, suffix: str, violation: str) -> None:
+    _node_ui(repo, '{"files": {"includes": ["src/**"]}}', {f"styles/a.{suffix}": violation})
+    assert any("ui/styles" in problem and "biome" in problem for problem in _problems(repo))
+
+
+@pytest.mark.parametrize("negation", ["!", "!!"])
+def test_a_biome_negation_of_authored_code_needs_a_reason(repo: Repo, negation: str) -> None:
+    _node_ui(
+        repo,
+        '{"files": {"includes": ["**", "' + negation + 'private/**"]}}',
+        {"private/a.ts": "export const a: any = 1;\n"},
+    )
+    assert any("ui/private" in problem and "biome" in problem for problem in _problems(repo))
+
+
 def test_an_exclusion_that_matches_no_file_is_not_listed(repo: Repo) -> None:
     repo.write(".gitignore", ".dev/\n")
     repo.write(".dev/cache.py", "")
@@ -363,19 +401,7 @@ def test_hidden_output_needs_no_exception_only_when_the_gate_proves_it(repo: Rep
     ].evidence
 
 
-@pytest.mark.parametrize(
-    ("spelling", "newline"),
-    [("inline", "\r\n")]
-    + [
-        (spelling, newline)
-        for spelling, newline in (("inline", "\n"), ("table", "\n"), ("table", "\r\n"), ("dotted", "\n"), ("dotted", "\r\n"))
-    ],
-)
-def test_apply_deletes_recognised_allow_entries_preserving_every_other_byte(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch, newline: str, spelling: str
-) -> None:
-    audit_checks(monkeypatch, _ROW, "layout.exceptions-confirmed")
-    fake_the_cli_tools(repo, monkeypatch)
+def _allow_entries(repo: Repo, spelling: str, newline: str) -> tuple[Path, bytes, bytes]:
     repo.write("pyproject.toml", _PYPROJECT)
     repo.write(".config/mise.toml", "[tools]\n")
     repo.declare_module("frontend")
@@ -417,6 +443,13 @@ def test_apply_deletes_recognised_allow_entries_preserving_every_other_byte(
     path = repo.write(hidden_files.ALLOW_FILE, "")
     original = (prefix + dead + suffix).replace("\n", newline).encode()
     path.write_bytes(original)
+    return path, original, (prefix + suffix).replace("\n", newline).encode()
+
+
+def test_apply_deletes_recognised_allow_entries_preserving_every_other_byte(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    audit_checks(monkeypatch, _ROW, "layout.exceptions-confirmed")
+    fake_the_cli_tools(repo, monkeypatch)
+    path, original, expected = _allow_entries(repo, "inline", "\r\n")
     planned = status.judged(repo.root, repo.env, audit=False, concern=None)
     found = status.build(repo.root, repo.env, planned.run, planned.fixable)
     assert path.read_bytes() == original
@@ -427,4 +460,25 @@ def test_apply_deletes_recognised_allow_entries_preserving_every_other_byte(
     assert path.read_bytes() == drifted
     path.write_bytes(original)
     assert status.apply(repo.root, repo.env, found.digest) in {0, 1}
-    assert path.read_bytes() == (prefix + suffix).replace("\n", newline).encode()
+    assert path.read_bytes() == expected
+
+
+@pytest.mark.parametrize(
+    ("spelling", "newline"),
+    [("inline", "\n"), ("table", "\n"), ("table", "\r\n"), ("dotted", "\n"), ("dotted", "\r\n")],
+    ids=["inline-lf", "table-lf", "table-crlf", "dotted-lf", "dotted-crlf"],
+)
+def test_cleanup_deletes_recognised_allow_entries_preserving_every_other_byte(repo: Repo, spelling: str, newline: str) -> None:
+    path, original, expected = _allow_entries(repo, spelling, newline)
+    deletions = allow_cleanup.plan(repo.root)
+    assert path.read_bytes() == original
+    assert [deletion.path for deletion in deletions] == [hidden_files.ALLOW_FILE]
+    assert deletions[0].before == original
+    assert deletions[0].after == expected
+    drifted = original.replace(b"# ", b"# changed ", 1)
+    path.write_bytes(drifted)
+    assert allow_cleanup.plan(repo.root) != deletions
+    assert path.read_bytes() == drifted
+    path.write_bytes(original)
+    assert allow_cleanup.write(repo.root, deletions) == frozenset({hidden_files.ALLOW_FILE})
+    assert path.read_bytes() == expected

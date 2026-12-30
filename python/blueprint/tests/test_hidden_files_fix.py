@@ -44,6 +44,17 @@ def test_biome_includes_gain_the_code_folders_it_did_not_reach(repo: Repo) -> No
     assert hidden_files.problems(repo.root, date(2026, 12, 20)) == []
 
 
+@pytest.mark.parametrize("folder", ["ui", "ui/src"])
+def test_apply_widens_biome_includes_to_authored_css(repo: Repo, folder: str) -> None:
+    _ui(repo, '{"files": {"includes": ["src/**", "dev/**", "tests/**"]}}')
+    config = f"{folder}/biome.jsonc"
+    repo.write(config, '{"root": false, "files": {"includes": ["**/*.ts", "**/*.mjs"]}}')
+    repo.write(f"{folder}/styles/theme.css", "a { color: red; color: blue; }\n")
+    assert any("styles" in line for line in hidden_files.problems(repo.root, date(2026, 12, 20)))
+    assert _apply(repo, yes=True).applied is True
+    assert hidden_files.problems(repo.root, date(2026, 12, 20)) == []
+
+
 def test_a_ruff_exclude_naming_a_node_folder_is_dropped_so_its_python_is_linted(repo: Repo) -> None:
     repo.write("backend/pyproject.toml", _PYPROJECT + '[tool.ruff]\nextend-exclude = ["../frontend", "gen", "node_modules"]\n')
     repo.write("backend/uv.lock", "version = 1\n")

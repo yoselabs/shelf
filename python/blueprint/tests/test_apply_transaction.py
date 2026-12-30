@@ -11,7 +11,7 @@ import pytest
 from blueprint.errors import BlueprintError
 from python.blueprint.tests.apply_plan_support import fake_the_cli_tools
 
-from blueprint import escape_scan, findings, floor, rendered_header, shelf_sources, status, upgrade_steps
+from blueprint import apply_write, escape_scan, findings, floor, rendered_header, shelf_sources, status, upgrade_steps
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -55,6 +55,10 @@ def _approve(repo: Repo) -> int:
     return status.apply(repo.root, repo.env, status.build(repo.root, repo.env, planned.run, planned.fixable).digest)
 
 
+def _write_plan(repo: Repo) -> int:
+    return apply_write.write_plan(repo.root, repo.env, frozenset(), apply_write.Changes({}), {}).code
+
+
 def test_an_apply_that_fails_at_uv_lock_leaves_the_whole_tree_as_it_was(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -67,7 +71,7 @@ def test_an_apply_that_fails_at_uv_lock_leaves_the_whole_tree_as_it_was(
         raise BlueprintError(message)
 
     monkeypatch.setattr(upgrade_steps, "run_process", dead_index)
-    assert _approve(repo) != 0
+    assert _write_plan(repo) != 0
     assert _tree(repo.root) == before
     assert repo.git("status", "--porcelain") == status_before
     seen = capsys.readouterr()
@@ -88,7 +92,7 @@ def test_an_apply_restores_files_it_deleted_and_folders_it_made(
 
     monkeypatch.setattr(upgrade_steps, "run_process", refuse_the_render)
     before = _tree(repo.root)
-    assert _approve(repo) == 1
+    assert _write_plan(repo) == 1
     assert _tree(repo.root) == before
     assert (repo.root / _PART).is_file()
     assert "wrote" not in capsys.readouterr().out
@@ -206,7 +210,7 @@ def test_an_adopted_repos_pin_upgrade_removes_only_unused_directives(
     repo.commit()
     repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
     tree = _tree(repo.root)
-    assert _approve(repo) in {0, 1}
+    assert _write_plan(repo) in {0, 1}
     said = capsys.readouterr()
     if warning:
         assert warning in said.out + said.err
@@ -233,7 +237,7 @@ def test_apply_upgrade_removes_frozen_sample_counts(repo: Repo, monkeypatch: pyt
     repo.write(findings.RECORD, json.dumps(real | {f"ruff:F401 {sample}": 1, f"pyrefly:implicit-any-parameter {sample}": 3}))
     repo.commit()
     repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
-    assert _approve(repo) in {0, 1}
+    assert _write_plan(repo) in {0, 1}
     assert json.loads((repo.root / findings.RECORD).read_text()) == real
     assert findings.judge(repo.root, findings.Found("tsc", {("tsc:2304", "src/app.ts"): ("missing",)}), None) == 0
 

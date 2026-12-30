@@ -9,7 +9,7 @@ from blueprint import code_files, parts_folder
 from blueprint.config_at import read_jsonc
 from blueprint.floor.judge import Judge, fixtures, one_file, paths, toml_file, under
 from blueprint.model_walk import toml_table
-from blueprint.tools import floor_biome, floor_tsc
+from blueprint.tools import biome, floor_biome, floor_tsc
 
 if TYPE_CHECKING:
     from datetime import date
@@ -70,6 +70,9 @@ class _Chains:
         return self.biome(target, seen)
 
     def settings(self, path: str, config: dict[str, object]) -> None:
+        vcs = toml_table(config, "vcs")
+        if vcs.get("enabled") is True and vcs.get("useIgnoreFile") is True and biome.ignored_tracked(self.judge.repo, path):
+            self.judge.refuse(path, f"{floor_biome.NAME}.vcs", "lets Git ignores hide tracked Biome-readable files")
         for key, why in floor_biome.weaknesses(config, self.base):
             self.judge.refuse(path, f"{floor_biome.NAME}.{key}", why)
         folder = posixpath.dirname(path)
