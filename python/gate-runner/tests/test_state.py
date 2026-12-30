@@ -9,6 +9,7 @@ import pytest
 from any_lease import Leases
 from gate_runner import GateState, Receipts
 from gate_runner.gate_lease import GATE_LEASE, LEASED_ENV
+from gate_runner.state import commit_key, common_dir, head_key
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -144,11 +145,15 @@ def test_the_push_hook_runs_the_gate_and_returns_its_exit_code_on_any_doubt(repo
     assert (pushed.returncode, pushed.stdout) == (9, "gate ran\n")
 
 
-def test_the_push_hook_runs_the_gate_when_pushing_a_commit_that_is_not_head(repo: Git, tmp_path: Path) -> None:
+def test_the_push_hook_refuses_a_commit_that_is_not_head(repo: Git, tmp_path: Path) -> None:
     receipts = tmp_path / "r.json"
+    old = repo.git("rev-parse", "HEAD")
+    repo.write("app.py", "x = 2\n")
+    repo.commit()
     _record(repo, receipts)
-    pushed = _push(repo, receipts, PRE_COMMIT_TO_REF="0" * 40)
-    assert (pushed.returncode, pushed.stdout) == (9, "gate ran\n")
+    pushed = _push(repo, receipts, PRE_COMMIT_TO_REF=old)
+    assert (pushed.returncode, pushed.stdout) == (1, "")
+    assert "HEAD" in pushed.stderr
 
 
 def test_the_pushed_ref_comes_from_the_environment_the_state_was_given(repo: Git, tmp_path: Path) -> None:
@@ -268,3 +273,30 @@ def test_a_nested_steps_run_cannot_refresh_a_note_that_is_already_held(repo: Git
     repo.write("edited.py", "y = 2\n")
     state.holding(state.noted())
     assert not state.passed("check")
+
+
+def test_commit_keys_use_the_named_branch_upstream_and_ignore_checkout_dirt(repo: Git) -> None:
+    repo.git("branch", "base")
+    repo.git("branch", "--set-upstream-to=base", "main")
+    sha = repo.git("rev-parse", "HEAD")
+    expected = head_key(repo.root, repo.env)
+    repo.write("app.py", "x = 2\n")
+    repo.commit()
+    repo.write("scratch.py", "dirty\n")
+    assert commit_key(repo.root, repo.env, sha, "refs/heads/main") == expected
+
+
+def test_a_commit_checked_in_another_worktree_has_a_shared_push_receipt(repo: Git, tmp_path: Path) -> None:
+    other = tmp_path / "judged"
+    repo.git("worktree", "add", "--detach", str(other), "HEAD")
+    shared = common_dir(repo.root, repo.env)
+    assert shared is not None
+    assert common_dir(other, repo.env) == shared
+    receipts = Receipts(shared / "gate-receipts.json")
+    state = GateState(other, receipts, repo.env)
+    state.start()
+    assert state.passed("check")
+    sha = repo.git("rev-parse", "HEAD")
+    key = commit_key(repo.root, repo.env, sha, "main")
+    assert key is not None
+    assert receipts.has("gate-check", key)
