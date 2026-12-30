@@ -50,7 +50,7 @@ def test_each_recipe_runs_its_tool_in_the_module_folder_with_the_pinned_binary(r
     assert "python -I -m blueprint gate folder-lint --repo .." in module
     assert "python -I -m blueprint gate folder-types --repo .." in module
     assert "    pnpm exec knip" in module
-    assert "    pnpm exec depcruise *.js --config .dependency-cruiser.cjs" in module
+    assert "    pnpm exec depcruise ./*.js --config .dependency-cruiser.cjs" in module
     assert "    uv run python -I -m blueprint.node_test --coverage\n" in module
 
 
@@ -136,7 +136,7 @@ def test_a_depcruise_target_is_src_when_the_folder_has_one(repo: Repo, *, worksp
     repo.write(f"{folder}/src/a.ts", "export {}")
     if workspace:
         repo.write(f"{folder}/package.json", '{"name":"cube"}')
-    target = "*/src" if workspace else "src"
+    target = "./*/src" if workspace else "src"
     assert f"depcruise {target} --config" in render.parts(repo.root)[MODULE]
 
 

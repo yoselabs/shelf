@@ -167,8 +167,7 @@ def test_apply_freezes_historical_line_findings_once_and_new_findings_fail(repo:
 @pytest.mark.parametrize("absolute", [False, True])
 def test_line_recipes_use_the_declared_shell(repo: Repo, *, absolute: bool) -> None:
     shell = shutil.which("bash") if absolute else "bash"
-    if shell is None:
-        pytest.skip("bash is not installed")
+    assert shell is not None
     repo.write("justfile", f'set shell := ["{shell}", "-c"]\ncheck: lint\nlint:\n    [[ -n "$PATH" ]]\n')
     verdict, evidence = _row(repo)
     assert verdict is Verdict.PASSING, evidence
