@@ -65,27 +65,39 @@ def refuse_warnings(tool: str, warnings: tuple[str, ...]) -> int:
     return 1 if warnings else 0
 
 
+@dataclass(frozen=True)
+class Report:
+    repo: Path
+    folder: Path
+    reader: comment_sources.Reader | None = None
+
+    def read(self, tool: str, done: subprocess.CompletedProcess[str], items: Callable[[str], list[tuple[str, str, int, str]]]) -> Found:
+        warnings = warnings_in(done)
+        try:
+            entries = items(done.stdout)
+        except (ValueError, KeyError, TypeError):
+            return Found(tool, {}, warnings, failed=(done.stderr or done.stdout).strip() or f"exit {done.returncode}")
+        if tool == RUFF and any(rule.startswith("D") for rule, _, _, _ in entries):
+            read = self.reader.get().protected if self.reader is not None else comment_sources.consumption(self.repo)
+            entries = [
+                entry
+                for entry in entries
+                if not entry[0].startswith("D") or not read.protects(_repo_path(self.repo, self.folder, entry[1]), entry[2])
+            ]
+        paths = [_repo_path(self.repo, self.folder, name) for _, name, _, _ in entries]
+        authored = set(code_files.authored(paths, self.repo)) if tool in {RUFF, PYREFLY, floor_tsc.NAME} else set(paths)
+        lines: dict[Key, list[str]] = {}
+        for (rule, _, line, message), path in zip(entries, paths, strict=True):
+            if path not in authored:
+                continue
+            lines.setdefault((f"{tool}:{rule}", path), []).append(f"{path}:{line}: {rule} {message}")
+        return Found(tool, {k: tuple(v) for k, v in lines.items()}, warnings)
+
+
 def read_report(
     tool: str, repo: Path, folder: Path, done: subprocess.CompletedProcess[str], items: Callable[[str], list[tuple[str, str, int, str]]]
 ) -> Found:
-    warnings = warnings_in(done)
-    try:
-        entries = items(done.stdout)
-    except (ValueError, KeyError, TypeError):
-        return Found(tool, {}, warnings, failed=(done.stderr or done.stdout).strip() or f"exit {done.returncode}")
-    if tool == RUFF and any(rule.startswith("D") for rule, _, _, _ in entries):
-        read = comment_sources.consumption(repo)
-        entries = [
-            entry for entry in entries if not entry[0].startswith("D") or not read.protects(_repo_path(repo, folder, entry[1]), entry[2])
-        ]
-    paths = [_repo_path(repo, folder, name) for _, name, _, _ in entries]
-    authored = set(code_files.authored(paths, repo)) if tool in {RUFF, PYREFLY, floor_tsc.NAME} else set(paths)
-    lines: dict[Key, list[str]] = {}
-    for (rule, _, line, message), path in zip(entries, paths, strict=True):
-        if path not in authored:
-            continue
-        lines.setdefault((f"{tool}:{rule}", path), []).append(f"{path}:{line}: {rule} {message}")
-    return Found(tool, {k: tuple(v) for k, v in lines.items()}, warnings)
+    return Report(repo, folder).read(tool, done, items)
 
 
 def ruff_rows(out: str) -> list[tuple[str, str, int, str]]:
@@ -101,15 +113,21 @@ def merged(tool: str, reports: list[Found]) -> Found:
     )
 
 
-def ruff(repo: Path, folder: Path, targets: list[str]) -> Found:
+def ruff(
+    repo: Path,
+    folder: Path,
+    targets: list[str],
+    *,
+    reader: comment_sources.Reader | None = None,
+    run: Callable[[Path, list[str]], subprocess.CompletedProcess[str]] = run_tool,
+) -> Found:
     targets = code_files.authored(targets, folder)
+    reader = reader or comment_sources.Reader(lambda: comment_sources.python_sources(repo))
+    report = Report(repo, folder, reader)
     argv = [*toolchain.for_stack(floor_ruff.STACK).argv(RUFF, folder), "check", "--no-fix", "--no-force-exclude", "--output-format", "json"]
     return merged(
         RUFF,
-        [
-            read_report(RUFF, repo, folder, run_tool(folder, [*argv, *group]), ruff_rows)
-            for group in ruff_tool.groups(repo, folder, targets)
-        ],
+        [report.read(RUFF, run(folder, [*argv, *group]), ruff_rows) for group in ruff_tool.groups(repo, folder, targets)],
     )
 
 

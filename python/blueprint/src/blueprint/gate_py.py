@@ -9,7 +9,7 @@ import sys
 import tomllib
 from pathlib import Path
 
-from blueprint import code_files, comment_ban, config, findings, gate_units, listing, toolchain
+from blueprint import code_files, comment_sources, config, findings, gate_units, listing, python_lint, toolchain
 from blueprint.floor.judge import paths as listed_paths
 from blueprint.gate_step import Limits, Step
 from blueprint.model import Finding, FixedBy, as_list, failing, toml_table
@@ -235,34 +235,15 @@ def call_tool(cmd: list[str], repo: Path) -> int:
 
 
 def lint(repo: Path) -> int:
-    linted, spelled = _run_lint(repo, only_changed=False), _run_spell(repo, only_changed=False)
-    return linted or spelled or comment_ban.judge(anchor(repo)[0])
+    return _linter().lint(repo, only_changed=False)
 
 
 def lint_changed(repo: Path) -> int:
-    linted, spelled = _run_lint(repo, only_changed=True), _run_spell(repo, only_changed=True)
-    return linted or spelled or comment_ban.judge(anchor(repo)[0])
+    return _linter().lint(repo, only_changed=True)
 
 
-def _run_lint(repo: Path, *, only_changed: bool) -> int:
-    files = code(repo, code_files.PYTHON)
-    if files is None:
-        sys.stderr.write("lint: git cannot list the files of this repository\n")
-        return 2
-    targets = files
-    if only_changed:
-        picked = changed(repo, [everywhere(repo)], LINT_CONFIGS, scope="changed")
-        if picked is not None:
-            targets = [f for f in files if f in set(picked)]
-    if not targets:
-        sys.stdout.write("skipped lint: no Python file changed\n")
-        return 0
-    sys.stdout.write(f"gate-note: {len(targets)} files\n")
-    checked = judged_ruff(repo, targets, only_these=only_changed)
-    ruff = toolchain.for_stack("python").argv("ruff", repo)
-    judged = code_files.laid_out(targets, repo)
-    formatted = call_tool([*ruff, "format", "--check", *_NO_DOCUMENTS, *_EVERY_NAMED, *judged], repo) if judged else 0
-    return checked or formatted
+def _linter() -> python_lint.Lint:
+    return python_lint.Lint(anchor, code, changed, everywhere, judged_ruff, call_tool, (spell, spell_changed))
 
 
 def search_paths(folder: Path) -> list[str]:
@@ -274,10 +255,10 @@ def search_paths(folder: Path) -> list[str]:
     return out
 
 
-def judged_ruff(folder: Path, targets: list[str], *, only_these: bool) -> int:
+def judged_ruff(folder: Path, targets: list[str], *, only_these: bool, reader: comment_sources.Reader | None = None) -> int:
     top, prefix = anchor(folder)
     read = [posixpath.normpath(f"{prefix}{t}") for t in targets] if only_these else None
-    return findings.judge(top, findings.ruff(top, folder, targets), read)
+    return findings.judge(top, findings.ruff(top, folder, targets, reader=reader), read)
 
 
 def format_(repo: Path) -> int:

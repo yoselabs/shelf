@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, NotRequired, TypedDict
 
-from blueprint import approvals, code_files, comment_directives, comment_frozen, comment_sources, docstring_consumption, schema_types
+from blueprint import approvals, code_files, comment_directives, comment_frozen, comment_sources, schema_types
 
 if TYPE_CHECKING:
     import re
@@ -179,15 +179,18 @@ def publishes_records(repo: Path) -> bool:
     return schema_types.publishes_records(sources)
 
 
-def _published(repo: Path, targets: dict[str, str], hits: list[Hit], *, records_published: bool) -> list[Hit]:
+def _published(
+    repo: Path, targets: dict[str, str], hits: list[Hit], *, records_published: bool, reader: comment_sources.Reader | None = None
+) -> list[Hit]:
     languages = {targets[h.path] for h in hits if h.rule in _DOCSTRING_RULES}
     if not languages:
         return hits
     sources = {
         rel: (repo / rel).read_bytes() for rel, language in {**comment_sources.code(repo), **targets}.items() if language in languages
     }
-    kept, refused, unread = schema_types.docstrings_of(sources)
-    read = docstring_consumption.analyze(sources)
+    analysis = reader.get(sources) if reader is not None else comment_sources.analyze(sources)
+    refused, unread = analysis.held, analysis.unread
+    read = analysis.read
     out: list[Hit] = []
     for hit in hits:
         place = (hit.path, hit.line)
@@ -206,12 +209,12 @@ def _published(repo: Path, targets: dict[str, str], hits: list[Hit], *, records_
             continue
         elif place in refused and records_published:
             out.append(replace(hit, rule=_SCHEMA[0], message=_SCHEMA[1], replacement=None))
-        elif place not in kept:
+        elif place not in analysis.published:
             out.append(hit)
     return out
 
 
-def scan(repo: Path, targets: dict[str, str], *, records_published: bool) -> list[Hit]:
+def scan(repo: Path, targets: dict[str, str], *, records_published: bool, reader: comment_sources.Reader | None = None) -> list[Hit]:
     hits: list[Hit] = []
     markers = comment_directives.markers(repo)
     with tempfile.TemporaryDirectory(prefix="comment-ban-") as tmp:
@@ -223,7 +226,7 @@ def scan(repo: Path, targets: dict[str, str], *, records_published: bool) -> lis
             judged = (_marked_hit(one, markers) for one in found if _rule_applies(one) and not _read_by_the_launcher(repo, one))
             hits.extend(hit for hit in judged if hit is not None)
         hits.extend(_silenced(repo, configured, targets))
-    hits = _published(repo, targets, hits, records_published=records_published)
+    hits = _published(repo, targets, hits, records_published=records_published, reader=reader)
     return sorted(hits, key=lambda h: (h.path, h.start, h.rule))
 
 
@@ -288,10 +291,10 @@ def fix(repo: Path, targets: dict[str, str], *, records_published: bool) -> list
     return sorted(touched)
 
 
-def judge(repo: Path, files: Sequence[str] | None = None) -> int:
+def judge(repo: Path, files: Sequence[str] | None = None, *, reader: comment_sources.Reader | None = None) -> int:
     try:
         today = approvals.local_today()
-        hits = over(repo, scan(repo, comment_sources.code(repo, files), records_published=True), today)
+        hits = over(repo, scan(repo, comment_sources.code(repo, files), records_published=True, reader=reader), today)
         found = blocking_first(comment_frozen.unfrozen(repo, hits, today))
     except ValueError as exc:
         sys.stderr.write(f"comments: {exc}\n")
