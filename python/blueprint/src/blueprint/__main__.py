@@ -65,7 +65,7 @@ from blueprint import (
     task_sync,
 )
 from blueprint.cli_args import build_parser
-from blueprint.concerns.gate import gate_audit_leftovers, gate_inputs
+from blueprint.concerns.gate import gate_audit_leftovers, gate_inputs, gate_ratchets
 from blueprint.concerns.layout import structure
 from blueprint.model import REGISTRY, walk_cache
 from blueprint.projects import locate
@@ -194,11 +194,14 @@ def _hook(args: argparse.Namespace) -> int:
 def _ratchet(args: argparse.Namespace) -> int:
     repo = args.repo.expanduser().resolve()
     context = coverage_lint.context(repo, os.environ)
-    sizes = structure.measure(context)
-    own: dict[str, dict[str, int]] = gate_inputs.input_ratchet(context)
-    if sizes:
-        own[structure.ROW] = sizes
-    code, lines = ratchet.command(repo, config.state(repo)[0].ratchets, dict(os.environ), lock_it=args.lock, own=own)
+    own = gate_inputs.input_ratchet(context) | structure.ratchets(context)
+    code, lines = ratchet.command(
+        repo,
+        config.state(repo)[0].ratchets,
+        dict(os.environ),
+        lock_it=args.lock,
+        own=ratchet.Owned(own, gate_ratchets.base_measures(os.environ)),
+    )
     sys.stdout.write("".join(f"{line}\n" for line in lines))
     return code
 

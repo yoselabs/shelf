@@ -88,7 +88,7 @@ def test_apply_repairs_input_names_after_replacing_the_rendered_step_names(repo:
         execute=lambda command, _where: calls.append(command) or 7,
     )
     assert code == 7
-    assert calls == [["pnpm", "exec", "vitest", "run", "--coverage"]]
+    assert calls == [["pnpm", "exec", "vitest", "run", "--coverage", "--passWithNoTests"]]
 
 
 def test_an_apply_that_fails_at_uv_lock_leaves_the_whole_tree_as_it_was(
