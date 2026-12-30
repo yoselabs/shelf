@@ -67,6 +67,9 @@ The owner's one yes covers the `auto` and `agent` rows, never the `owner` rows. 
 - Re-run `blueprint --concern <c> --audit` with a registered name (`stack` for `stack/python-uv` report rows; invalid names print the choices). Finish: the repo's `just check` green, then `--write` again. Never `just check-all`
   here (the release gate).
 - Rows still not ✅ → beads. AGENTS.md block, docs/agents → `blueprint gate render`; their values: `[agents]` in `.config/blueprint.toml`.
+- Hand-written AGENTS.md → bare `blueprint` offers adoption in Plan. Ask for its missing `[agents]` values; propose config,
+  then fresh bare plan → owner approves digest → `blueprint apply --approve DIGEST`. Existing instructions stay byte for byte;
+  existing agent-doc files block adoption. Declined → leave it unadopted; no failing checkpoint.
 
 ## 4. What the owner sees, who does the work
 

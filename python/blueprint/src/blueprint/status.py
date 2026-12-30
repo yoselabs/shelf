@@ -8,8 +8,8 @@ from dataclasses import dataclass
 from datetime import date
 from typing import TYPE_CHECKING
 
-from blueprint import apply as row_fixes
 from blueprint import (
+    agents_adoption,
     apply_write,
     config,
     exceptions_table,
@@ -30,6 +30,7 @@ from blueprint import (
     template,
     upgrade,
 )
+from blueprint import apply as row_fixes
 from blueprint.model_walk import walk_cache
 from blueprint.profile import detect, load_state
 from blueprint.rendered_header import LEGACY_PART
@@ -61,6 +62,7 @@ class Status:
     cards: tuple[tuple[str, str], ...] = ()
     exceptions: tuple[exceptions_table.Entry, ...] = ()
     fallback: str = ""
+    offers: tuple[str, ...] = ()
 
 
 def classify(*, has_state: bool, writes: Sequence[str], drift: Sequence[str], failing: Sequence[str] = ()) -> str:
@@ -134,7 +136,8 @@ def _facts(
     failing = [row.id for row in result.rows if tally.fails_exit(row)]
     if result.exit_code or verdict.fallback:
         failing.append("audit could not pass")
-    state = classify(has_state=bool(config.state_files(repo)), writes=writes, drift=drift, failing=failing)
+    required = [step for step in writes if not step.startswith(f"fix {agents_adoption.ID} [")]
+    state = classify(has_state=bool(config.state_files(repo)), writes=required, drift=drift, failing=failing)
     return profile, writes, drift, state, diffs, legacy
 
 
@@ -170,6 +173,7 @@ def build(repo: Path, env: Mapping[str, str], result: Run, fixable: Sequence[Row
         tuple(owner_rows.cards(repo, env, result.rows).items()),
         table,
         verdict.fallback,
+        tuple(agents_adoption.proposal(repo)[1]),
     )
 
 
@@ -190,6 +194,7 @@ def text(found: Status) -> str:
         out += ["", "Exceptions:", *(f"  {line}" for line in exceptions_table.lines(found.exceptions))]
     out += _diagnostics(found.run)
     out += ["", "Plan:"]
+    out += [f"  offer: {line}" for line in found.offers]
     out += [f"  would write: {step}" for step in found.writes]
     out += [f"  blocked: {line.strip()}" if _blocked(line) else f"  would change: {line.strip()}" for line in found.drift]
     if found.reconciles:
@@ -230,8 +235,9 @@ def _next(found: Status) -> str:
         rest = bool(found.writes) or len(stuck) < len(found.drift)
         meanwhile = f"; `blueprint apply --approve {found.digest}` writes the rest meanwhile" if rest else ""
         return f"Next: blocked: {'; '.join(stuck)}; take that step, then run `blueprint` again{meanwhile}"
-    if found.state in _WRITES:
-        return f"Next: blueprint apply --approve {found.digest}"
+    if found.state in _WRITES or agents_adoption.ID in dict(found.diffs):
+        optional = "optional: " if found.state not in _WRITES else ""
+        return f"Next: {optional}blueprint apply --approve {found.digest}"
     if found.state == "failing":
         open_rows = [row for row in found.run.rows if tally.fails_exit(row)]
         return (
@@ -244,7 +250,7 @@ def _next(found: Status) -> str:
 def _next_command(found: Status) -> str | None:
     if any(_blocked(line) for line in found.drift):
         return "blueprint"
-    return f"blueprint apply --approve {found.digest}" if found.state in _WRITES else None
+    return f"blueprint apply --approve {found.digest}" if found.state in _WRITES or agents_adoption.ID in dict(found.diffs) else None
 
 
 def as_json(found: Status) -> str:
@@ -254,6 +260,7 @@ def as_json(found: Status) -> str:
             "detected": list(found.detected),
             "writes": list(found.writes),
             "drift": list(found.drift),
+            "offers": list(found.offers),
             "exceptions": [
                 {
                     "kind": e.kind,
@@ -280,7 +287,7 @@ def judged(repo: Path, env: Mapping[str, str], *, audit: bool, concern: str | No
     judge_at = run_audit if audit else audit_run
     drift = (verdict or render_verdict(repo, env)).drift
     return predicted.judge(
-        repo, env, _taken(drift), drift, lambda at, seen, memory: judge_at(at, concern=concern, env=dict(seen), memory=memory)
+        repo, env, _taken(repo, drift), drift, lambda at, seen, memory: judge_at(at, concern=concern, env=dict(seen), memory=memory)
     )
 
 
@@ -351,11 +358,12 @@ def _uncommitted(repo: Path, drift: Sequence[str], writes: Sequence[str]) -> lis
     return [name for name in dirty if name in targets or _drift_names(drift, name)]
 
 
-def _taken(drift: Sequence[str]) -> frozenset[str]:
+def _taken(repo: Path, drift: Sequence[str]) -> frozenset[str]:
     lines = [line.strip() for line in drift]
-    return frozenset(
+    taken = frozenset(
         line.split(":", 1)[0] for line in lines if line.startswith("docs/agents/") and any(mark in line for mark in _EDITED_MARKS)
     )
+    return taken - frozenset(agents_adoption.conflicts(repo))
 
 
 def _apply_refusal(repo: Path, env: Mapping[str, str], dirty: Sequence[str], row_ids: Sequence[str], digest: str) -> str:
@@ -395,7 +403,7 @@ def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
     if stuck := [line.strip() for line in drift if _pin_blocked(line)]:
         sys.stderr.write(f"apply: refused as a whole: {'; '.join(stuck)}\napply: nothing written\n")
         return 2
-    if state not in _WRITES or not (writes or [line for line in drift if not _blocked(line)]):
+    if not (writes or [line for line in drift if not _blocked(line)]):
         sys.stdout.write(f"apply: nothing to write (plan {digest})\n")
         sys.stdout.write("apply: nothing written\n")
         return 1 if state == "failing" else 0
@@ -403,7 +411,7 @@ def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
         sys.stderr.write(f"apply: {refused}\napply: nothing written\n")
         return 2
     applied = apply_write.write_plan(
-        repo, env, _taken(drift), apply_write.Changes(diffs, planned.run.waiver_deletions, planned.run.allow_deletions), ledger
+        repo, env, _taken(repo, drift), apply_write.Changes(diffs, planned.run.waiver_deletions, planned.run.allow_deletions), ledger
     )
     failed, left = applied.code, 0
     if applied.written:
