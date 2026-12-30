@@ -21,18 +21,22 @@ import shlex
 import subprocess
 import sys
 import tempfile
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 from gate_runner.suite_results import pytest_unfiltered
+from gate_runner_python.stages import RELEASE_CAP, Outcome, run_tests
 
 from blueprint import gate_units, toolchain
+from blueprint.config import tool
 
 KEY_LENGTH = 32
 KEEP = 3
 RUN_TIMEOUT = 4 * 3600.0
 _TOOL_TIMEOUT = 600.0
 _NO_TESTS = 5
+Execute = Callable[..., Outcome]
 
 
 def worktree_cache(shared: Path, repo: Path) -> Path:
@@ -50,8 +54,25 @@ def cached(cache: Path, config: gate_units.Config, unit_keys: dict[str, str]) ->
 def _command(repo: Path, mode: str, pytest_args: list[str], paths: tuple[str, ...]) -> list[str]:
     pytest_args = ["-p", "gate_runner_python.lanes_plugin", *pytest_args]
     if mode == "pytest-cov":
-        return [*toolchain.for_stack("python").argv("pytest", repo), "--cov", "--cov-fail-under=0", *pytest_args, *paths]
-    return [*toolchain.for_stack("python").argv("coverage", repo), "run", "-m", "pytest", *pytest_args, *paths]
+        return [
+            *toolchain.for_stack("python").argv("pytest", repo),
+            "--cov",
+            "--cov-append",
+            "--cov-fail-under=0",
+            *pytest_args,
+            *paths,
+        ]
+    return [
+        *toolchain.for_stack("python").argv("coverage", repo),
+        "run",
+        "--parallel-mode",
+        "-m",
+        "pytest",
+        *pytest_args,
+        "-p",
+        "gate_runner_python.cli_coverage",
+        *paths,
+    ]
 
 
 def _combine_data(repo: Path, target: Path, files: list[Path]) -> bool:
@@ -96,13 +117,11 @@ class _UnitReports:
     passed: list[str] = field(default_factory=list)
     failed: dict[str, list[str]] = field(default_factory=dict)
 
-    def failures(self, paths: tuple[str, ...], outcomes: Path) -> None:
-        if outcomes.is_file():
-            nodeids: list[str] = json.loads(outcomes.read_text(encoding="utf-8"))["failed"]
-            for path in paths:
-                ids = [nodeid for nodeid in nodeids if gate_units.within(nodeid.partition("::")[0], path)]
-                if ids:
-                    self.failed[path] = ids
+    def failures(self, paths: tuple[str, ...], nodeids: tuple[str, ...]) -> None:
+        for path in paths:
+            ids = [nodeid for nodeid in nodeids if gate_units.within(nodeid.partition("::")[0], path)]
+            if ids:
+                self.failed[path] = ids
         if self.failed_path:
             Path(self.failed_path).write_text(json.dumps(self.failed), encoding="utf-8")
 
@@ -121,29 +140,40 @@ class _Units:
     pytest_args: list[str]
     whole: bool
     reports: _UnitReports
+    execute: Execute
 
     def run(self, unit: gate_units.Unit, todo: tuple[str, ...], key: str) -> int:
+        settings = tool(self.repo)[0].test
         partial = not {posixpath.normpath(p) for p in unit.paths} <= {posixpath.normpath(p) for p in todo}
         with tempfile.TemporaryDirectory(dir=self.cache) as tmp:
-            target, outcomes = Path(tmp) / "data", Path(tmp) / "outcomes.json"
+            target = Path(tmp) / "data"
             env = {
                 k: v
-                for k, v in {**os.environ, **self.config.env, "COVERAGE_FILE": str(target)}.items()
+                for k, v in {**os.environ, **self.config.env, "COVERAGE_FILE": str(target), "COVERAGE_GATE_WORKERS": "1"}.items()
                 if k not in {"GATE_RUNNER_PASSED", "GATE_RUNNER_FAILURES"}
             }
             options = [
+                *(["-p", "randomly"] if self.whole and settings.randomize else []),
                 *self.config.pytest_args,
                 *self.pytest_args,
                 failure_limit(env, whole=self.whole),
-                f"--gate-runner-outcomes={outcomes}",
             ]
-            command = _command(self.repo, self.config.coverage, options, todo)
-            done = subprocess.run(command, cwd=self.repo, env=env, check=False, timeout=RUN_TIMEOUT)
+            outcome = self.execute(
+                todo,
+                cwd=self.repo,
+                workers=settings.workers,
+                env=env,
+                wall=RUN_TIMEOUT,
+                extra=options,
+                command=_command(self.repo, self.config.coverage, [], ()),
+                on_output=_show,
+                grow_to=RELEASE_CAP if self.whole and settings.workers is None else None,
+            )
             unfiltered = pytest_unfiltered(env)
             if unfiltered:
-                self.reports.failures(todo, outcomes)
-            if done.returncode != 0 and not (done.returncode == _NO_TESTS and not self.whole):
-                return done.returncode
+                self.reports.failures(todo, outcome.failed)
+            if not outcome.ok or (not outcome.tests and self.whole):
+                return _NO_TESTS if outcome.ok else 1
             if not unfiltered:
                 return 0
             filtered = any(arg not in {"--maxfail=0", "--maxfail=1"} for arg in self.pytest_args)
@@ -163,6 +193,11 @@ class _Units:
         return 0
 
 
+def _show(text: str) -> None:
+    sys.stdout.write(text)
+    sys.stdout.flush()
+
+
 def run_units(
     repo: Path,
     cache: Path,
@@ -172,11 +207,12 @@ def run_units(
     *,
     whole: bool,
     unit_keys: dict[str, str] | None = None,
+    execute: Execute = run_tests,
 ) -> int:
     cache.mkdir(parents=True, exist_ok=True)
     unit_keys = unit_keys if unit_keys is not None else gate_units.keys(repo, config)
     reports = _UnitReports(os.environ.get("GATE_RUNNER_PASSED"), os.environ.get("GATE_RUNNER_FAILURES"))
-    runner = _Units(repo, cache, config, pytest_args, whole, reports)
+    runner = _Units(repo, cache, config, pytest_args, whole, reports, execute)
     code = 0
     for unit in config.units:
         declared = [posixpath.normpath(p) for p in unit.paths]
