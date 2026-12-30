@@ -53,6 +53,7 @@ def test_release_inventory_ships_in_the_wheel(tmp_path: Path) -> None:
     (wheel,) = destination.glob("*.whl")
     with zipfile.ZipFile(wheel) as archive:
         assert archive.read("blueprint/data/release_inventory.json") == (rb.blueprint_file(ROOT, rb.INVENTORY)).read_bytes()
+        assert not any(name.startswith("changes/") or "/changes/" in name or name.endswith("CHANGELOG.md") for name in archive.namelist())
 
 
 @pytest.mark.parametrize("released", [False, True])
@@ -65,7 +66,11 @@ def test_only_blueprint_version_changes_require_emission(tmp_path: Path, edit: s
     policy = tmp_path / "packages/blueprint/src/blueprint/shelf_sources.toml"
     policy.parent.mkdir(parents=True)
     policy.write_text("", encoding="utf-8")
-    (rb.blueprint_file(tmp_path, rb.CHANGELOG)).write_text("## 1.0.0\n" if released else "## Unreleased\n", encoding="utf-8")
+    (rb.blueprint_file(tmp_path, rb.CHANGELOG)).write_text("## 1.0.0\n" if released else "# Changelog\n", encoding="utf-8")
+    if not released:
+        changes = rb.blueprint_file(tmp_path, "changes")
+        changes.mkdir()
+        (changes / "pending.md").write_text("- pending change\n", encoding="utf-8")
     rb.emit_inventory(tmp_path)
     original = manifest.read_text(encoding="utf-8")
     manifest.write_text(

@@ -27,7 +27,7 @@ def _content(repo: Path, rev: str) -> dict[str, object]:
     if not members:
         msg = "cannot read workspace members"
         raise ValueError(msg)
-    trees: set[PurePosixPath] = {workspace / "tools" / name for name in ("consumer_replay", "release_blueprint", "workspace")}
+    trees: set[PurePosixPath] = {workspace / "tools" / name for name in ("consumer_replay", "release_blueprint", "workspace", "changelog")}
     for path in files:
         name = PurePosixPath(path)
         if len(name.parts) <= _WORKSPACE_DEPTH and (
@@ -39,7 +39,10 @@ def _content(repo: Path, rev: str) -> dict[str, object]:
     content: dict[str, object] = {}
     for path, entry in files.items():
         member = any(
-            path.startswith(f"{directory}/") and not path.startswith(f"{directory}/tests/") and path != f"{directory}/CHANGELOG.md"
+            path.startswith(f"{directory}/")
+            and not path.startswith(f"{directory}/tests/")
+            and not (str(PurePosixPath(path).parent) == f"{directory}/changes" and path.endswith(".md"))
+            and path != f"{directory}/CHANGELOG.md"
             for directory in members.values()
         )
         if (

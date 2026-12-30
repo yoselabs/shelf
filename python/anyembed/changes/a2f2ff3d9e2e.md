@@ -1,0 +1,1 @@
+- Test offline environment isolation at the model-loader boundary without importing torch/transformers; keep the real offline failure lane. Remove per-test CPU overrides.

@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from tests.test_release_check import commit, git, hermetic_git, write
+from tools.changelog import changelog
 from tools.release_blueprint import release_blueprint as rb
 from tools.release_blueprint import version_only
 from tools.tag_check import tag_check
@@ -57,7 +58,7 @@ def repo(tmp_path: Path) -> Path:
     write(work, rb.CATALOG_ENTRY, 'name="blueprint"\nrelease="blueprint-v1.0.0"\n')
     write(work, "catalog/child.toml", 'name="child"\nrelease="child-v1.0.0"\n')
     write(work, "catalog/README.md", "| blueprint | blueprint-v1.0.0 |\n| child | child-v1.0.0 |\n| other | other-v1.0.0 |\n")
-    write(work, "packages/blueprint/CHANGELOG.md", "## Unreleased\n")
+    write(work, "packages/blueprint/CHANGELOG.md", "# Changelog\n")
     write(work, "uv.lock", LOCK)
     write(work, "code.py", "x = 1\n")
     write(work, ".gitignore", ".blueprint-replay/\n")
@@ -103,6 +104,7 @@ def test_only_release_metadata_can_reuse_a_trial(repo: Path, kind: str) -> None:
     [
         ("code.py", "x = 2\n"),
         ("added.py", "x = 1\n"),
+        ("packages/blueprint/changes/new.md", "- pending note\n"),
         ("packages/blueprint/src/blueprint/tool_versions.toml", 'ruff = "1.1.0"\n'),
         ("packages/blueprint/src/blueprint/shelf_sources.toml", '[renamed]\na="b"\n'),
         ("uv.lock", LOCK.replace('name = "third-party"\nversion = "1.0.0"', 'name = "third-party"\nversion = "1.1.0"')),
@@ -144,6 +146,15 @@ def test_every_allowed_path_must_be_an_existing_regular_file_with_the_same_mode(
     else:
         write(repo, "packages/child/CHANGELOG.md", "notes\n")
     commit(repo, kind)
+    assert version_only.reason(repo, before, git(repo, "rev-parse", "HEAD")) is not None
+
+
+def test_collecting_fragments_still_requires_the_full_check_all(repo: Path) -> None:
+    write(repo, "packages/blueprint/changes/pending.md", "- pending note\n")
+    commit(repo, "pending note")
+    before = git(repo, "rev-parse", "HEAD")
+    changelog.collect(repo / "packages/blueprint", "1.1.0")
+    commit(repo, "collect notes")
     assert version_only.reason(repo, before, git(repo, "rev-parse", "HEAD")) is not None
 
 

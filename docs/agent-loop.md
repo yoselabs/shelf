@@ -198,13 +198,18 @@ STEPS:
    --tags`; for a skill, `claude plugin tag` (validates `plugin.json` against the marketplace entry
    before tagging, refusing a mismatch — ADR 0014). **Never delete an old tag** — that is what
    makes every consumer's upgrade opt-in.
+   Write step 7's migration fragment before the release commit, then collect its notes:
+   `python3 -I python/tools/changelog python/<name> X.Y.Z`.
+   Blueprint's release command collects its own and companion notes automatically.
 6. **Repoint the origin consumer:** add the git+tag source, delete the in-repo copy, keep tests green.
 7. **Breaking change?** Ship its migration in the same change:
-   - a terse, arrow-notation entry in `python/<name>/CHANGELOG.md` — one line per contract-shape
-     change (old call/return/failure shape ⇒ new), **no prose, no rationale** (that's the ledger's
+   - a terse, arrow-notation entry in a new `python/<name>/changes/<task-id>-<unique-slug>.md` — one file per change,
+     one line per contract-shape change (old call/return/failure shape ⇒ new), **no prose, no rationale** (that's the ledger's
      job). AI-facing only: it exists so `RECEIVE` can answer "what do I change" without reading
      source. Example: `LLMAdapter.complete(prompt) -> str  ⇒  LLMProvider.complete(*, user, ...) -> Completion`.
      Only gets an entry on contract-shape changes — most releases add zero lines.
+     Write Markdown bullets; no version heading. Pending notes live only in fragments; release collects them into `CHANGELOG.md`.
+     Never hand-edit `Unreleased`. Use a fresh slug when another branch could write the same task's note.
 8. **Close the loop** (ADR 0009) — the change isn't done when the code is right, it's done
    when the shelf's shared surfaces agree with it and `main` carries it:
    - `just catalog` if `catalog/*.toml` or `use-cases/*.toml` changed — a stale derived README lies.

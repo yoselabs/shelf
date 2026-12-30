@@ -664,12 +664,14 @@ def test_the_plan_resolves_only_the_packages_its_keys_are_made_of(committed: Pat
             assert key == select.fingerprint(committed, graph, path.split("/")[1], everything, Rules.load(committed), env=os.environ)
 
 
-@pytest.mark.parametrize("path", ["packages/base/README.md", "packages/base/CHANGELOG.md"])
+@pytest.mark.parametrize("path", ["packages/base/README.md", "packages/base/CHANGELOG.md", "packages/base/changes/new.md"])
 def test_a_packages_own_readme_or_changelog_selects_no_suite(repo: Path, path: str) -> None:
     assert _pkgs(select.affected(repo, [path])) == set()
 
 
-@pytest.mark.parametrize("path", ["packages/base/src/base/templates/README.md", "packages/base/tests/CHANGELOG.md"])
+@pytest.mark.parametrize(
+    "path", ["packages/base/src/base/templates/README.md", "packages/base/tests/CHANGELOG.md", "packages/base/src/base/changes/new.md"]
+)
 def test_markdown_deeper_in_a_package_still_selects_it_and_its_dependents(repo: Path, path: str) -> None:
     assert _pkgs(select.affected(repo, [path])) == {"base", "middle", "top"}
 

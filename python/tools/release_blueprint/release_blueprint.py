@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
 """Bump blueprint's version, emit its inventory, and verify committed inventory freshness before tagging.
 
-`bump X.Y.Z` edits `pyproject.toml` (`version`), `catalog/blueprint.toml` (`release`) and the CHANGELOG heading
-(`## Unreleased` becomes `## X.Y.Z`; absent, the heading is added), then runs `uv lock`, exports the advertised tool versions from it
+`bump X.Y.Z` edits `pyproject.toml` (`version`), `catalog/blueprint.toml` (`release`) and collects changes/*.md into CHANGELOG.md,
+then runs `uv lock`, exports the advertised tool versions from it
 (`tools/tool_versions`), runs the catalog projection (`uv run python tools/catalog/catalog.py`) and emits the packaged release inventory.
 It commits nothing.
 `emit` regenerates only the packaged inventory, validating removals against its previous contents.
@@ -35,6 +35,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 import consumer_replay
 from gate_runner_python.graph import member_paths, package_path, repository, workspace_root
 
+from tools.changelog import changelog
 from tools.release_blueprint import inventory_check
 from tools.workspace import revision_members, revision_package
 
@@ -59,6 +60,7 @@ def blueprint_file(repo: Path, relative: str) -> Path:
 def version_files(repo: Path) -> list[str]:
     return [
         *(blueprint_file(repo, p).relative_to(repo).as_posix() for p in (PYPROJECT, CHANGELOG, INVENTORY, TOOL_VERSIONS)),
+        blueprint_file(repo, "changes").relative_to(repo).as_posix(),
         CATALOG_ENTRY,
         "catalog/README.md",
         (workspace_root(repo) / "uv.lock").relative_to(repo).as_posix(),
@@ -95,13 +97,6 @@ def git(repo: Path, *args: str) -> str:
 def declared(text: str) -> str:
     version = tomllib.loads(text)["project"]["version"]
     return str(version)
-
-
-def changelog_heading(text: str, version: str) -> str:
-    if re.search(r"^## Unreleased[ \t]*$", text, re.MULTILINE):
-        return re.sub(r"^## Unreleased[ \t]*$", f"## {version}", text, count=1, flags=re.MULTILINE)
-    head, found, rest = text.partition("\n## ")
-    return f"{head}\n## {version}\n\n## {rest}" if found else f"{text.rstrip()}\n\n## {version}\n"
 
 
 def emit_inventory(repo: Path) -> None:
@@ -148,6 +143,7 @@ def bump(repo: Path, version: str, run: Callable[[list[str], Path], None] = run)
     current = declared(pyproject.read_text(encoding="utf-8"))
     if parse(version) <= parse(current):
         sys.exit(f"release-blueprint: {version} is not newer than the current {current}")
+    changelog.collect(pyproject.parent, version)
     pyproject.write_text(
         re.sub(r'^version = "[^"]+"', f'version = "{version}"', pyproject.read_text(encoding="utf-8"), count=1, flags=re.MULTILINE),
         encoding="utf-8",
@@ -157,8 +153,6 @@ def bump(repo: Path, version: str, run: Callable[[list[str], Path], None] = run)
         re.sub(r'^release = "[^"]+"', f'release = "blueprint-v{version}"', entry.read_text(encoding="utf-8"), count=1, flags=re.MULTILINE),
         encoding="utf-8",
     )
-    log = blueprint_file(repo, CHANGELOG)
-    log.write_text(changelog_heading(log.read_text(encoding="utf-8"), version), encoding="utf-8")
     run(["uv", "lock"], workspace_root(repo))
     run(["python3", "-I", "tools/tool_versions/tool_versions.py"], workspace_root(repo))
     run(["uv", "run", "python", "tools/catalog/catalog.py"], workspace_root(repo))
@@ -219,9 +213,18 @@ def _verify_committed(repo: Path) -> None:
 
 
 def _verify_changelog(repo: Path, commit: str, version: str) -> None:
-    if not re.search(
-        rf"^## {re.escape(version)}[ \t]*$", git(repo, "show", f"{commit}:{revision_file(repo, commit, CHANGELOG)}"), re.MULTILINE
+    text = git(repo, "show", f"{commit}:{revision_file(repo, commit, CHANGELOG)}")
+    try:
+        changelog.validate(text)
+    except ValueError as error:
+        raise ReleaseProblem(str(error)) from error
+    directory = revision_file(repo, commit, "changes")
+    if any(
+        path.startswith(directory + "/") and path.endswith(".md") for path in git(repo, "ls-tree", "-r", "--name-only", commit).splitlines()
     ):
+        msg = "release-blueprint: uncollected changes/*.md; collect the fragments before tagging"
+        raise ReleaseProblem(msg)
+    if not re.search(rf"^## {re.escape(version)}[ \t]*$", text, re.MULTILINE):
         msg = f"release-blueprint: {CHANGELOG} has no `## {version}` heading; fix: `{RUN} bump {version}`, commit it"
         raise ReleaseProblem(msg)
 
@@ -282,6 +285,7 @@ def tag(repo: Path, version: str) -> None:
         _verify_head_declares(repo, commit, version)
         _verify_committed(repo)
         _verify_release_inventory(repo, commit)
+        _verify_changelog(repo, commit, version)
         _verify_replay(repo, commit)
     except ReleaseProblem as problem:
         raise SystemExit(str(problem)) from problem.__cause__
