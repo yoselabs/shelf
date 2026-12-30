@@ -7,10 +7,11 @@ Layer map: `{{layer_config}}`. Declared once, enforced by a tool that fails the 
 Python and node code bases:
 
 ```text
-One language?
+One service?
   yes -> code at the repo root (a second package -> uv/pnpm workspace at the root)
-  no  -> library: python/ + typescript/ ; app: backend/ + frontend/
-         (a second package -> workspace inside that folder)
+  no  -> a folder per part (app: backend/ + frontend/)
+         TypeScript parts -> one pnpm workspace at the root
+library repo -> python/ + typescript/
 ```
 
 ## Rules

@@ -5,7 +5,7 @@ statement: Manifests define roots; a workspace and its listed members form one r
 concerns: [gate, packaging]
 status: accepted
 decided_by: owner
-updated: 2026-12-29
+updated: 2026-12-30
 distilled_into: docs/agents/architecture.md — Repo layout; blueprint audit row layout.stacks-in-own-folders and per-stack-root gate render
 ---
 
@@ -17,6 +17,7 @@ Owner decision 2026-11-28 (bead shelf-e722; a2kay is the first repo to move).
 
 - **Placement advice**: [agent architecture — Repo layout](../agents/architecture.md#repo-layout). Folder names do not decide validity: manifests define roots, a workspace and its listed members form one root of that language, and a folder may hold two languages.
 - Code outside any manifest root fails the layout audit, as does a package unlisted by an enclosing workspace of its language. Support folders, generated outputs and declared modules retain their own rules.
+- Where code goes is decided by [ADR 0043](0043-a-repo-is-one-service-or-many-services-each-judged-on-its-own.md) (one service at the root, or a folder per part). **[proposed]** Between parts, what passes is the `contract` entry for types, and the committed `openapi.json` across a language or repo boundary.
 - The root holds repo-level files: `justfile`, `AGENTS.md`, `mise.toml`, `.config/blueprint/`, `docs/`, deploy files (`Dockerfile`, compose).
 - **`packages/` holds libraries**, never an app; in a library repo each language folder holds its packages, demo pages included.
 - **The contract between stacks is a committed file** (an `[[edge]]` `via`), never a package both import.

@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render` sha256=f9a108ea70be8296: never edit -->
+<!-- rendered by `blueprint gate render` sha256=b81a273ef8b272c8: never edit -->
 # Architecture
 
 Layer map: `[tool.importlinter] in python/pyproject.toml; the python/tools/ layer: python/tools/arch_rules/arch_rules.py`. Declared once, enforced by a tool that fails the gate; prose-only is not a rule.
@@ -8,10 +8,11 @@ Layer map: `[tool.importlinter] in python/pyproject.toml; the python/tools/ laye
 Python and node code bases:
 
 ```text
-One language?
+One service?
   yes -> code at the repo root (a second package -> uv/pnpm workspace at the root)
-  no  -> library: python/ + typescript/ ; app: backend/ + frontend/
-         (a second package -> workspace inside that folder)
+  no  -> a folder per part (app: backend/ + frontend/)
+         TypeScript parts -> one pnpm workspace at the root
+library repo -> python/ + typescript/
 ```
 
 ## Rules
