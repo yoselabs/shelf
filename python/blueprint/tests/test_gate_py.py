@@ -15,6 +15,7 @@ from blueprint import (
     biome_format,
     code_files,
     comment_ban,
+    comment_sources,
     coverage_lint,
     floor_adoption,
     gate_fix,
@@ -342,7 +343,7 @@ def test_python_writers_preserve_frozen_evidence(repo: Repo, writer: str) -> Non
         case "adoption":
             floor_adoption.run(repo.root, date(2026, 12, 30), repo.env)
         case "comments":
-            comment_ban.fix(repo.root, comment_ban.code(repo.root), records_published=True)
+            comment_ban.fix(repo.root, comment_sources.code(repo.root), records_published=True)
         case _:
             pytest.fail(writer)
     for path in paths[:2]:

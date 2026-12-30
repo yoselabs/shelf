@@ -1,3 +1,5 @@
+import hashlib
+import json
 import re
 import sys
 from collections.abc import Callable
@@ -10,7 +12,9 @@ from tests import test_release_check as base
 from tests.test_release_check import CATALOG, CHANGELOG, commit, git, write
 from tools.consumer_replay import consumer_replay
 from tools.release_blueprint import release_blueprint as rb
+from tools.release_blueprint import release_guards, release_records, suite_reuse
 from tools.release_blueprint import release_train as train
+from tools.release_blueprint.release_context import Release, ReleaseStopError
 from tools.tag_check import tag_check
 
 GUARDS = ["corpus-diff", "consumer-smoke", "check-all", "replay"]
@@ -236,9 +240,9 @@ def test_guards_run_where_their_tools_live_and_check_all_from_the_root_so_it_cov
         ran.append(cwd)
         return 0
 
-    release = train.Release(tmp_path, "origin", "0.1.0", heard)
-    train.run_guard(release, "consumer-smoke", ["true"], None)
-    train.run_guard(release, "check-all", ["true"], None)
+    release = Release(tmp_path, "origin", "0.1.0", heard)
+    release_guards.run_guard(release, "consumer-smoke", ["true"], None)
+    release_guards.run_guard(release, "check-all", ["true"], None)
     assert ran == [tmp_path / "python", tmp_path]
 
 
@@ -250,11 +254,86 @@ def test_a_row_that_now_fails_needs_the_digest_of_what_was_read(shelf: Path, cap
     digest = re.search(r"--accept-moves (\w+)", capsys.readouterr().out)
     assert digest
     assert release(shelf, Steps(moves=moves.replace("layout.x", "layout.y")), "--accept-moves", digest[1]) == 1
+    assert release(shelf, Steps(moves=moves), "--accept-moves", digest[1]) == 1
+    log = shelf / "packages/blueprint/CHANGELOG.md"
+    log.write_text(log.read_text(encoding="utf-8").replace("## 0.26.1", "## 0.26.1\n\nAffected repos: ogy"), encoding="utf-8")
+    commit(shelf, "name affected repo")
     assert release(shelf, Steps(moves=moves), "--accept-moves", digest[1]) == 0
 
 
 def test_a_repo_corpus_diff_could_not_judge_is_red(shelf: Path) -> None:
     assert release(shelf, Steps(moves="ogy: not judged (engine failed or timed out)\n")) == 1
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [("not checked", "failing"), ("not set up", "failing"), ("failing", "passing"), ("passing", "absent")],
+)
+def test_every_verdict_move_requires_acknowledgement(tmp_path: Path, before: str, after: str) -> None:
+    output = f"ogy: 0 -> 0 passing of 1\n  config.x: {before} -> {after}\n"
+    release = Release(tmp_path, "origin", "1.0.0", Steps())
+    with pytest.raises(ReleaseStopError, match=r"ogy: config\.x"):
+        release_guards.judge_corpus(output, None, release)
+
+
+def test_acknowledged_moves_require_affected_repos_in_the_release_changelog(shelf: Path) -> None:
+    output = "ogy: 0 -> 1 passing of 1\n  x: failing -> passing\n"
+    digest = hashlib.sha256(b"ogy: x: failing -> passing").hexdigest()[:12]
+    log = shelf / "packages/blueprint/CHANGELOG.md"
+    log.write_text("## 1.0.0\n\n- improved checks\n\n## 0.9.0\n\nAffected repos: ogy\n", encoding="utf-8")
+    release = Release(shelf, "origin", "1.0.0", Steps())
+    with pytest.raises(ReleaseStopError, match=r"Affected repos.*ogy"):
+        release_guards.judge_corpus(output, digest, release)
+    log.write_text("## 1.0.0\n\nAffected repos: ogy\n", encoding="utf-8")
+    release_guards.judge_corpus(output, digest, release)
+    assert release.record.deviations == ["accepted verdict change: ogy: x: failing -> passing"]
+
+
+def test_verdict_changes_have_one_complete_line_per_repo() -> None:
+    output = (
+        "ogy: 1 -> 1 passing of 2\n  x: not checked -> failing\n  y: failing -> passing\n"
+        "a2kay: 0 -> 1 passing of 1\n  z: absent -> passing\n"
+    )
+    moved, unjudged = release_guards.verdict_moves(output)
+    assert moved == ["a2kay: z: absent -> passing", "ogy: x: not checked -> failing; y: failing -> passing"]
+    assert unjudged == []
+
+
+@pytest.mark.parametrize("red", ["", "consumer-smoke", "check-all", "replay"])
+def test_release_records_guard_results_and_every_refusal(shelf: Path, red: str) -> None:
+    assert release(shelf, Steps(red)) == bool(red)
+    records = list((shelf / train.LOGS).glob("release-*.json"))
+    assert len(records) == 1
+    record = json.loads(records[0].read_text(encoding="utf-8"))
+    assert record["corpus_diff"]["summary"] == "unchanged: 1 of 1 repos\n"
+    assert record["smoke"]["a2kay"]["exit"] == (1 if red == "consumer-smoke" else 0)
+    assert record["check_all"]["seconds"] >= 0
+    assert record["deviations"] if red else record["deviations"] == []
+
+
+def test_release_record_is_durable_before_any_tag(shelf: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    tagged = train.tag
+
+    def tag(release: Release, found: train.Plan) -> None:
+        paths = list((shelf / train.LOGS).glob("release-*.json"))
+        assert len(paths) == 1
+        assert json.loads(paths[0].read_text(encoding="utf-8"))["status"] == "verified"
+        tagged(release, found)
+
+    monkeypatch.setattr(train, "tag", tag)
+    assert release(shelf, Steps()) == 0
+
+
+def test_reused_check_all_is_named_in_the_release_record(shelf: Path) -> None:
+    sha = git(shelf, "rev-parse", "HEAD")
+    path = shelf / release_records.DIRECTORY / f"check-all-{sha}.json"
+    path.parent.mkdir()
+    path.write_text(json.dumps({"sha": sha, "guard": "check-all", "argv": suite_reuse.CHECK_ALL}), encoding="utf-8")
+    release = Release(shelf, "origin", "1.0.0", Steps())
+    release_guards.guard(release, "check-all", [], None)
+    assert release.record.check_all["source"] == sha
+    assert release.record.check_all["status"] == "reused"
+    assert release.record.deviations
 
 
 def test_an_explicit_version_replaces_the_next_minor(shelf: Path) -> None:

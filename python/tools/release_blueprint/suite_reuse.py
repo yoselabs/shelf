@@ -33,7 +33,7 @@ def _source(repo: Path, head: str | None) -> tuple[str | None, str]:
     return None, why
 
 
-def run(repo: Path, chain: str, guard: Callable[[str, list[str]], None]) -> None:
+def run(repo: Path, chain: str, guard: Callable[[str, list[str]], None]) -> str | None:
     head: str | None = None
     source: str | None = None
     why = "no previous successful check-all guard"
@@ -47,7 +47,7 @@ def run(repo: Path, chain: str, guard: Callable[[str, list[str]], None]) -> None
         guard("lock-check", ["uv", "lock", "--check"])
         guard("version-consistency", ["uv", "run", "just", "test", *VERSION_TESTS])
         if release_records.clean_head(repo) == head:
-            return
+            return source
         why = "tree or HEAD changed during version consistency checks"
     sys.stdout.write(f"release: full check-all: {why}\n")
     guard("check-all", ["env", f"BLUEPRINT_RELEASE_CHAIN={chain}", *CHECK_ALL])
@@ -57,3 +57,4 @@ def run(repo: Path, chain: str, guard: Callable[[str, list[str]], None]) -> None
         destination.write_text(json.dumps({"sha": head, "guard": "check-all", "argv": CHECK_ALL}) + "\n", encoding="utf-8")
     else:
         sys.stdout.write("release: check-all pass not recorded: tree was dirty or HEAD moved\n")
+    return None

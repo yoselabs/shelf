@@ -14,7 +14,7 @@ from inspect import cleandoc
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import code_files, comment_ban, config, floor, generated, hidden_files, node_gate, schema_types
+from blueprint import code_files, comment_ban, comment_sources, config, floor, generated, hidden_files, node_gate, schema_types
 from blueprint.floor import replaced
 from blueprint.model_walk import as_list, toml_table
 from blueprint.names import canonical_name
@@ -53,7 +53,7 @@ def _offset(data: bytes, line: int, column: int) -> int:
 
 
 def _describe_groups(repo: Path) -> list[str]:
-    hits = [h for h in comment_ban.scan(repo, comment_ban.code(repo), records_published=True) if h.rule == _GROUP_RULE]
+    hits = [h for h in comment_ban.scan(repo, comment_sources.code(repo), records_published=True) if h.rule == _GROUP_RULE]
     if not hits:
         return []
     trees = _trees(_python_texts(repo))
@@ -125,7 +125,7 @@ def _moved(text: str, node: ast.ClassDef) -> str:
 def move_schema_docstrings(repo: Path) -> list[str]:
     if not _declares(repo, _SCHEMA_LIBRARY):
         return []
-    hits = [h for h in comment_ban.scan(repo, comment_ban.code(repo), records_published=True) if h.rule == _SCHEMA_RULE]
+    hits = [h for h in comment_ban.scan(repo, comment_sources.code(repo), records_published=True) if h.rule == _SCHEMA_RULE]
     if not hits:
         return []
     sources = _python_texts(repo)
