@@ -34,6 +34,19 @@ def test_scripts_with_help_tests_pass(repo: Repo) -> None:
     assert _help_row(repo, 'tool = "x.cli:main"\n')[0] is Verdict.PASSING
 
 
+@pytest.mark.parametrize("tracker_commit", [False, True])
+def test_a_new_uncommitted_package_can_prove_its_cli_help(repo: Repo, *, tracker_commit: bool) -> None:
+    if tracker_commit:
+        repo.write(".beads/config.yaml", "no-git-ops: true\n")
+        repo.git("add", ".beads")
+        repo.git("commit", "-m", "bd init: initialize beads issue tracking")
+    repo.write("pyproject.toml", '[project]\nname = "fresh"\n[project.scripts]\nfresh = "fresh:main"\n')
+    repo.write("uv.lock", "")
+    repo.write("tests/test_cli.py", 'run("fresh", "--help")\n')
+    row = next(r for r in run(repo.root, concern="stack", env=repo.env).rows if r.id == _HELP_ROW)
+    assert row.verdict is Verdict.PASSING
+
+
 def test_a_repo_without_console_scripts_has_nothing_to_help(repo: Repo) -> None:
     repo.write("pyproject.toml", '[project]\nname = "x"\n')
     repo.write("uv.lock", "")

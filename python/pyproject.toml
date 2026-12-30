@@ -853,6 +853,7 @@ repo-tests = "tests"
 "test_release_equivalence.py" = ["tools/*", "*", "catalog/*", "tests/*", ".gitignore", "uv.lock", "justfile", ".blueprint-replay", ".blueprint-replay/*"]
 "test_release_inventory_is_current.py" = ["*", "tools/*"]
 "test_release_train.py" = ["tools/*", "*", "catalog/*", ".gitignore", ".blueprint-replay/*", "tests/test_release_check.py"]
+"test_starter_trial.py" = ["tools/*", "blueprint/*"]
 "test_version_watch.py" = ["tools/*"]
 "test_stale_pins.py" = ["tools/*"]
 "test_fleet_report.py" = [".config/*", "docs/*", "justfile", "tools/*"]

@@ -87,7 +87,11 @@ def _help_tested(ctx: Context) -> Finding:
     listed = ctx.listing()
     if listed is None:
         return ctx.not_a_repository() if scripts else not_applicable("no [project.scripts] in pyproject.toml")
-    files = sorted(p for p in listed.tracked if p.endswith(".py"))
+    initialized_tracker = (ctx.git("rev-list", "--count", "HEAD") or "").strip() == "1" and (
+        ctx.git("log", "-1", "--format=%s") or ""
+    ).strip() == "bd init: initialize beads issue tracking"
+    paths = listed.visible if initialized_tracker or not ctx.git("rev-parse", "--verify", "HEAD") else listed.tracked
+    files = sorted(p for p in paths if p.endswith(".py"))
     direct = _direct_scripts(ctx, files)
     if not scripts and not direct:
         return not_applicable("no [project.scripts] in pyproject.toml and no directly run script that parses arguments")
