@@ -5,7 +5,10 @@ candidate without verification, then forces the consumers' non-test gate steps, 
 Any step “new with this release” → hold the change until after the release. Preview records (`<sha>.preview.json`) never authorize a tag.
 Red replay and preview records compare failed steps against an untouched worktree of the same consumer commit; causes do not turn red green.
 
-One command, from a clean branch that holds `origin/main`, with its `## Unreleased` notes written:
+Write each change in a new `python/<name>/changes/<task-id>-<unique-slug>.md`: Markdown bullets, no version heading.
+Pending notes live only in fragments; never hand-edit an `Unreleased` section. Use a fresh slug for each change.
+
+One command, from a clean branch that holds `origin/main`, with its fragments written:
 
     uv run --project python just release-blueprint X.Y.Z --dry-run
     uv run --project python just release-blueprint X.Y.Z
@@ -19,9 +22,12 @@ In order:
 1. Refuses `main`, a dirty tree, a HEAD without `origin/main`, a tag already on origin.
 2. Versions: every package the gate runs (blueprint, gate-runner, gate-runner-python, their workspace dependencies) whose code differs from
    its version tag (comments and docstrings aside) gets the next minor, or `--package NAME=X.Y.Z`; floors between the released ones are
-   raised; catalog, changelog heading, lock, tool versions and release inventory follow; one `release(blueprint): X.Y.Z` commit.
+   raised; catalog, lock, tool versions and release inventory follow. Every releasing package's fragments are collected in filename order
+   under `## X.Y.Z` in its `CHANGELOG.md`, then removed; one `release(blueprint): X.Y.Z` commit. A retry collects new fragments into the
+   same version section without duplicating its heading.
 3. `corpus_diff`: a row that now fails stops the run. Read each one: a false positive is fixed first, a real gap is named in the CHANGELOG
-   (ADR 0018: the pin is the rollout, no warn state). Rerun with the `--accept-moves DIGEST` it printed. A repo it could not judge is red.
+   (ADR 0018: the pin is the rollout, no warn state). Write `Affected repos: NAME, ...` in a new blueprint fragment; the retry collects it.
+   Rerun with the `--accept-moves DIGEST` it printed. A repo it could not judge is red.
 4. `consumer_smoke`: a2kay's `origin/main` on this tree; an engine break that still renders is found here.
 5. `just check-all`, with `BLUEPRINT_RELEASE_CHAIN=blueprint-vX.Y.Z` when the guard runs. The
    [suite reuse helper](../../tools/release_blueprint/suite_reuse.py) records a successful guard on a clean,
@@ -44,17 +50,19 @@ In order:
 7. `release_blueprint.py check`, then the annotated tags, all on that commit; `tag` still refuses without the green record.
 
 Trial content is every Git entry's path, mode and blob under each Python workspace member, except its `tests/` folder and
-`CHANGELOG.md`; current member builds ship neither. Entire member manifests, docs, templates and data count conservatively.
+`CHANGELOG.md` and Markdown fragments directly in `changes/`; current member wheels ship none of these.
+Other files, including nested `src/.../changes/` data, still count. Entire member manifests, docs, templates and data count conservatively.
 Also counted: the workspace's `uv.lock`, `.python-version`, `uv.toml`, its pyproject's `project`, `build-system` and `tool.uv`
 tables, declared Node workspace folders' whole trees, `.config/consumer-replay/`, and every entry under the workspace's
-`tools/consumer_replay/`, `tools/release_blueprint/` and `tools/workspace/` (the workspace helper is a package folder).
+`tools/consumer_replay/`, `tools/release_blueprint/`, `tools/changelog/` and `tools/workspace/` (the workspace helper is a package folder).
 Unreadable inputs require a full trial. Version declarations count: bump first, trial the bumped commit, then tag.
 Unrelated shelf settings and tools outside those trial tool folders do not count.
 
 Whole-guard (check-all) reuse separately permits only in-place changes with the same file mode: package versions and dependency floors raised to a bumped workspace
 package's new version, corresponding catalog releases and catalog rows, package CHANGELOG text, workspace versions and those floors in
 `uv.lock`, and a release inventory matching the new commit's manifests and policy. Every other change forces these guards to run, including
-third-party lock versions, hashes or sources; added or deleted files; code; tools; tests; tool versions; source policy; and the justfile.
+third-party lock versions, hashes or sources; added or deleted files (including collected fragments); code; tools; tests; tool versions;
+source policy; and the justfile.
 Both commands print whether they reused a pass or ran in full, with the reason. Check-all receipts, preview records and partial records
 never authorize a blueprint tag: it always needs the exact commit's green trial record, original or qualified reuse.
 
@@ -88,7 +96,14 @@ Adoption by repositories is a separate step, with the corpus diff as its list.
 
 ## By hand
 
-`release_blueprint.py bump | emit | check | tag X.Y.Z` are the parts the command uses. For a package released without blueprint, bump and merge.
+`release_blueprint.py bump | emit | check | tag X.Y.Z` are the parts the command uses. For a package released without blueprint:
+write its fragment, bump its version and catalog release, then collect before the release commit and merge:
+
+    python3 -I python/tools/changelog python/<name> X.Y.Z
+
+The collector uses the same code as blueprint's release train and changes no version files. Commit the resulting changelog and fragment
+deletions with the version bump. The tag tool refuses an introducing commit with uncollected fragments or handwritten `Unreleased` notes;
+it cannot repair a commit already merged. Packages with no notes get an empty version heading.
 The post-merge hook tags missing package versions and pushes those exact tags from a clean main checkout at freshly fetched origin/main.
 It excludes blueprint and packages in `.config/tag-check/allow.toml`; blueprint still requires the owner's release approval. Existing local
 tags are left for manual inspection. `just tag-package NAME` or `--all-missing` tags manually and prints the push command; `--all-missing`

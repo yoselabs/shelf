@@ -167,10 +167,10 @@ def test_the_record_cannot_be_grown_by_hand_or_won_back_by_deleting_it(repo: Rep
 
 
 def test_an_approved_finding_does_not_block_locking_an_unchanged_tree(repo: Repo) -> None:
-    _based(repo, _TWICE, record=f'{{"ruff:F401 {_APP}": 1}}\n')
+    _based(repo, _TWICE, record=f'{{"ruff:F401 {_APP}": 1, "pyrefly:unused-import {_APP}": 2}}\n')
     repo.write(
         ".config/blueprint.toml",
-        '[[approval]]\nrule = "ruff:F401"\nreason = "why"\ndecided_by = "owner"\n'
+        '[[approval]]\nrule = "ruff:F401"\nreason = "why"\ndecided_by = "owner"\ncount = 1\n'
         f'file = "{_APP}"\nconfirmed_on = {approvals.local_today()}\n',
     )
     locked = _gate(repo, "baseline", "--lock")

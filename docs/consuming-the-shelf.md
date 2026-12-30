@@ -48,7 +48,7 @@ change). `blueprint apply` writes `.config/pre-commit-config.yaml` and runs `pre
 | `blueprint-hook` (`uv run --frozen blueprint gate hook`) | pre-commit | one process over the staged files: secret scan, the local-shelf-source guard, preset drift (when `pyproject.toml` is staged), `ruff check` and `ruff format --check` |
 | `just check` | pre-push | the whole gate before code leaves the machine |
 
-Print the recipe with `uv run blueprint recipe hooks`. A consumer recipe runs the pinned engine (`uv run blueprint ...`), never a shelf clone: `gate.recipe-calls` (ADR 0033).
+`.config/pre-commit-config.yaml` holds the hooks. A consumer recipe runs the pinned engine (`uv run blueprint ...`), never a shelf clone: `gate.recipe-calls` (ADR 0033).
 Both are the same trade the guard makes: the hook is fast feedback, `just check` is the enforcement.
 
 Idempotent. It asks git where hooks live (`git rev-parse --git-path hooks`, which honors

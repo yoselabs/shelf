@@ -2,7 +2,6 @@
 
 AI-facing only: one line per contract-shape change (old ⇒ new).
 
-- Unreleased: typing declarations ⇒ Python 3.12 annotations; generic subscriptions, call arguments and results unchanged.
 
 - 0.11.0: new  ⇒  `VerbCli(docs=)` / `GroupedCli(docs=)`: each verb's help as data, naming every verb; without it the docstring is read, as before
 - 0.10.0: changed  ⇒  a trailing underscore of a parameter name is not in its flag (`json_` is `--json`, was `--json_`, which only an abbreviation reached; `dest` unchanged); every parser (root, group, verb) has `allow_abbrev=False`: `--prev` for `--preview` exits 2 (was: ran `--preview`); a single-value flag given twice, a shared one before and after the command included, exits 2 with `<flag> was given twice` (was: the last value won, the first for a shared one); `MANY`, list and boolean flags unchanged

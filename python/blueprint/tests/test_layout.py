@@ -138,14 +138,21 @@ def test_declared_module_build_outputs_are_left_alone(repo: Repo) -> None:
 
 
 @pytest.mark.parametrize("second", ["admin", "skill/x/ui", "e2e"])
-def test_a_second_node_root_fails_because_the_gate_only_runs_the_first(repo: Repo, second: str) -> None:
+def test_standalone_node_roots_each_get_their_own_gate_plan(repo: Repo, second: str) -> None:
     _node(repo, ".")
     _node(repo, second)
+    assert _row(repo).verdict is Verdict.PASSING
+
+
+@pytest.mark.parametrize("second", ["admin", "skill/x/ui", "e2e"])
+def test_a_second_node_root_without_a_lockfile_fails(repo: Repo, second: str) -> None:
+    _node(repo, ".")
+    _node(repo, second)
+    (repo.root / second / "pnpm-lock.yaml").unlink()
     row = _row(repo)
     assert row.verdict is Verdict.FAILING
     assert second in row.evidence
-    assert "gate" in row.remediation
-    assert "workspace" in row.remediation
+    assert "lockfile" in row.remediation
 
 
 def test_a_node_workspace_and_listed_members_are_one_root(repo: Repo) -> None:

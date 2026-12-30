@@ -82,7 +82,9 @@ def sources(repo: Path) -> list[str]:
 
 
 def plan(repo: Path) -> list[str]:
-    files = sources(repo)
+    files = code_files.listed(repo, code_files.NODE)
+    if files is None:
+        return []
     rules = {rule for module in modules() for rule in module.RULES}
     recorded = _record(repo)
     if not files and not findings.seeded(recorded):

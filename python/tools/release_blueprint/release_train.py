@@ -35,6 +35,7 @@ import tag_check
 from gate_runner_python.graph import member_paths, package_path, repository, workspace_root
 
 import release_blueprint as rb
+from tools.changelog import changelog
 from tools.release_blueprint import release_guards, suite_reuse
 from tools.release_blueprint.release_context import Release, ReleaseStopError, Run
 from tools.workspace import revision_members
@@ -238,18 +239,16 @@ def _blockers(release: Release) -> list[str]:
     return found
 
 
-def _rewrite(path: Path, pattern: str, replacement: str, *, every: bool = False) -> None:
+def _rewrite(path: Path, pattern: str, replacement: str) -> None:
     if path.is_file():
         text = path.read_text(encoding="utf-8")
-        path.write_text(re.sub(pattern, replacement, text, count=0 if every else 1, flags=re.MULTILINE), encoding="utf-8")
+        path.write_text(re.sub(pattern, replacement, text, count=1, flags=re.MULTILINE), encoding="utf-8")
 
 
 def _apply(repo: Path, found: Plan) -> None:
     for name, (_, after) in found.bumps.items():
         _rewrite(package_path(repo, name) / "pyproject.toml", r'^version = "[^"]+"', f'version = "{after}"')
         _rewrite(repo / "catalog" / f"{name}.toml", r'^release = "[^"]+"', f'release = "{name}-v{after}"')
-        _rewrite(package_path(repo, name) / "CHANGELOG.md", r"^## Unreleased[ \t]*$", f"## {after}")
-        _rewrite(package_path(repo, name) / "CHANGELOG.md", r"^- unreleased:", f"- {after}:", every=True)
     for name, dependency, floor in found.floors:
         _rewrite(package_path(repo, name) / "pyproject.toml", rf'("{re.escape(dependency)}(?:\[[^\]]*\])?>=)[0-9.]+', rf"\g<1>{floor}")
 
@@ -264,6 +263,10 @@ def _commit(release: Release, found: Plan) -> None:
             raise ReleaseStopError(msg)
 
     _apply(repo, found)
+    for tag in found.tags:
+        name, _, version = tag.rpartition("-v")
+        if name != "blueprint" or sorted((package_path(repo, name) / "changes").glob("*.md")):
+            changelog.collect(package_path(repo, name), version)
     if rb.declared((rb.blueprint_file(repo, rb.PYPROJECT)).read_text(encoding="utf-8")) != release.version:
         rb.bump(repo, release.version, run=command)
     else:
@@ -408,7 +411,7 @@ def main(argv: Sequence[str] | None = None, *, run: Run = run_step) -> int:
     release = Release(repository(args.repo), args.remote, args.version, run)
     try:
         return _go(release, chosen, args.accept_moves, dry_run=args.dry_run)
-    except ReleaseStopError as red:
+    except (ReleaseStopError, ValueError) as red:
         sys.stdout.write(f"release: RED {red}\n")
         return 1
 

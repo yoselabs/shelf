@@ -1,0 +1,2 @@
+- Node lint also judges design rules, starting with environment reads outside settings modules. Apply freezes existing findings once per rule, including on repos with a rule floor already adopted; subsequent counts only shrink.
+- Node gates cover every declared part, with local tool configs, separate input scopes and either independent pnpm locks or one workspace install and audit. Apply declares parts at their manifests and freezes existing lint/type findings in newly covered files; recorded counts only shrink. Existing single-part gate files stay unchanged.

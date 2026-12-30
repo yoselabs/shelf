@@ -42,9 +42,12 @@ def shelf(tmp_path: Path) -> Path:
     package(work, "blueprint", "0.26.0", "any-knowledge>=0.4,<1")
     write(work, rb.CATALOG_ENTRY, CATALOG)
     write(work, "packages/blueprint/CHANGELOG.md", CHANGELOG)
+    write(work, "packages/blueprint/changes/a-change.md", "- a change\n")
     write(work, "packages/blueprint/src/blueprint/shelf_sources.toml", "")
-    write(work, "packages/gate-runner-python/CHANGELOG.md", "# c\n\n## Unreleased\n\n- streams\n")
-    write(work, "packages/stream-proc/CHANGELOG.md", "# c\n\n- 0.21.0: old\n- unreleased: chunks\n")
+    write(work, "packages/gate-runner-python/CHANGELOG.md", "# c\n")
+    write(work, "packages/gate-runner-python/changes/streams.md", "- streams\n")
+    write(work, "packages/stream-proc/CHANGELOG.md", "# c\n\n- 0.21.0: old\n")
+    write(work, "packages/stream-proc/changes/chunks.md", "- chunks\n")
     write(work, ".gitignore", ".blueprint-replay/\n")
     rb.emit_inventory(work)
     commit(work, "released")
@@ -131,8 +134,11 @@ def test_green_release_commits_tags_one_commit_and_pushes_nothing(shelf: Path, c
     floors = (shelf / "packages/gate-runner-python/pyproject.toml").read_text(encoding="utf-8")
     assert "stream-proc>=0.22.0,<1" in floors
     assert 'release = "stream-proc-v0.22.0"' in (shelf / "catalog/stream-proc.toml").read_text(encoding="utf-8")
-    assert "- 0.22.0: chunks" in (shelf / "packages/stream-proc/CHANGELOG.md").read_text(encoding="utf-8")
+    assert "## 0.22.0\n\n- chunks" in (shelf / "packages/stream-proc/CHANGELOG.md").read_text(encoding="utf-8")
     assert "## 0.5.0" in (shelf / "packages/gate-runner-python/CHANGELOG.md").read_text(encoding="utf-8")
+    assert not list((shelf / "packages/blueprint/changes").glob("*.md"))
+    assert not list((shelf / "packages/gate-runner-python/changes").glob("*.md"))
+    assert not list((shelf / "packages/stream-proc/changes").glob("*.md"))
     assert git(shelf, "ls-remote", "origin") == remote_before
     out = capsys.readouterr().out
     assert out.index(f"git push origin {' '.join(TAGS)}") < out.index("git push -u origin release/next")
@@ -255,8 +261,7 @@ def test_a_row_that_now_fails_needs_the_digest_of_what_was_read(shelf: Path, cap
     assert digest
     assert release(shelf, Steps(moves=moves.replace("layout.x", "layout.y")), "--accept-moves", digest[1]) == 1
     assert release(shelf, Steps(moves=moves), "--accept-moves", digest[1]) == 1
-    log = shelf / "packages/blueprint/CHANGELOG.md"
-    log.write_text(log.read_text(encoding="utf-8").replace("## 0.26.1", "## 0.26.1\n\nAffected repos: ogy"), encoding="utf-8")
+    write(shelf, "packages/blueprint/changes/affected-repos.md", "Affected repos: ogy\n")
     commit(shelf, "name affected repo")
     assert release(shelf, Steps(moves=moves), "--accept-moves", digest[1]) == 0
 

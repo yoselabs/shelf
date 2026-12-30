@@ -4,6 +4,7 @@ import ast
 import os
 import re
 from functools import cache
+from itertools import chain
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -43,11 +44,16 @@ _WORD = re.compile(r"\w+")
 def _corpus(root: Path) -> dict[str, tuple[str, frozenset[str]]]:
     found: dict[str, tuple[str, frozenset[str]]] = {}
     repo = repository(root)
+    fragments = {root / directory / "changes" for directory in member_paths(root).values()}
     walks = [(str(base), [], [f for f in _ROOT_FILES if (base / f).is_file()]) for base in {root, repo}]
     roots = {*(root / top for top in (*member_paths(root).values(), *_ROOTS)), *(repo / top for top in _REPO_ROOTS)}
-    walks += [(folder, dirs, files) for top in sorted(roots) for folder, dirs, files in os.walk(top)]
+    walks = chain(walks, (entry for top in sorted(roots) for entry in os.walk(top)))
     for folder, dirs, files in walks:
-        dirs[:] = [d for d in dirs if d not in _PRUNE and not d.startswith(".") and not d.endswith(".egg-info")]
+        dirs[:] = [
+            d
+            for d in dirs
+            if d not in _PRUNE and Path(folder, d) not in fragments and not d.startswith(".") and not d.endswith(".egg-info")
+        ]
         for name in files:
             path = Path(folder, name)
             if (
@@ -130,9 +136,10 @@ def _write(root: Path, rel: str, text: str) -> None:
     path.write_text(text, encoding="utf-8")
     if rel.startswith("packages/"):
         (root / "pyproject.toml").write_text('[tool.uv.workspace]\nmembers = ["packages/*"]\n')
-        manifest = root / "packages" / rel.split("/")[1] / "pyproject.toml"
+        member = rel.split("/")[1]
+        manifest = root / "packages" / member / "pyproject.toml"
         if not manifest.exists():
-            manifest.write_text('[project]\nname="fixture"\n')
+            manifest.write_text(f'[project]\nname="{member}"\n')
 
 
 _INIT_PATH = "packages/a/src/a/__init__.py"
@@ -146,6 +153,17 @@ def test_a_planted_name_nothing_outside_the_package_uses_is_a_hit(tmp_path: Path
     _write(tmp_path, "packages/a/pyproject.toml", '[project.scripts]\na = "a.cli:entry"\n')
     _write(tmp_path, "packages/a/src/a/__main__.py", "from a import main_only\n")
     assert plant(_unused(tmp_path), tmp_path, _INIT, path=_INIT_PATH) == {"a": [2, 6]}
+
+
+@pytest.mark.parametrize(("directory", "expected"), [("changes", {"a": [2, 3, 4, 5, 6]}), ("src/b/changes", {})])
+def test_release_fragments_do_not_keep_public_names_alive_but_installed_markdown_does(
+    tmp_path: Path, directory: str, expected: dict[str, list[int]]
+) -> None:
+    _write(tmp_path, "packages/a/README.md", "")
+    _write(tmp_path, f"packages/b/{directory}/notes.md", "dead entry kept main_only off_in_readme\n")
+    notes = f"packages/b/{directory}/notes.md"
+    assert (notes in _corpus(tmp_path)) is (directory == "src/b/changes")
+    assert plant(_unused(tmp_path), tmp_path, _INIT, path=_INIT_PATH) == expected
 
 
 def test_a_use_in_a_use_case_file_or_another_packages_tests_counts(tmp_path: Path) -> None:

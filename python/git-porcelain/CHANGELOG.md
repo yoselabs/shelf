@@ -1,9 +1,5 @@
 # Changelog
 
-## Unreleased
-
-- Use the repo CPU limit for real LFS test scenarios, removing marker-specific ceilings.
-
 ## 0.38.0
 
 - Add `log_range(repo, base, tip, *, ambient)`: every commit in `base..tip`, oldest first in topological order, including merges, with the same metadata, trailers and rename-disabled paths as `log_grep`; invalid revisions raise.
