@@ -183,3 +183,14 @@ def test_folder_biome_excludes_bundles_even_before_the_repo_config_is_updated(
     monkeypatch.setattr(node_lint, "_report", report)
     assert not node_lint.folder_biome(repo.root, repo.root).failed
     assert f"!!{_OUTPUT}/**" in seen
+
+
+def test_member_adoption_updates_its_inherited_biome_config(repo: Repo) -> None:
+    _workspace(repo)
+    repo.write(_CONFIG, '[[module]]\npath = "frontend"\nstack = "node"\n')
+    repo.write("biome.json", '{"files":{"includes":["**", "!backend/static"]}}')
+    repo.commit()
+    assert adoption_moves.lift_exclusions(repo.root) == ["biome.json"]
+    includes = strings(as_table(read_jsonc(repo.root / "biome.json").get("files")).get("includes"))
+    assert f"!!{_OUTPUT}/**" in includes
+    assert "!backend/static" not in includes

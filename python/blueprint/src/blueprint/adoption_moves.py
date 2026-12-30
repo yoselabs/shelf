@@ -183,6 +183,13 @@ def lift_exclusions(repo: Path) -> list[str]:
         made = (*made, *(o.rstrip("/") for g in config.tool(repo)[0].gate.generated for o in g.outputs))
     written = []
     configs = {name for folder in node_gate.node_folders(repo) for name in files_under(repo, folder, biome_tool.FILES)}
+    configs.update(
+        (parent / name).as_posix()
+        for folder in node_gate.node_folders(repo)
+        for parent in (Path(folder), *Path(folder).parents)
+        for name in biome_tool.FILES
+        if (repo / parent / name).is_file()
+    )
     for name in sorted(configs):
         if "node_modules" in name.split("/") or floor.under(name, made):
             continue

@@ -24,7 +24,7 @@ def test_flags(steps: list[str]) -> str:
     for step in steps:
         name = step.rsplit("::", 1)[-1].removesuffix("-all")
         name = gate_py.root_step_name(name)
-        if name in {"test", "ui-test"}:
+        if name in {"test", "ui-test", "shell-test"}:
             tests.append(step)
         elif name in {"lint", "lint-changed", "typecheck", "types"} or name.endswith(("-lint", "-types", "-typecheck")):
             checks.append(step)

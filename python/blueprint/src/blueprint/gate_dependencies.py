@@ -11,7 +11,7 @@ from blueprint.model_walk import walk
 from blueprint.profile import detect, load_state
 from blueprint.release_inventory import Inventory
 from blueprint.stack_manifests import python_stack_folder
-from blueprint.tools import node_dependencies, python_dependencies
+from blueprint.tools import node_dependencies, pin_project, python_dependencies
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -22,8 +22,12 @@ def fresh(repo: Path) -> bool:
         return False
     if (repo / findings.RECORD).is_file() or load_state(repo).waivers:
         return False
+    own_pin = pin_project.text(shelf_sources.canonical_url(), shelf_sources.snapshot_tag())
     for path in walk(repo, python_dependencies.PROJECT):
-        data = tomllib.loads(path.read_text())
+        text = path.read_text()
+        if text == own_pin and pin_project.owns(repo, path.parent.relative_to(repo).as_posix()):
+            continue
+        data = tomllib.loads(text)
         if python_dependencies.adopted(data, shelf_manifest_scan.requirement_values(data)):
             return False
     return True

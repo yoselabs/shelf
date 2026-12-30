@@ -10,6 +10,7 @@ typecheck = ["*"]
 deps = ["*.py", "*.pyi", "*pyproject.toml", "*uv.lock", ".python-version"]
 arch = ["*.py", "*.pyi", "*pyproject.toml", "*uv.lock", "*.importlinter"]
 scripts = ["*.sh", "*.bash", "*.bats", "*.ksh", "*.shellcheckrc", "*.config/blueprint.toml"]
+shell-test = ["*.sh", "*.bash", "*.bats", "*.config/blueprint.toml", "mise.*", "*config/mise.*"]
 js-lint = ["*.js", "*.mjs", "*.cjs", "*.jsx", "*.ts", "*.tsx", "*.mts", "*.cts", "mise.*", "*config/mise.*", "*.config/rule-floor.json", "*.config/blueprint.toml", "*.config/blueprint/*.base.json", "*biome.json*", "*package.json", "*tsconfig*.json"]
 # stdlib-shadow reads every Python file (and the package folders their `__init__.py` make) and the repo's allowlist; dep-audit reads the
 # lock, the manifests that decide what it holds, and the repo's dated exceptions (it asks the advisory service, so it also runs on `check-all`).
@@ -28,6 +29,7 @@ ui-spell = ["@NODE@/*", "*typos.toml", "mise.*", "*config/mise.*"]
 ui-types = ["@NODE@/*", "mise.*", "*config/mise.*", "*.config/rule-floor.json", "*.config/blueprint.toml", "*.config/blueprint/*.base.json", "*tsconfig*.json"]
 ui-deps = ["@NODE@/*", "mise.*", "*config/mise.*"]
 ui-arch = ["@NODE@/*", "mise.*", "*config/mise.*"]
+ui-openapi = ["*"]
 ui-test = ["@NODE@/*", "mise.*", "*config/mise.*"]
 # dep-audit asks the registry about the lock: the lock, the manifest and what shapes the resolution (workspace file, .npmrc), the repo's dated exceptions (also run on `check-all`).
 ui-dep-audit = ["@NODE@/pnpm-lock.yaml", "@NODE@/package.json", "@NODE@/pnpm-workspace.yaml", "@NODE@/.npmrc", "*.config/dep-audit/*", "mise.*", "*config/mise.*"]
@@ -37,6 +39,7 @@ ui-build-check = ["@NODE@/*", "@BUILD@/*", "mise.*", "*config/mise.*"]
 
 # Why a default step runs on any change (kind: why), the kinds of the audit row gate.wide-inputs-have-a-reason.
 [wide]
+ui-openapi = "reads-everything: OpenAPI generators read sibling workspace sources and repo data"
 blueprint = "reads-everything: guard, preset, the render check and the audit read repo-wide facts"
 secrets = "change-set: scans the commits since the base"
 protected = "change-set: names the protected files that differ from the upstream, whatever the change is"

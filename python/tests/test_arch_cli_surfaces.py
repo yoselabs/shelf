@@ -27,6 +27,9 @@ _ALLOWED = {
         key: Row(reason)
         for key, reason in {
             "blueprint/src/blueprint/cli_args.py": "the blueprint CLI's parser, split from __main__: stdlib only, no verb-cli",
+            "blueprint/src/blueprint/docker_scaffold.py": "thin handler of cli_args.py's parsed docker verb; argparse annotation only",
+            "blueprint/src/blueprint/image_cli.py": "thin handler of cli_args.py's parsed image verb; argparse annotation only",
+            "blueprint/src/blueprint/image_updates.py": "thin handler of cli_args.py's parsed image-update verb; argparse annotation only",
             "blueprint/src/blueprint/secret_scan.py": "blueprint is stdlib only (bare clone, PYTHONPATH): no verb-cli",
             "blueprint/src/blueprint/compose_safety.py": "stdlib-only images gate entry point (`python -m`): no verb-cli",
             "blueprint/src/blueprint/compose_schema.py": "stdlib-only images gate entry point (`python -m`): no verb-cli",

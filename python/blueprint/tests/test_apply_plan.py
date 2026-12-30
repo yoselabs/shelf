@@ -7,6 +7,8 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+from blueprint.fix import Fix
+from blueprint.model import REGISTRY, check, failing, passing
 from blueprint.runner import run
 from blueprint.testing import Repo, run_cli
 from python.blueprint.tests.agents_docs_support import VALUES, agent_repo
@@ -16,7 +18,9 @@ from blueprint import findings, init, render, shelf_sources, status, upgrade, wo
 
 if TYPE_CHECKING:
     import subprocess
-    from collections.abc import Callable
+    from collections.abc import Callable, Generator
+
+    from blueprint.model import Context, Finding
 
 
 @pytest.fixture(autouse=True)
@@ -545,4 +549,66 @@ def test_the_approval_digest_covers_the_content_of_deleted_audit_files(repo: Rep
     done = _apply(repo, digest)
     assert done.returncode == 2
     assert "plan changed" in done.stderr
+    assert tree_digest(repo.root) == before
+
+
+@pytest.fixture
+def audit_repair(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> Generator[str]:
+    before = list(REGISTRY)
+    row_id = "scratch.audit-repair"
+
+    @check(
+        row_id,
+        "worktrees are ignored",
+        audit_only=True,
+        fix=lambda _ctx: Fix(edits={".gitignore": lambda text: text + ".worktrees/\n"}),
+    )
+    def repair(ctx: Context) -> Finding:
+        if ".worktrees/" in (ctx.read(".gitignore") or ""):
+            return passing("worktrees ignored")
+        return failing("worktrees not ignored", "add .worktrees/ to .gitignore")
+
+    try:
+        audit_checks(monkeypatch, row_id)
+        _python(repo)
+        repo.write(".config/blueprint.toml", "[settings]\nno-hooks = true\n")
+        repo.write(".gitignore", "# owner text\n")
+        repo.commit()
+        yield row_id
+    finally:
+        REGISTRY[:] = before
+
+
+@pytest.mark.parametrize("as_json", [False, True])
+@pytest.mark.parametrize("scope", ["bare", "audit"], ids=["shelf-tym2-bare", "shelf-tym2-audit"])
+def test_apply_writes_only_the_repairs_in_the_displayed_scope(
+    repo: Repo, audit_repair: str, capsys: pytest.CaptureFixture[str], scope: str, *, as_json: bool
+) -> None:
+    before = tree_digest(repo.root)
+    status.command(repo.root, repo.env, audit=scope == "audit", as_json_=as_json, concern=None, write=False)
+    shown = capsys.readouterr().out
+    assert tree_digest(repo.root) == before
+    if as_json:
+        found = json.loads(shown)
+        digest = found["digest"]
+        assert any(audit_repair in step for step in found["writes"]) == (scope == "audit")
+    else:
+        digest = next(line.removeprefix("Digest: ") for line in shown.splitlines() if line.startswith("Digest: "))
+        assert (f"fix {audit_repair}:" in shown) == (scope == "audit")
+    assert status.apply(repo.root, repo.env, digest) in {0, 1}
+    ignored = (repo.root / ".gitignore").read_text()
+    assert ignored.startswith("# owner text\n")
+    assert (".worktrees/" in ignored) == (scope == "audit")
+
+
+def test_an_audit_approval_refuses_changed_repair_content_before_any_write(
+    repo: Repo, audit_repair: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    status.command(repo.root, repo.env, audit=True, as_json_=True, concern=None, write=False)
+    digest = json.loads(capsys.readouterr().out)["digest"]
+    repo.write(".gitignore", "# changed owner text\n")
+    repo.commit()
+    before = tree_digest(repo.root)
+    assert status.apply(repo.root, repo.env, digest) == 2
+    assert "plan changed" in capsys.readouterr().err
     assert tree_digest(repo.root) == before

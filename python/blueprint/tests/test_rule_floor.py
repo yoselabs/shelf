@@ -470,7 +470,10 @@ def test_an_edited_javascript_base_fails_the_render_check(repo: Repo, name: str)
     assert run_cli(["gate", "render", "--check", "--repo", str(repo.root)]).returncode != 0
 
 
-@pytest.mark.parametrize("name", [".config/rule-floor.json", ".config/blueprint.toml", ".config/blueprint/biome.base.json"])
+@pytest.mark.parametrize(
+    "name",
+    [".config/rule-floor.json", ".config/blueprint.toml", ".config/blueprint/biome.base.json", "vitest.config.ts", "vite.config.mjs"],
+)
 def test_a_changed_scope_js_lint_still_judges_when_only_what_judges_it_changed(
     repo: Repo, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, name: str
 ) -> None:

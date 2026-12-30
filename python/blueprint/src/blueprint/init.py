@@ -35,6 +35,7 @@ from blueprint.concerns.mise import tool_pins
 from blueprint.concerns.python import marker_contracts
 from blueprint.concerns.python import setup as python_setup
 from blueprint.concerns.stacks.profile_data import load_profiles, profile_for
+from blueprint.design_rules import node_design
 from blueprint.floor import adopt
 from blueprint.model import Context, toml_table, without_git_location
 from blueprint.model_walk import walk_cache
@@ -42,6 +43,7 @@ from blueprint.profile import detect, load_state
 from blueprint.protected import APPROVED_ENV
 from blueprint.stack_manifests import python_stack_folder
 from blueprint.tools import mise as mise_tool
+from blueprint.tools import pin_project
 from blueprint.tools import ruff as ruff_tool
 from blueprint.tools.pyrefly import FILE as PYREFLY_FILE
 
@@ -253,6 +255,7 @@ def plan_steps(
     drift = pinned_render.drift(repo, env) if drift is None else drift
     profile = detect(repo, load_state(repo))
     steps = [step for step in node_output_evidence.plan(repo) if not step.startswith("refuse ")]
+    steps += pin_project.plan(repo, stacks)
     if any(name != config.STATE_FILE for name in config.state_files(repo)):
         steps.append("the blueprint state file in .config/blueprint.toml")
     if drift:
@@ -265,6 +268,7 @@ def plan_steps(
             "initialize the local task tracker; bd init creates a tracker setup commit; no remote is created; task auto-push stays enabled"
         )
     steps += _floor_steps(repo, env)
+    steps += node_design.plan(repo)
     if _recipes_missing(repo, _kinds(profile)):
         steps.append("the stack's recipe files (tools/, policy/)")
     if npmrc_missing(repo):
@@ -289,8 +293,8 @@ def _apply(
     taken: frozenset[str],
     commands: bool,
 ) -> list[str]:
-    written = list(moved)
     first_setup = gate_dependencies.fresh(repo)
+    written = [*moved, *pin_project.write(repo, steps, shelf_sources.canonical_url(), shelf_sources.snapshot_tag())]
     written += node_output_evidence.write(repo)
     if floor_adoption.MODULES_LABEL in steps:
         written += floor_adoption.declare_modules(repo, local_today())
@@ -321,7 +325,7 @@ def _apply(
 def _preflight(repo: Path, steps: list[str], env: Mapping[str, str], planned_preset: tuple[str, list[str]]) -> None:
     config.validate_state_move(repo)
     render.preflight(repo, pyproject_text=planned_preset[0] if planned_preset[1] else None)
-    targets: list[str] = []
+    targets = pin_project.targets(repo, steps)
     if legacy := [name for name in config.state_files(repo) if name != config.STATE_FILE]:
         targets.append(config.STATE_FILE)
         agents_docs.require_removable(repo, legacy[0])
@@ -339,11 +343,7 @@ def _preflight(repo: Path, steps: list[str], env: Mapping[str, str], planned_pre
         targets += npmrc_missing(repo)
     if any(s.startswith("the hook") for s in steps):
         targets.append(hook_config.MOVED)
-        if shutil.which("prek", path=env.get("PATH")) is not None:
-            init_hooks.preflight_hooks(repo, env)
-    if any(s.startswith("beads") for s in steps) and shutil.which("bd", path=env.get("PATH")) is not None:
-        init_hooks.preflight_directory(repo, repo / ".beads")
-        targets += [".gitignore", ".gitattributes"]
+    targets += init_hooks.preflight_installations(repo, steps, env)
     if any(s.startswith(mise_tool.CONFIG) for s in steps):
         targets += _mise_targets(repo, steps, env)
     targets += list(gate_dependencies.planned(repo))

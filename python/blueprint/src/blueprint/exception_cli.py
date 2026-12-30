@@ -53,6 +53,9 @@ def _pending_exception(args: Arguments, today: date) -> dict[str, object]:
 
 def _pending_override(args: Arguments, today: date) -> dict[str, object]:
     expires = _exception_day(args.expires, today)
+    if args.subject == "image.vulnerability" and (expires is None or not args.scope.strip()):
+        message = "an image vulnerability exception needs --scope <vulnerability-id> and --expires YYYY-MM-DD"
+        raise ValueError(message)
     adr = (args.adr or "").strip()
     problem = justification_problem("override", args.reason, expires, adr)
     if problem or (args.subject == "detection" and not args.scope.strip()):

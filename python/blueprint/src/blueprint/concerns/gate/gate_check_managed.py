@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from blueprint import gate_graph, own_recipes, render
+from blueprint import gate_graph, own_recipes, render, render_imports
 from blueprint.concerns.gate.gate_recipes import CHECK, declared_names
 from blueprint.fix import Fix
 from blueprint.model import Context, Finding, FixedBy, failing, not_applicable, passing
@@ -101,7 +101,7 @@ def _swap_edit(imports: dict[str, str] | None) -> Callable[[str], str]:
 
     def rewrite(old: str) -> str:
         text = without_check(old)
-        return text if imports is None else render.with_imports(text, imports)
+        return text if imports is None else render_imports.with_parts(text, imports)
 
     return rewrite
 

@@ -10,9 +10,11 @@ from typing import TYPE_CHECKING
 
 import stream_proc
 
-from blueprint import approvals, code_files, comment_ban, findings, node_gate
+from blueprint import approvals, code_files, comment_ban, findings, node_gate, node_openapi
+from blueprint.design_rules import node_design
 from blueprint.floor import javascript
 from blueprint.floor.judge import paths
+from blueprint.model_walk import walk_cache
 from blueprint.tools import floor_biome, floor_tsc
 from blueprint.tools import typescript as typescript_tool
 
@@ -137,19 +139,21 @@ def under_folder(repo: Path, folder: Path) -> list[str]:
     return [p for p in authored if rel == "." or p.startswith(f"{rel}/")]
 
 
-def floor_and_comments(repo: Path, files: Sequence[str]) -> int:
-    problems = javascript.problems(repo, approvals.local_today())
+def floor_and_comments(repo: Path, files: Sequence[str], known: Sequence[str] | None = None) -> int:
+    problems = javascript.problems(repo, approvals.local_today(), known)
     for line in problems:
         sys.stdout.write(f"rule-floor: {line}\n")
-    listed = set(code_files.listed(repo, code_files.NODE) or ())
+    listed = set(known if known is not None else (code_files.listed(repo, code_files.NODE) or ()))
     banned = comment_ban.judge(repo, [f for f in files if f in listed])
     return max(1 if problems else 0, banned)
 
 
 def lint(repo: Path, folder: Path) -> int:
-    files = under_folder(repo, folder)
-    floor_code = floor_and_comments(repo, files)
-    return max(floor_code, findings.judge(repo, folder_biome(repo, folder), files))
+    with walk_cache():
+        all_files = node_design.sources(repo)
+        files = under_folder(repo, folder)
+        floor_code = floor_and_comments(repo, files, all_files)
+        return max(floor_code, findings.judge(repo, folder_biome(repo, folder), files), node_design.judge(repo, files, all_files))
 
 
 def types(repo: Path, folder: Path) -> int:
@@ -158,7 +162,7 @@ def types(repo: Path, folder: Path) -> int:
 
 def run(step: str, repo: Path, folder: Path) -> int:
     try:
-        return {"folder-lint": lint, "folder-types": types}[step](repo.resolve(), folder.resolve())
+        return {"folder-lint": lint, "folder-types": types, "folder-openapi": node_openapi.check}[step](repo.resolve(), folder.resolve())
     except ValueError as exc:
         sys.stderr.write(f"{step}: {exc}\n")
         return _NOT_RUN

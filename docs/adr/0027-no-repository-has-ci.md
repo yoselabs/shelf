@@ -15,8 +15,9 @@ distilled_into: blueprint gate.no-ci; the pre-push hook running `just check`; th
 
 - **Amended 2026-12-30 (owner-approved Docker standard, ADR 0044):** a repo that ships an image has one GitHub workflow
   after merge to main to build, start, scan and publish linux/amd64 images. Fixable high/critical findings block publication
-  unless the owner allows one through with an expiry. The workflow and its automatic `gate.no-ci` allowance are not built
-  in part 1; until they ship, existing workflows still use the per-file exception below. The local gate remains required.
+  unless the owner allows one through with an expiry. `blueprint image yes` records the owner's approval and renders the
+  workflow; `gate.no-ci` accepts exactly that render. Unopted and hand-written workflows retain the per-file exception
+  below. The local gate remains required.
 
 - **Amended 2026-11-23 (owner: "No CI is not a must. It's up to the solution to decide. Home lab needs CI"):** no CI is the default, not a
   ban. A repo that needs a workflow (a deploy, an image build) excuses it per file with an `[[override]] id = "gate.no-ci"`, a scope, a
@@ -37,7 +38,7 @@ distilled_into: blueprint gate.no-ci; the pre-push hook running `just check`; th
   `python-range-tested`, `python-ci` and `uv-ci` (the image half of `uv-ci` lives on as `uv-images`), the framework `ci` roles, the
   dockerfile `ship-smoke` row, and the facts read from workflow files (`ships-image`, `deployed`, `scheduled-jobs` are traits the agent
   classifies).
-- Onboarding creates no workflow until the image delivery implementation in ADR 0044 ships.
+- Onboarding creates no workflow without the owner's recorded image-delivery approval (ADR 0044).
 - The macOS-only `stream-proc` probe (libproc through ctypes) runs in the native gate with the other tests.
 
 Why: waiting for CI blocked merges for 5 to 15 minutes after the same gate had already passed locally and in the
@@ -52,7 +53,7 @@ push hook; the owner builds and merges from machines that run it. On 2026-11-20 
 ## History
 
 - 2026-12-30: owner approved the single post-merge image delivery workflow in ADR 0044; the earlier blanket workflow rule
-  is narrowed for repos shipping images. Implementation of that allowance is deferred beyond Docker standard part 1.
+  is narrowed for repos shipping images. Part 2 implements the workflow and exact-render allowance after a recorded yes.
 
 - 2026-11-04: decided by the owner for the shelf ("remove ci workflow, I approve it. we don't want to wait for ci").
 - 2026-11-05: the container gate is gone (Docker purged: 10-minute image builds, disk pollution); `just check` runs natively on the Mac, one way. Linux and Windows return later as matrix legs, not gate modes.

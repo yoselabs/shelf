@@ -3,7 +3,7 @@ node_install() (
     root="$PWD"
     lock="$root/.node-install.lock"
     node_stamp=node_modules/.blueprint-install
-    key() { { cat pnpm-lock.yaml package.json 2>/dev/null || true; } | cksum; }
+    key() { { cat @NODE_INPUTS@ 2>/dev/null || true; } | cksum; }
     up_to_date() { [ -f "$node_stamp" ] && [ "$(cat "$node_stamp")" = "$(key)" ]; }
     if up_to_date; then exit 0; fi
     limit="${BLUEPRINT_INSTALL_WAIT:-600}"

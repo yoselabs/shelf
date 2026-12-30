@@ -1,0 +1,4 @@
+ruleDirs: [rules]
+languageGlobs:
+  TypeScript: ['*.js', '*.mjs', '*.cjs', '*.ts', '*.mts', '*.cts']
+  Tsx: ['*.jsx', '*.tsx']

@@ -12,6 +12,7 @@ from blueprint.model_walk import toml_table
 from blueprint.tools import biome, floor_biome, floor_tsc
 
 if TYPE_CHECKING:
+    from collections.abc import Sequence
     from datetime import date
 
 _HERE = Path(__file__).resolve().parent
@@ -105,9 +106,9 @@ class _Chains:
         return target == TSC_BASE or self.tsc(target, seen)
 
 
-def problems(repo: Path, today: date) -> list[str]:
+def problems(repo: Path, today: date, known: Sequence[str] | None = None) -> list[str]:
     judge = Judge(repo, today)
-    judge_into(judge)
+    judge_into(judge, known)
     return judge.found
 
 
@@ -151,9 +152,9 @@ def _pinned_versions(judge: Judge, listed: list[str]) -> None:
             )
 
 
-def judge_into(judge: Judge) -> None:
+def judge_into(judge: Judge, known: Sequence[str] | None = None) -> None:
     repo = judge.repo
-    files = code_files.listed(repo, code_files.NODE)
+    files = known if known is not None else code_files.listed(repo, code_files.NODE)
     if files is None:
         message = "git cannot list the files of this repository"
         raise ValueError(message)
