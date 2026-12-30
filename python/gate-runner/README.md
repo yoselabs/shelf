@@ -44,6 +44,13 @@ verdict = door.finish(Claim(run_id))  # written only if every required check pas
 
 ## The command
 
+Automatic test pools fit the available CPU budget, RAM, test count and worker cap. On Linux RAM is `MemAvailable` from
+`/proc/meminfo`, bounded by cgroup v2 memory headroom at the process's group and every visible ancestor. Headroom counts
+`inactive_file` cache as reclaimable; unlimited groups impose no bound. Missing or unreadable cgroup data leaves the other
+bounds in place; missing `MemAvailable` falls back to available pages from `sysconf`. macOS keeps the `vm_stat` free,
+inactive and speculative pages calculation. CPU caps and concurrent-run fair sharing apply as before. The pool line
+reports this budget as `available RAM`.
+
 ```bash
 python -m gate_runner_python plan --plan | python -m gate_runner test --receipts .git/gate-receipts.json -- python -m gate_runner_python run
 ```

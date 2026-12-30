@@ -1,10 +1,129 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 import pytest
 from gate_runner import Resources, detect, plan, too_wide, workers
 from stream_proc.capture import Captured
+
+
+@pytest.fixture
+def memory_files(monkeypatch: pytest.MonkeyPatch) -> dict[str, str | OSError]:
+    files: dict[str, str | OSError] = {}
+    original = Path.read_text
+
+    def read(path: Path, *args: object, **kwargs: object) -> str:
+        if not str(path).startswith(("/proc/", "/sys/fs/cgroup/")):
+            return original(path)
+        value = files.get(str(path), FileNotFoundError(str(path)))
+        if isinstance(value, OSError):
+            raise value
+        return value
+
+    def affinity(pid: int) -> set[int]:
+        return set(range(8))
+
+    def sysconf(name: str) -> int:
+        return {"SC_PAGE_SIZE": 4096, "SC_AVPHYS_PAGES": 2 * 1024**3 // 4096}[name]
+
+    monkeypatch.setattr(Path, "read_text", read)
+    monkeypatch.setattr(os, "sched_getaffinity", affinity, raising=False)
+    monkeypatch.setattr(os, "getloadavg", lambda: (0.0, 0.0, 0.0))
+    monkeypatch.setattr(os, "sysconf_names", {"SC_AVPHYS_PAGES": 1})
+    monkeypatch.setattr(os, "sysconf", sysconf)
+    return files
+
+
+@pytest.mark.parametrize(
+    ("leaf", "parent", "available"),
+    [
+        (("max", 7, 0), ("max", 20, 0), 28),
+        ((4, 3, 0), ("max", 20, 0), 1),
+        ((4, 4, 3), ("max", 20, 0), 3),
+        (("max", 1, 0), (8, 7, 1), 2),
+        ((4, 1, 0), (8, 8, 1), 1),
+        ((64, 1, 0), ("max", 20, 0), 28),
+        ((4, 5, 0), ("max", 20, 0), 0),
+    ],
+)
+def test_linux_pool_uses_available_memory_within_every_cgroup_limit(
+    leaf: tuple[str | int, int, int],
+    parent: tuple[str | int, int, int],
+    available: int,
+    memory_files: dict[str, str | OSError],
+) -> None:
+    memory_files["/proc/meminfo"] = f"MemFree: 1782579 kB\nMemAvailable: {28 * 1024**2} kB\n"
+    memory_files["/proc/self/cgroup"] = "0::/tenant/run\n"
+    memory_files["/proc/self/mountinfo"] = "29 23 0:26 / /sys/fs/cgroup rw - cgroup2 cgroup rw\n"
+    for path, (limit, current, cache) in (("/tenant/run", leaf), ("/tenant", parent)):
+        directory = f"/sys/fs/cgroup{path}"
+        memory_files[f"{directory}/memory.max"] = str(limit if limit == "max" else int(limit) * 1024**3)
+        memory_files[f"{directory}/memory.current"] = str(current * 1024**3)
+        memory_files[f"{directory}/memory.stat"] = f"file {current * 1024**3}\ninactive_file {cache * 1024**3}\n"
+    resources = detect()
+    assert resources.ram_gb == available
+    assert workers(5000, resources) == max(1, min(8, available * 2))
+    assert workers(5000, Resources(8, resources.ram_gb, fair_share=4)) == max(1, min(4, available * 2))
+
+
+@pytest.mark.parametrize("value", [FileNotFoundError(), PermissionError(), "MemFree: 1024 kB\n", "MemAvailable: broken kB\n"])
+def test_linux_without_readable_available_memory_uses_sysconf(value: str | OSError, memory_files: dict[str, str | OSError]) -> None:
+    memory_files["/proc/meminfo"] = value
+    assert detect().ram_gb == 2
+
+
+@pytest.mark.parametrize(
+    ("membership", "mount_root", "mount_path", "group_path"),
+    [
+        ("/tenant/run", "/tenant", "/sys/fs/cgroup", "/sys/fs/cgroup/run"),
+        ("/", "/", "/sys/fs/cgroup", "/sys/fs/cgroup"),
+        ("/run", "/", r"/sys/fs/cgroup/with\040space", "/sys/fs/cgroup/with space/run"),
+    ],
+)
+def test_linux_resolves_the_process_cgroup_under_its_visible_mount(
+    membership: str, mount_root: str, mount_path: str, group_path: str, memory_files: dict[str, str | OSError]
+) -> None:
+    memory_files["/proc/meminfo"] = f"MemAvailable: {28 * 1024**2} kB\n"
+    memory_files["/proc/self/cgroup"] = f"1:name=systemd:/other\n0::{membership}\n"
+    memory_files["/proc/self/mountinfo"] = f"29 23 0:26 {mount_root} {mount_path} rw - cgroup2 cgroup rw\n"
+    memory_files[f"{group_path}/memory.max"] = str(4 * 1024**3)
+    memory_files[f"{group_path}/memory.current"] = str(3 * 1024**3)
+    assert detect().ram_gb == 1
+
+
+@pytest.mark.parametrize(
+    ("path", "value", "expected"),
+    [
+        ("/proc/self/cgroup", FileNotFoundError(), 28),
+        ("/proc/self/cgroup", "0::/../escape\n", 28),
+        ("/proc/self/mountinfo", PermissionError(), 28),
+        ("/proc/self/mountinfo", "malformed\n", 28),
+        ("/proc/meminfo", PermissionError(), 2),
+        ("/sys/fs/cgroup/run/memory.max", "max", 28),
+        ("/sys/fs/cgroup/run/memory.max", "broken", 28),
+        ("/sys/fs/cgroup/run/memory.max", "-1", 28),
+        ("/sys/fs/cgroup/run/memory.current", PermissionError(), 28),
+        ("/sys/fs/cgroup/run/memory.current", "broken", 28),
+        ("/sys/fs/cgroup/run/memory.stat", PermissionError(), 1),
+        ("/sys/fs/cgroup/run/memory.stat", "inactive_file broken\n", 1),
+    ],
+)
+def test_linux_uses_the_memory_information_it_can_read(
+    path: str, value: str | OSError, expected: int, memory_files: dict[str, str | OSError]
+) -> None:
+    memory_files.update(
+        {
+            "/proc/meminfo": f"MemAvailable: {28 * 1024**2} kB\n",
+            "/proc/self/cgroup": "0::/run\n",
+            "/proc/self/mountinfo": "29 23 0:26 / /sys/fs/cgroup rw - cgroup2 cgroup rw\n",
+            "/sys/fs/cgroup/run/memory.max": str(4 * 1024**3),
+            "/sys/fs/cgroup/run/memory.current": str(3 * 1024**3),
+            "/sys/fs/cgroup/run/memory.stat": f"inactive_file {2 * 1024**3}\n",
+        }
+    )
+    memory_files[path] = value
+    assert detect().ram_gb == expected
 
 
 @pytest.mark.parametrize(
@@ -43,6 +162,7 @@ def test_a_shared_pool_uses_its_cpu_share_instead_of_load(tests: int, ram: float
 
 
 @pytest.mark.parametrize(("load", "expected"), [(0.0, 8), (4.74, 8), (7.08, 6), (12.2, 3), (14.0, 3), (33.0, 3)])
+@pytest.mark.usefixtures("memory_files")
 def test_auto_workers_fit_the_cores_left_by_other_work(load: float, expected: int, monkeypatch: pytest.MonkeyPatch) -> None:
     def affinity(pid: int) -> set[int]:
         return set(range(14))
@@ -71,6 +191,7 @@ def test_a_selection_over_half_of_everything_is_too_wide(selected: int, total: i
     assert too_wide(selected, total) is wide
 
 
+@pytest.mark.usefixtures("memory_files")
 def test_a_box_without_available_pages_reports_the_memory_vm_stat_calls_free(monkeypatch: pytest.MonkeyPatch) -> None:
     vm_stat = "Pages free: 100.\nPages inactive: 50.\nPages speculative: 10.\nPages active: 999999.\n"
     monkeypatch.setattr(os, "sysconf_names", {"SC_PAGE_SIZE": 0})
@@ -91,4 +212,5 @@ def test_a_box_without_available_pages_reports_the_memory_vm_stat_calls_free(mon
 def test_a_run_records_the_term_that_sized_its_pool(tests: int, cpus: int, ram: float, size: int, held: str) -> None:
     line = plan.limiter(tests, Resources(cpus=cpus, ram_gb=ram))
     assert line.startswith(f"pool: {size} workers for {tests} tests")
+    assert f"available RAM {ram:.1f} GB" in line
     assert line.endswith(f"limited by {held})")
