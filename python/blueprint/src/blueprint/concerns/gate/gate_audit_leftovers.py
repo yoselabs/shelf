@@ -17,7 +17,7 @@ _DIR = "docs/blueprint"
 BASELINE = f"{_DIR}/checkpoints.txt"
 
 
-def _stale(ctx: Context) -> list[str] | None:
+def _present_leftovers(ctx: Context) -> list[str] | None:
     listed = ctx.listing()
     if listed is None:
         return None
@@ -26,12 +26,12 @@ def _stale(ctx: Context) -> list[str] | None:
 
 
 def remove_leftovers(ctx: Context) -> Fix | None:
-    stale = _stale(ctx)
+    stale = _present_leftovers(ctx)
     return Fix(deletes=stale) if stale else None
 
 
 def audit_leftovers(ctx: Context) -> Finding:
-    stale = _stale(ctx)
+    stale = _present_leftovers(ctx)
     if stale is None:
         return ctx.not_a_repository()
     if not stale:

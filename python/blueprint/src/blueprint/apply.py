@@ -1,13 +1,12 @@
 from __future__ import annotations
 
 import difflib
-import hashlib
 import re
 import subprocess
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from blueprint import agents_docs, apply_transaction, code_files, protected, values
+from blueprint import agents_docs, apply_transaction, code_files, gate_units, protected, values
 from blueprint.concerns.tools import banned
 from blueprint.model import REGISTRY, Context, FixedBy, fix_of
 from blueprint.profile import detect, load_state
@@ -38,8 +37,8 @@ def _diff(root: Path, fix: Fix) -> str:
     lines = [f"run: {' '.join(c)}" for c in fix.commands]
     for rel in sorted({*fix.edits, *fix.creates, *fix.deletes, *fix.command_files}):
         path = root / rel
-        digest = hashlib.sha256(path.read_bytes()).hexdigest() if path.is_file() else "absent"
-        lines.append(f"input: {rel} sha256={digest}")
+        digest = gate_units.identity_hash(path.read_bytes()) if path.is_file() else "absent"
+        lines.append(f"input: {rel} {digest}")
     for rel, edit in fix.edits.items():
         old = (root / rel).read_text(encoding="utf-8")
         lines.extend(difflib.unified_diff(old.splitlines(), edit(old).splitlines(), f"a/{rel}", f"b/{rel}", lineterm=""))

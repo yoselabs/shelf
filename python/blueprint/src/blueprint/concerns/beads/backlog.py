@@ -194,6 +194,7 @@ def no_duplicate_remote(ctx: Context) -> Finding:
 
 _BD_EVENTS = ("pre-commit", "post-merge", "pre-push", "post-checkout", "prepare-commit-msg")
 _BEADS_MARKER = "BEGIN BEADS INTEGRATION"
+_WRITE_RECIPE = f"`uv run blueprint apply --approve DIGEST` writes the recipe; {hook_config.SHARED_HOOKS}"
 
 
 @check(
@@ -207,11 +208,7 @@ def hooks_recipe(ctx: Context) -> Finding:
     where = hook_config.locate(ctx.repo)
     config = hook_config.read(ctx)
     if config is None:
-        return not_set_up(
-            f"no hook config ({where})",
-            f"`uv run blueprint apply --approve DIGEST` writes the recipe; {hook_config.SHARED_HOOKS}",
-            FixedBy.AUTO,
-        )
+        return not_set_up(f"no hook config ({where})", _WRITE_RECIPE, FixedBy.AUTO)
     problems: list[str] = []
     listed = ctx.listing()
     tracked: list[str] = []
