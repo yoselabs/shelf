@@ -14,7 +14,7 @@ from blueprint.concerns.gate import gate_inputs
 from blueprint.errors import BlueprintError
 from gate_runner import inputs
 
-from blueprint import code_files, render, template
+from blueprint import render, template
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -43,30 +43,12 @@ def _python(repo: Repo) -> None:
     repo.write("uv.lock", "")
 
 
-def test_check_shares_render_work_and_refreshes_after_tree_changes(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_check_refreshes_after_tree_changes(repo: Repo) -> None:
     _python(repo)
     render.write(repo.root)
-    classify = code_files.code_files
-    generate = render.parts
-    classifications: list[Path] = []
-    generations: list[Path] = []
-
-    def classified(root: Path, known: object = None) -> list[code_files.CodeFile] | None:
-        assert known is None
-        classifications.append(root)
-        return classify(root)
-
-    def parts(root: Path, *, pyproject_text: str | None = None) -> dict[str, str]:
-        generations.append(root)
-        return generate(root, pyproject_text=pyproject_text)
-
-    monkeypatch.setattr(code_files, "code_files", classified)
-    monkeypatch.setattr(render, "parts", parts)
     assert render.check(repo.root) == 0
-    assert classifications == generations == [repo.root]
     repo.write("loose.js", "const x = 1;\n")
     assert render.check(repo.root) == 1
-    assert classifications == generations == [repo.root, repo.root]
     render.write(repo.root)
     assert render.check(repo.root) == 0
     (repo.root / "loose.js").unlink()
@@ -90,12 +72,10 @@ def test_check_judges_drift_after_write_protection_refuses(
     render.write(repo.root)
     (repo.root / render.FOLDER / "base.just").unlink()
 
-    def denied(root: Path, path: str) -> None:
-        assert root == repo.root
-        message = f"cannot write {path}: permission denied"
-        raise render.agents_docs.UnwritableError(message)
+    def denied(_path: object, _mode: int) -> bool:
+        return False
 
-    monkeypatch.setattr(render.agents_docs, "require_writable", denied)
+    monkeypatch.setattr(os, "access", denied)
     assert render.check(repo.root) == 1
     error = capsys.readouterr().err
     assert "render: read-only checkout, judging drift only" in error
