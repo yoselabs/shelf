@@ -105,7 +105,7 @@ def test_pytest_starts_without_git_location(project: Callable[..., Path], monkey
 
 
 @pytest.fixture
-def _available_resources(monkeypatch: pytest.MonkeyPatch) -> None:
+def _available_resources(monkeypatch: pytest.MonkeyPatch, _private_pool_sizing: None) -> None:
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
     monkeypatch.setenv("PYTEST_PLUGINS", "xdist.plugin,pytest_timeout")
     monkeypatch.setattr(os, "getloadavg", lambda: (0.0, 0.0, 0.0))
@@ -153,8 +153,13 @@ def test_a_loaded_box_reduces_the_repo_pool_unless_pytest_workers_are_explicit(
     assert extra or "pool: 3 workers" in "".join(said)
 
 
+def _unavailable_activity(cache: Path) -> float:
+    message = "CPU sampling unavailable in this test"
+    raise OSError(message)
+
+
 def _run(root: Path, *paths: str, **kw: object):
-    return run_tests(list(paths) or ["."], cwd=root, **{"env": os.environ, **kw})  # type: ignore[arg-type]
+    return run_tests(list(paths) or ["."], cwd=root, activity=_unavailable_activity, **{"env": os.environ, **kw})  # type: ignore[arg-type]
 
 
 def test_passing_tests_make_an_ok_outcome(project: Callable[..., Path]) -> None:
@@ -464,13 +469,26 @@ def test_a_niced_run_starts_pytest_at_that_priority(project: Callable[..., Path]
     assert not _run(root).ok
 
 
-def test_a_hosts_ban_on_bytecode_does_not_reach_pytest_and_every_other_variable_does(project: Callable[..., Path]) -> None:
+@pytest.mark.parametrize("lane", ["parallel", "serial", "quarantine"])
+def test_pytest_children_keep_application_variables_and_drop_outer_history(project: Callable[..., Path], lane: str) -> None:
+    marker = "" if lane == "parallel" else f"@pytest.mark.{lane}\n"
     root = project(
-        a="import os, sys\n\ndef test_a():\n    assert 'PYTHONDONTWRITEBYTECODE' not in os.environ\n"
+        a=f"import os, sys, pytest\n\n{marker}def test_a():\n"
+        "    assert 'PYTHONDONTWRITEBYTECODE' not in os.environ\n"
+        "    assert 'GATE_DETAIL_DIR' not in os.environ\n"
+        "    assert 'GATE_STEP' not in os.environ\n"
+        "    from pathlib import Path\n"
+        "    from gate_runner_python.stages import run_tests\n"
+        "    run_tests([], cwd=Path.cwd(), env=os.environ, command=[sys.executable, '-c', 'pass'])\n"
         "    assert not sys.dont_write_bytecode\n    assert os.environ['GATE_PASSTHROUGH'] == 'kept'\n",
     )
-    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "GATE_PASSTHROUGH": "kept"}
-    assert _run(root, env=env).ok
+    detail = root / "detail"
+    detail.mkdir()
+    env = {**os.environ, "PYTHONDONTWRITEBYTECODE": "1", "GATE_PASSTHROUGH": "kept", "GATE_DETAIL_DIR": str(detail), "GATE_STEP": "outer"}
+    outcome = _run(root, env=env)
+    assert outcome.ok
+    assert not outcome.quarantined_failed
+    assert len((detail / "test.pools.jsonl").read_text().splitlines()) == 1
 
 
 def test_the_outcome_holds_the_seconds_of_every_test(project: Callable[..., Path]) -> None:

@@ -48,8 +48,27 @@ Automatic test pools fit the available CPU budget, RAM, test count and worker ca
 `/proc/meminfo`, bounded by cgroup v2 memory headroom at the process's group and every visible ancestor. Headroom counts
 `inactive_file` cache as reclaimable; unlimited groups impose no bound. Missing or unreadable cgroup data leaves the other
 bounds in place; missing `MemAvailable` falls back to available pages from `sysconf`. macOS keeps the `vm_stat` free,
-inactive and speculative pages calculation. CPU caps and concurrent-run fair sharing apply as before. The pool line
-reports this budget as `available RAM`.
+inactive and speculative pages calculation. The pool line reports this budget as `available RAM`.
+
+Sized test pools measure busy affinity CPUs from two `/proc/stat` samples 0.5 seconds apart, treating idle and iowait as
+free. A shared three-second cache avoids repeated sampling. Without readable counters (including macOS), sizing uses the
+one-minute load average and reports the fallback. Each pool reserves its workers in `pool-claims/` beside the gate leases:
+claim reading, sizing and writing share one file lock. Each claim file stays exclusively locked for its pool's lifetime.
+The OS releases that lock on crash or kill; unlocked files count for nothing and are removed by the next sizer. PID values
+are diagnostic only, so PID namespaces and PID reuse cannot keep a dead reservation alive.
+The CPU budget is `cores - ceil(max(busy + starting claims, all live claims))`, with a floor of one worker.
+A peer test lease adds a fair-share ceiling. RAM, test-count and worker caps still apply. Nested runners
+inherit the parent's claim and ceiling rather than reserving twice. Claim failures report once and retain the old load/fair-share
+sizing. Claims younger than ten seconds are starting claims: three seconds cover the measurement cache, with seven seconds
+of margin for worker startup. Adding them to busy cores deliberately favors a smaller pool while startup is uncertain;
+after ten seconds the usual maximum avoids double counting. Pool notices and history include `source` (`measured` or `load`),
+`busy` cores, `claimed` workers and `starting` workers.
+
+Coordination locks never block: a busy lock reports load-based fallback. Cleanup closes the claim even if the coordination
+lock is busy, leaving an unlocked file for the next sizer to remove.
+
+Reservations are advisory: the floor, explicit pytest worker arguments, older runners, other CPU users, cache staleness and
+concurrent nested work can still oversubscribe cores. Worker startup beyond ten seconds can again overlap unrelated busy work.
 
 ```bash
 python -m gate_runner_python plan --plan | python -m gate_runner test --receipts .git/gate-receipts.json -- python -m gate_runner_python run

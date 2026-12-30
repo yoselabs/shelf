@@ -16,6 +16,8 @@ if TYPE_CHECKING:
 for _var in ("GIT_DIR", "GIT_WORK_TREE", "GIT_INDEX_FILE", "GIT_PREFIX", "GIT_COMMON_DIR", "GIT_OBJECT_DIRECTORY"):
     os.environ.pop(_var, None)
 
+os.environ.pop("GATE_RUNNER_BUSY", None)
+
 for _var in [v for v in os.environ if v == "GIT_CONFIG_COUNT" or v.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))]:
     os.environ.pop(_var, None)
 
@@ -29,11 +31,16 @@ settings.register_profile("default", suppress_health_check=_NOT_TIMED)
 settings.register_profile("ci", derandomize=True, suppress_health_check=_NOT_TIMED)
 settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "default"))
 
-pytest_plugins = ["pytester", "tools.blueprint_fitness.blueprint_fitness", "tools.test_budget.test_budget"]
+pytest_plugins = [
+    "pytester",
+    "tools.blueprint_fitness.blueprint_fitness",
+    "tools.test_budget.test_budget",
+    "tools.test_installs.test_installs",
+]
 
 
 @pytest.fixture(autouse=True)
-def _close_orphan_event_loop() -> Iterator[None]:
+def _close_orphan_event_loop(_no_real_package_installs: None) -> Iterator[None]:
     yield
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", DeprecationWarning)

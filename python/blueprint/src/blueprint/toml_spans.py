@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import tomllib
 from dataclasses import dataclass
 
@@ -111,6 +112,29 @@ def headers(tokens: list[Token]) -> list[tuple[int, tuple[str, ...], bool]]:
         elif token.kind in {"]", "}"}:
             depth -= 1
     return out
+
+
+def add(text: str, path: tuple[str, ...], value: str) -> str:
+    spans = Spans(text)
+    parent, key = path[:-1], path[-1]
+    for width in range(len(parent), 0, -1):
+        if ranges := spans.ranges.get(parent[:width]):
+            start, end = ranges[0]
+            if text[start] != "{":
+                continue
+            middle = text[start + 1 : end - 1]
+            separator = ", " if middle.strip() else ""
+            dotted = ".".join(json.dumps(part) for part in path[width:])
+            return f"{text[: end - 1]}{separator}{dotted} = {value}{text[end - 1 :]}"
+    line = f"{json.dumps(key)} = {value}\n"
+    for at, table, array in headers(spans.tokens):
+        if table == parent and not array:
+            end = text.find("\n", spans.tokens[at].start)
+            if end == -1:
+                return f"{text}\n{line}"
+            return f"{text[: end + 1]}{line}{text[end + 1 :]}"
+    header = ".".join(json.dumps(part) for part in parent)
+    return f"{text.rstrip()}\n\n[{header}]\n{line}"
 
 
 class Spans:

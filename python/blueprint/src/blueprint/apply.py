@@ -2,11 +2,10 @@ from __future__ import annotations
 
 import difflib
 import re
-import subprocess
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from blueprint import agents_adoption, agents_docs, apply_transaction, code_files, gate_units, protected, values
+from blueprint import agents_adoption, agents_docs, apply_transaction, code_files, gate_units, install_process, protected, values
 from blueprint.concerns.gate import gate_git
 from blueprint.concerns.tools import banned
 from blueprint.model import REGISTRY, Context, fix_of
@@ -22,7 +21,6 @@ if TYPE_CHECKING:
 
     Runner = Callable[[list[str], Path], int]
 
-_TIMEOUT = 600
 _RECIPE_LINE = re.compile(r"^\S+:\d+ ")
 _VERIFIED_AT_THE_END = frozenset({"gate.clean-clone"})
 
@@ -57,10 +55,6 @@ def _diff(root: Path, fix: Fix) -> str:
         lines.extend(difflib.unified_diff([], text.splitlines(), "/dev/null", f"b/{rel}", lineterm=""))
     lines += [f"then run: {' '.join(c)}" for c in fix.after]
     return "\n".join(lines)
-
-
-def _run_command(argv: list[str], cwd: Path) -> int:
-    return subprocess.run(argv, cwd=cwd, check=False, timeout=_TIMEOUT).returncode
 
 
 def _context(root: Path, env: Mapping[str, str]) -> Context:
@@ -116,7 +110,7 @@ def _apply_agent_docs_adoption(root: Path, *, yes: bool) -> Result:
     return Result(applied=True, diff=diff, message="adopted agent docs")
 
 
-def apply(root: Path, row_id: str, *, yes: bool, env: Mapping[str, str], runner: Runner = _run_command) -> Result:
+def apply(root: Path, row_id: str, *, yes: bool, env: Mapping[str, str], runner: Runner | None = None) -> Result:
     if row_id == agents_adoption.ID:
         return _apply_agent_docs_adoption(root, yes=yes)
     fixer = fix_of(row_id)
@@ -133,7 +127,11 @@ def apply(root: Path, row_id: str, *, yes: bool, env: Mapping[str, str], runner:
     diff = _diff(root, fix)
     if not yes:
         return Result(applied=False, diff=diff, message="dry run: nothing written; rerun with --yes to apply")
-    failure = _execute_fix(root, fix, runner)
+    failure = _execute_fix(
+        root,
+        fix,
+        runner if runner is not None else lambda argv, cwd: install_process.attached(argv, cwd=cwd, env=env).returncode,
+    )
     return Result(applied=not failure, diff=diff, message=failure or "applied" + _left_over(root, env))
 
 

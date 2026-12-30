@@ -7,7 +7,7 @@ import pytest
 from python.blueprint.tests.agents_docs_support import VALUES
 from python.blueprint.tests.apply_plan_support import audit_checks, fake_the_cli_tools, tree_digest
 
-from blueprint import agents_block, agents_docs, apply, model, render, runner, status, template
+from blueprint import agents_block, agents_docs, apply, model, pinned_render, render, runner, status, template
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -152,6 +152,7 @@ def test_optional_adoption_preserves_the_audit_state_and_can_be_approved(
     failing: bool,
 ) -> None:
     fake_the_cli_tools(repo, monkeypatch)
+    monkeypatch.setattr(pinned_render, "run_check", lambda *_args, **_kwargs: pinned_render.Checked(0, ""))
     audit_checks(monkeypatch, "agents.instructions")
     folder = repo.root.parent / "templates"
     shutil.copytree(template.require_templates(), folder)

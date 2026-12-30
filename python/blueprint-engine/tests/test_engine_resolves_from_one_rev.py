@@ -7,6 +7,8 @@ import sys
 import tomllib
 from pathlib import Path
 
+import pytest
+
 import blueprint
 
 _PACKAGES = Path(blueprint.__file__).resolve().parents[2].parent
@@ -65,8 +67,9 @@ def _shelf_repo(root: Path, env: dict[str, str]) -> Path:
     return root
 
 
+@pytest.mark.local_tool_metadata("uv")
 def test_one_source_locks_the_whole_engine_at_one_commit(tmp_path: Path) -> None:
-    env = _hermetic_env(tmp_path)
+    env = _hermetic_env(tmp_path) | {"UV_OFFLINE": "1", "UV_NO_SYNC": "1"}
     shelf = _shelf_repo(tmp_path / "shelf", env)
     consumer = tmp_path / "consumer"
     consumer.mkdir()

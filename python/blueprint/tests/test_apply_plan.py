@@ -36,7 +36,7 @@ def _digest(repo: Repo) -> str:
 
 
 def _python(repo: Repo) -> None:
-    repo.write("pyproject.toml", PY)
+    repo.write("pyproject.toml", PY + '[dependency-groups]\ndev = ["blueprint"]\n')
     repo.write("uv.lock", "version = 1\n")
     repo.commit()
 

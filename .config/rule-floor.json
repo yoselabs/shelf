@@ -63,7 +63,6 @@
   "pyrefly:implicit-any-lambda python/any-stt/tests/test_speech_adapters.py": 4,
   "pyrefly:implicit-any-lambda python/anyembed/tests/test_llamacpp.py": 2,
   "pyrefly:implicit-any-lambda python/atomic-io/tests/test_write_new.py": 1,
-  "pyrefly:implicit-any-lambda python/blueprint/tests/apply_plan_support.py": 2,
   "pyrefly:implicit-any-lambda python/blueprint/tests/test_agents_docs_legacy.py": 2,
   "pyrefly:implicit-any-lambda python/blueprint/tests/test_apply_plan.py": 3,
   "pyrefly:implicit-any-lambda python/blueprint/tests/test_apply_renamed_package.py": 2,

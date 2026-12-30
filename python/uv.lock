@@ -818,7 +818,7 @@ dev = [
 
 [[package]]
 name = "any-knowledge"
-version = "0.10.0"
+version = "0.11.0"
 source = { editable = "any-knowledge" }
 
 [package.dev-dependencies]
@@ -2171,11 +2171,12 @@ wheels = [
 
 [[package]]
 name = "blueprint"
-version = "0.54.0"
+version = "0.55.0"
 source = { editable = "blueprint" }
 dependencies = [
     { name = "any-knowledge" },
     { name = "ast-grep-cli" },
+    { name = "child-env" },
     { name = "gate-runner" },
     { name = "gate-runner-python" },
     { name = "grimp" },
@@ -2196,6 +2197,7 @@ dev = [
 requires-dist = [
     { name = "any-knowledge", editable = "any-knowledge" },
     { name = "ast-grep-cli", specifier = "==0.51.4" },
+    { name = "child-env", editable = "child-env" },
     { name = "gate-runner", editable = "gate-runner" },
     { name = "gate-runner-python", editable = "gate-runner-python" },
     { name = "grimp", specifier = ">=3.14,<4" },
@@ -3706,7 +3708,7 @@ dev = [
 
 [[package]]
 name = "gate-runner"
-version = "0.21.0"
+version = "0.22.0"
 source = { editable = "gate-runner" }
 dependencies = [
     { name = "any-agent-session" },
@@ -3743,7 +3745,7 @@ dev = [
 
 [[package]]
 name = "gate-runner-python"
-version = "0.10.0"
+version = "0.11.0"
 source = { editable = "gate-runner-python" }
 dependencies = [
     { name = "any-printable" },

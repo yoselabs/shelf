@@ -15,6 +15,7 @@ from blueprint import (
     exceptions_table,
     floor_adoption,
     floor_pins,
+    gate_dependencies,
     image_apply,
     init,
     mise_trust,
@@ -117,6 +118,8 @@ def _facts(
         if profile.stacks
         else []
     )
+    dependency_diffs = {f"dev dependencies in {name}": diff for name, diff in gate_dependencies.diffs(repo).items()}
+    writes = [f"{step} [{_digest('', [dependency_diffs[step]], [])}]" if step in dependency_diffs else step for step in writes]
     writes += [step for step in (floor_pins.compose_plan(repo), image_apply.plan(repo)) if step]
     legacy = reconcile.candidates(repo)
     writes = [*writes, *(f"reconcile legacy part {name} [{_digest('', [diff], [])[:8]}]" for name, diff in legacy.items())]
@@ -144,7 +147,12 @@ def _facts(
 def build(repo: Path, env: Mapping[str, str], result: Run, fixable: Sequence[Row] | None = None, verdict: Verdict | None = None) -> Status:
     repo = repo.resolve()
     verdict = verdict or render_verdict(repo, env)
-    profile, writes, drift, state, diffs, legacy = _facts(repo, env, result, result.rows if fixable is None else fixable, verdict)
+    with walk_cache():
+        return _build(repo, env, result, result.rows if fixable is None else fixable, verdict)
+
+
+def _build(repo: Path, env: Mapping[str, str], result: Run, fixable: Sequence[Row], verdict: Verdict) -> Status:
+    profile, writes, drift, state, diffs, legacy = _facts(repo, env, result, fixable, verdict)
     files = dict(profile.stack_files)
     named = [f"{stack} ({files.get(stack, 'declared')})" for stack in profile.stacks]
     detected = ["stacks: " + (", ".join(named) or "none: declare one in .config/blueprint.toml")]
@@ -166,6 +174,7 @@ def build(repo: Path, env: Mapping[str, str], result: Run, fixable: Sequence[Row
         result.skipped_audit,
         tuple(diffs.items()),
         (
+            *((f"dev dependencies in {name}", diff) for name, diff in gate_dependencies.diffs(repo).items()),
             *((f"reconcile {name}", diff) for name, diff in legacy.items()),
             *((f"delete unused waivers from {d.path}", d.diff) for d in result.waiver_deletions),
             *((f"delete redundant allow entries from {d.path}", d.diff) for d in result.allow_deletions),
