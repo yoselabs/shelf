@@ -6,6 +6,7 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
+import stream_proc
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
 
@@ -145,6 +146,7 @@ def test_adoption_judgements_share_scans_only_until_the_next_edit(repo: Repo, mo
 
     monkeypatch.setattr(os, "walk", walking)
     monkeypatch.setattr(subprocess, "run", running)
+    monkeypatch.setattr(stream_proc, "completed", running)
     before = judged()
     assert scans.count(repo.root) == 1
     assert len(listings) == 1

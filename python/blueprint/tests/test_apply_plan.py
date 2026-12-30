@@ -103,6 +103,25 @@ def test_the_repos_own_config_survives_an_apply(repo: Repo) -> None:
     assert "# the owner wrote this" in (repo.root / ".config/blueprint.toml").read_text()
 
 
+def test_apply_declares_a_committed_bundle_in_its_plan_and_preserves_its_bytes(repo: Repo) -> None:
+    _python(repo)
+    repo.write(".config/blueprint.toml", '[[module]]\npath = "."\nstack = "node"\n')
+    repo.write("package.json", '{"name":"app","devDependencies":{"vite":"7"}}')
+    repo.write("pnpm-lock.yaml", "")
+    repo.write("vite.config.ts", 'export default {build: {outDir: "served"}};\n')
+    repo.write("served/index.html", '<script type="module" src="index-AbCd1234.js"></script>\n')
+    repo.write("served/index-AbCd1234.js", 'const a="' + "x" * 300 + '";export{a};\n')
+    repo.commit()
+    before = (repo.root / "served/index-AbCd1234.js").read_bytes()
+    plan = _build(repo)
+    assert any('build = "served"' in step and "Vite config" in step for step in plan.writes)
+    assert status.apply(repo.root, repo.env, plan.digest) in {0, 1}
+    state = tomllib.loads((repo.root / ".config/blueprint.toml").read_text())
+    assert state["module"][0]["build"] == "served"
+    assert (repo.root / "served/index-AbCd1234.js").read_bytes() == before
+    assert not any('declare build = "served"' in step for step in _build(repo).writes)
+
+
 @pytest.mark.parametrize("state", ["missing", "undeclared", "declared", "partial", "unadopted"])
 def test_apply_plans_missing_modules_only_for_an_adopted_floor_without_declarations(
     repo: Repo, state: str, monkeypatch: pytest.MonkeyPatch

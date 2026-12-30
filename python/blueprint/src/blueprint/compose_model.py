@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import copy
 import json
-import subprocess
 from dataclasses import dataclass
 from pathlib import Path
+
+import stream_proc
 
 from blueprint.compose_pins import tracked
 from blueprint.config_at import as_table
@@ -32,7 +33,7 @@ def table(value: object) -> Document:
 def parse(repo: Path, files: list[str], conftest: str = "conftest") -> dict[str, Document]:
     if not files:
         return {}
-    done = subprocess.run([conftest, "parse", "--combine", *files], cwd=repo, capture_output=True, text=True, check=True, timeout=30)
+    done = stream_proc.completed([conftest, "parse", "--combine", *files], cwd=repo, capture_output=True, text=True, check=True, timeout=30)
     return {str(row["path"]): table(row["contents"]) for row in json.loads(done.stdout)}
 
 

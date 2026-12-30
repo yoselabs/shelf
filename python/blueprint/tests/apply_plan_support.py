@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+import stream_proc
 from blueprint.model import REGISTRY, passing
 from blueprint.testing import Repo
 
@@ -55,6 +56,7 @@ def fake_the_cli_tools(repo: Repo, patch: pytest.MonkeyPatch) -> None:
         patch.setenv(name, repo.env[name])
     patch.setenv("MISE_TRUSTED_CONFIG_PATHS", str(repo.root.parent.resolve()))
     patch.setattr(subprocess, "run", _fake_install_commands(subprocess.run))
+    patch.setattr(stream_proc, "completed", _fake_install_commands(stream_proc.completed))
 
 
 @contextmanager

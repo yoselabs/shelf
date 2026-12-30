@@ -6,6 +6,8 @@ import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import stream_proc
+
 from blueprint import agents_docs, hook_config
 from blueprint.model import without_git_location
 
@@ -21,7 +23,7 @@ def preflight_directory(repo: Path, directory: Path) -> None:
 
 def git_query(repo: Path, env: Mapping[str, str], argv: list[str]) -> subprocess.CompletedProcess[str]:
     try:
-        return subprocess.run(argv, cwd=repo, env=without_git_location(env), capture_output=True, text=True, check=False, timeout=30)
+        return stream_proc.completed(argv, cwd=repo, env=without_git_location(env), capture_output=True, text=True, check=False, timeout=30)
     except (OSError, UnicodeDecodeError, subprocess.TimeoutExpired) as exc:
         message = f"cannot resolve git hooks: {exc}"
         raise ValueError(message) from exc

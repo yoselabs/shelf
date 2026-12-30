@@ -19,6 +19,7 @@ from blueprint import (
     image_apply,
     init,
     mise_trust,
+    node_output_evidence,
     owner_rows,
     pinned_render,
     plan,
@@ -123,6 +124,7 @@ def _facts(
     writes = [*writes, *(f"reconcile legacy part {name} [{_digest('', [diff], [])[:8]}]" for name, diff in legacy.items())]
     pins = verdict.pins
     drift = [line for line in verdict.drift if not _reconciled(line, list(legacy))]
+    drift += [step for step in node_output_evidence.plan(repo) if step.startswith("refuse ")]
     if isinstance(pins, tuple):
         writes = [*writes, f"shelf pins to {pins[1]} (migration {pins[0]})"]
     elif pins is not None:
@@ -225,7 +227,7 @@ def text(found: Status) -> str:
 
 
 def _blocked(line: str) -> bool:
-    return "reconcile then render" in line or line.lstrip().startswith("shelf pins: cannot be read")
+    return "reconcile then render" in line or line.lstrip().startswith(("shelf pins: cannot be read", "refuse build declaration"))
 
 
 def _pin_blocked(line: str) -> bool:
@@ -345,7 +347,7 @@ def _drift_names(drift: Sequence[str], name: str) -> bool:
 
 
 def _uncommitted(repo: Path, drift: Sequence[str], writes: Sequence[str]) -> list[str]:
-    targets = (config.STATE_FILE,) if floor_adoption.MODULES_LABEL in writes else ()
+    targets = (config.STATE_FILE,) if floor_adoption.MODULES_LABEL in writes or node_output_evidence.pending(repo) else ()
     done = subprocess.run(
         ["git", "status", "--porcelain", "--untracked-files=no", "--", *_OWNED, *targets],
         cwd=repo,

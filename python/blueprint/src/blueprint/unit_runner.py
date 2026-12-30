@@ -1,5 +1,6 @@
-"""The runner `blueprint gate test` hands gate-runner when a repo measures coverage: one unit at a time, each unit's data cached
-under its key.
+"""Run measured test units one at a time, caching each unit's coverage under its key.
+
+The runner `blueprint gate test` hands gate-runner when a repo measures coverage.
 
     python -m blueprint.unit_runner --repo R --cache C --pytest-args "ARGS" PATH...
 
@@ -18,13 +19,13 @@ import json
 import os
 import posixpath
 import shlex
-import subprocess
 import sys
 import tempfile
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import stream_proc
 from gate_runner.suite_results import pytest_unfiltered
 from gate_runner_python.stages import RELEASE_CAP, Outcome, run_tests
 
@@ -80,7 +81,7 @@ def _command(repo: Path, mode: str, pytest_args: list[str], paths: tuple[str, ..
 
 
 def _combine_data(repo: Path, target: Path, files: list[Path]) -> bool:
-    done = subprocess.run(
+    done = stream_proc.completed(
         [*toolchain.for_stack("python").argv("coverage", repo), "combine", "--keep", f"--data-file={target}", *map(str, files)],
         cwd=repo,
         check=False,
@@ -256,7 +257,7 @@ def combine(repo: Path, cache: Path, config: gate_units.Config, unit_keys: dict[
             report.append(f"--fail-under={config.floor:g}")
         steps.append(report)
         for step in steps:
-            if subprocess.run(step, cwd=repo, check=False, timeout=_TOOL_TIMEOUT).returncode != 0:
+            if stream_proc.completed(step, cwd=repo, check=False, timeout=_TOOL_TIMEOUT).returncode != 0:
                 return 1
     return 0
 

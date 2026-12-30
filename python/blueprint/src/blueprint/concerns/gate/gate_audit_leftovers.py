@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import os
-import subprocess
 import sys
 from typing import TYPE_CHECKING
+
+import stream_proc
 
 from blueprint import listing
 from blueprint.fix import Fix
@@ -49,7 +50,7 @@ def _leftovers(tracked: list[str], is_report: Callable[[str], bool]) -> list[str
 
 
 def clean(repo: Path) -> int:
-    listed = subprocess.run(
+    listed = stream_proc.completed(
         ["git", "ls-files", "-z", "--", _DIR],
         cwd=repo,
         capture_output=True,
@@ -72,7 +73,7 @@ def clean(repo: Path) -> int:
     if not stale:
         sys.stdout.write(f"clean-reports: nothing to remove in {_DIR}\n")
         return 0
-    done = subprocess.run(["git", "rm", "-q", "--", *stale], cwd=repo, capture_output=True, text=True, check=False, timeout=60)
+    done = stream_proc.completed(["git", "rm", "-q", "--", *stale], cwd=repo, capture_output=True, text=True, check=False, timeout=60)
     if done.returncode != 0:
         sys.stderr.write(f"clean-reports: git rm failed: {done.stderr.strip()}\n")
         return 1

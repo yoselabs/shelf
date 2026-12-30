@@ -4,13 +4,14 @@ import contextlib
 import io
 import json
 import posixpath
-import subprocess
 import sys
 import tempfile
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
+
+import stream_proc
 
 from blueprint import (
     adoption_moves,
@@ -36,6 +37,7 @@ from blueprint import (
 )
 from blueprint.concerns.layout import structure
 from blueprint.concerns.python import marker_contracts, python_layout
+from blueprint.config_at import git_lines
 from blueprint.floor import adopt, javascript, replaced
 from blueprint.model import Context
 from blueprint.names import canonical_name
@@ -111,7 +113,7 @@ def root_ruff(repo: Path, today: date) -> list[str]:
 
 
 def _tool(repo: Path, argv: list[str]) -> None:
-    subprocess.run(argv, cwd=repo, capture_output=True, check=False, timeout=_TIMEOUT)
+    stream_proc.completed(argv, cwd=repo, capture_output=True, check=False, timeout=_TIMEOUT)
 
 
 def _python_targets(repo: Path) -> list[str]:
@@ -188,7 +190,9 @@ def _biome_fixes(repo: Path) -> str:
 def _rebuild(repo: Path) -> str:
     built = [m for m in load_state(repo).modules if m.build and m.path in node_gate.install_folders(repo)]
     for module in built:
-        changed = subprocess.run(
+        if git_lines(repo, "ls-files", "-z", "--", module.build):
+            continue
+        changed = stream_proc.completed(
             ["git", "status", "--porcelain", "--", module.path], cwd=repo, capture_output=True, text=True, check=False, timeout=_TIMEOUT
         )
         if changed.stdout.strip() and (error := _ran(repo / module.path, node_commands.BUILD)):
@@ -197,7 +201,7 @@ def _rebuild(repo: Path) -> str:
 
 
 def _ran(where: Path, argv: tuple[str, ...]) -> str:
-    done = subprocess.run(list(argv), cwd=where, capture_output=True, text=True, check=False, timeout=_TIMEOUT)
+    done = stream_proc.completed(list(argv), cwd=where, capture_output=True, text=True, check=False, timeout=_TIMEOUT)
     return "" if done.returncode == 0 else f"`{' '.join(argv)}` failed in {where.name}: {(done.stdout + done.stderr).strip()[-_SHOWN:]}"
 
 

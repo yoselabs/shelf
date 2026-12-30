@@ -325,6 +325,19 @@ def test_another_biome_version_in_the_tool_pins_is_refused(repo: Repo) -> None:
     assert "2.6.11" in floor_problems(repo)
 
 
+@pytest.mark.parametrize("version", ["2.6.12", "^2.6.12", "~2.7.0"])
+def test_a_kept_newer_biome_dependency_passes_the_floor(repo: Repo, version: str) -> None:
+    js_consumer(repo)
+    repo.write("package.json", json.dumps({"devDependencies": {"@biomejs/biome": version}}))
+    assert floor_problems(repo) == ""
+
+
+def test_a_kept_newer_biome_mise_pin_passes_the_floor(repo: Repo) -> None:
+    js_consumer(repo)
+    repo.write(".config/mise.toml", '[tools."github:biomejs/biome"]\nversion = "2.6.12"\nbin = "biome"\n')
+    assert floor_problems(repo) == ""
+
+
 def test_one_rule_off_in_one_approved_file_is_the_exit(repo: Repo) -> None:
     override = {"includes": ["src/a.ts"], "linter": {"rules": {"a11y": {"useAltText": "off"}}}}
     js_consumer(repo, biome=extended_biome({"overrides": [override]}))

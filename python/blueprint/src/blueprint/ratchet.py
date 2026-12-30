@@ -5,6 +5,8 @@ import subprocess
 from collections.abc import Callable, Mapping
 from typing import TYPE_CHECKING
 
+import stream_proc
+
 from blueprint.config import RatchetEntry
 
 if TYPE_CHECKING:
@@ -28,7 +30,7 @@ def spawn(repo: Path, env: dict[str, str]) -> Runner:
 
     def run(argv: tuple[str, ...]) -> str | Unreadable:
         try:
-            done = subprocess.run(  # lossy-ok: display
+            done = stream_proc.completed(  # lossy-ok: display
                 argv, cwd=repo, env=env, capture_output=True, text=True, errors="replace", timeout=_TIMEOUT, check=False
             )
         except (OSError, subprocess.TimeoutExpired) as exc:

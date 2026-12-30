@@ -5,6 +5,8 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING
 
+import stream_proc
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
@@ -33,7 +35,7 @@ def capture(argv: Sequence[str], *, cwd: Path, env: Mapping[str, str]) -> subpro
     return _announced(
         argv,
         cwd,
-        lambda: subprocess.run(argv, cwd=cwd, env=dict(env), capture_output=True, text=True, check=False, timeout=LIMIT),
+        lambda: stream_proc.completed(argv, cwd=cwd, env=dict(env), capture_output=True, text=True, check=False, timeout=LIMIT),
     )
 
 
@@ -41,5 +43,5 @@ def attached(argv: Sequence[str], *, cwd: Path, env: Mapping[str, str]) -> subpr
     return _announced(
         argv,
         cwd,
-        lambda: subprocess.run(argv, cwd=cwd, env=dict(env), text=True, check=False, timeout=LIMIT),
+        lambda: stream_proc.completed(argv, cwd=cwd, env=dict(env), text=True, check=False, timeout=LIMIT),
     )

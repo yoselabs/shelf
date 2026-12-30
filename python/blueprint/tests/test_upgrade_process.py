@@ -4,6 +4,7 @@ import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
+import stream_proc
 
 from blueprint import pinned_render, upgrade_steps
 
@@ -108,6 +109,7 @@ def test_process_errors_keep_bounded_stderr(tmp_path: Path, monkeypatch: pytest.
         return subprocess.CompletedProcess(argv, 9, "", stderr)
 
     monkeypatch.setattr(upgrade_steps.subprocess, "run", fake_run)
+    monkeypatch.setattr(stream_proc, "completed", fake_run)
     monkeypatch.setattr(upgrade_steps.subprocess, "Popen", fake_run)
     with pytest.raises(Exception, match="uv diagnostic 99") as caught:
         upgrade_steps.run_process(("uv", "lock"), cwd=tmp_path, env={"PATH": "/tools", "UV_FROZEN": "1"})
@@ -127,6 +129,7 @@ def test_dependency_commands_announce_start_and_kill_at_a_short_deadline(
         raise subprocess.TimeoutExpired(argv, limit)
 
     monkeypatch.setattr(subprocess, "run", hanging)
+    monkeypatch.setattr(stream_proc, "completed", hanging)
     with pytest.raises(Exception, match="timed out"):
         upgrade_steps.run_process((tool, action), cwd=tmp_path, env={})
     assert f"killed: {tool} {action}" in capsys.readouterr().err
@@ -145,6 +148,7 @@ def test_the_pinned_engine_probe_cannot_hide_an_unbounded_implicit_sync(
         raise subprocess.TimeoutExpired(command, 300, stderr=stderr)
 
     monkeypatch.setattr(subprocess, "run", hanging)
+    monkeypatch.setattr(stream_proc, "completed", hanging)
     with pytest.raises(subprocess.TimeoutExpired):
         pinned_render.run_check(argv, cwd=tmp_path, env={})
     output = capsys.readouterr().err

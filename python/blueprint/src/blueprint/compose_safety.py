@@ -2,12 +2,17 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 import sys
 from pathlib import Path
+from typing import TYPE_CHECKING
+
+import stream_proc
 
 from blueprint import compose_model, image_exceptions
 from blueprint.dockerfile_stages import stages
+
+if TYPE_CHECKING:
+    import subprocess
 
 
 def build_targets(repo: Path) -> dict[str, set[str]]:
@@ -39,7 +44,7 @@ def inputs(repo: Path, files: list[str], conftest: str) -> list[dict[str, object
 def check(repo: Path, files: list[str], *, conftest: str = "conftest") -> subprocess.CompletedProcess[str]:
     data = inputs(repo, files, conftest)
     policy = Path(__file__).parent / "recipes/compose_policy.rego"
-    return subprocess.run(
+    return stream_proc.completed(
         [conftest, "test", "--policy", str(policy), "--parser", "json", "-"],
         input=json.dumps({"blueprint_files": data}),
         cwd=repo,

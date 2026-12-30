@@ -4,6 +4,7 @@ import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
+import stream_proc
 from blueprint.model import Context, Profile
 from blueprint.runner import run
 
@@ -79,6 +80,7 @@ def count_children(monkeypatch: pytest.MonkeyPatch) -> list[tuple[tuple[str, ...
         return original(argv, *args, **kwargs)
 
     monkeypatch.setattr(subprocess, "run", counting)
+    monkeypatch.setattr(stream_proc, "completed", counting)
     return started
 
 

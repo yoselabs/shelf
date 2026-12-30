@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import re
-import subprocess
 import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import child_env
+import stream_proc
 
 from blueprint import code_files, gate_graph, gate_js, hook_config, stack_manifests, versions
 from blueprint.concerns.stacks.profile_data import load_profiles
@@ -32,7 +32,7 @@ def installed_version(tool: str, env: Mapping[str, str], repo: Path) -> str | No
     except child_env.NotFound:
         return None
     asked = {**env, **mise_tool.NO_AUTO_INSTALL}
-    done = subprocess.run((str(executable), *argv[1:]), cwd=repo, env=asked, capture_output=True, text=True, check=False, timeout=30)
+    done = stream_proc.completed((str(executable), *argv[1:]), cwd=repo, env=asked, capture_output=True, text=True, check=False, timeout=30)
     return versions.printed_release(done.stdout) if done.returncode == 0 else None
 
 

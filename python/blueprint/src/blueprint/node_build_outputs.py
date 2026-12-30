@@ -3,7 +3,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from blueprint import node_gate, projects
+from blueprint import node_gate, node_output_evidence, projects
 from blueprint.config_at import files_under
 from blueprint.model_walk import walk_memo
 from blueprint.profile import load_state
@@ -47,6 +47,9 @@ def _node_output_problem(repo: Path, module: Module, folders: set[str], planned:
         return f"contains source file {sources[0]!r}"
     if overlap := _output_source_overlap(repo, resolved, folders):
         return overlap
+    evidence = [e for e in node_output_evidence.discover(repo) if e.output == module.build]
+    if evidence:
+        return next((e.problem for e in evidence if e.problem), None)
     if (
         planned is None
         or planned.folder != module.path
@@ -68,7 +71,8 @@ def _node_output_proof(repo: Path) -> _OutputProof:
         folders.update(p.folder for p in projects.discover(repo) if NODE in p.languages)
     planned = node_gate.plan(repo) if modules else None
     problems = {m.path: reason for m in modules if (reason := _node_output_problem(repo, m, folders, planned)) is not None}
-    proof = _OutputProof(tuple(m.build for m in modules if m.path not in problems), problems)
+    outputs = {m.build for m in modules if m.path not in problems} | set(node_output_evidence.proved(repo))
+    proof = _OutputProof(tuple(sorted(outputs)), problems)
     if memo is not None:
         memo["output-proof", repo] = proof
     return proof

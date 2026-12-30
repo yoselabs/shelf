@@ -3,9 +3,7 @@ from __future__ import annotations
 import ast
 import json
 import posixpath
-import re
 import shutil
-import subprocess
 import tempfile
 import tomllib
 import warnings
@@ -14,7 +12,10 @@ from inspect import cleandoc
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import stream_proc
+
 from blueprint import code_files, comment_ban, comment_sources, config, floor, generated, hidden_files, node_gate, schema_types
+from blueprint.config_at import files_under, reaches, read_jsonc
 from blueprint.floor import replaced
 from blueprint.model_walk import as_list, toml_table
 from blueprint.names import canonical_name
@@ -153,7 +154,7 @@ def move_schema_docstrings(repo: Path) -> list[str]:
 
 def protected(repo: Path) -> dict[str, bytes]:
     hidden = [h.subject for h in hidden_files.found(repo)]
-    tracked = subprocess.run(["git", "ls-files", "-z"], cwd=repo, capture_output=True, text=True, check=False, timeout=_TIMEOUT)
+    tracked = stream_proc.completed(["git", "ls-files", "-z"], cwd=repo, capture_output=True, text=True, check=False, timeout=_TIMEOUT)
     paths = [rel for rel in tracked.stdout.split("\0") if rel]
     samples = set(paths) - set(code_files.laid_out(paths, repo))
     return {rel: (repo / rel).read_bytes() for rel in paths if (repo / rel).is_file() and (rel in samples or rel in hidden)}
@@ -181,18 +182,29 @@ def lift_exclusions(repo: Path) -> list[str]:
     if config.manifest(repo).is_file():
         made = (*made, *(o.rstrip("/") for g in config.tool(repo)[0].gate.generated for o in g.outputs))
     written = []
-    for folder in node_gate.node_folders(repo):
-        for name in biome_tool.FILES:
-            path = repo / folder / name
-            text = before = _read_or_empty(path)
-            for negation in re.findall(r'"(![^"]+)"', before):
-                subject = posixpath.normpath(posixpath.join(folder, negation[1:]))
-                if any(hidden_files.allowed(key, subject) for key in allow) and not floor.under(subject, made):
-                    quoted = re.escape(f'"{negation}"')
-                    text = re.sub(rf",\s*{quoted}|{quoted}\s*,?\s*", "", text, count=1)
-            if text != before:
-                path.write_text(text, encoding="utf-8")
-                written.append(path.relative_to(repo).as_posix())
+    configs = {name for folder in node_gate.node_folders(repo) for name in files_under(repo, folder, biome_tool.FILES)}
+    for name in sorted(configs):
+        if "node_modules" in name.split("/") or floor.under(name, made):
+            continue
+        path = repo / name
+        folder = posixpath.dirname(name) or "."
+        before = path.read_text(encoding="utf-8")
+        includes = [str(p) for p in as_list(toml_table(read_jsonc(path), "files").get("includes", ["**"]))]
+        kept = []
+        for entry in includes:
+            subject = posixpath.normpath(posixpath.join(folder, entry.lstrip("!")))
+            lift = any(hidden_files.allowed(key, subject) for key in allow) or any(reaches(subject, output) for output in made)
+            if not entry.startswith("!") or not lift or floor.under(subject, made):
+                kept.append(entry)
+        for output in made:
+            if folder == "." or floor.under(output, (folder,)):
+                exclusion = f"!!{posixpath.relpath(output, folder)}/**"
+                if exclusion not in kept:
+                    kept.append(exclusion)
+        text = replaced.json_with(before, "files.includes", kept) if kept != includes else before
+        if text != before:
+            path.write_text(text, encoding="utf-8")
+            written.append(name)
     return written
 
 
@@ -219,7 +231,7 @@ def regenerate(repo: Path) -> list[str]:
         with tempfile.TemporaryDirectory(prefix="adopted-") as tmp:
             built = Path(tmp)
             command = entry.command.replace("{out}", str(built))
-            done = subprocess.run(["sh", "-c", command], cwd=repo, capture_output=True, check=False, timeout=_TIMEOUT)
+            done = stream_proc.completed(["sh", "-c", command], cwd=repo, capture_output=True, check=False, timeout=_TIMEOUT)
             if done.returncode != 0:
                 continue
             for line in generated.differences(repo, built, list(entry.outputs)):

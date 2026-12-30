@@ -2180,6 +2180,7 @@ dependencies = [
     { name = "gate-runner" },
     { name = "gate-runner-python" },
     { name = "grimp" },
+    { name = "stream-proc" },
 ]
 
 [package.dev-dependencies]
@@ -2201,6 +2202,7 @@ requires-dist = [
     { name = "gate-runner", editable = "gate-runner" },
     { name = "gate-runner-python", editable = "gate-runner-python" },
     { name = "grimp", specifier = ">=3.14,<4" },
+    { name = "stream-proc", editable = "stream-proc" },
 ]
 
 [package.metadata.requires-dev]

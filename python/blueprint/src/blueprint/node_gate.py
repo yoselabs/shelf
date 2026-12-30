@@ -5,7 +5,7 @@ import shlex
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from blueprint import gate_graph, snippets
+from blueprint import gate_graph, node_output_evidence, snippets
 from blueprint.model import Finding, FixedBy, failing
 from blueprint.parts_folder import FOLDER
 from blueprint.profile import load_state, python_stack_folder
@@ -101,7 +101,7 @@ def plan(repo: Path) -> NodePlan | None:
         if not (repo / folder / LOCKFILE).is_file():
             continue
         module = folder != "."
-        build = next((m.build for m in load_state(repo).modules if m.path == folder), "")
+        build = next((m.build for m in load_state(repo).modules if m.path == folder and m.stack == "node"), "")
         chosen = _recipes(
             repo, repo / folder, "." if module else folder, module=module, build=os.path.relpath(build, folder) if build else ""
         )
@@ -119,7 +119,7 @@ def plan(repo: Path) -> NodePlan | None:
             f"`{name}::<recipe>`.\n# The path is explicit: a bare `mod {name}` in an imported file resolves next to that file.\n"
             f"mod {name} '{mod_path}'\n"
         )
-        declared = next(m for m in load_state(repo).modules if m.path == folder)
+        declared = next(m for m in load_state(repo).modules if m.path == folder and m.stack == "node")
         composed = snippets.text(repo, declared)
         mine = repo / module_justfile(folder)
         own = mine.is_file() and gate_graph.SCRIPT_INTERPRETER_DECLARED.search(_without_comments(mine.read_text(encoding="utf-8")))
@@ -204,6 +204,22 @@ def _quoted(path: str) -> str:
     return "'" + path.replace("'", "'\\''") + "'"
 
 
+def _vite_runner(repo: Path, root: Path, build: str) -> str:
+    if _has(root, *_VITE_CONFIGS):
+        return RUN
+    output = os.path.relpath(root / build, repo)
+    producers = {e.producer for e in node_output_evidence.discover(repo) if e.output == output and not e.problem}
+    if len(producers) != 1:
+        return ""
+    folder = os.path.relpath(repo / producers.pop(), root)
+    return f"pnpm --dir {_quoted(folder)} exec"
+
+
+def _vite_build(runner: str, build: str) -> str:
+    output = f' --outDir "$PWD"/{_quoted(build)}' if build and runner != RUN else ""
+    return f"{runner} vite build{output}"
+
+
 def _recipes(repo: Path, root: Path, folder: str, *, module: bool, build: str = "") -> list[tuple[str, str]]:
     install = "install" if module else "ui-install"
 
@@ -255,12 +271,12 @@ def _recipes(repo: Path, root: Path, folder: str, *, module: bool, build: str = 
     doc = "# No locked dependency has a known vulnerability at or above the floor, except those .config/dep-audit/node.toml allows."
     audit = f"{_uv_run(repo, root)} python -I -m blueprint.node_audit --repo {shlex.quote(repo_root)}"
     out.append(("dep-audit", f"{doc}\n[group('gate')]\n{name}:\n    {_in(folder, audit)}"))
-    if _has(root, *_VITE_CONFIGS):
+    if vite := _vite_runner(repo, root, build):
         out.append(
-            recipe(
+            command_recipe(
                 "build",
                 "vite build: the app, into the folder the Vite config names (the developer's recipe when the build is committed).",
-                "vite build",
+                _vite_build(vite, build),
             )
         )
         if build:
@@ -270,7 +286,7 @@ def _recipes(repo: Path, root: Path, folder: str, *, module: bool, build: str = 
                 "# Rebuild into a temp folder and diff it against the committed build folder: a stale build fails the gate, not a deploy.\n"
                 f"[group('gate')]\n[script]\n{name}: {install}\n"
                 f'    built="$(mktemp -d)"\n    trap \'rm -rf "$built"\' EXIT\n'
-                f'    {RUN} vite build --outDir "$built" --emptyOutDir --logLevel error\n'
+                f'    {vite} vite build --outDir "$built" --emptyOutDir --logLevel error\n'
                 f'    diff -r "$built" {_quoted(build)} >/dev/null || {{ echo "{name}: stale build -- run {fix}" >&2; exit 1; }}'
             )
             out.append(("build-check", body))

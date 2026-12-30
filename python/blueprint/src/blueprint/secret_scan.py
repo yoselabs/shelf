@@ -23,6 +23,8 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import stream_proc
+
 from blueprint.errors import BlueprintError
 from blueprint.tools import gitleaks as gitleaks_tool
 
@@ -58,7 +60,7 @@ _GITLEAKS_TIMEOUT = 900
 
 def _exec(argv: Sequence[str], repo: Path, env: Mapping[str, str] | None, timeout: int) -> subprocess.CompletedProcess[str]:
     try:
-        return subprocess.run(argv, cwd=repo, env=env, capture_output=True, text=True, check=False, timeout=timeout)
+        return stream_proc.completed(argv, cwd=repo, env=env, capture_output=True, text=True, check=False, timeout=timeout)
     except subprocess.TimeoutExpired as error:
         hung = f"`{argv[0]}` timed out after {timeout}s"
         raise ScanError(hung) from error

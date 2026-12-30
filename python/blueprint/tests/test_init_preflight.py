@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+import stream_proc
 from any_proc.testing import runnable_tool
 from blueprint.__main__ import main
 from blueprint.config import SettingsConfig
@@ -387,6 +388,7 @@ def test_git_timeout_after_writes_reports_the_completed_setup(setup_repo: Repo, 
         return original(argv, cwd=cwd, env=env, capture_output=capture_output, text=True, check=check, timeout=timeout, errors=errors)
 
     monkeypatch.setattr(init.subprocess, "run", query)
+    monkeypatch.setattr(stream_proc, "completed", query)
     out = "\n".join(_written(repo.root, repo, hooks=True))
     assert ".config/pre-commit-config.yaml" in out
     assert "git hooks FAILED:" in out

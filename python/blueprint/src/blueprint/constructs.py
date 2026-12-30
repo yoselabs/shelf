@@ -2,10 +2,11 @@ from __future__ import annotations
 
 import base64
 import json
-import subprocess
 from collections import Counter
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
+
+import stream_proc
 
 from blueprint import code_files, escape_scan
 from blueprint.construct_rules import counted
@@ -42,7 +43,7 @@ def _judged_by_the_target(repo: Path, files: list[tuple[str, bytes]], own: froze
     refused = f"cannot count the constructs of {names}: this Python does not parse it"
     interpreter = uv_interpreter.of_the_repo(repo, refused)
     asked = json.dumps({"own": sorted(own), "files": [[path, base64.b64encode(data).decode()] for path, data in files]})
-    done = subprocess.run(
+    done = stream_proc.completed(
         [interpreter.path, "-I", "-c", _WORKER, str(Path(__file__).parents[1])],
         input=asked,
         capture_output=True,

@@ -3,12 +3,13 @@ from __future__ import annotations
 import os
 import re
 import shutil
-import subprocess
 import sys
 import tempfile
 import tomllib
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
+
+import stream_proc
 
 from blueprint.concerns.python import python_layout
 from blueprint.model import Context
@@ -37,7 +38,7 @@ def _interpreter(repo: Path, folder: PurePosixPath) -> str:
 def _broken(python: str, project: Path, env: Mapping[str, str]) -> tuple[set[str], str]:
     path = os.pathsep.join((str(project / "src"), str(project)))
     plain = {key: value for key, value in env.items() if key != "FORCE_COLOR"}
-    done = subprocess.run(
+    done = stream_proc.completed(
         [python, "-c", _LINT, "--no-cache"],
         cwd=project,
         env={**plain, "PYTHONPATH": path, "NO_COLOR": "1", "COLUMNS": "1000"},

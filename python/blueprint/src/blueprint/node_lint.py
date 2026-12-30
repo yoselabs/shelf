@@ -2,12 +2,13 @@ from __future__ import annotations
 
 import json
 import posixpath
-import subprocess
 import sys
 import tempfile
 from dataclasses import replace
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
+
+import stream_proc
 
 from blueprint import approvals, code_files, comment_ban, findings, node_gate
 from blueprint.floor import javascript
@@ -26,7 +27,7 @@ def _report(
     tool: str, repo: Path, folder: Path, argv: list[str], parse: Callable[[str], list[tuple[str, str, int, str]]]
 ) -> findings.Found:
     try:
-        done = subprocess.run(
+        done = stream_proc.completed(
             argv, cwd=folder, capture_output=True, text=True, errors="replace", check=False, timeout=_TIMEOUT
         )  # lossy-ok: display
     except FileNotFoundError:
@@ -111,7 +112,7 @@ def folder_biome(repo: Path, folder: Path) -> findings.Found:
     if not code_files.authored(files, folder):
         return findings.Found(floor_biome.NAME, {})
     command = [*node_gate.RUN.split(), floor_biome.NAME]
-    samples = code_files.sample_folders(files, folder)
+    samples = [*code_files.sample_folders(files, folder), *(posixpath.relpath(repo / path, folder) for path in code_files.built(repo))]
     if not samples:
         return biome(repo, folder, command, ["."])
     config = next(
@@ -131,7 +132,9 @@ def folder_biome(repo: Path, folder: Path) -> findings.Found:
 
 def under_folder(repo: Path, folder: Path) -> list[str]:
     rel = folder.resolve().relative_to(repo.resolve()).as_posix()
-    return [p for p in code_files.authored(paths(repo), repo) if rel == "." or p.startswith(f"{rel}/")]
+    outputs = tuple(f"{output}/" for output in code_files.built(repo))
+    authored = (p for p in code_files.authored(paths(repo), repo) if not p.startswith(outputs))
+    return [p for p in authored if rel == "." or p.startswith(f"{rel}/")]
 
 
 def floor_and_comments(repo: Path, files: Sequence[str]) -> int:
