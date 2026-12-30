@@ -21,6 +21,7 @@ if TYPE_CHECKING:
 RECORD = findings.RECORD
 REGISTRY = (
     "blueprint.design_rules.node_env",
+    "blueprint.design_rules.node_coverage_sources",
     "blueprint.design_rules.node_features",
     "blueprint.design_rules.node_repositories",
     "blueprint.design_rules.node_contracts",
