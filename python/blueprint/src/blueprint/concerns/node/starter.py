@@ -4,6 +4,8 @@ import json
 from textwrap import dedent
 from typing import TYPE_CHECKING
 
+from blueprint.tools import floor_biome
+
 if TYPE_CHECKING:
     from pathlib import Path
 
@@ -39,7 +41,7 @@ def _node_package(name: str) -> str:
                 },
                 "dependencies": {"fastify": "5.12.10", "fastify-type-provider-zod": "7.0.0", "zod": "4.6.7"},
                 "devDependencies": {
-                    "@biomejs/biome": "2.6.12",
+                    "@biomejs/biome": floor_biome.VERSION,
                     "@types/node": "24.19.5",
                     "@vitest/coverage-v8": "5.1.2",
                     "dependency-cruiser": "18.9.1",
@@ -83,31 +85,7 @@ def _node_configuration() -> dict[str, str]:
               "project": ["src/**/*.ts", "tests/**/*.ts"]
             }
         """),
-        ".dependency-cruiser.cjs": _starter_text("""
-            module.exports = {
-              forbidden: [
-                { name: "no-circular", severity: "error", from: {}, to: { circular: true } },
-                { name: "no-orphans", severity: "error", from: { orphan: true }, to: {} },
-                {
-                  name: "service-is-framework-free",
-                  severity: "error",
-                  from: { path: "^src/greetings/service\\\\.ts$" },
-                  to: { pathNot: "^src/greetings/service\\\\.ts$" },
-                },
-                {
-                  name: "features-do-not-import-composition",
-                  severity: "error",
-                  from: { path: "^src/greetings/" },
-                  to: { path: "^src/main\\\\.ts$" },
-                },
-              ],
-              options: {
-                doNotFollow: { path: "node_modules" },
-                tsConfig: { fileName: "tsconfig.json" },
-                tsPreCompilationDeps: true,
-              },
-            };
-        """),
+        ".dependency-cruiser.cjs": _greeting_layers(),
         "vitest.config.ts": _starter_text("""
             import { defineConfig } from "vitest/config";
 
@@ -123,6 +101,46 @@ def _node_configuration() -> dict[str, str]:
             });
         """),
     }
+
+
+def _greeting_layers() -> str:
+    return _starter_text("""
+            module.exports = {
+              forbidden: [
+                { name: "no-circular", severity: "error", from: {}, to: { circular: true } },
+                { name: "no-orphans", severity: "error", from: { orphan: true }, to: {} },
+                {
+                  name: "service-is-framework-free",
+                  severity: "error",
+                  from: { path: "^src/greetings/service\\\\.ts$" },
+                  to: { pathNot: "^src/greetings/(service|repository)\\\\.ts$" },
+                },
+                {
+                  name: "routes-only-use-service",
+                  severity: "error",
+                  from: { path: "^src/greetings/routes\\\\.ts$" },
+                  to: { path: "^src/", pathNot: "^src/greetings/service\\\\.ts$" },
+                },
+                {
+                  name: "repository-is-framework-free",
+                  severity: "error",
+                  from: { path: "^src/greetings/repository\\\\.ts$" },
+                  to: { pathNot: "^src/greetings/repository\\\\.ts$" },
+                },
+                {
+                  name: "features-do-not-import-composition",
+                  severity: "error",
+                  from: { path: "^src/greetings/" },
+                  to: { path: "^src/main\\\\.ts$" },
+                },
+              ],
+              options: {
+                doNotFollow: { path: "node_modules" },
+                tsConfig: { fileName: "tsconfig.json" },
+                tsPreCompilationDeps: true,
+              },
+            };
+        """)
 
 
 def _greeting_service() -> dict[str, str]:
@@ -164,8 +182,16 @@ def _greeting_service() -> dict[str, str]:
             };
         """),
         "src/greetings/service.ts": _starter_text("""
+            import { greeting } from "./repository.ts";
+
             export function greet(name: string): string {
-              return `Hello, ${name}!`;
+              return `${greeting()}, ${name}!`;
+            }
+        """),
+        "src/greetings/repository.ts": _starter_text("""
+            export function greeting(): string {
+              const greetings = { default: "Hello" };
+              return greetings.default;
             }
         """),
         "tests/greetings.test.ts": _starter_text("""

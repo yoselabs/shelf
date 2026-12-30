@@ -26,6 +26,7 @@ from blueprint import (
     own_recipes,
     parts_folder,
     python_gate,
+    render_imports,
     render_invocation,
     rendered_header,
     shell_tests,
@@ -44,11 +45,6 @@ from blueprint.tools import importlinter as importlinter_tool
 FOLDER = parts_folder.FOLDER
 _TEMPLATES = Path(__file__).resolve().parent / "just"
 INPUTS_PART = f"{FOLDER}/step-inputs.toml"
-_SETTING = "set allow-duplicate-recipes"
-_HEADER = (
-    "# The gate runner is just (ADR 0023), pinned as the `rust-just` dev dependency: `uv run just check`.\n"
-    'set shell := ["bash", "-euo", "pipefail", "-c"]\n'
-)
 
 _STACKS: dict[str, tuple[str, tuple[str, ...]]] = {
     "python-uv": ("python", ("lint-changed", "typecheck", "deps", "test", "stdlib-shadow", "dep-audit")),
@@ -309,14 +305,6 @@ def justfile_name(repo: Path) -> str:
     return _justfile(repo).relative_to(repo).as_posix()
 
 
-def _imports(name: str) -> str:
-    return f"import '{name}'"
-
-
-def _root_parts(rendered: dict[str, str]) -> list[str]:
-    return [name for name in rendered if name.endswith(".just") and "/" not in name.removeprefix(f"{FOLDER}/")]
-
-
 def preflight(repo: Path, *, pyproject_text: str | None = None) -> dict[str, str]:
     with walk_cache():
         rendered = _expected(repo, pyproject_text=pyproject_text)
@@ -345,8 +333,7 @@ def _preflighted(repo: Path, rendered: dict[str, str]) -> None:
     justfile = _justfile(repo)
     existing = justfile.read_text() if justfile.is_file() else ""
     moved = _legacy_imports(existing)
-    root_parts = _root_parts(rendered)
-    if moved != existing or not existing or _SETTING not in moved or any(_imports(name) not in moved for name in root_parts):
+    if moved != existing or render_imports.with_parts(moved, rendered) != existing:
         agents_docs.require_writable(repo, justfile.relative_to(repo).as_posix())
     if agents_block.drift(repo) or values.drift(repo):
         agents_docs.require_writable(repo, agents_block.FILE)
@@ -378,21 +365,11 @@ def write(repo: Path, taken: frozenset[str] = frozenset()) -> list[str]:
         justfile.write_text(moved)
         existing = moved
         changed.append(justfile.name)
-    updated = with_imports(existing, rendered)
+    updated = render_imports.with_parts(existing, rendered)
     if updated != existing:
         justfile.write_text(updated)
         changed.append(justfile.name)
     return changed + agents_block.write(repo) + agents_docs.write(repo, taken) + values.write(repo)
-
-
-def with_imports(existing: str, rendered: dict[str, str]) -> str:
-    lines = [] if existing else [_HEADER]
-    if _SETTING not in existing:
-        lines.append(_SETTING)
-    lines += [_imports(name) for name in _root_parts(rendered) if _imports(name) not in existing]
-    if not lines:
-        return existing
-    return "\n".join(lines).rstrip("\n") + "\n" + ("\n" + existing if existing else "")
 
 
 def _legacy_imports(text: str) -> str:
@@ -429,15 +406,21 @@ def _drift(repo: Path, rendered: dict[str, str] | None) -> list[str]:
     found += [f"  {line}" for line in (*agents_block.drift(repo), *agents_docs.drift(repo), *values.drift(repo))]
     justfile = _justfile(repo)
     text = justfile.read_text() if justfile.is_file() else ""
-    found += [f"  {justfile.name}: does not {_imports(name)}" for name in _root_parts(rendered) if _imports(name) not in text]
+    if render_imports.without_obsolete(text, rendered) != text:
+        found.append(f"  {justfile.name}: imports a part no stack renders")
+    found += [
+        f"  {justfile.name}: does not {render_imports.statement(name)}"
+        for name in render_imports.root_parts(rendered)
+        if render_imports.statement(name) not in text
+    ]
     for folder in module_parts.own_folders(repo):
         own = repo / node_gate.module_justfile(folder)
         if not own.is_file():
             found.append(f"  {node_gate.module_justfile(folder)}: missing (`blueprint gate render` creates it)")
         elif node_gate.module_import(folder) not in own.read_text():
             found.append(f"  {node_gate.module_justfile(folder)}: does not `{node_gate.module_import(folder)}`")
-    if _SETTING not in text:
-        found.append(f"  {justfile.name}: does not `{_SETTING}` (a recipe of its own could not replace a base one)")
+    if render_imports.SETTING not in text:
+        found.append(f"  {justfile.name}: does not `{render_imports.SETTING}` (a recipe of its own could not replace a base one)")
     return found
 
 

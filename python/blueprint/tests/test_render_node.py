@@ -115,6 +115,19 @@ def test_a_node_repo_with_no_lockfile_renders_no_node_steps(repo: Repo) -> None:
     assert NODE not in render.parts(repo.root)
 
 
+def test_installing_a_flat_node_lockfile_removes_the_obsolete_loose_js_import(repo: Repo) -> None:
+    _node(repo, folder=".")
+    (repo.root / "pnpm-lock.yaml").unlink()
+    repo.write("src/main.ts", "export {}")
+    render.write(repo.root)
+    assert "import '.config/blueprint/js.just'" in (repo.root / "justfile").read_text()
+    repo.write("pnpm-lock.yaml", "")
+    render.write(repo.root)
+    assert not (repo.root / ".config/blueprint/js.just").exists()
+    assert "import '.config/blueprint/js.just'" not in (repo.root / "justfile").read_text()
+    assert render.check(repo.root) == 0
+
+
 def test_the_defaults_name_the_folder_and_mise(repo: Repo) -> None:
     _node(repo)
     table = tomllib.loads(render.parts(repo.root)[render.INPUTS_PART])
