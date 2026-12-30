@@ -125,10 +125,17 @@ def _push(repo: Git, receipts: Path, **env: str) -> subprocess.CompletedProcess[
     return subprocess.run(cmd, cwd=repo.root, env={**repo.env, **env}, capture_output=True, text=True, check=False)
 
 
-def _record(repo: Git, receipts: Path) -> None:
+def _record(repo: Git, receipts: Path, **env: str) -> None:
     for verb in (["start"], ["passed", "--gate", "check"]):
         cmd = [sys.executable, "-m", "gate_runner", verb[0], "--repo", str(repo.root), "--receipts", str(receipts), *verb[1:]]
-        subprocess.run(cmd, cwd=repo.root, env=repo.env, check=True, capture_output=True)
+        subprocess.run(cmd, cwd=repo.root, env={**repo.env, **env}, check=True, capture_output=True)
+
+
+def test_a_push_reuses_a_check_that_ran_with_another_worker_count(repo: Git, tmp_path: Path) -> None:
+    receipts = tmp_path / "r.json"
+    _record(repo, receipts, PYTEST_XDIST_AUTO_NUM_WORKERS="3")
+    pushed = _push(repo, receipts, PRE_COMMIT_TO_REF=repo.git("rev-parse", "HEAD"))
+    assert (pushed.returncode, pushed.stdout) == (0, "")
 
 
 def test_the_push_hook_skips_the_gate_on_a_tree_that_passed_it(repo: Git, tmp_path: Path) -> None:
