@@ -270,8 +270,8 @@ STEPS: walk `<shelf>/catalog/README.md`, ask per piece:
    fused, never surface size.
 3. **Bag of functions?** A package exposes free functions that each take the same third-party type
    as their first argument, and consumers pass that raw type around → the domain has a **thing**
-   nobody extracted (ADR 0015). Evolve to the type (monotonic: it exposes more and removes
-   nothing) and remove the free functions in the same breaking release; consumers move or stay pinned.
+   nobody extracted (ADR 0015). Evolve to the type and remove the
+   free functions in the same breaking release; consumers move or stay pinned.
 4. **Unused?** No active use-case past its TTL → **delete** (decay is a virtue; never a `deprecated` step).
 5. **Over-promoted?** Turned out too niche / wrong shape → **demote**: duplicate back into its one
    consumer, remove the package. Expected and cheap to undo here — that's the deal.

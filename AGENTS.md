@@ -19,7 +19,7 @@ The only instructions file (Claude Code, opencode, Codex, …); no `CLAUDE.md`.
 ### Done
 
 `just check` green (whole-repo linters, types, architecture; tests the change reaches). No carve-outs: "pre-existing", "unrelated
-file", "a separate change" are not done. `just check-all` (every test, coverage floor) runs only before a release tag. Natively (macOS or Linux, no container), one way. Details:
+file", "a separate change" are not done. `just check-all` (every test, coverage floor) runs only before a release tag. Natively on macOS or Linux, one way. Details:
 [docs/agents/gate.md](docs/agents/gate.md). This toolchain is the reference every consumer inherits ([docs/linting.md](docs/linting.md),
 a config preset, not a CLI: ADR 0004).
 
