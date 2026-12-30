@@ -5,7 +5,7 @@ import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import agents_docs, shelf_manifest_scan, shelf_snapshot, shelf_sources, upgrade_steps
+from blueprint import agents_docs, findings, parts_folder, shelf_manifest_scan, shelf_snapshot, shelf_sources, upgrade_steps
 from blueprint.concerns.python import setup as python_setup
 from blueprint.model_walk import walk
 from blueprint.profile import detect, load_state
@@ -18,6 +18,10 @@ if TYPE_CHECKING:
 
 
 def fresh(repo: Path) -> bool:
+    if any((repo / folder).is_dir() for folder in (parts_folder.FOLDER, parts_folder.LEGACY)):
+        return False
+    if (repo / findings.RECORD).is_file() or load_state(repo).waivers:
+        return False
     for path in walk(repo, python_dependencies.PROJECT):
         data = tomllib.loads(path.read_text())
         if python_dependencies.adopted(data, shelf_manifest_scan.requirement_values(data)):

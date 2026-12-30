@@ -137,6 +137,7 @@ def test_an_adopted_repo_keeps_its_older_tag_and_partial_tooling(repo: Repo, *, 
         _PYTHON + '[project.optional-dependencies]\nsetup = ["blueprint"]\n',
         _PYTHON + '[dependency-groups]\nsetup = ["gate-runner"]\n',
         _PYTHON + '[build-system]\nrequires = ["blueprint"]\n',
+        _PYTHON + '[tool.uv.sources]\nblueprint = {git="https://github.com/yoselabs/shelf", tag="blueprint-v1"}\n',
         *(
             _PYTHON + f'[tool.uv]\n{key} = ["blueprint"]\n'
             for key in ("dev-dependencies", "override-dependencies", "constraint-dependencies", "build-constraint-dependencies")
@@ -342,3 +343,28 @@ def test_build_tooling_keeps_its_stack_and_an_existing_just_pin_is_not_duplicate
     assert "typescript" not in dependencies
     dev = tomllib.loads((repo.root / "pyproject.toml").read_text())["dependency-groups"]["dev"]
     assert not any(dep.startswith("rust-just") for dep in dev)
+
+
+@pytest.mark.parametrize("part", [".config/blueprint/base.just", ".blueprint/base.just"])
+def test_a_previously_rendered_repo_without_a_declared_engine_keeps_its_plan(repo: Repo, part: str) -> None:
+    repo.write("pyproject.toml", _PYTHON)
+    repo.write(part, "check:\n    true\n")
+    before = tree_digest(repo.root)
+    rows = run(repo.root, env=repo.env).rows
+    assert gate_dependencies.planned(repo.root) == {}
+    assert gate_dependencies.write(repo.root, repo.env, commands=True) == []
+    assert tree_digest(repo.root) == before
+    assert run(repo.root, env=repo.env).rows == rows
+    assert _dependency_calls(repo) == []
+
+
+@pytest.mark.parametrize("table", ["tool = {}\n", "tool = {pytest = {ini_options = {timeout = 120}}}\n"])
+def test_fresh_setup_handles_an_inline_tool_table_without_changing_owned_settings(repo: Repo, table: str) -> None:
+    repo.write("pyproject.toml", table + _PYTHON)
+    changes = gate_dependencies.planned(repo.root)
+    data = tomllib.loads(changes["pyproject.toml"])
+    assert data["dependency-groups"]["dev"]
+    if "timeout = 120" in table:
+        assert data["tool"]["pytest"]["ini_options"] == {"timeout": 120}
+    else:
+        assert data["tool"]["pytest"]["ini_options"]["timeout"] == 900

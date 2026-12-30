@@ -24,6 +24,10 @@ _NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 def adopted(data: dict[str, object], requirements: Sequence[tuple[str, str]]) -> bool:
     names = {canonical_name(str(toml_table(data, "project").get("name", "")))}
     names.update(canonical_name(match.group()) for _, requirement in requirements if (match := _NAME.match(requirement.lstrip())))
+    sources = toml_table(data, "tool", "uv", "sources")
+    names.update(
+        canonical_name(name) for name, source in sources.items() if toml_table(source).get("git") and toml_table(source).get("tag")
+    )
     return bool(names & {"blueprint", "gate-runner"})
 
 

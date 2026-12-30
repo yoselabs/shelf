@@ -33,7 +33,10 @@ def _uv_that_runs_only_ruff(repo: Repo, *, runs: bool = True) -> None:
     ruff = f'shift 5; exec {sys.executable} -m ruff "$@"'
     gone = 'echo "error: Project directory $4 does not exist" >&2; exit 2'
     probe = '[ "$1 $2 $3 $5" = "run --offline --project ruff" ]'
-    body = f'#!/bin/sh\nif {probe} && [ {int(runs)} = 1 ]; then [ -d "$4" ] || {{ {gone}; }}; {ruff}; fi\nexit 1\n'
+    body = (
+        '#!/bin/sh\ncase "$*" in *"gate render") exit 0;; esac\n'
+        f'if {probe} && [ {int(runs)} = 1 ]; then [ -d "$4" ] || {{ {gone}; }}; {ruff}; fi\nexit 1\n'
+    )
     (repo.bin_dir / "uv").write_text(body, encoding="utf-8")
     (repo.bin_dir / "uv").chmod(0o755)
 

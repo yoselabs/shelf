@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import tomllib
 from typing import TYPE_CHECKING
 
@@ -27,7 +28,8 @@ def manifest(text: str) -> str:
     for name, body in _TABLES.items():
         parts = name.split(".")
         if parts[-1] not in toml_table(data, *parts[:-1]):
-            text = text.rstrip() + f"\n\n[{name}]\n{body}"
+            for key, value in tomllib.loads(body).items():
+                text = toml_spans.add(text, (*parts, key), json.dumps(value))
     tomllib.loads(text)
     return text
 

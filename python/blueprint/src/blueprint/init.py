@@ -19,6 +19,7 @@ from blueprint import (
     gate_dependencies,
     hook_config,
     init_hooks,
+    install_process,
     node_gate,
     parts_folder,
     pinned_render,
@@ -59,7 +60,6 @@ RECIPE_TARGETS = {
     "unity": (("unity_integrity.py", "tools/unity_integrity.py"),),
 }
 _PYTHON = {"python-uv", "python"}
-_TOOL_TIMEOUT = 300
 _EXTENDS = "the rule floor's extends lines in the linter and type checker configs"
 
 
@@ -113,9 +113,9 @@ def _planned_preset(repo: Path) -> tuple[str, list[str]]:
 
 def _launch(argv: list[str], repo: Path, env: Mapping[str, str]) -> str | None:
     try:
-        done = subprocess.run(argv, cwd=repo, env=dict(env), capture_output=True, text=True, check=False, timeout=_TOOL_TIMEOUT)
+        done = install_process.capture(argv, cwd=repo, env=env)
     except subprocess.TimeoutExpired:
-        return f"timed out after {_TOOL_TIMEOUT}s"
+        return f"timed out after {install_process.LIMIT}s"
     return None if done.returncode == 0 else done.stderr.strip()
 
 
@@ -311,7 +311,6 @@ def _preflight(repo: Path, steps: list[str], env: Mapping[str, str], planned_pre
     config.validate_state_move(repo)
     render.preflight(repo, pyproject_text=planned_preset[0] if planned_preset[1] else None)
     targets: list[str] = []
-    targets += list(gate_dependencies.planned(repo))
     if legacy := [name for name in config.state_files(repo) if name != config.STATE_FILE]:
         targets.append(config.STATE_FILE)
         agents_docs.require_removable(repo, legacy[0])
@@ -336,6 +335,7 @@ def _preflight(repo: Path, steps: list[str], env: Mapping[str, str], planned_pre
         targets += [".gitignore", ".gitattributes"]
     if any(s.startswith(mise_tool.CONFIG) for s in steps):
         targets += _mise_targets(repo, steps, env)
+    targets += list(gate_dependencies.planned(repo))
     for target in targets:
         agents_docs.require_writable(repo, target)
 

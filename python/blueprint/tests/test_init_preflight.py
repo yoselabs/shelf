@@ -22,7 +22,7 @@ if TYPE_CHECKING:
 
 @pytest.fixture
 def setup_repo(repo: Repo) -> Repo:
-    repo.write("pyproject.toml", '[project]\nname = "example"\nversion = "0"\n')
+    repo.write("pyproject.toml", '[project]\nname = "example"\nversion = "0"\n[dependency-groups]\ndev = ["blueprint"]\n')
     repo.write("uv.lock", "")
     for name in ("git", "cat", "mv", "mkdir"):
         executable = shutil.which(name)

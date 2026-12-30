@@ -12,7 +12,19 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
 from urllib.parse import parse_qs, urlsplit
 
-from blueprint import agents_block, agents_docs, config, module_parts, node_gate, parts_folder, render, runner, shelf_sources, values
+from blueprint import (
+    agents_block,
+    agents_docs,
+    config,
+    install_process,
+    module_parts,
+    node_gate,
+    parts_folder,
+    render,
+    runner,
+    shelf_sources,
+    values,
+)
 from blueprint.errors import BlueprintError
 from blueprint.migration_snapshot import PrepareError, read_snapshot
 from blueprint.model import toml_table, without_git_location
@@ -29,7 +41,7 @@ class Process(Protocol):
 
 def run_process(argv: tuple[str, ...], *, cwd: Path, env: Mapping[str, str]) -> None:
     try:
-        subprocess.run(argv, cwd=cwd, env=process_environment(env), check=True, capture_output=True, text=True, timeout=300)
+        install_process.capture(argv, cwd=cwd, env=process_environment(env)).check_returncode()
     except (subprocess.TimeoutExpired, subprocess.CalledProcessError) as error:
         reason = f"timed out after {error.timeout}s" if isinstance(error, subprocess.TimeoutExpired) else f"exit {error.returncode}"
         message = _steps_process_diagnostic(argv, cwd, reason, error.stderr)

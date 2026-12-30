@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import subprocess
 import tomllib
 from typing import TYPE_CHECKING
@@ -112,9 +113,14 @@ def _git(where: Path, *argv: str) -> None:
 
 
 def _pinned_uv(argv: list[str], cwd: Path) -> int:
-    return subprocess.run(["uvx", f"uv@{_PINNED_UV}", *argv[1:]], cwd=cwd, check=False, capture_output=True).returncode
+    found = subprocess.run(["mise", "which", "uv", "--tool", f"uv@{_PINNED_UV}"], check=True, capture_output=True, text=True, timeout=10)
+    executable = found.stdout.strip()
+    assert executable, f"uv {_PINNED_UV} must already be installed for the local compatibility fixture"
+    env = {**os.environ, "UV_OFFLINE": "1", "UV_NO_SYNC": "1", "UV_PYTHON_DOWNLOADS": "never"}
+    return subprocess.run([executable, *argv[1:]], cwd=cwd, env=env, check=False, capture_output=True, timeout=10).returncode
 
 
+@pytest.mark.local_tool_metadata("uv")
 def test_the_fix_runs_on_the_uv_a2kay_pins_and_leaves_a_locked_shelf_spelled_source(
     repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:

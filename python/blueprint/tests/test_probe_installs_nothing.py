@@ -1,7 +1,9 @@
 from __future__ import annotations
 
+import subprocess
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint.model_types import Context
 from blueprint.profile import detect, load_state
 from blueprint.tools.mise import NO_AUTO_INSTALL
@@ -45,3 +47,32 @@ def test_init_pins_biome_from_the_release_the_standard_uses(repo: Repo) -> None:
     init._write_mise(repo.root, detect(repo.root, load_state(repo.root)), repo.env, commands=True, hooks=False)
     written = (repo.root / ".config" / "mise.toml").read_text(encoding="utf-8")
     assert '"github:biomejs/biome" = { version = "2.6.8", bin = "biome", version_prefix = "@biomejs/biome@" }' in written
+
+
+@pytest.mark.parametrize("tool", ["uv", "uvx", "pnpm", "npm", "mise"])
+@pytest.mark.parametrize("action", ["install", "lock", "sync"])
+def test_real_installs_fail_before_launch(tool: str, action: str) -> None:
+    with pytest.raises(AssertionError, match="real package install forbidden in tests"):
+        subprocess.run([tool, action], env={"PATH": "/no-test-package-tools"}, check=False, timeout=1)
+
+
+def test_fake_installer_is_allowed_at_the_process_boundary(repo: Repo) -> None:
+    repo.fake_tool(repo.bin_dir / "uv", "fake install")
+    done = subprocess.run(["uv", "sync"], env=repo.env, capture_output=True, text=True, check=False, timeout=1)
+    assert done.returncode == 0
+    assert done.stdout.strip() == "fake install"
+
+
+@pytest.mark.parametrize(
+    "argv",
+    [
+        ["sh", "-c", "uv sync"],
+        ["sh", "-c", "echo ready; uv sync"],
+        ["env", "uv", "lock"],
+        ["env", "-u", "PYTHONPATH", "uv", "lock"],
+        ["/no-test-package-tools/npm", "install"],
+    ],
+)
+def test_real_installs_cannot_bypass_the_guard_with_a_shell_or_absolute_path(argv: list[str]) -> None:
+    with pytest.raises(AssertionError, match="real package install forbidden in tests"):
+        subprocess.run(argv, env={"PATH": "/no-test-package-tools"}, check=False, timeout=1)
