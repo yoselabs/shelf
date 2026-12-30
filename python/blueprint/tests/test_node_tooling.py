@@ -80,7 +80,9 @@ _SET_UP = {
     "biome.json": '{"extends": [".config/blueprint/biome.base.json"]}',
     "knip.json": "{}",
     "typos.toml": "[default]\n",
-    ".dependency-cruiser.cjs": "module.exports = { forbidden: [] }",
+    ".dependency-cruiser.cjs": (
+        'module.exports = { forbidden: [{ name: "no-circular", severity: "error", from: {}, to: { circular: true } }] }'
+    ),
     ".pre-commit-config.yaml": "biome typos\n",
     "docs/agents/node.md": "node\n",
     "AGENTS.md": "docs/agents/node.md\n",

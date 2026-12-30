@@ -219,7 +219,11 @@ def test_the_architecture_role_wants_import_linter_configured_and_run_by_the_gat
     verdict, evidence, _ = _rows(repo)["stack.python-uv.architecture"]
     assert verdict is Verdict.NOT_SET_UP
     assert "[tool.importlinter" in evidence
-    repo.write("pyproject.toml", _PYPROJECT + '\n[tool.importlinter]\nroot_packages = ["x"]\n')
+    repo.write(
+        "pyproject.toml",
+        _PYPROJECT + '\n[tool.importlinter]\nroot_packages = ["x"]\n'
+        '[[tool.importlinter.contracts]]\nname = "siblings"\ntype = "acyclic_siblings"\nancestors = ["x"]\n',
+    )
     assert _rows(repo)["stack.python-uv.architecture"][0] is Verdict.FAILING
     repo.write("justfile", _MAKEFILE.replace("check: lint", "check: lint arch") + "arch:\n\tuv run lint-imports\n")
     assert _rows(repo)["stack.python-uv.architecture"][0] is Verdict.PASSING

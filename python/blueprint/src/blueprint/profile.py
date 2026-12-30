@@ -195,7 +195,11 @@ def load_state(repo: Path, today: date | None = None) -> State:
     problems: list[str] = [w.problem for w in waivers if w.problem]
     overrides = [o for raw in state.overrides if (o := _load_override(raw, problems)) is not None]
     declared = state.profile
-    notices: list[str] = []
+    notices = [
+        f"detection skips {o.scope!r}: {o.reason} ({o.lasts})"
+        for o in overrides
+        if o.id == DETECTION and o.scope and o.problem(today) is None
+    ]
     for raw in declared.ignore:
         legacy, notice = _legacy_ignore(raw, today, problems)
         if legacy is not None:
@@ -384,6 +388,32 @@ def manifest_profile(repo: Path, state: State) -> Profile:
         ignore=skip,
         releases=state.releases,
     )
+
+
+def _declared_stack_notices(repo: Path, state: State) -> tuple[str, ...]:
+    declared = state.declared.stacks
+    if not declared:
+        return ()
+    detected = manifest_files(repo, state.skip)
+    if set(declared) == set(detected):
+        return ()
+    evidence = ", ".join(f"{stack} ({_evidence_files(files)})" for stack, files in detected.items()) or "none"
+    return (f"declared stacks in {STATE_FILE} replace automatic detection: {', '.join(declared)}; detected: {evidence}",)
+
+
+def detection_notices(repo: Path, state: State) -> tuple[str, ...]:
+    notices = list(_declared_stack_notices(repo, state))
+    declared = state.declared
+    if declared.kind and declared.kind != (kind := _detect_kind(repo, state.skip)):
+        notices.append(f"declared kind in {STATE_FILE} replaces automatic detection: {declared.kind}; detected: {kind}")
+    if declared.frameworks:
+        frameworks = detect_frameworks(repo, state.skip, kind=declared.kind or _detect_kind(repo, state.skip))
+        notices += [
+            f"declared framework {name} in {STATE_FILE} replaces automatic detection: {declared.frameworks[name]}; detected: {root}"
+            for name, root in frameworks
+            if name in declared.frameworks and declared.frameworks[name] != root
+        ]
+    return tuple(notices)
 
 
 def _joined(declared: tuple[str, ...], claims: tuple[str, ...], among: tuple[str, ...]) -> tuple[str, ...]:

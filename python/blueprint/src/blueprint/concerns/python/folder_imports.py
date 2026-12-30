@@ -39,7 +39,8 @@ def folder_imports(ctx: Context, folder: str, files: tuple[str, ...]) -> dict[st
     for name, rel in sorted(sources.items()):
         try:
             tree = ast.parse(ctx.read(rel) or "")
-        except (SyntaxError, ValueError):
+        except (SyntaxError, ValueError) as error:
+            ctx.notices.append(f"cannot parse {rel} for import grouping advice; omitting its imports: {error}")
             found[name] = []
             continue
         siblings = {t[len(package)] for t in _targets(tree, package) if t[: len(package)] == package and len(t) > len(package)}

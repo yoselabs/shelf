@@ -12,7 +12,7 @@ from blueprint.exemption import DETECTION
 from blueprint.model import REGISTRY, Check, Context, Finding, FixedBy, Profile, Sub, Verdict, not_checked, walk_cache
 from blueprint.model_registry import SEALED
 from blueprint.plugins import load_plugins, notices_for, plugin_of, resolve
-from blueprint.profile import State, detect, load_state
+from blueprint.profile import State, detect, detection_notices, load_state
 from blueprint.projects import discover
 from blueprint.tally import Row, Run
 
@@ -341,6 +341,7 @@ def _judged(repo: Path, *, concern: str | None, audit: bool, today: date | None,
         overrides=state.overrides,
         notices=(
             *state.notices,
+            *detection_notices(repo, state),
             *template_notices,
             *(
                 problem

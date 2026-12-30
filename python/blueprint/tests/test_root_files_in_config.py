@@ -107,7 +107,7 @@ def test_a_root_dockerfile_of_a_single_project_repo_never_fails(repo: Repo) -> N
 def test_a_tool_that_may_not_move_is_never_listed(repo: Repo) -> None:
     _python(repo)
     for name in ("justfile", "package.json", "Dockerfile", "compose.yml"):
-        repo.write(name, "")
+        repo.write(name, "{}" if name == "package.json" else "")
     row = _row(repo)
     assert row.verdict is Verdict.PASSING, row.remediation
 

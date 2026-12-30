@@ -39,10 +39,7 @@ def pytest_collection_modifyitems(items):
         func = getattr(item, "obj", None)
         if func is None:
             continue
-        try:
-            found = _scenario(func)
-        except Exception:
-            found = None
+        found = _scenario(func)
         if found is not None:
             rows.append(list(found))
     with open(os.environ["'''

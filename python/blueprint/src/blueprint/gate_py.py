@@ -99,8 +99,11 @@ def manifest(repo: Path) -> Path:
 def coverage_fail_under(repo: Path) -> float | None:
     try:
         data = tomllib.loads(manifest(repo).read_text(encoding="utf-8"))
-    except (OSError, tomllib.TOMLDecodeError):
+    except FileNotFoundError:
         return None
+    except tomllib.TOMLDecodeError as error:
+        message = f"{manifest(repo)}: cannot judge the coverage floor: {error}"
+        raise ValueError(message) from error
     raw = toml_table(data, "tool", "coverage", "report").get("fail_under")
     return float(raw) if isinstance(raw, int | float) and not isinstance(raw, bool) else None
 
