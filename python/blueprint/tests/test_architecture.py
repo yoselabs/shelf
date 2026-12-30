@@ -8,6 +8,7 @@ import pytest
 from blueprint.model import Verdict
 from blueprint.runner import run
 from blueprint.tools.importlinter import Config
+from python.blueprint.tests.apply_plan_support import audit_checks
 
 from blueprint import status
 
@@ -31,7 +32,9 @@ _RULE = '{ name: "domain", severity: "error", from: { path: "^src/domain" }, to:
 
 
 def _row(repo: Repo, stack: str) -> tuple[Verdict, str]:
-    row = next(r for r in run(repo.root, concern="stack", env=repo.env).rows if r.id == f"stack.{stack}.architecture")
+    with pytest.MonkeyPatch.context() as patch:
+        audit_checks(patch, "stack.roles")
+        row = next(r for r in run(repo.root, concern="stack", env=repo.env).rows if r.id == f"stack.{stack}.architecture")
     return row.verdict, row.evidence
 
 

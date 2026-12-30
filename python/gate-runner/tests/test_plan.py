@@ -161,7 +161,16 @@ def test_a_shared_pool_uses_its_cpu_share_instead_of_load(tests: int, ram: float
     assert "fair share 7" in plan.limiter(tests, resources, cap=cap)
 
 
-@pytest.mark.parametrize(("load", "expected"), [(0.0, 8), (4.74, 8), (7.08, 6), (12.2, 3), (14.0, 3), (33.0, 3)])
+@pytest.mark.parametrize(
+    ("busy", "claimed", "share", "expected"),
+    [(0, 0, None, 8), (6.2, 4, None, 7), (4, 7, None, 7), (10, 0, 7, 4), (0, 0, 7, 7), (33, 14, 7, 1)],
+)
+def test_cpu_activity_and_claims_share_one_budget_with_a_floor_of_one(busy: float, claimed: int, share: int | None, expected: int) -> None:
+    resources = Resources(14, 64, load=33, busy=busy, claimed=claimed, fair_share=share, source="measured")
+    assert workers(5000, resources) == expected
+
+
+@pytest.mark.parametrize(("load", "expected"), [(0.0, 8), (4.74, 8), (7.08, 6), (12.2, 1), (14.0, 1), (33.0, 1)])
 @pytest.mark.usefixtures("memory_files")
 def test_auto_workers_fit_the_cores_left_by_other_work(load: float, expected: int, monkeypatch: pytest.MonkeyPatch) -> None:
     def affinity(pid: int) -> set[int]:

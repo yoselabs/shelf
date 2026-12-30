@@ -33,6 +33,10 @@ check-extra: adr-check
 adr-check:
     uv run --project python python -m any_knowledge check
 
+# Regenerate the decision index from ADR frontmatter.
+adr-index:
+    uv run --project python python -m any_knowledge index --write
+
 # Missing tags on origin/main block only packages changed by this branch; other packages warn with the fix command.
 [group('gate')]
 tag-check:

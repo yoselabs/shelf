@@ -43,6 +43,7 @@ VERSION_ARGV = {
     floor_tsc.PACKAGE: (floor_tsc.NAME, "--version"),
     "actionlint": ("actionlint", "--version"),
     "hadolint": ("hadolint", "--version"),
+    "conftest": ("conftest", "--version"),
 }
 _TOOLS = Path(__file__).resolve().parent.parent.parent / "tools.toml"
 _INSTALL = (

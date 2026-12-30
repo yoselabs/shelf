@@ -9,7 +9,7 @@ import pytest
 from blueprint.errors import BlueprintError
 from blueprint.model import Verdict
 from blueprint.runner import run
-from python.blueprint.tests.apply_plan_support import fake_the_cli_tools
+from python.blueprint.tests.apply_plan_support import audit_checks, fake_the_cli_tools
 
 from blueprint import allow_cleanup, apply, hidden_files, status
 
@@ -18,6 +18,14 @@ if TYPE_CHECKING:
 
 _ROW = "stack.hidden-files"
 _PYPROJECT = '[project]\nname = "x"\nversion = "0"\nrequires-python = ">=3.12"\n'
+
+
+pytestmark = pytest.mark.usefixtures("_audit_the_hidden_files_row")
+
+
+@pytest.fixture
+def _audit_the_hidden_files_row(monkeypatch: pytest.MonkeyPatch) -> None:
+    audit_checks(monkeypatch, _ROW)
 
 
 def _ui(repo: Repo, biome: str) -> None:

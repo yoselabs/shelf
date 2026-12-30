@@ -29,11 +29,16 @@ settings.register_profile("default", suppress_health_check=_NOT_TIMED)
 settings.register_profile("ci", derandomize=True, suppress_health_check=_NOT_TIMED)
 settings.load_profile(os.environ.get("HYPOTHESIS_PROFILE", "default"))
 
-pytest_plugins = ["pytester", "tools.blueprint_fitness.blueprint_fitness", "tools.test_budget.test_budget"]
+pytest_plugins = [
+    "pytester",
+    "tools.blueprint_fitness.blueprint_fitness",
+    "tools.test_budget.test_budget",
+    "tools.test_installs.test_installs",
+]
 
 
 @pytest.fixture(autouse=True)
-def _close_orphan_event_loop() -> Iterator[None]:
+def _close_orphan_event_loop(_no_real_package_installs: None) -> Iterator[None]:
     yield
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", DeprecationWarning)

@@ -108,6 +108,11 @@ def _raced(source: Source) -> Iterator[Hit]:
 
 _ALLOWED = {
     **rows(
+        "outcome: approved apply owns the worktree edits; the probe refuses symlinks, not missing files; "
+        "the repair changes only the syntax reference in the existing Dockerfile",
+        ("blueprint/src/blueprint/image_apply.py:repair", 1),
+    ),
+    **rows(
         "outcome: the probe folder holds only the files one test run just wrote and its one collector empties it; "
         "a folder inside it is left alone",
         ("any-test-results/src/any_test_results/__init__.py:collect", 1),

@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING
 
 from blueprint import exception_cli
 from blueprint.cli_args import build_parser
+from blueprint.tools import testing_installers
 from blueprint.tools.mise import NO_AUTO_INSTALL
 
 if TYPE_CHECKING:
@@ -82,6 +83,7 @@ class Repo:
         repo = cls(root, bin_dir)
         repo.fake_bd({})
         repo.fake_mise()
+        testing_installers.write(bin_dir, repo.env)
         return repo
 
     def __init__(self, root: Path, bin_dir: Path) -> None:
