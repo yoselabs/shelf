@@ -5,7 +5,8 @@ import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import agents_docs, findings, parts_folder, shelf_manifest_scan, shelf_snapshot, shelf_sources, upgrade_steps
+from blueprint import agents_docs, findings, initial_setup, parts_folder, shelf_manifest_scan, shelf_snapshot, shelf_sources, upgrade_steps
+from blueprint.concerns.node import setup as node_setup
 from blueprint.concerns.python import setup as python_setup
 from blueprint.model_walk import walk
 from blueprint.profile import detect, load_state
@@ -34,7 +35,7 @@ def fresh(repo: Path) -> bool:
 
 
 def environment(repo: Path, env: Mapping[str, str], *, first_setup: bool) -> Mapping[str, str]:
-    return python_setup.environment(repo, env) if first_setup else env
+    return initial_setup.environment(repo, env) if first_setup else env
 
 
 def install_tools(repo: Path, env: Mapping[str, str]) -> None:
@@ -52,12 +53,17 @@ def planned(repo: Path) -> dict[str, str]:
     if not set(profile.stacks) & python_dependencies.SUPPORTED:
         return {}
     folders = {folder for stack, folder in profile.stack_folders if stack in python_dependencies.STACKS}
+    fallback = python_stack_folder(repo) if folders else pin_project.existing(repo) or pin_project.FOLDER
     wanted = python_dependencies.requirements(shelf_snapshot.packaged_versions())
     changes = {
-        **python_dependencies.repo_plan(repo, folders, python_stack_folder(repo), wanted, _shelf_sources()),
+        **python_dependencies.repo_plan(repo, folders, fallback, wanted, _shelf_sources()),
         **node_dependencies.repo_plan(repo, profile.stacks, profile.stack_folders),
     }
-    return python_setup.files(repo, changes) if set(profile.stacks) & python_dependencies.STACKS else changes
+    return python_setup.files(repo, changes) if set(profile.stacks) & python_dependencies.STACKS else changes | starter_files(repo)
+
+
+def starter_files(repo: Path) -> dict[str, str]:
+    return node_setup.files(repo) if fresh(repo) else {}
 
 
 def _shelf_sources() -> dict[str, dict[str, str]]:
@@ -104,7 +110,10 @@ def steps(repo: Path) -> list[str]:
 
 
 def write(repo: Path, env: Mapping[str, str], *, commands: bool) -> list[str]:
-    changes = planned(repo)
+    return write_files(repo, env, planned(repo), commands=commands)
+
+
+def write_files(repo: Path, env: Mapping[str, str], changes: Mapping[str, str], *, commands: bool) -> list[str]:
     for name in changes:
         agents_docs.require_writable(repo, name)
     for name, text in changes.items():

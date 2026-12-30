@@ -4,7 +4,7 @@ import json
 from textwrap import dedent
 from typing import TYPE_CHECKING
 
-from blueprint.tools import floor_biome
+from blueprint.tools import floor_biome, node_dependencies
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -30,7 +30,7 @@ def _node_package(name: str) -> str:
                 "private": True,
                 "type": "module",
                 "engines": {"node": ">=24"},
-                "packageManager": "pnpm@10.34.10",
+                "packageManager": f"pnpm@{node_dependencies.pins()['pnpm']}",
                 "scripts": {
                     "start": "node src/main.ts",
                     "lint": "biome ci .",
@@ -62,7 +62,7 @@ def _node_configuration() -> dict[str, str]:
             {
               "extends": ["./.config/blueprint/biome.base.json"],
               "files": {
-                "includes": ["src/**", "tests/**", "*.json", "*.cjs", "*.config.ts"]
+                "includes": ["src/**", "tests/**", "*.json", "*.cjs", "*.config.ts", ".claude/**", ".config/**"]
               }
             }
         """),
@@ -113,19 +113,13 @@ def _greeting_layers() -> str:
                   name: "service-is-framework-free",
                   severity: "error",
                   from: { path: "^src/greetings/service\\\\.ts$" },
-                  to: { pathNot: "^src/greetings/(service|repository)\\\\.ts$" },
+                  to: { pathNot: "^src/greetings/service\\\\.ts$" },
                 },
                 {
                   name: "routes-only-use-service",
                   severity: "error",
                   from: { path: "^src/greetings/routes\\\\.ts$" },
                   to: { path: "^src/", pathNot: "^src/greetings/service\\\\.ts$" },
-                },
-                {
-                  name: "repository-is-framework-free",
-                  severity: "error",
-                  from: { path: "^src/greetings/repository\\\\.ts$" },
-                  to: { pathNot: "^src/greetings/repository\\\\.ts$" },
                 },
                 {
                   name: "features-do-not-import-composition",
@@ -182,16 +176,8 @@ def _greeting_service() -> dict[str, str]:
             };
         """),
         "src/greetings/service.ts": _starter_text("""
-            import { greeting } from "./repository.ts";
-
             export function greet(name: string): string {
-              return `${greeting()}, ${name}!`;
-            }
-        """),
-        "src/greetings/repository.ts": _starter_text("""
-            export function greeting(): string {
-              const greetings = { default: "Hello" };
-              return greetings.default;
+              return `Hello, ${name}!`;
             }
         """),
         "tests/greetings.test.ts": _starter_text("""
