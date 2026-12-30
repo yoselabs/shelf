@@ -147,6 +147,7 @@ class Judged:
     new_rules: tuple[str, ...] = ()
     total: int = 0
     recorded: bool = False
+    skipped: tuple[str, ...] = ()
 
     @property
     def problems(self) -> tuple[str, ...]:
@@ -205,6 +206,9 @@ def judge(repo: Path, today: date, ledger: Ledger = SILENCERS, view: View | None
                 granted[f"hadolint-ignore:{rule.partition('=')[2]}", path] = count
     path = repo / ledger.record
     written = recorded_counts(ledger.record, path.read_text(encoding="utf-8")) if path.is_file() else {}
+    skipped = setting_scan.skipped(repo, view.files) if ledger is SETTINGS else {}
+    written = {key: n for key, n in written.items() if not setting_scan.covered(key, skipped) or key in found}
+    granted = {key: n for key, n in granted.items() if not setting_scan.covered(key, skipped) or key in found}
     history = view.history or History(repo)
     relocated = ledger.relocated(repo, history.base, history.moved) if history.base else {}
     free = ledger.exempt(repo, {*written, *granted, *relocated})
@@ -214,15 +218,21 @@ def judge(repo: Path, today: date, ledger: Ledger = SILENCERS, view: View | None
     unused = tuple(
         f"approval of {_pair_text(key)} grants {n}, the file holds {found[key]}: lower its count"
         for key, n in sorted(granted.items())
-        if ledger.owns(key[0]) and key not in free and n > found[key] and view.holds(key)
+        if ledger.owns(key[0]) and key not in free and n > found[key] and view.holds(key) and not setting_scan.covered(key, skipped)
     )
-    plain = Judged(debt, stale=unused, total=found.total(), recorded=path.is_file())
+    plain = Judged(debt, stale=unused, total=found.total(), recorded=path.is_file(), skipped=tuple(skipped.values()))
     if history.base is None:
         if not debt and not written:
             return plain
         return replace(plain, grown=("no base to compare with (no default branch or upstream): fetch it",))
-    compared = _compare(repo, ledger, replace(view, history=history, relocated=relocated), debt, written)
-    return replace(compared, stale=compared.stale + unused, total=plain.total, recorded=plain.recorded)
+    compared = _compare(
+        repo,
+        ledger,
+        replace(view, history=history, relocated=relocated, scope=lambda key: view.holds(key) and not setting_scan.covered(key, skipped)),
+        debt,
+        written,
+    )
+    return replace(compared, stale=compared.stale + unused, total=plain.total, recorded=plain.recorded, skipped=plain.skipped)
 
 
 def _compare(repo: Path, ledger: Ledger, view: View, debt: dict[Key, int], written: dict[Key, int]) -> Judged:
@@ -290,6 +300,7 @@ def command(repo: Path, today: date, *, lock_it: bool) -> tuple[int, list[str]]:
     for ledger, what in LEDGERS:
         try:
             judged = judge(repo, today, ledger=ledger)
+            lines.extend(f"escapes: {note}" for note in judged.skipped)
             if lock_it and lock(repo, judged, ledger):
                 lines.append(f"escapes: {ledger.record} holds {sum(judged.debt.values())} {what} in {len(judged.debt)} (rule, file) pairs")
                 continue

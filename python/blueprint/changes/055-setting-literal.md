@@ -1,0 +1,3 @@
+- Build dynamic JavaScript expressions from raw tokens instead of recursively expanding dataclass representations.
+- Report code-valued tool settings as skipped in audit and escapes output, while continuing to enforce literal settings in the same configuration.
+- Use positional labels for computed rule names and report computed severities as code instead of dataclass representations.

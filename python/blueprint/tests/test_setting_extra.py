@@ -5,7 +5,9 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint.tools import setting_ignores
+from blueprint.concerns.stacks import inline_escapes
+from blueprint.model import Context, Profile, Verdict
+from blueprint.tools import setting_extra, setting_ignores
 
 from blueprint import apply, escape_ledger
 
@@ -159,10 +161,16 @@ def test_nonliteral_rule_predicates_do_not_hide_literal_global_settings() -> Non
         'const X = "src"; module.exports = {forbidden: [{severity: "warn", from: {path: `^${X}`}, '
         'to: {path: X + "/"}}], options: {exclude: "src/private"}};'
     )
-    assert setting_ignores.rules(".dependency-cruiser.cjs", text) == [
+    assert [rule for rule in setting_ignores.rules(".dependency-cruiser.cjs", text) if isinstance(rule, str)] == [
         "setting:dependency-cruiser.forbidden.0.severity=warn",
         "setting:dependency-cruiser.options.exclude=src/private",
     ]
+
+
+def test_computed_rule_names_do_not_turn_into_dataclass_representations() -> None:
+    text = 'module.exports = {forbidden: [{name: ruleName(), severity: "warn"}]};'
+    found = setting_ignores.rules(".dependency-cruiser.cjs", text)
+    assert [rule for rule in found if isinstance(rule, str)] == ["setting:dependency-cruiser.forbidden.0.severity=warn"]
 
 
 @pytest.mark.parametrize("adopted", [False, True])
@@ -177,13 +185,63 @@ def test_apply_only_adopts_identical_base_entries_for_a_tool_once(repo: Repo, *,
     assert _settings_judgment(repo)[0] == 1
 
 
-def test_unreadable_judged_setting_is_a_named_finding_and_apply_does_not_crash(repo: Repo) -> None:
+@pytest.mark.parametrize(
+    ("path", "text"),
+    [
+        ("knip.js", "module.exports = {ignore: a.b.b.b.b.b.b.b.b};"),
+        ("knip.js", "module.exports = {ignore: [getIgnores()]};"),
+        ("knip.js", "module.exports = {rules: {unused: severity()}};"),
+        (".dependency-cruiser.cjs", "module.exports = {options: getOptions()};"),
+        (".dependency-cruiser.cjs", "module.exports = {forbidden: [{severity: getSeverity()}]};"),
+        (".dependency-cruiser.cjs", "module.exports = {forbidden: [...slices.slice(1).map(x => x)]};"),
+        ("knip.js", "export default makeConfig();"),
+        ("knip.js", "export default {...config};"),
+    ],
+)
+def test_code_settings_are_reported_as_skipped_without_failing_the_check(repo: Repo, path: str, text: str) -> None:
     _settings_base(repo, {"README.md": "x"})
-    repo.write("knip.js", "const X = getIgnores(); module.exports = {ignore: X};")
+    repo.write(path, text)
     code, said = _settings_judgment(repo)
-    assert code != 0
-    assert "knip.js" in said
+    assert code == 0, said
+    assert path in said
+    assert "skipped" in said
+    assert "code" in said
+    finding = inline_escapes.judge(Context(repo.root, Profile("library", (), (), (), None), env=repo.env, today=_TODAY))
+    assert finding.verdict == Verdict.NOT_CHECKED
+    assert path in finding.evidence
+    assert "skipped" in finding.evidence
     apply.apply(repo.root, _ID, yes=True, env=repo.env)
+
+
+@pytest.mark.parametrize("expression", ["a" + ".b" * 8, "a" + ".b" * 10_000, "'src/' + path()", '["src"].map(x=>x)'])
+def test_expression_retains_raw_tokens_instead_of_repeated_dataclass_representations(expression: str) -> None:
+    found = list(setting_extra.entries(".dependency-cruiser.cjs", "{ options: { x: " + expression + " } };"))
+    assert len(found) == 1
+    key, value = found[0]
+    assert key == "dependency-cruiser.options.x"
+    assert not isinstance(value, str)
+    assert value.expression == expression.replace(" ", "")
+
+
+def test_code_settings_do_not_hide_literal_ignores_in_the_same_file(repo: Repo) -> None:
+    _settings_base(repo, {"README.md": "x"})
+    repo.write("knip.js", 'module.exports = {ignore: [getIgnores(), "private.ts"]};')
+    code, said = _settings_judgment(repo)
+    assert code == 1
+    assert "setting:knip.ignore=private.ts" in said
+    assert "skipped" in said
+    finding = inline_escapes.judge(Context(repo.root, Profile("library", (), (), (), None), env=repo.env, today=_TODAY))
+    assert finding.verdict == Verdict.FAILING
+    assert "skipped" in finding.evidence
+
+
+@pytest.mark.parametrize("path", ["knip.js", "knip.json"])
+def test_duplicate_literal_properties_still_fail(repo: Repo, path: str) -> None:
+    _settings_base(repo, {"README.md": "x"})
+    repo.write(path, '{"ignore": ["first"], "ignore": ["second"]}')
+    code, said = _settings_judgment(repo)
+    assert code == 2
+    assert "unique literal properties" in said
 
 
 @pytest.mark.parametrize(
