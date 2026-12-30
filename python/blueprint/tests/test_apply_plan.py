@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import tomllib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
@@ -10,7 +11,7 @@ from blueprint.testing import Repo, run_cli
 from python.blueprint.tests.agents_docs_support import VALUES, agent_repo
 from python.blueprint.tests.apply_plan_support import copy_of, fake_the_cli_tools, plan_cli_env, tree_digest
 
-from blueprint import render, shelf_sources, status, upgrade, workspace_init
+from blueprint import findings, render, shelf_sources, status, upgrade, workspace_init
 
 if TYPE_CHECKING:
     import subprocess
@@ -100,6 +101,57 @@ def test_the_repos_own_config_survives_an_apply(repo: Repo) -> None:
     repo.write(".config/blueprint.toml", own)
     _apply(repo, _digest(repo))
     assert "# the owner wrote this" in (repo.root / ".config/blueprint.toml").read_text()
+
+
+@pytest.mark.parametrize("state", ["missing", "undeclared", "declared", "partial", "unadopted"])
+def test_apply_plans_missing_modules_only_for_an_adopted_floor_without_declarations(repo: Repo, state: str) -> None:
+    _python(repo)
+    before = "[settings]\nno-hooks = true\n"
+    if state in {"declared", "partial"}:
+        before += '[[module]]\npath = "."\nstack = "python"\n'
+    if state != "missing":
+        repo.write(".config/blueprint.toml", before)
+    repo.write("src/app/main.py", "value = 1\n")
+    if state == "partial":
+        repo.write("scripts/build.js", "export const value = 1;\n")
+    if state != "unadopted":
+        repo.write(findings.RECORD, "{}\n")
+    repo.commit()
+    plan = _build(repo)
+    wanted = state == "undeclared"
+    assert any("declare modules" in step for step in plan.writes) is wanted
+    if not wanted:
+        if state in {"declared", "partial"}:
+            assert status.apply(repo.root, repo.env, plan.digest) in {0, 1}
+            assert (repo.root / ".config/blueprint.toml").read_bytes() == before.encode()
+        return
+    assert status.apply(repo.root, repo.env, plan.digest) in {0, 1}
+    path = repo.root / ".config/blueprint.toml"
+    after = path.read_bytes()
+    assert tomllib.loads(after.decode())["module"] == [{"path": ".", "stack": "python"}]
+    assert after.startswith(before.encode())
+    assert (repo.root / findings.RECORD).read_bytes() == b"{}\n"
+    assert (repo.root / "src/app/main.py").read_bytes() == b"value = 1\n"
+    again = _build(repo)
+    assert not any("declare modules" in step for step in again.writes)
+    assert status.apply(repo.root, repo.env, again.digest) in {0, 1}
+    assert path.read_bytes() == after
+
+
+def test_module_declarations_refuse_to_overwrite_uncommitted_state(repo: Repo) -> None:
+    _python(repo)
+    repo.write(".config/blueprint.toml", "[settings]\nno-hooks = true\n")
+    repo.write(findings.RECORD, "{}\n")
+    repo.write("src/app/main.py", "value = 1\n")
+    repo.commit()
+    repo.write(".config/blueprint.toml", "[settings]\nno-hooks = true\nbeads = false\n")
+    plan = _build(repo)
+    assert any("declare modules" in step for step in plan.writes)
+    before = tree_digest(repo.root)
+    done = _apply(repo, plan.digest)
+    assert done.returncode == 2
+    assert "uncommitted" in done.stderr
+    assert tree_digest(repo.root) == before
 
 
 def test_a_hand_edited_doc_is_overwritten_only_when_the_digest_was_read_with_it(repo: Repo) -> None:
@@ -320,4 +372,4 @@ def test_a_dirty_owned_file_that_differs_from_the_render_still_refuses(legacy_ap
     repo = copy_of(legacy_applied.repo, tmp_path / "copy")
     path = repo.root / _BASE
     path.write_text(path.read_text() + "\nmine:\n    echo mine\n")
-    assert status._uncommitted(repo.root, render.drift(repo.root)) == [_BASE]
+    assert status._uncommitted(repo.root, render.drift(repo.root), []) == [_BASE]

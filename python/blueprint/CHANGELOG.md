@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- `blueprint apply` plans and writes missing `[[module]]` declarations for adopted repos with rule-floor records and no modules, without repeating first adoption. Existing declarations remain unchanged; normal approval and uncommitted-file protections apply.
+- Clarify fixture moves: inline-silencer and banned-construct checks follow ordinary code into `evals/**/fixtures/**` until the move lands on main. Land the move first. Exact renames cannot establish that code is never imported or executed, so the existing guard remains unchanged.
+
 ## 0.53.0
 
 - Release trials retain one locked, registered consumer upgrade outside repositories and reuse it only for the exact candidate, consumer commit, tooling/config and working-tree content. Reruns skip apply after a successful empty plan and retry the consumer check using its existing receipts; stopped steps and surviving processes discard the upgrade. `--fresh` replaces it; preview and evidence-only upgrade runs remain throwaway. Replay version-declaration commits use the candidate's dates.
