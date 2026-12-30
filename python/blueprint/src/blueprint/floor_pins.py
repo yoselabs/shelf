@@ -79,7 +79,7 @@ def _added(text: str, lines: list[str]) -> str:
 
 def _moved_biome(repo: Path) -> list[str]:
     written = []
-    for name in code_files.writable(floor_judge.paths(repo), repo):
+    for name in code_files.authored(floor_judge.paths(repo), repo):
         base = name.rsplit("/", 1)[-1]
         if name in floor_biome.PINS:
             old = list(floor_biome.pins(toml_table(floor_judge.toml_file(repo, name) or {}, "tools")))

@@ -2,19 +2,21 @@ from __future__ import annotations
 
 import json
 import os
+import subprocess
 from pathlib import Path
+from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.model import Verdict
 from blueprint.runner import run
 from blueprint.testing import run_cli
+from hypothesis import given, settings
+from hypothesis import strategies as st
 
 from blueprint import approvals, findings, floor, gate_py
 
 if TYPE_CHECKING:
-    import subprocess
-
     from blueprint.testing import Repo
 
 _PYPROJECT = (
@@ -187,6 +189,47 @@ def test_type_findings_are_frozen_the_same_way(repo: Repo) -> None:
     assert _gate(repo, "baseline", "--lock").returncode == 0
     assert any(k.startswith("pyrefly:implicit-any-parameter ") for k in _record(repo))
     assert _gate(repo, "typecheck", "--scope", "all").returncode == 0
+
+
+@pytest.mark.parametrize("tool", ["ruff", "pyrefly"])
+@pytest.mark.parametrize("targets", [[], ["tests/fixtures/bad.py"], ["evals/x/fixtures/bad.py"]])
+def test_empty_authored_file_lists_never_check_the_directory(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, tool: str, targets: list[str]
+) -> None:
+    repo.write("pyproject.toml", _PYPROJECT)
+
+    def unexpected_tool(_argv: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        pytest.fail("an empty file list must not start a tool")
+
+    monkeypatch.setattr(subprocess, "run", unexpected_tool)
+    found = (
+        findings.ruff(repo.root, repo.root, targets)
+        if tool == "ruff"
+        else findings.pyrefly(repo.root, repo.root, targets, search_paths=["--search-path", "src"])
+    )
+    assert not found.lines
+    assert not found.failed
+
+
+@pytest.mark.parametrize("tool", ["ruff", "pyrefly"])
+def test_python_reports_count_only_authored_files(repo: Repo, tool: str) -> None:
+    repo.write("pyproject.toml", _PYPROJECT)
+    paths = ["tests/fixtures/bad.py", "evals/x/fixtures/bad.py", "src/bad.py"]
+    done = subprocess.CompletedProcess([tool], 1, stdout="", stderr="")
+    found = findings.read_report(tool, repo.root, repo.root, done, lambda _out: [("rule", p, 1, "bad") for p in paths])
+    assert findings.counts(found) == {(f"{tool}:rule", "src/bad.py"): 1}
+
+
+@settings(derandomize=True, max_examples=50)
+@given(st.text())
+def test_read_report_preserves_failures_on_arbitrary_tool_output(output: str) -> None:
+    with TemporaryDirectory() as directory:
+        folder = Path(directory)
+        done = subprocess.CompletedProcess(["ruff"], 1, stdout=output, stderr="unreadable report")
+        found = findings.read_report(findings.RUFF, folder, folder, done, findings.ruff_rows)
+    assert found.tool == findings.RUFF
+    assert found.failed in {"", "unreadable report"}
+    assert not (found.failed and found.lines)
 
 
 def test_the_commit_hook_judges_staged_files_against_the_record(repo: Repo) -> None:

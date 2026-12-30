@@ -54,4 +54,4 @@ def typecheck(folder: Path, *, whole: bool) -> int:
     sys.stdout.write(f"gate-note: {len(files)} files\n")
     top, prefix = gate_py.anchor(folder)
     read = None if whole else [posixpath.normpath(f"{prefix}{f}") for f in files]
-    return findings.judge(top, findings.pyrefly(top, folder, [*gate_py.search_paths(folder), *files]), read)
+    return findings.judge(top, findings.pyrefly(top, folder, files, search_paths=gate_py.search_paths(folder)), read)

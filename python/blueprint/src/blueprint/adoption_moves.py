@@ -33,7 +33,7 @@ def _python_texts(repo: Path) -> dict[str, str]:
     files = code_files.listed(repo, code_files.PYTHON) or []
     return {
         rel: (repo / rel).read_text(encoding="utf-8", errors="surrogateescape")
-        for rel in code_files.writable(files, repo)
+        for rel in code_files.authored(files, repo)
         if (repo / rel).is_file()
     }
 
@@ -224,7 +224,7 @@ def regenerate(repo: Path) -> list[str]:
                 continue
             for line in generated.differences(repo, built, list(entry.outputs)):
                 rel = line.rsplit(": ", 1)[0]
-                if not code_files.writable([rel], repo):
+                if not code_files.authored([rel], repo):
                     continue
                 if (built / rel).is_file():
                     (repo / rel).parent.mkdir(parents=True, exist_ok=True)

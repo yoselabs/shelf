@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.__main__ import main
+from blueprint.testing import run_cli
 from blueprint.tools import Covered
 
 from blueprint import (
@@ -20,6 +21,7 @@ from blueprint import (
     gate_hook,
     gate_member,
     gate_py,
+    gate_types,
     import_sort,
     render,
 )
@@ -348,13 +350,14 @@ def test_python_writers_preserve_frozen_evidence(repo: Repo, writer: str) -> Non
 
 
 @pytest.mark.parametrize("folder", [".", "backend"])
-def test_writable_uses_only_sample_positions(repo: Repo, folder: str) -> None:
+def test_authored_uses_only_sample_positions(repo: Repo, folder: str) -> None:
     _repo(repo)
     repo.write("backend/pyproject.toml", _PYPROJECT)
     paths = ["evals/x/fixtures/a.py", "backend/tests/fixtures/a.py", "tests/fixtures/a.py"]
     ordinary = ["src/fixtures/a.py", "tests/unit/fixtures/a.py", "testdata/a.py", "__snapshots__/a.py"]
     prefix = "../" if folder == "backend" else ""
-    assert code_files.writable([prefix + p for p in paths + ordinary], repo.root / folder) == [prefix + p for p in ordinary]
+    assert code_files.authored([prefix + p for p in paths + ordinary], repo.root / folder) == [prefix + p for p in ordinary]
+    assert code_files.laid_out([prefix + p for p in paths + ordinary], repo.root / folder) == [prefix + p for p in ordinary[:2]]
 
 
 @pytest.mark.long
@@ -366,6 +369,61 @@ def test_shared_ruff_checks_cannot_inherit_configured_fixes(repo: Repo) -> None:
     assert gate_py.judged_ruff(repo.root, paths, only_these=True) == 1
     for path in paths:
         assert (repo.root / path).read_bytes() == b"import os\n"
+
+
+@pytest.mark.long
+@pytest.mark.parametrize("tool", ["ruff", "pyrefly"])
+@pytest.mark.parametrize("folder", [".", "backend"])
+@pytest.mark.parametrize("path", ["evals/x/fixtures/bad.py", "tests/fixtures/bad.py"])
+def test_python_judges_preserve_frozen_evidence(repo: Repo, tool: str, folder: str, path: str) -> None:
+    repo.write("pyproject.toml", '[project]\nname = "root"\n')
+    prefix = "" if folder == "." else f"{folder}/"
+    repo.write(prefix + "pyproject.toml", '[tool.ruff.lint]\nselect = ["F821"]\n[tool.pyrefly]\npreset = "strict"\n')
+    bad = 'value: int ="wrong"\nmissing_name()\n'
+    repo.write(prefix + path, bad)
+    where = repo.root / folder
+    if tool == "ruff":
+        assert gate_py.lint(where) == 0
+    else:
+        assert gate_types.typecheck(where, whole=True) == 0
+    repo.write(prefix + "src/bad.py", bad)
+    if tool == "ruff":
+        assert gate_py.lint(where) == 1
+    else:
+        assert gate_types.typecheck(where, whole=True) == 1
+
+
+@pytest.mark.long
+@pytest.mark.parametrize("surface", ["lint", "changed", "hook", "member-lint", "member-types", "baseline"])
+def test_python_gate_surfaces_do_not_judge_frozen_files(repo: Repo, surface: str) -> None:
+    config = '[tool.ruff.lint]\nselect = ["F821"]\n[tool.pyrefly]\npreset = "strict"\n'
+    repo.write("pyproject.toml", config + '\n[tool.uv.workspace]\nmembers = ["backend"]\n')
+    repo.write("backend/pyproject.toml", '[project]\nname = "backend"\nversion = "0"\n')
+    paths = ["evals/x/fixtures/bad.py", "tests/fixtures/bad.py", "backend/tests/fixtures/bad.py"]
+    bad = 'value: int = "wrong"\nmissing_name()\n'
+    for path in paths:
+        repo.write(path, bad)
+
+    def judge() -> int:
+        match surface:
+            case "lint":
+                return gate_py.lint(repo.root)
+            case "changed":
+                return gate_py.lint_changed(repo.root)
+            case "hook":
+                repo.git("add", "--", *paths)
+                return run_cli(["gate", "hook", "--repo", str(repo.root)], cwd=repo.root).returncode
+            case "member-lint":
+                return gate_member.lint(repo.root, "backend", changed=False)
+            case "member-types":
+                return gate_member.typecheck(repo.root, "backend")
+            case _:
+                return main(["gate", "baseline", "--repo", str(repo.root)])
+
+    assert judge() == 0
+    repo.write("backend/src/bad.py", bad)
+    paths.append("backend/src/bad.py")
+    assert judge() == 1
 
 
 @pytest.mark.long

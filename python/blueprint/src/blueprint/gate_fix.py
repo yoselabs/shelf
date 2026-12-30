@@ -34,7 +34,7 @@ def fix(repo: Path) -> int:
         return 1
     code = gate_py.code(repo, code_files.PYTHON)
     picked = gate_py.changed(repo, [gate_py.everywhere(repo)], (), scope="changed")
-    files = None if code is None or picked is None else code_files.writable([f for f in code if f in set(picked)], repo)
+    files = None if code is None or picked is None else code_files.authored([f for f in code if f in set(picked)], repo)
     if files is None:
         sys.stdout.write("fix: cannot tell which files changed; nothing touched\n")
         return 1

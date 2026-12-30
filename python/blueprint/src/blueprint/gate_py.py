@@ -242,17 +242,19 @@ def lint_changed(repo: Path) -> int:
 
 def _run_lint(repo: Path, *, only_changed: bool) -> int:
     files = code(repo, code_files.PYTHON)
-    targets, unit = (["."], "paths") if files is None else (files, "files")
+    if files is None:
+        sys.stderr.write("lint: git cannot list the files of this repository\n")
+        return 2
+    targets = files
     if only_changed:
         picked = changed(repo, [everywhere(repo)], LINT_CONFIGS, scope="changed")
         if picked is not None:
-            targets = picked if files is None else [f for f in files if f in set(picked)]
-            targets = [f for f in targets if f.endswith((".py", ".pyi")) or files is not None]
+            targets = [f for f in files if f in set(picked)]
     if not targets:
         sys.stdout.write("skipped lint: no Python file changed\n")
         return 0
-    sys.stdout.write(f"gate-note: {len(targets)} {unit}\n")
-    checked = judged_ruff(repo, targets, only_these=only_changed or files is None)
+    sys.stdout.write(f"gate-note: {len(targets)} files\n")
+    checked = judged_ruff(repo, targets, only_these=only_changed)
     ruff = toolchain.for_stack("python").argv("ruff", repo)
     judged = code_files.laid_out(targets, repo)
     formatted = call_tool([*ruff, "format", "--check", *_NO_DOCUMENTS, *_EVERY_NAMED, *judged], repo) if judged else 0
@@ -279,7 +281,7 @@ def format_(repo: Path) -> int:
     if files is None:
         sys.stderr.write("format: git cannot list files; nothing touched\n")
         return 2
-    judged = code_files.writable(files, repo)
+    judged = code_files.authored(files, repo)
     if judged == []:
         return 0
     ruff = toolchain.for_stack("python").argv("ruff", repo)

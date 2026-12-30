@@ -13,7 +13,7 @@ from blueprint.projects import fixture_roots
     layer="stack",
 )
 def sample_data_row(ctx: Context) -> Finding:
-    roots = fixture_roots(ctx.repo)
+    roots = (".", *fixture_roots(ctx.repo))
     listing = ctx.listing()
     visible = listing.visible if listing is not None else tuple(p.relative_to(ctx.repo).as_posix() for p in walk(ctx.repo, "*"))
     files = {rel for rel in visible if (ctx.repo / rel).is_file() and not (ctx.repo / rel).is_symlink()}

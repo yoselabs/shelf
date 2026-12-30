@@ -31,7 +31,7 @@ def _sort_argv(project: str, names: list[str]) -> list[str]:
 
 def sort(ctx: Context, files: Iterable[str]) -> tuple[list[str], str]:
     by_folder: dict[str, list[str]] = {}
-    for path in sorted(code_files.writable(list(files), ctx.repo)):
+    for path in sorted(code_files.authored(list(files), ctx.repo)):
         folder = _ruff_folder(ctx, path)
         by_folder.setdefault(folder, []).append(posixpath.relpath(path, folder))
     lines: list[str] = []

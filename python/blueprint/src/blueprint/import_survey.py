@@ -51,7 +51,7 @@ def scan(repo: Path, wanted: Iterable[tuple[str, dict[str, str]]], manifests: li
     folders = [posixpath.dirname(m) or "." for m in (_manifests(repo) if manifests is None else manifests)]
     found: list[Found] = []
     for folder, modules in wanted:
-        for file in code_files.writable(config_at.grep(repo, re.escape(modules["old"]), folder, (".py",)), repo):
+        for file in code_files.authored(config_at.grep(repo, re.escape(modules["old"]), folder, (".py",)), repo):
             if _folder_of(file, folders) != folder:
                 continue
             try:

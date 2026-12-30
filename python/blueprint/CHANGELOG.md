@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Ruff lint and Pyrefly checks exclude frozen sample-data fixtures at repository and project roots, including changed files, staged hooks, workspace members and frozen finding counts. Empty file lists skip the tools; imports from real code remain forbidden.
+
 - Autofix and format preserve sample-data fixtures using repository and project roots, including rule-floor adoption, comment removal, import sorting and Biome writes.
 
 - Gate-breaking: layout follows manifest roots rather than folder names, rejects code outside roots and unlisted workspace packages, and refuses shapes the gate cannot cover (multiple standalone Node roots, undetected lone nested Python roots, inferred undeclared Python workspaces, workspace members or test paths the adapter omits, and languages without a rendered gate). Python gate steps run per root with separate environments and test receipts; standalone tests include configured pytest paths. Single-root rendered output is unchanged.

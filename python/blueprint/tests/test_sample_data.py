@@ -81,8 +81,9 @@ def test_sample_manifests_do_not_create_projects_but_source_fixtures_do(repo: Re
         'import importlib\nimportlib.import_module("tests.fixtures.sample")\n',
     ],
 )
-def test_importing_sample_code_fails(repo: Repo, statement: str) -> None:
-    repo.write("pyproject.toml", '[project]\nname = "app"\nversion = "0"\n')
+@pytest.mark.parametrize("manifest", ["pyproject.toml", "backend/pyproject.toml"])
+def test_importing_sample_code_fails(repo: Repo, statement: str, manifest: str) -> None:
+    repo.write(manifest, '[project]\nname = "app"\nversion = "0"\n')
     repo.write("tests/test_app.py", statement)
     repo.write("tests/fixtures/sample.py", "value = 1\n")
     row = next(r for r in run(repo.root, concern="layout", env=repo.env).rows if r.id == "layout.sample-data")
@@ -191,7 +192,7 @@ def test_a_project_without_evals_needs_no_new_folder(repo: Repo) -> None:
     assert not (repo.root / "evals").exists()
 
 
-def test_a_folder_without_a_manifest_does_not_create_a_sample_position(repo: Repo) -> None:
+def test_only_repository_and_manifest_roots_create_sample_positions(repo: Repo) -> None:
     repo.write("backend/pyproject.toml", '[project]\nname = "app"\nversion = "0"\n')
     paths = ["backend/tests/fixtures/x.py", "scratch/tests/fixtures/x.py", "tests/fixtures/x.py"]
-    assert code_files.laid_out(paths, repo.root) == paths[1:]
+    assert code_files.laid_out(paths, repo.root) == [paths[1]]
