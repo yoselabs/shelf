@@ -71,7 +71,38 @@ def _friction(value: str) -> str:
     return value
 
 
+def _image_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    images = sub.add_parser("image-update", help="update only image pin IDs approved by the owner after an audit", allow_abbrev=False)
+    images.add_argument("--repo", type=Path, default=Path(), help="the repository (default: cwd)")
+    images.add_argument("--approve", action="append", required=True, metavar="ID", help="one pin ID from the audit; repeatable")
+    images.add_argument("--said", required=True, help="the owner's actual words approving these pins")
+    docker = sub.add_parser("docker", help="start a service's Docker files", allow_abbrev=False)
+    docker_verbs = docker.add_subparsers(dest="docker_verb", required=True)
+    init = docker_verbs.add_parser("init", help="write missing Dockerfile, ignore and smoke files once", allow_abbrev=False)
+    init.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
+    init.add_argument("--project", default=".", type=Path, help="service folder, relative to the repository (default: .)")
+    init.add_argument("--context", type=Path, help="build context, relative to the repository (default: project); spanning uses deploy/")
+    init.add_argument("--command", dest="start_command", required=True, help="service start command, split into exec-form arguments")
+    init.add_argument("--health-url", required=True, help="HTTP(S) health endpoint inside the container")
+
+
+def _delivery_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    image = sub.add_parser("image", help="opt into managed image delivery", allow_abbrev=False)
+    verbs = image.add_subparsers(dest="image_verb", required=True)
+    yes = verbs.add_parser("yes", help="record the owner's yes and render image delivery", allow_abbrev=False)
+    yes.add_argument("--repo", type=Path, default=Path())
+    yes.add_argument("--image", required=True, help="untagged ghcr.io/owner/name")
+    yes.add_argument("--dockerfile", required=True, help="Dockerfile path relative to the repo")
+    yes.add_argument("--context", help="build context; default: repo root for deploy/, otherwise Dockerfile's folder")
+    yes.add_argument("--compose", required=True, help="publishable Compose file; no build or bind-mounted files")
+    yes.add_argument("--said", required=True, help="the owner's actual words approving image delivery")
+    yes.add_argument("--homelab-stack", default="", help="opt into homelab deployment for this stack")
+    yes.add_argument("--homelab-said", default="", help="the owner's actual words approving homelab deployment")
+
+
 def _verb_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    _image_parsers(sub)
+    _delivery_parser(sub)
     sync = sub.add_parser("task-sync", help="schedule bounded detached task sync")
     sync.add_argument("--status", action="store_true", help="report failed or pending task sync")
     sync.add_argument("--timeout", type=float, default=90, help="seconds per attempt, at most 300")
@@ -173,7 +204,9 @@ def _record_steps(steps: argparse._SubParsersAction[argparse.ArgumentParser]) ->
 def build_parser(description: str) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="blueprint", description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
     _bare_args(parser)
-    sub = parser.add_subparsers(dest="command", required=False, metavar="{apply,classify,relay,exception,gate,task-sync}")
+    sub = parser.add_subparsers(
+        dest="command", required=False, metavar="{apply,classify,relay,exception,image-update,image,docker,gate,task-sync}"
+    )
     _verb_parsers(sub)
     _exception_parsers(sub)
     gate = sub.add_parser(
@@ -185,8 +218,9 @@ def build_parser(description: str) -> argparse.ArgumentParser:
     steps = gate.add_subparsers(dest="step", required=True, metavar="STEP")
     grd = steps.add_parser("guard", help="refuse a local shelf source in [tool.uv.sources] (the commit hook and `just guard`)")
     grd.add_argument("--committed", action="store_true", help="check HEAD (the gate's question); the default checks the index (the hook's)")
-    hk = steps.add_parser("hook", help="the commit hook: one process over the staged files")
-    hk.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
+    steps.add_parser("hook", help="the commit hook: one process over the staged files").add_argument(
+        "--repo", default=".", type=Path, help="the repository (default: cwd)"
+    )
     cr = steps.add_parser("clean-reports", help="git rm the tracked audit leftovers in docs/blueprint (checkpoints.txt, narrative reports)")
     cr.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     pre = steps.add_parser("preset", help="judge the repo's linter configs against the rule floor (`just preset`)")
@@ -222,10 +256,7 @@ def build_parser(description: str) -> argparse.ArgumentParser:
     rat.add_argument("--lock", action="store_true", help="write the baseline of an unrecorded ratchet and lower any the measure fell below")
     _record_steps(steps)
     _cycle_step(steps)
-    fmt = steps.add_parser("format", help="ruff format over every Python file (`just format`)")
-    fmt.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
-    fx = steps.add_parser("fix", help="ruff safe fixes and format over the changed files only, naming each touched file (`just fix`)")
-    fx.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
+    _format_steps(steps)
     ta = steps.add_parser("test-all", help="`test` over every suite and mark, receipts ignored, floor if declared (`just test-all`)")
     ta.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     ta.add_argument("--receipts", type=Path, help=argparse.SUPPRESS)
@@ -234,6 +265,13 @@ def build_parser(description: str) -> argparse.ArgumentParser:
     for sub_parser in (tst, ta):
         sub_parser.set_defaults(rest=[])
     return parser
+
+
+def _format_steps(steps: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    fmt = steps.add_parser("format", help="ruff format over every Python file (`just format`)")
+    fmt.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
+    fx = steps.add_parser("fix", help="ruff safe fixes and format over the changed files only, naming each touched file (`just fix`)")
+    fx.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
 
 
 def known_flags(argv: list[str]) -> tuple[str, set[str]]:

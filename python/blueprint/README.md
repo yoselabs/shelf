@@ -30,6 +30,14 @@ Render targets are captured after the manifest patch and before further writes; 
 
 Release recipes (`check-all`) are opt-in: set `[tool.blueprint.gate] release-gate = true` in `pyproject.toml`, then re-render.
 
+`blueprint --audit` compares tracked Dockerfile and Compose digest pins with the same registry tag over HTTPS, without
+Docker or credentials. Behind pins appear with individual approval IDs. After the owner's yes, run
+`blueprint image-update --approve ID --said "<owner words>"` (repeat `--approve` for more pins; `--repo` selects a repo).
+Only those references change; file edits or a changed registry digest invalidate approval. Whole-image ARG defaults used
+once can be updated; shared/composed declarations are reported for review. Private or unreachable registries are
+informational and leave affected pins unchanged. Own `${IMAGE_TAG}` images are skipped. Newer version tags are not checked
+or applied. This report runs only in the audit, with no schedule or bot.
+
 `blueprint gate render` hashes each `.config/blueprint/**/*.just` body and `step-inputs.toml` in a leading `#` comment.
 Unedited parts update and stale unedited parts are removed. An edited part is kept byte for byte and reported;
 render and apply refuse conflicting edits before writing the rendered parts.
@@ -96,6 +104,46 @@ Exit codes: `0` everything passes or does not apply · `1` something fails or is
 `2` nothing fails but something could not be checked — never a pass.
 
 Processes default to a 120-second timeout. Set `BLUEPRINT_TIMEOUT` to a number of seconds (a float) to raise the timeout on loaded machines. Each call uses the greater of its own timeout and this environment value; the variable never lowers a call's timeout. Git timeouts are reported with the command and elapsed timeout.
+
+## Image delivery
+
+Record the owner's approval with a command; no TOML or YAML editing:
+
+```bash
+blueprint image yes --image ghcr.io/owner/app --dockerfile deploy/Dockerfile --compose deploy/compose.yml --said "<the owner's actual yes>"
+```
+
+The command pins actionlint 1.7.12 through mise when absent and locks it, preserving existing pins. Run `just tools` to
+install the added tool. Repeat the command with a new quoted approval to change paths or enable homelab deployment later.
+
+Provide a publishable Compose file (no `build:` or bind-mounted files) and `deploy/smoke.sh`: one image reference argument,
+start it once, exit 0 on success, clean up containers on exit. `blueprint docker init` can write missing Dockerfile, ignore
+and smoke starter files; the project owns them afterward. Blueprint manages the workflow and `just image-test`.
+A Dockerfile under `deploy/` builds from the repository root; a project Dockerfile builds
+from its folder. `--context <path>` names another context. `just image-test` builds locally and runs the same smoke script;
+it is never part of `just check`.
+
+The workflow runs after pushes to main, builds amd64 with a registry cache and SBOM, then smoke-tests and scans before
+publishing `sha-<full-commit>` and the Compose package under the same tag. Already published tags skip rebuilding. Only
+the current main head moves the `main` image tag. Actions use commit SHAs; Grype uses an exact release and checksum.
+`gate.no-ci` accepts only the exact managed workflow. Upgrading without opting in preserves existing workflows; adoption
+refuses an authored or edited `image.yml`. Reconcile custom build arguments and smoke behavior before removing the old
+workflow and adopting; Blueprint does not migrate them automatically.
+
+Add `--homelab-stack <name> --homelab-said "<the owner's actual yes>"` to opt into the homelab deployment job. Provision
+`HOMELAB_DEPLOY_APP_ID` and `HOMELAB_DEPLOY_APP_KEY` as in `iorlas/homelab/docs/runbooks/onboard-app-repo.md`; the job
+dispatches, waits, and prints the failure log. The Compose package must be readable by that deployment.
+
+To request a temporary scan exception:
+
+```bash
+blueprint exception add override image.vulnerability --scope CVE-2026-1234 --reason "<why>" --expires 2027-01-15
+blueprint exception yes <id> --said "<the owner's actual yes>"
+blueprint gate render
+```
+
+Only confirmed, unchanged approvals with an end date are rendered into the scan configuration. The scan checks dates
+at runtime; expired exceptions stop excusing findings even when the workflow has not been re-rendered.
 
 ## The tasks board
 
@@ -357,8 +405,18 @@ Dockerfiles require a numbered non-root final USER (also for Compose build targe
 sources. `[gate] image-pins = true` also requires digest pins on `# syntax=`. Diagnostics name the file, line and remedy.
 Request exceptions with `blueprint exception add override dockerfile.final_user|dockerfile.secrets|dockerfile.syntax_pin
 --scope <file[:line]>` or `compose.<rule> --scope service:<name>` plus a reason and expiry/ADR; confirm through
-`blueprint exception yes <id> --said "<owner's words>"`. ADR 0044 records the approved delivery standard; managed publishing,
-scan gates, base update commands and starting Dockerfile templates are not implemented yet.
+`blueprint exception yes <id> --said "<owner's words>"`. ADR 0044 records the implemented delivery standard: managed
+publishing with smoke and vulnerability checks, audit reports with owner-approved digest updates, and starter files.
+
+`blueprint docker init --project backend --command 'python -m app' --health-url http://127.0.0.1:8000/health`
+writes missing starter files for a Python/uv or Node/pnpm service: its Dockerfile and Dockerfile.dockerignore, plus
+executable `deploy/smoke.sh <image-ref>`. A single project's build context is its folder. `--context .` builds from the
+repository root and puts the Dockerfile in `deploy/`. Existing files stay unchanged, including on later render/apply runs.
+Python reads `.python-version` and the mise uv pin; Node reads its mise pin (or `.node-version`/`.nvmrc`) and
+`package.json`'s `packageManager`. Pins are read from the project up to the repository root, with `.config/mise.toml`
+before `mise.toml`. Lockfiles must already exist. Public image digests resolve over HTTPS at generation time; no daemon
+or credential files are used. The smoke script returns zero only after the image's healthcheck passes, and removes its
+test container on exit. Project-specific build and runtime changes belong to the generated files' owner.
 
 A stack with no profile, or a role its profile leaves untested, is a **blueprint gap**: reported
 every run, never a pass, but left out of the exit code, since the shelf lacks the answer, not the repo.

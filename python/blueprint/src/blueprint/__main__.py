@@ -31,6 +31,7 @@ from blueprint import (
     comment_ban,
     config,
     coverage_lint,
+    docker_scaffold,
     escape_ledger,
     exception_cli,
     findings,
@@ -47,6 +48,8 @@ from blueprint import (
     gate_test,
     gate_types,
     guard,
+    image_cli,
+    image_updates,
     import_cycles,
     mise_trust,
     node_lint,
@@ -90,7 +93,7 @@ def main(argv: list[str] | None = None) -> int:
     valid_concerns = sorted({c.concern for c in REGISTRY})
     if args.bare_concern is not None and args.bare_concern not in valid_concerns:
         parser.error(f"argument --concern: invalid choice: {args.bare_concern!r} (choose from {', '.join(valid_concerns)})")
-    if rest and args.command == "exception":
+    if rest and args.command in {"exception", "image-update", "docker", "image"}:
         parser.error(f"unrecognized arguments: {' '.join(rest)}")
     if rest:
         args.rest = rest
@@ -359,7 +362,15 @@ _GATE_STEPS = {
 }
 
 
-_VERBS = {"apply": _apply_verb, "classify": _classify, "relay": _relay, "exception": exception_cli.command}
+_VERBS = {
+    "apply": _apply_verb,
+    "classify": _classify,
+    "relay": _relay,
+    "exception": exception_cli.command,
+    "image-update": image_updates.command,
+    "docker": docker_scaffold.command,
+    "image": image_cli.command,
+}
 
 
 if __name__ == "__main__":

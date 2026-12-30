@@ -141,6 +141,39 @@ def compose_plan(repo: Path) -> str:
     return "pin conftest 0.71.1 and lock it, preserving existing mise lock files"
 
 
+def write_workflows(repo: Path, env: Mapping[str, str]) -> Pinned:
+    config = _mise_config(repo) or ".config/mise.toml"
+    target = repo / config
+    before = target.read_text(encoding="utf-8") if target.exists() else ""
+    tools = toml_table(floor_judge.toml_file(repo, config) or {}, "tools")
+    if any(tool_pins.tool_name(key, spec) == "actionlint" for key, spec in tools.items()):
+        return Pinned()
+    if target.is_symlink() or not target.resolve().is_relative_to(repo.resolve()):
+        return Pinned(error=f"{config}: tool pins must stay inside the repository")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(_added(before, [line("actionlint", "1.7.12")]), encoding="utf-8")
+    main_lock = repo / config.replace(".toml", ".lock")
+    locks = [main_lock, *(repo / ".config/mise/locks").rglob("*")]
+    held = {p: p.read_bytes() for p in locks if p.is_file()}
+    try:
+        error = _relock(repo, env, ["mise", "lock", "actionlint"])
+    except (OSError, subprocess.SubprocessError) as exc:
+        error = f"mise lock actionlint failed: {exc}"
+    for path, data in held.items():
+        if error or path != repo / config.replace(".toml", ".lock"):
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(data)
+    if error:
+        if main_lock not in held and main_lock.exists():
+            main_lock.unlink()
+        if before:
+            target.write_text(before, encoding="utf-8")
+        else:
+            target.unlink()
+        return Pinned(error=error)
+    return Pinned((config, config.replace(".toml", ".lock")))
+
+
 def write_compose(
     repo: Path,
     env: Mapping[str, str],

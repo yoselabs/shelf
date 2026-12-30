@@ -30,6 +30,7 @@ MODULES = (
     "python.pytest_temp",
     "python.verifiable",
     "stacks.cli_parse",
+    "stacks.image_updates",
     "stacks.hidden_files",
     "stacks.inline_escapes",
     "stacks.comments_banned",
