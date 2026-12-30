@@ -1,0 +1,246 @@
+from __future__ import annotations
+
+import json
+import re
+import tomllib
+from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+from blueprint.model_walk import as_list, toml_table
+
+if TYPE_CHECKING:
+    from collections.abc import Iterator
+
+_TOKEN = re.compile(
+    r"""\s+|//[^\n]*|/\*[\s\S]*?\*/|`(?:\\.|[^`\\])*`|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[A-Za-z_$][\w$-]*|-?\d+(?:\.\d+)?|[^\s]"""
+)
+_CONFIGS = {
+    "knip.json",
+    "knip.jsonc",
+    ".knip.json",
+    ".knip.jsonc",
+    "knip.js",
+    "knip.cjs",
+    "knip.mjs",
+    "knip.ts",
+    ".dependency-cruiser.js",
+    ".dependency-cruiser.cjs",
+    ".dependency-cruiser.mjs",
+    ".dependency-cruiser.json",
+    ".dependency-cruiser.jsonc",
+    "typos.toml",
+    "_typos.toml",
+    ".typos.toml",
+    "hadolint.yaml",
+    "hadolint.yml",
+    ".hadolint.yaml",
+    ".hadolint.yml",
+    "package.json",
+}
+
+
+def holds(name: str) -> bool:
+    return name in _CONFIGS or name == "Dockerfile" or name.startswith("Dockerfile.") or name.endswith(".Dockerfile")
+
+
+@dataclass(frozen=True)
+class _Dynamic:
+    expression: str
+
+    def refuse(self, key: str) -> None:
+        message = f"{key} cannot be judged statically"
+        raise ValueError(message)
+
+
+class _Literal:
+    def __init__(self, text: str) -> None:
+        self.pieces = [m.group() for m in _TOKEN.finditer(text) if not m.group().isspace() and not m.group().startswith(("//", "/*"))]
+        if "module" in self.pieces:
+            self.pieces = self.pieces[self.pieces.index("module") :]
+        for prefix in (["module", ".", "exports", "="], ["export", "default"]):
+            if self.pieces[: len(prefix)] == prefix:
+                self.pieces = self.pieces[len(prefix) :]
+        self.position = 0
+
+    def take(self) -> str:
+        if self.position == len(self.pieces):
+            message = "incomplete tool configuration"
+            raise ValueError(message)
+        piece = self.pieces[self.position]
+        self.position += 1
+        return piece
+
+    def collection(self, opening: str) -> object:
+        closing = "}" if opening == "{" else "]"
+        table: dict[str, object] = {}
+        items: list[object] = []
+        while self.position < len(self.pieces) and self.pieces[self.position] != closing:
+            if opening == "{":
+                key = self.take()
+                key = str(json.loads(key)) if key.startswith('"') else key.strip("'")
+                if self.take() != ":" or key in table:
+                    message = "tool configuration needs unique literal properties"
+                    raise ValueError(message)
+                table[key] = self.expression()
+            else:
+                items.append(self.expression())
+            if self.position < len(self.pieces) and self.pieces[self.position] != closing and self.take() != ",":
+                message = "tool configuration must use literal values"
+                raise ValueError(message)
+        self.take()
+        return table if opening == "{" else items
+
+    def value(self) -> object:
+        piece = self.take()
+        if piece in {"{", "["}:
+            return self.collection(piece)
+        if piece.startswith('"') or piece in {"true", "false", "null"} or re.fullmatch(r"-?\d+(?:\.\d+)?", piece):
+            return json.loads(piece)
+        if piece.startswith("'"):
+            return piece[1:-1].replace("\\'", "'").replace("\\\\", "\\")
+        return _Dynamic(piece)
+
+    def expression(self) -> object:
+        value = self.value()
+        depth = int(isinstance(value, _Dynamic) and value.expression == "(")
+        while self.position < len(self.pieces):
+            piece = self.pieces[self.position]
+            if not depth and piece in {",", "}", "]"}:
+                break
+            depth += int(piece in {"(", "[", "{"}) - int(piece in {")", "]", "}"})
+            value = _Dynamic(str(value) + self.take())
+        return value
+
+    def read(self) -> object:
+        result = self.value()
+        if isinstance(result, _Dynamic):
+            result.refuse("exported tool configuration")
+        if self.pieces[self.position :] not in ([], [";"]):
+            message = "tool configuration contains nonliteral code"
+            raise ValueError(message)
+        return result
+
+
+def _selected(tool: str, key: str, value: object, prefix: str) -> bool:
+    if tool == "knip":
+        return key.startswith("ignore") or key in {"exclude", "include"} or value is False
+    if tool == "dependency-cruiser":
+        return prefix == "options" and key in {"exclude", "doNotFollow", "includeOnly"}
+    return (
+        ("ignore" in key and value is not False)
+        or "exclude" in key
+        or key in {"extend-words", "extend-identifiers"}
+        or (key.startswith("check-") and value is False)
+    )
+
+
+def _setting_children(tool: str, name: str, value: object) -> Iterator[tuple[str, str]]:
+    if isinstance(value, dict):
+        yield from _walk_settings(tool, value, name)
+    elif isinstance(value, list):
+        for index, item in enumerate(as_list(value)):
+            if tool == "knip" and isinstance(item, str) and item.startswith("!"):
+                yield f"{tool}.{name}", item
+            label = toml_table(item).get("name", str(index)) if isinstance(item, dict) else str(index)
+            yield from _walk_settings(tool, item, f"{name}.{label}")
+
+
+def _require_setting(tool: str, key: str, value: object, prefix: str) -> None:
+    if isinstance(value, _Dynamic) and (
+        key in {"options", "severity", "forbidden", "allowed", "required"} or _selected(tool, key, value, prefix)
+    ):
+        value.refuse(f"{tool}.{prefix}.{key}")
+
+
+def _walk_settings(tool: str, data: object, prefix: str = "") -> Iterator[tuple[str, str]]:
+    if not isinstance(data, dict):
+        return
+    for key, value in toml_table(data).items():
+        name = f"{prefix}.{key}" if prefix else key
+        _require_setting(tool, key, value, prefix)
+        if tool == "knip" and key == "rules" and isinstance(value, dict):
+            for code, severity in toml_table(value).items():
+                if severity != "error":
+                    yield f"{tool}.{name}.{code}", str(severity)
+            continue
+        if _selected(tool, key, value, prefix):
+            for entry, held in _setting_values(f"{tool}.{name}", value):
+                if tool != "dependency-cruiser" or not output_only(held):
+                    yield entry, held
+        elif tool == "dependency-cruiser" and key == "severity" and value != "error":
+            yield f"{tool}.{name}", str(value)
+        else:
+            yield from _setting_children(tool, name, value)
+
+
+def _setting_values(key: str, value: object) -> Iterator[tuple[str, str]]:
+    if isinstance(value, _Dynamic):
+        value.refuse(key)
+    if isinstance(value, dict):
+        for name, held in toml_table(value).items():
+            yield from _setting_values(f"{key}.{name}", held)
+    elif isinstance(value, list):
+        for item in as_list(value):
+            yield from _setting_values(key, item)
+    elif value is not None:
+        yield key, str(value)
+
+
+def output_only(pattern: str) -> bool:
+    plain = pattern.replace("(?:", "(")
+    cleaned = plain.replace("(^|/)", "").removesuffix("(/|$)").removeprefix("^").removesuffix("$")
+    cleaned = cleaned.removesuffix(".*").strip("/").strip("()")
+    return all(part in {"node_modules", "dist", "built", "build", "coverage"} for part in cleaned.split("|"))
+
+
+def _hadolint_section(section: str, value: str) -> bool:
+    return (
+        section in {"ignored", "failure-threshold"}
+        or (section.startswith("override.") and section != "override.error")
+        or (section == "no-fail" and value.strip() == "true")
+    )
+
+
+def _hadolint_values(section: str, value: str) -> Iterator[tuple[str, str]]:
+    if _hadolint_section(section, value):
+        for entry in value.strip().strip("[]").split(","):
+            if entry.strip():
+                yield f"hadolint.{section}", entry.strip().strip("\"'")
+
+
+def _hadolint(text: str) -> Iterator[tuple[str, str]]:
+    section = ""
+    for line in text.splitlines():
+        stripped = line.partition("#")[0].strip()
+        if not stripped:
+            continue
+        if any(marker in stripped for marker in ("&", "*", "{", "}", "|", ">")):
+            message = "Hadolint settings require literal block mappings and lists to judge suppressions"
+            raise ValueError(message)
+        if ":" in stripped:
+            key, _, value = stripped.partition(":")
+            key = key.strip("\"'")
+            if not line.startswith((" ", "\t")):
+                section = key
+            elif section.startswith("override"):
+                section = f"override.{key}"
+            yield from _hadolint_values(section, value)
+        elif stripped.startswith("-") and (section == "ignored" or (section.startswith("override.") and section != "override.error")):
+            yield f"hadolint.{section}", stripped[1:].strip().strip("\"'")
+
+
+def entries(name: str, text: str) -> Iterator[tuple[str, str]]:
+    if name == "package.json":
+        data = json.loads(text)
+        if isinstance(data, dict):
+            yield from _walk_settings("knip", data.get("knip"))
+    elif "typos" in name:
+        yield from _walk_settings("typos", tomllib.loads(text))
+    elif "hadolint" in name:
+        yield from _hadolint(text)
+    elif "knip" in name or "dependency-cruiser" in name:
+        yield from _walk_settings("knip" if "knip" in name else "dependency-cruiser", _Literal(text).read())
+    else:
+        for match in re.finditer(r"(?m)^\s*#\s*hadolint\s+(?:global\s+)?ignore\s*=\s*([^\n]+)", text):
+            for code in match[1].split(","):
+                yield "hadolint.ignore", code.strip()

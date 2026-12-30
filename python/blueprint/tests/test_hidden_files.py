@@ -274,6 +274,42 @@ def test_a_biome_negation_of_a_lock_file_is_not_listed(repo: Repo) -> None:
     assert _problems(repo) == []
 
 
+@pytest.mark.parametrize("config", ["biome.json", "biome.jsonc"])
+@pytest.mark.parametrize("negation", ["!", "!!"])
+def test_a_nested_biome_exclusion_of_authored_code_needs_a_reason(repo: Repo, config: str, negation: str) -> None:
+    _node_ui(repo, '{"files": {"includes": ["**"]}}', {"src/private/a.ts": "export const a: any = 1;\n"})
+    repo.write(
+        f"ui/src/{config}",
+        '{"root": false, "files": {"includes": ["**", "' + negation + 'private/**"]}}',
+    )
+    assert any("ui/src/private" in problem and "biome" in problem for problem in _problems(repo))
+
+
+@pytest.mark.parametrize(
+    ("suffix", "violation"),
+    [
+        ("css", "a { color: red; color: blue; }\n"),
+        ("cts", "export const a: any = 1;\n"),
+        ("mts", "export const a: any = 1;\n"),
+        ("json", '{"a": 1, "a": 2}\n'),
+        ("js", "debugger;\n"),
+    ],
+)
+def test_a_biome_positive_include_gap_covers_each_authored_language(repo: Repo, suffix: str, violation: str) -> None:
+    _node_ui(repo, '{"files": {"includes": ["src/**"]}}', {f"styles/a.{suffix}": violation})
+    assert any("ui/styles" in problem and "biome" in problem for problem in _problems(repo))
+
+
+@pytest.mark.parametrize("negation", ["!", "!!"])
+def test_a_biome_negation_of_authored_code_needs_a_reason(repo: Repo, negation: str) -> None:
+    _node_ui(
+        repo,
+        '{"files": {"includes": ["**", "' + negation + 'private/**"]}}',
+        {"private/a.ts": "export const a: any = 1;\n"},
+    )
+    assert any("ui/private" in problem and "biome" in problem for problem in _problems(repo))
+
+
 def test_an_exclusion_that_matches_no_file_is_not_listed(repo: Repo) -> None:
     repo.write(".gitignore", ".dev/\n")
     repo.write(".dev/cache.py", "")

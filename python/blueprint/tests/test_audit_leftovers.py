@@ -26,6 +26,19 @@ def test_a_tracked_baseline_fails(repo: Repo) -> None:
     assert "git rm" in row.remediation
 
 
+def test_only_a_leftover_missing_from_the_working_tree_counts_as_gone(repo: Repo) -> None:
+    repo.write("docs/blueprint/checkpoints.txt", "gate.ci@1\n")
+    repo.write("docs/blueprint/README.md", "# Blueprint\n")
+    repo.commit()
+    (repo.root / "docs/blueprint/README.md").unlink()
+    row = _row(repo)
+    assert row.verdict is Verdict.FAILING
+    assert "docs/blueprint/checkpoints.txt" in row.evidence
+    assert "README.md" not in row.evidence
+    (repo.root / "docs/blueprint/checkpoints.txt").unlink()
+    assert _row(repo).verdict is Verdict.PASSING
+
+
 def test_tracked_narrative_reports_fail(repo: Repo) -> None:
     repo.write("docs/blueprint/README.md", "# Blueprint\n\nWritten by `blueprint check --write`\n")
     repo.write("docs/blueprint/gate.md", "# Blueprint: gate (Generic)\n")

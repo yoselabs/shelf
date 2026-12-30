@@ -61,16 +61,15 @@ def bare_client_files(packages: Path) -> set[str]:
     return found
 
 
-def violations(packages: Path) -> set[str]:
-    return {rel for rel in bare_client_files(packages) if not rel.startswith(_SOURCE_OWNERS) and rel not in _TEST_FILES}
+def violations(built: set[str]) -> set[str]:
+    return {rel for rel in built if not rel.startswith(_SOURCE_OWNERS) and rel not in _TEST_FILES}
 
 
-def stale_entries(packages: Path) -> set[str]:
-    return set(_TEST_FILES) - bare_client_files(packages)
+def stale_entries(built: set[str]) -> set[str]:
+    return set(_TEST_FILES) - built
 
 
-def missing_owners(packages: Path) -> list[str]:
-    built = bare_client_files(packages)
+def missing_owners(built: set[str]) -> list[str]:
     return [owner for owner in _SOURCE_OWNERS if not any(rel.startswith(owner) for rel in built)]
 
 

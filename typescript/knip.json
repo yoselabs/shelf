@@ -9,6 +9,5 @@
       "entry": ["src/*.test.ts"],
       "project": ["src/**/*.ts"]
     }
-  },
-  "ignoreDependencies": ["tslib"]
+  }
 }

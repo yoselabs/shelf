@@ -10,9 +10,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
 from child_env import NotFound, find
+from gate_runner import machine_history
 from gate_runner.gate_lease import cpu_share
 from gate_runner.git_env import without_git_location
-from gate_runner.plan import detect, serial_slot
+from gate_runner.plan import detect, pool_decision, serial_slot
 from gate_runner.plan import limiter as pool_line
 from gate_runner.plan import workers as plan_workers
 from stream_proc import run as run_process
@@ -167,6 +168,7 @@ def _sized_pool(
     grow_to: int | None = None,
 ) -> int:
     if count <= _SERIAL_SIZE:
+        _record_pool(env, {"workers": 1, "tests": count, "cores": None, "load": None, "fair_share": None, "limited_by": "small selection"})
         return 1
     resources = detect()
     try:
@@ -185,9 +187,15 @@ def _sized_pool(
         if share is not None:
             sizing["cap"] = min(share, plan_workers(count, resources, **sizing))
     resources = replace(resources, fair_share=share)
+    _record_pool(env, pool_decision(count, resources, **sizing))
     if on_output is not None:
         on_output(pool_line(count, resources, **sizing) + "\n")
     return plan_workers(count, resources, **sizing)
+
+
+def _record_pool(env: Mapping[str, str], decision: Mapping[str, object]) -> None:
+    if unwritten := machine_history.record_pool(env, decision):
+        _say(f"could not record pool in {env.get('GATE_DETAIL_DIR')}: {unwritten.error}")
 
 
 def _say(line: str) -> None:

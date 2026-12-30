@@ -1,5 +1,6 @@
 import ast
 import re
+from operator import itemgetter
 from pathlib import Path
 
 from gate_runner_python.graph import member_paths
@@ -85,8 +86,8 @@ def _why(func: ast.FunctionDef | ast.AsyncFunctionDef, arg: ast.arg, overloaded:
 
 def shape_flags(root: Path) -> dict[str, str]:
     hits: dict[str, str] = {}
-    for path in sorted(path for directory in member_paths(root).values() for path in (root / directory / "src").rglob("*.py")):
-        package = next(name for name, directory in member_paths(root).items() if path.is_relative_to(root / directory))
+    sources = ((package, path) for package, directory in member_paths(root).items() for path in (root / directory / "src").rglob("*.py"))
+    for package, path in sorted(sources, key=itemgetter(1)):
         funcs = [n for n in ast.walk(ast.parse(path.read_text())) if isinstance(n, ast.FunctionDef | ast.AsyncFunctionDef)]
         overloaded = {f.name for f in funcs if _is_overload(f)}
         for func in funcs:
@@ -155,3 +156,17 @@ def test_same_return_type_and_raw_input_params_pass(tmp_path: Path) -> None:
         "def _private(compact: bool) -> str | int:\n    return 1 if compact else 'a'\n"
     )
     assert _plant(tmp_path, source) == {}
+
+
+def test_findings_keep_package_and_path_order(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text('[tool.uv.workspace]\nmembers = ["packages/*"]\n')
+    for package in ("b", "a"):
+        member = tmp_path / "packages" / package
+        (member / "src").mkdir(parents=True)
+        (member / "pyproject.toml").write_text(f'[project]\nname = "{package}"\n')
+        (member / "src/z.py").write_text("def show(compact=False):\n    return 'x' if compact else {}\n")
+        (member / "src/a.py").write_text("def show(compact=False) -> str | dict:\n    return 'x' if compact else {}\n")
+    assert list(shape_flags(tmp_path).items()) == [
+        ("a:show:compact", "guarded returns build different values"),
+        ("b:show:compact", "guarded returns build different values"),
+    ]

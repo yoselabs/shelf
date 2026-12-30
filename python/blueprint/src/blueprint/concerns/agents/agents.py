@@ -113,6 +113,7 @@ _WORKTREE_DIRS = (".claude/worktrees/", ".worktrees/")
     "every agent works in its own git worktree; the worktree folders are git-ignored",
     layer="agent",
     version=2,
+    fix="blueprint.fixes.ignore_paths:worktrees",
 )
 def worktrees(ctx: Context) -> Finding:
     shared = _repo_gitignores(ctx)

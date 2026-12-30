@@ -263,7 +263,7 @@ def plan_steps(
     if npmrc_missing(repo):
         steps.append("the .npmrc of a Vite folder (engine-strict=true)")
     if hooks and _hook_config_missing(repo):
-        steps.append("the hook config, then the git hooks")
+        steps.append(f"the hook config, then the git hooks ({hook_config.SHARED_HOOKS})")
     if beads and not (repo / ".beads").is_dir():
         steps.append("beads (bd init --skip-hooks)")
     if not any((repo / p).is_file() for p in (".config/mise.toml", mise_tool.CONFIG)) and _mise_needed(repo, profile, env):

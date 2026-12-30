@@ -290,6 +290,14 @@ def test_a_worktree_without_its_own_database_passes(repo: Repo) -> None:
     assert row.verdict is Verdict.PASSING
 
 
+def test_removing_injected_hooks_discloses_the_shared_git_directory(repo: Repo) -> None:
+    folder = _worktree(repo)
+    repo.write(".git/hooks/pre-commit", "BEGIN BEADS INTEGRATION\n")
+    row = next(r for r in run_audit(folder, concern="backlog", env=repo.env).rows if r.id == "backlog.hooks-installed")
+    assert row.verdict is Verdict.FAILING
+    assert "every worktree shares these hooks" in row.evidence
+
+
 def test_the_main_checkout_may_hold_the_database(repo: Repo) -> None:
     _beads(repo)
     (repo.root / ".beads" / "embeddeddolt").mkdir(parents=True)

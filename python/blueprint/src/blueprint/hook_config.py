@@ -14,6 +14,10 @@ ROOT = ".pre-commit-config.yaml"
 MOVED = ".config/pre-commit-config.yaml"
 MOVED_INSTALL = f"prek install -c {MOVED}"
 RECIPE = Path(__file__).with_name("recipes") / "pre-commit-config.yaml"
+SHARED_HOOKS = (
+    "installing or removing hooks changes the shared git directory for every worktree; "
+    "coordinate with the repository coordinator before running hook commands"
+)
 _UV_RUN = re.compile(r"\buv run (?!--project)")
 
 

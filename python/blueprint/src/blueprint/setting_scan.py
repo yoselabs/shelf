@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import configparser
 import posixpath
-import tomllib
 from collections import Counter
 from fnmatch import fnmatchcase
 from typing import TYPE_CHECKING
@@ -11,7 +10,7 @@ from blueprint import approvals, escape_scan, parts_folder, sample_data
 from blueprint.config_at import reaches
 from blueprint.floor.judge import fixtures, one_file, paths, under
 from blueprint.projects import fixture_roots
-from blueprint.tools import floor_biome, setting_ignores
+from blueprint.tools import floor_biome, setting_extra, setting_ignores
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping
@@ -25,7 +24,7 @@ def _ignores_in(path: str, data: bytes) -> Counter[Key]:
     text = data.decode("utf-8-sig", errors="replace")  # lossy-ok: detect
     try:
         found = setting_ignores.rules(path, text)
-    except (tomllib.TOMLDecodeError, configparser.Error) as exc:
+    except (ValueError, configparser.Error) as exc:
         message = f"{path} cannot be read, so its ignores cannot be judged: {exc}"
         raise ValueError(message) from exc
     return Counter((rule, path) for rule in found)
@@ -42,7 +41,7 @@ def _approved_for_the_floor(repo: Path, found: Key, granted: Mapping[tuple[str, 
 
 def _holds_settings(path: str, skipped: tuple[str, ...]) -> bool:
     parts = path.split("/")
-    named = posixpath.basename(path) in setting_ignores.NAMES
+    named = posixpath.basename(path) in setting_ignores.NAMES or setting_extra.holds(posixpath.basename(path))
     return named and floor_biome.INSTALLED not in parts and not path.startswith(f"{parts_folder.FOLDER}/") and not under(path, skipped)
 
 

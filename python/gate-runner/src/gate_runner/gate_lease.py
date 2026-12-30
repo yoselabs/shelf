@@ -147,6 +147,15 @@ def queue_order(root: Path, *, now: float) -> list[Path]:
 
 @contextmanager
 def suite_slot(root: Path, *, slots: int | None, env: Mapping[str, str], label: str, say: Callable[[str], None]) -> Generator[float]:
+    if _enclosing(env, "GATE_RUNNER_TEST_PID"):
+        yield 0.0
+        return
+    with _suite_slot(root, slots=slots, env=env, label=label, say=say) as waited:
+        yield waited
+
+
+@contextmanager
+def _suite_slot(root: Path, *, slots: int | None, env: Mapping[str, str], label: str, say: Callable[[str], None]) -> Generator[float]:
     told = -1.0
 
     def waiting(wait: Waiting) -> None:

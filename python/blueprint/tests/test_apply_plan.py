@@ -452,3 +452,73 @@ def test_a_dirty_owned_file_that_differs_from_the_render_still_refuses(legacy_ap
     path = repo.root / _BASE
     path.write_text(path.read_text() + "\nmine:\n    echo mine\n")
     assert status._uncommitted(repo.root, render.drift(repo.root), []) == [_BASE]
+
+
+@pytest.mark.parametrize("row_id", ["agents.worktrees", "backlog.lock-ignored", "gate.no-audit-leftovers"])
+def test_approved_local_repairs_recheck_the_rows_and_report_remaining_failures(
+    repo: Repo, row_id: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _python(repo)
+    repo.write(".config/blueprint.toml", "[settings]\nno-hooks = true\n")
+    repo.write(".beads/config.yaml", "")
+    repo.write(".gitignore", "# owner text\n")
+    repo.write("docs/blueprint/checkpoints.txt", "old baseline\n")
+    repo.commit()
+    found = _build(repo)
+    assert row_id in dict(found.diffs)
+    before = tree_digest(repo.root)
+    assert status.apply(repo.root, repo.env, "000000000000") == 2
+    assert tree_digest(repo.root) == before
+    assert status.apply(repo.root, repo.env, found.digest) in {0, 1}
+    assert row_id not in dict(_build(repo).diffs)
+    out = capsys.readouterr().out
+    assert "apply: failing rows after verification:" in out
+    assert "# owner text" in (repo.root / ".gitignore").read_text()
+
+
+@pytest.mark.parametrize("path", [".gitignore", "docs/blueprint/checkpoints.txt"])
+def test_a_local_row_repair_refuses_uncommitted_targets_before_any_write(repo: Repo, path: str) -> None:
+    _python(repo)
+    repo.write(".config/blueprint.toml", "[settings]\nno-hooks = true\n")
+    repo.write(".gitignore", "# owner text\n")
+    repo.write("docs/blueprint/checkpoints.txt", "old baseline\n")
+    repo.commit()
+    repo.write(path, "uncommitted owner text\n")
+    found = _build(repo)
+    before = tree_digest(repo.root)
+    done = _apply(repo, found.digest)
+    assert done.returncode == 2
+    assert "uncommitted" in done.stderr
+    assert path in done.stderr
+    assert tree_digest(repo.root) == before
+
+
+def test_a_local_row_repair_refuses_owner_protected_targets(repo: Repo) -> None:
+    _python(repo)
+    repo.write(
+        ".config/blueprint.toml",
+        '[settings]\nno-hooks = true\n\n[[protected]]\npath = ".gitignore"\nmay = "own change"\nstop = "other changes"\n',
+    )
+    repo.write(".gitignore", "# owner text\n")
+    repo.commit()
+    found = _build(repo)
+    before = tree_digest(repo.root)
+    done = _apply(repo, found.digest)
+    assert done.returncode == 2
+    assert ".gitignore: protected" in done.stderr
+    assert tree_digest(repo.root) == before
+
+
+def test_the_approval_digest_covers_the_content_of_deleted_audit_files(repo: Repo) -> None:
+    _python(repo)
+    repo.write(".config/blueprint.toml", "[settings]\nno-hooks = true\n")
+    repo.write("docs/blueprint/checkpoints.txt", "old baseline\n")
+    repo.commit()
+    digest = _build(repo).digest
+    repo.write("docs/blueprint/checkpoints.txt", "different baseline\n")
+    repo.commit()
+    before = tree_digest(repo.root)
+    done = _apply(repo, digest)
+    assert done.returncode == 2
+    assert "plan changed" in done.stderr
+    assert tree_digest(repo.root) == before
