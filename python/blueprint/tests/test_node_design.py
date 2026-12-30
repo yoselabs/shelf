@@ -12,7 +12,7 @@ import pytest
 from blueprint.design_rules import design_ast, node_design
 from blueprint.testing import run_exception_cli
 
-from blueprint import escape_scan, findings, findings_baseline, floor, gate_js, init, node_lint
+from blueprint import findings, findings_baseline, floor, gate_js, init, node_lint
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -125,7 +125,7 @@ def design_repo(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> Path:
     script = (
         '#!/bin/sh\ncase "$1" in\n'
         "for-each-ref) echo refs/heads/main;;\n"
-        "merge-base) echo base;;\n"
+        'merge-base) [ "${DESIGN_HAS_BASE:-1}" = 1 ] || exit 1; echo base;;\n'
         'show) case "$2" in *rule-floor.json) cat "${0%/*}/base-design.json" 2>/dev/null;; *) exit 1;; esac;;\n'
         "diff|log|ls-tree) exit 0;;\n"
         f'*) exec "{git}" "$@";;\nesac\n'
@@ -142,7 +142,7 @@ def design_repo(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> Path:
 @pytest.mark.parametrize("base", [False, True])
 def test_apply_seeds_existing_floor_once_and_only_lowers(design_repo: Path, monkeypatch: pytest.MonkeyPatch, *, base: bool) -> None:
     if not base:
-        monkeypatch.setattr(escape_scan, "base_of", lambda _repo: None)
+        monkeypatch.setenv("DESIGN_HAS_BASE", "0")
     assert node_design.adopt(design_repo) == 0
     if base:
         assert node_design.judge(design_repo, ["app.ts"], ["app.ts"]) == 0

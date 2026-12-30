@@ -64,6 +64,8 @@ import replay_trial
 import stream_proc
 from replay_model import Candidate, Commands, Consumer, ConsumerResult, Kept, Record, Trial
 
+from tools.consumer_replay import starter_trial
+
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Mapping, Sequence
 
@@ -441,6 +443,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--root", type=Path, default=Path.home() / "Workspaces", help="the consumers' parent folder (default ~/Workspaces)")
     parser.add_argument("--config", type=Path, default=CONFIG, help="the consumer list")
     parser.add_argument("--consumer", action="append", default=[], help="consumer to trial (repeatable; default: a2kay)")
+    parser.add_argument("--starter", action="store_true", help="also trial a new Python package from init through its gate")
     parser.add_argument("--fresh", action="store_true", help="replace any kept upgrade and force a full trial")
     parser.add_argument(
         "--preview", action="store_true", help="apply without verification; force non-test gate steps without a gate test slot"
@@ -462,6 +465,12 @@ def main(argv: Sequence[str] | None = None) -> int:
     def execute(mode: str) -> Record:
         commands = replace(real_commands(SHELF / RECORD_DIR, mode=mode), fresh=args.fresh, config=args.config)
         return replay(SHELF, args.ref, consumers, args.root, commands)
+
+    if args.starter:
+        with replay_scratch.scratch() as scratch, candidate(SHELF, args.ref, Path(scratch) / "shelf") as found:
+            env = redirect_env(Path(scratch) / "xdg", found.path)
+            env["MISE_TRUSTED_CONFIG_PATHS"] = str(found.path)
+            starter_trial.run(Path(scratch) / "new-python", real_commands().engine(found), env)
 
     if not args.preview and not args.fresh and full:
         record = replay_reuse.run(SHELF, args.ref, consumers, args.root, execute)

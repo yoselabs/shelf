@@ -70,11 +70,11 @@ class QueryClients:
         self.sources = sources
         self.whole = (0, len(text.encode("utf-8")))
         facts = [hit for hit in sources.facts if hit.path == path]
-        self.ranges = {
+        self.ranges: dict[str, list[tuple[int, int]]] = {
             name: [(hit.start, hit.end) for hit in facts if hit.rule.removesuffix("-tsx") == f"node-design-{name}"]
             for name in ("scope", "class", "method")
         }
-        self.ranges["dynamic-this"] = []
+        self.ranges["dynamic-this"] = list[tuple[int, int]]()
         self.bindings: list[_Binding] = []
         self.written: set[str] = set()
         self.uncertain = "var" in tokens(text)
@@ -90,7 +90,7 @@ class QueryClients:
             self.written.update(part for part in parts if _IDENTIFIER.fullmatch(part))
         elif kind == "node-design-binding":
             if parts[0] == "import":
-                self._import(parts, plumbing)
+                self._import_binding(parts, plumbing)
             elif parts[0] == "(":
                 for parameter in _split(parts[1:-1]):
                     self._declare(parameter, hit)
@@ -109,17 +109,17 @@ class QueryClients:
         if parts[0] == "function":
             self.ranges["dynamic-this"].append((hit.start, hit.end))
             if len(parts) > 1 and _IDENTIFIER.fullmatch(parts[1]):
-                self.bindings.append(_Binding(parts[1], self._scope(hit.start, hit.end), hit.start))
+                self.bindings.append(_Binding(parts[1], self._binding_scope(hit.start, hit.end), hit.start))
         if parts[0] in {"catch", "for"}:
             closing = next((index for index, part in enumerate(parts) if part in {")", "in", "of", ";"}), len(parts))
             self.bindings.extend(
                 _Binding(part, (hit.start, hit.end), hit.start) for part in parts[1:closing] if _IDENTIFIER.fullmatch(part)
             )
 
-    def _scope(self, start: int, end: int) -> tuple[int, int]:
+    def _binding_scope(self, start: int, end: int) -> tuple[int, int]:
         return _enclosing(self.ranges["scope"], start, end, self.whole)
 
-    def _import(self, parts: list[str], plumbing: frozenset[str]) -> None:
+    def _import_binding(self, parts: list[str], plumbing: frozenset[str]) -> None:
         if "from" not in parts:
             return
         at = parts.index("from")
@@ -148,13 +148,13 @@ class QueryClients:
         if not parts:
             return
         if parts[0] in {"class", "type", "interface", "enum"} and len(parts) > 1:
-            self.bindings.append(_Binding(parts[1], self._scope(hit.start, hit.end), hit.start))
+            self.bindings.append(_Binding(parts[1], self._binding_scope(hit.start, hit.end), hit.start))
             return
         property_parameter = bool({"private", "public", "protected"}.intersection(parts[:2]))
         static = "static" in parts[:2]
         while parts and parts[0] in _MODIFIERS:
             parts = parts[1:]
-        scope = self._scope(hit.start, hit.end)
+        scope = self._binding_scope(hit.start, hit.end)
         field = scope in self.ranges["class"]
         name = parts[0]
         if not _IDENTIFIER.fullmatch(name):
@@ -209,7 +209,7 @@ class QueryClients:
             binding.scope == _enclosing(self.ranges["class"], at, at, self.whole)
             and not any(start <= at < end for start, end in self.ranges["dynamic-this"])
             and method != self.whole
-            and self._scope(*method) == binding.scope
+            and self._binding_scope(*method) == binding.scope
         )
 
     def _binding_origin(self, binding: _Binding, at: int, seen: frozenset[str]) -> _Origin | None:
@@ -224,12 +224,12 @@ class QueryClients:
                 else None
             )
         elif binding.at <= at:
-            origin = self._value(binding.value, binding.at, seen)
+            origin = self._expression_origin(binding.value, binding.at, seen)
         else:
             origin = None
         return origin
 
-    def _value(self, parts: tuple[str, ...], at: int, seen: frozenset[str]) -> _Origin | None:
+    def _expression_origin(self, parts: tuple[str, ...], at: int, seen: frozenset[str]) -> _Origin | None:
         if parts[:1] == ("await",):
             parts = parts[1:]
         construct = parts[:1] == ("new",)
@@ -270,7 +270,7 @@ class QueryClients:
                 depth -= 1
         if opening == 0:
             return False
-        origin = self._value(tuple(parts[: opening - 2]), hit.start, frozenset())
+        origin = self._expression_origin(tuple(parts[: opening - 2]), hit.start, frozenset())
         return (
             origin is not None
             and not origin.type_only

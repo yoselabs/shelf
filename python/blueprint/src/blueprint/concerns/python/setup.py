@@ -4,16 +4,19 @@ import json
 import tomllib
 from typing import TYPE_CHECKING
 
-from blueprint import config, toml_spans
+from blueprint import config, install_process, toml_spans
+from blueprint.concerns.python import starter
 from blueprint.model import toml_table
 from blueprint.profile import load_state
 from blueprint.tools.ruff import FILES as RUFF_FILES
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
 
 INITIAL_TOOLS = ("uv", "shellcheck", "gitleaks")
+PINS = {"uv": "0.13.13", "shellcheck": "0.12.0", "gitleaks": "8.30.1", "prek": "0.6.1", "bd": "1.3.4"}
 _TABLES = {
     "tool.pytest.ini_options": ('addopts = "--strict-markers"\nfilterwarnings = ["error"]\ntimeout = 900\ntestpaths = ["tests"]\n'),
     "tool.codespell": "check-hidden = true\n",
@@ -28,8 +31,13 @@ def manifest(text: str) -> str:
     for name, body in _TABLES.items():
         parts = name.split(".")
         if parts[-1] not in toml_table(data, *parts[:-1]):
-            for key, value in tomllib.loads(body).items():
-                text = toml_spans.add(text, (*parts, key), json.dumps(value))
+            spans = toml_spans.Spans(text)
+            inline = any(text[start] == "{" for width in range(1, len(parts)) for start, _ in spans.ranges.get(tuple(parts[:width]), []))
+            if inline:
+                for key, value in tomllib.loads(body).items():
+                    text = toml_spans.add(text, (*parts, key), json.dumps(value))
+            else:
+                text += f"\n[{name}]\n{body}"
     tomllib.loads(text)
     return text
 
@@ -56,4 +64,32 @@ def files(repo: Path, changes: dict[str, str]) -> dict[str, str]:
     missing = [p for p in (".cache/", ".claude/worktrees/", ".worktrees/") if p not in before.splitlines()]
     if missing:
         changes[".gitignore"] = before + ("\n" if before and not before.endswith("\n") else "") + "\n".join(missing) + "\n"
-    return changes
+    return starter.files(repo, changes)
+
+
+def environment(repo: Path, env: Mapping[str, str]) -> Mapping[str, str]:
+    if not (repo / "pyproject.toml").is_file() or not (repo / ".config/mise.toml").is_file():
+        return env
+    done = install_process.capture(
+        ("mise", "env", "--json"),
+        cwd=repo,
+        env={**env, "MISE_IGNORED_CONFIG_PATHS": env["HOME"] + "/.config/mise", "MISE_SYSTEM_CONFIG_FILE": "/nonexistent/mise/config.toml"},
+    )
+    if done.returncode:
+        message = f"cannot activate installed tools: {done.stderr}"
+        raise ValueError(message)
+    activated = {**env, **json.loads(done.stdout.strip() or "{}")}
+    activated["PATH"] = str(repo / ".venv/bin") + ":" + activated["PATH"]
+    return activated
+
+
+def step(name: str) -> str:
+    if name.endswith("pyproject.toml"):
+        return f"dev dependencies in {name}"
+    return f"create starter file {name}" if name.startswith("src/") else f"create {name}"
+
+
+def pin(tool: str, version: str) -> str | None:
+    if tool == "prek":
+        return f'"github:j178/prek" = {{ version = "{version}", bin = "prek" }}'
+    return None

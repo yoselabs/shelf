@@ -5,10 +5,7 @@ import re
 from blueprint.parts_folder import FOLDER
 
 SETTING = "set allow-duplicate-recipes"
-_HEADER = (
-    "# The gate runner is just (ADR 0023), pinned as the `rust-just` dev dependency: `uv run just check`.\n"
-    'set shell := ["bash", "-euo", "pipefail", "-c"]\n'
-)
+_HEADER = '# The gate runner is just (ADR 0023): run `just check`.\nset shell := ["bash", "-euo", "pipefail", "-c"]\n'
 
 
 def statement(name: str) -> str:

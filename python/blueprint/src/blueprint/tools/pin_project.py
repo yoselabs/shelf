@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 
 from blueprint.model_walk import as_list, toml_table
 from blueprint.names import canonical_name
+from blueprint.tools import node_commands, uv
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -27,6 +28,12 @@ def owns(repo: Path, folder: str) -> bool:
 
 def existing(repo: Path) -> str | None:
     return next((folder for folder in FOLDERS if owns(repo, folder)), None)
+
+
+def plan(repo: Path, stacks: tuple[str, ...]) -> list[str]:
+    if node_commands.LANGUAGE in stacks and not {"python-uv", "python"} & set(stacks) and not existing(repo):
+        return [f"{LABEL} ({FOLDER}/{uv.PROJECT})"]
+    return []
 
 
 def text(url: str, tag: str) -> str:

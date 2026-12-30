@@ -2094,7 +2094,6 @@
   "ruff:SLF001 python/blueprint/tests/test_apply_plan.py": 1,
   "ruff:SLF001 python/blueprint/tests/test_audit_sharing.py": 2,
   "ruff:SLF001 python/blueprint/tests/test_blueprint_test.py": 1,
-  "ruff:SLF001 python/blueprint/tests/test_gate_clean_clone.py": 1,
   "ruff:SLF001 python/blueprint/tests/test_gate_clone_notices.py": 3,
   "ruff:SLF001 python/blueprint/tests/test_gate_py.py": 1,
   "ruff:SLF001 python/blueprint/tests/test_gate_units.py": 1,

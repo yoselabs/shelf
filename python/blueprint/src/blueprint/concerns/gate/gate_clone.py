@@ -119,7 +119,7 @@ def _timed_out(what: str, seconds: float, fix: str, *, queue_note: str) -> Findi
 _GATE_QUEUE_NOTE = "; time queued behind other sessions' gates counts toward it, run `just check` in the repo to see its queue line"
 
 
-def _judge_clone(done: subprocess.CompletedProcess[str] | None, took: int, budget: object, ctx: Context) -> Finding:
+def judge_clone(done: subprocess.CompletedProcess[str] | None, took: int, budget: object, ctx: Context) -> Finding:
     if done is None:
         limit = _timed_out_after(ctx, (gate_graph.just_command(ctx), "check"))
         if limit is None:
@@ -305,4 +305,4 @@ def _gate_in(ctx: Context, folder: Path, budget: object, timings: _CloneTimings 
             gate_graph.just_command(ctx), "check", cwd=folder, timeout=3600, env={**_clone_env(ctx), **logs, "GATE_BACKGROUND": "1"}
         )
         stage.passed = done is not None and done.returncode == 0
-    return timings.finding(_judge_clone(done, round(time.monotonic() - start), budget, ctx))
+    return timings.finding(judge_clone(done, round(time.monotonic() - start), budget, ctx))

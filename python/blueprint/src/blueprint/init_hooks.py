@@ -89,3 +89,12 @@ def require_replaceable_hook(target: Path, relative: str) -> None:
     if any(marker in content for marker in markers):
         message = f"cannot write hook {relative}: existing prek/pre-commit hook is read-only; make it writable before init"
         raise ValueError(message)
+
+
+def preflight_installations(repo: Path, steps: list[str], env: Mapping[str, str]) -> list[str]:
+    if any(s.startswith("the hook") for s in steps) and shutil.which("prek", path=env.get("PATH")) is not None:
+        preflight_hooks(repo, env)
+    if any(s.startswith("beads") for s in steps) and shutil.which("bd", path=env.get("PATH")) is not None:
+        preflight_directory(repo, repo / ".beads")
+        return [".gitignore", ".gitattributes"]
+    return []
