@@ -129,7 +129,7 @@ def test_test_configuration_and_parent_initializers_invalidate_keys(repo: Repo, 
 
 
 @pytest.mark.long
-@pytest.mark.slow(budget=45, reason="two real gate runs, each starting pytest: 13 s alone, over 20 s when other gates share the machine")
+@pytest.mark.slow
 def test_filtered_run_cannot_supply_a_plain_runs_coverage(repo: Repo, tmp_path: Path) -> None:
     _app(repo)
     repo.write("tests/core/test_core.py", "def test_ok():\n    assert True\n\ndef test_bad():\n    assert False\n")
@@ -183,10 +183,7 @@ def test_test_settings_change_every_units_key(repo: Repo, setting: str) -> None:
 
 @pytest.mark.long
 @pytest.mark.parametrize("mode", ["coverage", "pytest-cov", ""])
-@pytest.mark.slow(
-    budget=45,
-    reason="starts a real gate run with pytest and coverage: 2-5 s alone, 5-10x that while the gate runs the whole suite on every core",
-)
+@pytest.mark.slow
 def test_test_processes_honor_configured_args_marks_and_environment(repo: Repo, tmp_path: Path, mode: str) -> None:
     _app(repo)
     settings = '\npytest-args = ["-q", "--override-ini=markers=skipme: excluded"]\nmarks = "not skipme"'
@@ -265,10 +262,7 @@ def test_the_cache_lives_in_the_shared_git_directory_one_folder_per_checkout(rep
 
 
 @pytest.mark.long
-@pytest.mark.slow(
-    budget=45,
-    reason="starts a real gate run with pytest and coverage: 2-5 s alone, 5-10x that while the gate runs the whole suite on every core",
-)
+@pytest.mark.slow
 def test_a_skipped_unit_still_counts_toward_the_floor(repo: Repo, tmp_path: Path) -> None:
     _app(repo)
     config = gate_units.load(repo.root)
@@ -302,10 +296,7 @@ def test_a_failing_unit_caches_nothing_and_stops_the_run(repo: Repo, tmp_path: P
 
 
 @pytest.mark.long
-@pytest.mark.slow(
-    budget=45,
-    reason="starts a real gate run with pytest and coverage: 2-5 s alone, 5-10x that while the gate runs the whole suite on every core",
-)
+@pytest.mark.slow
 def test_the_floor_fails_when_the_combined_coverage_is_under_it(repo: Repo, tmp_path: Path) -> None:
     _app(repo)
     repo.write("pyproject.toml", _PYPROJECT.replace("floor = 50", "floor = 100"))
@@ -403,10 +394,7 @@ def test_a_module_imported_by_a_computed_name_widens_the_key_to_its_package(repo
 
 
 @pytest.mark.long
-@pytest.mark.slow(
-    budget=45,
-    reason="starts a real gate run with pytest and coverage: 2-5 s alone, 5-10x that while the gate runs the whole suite on every core",
-)
+@pytest.mark.slow
 def test_parallel_coverage_data_is_joined_into_the_units_one_file(repo: Repo, tmp_path: Path) -> None:
     _app(repo)
     repo.write("pyproject.toml", _PYPROJECT + "parallel = true\n")
@@ -418,10 +406,7 @@ def test_parallel_coverage_data_is_joined_into_the_units_one_file(repo: Repo, tm
 
 
 @pytest.mark.long
-@pytest.mark.slow(
-    budget=60,
-    reason="three real gate runs, one pytest process per unit each: 11 s alone, 26 s beside a gate; a fake runner proves nothing",
-)
+@pytest.mark.slow
 def test_a_second_run_starts_no_test_process(repo: Repo, tmp_path: Path) -> None:
     _app(repo)
     count = tmp_path / "count"

@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import getpass
+from pathlib import Path
 
 import pytest
 
-_BURN = """
+_BURN = r"""
 import time
+import subprocess
+import sys
 import pytest
 
 def burn(seconds):
@@ -20,6 +23,12 @@ def test_over():
 def test_over_with_its_own_budget():
     burn(0.3)
 
+def test_child_cpu():
+    subprocess.run(
+        [sys.executable, "-c", "import time; end = time.process_time() + .3\nwhile time.process_time() < end: pass"],
+        check=True, timeout=10,
+    )
+
 def test_under():
     pass
 
@@ -31,17 +40,19 @@ def test_a_wait_costs_no_cpu():
 @pytest.fixture
 def small_budget(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+    monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[1]))
     pytester.makeini("[pytest]\ntest_budget_s = 0.1\n")
 
 
 @pytest.mark.parametrize("strict", [False, True])
-def test_an_unmarked_test_over_budget_warns_unless_release_requires_failure(
+def test_over_budget_tests_fail_after_one_isolated_rerun(
     pytester: pytest.Pytester, small_budget: None, monkeypatch: pytest.MonkeyPatch, *, strict: bool
 ) -> None:
     monkeypatch.setenv("GATE_TEST_BUDGET", "strict" if strict else "warn")
     pytester.makepyfile(_BURN)
     result = pytester.runpytest_inprocess("-p", "tools.test_budget.test_budget")
-    result.assert_outcomes(passed=3 if strict else 4, failed=1 if strict else 0)
+    result.assert_outcomes(passed=2, failed=3)
+    assert result.ret == 1
     result.stdout.fnmatch_lines(["*test_over*over its time budget*of CPU against 0.1s*"])
 
 

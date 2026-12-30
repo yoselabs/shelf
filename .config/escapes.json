@@ -164,7 +164,6 @@
   "noqa:PLC0415 python/any-stt/tests/test_speech_adapters.py": 1,
   "noqa:PLC0415 python/any-tts/src/any_tts/adapters/fish_drama3.py": 1,
   "noqa:PLC0415 python/anyembed/src/anyembed/local.py": 1,
-  "noqa:PLC0415 python/anyembed/tests/test_local.py": 1,
   "noqa:PLC0415 python/async-scope/src/async_scope/asgi.py": 1,
   "noqa:PLC0415 python/async-scope/src/async_scope/testing.py": 1,
   "noqa:PLC0415 python/async-scope/tests/test_asgi.py": 1,

@@ -24,7 +24,9 @@ def _run_process_is_guarded(request: pytest.FixtureRequest) -> Generator[None]:
 
 @pytest.fixture
 def repo(tmp_path: Path) -> Repo:
-    return Repo.create(tmp_path / "repo", tmp_path / "bin")
+    repo = Repo.create(tmp_path / "repo", tmp_path / "bin")
+    repo.env.update(PYTEST_DISABLE_PLUGIN_AUTOLOAD="1", PYTEST_PLUGINS="pytest_cov,xdist.plugin")
+    return repo
 
 
 @pytest.fixture(autouse=True)

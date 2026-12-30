@@ -56,7 +56,7 @@ def _format_calls(log: Path) -> list[str]:
     return [ln for ln in log.read_text(encoding="utf-8").splitlines() if " exec biome format " in ln]
 
 
-@pytest.mark.slow(budget=55, reason="plan, apply and verify the repo; a release run with coverage measured 21.4 CPU s")
+@pytest.mark.slow
 @pytest.mark.long
 @pytest.mark.parametrize("config", ["biome.json", "biome.jsonc"])
 def test_a_layout_biome_chose_is_kept_and_nothing_plans_to_rewrite_it(
@@ -79,7 +79,7 @@ def test_a_layout_biome_chose_is_kept_and_nothing_plans_to_rewrite_it(
     assert "biome check --write" not in "\n".join(lines)
 
 
-@pytest.mark.slow(budget=50, reason="a release run on a busy box measured 27 s on the clock")
+@pytest.mark.slow
 @pytest.mark.long
 def test_biome_that_cannot_run_is_not_checked_with_the_exact_command(ui_repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
     repo = ui_repo
@@ -109,7 +109,7 @@ def _real_biome() -> str | None:
 
 
 @pytest.mark.long
-@pytest.mark.slow(budget=55, reason="plan, apply, format with real Biome and verify the repo; loaded Linux measured 30.9 CPU s")
+@pytest.mark.slow
 @pytest.mark.skipif(
     _real_biome() is None, reason="no real Biome offline: set BLUEPRINT_REAL_BIOME to a biome binary (nothing is installed)"
 )

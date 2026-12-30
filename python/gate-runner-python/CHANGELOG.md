@@ -3,8 +3,15 @@
 ## Unreleased
 
 - CLI planning/running and direct `run_tests` calls remove inherited Git location variables before starting pytest.
+- Strip coverage startup variables from isolated CPU retries so coverage subprocess tracing cannot survive `--no-cov`.
+- Start isolated CPU retries through the Python toolchain and retain long failure tracebacks even when the initial run suppresses them.
 
 - Peer-held test slots replace the ordinary load budget with `cores // slots`; release pools retain their sizing rules under that ceiling. Pool notices name the share; unreadable lease folders warn and retain load sizing.
+- Start isolated CPU retries through the Python toolchain and retain long failure tracebacks even when the initial run suppresses them.
+- CPU retries disable coverage, preserve accumulated release data, and publish completed suites after a successful retry. Infrastructure errors invalidate outcomes and retain their diagnostic output.
+
+- Enforce the single configured call-phase CPU limit, including subprocesses: rerun overruns once without workers after xdist stops, then fail persistent overruns or rerun failures. Pending CPU verdicts cannot emit suite pass receipts. Marker budgets and warning mode are removed; Hypothesis deadline handling is unchanged.
+- Isolate stage-test plugins and inject CPU, load and free RAM so worker-pool scenarios are cheap and independent of the host.
 
 ## 0.7.0
 

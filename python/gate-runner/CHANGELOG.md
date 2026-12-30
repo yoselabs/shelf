@@ -7,6 +7,7 @@ AI-facing only: one line per contract-shape change, arrow notation.
 - All CLI entries and direct step launches remove inherited Git repository location variables before starting children; `GIT_CONFIG_*` stays intact so caller configuration and isolation overrides still apply.
 
 - `Resources.fair_share` overrides the load budget; test runners inherit the owning test-slot PID and resolved slot count for peer-aware sizing.
+- Use the repo CPU limit for slow test scenarios, removing marker-specific ceilings.
 
 - Step launches drop inherited `PYTHONPATH` before adding the gate's own optional instrumentation path.
 

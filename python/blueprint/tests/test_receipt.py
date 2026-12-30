@@ -81,7 +81,7 @@ def _approve(repo: Repo) -> int:
 
 
 @pytest.mark.long
-@pytest.mark.slow(budget=60, reason="two complete plan/apply cycles prove receipt idempotence; loaded Linux measured 47.8 CPU s")
+@pytest.mark.slow
 def test_apply_records_every_file_it_wrote_and_a_second_apply_leaves_the_receipt_byte_identical(
     repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:

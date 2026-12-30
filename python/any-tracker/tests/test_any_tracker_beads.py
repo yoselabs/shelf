@@ -193,6 +193,7 @@ def real_bd(tmp_path: Path) -> tuple[Bd, Bd]:
     env = dict(os.environ)
     for name in [n for n in env if n.startswith(("GIT_", "BEADS_", "BD_"))]:
         del env[name]
+    env["GOMAXPROCS"] = "2"
     env["HOME"] = str(tmp_path)
     env["GIT_CONFIG_GLOBAL"] = str(tmp_path / "gitconfig")
     git = ["git", "-C", str(work)]
@@ -236,13 +237,13 @@ def real_bd(tmp_path: Path) -> tuple[Bd, Bd]:
     return bd, Bd("someone", str(work), env=env, timeout=60)
 
 
-@pytest.mark.slow(budget=120, reason="a real bd database: every call starts the bd process, about a second each")
+@pytest.mark.slow
 def test_a_real_bd_meets_the_contract(real_bd: tuple[Bd, Bd]) -> None:
     bd, other = real_bd
     tracker_contract(lambda: rig_over(bd, other))
 
 
-@pytest.mark.slow(budget=60, reason="a real bd database: every call starts the bd process, about a second each")
+@pytest.mark.slow
 def test_a_real_bd_settles_a_plan_with_text_bd_may_reshape(real_bd: tuple[Bd, Bd]) -> None:
     bd, _ = real_bd
     tracker = BeadsTracker(bd)
@@ -260,7 +261,7 @@ def test_a_real_bd_settles_a_plan_with_text_bd_may_reshape(real_bd: tuple[Bd, Bd
     assert not plan(items, tracker.list(LABEL))
 
 
-@pytest.mark.slow(budget=90, reason="a real bd database: every call starts the bd process, about a second each")
+@pytest.mark.slow
 def test_a_real_bd_writes_a_real_acceptance_on_create_and_rewrite_and_reads_it_back(real_bd: tuple[Bd, Bd]) -> None:
     bd, _ = real_bd
     tracker = BeadsTracker(bd)
@@ -274,7 +275,7 @@ def test_a_real_bd_writes_a_real_acceptance_on_create_and_rewrite_and_reads_it_b
     assert [r.acceptance for r in tracker.history(tracker.list(LABEL)[0])][-1] == "alpha holds, and so does its docs"
 
 
-@pytest.mark.slow(budget=60, reason="a real bd database: every call starts the bd process, about a second each")
+@pytest.mark.slow
 def test_a_real_bd_closes_a_done_item_equal_to_its_task_with_no_refresh(real_bd: tuple[Bd, Bd]) -> None:
     bd, _ = real_bd
     tracker = BeadsTracker(bd)

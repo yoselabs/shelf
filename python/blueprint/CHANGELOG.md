@@ -6,8 +6,10 @@
 
 - Autofix and format preserve sample-data fixtures using repository and project roots, including rule-floor adoption, comment removal, import sorting and Biome writes.
 - Gate commands and rendered just recipes remove inherited Git location variables; commit hooks and staged guards retain their alternate index. `GIT_CONFIG_*` remains available for caller configuration and isolation overrides.
-
+- Reuse immutable walk-query results within each audit snapshot while returning independent lists and retaining read tracking.
 - Gate-breaking: layout follows manifest roots rather than folder names, rejects code outside roots and unlisted workspace packages, and refuses shapes the gate cannot cover (multiple standalone Node roots, undetected lone nested Python roots, inferred undeclared Python workspaces, workspace members or test paths the adapter omits, and languages without a rendered gate). Python gate steps run per root with separate environments and test receipts; standalone tests include configured pytest paths. Single-root rendered output is unchanged.
+- Test repos disable unrelated pytest plugin autoload; slow tests use the repo CPU limit.
+- CPU overruns now fail after one isolated rerun in ordinary and release runs; `GATE_TEST_BUDGET` retains only its Hypothesis deadline distinction.
 - Release trials compare whole workspace member trees except `tests/` and `CHANGELOG.md`, workspace dependency inputs, whole Node workspaces, trial configuration and the consumer-replay, release-blueprint and workspace helper tool trees. Member manifests and versions count; bump before trialling. Consumer-commit and upgrade checks remain; suite reuse is unchanged.
 - Project and stack discovery ignore manifests inside hidden folders, including mise tool lockfiles. Project discovery also ignores manifests in template and vendored folders.
 - Package rename proposals accept held sources under both `packages/<old-name>` and the destination parent (`python/<old-name>`), and converge after applying the rename.

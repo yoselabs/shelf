@@ -6,6 +6,7 @@ import re
 import tomllib
 from collections import Counter
 from dataclasses import asdict, dataclass, field
+from functools import lru_cache
 from itertools import starmap
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
@@ -105,6 +106,11 @@ class Inventory:
         if not isinstance(text, str):
             msg = "inventory JSON must be text"
             raise TypeError(msg)
+        return cls._parsed_json(text)
+
+    @classmethod
+    @lru_cache(maxsize=1)
+    def _parsed_json(cls, text: str) -> Inventory:
         payload = _inventory_fields(json.loads(text, object_pairs_hook=_inventory_json_object), {"packages", "policy"})
         packages = table(payload["packages"])
         inventory = cls(

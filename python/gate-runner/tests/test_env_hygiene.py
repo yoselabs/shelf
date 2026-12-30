@@ -145,7 +145,7 @@ def test_a_test_starts_outside_the_checkout_that_runs_the_suite() -> None:
     assert subprocess.run(["git", "rev-parse", "--git-dir"], capture_output=True, check=False).returncode != 0
 
 
-@pytest.mark.slow(budget=90, reason="a whole pytest session in a subprocess: 8 s alone, 38 s at load 14 (shelf-2rdv)")
+@pytest.mark.slow
 def test_the_golden_inputs_tests_pass_under_a_pre_push_hooks_environment() -> None:
     target = f"{HERE / 'test_inputs.py'}::test_a_skipped_step_names_its_receipt"
     done = subprocess.run(

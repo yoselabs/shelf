@@ -38,7 +38,7 @@ def _offending_statements(source: str) -> list[str]:
     return found
 
 
-@pytest.mark.slow(budget=60, reason="Parses and walks every package source AST to find SQL expiry ownership violations.")
+@pytest.mark.slow
 def test_sql_on_an_expiry_column_lives_only_in_the_ttl_cache_package() -> None:
     sources = [p for directory in member_paths(_ROOT).values() for p in (_ROOT / directory / "src").rglob("*.py") if _OWNER not in p.parts]
     assert sources, "no package sources found; the walk is vacuous"

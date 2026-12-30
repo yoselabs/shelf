@@ -4,6 +4,8 @@ AI-facing only: one line per contract-shape change, arrow notation.
 
 ## Unreleased
 
+- Document the single call-phase CPU limit, one isolated rerun and failure without a receipt; markers cannot raise the limit.
+
 - Agent templates → test paths relative to the Python project; preflight after the first implementation file and before reporting.
 
 ## 0.5.0
