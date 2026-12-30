@@ -335,7 +335,9 @@ def test_init_checks_all_planned_writes_before_mutation(tmp_path: Path, capsys: 
         pytest.skip("root bypasses mode permissions")
     root = _repo(
         tmp_path,
-        values=VALUES + '\n[profile]\nkind = "infrastructure"\ntraits = ["deployed"]\n\n[[module]]\npath = "."\nstack = "node"\n',
+        values=VALUES
+        + '\n[profile]\nkind = "infrastructure"\ntraits = ["deployed"]\n\n[[module]]\npath = "."\nstack = "node"\n'
+        + ('\n[[module]]\npath = "dotnet"\nstack = "dotnet"\n' if blocked == "tools" else ""),
     )
     (root / "pyproject.toml").write_text('[project]\nname = "example"\nversion = "0"\n')
     (root / "uv.lock").write_text("")
@@ -346,6 +348,9 @@ def test_init_checks_all_planned_writes_before_mutation(tmp_path: Path, capsys: 
     (root / ".npmrc").write_text("engine-strict=false\n")
     (root / "tools").mkdir()
     (root / "policy").mkdir()
+    if blocked == "tools":
+        (root / "dotnet").mkdir()
+        (root / "dotnet/App.csproj").write_text('<Project Sdk="Microsoft.NET.Sdk" />\n')
     if blocked in {"hooks", "beads", "mise"}:
         with (root / "pyproject.toml").open("a") as handle:
             handle.write("\n[tool.shelf-size]\ncode-file = 400\n")
@@ -360,7 +365,7 @@ def test_init_checks_all_planned_writes_before_mutation(tmp_path: Path, capsys: 
         assert not (root / ".config/blueprint/guards.just").exists()
     target = {
         "new-size-part": ".config/blueprint/guards.just",
-        "tools": "tools/check_dockerfile_pins.py",
+        "tools": "tools/check_coverage.py",
         "policy": "policy/compose.rego",
         "npmrc": ".npmrc",
         "pyproject": "pyproject.toml",

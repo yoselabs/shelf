@@ -16,6 +16,7 @@ from blueprint import (
     adoption_moves,
     code_files,
     comment_ban,
+    comment_sources,
     config,
     coverage_lint,
     escape_ledger,
@@ -28,9 +29,9 @@ from blueprint import (
     node_lint,
     parts_folder,
     pinned_render,
+    python_cleanup,
     ratchet,
     shelf_sources,
-    toolchain,
     upgrade_steps,
 )
 from blueprint.concerns.layout import structure
@@ -62,7 +63,7 @@ class Adopted:
 
 
 def _strippable(repo: Path) -> bool:
-    targets = comment_ban.code(repo)
+    targets = comment_sources.code(repo)
     return any(hit.replacement is not None for hit in comment_ban.scan(repo, targets, records_published=True))
 
 
@@ -111,15 +112,6 @@ def root_ruff(repo: Path, today: date) -> list[str]:
 
 def _tool(repo: Path, argv: list[str]) -> None:
     subprocess.run(argv, cwd=repo, capture_output=True, check=False, timeout=_TIMEOUT)
-
-
-def _python_fixes(repo: Path) -> None:
-    files = _python_targets(repo)
-    ruff = [*toolchain.for_stack(floor_ruff.STACK).argv(floor_ruff.NAME, repo)]
-    for at in range(0, len(files), _BATCH):
-        batch = files[at : at + _BATCH]
-        _tool(repo, [*ruff, "check", "--fix", "--exit-zero", "--quiet", "--no-force-exclude", *batch])
-        _tool(repo, [*ruff, "format", "--no-force-exclude", "--quiet", *batch])
 
 
 def _python_targets(repo: Path) -> list[str]:
@@ -305,8 +297,11 @@ def run(repo: Path, today: date, env: Mapping[str, str]) -> Adopted:
     written += pinned.written
     written += adoption_moves.describe_and_move(repo)
     published = comment_ban.publishes_records(repo)
-    written += comment_ban.fix(repo, comment_ban.code(repo), records_published=published)
-    _python_fixes(repo)
+    written += comment_ban.fix(repo, comment_sources.code(repo), records_published=published)
+    try:
+        python_cleanup.fix(repo, _python_targets(repo))
+    except ValueError as exc:
+        return Adopted(error=str(exc))
     if error := _biome_fixes(repo):
         return Adopted(error=error)
     adoption_moves.restore(repo, held)
@@ -315,6 +310,10 @@ def run(repo: Path, today: date, env: Mapping[str, str]) -> Adopted:
     written += adoption_moves.drop_dead_entries(repo)
     if error := _rebuild(repo) or _freeze(repo, today):
         return Adopted(error=error)
+    return _finish_adoption(repo, env, written)
+
+
+def _finish_adoption(repo: Path, env: Mapping[str, str], written: list[str]) -> Adopted:
     written += freeze_sizes(repo, env)
     code, said = _quiet(findings_baseline.baseline, repo, lock_it=True)
     if code:

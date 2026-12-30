@@ -1,14 +1,23 @@
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import pytest
 from blueprint.fix import Fix
 from blueprint.model import REGISTRY, Check, Context, fix_of
 
 from blueprint import apply, concerns
 
+if TYPE_CHECKING:
+    from blueprint.testing import Repo
+
 concerns.load()
 
 _FIXED_ROWS = (
+    "agents.bd-metrics-off",
+    "agents.session-hooks",
+    "stack.python-uv.python-pin",
+    "stack.python-uv.uv-version",
     "dev.session-declared",
     "stack.hidden-files",
     "stack.removed-config-keys",
@@ -38,6 +47,46 @@ def test_each_fixed_row_has_its_fix_in_the_registry(row_id: str) -> None:
 
 def test_a_row_without_a_fix_has_none() -> None:
     assert fix_of("gate.runner") is None
+
+
+@pytest.mark.parametrize("row_id", ["agents.bd-metrics-off", "agents.session-hooks"])
+def test_apply_fixes_backlog_agent_settings_only_after_approval(repo: Repo, row_id: str) -> None:
+    repo.write(".beads/config.yaml", "")
+    repo.write(".claude/settings.json", '{"env":{"OWN":"kept"},"permissions":{"allow":["Bash(ls)"]}}\n')
+    before = (repo.root / ".claude/settings.json").read_text()
+    shown = apply.apply(repo.root, row_id, yes=False, env=repo.env)
+    assert shown.diff
+    assert (repo.root / ".claude/settings.json").read_text() == before
+    assert apply.apply(repo.root, row_id, yes=True, env=repo.env).applied
+    assert '"kept"' in (repo.root / ".claude/settings.json").read_text()
+    assert "Bash(ls)" in (repo.root / ".claude/settings.json").read_text()
+    assert not apply.apply(repo.root, row_id, yes=True, env=repo.env).applied
+
+
+@pytest.mark.parametrize("row_id", ["stack.python-uv.python-pin", "stack.python-uv.uv-version"])
+@pytest.mark.parametrize("uv_table", ["", "\n[tool.uv] # retained table\n", "\n[tool.uv]"])
+def test_apply_uses_existing_tool_pins_and_keeps_manifest_comments(repo: Repo, row_id: str, uv_table: str) -> None:
+    repo.write("pyproject.toml", '[project]\nname="app"\nrequires-python=">=3.12"\n# retained\n' + uv_table)
+    repo.write("uv.lock", "")
+    repo.write("mise.toml", '[tools]\npython="3.12.9"\nuv="0.13.0"\n')
+    shown = apply.apply(repo.root, row_id, yes=False, env=repo.env)
+    assert shown.diff
+    assert not (repo.root / ".python-version").exists()
+    assert apply.apply(repo.root, row_id, yes=True, env=repo.env).applied
+    assert "# retained" in (repo.root / "pyproject.toml").read_text()
+    assert not apply.apply(repo.root, row_id, yes=True, env=repo.env).applied
+
+
+@pytest.mark.parametrize("pins", ["", '[tools]\npython="3.11.9"\nuv=">=0.13"\n'])
+@pytest.mark.parametrize("row_id", ["stack.python-uv.python-pin", "stack.python-uv.uv-version"])
+def test_apply_does_not_choose_unpinned_or_incompatible_tool_versions(repo: Repo, pins: str, row_id: str) -> None:
+    manifest = '[project]\nname="app"\nrequires-python=">=3.12"\n'
+    repo.write("pyproject.toml", manifest)
+    repo.write("uv.lock", "")
+    repo.write("mise.toml", pins)
+    assert not apply.apply(repo.root, row_id, yes=True, env=repo.env).applied
+    assert (repo.root / "pyproject.toml").read_text() == manifest
+    assert not (repo.root / ".python-version").exists()
 
 
 def test_a_row_fix_runs_through_the_registry(monkeypatch: pytest.MonkeyPatch) -> None:

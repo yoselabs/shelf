@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Upgrades need less hand repair: the uv tool check reads the Python project's own lockfile; the unused Dockerfile pin checker is no longer copied and apply removes a clean, unused copy; apply repairs the Python pin, uv version floor, bd metrics and session hooks; the shelf-sources remedy names the manifest edits.
+- Docstrings with a reader that resolves to them (`__doc__`, `getdoc`, help text, CLI, tool and model descriptions) produce no comment-ban or docstring-style finding, and autofix restores the file rather than change one. Rule names and frozen counts are unchanged.
+- A release is compared on ogy too, against each repo's origin/main; every changed verdict needs one line per repo and an "Affected repos" entry here; each release writes a record with smoke, corpus, check-all time and deviations.
 - `blueprint apply` plans and writes missing `[[module]]` declarations for adopted repos with rule-floor records and no modules, without repeating first adoption. Existing declarations remain unchanged; normal approval and uncommitted-file protections apply.
 - Clarify fixture moves: inline-silencer and banned-construct checks follow ordinary code into `evals/**/fixtures/**` until the move lands on main. Land the move first. Exact renames cannot establish that code is never imported or executed, so the existing guard remains unchanged.
 

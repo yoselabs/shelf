@@ -4,6 +4,7 @@ import ast
 import importlib.util
 import sys
 import sysconfig
+from contextlib import nullcontext
 from datetime import date
 from typing import TYPE_CHECKING
 
@@ -13,7 +14,18 @@ from hypothesis import given
 from hypothesis import strategies as st
 from pydantic import TypeAdapter
 
-from blueprint import adoption_moves, code_files, comment_ban, comment_directives, comment_frozen, schema_types
+from blueprint import (
+    adoption_moves,
+    code_files,
+    comment_ban,
+    comment_directives,
+    comment_frozen,
+    comment_sources,
+    findings,
+    gate_fix,
+    python_cleanup,
+    schema_types,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -24,7 +36,7 @@ if TYPE_CHECKING:
 
 def _rules(repo: Repo, name: str, text: str) -> list[str]:
     repo.write(name, text)
-    return [hit.rule for hit in comment_ban.scan(repo.root, comment_ban.code(repo.root), records_published=True)]
+    return [hit.rule for hit in comment_ban.scan(repo.root, comment_sources.code(repo.root), records_published=True)]
 
 
 @pytest.mark.parametrize(
@@ -85,7 +97,7 @@ def test_a_rendered_file_and_an_untracked_ignored_file_are_left_out(repo: Repo) 
     repo.write("out/a.py", "# why\n")
     repo.write(".ignore", "kept.py\n")
     repo.write("kept.py", "# why\n")
-    assert [h.path for h in comment_ban.scan(repo.root, comment_ban.code(repo.root), records_published=True)] == ["kept.py"]
+    assert [h.path for h in comment_ban.scan(repo.root, comment_sources.code(repo.root), records_published=True)] == ["kept.py"]
 
 
 def test_the_fix_removes_without_changing_behaviour(repo: Repo) -> None:
@@ -131,7 +143,7 @@ def test_a_folder_the_owner_excepted_from_detection_is_left_alone(repo: Repo) ->
     )
     repo.write("cases/a.py", "# part of the fixture\n")
     repo.write("b.py", "# why\n")
-    assert [hit.path for hit in comment_ban.scan(repo.root, comment_ban.code(repo.root), records_published=True)] == ["b.py"]
+    assert [hit.path for hit in comment_ban.scan(repo.root, comment_sources.code(repo.root), records_published=True)] == ["b.py"]
 
 
 def test_cutting_prose_keeps_every_directive_in_order() -> None:
@@ -312,7 +324,7 @@ def test_a_node_modules_declared_build_output_is_generated_so_no_linter_reads_it
     repo.write(".config/blueprint.toml", '[[module]]\npath = "ui"\nstack = "node"\nbuild = "served"\n')
     repo.write("served/app.js", "// bundled\nexport const x = 1;\n")
     repo.write("ui/src/a.js", "export const x = 1;\n")
-    assert "served/app.js" not in comment_ban.code(repo.root)
+    assert "served/app.js" not in comment_sources.code(repo.root)
     assert "served/app.js" not in (code_files.listed(repo.root, code_files.NODE) or [])
     assert "ui/src/a.js" in (code_files.listed(repo.root, code_files.NODE) or [])
 
@@ -332,7 +344,7 @@ _RECORD = 'from dataclasses import dataclass\n\n\n@dataclass\nclass A:\n    """D
 def test_a_record_docstring_goes_at_adoption_only_where_no_code_can_publish_it(repo: Repo, elsewhere: str, *, removed: bool) -> None:
     repo.write("a.py", _RECORD)
     repo.write("b.py", elsewhere)
-    comment_ban.fix(repo.root, comment_ban.code(repo.root), records_published=comment_ban.publishes_records(repo.root))
+    comment_ban.fix(repo.root, comment_sources.code(repo.root), records_published=comment_ban.publishes_records(repo.root))
     assert ('"""Doc."""' not in (repo.root / "a.py").read_text(encoding="utf-8")) is removed
 
 
@@ -398,7 +410,7 @@ def test_a_schema_docstring_that_cannot_move_is_frozen_and_only_shrinks(repo: Re
     repo.commit()
 
     def left() -> list[str]:
-        hits = comment_ban.scan(repo.root, comment_ban.code(repo.root), records_published=True)
+        hits = comment_ban.scan(repo.root, comment_sources.code(repo.root), records_published=True)
         return [hit.path for hit in comment_frozen.unfrozen(repo.root, hits, date(2026, 12, 25))]
 
     assert left() == ["a.py"]
@@ -415,7 +427,7 @@ def test_sample_data_comments_are_left_and_a_fixtures_folder_elsewhere_is_ordina
     repo.commit()
 
     def left() -> list[str]:
-        hits = comment_ban.scan(repo.root, comment_ban.code(repo.root), records_published=True)
+        hits = comment_ban.scan(repo.root, comment_sources.code(repo.root), records_published=True)
         return [f"{hit.path}:{hit.line}" for hit in comment_frozen.unfrozen(repo.root, hits, date(2026, 12, 26))]
 
     assert left() == ["src/fixtures/b.py:1"]
@@ -435,3 +447,189 @@ def test_the_call_that_keeps_every_docstring_is_named_before_what_it_keeps(repo:
 def test_last_name_is_the_name_behind_any_calls_and_subscripts(name: str, wraps: list[str]) -> None:
     node = ast.parse(f"pkg.{name}{''.join(wraps)}", mode="eval").body
     assert schema_types.last_name(node) == name
+
+
+@pytest.mark.parametrize(
+    "reader",
+    [
+        "import package\nassert package.__doc__ == 'Published usage.'\n",
+        "from inspect import getdoc as documentation\nimport package\nassert documentation(package) == 'Published usage.'\n",
+        "import package\nassert getattr(package, '__doc__') == 'Published usage.'\n",
+        "import package\nassert vars(package)['__doc__'] == 'Published usage.'\n",
+        "from package import __doc__ as text\nassert text == 'Published usage.'\n",
+        "import package\nalias = package\nassert alias.__doc__ == 'Published usage.'\n",
+    ],
+)
+def test_cleanup_keeps_package_text_consumed_only_by_a_cross_file_test(repo: Repo, reader: str) -> None:
+    source = '"""Published usage."""\nVALUE = 1\n'
+    repo.write("package/__init__.py", source)
+    repo.write("tests/test_package.py", reader)
+    comment_ban.fix(repo.root, {"package/__init__.py": code_files.PYTHON}, records_published=True)
+    after = (repo.root / "package/__init__.py").read_text()
+    assert ast.get_docstring(ast.parse(after), clean=False) == "Published usage."
+    assert after == source
+    assert not comment_ban.scan(repo.root, comment_sources.code(repo.root), records_published=True)
+
+
+@pytest.mark.parametrize(
+    ("source", "reader"),
+    [
+        ('"""Published usage."""\nVALUE = 1\n', "import argparse\nimport package\nargparse.ArgumentParser(description=package.__doc__)\n"),
+        (
+            'def run():\n    """Published usage."""\n    return 1\n',
+            "from inspect import getdoc\nfrom package import run\nassert getdoc(run) == 'Published usage.'\n",
+        ),
+        ('from click import command as exposed\n@exposed()\ndef run():\n    """Published usage."""\n    return 1\n', ""),
+        (
+            'from fastmcp import FastMCP\nserver = FastMCP("test")\n@server.tool()\ndef run():\n    """Published usage."""\n    return 1\n',
+            "",
+        ),
+        ('from typer import Typer\napp = Typer()\n@app.command()\ndef run():\n    """Published usage."""\n    return 1\n', ""),
+        ('from pydantic import BaseModel as Model\nclass Query(Model):\n    """Published usage."""\n    value: str\n', ""),
+        (
+            (
+                "from pydantic import BaseModel, ConfigDict\nclass Query(BaseModel):\n"
+                '    model_config = ConfigDict(use_attribute_docstrings=True)\n    value: str\n    """Published usage."""\n'
+            ),
+            "",
+        ),
+        (
+            'def run():\n    """Published usage."""\n    return 1\n',
+            'from verbs._cli import Cli\nfrom package import run\ncli = Cli({"run": (None, run)})\n',
+        ),
+    ],
+)
+def test_cleanup_keeps_published_help_and_schema_text(repo: Repo, source: str, reader: str) -> None:
+    repo.write("package.py", source)
+    repo.write("reader.py", reader)
+    comment_ban.fix(repo.root, comment_sources.code(repo.root), records_published=True)
+    assert (repo.root / "package.py").read_text() == source
+    assert not comment_ban.scan(repo.root, comment_sources.code(repo.root), records_published=True)
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'from external import decorate\n@decorate\ndef run():\n    """Published usage."""\n    return 1\n',
+        'from external import Model\nclass Query(Model):\n    """Published usage."""\n    value: str\n',
+    ],
+)
+def test_unknown_consumers_keep_the_original_ban_rules(repo: Repo, source: str) -> None:
+    repo.write("package.py", source)
+    hits = comment_ban.scan(repo.root, comment_sources.code(repo.root), records_published=True)
+    assert [hit.rule for hit in hits] == ["py-no-docstring"]
+    comment_ban.fix(repo.root, comment_sources.code(repo.root), records_published=True)
+    assert "Published usage." not in (repo.root / "package.py").read_text()
+
+
+def test_ast_equality_without_docstrings_does_not_prove_published_help_equal(repo: Repo) -> None:
+    source = 'def run():\n    """Published usage."""\n    return 1\n'
+    repo.write("package.py", source)
+    repo.write("reader.py", "from package import run\nprint(run.__doc__)\n")
+    comment_ban.fix(repo.root, comment_sources.code(repo.root), records_published=True)
+    after = (repo.root / "package.py").read_text()
+    old_tree, new_tree = ast.parse(source), ast.parse(after)
+    old_function, new_function = old_tree.body[0], new_tree.body[0]
+    assert isinstance(old_function, ast.FunctionDef)
+    assert isinstance(new_function, ast.FunctionDef)
+    old_help, new_help = ast.get_docstring(old_function), ast.get_docstring(new_function)
+    for function in (old_function, new_function):
+        if ast.get_docstring(function) is not None:
+            function.body.pop(0)
+    assert ast.dump(old_tree) == ast.dump(new_tree)
+    assert new_help == old_help
+
+
+def test_published_usage_is_not_required_to_be_rewritten_in_imperative_mood(repo: Repo) -> None:
+    repo.write("ruff.toml", '[lint]\nselect = ["D401"]\n')
+    repo.write("package.py", 'def run():\n    """Returns the published usage."""\n    return 1\n')
+    repo.write("reader.py", "from package import run\nprint(run.__doc__)\n")
+    found = findings.ruff(repo.root, repo.root, ["package.py"])
+    assert not found.failed
+    assert not found.lines
+    repo.write("reader.py", "")
+    assert ("ruff:D401", "package.py") in findings.ruff(repo.root, repo.root, ["package.py"]).lines
+
+
+@pytest.mark.parametrize(
+    ("rule", "text"),
+    [("D400", '"""Published usage"""'), ("D210", '""" Published usage. """'), ("D200", '"""\n    Published usage.\n    """')],
+)
+@pytest.mark.parametrize("surface", ["adoption", "changed-files"])
+def test_lint_autofix_preserves_consumed_text_verbatim(repo: Repo, rule: str, text: str, surface: str) -> None:
+    repo.write("ruff.toml", f'[lint]\nselect = ["{rule}"]\n')
+    repo.commit()
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    path = repo.write("package.py", f"def run():\n    {text}\n    return 1\n")
+    repo.write("reader.py", "from package import run\nprint(run.__doc__)\n")
+    before_function = ast.parse(path.read_text()).body[0]
+    assert isinstance(before_function, ast.FunctionDef)
+    before = ast.get_docstring(before_function, clean=False)
+    if surface == "adoption":
+        refusal = pytest.raises(ValueError, match="restored files whose consumed docstrings changed") if rule == "D210" else nullcontext()
+        with refusal:
+            python_cleanup.fix(repo.root, ["package.py"])
+    else:
+        assert gate_fix.fix(repo.root) == (1 if rule == "D210" else 0)
+    after_function = ast.parse(path.read_text()).body[0]
+    assert isinstance(after_function, ast.FunctionDef)
+    assert ast.get_docstring(after_function, clean=False) == before
+
+
+def test_a_reader_does_not_exempt_unconsumed_text_or_comments(repo: Repo) -> None:
+    repo.write("package.py", 'def run():\n    """Published usage."""\n    return 1\n')
+    repo.write("unused.py", '# explanation\ndef unused():\n    """Unused prose."""\n    return 2\n')
+    repo.write("reader.py", "from package import run\nprint(run.__doc__)\n")
+    comment_ban.fix(repo.root, comment_sources.code(repo.root), records_published=True)
+    assert (repo.root / "unused.py").read_text() == "def unused():\n    return 2\n"
+    assert '"""Published usage."""' in (repo.root / "package.py").read_text()
+
+
+@pytest.mark.parametrize(
+    "reader", ["", "from external import register\nimport package\nregister(package)\n", "broken (\n", "print(missing.__doc__)\n"]
+)
+def test_unresolved_readers_and_exports_do_not_exempt_unrelated_text(repo: Repo, reader: str) -> None:
+    repo.write("src/package/api.py", 'def run():\n    """Returns a result."""\n    return 1\n')
+    repo.write("reader.py", reader)
+    hits = comment_ban.scan(repo.root, comment_sources.code(repo.root), records_published=True)
+    assert [h.rule for h in hits] == ["py-no-docstring"]
+
+
+def _public_values(path: Path) -> tuple[object, ...]:
+    spec = importlib.util.spec_from_file_location("consumed_help", path)
+    assert spec
+    assert spec.loader
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[module.__name__] = module
+    try:
+        spec.loader.exec_module(module)
+        return module.run.__doc__, module.parser.format_help(), module.Query.model_json_schema()
+    finally:
+        del sys.modules[module.__name__]
+
+
+def test_cleanup_preserves_actual_argparse_help_and_pydantic_schema(repo: Repo) -> None:
+    source = (
+        "import argparse\nfrom pydantic import BaseModel, ConfigDict\n\n"
+        'def run():\n    """Returns the published usage."""\n    return 1\n\n'
+        'parser = argparse.ArgumentParser(prog="example", description=run.__doc__)\n\n'
+        'class Query(BaseModel):\n    """A published query."""\n'
+        "    model_config = ConfigDict(use_attribute_docstrings=True)\n"
+        '    value: str\n    """The exact field description."""\n'
+    )
+    path = repo.write("a.py", source)
+    before = _public_values(path)
+    assert "Returns the published usage." in str(before[1])
+    assert "The exact field description." in str(before[2])
+    comment_ban.fix(repo.root, comment_sources.code(repo.root), records_published=True)
+    assert _public_values(path) == before
+
+
+@pytest.mark.parametrize("settings", ["", "    model_config = ConfigDict(use_attribute_docstrings=False)\n"])
+def test_field_prose_that_the_model_does_not_consume_is_still_removed(repo: Repo, settings: str) -> None:
+    repo.write(
+        "a.py",
+        f'from pydantic import BaseModel, ConfigDict\nclass Query(BaseModel):\n{settings}    value: str\n    """Unused prose."""\n',
+    )
+    comment_ban.fix(repo.root, comment_sources.code(repo.root), records_published=True)
+    assert "Unused prose." not in (repo.root / "a.py").read_text()

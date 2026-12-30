@@ -8,7 +8,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import readonly_allowlist, workspace_init
+from blueprint import json_layout, readonly_allowlist, workspace_init
 from blueprint.concerns.agents import settings_json
 from blueprint.concerns.agents.allowlist import gate_rules
 from blueprint.fix import Fix
@@ -269,7 +269,7 @@ def _session_start_hook(ctx: Context) -> Fix | None:
     def add(text: str) -> str:
         data = json.loads(text)
         data.setdefault("hooks", {}).setdefault("SessionStart", []).append(entry)
-        return json.dumps(data, indent=settings_json.json_indent(text), ensure_ascii=False) + ("\n" if text.endswith("\n") else "")
+        return json.dumps(data, indent=json_layout.json_indent(text), ensure_ascii=False) + ("\n" if text.endswith("\n") else "")
 
     return Fix(edits={settings_json.SETTINGS: add})
 

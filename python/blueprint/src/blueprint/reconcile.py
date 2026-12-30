@@ -5,7 +5,9 @@ import re
 import subprocess
 from typing import TYPE_CHECKING
 
-from blueprint import agents_docs, gate_graph, parts_folder, render
+from blueprint import agents_docs, gate_graph, hook_config, parts_folder, render
+from blueprint.model import Context
+from blueprint.profile import detect, load_state
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -54,7 +56,7 @@ def _import_diff(repo: Path, names: list[str]) -> str:
 
 
 def candidates(repo: Path) -> dict[str, str]:
-    legacy = [*render.legacy_parts(repo), *agents_docs.legacy_docs(repo)]
+    legacy = [*render.legacy_parts(repo), *agents_docs.legacy_docs(repo), *_unused_recipes(repo)]
     rendered = {**render.parts(repo), **agents_docs.rendered(repo)[0]} if legacy else {}
     found: dict[str, str] = {}
     for name in _recoverable(repo, legacy) if legacy else []:
@@ -66,6 +68,17 @@ def candidates(repo: Path) -> dict[str, str]:
         if imports := _import_diff(repo, [name]):
             found[name] += "\n" + imports
     return found
+
+
+def _unused_recipes(repo: Path) -> list[str]:
+    name = "tools/check_dockerfile_pins.py"
+    path = repo / name
+    if not path.is_file():
+        return []
+    ctx = Context(repo=repo, profile=detect(repo, load_state(repo)))
+    gate = gate_graph.load(ctx)
+    commands = (gate.text if gate is not None else "") + (hook_config.read(ctx) or "")
+    return [] if name in commands else [name]
 
 
 def remove(repo: Path, names: list[str]) -> list[str]:

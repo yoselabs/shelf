@@ -104,7 +104,7 @@ def test_the_whole_registry_agrees_with_a_full_judgment_after_a_write(repo: Repo
 
 
 def test_a_plan_that_writes_nothing_judges_once(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    repo.write("pyproject.toml", PY)
+    repo.write("pyproject.toml", PY + '\n[tool.uv]\nrequired-version = ">=0.13.13"\n')
     repo.write("uv.lock", "version = 1\n")
     repo.commit()
     calls: list[object] = []
@@ -118,5 +118,6 @@ def test_a_plan_that_writes_nothing_judges_once(repo: Repo, monkeypatch: pytest.
     first = status.judged(repo.root, repo.env, audit=False, concern=None)
     status.apply(repo.root, repo.env, status.build(repo.root, repo.env, first.run, first.fixable).digest)
     calls.clear()
-    status.judged(repo.root, repo.env, audit=False, concern=None)
+    second = status.judged(repo.root, repo.env, audit=False, concern=None)
+    assert not status.build(repo.root, repo.env, second.run, second.fixable).writes
     assert len(calls) == 1

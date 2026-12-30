@@ -8,7 +8,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from blueprint import approvals, code_files, escape_ledger, escape_scan, floor, toolchain
+from blueprint import approvals, code_files, comment_sources, escape_ledger, escape_scan, floor, toolchain
 from blueprint.tools import floor_biome, floor_pyrefly, floor_ruff, floor_tsc
 from blueprint.tools import ruff as ruff_tool
 
@@ -73,6 +73,11 @@ def read_report(
         entries = items(done.stdout)
     except (ValueError, KeyError, TypeError):
         return Found(tool, {}, warnings, failed=(done.stderr or done.stdout).strip() or f"exit {done.returncode}")
+    if tool == RUFF and any(rule.startswith("D") for rule, _, _, _ in entries):
+        read = comment_sources.consumption(repo)
+        entries = [
+            entry for entry in entries if not entry[0].startswith("D") or not read.protects(_repo_path(repo, folder, entry[1]), entry[2])
+        ]
     paths = [_repo_path(repo, folder, name) for _, name, _, _ in entries]
     authored = set(code_files.authored(paths, repo)) if tool in {RUFF, PYREFLY, floor_tsc.NAME} else set(paths)
     lines: dict[Key, list[str]] = {}

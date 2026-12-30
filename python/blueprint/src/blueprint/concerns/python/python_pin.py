@@ -2,14 +2,18 @@ from __future__ import annotations
 
 import fnmatch
 import re
+from functools import partial
 from typing import TYPE_CHECKING
 
+from blueprint.fix import Fix
 from blueprint.model import FixedBy, Sub, check, check_each, dockerfiles, failing, not_applicable, not_set_up, passing, toml_table, walk
 from blueprint.tools import mise as mise_tool
 from blueprint.tools import uv as uv_tool
 
 if TYPE_CHECKING:
-    from blueprint.model import Context, Finding
+    from collections.abc import Callable
+
+    from blueprint.model import Context, Finding, Profile
 
 _STACK = "python-uv"
 _PIN = re.compile(r"^(\d+)\.(\d+)(?:\.\d+(?:(?:a|b|rc)\d+)?)?$")
@@ -17,11 +21,47 @@ _LOWER = re.compile(r">=\s*(\d+)\.(\d+)")
 _UV_IMAGE = re.compile(r"--from=ghcr\.io/astral-sh/uv(?::([^\s@/]+))?")
 
 
+def _with_uv_floor(text: str, version: str) -> str:
+    line = f'required-version = ">={version}"\n'
+    header = re.search(r"(?m)^\[tool\.uv\][ \t]*(?:#.*)?(?:\n|$)", text)
+    if header is None:
+        return text.rstrip() + "\n\n[tool.uv]\n" + line
+    prefix = text[: header.end()]
+    return prefix + ("" if prefix.endswith("\n") else "\n") + line + text[header.end() :]
+
+
+def _python_version_fix(ctx: Context) -> Fix | None:
+    creates: dict[str, str] = {}
+    version = _mise_pin(ctx, "python")
+    ranges = _ranges(ctx)
+    if (
+        ctx.read(ctx.py(".python-version")) is None
+        and _PIN.fullmatch(version)
+        and all(
+            "<" not in spec and (low := _lower(spec)) is not None and tuple(map(int, version.split(".")[:2])) >= low
+            for spec in ranges.values()
+        )
+    ):
+        creates[ctx.py(".python-version")] = version + "\n"
+    return Fix(creates=creates) if creates else None
+
+
+def _uv_version_fix(ctx: Context) -> Fix | None:
+    edits: dict[str, Callable[[str], str]] = {}
+    if _uv_version(ctx).verdict.is_bad and (pinned := _uv_pin(ctx)) is not None:
+        if ctx.read(ctx.py(uv_tool.CONFIG)) is not None:
+            edits[ctx.py(uv_tool.CONFIG)] = lambda text: f'required-version = ">={pinned[0]}"\n' + text
+        else:
+            edits[ctx.py("pyproject.toml")] = partial(_with_uv_floor, version=pinned[0])
+    return Fix(edits=edits) if edits else None
+
+
 def _ranges(ctx: Context) -> dict[str, str]:
     root = ctx.toml(ctx.py("pyproject.toml"))
     found = {".": str(toml_table(root, "project").get("requires-python", ""))}
     members = toml_table(root, "tool", "uv", "workspace").get("members", [])
-    patterns: list[str] = [str(m) for m in members] if isinstance(members, list) else []
+    entries: list[object] = members if isinstance(members, list) else []
+    patterns = [str(m) for m in entries]
     base = ctx.path(ctx.py_folder())
     for path in walk(base, "pyproject.toml"):
         folder = path.parent.relative_to(base).as_posix()
@@ -82,9 +122,14 @@ def _uv_version(ctx: Context) -> Finding:
     )
 
 
+def _mise_pin(ctx: Context, name: str) -> str:
+    tools = toml_table(ctx.toml(mise_tool.CONFIG), "tools")
+    spec = tools.get(name)
+    return str(toml_table(tools, name).get("version", "")) if isinstance(spec, dict) else str(spec or "")
+
+
 def _uv_pin(ctx: Context) -> tuple[str, str] | None:
-    spec = toml_table(ctx.toml(mise_tool.CONFIG), "tools").get("uv")
-    version = str(spec.get("version", "")) if isinstance(spec, dict) else str(spec or "")
+    version = _mise_pin(ctx, "uv")
     return (version, mise_tool.CONFIG) if re.match(r"^\d+\.\d+\.\d+$", version) else None
 
 
@@ -117,15 +162,40 @@ _ROWS = {
 }
 
 
+def _python_uv(profile: Profile) -> bool:
+    return _STACK in profile.stacks
+
+
+@check(
+    "stack.python-uv.python-pin",
+    _ROWS["python-pin"],
+    layer="stack",
+    applies=_python_uv,
+    applies_when="the python-uv stack is detected",
+    fix=_python_version_fix,
+)
+def python_version(ctx: Context) -> Finding:
+    return _pin(ctx)[1]
+
+
+@check(
+    "stack.python-uv.uv-version",
+    _ROWS["uv-version"],
+    layer="stack",
+    applies=_python_uv,
+    applies_when="the python-uv stack is detected",
+    fix=_uv_version_fix,
+)
+def uv_version(ctx: Context) -> Finding:
+    return _uv_version(ctx)
+
+
 @check_each("stack.python-pin", "python-uv repos pin Python and uv once, honestly, and images read the pins", layer="stack")
 def python_pin(ctx: Context) -> list[Sub]:
     if _STACK not in ctx.profile.stacks:
         return []
-    pin_finding = _pin(ctx)[1]
     findings = {
-        "python-pin": pin_finding,
         "python-range": _range(ctx),
-        "uv-version": _uv_version(ctx),
         "uv-images": _uv_images(ctx),
     }
     return [Sub(f"stack/{_STACK}", f"stack.{_STACK}.{row}", _ROWS[row], finding) for row, finding in findings.items()]

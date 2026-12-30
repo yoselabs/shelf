@@ -51,7 +51,6 @@ if TYPE_CHECKING:
 
 RECIPES = init_hooks.RECIPES
 RECIPE_TARGETS = {
-    "dockerfile": (("check_dockerfile_pins.py", "tools/check_dockerfile_pins.py"),),
     "compose": (("compose_policy.rego", "policy/compose.rego"),),
     "dotnet": (("check_coverage.py", "tools/check_coverage.py"),),
     "godot": (("check_godot.py", "tools/check_godot.py"), ("godot-test.just", "tools/godot-test.just")),

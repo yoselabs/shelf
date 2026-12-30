@@ -10,7 +10,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, NotRequired, TypedDict
 
-from blueprint import approvals, code_files, comment_directives, comment_frozen, config, floor, schema_types
+from blueprint import approvals, code_files, comment_directives, comment_frozen, comment_sources, docstring_consumption, schema_types
 
 if TYPE_CHECKING:
     import re
@@ -19,7 +19,6 @@ if TYPE_CHECKING:
 
 RULES = Path(__file__).resolve().parent / "ast_rules"
 APPROVAL_PREFIX = "ban:"
-_RENDERED = ".config/blueprint/"
 _BATCH = 400
 _TIMEOUT = 600.0
 _SILENCE = "ast-grep-ignore"
@@ -71,51 +70,6 @@ class Hit:
     start: int
     end: int
     replacement: str | None
-
-
-def _listed(repo: Path) -> list[str]:
-    done = subprocess.run(
-        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-        cwd=repo,
-        capture_output=True,
-        check=False,
-        timeout=_TIMEOUT,
-    )
-    if done.returncode:
-        message = "git cannot list the files of this repository"
-        raise ValueError(message)
-    return sorted({n for n in done.stdout.decode(errors="surrogateescape").split("\0") if n})
-
-
-def _file_language(repo: Path, rel: str) -> str | None:
-    path = repo / rel
-    if not path.is_file() or path.is_symlink():
-        return None
-    suffix = PurePosixPath(rel).suffix.lower()
-    if suffix:
-        return comment_directives.RULES.suffixes.get(suffix)
-    with path.open("rb") as handle:
-        first = handle.readline(200)
-    return next((language for pattern, language in comment_directives.RULES.shebangs if pattern.match(first)), None)
-
-
-def _generated(repo: Path) -> tuple[str, ...]:
-    if not config.manifest(repo).is_file():
-        return ()
-    return tuple(o.rstrip("/") for g in config.tool(repo)[0].gate.generated for o in g.outputs)
-
-
-def code(repo: Path, files: Sequence[str] | None = None) -> dict[str, str]:
-    made = (*_generated(repo), *code_files.built(repo))
-    skipped = floor.fixtures(repo, approvals.local_today())
-    out: dict[str, str] = {}
-    for rel in _listed(repo) if files is None else files:
-        if rel.startswith(_RENDERED) or floor.under(rel, made) or floor.under(rel, skipped):
-            continue
-        language = _file_language(repo, rel)
-        if language is not None:
-            out[rel] = language
-    return out
 
 
 def _ast_grep() -> str:
@@ -221,7 +175,7 @@ def _read_by_the_launcher(repo: Path, found: _Match) -> bool:
 
 
 def publishes_records(repo: Path) -> bool:
-    sources = {rel: (repo / rel).read_bytes() for rel, language in code(repo).items() if language == code_files.PYTHON}
+    sources = {rel: (repo / rel).read_bytes() for rel, language in comment_sources.code(repo).items() if language == code_files.PYTHON}
     return schema_types.publishes_records(sources)
 
 
@@ -229,8 +183,11 @@ def _published(repo: Path, targets: dict[str, str], hits: list[Hit], *, records_
     languages = {targets[h.path] for h in hits if h.rule in _DOCSTRING_RULES}
     if not languages:
         return hits
-    sources = {rel: (repo / rel).read_bytes() for rel, language in targets.items() if language in languages}
+    sources = {
+        rel: (repo / rel).read_bytes() for rel, language in {**comment_sources.code(repo), **targets}.items() if language in languages
+    }
     kept, refused, unread = schema_types.docstrings_of(sources)
+    read = docstring_consumption.analyze(sources)
     out: list[Hit] = []
     for hit in hits:
         place = (hit.path, hit.line)
@@ -245,6 +202,8 @@ def _published(repo: Path, targets: dict[str, str], hits: list[Hit], *, records_
                     replacement=None,
                 )
             )
+        elif place in read.consumed:
+            continue
         elif place in refused and records_published:
             out.append(replace(hit, rule=_SCHEMA[0], message=_SCHEMA[1], replacement=None))
         elif place not in kept:
@@ -332,7 +291,7 @@ def fix(repo: Path, targets: dict[str, str], *, records_published: bool) -> list
 def judge(repo: Path, files: Sequence[str] | None = None) -> int:
     try:
         today = approvals.local_today()
-        hits = over(repo, scan(repo, code(repo, files), records_published=True), today)
+        hits = over(repo, scan(repo, comment_sources.code(repo, files), records_published=True), today)
         found = blocking_first(comment_frozen.unfrozen(repo, hits, today))
     except ValueError as exc:
         sys.stderr.write(f"comments: {exc}\n")
@@ -349,9 +308,9 @@ def judge(repo: Path, files: Sequence[str] | None = None) -> int:
 def command(repo: Path, *, fix_them: bool) -> int:
     if fix_them:
         try:
-            for rel in fix(repo, code(repo), records_published=True):
+            for rel in fix(repo, comment_sources.code(repo), records_published=True):
                 sys.stdout.write(f"fixed {rel}\n")
-            if held(scan(repo, code(repo), records_published=True)):
+            if held(scan(repo, comment_sources.code(repo), records_published=True)):
                 sys.stdout.write("no docstring was removed: a call below reads one. Give each such call its text, then run --fix again\n")
         except ValueError as exc:
             sys.stderr.write(f"comments: {exc}\n")

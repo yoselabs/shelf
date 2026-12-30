@@ -30,6 +30,7 @@ if TYPE_CHECKING:
 CORPUS = repository(Path(__file__).resolve().parents[2]) / ".config" / "corpus-diff" / "corpus.toml"
 RUN_TIMEOUT = 300.0
 JOBS = 4
+CONSUMERS = ("a2kay", "ogy")
 
 
 def git(repo: Path, *args: str) -> str:
@@ -54,19 +55,47 @@ def export_src(repo: Path, rev: str, into: Path) -> Path:
     return into / src
 
 
-_JUDGE = "import sys, pathlib; from blueprint import report, runner; print(report.as_json(runner.run(pathlib.Path(sys.argv[1]))))"
+_JUDGE = """
+import sys, pathlib, tomllib
+from blueprint import config, report, runner
+repo = pathlib.Path(sys.argv[1])
+path = repo / '.config/blueprint.toml'
+if repo.name in sys.argv[2:] and not path.is_file():
+    raise FileNotFoundError(f'{path}: required consumer config is missing')
+if path.is_file():
+    _, unknown = config.parse_state(tomllib.loads(path.read_text(encoding='utf-8')))
+    if unknown:
+        raise ValueError(f'{path}: invalid config: ' + ', '.join(item.path for item in unknown))
+print(report.as_json(runner.run(repo)))
+"""
+
+
+def export_consumer(repo: Path, into: Path) -> None:
+    commit = git(repo, "rev-parse", "origin/main^{commit}").strip()
+    git(repo, "clone", "--quiet", "--shared", "--no-checkout", str(repo.resolve()), str(into))
+    git(into, "-c", "core.hooksPath=/dev/null", "checkout", "--quiet", "--detach", commit)
+    git(into, "update-ref", "refs/remotes/origin/main", commit)
 
 
 def start(src: Path, target: Path) -> subprocess.Popen[str]:
     git_dir = Path(shutil.which("git") or "/usr/bin/git").parent
-    env = {"PATH": f"/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin:{git_dir}", "PYTHONPATH": str(src), "HOME": str(Path.home())}
-    argv = [sys.executable, "-c", _JUDGE, str(target)]
-    return subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True, env=env)
+    env = {
+        "PATH": f"/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin:{git_dir}",
+        "PYTHONPATH": str(src),
+        "HOME": str(target),
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "GIT_CONFIG_NOSYSTEM": "1",
+    }
+    argv = [sys.executable, "-c", _JUDGE, str(target), *CONSUMERS]
+    return subprocess.Popen(argv, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
 
 
 def finish(proc: subprocess.Popen[str]) -> dict[str, str] | None:
     try:
-        out, _ = proc.communicate(timeout=RUN_TIMEOUT)
+        out, error = proc.communicate(timeout=RUN_TIMEOUT)
+        if proc.returncode:
+            sys.stderr.write(f"corpus-diff: engine exit {proc.returncode}: {error}\n")
+            return None
         data = json.loads(out)
     except (subprocess.TimeoutExpired, json.JSONDecodeError):
         proc.kill()
@@ -138,14 +167,30 @@ def main(argv: Sequence[str] | None = None) -> int:
         new_dir.mkdir()
         old_src = export_src(args.repo, base, old_dir)
         new_src = export_src(args.repo, args.head, new_dir)
-        jobs = [(src, args.root / name) for name in present for src in (old_src, new_src)]
-        judged = audit_all(jobs)
+        targets = export_targets(args.root, Path(tmp) / "consumers", present)
+        judged = audit_all([(src, target) for target in targets.values() for src in (old_src, new_src)])
     results: dict[str, tuple[dict[str, str], dict[str, str]] | None] = {}
-    for index, name in enumerate(present):
+    for name in present:
+        results[name] = None
+    for index, name in enumerate(targets):
         old, new = judged[2 * index], judged[2 * index + 1]
         results[name] = None if old is None or new is None else (old, new)
     sys.stdout.write("\n".join(report(results, missing)) + "\n")
-    return 0
+    return 1 if any(pair is None for pair in results.values()) else 0
+
+
+def export_targets(root: Path, into: Path, names: Sequence[str]) -> dict[str, Path]:
+    targets: dict[str, Path] = {}
+    into.mkdir(exist_ok=True)
+    for name in names:
+        target = into / name
+        try:
+            export_consumer(root / name, target)
+        except (OSError, subprocess.SubprocessError) as error:
+            sys.stderr.write(f"corpus-diff: {name}: cannot export origin/main: {error}\n")
+        else:
+            targets[name] = target
+    return targets
 
 
 if __name__ == "__main__":

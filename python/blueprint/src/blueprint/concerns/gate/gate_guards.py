@@ -116,7 +116,8 @@ def _checker_scripts(ctx: Context) -> list[str]:
 
 def _runs(script: str, commands: str) -> bool:
     name = re.escape(Path(script).name)
-    module = rf"-m\s+(?:[A-Za-z_]\w*\.)*{re.escape(Path(script).stem)}\b" if script.endswith(".py") else None
+    qualified = ".".join(Path(script).with_suffix("").parts)
+    module = rf"-m\s+{re.escape(qualified)}\b" if script.endswith(".py") else None
     return bool(re.search(rf"(?<![\w.-]){name}", commands) or (module and re.search(module, commands)))
 
 

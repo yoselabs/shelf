@@ -134,6 +134,17 @@ def test_audit_remediation_directs_pin_changes_to_the_bare_report(repo: Repo) ->
     assert "blueprint init" not in row.remediation
 
 
+def test_override_remediation_names_the_manifest_edit(repo: Repo) -> None:
+    repo.write(
+        "pyproject.toml",
+        _pyproject(_src("any-agent", "blueprint-v1"), overrides='\n[tool.uv]\noverride-dependencies = ["any-agent>=1"]\n'),
+    )
+    row = next(r for r in run(repo.root, concern="stack", env=repo.env).rows if r.id == _ID)
+    assert "pyproject.toml" in row.remediation
+    assert "override-dependencies" in row.remediation
+    assert "remove" in row.remediation
+
+
 def test_the_map_has_no_name_that_is_both_renamed_and_removed() -> None:
     table = tomllib.loads(shelf_sources.TABLE.read_text())
     assert not set(table["renamed"]) & set(table["removed"])

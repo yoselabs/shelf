@@ -3,13 +3,33 @@ from __future__ import annotations
 import json
 import re
 import subprocess
-from dataclasses import dataclass
+import time
+from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 from tools.workspace import repository
 
 SHA = re.compile(r"[0-9a-f]{40}")
 DIRECTORY = ".blueprint-replay"
+
+
+@dataclass
+class ReleaseRecord:
+    started: int = field(default_factory=time.time_ns)
+    sha: str = ""
+    version: str = ""
+    status: str = "running"
+    corpus_diff: dict[str, object] = field(default_factory=dict)
+    smoke: dict[str, object] = field(default_factory=dict)
+    check_all: dict[str, object] = field(default_factory=lambda: {"status": "not run", "seconds": 0.0})
+    steps: list[dict[str, object]] = field(default_factory=list)
+    deviations: list[str] = field(default_factory=list)
+
+    def write(self, repo: Path) -> Path:
+        destination = repo / DIRECTORY / f"release-{self.version}-{self.started}.json"
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        destination.write_text(json.dumps(asdict(self), indent=2) + "\n", encoding="utf-8")
+        return destination
 
 
 def git(repo: Path, *args: str) -> str:
