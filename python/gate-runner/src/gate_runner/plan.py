@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from stream_proc import capture
 
 from gate_runner.gate_lease import serial_slot
+from gate_runner.linux_memory import available_bytes
 
 __all__ = ["Resources", "detect", "serial_slot", "too_wide", "workers"]
 
@@ -40,7 +41,8 @@ def detect() -> Resources:
 def _free_gb() -> float:
     size = os.sysconf("SC_PAGE_SIZE")
     if "SC_AVPHYS_PAGES" in os.sysconf_names:
-        return os.sysconf("SC_AVPHYS_PAGES") * size / 1024**3
+        free = os.sysconf("SC_AVPHYS_PAGES") * size
+        return available_bytes(free) / 1024**3
     out = capture(["vm_stat"], timeout=10.0).text
     pages = sum(int(m[1]) for m in re.finditer(r"Pages (?:free|inactive|speculative):\s+(\d+)", out))
     return pages * size / 1024**3
@@ -77,7 +79,7 @@ def limiter(
     shown = ", ".join(f"{name} {value}" for name, value in terms.items())
     return (
         f"pool: {size} workers for {tests} tests ({shown}; cores {resources.cpus}, load {resources.load:.2f}; "
-        f"free RAM {resources.ram_gb:.1f} GB; limited by {held})"
+        f"available RAM {resources.ram_gb:.1f} GB; limited by {held})"
     )
 
 
