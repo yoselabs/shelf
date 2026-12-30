@@ -14,6 +14,8 @@ from blueprint import (
     config,
     exceptions_table,
     floor_adoption,
+    floor_pins,
+    image_apply,
     init,
     mise_trust,
     owner_rows,
@@ -111,6 +113,7 @@ def _facts(
         if profile.stacks
         else []
     )
+    writes += [step for step in (floor_pins.compose_plan(repo), image_apply.plan(repo)) if step]
     legacy = reconcile.candidates(repo)
     writes = [*writes, *(f"reconcile legacy part {name} [{_digest('', [diff], [])[:8]}]" for name, diff in legacy.items())]
     pins = verdict.pins

@@ -4,8 +4,31 @@ import hashlib
 import http.client
 import json
 import re
+import ssl
 from http import HTTPStatus
+from pathlib import Path
+from typing import TYPE_CHECKING
 from urllib.parse import urlencode, urlsplit
+
+if TYPE_CHECKING:
+    from collections.abc import Mapping
+
+CA_BUNDLES = (
+    "/etc/ssl/certs/ca-certificates.crt",
+    "/etc/ssl/cert.pem",
+    "/etc/pki/tls/certs/ca-bundle.crt",
+    "/etc/ssl/ca-bundle.pem",
+)
+
+
+def tls_context(env: Mapping[str, str] | None = None) -> ssl.SSLContext:
+    defaults = ssl.get_default_verify_paths()
+    cafile = env.get("SSL_CERT_FILE") if env is not None else defaults.cafile
+    capath = env.get("SSL_CERT_DIR") if env is not None else defaults.capath
+    if not cafile and (env is None or not capath):
+        cafile = next((p for p in CA_BUNDLES if Path(p).is_file()), None)
+    return ssl.create_default_context(cafile=cafile, capath=capath)
+
 
 _ACCEPT = (
     "application/vnd.oci.image.index.v1+json, application/vnd.docker.distribution.manifest.list.v2+json, "
@@ -18,7 +41,7 @@ def _get(url: str, headers: dict[str, str]) -> tuple[int, dict[str, str], bytes]
     if parsed.scheme != "https" or not parsed.hostname or parsed.username or parsed.password:
         message = "registry requires a public HTTPS endpoint"
         raise OSError(message)
-    connection = http.client.HTTPSConnection(parsed.hostname, parsed.port, timeout=20)
+    connection = http.client.HTTPSConnection(parsed.hostname, parsed.port, timeout=20, context=tls_context())
     try:
         connection.request("GET", parsed.path + ("?" + parsed.query if parsed.query else ""), headers=headers)
         response = connection.getresponse()

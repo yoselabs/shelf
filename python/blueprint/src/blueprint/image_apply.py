@@ -35,6 +35,15 @@ def files(repo: Path) -> list[str]:
     ]
 
 
+def plan(repo: Path) -> str:
+    unpinned = [
+        rel for rel in files(repo) if (found := _SYNTAX.search((repo / rel).read_text(encoding="utf-8"))) and "@sha256:" not in found[2]
+    ]
+    if not unpinned:
+        return ""
+    return f"pin the syntax frontend by digest over HTTPS in {', '.join(unpinned)}, then ask about any image safety finding"
+
+
 def repair(repo: Path, paths: list[str], resolver: Callable[[str], str] = image_registry.resolve) -> str:
     messages = []
     for rel in paths:

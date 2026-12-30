@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Adopted Compose repos plan and apply the missing conftest pin and lock while preserving existing backend locks; HTTPS image resolution uses verified system CA bundles.
+
 - Apply repairs syntax frontend digests over HTTPS and prepares expiring owner questions for unsafe image findings. Published IMAGE_TAG images need no manual pin exemption.
 
 - Docker standard part 1 (ADR 0044): every Compose repo runs the engine's safety policy from `images`, without a deployed
