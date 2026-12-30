@@ -166,6 +166,18 @@ def test_the_record_cannot_be_grown_by_hand_or_won_back_by_deleting_it(repo: Rep
     assert _gate(repo, "baseline", "--lock").returncode == 1
 
 
+def test_an_approved_finding_does_not_block_locking_an_unchanged_tree(repo: Repo) -> None:
+    _based(repo, _TWICE, record=f'{{"ruff:F401 {_APP}": 1}}\n')
+    repo.write(
+        ".config/blueprint.toml",
+        '[[approval]]\nrule = "ruff:F401"\nreason = "why"\ndecided_by = "owner"\n'
+        f'file = "{_APP}"\nconfirmed_on = {approvals.local_today()}\n',
+    )
+    locked = _gate(repo, "baseline", "--lock")
+    assert locked.returncode == 0, locked.stdout + locked.stderr
+    assert _record(repo)[f"ruff:F401 {_APP}"] == 1
+
+
 def test_a_fixed_finding_is_locked_lower(repo: Repo) -> None:
     _based(repo, _UNUSED, record=f'{{"ruff:F401 {_APP}": 1}}\n')
     repo.write(_APP, _CLEAN)

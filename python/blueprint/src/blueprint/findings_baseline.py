@@ -82,9 +82,9 @@ def baseline(repo: Path, *, lock_it: bool) -> int:
     for one in found:
         counts.update(findings.counts(one))
     recorded = escape_ledger.recorded_counts(findings.RECORD, findings.text_of(repo, findings.RECORD))
-    grew = any(count > recorded[key] for key, count in counts.items() if key in recorded)
-    preserved = {key: count for key, count in recorded.items() if not key[0].startswith(tuple(f"{tool}:" for tool in findings.TOOLS))}
     granted = approvals.granted(repo, approvals.local_today())
+    grew = any(count > recorded[key] + granted.get(key, 0) for key, count in counts.items() if key in recorded)
+    preserved = {key: count for key, count in recorded.items() if not key[0].startswith(tuple(f"{tool}:" for tool in findings.TOOLS))}
     counts.update({key: count + granted.get(key, 0) for key, count in preserved.items()})
     held = findings.ledger(counts)
     judged = escape_ledger.judge(repo, approvals.local_today(), ledger=held)
