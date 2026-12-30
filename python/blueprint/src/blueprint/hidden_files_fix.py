@@ -10,7 +10,7 @@ from blueprint.config_at import as_table, files_under, join, norm, read_toml
 from blueprint.exemption import Shape
 from blueprint.model_walk import python_folder
 from blueprint.profile import load_state
-from blueprint.tools import Covered
+from blueprint.tools import Covered, floor_biome
 from blueprint.tools import biome as biome_tool
 from blueprint.tools import ruff as ruff_tool
 
@@ -80,7 +80,9 @@ def _allowed(repo: Path, subject: str) -> bool:
 def _biome_widenings(repo: Path) -> dict[str, tuple[str, list[str]]]:
     found = hidden_files.found(repo)
     out: dict[str, tuple[str, list[str]]] = {}
-    for node in _node_folders(repo):
+    configs = [path for node in _node_folders(repo) for path in files_under(repo, node, biome_tool.FILES)]
+    folders = {posixpath.dirname(path) or "." for path in configs if floor_biome.INSTALLED not in path.split("/")}
+    for node in sorted(folders):
         head = f"{node}/" if node != "." else ""
         gaps = [h.subject for h in found if h.kind == _BIOME_GAP and h.subject.startswith(head) and not _allowed(repo, h.subject)]
         config = next((f"{node}/{n}".removeprefix("./") for n in biome_tool.FILES if (repo / node / n).is_file()), None)

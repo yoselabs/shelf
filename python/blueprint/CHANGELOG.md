@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Biome hidden-file audits inspect nested configs, double negations and CSS/CTS/MTS include gaps. The floor
+  requires approval for VCS ignore-file filtering and size limits below Biome's default. Apply widens nested
+  include gaps and removes unapproved floor settings; shelf disables VCS filtering.
+
 - Task sync runs detached: `blueprint task-sync` at pre-push, post-merge, post-checkout, SessionStart and Stop, with
   three bounded attempts and a status SessionStart reports. A tracker failure no longer blocks a code push, and
   `BD_DOLT_PUSH_OPTIONAL` is gone. `hooks.beads-sync` requires the new hooks; `blueprint apply` installs them. The

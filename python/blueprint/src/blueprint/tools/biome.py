@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import posixpath
+
 from blueprint.config_at import as_table, files_under, gap, join, norm, read_jsonc, strings
 from blueprint.tools.base import At, Hider, Tool
 
@@ -11,15 +13,21 @@ CI = "biome ci --error-on-warnings"
 WRITE = "biome check --write"
 FORMAT = "biome format --write"
 SETUP = "pnpm install --frozen-lockfile"
-_BIOME_SUFFIXES = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".json", ".jsonc")
+_BIOME_SUFFIXES = (".ts", ".tsx", ".cts", ".mts", ".js", ".jsx", ".mjs", ".cjs", ".json", ".jsonc", ".css")
 
 
 def _hidden_biome(at: At) -> list[Hider]:
+    configs = files_under(at.repo, at.folder, FILES)
+    folders = {posixpath.dirname(path) or "." for path in configs if "node_modules" not in path.split("/")}
+    return [hider for folder in sorted(folders) for hider in _hidden_config(At(at.repo, folder, {}))]
+
+
+def _hidden_config(at: At) -> list[Hider]:
     root = at.repo / at.folder
-    biome = read_jsonc(root / JSON) or read_jsonc(root / JSONC)
+    biome = read_jsonc(root / (JSON if (root / JSON).is_file() else JSONC))
     files, out = as_table(biome.get("files")), list[Hider]()
     includes = strings(files.get("includes"))
-    out += [Hider("biome includes negation", join(norm(g[1:]), at.folder)) for g in includes if g.startswith("!")]
+    out += [Hider("biome includes negation", join(norm(g.lstrip("!")), at.folder)) for g in includes if g.startswith("!")]
     for section in (files, as_table(biome.get("linter")), as_table(biome.get("formatter"))):
         out += [Hider("biome ignore", join(norm(g), at.folder)) for g in strings(section.get("ignore"))]
     if [g for g in includes if not g.startswith("!")]:
