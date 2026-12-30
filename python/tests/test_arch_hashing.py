@@ -16,6 +16,7 @@ _ROOT = Path(__file__).resolve().parent.parent
 _HASHLIB_IMPORTERS = {
     f"{key}": Row(reason)
     for key, reason in {
+        "blueprint/src/blueprint/task_sync.py": ("legitimate: bounded status alias for BEADS_DIR; standalone consumer hook, stdlib only"),
         "any-failure-fp/src/any_failure_fp/fingerprint.py": "legitimate: sha1 suffix of a cut fingerprint is a key; sha256 would change it",
         "anyembed/src/anyembed/testing.py": "legitimate: raw digest bytes seed a fake vector, not an identity",
         "blueprint/src/blueprint/tasks_board/listen.py": (

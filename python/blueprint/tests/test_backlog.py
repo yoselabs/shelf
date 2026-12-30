@@ -32,6 +32,18 @@ def test_a_strict_quiet_beads_repo_passes_every_backlog_checkpoint(repo: Repo) -
     assert set(_verdicts(repo).values()) == {Verdict.PASSING}
 
 
+def test_tracker_lint_uses_readonly_for_every_status(repo: Repo) -> None:
+    _beads(repo)
+    tool = repo.bin_dir / "bd"
+    script = tool.read_text()
+    tool.write_text(script.replace("#!/bin/sh\n", '#!/bin/sh\nprintf "%s\\n" "$*" >> "$BD_CALLS"\n'))
+    calls = repo.root / "bd-calls"
+    repo.env["BD_CALLS"] = str(calls)
+    assert _verdicts(repo)["backlog.lint"] is Verdict.PASSING
+    lint_calls = [line for line in calls.read_text().splitlines() if "lint" in line]
+    assert lint_calls == ["--readonly lint --status open", "--readonly lint --status blocked"]
+
+
 def test_no_beads_means_the_tracker_is_not_set_up_and_beads_checks_do_not_run(repo: Repo) -> None:
     assert _verdicts(repo) == {"backlog.tracker": Verdict.NOT_SET_UP}
 

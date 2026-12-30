@@ -9,6 +9,8 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint.init import RECIPE_TARGETS, RECIPES
 
+from blueprint import render
+
 if TYPE_CHECKING:
     from blueprint.testing import Repo
 
@@ -282,69 +284,6 @@ def test_the_old_command_line_still_reads_a_top_level_exempt_block(repo: Repo) -
     assert "compose.privileged" in out.stdout
 
 
-def _dolt_push_entry() -> str:
-    text = (RECIPES / RECIPE_FILES["hooks"]).read_text()
-    block = text[text.index("id: bd-sync-push") :]
-    line = next(ln for ln in block.splitlines() if ln.strip().startswith("entry:"))
-    return line.split("entry:", 1)[1].strip()
-
-
-def _run_hook(repo: Repo, bd_exit: int, env: dict[str, str]) -> subprocess.CompletedProcess[str]:
-    repo.fake_tool(repo.bin_dir / "bd", "")
-    (repo.bin_dir / "bd").write_text(f"#!/bin/sh\nexit {bd_exit}\n")
-    entry = _dolt_push_entry()
-    assert entry.startswith("sh -c '"), entry
-    script = entry.removeprefix("sh -c '").removesuffix("'")
-    return subprocess.run(["sh", "-c", script], env={**repo.env, **env}, capture_output=True, text=True, check=False)
-
-
-def test_a_failed_dolt_push_fails_the_push(repo: Repo) -> None:
-    result = _run_hook(repo, 1, {})
-    assert result.returncode != 0
-    assert "FAILED" in result.stderr
-
-
-def test_a_dolt_push_may_be_skipped_only_by_saying_so(repo: Repo) -> None:
-    result = _run_hook(repo, 1, {"BD_DOLT_PUSH_OPTIONAL": "1"})
-    assert result.returncode == 0
-    assert "FAILED" in result.stderr
-
-
-def test_a_good_dolt_push_passes(repo: Repo) -> None:
-    assert _run_hook(repo, 0, {}).returncode == 0
-
-
-def _sync_script(hook_id: str) -> str:
-    text = (RECIPES / RECIPE_FILES["hooks"]).read_text()
-    block = text[text.index(f"id: {hook_id}") :]
-    line = next(ln for ln in block.splitlines() if ln.strip().startswith("entry:"))
-    return line.split("entry:", 1)[1].strip().removeprefix("sh -c '").removesuffix("'")
-
-
-def _run_script(repo: Repo, script: str, bd_exit: int, env: dict[str, str] | None = None) -> subprocess.CompletedProcess[str]:
-    repo.fake_tool(repo.bin_dir / "bd", "")
-    (repo.bin_dir / "bd").write_text(f"#!/bin/sh\nexit {bd_exit}\n")
-    return subprocess.run(["sh", "-c", script], env={**repo.env, **(env or {})}, capture_output=True, text=True, check=False)
-
-
-@pytest.mark.parametrize(
-    ("code", "words"),
-    [(1, "credentials"), (2, "conflict"), (3, "push again"), (4, "stuck"), (9, "credentials")],
-)
-def test_each_bd_sync_failure_tells_what_to_do(repo: Repo, code: int, words: str) -> None:
-    result = _run_script(repo, _sync_script("bd-sync-push"), code)
-    assert result.returncode != 0
-    assert f"exit {code}" in result.stderr
-    assert words in result.stderr
-
-
-def test_a_failed_pull_hook_fails_loudly(repo: Repo) -> None:
-    result = _run_script(repo, _sync_script("bd-sync-pull"), 2)
-    assert result.returncode != 0
-    assert "FAILED" in result.stderr
-    assert _run_script(repo, _sync_script("bd-sync-pull"), 0).returncode == 0
-
-
 def test_the_recipe_has_no_unquoted_colon_space_in_a_hook_value() -> None:
     text = (RECIPES / RECIPE_FILES["hooks"]).read_text()
     for line in text.splitlines():
@@ -352,3 +291,18 @@ def test_the_recipe_has_no_unquoted_colon_space_in_a_hook_value() -> None:
         if stripped.startswith(("entry:", "name:")):
             value = stripped.split(":", 1)[1].strip()
             assert value[:1] in "'\"" or ": " not in value, line
+
+
+@pytest.mark.parametrize("lint_exit", [0, 1])
+def test_the_gate_lints_readonly_and_keeps_validation_failures(repo: Repo, lint_exit: int) -> None:
+    repo.write(".beads/config.yaml", "no-git-ops: true\n")
+    repo.fake_bd({}, lint_exit=lint_exit)
+    tool = repo.bin_dir / "bd"
+    tool.write_text(tool.read_text().replace("#!/bin/sh\n", '#!/bin/sh\nprintf "%s\\n" "$*" >> "$BD_CALLS"\n'))
+    calls = repo.root / "bd-calls"
+    repo.env["BD_CALLS"] = str(calls)
+    body = render.parts(repo.root)[".config/blueprint/base.just"].split("beads-lint:\n", 1)[1].split("\n\n", 1)[0]
+    repo.write("justfile", "[script]\nbeads-lint:\n" + body + "\n")
+    done = subprocess.run(["just", "beads-lint"], cwd=repo.root, env=repo.env, capture_output=True, text=True, check=False, timeout=5)
+    assert done.returncode == lint_exit, done.stdout + done.stderr
+    assert calls.read_text().splitlines() == ["list --limit 1 --json", "--readonly lint --status open", "--readonly lint --status blocked"]

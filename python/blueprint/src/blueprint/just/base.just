@@ -51,7 +51,7 @@ beads-lint:
         exit 1
     fi
     rc=0
-    for status in open blocked; do BD_DISABLE_METRICS=1 bd lint --status "$status" || rc=1; done
+    for status in open blocked; do BD_DISABLE_METRICS=1 bd --readonly lint --status "$status" || rc=1; done
     exit "$rc"
 
 # What an agent runs before it reports a branch: the gate's quick steps (@PREFLIGHT_NAMES@) at once, so a rule only the gate shows lands in
