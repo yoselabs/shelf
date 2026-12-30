@@ -26,6 +26,19 @@ def _python_repo(repo: Repo) -> None:
     repo.write("uv.lock", "")
 
 
+def test_node_apply_creates_a_hidden_pin_project_and_reuses_it(repo: Repo) -> None:
+    repo.write("package.json", '{"name":"web","dependencies":{"express":"5"}}')
+    written = _written(repo)
+    assert isinstance(written, list)
+    manifest = repo.root / ".config/checks/pyproject.toml"
+    data = tomllib.loads(manifest.read_text())
+    assert "blueprint" in data["dependency-groups"]["dev"]
+    assert data["tool"]["uv"]["sources"]["blueprint"]["tag"].startswith("blueprint-v")
+    assert not (repo.root / "checks").exists()
+    assert "uv run --project .config/checks " in (repo.root / ".config/blueprint/base.just").read_text()
+    assert _written(repo) == []
+
+
 def _init(repo: Repo, *, hooks: bool = False, beads: bool = False) -> int:
     return apply_plan(repo.root, repo.env, hooks=hooks, beads=beads)
 

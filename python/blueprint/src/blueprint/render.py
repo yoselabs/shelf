@@ -28,6 +28,7 @@ from blueprint import (
     python_gate,
     render_invocation,
     rendered_header,
+    shell_tests,
     step_parts,
     values,
     workflows_gate,
@@ -49,7 +50,7 @@ _HEADER = (
     'set shell := ["bash", "-euo", "pipefail", "-c"]\n'
 )
 
-_STACKS = {
+_STACKS: dict[str, tuple[str, tuple[str, ...]]] = {
     "python-uv": ("python", ("lint-changed", "typecheck", "deps", "test", "stdlib-shadow", "dep-audit")),
     "python": ("python", ("lint-changed", "typecheck", "deps", "test", "stdlib-shadow")),
     "shell": ("shell", ("scripts",)),
@@ -71,7 +72,7 @@ _COMMON_STEPS = ("blueprint", "secrets")
 def _stack_parts(repo: Path, shell: list[str] | None, javascript: list[str] | None) -> list[tuple[str, tuple[str, ...]]]:
     found = [_STACKS[s] for s in detect_stacks(repo, load_state(repo).skip) if s in _STACKS and s != "shell"]
     if shell or workspace_init.wanted(repo, _python_folder(repo)):
-        found.append(_STACKS["shell"])
+        found.append(("shell", shell_tests.steps(repo, _STACKS["shell"][1], load_state(repo).skip)))
     if gate_js.loose_from(repo, javascript):
         found.append(_STACKS["js"])
     seen: dict[str, tuple[str, ...]] = {}
@@ -216,7 +217,7 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
     ):
         rendered[INPUTS_PART] = inputs
     for name, _ in stacks:
-        text = (_TEMPLATES / f"{name}.just").read_text()
+        text = shell_tests.template(repo, name, (_TEMPLATES / f"{name}.just").read_text(), load_state(repo).skip)
         text = gate_py.python_template(text, repo / py_folder)
         rendered[f"{FOLDER}/{name}.just"] = text + (
             "\n" + (_TEMPLATES / "python_arch.just").read_text() if name == "python" and arch else ""

@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 
 from blueprint.model import SKIP_DIRS, as_list, toml_table
 from blueprint.names import canonical_name
+from blueprint.tools import pin_project
 from blueprint.tools import uv as uv_tool
 
 if TYPE_CHECKING:
@@ -115,6 +116,7 @@ def manifest_paths(repo: Path) -> tuple[list[Path], list[tuple[Path, str]]]:
                     unavailable(exc)
         if truncated:
             errors.append((here, f"manifest walk depth limit {MAX_DEPTH} reached; unscanned subtree: {here}"))
+    paths.extend(pin_project.manifests(repo))
     return sorted(paths), errors
 
 
