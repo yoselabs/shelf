@@ -12,17 +12,20 @@ if TYPE_CHECKING:
 
 _ID = "stack.inline-escapes"
 _STATEMENT = (
-    "no silencer comment, excuse construct or ignore in a tool's own settings beyond the shrink-only records or the owner's "
+    "no silencer comment, excuse construct, ignore in tool settings, source hidden by data-folder names or symlinks "
+    "or file outside checked TypeScript programs beyond the shrink-only records or the owner's "
     "[[approval]], per rule and file"
 )
 _NEW = (
     f"remove the comment or construct and fix what it excused: a broad except, a cast, an Any, a skip or a patch of your own code means "
-    "the code or the test needs changing. Only the owner can allow one: "
+    "the code or the test needs changing. Move runtime code out of data folders and replace source symlinks with regular files. "
+    "Include uncovered TypeScript files in a program the gate checks. Only the owner can allow one: "
     f"`blueprint exception add approval <rule> --file <file> --count <n> --reason <why>`; {approvals.ASK}"
 )
 _LOCK = (
-    f"run `{escape_ledger.LOCK_COMMAND}` and commit {escape_ledger.RECORD}, {escape_ledger.CONSTRUCTS} and "
-    f"{escape_ledger.SETTINGS_RECORD} (`git add` a renamed file first)"
+    f"run `{escape_ledger.LOCK_COMMAND}` and commit {escape_ledger.RECORD}, {escape_ledger.CONSTRUCTS}, "
+    f"{escape_ledger.SETTINGS_RECORD}, {escape_ledger.SOURCE_PATHS.record} and {escape_ledger.PROGRAMS.record} "
+    "(`git add` a renamed file first)"
 )
 
 
@@ -59,7 +62,7 @@ def freeze_settings(ctx: Context) -> Fix | None:
         judged = _freeze_judgment(ctx, ledger)
         if isinstance(judged, str):
             return None
-        if judged.recorded and (ledger is not escape_ledger.SETTINGS or not judged.new_rules):
+        if judged.recorded and (ledger not in {escape_ledger.SETTINGS, escape_ledger.PROGRAMS} or not judged.new_rules):
             continue
         if judged.grown or not judged.debt or (judged.recorded and set(judged.added) - set(judged.new_rules)):
             continue
