@@ -123,15 +123,17 @@ def test_cutting_the_prose_of_a_directive_is_final(comment: str) -> None:
     assert kept is None or comment_directives.bare(kept) == kept
 
 
-def test_a_folder_the_owner_excepted_from_detection_is_left_alone(repo: Repo) -> None:
+def test_a_detection_approval_does_not_allow_inline_silencers(repo: Repo) -> None:
     repo.write(
         ".config/blueprint.toml",
         '[[override]]\nid = "detection"\nscope = "cases"\nreason = "fixtures"\nexpires = 2999-01-01\n'
         'decided_by = "owner"\nconfirmed_on = "2026-01-02"\n',
     )
-    repo.write("cases/a.py", "# part of the fixture\n")
+    repo.write("cases/a.py", "x = 1  # ast-grep-ignore\n")
     repo.write("b.py", "# why\n")
-    assert [hit.path for hit in comment_ban.scan(repo.root, comment_ban.code(repo.root), records_published=True)] == ["b.py"]
+    hits = comment_ban.scan(repo.root, comment_ban.code(repo.root), records_published=True)
+    assert any(hit.path == "cases/a.py" and hit.rule == "ast-grep-ignore" for hit in hits)
+    assert any(hit.path == "b.py" and hit.rule == "py-no-comment" for hit in hits)
 
 
 def test_cutting_prose_keeps_every_directive_in_order() -> None:

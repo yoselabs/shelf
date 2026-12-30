@@ -1,0 +1,2 @@
+extend = "../.config/blueprint/ruff.base.toml"
+line-length = 100

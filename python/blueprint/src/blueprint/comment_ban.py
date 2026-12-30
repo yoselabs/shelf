@@ -107,7 +107,7 @@ def _generated(repo: Path) -> tuple[str, ...]:
 
 def code(repo: Path, files: Sequence[str] | None = None) -> dict[str, str]:
     made = (*_generated(repo), *code_files.built(repo))
-    skipped = floor.fixtures(repo, approvals.local_today())
+    skipped = floor.fixtures(repo)
     out: dict[str, str] = {}
     for rel in _listed(repo) if files is None else files:
         if rel.startswith(_RENDERED) or floor.under(rel, made) or floor.under(rel, skipped):
