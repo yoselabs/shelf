@@ -51,7 +51,8 @@ def clean(repo: Path) -> int:
     def report(rel: str) -> bool:
         try:
             return _is_report_text((repo / rel).read_text(encoding="utf-8"))
-        except (OSError, UnicodeDecodeError):
+        except (OSError, UnicodeDecodeError) as exc:
+            sys.stderr.write(f"clean-reports: {rel}: cannot identify report; preserving file: {exc}\n")
             return False
 
     stale = _leftovers([p for p in listed.stdout.split("\0") if p], report)

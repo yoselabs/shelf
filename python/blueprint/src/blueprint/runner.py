@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import configparser
 import hashlib
 import re
 from dataclasses import replace
@@ -15,6 +16,7 @@ from blueprint.plugins import load_plugins, notices_for, plugin_of, resolve
 from blueprint.profile import State, detect, detection_notices, load_state
 from blueprint.projects import discover
 from blueprint.tally import Row, Run
+from blueprint.tools import importlinter
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -142,6 +144,20 @@ def project_notices(state: State, rows: tuple[Row, ...], folders: tuple[str, ...
                 f"{kind} {eid!r} project {project!r} excuses nothing: that checkpoint is judged for {where}; name it, or drop `project`"
             )
     return tuple(out)
+
+
+def layer_notices(ctx: Context, folders: tuple[str, ...]) -> tuple[str, ...]:
+    notices: list[str] = []
+    for folder in folders:
+        prefix = "" if folder == "." else f"{folder}/"
+        try:
+            config = importlinter.read_config(ctx.read, ctx.toml, prefix)
+        except (configparser.Error, ValueError) as error:
+            notices.append(f"{prefix}layer information unavailable: {' '.join(str(error).split())}")
+        else:
+            if config is not None:
+                notices.extend(config.layer_notices(ctx.path(folder)))
+    return tuple(notices)
 
 
 def active(profile: Profile, concern: str | None = None, not_asked: dict[str, str] | None = None) -> list[Check]:
@@ -356,6 +372,7 @@ def _judged(repo: Path, *, concern: str | None, audit: bool, today: date | None,
             *(waivers.stray(repo) if concern is None else ()),
             *scoped_dead_notices(ctx, {r.id for r in rows} - {r.id for r in rows if r.verdict is Verdict.NOT_CHECKED}),
             *project_notices(state, rows, folders),
+            *layer_notices(ctx, folders),
             *orphans,
         ),
     )

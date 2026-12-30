@@ -1,13 +1,19 @@
 from __future__ import annotations
 
+import json
 import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.model import Verdict
 from blueprint.runner import run
+from blueprint.tools.importlinter import Config
+
+from blueprint import status
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from blueprint.testing import Repo
 
 _PROJECT = '[project]\nname = "app"\nrequires-python = ">=3.12"\n'
@@ -106,6 +112,65 @@ def test_import_linter_uses_the_active_config_not_a_shadowed_contract(repo: Repo
     repo.write(".importlinter", _INI + _INI_CONTRACT)
     repo.write("setup.cfg", _INI)
     assert _row(repo, "python-uv")[0] is Verdict.NOT_SET_UP
+
+
+@pytest.mark.parametrize("file", ["pyproject.toml", ".importlinter", "setup.cfg"])
+@pytest.mark.parametrize("container", [True, False])
+def test_unmapped_layers_are_only_information(repo: Repo, capsys: pytest.CaptureFixture[str], file: str, *, container: bool) -> None:
+    repo.write("pyproject.toml", _PROJECT + _SESSION + _CONTRACT)
+    repo.write("uv.lock", "")
+    repo.write("justfile", "check:\n    lint-imports\n")
+    prefix = "" if container else "app."
+    layers = [f"{prefix}domain | {prefix}adapter", f"({prefix}optional)", f"{prefix}one : {prefix}two"]
+    if file == "pyproject.toml":
+        contract = '[[tool.importlinter.contracts]]\nname = "stack"\ntype = "layers"\n'
+        contract += f'layers = {json.dumps(layers)}\nexhaustive_ignores = ["ignored"]\n'
+        contract += 'containers = ["app"]\n' if container else ""
+        config = _PROJECT + _SESSION + contract
+    else:
+        config = _INI + "[importlinter:contract:stack]\nname = stack\ntype = layers\nlayers =\n    "
+        config += "\n    ".join(layers) + "\nexhaustive_ignores = ignored\n"
+        config += "containers = app\n" if container else ""
+    repo.write(file, config)
+    for name in ("domain", "adapter", "optional", "one", "two", "ignored"):
+        repo.write(f"src/app/{name}.py", "raise RuntimeError('must not import')\n")
+    repo.write("src/app/__init__.py", "")
+    baseline = run(repo.root, concern="stack", env=repo.env)
+    before_code = status.command(repo.root, repo.env, audit=False, as_json_=True, concern="stack", write=False)
+    before = json.loads(capsys.readouterr().out)
+    repo.write("src/app/unmapped/__init__.py", "raise RuntimeError('must not import')\n")
+    result = run(repo.root, concern="stack", env=repo.env)
+    assert result.rows == baseline.rows
+    notices = [n for n in result.notices if "unmapped direct modules" in n]
+    assert notices == [f"{file}: layers `stack`: 1 unmapped direct modules: app.unmapped (information only)"]
+    after_code = status.command(repo.root, repo.env, audit=False, as_json_=True, concern="stack", write=False)
+    after = json.loads(capsys.readouterr().out)
+    assert after_code == before_code
+    assert after["state"] == before["state"]
+    assert notices[0] in after["notices"]
+
+
+@pytest.mark.parametrize("kind", ["layers", "forbidden", "acyclic_siblings"])
+def test_layer_information_is_bounded_per_contract_and_container(tmp_path: Path, kind: str) -> None:
+    contract: dict[str, object] = {"name": "stack", "type": kind, "containers": ["app", "other"], "layers": ["mapped"]}
+    config = Config("pyproject.toml", {"root_packages": ["app", "other"]}, [contract])
+    for package in ("app", "other"):
+        for index in range(10):
+            path = tmp_path / package / f"module{index}.py"
+            path.parent.mkdir(exist_ok=True)
+            path.write_text("raise RuntimeError('never import')\n", encoding="utf-8")
+        (tmp_path / package / "mapped.py").write_text("", encoding="utf-8")
+        (tmp_path / package / "__init__.py").write_text("", encoding="utf-8")
+    notices = config.layer_notices(tmp_path)
+    if kind == "layers":
+        assert notices == (
+            (
+                "pyproject.toml: layers `stack`: 20 unmapped direct modules: "
+                "app.module0, app.module1, app.module2, app.module3, app.module4, app.module5 and 14 more (information only)"
+            ),
+        )
+    else:
+        assert notices == ()
 
 
 def test_a_disabled_inherited_forbidden_rule_does_not_count(repo: Repo) -> None:

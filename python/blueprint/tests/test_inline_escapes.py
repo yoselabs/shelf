@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import contextlib
 import json
+import re
 import subprocess
 from datetime import date
 from pathlib import Path
@@ -219,8 +220,24 @@ def test_a_string_or_a_doc_is_no_silencer(path: str, text: str) -> None:
 
 @given(st.sampled_from(["a.py", "a.sh", "a.ts", "a.ipynb", "bin/x", "a.md"]), st.text(max_size=200))
 @settings(deadline=None)
-def test_reading_the_comments_of_any_text_returns(path: str, text: str) -> None:
-    assert isinstance(escape_rules.rules(escape_comments.comments(path, text)), list)
+def test_comment_analysis_returns_rules_or_a_file_specific_parse_error(path: str, text: str) -> None:
+    try:
+        found = escape_comments.comments(path, text)
+    except ValueError:
+        with pytest.raises(ValueError, match=re.escape(path)):
+            escape_comments.comments(path, text)
+        return
+    assert isinstance(escape_rules.rules(found), list)
+
+
+@pytest.mark.parametrize(("path", "text"), [("a.py", '"""unterminated\n# noqa\n'), ("a.ipynb", '{"cells": broken # noqa')])
+def test_incomplete_comment_analysis_cannot_pass(repo: Repo, path: str, text: str) -> None:
+    _based(repo, {path: ""})
+    repo.write(path, text)
+    row = _row(repo)
+    assert row.verdict in {Verdict.FAILING, Verdict.NOT_CHECKED}
+    assert path in row.evidence
+    assert "cannot parse comments" in row.evidence
 
 
 def test_a_repo_with_no_silencer_passes(repo: Repo) -> None:

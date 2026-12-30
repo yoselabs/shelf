@@ -60,8 +60,8 @@ def read_config(repo: Path) -> Config:
     manifest = repo / "pyproject.toml"
     try:
         data = tomllib.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else {}
-    except (OSError, tomllib.TOMLDecodeError):
-        return Config(())
+    except (OSError, UnicodeError, tomllib.TOMLDecodeError) as exc:
+        return Config((), problems=(f"{manifest}: cannot read test units: {exc}",))
     test = tool(repo, pyproject=data)[0].test
     roots = _unit_test_roots(repo, data)
     units, problems = _declared_units(repo, test.units, roots)
@@ -198,8 +198,9 @@ class Reader:
         if file not in self._parsed:
             try:
                 tree = ast.parse(self.data(file).decode("utf-8"))
-            except (OSError, SyntaxError, UnicodeDecodeError, ValueError):
-                self._parsed[file] = ((), False)
+            except (OSError, SyntaxError, UnicodeDecodeError, ValueError) as exc:
+                message = f"{file}: cannot parse imports: {exc}"
+                raise ValueError(message) from exc
             else:
                 self._parsed[file] = (tuple(tuple(n) for n in _import_names(repo, file, tree)), _computes_imports(tree))
         return self._parsed[file]
@@ -299,7 +300,7 @@ def _top_package(repo: Path, file: Path) -> Path:
 def _project_part(repo: Path, config: Config, reader: Reader) -> str:
     try:
         data = tomllib.loads(reader.data(repo / "pyproject.toml").decode("utf-8"))
-    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+    except FileNotFoundError:
         return ""
     tool = data.get("tool", {})
     seen = {
@@ -339,6 +340,14 @@ def _files_glob(glob: str) -> str:
 
 
 def key(repo: Path, unit: Unit, reader: Reader | None = None, config: Config | None = None, *, execution: str | None = None) -> str:
+    try:
+        return _unit_digest(repo, unit, reader, config, execution=execution)
+    except (OSError, UnicodeError, ValueError) as exc:
+        logging.getLogger(__name__).warning("unit %s always runs: cannot parse/read inputs in %s: %s", unit.name, repo, exc)
+        return UNCACHED + uuid.uuid4().hex[: 32 - len(UNCACHED)]
+
+
+def _unit_digest(repo: Path, unit: Unit, reader: Reader | None, config: Config | None, *, execution: str | None) -> str:
     reader = reader or Reader()
     config = config or read_config(repo)
     own = [f for p in unit.paths for f in _files(repo, p)]
@@ -369,7 +378,12 @@ def key(repo: Path, unit: Unit, reader: Reader | None = None, config: Config | N
         if (repo / rel).is_file():
             digest.update(rel.encode())
             digest.update(reader.data(repo / rel))
-    digest.update(reader.project(repo, config).encode())
+    try:
+        project = reader.project(repo, config)
+    except (UnicodeError, ValueError) as exc:
+        message = f"pyproject.toml: {exc}"
+        raise ValueError(message) from exc
+    digest.update(project.encode())
     return digest.hexdigest()[:32]
 
 

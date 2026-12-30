@@ -1,14 +1,17 @@
 from __future__ import annotations
 
-import ast
 import fnmatch
+import json
+import logging
 import re
-from pathlib import PurePosixPath
+import subprocess
+from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
+from blueprint import code_files
 from blueprint.console_scripts import console_scripts
-from blueprint.model import Sub, check_each, failing, is_skipped, not_applicable, passing
-from blueprint.tools import uv
+from blueprint.model import Sub, as_strs, check_each, failing, is_skipped, not_applicable, passing
+from blueprint.tools import direct_scripts, uv, uv_interpreter
 
 if TYPE_CHECKING:
     from blueprint.model import Context, Finding
@@ -18,36 +21,44 @@ _HELP_STATEMENT = "every console script and directly run script has a test that 
 _TESTS = re.compile(r"(^|/)(tests?/|test_[^/]*\.py$|[^/]*_test\.py$|conftest\.py$)")
 
 
-def _is_main_guard(node: ast.stmt) -> bool:
-    if not (isinstance(node, ast.If) and isinstance(node.test, ast.Compare) and isinstance(node.test.left, ast.Name)):
-        return False
-    return node.test.left.id == "__name__" and any(isinstance(c, ast.Constant) and c.value == "__main__" for c in node.test.comparators)
-
-
-def _parses_arguments(tree: ast.Module) -> bool:
-    for node in ast.walk(tree):
-        if isinstance(node, ast.Call):
-            f = node.func
-            if (isinstance(f, ast.Attribute) and f.attr == "ArgumentParser") or (isinstance(f, ast.Name) and f.id == "ArgumentParser"):
-                return True
-        elif (isinstance(node, ast.Import) and any(a.name.split(".")[0] in {"click", "typer"} for a in node.names)) or (
-            isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] in {"click", "typer"}
-        ):
-            return True
-    return False
-
-
 def _direct_scripts(ctx: Context, files: list[str]) -> list[str]:
     found = []
-    for rel in files:
+    unparsed: list[tuple[str, str]] = []
+    reasons: list[str] = []
+    for rel in code_files.authored(files, ctx.repo):
         if _TESTS.search(rel) or is_skipped(rel, ctx.profile.ignore):
             continue
+        text = ctx.read(rel) or ""
         try:
-            tree = ast.parse(ctx.read(rel) or "")
-        except SyntaxError:
+            direct = direct_scripts.direct(rel, text)
+        except (SyntaxError, ValueError) as exc:
+            unparsed.append((rel, text))
+            reasons.append(f"{rel}: {exc}")
             continue
-        if any(_is_main_guard(n) for n in tree.body) and _parses_arguments(tree):
+        if direct:
             found.append(rel)
+    if unparsed:
+        refused = f"cannot parse direct scripts: {reasons[0]}"
+        interpreter = uv_interpreter.of_the_repo(ctx.repo, refused)
+        worker = "import sys; sys.path.insert(0, sys.argv[1]); from blueprint.tools.direct_scripts import answer; answer()"
+        done = subprocess.run(
+            [interpreter.path, "-I", "-c", worker, str(Path(__file__).parents[3])],
+            input=json.dumps(unparsed),
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+        if done.returncode:
+            message = f"{refused}; {interpreter.version} also refused: {done.stderr.strip()}"
+            raise ValueError(message)
+        logging.getLogger(__name__).warning("%s; judged %s file(s) with %s", refused, len(unparsed), interpreter.version)
+        decoded = json.loads(done.stdout)
+        target_files = as_strs(decoded)
+        if not isinstance(decoded, list) or len(target_files) != len(decoded):
+            message = f"{refused}; {interpreter.version} returned invalid direct-script evidence"
+            raise ValueError(message)
+        found += target_files
     return found
 
 
