@@ -11,8 +11,6 @@ rule:
     - pattern: $DB.replaceInto($$$ARGS)
     - pattern: $DB.mergeInto($$$ARGS)
     - pattern: sql`$$$SQL`
-    - pattern: $DB.query($SQL)
-    - pattern: $DB.query($SQL, $$$ARGS)
     - pattern: $DB.$queryRaw($$$ARGS)
     - pattern: $DB.$executeRaw($$$ARGS)
     - pattern: $DB.$queryRaw`$$$SQL`
@@ -31,9 +29,25 @@ rule:
     - pattern: $DB.replaceInto($$$ARGS)
     - pattern: $DB.mergeInto($$$ARGS)
     - pattern: sql`$$$SQL`
-    - pattern: $DB.query($SQL)
-    - pattern: $DB.query($SQL, $$$ARGS)
     - pattern: $DB.$queryRaw($$$ARGS)
     - pattern: $DB.$executeRaw($$$ARGS)
     - pattern: $DB.$queryRaw`$$$SQL`
     - pattern: $DB.$executeRaw`$$$SQL`
+---
+id: node-design-client-query
+language: typescript
+severity: hint
+message: Locate query calls requiring database client provenance.
+rule:
+  any:
+    - pattern: $DB.query($SQL)
+    - pattern: $DB.query($SQL, $$$ARGS)
+---
+id: node-design-client-query-tsx
+language: tsx
+severity: hint
+message: Locate query calls requiring database client provenance.
+rule:
+  any:
+    - pattern: $DB.query($SQL)
+    - pattern: $DB.query($SQL, $$$ARGS)

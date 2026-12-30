@@ -112,8 +112,6 @@ def test_database_value_imports_belong_in_repositories(tmp_path: Path, library: 
         'db.mergeInto("x")',
         "sql`select 1`",
         "sql`select * from customers where id = ${customerId}`",
-        'db.query("select 1")',
-        "db.query(statement)",
         "prisma.$queryRaw`select 1`",
         "prisma.$queryRaw`select * from customers where id = ${customerId}`",
         "prisma.$executeRaw`delete from customers where id = ${customerId}`",
@@ -124,6 +122,97 @@ def test_queries_belong_in_repositories(tmp_path: Path, query: str) -> None:
     path = "src/feature/service.ts"
     assert ("node-repository-query", path) in _scan(tmp_path, {path: f"{query};"})
     assert _scan(tmp_path, {"src/feature/repository.ts": f"{query};"}) == {}
+
+
+@pytest.mark.parametrize("extension", ["ts", "tsx", "js", "mts"])
+@pytest.mark.parametrize(
+    "source",
+    [
+        'import pg from "pg"; const db = new pg.Pool(); db.query(statement);',
+        'import * as pg from "pg"; const db = new pg.Client(); db.query("select 1", []);',
+        'import { Pool as Connection } from "pg"; const db = new Connection(); db.query(statement);',
+        'import postgres from "postgres"; const db = postgres(); db.query(statement);',
+        'import mysql from "mysql2/promise"; const db = await mysql.createConnection({}); db.query(statement);',
+        'import { createPool as connect } from "mysql2"; const db = connect({}); db.query(statement);',
+        'import pg from "pg"; new pg.Pool().query(statement);',
+        'import { db as connection } from "../db.js"; connection.query(statement);',
+        'import { db } from "../db.js"; const connection = db; connection.query(statement);',
+        'import * as database from "../db.js"; database.connection.query(statement);',
+    ],
+)
+def test_database_query_receivers_follow_imports_and_creation(tmp_path: Path, extension: str, source: str) -> None:
+    path = f"src/feature/service.{extension}"
+    sources = {path: source, "src/db.ts": "export const db = {};"}
+    found = _scan(tmp_path, sources)
+    assert len(found["node-repository-query", path]) == 1
+    assert ("node-repository-query", path) in node_design.scan(tmp_path, [path], list(sources))
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        'import type { Pool as Db } from "pg"; function run(db: Db) { db.query(statement); }',
+        'import { type PoolClient } from "pg"; const run = (db: PoolClient) => db.query(statement);',
+        'import type * as pg from "pg"; function run(db: pg.Client) { db.query(statement); }',
+        'import type { Connection } from "mysql2/promise"; function run(db: Connection) { db.query(statement); }',
+        'import type { Db } from "../database/connect.js"; function run(db: Db) { db.query(statement); }',
+        'import type { Pool } from "pg"; class Service { constructor(private db: Pool) {} run() { this.db.query(statement); } }',
+        'import type { Pool } from "pg"; class Service { private db: Pool; run() { this.db.query(statement); } }',
+        'import pg from "pg"; class Service { db = new pg.Pool(); run() { this.db.query(statement); } }',
+    ],
+)
+def test_database_types_identify_parameters_and_fields(tmp_path: Path, source: str) -> None:
+    path = "src/feature/service.ts"
+    found = _scan(tmp_path, {path: source, "src/database/connect.ts": "export type Db = object;"})
+    assert len(found["node-repository-query", path]) == 1
+
+
+@pytest.mark.parametrize("extension", ["ts", "tsx"])
+@pytest.mark.parametrize(
+    "source",
+    [
+        'db.query("select 1");',
+        "const db = unknownFactory(); db.query(statement);",
+        'import { QueryClient } from "@tanstack/react-query"; const db = new QueryClient(); db.query(statement);',
+        'import { ApolloClient } from "@apollo/client"; const db = new ApolloClient({}); db.query(statement);',
+        'import { GraphQLClient } from "graphql-request"; const db = new GraphQLClient(url); db.query(statement);',
+        'import http from "./http"; http.query(statement);',
+        'import type { Client } from "./http"; function run(db: Client) { db.query(statement); }',
+        'import pg from "pg"; const db = new HttpClient(); db.query(statement);',
+        'import { types } from "pg"; types.query(statement);',
+        'import type { QueryResult } from "pg"; function run(db: QueryResult) { db.query(statement); }',
+        'import { db } from "../db.js"; function run(db) { db.query(statement); }',
+        'import { db } from "../db.js"; const run = db => db.query(statement);',
+        'import { db } from "../db.js"; function run({ db }) { db.query(statement); }',
+        'import { db } from "../db.js"; function run() { const db = http; db.query(statement); }',
+        'import { db } from "../db.js"; db = http; db.query(statement);',
+        'import pg from "pg"; function run(pg) { const db = new pg.Pool(); db.query(statement); }',
+        'import type { Pool } from "pg"; function first(db: Pool) {} function second(db) { db.query(statement); }',
+        'import type { Pool } from "pg"; class First { db: Pool; } class Second { run() { this.db.query(statement); } }',
+        'import { db } from "../../other/src/db.js"; db.query(statement);',
+        'import { db } from "../db.js"; wrapper.db.query(statement);',
+        'import { http } from "../platform/http.js"; http.query(statement);',
+        'import { http } from "./repository.js"; http.query(statement);',
+        'import { db } from "../db.js"; try {} catch (db) { db.query(statement); }',
+        'import { db } from "../db.js"; for (const db of clients) { db.query(statement); }',
+        'import { Pool } from "pg"; function run() { class Pool {} const db = new Pool(); db.query(statement); }',
+        'import type { Pool } from "pg"; function run<Pool>(db: Pool) { db.query(statement); }',
+        ('import type { Pool } from "pg"; class Outer { db: Pool; run() { return class Inner { run() { this.db.query(statement); } }; } }'),
+        'import type { Pool } from "pg"; class Outer { db: Pool; run() { return { run() { this.db.query(statement); } }; } }',
+    ],
+)
+def test_non_database_and_unknown_query_receivers_are_accepted(tmp_path: Path, extension: str, source: str) -> None:
+    path = f"src/feature/service.{extension}"
+    sources = {
+        path: source,
+        "src/db.ts": "export const db = {};",
+        "src/http.ts": "export {};",
+        "src/platform/http.ts": "export {};",
+        "src/feature/repository.ts": "export {};",
+        "other/src/db.ts": "export {};",
+    }
+    manifests = {"package.json": {"dependencies": {"fastify": "*"}}, "other/package.json": {"name": "other"}}
+    assert ("node-repository-query", path) not in _scan(tmp_path, sources, manifests)
 
 
 @pytest.mark.parametrize(
@@ -144,7 +233,7 @@ def test_queries_belong_in_repositories(tmp_path: Path, query: str) -> None:
     ],
 )
 def test_database_plumbing_and_tests_are_exempt(tmp_path: Path, path: str) -> None:
-    assert _scan(tmp_path, {path: 'import pg from "pg"; db.query("select 1");'}) == {}
+    assert _scan(tmp_path, {path: 'import pg from "pg"; const db = new pg.Pool(); db.query("select 1");'}) == {}
 
 
 def test_browser_tests_do_not_contribute_feature_findings_or_cycles(tmp_path: Path) -> None:

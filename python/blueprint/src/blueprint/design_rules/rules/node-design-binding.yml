@@ -1,0 +1,111 @@
+id: node-design-binding
+language: typescript
+severity: hint
+message: Locate declarations for database client provenance.
+rule:
+  any:
+    - kind: import_statement
+    - kind: variable_declarator
+    - kind: formal_parameters
+    - kind: public_field_definition
+    - kind: class_declaration
+    - kind: type_alias_declaration
+    - kind: interface_declaration
+    - kind: enum_declaration
+    - kind: type_parameters
+---
+id: node-design-binding-tsx
+language: tsx
+severity: hint
+message: Locate declarations for database client provenance.
+rule:
+  any:
+    - kind: import_statement
+    - kind: variable_declarator
+    - kind: formal_parameters
+    - kind: public_field_definition
+    - kind: class_declaration
+    - kind: type_alias_declaration
+    - kind: interface_declaration
+    - kind: enum_declaration
+    - kind: type_parameters
+---
+id: node-design-scope
+language: typescript
+severity: hint
+message: Locate lexical scopes for database client provenance.
+rule:
+  any:
+    - kind: statement_block
+    - kind: function_declaration
+    - kind: function_expression
+    - kind: arrow_function
+    - kind: method_definition
+    - kind: class_body
+    - kind: catch_clause
+    - kind: for_statement
+    - kind: for_in_statement
+---
+id: node-design-scope-tsx
+language: tsx
+severity: hint
+message: Locate lexical scopes for database client provenance.
+rule:
+  any:
+    - kind: statement_block
+    - kind: function_declaration
+    - kind: function_expression
+    - kind: arrow_function
+    - kind: method_definition
+    - kind: class_body
+    - kind: catch_clause
+    - kind: for_statement
+    - kind: for_in_statement
+---
+id: node-design-write
+language: typescript
+severity: hint
+message: Locate writes that invalidate database client provenance.
+rule:
+  any:
+    - kind: assignment_expression
+    - kind: augmented_assignment_expression
+    - kind: update_expression
+---
+id: node-design-write-tsx
+language: tsx
+severity: hint
+message: Locate writes that invalidate database client provenance.
+rule:
+  any:
+    - kind: assignment_expression
+    - kind: augmented_assignment_expression
+    - kind: update_expression
+---
+id: node-design-class
+language: typescript
+severity: hint
+message: Locate class ownership of database client fields.
+rule:
+  kind: class_body
+---
+id: node-design-class-tsx
+language: tsx
+severity: hint
+message: Locate class ownership of database client fields.
+rule:
+  kind: class_body
+---
+id: node-design-method
+language: typescript
+severity: hint
+message: Locate methods owning database client field access.
+rule:
+  kind: method_definition
+---
+id: node-design-method-tsx
+language: tsx
+severity: hint
+message: Locate methods owning database client field access.
+rule:
+  kind: method_definition

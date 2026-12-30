@@ -34,6 +34,10 @@ def package(specifier: str) -> str:
     return "/".join(specifier.split("/", 2)[:2]) if specifier.startswith("@") else specifier.split("/", 1)[0]
 
 
+def tokens(text: str) -> list[str]:
+    return [token for token in _TOKENS.findall(text) if not token.startswith(("//", "/*"))]
+
+
 def is_test(path: str) -> bool:
     file = PurePosixPath(path)
     return bool({"test", "tests", "__tests__", "e2e"}.intersection(file.parts)) or file.stem.endswith((".test", ".spec"))
@@ -134,7 +138,7 @@ class Sources:
         self.queries: list[Hit] = []
         for hit in hits:
             rule = hit.rule.removesuffix("-tsx")
-            if rule == "node-design-query":
+            if rule in {"node-design-query", "node-design-client-query"}:
                 self.queries.append(hit)
             if rule != "node-design-import":
                 continue
@@ -145,6 +149,19 @@ class Sources:
             if imported is not None:
                 imports.append(imported)
         self.imports = tuple(imports)
+        self.facts = tuple(
+            hit
+            for hit in hits
+            if hit.rule.removesuffix("-tsx")
+            in {"node-design-binding", "node-design-scope", "node-design-write", "node-design-class", "node-design-method"}
+        )
+        self._data = data_by_path
+        self._repo = repo
+
+    def text(self, hit: Hit) -> str:
+        if hit.path not in self._data:
+            self._data[hit.path] = (self._repo / hit.path).read_bytes()
+        return self._data[hit.path][hit.start : hit.end].decode("utf-8")
 
     def resolve(self, importer: str, specifier: str) -> str | None:
         return self.resolve_path(PurePosixPath(importer).parent / specifier) if specifier.startswith(".") else None
