@@ -1,0 +1,226 @@
+from __future__ import annotations
+
+import json
+import re
+import shutil
+import subprocess
+from datetime import date
+from typing import TYPE_CHECKING
+
+import pytest
+from blueprint.design_rules import design_ast, node_design
+from blueprint.testing import run_exception_cli
+
+from blueprint import findings, findings_baseline, floor, gate_js, init, node_lint
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from blueprint.testing import Repo
+
+_RULE = "node-env-outside-settings"
+_READ = "export const secret = process.env.SECRET;\n"
+
+
+@pytest.mark.parametrize("suffix", ["js", "jsx", "mjs", "cjs", "ts", "tsx", "mts", "cts"])
+@pytest.mark.parametrize("prefix", ["", "// ast-grep-ignore\n", "// ast-grep-ignore: node-env-outside-settings\n"])
+def test_source_env_reads_cannot_be_silenced(tmp_path: Path, suffix: str, prefix: str) -> None:
+    path = f"app.{suffix}"
+    (tmp_path / path).write_text(prefix + _READ)
+    found = node_design.scan(tmp_path, [path], [path])
+    assert len(found[_RULE, path]) == 1
+    assert found[_RULE, path][0].startswith(f"{path}:{2 if prefix else 1}:")
+    assert "settings module" in found[_RULE, path][0]
+    assert "pass the value in" in found[_RULE, path][0]
+    assert (tmp_path / path).read_text() == prefix + _READ
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "settings.ts",
+        "nested/config.mjs",
+        "nested/settings.cts",
+        "app.test.ts",
+        "app.spec.jsx",
+        "tests/app.ts",
+        "__tests__/app.js",
+        "vite.config.ts",
+    ],
+)
+def test_settings_tests_and_tool_configs_are_exempt(tmp_path: Path, path: str) -> None:
+    (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
+    (tmp_path / path).write_text(_READ)
+    assert node_design.scan(tmp_path, [path], [path]) == {}
+
+
+@pytest.mark.parametrize("source", ['const text = "process.env";\n', "// process.env\n", "const env = other.process.env;\n"])
+def test_env_rule_matches_syntax_not_text(tmp_path: Path, source: str) -> None:
+    (tmp_path / "app.ts").write_text(source)
+    assert node_design.scan(tmp_path, ["app.ts"], ["app.ts"]) == {}
+
+
+@pytest.fixture
+def design_repo(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> Path:
+    git = shutil.which("git")
+    assert git is not None
+    script = (
+        '#!/bin/sh\ncase "$1" in\n'
+        "for-each-ref) echo refs/heads/main;;\n"
+        "merge-base) echo base;;\n"
+        'show) case "$2" in *rule-floor.json) cat "${0%/*}/base-design.json" 2>/dev/null;; *) exit 1;; esac;;\n'
+        "diff|log|ls-tree) exit 0;;\n"
+        f'*) exec "{git}" "$@";;\nesac\n'
+    )
+    repo.write_executable("../bin/git", script)
+    monkeypatch.setenv("PATH", repo.env["PATH"])
+    repo.write(findings.RECORD, "{}\n")
+    repo.write("app.ts", _READ)
+    repo.fake_tool(repo.bin_dir / "biome", '{"diagnostics": []}')
+    repo.fake_tool(repo.bin_dir / "tsc", "")
+    return repo.root
+
+
+def test_apply_seeds_existing_floor_once_and_only_lowers(design_repo: Path) -> None:
+    assert node_design.adopt(design_repo) == 0
+    assert node_design.judge(design_repo, ["app.ts"], ["app.ts"]) == 0
+    record = design_repo / node_design.RECORD
+    before = record.read_bytes()
+    (design_repo / "app.ts").write_text(_READ + _READ)
+    assert node_design.adopt(design_repo) == 1
+    assert record.read_bytes() == before
+    assert node_design.judge(design_repo, ["app.ts"], ["app.ts"]) == 1
+    (design_repo / "app.ts").write_text("export {};\n")
+    assert any("lower" in step for step in node_design.plan(design_repo))
+    assert node_design.adopt(design_repo) == 0
+    (design_repo / "app.ts").write_text(_READ)
+    assert node_design.adopt(design_repo) == 1
+
+
+@pytest.mark.parametrize("existing", ["export {};\n", _READ])
+def test_later_rules_seed_even_if_they_find_nothing(design_repo: Path, existing: str) -> None:
+    (design_repo / node_design.RECORD).write_text(json.dumps({f"seed:older-rule {node_design.RECORD}": 0}))
+    (design_repo / "app.ts").write_text(existing)
+    assert node_design.adopt(design_repo) == 0
+    before = (design_repo / node_design.RECORD).read_bytes()
+    (design_repo / "app.ts").write_text(existing + _READ)
+    assert node_design.adopt(design_repo) == 1
+    assert (design_repo / node_design.RECORD).read_bytes() == before
+
+
+def test_deleted_seed_cannot_launder_growth(design_repo: Path, repo: Repo) -> None:
+    assert node_design.adopt(design_repo) == 0
+    record = design_repo / node_design.RECORD
+    (repo.bin_dir / "base-design.json").write_bytes(record.read_bytes())
+    record.unlink()
+    (design_repo / "app.ts").write_text(_READ + _READ)
+    assert node_design.adopt(design_repo) == 1
+    assert node_design.judge(design_repo, ["app.ts"], ["app.ts"]) == 1
+
+
+def test_approval_counts_and_unused_approvals_are_judged(design_repo: Path) -> None:
+    (design_repo / "app.ts").write_text("export {};\n")
+    assert node_design.adopt(design_repo) == 0
+    (design_repo / "app.ts").write_text(_READ)
+    added = run_exception_cli(design_repo, ["add", "approval", _RULE, "--file", "app.ts", "--reason", "test approval"], date(2026, 12, 30))
+    assert added.returncode == 0, added.stderr
+    identifier = re.search(r"\b[0-9a-f]{12}\b", added.stdout)
+    assert identifier is not None, added.stdout
+    confirmed = run_exception_cli(design_repo, ["yes", identifier.group(), "--said", "Approved for this test"], date(2026, 12, 30))
+    assert confirmed.returncode == 0, confirmed.stderr
+    assert node_design.judge(design_repo, ["app.ts"], ["app.ts"]) == 0
+    (design_repo / "app.ts").write_text("export {};\n")
+    assert node_design.judge(design_repo, ["app.ts"], ["app.ts"]) == 1
+
+
+@pytest.mark.parametrize("surface", ["folder", "loose"])
+def test_design_findings_run_in_existing_lint_steps(
+    design_repo: Path, repo: Repo, surface: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    for name, text in floor.rendered().items():
+        repo.write(name, text)
+    repo.write("biome.json", '{"extends": [".config/blueprint/biome.base.json"]}')
+    repo.fake_tool(repo.bin_dir / "pnpm", '{"diagnostics": []}')
+    repo.fake_tool(repo.bin_dir / "biome", '{"diagnostics": []}')
+    repo.fake_tool(repo.bin_dir / "tsc", "")
+    code = node_lint.lint(design_repo, design_repo) if surface == "folder" else gate_js.js_lint(design_repo, whole=True)
+    assert code == 1
+    assert "app.ts:1: Read process.env" in capsys.readouterr().out
+
+
+def test_record_has_per_rule_file_counts(design_repo: Path) -> None:
+    assert node_design.adopt(design_repo) == 0
+    record = json.loads((design_repo / node_design.RECORD).read_text())
+    assert record[f"{_RULE} app.ts"] == 1
+
+
+def test_apply_plans_missing_rule_seeds_with_an_existing_floor(design_repo: Path, repo: Repo) -> None:
+    repo.declare_module(".")
+    steps = init.plan_steps(design_repo, ("node",), repo.env, hooks=False, beads=False, drift=())
+    assert any(node_design.RECORD in step and _RULE in step for step in steps)
+    assert node_design.adopt(design_repo) == 0
+    assert not node_design.plan(design_repo)
+
+
+def test_design_adoption_preserves_other_tools(design_repo: Path) -> None:
+    (design_repo / findings.RECORD).write_text(json.dumps({"ruff:F401 elsewhere.py": 2}))
+    assert node_design.adopt(design_repo) == 0
+    record = json.loads((design_repo / findings.RECORD).read_text())
+    assert record["ruff:F401 elsewhere.py"] == 2
+    assert record[f"{_RULE} app.ts"] == 1
+
+
+def test_new_design_seeds_do_not_break_other_tools_before_commit(design_repo: Path, repo: Repo) -> None:
+    (repo.bin_dir / "base-design.json").write_text("{}\n")
+    assert node_design.adopt(design_repo) == 0
+    assert findings.judge(design_repo, findings.Found("biome", {}), ["app.ts"]) == 0
+    assert findings_baseline.baseline(design_repo, lock_it=True) == 0
+    assert json.loads((design_repo / findings.RECORD).read_text())[f"{_RULE} app.ts"] == 1
+
+
+@pytest.mark.parametrize("action", ["lower", "baseline"])
+def test_other_tools_cannot_erase_zero_finding_seeds(design_repo: Path, action: str) -> None:
+    (design_repo / "app.ts").write_text("export {};\n")
+    assert node_design.adopt(design_repo) == 0
+    before = (design_repo / findings.RECORD).read_bytes()
+    if action == "lower":
+        assert findings.lower(design_repo, findings.Found("ruff", {}), date(2026, 12, 30), [])
+    else:
+        assert findings_baseline.baseline(design_repo, lock_it=True) == 0
+    assert (design_repo / findings.RECORD).read_bytes() == before
+    (design_repo / "app.ts").write_text(_READ)
+    assert node_design.adopt(design_repo) == 1
+
+
+def test_judging_one_file_does_not_lower_another(design_repo: Path) -> None:
+    (design_repo / "other.ts").write_text(_READ)
+    assert node_design.adopt(design_repo) == 0
+    before = (design_repo / findings.RECORD).read_bytes()
+    assert node_design.judge(design_repo, ["app.ts"], ["app.ts", "other.ts"]) == 0
+    assert (design_repo / findings.RECORD).read_bytes() == before
+
+
+def test_removing_the_last_source_lowers_its_count_and_keeps_the_seed(design_repo: Path) -> None:
+    assert node_design.adopt(design_repo) == 0
+    (design_repo / "app.ts").unlink()
+    assert node_design.scan(design_repo, ["app.ts"], ["app.ts"]) == {}
+    assert any("lower" in step for step in node_design.plan(design_repo))
+    assert node_design.adopt(design_repo) == 0
+    (design_repo / "app.ts").write_text(_READ)
+    assert node_design.adopt(design_repo) == 1
+
+
+def test_all_languages_share_one_ast_scan(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for path in ("app.ts", "component.tsx", "script.js"):
+        (tmp_path / path).write_text(_READ)
+    run = subprocess.run
+    calls: list[list[str]] = []
+
+    def tracked(argv: list[str], *, cwd: Path, capture_output: bool, check: bool, timeout: float) -> subprocess.CompletedProcess[bytes]:
+        calls.append(argv)
+        return run(argv, cwd=cwd, capture_output=capture_output, check=check, timeout=timeout)
+
+    monkeypatch.setattr(subprocess, "run", tracked)
+    assert len(design_ast.scan(tmp_path, ["app.ts", "component.tsx", "script.js"])) == 3
+    assert len(calls) == 1
+    assert calls[0][1] == "scan"

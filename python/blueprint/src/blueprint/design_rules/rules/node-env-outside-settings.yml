@@ -1,0 +1,13 @@
+id: node-env-outside-settings
+language: typescript
+severity: error
+message: Read process.env in the settings module and pass the value in.
+rule:
+  pattern: process.env
+---
+id: node-env-outside-settings-tsx
+language: tsx
+severity: error
+message: Read process.env in the settings module and pass the value in.
+rule:
+  pattern: process.env

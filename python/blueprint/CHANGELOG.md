@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Node lint also judges design rules, starting with environment reads outside settings modules. Apply freezes existing findings once per rule, including on repos with a rule floor already adopted; subsequent counts only shrink.
 - Biome hidden-file audits inspect nested configs, double negations and CSS/CTS/MTS include gaps. VCS ignore-file filtering needs approval only when Git ignores a tracked Biome-readable file. Apply preserves harmless VCS settings and repairs actual coverage gaps and size limits below Biome's default.
 - Knip, dependency-cruiser, typos and Hadolint suppressions use exact rule/file approvals. Dependency-cruiser checks global options and severity downgrades, not authored rule predicates; dependency/build-only paths are exempt. Nonliteral rule predicates do not prevent judging literal settings; unreadable judged settings fail normally with their filename. At each newly judged tool's first adoption, apply may extend an existing record only with identical entries from the comparison base when that base has no record key for the tool. Other tools and subsequent adoption remain shrink-only. Affected current checkouts: a2kay gains its Hadolint ignore; ogy gains eight entries; fda-docs-agent gains four Knip and eleven typos entries, all eligible for initial freezing.
   Plans and apply output list every frozen entry with its rule, file and count, including newly created records.
