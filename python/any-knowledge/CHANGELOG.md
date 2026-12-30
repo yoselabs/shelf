@@ -2,6 +2,11 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
+## 0.11.0
+
+- Align generated agent docs on release-only full checks, helper authority and isolation, render repairs, and declared workflow exceptions.
+- Allow repo-specific decision stores and root commands; name test commands through the stack file.
+
 ## 0.8.0
 
 - Agent testing template → every reached test runs together, with no slow or long tier; suite selection and the single CPU limit remain.

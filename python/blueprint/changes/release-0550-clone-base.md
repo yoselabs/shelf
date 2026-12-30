@@ -1,1 +1,0 @@
-- Preserve the source checkout's origin remote-tracking refs and symbolic origin/HEAD in verification clones and audit snapshots, so stale local branches do not cause false base-comparison failures. Copy refs locally without contacting the remote or changing the source; repositories without origin refs retain ordinary clone behavior.

@@ -1,1 +1,0 @@
-- Vitest launches reserve the same measured CPU budget and crash-safe worker claims as Python tests and architecture scans, passing the worker ceiling through `--maxWorkers`.
