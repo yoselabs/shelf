@@ -14,3 +14,4 @@ class Fix:
     edits: dict[str, Callable[[str], str]] = field(default_factory=dict)
     creates: dict[str, str] = field(default_factory=dict)
     deletes: list[str] = field(default_factory=list)
+    command_files: list[str] = field(default_factory=list)
