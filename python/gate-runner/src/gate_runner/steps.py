@@ -15,10 +15,10 @@ import stream_proc
 from gate_runner import changed
 from gate_runner import opens as step_opens
 from gate_runner.errors import StoppedError
-from gate_runner.git_env import without_git_location
 from gate_runner.heartbeat import HEARTBEAT, Beat, cut
-from gate_runner.notice import announce
+from gate_runner.pool_claims import cpu_activity
 from gate_runner.recap import recap
+from gate_runner.step_env import child_env as _child_env
 from gate_runner.step_types import Report, Step
 from gate_runner.test_cancellation import TestCancellation
 
@@ -136,10 +136,6 @@ class _Hooks:
                 self.on_done(step)
 
 
-def _without_harness_path(env: Mapping[str, str]) -> dict[str, str]:
-    return {name: value for name, value in without_git_location(env).items() if name != "PYTHONPATH"}
-
-
 def run_steps(
     names: Sequence[str],
     *,
@@ -162,11 +158,11 @@ def run_steps(
     test_steps: Collection[str] = (),
     static_steps: Collection[str] = (),
     slot: Callable[[str, threading.Event], AbstractContextManager[dict[str, str]]] | None = None,
+    activity: Callable[[Path], float] = cpu_activity,
 ) -> Report:
     own = terminal is None
     tty = os.dup(2) if own else terminal
     results: dict[str, Step] = {}
-    skipped = dict(skip or {})
     began = time.monotonic()
     stopper = halt if halt is not None else threading.Event()
     hooks = _Hooks(progress, started, ended, on_done, labels)
@@ -174,14 +170,14 @@ def run_steps(
     beat = Beat(heartbeat, progress) if progress is not None and heartbeat > 0 else None
 
     with tempfile.TemporaryDirectory() as scratch:
-        child_env = {**announce(_without_harness_path(env), tty), "GATE_RUN_CACHE": str(Path(scratch) / "plans")}
+        child_env = _child_env(env, tty, scratch, activity, hooks.say)
         folder = logs if logs is not None else Path(scratch)
 
         def one(name: str) -> None:
             shown = _label(labels, name)
             hooks.begin(name)
-            if name in skipped:
-                results[name] = hooks.skipped(name, shown, skipped[name])
+            if skip is not None and name in skip:
+                results[name] = hooks.skipped(name, shown, skip[name])
                 return
             began_step = time.monotonic()
             log = folder / f"{name}.log"

@@ -80,17 +80,22 @@ def test_claim_lifetime_depends_on_the_lock_in_every_pid_namespace(sizing: dict[
         assert not claim.exists()
 
 
+@pytest.mark.parametrize("inherited", [False, True])
 @pytest.mark.parametrize(("age", "expected"), [(0, 4), (9.9, 4), (10, 8)])
 def test_starting_claims_cannot_be_hidden_by_unrelated_busy_cores(
-    sizing: dict[str, str], monkeypatch: pytest.MonkeyPatch, age: float, expected: int
+    sizing: dict[str, str], monkeypatch: pytest.MonkeyPatch, age: float, expected: int, *, inherited: bool
 ) -> None:
+    if inherited:
+        sizing["GATE_RUNNER_BUSY"] = "6.0"
     folder = Path(sizing["GATE_LEASE_ROOT"]) / "pool-claims"
     folder.mkdir()
     with (folder / "peer.json").open("w+", encoding="utf-8") as owner:
         fcntl.flock(owner, fcntl.LOCK_EX)
         json.dump({"pid": 1, "workers": 4, "created": monotonic() - age}, owner)
         owner.flush()
-        with reserve(Resources(14, 16), sizing, lambda r: workers(5000, r), lambda line: None, activity=Mock(return_value=6.0)) as pool:
+        with reserve(
+            Resources(14, 16), sizing, lambda r: workers(5000, r), lambda line: None, activity=Mock(return_value=13.0 if inherited else 6.0)
+        ) as pool:
             assert pool.workers == expected
 
 
@@ -188,6 +193,37 @@ def test_a_crashed_process_leaves_a_reclaimable_claim(sizing: dict[str, str]) ->
         assert pool.resources.claimed == 0
         assert pool.workers == 4
     assert not list(folder.glob("*.json"))
+
+
+@pytest.mark.parametrize("busy", ["0", "2.5", "4"])
+def test_gate_activity_replaces_live_sampling(sizing: dict[str, str], busy: str) -> None:
+    sizing["GATE_RUNNER_BUSY"] = busy
+    activity = Mock(side_effect=AssertionError("live sampling must not run"))
+    with reserve(Resources(4, 16), sizing, lambda r: workers(5000, r), lambda line: None, activity=activity) as pool:
+        assert pool.resources.busy == pytest.approx(float(busy))
+        assert pool.workers == {"0": 4, "2.5": 1, "4": 1}[busy]
+    activity.assert_not_called()
+
+
+def test_direct_pool_sizing_still_measures_live_activity(sizing: dict[str, str]) -> None:
+    activity = Mock(return_value=2.0)
+    with reserve(Resources(4, 16), sizing, lambda r: workers(5000, r), lambda line: None, activity=activity) as pool:
+        assert pool.resources.busy == pytest.approx(2.0)
+        assert pool.workers == 2
+    activity.assert_called_once_with(Path(sizing["GATE_LEASE_ROOT"]) / "pool-claims" / "activity")
+
+
+@pytest.mark.parametrize("busy", ["", "broken", "nan", "inf", "-1", "4.1"])
+def test_invalid_gate_activity_warns_and_uses_the_existing_load_fallback(sizing: dict[str, str], busy: str) -> None:
+    sizing["GATE_RUNNER_BUSY"] = busy
+    said: list[str] = []
+    activity = Mock(side_effect=AssertionError("invalid inherited activity must not be ignored"))
+    with reserve(Resources(4, 16, load=3), sizing, lambda r: workers(5000, r), said.append, activity=activity) as pool:
+        assert pool.resources.source == "load"
+        assert pool.workers == 1
+    assert len(said) == 1
+    assert "using load-based sizing" in said[0]
+    activity.assert_not_called()
 
 
 def test_a_busy_coordination_lock_does_not_hold_the_claim_open(sizing: dict[str, str]) -> None:
