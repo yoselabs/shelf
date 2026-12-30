@@ -97,6 +97,8 @@ def test_clean_clone_reports_ordered_stage_timings(
     def run_stage(
         self: Context, *argv: str, timeout: float = 120, cwd: Path | None = None, env: dict[str, str] | None = None
     ) -> subprocess.CompletedProcess[str] | None:
+        if argv[:2] == ("git", "for-each-ref"):
+            return subprocess.CompletedProcess(argv, 0, "", "")
         if argv == ("git", "lfs", "version"):
             return subprocess.CompletedProcess(argv, 0, "", "")
         if argv == ("uptime",):

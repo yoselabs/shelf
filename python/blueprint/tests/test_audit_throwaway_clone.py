@@ -4,10 +4,10 @@ import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint.model import REGISTRY, Context, Finding, Verdict, check, passing
+from blueprint.model import REGISTRY, Context, Finding, Profile, Verdict, check, passing
 from blueprint.runner import run, run_audit
 
-from blueprint import audit_clone
+from blueprint import audit_clone, escape_scan
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -180,3 +180,64 @@ def test_every_audit_only_row_of_a_state_reading_concern_is_named_live() -> None
     assert named <= set(audit_only), f"LIVE_ROWS names rows that do not exist or are not audit-only: {sorted(named - set(audit_only))}"
     unnamed = [i for i, c in audit_only.items() if c.concern in {"gate", "backlog", "agents"} and i not in named]
     assert not unnamed, f"audit-only rows that would run in the clone though they read this checkout: {unnamed}"
+
+
+@pytest.mark.parametrize("checkout", ["main", "topic", "detached"])
+@pytest.mark.parametrize("snapshot", [False, True])
+@pytest.mark.parametrize("remote_head", [False, True])
+def test_clones_preserve_the_sources_remote_bases(repo: Repo, tmp_path: Path, checkout: str, *, snapshot: bool, remote_head: bool) -> None:
+    repo.write("base.txt", "old\n")
+    repo.commit()
+    stale = repo.git("rev-parse", "HEAD").strip()
+    repo.write("base.txt", "remote-only\n")
+    repo.commit()
+    tip = repo.git("rev-parse", "HEAD").strip()
+    repo.git("remote", "add", "origin", str(tmp_path / "unavailable.git"))
+    repo.git("update-ref", "refs/remotes/origin/main", tip)
+    repo.git("update-ref", "refs/remotes/origin/release", tip)
+    if remote_head:
+        repo.git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/release")
+    repo.git("checkout", "-b", "topic")
+    repo.git("update-ref", "refs/heads/main", stale)
+    source = repo.root
+    if checkout == "main":
+        repo.git("checkout", "main")
+    elif checkout == "detached":
+        source = tmp_path / "detached"
+        repo.git("worktree", "add", "--detach", str(source), tip)
+    repo.git("pack-refs", "--all")
+    before = _git_state(repo)
+    ctx = Context(source, Profile("library", (), (), (), None), env=repo.env)
+    expected_refs = ctx.git("for-each-ref", "--format=%(refname) %(objectname) %(symref)", "refs/remotes/origin/")
+    dest = tmp_path / "clone"
+    if snapshot:
+        assert audit_clone.snapshot(ctx, dest)
+    else:
+        done = audit_clone.clone_head(ctx, dest, checkout=True)
+        assert done is not None
+        assert done.returncode == 0
+    cloned = Context(dest, ctx.profile, env=repo.env)
+    assert cloned.git("for-each-ref", "--format=%(refname) %(objectname) %(symref)", "refs/remotes/origin/") == expected_refs
+    assert cloned.git("rev-parse", "HEAD") == ctx.git("rev-parse", "HEAD")
+    assert escape_scan.base_of(dest) == escape_scan.base_of(source)
+    assert cloned.git("show", "origin/main:base.txt") == "remote-only\n"
+    assert _git_state(repo) == before
+
+
+@pytest.mark.parametrize("snapshot", [False, True])
+def test_clones_without_origin_refs_keep_the_ordinary_clone_base(repo: Repo, tmp_path: Path, *, snapshot: bool) -> None:
+    repo.write("base.txt", "local\n")
+    repo.commit()
+    before = _git_state(repo)
+    ctx = Context(repo.root, Profile("library", (), (), (), None), env=repo.env)
+    dest = tmp_path / "clone"
+    if snapshot:
+        assert audit_clone.snapshot(ctx, dest)
+    else:
+        done = audit_clone.clone_head(ctx, dest, checkout=True)
+        assert done is not None
+        assert done.returncode == 0
+    cloned = Context(dest, ctx.profile, env=repo.env)
+    assert cloned.git("rev-parse", "origin/main") == ctx.git("rev-parse", "HEAD")
+    assert cloned.git("symbolic-ref", "refs/remotes/origin/HEAD") == "refs/remotes/origin/main\n"
+    assert _git_state(repo) == before
