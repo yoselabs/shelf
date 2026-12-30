@@ -1,5 +1,15 @@
 # gate-runner-python — changelog (formerly any-gate-python)
 
+## 0.11.0
+
+- Publish each pool decision through `GATE_DETAIL_DIR` for machine run history, including repeated units and runs without output callbacks. Small selections record one worker with null cores/load because they do not sample resources; pool sizing is unchanged and evidence write failures never fail tests.
+
+- Sized pools reserve workers through gate-runner for their full lifetime, releasing on failure and passing the reservation to nested runners. Small selections remain unsampled; explicit pytest worker arguments keep precedence.
+- Pytest launch environments drop `GATE_DETAIL_DIR` and `GATE_STEP` after the parent records its pool decision, so nested test runs no longer write into the outer gate's history.
+
+- Package-root `changes/*.md` joins `CHANGELOG.md` as release notes: fragment-only changes select no package suite;
+  Markdown under `src/` still selects the package and its dependents. Read auditing probes fragment paths separately from source paths.
+
 ## 0.10.0
 
 - The staged runner accepts a test command so coverage units share its pool and lanes. The coverage worker plugin measures xdist workers using the project's existing coverage and subprocess settings without pytest-cov.

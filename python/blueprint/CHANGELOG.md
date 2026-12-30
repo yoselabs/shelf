@@ -1,5 +1,55 @@
 # Changelog
 
+## 0.55.0
+
+- `gate.no-audit-leftovers` no longer reports a tracked report that is already missing from the working tree; one still on disk keeps failing.
+
+- Gate rendering classifies files and discovers stack parts once per invocation; its check shares the expected parts between write-protection preflight and drift. Both judgements and their diagnostics remain; subsequent calls rediscover edits made by apply or other writers.
+
+- Biome hidden-file audits inspect nested configs, double negations and CSS/CTS/MTS include gaps. VCS ignore-file filtering needs approval only when Git ignores a tracked Biome-readable file. Apply preserves harmless VCS settings and repairs actual coverage gaps and size limits below Biome's default.
+
+- Hook remedies that wait on the owner's gate-branch decision say so, including backlog hooks, and `apply` runs no row fix for a row held that way. Hook remedies and init plans say that installing or removing hooks changes the git directory every worktree shares.
+
+- `blueprint apply` repairs worktree and task-lock ignore rules, removes tracked audit leftovers without staging, and formats authored justfiles. Row repairs refuse dirty or protected files before writing; deletion content and formatter inputs are covered by the approval digest.
+
+- Knip, dependency-cruiser, typos and Hadolint suppressions use exact rule/file approvals. Dependency-cruiser checks global options and severity downgrades, not authored rule predicates; dependency/build-only paths are exempt. Nonliteral rule predicates do not prevent judging literal settings; unreadable judged settings fail normally with their filename. At each newly judged tool's first adoption, apply may extend an existing record only with identical entries from the comparison base when that base has no record key for the tool. Other tools and subsequent adoption remain shrink-only. Affected current checkouts: a2kay gains its Hadolint ignore; ogy gains eight entries; fda-docs-agent gains four Knip and eleven typos entries, all eligible for initial freezing.
+  Plans and apply output list every frozen entry with its rule, file and count, including newly created records.
+
+- Recipe invocation flags live in their own module; rendered recipes are unchanged.
+
+- Gate lowering shares repository discovery and history across its read-only ledger scans, then discards the scan before writing; later invocations see edits.
+- Refuse new runtime code under `testdata` or `__snapshots__` and new source symlinks, including linked directories and dangling source links. `blueprint apply` freezes comparison-base paths once in `.config/source-paths.json` and lists each entry; the record only shrinks and redirected links need a new allowance. Real snapshots, data, and conventional fixture/eval samples stay exempt.
+- Every authored TS/TSX/CTS/MTS file, including declarations, must belong to a TypeScript program invoked by the gate. Static coverage follows inherited files/include/exclude, relative imports and build references; skipLibCheck stays an owner choice. Apply lists and freezes comparison-base gaps once in `.config/typescript-programs.json`; new gaps need an exact owner approval. Sample data is exempt.
+
+- Affected repos: a2kay, iorlas.github.io ; each name below says what turns red and why. a2kay's Compose and Dockerfile safety rows are not set up and `stack.tool-pins` fails until `blueprint apply` renders the `images` step and pins conftest, and `stack.compose.hooks` becomes not applicable (no separate style-linter hook). The site repo fails `stack.inline-escapes` for TypeScript files that no gate type-checks.
+
+- Preserve the source checkout's origin remote-tracking refs and symbolic origin/HEAD in verification clones and audit snapshots, so stale local branches do not cause false base-comparison failures. Copy refs locally without contacting the remote or changing the source; repositories without origin refs retain ordinary clone behavior.
+
+- Docker standard part 1 (ADR 0044): every Compose repo runs the engine's safety policy from `images`, without a deployed
+  trait, and pins conftest. Healthchecks count local Dockerfile inheritance and build targets, including own published
+  `${IMAGE_TAG}` images; additions are checked with their main file. The declared-network rule is removed. Dockerfiles
+  require numbered non-root final users and keep secrets out of ARG/ENV/COPY; `image-pins` also checks `# syntax=` digests.
+  Exceptions use `blueprint exception add override`.
+- `blueprint apply` pins an unpinned `# syntax=` line over HTTPS (verified with the system CA bundle), pins and locks conftest
+  in an adopted Compose repo, and asks the owner a yes or no, with an end date, for each finding it cannot repair. Published
+  `${IMAGE_TAG}` images need no manual pin exemption.
+- The `images` step no longer runs dclint; a consumer's own dclint pin and config stay harmless.
+
+- Correct onboarding commands, package paths, strict tracker setup, CLI output claims and test selection guidance; require approval of the full bare plan after approved config edits, and locate the packaged survey and report summary for the blueprint skill.
+
+- Apply names dependency commands as they start and caps each install or lock at 5 minutes, reporting the killed command on timeout. Blueprint test repos fake installers, and a shared test guard refuses real package installs. Setup preserves existing gate installations and inline TOML tool settings.
+- First setup of a Python package at the repo root supplies strict test and spelling config, measured coverage at the standard floor, cache paths, module ownership, worktree ignores and pins for the generated gate; already adopted repos keep their plans and verdicts.
+- Apply plans and installs the Python and Node gate dev dependencies from release pins, preserving existing declarations and sources.
+
+- Vitest launches reserve the same measured CPU budget and crash-safe worker claims as Python tests and architecture scans, passing the worker ceiling through `--maxWorkers`.
+
+- Shelf release commands collect per-change `changes/*.md` into each releasing package's `CHANGELOG.md` and remove collected fragments.
+  Release retries collect new fragments into the same version section. Pending notes in a handwritten `Unreleased` section are refused.
+
+- Refuse unknown `--concern` names with the registered choices before running checks or writing reports; accept valid concerns even when no check applies to the repository profile.
+
+- Supply overridable defaults for the agent docs' decision store, decision index command and render repair command.
+
 ## 0.54.0
 
 - Affected repos: a2kay, iorlas-task-loop, ogy, yosefactory ; each fails `hooks.beads-sync` until `blueprint apply`
