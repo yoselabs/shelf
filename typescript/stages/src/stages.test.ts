@@ -1,3 +1,4 @@
+/// <reference path="./env.d.ts" />
 const must = <T>(v: T | null | undefined): T => {
   if (v === null || v === undefined) {
     throw new Error("missing");

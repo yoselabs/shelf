@@ -1,7 +1,14 @@
 from __future__ import annotations
 
+import json
+from typing import TYPE_CHECKING
+
 from blueprint import approvals, escape_ledger
+from blueprint.fix import Fix
 from blueprint.model import Context, Finding, FixedBy, check, failing, passing
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 _ID = "stack.inline-escapes"
 _STATEMENT = (
@@ -38,4 +45,31 @@ def judge(ctx: Context) -> Finding:
     return failing(escape_ledger.summary(tuple(problems)), f"{_NEW}. Then {_LOCK}" if needs_fix else _LOCK, FixedBy.AGENT)
 
 
-check(_ID, _STATEMENT, layer="stack")(judge)
+def _freeze_judgment(ctx: Context, ledger: escape_ledger.Ledger) -> escape_ledger.Judged | str:
+    try:
+        return escape_ledger.judge(ctx.repo, ctx.today or approvals.local_today(), ledger)
+    except ValueError as exc:
+        return str(exc)
+
+
+def freeze_settings(ctx: Context) -> Fix | None:
+    creates: dict[str, str] = {}
+    edits: dict[str, Callable[[str], str]] = {}
+    for ledger, _ in escape_ledger.LEDGERS:
+        judged = _freeze_judgment(ctx, ledger)
+        if isinstance(judged, str):
+            return None
+        if judged.recorded and (ledger is not escape_ledger.SETTINGS or not judged.new_rules):
+            continue
+        if judged.grown or not judged.debt or (judged.recorded and set(judged.added) - set(judged.new_rules)):
+            continue
+        record = {f"{rule} {path}": count for (rule, path), count in judged.debt.items()}
+        body = json.dumps(record, indent=2, sort_keys=True) + "\n"
+        if judged.recorded:
+            edits[ledger.record] = lambda _text, body=body: body
+        else:
+            creates[ledger.record] = body
+    return Fix(creates=creates, edits=edits) if creates or edits else None
+
+
+check(_ID, _STATEMENT, layer="stack", fix=freeze_settings)(judge)

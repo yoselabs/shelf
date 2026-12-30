@@ -39,7 +39,7 @@ from blueprint import (
 if TYPE_CHECKING:
     from blueprint.testing import Repo
 
-_TODAY = date(2026, 12, 25)
+FLOOR_TODAY = date(2026, 12, 25)
 _SHELF = Path(__file__).resolve().parents[3]
 _RUFF = '[tool.ruff]\nextend = ".config/blueprint/ruff.base.toml"\n'
 _PYREFLY = '[tool.pyrefly]\nextends = ".config/blueprint/pyrefly.base.toml"\n'
@@ -53,11 +53,11 @@ def _consumer(repo: Repo, extra: str = "", *, ruff: str = _RUFF, pyrefly: str = 
     repo.write("src/c/__init__.py", "")
 
 
-def _problems(repo: Repo) -> str:
-    return "\n".join(floor.problems(repo.root, _TODAY))
+def floor_problems(repo: Repo) -> str:
+    return "\n".join(floor.problems(repo.root, FLOOR_TODAY))
 
 
-def _approve(repo: Repo, rule: str, file: str) -> None:
+def approve_floor(repo: Repo, rule: str, file: str) -> None:
     repo.write(
         ".config/blueprint.toml",
         f'[[approval]]\nrule = "{rule}"\nfile = "{file}"\nreason = "why"\ndecided_by = "owner"\nconfirmed_on = 2026-12-25\n',
@@ -71,8 +71,8 @@ def test_a_repo_that_extends_the_floor_and_adds_rules_passes(repo: Repo) -> None
     )
     raised = '[tool.pyrefly.errors]\nexplicit-any = "error"\n'
     _consumer(repo, added + raised)
-    assert _problems(repo) == ""
-    assert grants.unsigned(repo.root, _TODAY) == [], "adding a rule needs nobody's yes"
+    assert floor_problems(repo) == ""
+    assert grants.unsigned(repo.root, FLOOR_TODAY) == [], "adding a rule needs nobody's yes"
 
 
 @pytest.mark.parametrize(
@@ -98,27 +98,27 @@ def test_every_way_to_weaken_is_refused(repo: Repo, table: str, said: str) -> No
             extra = ""
             ruff, pyrefly = (_RUFF + table[len(head) :], _PYREFLY) if is_ruff else (_RUFF, _PYREFLY + table[len(head) :])
     _consumer(repo, extra, ruff=ruff, pyrefly=pyrefly)
-    assert said in _problems(repo)
+    assert said in floor_problems(repo)
 
 
 @pytest.mark.parametrize(("ruff", "pyrefly"), [("", _PYREFLY), ('[tool.ruff.lint]\nextend-select = ["E501"]\n', _PYREFLY), (_RUFF, "")])
 def test_a_config_that_does_not_extend_the_floor_is_refused(repo: Repo, ruff: str, pyrefly: str) -> None:
     _consumer(repo, ruff=ruff, pyrefly=pyrefly)
-    assert "extend" in _problems(repo)
+    assert "extend" in floor_problems(repo)
 
 
 def test_a_nested_config_must_chain_to_the_floor(repo: Repo) -> None:
     _consumer(repo)
     repo.write("packages/p/pyproject.toml", '[tool.ruff]\nextend = "../../pyproject.toml"\n')
-    assert _problems(repo) == ""
+    assert floor_problems(repo) == ""
     repo.write("packages/q/ruff.toml", '[lint]\nextend-select = ["E501"]\n')
-    assert "packages/q/ruff.toml" in _problems(repo)
+    assert "packages/q/ruff.toml" in floor_problems(repo)
 
 
 def test_a_nested_config_cannot_weaken_either(repo: Repo) -> None:
     _consumer(repo)
     repo.write("packages/p/pyproject.toml", '[tool.ruff]\nextend = "../../pyproject.toml"\n[tool.ruff.lint]\nignore = ["E501"]\n')
-    assert "packages/p/pyproject.toml" in _problems(repo)
+    assert "packages/p/pyproject.toml" in floor_problems(repo)
 
 
 def test_a_python_file_under_no_config_is_refused(repo: Repo) -> None:
@@ -127,24 +127,24 @@ def test_a_python_file_under_no_config_is_refused(repo: Repo) -> None:
     repo.write("backend/pyproject.toml", _PROJECT + _RUFF.replace('".', '"../.') + _PYREFLY.replace('".', '"../.'))
     repo.write("backend/a.py", "")
     repo.write("tools/b.py", "")
-    assert "tools/b.py" in _problems(repo)
+    assert "tools/b.py" in floor_problems(repo)
 
 
 def test_a_line_length_at_or_below_the_floors_is_free(repo: Repo) -> None:
     _consumer(repo, ruff=_RUFF + "line-length = 100\n")
-    assert _problems(repo) == ""
+    assert floor_problems(repo) == ""
 
 
 def test_one_approved_rule_in_one_file_is_the_exit(repo: Repo) -> None:
     _consumer(repo, '[tool.ruff.lint.extend-per-file-ignores]\n"src/c/__init__.py" = ["ANN"]\n')
-    _approve(repo, "ignore:ANN", "src/c/__init__.py")
-    assert _problems(repo) == ""
+    approve_floor(repo, "ignore:ANN", "src/c/__init__.py")
+    assert floor_problems(repo) == ""
 
 
 def test_an_approved_setting_is_the_exit(repo: Repo) -> None:
     _consumer(repo, "[tool.ruff.lint.mccabe]\nmax-complexity = 12\n")
-    _approve(repo, "floor:ruff.lint.mccabe.max-complexity", "pyproject.toml")
-    assert _problems(repo) == ""
+    approve_floor(repo, "floor:ruff.lint.mccabe.max-complexity", "pyproject.toml")
+    assert floor_problems(repo) == ""
 
 
 def test_the_gate_step_fails_on_a_weakened_config(repo: Repo) -> None:
@@ -197,14 +197,14 @@ def test_a_detection_approval_exempts_shell_detection_only(repo: Repo) -> None:
     repo.write("probes/x.py", "")
     repo.write("probes/fetch.sh", "#!/bin/sh\nexit 0\n")
     repo.write("probes/prepare.sh", "#!/bin/sh\nexit 0\n")
-    assert "shell" in detect(repo.root, load_state(repo.root, _TODAY)).stacks
+    assert "shell" in detect(repo.root, load_state(repo.root, FLOOR_TODAY)).stacks
     repo.write(
         ".config/blueprint.toml",
         '[[override]]\nid = "detection"\nscope = "probes"\nreason = "benchmark fetcher"\n'
         'expires = 2999-01-01\ndecided_by = "owner"\nconfirmed_on = 2026-01-01\n',
     )
-    assert "shell" not in detect(repo.root, load_state(repo.root, _TODAY)).stacks
-    assert "probes/ruff.toml: `ruff.lint.ignore`" in _problems(repo)
+    assert "shell" not in detect(repo.root, load_state(repo.root, FLOOR_TODAY)).stacks
+    assert "probes/ruff.toml: `ruff.lint.ignore`" in floor_problems(repo)
     assert ("setting:ruff.per-file-ignores=x.py:B006", "probes/ruff.toml") in setting_scan.measure(repo.root)
 
 
@@ -212,7 +212,7 @@ _BIOME = '{"extends": [".config/blueprint/biome.base.json"]}'
 _TSC = '{"extends": "./.config/blueprint/tsconfig.base.json", "include": ["src"]}'
 
 
-def _js_consumer(repo: Repo, *, biome: str = _BIOME, tsc: str = _TSC) -> None:
+def js_consumer(repo: Repo, *, biome: str = _BIOME, tsc: str = _TSC) -> None:
     for name, text in floor.rendered().items():
         repo.write(name, text)
     repo.write("src/a.ts", "export const a = 1;\n")
@@ -222,12 +222,12 @@ def _js_consumer(repo: Repo, *, biome: str = _BIOME, tsc: str = _TSC) -> None:
         repo.write("tsconfig.json", tsc)
 
 
-def _extended(config: dict[str, object]) -> str:
+def extended_biome(config: dict[str, object]) -> str:
     return json.dumps({"extends": [".config/blueprint/biome.base.json"], **config})
 
 
 def _rules(group: str, rule: str, value: object) -> str:
-    return _extended({"linter": {"rules": {group: {rule: value}}}})
+    return extended_biome({"linter": {"rules": {group: {rule: value}}}})
 
 
 def _options(**flags: object) -> str:
@@ -235,7 +235,7 @@ def _options(**flags: object) -> str:
 
 
 def test_a_javascript_repo_that_extends_both_bases_and_adds_passes(repo: Repo) -> None:
-    added = _extended(
+    added = extended_biome(
         {
             "files": {"includes": ["src/**"]},
             "formatter": {"lineWidth": 120},
@@ -246,8 +246,8 @@ def test_a_javascript_repo_that_extends_both_bases_and_adds_passes(repo: Repo) -
             },
         }
     )
-    _js_consumer(repo, biome=added, tsc=_options(noImplicitOverride=True, strict=True))
-    assert _problems(repo) == ""
+    js_consumer(repo, biome=added, tsc=_options(noImplicitOverride=True, strict=True))
+    assert floor_problems(repo) == ""
 
 
 @pytest.mark.parametrize(
@@ -256,84 +256,84 @@ def test_a_javascript_repo_that_extends_both_bases_and_adds_passes(repo: Repo) -
         (_rules("suspicious", "noExplicitAny", "off"), "noExplicitAny"),
         (_rules("suspicious", "noExplicitAny", {"level": "warn"}), "noExplicitAny"),
         (_rules("complexity", "useMaxParams", {"level": "error", "options": {"max": 9}}), "useMaxParams"),
-        (_extended({"linter": {"rules": {"recommended": False}}}), "recommended"),
-        (_extended({"linter": {"rules": {"preset": "none"}}}), "preset"),
-        (_extended({"linter": {"rules": {"a11y": "off"}}}), "a11y"),
-        (_extended({"linter": {"enabled": False}}), "linter.enabled"),
-        (_extended({"linter": {"domains": {"react": "none"}}}), "domains"),
-        (_extended({"assist": {"enabled": False}}), "assist.enabled"),
-        (_extended({"formatter": {"enabled": False}}), "formatter.enabled"),
-        (_extended({"formatter": {"lineWidth": 200}}), "lineWidth"),
-        (_extended({"formatter": {"indentStyle": "tab"}}), "indentStyle"),
-        (_extended({"javascript": {"globals": ["x"]}}), "javascript"),
-        (_extended({"overrides": [{"includes": ["src/**"], "linter": {"rules": {"a11y": {"useAltText": "off"}}}}]}), "useAltText"),
-        (_extended({"overrides": [{"includes": ["src/a.ts"], "formatter": {"enabled": False}}]}), "formatter"),
+        (extended_biome({"linter": {"rules": {"recommended": False}}}), "recommended"),
+        (extended_biome({"linter": {"rules": {"preset": "none"}}}), "preset"),
+        (extended_biome({"linter": {"rules": {"a11y": "off"}}}), "a11y"),
+        (extended_biome({"linter": {"enabled": False}}), "linter.enabled"),
+        (extended_biome({"linter": {"domains": {"react": "none"}}}), "domains"),
+        (extended_biome({"assist": {"enabled": False}}), "assist.enabled"),
+        (extended_biome({"formatter": {"enabled": False}}), "formatter.enabled"),
+        (extended_biome({"formatter": {"lineWidth": 200}}), "lineWidth"),
+        (extended_biome({"formatter": {"indentStyle": "tab"}}), "indentStyle"),
+        (extended_biome({"javascript": {"globals": ["x"]}}), "javascript"),
+        (extended_biome({"overrides": [{"includes": ["src/**"], "linter": {"rules": {"a11y": {"useAltText": "off"}}}}]}), "useAltText"),
+        (extended_biome({"overrides": [{"includes": ["src/a.ts"], "formatter": {"enabled": False}}]}), "formatter"),
     ],
 )
 def test_every_way_to_weaken_biome_is_refused(repo: Repo, config: str, said: str) -> None:
-    _js_consumer(repo, biome=config)
-    assert said in _problems(repo)
+    js_consumer(repo, biome=config)
+    assert said in floor_problems(repo)
 
 
 @pytest.mark.parametrize("flag", ["strict"])
 def test_a_loosened_tsc_option_is_refused(repo: Repo, flag: str) -> None:
-    _js_consumer(repo, tsc=_options(**{flag: False}))
-    assert flag in _problems(repo)
+    js_consumer(repo, tsc=_options(**{flag: False}))
+    assert flag in floor_problems(repo)
 
 
 @pytest.mark.parametrize(
     "biome", ["{}", '{"extends": "//"}', '{"root": false}', '{"linter": {"enabled": true, "rules": {"recommended": true}}}']
 )
 def test_a_biome_config_that_does_not_extend_the_base_is_refused(repo: Repo, biome: str) -> None:
-    _js_consumer(repo, biome=biome)
-    assert "biome.base.json" in _problems(repo)
+    js_consumer(repo, biome=biome)
+    assert "biome.base.json" in floor_problems(repo)
 
 
 def test_a_nested_config_reaches_the_base_through_the_root_one(repo: Repo) -> None:
-    _js_consumer(repo)
+    js_consumer(repo)
     repo.write("ui/biome.json", '{"root": false, "extends": "//"}')
     repo.write("ui/tsconfig.json", '{"extends": ["../tsconfig.json"]}')
-    assert _problems(repo) == ""
+    assert floor_problems(repo) == ""
 
 
 @pytest.mark.parametrize(
     "tsc", ['{"compilerOptions": {"strict": true}}', '{"extends": "@tsconfig/strictest", "include": ["src"]}', '{"include": ["src"]}']
 )
 def test_a_tsconfig_that_does_not_extend_the_base_is_refused(repo: Repo, tsc: str) -> None:
-    _js_consumer(repo, tsc=tsc)
-    assert "tsconfig.base.json" in _problems(repo)
+    js_consumer(repo, tsc=tsc)
+    assert "tsconfig.base.json" in floor_problems(repo)
 
 
 def test_a_solution_tsconfig_holds_no_options_to_judge(repo: Repo) -> None:
-    _js_consumer(repo)
+    js_consumer(repo)
     repo.write("tsconfig.solution.json", '{"files": [], "references": [{"path": "."}]}')
-    assert _problems(repo) == ""
+    assert floor_problems(repo) == ""
 
 
 @pytest.mark.parametrize("version", ["2.6.8", "^2.6.11"])
 def test_another_biome_version_is_refused_until_approved(repo: Repo, version: str) -> None:
-    _js_consumer(repo)
+    js_consumer(repo)
     repo.write("package.json", json.dumps({"devDependencies": {"@biomejs/biome": version}}))
-    assert "2.6.11" in _problems(repo)
-    _approve(repo, "floor:biome.version", "package.json")
-    assert _problems(repo) == ""
+    assert "2.6.11" in floor_problems(repo)
+    approve_floor(repo, "floor:biome.version", "package.json")
+    assert floor_problems(repo) == ""
 
 
 def test_another_biome_version_in_the_tool_pins_is_refused(repo: Repo) -> None:
-    _js_consumer(repo)
+    js_consumer(repo)
     repo.write(".config/mise.toml", '[tools]\n"github:biomejs/biome" = { version = "2.6.8", bin = "biome" }\n')
-    assert "2.6.11" in _problems(repo)
+    assert "2.6.11" in floor_problems(repo)
 
 
 def test_one_rule_off_in_one_approved_file_is_the_exit(repo: Repo) -> None:
     override = {"includes": ["src/a.ts"], "linter": {"rules": {"a11y": {"useAltText": "off"}}}}
-    _js_consumer(repo, biome=_extended({"overrides": [override]}))
-    _approve(repo, "ignore:a11y/useAltText", "src/a.ts")
-    assert _problems(repo) == ""
+    js_consumer(repo, biome=extended_biome({"overrides": [override]}))
+    approve_floor(repo, "ignore:a11y/useAltText", "src/a.ts")
+    assert floor_problems(repo) == ""
 
 
 def test_the_gate_step_judges_a_repo_with_no_python(repo: Repo) -> None:
-    _js_consumer(repo, biome=_rules("suspicious", "noExplicitAny", "off"))
+    js_consumer(repo, biome=_rules("suspicious", "noExplicitAny", "off"))
     result = run_cli(["gate", "preset", "--repo", str(repo.root)])
     assert result.returncode == 1
     assert "noExplicitAny" in result.stderr
@@ -348,16 +348,16 @@ def test_the_render_writes_the_bases_for_a_javascript_repo(repo: Repo) -> None:
 
 
 @cache
-def _biome() -> str:
+def real_biome() -> str:
     found = subprocess.run(["mise", "-C", str(_SHELF), "which", "biome"], capture_output=True, text=True, check=True)
     return found.stdout.strip()
 
 
 def test_the_pinned_biome_reads_the_base_and_every_finding_is_an_error(repo: Repo) -> None:
-    _js_consumer(repo)
+    js_consumer(repo)
     repo.write("src/a.ts", "const x = [1].forEach((v) => v);\nexport const a: any = x;\n")
     done = subprocess.run(
-        [_biome(), "ci", "--colors=off", "--reporter=json", "--max-diagnostics=none", "src"],
+        [real_biome(), "ci", "--colors=off", "--reporter=json", "--max-diagnostics=none", "src"],
         cwd=repo.root,
         capture_output=True,
         text=True,
@@ -380,7 +380,7 @@ _UNFORMATTED = '{"category": "format", "message": "differs", "location": {"path"
 
 
 def _node_folder(repo: Repo, monkeypatch: pytest.MonkeyPatch, biome: str, tsc: str = "") -> None:
-    _js_consumer(repo, tsc="")
+    js_consumer(repo, tsc="")
     repo.write("ui/biome.json", '{"root": false, "extends": "//"}')
     repo.write("ui/tsconfig.json", '{"extends": "../.config/blueprint/tsconfig.base.json"}')
     repo.write("ui/pnpm-lock.yaml", "")
@@ -439,7 +439,7 @@ def test_js_lint_runs_the_floor_over_loose_files_and_bans_comments(
 ) -> None:
     repo.write("js/x.js", "// why\ndebugger;\n")
     repo.commit()
-    repo.write_executable("../bin/biome", f'#!/bin/sh\nexec {_biome()} "$@"\n')
+    repo.write_executable("../bin/biome", f'#!/bin/sh\nexec {real_biome()} "$@"\n')
     monkeypatch.setenv("PATH", repo.env["PATH"])
     assert gate_js.js_lint(repo.root, whole=True) == 1
     said = capsys.readouterr().out
@@ -481,8 +481,8 @@ def test_a_changed_scope_js_lint_still_judges_when_only_what_judges_it_changed(
 def _adopted(repo: Repo) -> list[str]:
     for name, text in floor.bases().items():
         repo.write(f".config/blueprint/{name}", text)
-    written = adopt.write(repo.root, _TODAY)
-    assert adopt.write(repo.root, _TODAY) == [], "a second run writes nothing"
+    written = adopt.write(repo.root, FLOOR_TODAY)
+    assert adopt.write(repo.root, FLOOR_TODAY) == [], "a second run writes nothing"
     return written
 
 
@@ -511,7 +511,7 @@ def test_the_python_manifest_gets_both_lines_and_keeps_its_own(repo: Repo, befor
     assert tool["ruff"]["extend"] == "../.config/blueprint/ruff.base.toml"
     assert tool["pyrefly"]["extends"] == "../.config/blueprint/pyrefly.base.toml"
     assert kept in after
-    assert floor.problems(repo.root, _TODAY) == []
+    assert floor.problems(repo.root, FLOOR_TODAY) == []
 
 
 def test_a_plain_ruff_file_and_a_chain_are_extended_at_the_end(repo: Repo) -> None:
@@ -523,7 +523,7 @@ def test_a_plain_ruff_file_and_a_chain_are_extended_at_the_end(repo: Repo) -> No
     assert _adopted(repo) == ["pyproject.toml", "tools/ruff.toml"]
     assert _text(repo, "demo/ruff.toml") == '# ours\nextend = "../pyproject.toml"\n'
     assert tomllib.loads(_text(repo, "tools/ruff.toml"))["extend"] == "../.config/blueprint/ruff.base.toml"
-    assert floor.problems(repo.root, _TODAY) == []
+    assert floor.problems(repo.root, FLOOR_TODAY) == []
 
 
 @pytest.mark.parametrize(
@@ -543,7 +543,7 @@ def test_biome_gets_the_base_before_its_own_configs(repo: Repo, before: str, cha
     assert "ui/biome.jsonc" in _adopted(repo)
     assert read_jsonc(repo.root / "ui/biome.jsonc")["extends"] == chain
     assert ("// ours" in before) == ("// ours" in _text(repo, "ui/biome.jsonc"))
-    assert floor.problems(repo.root, _TODAY) == []
+    assert floor.problems(repo.root, FLOOR_TODAY) == []
 
 
 @pytest.mark.parametrize(
@@ -560,7 +560,7 @@ def test_tsconfig_gets_the_base(repo: Repo, before: str, chain: object) -> None:
     repo.write("ui/src/a.ts", "export {};\n")
     assert _adopted(repo) == ["ui/tsconfig.json"]
     assert read_jsonc(repo.root / "ui/tsconfig.json")["extends"] == chain
-    assert floor.problems(repo.root, _TODAY) == []
+    assert floor.problems(repo.root, FLOOR_TODAY) == []
 
 
 def test_a_config_that_already_reaches_the_floor_is_left_alone(repo: Repo) -> None:
@@ -602,7 +602,7 @@ def test_a_profile_row_and_the_floor_check_read_the_same_chain(
     repo.write("ui/a.ts", "export {};\n")
     for path, text in files.items():
         repo.write(path, text)
-    refused = [p for p in floor.problems(repo.root, _TODAY) if p.startswith(f"ui/{tool}.") and "does not reach" in p]
+    refused = [p for p in floor.problems(repo.root, FLOOR_TODAY) if p.startswith(f"ui/{tool}.") and "does not reach" in p]
     assert (not refused) is reached
     ctx = Context(repo=repo.root, profile=detect(repo.root, load_state(repo.root)), env=dict(repo.env))
     judged = judge_role(ctx, "node", load_profiles()["node"], role, "biome ci tsc", root="ui")
@@ -664,7 +664,7 @@ def _bases(repo: Repo, manifest: str) -> None:
 
 def test_the_settings_the_floor_replaces_go_and_what_only_adds_rules_stays(repo: Repo) -> None:
     _bases(repo, _MANIFEST)
-    assert replaced.drop(repo.root, _TODAY) == ["pyproject.toml"]
+    assert replaced.drop(repo.root, FLOOR_TODAY) == ["pyproject.toml"]
     data = tomllib.loads((repo.root / "pyproject.toml").read_text(encoding="utf-8"))
     ruff = data["tool"]["ruff"]
     assert set(ruff) == {"extend", "lint"}
@@ -677,7 +677,7 @@ def test_the_settings_the_floor_replaces_go_and_what_only_adds_rules_stays(repo:
     assert set(data["tool"]["pyrefly"]) == {"extends"}
     assert "shelf-preset" not in data["tool"]
     assert data["tool"]["other"] == {"kept": True}
-    assert floor.problems(repo.root, _TODAY) == []
+    assert floor.problems(repo.root, FLOOR_TODAY) == []
 
 
 def test_a_biome_setting_below_the_floor_goes_and_the_rest_of_the_file_stays_as_written(repo: Repo) -> None:
@@ -705,12 +705,12 @@ def test_a_biome_setting_below_the_floor_goes_and_the_rest_of_the_file_stays_as_
 """,
     )
     repo.write("a/x.js", "export const x = 1;\n")
-    assert replaced.drop(repo.root, _TODAY) == ["biome.jsonc"]
+    assert replaced.drop(repo.root, FLOOR_TODAY) == ["biome.jsonc"]
     assert "// keep me" in (repo.root / "biome.jsonc").read_text(encoding="utf-8")
     config = read_jsonc(repo.root / "biome.jsonc")
     assert config["linter"] == {"rules": {"security": {}}}
     assert config["overrides"] == [{"includes": ["a/*.js"], "formatter": {}, "linter": {"rules": {"style": {}}}}]
-    assert floor.problems(repo.root, _TODAY) == []
+    assert floor.problems(repo.root, FLOOR_TODAY) == []
 
 
 @pytest.mark.parametrize(
@@ -740,7 +740,7 @@ def test_replaced_settings_preserve_fixture_manifests(repo: Repo) -> None:
     repo.write("pyproject.toml", '[project]\nname = "app"\n' + before)
     for path in samples:
         repo.write(path, before)
-    replaced.drop(repo.root, _TODAY)
+    replaced.drop(repo.root, FLOOR_TODAY)
     for path in samples:
         assert (repo.root / path).read_bytes() == before.encode()
     assert "shelf-preset" not in (repo.root / "pyproject.toml").read_text()
@@ -761,23 +761,23 @@ def test_the_first_adoption_cuts_replaced_settings_strips_comments_fixes_what_is
     repo.commit()
     repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
     repo.git("checkout", "-q", "-b", "work")
-    assert floor_adoption.due(repo.root, _TODAY)
-    said = floor_adoption.run(repo.root, _TODAY, repo.env)
+    assert floor_adoption.due(repo.root, FLOOR_TODAY)
+    said = floor_adoption.run(repo.root, FLOOR_TODAY, repo.env)
     assert said.error == ""
     text = (repo.root / "src/c/app.py").read_text(encoding="utf-8")
     assert "# why" not in text
     assert "import os" not in text
     assert 'ignore = ["T201"]' not in (repo.root / "pyproject.toml").read_text(encoding="utf-8")
     assert "ruff:T201" in (repo.root / findings.RECORD).read_text(encoding="utf-8")
-    assert floor.problems(repo.root, _TODAY) == []
-    assert not floor_adoption.due(repo.root, _TODAY)
+    assert floor.problems(repo.root, FLOOR_TODAY) == []
+    assert not floor_adoption.due(repo.root, FLOOR_TODAY)
 
 
 def test_a_repo_already_on_this_blueprint_is_not_adopted_again_by_apply(repo: Repo) -> None:
     _consumer(repo, _OLD_PIN.replace("blueprint-v0.1.0", shelf_sources.snapshot_tag()))
     repo.write("src/c/app.py", "# why\nx = 1\n")
     repo.commit()
-    assert not floor_adoption.due(repo.root, _TODAY)
+    assert not floor_adoption.due(repo.root, FLOOR_TODAY)
 
 
 def test_code_no_ruff_config_covers_gets_a_root_one_that_only_extends_the_floor(repo: Repo) -> None:
@@ -785,15 +785,15 @@ def test_code_no_ruff_config_covers_gets_a_root_one_that_only_extends_the_floor(
         repo.write(f".config/blueprint/{name}", text)
     repo.write("backend/pyproject.toml", _PROJECT + '[tool.ruff]\nextend = "../.config/blueprint/ruff.base.toml"\n')
     repo.write("tools/loose.py", "x = 1\n")
-    assert floor_adoption.root_ruff(repo.root, _TODAY) == ["ruff.toml"]
+    assert floor_adoption.root_ruff(repo.root, FLOOR_TODAY) == ["ruff.toml"]
     assert (repo.root / "ruff.toml").read_text(encoding="utf-8") == 'extend = ".config/blueprint/ruff.base.toml"\n'
-    assert floor_adoption.root_ruff(repo.root, _TODAY) == []
+    assert floor_adoption.root_ruff(repo.root, FLOOR_TODAY) == []
 
 
 def test_a_repo_with_nothing_to_adopt_is_left_alone(repo: Repo) -> None:
     _consumer(repo)
     repo.commit()
-    assert not floor_adoption.due(repo.root, _TODAY)
+    assert not floor_adoption.due(repo.root, FLOOR_TODAY)
 
 
 _MISE = """[tools]
@@ -831,10 +831,10 @@ def test_adoption_declares_a_module_for_code_no_module_holds(repo: Repo) -> None
     repo.write("backend/gates/read.js", "export const x = 1;\n")
     repo.write("hooks/run", "#!/bin/sh\necho 1\n")
     repo.commit()
-    assert floor_adoption.declare_modules(repo.root, _TODAY) == [".config/blueprint.toml"]
+    assert floor_adoption.declare_modules(repo.root, FLOOR_TODAY) == [".config/blueprint.toml"]
     held = tomllib.loads((repo.root / ".config/blueprint.toml").read_text(encoding="utf-8"))["module"]
     assert [(m["path"], m["stack"]) for m in held] == [("backend", "python"), ("backend/gates", "node"), ("hooks", "shell")]
-    assert floor_adoption.declare_modules(repo.root, _TODAY) == []
+    assert floor_adoption.declare_modules(repo.root, FLOOR_TODAY) == []
 
 
 def test_adoption_declares_only_the_topmost_folder_and_never_two_modules_of_one_name(repo: Repo) -> None:
@@ -843,10 +843,10 @@ def test_adoption_declares_only_the_topmost_folder_and_never_two_modules_of_one_
     repo.write("x/qa/c.js", "export const c = 1;\n")
     repo.write("y/qa/d.js", "export const d = 1;\n")
     repo.commit()
-    floor_adoption.declare_modules(repo.root, _TODAY)
+    floor_adoption.declare_modules(repo.root, FLOOR_TODAY)
     held = tomllib.loads((repo.root / ".config/blueprint.toml").read_text(encoding="utf-8"))["module"]
     assert [m["path"] for m in held] == ["labs/one", "x", "y"]
-    assert floor_adoption.declare_modules(repo.root, _TODAY) == []
+    assert floor_adoption.declare_modules(repo.root, FLOOR_TODAY) == []
 
 
 @given(
@@ -867,10 +867,10 @@ def test_adoption_declares_python_at_its_project_and_marks_its_bare_folders(repo
     sample = "evals/x/fixtures/src/c/data/samples.py"
     repo.write(sample, "x = 1\n")
     repo.commit()
-    floor_adoption.declare_modules(repo.root, _TODAY)
+    floor_adoption.declare_modules(repo.root, FLOOR_TODAY)
     held = tomllib.loads((repo.root / ".config/blueprint.toml").read_text(encoding="utf-8"))["module"]
     assert [m["path"] for m in held] == ["."]
-    assert floor_adoption.package_markers(repo.root, _TODAY, repo.env) == ["src/c/data/__init__.py"]
+    assert floor_adoption.package_markers(repo.root, FLOOR_TODAY, repo.env) == ["src/c/data/__init__.py"]
     assert (repo.root / sample).read_bytes() == b"x = 1\n"
     assert not (repo.root / sample).with_name("__init__.py").exists()
 
@@ -935,13 +935,13 @@ def test_a_biome_negation_that_skips_hand_written_files_is_cut_and_one_for_gener
 
 
 def test_a_fixture_is_linted_but_its_layout_is_never_judged(repo: Repo) -> None:
-    _js_consumer(repo)
+    js_consumer(repo)
     repo.write("package.json", '{"name":"app"}\n')
     repo.write("tests/fixtures/parity.json", '{"a":1,\n\n\n     "b":2}\n')
     repo.write("src/fixtures/parity.json", '{"a":1,\n\n\n     "b":2}\n')
     repo.write("src/fixtures/a.js", "export const a   =   1 == 2\n")
     repo.write("src/kept.json", '{"a":1,\n\n\n     "b":2}\n')
-    found = node_lint.biome(repo.root, repo.root, [_biome()], ["src", "tests"])
+    found = node_lint.biome(repo.root, repo.root, [real_biome()], ["src", "tests"])
     assert not found.failed
     assert ("biome:format", "tests/fixtures/parity.json") not in found.lines
     assert ("biome:format", "src/fixtures/parity.json") in found.lines
