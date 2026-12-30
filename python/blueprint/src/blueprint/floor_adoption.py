@@ -216,7 +216,13 @@ def freeze_sizes(repo: Path, env: Mapping[str, str]) -> list[str]:
     sizes = structure.measure(coverage_lint.context(repo, env))
     if not sizes:
         return []
-    ratchet.command(repo, config.state(repo)[0].ratchets, dict(env), lock_it=True, own={structure.ROW: sizes})
+    ratchet.command(
+        repo,
+        config.state(repo)[0].ratchets,
+        dict(env),
+        lock_it=True,
+        own=ratchet.Owned({structure.ROW: sizes}, lambda tree: {structure.ROW: structure.measure(coverage_lint.context(tree, env))}),
+    )
     return [ratchet.RECORD]
 
 

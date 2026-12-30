@@ -188,9 +188,14 @@ def _hook(args: argparse.Namespace) -> int:
 
 def _ratchet(args: argparse.Namespace) -> int:
     repo = args.repo.expanduser().resolve()
-    sizes = structure.measure(coverage_lint.context(repo, os.environ))
-    own = {structure.ROW: sizes} if sizes else {}
-    code, lines = ratchet.command(repo, config.state(repo)[0].ratchets, dict(os.environ), lock_it=args.lock, own=own)
+    own = structure.ratchets(coverage_lint.context(repo, os.environ))
+    code, lines = ratchet.command(
+        repo,
+        config.state(repo)[0].ratchets,
+        dict(os.environ),
+        lock_it=args.lock,
+        own=ratchet.Owned(own, lambda tree: {structure.ROW: structure.measure(coverage_lint.context(tree, os.environ))}),
+    )
     sys.stdout.write("".join(f"{line}\n" for line in lines))
     return code
 

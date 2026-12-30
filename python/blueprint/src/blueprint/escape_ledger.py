@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import sys
 from dataclasses import dataclass, field, replace
-from functools import cached_property
 from typing import TYPE_CHECKING
 
 from blueprint import (
@@ -19,6 +18,7 @@ from blueprint import (
     typescript_programs,
 )
 from blueprint.escape_scan import Key
+from blueprint.record_history import History
 from blueprint.tools import floor_biome, floor_pyrefly, floor_ruff, floor_tsc, setting_ignores
 
 if TYPE_CHECKING:
@@ -125,19 +125,6 @@ PROGRAMS = Ledger(
 )
 
 
-class History:
-    def __init__(self, repo: Path) -> None:
-        self.repo = repo
-
-    @cached_property
-    def base(self) -> str | None:
-        return escape_scan.base_of(self.repo)
-
-    @cached_property
-    def moved(self) -> dict[str, str]:
-        return escape_scan.renamed(self.repo, self.base) if self.base else {}
-
-
 @dataclass(frozen=True)
 class Judged:
     debt: dict[Key, int]
@@ -168,7 +155,7 @@ def _ceiling(ledger: Ledger, repo: Path, view: View, keys: set[Key]) -> tuple[di
     moved = history.moved
     left = set(moved.values()) - set(moved)
     old = {key: view.relocated.get(key, (key[0], moved.get(key[1], "" if key[1] in left else key[1]))) for key in keys}
-    text = escape_scan.file_at(repo, base, ledger.record)
+    text = history.read(ledger.record)
     if text is None and ledger.at_commit is None:
         return dict.fromkeys(old, _ADOPTED), {}
     count = ledger.at_commit
