@@ -5,8 +5,8 @@ from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint import config as blueprint_config
 from blueprint.design_rules import vitest_config
+from blueprint.design_rules.node_sources import is_config, is_test
 from blueprint.model_walk import as_list, toml_table
 
 if TYPE_CHECKING:
@@ -18,19 +18,12 @@ if TYPE_CHECKING:
 
 RULES = ("node-coverage-all-sources",)
 _CONFIGS = tuple(f"{name}.config.{suffix}" for name in ("vitest", "vite") for suffix in ("ts", "mts", "cts", "js", "mjs", "cjs"))
-_NON_SOURCE = frozenset(
-    {"test", "tests", "__tests__", "__snapshots__", "testdata", "generated", "__generated__", "dist", "build", "coverage", ".config"}
-)
+_NON_SOURCE = frozenset({"__snapshots__", "testdata", "generated", "__generated__", "dist", "build", "coverage"})
 
 
 def _source(path: str) -> bool:
     file = PurePosixPath(path)
-    return (
-        _NON_SOURCE.isdisjoint(file.parts)
-        and not file.stem.endswith((".test", ".spec", ".d", ".generated", ".gen"))
-        and ".config." not in file.name
-        and not file.name.startswith(("vitest.setup.", "vite-env.", "eslint.", "prettier."))
-    )
+    return _NON_SOURCE.isdisjoint(file.parts) and not file.stem.endswith(".d") and not is_test(path) and not is_config(path)
 
 
 def _glob(path: str, pattern: str) -> bool:
@@ -117,9 +110,8 @@ def _reason(path: str, coverage: dict[str, object], config: str) -> str:
 def scan(repo: Path, files: Sequence[str], _all_files: Sequence[str], _hits: Sequence[Hit]) -> Mapping[Key, tuple[str, ...]]:
     settings: dict[PurePosixPath, tuple[dict[str, object] | None, str, bool]] = {}
     found: dict[Key, tuple[str, ...]] = {}
-    generated = tuple(output.rstrip("/") for step in blueprint_config.tool(repo)[0].gate.generated for output in step.outputs)
     for path in files:
-        if not _source(path) or any(path == output or path.startswith(f"{output}/") for output in generated):
+        if not _source(path):
             continue
         ancestors = list(PurePosixPath(path).parents)
         for parent in ancestors:

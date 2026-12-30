@@ -36,7 +36,17 @@ def package(specifier: str) -> str:
 
 def is_test(path: str) -> bool:
     file = PurePosixPath(path)
-    return bool({"test", "tests", "__tests__"}.intersection(file.parts)) or file.stem.endswith((".test", ".spec"))
+    return bool({"test", "tests", "__tests__", "e2e"}.intersection(file.parts)) or file.stem.endswith((".test", ".spec"))
+
+
+def is_config(path: str) -> bool:
+    file = PurePosixPath(path)
+    return (
+        ".config" in file.parts
+        or file.name.startswith(".")
+        or ".config." in file.name
+        or file.name.startswith(("vitest.setup.", "vitest.workspace.", "vite-env.", "eslint.", "prettier."))
+    )
 
 
 def role(path: str) -> str:

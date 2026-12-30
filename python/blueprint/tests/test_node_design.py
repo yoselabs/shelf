@@ -78,13 +78,38 @@ def test_source_env_reads_cannot_be_silenced(tmp_path: Path, suffix: str, prefix
         "app.spec.jsx",
         "tests/app.ts",
         "__tests__/app.js",
+        "e2e/browser.ts",
         "vite.config.ts",
+        ".dependency-cruiser.cjs",
     ],
 )
 def test_settings_tests_and_tool_configs_are_exempt(tmp_path: Path, path: str) -> None:
     (tmp_path / path).parent.mkdir(parents=True, exist_ok=True)
     (tmp_path / path).write_text(_READ)
     assert node_design.scan(tmp_path, [path], [path]) == {}
+
+
+@pytest.mark.parametrize("output", ["declared", "vite", "generated", "minified"])
+def test_generated_code_never_reaches_any_design_rule(tmp_path: Path, output: str) -> None:
+    path = "server/static/app/main.js" if output != "minified" else "vendor/app.min.js"
+    (tmp_path / path).parent.mkdir(parents=True)
+    (tmp_path / path).write_text(_READ)
+    (tmp_path / ".config").mkdir()
+    if output == "declared":
+        (tmp_path / ".config/blueprint.toml").write_text('[[module]]\npath = "ui"\nstack = "node"\nbuild = "server/static/app"\n')
+    elif output == "vite":
+        (tmp_path / "ui").mkdir()
+        (tmp_path / "ui/vite.config.ts").write_text(
+            'import { defineConfig } from "vite";\n'
+            'export default defineConfig({ plugins: [plugin()], build: { outDir: "../server/static/app" } });'
+        )
+    elif output == "generated":
+        (tmp_path / "pyproject.toml").write_text(
+            "[tool.blueprint.gate]\n[[tool.blueprint.gate.generated]]\n"
+            'name = "app"\ncommand = "build-app"\noutputs = ["server/static/app"]\n'
+        )
+    files = [path, "ui/vite.config.ts"] if output == "vite" else [path]
+    assert node_design.scan(tmp_path, files, files) == {}
 
 
 @pytest.mark.parametrize("source", ['const text = "process.env";\n', "// process.env\n", "const env = other.process.env;\n"])

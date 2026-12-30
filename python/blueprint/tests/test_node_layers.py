@@ -139,11 +139,22 @@ def test_queries_belong_in_repositories(tmp_path: Path, query: str) -> None:
         "src/migrations/one.ts",
         "src/platform/db.ts",
         "tests/service.ts",
+        "e2e/service.ts",
         "src/a/service.spec.ts",
     ],
 )
 def test_database_plumbing_and_tests_are_exempt(tmp_path: Path, path: str) -> None:
     assert _scan(tmp_path, {path: 'import pg from "pg"; db.query("select 1");'}) == {}
+
+
+def test_browser_tests_do_not_contribute_feature_findings_or_cycles(tmp_path: Path) -> None:
+    sources = {
+        "src/e2e/service.ts": 'import fastify from "fastify"; import { run } from "../a/service";',
+        "src/a/service.ts": 'import { browser } from "../e2e/service";',
+        "e2e/routes.ts": 'import { db } from "../src/a/repository";',
+        "src/a/repository.ts": "export {};",
+    }
+    assert _scan(tmp_path, sources) == {}
 
 
 def test_transactions_and_non_syntax_are_accepted_without_a_repository(tmp_path: Path) -> None:
