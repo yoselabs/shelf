@@ -108,7 +108,6 @@ def test_an_unreliable_ruff_report_cannot_lower_the_record(repo: Repo, problem: 
     assert (repo.root / findings.RECORD).read_bytes() == before
 
 
-@pytest.mark.long
 def test_a_clean_repo_needs_no_record(repo: Repo) -> None:
     _based(repo, _CLEAN)
     result = _gate(repo, "lint")
@@ -139,7 +138,6 @@ def test_the_record_cannot_be_grown_by_hand_or_won_back_by_deleting_it(repo: Rep
     assert _gate(repo, "baseline", "--lock").returncode == 1
 
 
-@pytest.mark.long
 def test_a_fixed_finding_is_locked_lower(repo: Repo) -> None:
     _based(repo, _UNUSED, record=f'{{"ruff:F401 {_APP}": 1}}\n')
     repo.write(_APP, _CLEAN)
@@ -278,7 +276,6 @@ def test_a_linked_worktree_hook_keeps_the_subprojects_frozen_findings(repo: Repo
     assert "F401" in refused.stdout
 
 
-@pytest.mark.long
 def test_a_warning_a_tool_prints_fails_the_step(repo: Repo) -> None:
     _based(repo, _CLEAN)
     base = repo.root / ".config/blueprint/ruff.base.toml"

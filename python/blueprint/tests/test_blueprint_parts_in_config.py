@@ -3,7 +3,6 @@ from __future__ import annotations
 from datetime import date
 from typing import TYPE_CHECKING
 
-import pytest
 from blueprint.model import Verdict
 from blueprint.runner import run
 
@@ -69,7 +68,6 @@ def test_the_ignored_reports_of_the_old_folder_do_not_fail_the_row(repo: Repo) -
     assert _row(repo).verdict is Verdict.PASSING
 
 
-@pytest.mark.long
 def test_render_moves_a_repo_off_the_old_folder(repo: Repo) -> None:
     _python(repo)
     render.write(repo.root)

@@ -95,7 +95,7 @@ from gate_runner.release_env import forget_retry, notice_reused
 from gate_runner.runlog import RunLog, open_run
 from gate_runner.runner import RUNNER_IDLE_S, RUNNER_STALL_S
 from gate_runner.scope import member_invocation, scope_steps
-from gate_runner.slot_session import RunArguments, SlotSession, run_series, test_signals
+from gate_runner.slot_session import RunArguments, SlotSession, test_signals
 from gate_runner.state import GateState, common_dir
 from gate_runner.steps import Step, run_and_report
 from gate_runner.stop import stop_on_terminate
@@ -170,7 +170,7 @@ def _test(args: RunArguments, stdin: TextIO, session: SlotSession) -> int:
     if receipts is None:
         notice("not in a git repository: give --receipts")
         return 2
-    if not plan and not session.planned:
+    if not plan:
         notice("test: the plan holds 0 suites: nothing judged, so this run records no pass")
         GateState(Path(args.cwd).resolve(), receipts, os.environ).unjudged("test planned 0 suites")
     return _run_planned(args, plan, receipts, session)
@@ -439,7 +439,6 @@ def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None) -> i
     clear_git_location(os.environ)
     parser = argparse.ArgumentParser(prog="gate-runner", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
-    sub.add_parser("test-series", help="run JSON {argv, plan} test passes from stdin, sharing one lazily acquired test slot")
     test = sub.add_parser("test", help="run the planned suites that have not passed on this input")
     test.add_argument(
         "--receipts", help="the receipts file (JSON; default: gate-receipts.json in the git directory); recorded suites are skipped"
@@ -490,15 +489,13 @@ def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None) -> i
         return run_history(args)
     if args.command == "capped":
         return run_capped(args)
-    if args.command not in {"test", "test-series"}:
+    if args.command != "test":
         return _state(args, stdin if stdin is not None else sys.stdin)
-    return _testing(args, parser, stdin if stdin is not None else sys.stdin)
+    return _testing(args, stdin if stdin is not None else sys.stdin)
 
 
-def _testing(args: argparse.Namespace, parser: argparse.ArgumentParser, stdin: TextIO) -> int:
+def _testing(args: argparse.Namespace, stdin: TextIO) -> int:
     stop = threading.Event()
     with test_signals(stop), SlotSession(notice, _show, dict(os.environ), stop=stop) as session:
-        if args.command == "test-series":
-            return run_series(parser.parse_args, stdin, _test, session)
         args.runner = args.runner[1:] if args.runner[:1] == ["--"] else args.runner
         return _test(args, stdin, session)

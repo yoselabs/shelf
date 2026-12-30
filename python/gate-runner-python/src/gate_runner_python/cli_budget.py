@@ -39,7 +39,8 @@ def pytest_addoption(parser: pytest.Parser) -> None:
 
 
 def pytest_configure(config: pytest.Config) -> None:
-    config.addinivalue_line("markers", "slow(reason): seconds-long tests selected by the gate")
+    config.addinivalue_line("markers", "slow: legacy duration label; no selection or CPU limit effect")
+    config.addinivalue_line("markers", "long: legacy duration label; no selection or CPU limit effect")
     config.pluginmanager.register(BudgetReruns(config), "gate-budget-reruns")
 
 
@@ -99,20 +100,16 @@ def _rerun_args(config: pytest.Config) -> list[str]:
     for word in words:
         if word in paired:
             next(words, None)
-        elif (
-            word in config.args
-            or word == "--gate-runner-skip-long"
-            or word.startswith(
-                (
-                    "--numprocesses=",
-                    "--dist=",
-                    "--basetemp=",
-                    "--gate-runner-progress=",
-                    "--gate-runner-durations=",
-                    "--gate-runner-outcomes=",
-                    "--gate-runner-lanes=",
-                    "-n",
-                )
+        elif word in config.args or word.startswith(
+            (
+                "--numprocesses=",
+                "--dist=",
+                "--basetemp=",
+                "--gate-runner-progress=",
+                "--gate-runner-durations=",
+                "--gate-runner-outcomes=",
+                "--gate-runner-lanes=",
+                "-n",
             )
         ):
             continue

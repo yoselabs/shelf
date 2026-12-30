@@ -92,14 +92,6 @@ def cache_dir(repo: Path) -> Path:
     return unit_runner.worktree_cache(shared_git_dir(repo) / "gate-coverage", repo)
 
 
-def slow_receipts(repo: Path, receipts: Path | None) -> Path:
-    return receipts.with_name(f"slow-{receipts.name}") if receipts is not None else shared_git_dir(repo) / "gate-receipts-slow.json"
-
-
-def leaves_slow_out(repo: Path) -> bool:
-    return "notslow" in gate_units.read_config(repo).marks.replace(" ", "")
-
-
 def _is_path(repo: Path, word: str) -> bool:
     name = word.partition("::")[0]
     return "::" in word or "/" in name or name.endswith(".py") or (repo / name).exists()
@@ -146,7 +138,6 @@ def commands(
     whole: bool,
     cache: Path | None = None,
     unit_keys: dict[str, str] | None = None,
-    only: str = "",
 ) -> tuple[list[str] | None, list[str]]:
     py = sys.executable
     config = None if is_workspace(repo) else gate_units.load(repo)
@@ -160,11 +151,10 @@ def commands(
         where = cache or cache_dir(repo)
         runner = [py, "-m", "blueprint.unit_runner", "--repo", str(repo), "--cache", str(where), f"--pytest-args={pytest_args}"]
         given = [f"--keys={json.dumps(unit_keys, sort_keys=True)}"] if unit_keys is not None else []
-        test += ["--", *runner, *given, *(["--whole"] if whole else []), *([f"--only={only}"] if only else [])]
+        test += ["--", *runner, *given, *(["--whole"] if whole else [])]
     else:
         settings = gate_units.read_config(repo)
-        base = settings.every_mark() if whole or only else settings.arguments()
-        pytest_args = shlex.join([*base, *(["-m", only] if only else []), *shlex.split(pytest_args)])
+        pytest_args = shlex.join([*settings.pytest_args, *shlex.split(pytest_args)])
         if whole:
             pytest_args = shlex.join([*shlex.split(pytest_args), "--maxfail=0"])
         workers = blueprint_tool(repo)[0].test.workers
@@ -255,20 +245,6 @@ def run(
     plan = gate_member.plan_for(plan, member)
     if chain is not None:
         test_env["BLUEPRINT_RELEASE_RETRY"] = str(chain.retry)
-    passes = [{"argv": test_cmd[3:], "plan": plan}]
-    if not whole and not blank and leaves_slow_out(repo) and (slow_plan := _slow_plan(repo, config, plan, unit_keys)):
-        slow = commands(
-            repo,
-            receipts=slow_receipts(repo, receipts),
-            lease_root=lease_root,
-            pytest_args=shlex.join(["--gate-runner-skip-long", unit_runner.failure_limit(env, whole=False)]),
-            cache=where,
-            whole=False,
-            unit_keys=unit_keys,
-            only="slow",
-        )[1]
-        passes.append({"argv": slow[3:], "plan": slow_plan})
-    test_cmd, plan = ([sys.executable, "-m", "gate_runner", "test-series"], json.dumps(passes)) if len(passes) > 1 else (test_cmd, plan)
     code = _Execution(repo, test_env, execute).run(test_cmd, plan, floor, chain)
     judged = config is not None and measuring and not filtered and declared_floor(repo) is not None
     if code != 0 or not judged or config is None:
@@ -338,12 +314,6 @@ def _failure_limit(args: str, env: dict[str, str], *, enabled: bool) -> str:
     return shlex.join([*shlex.split(args), unit_runner.failure_limit(env, whole=False)]) if enabled else args
 
 
-def _slow_plan(repo: Path, config: gate_units.Config | None, plan: str, unit_keys: dict[str, str] | None) -> str:
-    if config is not None:
-        return gate_units.plan(repo, config, cached=None, unit_keys=unit_keys)
-    return plan if any(line.split("\t")[1:2] not in ([], [""]) for line in plan.splitlines()) else ""
-
-
 def _problems(repo: Path, config: gate_units.Config, outside: list[str]) -> list[str]:
     problems = list(config.problems)
     if outside:
@@ -361,8 +331,6 @@ def _arguments(repo: Path, pytest_args: str | None, *, whole: bool, measuring: b
         sys.stderr.write(f"blueprint: {message}\n")
         floor = None
     own: list[str] = []
-    if not whole and not shlex.split(given):
-        own += ["--gate-runner-skip-long"]
     if whole and config.tool(repo)[0].test.randomize:
         own += ["-p", "randomly"]
     if floor is not None:

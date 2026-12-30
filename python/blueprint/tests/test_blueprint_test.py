@@ -1,8 +1,6 @@
 from __future__ import annotations
 
-import json
 import shlex
-import sys
 from typing import TYPE_CHECKING
 
 import pytest
@@ -179,41 +177,13 @@ def test_test_all_plans_every_suite_of_a_workspace_and_ignores_receipts(repo: Re
     assert seen[1][1] == "tests\t\npackages/a/tests\t\n"
 
 
-def test_test_all_runs_the_marks_the_per_commit_run_skips(repo: Repo) -> None:
+@pytest.mark.parametrize("whole", [False, True])
+def test_legacy_marks_do_not_filter_either_run(repo: Repo, *, whole: bool) -> None:
     repo.write("pyproject.toml", _WORKSPACE + '[tool.blueprint.test]\nmarks = "not slow"\n')
     seen: list[tuple[list[str], str | None]] = []
-    assert _whole(repo, seen) == 0
+    assert gate_test.run(repo.root, whole=whole, receipts=None, lease_root=None, execute=_fake(seen), env=repo.env) == 0
     assert "not slow" not in _runner_args(seen)
-    seen.clear()
-    assert gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, execute=_fake(seen), env=repo.env) == 0
-    assert "not slow" in _runner_args(seen)
-
-
-@pytest.mark.parametrize("workspace", [False, True])
-def test_long_is_excluded_from_both_default_passes_but_explicit_and_release_runs_include_it(repo: Repo, *, workspace: bool) -> None:
-    repo.write("pyproject.toml", _SLOW)
-    if workspace:
-        repo.write("packages/a/pyproject.toml", _WORKSPACE)
-    else:
-        repo.write("pyproject.toml", _SLOW + '[tool.blueprint.test.units.a]\npaths = ["tests/a"]\n')
-        repo.write("tests/a/test_a.py", "def test_a():\n    pass\n")
-    seen: list[tuple[list[str], str | None]] = []
-    assert gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, execute=_fake(seen), env=repo.env) == 0
-    normal, slow = _tests(seen)
-    assert "--gate-runner-skip-long" in " ".join(normal[0])
-    assert "--gate-runner-skip-long" in " ".join(slow[0])
-    default_plan = normal[1]
-    seen.clear()
-    assert (
-        gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, pytest_args="-m long", execute=_fake(seen), env=repo.env) == 0
-    )
-    [(explicit, plan)] = _tests(seen)
-    assert "-m long" in " ".join(explicit)
-    assert plan != default_plan
-    assert all(not line.partition("\t")[2] for line in str(plan).splitlines())
-    seen.clear()
-    assert _whole(repo, seen) == 0
-    assert "--gate-runner-skip-long" not in _runner_args(seen)
+    assert sum("test" in cmd for cmd, _ in seen) == 1
 
 
 def test_test_all_shuffles_only_when_the_repo_asks_for_it(repo: Repo) -> None:
@@ -330,93 +300,16 @@ def test_the_configured_environment_reaches_every_test_run(repo: Repo, *, whole:
     }
 
 
-_SLOW = _WORKSPACE + '[tool.blueprint.test]\nmarks = "not slow"\n'
-
-
-def _tests(seen: list[tuple[list[str], str | None]]) -> list[tuple[list[str], str | None]]:
-    tests: list[tuple[list[str], str | None]] = []
-    for cmd, stdin in seen:
-        if stdin is not None and "gate_runner" in cmd:
-            if "test-series" in cmd:
-                tests.extend(([sys.executable, "-m", "gate_runner", *row["argv"]], row["plan"]) for row in json.loads(stdin))
-            elif "test" in cmd:
-                tests.append((cmd, stdin))
-    return tests
-
-
-def test_check_runs_the_slow_tests_of_a_suite_whose_key_has_no_slow_receipt(repo: Repo, tmp_path: Path) -> None:
-    repo.write("packages/a/pyproject.toml", _WORKSPACE)
-    repo.write("pyproject.toml", _SLOW)
-    seen: list[tuple[list[str], str | None]] = []
-    receipts = tmp_path / "r.json"
-    code = gate_test.run(repo.root, whole=False, receipts=receipts, lease_root=None, execute=_fake(seen), env=repo.env)
-    assert code == 0
-    assert sum("test-series" in cmd for cmd, _ in seen) == 1
-    normal, slow = _tests(seen)
-    assert "not slow" in " ".join(normal[0])
-    assert normal[0][normal[0].index("--receipts") + 1] == str(receipts)
-    assert slow[0][slow[0].index("--receipts") + 1] == str(tmp_path / "slow-r.json")
-    assert "-m slow" in " ".join(slow[0])
-    assert "not slow" not in " ".join(slow[0])
-    assert slow[1] == normal[1]
-    assert str(slow[1]).startswith("packages/a/tests\tk1-")
-
-
-@pytest.mark.parametrize(
-    ("settings", "args", "whole"),
-    [
-        ('[tool.blueprint.test]\nmarks = "not net"\n', None, False),
-        ("", None, False),
-        ('[tool.blueprint.test]\nmarks = "not slow"\n', "-k x", False),
-        ('[tool.blueprint.test]\nmarks = "not slow"\n', None, True),
-    ],
-)
-def test_no_slow_pass_unless_the_per_commit_run_leaves_slow_out(repo: Repo, settings: str, args: str | None, whole: bool) -> None:
-    repo.write("packages/a/pyproject.toml", _WORKSPACE)
-    repo.write("pyproject.toml", _WORKSPACE + settings)
-    seen: list[tuple[list[str], str | None]] = []
-    code = gate_test.run(repo.root, whole=whole, receipts=None, lease_root=None, pytest_args=args, execute=_fake(seen), env=repo.env)
-    assert code == 0
-    assert len(_tests(seen)) == 1
-
-
-def test_a_failing_per_commit_run_skips_the_slow_pass(repo: Repo) -> None:
-    repo.write("packages/a/pyproject.toml", _WORKSPACE)
-    repo.write("pyproject.toml", _SLOW)
-    seen: list[tuple[list[str], str | None]] = []
-
-    def fake(cmd: list[str], *, cwd: Path, stdin: str | None, env: dict[str, str]) -> tuple[int, str]:
-        seen.append((cmd, stdin))
-        return (1, "") if stdin is not None else (0, "packages/a/tests\tk1\n")
-
-    assert gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, execute=fake, env=repo.env) == 1
-    assert sum("test-series" in cmd for cmd, _ in seen) == 1
-
-
-def test_a_unit_repo_runs_its_slow_pass_through_the_unit_runner_without_keeping_data(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(unit_runner, "combine", _combined_units_pass)
-    repo.write(
-        "pyproject.toml",
-        _SLOW + 'coverage = "coverage"\n[tool.blueprint.test.units.a]\npaths = ["tests/a"]\n',
-    )
-    repo.write("tests/a/test_a.py", "def test_a():\n    assert True\n")
-    seen: list[tuple[list[str], str | None]] = []
-    assert gate_test.run(repo.root, whole=False, receipts=None, lease_root=None, execute=_fake(seen), env=repo.env) == 0
-    slow = [cmd for cmd, stdin in _tests(seen) if stdin is not None and "blueprint.unit_runner" in cmd][-1]
-    assert "--only=slow" in slow
-    assert any(a.startswith("--keys=") for a in slow)
-
-
-@pytest.mark.long
-@pytest.mark.slow
-def test_editing_a_slow_test_runs_it_in_check_and_a_docs_change_does_not(repo: Repo, tmp_path: Path) -> None:
+@pytest.mark.parametrize("label", ["slow", "long"])
+def test_legacy_marked_tests_follow_suite_receipts_and_ignore_docs_changes(repo: Repo, tmp_path: Path, label: str) -> None:
     count = tmp_path / "count"
     marker = (
-        f"from pathlib import Path\nimport pytest\n\n@pytest.mark.slow\ndef test_wheel():\n    Path({str(count)!r}).open('a').write('s')\n"
+        f"from pathlib import Path\nimport pytest\n\n@pytest.mark.{label}\ndef test_wheel():\n"
+        f"    Path({str(count)!r}).open('a').write('s')\n"
     )
     repo.write(
         "pyproject.toml",
-        '[project]\nname = "x"\n[tool.pytest.ini_options]\nmarkers = ["slow: costs seconds"]\n'
+        '[project]\nname = "x"\n[tool.pytest.ini_options]\naddopts = "--strict-markers"\n'
         '[tool.blueprint.test]\nmarks = "not slow"\n[tool.blueprint.test.units.packaging]\npaths = ["tests/packaging"]\n',
     )
     repo.write("tests/packaging/test_wheel_ui.py", marker)

@@ -19,7 +19,6 @@ def _repo(repo: Repo, folder: str) -> None:
     repo.write(f"{folder}src/a.py", "x = 1\n")
 
 
-@pytest.mark.long
 @pytest.mark.parametrize("folder", ["", "backend/"])
 def test_a_type_error_in_any_folder_fails(repo: Repo, capfd: pytest.CaptureFixture[str], folder: str) -> None:
     _repo(repo, folder)
@@ -41,7 +40,6 @@ def test_a_type_error_in_any_folder_fails(repo: Repo, capfd: pytest.CaptureFixtu
     assert all(path in shown.out + shown.err for path in paths)
 
 
-@pytest.mark.long
 def test_a_module_without_a_project_file_resolves_its_sibling_imports(repo: Repo) -> None:
     _repo(repo, "backend/")
     repo.write("tools/hooks/helper.py", "y: int = 1\n")
@@ -50,7 +48,6 @@ def test_a_module_without_a_project_file_resolves_its_sibling_imports(repo: Repo
     assert gate_types.typecheck(repo.root / "backend", whole=True) == 0
 
 
-@pytest.mark.long
 @pytest.mark.parametrize(("folder", "prefix"), [("", "packages/"), ("python/", "")])
 def test_in_a_workspace_only_the_reached_packages_and_the_outside_files_are_read(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, folder: str, prefix: str

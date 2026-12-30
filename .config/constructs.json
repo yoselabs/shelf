@@ -191,7 +191,7 @@
   "patch-own python/blueprint/tests/test_audit_memory.py": 1,
   "patch-own python/blueprint/tests/test_audit_sharing.py": 1,
   "patch-own python/blueprint/tests/test_audit_throwaway_clone.py": 1,
-  "patch-own python/blueprint/tests/test_blueprint_test.py": 3,
+  "patch-own python/blueprint/tests/test_blueprint_test.py": 2,
   "patch-own python/blueprint/tests/test_dep_audit.py": 1,
   "patch-own python/blueprint/tests/test_every_code_file_typed.py": 4,
   "patch-own python/blueprint/tests/test_gate_clean_clone.py": 8,

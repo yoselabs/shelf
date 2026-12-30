@@ -52,7 +52,6 @@ def test_each_recipe_runs_its_tool_in_the_module_folder_with_the_pinned_binary(r
     assert "    uv run python -I -m blueprint.node_test --coverage\n" in module
 
 
-@pytest.mark.long
 @pytest.mark.parametrize("missing", ["biome.json", "tsconfig.json", "knip.json", ".dependency-cruiser.cjs"])
 def test_a_step_is_rendered_only_for_a_tool_the_folder_configures(repo: Repo, missing: str) -> None:
     _node(repo, config={k: v for k, v in ALL_CONFIG.items() if k != missing})
@@ -156,7 +155,6 @@ def test_check_reports_a_module_justfile_that_does_not_import_its_rendered_part(
     assert any("ui/mod.just" in line for line in render.drift(repo.root))
 
 
-@pytest.mark.long
 @pytest.mark.skipif(shutil.which("just") is None, reason="just is not installed")
 @pytest.mark.parametrize("folder", ["ui", ".hweb"])
 def test_the_rendered_module_is_valid_just_and_check_resolves_it(repo: Repo, folder: str) -> None:
@@ -174,7 +172,6 @@ def _audit_rows(repo: Repo, prefix: str) -> dict[str, Verdict]:
     return {r.id: r.verdict for r in run_audit(repo.root, env=repo.env).rows if r.id.startswith(prefix)}
 
 
-@pytest.mark.long
 def test_the_stack_node_rows_accept_what_the_render_wrote(repo: Repo) -> None:
     _node(repo)
     repo.write(
@@ -243,7 +240,6 @@ def test_a_node_folder_with_no_tool_config_still_gets_the_dep_audit_step(repo: R
     assert "ui::lint" not in _steps(repo)
 
 
-@pytest.mark.long
 def test_a_flat_node_folder_names_the_dep_audit_recipe_with_the_prefix(repo: Repo) -> None:
     _node(repo, folder=".")
     assert "\nui-dep-audit:\n    uv run python -I -m blueprint.node_audit --repo .\n" in render.parts(repo.root)[NODE]
@@ -275,7 +271,6 @@ def test_the_flat_dep_audit_inputs_are_the_root_files(repo: Repo) -> None:
     assert inputs[:4] == ["pnpm-lock.yaml", "package.json", "pnpm-workspace.yaml", ".npmrc"]
 
 
-@pytest.mark.long
 def test_the_dep_audit_row_passes_on_the_render_and_fails_without_the_step(repo: Repo) -> None:
     _node(repo)
     assert _audit_rows(repo, "stack.node.dep-audit")["stack.node.dep-audit"] is not Verdict.PASSING

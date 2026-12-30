@@ -56,8 +56,6 @@ def _apply(repo: Repo, capsys: pytest.CaptureFixture[str]) -> tuple[int, list[st
     return code, out.out.splitlines()
 
 
-@pytest.mark.slow
-@pytest.mark.long
 def test_a_red_lint_on_the_widened_folders_is_a_card_with_the_autofix_and_a_waiver(
     ui_repo: Repo, capsys: pytest.CaptureFixture[str]
 ) -> None:
@@ -78,8 +76,6 @@ def test_a_red_lint_on_the_widened_folders_is_a_card_with_the_autofix_and_a_waiv
     assert code != 0
 
 
-@pytest.mark.slow
-@pytest.mark.long
 def test_a_lint_that_could_not_run_is_not_checked_with_the_install_fix_never_green(
     ui_repo: Repo, capsys: pytest.CaptureFixture[str]
 ) -> None:

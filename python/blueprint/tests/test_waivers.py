@@ -212,7 +212,6 @@ def test_the_plan_deletes_only_waivers_proven_unused(repo: Repo, outcome: str) -
         REGISTRY[:] = before
 
 
-@pytest.mark.long
 @pytest.mark.parametrize("newline", ["\n", "\r\n"])
 def test_unused_waiver_deletion_preserves_every_other_byte_and_is_digest_bound(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, newline: str
@@ -286,7 +285,6 @@ def test_deleting_the_last_unused_waiver_clears_owner_confirmation_in_the_predic
         REGISTRY[:] = before
 
 
-@pytest.mark.long
 def test_a_waiver_needed_before_the_upgrade_is_deleted_by_the_predicted_plan(repo: Repo) -> None:
     before = list(REGISTRY)
 

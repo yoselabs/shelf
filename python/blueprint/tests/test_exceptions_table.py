@@ -95,7 +95,6 @@ def test_a_detection_override_is_a_declared_fact_not_an_exception(repo: Repo) ->
     assert got.live
 
 
-@pytest.mark.long
 def test_a_ratchet_baseline_is_listed_as_a_baseline(repo: Repo) -> None:
     repo.write(_STATE, '[[ratchet]]\nname = "ruff"\ncommand = ["true"]\nbaseline = true\n')
     got = _entries(repo)["ruff"]

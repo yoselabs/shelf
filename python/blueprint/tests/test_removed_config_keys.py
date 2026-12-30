@@ -3,6 +3,7 @@ from __future__ import annotations
 import tomllib
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint.model import FixedBy, Verdict
 from blueprint.runner import run
 
@@ -71,3 +72,20 @@ def test_a_removed_key_in_the_manifests_table_is_named_and_deleted_the_same_way(
     data = tomllib.loads((repo.root / "pyproject.toml").read_text(encoding="utf-8"))
     assert data["tool"]["blueprint"]["gate"] == {"spell-paths": [".."]}
     assert _row(repo).verdict is not Verdict.FAILING
+
+
+@pytest.mark.parametrize("state", [False, True])
+@pytest.mark.parametrize("value", ['"not slow"', '["long"]'])
+def test_legacy_test_marks_are_named_and_removed_without_a_schema_error(repo: Repo, value: str, *, state: bool) -> None:
+    path = ".config/blueprint.toml" if state else "pyproject.toml"
+    table = "test" if state else "tool.blueprint.test"
+    repo.write(path, f'[{table}]\nmarks = {value}\npytest-args = ["-q"]\n')
+    assert not [problem for problem in config.problems(repo.root) if "marks" in problem]
+    row = _row(repo)
+    assert row.verdict is Verdict.FAILING
+    assert "test.marks" in row.evidence
+    assert row.fixed_by is FixedBy.AUTO
+    assert apply.apply(repo.root, _ROW, yes=True, env=repo.env).applied is True
+    data = tomllib.loads((repo.root / path).read_text())
+    settings = data["test"] if state else data["tool"]["blueprint"]["test"]
+    assert settings == {"pytest-args": ["-q"]}

@@ -94,7 +94,6 @@ def test_only_an_explicit_boolean_enables_the_release_gate(repo: Repo, setting: 
     assert gate_py.release_gate(repo.root) is (setting == "release-gate = true")
 
 
-@pytest.mark.long
 def test_the_python_fenced_in_a_document_is_neither_checked_nor_formatted(repo: Repo) -> None:
     _repo(repo)
     snippet = "# t\n\n```python\nx=  1\n```\n"
@@ -129,7 +128,6 @@ def test_the_changed_form_skips_when_nothing_changed(
     assert "skipped lint" in capsys.readouterr().out
 
 
-@pytest.mark.long
 def test_the_changed_form_checks_everything_when_no_base_can_be_told(repo: Repo) -> None:
     _repo(repo)
     repo.write("src/bad.py", "import os\n")
@@ -159,7 +157,6 @@ def _based_backend(repo: Repo, tmp_path: Path) -> Path:
     return repo.root / "backend"
 
 
-@pytest.mark.long
 def test_a_path_that_leaves_the_stack_folder_selects_tracked_and_untracked_changes(repo: Repo, tmp_path: Path) -> None:
     pytest.importorskip("gate_runner")
     backend = _based_backend(repo, tmp_path)
@@ -170,7 +167,6 @@ def test_a_path_that_leaves_the_stack_folder_selects_tracked_and_untracked_chang
     assert sorted(found or []) == ["../elsewhere/e.py", "../tools/new.py", "../tools/t.py"]
 
 
-@pytest.mark.long
 @pytest.mark.parametrize("form", ["lint_changed", "spell_changed"])
 def test_the_changed_form_fails_on_a_violation_above_the_stack_folder(
     repo: Repo, tmp_path: Path, capsys: pytest.CaptureFixture[str], form: str
@@ -196,7 +192,6 @@ def test_the_lint_step_starts_on_a_change_in_a_path_above_the_stack_folder(repo:
     assert not any(glob.startswith("backend/..") for globs in inputs.values() if isinstance(globs, list) for glob in globs)
 
 
-@pytest.mark.long
 def test_spell_reads_the_declared_paths(repo: Repo) -> None:
     _repo(repo)
     assert gate_py.spell(repo.root) == 0
@@ -253,7 +248,6 @@ def test_a_test_repo_does_not_inherit_the_developers_blueprint_timeout(monkeypat
     assert "BLUEPRINT_TIMEOUT" not in TestRepo(repo.root, repo.bin_dir).env
 
 
-@pytest.mark.long
 def test_the_cli_exposes_the_steps(repo: Repo) -> None:
     _repo(repo)
     assert main(["gate", "format", "--repo", str(repo.root)]) == 0
@@ -283,7 +277,6 @@ def test_under_is_one_reading_for_the_hook_and_the_audit(path: str, roots: list[
     assert gate_py.under(path, roots) is under
 
 
-@pytest.mark.long
 def test_fix_touches_only_changed_files_and_names_each(
     repo: Repo, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -308,7 +301,6 @@ def test_fix_refuses_to_widen_when_the_changed_files_cannot_be_told(repo: Repo, 
     assert (repo.root / "src" / "messy.py").read_text() == "x=1\n"
 
 
-@pytest.mark.long
 def test_fix_preserves_frozen_evidence(repo: Repo) -> None:
     _repo(repo)
     repo.commit()
@@ -323,7 +315,6 @@ def test_fix_preserves_frozen_evidence(repo: Repo) -> None:
     assert (repo.root / paths[2]).read_bytes() == b"x = 1\n"
 
 
-@pytest.mark.long
 @pytest.mark.parametrize("writer", ["format", "member-format", "adoption", "comments"])
 def test_python_writers_preserve_frozen_evidence(repo: Repo, writer: str) -> None:
     _repo(repo)
@@ -360,7 +351,6 @@ def test_authored_uses_only_sample_positions(repo: Repo, folder: str) -> None:
     assert code_files.laid_out([prefix + p for p in paths + ordinary], repo.root / folder) == [prefix + p for p in ordinary[:2]]
 
 
-@pytest.mark.long
 def test_shared_ruff_checks_cannot_inherit_configured_fixes(repo: Repo) -> None:
     repo.write("pyproject.toml", '[tool.ruff]\nfix = true\n[tool.ruff.lint]\nselect = ["F401"]\n')
     paths = ["evals/x/fixtures/a.py", "src/a.py"]
@@ -371,7 +361,6 @@ def test_shared_ruff_checks_cannot_inherit_configured_fixes(repo: Repo) -> None:
         assert (repo.root / path).read_bytes() == b"import os\n"
 
 
-@pytest.mark.long
 @pytest.mark.parametrize("tool", ["ruff", "pyrefly"])
 @pytest.mark.parametrize("folder", [".", "backend"])
 @pytest.mark.parametrize("path", ["evals/x/fixtures/bad.py", "tests/fixtures/bad.py"])
@@ -393,7 +382,6 @@ def test_python_judges_preserve_frozen_evidence(repo: Repo, tool: str, folder: s
         assert gate_types.typecheck(where, whole=True) == 1
 
 
-@pytest.mark.long
 @pytest.mark.parametrize("surface", ["lint", "changed", "hook", "member-lint", "member-types", "baseline"])
 def test_python_gate_surfaces_do_not_judge_frozen_files(repo: Repo, surface: str) -> None:
     config = '[tool.ruff.lint]\nselect = ["F821"]\n[tool.pyrefly]\npreset = "strict"\n'
@@ -426,7 +414,6 @@ def test_python_gate_surfaces_do_not_judge_frozen_files(repo: Repo, surface: str
     assert judge() == 1
 
 
-@pytest.mark.long
 @pytest.mark.parametrize("writer", ["biome-format", "biome-adoption", "import-sort", "unused-directives"])
 def test_other_writers_preserve_frozen_evidence(repo: Repo, monkeypatch: pytest.MonkeyPatch, writer: str) -> None:
     _repo(repo)
@@ -470,7 +457,6 @@ def test_fix_says_so_when_nothing_changed(repo: Repo, capsys: pytest.CaptureFixt
     assert "nothing touched" in capsys.readouterr().out
 
 
-@pytest.mark.long
 def test_a_file_the_codespell_config_skips_stays_skipped_when_it_is_named_as_a_changed_file(repo: Repo, tmp_path: Path) -> None:
     repo.write("backend/.codespellrc", "[codespell]\nskip = */ui/*,frontend\n")
     backend = _based_backend(repo, tmp_path)
@@ -482,7 +468,6 @@ def test_a_file_the_codespell_config_skips_stays_skipped_when_it_is_named_as_a_c
     assert gate_py.spell_changed(backend) != 0
 
 
-@pytest.mark.long
 def test_fix_runs_on_a_branch_with_no_upstream_against_the_default_branch(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
     _repo(repo)
     repo.git("add", "-A")

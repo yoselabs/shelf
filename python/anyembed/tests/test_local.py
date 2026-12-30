@@ -16,14 +16,12 @@ def test_surfaces_model_id_and_dim() -> None:
     assert isinstance(emb, Embedder)
 
 
-@pytest.mark.slow
 def test_missing_model_fails_loud_offline() -> None:
     emb = LocalEmbedder(model_name="definitely-not/a-real-model-xyz", dim=8, offline=True)
     with pytest.raises(AnyEmbedError):
         emb.embed_query("hello")
 
 
-@pytest.mark.slow
 def test_offline_loading_leaves_the_process_environment_alone(monkeypatch: pytest.MonkeyPatch) -> None:
     seen: dict[str, object] = {}
 

@@ -989,7 +989,6 @@
   "ruff:FBT001 python/anyembed/tests/test_llamacpp.py": 2,
   "ruff:FBT001 python/blueprint/tests/test_agents_docs.py": 1,
   "ruff:FBT001 python/blueprint/tests/test_backlog.py": 2,
-  "ruff:FBT001 python/blueprint/tests/test_blueprint_test.py": 1,
   "ruff:FBT001 python/blueprint/tests/test_blueprint_toml_place.py": 1,
   "ruff:FBT001 python/blueprint/tests/test_code_owned.py": 1,
   "ruff:FBT001 python/blueprint/tests/test_gate_py.py": 1,

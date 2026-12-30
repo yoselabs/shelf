@@ -2,6 +2,8 @@
 
 ## 0.9.0
 
+- Remove `--gate-runner-skip-long`, edited-file exceptions and long-deselection receipt bookkeeping. Every selected test runs regardless of duration labels. Register legacy `long` and `slow` markers as inert labels so strict-marker consumers keep collecting; the single configured CPU limit still applies. Upgrade blueprint alongside the runner and remove custom uses of the deleted flag.
+
 - CLI planning/running and direct `run_tests` calls remove inherited Git location variables before starting pytest.
 - Strip coverage startup variables from isolated CPU retries so coverage subprocess tracing cannot survive `--no-cov`.
 - Start isolated CPU retries through the Python toolchain and retain long failure tracebacks even when the initial run suppresses them.

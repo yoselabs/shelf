@@ -116,7 +116,6 @@ def _just_workflows(repo: Repo) -> subprocess.CompletedProcess[str]:
     return subprocess.run(["just", "workflows"], cwd=repo.root, env=repo.env, capture_output=True, text=True, check=False)
 
 
-@pytest.mark.long
 @needs_just
 def test_a_consumer_with_an_unpinned_uses_fails_its_gate_and_passes_when_pinned(repo: Repo) -> None:
     _fake_tools(repo)

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import pytest
 from blueprint.model import Verdict
 from blueprint.profile import load_state
 from blueprint.runner import run_audit
@@ -116,7 +115,6 @@ def test_a_module_at_the_root_needs_no_mod_just(repo: Repo) -> None:
     assert _row(repo)[0] is Verdict.PASSING
 
 
-@pytest.mark.long
 def test_the_row_passes_on_what_the_render_wrote(repo: Repo) -> None:
     _node(repo, mod=False)
     repo.write(CONFIG, FRONTEND)

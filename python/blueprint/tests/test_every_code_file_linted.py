@@ -54,7 +54,6 @@ def _push(repo: Repo, tmp_path: Path) -> None:
     repo.git("push", "-q", "-u", "origin", "main")
 
 
-@pytest.mark.long
 @pytest.mark.parametrize("folder", ["", "backend/"])
 def test_lint_reads_the_file(repo: Repo, capfd: pytest.CaptureFixture[str], folder: str) -> None:
     stack = _repo(repo, folder)
@@ -66,7 +65,6 @@ def test_lint_reads_the_file(repo: Repo, capfd: pytest.CaptureFixture[str], fold
     assert all(path in shown for path in _PLACES)
 
 
-@pytest.mark.long
 def test_the_changed_form_and_the_commit_hook_read_the_file(repo: Repo, tmp_path: Path, capfd: pytest.CaptureFixture[str]) -> None:
     pytest.importorskip("gate_runner")
     stack = _repo(repo, "backend/")
