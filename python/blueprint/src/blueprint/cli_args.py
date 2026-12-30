@@ -29,7 +29,7 @@ def _exception_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser])
             duration = parser.add_mutually_exclusive_group(required=True)
             duration.add_argument("--expires", help="last valid day, YYYY-MM-DD")
             duration.add_argument("--adr", help="the lasting decision record")
-        if kind in {"allow", "waiver"}:
+        if kind in {"allow", "waiver", "approval"}:
             parser.add_argument("--until", required=kind == "waiver", help="last valid day, YYYY-MM-DD")
         if kind == "waiver":
             parser.add_argument("--since", help="first granted day, YYYY-MM-DD (default: today)")

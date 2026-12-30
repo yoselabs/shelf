@@ -104,7 +104,7 @@ class _Chains:
 
 def problems(repo: Path, today: date) -> list[str]:
     judge = Judge(repo, today)
-    judge_into(judge, today)
+    judge_into(judge)
     return judge.found
 
 
@@ -143,7 +143,7 @@ def _pinned_versions(judge: Judge, listed: list[str]) -> None:
             judge.refuse(path, f"{floor_biome.NAME}.version", f"is {found}, the floor pins {floor_biome.VERSION} exactly")
 
 
-def judge_into(judge: Judge, today: date) -> None:
+def judge_into(judge: Judge) -> None:
     repo = judge.repo
     files = code_files.listed(repo, code_files.NODE)
     if files is None:
@@ -151,7 +151,7 @@ def judge_into(judge: Judge, today: date) -> None:
         raise ValueError(message)
     if not files:
         return
-    skipped = fixtures(repo, today)
+    skipped = fixtures(repo)
     listed = [p for p in _repo_files(paths(repo)) if not under(p, skipped)]
     _configs(_Chains(judge, listed))
     _pinned_versions(judge, listed)

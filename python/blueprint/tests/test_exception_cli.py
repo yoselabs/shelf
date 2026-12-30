@@ -8,6 +8,8 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint.testing import run_cli, run_exception_cli
 
+from blueprint import approvals
+
 if TYPE_CHECKING:
     import subprocess
     from pathlib import Path
@@ -64,6 +66,14 @@ def test_exception_is_added_asked_confirmed_and_removed_by_commands(repo: Repo, 
     assert (repo.root / _STATE).read_bytes().startswith(before)
 
 
+def test_an_approval_expires_after_its_last_valid_day(repo: Repo) -> None:
+    added = _exception_cli(repo.root, "add", "approval", "rule", "--file", "a.py", "--until", "2026-12-29", "--reason", "upstream gap")
+    assert added.returncode == 0, added.stderr
+    assert _exception_cli(repo.root, "yes", _exception_id(added.stdout), "--said", "Yes, until December 29").returncode == 0
+    assert approvals.granted(repo.root, date(2026, 12, 29)) == {("rule", "a.py"): 1}
+    assert approvals.granted(repo.root, date(2026, 12, 30)) == {}
+
+
 @pytest.mark.parametrize(
     "words",
     [[], ["list"], ["add"], ["add", "override"], ["add", "waiver"], ["add", "allow"], ["add", "approval"], ["yes"], ["no"]],
@@ -91,6 +101,8 @@ def test_exception_help_writes_nothing_and_unknown_flags_are_refused(tmp_path: P
         ["approval", "rule", "--file", "src/"],
         ["approval", "rule", "--file", "."],
         ["approval", "rule", "--file", "a.py", "--count", "0"],
+        ["approval", "rule", "--file", "a.py", "--until", "yesterday"],
+        ["approval", "rule", "--file", "a.py", "--until", "2026-01-01"],
     ],
 )
 def test_invalid_exception_is_refused_before_writing(repo: Repo, words: list[str]) -> None:

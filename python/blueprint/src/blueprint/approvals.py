@@ -36,7 +36,7 @@ class Approval:
             return "names a pattern or a folder; one record is one rule in one file"
         if not self.record.reason.strip():
             return "has no reason"
-        return self.record.lacks_yes(today)
+        return self.record.lapsed(today) or self.record.lacks_yes(today)
 
 
 def load(repo: Path) -> tuple[Approval, ...]:
