@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import os
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
@@ -21,7 +22,8 @@ _seen = {"r": set(), "d": set(), "s": set()}
 def _inside(path):
     try:
         path = os.fsdecode(path)
-    except TypeError:
+    except TypeError as exc:
+        sys.stderr.write(f"gate opens: cannot decode path; omitted: {exc}\\n")
         return None
     if not os.path.isabs(path):
         path = os.path.join(os.getcwd(), path)
@@ -60,7 +62,8 @@ def _hook(event, args):
         if _roots and event != "os.fork":
             try:
                 _seen["s"].add(_spawned(event, args))
-            except (TypeError, ValueError, IndexError):
+            except (TypeError, ValueError, IndexError) as exc:
+                sys.stderr.write(f"gate opens: cannot decode spawn; using unknown command: {exc}\\n")
                 _seen["s"].add("?\\t")
     elif _roots and event in ("os.listdir", "os.scandir") and args and isinstance(args[0], (str, bytes, os.PathLike)):
         found = _inside(args[0])
@@ -72,8 +75,8 @@ def _write():
     try:
         with open(_log, "a") as out:
             out.write(f"{os.getpid()} {_n['open']} {_n['spawn']}\\n")
-    except OSError:
-        pass
+    except OSError as exc:
+        sys.stderr.write(f"gate opens: {_log}: cannot write counts: {exc}\\n")
     reads = os.environ.get("GATE_READS_LOG")
     if _roots and reads:
         try:
@@ -82,8 +85,8 @@ def _write():
                     for item in sorted(items):
                         if "\\n" not in item:
                             out.write(f"{kind}\\t{item}\\n")
-        except OSError:
-            pass
+        except OSError as exc:
+            sys.stderr.write(f"gate opens: {reads}: cannot write reads: {exc}\\n")
 
 
 if _log:
@@ -121,7 +124,12 @@ def collect(folder: Path, steps: Sequence[str]) -> list[Opens]:
     for step in steps:
         log = folder / f"{step}.opens"
         rows: list[list[str]] = [line.split() for line in log.read_text(encoding="utf-8").splitlines()] if log.is_file() else []
-        counts = [(int(r[1]), int(r[2])) for r in rows if len(r) == 3 and r[1].isdigit() and r[2].isdigit()]
+        counts: list[tuple[int, int]] = []
+        for line, row in enumerate(rows, 1):
+            if len(row) == 3 and row[1].isdecimal() and row[2].isdecimal():
+                counts.append((int(row[1]), int(row[2])))
+            else:
+                logging.getLogger(__name__).warning("%s:%s: invalid process/open/spawn counts %r; omitted", log, line, row)
         found.append(Opens(step, sum(o for o, _ in counts), sum(s for _, s in counts), len(counts)))
     return sorted(found, key=lambda o: (-o.opens, o.step))
 

@@ -62,3 +62,11 @@ def test_collect_sums_every_process_of_a_step_and_lists_a_silent_step_with_zeros
     )
     got = opens.collect(tmp_path, ["a", "b"])
     assert got == [opens.Opens("a", 15, 2, 2), opens.Opens("b", 0, 0, 0)]
+
+
+def test_malformed_instrumentation_rows_report_the_default_reason(tmp_path: Path, caplog: pytest.LogCaptureFixture) -> None:
+    (tmp_path / "a.opens").write_text("1 10 2\nbad row\n2 nope 0\n")
+    assert opens.collect(tmp_path, ["a", "absent"]) == [opens.Opens("a", 10, 2, 1), opens.Opens("absent", 0, 0, 0)]
+    assert "a.opens:2" in caplog.text
+    assert "a.opens:3" in caplog.text
+    assert "absent" not in caplog.text

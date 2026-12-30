@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 import subprocess
 from dataclasses import asdict, dataclass
 from datetime import timedelta
@@ -88,18 +89,22 @@ def read_files(repo: Path) -> tuple[str, ...]:
 
 def stray(repo: Path) -> tuple[str, ...]:
     try:
-        out = subprocess.run(
+        done = subprocess.run(
             ["git", "grep", "--untracked", "-l", "-E", r"^\[\[?tool\.blueprint\.waivers|^waivers *=", "--", "*.toml"],
             cwd=repo,
             capture_output=True,
             text=True,
             check=False,
             timeout=30,
-        ).stdout
-    except (OSError, subprocess.SubprocessError):
+        )
+    except (OSError, subprocess.SubprocessError) as exc:
+        logging.getLogger(__name__).warning("%s: stray waiver search unavailable: %s", repo, exc)
+        return ()
+    if done.returncode not in {0, 1}:
+        logging.getLogger(__name__).warning("%s: stray waiver search failed (%s): %s", repo, done.returncode, done.stderr.strip())
         return ()
     return tuple(
         f"waivers in {path} are not read: put them in .config/blueprint.toml or the Python stack's pyproject.toml"
-        for path in sorted(out.split())
+        for path in sorted(done.stdout.split())
         if path not in read_files(repo)
     )

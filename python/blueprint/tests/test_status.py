@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
@@ -9,7 +10,7 @@ from blueprint.model import REGISTRY, Context, Finding, check, failing, not_chec
 from blueprint.runner import run
 from blueprint.testing import run_cli
 
-from blueprint import render, status
+from blueprint import render, report, status
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -19,6 +20,17 @@ if TYPE_CHECKING:
 
 PY = '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n'
 SECTIONS = ("State", "Detected", "Plan", "Not run", "Next")
+
+
+def test_unreadable_previous_report_is_replaced_with_a_reason(repo: Repo, caplog: pytest.LogCaptureFixture) -> None:
+    audit = run(repo.root, concern="scratch", env=repo.env)
+    written = report.write(audit, repo.root, date(2026, 12, 30))
+    assert "previous report" not in caplog.text
+    written[0].write_bytes(b"\xff")
+    assert report.write(audit, repo.root, date(2026, 12, 30)) == written
+    assert "previous report unreadable; rewriting" in caplog.text
+    assert str(written[0]) in caplog.text
+    assert written[0].read_text().startswith("# Blueprint")
 
 
 @pytest.fixture

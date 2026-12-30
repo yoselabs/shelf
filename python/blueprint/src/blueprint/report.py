@@ -4,6 +4,7 @@ import dataclasses
 import functools
 import hashlib
 import json
+import logging
 import os
 import subprocess
 import tomllib
@@ -63,7 +64,10 @@ _FP_OPENING = "verdicts: "
 def _unchanged(path: Path, fp: str) -> bool:
     try:
         return f"\n{_FP_OPENING}{fp}\n" in path.read_text(encoding="utf-8")
-    except OSError:
+    except FileNotFoundError:
+        return False
+    except (OSError, UnicodeError) as exc:
+        logging.getLogger(__name__).warning("%s: previous report unreadable; rewriting: %s", path, exc)
         return False
 
 
@@ -107,11 +111,18 @@ def engine() -> str:
             env=without_git_location(os.environ),
         )
         commit = done.stdout.strip() if done.returncode == 0 else ""
-    except (OSError, subprocess.TimeoutExpired):
+        if done.returncode:
+            logging.getLogger(__name__).warning("%s: engine commit unavailable (%s): %s", here, done.returncode, done.stderr.strip())
+    except (OSError, subprocess.TimeoutExpired) as exc:
+        logging.getLogger(__name__).warning("%s: engine commit unavailable: %s", here, exc)
         commit = ""
+    manifest = here.parents[1] / "pyproject.toml"
     try:
-        version = str(tomllib.loads((here.parents[1] / "pyproject.toml").read_text())["project"]["version"])
-    except (OSError, KeyError, tomllib.TOMLDecodeError):
+        version = str(tomllib.loads(manifest.read_text())["project"]["version"])
+    except FileNotFoundError:
+        version = ""
+    except (OSError, UnicodeError, KeyError, tomllib.TOMLDecodeError) as exc:
+        logging.getLogger(__name__).warning("%s: engine version unavailable: %s", manifest, exc)
         version = ""
     parts = [f"shelf `{commit}`" if commit else "", f"blueprint {version}" if version else ""]
     return " · ".join(x for x in parts if x) or "unknown"

@@ -108,8 +108,9 @@ def _tokenized(text: str) -> list[Comment]:
                 code_seen = True
             elif token.type not in layout and not (token.type == tokenize.STRING and not code_seen):
                 code_seen = True
-    except (tokenize.TokenError, SyntaxError, ValueError):
-        return [Comment(PYTHON, line.split("#", 1)[1]) for line in text.splitlines() if "#" in line]
+    except (tokenize.TokenError, SyntaxError, ValueError) as exc:
+        message = f"Python tokenization failed: {exc}"
+        raise ValueError(message) from exc
     return out
 
 
@@ -117,8 +118,9 @@ def _notebook(text: str) -> list[Comment]:
     try:
         cells = json.loads(text)["cells"]
         sources = ["".join(cell["source"]) for cell in cells if cell["cell_type"] == "code"]
-    except (ValueError, KeyError, TypeError):
-        return _by_line(text, HASH, PYTHON)
+    except (ValueError, KeyError, TypeError) as exc:
+        message = f"notebook cells cannot be read: {exc}"
+        raise ValueError(message) from exc
     return [comment for source in sources for comment in _tokenized(source)]
 
 
@@ -135,4 +137,8 @@ def _in_language(path: str, text: str) -> list[Comment]:
 
 def comments(path: str, text: str) -> list[Comment]:
     text = text.replace("\r\n", "\n").replace("\r", "\n")
-    return _in_language(path, text) + [Comment(RAW, line) for line in text.splitlines()]
+    try:
+        return _in_language(path, text) + [Comment(RAW, line) for line in text.splitlines()]
+    except ValueError as exc:
+        message = f"{path}: cannot parse comments: {exc}"
+        raise ValueError(message) from exc

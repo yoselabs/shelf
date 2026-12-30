@@ -44,6 +44,18 @@ def test_the_state_file_and_hand_written_notes_are_not_leftovers(repo: Repo) -> 
     assert _row(repo).verdict is Verdict.PASSING
 
 
+def test_cleanup_preserves_an_unreadable_report_and_explains_why(repo: Repo) -> None:
+    repo.write("docs/blueprint/README.md", "# Blueprint\n")
+    repo.commit()
+    path = repo.root / "docs/blueprint/README.md"
+    path.write_bytes(b"\xff")
+    done = run_cli(["gate", "clean-reports", "--repo", str(repo.root)])
+    assert done.returncode == 0
+    assert "README.md: cannot identify report; preserving file" in done.stderr
+    assert "utf-8" in done.stderr
+    assert path.read_bytes() == b"\xff"
+
+
 def test_a_consumer_note_titled_blueprint_something_is_not_a_report(repo: Repo) -> None:
     repo.write("docs/blueprint/feedback.md", "# Blueprint onboarding feedback\n")
     repo.commit()
