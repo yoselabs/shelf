@@ -122,13 +122,13 @@ def _hook_config_missing(repo: Path) -> bool:
     return not (repo / hook_config.MOVED).is_file() and not (repo / hook_config.ROOT).is_file()
 
 
-def _write_hooks(repo: Path, env: Mapping[str, str]) -> list[str]:
+def _write_hooks(repo: Path, env: Mapping[str, str], *, commands: bool) -> list[str]:
     changed: list[str] = []
     if _hook_config_missing(repo):
         (repo / hook_config.MOVED).parent.mkdir(parents=True, exist_ok=True)
         (repo / hook_config.MOVED).write_text(hook_config.recipe_text(repo), encoding="utf-8")
         changed.append(hook_config.MOVED)
-    if shutil.which("prek", path=env.get("PATH")) is not None and changed:
+    if commands and shutil.which("prek", path=env.get("PATH")) is not None and changed:
         changed.append(_hook_install_result(repo, env))
     return changed
 
@@ -173,7 +173,7 @@ def _mise_needed(repo: Path, profile: Profile, env: Mapping[str, str]) -> dict[s
     return tool_pins.needed(Context(repo=repo, profile=profile, env=dict(env)))
 
 
-def _write_mise(repo: Path, profile: Profile, env: Mapping[str, str]) -> list[str]:
+def _write_mise(repo: Path, profile: Profile, env: Mapping[str, str], *, commands: bool) -> list[str]:
     lines = [
         floor_pins.line(tool, version) for tool in _mise_needed(repo, profile, env) if (version := _installed_version(tool, env, repo))
     ]
@@ -182,7 +182,7 @@ def _write_mise(repo: Path, profile: Profile, env: Mapping[str, str]) -> list[st
     (repo / ".config").mkdir(exist_ok=True)
     (repo / ".config" / mise_tool.CONFIG).write_text("[tools]\n" + "\n".join(lines) + "\n", encoding="utf-8")
     changed = [".config/mise.toml"]
-    if shutil.which("mise", path=env.get("PATH")) is not None:
+    if commands and shutil.which("mise", path=env.get("PATH")) is not None:
         failed = _launch(["mise", "lock"], repo, env)
         changed.append(".config/mise.lock" if failed is None else f"mise.lock FAILED: {failed}")
     return changed
@@ -274,6 +274,7 @@ def _apply(
     moved: list[str],
     hooks: bool,
     taken: frozenset[str],
+    commands: bool,
 ) -> list[str]:
     written = list(moved)
     if floor_adoption.MODULES_LABEL in steps:
@@ -291,11 +292,11 @@ def _apply(
     if any(s.startswith("the .npmrc") for s in steps):
         written += write_npmrc(repo)
     if hooks and any(s.startswith("the hook") for s in steps):
-        written += _write_hooks(repo, env)
-    if any(s.startswith("beads") for s in steps):
+        written += _write_hooks(repo, env, commands=commands)
+    if commands and any(s.startswith("beads") for s in steps):
         written += _write_beads(repo, env)
     if any(s.startswith(mise_tool.CONFIG) for s in steps):
-        written += _write_mise(repo, detect(repo, load_state(repo)), env)
+        written += _write_mise(repo, detect(repo, load_state(repo)), env, commands=commands)
     return written
 
 
@@ -356,7 +357,7 @@ def _validate(repo: Path) -> State | int:
 
 
 def _move_and_apply(
-    repo: Path, steps: list[str], env: Mapping[str, str], profile: Profile, *, hooks: bool, taken: frozenset[str]
+    repo: Path, steps: list[str], env: Mapping[str, str], profile: Profile, *, hooks: bool, taken: frozenset[str], commands: bool
 ) -> tuple[list[str], bool, str] | int:
     moved: list[str] = []
     try:
@@ -368,7 +369,7 @@ def _move_and_apply(
         except OSError as exc:
             msg = f"cannot move blueprint state to {config.STATE_FILE}: {exc.strerror or exc}"
             raise ValueError(msg) from exc
-        written = _apply(repo, steps, env, planned_preset, moved=moved, hooks=hooks, taken=taken)
+        written = _apply(repo, steps, env, planned_preset, moved=moved, hooks=hooks, taken=taken, commands=commands)
     except ValueError as exc:
         _report_refusal(exc, moved)
         return 2
@@ -398,6 +399,16 @@ def _report_move(*, moved: bool, source: str, repo: Path, written: list[str]) ->
 
 
 def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str], chosen: SettingsConfig | None) -> list[str] | int:
+    return _write_planned_files(repo, env, taken, chosen, commands=True)
+
+
+def render_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str]) -> list[str] | int:
+    return _write_planned_files(repo, env, taken, None, commands=False)
+
+
+def _write_planned_files(
+    repo: Path, env: Mapping[str, str], taken: frozenset[str], chosen: SettingsConfig | None, *, commands: bool
+) -> list[str] | int:
     state = _validate(repo)
     if isinstance(state, int):
         return state
@@ -410,7 +421,7 @@ def write_plan(repo: Path, env: Mapping[str, str], taken: frozenset[str], chosen
         return 2
     setup = chosen or state.settings
     steps = plan_steps(repo, profile.stacks, env, hooks=not setup.no_hooks, beads=setup.beads)
-    applied = _move_and_apply(repo, steps, env, profile, hooks=not setup.no_hooks, taken=taken)
+    applied = _move_and_apply(repo, steps, env, profile, hooks=not setup.no_hooks, taken=taken, commands=commands)
     if isinstance(applied, int):
         return applied
     written, moved, source = applied

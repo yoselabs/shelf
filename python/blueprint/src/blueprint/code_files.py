@@ -7,7 +7,7 @@ from datetime import UTC, date, datetime
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint import listing, sample_data
+from blueprint import listing, node_build_outputs, sample_data
 from blueprint.model_walk import listed_once, repository_root
 from blueprint.parts_folder import FOLDER
 from blueprint.profile import load_state
@@ -102,7 +102,7 @@ def sample_folders(files: list[str], folder: Path) -> list[str]:
 
 
 def built(repo: Path) -> tuple[str, ...]:
-    return tuple(m.build for m in load_state(repo).modules if m.build)
+    return node_build_outputs.proved(repo)
 
 
 def code_files(repo: Path, known: listing.FileListing | None = None) -> list[CodeFile] | None:

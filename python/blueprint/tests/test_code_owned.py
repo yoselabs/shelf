@@ -1,12 +1,13 @@
 from __future__ import annotations
 
+import posixpath
 from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.profile import load_state
 from blueprint.runner import run
 
-from blueprint import code_files
+from blueprint import code_files, comment_ban, hidden_files
 
 if TYPE_CHECKING:
     from blueprint.model import Verdict
@@ -143,3 +144,52 @@ def test_only_the_owners_dated_yes_excepts_a_file(repo: Repo, yes: str, excepted
     repo.write(CONFIG, _OVERRIDE + yes)
     assert _row(repo)[0].value == ("passing" if excepted else "failing")
     assert code_files.listed(repo.root, "python") == ([] if excepted else ["gen/a.py"])
+
+
+@pytest.mark.parametrize(
+    ("build", "proof", "excluded"),
+    [
+        ("frontend/dist", "complete", True),
+        ("frontend/src-gen", "complete", True),
+        ("backend/src/pkg/static", "complete", True),
+        ("backend/src", "complete", False),
+        ("backend/src/pkg", "complete", False),
+        ("frontend/dist", "no-vite", False),
+        ("frontend/dist", "no-lock", False),
+        ("frontend/dist", "unselected", False),
+        ("frontend/src", "complete", False),
+        ("frontend/src/nested", "complete", False),
+        ("frontend/tests", "complete", False),
+        ("frontend", "complete", False),
+        ("frontend/dist", "symlink", False),
+    ],
+)
+def test_build_claims_need_one_proof_for_every_scan(repo: Repo, build: str, proof: str, *, excluded: bool) -> None:
+    repo.write(CONFIG, '[[module]]\npath = "frontend"\nstack = "node"\nbuild = "' + build + '"\n')
+    repo.write("frontend/package.json", "{}")
+    repo.write("frontend/mod.just", "")
+    if proof != "no-lock":
+        repo.write("frontend/pnpm-lock.yaml", "")
+    if proof != "no-vite":
+        repo.write("frontend/vite.config.ts", "export default {}\n")
+    if proof == "unselected":
+        repo.declare_module("aaa")
+        repo.write("aaa/pnpm-lock.yaml", "")
+    repo.write("frontend/src/authored.ts", "export {}\n")
+    if build.startswith("backend/"):
+        repo.declare_module("backend", "python")
+        repo.write("backend/src/pkg/__init__.py", "")
+    if proof == "symlink":
+        (repo.root / build).symlink_to("src", target_is_directory=True)
+    target = "frontend/src/authored.ts" if proof == "symlink" else f"{build}/authored.ts"
+    repo.write(target, "// authored\nexport {}\n")
+    subject = "src" if proof == "symlink" else posixpath.relpath(build, "frontend") if build != "frontend" else "**"
+    repo.write("frontend/biome.json", '{"files":{"includes":["**","!' + subject + '"]}}')
+    assert (target not in (code_files.listed(repo.root, "node") or [])) is excluded
+    assert (target not in comment_ban.code(repo.root)) is excluded
+    assert (not hidden_files.found(repo.root)) is excluded
+    rows = {r.id: r for r in run(repo.root, concern="gate", env=repo.env).rows}
+    row = rows["gate.module-declared"]
+    assert row.verdict.is_bad is (not excluded), row.evidence
+    if not excluded:
+        assert build in row.evidence

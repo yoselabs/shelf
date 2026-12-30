@@ -31,6 +31,7 @@ from blueprint import (
     gate_js,
     grants,
     node_lint,
+    setting_scan,
     shelf_sources,
     toolchain,
 )
@@ -187,24 +188,24 @@ def test_the_render_writes_the_base_files(repo: Repo, tmp_path: Path) -> None:
     assert run_cli(["gate", "render", "--check", "--repo", str(repo.root)]).returncode != 0
 
 
-@pytest.mark.parametrize(("decided_by", "judged"), [("owner", False), ("agent", True)])
-def test_a_fixture_folder_the_owner_excepted_from_detection_is_not_judged(repo: Repo, decided_by: str, judged: bool) -> None:
-    for name, text in floor.rendered().items():
-        repo.write(name, text)
+def test_a_detection_approval_exempts_shell_detection_only(repo: Repo) -> None:
+    _consumer(repo)
     repo.write(
-        "pyproject.toml",
-        '[project]\nname = "c"\n[tool.ruff]\nextend = ".config/blueprint/ruff.base.toml"\n'
-        '[tool.pyrefly]\nextends = ".config/blueprint/pyrefly.base.toml"\n',
+        "probes/ruff.toml",
+        'extend = "../.config/blueprint/ruff.base.toml"\n[lint]\nignore = ["E501"]\n[lint.per-file-ignores]\n"x.py" = ["B006"]\n',
     )
-    repo.write("fixtures/a/pyproject.toml", '[project]\nname = "f"\n[tool.ruff]\nline-length = 80\n')
-    repo.write("fixtures/a/x.py", "")
-    repo.write("x.py", "")
+    repo.write("probes/x.py", "")
+    repo.write("probes/fetch.sh", "#!/bin/sh\nexit 0\n")
+    repo.write("probes/prepare.sh", "#!/bin/sh\nexit 0\n")
+    assert "shell" in detect(repo.root, load_state(repo.root, _TODAY)).stacks
     repo.write(
         ".config/blueprint.toml",
-        '[[override]]\nid = "detection"\nscope = "fixtures"\nreason = "planted defects"\n'
-        f'expires = 2999-01-01\ndecided_by = "{decided_by}"\nconfirmed_on = 2026-01-01\n',
+        '[[override]]\nid = "detection"\nscope = "probes"\nreason = "benchmark fetcher"\n'
+        'expires = 2999-01-01\ndecided_by = "owner"\nconfirmed_on = 2026-01-01\n',
     )
-    assert bool(floor.problems(repo.root, date(2026, 12, 26))) is judged
+    assert "shell" not in detect(repo.root, load_state(repo.root, _TODAY)).stacks
+    assert "probes/ruff.toml: `ruff.lint.ignore`" in _problems(repo)
+    assert ("setting:ruff.per-file-ignores=x.py:B006", "probes/ruff.toml") in setting_scan.measure(repo.root)
 
 
 _BIOME = '{"extends": [".config/blueprint/biome.base.json"]}'

@@ -95,6 +95,8 @@ def _pending_approval(args: Arguments, today: date) -> dict[str, object]:
     if args.contract and not args.subject.startswith(exception_import.PREFIX):
         message = f"--contract is only for a {importlinter.IGNORE_SETTING} approval"
         raise ValueError(message)
+    if until := _exception_day(args.until, today):
+        data["until"] = until
     return data
 
 

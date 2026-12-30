@@ -119,8 +119,8 @@ def _pyrefly_configs(judge: Judge, paths: list[str], stack_manifest: str) -> Non
 
 def judged(repo: Path, today: date) -> Judge:
     judge = Judge(repo, today)
-    _judge_python(judge, today)
-    javascript.judge_into(judge, today)
+    _judge_python(judge)
+    javascript.judge_into(judge)
     for path in paths(repo):
         if posixpath.basename(path) in floor_shellcheck.CONFIGS:
             for key, why in floor_shellcheck.weaknesses((repo / path).read_text(encoding="utf-8")):
@@ -132,7 +132,7 @@ def problems(repo: Path, today: date) -> list[str]:
     return judged(repo, today).found
 
 
-def _judge_python(judge: Judge, today: date) -> None:
+def _judge_python(judge: Judge) -> None:
     repo = judge.repo
     files = code_files.listed(repo, code_files.PYTHON)
     if files is None:
@@ -140,7 +140,7 @@ def _judge_python(judge: Judge, today: date) -> None:
         raise ValueError(message)
     if not files:
         return
-    skipped = fixtures(repo, today)
+    skipped = fixtures(repo)
     files = [f for f in files if not under(f, skipped)]
     listed = [p for p in paths(repo) if not under(p, skipped)]
     configs = _ruff_configs(repo, listed)

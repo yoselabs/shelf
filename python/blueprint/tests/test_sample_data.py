@@ -3,7 +3,6 @@ from __future__ import annotations
 import json
 import subprocess
 import sys
-from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -198,7 +197,7 @@ def test_sample_configs_need_no_detection_exception_but_source_fixtures_are_code
     repo.write("pyproject.toml", '[project]\nname = "app"\nversion = "0"\n')
     for folder in ("tests/fixtures", "evals/a/fixtures", "src/x/fixtures", "skills/_fixtures"):
         repo.write(f"{folder}/pyproject.toml", "[tool.ruff]\nline-length = 80\n")
-    assert fixtures(repo.root, date(2026, 12, 28)) == ("evals/a/fixtures", "tests/fixtures")
+    assert fixtures(repo.root) == ("evals/a/fixtures", "tests/fixtures")
 
 
 def test_a_project_without_evals_needs_no_new_folder(repo: Repo) -> None:

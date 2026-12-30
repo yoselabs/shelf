@@ -7,7 +7,7 @@ from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint import gate_py, node_gate, sample_data
+from blueprint import gate_py, node_build_outputs, sample_data
 from blueprint.config_at import GIT_TIMEOUT, as_table, files_under, grep, norm, reaches, read_toml
 from blueprint.exemption import Shape
 from blueprint.model_walk import python_folder, walk
@@ -68,11 +68,7 @@ def _worth_listing(hider: Hider, files: set[str]) -> bool:
 
 
 def _proved_outputs(repo: Path) -> tuple[str, ...]:
-    node = node_gate.plan(repo)
-    build = (
-        (node.build,) if node and node.build and any(s.rsplit("::", 1)[-1] in {"build-check", "ui-build-check"} for s in node.steps) else ()
-    )
-    return tuple(norm(p) for p in (*build, *(p for g in gate_py.generated(repo) for p in g.outputs)))
+    return tuple(norm(p) for p in (*node_build_outputs.proved(repo), *(p for g in gate_py.generated(repo) for p in g.outputs)))
 
 
 def _under_output(subject: str, outputs: tuple[str, ...]) -> bool:

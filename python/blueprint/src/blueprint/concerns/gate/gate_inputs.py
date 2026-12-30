@@ -1,10 +1,14 @@
 from __future__ import annotations
 
+import json
+import shlex
 import tomllib
 
-from blueprint import gate_graph, parts_folder
+from blueprint import approvals, exception_records, gate_graph, owner_yes, parts_folder
 from blueprint.concerns.gate import gate_unreadable
-from blueprint.model import Context, Finding, failing, not_applicable, passing
+from blueprint.exemption import Shape
+from blueprint.model import Context, Finding, failing, not_applicable, passing, toml_table
+from blueprint.tools import setting_ignores
 
 FILE = ".config/gate-inputs.toml"
 ROOT_FILE = "gate-inputs.toml"
@@ -49,14 +53,45 @@ _REMEDY = (
 
 def narrowed_inputs(ctx: Context) -> Finding:
     text = ctx.read(own_file(ctx))
-    narrow = tomllib.loads(text).get("narrow") if text else None
-    if not isinstance(narrow, dict) or not narrow:
+    narrow = toml_table(tomllib.loads(text).get("narrow")) if text else {}
+    if not narrow:
         return not_applicable("no step narrows its default inputs")
     lists, defaults = _lists(text), _lists(_defaults(ctx))
     bad = [f"{step}: {why}" for step, reason in narrow.items() if (why := _narrow_fault(step, reason, lists, defaults))]
     if bad:
         return failing(f"[narrow] in {own_file(ctx)} is wrong: {'; '.join(bad)}", _NARROW_REMEDY)
-    return passing(f"{len(narrow)} steps narrow their default inputs, each with its reason")
+    docs = exception_records.documents(ctx.repo)
+    missing: dict[str, str] = {}
+    for step, reason in narrow.items():
+        rule = setting_ignores.rule(f"gate.narrow.{step}", json.dumps([defaults[step], lists[step], reason], separators=(",", ":")))
+        if not _narrow_approved(ctx, docs, rule):
+            command = shlex.join(["blueprint", "exception", "add", "approval", rule, "--file", own_file(ctx), "--reason", str(reason)])
+            missing[step] = f"{step}: `{command}`"
+    if missing:
+        return failing(
+            "no exact, valid owner approval for narrowed inputs: " + ", ".join(missing),
+            "; ".join(missing.values()) + ". " + approvals.ASK,
+        )
+    return passing(f"{len(narrow)} steps narrow their default inputs, each with an exact, valid owner approval")
+
+
+def _narrow_approved(ctx: Context, docs: dict[str, str], rule: str) -> bool:
+    today = ctx.today or approvals.local_today()
+    for record in exception_records.records(docs):
+        if record.kind != "approval" or record.data.get("rule") != rule or record.data.get("file") != own_file(ctx):
+            continue
+        parsed = Shape.APPROVAL.parse(record.data)
+        approval = approvals.Approval(parsed, 1)
+        if approval.problem(today) or type(record.data.get("count")) is not int or record.data.get("count") != 1:
+            continue
+        if "until" in record.data and parsed.until is None:
+            continue
+        said = record.data.get("said")
+        if not isinstance(said, str) or not said.strip():
+            continue
+        if record.approved_claim == owner_yes.confirmation_token(docs.values(), record.data, record.where):
+            return True
+    return False
 
 
 def _narrow_fault(step: str, reason: object, lists: dict[str, list[object]], defaults: dict[str, list[object]]) -> str:

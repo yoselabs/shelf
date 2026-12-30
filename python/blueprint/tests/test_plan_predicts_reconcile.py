@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import hashlib
+import subprocess
 from typing import TYPE_CHECKING
 
+from blueprint.profile import detect, load_state
 from blueprint.runner import run_audit
+from blueprint.tally import Run
 from blueprint.testing import run_cli
 
 from blueprint import predicted, status
@@ -13,7 +16,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
     from blueprint.audit_memory import Answers
-    from blueprint.tally import Run
     from blueprint.testing import Repo
 
 PY = '[project]\nname = "app"\nversion = "0"\nrequires-python = ">=3.12"\n'
@@ -82,3 +84,29 @@ def test_the_plans_copy_is_judged_as_trusted_as_the_repo(repo: Repo) -> None:
     predicted.judge(repo.root, repo.env, frozenset(), (), judge_at)
     assert seen
     assert all(str(at.resolve()) in trusted for at, trusted in seen)
+
+
+def test_prediction_renders_without_setup_commands_or_new_commits(repo: Repo) -> None:
+    _legacy(repo)
+    repo.write(".config/blueprint.toml", "[settings]\nbeads = true\n")
+    head = repo.git("rev-parse", "HEAD").strip()
+    calls = repo.bin_dir / "setup.log"
+    for tool in ("prek", "bd", "mise"):
+        path = repo.bin_dir / tool
+        path.write_text(f'#!/bin/sh\necho "{tool} $*" >> "{calls}"\n')
+        path.chmod(0o755)
+    seen: list[tuple[bool, bool, str]] = []
+
+    def judge_rendered(at: Path, env: Mapping[str, str], memory: Answers | None) -> Run:
+        done = subprocess.run(["git", "rev-parse", "HEAD"], cwd=at, env=dict(env), capture_output=True, text=True, check=True)
+        seen.append(
+            ((at / ".config/blueprint/base.just").is_file(), (at / ".config/pre-commit-config.yaml").is_file(), done.stdout.strip())
+        )
+        return Run(detect(at, load_state(at)), "", (), ())
+
+    predicted.judge(repo.root, repo.env, frozenset(), (), judge_rendered)
+    assert seen
+    assert all(rendered and hooks and found == head for rendered, hooks, found in seen)
+    assert not calls.exists() or not any(
+        command.startswith(("prek install", "bd init", "mise lock")) for command in calls.read_text().splitlines()
+    )
