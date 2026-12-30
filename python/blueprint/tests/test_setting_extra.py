@@ -127,6 +127,25 @@ def test_apply_freezes_only_historical_settings_without_an_existing_record(repo:
     assert _settings_judgment(repo)[0] == 1
 
 
+@pytest.mark.parametrize("existing", [False, True])
+def test_plan_and_apply_show_every_frozen_setting_with_file_and_count(repo: Repo, *, existing: bool) -> None:
+    files = {"knip.json": '{"ignore": ["old", "old", "another"]}'}
+    if existing:
+        files[escape_ledger.SETTINGS.record] = "{}"
+    _settings_base(repo, files)
+    before = (repo.root / escape_ledger.SETTINGS.record).read_text() if existing else None
+    planned = apply.apply(repo.root, _ID, yes=False, env=repo.env)
+    record = repo.root / escape_ledger.SETTINGS.record
+    if existing:
+        assert record.read_text() == before
+    else:
+        assert not record.exists()
+    accepted = apply.apply(repo.root, _ID, yes=True, env=repo.env)
+    for output in (planned.diff, accepted.diff):
+        assert '"setting:knip.ignore=old knip.json": 2' in output
+        assert '"setting:knip.ignore=another knip.json": 1' in output
+
+
 @pytest.mark.parametrize(("path", "text", "found"), _PLANTS)
 def test_a_frozen_settings_record_can_adopt_a_new_tools_historical_entries(repo: Repo, path: str, text: str, found: str) -> None:
     _settings_base(repo, {path: text, escape_ledger.SETTINGS.record: "{}\n"})

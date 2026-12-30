@@ -6,7 +6,7 @@ import subprocess
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from blueprint import code_files
+from blueprint import code_files, setting_record
 from blueprint.concerns.tools import banned
 from blueprint.model import REGISTRY, Context, fix_of
 from blueprint.profile import detect, load_state
@@ -40,6 +40,8 @@ def _diff(root: Path, fix: Fix) -> str:
         lines.extend(difflib.unified_diff(old.splitlines(), edit(old).splitlines(), f"a/{rel}", f"b/{rel}", lineterm=""))
     lines += [f"delete: {rel}" for rel in fix.deletes]
     lines += [f"create: {rel}" for rel in fix.creates]
+    if setting_record.PATH in fix.creates:
+        lines.extend(difflib.unified_diff([], fix.creates[setting_record.PATH].splitlines(), "/dev/null", setting_record.PATH, lineterm=""))
     lines += [f"then run: {' '.join(c)}" for c in fix.after]
     return "\n".join(lines)
 
