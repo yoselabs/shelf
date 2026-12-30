@@ -365,7 +365,7 @@ def test_clean_clone_judges_the_repo_not_the_machine(repo: Repo, tmp_path: Path)
 
 def _judged(out: str, took: int, budget: int) -> Finding:
     done = subprocess.CompletedProcess(("just", "check"), 0, out, "")
-    return gate_clone._judge_clone(done, took, budget, Context(pathlib.Path(), Profile("", (), (), (), None)))
+    return gate_clone.judge_clone(done, took, budget, Context(pathlib.Path(), Profile("", (), (), (), None)))
 
 
 def test_the_queue_wait_is_reported_and_not_charged_to_the_budget() -> None:
