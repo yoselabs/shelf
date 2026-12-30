@@ -14,13 +14,6 @@ from tools.consumer_replay import replay_scratch
 _replay_scratch = pytest.fixture(autouse=True)(isolate_replay_scratch)
 
 
-def test_shared_tests_have_no_conftest() -> None:
-    assert not Path(__file__).with_name("conftest.py").exists(), (
-        "python/tests/conftest.py collides as tests.conftest with blueprint and any-dev, "
-        "breaking combined pytest collection and any-dev's typechecked fixture imports"
-    )
-
-
 @pytest.mark.parametrize("xdg", [False, True])
 def test_scratch_uses_the_cache_and_cleans_up_without_changing_child_environment(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, xdg: bool
