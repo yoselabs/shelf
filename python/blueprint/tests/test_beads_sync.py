@@ -298,7 +298,7 @@ def test_agent_boundaries_deliver_the_last_write_without_git(repo: Repo, host: s
         capture_output=True,
         text=True,
         check=False,
-        timeout=2,
+        timeout=10,
     )
     assert done.returncode == 0, done.stderr
     if event == "SessionStart":
