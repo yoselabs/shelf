@@ -28,9 +28,12 @@ RECIPE_FILES = {
 }
 
 
-def test_every_recipe_file_exists_and_is_the_target_of_one_stack() -> None:
+def test_every_recipe_file_is_a_stack_copy_a_hook_or_a_packaged_module() -> None:
     targets = {src for pairs in RECIPE_TARGETS.values() for src, _ in pairs}
-    assert {p.name for p in RECIPES.iterdir() if p.is_file()} - targets <= {"pre-commit-config.yaml", "__init__.py"}
+    modules = {"check_dockerfile_pins.py"}
+    assert not modules & targets
+    assert {p.name for p in RECIPES.iterdir() if p.is_file()} == targets | modules | {"pre-commit-config.yaml", "__init__.py"}
+    assert all(importlib.util.find_spec(f"blueprint.recipes.{Path(name).stem}") is not None for name in modules)
     assert all((RECIPES / src).is_file() for src in targets)
 
 

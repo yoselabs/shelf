@@ -5,6 +5,6 @@ repos = [
   "agent-harness", "agent-weiss", "agentic-web-stack-demo", "agentic-web-stack", "aggre", "budget", "digital-battery-passport",
   "dokployctl", "factory-sandbox", "full-stack-fastapi-template", "fullstack-web-typescript-wasp", "ha-core", "homelab",
   "iorlas-canvas", "iorlas-kay", "iorlas-perform", "iorlas-task-loop", "iorlas.github.io", "joi-hub", "lifesim", "litellm-proxy",
-  "mcp-gateway", "mempalace", "novnc", "protea-sanity", "protea-woo", "proxy-hub", "reco", "reelm", "shen-mlflow", "skillopt",
+  "mcp-gateway", "mempalace", "novnc", "ogy", "protea-sanity", "protea-woo", "proxy-hub", "reco", "reelm", "shen-mlflow", "skillopt",
   "yosefactory",
 ]

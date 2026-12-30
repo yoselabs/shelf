@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import tomllib
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -11,12 +12,11 @@ from blueprint.testing import Repo, run_cli
 from python.blueprint.tests.agents_docs_support import VALUES, agent_repo
 from python.blueprint.tests.apply_plan_support import copy_of, fake_the_cli_tools, plan_cli_env, tree_digest
 
-from blueprint import findings, render, shelf_sources, status, upgrade, workspace_init
+from blueprint import findings, init, render, shelf_sources, status, upgrade, workspace_init
 
 if TYPE_CHECKING:
     import subprocess
     from collections.abc import Callable
-    from pathlib import Path
 
 
 @pytest.fixture(autouse=True)
@@ -296,6 +296,85 @@ def test_apply_writes_the_workspace_init_hook_into_claude_settings(repo: Repo) -
     assert commands == [workspace_init.HOOK_COMMAND]
     rows = {r.id: r.verdict for r in run(repo.root, concern="agents", env=repo.env).rows}
     assert rows["agents.workspace-init-hook"].is_bad is False
+
+
+@pytest.mark.parametrize(
+    "row_id",
+    ["agents.bd-metrics-off", "agents.session-hooks", "stack.python-uv.python-pin", "stack.python-uv.uv-version"],
+)
+def test_approved_apply_fixes_missing_upgrade_settings_in_an_adopted_repo(
+    repo: Repo, row_id: str, capsys: pytest.CaptureFixture[str]
+) -> None:
+    _python(repo)
+    repo.write(findings.RECORD, "{}\n")
+    repo.write("mise.toml", '[tools]\npython="3.12.9"\nuv="0.13.0"\n')
+    repo.write(".beads/config.yaml", "")
+    repo.write(".claude/settings.json", '{"env":{"OWN":"kept"}}\n')
+    repo.commit()
+    found = _build(repo)
+    assert row_id in dict(found.diffs)
+    before = tree_digest(repo.root)
+    assert status.apply(repo.root, repo.env, "000000000000") == 2
+    assert tree_digest(repo.root) == before
+    assert status.apply(repo.root, repo.env, found.digest) in {0, 1}
+    assert f"apply: {row_id}: {row_id}: nothing to apply" not in capsys.readouterr().out
+    assert row_id not in dict(_build(repo).diffs)
+    assert '"kept"' in (repo.root / ".claude/settings.json").read_text()
+
+
+@pytest.mark.parametrize("contents", ["current", "older"])
+def test_apply_removes_the_unused_dockerfile_checker_and_does_not_copy_it_back(repo: Repo, contents: str) -> None:
+    _python(repo)
+    repo.write("Dockerfile", "FROM python:3.12-slim\n")
+    text = (
+        (Path(init.__file__).parent / "recipes/check_dockerfile_pins.py").read_text() if contents == "current" else "raise SystemExit(0)\n"
+    )
+    repo.write("tools/check_dockerfile_pins.py", text)
+    repo.commit()
+    found = _build(repo)
+    assert any("reconcile legacy part tools/check_dockerfile_pins.py" in step for step in found.writes)
+    done = _apply(repo, found.digest)
+    assert done.returncode in {0, 1}, done.stderr
+    assert not (repo.root / "tools/check_dockerfile_pins.py").exists()
+    assert not any("tools/check_dockerfile_pins.py" in step for step in _build(repo).writes)
+
+
+def test_apply_never_copies_a_local_checker_into_a_fresh_dockerfile_repo(repo: Repo) -> None:
+    _python(repo)
+    repo.write("Dockerfile", "FROM python:3.12-slim\n")
+    repo.commit()
+    done = _apply(repo, _digest(repo))
+    assert done.returncode in {0, 1}, done.stderr
+    assert not (repo.root / "tools/check_dockerfile_pins.py").exists()
+
+
+def test_apply_preserves_uncommitted_changes_to_the_retired_checker(repo: Repo) -> None:
+    _python(repo)
+    repo.write("Dockerfile", "FROM python:3.12-slim\n")
+    repo.write("tools/check_dockerfile_pins.py", "raise SystemExit(0)\n")
+    repo.commit()
+    edited = "raise SystemExit(1)\n"
+    repo.write("tools/check_dockerfile_pins.py", edited)
+    found = _build(repo)
+    assert not any("reconcile legacy part tools/check_dockerfile_pins.py" in step for step in found.writes)
+    _apply(repo, found.digest)
+    assert (repo.root / "tools/check_dockerfile_pins.py").read_text() == edited
+
+
+@pytest.mark.parametrize("caller", ["recipe", "hook"])
+def test_the_plan_keeps_a_local_checker_that_the_repo_still_runs(repo: Repo, caller: str) -> None:
+    _python(repo)
+    repo.write("tools/check_dockerfile_pins.py", "raise SystemExit(0)\n")
+    if caller == "recipe":
+        repo.write("justfile", "check:\n    python tools/check_dockerfile_pins.py\n")
+    else:
+        repo.write(
+            ".config/pre-commit-config.yaml",
+            "repos:\n  - repo: local\n    hooks:\n      - id: pins\n"
+            "        entry: python tools/check_dockerfile_pins.py\n        language: system\n",
+        )
+    repo.commit()
+    assert not any("reconcile legacy part tools/check_dockerfile_pins.py" in step for step in _build(repo).writes)
 
 
 def test_a_blocked_pin_is_shown_blocked_and_is_not_in_the_digest(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:

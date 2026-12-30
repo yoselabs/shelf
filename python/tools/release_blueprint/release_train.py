@@ -17,13 +17,11 @@ from __future__ import annotations
 
 import argparse
 import ast
-import hashlib
 import os
 import re
 import subprocess
 import sys
 import threading
-import time
 import tomllib
 from dataclasses import dataclass
 from datetime import UTC, datetime
@@ -37,20 +35,19 @@ import tag_check
 from gate_runner_python.graph import member_paths, package_path, repository, workspace_root
 
 import release_blueprint as rb
-from tools.release_blueprint import suite_reuse
+from tools.release_blueprint import release_guards, suite_reuse
+from tools.release_blueprint.release_context import Release, ReleaseStopError, Run
 from tools.workspace import revision_members
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Mapping, Sequence
 
-    Run = Callable[[list[str], Path, Path], int]
 
 ROOTS = ("blueprint", "gate-runner", "gate-runner-python")
 LOGS = ".blueprint-replay"
 STEP_TIMEOUT = 14400.0
 REPLAY_TIMEOUT = 12 * STEP_TIMEOUT
 QUERY_TIMEOUT = 300.0
-TAIL_LINES = 20
 _NAME = re.compile(r"[A-Za-z0-9._-]+")
 GUARDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("corpus-diff", ("python3", "-I", "tools/corpus_diff/corpus_diff.py")),
@@ -58,10 +55,6 @@ GUARDS: tuple[tuple[str, tuple[str, ...]], ...] = (
     ("check-all", tuple(suite_reuse.CHECK_ALL)),
     ("replay", ("python3", "-I", "tools/consumer_replay/consumer_replay.py", "--ref", "HEAD", "--consumer", "a2kay")),
 )
-
-
-class ReleaseStopError(Exception):
-    pass
 
 
 @dataclass(frozen=True)
@@ -75,18 +68,6 @@ class Plan:
     bumps: dict[str, tuple[str, str]]
     floors: list[tuple[str, str, str]]
     tags: list[str]
-
-
-@dataclass(frozen=True)
-class Release:
-    repo: Path
-    remote: str
-    version: str
-    run: Run
-
-    @property
-    def tag(self) -> str:
-        return f"blueprint-v{self.version}"
 
 
 def run_step(argv: list[str], cwd: Path, log: Path) -> int:
@@ -295,58 +276,6 @@ def _commit(release: Release, found: Plan) -> None:
         rb.git(repo, "commit", "-q", "-m", f"release(blueprint): {release.version}")
 
 
-def _new_failures(output: str) -> tuple[list[str], list[str]]:
-    moved: list[str] = []
-    unjudged: list[str] = []
-    repo = ""
-    for line in output.splitlines():
-        if line.startswith("  "):
-            if line.endswith("-> failing"):
-                moved.append(f"{repo}: {line.strip()}")
-            continue
-        repo = line.split(":", 1)[0]
-        if "not judged" in line:
-            unjudged.append(line)
-    return moved, unjudged
-
-
-def _judge_corpus(output: str, accepted: str | None) -> None:
-    moved, unjudged = _new_failures(output)
-    if unjudged:
-        msg = "corpus-diff: " + "; ".join(unjudged)
-        raise ReleaseStopError(msg)
-    digest = hashlib.sha256("\n".join(sorted(moved)).encode()).hexdigest()[:12]
-    if moved and accepted != digest:
-        listed = "\n".join(f"  {line}" for line in moved)
-        fix = f"fix each false positive, name the real ones in the CHANGELOG, then rerun with --accept-moves {digest}"
-        msg = f"corpus-diff: rows that now fail:\n{listed}\n{fix}"
-        raise ReleaseStopError(msg)
-
-
-def run_guard(release: Release, name: str, argv: list[str], accepted: str | None) -> None:
-    log = release.repo / LOGS / f"release-{name}.log"
-    sys.stdout.write(f"release: {name} ... (log {log})\n")
-    sys.stdout.flush()
-    start = time.monotonic()
-    cwd = release.repo if name == "check-all" else workspace_root(release.repo)
-    code = release.run(argv, cwd, log)
-    output = log.read_text(encoding="utf-8", errors="replace") if log.is_file() else ""  # lossy-ok: display
-    if code:
-        tail = "\n".join(output.splitlines()[-TAIL_LINES:])
-        msg = f"{name}: exit {code}, log {log}\n{tail}"
-        raise ReleaseStopError(msg)
-    if name == "corpus-diff":
-        _judge_corpus(output, accepted)
-    sys.stdout.write(f"release: ok {name} ({time.monotonic() - start:.0f}s)\n")
-
-
-def _guard(release: Release, name: str, argv: list[str], accepted: str | None) -> None:
-    if name == "check-all":
-        suite_reuse.run(release.repo, release.tag, lambda step, command: run_guard(release, step, command, accepted))
-    else:
-        run_guard(release, name, argv, accepted)
-
-
 def _check(release: Release) -> None:
     if problems := rb.check(release.repo, release.version):
         msg = "check: " + "\n".join(problems)
@@ -357,7 +286,7 @@ def _commit_of(repo: Path, rev: str) -> str:
     return rb.git(repo, "rev-parse", f"{rev}^{{commit}}").strip()
 
 
-def _tag(release: Release, found: Plan) -> None:
+def tag(release: Release, found: Plan) -> None:
     repo = release.repo
     _check(release)
     released, _ = tag_check.remote_tags(repo, release.remote)
@@ -418,6 +347,19 @@ def _already_tagged(release: Release) -> bool:
     return True
 
 
+def _run_guards(release: Release, accepted: str | None) -> None:
+    for name, argv in GUARDS:
+        release_guards.guard(release, name, list(argv), accepted)
+
+
+def _verify_release(release: Release, accepted: str | None) -> None:
+    release.record.sha = _commit_of(release.repo, "HEAD")
+    _check(release)
+    _run_guards(release, accepted)
+    release.record.status = "verified"
+    release.record.write(release.repo)
+
+
 def _go(release: Release, chosen: Mapping[str, str], accepted: str | None, *, dry_run: bool) -> int:
     if not dry_run:
         rb.git(release.repo, "fetch", "--quiet", release.remote, "main")
@@ -431,11 +373,22 @@ def _go(release: Release, chosen: Mapping[str, str], accepted: str | None, *, dr
         sys.stdout.write("release: dry run, nothing is changed\n" + _describe(release, found))
         sys.stdout.writelines(f"release: BLOCKED {blocker}\n" for blocker in blockers)
         return 1 if blockers else 0
-    _commit(release, found)
-    _check(release)
-    for name, argv in GUARDS:
-        _guard(release, name, list(argv), accepted)
-    _tag(release, found)
+    release.record.version = release.version
+    release.record.sha = _commit_of(release.repo, "HEAD")
+    release.record.smoke = {"a2kay": {"status": "not run"}}
+    release.record.status = "failed"
+    try:
+        _commit(release, found)
+        _verify_release(release, accepted)
+        tag(release, found)
+        release.record.status = "released"
+    finally:
+        if release.record.status != "released":
+            release.record.status = "failed"
+            if error := sys.exception():
+                release.record.deviations.append(f"{type(error).__name__}: {error}")
+        path = release.record.write(release.repo)
+        sys.stdout.write(f"release: record {path}\n")
     sys.stdout.write("".join(f"release: tagged {tag}\n" for tag in found.tags) + _pushes(release, found.tags))
     return 0
 
@@ -445,7 +398,7 @@ def main(argv: Sequence[str] | None = None, *, run: Run = run_step) -> int:
     parser.add_argument("version", help="blueprint's X.Y.Z")
     parser.add_argument("--dry-run", action="store_true", help="print the plan and what blocks it; change nothing, run no guard")
     parser.add_argument("--package", action="append", default=[], metavar="NAME=X.Y.Z", help="a companion's version (default: next minor)")
-    parser.add_argument("--accept-moves", metavar="DIGEST", help="the newly failing corpus rows that were read")
+    parser.add_argument("--accept-moves", metavar="DIGEST", help="the per-repo verdict changes that were read")
     parser.add_argument("--repo", type=Path, default=rb.SHELF)
     parser.add_argument("--remote", default="origin")
     args = parser.parse_args(argv)

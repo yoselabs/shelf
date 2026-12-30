@@ -112,7 +112,7 @@ def test_checker_scripts_run_by_the_gate_or_its_hooks_pass(repo: Repo) -> None:
     assert verdict_of(repo, "gate.checkers-wired")[0] is Verdict.PASSING
 
 
-def test_a_checker_script_run_as_a_package_module_through_an_imported_step_is_wired(repo: Repo) -> None:
+def test_a_packaged_module_does_not_wire_an_unused_local_copy_through_an_imported_step(repo: Repo) -> None:
     repo.write(
         "justfile",
         'import \'.config/blueprint/images.just\'\n\ncheck: (steps "lint" "images")\nsteps +names:\n\ttrue {{ names }}\nlint:\n\ttrue\n',
@@ -122,7 +122,9 @@ def test_a_checker_script_run_as_a_package_module_through_an_imported_step_is_wi
         '[script]\nimages:\n\trc=0\n\tuv run python -I -m blueprint.recipes.check_dockerfile_pins || rc=1\n\texit "$rc"\n',
     )
     repo.write("tools/check_dockerfile_pins.py", "")
-    assert verdict_of(repo, "gate.checkers-wired")[0] is Verdict.PASSING
+    verdict, evidence = verdict_of(repo, "gate.checkers-wired")
+    assert verdict is Verdict.FAILING
+    assert "tools/check_dockerfile_pins.py" in evidence
 
 
 def test_a_module_run_of_another_checker_does_not_wire_a_script_of_a_different_name(repo: Repo) -> None:

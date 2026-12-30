@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
+from blueprint import json_layout
+from blueprint.fix import Fix
 from blueprint.model import USES_BEADS, FixedBy, check, failing, not_set_up, passing, uses_beads
 
 if TYPE_CHECKING:
@@ -13,6 +15,38 @@ _SESSION_HOOKS = {
     "SessionStart": ("bd prime", "a SessionStart hook running `bd prime --hook-json`, so every session starts with the backlog"),
     "Stop": ("in_progress", "a Stop hook listing beads left in_progress, so no session ends with work silently open"),
 }
+
+
+def _metrics_text(text: str) -> str:
+    data = json.loads(text)
+    data.setdefault("env", {})[_METRICS_ENV] = "1"
+    return json.dumps(data, indent=json_layout.json_indent(text), ensure_ascii=False) + "\n"
+
+
+def _hooks_text(text: str) -> str:
+    data = json.loads(text)
+    hooks = data.setdefault("hooks", {})
+    for event, command in (("SessionStart", "bd prime --hook-json"), ("Stop", "bd list --status in_progress")):
+        if _SESSION_HOOKS[event][0] not in json.dumps(hooks.get(event, [])):
+            hooks.setdefault(event, []).append({"hooks": [{"type": "command", "command": command}]})
+    return json.dumps(data, indent=json_layout.json_indent(text), ensure_ascii=False) + "\n"
+
+
+def _metrics_fix(ctx: Context) -> Fix | None:
+    data = _settings(ctx)
+    if data is None or not isinstance(data.get("env", {}), dict):
+        return None
+    path = ".claude/settings.json"
+    return Fix(edits={path: _metrics_text}) if ctx.read(path) is not None else Fix(creates={path: _metrics_text("{}")})
+
+
+def _hooks_fix(ctx: Context) -> Fix | None:
+    data = _settings(ctx)
+    hooks = data.get("hooks", {}) if data is not None else None
+    if not isinstance(hooks, dict) or any(not isinstance(hooks.get(event, []), list) for event in _SESSION_HOOKS):
+        return None
+    path = ".claude/settings.json"
+    return Fix(edits={path: _hooks_text}) if ctx.read(path) is not None else Fix(creates={path: _hooks_text("{}")})
 
 
 def _settings(ctx: Context) -> dict[str, object] | None:
@@ -32,6 +66,7 @@ def _settings(ctx: Context) -> dict[str, object] | None:
     applies=uses_beads,
     applies_when=USES_BEADS,
     layer="agent",
+    fix=_metrics_fix,
 )
 def bd_metrics_off(ctx: Context) -> Finding:
     settings = _settings(ctx)
@@ -49,6 +84,7 @@ def bd_metrics_off(ctx: Context) -> Finding:
     applies=uses_beads,
     applies_when=USES_BEADS,
     layer="agent",
+    fix=_hooks_fix,
 )
 def session_hooks(ctx: Context) -> Finding:
     settings = _settings(ctx)
