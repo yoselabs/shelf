@@ -9,6 +9,7 @@ Beads (`bd`): a local Dolt database synced through the git remote. Commands: `bd
 - `uv run --frozen blueprint task-sync` → detached sync, three attempts, 90s each, 2s then 4s backoff; exits afterward.
   Git pre-push/post-merge/post-checkout, SessionStart and Stop schedule it. SessionStart reports failed or pending delivery;
   `--status` reports and retries. State: `.blueprint-sync/<database>.json` beside the resolved database; one worker per database.
+  Unchanged local database + success younger than 120s → skip; local writes, stale success or failure → sync.
 - bd still auto-pushes synchronously on writes and holds its database lock during transport. The launcher bounds its own
   transport and removes hook waits; it cannot prevent native bd writes or concurrent commands waiting on that lock.
   No continuous sync after retries end: the next hook retries. Resolve reported conflicts or stuck working sets by hand.

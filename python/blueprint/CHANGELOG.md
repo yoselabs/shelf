@@ -6,6 +6,7 @@
   three bounded attempts and a status SessionStart reports. A tracker failure no longer blocks a code push, and
   `BD_DOLT_PUSH_OPTIONAL` is gone. `hooks.beads-sync` requires the new hooks; `blueprint apply` installs them. The
   gate's `bd lint` is read-only. bd still locks its database while syncing, so a `bd` command can wait for it.
+  Unchanged local databases skip sync for 120s after success; local writes and failures still trigger sync.
 
 - Upgrades need less hand repair: the uv tool check reads the Python project's own lockfile; the unused Dockerfile pin checker is no longer copied and apply removes a clean, unused copy; apply repairs the Python pin, uv version floor, bd metrics and session hooks; the shelf-sources remedy names the manifest edits.
 - Docstrings with a reader that resolves to them (`__doc__`, `getdoc`, help text, CLI, tool and model descriptions) produce no comment-ban or docstring-style finding, and autofix restores the file rather than change one. Rule names and frozen counts are unchanged.
