@@ -4,14 +4,17 @@ import ast
 import configparser
 import hashlib
 import json
+import logging
 import shlex
 import tomllib
+import uuid
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
 from gate_runner.receipts import execution_key
 
 from blueprint.config import UnitConfig, tool
+from blueprint.gate_references import References, references
 from blueprint.model import as_strs, toml_table
 from blueprint.tools import coverage as coverage_tool
 from blueprint.tools import uv as uv_tool
@@ -21,6 +24,7 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 COVERAGE_MODES = ("coverage", "pytest-cov")
+UNCACHED = "uncached"
 _SOURCE_ROOTS = ("", "src")
 _SKIP_PARTS = frozenset({"__pycache__", ".venv", "node_modules", ".git", ".claude"})
 _NOT_INPUTS = frozenset({".py", ".pyc", ".pyo", ".DS_Store", ".swp"})
@@ -183,6 +187,7 @@ class Reader:
         self._bytes: dict[Path, bytes] = {}
         self._parsed: dict[Path, tuple[tuple[tuple[str, ...], ...], bool]] = {}
         self._project: dict[Path, str] = {}
+        self._references: dict[Path, References] = {}
 
     def data(self, file: Path) -> bytes:
         if file not in self._bytes:
@@ -198,6 +203,11 @@ class Reader:
             else:
                 self._parsed[file] = (tuple(tuple(n) for n in _import_names(repo, file, tree)), _computes_imports(tree))
         return self._parsed[file]
+
+    def references(self, repo: Path, file: Path) -> References:
+        if file not in self._references:
+            self._references[file] = references(repo, file, self.data(file), lambda parts: _module_file(repo, parts))
+        return self._references[file]
 
     def project(self, repo: Path, config: Config) -> str:
         if repo not in self._project:
@@ -261,6 +271,8 @@ def reached(repo: Path, starts: list[Path], reader: Reader | None = None) -> set
         if file in seen or file.suffix != ".py":
             continue
         seen.add(file)
+        refs = reader.references(repo, file)
+        queue += [target for ref in refs.files for target in (ref, *_initializers(repo, ref))]
         for parts in reader.parsed(repo, file)[0]:
             target = _module_file(repo, list(parts))
             if target is not None:
@@ -334,6 +346,10 @@ def key(repo: Path, unit: Unit, reader: Reader | None = None, config: Config | N
     starts = [*own, *(d / name for d in sorted(folders) for name in ("conftest.py", "__init__.py") if (d / name).is_file())]
     read = sorted({f for glob in unit.reads for f in read_files(repo, glob)})
     code = reached(repo, starts, reader)
+    reasons = sorted({reason for file in code for reason in reader.references(repo, file).unresolved})
+    if reasons:
+        logging.getLogger(__name__).warning("unit %s always runs: %s", unit.name, reasons[0])
+        return UNCACHED + uuid.uuid4().hex[: 32 - len(UNCACHED)]
     beside = sorted(
         f
         for py in sorted(code - set(starts))
@@ -341,7 +357,8 @@ def key(repo: Path, unit: Unit, reader: Reader | None = None, config: Config | N
         if f.is_file() and f.suffix not in _NOT_INPUTS and f.name not in _NOT_INPUTS
     )
     wide = {f for py in code if reader.parsed(repo, py)[1] for f in _files(repo, _top_package(repo, py).relative_to(repo).as_posix())}
-    files = sorted({*starts, *code, *read, *beside, *wide})
+    referenced = {file for py in code for file in reader.references(repo, py).files}
+    files = sorted({*starts, *code, *read, *beside, *wide, *referenced})
     digest = hashlib.sha256()
     digest.update((execution if execution is not None else execution_key(repo, config.env)).encode())
     for file in files:
@@ -367,6 +384,6 @@ def plan(repo: Path, config: Config, *, cached: set[str] | None = None, unit_key
         unit_key = unit_keys[unit.name]
         if cached is None:
             lines += [f"{path}\t{unit_key}\n" for path in unit.paths]
-        elif f"{unit.name}:{unit_key}" not in cached:
+        elif unit_key.startswith(UNCACHED) or f"{unit.name}:{unit_key}" not in cached:
             lines += [f"{path}\t\n" for path in unit.paths]
     return "".join(lines)

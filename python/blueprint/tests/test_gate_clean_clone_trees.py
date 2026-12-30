@@ -61,6 +61,28 @@ def test_apply_verification_fails_when_the_working_tree_gate_is_red(repo: Repo) 
     assert "fresh clone" in evidence
 
 
+@pytest.mark.parametrize("working", [False, True])
+def test_verification_preserves_head_and_history_with_dirty_files(repo: Repo, *, working: bool) -> None:
+    repo.write("old.txt", "old\n")
+    repo.commit()
+    head = repo.git("rev-parse", "HEAD")
+    repo.write(
+        "justfile",
+        f"check:\n\ttest $(git rev-list --count HEAD) -eq 2\n\ttest $(git rev-parse HEAD~1) = {head}\n"
+        "\ttest -f generated.txt\n\tgit show :generated.txt\n\ttest ! -f old.txt\n",
+    )
+    repo.write(".config/blueprint.toml", "[settings]\nclean-clone-seconds = 60\n")
+    repo.commit()
+    repo.write("generated.txt", "generated\n")
+    (repo.root / "old.txt").unlink()
+    if working:
+        repo.env[gate_clone.TREE_ENV] = gate_clone.WORKING_TREE
+    verdict, evidence = verdict_of(repo, "gate.clean-clone", audit=True)
+    assert verdict is (Verdict.PASSING if working else Verdict.NOT_CHECKED), evidence
+    if not working:
+        assert "commit to verify" in evidence
+
+
 def test_a_failing_steps_log_is_kept_under_the_repos_git_dir_not_in_the_deleted_snapshot(repo: Repo) -> None:
     repo.write(
         "justfile",
