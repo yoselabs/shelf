@@ -4,13 +4,15 @@ import re
 import shutil
 import subprocess
 import tomllib
+from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
+from any_proc.testing import runnable_tool
 from blueprint.model import Verdict
 from blueprint.runner import run_audit
 
-from blueprint import render
+from blueprint import floor_adoption, gate_js, init, node_gate, render
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -278,3 +280,198 @@ def test_the_dep_audit_row_passes_on_the_render_and_fails_without_the_step(repo:
     assert _audit_rows(repo, "stack.node.dep-audit")["stack.node.dep-audit"] is not Verdict.PASSING
     render.write(repo.root)
     assert _audit_rows(repo, "stack.node.dep-audit")["stack.node.dep-audit"] is Verdict.PASSING
+
+
+@pytest.mark.parametrize("workspace", [False, True], ids=["standalone", "workspace"])
+def test_every_node_part_has_recipes_and_scoped_inputs(repo: Repo, *, workspace: bool) -> None:
+    for folder in ("backend", "frontend"):
+        _node(repo, folder=folder)
+        repo.write(f"{folder}/src/index.ts", "export {}\n")
+        if workspace:
+            (repo.root / folder / "pnpm-lock.yaml").unlink()
+    if workspace:
+        repo.write("package.json", '{"private":true}')
+        repo.write("pnpm-workspace.yaml", "packages: [backend, frontend]\n")
+        repo.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+    parts = render.parts(repo.root)
+    inputs = tomllib.loads(parts[render.INPUTS_PART])
+    for folder in ("backend", "frontend"):
+        body = parts[f".config/blueprint/modules/{folder}.just"]
+        for slot in ("lint", "types", "deps", "arch", "test"):
+            assert f"{folder}::{slot}" in _steps(repo)
+            assert f"{folder}/*" in inputs[f"{folder}::{slot}"]
+            assert f"\n{slot}: install\n" in body
+    assert sum(step.endswith("::dep-audit") for step in _steps(repo)) == (1 if workspace else 2)
+    assert sum("pnpm install --frozen-lockfile" in line for line in parts[".config/blueprint/base.just"].splitlines()) == (
+        1 if workspace else 2
+    )
+    assert node_gate.coverage(repo.root) is None
+
+
+@pytest.mark.parametrize("workspace", [False, True], ids=["standalone", "workspace"])
+def test_a_planted_red_in_the_second_node_part_fails_its_recipe(repo: Repo, *, workspace: bool) -> None:
+    for folder in ("backend", "frontend"):
+        _node(repo, folder=folder)
+        if workspace:
+            (repo.root / folder / "pnpm-lock.yaml").unlink()
+    if workspace:
+        repo.write("package.json", '{"private":true}')
+        repo.write("pnpm-workspace.yaml", "packages: [backend, frontend]\n")
+        repo.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+    repo.write("frontend/planted-red", "unused export\n")
+    repo.fake_tool(repo.bin_dir / "pnpm", "")
+    (repo.bin_dir / "pnpm").write_text(
+        '#!/bin/sh\nif [ "$1" = install ]; then mkdir -p node_modules; exit 0; fi\n'
+        'if [ -f planted-red ]; then echo "planted red: frontend" >&2; exit 1; fi\n'
+    )
+    render.write(repo.root)
+    for expected in (1, 0):
+        done = subprocess.run(
+            ["just", "frontend::deps"], cwd=repo.root, env=repo.env, capture_output=True, text=True, check=False, timeout=30
+        )
+        assert bool(done.returncode) == bool(expected), done.stderr
+        if expected:
+            assert "planted red: frontend" in done.stderr
+            (repo.root / "frontend/planted-red").unlink()
+
+
+@pytest.mark.parametrize("workspace", [False, True], ids=["standalone", "workspace"])
+@pytest.mark.parametrize("partial", [False, True], ids=["undeclared", "partial"])
+def test_apply_declares_node_parts_at_their_manifests(repo: Repo, *, workspace: bool, partial: bool) -> None:
+    repo.write(".config/blueprint.toml", "[settings]\nno-hooks = true\n")
+    if partial:
+        repo.declare_module("backend")
+    for folder in ("backend", "frontend"):
+        repo.write(f"{folder}/package.json", PACKAGE)
+        repo.write(f"{folder}/src/index.ts", "export {}\n")
+        repo.write(f"{folder}/tsconfig.json", "{}")
+        if not workspace:
+            repo.write(f"{folder}/pnpm-lock.yaml", "")
+    if workspace:
+        repo.write("package.json", '{"private":true}')
+        repo.write("pnpm-workspace.yaml", "packages: [backend, frontend]\n")
+        repo.write("pnpm-lock.yaml", "")
+    written = init.render_plan(repo.root, repo.env, frozenset())
+    assert isinstance(written, list), written
+    assert ".config/blueprint.toml" in written
+    state = tomllib.loads((repo.root / ".config/blueprint.toml").read_text())
+    assert [(m["path"], m["stack"]) for m in state["module"]] == [("backend", "node"), ("frontend", "node")]
+    assert "frontend::types" in _steps(repo)
+    assert floor_adoption.declare_modules(repo.root, date(2026, 12, 30)) == []
+
+
+def test_workspace_biome_and_knip_config_apply_to_each_declared_member(repo: Repo) -> None:
+    repo.write("package.json", '{"private":true}')
+    repo.write("pnpm-workspace.yaml", "packages: [backend, frontend]\n")
+    repo.write("pnpm-lock.yaml", "")
+    repo.write("biome.json", "{}")
+    repo.write("knip.json", '{"workspaces":{"backend":{},"frontend":{}}}')
+    for folder in ("backend", "frontend"):
+        repo.write(f"{folder}/package.json", PACKAGE)
+        repo.write(f"{folder}/tsconfig.json", "{}")
+        repo.write(f"{folder}/src/index.ts", "export {}\n")
+        repo.declare_module(folder)
+    parts = render.parts(repo.root)
+    for folder in ("backend", "frontend"):
+        body = parts[f".config/blueprint/modules/{folder}.just"]
+        assert f"cd .. && pnpm exec knip --workspace {folder}" in body
+        assert f"{folder}::lint" in _steps(repo)
+    assert gate_js.loose_from(repo.root, ["backend/src/index.ts", "frontend/src/index.ts", "tools/loose.ts"]) == ["tools/loose.ts"]
+    assert gate_js.untyped(repo.root, ["backend/src/index.ts", "frontend/src/index.ts"]) == []
+    assert node_gate.coverage(repo.root) is None
+
+
+@pytest.mark.parametrize("workspace", [False, True], ids=["standalone", "workspace"])
+def test_node_parts_install_once_per_lockfile(repo: Repo, *, workspace: bool) -> None:
+    for folder in ("backend", "frontend"):
+        _node(repo, folder=folder)
+        if workspace:
+            (repo.root / folder / "pnpm-lock.yaml").unlink()
+    if workspace:
+        repo.write("mise.toml", "[tools]\n")
+        repo.write("package.json", '{"private":true}')
+        repo.write("pnpm-workspace.yaml", "packages: [backend, frontend]\n")
+        repo.write("pnpm-lock.yaml", "")
+    repo.fake_tool(repo.bin_dir / "pnpm", "")
+    (repo.bin_dir / "pnpm").write_text('#!/bin/sh\nif [ "$1" = install ]; then pwd >> "$INSTALL_LOG"; mkdir -p node_modules; fi\n')
+    render.write(repo.root)
+    log = repo.root.parent / "installs"
+    if workspace:
+        initialized = subprocess.run(
+            ["sh", ".config/blueprint/workspace-init"],
+            cwd=repo.root,
+            env={**repo.env, "INSTALL_LOG": str(log)},
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+        assert initialized.returncode == 0, initialized.stderr
+    done = subprocess.run(
+        ["just", "backend::deps", "frontend::deps"],
+        cwd=repo.root,
+        env={**repo.env, "INSTALL_LOG": str(log)},
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert done.returncode == 0, done.stderr
+    expected = [str(repo.root)] if workspace else [str(repo.root / "backend"), str(repo.root / "frontend")]
+    assert log.read_text().splitlines() == expected
+    if workspace:
+        parts = render.parts(repo.root)
+        inputs = tomllib.loads(parts[render.INPUTS_PART])
+        for folder in ("backend", "frontend"):
+            assert "pnpm-lock.yaml" in inputs[f"{folder}::test"]
+        assert "--folder .." in parts[".config/blueprint/modules/backend.just"]
+        repo.write("frontend/package.json", PACKAGE.replace('"ui"', '"frontend"'))
+        again = subprocess.run(
+            ["just", "frontend::deps"],
+            cwd=repo.root,
+            env={**repo.env, "INSTALL_LOG": str(log)},
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+        assert again.returncode == 0, again.stderr
+        assert log.read_text().splitlines() == [str(repo.root), str(repo.root)]
+
+
+def test_biome_really_resolves_the_workspace_config_from_a_member(repo: Repo) -> None:
+    biome = runnable_tool("biome")
+    assert biome is not None, "the pinned Biome tool must be installed"
+    repo.write(
+        "biome.json",
+        '{"formatter":{"enabled":false},"assist":{"enabled":false},"linter":{"rules":{"suspicious":{"noDebugger":"error"}}}}',
+    )
+    repo.write("frontend/package.json", '{"name":"frontend"}')
+    for code, expected in (("debugger;\n", 1), ("export {};\n", 0)):
+        repo.write("frontend/index.js", code)
+        done = subprocess.run(
+            [biome, "ci", "--colors=off", "--reporter=json", "."],
+            cwd=repo.root / "frontend",
+            env=repo.env,
+            capture_output=True,
+            text=True,
+            check=False,
+            timeout=30,
+        )
+        assert done.returncode == expected, done.stdout + done.stderr
+        if expected:
+            assert "noDebugger" in done.stdout
+
+
+def test_workspace_members_use_their_vitest_config_with_the_runner_installed_at_the_root(repo: Repo) -> None:
+    repo.write("package.json", '{"private":true,"devDependencies":{"vitest":"1","@vitest/coverage-v8":"1"}}')
+    repo.write("pnpm-workspace.yaml", "packages: [backend, frontend]\n")
+    repo.write("pnpm-lock.yaml", "")
+    for folder in ("backend", "frontend"):
+        repo.write(f"{folder}/package.json", '{"name":"' + folder + '"}')
+        repo.write(f"{folder}/vitest.config.ts", "export default {test:{coverage:{thresholds:{lines:80}}}}")
+        repo.declare_module(folder)
+    parts = render.parts(repo.root)
+    for folder in ("backend", "frontend"):
+        assert f"{folder}::test" in _steps(repo)
+        assert "blueprint.node_test --coverage" in parts[f".config/blueprint/modules/{folder}.just"]

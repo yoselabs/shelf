@@ -8,7 +8,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from blueprint import approvals, code_files, comment_sources, escape_ledger, escape_scan, floor, toolchain
+from blueprint import approvals, code_files, comment_sources, escape_ledger, escape_scan, floor, node_coverage, toolchain
 from blueprint.tools import floor_biome, floor_pyrefly, floor_ruff, floor_tsc
 from blueprint.tools import ruff as ruff_tool
 
@@ -137,7 +137,8 @@ def pyrefly(repo: Path, folder: Path, targets: list[str], *, search_paths: Seque
 def _floor_grew(repo: Path, base: str, held: Mapping[Key, int]) -> Callable[[Key], bool]:
     changed = any(escape_scan.file_at(repo, base, name) != text_of(repo, name) for name in floor.rendered())
     known = {rule for rule, _ in held}
-    return lambda key: changed and key[0] not in known
+    newly_checked = node_coverage.adopting(repo, base)
+    return lambda key: (changed and key[0] not in known) or (key not in held and newly_checked(key))
 
 
 def text_of(repo: Path, rel: str) -> str | None:

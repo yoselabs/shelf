@@ -34,17 +34,17 @@ def loose(repo: Path, known: FileListing | None = None) -> list[str] | None:
 def loose_from(repo: Path, files: list[str] | None) -> list[str] | None:
     if not files:
         return files
-    plan = node_gate.plan(repo)
-    if plan is None or not any((repo / plan.folder / name).is_file() for name in biome_tool.FILES):
-        return files
-    return [] if plan.folder == "." else [f for f in files if not f.startswith(f"{plan.folder}/")]
+    for plan in node_gate.plans(repo):
+        if node_gate.biome_config(repo, plan.folder):
+            files = [] if plan.folder == "." else [f for f in files if not f.startswith(f"{plan.folder}/")]
+    return files
 
 
 def untyped(repo: Path, files: list[str]) -> list[str]:
     typed = [
         folder
         for folder in node_gate.node_folders(repo)
-        if (repo / folder / node_gate.LOCKFILE).is_file() and (repo / folder / typescript_tool.TSCONFIG).is_file()
+        if node_gate.lock_folder(repo, folder) is not None and (repo / folder / typescript_tool.TSCONFIG).is_file()
     ]
     return [f for f in files if f.endswith(floor_tsc.SOURCES) and not any(folder == "." or f.startswith(f"{folder}/") for folder in typed)]
 

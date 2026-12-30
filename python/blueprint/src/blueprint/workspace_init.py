@@ -21,8 +21,9 @@ def wanted(repo: Path, uv_folder: str = ".") -> bool:
     return any((repo / name).is_file() for name in names)
 
 
-def render(uv_folder: str, node_folders: Sequence[str] = ()) -> str:
+def render(uv_folder: str, node_folders: Sequence[str] = (), *, node_inputs: dict[str, tuple[str, ...]] | None = None) -> str:
     folders = " ".join(shlex.quote(f) for f in node_folders)
     text = _TEMPLATE.read_text(encoding="utf-8").replace("@UV_FOLDER@", uv_folder)
     function = node_gate.install_function() if folders else ""
-    return text.replace("@NODE_FOLDERS@", folders).replace("@NODE_INSTALL_FUNCTION@", function)
+    text = text.replace("@NODE_FOLDERS@", folders).replace("@NODE_INSTALL_FUNCTION@", function)
+    return node_gate.workspace_install(text, node_inputs or {})

@@ -17,7 +17,6 @@ from blueprint import (
     node_gate,
     node_lint,
 )
-from blueprint.tools import biome as biome_tool
 from blueprint.tools import typescript as typescript_tool
 
 if TYPE_CHECKING:
@@ -35,15 +34,13 @@ def _scripted(repo: Path) -> list[findings.Found] | None:
     out = [gate_js.lint_loose(repo, loose)] if loose else []
     if (typed := node_lint.loose_tsc(repo, gate_js.untyped(repo, loose))) is not None:
         out.append(typed)
-    plan = node_gate.plan(repo)
-    if plan is None:
-        return out
-    where = repo / plan.folder
-    if any((where / name).is_file() for name in biome_tool.FILES):
-        out.append(node_lint.folder_biome(repo, where))
-    if (where / typescript_tool.TSCONFIG).is_file():
-        out.append(node_lint.tsc(repo, where))
-    return out
+    for plan in node_gate.plans(repo):
+        where = repo / plan.folder
+        if node_gate.biome_config(repo, plan.folder):
+            out.append(node_lint.folder_biome(repo, where))
+        if (where / typescript_tool.TSCONFIG).is_file():
+            out.append(node_lint.tsc(repo, where))
+    return [findings.merged(tool, [one for one in out if one.tool == tool]) for tool in dict.fromkeys(one.tool for one in out)]
 
 
 def _everything(repo: Path, folder: Path) -> list[findings.Found] | None:
@@ -85,7 +82,9 @@ def baseline(repo: Path, *, lock_it: bool) -> int:
         counts.update(findings.counts(one))
     held = findings.ledger(counts)
     judged = escape_ledger.judge(repo, approvals.local_today(), ledger=held)
-    if not escape_ledger.lock(repo, judged, held):
+    recorded = escape_ledger.recorded_counts(findings.RECORD, findings.text_of(repo, findings.RECORD))
+    grew = any(count > recorded[key] for key, count in counts.items() if key in recorded)
+    if grew or not escape_ledger.lock(repo, judged, held):
         sys.stdout.write(f"baseline: refused, {findings.RECORD} only shrinks\n")
         sys.stdout.write("".join(f"baseline: {line}\n" for line in (*judged.grown, *judged.added)[:_SHOWN]))
         return 1
