@@ -5,7 +5,7 @@ import shlex
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from blueprint import gate_graph, snippets
+from blueprint import gate_graph, node_openapi, snippets
 from blueprint.model import Finding, FixedBy, failing
 from blueprint.parts_folder import FOLDER
 from blueprint.profile import load_state, python_stack_folder
@@ -290,6 +290,8 @@ def _recipes(repo: Path, root: Path, *, module: bool, build: str = "", lock: str
         return f"{_uv_run(repo, root)} python -I -m blueprint gate folder-{step} --repo {shlex.quote(repo_root)}"
 
     out: list[tuple[str, str]] = []
+    if node_openapi.enrolled(root):
+        out.append(command_recipe("openapi", "Regenerate OpenAPI and compare bytes, restoring the artifact afterwards.", judged("openapi")))
     if biome_config(repo, root.relative_to(repo).as_posix()):
         doc = "Biome over the folder, the floor's rules and versions, the comment ban; findings frozen per rule and file only shrink."
         out.append(command_recipe("lint", doc, judged("lint")))

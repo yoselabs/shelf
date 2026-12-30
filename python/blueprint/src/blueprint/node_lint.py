@@ -9,7 +9,7 @@ from dataclasses import replace
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint import approvals, code_files, comment_ban, findings, node_gate
+from blueprint import approvals, code_files, comment_ban, findings, node_gate, node_openapi
 from blueprint.design_rules import node_design
 from blueprint.floor import javascript
 from blueprint.floor.judge import paths
@@ -158,7 +158,7 @@ def types(repo: Path, folder: Path) -> int:
 
 def run(step: str, repo: Path, folder: Path) -> int:
     try:
-        return {"folder-lint": lint, "folder-types": types}[step](repo.resolve(), folder.resolve())
+        return {"folder-lint": lint, "folder-types": types, "folder-openapi": node_openapi.check}[step](repo.resolve(), folder.resolve())
     except ValueError as exc:
         sys.stderr.write(f"{step}: {exc}\n")
         return _NOT_RUN

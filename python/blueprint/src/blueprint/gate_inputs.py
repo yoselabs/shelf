@@ -73,7 +73,9 @@ def table(
     wide = table.pop("wide", {})
     for default, step in (node_keys or {}).items():
         table[step] = table.pop(default)
+    wide.update({step: wide[default] for default, step in (node_keys or {}).items() if default in wide})
     _part_defaults(table, nodes)
+    wide.update({step: wide[default] for part in nodes for default, step in part.inputs_keys.items() if default in wide})
     for step in steps:
         original = gate_py.root_step_name(step.name)
         if original != step.name and original in table:
@@ -117,7 +119,7 @@ def table(
         lines.append(f"{_quote(s) if ':' in s else s} = [{', '.join(_quote(g) for g in (['*'] if '*' in globs else globs))}]")
     reasons = [s for s in known if s in wide and "*" in scoped[s]]
     if reasons:
-        lines += ["", "[wide]", *(f"{s} = {_quote(wide[s])}" for s in reasons)]
+        lines += ["", "[wide]", *(f"{_quote(s) if ':' in s else s} = {_quote(wide[s])}" for s in reasons)]
     return "\n".join(lines) + "\n"
 
 

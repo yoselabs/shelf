@@ -28,6 +28,7 @@ ui-spell = ["@NODE@/*", "*typos.toml", "mise.*", "*config/mise.*"]
 ui-types = ["@NODE@/*", "mise.*", "*config/mise.*", "*.config/rule-floor.json", "*.config/blueprint.toml", "*.config/blueprint/*.base.json", "*tsconfig*.json"]
 ui-deps = ["@NODE@/*", "mise.*", "*config/mise.*"]
 ui-arch = ["@NODE@/*", "mise.*", "*config/mise.*"]
+ui-openapi = ["*"]
 ui-test = ["@NODE@/*", "mise.*", "*config/mise.*"]
 # dep-audit asks the registry about the lock: the lock, the manifest and what shapes the resolution (workspace file, .npmrc), the repo's dated exceptions (also run on `check-all`).
 ui-dep-audit = ["@NODE@/pnpm-lock.yaml", "@NODE@/package.json", "@NODE@/pnpm-workspace.yaml", "@NODE@/.npmrc", "*.config/dep-audit/*", "mise.*", "*config/mise.*"]
@@ -37,6 +38,7 @@ ui-build-check = ["@NODE@/*", "@BUILD@/*", "mise.*", "*config/mise.*"]
 
 # Why a default step runs on any change (kind: why), the kinds of the audit row gate.wide-inputs-have-a-reason.
 [wide]
+ui-openapi = "reads-everything: OpenAPI generators read sibling workspace sources and repo data"
 blueprint = "reads-everything: guard, preset, the render check and the audit read repo-wide facts"
 secrets = "change-set: scans the commits since the base"
 protected = "change-set: names the protected files that differ from the upstream, whatever the change is"

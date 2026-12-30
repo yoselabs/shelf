@@ -50,6 +50,7 @@ from blueprint import (
     import_cycles,
     mise_trust,
     node_lint,
+    node_openapi,
     owner_yes,
     preset,
     ratchet,
@@ -251,7 +252,7 @@ def _blueprint(args: argparse.Namespace) -> int:
         if line := mise_trust.diagnosis(repo, os.environ):
             sys.stderr.write(f"blueprint: {line}\n")
             return mise_trust.EXIT
-        codes = [guard.check(committed=True, env=os.environ), preset.check(repo), render.check(repo)]
+        codes = [guard.check(committed=True, env=os.environ), preset.check(repo), render.check(repo), node_openapi.removals(repo)]
         result = run(repo)
     sys.stdout.write(report.gate(result) + "\n")
     return max(*codes, result.exit_code)
@@ -349,6 +350,7 @@ _GATE_STEPS = {
     "js-lint": _js_lint,
     "folder-lint": _node_step,
     "folder-types": _node_step,
+    "folder-openapi": _node_step,
     "cycles": _cycles,
     "format": _format,
     "fix": _fix,
