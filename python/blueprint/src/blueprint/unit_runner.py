@@ -150,7 +150,7 @@ class _Units:
             env = {
                 k: v
                 for k, v in {**os.environ, **self.config.env, "COVERAGE_FILE": str(target), "COVERAGE_GATE_WORKERS": "1"}.items()
-                if k not in {"GATE_RUNNER_PASSED", "GATE_RUNNER_FAILURES"}
+                if k not in {"GATE_RUNNER_PASSED", "GATE_RUNNER_FAILURES", "COVERAGE_PROCESS_CONFIG", "COVERAGE_PROCESS_START"}
             }
             options = [
                 *(["-p", "randomly"] if self.whole and settings.randomize else []),

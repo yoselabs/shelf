@@ -110,13 +110,19 @@ def test_environment_selection_keeps_no_coverage_or_suite_reports(
     passed, failed = tmp_path / "passed", tmp_path / "failed.json"
     monkeypatch.setenv("GATE_RUNNER_PASSED", str(passed))
     monkeypatch.setenv("GATE_RUNNER_FAILURES", str(failed))
+    monkeypatch.setenv("COVERAGE_PROCESS_CONFIG", "parent configuration")
+    monkeypatch.setenv("COVERAGE_PROCESS_START", "parent.coveragerc")
     monkeypatch.setenv("PYTEST_ADDOPTS", "" if declared else "-k one_test")
     config = gate_units.Config(
         (gate_units.Unit("app", ("tests",)),), coverage="coverage", env={"PYTEST_ADDOPTS": "-k one_test"} if declared else {}
     )
     seen: list[list[str]] = []
 
-    def execute(_paths: tuple[str, ...], *, extra: list[str], **_kwargs: object) -> Outcome:
+    def execute(_paths: tuple[str, ...], *, extra: list[str], env: dict[str, str], **_kwargs: object) -> Outcome:
+        assert "COVERAGE_PROCESS_CONFIG" not in env
+        assert "COVERAGE_PROCESS_START" not in env
+        assert env["COVERAGE_GATE_WORKERS"] == "1"
+        assert env["COVERAGE_FILE"].startswith(str(cache))
         seen.append(extra)
         return Outcome((Stage("parallel", 0, 0, None),), tests=1)
 
