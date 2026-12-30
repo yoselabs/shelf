@@ -27,6 +27,10 @@ def _sync_fixture(repo: Repo, mode: str) -> Path:
     repo.write(".beads/config.yaml", "no-git-ops: true\n")
     database = repo.root / ".beads/embeddeddolt"
     database.mkdir()
+    noms = database / "tasks/.dolt/noms"
+    noms.mkdir(parents=True)
+    (noms / "manifest").write_text("initial manifest")
+    (noms / ("v" * 32)).write_text("initial journal")
     repo.env.update(SYNC_DATABASE=str(database), SYNC_MODE=mode)
     tool = repo.bin_dir / "bd"
     tool.write_text(
@@ -49,6 +53,10 @@ def _sync_fixture(repo: Repo, mode: str) -> Path:
         "    sys.exit(2)\n"
         "payload = db.resolve().parent / 'final-write'\n"
         "if payload.exists(): (calls.parent / 'delivered').write_text(payload.read_text())\n"
+        "if mode == 'rewrite': (db / 'tasks/.dolt/noms/manifest').write_text(f'synced {count}')\n"
+        "if mode == 'hold' and count == 0:\n"
+        "    (calls.parent / 'started').touch()\n"
+        "    while not (calls.parent / 'release').exists(): time.sleep(0.01)\n"
     )
     tool.chmod(0o755)
     repo.fake_tool(repo.bin_dir / "uv", "")
@@ -77,6 +85,89 @@ def _sync_state(path: Path, status: str) -> dict[str, object]:
                 return dict(state)
         threading.Event().wait(0.01)
     pytest.fail(f"sync never reached {status}: {path.read_text(encoding='utf-8') if path.exists() else 'no status'}")
+
+
+def _sync_run_worker(repo: Repo) -> subprocess.CompletedProcess[str]:
+    return _launch_sync(repo, "--worker", str(repo.root / "sync-worker.json"))
+
+
+@pytest.mark.parametrize("mode", ["ok", "rewrite"])
+def test_sync_skips_unchanged_database_after_fresh_success(repo: Repo, mode: str) -> None:
+    state_file = _sync_fixture(repo, mode)
+    assert _sync_run_worker(repo).returncode == 0
+    succeeded = _sync_state(state_file, "success")
+    repo.env["SYNC_WHERE"] = "locked"
+    assert _sync_run_worker(repo).returncode == 0
+    assert _sync_state(state_file, "success")["last_success"] == succeeded["last_success"]
+    assert len((state_file.parent / "calls").read_text().splitlines()) == 1
+
+
+@pytest.mark.parametrize("filename", ["manifest", "v" * 32])
+def test_sync_delivers_local_write_after_fresh_success(repo: Repo, filename: str) -> None:
+    state_file = _sync_fixture(repo, "ok")
+    assert _sync_run_worker(repo).returncode == 0
+    repo.write(f".beads/embeddeddolt/tasks/.dolt/noms/{filename}", "local write")
+    repo.write(".beads/final-write", "new task")
+    assert _sync_run_worker(repo).returncode == 0
+    assert (state_file.parent / "delivered").read_text() == "new task"
+    assert len((state_file.parent / "calls").read_text().splitlines()) == 2
+
+
+def test_sync_skips_when_a_read_only_moved_the_file_times(repo: Repo) -> None:
+    state_file = _sync_fixture(repo, "ok")
+    assert _sync_run_worker(repo).returncode == 0
+    _sync_state(state_file, "success")
+    for name in ("manifest", "v" * 32):
+        os.utime(repo.root / ".beads/embeddeddolt/tasks/.dolt/noms" / name, (1, 1))
+    assert _sync_run_worker(repo).returncode == 0
+    assert len((state_file.parent / "calls").read_text().splitlines()) == 1
+
+
+def test_sync_pulls_again_after_success_is_stale(repo: Repo) -> None:
+    state_file = _sync_fixture(repo, "ok")
+    assert _sync_run_worker(repo).returncode == 0
+    state = _sync_state(state_file, "success")
+    state["last_success"] = time.time() - 121
+    state_file.write_text(json.dumps(state))
+    assert _sync_run_worker(repo).returncode == 0
+    assert len((state_file.parent / "calls").read_text().splitlines()) == 2
+
+
+def test_sync_retries_failure_even_with_a_fresh_prior_success(repo: Repo) -> None:
+    state_file = _sync_fixture(repo, "ok")
+    assert _sync_run_worker(repo).returncode == 0
+    succeeded = _sync_state(state_file, "success")
+    stale = {**succeeded, "last_success": time.time() - 121}
+    state_file.write_text(json.dumps(stale))
+    repo.env["SYNC_MODE"] = "fail"
+    assert _sync_run_worker(repo).returncode == 0
+    failed = _sync_state(state_file, "failed")
+    failed["last_success"] = succeeded["last_success"]
+    state_file.write_text(json.dumps(failed))
+    repo.env["SYNC_MODE"] = "ok"
+    assert _sync_run_worker(repo).returncode == 0
+    _sync_state(state_file, "success")
+    assert len((state_file.parent / "calls").read_text().splitlines()) == 5
+
+
+@pytest.mark.parametrize(("filename", "expected"), [(None, 1), ("manifest", 2), ("v" * 32, 2)])
+def test_sync_follow_up_skips_only_without_a_local_write(repo: Repo, filename: str | None, expected: int) -> None:
+    state_file = _sync_fixture(repo, "hold")
+    assert _launch_sync(repo, "--timeout", "10").returncode == 0
+    deadline = time.monotonic() + 10
+    while not (state_file.parent / "started").exists():
+        assert time.monotonic() < deadline, "sync did not start"
+        threading.Event().wait(0.01)
+    if filename is not None:
+        repo.write(f".beads/embeddeddolt/tasks/.dolt/noms/{filename}", "concurrent local write")
+        repo.write(".beads/final-write", "task written during sync")
+    assert _sync_run_worker(repo).returncode == 0
+    assert len((state_file.parent / "calls").read_text().splitlines()) == 1
+    (state_file.parent / "release").touch()
+    _sync_state(state_file, "success")
+    assert len((state_file.parent / "calls").read_text().splitlines()) == expected
+    if filename is not None:
+        assert (state_file.parent / "delivered").read_text() == "task written during sync"
 
 
 def test_sync_returns_before_hanging_transport_and_exhausts_bounded_retries(repo: Repo) -> None:

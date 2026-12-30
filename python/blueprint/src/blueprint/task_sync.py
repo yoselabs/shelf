@@ -15,6 +15,7 @@ from blueprint.cli_args import build_parser
 _ATTEMPTS = 3
 _MAX_TIMEOUT = 300
 _MAX_BACKOFF = 5
+_SYNC_FRESHNESS = 120
 
 
 def _sync_read(path: Path) -> dict[str, object]:
@@ -89,12 +90,35 @@ def _sync_runtime(alias: Path, timeout: float) -> Path | None:
     return db.parent / ".blueprint-sync" / f"{db.name}.json"
 
 
+def _sync_fingerprint(database: Path) -> str:
+    stamps: list[tuple[str, int, str]] = []
+    for path in sorted(database.glob("*/.dolt/noms/" + "v" * 32)):
+        stat = path.stat()
+        stamps.append((str(path.relative_to(database)), stat.st_size, str(stat.st_ino)))
+    for path in sorted(database.glob("*/.dolt/noms/manifest")):
+        content = path.read_bytes()
+        stamps.append((str(path.relative_to(database)), len(content), hashlib.sha256(content).hexdigest()))
+    return hashlib.sha256(json.dumps(stamps).encode()).hexdigest() if stamps else ""
+
+
+def _sync_is_fresh(state: dict[str, object], fingerprint: str, now: float) -> bool:
+    succeeded = state.get("last_success")
+    return (
+        state.get("status") == "success"
+        and isinstance(succeeded, (int, float))
+        and 0 <= now - succeeded < _SYNC_FRESHNESS
+        and bool(fingerprint)
+        and state.get("fingerprint") == fingerprint
+    )
+
+
 def _sync_worker(alias: Path, timeout: float, backoff: float) -> None:
     state_file = _sync_runtime(alias, timeout)
     if state_file is None:
         _sync_write(alias, {"status": "failed", "last_failure": "database discovery failed", "attempt_time": time.time()})
         return
     runtime = state_file.parent
+    database = runtime.parent / state_file.stem
     runtime.mkdir(exist_ok=True)
     (runtime / ".gitignore").write_text("*\n", encoding="utf-8")
     request = state_file.with_suffix(".request")
@@ -113,22 +137,28 @@ def _sync_worker(alias: Path, timeout: float, backoff: float) -> None:
         for attempt in range(_ATTEMPTS):
             started = time.time()
             requested = request.stat().st_mtime_ns
+            fingerprint = _sync_fingerprint(database)
+            if _sync_is_fresh(state, fingerprint, started) and request.stat().st_mtime_ns == requested:
+                state["next_retry"] = None
+                _sync_write(state_file, state)
+                return
             state.update(status="pending", attempt_time=started, next_retry=None)
             _sync_write(state_file, state)
             code, output = _sync_command(["bd", "sync"], timeout)
             if code == 0:
-                state.update(last_success=time.time(), status="success")
+                state.update(last_success=time.time(), status="success", fingerprint=fingerprint)
+                synced = _sync_fingerprint(database)
                 if request.stat().st_mtime_ns == requested:
+                    state["fingerprint"] = synced
                     _sync_write(state_file, state)
                     return
-                state["status"] = "pending"
             else:
                 reason = {2: "merge conflict", 3: "push race or busy writer", 4: "stuck working set"}.get(code, "transport failure")
                 state.update(last_failure=f"{reason}: exit {code}: {output[-2000:]}", failure_time=time.time(), status="pending")
             if attempt < _ATTEMPTS - 1:
                 delay = backoff * 2**attempt
                 state["next_retry"] = time.time() + delay
-                _sync_write(state_file, state)
+                _sync_write(state_file, {**state, "status": "pending"})
                 time.sleep(delay)
         state.update(status="failed" if code else "pending", next_retry=None)
         _sync_write(state_file, state)
