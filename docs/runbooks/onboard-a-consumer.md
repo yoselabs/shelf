@@ -16,9 +16,12 @@ the point, and it never bloats a thin consumer (it keeps its own subset usage).
 
 ## Phase A — mechanical onboarding (fast, mostly reversible)
 
-Run `uv run blueprint init` in the consumer repo root (see `consuming-the-shelf.md`). It detects the stack, audits, writes only what is
-missing and ends with the rows it could not set up; it is idempotent, so re-running it checks the repo's state, and it never overwrites a
-file the repo has. Beads setup, the git+tag dependencies and the mise pins are still yours (they are the rows it lists).
+Run bare `uv run blueprint` in the consumer repo root (see `consuming-the-shelf.md`). It detects the stack and prints the
+state, plan and digest without changing tracked files. Review the plan; after approval run
+`uv run blueprint apply --approve DIGEST` with that bare run's digest. Apply refuses a changed plan or uncommitted edits
+to files it needs to change. Re-run bare `uv run blueprint` to see what remains. Beads is opt-in through
+`[settings] beads = true` in `.config/blueprint.toml`; review that setting before editing, then generate a fresh plan.
+The shelf git+tag dependencies and resolver block remain separate adoption steps.
 
 See `consuming-the-shelf.md` for what each piece is and why.
 

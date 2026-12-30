@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render` sha256=ef39bad434c1a3ed: never edit -->
+<!-- rendered by `blueprint gate render` sha256=a06ce6762383aa0d: never edit -->
 # Domain language and decisions
 
 | what | where | rule |
@@ -22,7 +22,7 @@
   fold it into the earlier file; mark the amender superseded.
 - Write one when a choice has two defensible answers and a cost, or overrules a default.
 - Draft as `proposed`; ask the owner before recording it accepted.
-- After any ADR change: `python -m any_knowledge index --write` (the gate fails on a stale index).
+- After any ADR change, from the repo root: `uv run --project python python -m any_knowledge index --write` (the gate fails on a stale index).
 
 ## Matt Pocock's skills
 
