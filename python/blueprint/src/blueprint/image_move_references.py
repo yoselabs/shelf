@@ -4,7 +4,6 @@ import posixpath
 import re
 from dataclasses import replace
 from fnmatch import fnmatch
-from hashlib import sha256
 from pathlib import Path
 
 from blueprint import agents_block, escape_ledger, findings, image_placement, receipt, stack_seam
@@ -95,7 +94,7 @@ def _move_reference_receipts(repo: Path, moves: dict[str, str], edits: dict[str,
     for name, entry in entries.items():
         digest = entry.sha256
         if name in moves and name in edits and receipt.digest(repo, name) == digest:
-            digest = sha256(edits[name].encode("utf-8", errors="surrogateescape")).hexdigest()
+            digest = receipt.content_digest(edits[name].encode("utf-8", errors="surrogateescape"))
         updated.append(replace(entry, path=moves.get(name, name), sha256=digest))
     edits[receipt.FILE] = receipt.text(updated)
 
