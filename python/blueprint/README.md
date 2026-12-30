@@ -8,8 +8,8 @@ the remediation with who applies it (auto, agent, owner). Stdlib only.
 ## Run it
 
 A stale shelf pin shows in the Plan of bare `blueprint` (`shelf pins to <tag> (migration <digest>)`).
-Review that plan, then run `blueprint apply --approve DIGEST` using the digest from a full bare run, without `--audit`
-or `--concern`. Apply recomputes that plan and refuses a changed digest or uncommitted edits to owned files it must change.
+Review that plan, then run `blueprint apply --approve DIGEST` using the digest from a full run, bare or `--audit`,
+without `--concern`. Apply recomputes the bare plan, then the audit plan if the digest differs, and refuses a changed digest or uncommitted edits to owned files it must change.
 It has no `--no-git-check` or `--json` option. Bare `blueprint --json` prints the status value, including `state`, `writes`, `drift`,
 `digest`, `next`, and checkpoint `rows`; `blueprint classify --json` prints the ownership receipt.
 Apply prints text, stage timings, and a closing result; after writes it judges the repo again, so remaining findings can
