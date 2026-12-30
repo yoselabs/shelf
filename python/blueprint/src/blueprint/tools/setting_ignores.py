@@ -188,9 +188,11 @@ def excluded_path(found: str) -> str | None:
     return None
 
 
-def rules(path: str, text: str) -> list[str]:
+def rules(path: str, text: str) -> list[str | setting_extra.Skipped]:
     if setting_extra.holds(posixpath.basename(path)):
-        return list(starmap(rule, setting_extra.entries(posixpath.basename(path), text)))
+        return [
+            rule(key, value) if isinstance(value, str) else value for key, value in setting_extra.entries(posixpath.basename(path), text)
+        ]
     reader = _READERS.get(posixpath.basename(path))
     if reader is None:
         return []

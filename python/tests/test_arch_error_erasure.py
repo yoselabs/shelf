@@ -208,6 +208,7 @@ _ALLOWED = {
     ),
     **rows(
         _OUTCOME_PROBE,
+        ("blueprint/src/blueprint/image_delivery.py:accepted", 1),
         ("any-lease/src/any_lease/leases.py:_is_held", 1),
         ("any-stt/src/any_stt/failures.py:is_known_failure", 1),
         ("any-stt/src/any_stt/speech.py:is_current", 1),

@@ -1,0 +1,40 @@
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    concurrency: homelab-deploy
+    steps:
+      - uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        id: app
+        with:
+          app-id: ${{ secrets.HOMELAB_DEPLOY_APP_ID }}
+          private-key: ${{ secrets.HOMELAB_DEPLOY_APP_KEY }}
+          owner: iorlas
+          repositories: homelab
+      - name: Deploy on the homelab
+        env:
+          GH_TOKEN: ${{ steps.app.outputs.token }}
+          STACK: @STACK@
+          TAG: ${{ needs.build.outputs.tag }}
+          RUN_KEY: ${{ github.repository }}@${{ github.sha }}.${{ github.run_attempt }}
+          APP_TOKEN: ${{ github.token }}
+        run: |
+          head=$(GH_TOKEN="$APP_TOKEN" gh api "repos/$GITHUB_REPOSITORY/commits/main" -q .sha)
+          if [ "$head" != "$GITHUB_SHA" ]; then echo "main moved to $head; its run deploys"; exit 0; fi
+          gh api -X POST repos/iorlas/homelab/actions/workflows/deploy.yml/dispatches -f ref=main \
+            -f "inputs[stack]=$STACK" -f "inputs[tag]=$TAG" -f "inputs[run_key]=$RUN_KEY"
+          for _ in $(seq 24); do
+            sleep 5
+            id=$(gh run list -R iorlas/homelab -w deploy.yml -L 30 --json databaseId,displayTitle \
+              -q ".[] | select(.displayTitle | contains(\"$RUN_KEY\")) | .databaseId" | head -1)
+            [ -n "$id" ] && break
+          done
+          [ -n "$id" ] || { echo "::error::no homelab deploy run named $RUN_KEY after 2 minutes"; exit 1; }
+          echo "homelab run: https://github.com/iorlas/homelab/actions/runs/$id"
+          if gh run watch "$id" -R iorlas/homelab --exit-status --interval 10 >/dev/null; then
+            echo "deployed $STACK $TAG"
+          else
+            gh run view "$id" -R iorlas/homelab --log-failed
+            exit 1
+          fi

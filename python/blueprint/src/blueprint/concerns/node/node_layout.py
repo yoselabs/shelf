@@ -1,8 +1,10 @@
 from __future__ import annotations
 
+import json
 from typing import TYPE_CHECKING
 
 from blueprint import stack_seam
+from blueprint.tools import container_starters
 
 if TYPE_CHECKING:
     from blueprint.model import Context
@@ -19,4 +21,24 @@ def _tooling_notes(ctx: Context, served: frozenset[str]) -> list[str]:
     ]
 
 
-stack_seam.LAYOUTS["node"] = stack_seam.Stack("node", profiles=("node",), suffixes=_CODE, sized=_STYLES, notes=_tooling_notes)
+def container_probe(url: str) -> list[str]:
+    return [
+        "node",
+        "-e",
+        (
+            f"fetch({json.dumps(url)}, {{signal: AbortSignal.timeout(3000)}})"
+            ".then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"
+        ),
+    ]
+
+
+stack_seam.LAYOUTS["node"] = stack_seam.Stack(
+    container_manifest="package.json",
+    container=container_starters.node_stages,
+    container_probe=container_probe,
+    id="node",
+    profiles=("node",),
+    suffixes=_CODE,
+    sized=_STYLES,
+    notes=_tooling_notes,
+)

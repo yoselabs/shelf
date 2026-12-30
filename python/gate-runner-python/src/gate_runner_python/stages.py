@@ -20,7 +20,6 @@ from stream_proc import run as run_process
 
 from gate_runner_python._toml import items, strs, table
 from gate_runner_python.forward import Forward
-from gate_runner_python.lanes_plugin import LANES
 from gate_runner_python.toolchain import argv
 
 if TYPE_CHECKING:
@@ -155,7 +154,7 @@ def _size(paths: Sequence[str], cwd: Path) -> int:
 def _lanes(path: str) -> tuple[set[str], tuple[str, ...] | None]:
     found = _outcomes(path)
     if found is None or not isinstance(found.get("lanes"), list):
-        return set(LANES), None
+        return {name for name, alone in _STAGES if alone}, None
     return set(strs(found.get("lanes"))), strs(found.get("deferred")) if "deferred" in found else None
 
 
@@ -325,7 +324,7 @@ def run_tests(
     selected = _retry_paths(paths, retry)
     if retry is not None:
         retry.unlink(missing_ok=True)
-    lanes = set(LANES)
+    lanes = {name for name, alone in _STAGES if alone}
     with (
         _sized_pool(_size(selected, cwd), (workers, grow_to), on_output, env=env, activity=activity) as pool,
         tempfile.TemporaryDirectory() as scratch,

@@ -63,7 +63,7 @@ def scan(repo: Path, files: Sequence[str], all_files: Sequence[str]) -> dict[Key
     return found
 
 
-def _record(repo: Path) -> dict[Key, int]:
+def _design_record(repo: Path) -> dict[Key, int]:
     path = repo / RECORD
     return escape_ledger.recorded_counts(RECORD, path.read_text(encoding="utf-8") if path.is_file() else None)
 
@@ -74,7 +74,7 @@ def _base_record(repo: Path, base: str) -> dict[Key, int]:
 
 def _seeded(repo: Path) -> frozenset[str]:
     base = escape_scan.base_of(repo)
-    return findings.seeded(_record(repo)) | (findings.seeded(_base_record(repo, base)) if base else frozenset())
+    return findings.seeded(_design_record(repo)) | (findings.seeded(_base_record(repo, base)) if base else frozenset())
 
 
 def pending(repo: Path) -> tuple[str, ...]:
@@ -94,7 +94,7 @@ def plan(repo: Path) -> list[str]:
     if files is None:
         return []
     rules = {rule for module in modules() for rule in module.RULES}
-    recorded = _record(repo)
+    recorded = _design_record(repo)
     if not files and not findings.seeded(recorded):
         return []
     new = pending(repo)
@@ -116,7 +116,7 @@ def plan(repo: Path) -> list[str]:
     return seeds + lowered
 
 
-def _ledger(counts: Counter[Key]) -> escape_ledger.Ledger:
+def _design_ledger(counts: Counter[Key]) -> escape_ledger.Ledger:
     rules = {rule for module in modules() for rule in module.RULES}
 
     def unbounded(repo: Path, base: str, _held: Mapping[Key, int]) -> Callable[[Key], bool]:
@@ -134,7 +134,7 @@ def _judge_design_findings(repo: Path, files: Sequence[str], all_files: Sequence
     judged = escape_ledger.judge(
         repo,
         approvals.local_today(),
-        _ledger(counts),
+        _design_ledger(counts),
         escape_ledger.View(scope=lambda key: key[0] in rules and (key[1] in selected or not (repo / key[1]).is_file())),
     )
     for key, lines in found.items():
@@ -147,11 +147,11 @@ def _judge_design_findings(repo: Path, files: Sequence[str], all_files: Sequence
 
 def _seed_design_findings(repo: Path) -> int:
     files = sources(repo)
-    if not files and not findings.seeded(_record(repo)):
+    if not files and not findings.seeded(_design_record(repo)):
         return 0
     found = scan(repo, files, files)
     counts = Counter({key: len(lines) for key, lines in found.items()})
-    ledger = _ledger(counts)
+    ledger = _design_ledger(counts)
     history = escape_ledger.History(repo)
     judged = escape_ledger.judge(
         repo, approvals.local_today(), ledger, escape_ledger.View(scope=lambda key: ledger.owns(key[0]), history=history)
@@ -159,7 +159,7 @@ def _seed_design_findings(repo: Path) -> int:
     if history.base is None:
         judged = replace(judged, grown=())
     seeded = _seeded(repo)
-    recorded = _record(repo)
+    recorded = _design_record(repo)
     granted = approvals.granted(repo, approvals.local_today())
     moved = history.moved
     added = [

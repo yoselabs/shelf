@@ -20,14 +20,34 @@ if TYPE_CHECKING:
     from blueprint.listing import FileListing
 
 
-def _ignores_in(path: str, data: bytes) -> Counter[Key]:
+def _entries_in(path: str, data: bytes) -> list[str | setting_extra.Skipped]:
     text = data.decode("utf-8-sig", errors="replace")  # lossy-ok: detect
     try:
         found = setting_ignores.rules(path, text)
     except (ValueError, configparser.Error) as exc:
         message = f"{path} cannot be read, so its ignores cannot be judged: {exc}"
         raise ValueError(message) from exc
-    return Counter((rule, path) for rule in found)
+    return found
+
+
+def _ignores_in(path: str, data: bytes) -> Counter[Key]:
+    return Counter((rule, path) for rule in _entries_in(path, data) if isinstance(rule, str))
+
+
+def _setting_entries(repo: Path, files: FileListing | None) -> Iterable[tuple[str, str | setting_extra.Skipped]]:
+    found = paths(repo) if files is None else sorted({*files.tracked, *files.untracked})
+    excluded = fixtures(repo)
+    for name in found:
+        if _holds_settings(name, excluded) and (repo / name).is_file():
+            yield from ((name, entry) for entry in _entries_in(name, (repo / name).read_bytes()))
+
+
+def skipped(repo: Path, files: FileListing | None = None) -> dict[Key, str]:
+    return {
+        (f"{setting_ignores.PREFIX}{entry.key}", name): f"{name}: not read {entry.key}: code cannot be read as a plain value"
+        for name, entry in _setting_entries(repo, files)
+        if isinstance(entry, setting_extra.Skipped)
+    }
 
 
 def _approved_for_the_floor(repo: Path, found: Key, granted: Mapping[tuple[str, str], int]) -> bool:
@@ -65,13 +85,7 @@ def sample_only(repo: Path, keys: Iterable[Key]) -> frozenset[Key]:
 
 
 def read(repo: Path, files: FileListing | None = None) -> Counter[Key]:
-    found = paths(repo) if files is None else sorted({*files.tracked, *files.untracked})
-    skipped = fixtures(repo)
-    out: Counter[Key] = Counter()
-    for name in found:
-        if _holds_settings(name, skipped) and (repo / name).is_file():
-            out += _ignores_in(name, (repo / name).read_bytes())
-    return out
+    return Counter((entry, name) for name, entry in _setting_entries(repo, files) if isinstance(entry, str))
 
 
 def measure(repo: Path, files: FileListing | None = None) -> Counter[Key]:

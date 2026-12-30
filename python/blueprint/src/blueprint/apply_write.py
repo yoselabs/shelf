@@ -32,6 +32,7 @@ from blueprint import (
     waiver_cleanup,
 )
 from blueprint import apply as row_fixes
+from blueprint.concerns.gate import gate_input_names
 from blueprint.concerns.stacks import shelf_renamed_imports
 from blueprint.design_rules import node_design
 from blueprint.errors import BlueprintError
@@ -134,6 +135,10 @@ def _render_pinned(repo: Path, env: Mapping[str, str], ledger: dict[str, float],
     noted.mark("render.pinned-blueprint")
     if ran is not None:
         said.append(f"apply: rendered with the pinned blueprint (`{' '.join(ran)}`)\n")
+    fixed = row_fixes.apply(repo, gate_input_names.ROW, yes=True, env=env)
+    if fixed.applied:
+        noted.mark(gate_input_names.ROW)
+        said.append(f"apply: {gate_input_names.ROW}: {fixed.message}\n")
     return 0
 
 
