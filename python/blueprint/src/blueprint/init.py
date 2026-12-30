@@ -32,6 +32,7 @@ from blueprint.approvals import local_today
 from blueprint.concerns.mise import tool_pins
 from blueprint.concerns.python import marker_contracts
 from blueprint.concerns.stacks.profile_data import load_profiles, profile_for
+from blueprint.design_rules import node_design
 from blueprint.floor import adopt
 from blueprint.model import Context, toml_table, without_git_location
 from blueprint.profile import detect, load_state
@@ -251,6 +252,7 @@ def plan_steps(
     if _PYTHON & set(stacks) and _preset_text(repo)[1]:
         steps.append("the linter preset tables absent from pyproject.toml")
     steps += _floor_steps(repo, env)
+    steps += node_design.plan(repo)
     if _recipes_missing(repo, _kinds(profile)):
         steps.append("the stack's recipe files (tools/, policy/)")
     if npmrc_missing(repo):

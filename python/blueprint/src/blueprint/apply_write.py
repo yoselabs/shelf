@@ -30,6 +30,7 @@ from blueprint import (
 )
 from blueprint import apply as row_fixes
 from blueprint.concerns.stacks import shelf_renamed_imports
+from blueprint.design_rules import node_design
 from blueprint.errors import BlueprintError
 
 if TYPE_CHECKING:
@@ -224,6 +225,7 @@ def write_plan(
             _render_pinned(repo, env, ledger, said, noted)
             or (adopting and _adopt_floor(repo, env, ledger, said))
             or (upgrading and not adopting and _clean_floor(repo, env, ledger, noted))
+            or node_design.adopt(repo)
         ):
             held.restore()
             return Applied(rendered, written=False)

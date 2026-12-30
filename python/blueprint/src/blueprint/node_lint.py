@@ -10,6 +10,7 @@ from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
 from blueprint import approvals, code_files, comment_ban, findings, node_gate
+from blueprint.design_rules import node_design
 from blueprint.floor import javascript
 from blueprint.floor.judge import paths
 from blueprint.tools import floor_biome, floor_tsc
@@ -146,7 +147,9 @@ def floor_and_comments(repo: Path, files: Sequence[str]) -> int:
 def lint(repo: Path, folder: Path) -> int:
     files = under_folder(repo, folder)
     floor_code = floor_and_comments(repo, files)
-    return max(floor_code, findings.judge(repo, folder_biome(repo, folder), files))
+    return max(
+        floor_code, findings.judge(repo, folder_biome(repo, folder), files), node_design.judge(repo, files, node_design.sources(repo))
+    )
 
 
 def types(repo: Path, folder: Path) -> int:

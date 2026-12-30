@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sys
 from collections import Counter
+from dataclasses import replace
 from typing import TYPE_CHECKING
 
 from blueprint import (
@@ -83,8 +84,13 @@ def baseline(repo: Path, *, lock_it: bool) -> int:
     counts: Counter[Key] = Counter()
     for one in found:
         counts.update(findings.counts(one))
+    recorded = escape_ledger.recorded_counts(findings.RECORD, findings.text_of(repo, findings.RECORD))
+    preserved = {key: count for key, count in recorded.items() if not key[0].startswith(tuple(f"{tool}:" for tool in findings.TOOLS))}
+    granted = approvals.granted(repo, approvals.local_today())
+    counts.update({key: count + granted.get(key, 0) for key, count in preserved.items()})
     held = findings.ledger(counts)
     judged = escape_ledger.judge(repo, approvals.local_today(), ledger=held)
+    judged = replace(judged, debt=judged.debt | preserved)
     if not escape_ledger.lock(repo, judged, held):
         sys.stdout.write(f"baseline: refused, {findings.RECORD} only shrinks\n")
         sys.stdout.write("".join(f"baseline: {line}\n" for line in (*judged.grown, *judged.added)[:_SHOWN]))
