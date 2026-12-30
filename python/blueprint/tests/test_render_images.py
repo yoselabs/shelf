@@ -50,16 +50,19 @@ def test_a_dockerfile_renders_the_dockerfile_tools_only(repo: Repo) -> None:
         assert tool in images
     assert "dclint" not in images
     assert "yamlfmt" not in images
+    assert "blueprint.dockerfile_safety" in images
 
 
 def test_a_compose_file_renders_the_compose_tools_only(repo: Repo) -> None:
     repo.write("compose.yml", COMPOSE)
     repo.commit()
     images = _images(repo)
-    for tool in ("dclint --max-warnings 0", "yamlfmt -lint", "config --no-interpolate -q"):
+    for tool in ("dclint --max-warnings 0", "yamlfmt -lint", "blueprint.compose_schema"):
         assert tool in images
     assert "hadolint" not in images
     assert "dockerfmt" not in images
+    assert "blueprint.compose_safety" in images
+    assert "conftest" in images
 
 
 def test_both_kinds_render_every_tool_and_name_only_what_is_present(repo: Repo) -> None:
@@ -67,7 +70,7 @@ def test_both_kinds_render_every_tool_and_name_only_what_is_present(repo: Repo) 
     repo.write("deploy/compose.yaml", COMPOSE)
     repo.commit()
     images = _images(repo)
-    assert all(t in images for t in ("hadolint", "dockerfmt", "dclint", "yamlfmt", "docker build --check", "config --no-interpolate -q"))
+    assert all(t in images for t in ("hadolint", "dockerfmt", "dclint", "yamlfmt", "docker build --check", "blueprint.compose_schema"))
     assert "for t in hadolint dockerfmt docker dclint yamlfmt" in images
 
 
@@ -174,7 +177,17 @@ def test_the_image_stack_rows_accept_what_the_render_wrote(repo: Repo) -> None:
     render.write(repo.root)
     repo.commit()
     rows = {r.id: r.verdict for r in run(repo.root, concern="stack", env=repo.env).rows}
-    for row in ("dockerfile.formatter", "dockerfile.linter", "dockerfile.tests", "compose.formatter", "compose.linter", "compose.types"):
+    for row in (
+        "dockerfile.formatter",
+        "dockerfile.linter",
+        "dockerfile.tests",
+        "dockerfile.architecture",
+        "compose.formatter",
+        "compose.linter",
+        "compose.types",
+        "compose.tests",
+        "compose.architecture",
+    ):
         assert rows[f"stack.{row}"] is Verdict.PASSING, row
 
 
@@ -282,7 +295,7 @@ def test_image_files_under_deploy_are_found_and_named_by_path(repo: Repo) -> Non
     repo.write("deploy/compose.yml", COMPOSE)
     repo.commit()
     images = _images(repo)
-    for tool in ("hadolint", "dclint", "yamlfmt", "docker build --check", "config --no-interpolate"):
+    for tool in ("hadolint", "dclint", "yamlfmt", "docker build --check", "blueprint.compose_schema"):
         assert tool in images
     assert "images" in _steps(repo)
 

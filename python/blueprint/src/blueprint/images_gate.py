@@ -27,7 +27,10 @@ def part(repo: Path, *, settings: GateConfig | None = None) -> Part | None:
     dockerfiles, composes = "dockerfile" in stacks, "compose" in stacks
     if not (dockerfiles or composes):
         return None
-    tools = [*(("hadolint", "dockerfmt", "docker") if dockerfiles else ()), *(("dclint", "yamlfmt", "docker") if composes else ())]
+    tools = [
+        *(("hadolint", "dockerfmt", "docker") if dockerfiles else ()),
+        *(("dclint", "yamlfmt", "docker", "conftest") if composes else ()),
+    ]
     lines = [
         f"for t in {' '.join(dict.fromkeys(tools))}; do",
         '    command -v "$t" >/dev/null || { echo "images: $t is not installed -- run just tools" >&2; exit 2; }',
@@ -60,7 +63,7 @@ def _flag(repo: Path, tool: str, flag: str, rel: str) -> str:
 
 def _dockerfile_lines(repo: Path, gate: GateConfig) -> list[str]:
     files = f"git ls-files -z {_DOCKERFILES} | {{ grep -zv '\\.dockerignore$' || true; }}"
-    lines = []
+    lines = [f"{gate_py.ENGINE} blueprint.dockerfile_safety || rc=1"]
     if gate.image_pins:
         flags = "".join(f" --context {shlex.quote(c)}" for c in gate.image_pin_contexts)
         lines.append(f"{gate_py.ENGINE} blueprint.recipes.check_dockerfile_pins{flags} || rc=1")
@@ -87,8 +90,8 @@ def _compose_lines(repo: Path, gate: GateConfig) -> list[str]:
         pins.append(f"{gate_py.ENGINE} blueprint.compose_pins{flags} || rc=1")
     return [
         *pins,
+        f"{gate_py.ENGINE} blueprint.compose_safety || rc=1",
         f"{files} | xargs -0 -r {_flag(repo, 'dclint', '-c', '.config/dclintrc.json')} --max-warnings 0 || rc=1",
         f"{files} | xargs -0 -r {_flag(repo, 'yamlfmt', '-conf', '.config/yamlfmt.yaml')} -lint || rc=1",
-        'compose() { if command -v docker-compose >/dev/null; then docker-compose "$@"; else docker compose "$@"; fi; }',
-        f'while IFS= read -r -d "" f; do compose -f "$f" config --no-interpolate -q || rc=1; done < <({files})',
+        f"{gate_py.ENGINE} blueprint.compose_schema || rc=1",
     ]

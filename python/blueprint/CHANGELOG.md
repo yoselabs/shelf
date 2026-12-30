@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+- Apply repairs syntax frontend digests over HTTPS and prepares expiring owner questions for unsafe image findings. Published IMAGE_TAG images need no manual pin exemption.
+
+- Docker standard part 1 (ADR 0044): every Compose repo runs the engine's safety policy from `images`, without a deployed
+  trait, and pins conftest. Healthchecks count local Dockerfile inheritance and build targets, including own published
+  `${IMAGE_TAG}` images; additions are checked with their main file. The declared-network rule is removed. Dockerfiles
+  require numbered non-root final users and keep secrets out of ARG/ENV/COPY; `image-pins` also checks `# syntax=` digests.
+  Exceptions use `blueprint exception add override`. Workflow publishing, pin updates, templates and consumer adoption
+  remain later work; dclint and tool versions stay unchanged.
+
 - `blueprint apply` repairs worktree and task-lock ignore rules, removes tracked audit leftovers without staging, and formats authored justfiles. Row repairs refuse dirty or protected files before writing; deletion content and formatter inputs are covered by the approval digest.
 - `gate.no-audit-leftovers` no longer reports a tracked report that is already missing from the working tree; one still on disk keeps failing.
 - Hook remedies that wait on the owner's gate-branch decision say so, including backlog hooks, and `apply` runs no row fix for a row held that way. Hook remedies and init plans say that installing or removing hooks changes the git directory every worktree shares.

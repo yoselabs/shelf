@@ -26,7 +26,7 @@ MISE_LINE = {
     biome_tool.NAME: floor_biome.MISE_LINE,
 }
 _KEYS = {"bd": "github:gastownhall/beads", biome_tool.NAME: floor_biome.MISE_KEY, floor_tsc.PACKAGE: floor_tsc.MISE_KEY}
-_EXACT = {biome_tool.NAME: floor_biome.VERSION}
+_EXACT = {biome_tool.NAME: floor_biome.VERSION, "conftest": "0.71.1"}
 _TIMEOUT = 600
 
 

@@ -3,6 +3,7 @@
 # A stack, not a framework: a repo with 19 compose files should get one table, and framework detection yields one table per marker folder.
 # Tested 2026-10-11 with Docker Compose v5.1.2 and dclint 3.1.0 on a scratch copy of a consumer (19 stacks/*/compose.yml).
 stack = "compose"
+pins = { conftest = "Compose safety policy in the images step" }
 # language: carries code that grows layers, so it needs a layering tool; artifact: a file format with no layers of code (its architecture row says why).
 family = "artifact"
 status = "provisional"
@@ -41,8 +42,14 @@ role = "types"
 tool = """`docker compose -f <file> config --no-interpolate -q` per compose file: Docker's own schema validation (unknown keys, wrong types), no environment needed. Seen red on a planted unknown key (`additional properties 'bogus_key' not allowed`) and on a wrong type (`restart must be a string`), green on three real stacks. \
 Without --no-interpolate the command fails on any `${VAR:?}` (a required key variable missing) and warns on every unset ${VAR}; a repo's own doctor script instead fills each referenced variable with a placeholder so types are checked after interpolation, which is stricter and also acceptable"""
 install = """justfile: `for f in $(git ls-files '*compose*.y*ml'); do docker compose -f $$f config --no-interpolate -q || exit 1; done`. Needs a Docker CLI with the compose plugin (Compose v2+); no daemon connection is made"""
-config = [{ any = [{ any = [{ path = "justfile", contains = "config --no-interpolate" }, { path = ".config/blueprint/images.just", contains = "config --no-interpolate" }, { path = ".blueprint/images.just", contains = "config --no-interpolate" }] }, { path = "tools/doctor.py", contains = "compose" }] }]
+config = [{ any = [{ any = [{ path = "justfile", contains = "config --no-interpolate" }, { path = ".config/blueprint/images.just", contains = "config --no-interpolate" }, { path = ".blueprint/images.just", contains = "config --no-interpolate" }] }, { path = "tools/doctor.py", contains = "compose" }, { path = ".config/blueprint/images.just", contains = "blueprint.compose_schema" }] }]
 gate = "config --no-interpolate"
+[[role.alternative]]
+label = "engine schema check validates main files with additions without reading environment files"
+gate = 'blueprint\.compose_schema'
+path = ".config/blueprint/images.just"
+contains = "blueprint.compose_schema"
+
 [[role.alternative]]
 label = "tools/doctor.py runs `docker compose config` on every rendered compose"
 gate = "doctor"
@@ -52,7 +59,7 @@ path = "tools/doctor.py"
 role = "dependencies"
 tool = """every `image:` is `name:tag@sha256:<64 hex>` (tag for the human, digest for the machine): `docker compose -f <file> config --no-interpolate --format json | jq -e '[.services[].image // empty | select(test("@sha256:[0-9a-f]{64}$") | not)] | length == 0'`. Seen red on a planted `nginx:latest`, green on two real stacks; the consumer has 0 unpinned images across its 19 files and already enforces the same rule in its own doctor script, which CI runs but `just check` does not. \
 Staying current is a separate, reported job (e.g. a check-updates script, a read-only report of images behind upstream) so a pin never means a frozen stack"""
-install = "justfile recipe looping over compose files with the jq filter above (jq is preinstalled on macOS and the GitHub runners); an updater (Renovate's docker-compose manager or the repo's own check-updates) proposes digest bumps as reviewable commits"
+install = "blueprint gate render runs compose_pins when image-pins is enabled. Base updates require an owner's yes, without a bot (ADR 0044); Blueprint's outdated-base report and update command are not built yet."
 config = [{ any = [{ any = [{ path = "justfile", contains = "@sha256" }, { path = ".config/blueprint/images.just", contains = "blueprint.compose_pins" }, { path = ".blueprint/images.just", contains = "blueprint.compose_pins" }] }, { path = "tools/check-updates.py" }, { path = "renovate.json" }, { path = ".github/renovate.json" }] }]
 gate = "sha256"
 [[role.alternative]]
@@ -74,14 +81,16 @@ path = "tools/doctor.py"
 
 [[role]]
 role = "tests"
-requires = "deployed"
-tool = """two static checks over what is deployed, because a stack smoke (`docker compose up --wait`) needs a daemon and the stacks' secrets. \
-(1) healthcheck policy: every service has a healthcheck (conftest rule in the compose-policy recipe), because the deploy waits on health; seen red on a planted file and on 8 real services (cadvisor, vector x2 hosts, openobserve, keys, qbittorrent-mcp, oauth2-proxy), exit 1. \
-(2) a pytest over the deploy bundle: build the bundle and assert each tracked executable file ships executable (the 2026-10-01 abiotic-factor incident: a 0644 start script crash-looped). Seen red (exit 1) on a planted mode-644 start script and green at 755; the consumer's existing 44 deploy tests stayed GREEN on the same plant, so they do not cover it"""
-install = """conftest test --combine --policy <dir> .config/blueprint.toml over the deployed compose files (see architecture); a pytest over the deploy bundle (e.g. a test_bundle_modes.py) calls the bundle builder and asserts `tarinfo.mode & 0o111` for every executable tracked file. Both run in `just check`. \
-Still untested: a real `up --wait` (no Docker daemon was available)"""
-config = [{ path = "policy/*.rego", contains = "healthcheck" }]
+tool = "Every long-running service needs a working healthcheck in Compose or its own Dockerfile. The engine reads main files with additions and respects local Dockerfile stages and build targets. A service used by service_completed_successfully is a one-shot job. No deployed trait is needed."
+install = "blueprint gate render: images runs blueprint.compose_safety using the engine's policy. conftest is pinned by blueprint; install with just tools. No image build or daemon is needed for the policy."
+config = [{ any = [{ path = "policy/*.rego", contains = "healthcheck" }, { path = ".config/blueprint/images.just", contains = "blueprint.compose_safety" }] }]
 gate = "conftest"
+[[role.alternative]]
+label = "engine Compose healthcheck policy in the rendered images step"
+gate = 'blueprint\.compose_safety'
+path = ".config/blueprint/images.just"
+contains = "blueprint.compose_safety"
+
 [[role.alternative]]
 label = "pytest over the deploy bundle (file modes) beside the healthcheck policy"
 gate = "pytest"
@@ -108,15 +117,17 @@ gate = '\bblueprint gate (?:lint|spell)\b'
 
 [[role]]
 role = "architecture"
-requires = "deployed"
-tool = """conftest 0.71.1 (OPA 1.21.1; mise `conftest`, pinned) with policy/compose.rego (recipe `compose-policy`), run on the compose YAML directly: `conftest test --combine --policy policy .config/blueprint.toml $(git ls-files 'hosts/*/rendered/*/compose.y*ml')` (--combine hands the policy the compose files and blueprint.toml together; conftest 0.71.1 loads only .json/.yaml through `--data`, so the TOML is an input, not `data.override`); no Docker CLI or `compose config` needed. \
-Five deny rules: privileged, network_mode: host, docker socket mount (short and long volume syntax), a published port with no host IP (short and long syntax), a service on no declared network (no `networks:` key, or a name absent from top-level `networks:`). \
-An exception uses `blueprint exception add override compose.<rule> --scope service:<name> --reason <why> --expires <date>` (or `--adr <decision>`). Rules: privileged, host_network, docker_socket, unbound_port, default_network, healthcheck. Ask the owner in chat, one question per exception, then `blueprint exception yes <id> --said "<their words>"`; record only what they actually said. It sits outside the compose files, so recording an exemption recreates no container (measured 2026-10: a per-service key would have redeployed 19 placements). The old `x-policy-exempt` key still excuses, with a conftest warning naming the command; a run without `--combine` warns too and reads no overrides. Seen green on a clean planted file (exit 0), red on 6 of 6 planted violations (exit 1; the exempted 7th service passed), and the rego unit tests pass (`conftest verify`). \
-On a consumer's 20 rendered files it reports 34 findings (privileged and host network: cadvisor/node-exporter/vector/victoria x2 hosts; docker.sock: traefik, vector, game-ops logs; unbound ports: traefik 80, game UDP ports; no network: 16 services), all of which that consumer accepts today through stack.toml allow entries; adoption records them with `blueprint exception add override`. \
-The caveat: it reads the file as written, so `${VAR}`-built ports and multi-file merges (compose.override) are not resolved; run it on the merged `config --format json` where those exist"""
-install = """.config/mise.toml: conftest = "0.71.1"; `blueprint apply` writes policy/compose.rego for a deployed repo only; justfile recipe `conftest test --combine --policy policy .config/blueprint.toml <compose files>`, a dependency of `check`; `conftest verify --policy policy` for the unit tests. Record each allowance with `blueprint exception add override compose.<rule> --scope service:<name> --reason <why> --expires <date>`, ask in chat, then `blueprint exception yes <id> --said <their-words>`"""
-config = [{ path = "policy/*.rego", contains = "deny contains" }, { any = [{ path = "justfile", contains = "conftest" }, { path = ".pre-commit-config.yaml", contains = "conftest" }] }]
+tool = """conftest 0.71.1 runs the engine's shipped Compose policy from images whenever a tracked Compose file exists. Rules: privileged, host_network, docker_socket, unbound_port, healthcheck. Default networks are allowed. Main files and additions are read together; build targets and inherited Dockerfile HEALTHCHECKs count for build: and own ${IMAGE_TAG} images. \
+Exceptions: blueprint exception add override compose.<rule> --scope service:<name> --reason <why> --expires <date> (or --adr <decision>), then the owner's chat approval through blueprint exception yes. Existing policy/compose.rego recipes and x-policy-exempt entries remain readable; legacy entries warn with the move command."""
+install = "blueprint gate render writes images; just tools installs the conftest pin. The policy stays in the engine. Existing copied policies and conftest recipes remain usable."
+config = [{ any = [{ path = "policy/*.rego", contains = "deny contains" }, { path = ".config/blueprint/images.just", contains = "blueprint.compose_safety" }] }, { any = [{ path = "justfile", contains = "conftest" }, { path = ".pre-commit-config.yaml", contains = "conftest" }, { path = ".config/blueprint/images.just", contains = "blueprint.compose_safety" }] }]
 gate = "conftest"
+[[role.alternative]]
+label = "engine Compose safety policy in the rendered images step"
+gate = 'blueprint\.compose_safety'
+path = ".config/blueprint/images.just"
+contains = "blueprint.compose_safety"
+
 [[role.alternative]]
 label = "tools/stack_policy.py: deny-list (privileged, cap_add, docker.sock, host network/pid, host path, devices) at deploy time, with dated [[stack.exempt]]"
 gate = "stack_policy"

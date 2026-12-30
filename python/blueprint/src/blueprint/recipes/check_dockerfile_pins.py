@@ -4,13 +4,11 @@
 Why: hadolint's DL3006/DL3007 force a tag, never a digest; a tag moves, a digest is the lockfile (seen 2026-10-11:
 a consumer's images pull `python:3.12-slim`, `uv:0.13.0` by tag only).
 
-A blueprint recipe (`blueprint apply`): the repo copies it and owns the copy.
-Stdlib only, no network. The digest is fetched elsewhere (`crane digest <image:tag>` or `docker buildx imagetools inspect`)
-and bumped by an updater (Renovate `pinDigests`, or the repo's own report); this script only judges the files.
+Run from the engine by images when image-pins is enabled; no network. Base updates require the owner's yes (ADR 0044).
 
-Usage: python3 -I tools/check_dockerfile_pins.py [--context NAME ...] [Dockerfile ...]
+Usage: python -m blueprint.recipes.check_dockerfile_pins [--context NAME ...] [Dockerfile ...]
 No files: every tracked Dockerfile, *.Dockerfile, Dockerfile.*, Containerfile (git ls-files; not *.dockerignore).
-Checked: each `FROM [--platform=..] image [AS name]`, each `COPY --from=<image>` and `RUN --mount=...from=<image>`.
+Checked: `# syntax=`, each `FROM [--platform=..] image [AS name]`, each `COPY --from=<image>` and `RUN --mount=...from=<image>`.
 Exempt: `scratch`; a name that is an earlier stage alias or a stage number; a bare name in COPY --from / --mount from=
 (no `:` `/` `@`) is a build context (`docker build --build-context shelf=..`), as is any --context NAME.
 ARG defaults declared before the first FROM are substituted into the image; a variable with no default is a finding.
@@ -24,6 +22,8 @@ import re
 import subprocess
 import sys
 from pathlib import Path
+
+from blueprint import image_exceptions
 
 DIGEST = re.compile(r"@sha256:[0-9a-f]{64}$")
 NAME = re.compile(r"(^|/)(Containerfile|Dockerfile(\.[^/]+)?|[^/]*\.Dockerfile)$")
@@ -87,6 +87,11 @@ def check_file(path: Path, rel: str, contexts: set[str]) -> list[str]:
     stages: set[str] = set()
     seen_from = False
     errors: list[str] = []
+    for n, raw in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+        if (match := re.match(r"^\s*#\s*syntax\s*=\s*(\S+)", raw, re.IGNORECASE)) and not DIGEST.search(match[1]):
+            errors.append(
+                f"{rel}:{n} dockerfile.syntax_pin: {match[1]!r} has no @sha256:<64 hex> digest; pin the syntax frontend by digest"
+            )
     for n, text in logical_lines(path.read_text(encoding="utf-8", errors="replace")):  # lossy-ok: parse
         if m := FROM.match(text):
             seen_from = True
@@ -118,7 +123,19 @@ def main(argv: list[str]) -> int:
     args = parser.parse_args(argv)
     contexts = {c.lower() for c in args.context}
     files: list[Path] = args.files or tracked()
-    errors = [e for f in files for e in check_file(f, f.as_posix(), contexts)]
+    repo = Path.cwd()
+    errors = [
+        e
+        for f in files
+        for e in check_file(f, f.resolve().relative_to(repo).as_posix() if f.resolve().is_relative_to(repo) else f.as_posix(), contexts)
+    ]
+    entries = image_exceptions.overrides(Path.cwd())
+    errors = [
+        e
+        for e in errors
+        if " dockerfile.syntax_pin:" not in e
+        or not image_exceptions.excused(entries, "dockerfile.syntax_pin", e.split(":", 1)[0], int(e.split(":", 2)[1].split()[0]))
+    ]
     sys.stdout.write(("\n".join(errors) or f"dockerfile pins: {len(files)} file(s) clean") + "\n")
     return 1 if errors else 0
 
