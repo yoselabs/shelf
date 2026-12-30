@@ -349,7 +349,19 @@ and other settings stay; a missing file is created when `[settings] allow` reque
 allowlists in a new file. Gate checks are exact: a wildcard would also allow a second recipe such as `just check deploy`.
 
 Hooks follow one recipe: prek owns them through `.config/pre-commit-config.yaml` (the root `.pre-commit-config.yaml` is read second, while a repo moves) and bd's five events run
-from it (`blueprint apply` writes it, and runs `prek install -c .config/pre-commit-config.yaml` unless `no-hooks = true` in `[settings]`; a clone made before the move re-runs that command); bd never installs hooks itself. A framework's or stack's own gate script is a recipe too (unity-integrity, dockerfile-pins, compose-policy, godot, dotnet-coverage): `blueprint apply` writes it into `python/tools/` (a rego policy into `policy/`) when the stack is detected, and the repo owns the copy.
+from it (`blueprint apply` writes it, and runs `prek install -c .config/pre-commit-config.yaml` unless `no-hooks = true` in `[settings]`; a clone made before the move re-runs that command); bd never installs hooks itself. Stack recipes (unity-integrity, godot, dotnet-coverage) are copied into `tools/`; the repo owns the copy. Dockerfile pins and Compose safety run from the engine without copying scripts or policies.
+
+Tracked Compose files activate `images` safety checks and the conftest tool pin, with no deployed trait. The shipped policy
+checks privileged mode, host networking, Docker socket mounts, ports on every interface and long-running service healthchecks.
+Main files are checked with their additions; local Dockerfile HEALTHCHECKs count for `build:` and own `${IMAGE_TAG}` images,
+with stage inheritance and build targets. Default networks are allowed. Existing copied policies and recipes keep working.
+
+Dockerfiles require a numbered non-root final USER (also for Compose build targets), and no secrets in ARG/ENV names or COPY
+sources. `[gate] image-pins = true` also requires digest pins on `# syntax=`. Diagnostics name the file, line and remedy.
+Request exceptions with `blueprint exception add override dockerfile.final_user|dockerfile.secrets|dockerfile.syntax_pin
+--scope <file[:line]>` or `compose.<rule> --scope service:<name>` plus a reason and expiry/ADR; confirm through
+`blueprint exception yes <id> --said "<owner's words>"`. ADR 0044 records the approved delivery standard; managed publishing,
+scan gates, base update commands and starting Dockerfile templates are not implemented yet.
 
 A stack with no profile, or a role its profile leaves untested, is a **blueprint gap**: reported
 every run, never a pass, but left out of the exit code, since the shelf lacks the answer, not the repo.
@@ -369,3 +381,7 @@ A new checkpoint is one decorated function in the module of the plugin that owns
 `[plugins]` of `.config/blueprint.toml`), returning a `Finding`, with a passing test and a planted-violation test (`blueprint.testing.Repo`).
 Before it merges, review it against the false pass the planted test does not plant:
 [docs/runbooks/review-a-blueprint-row.md](../../docs/runbooks/review-a-blueprint-row.md).
+
+Apply resolves unpinned Dockerfile syntax frontends over HTTPS (no Docker daemon); an unreachable registry leaves the file unchanged. Unsafe image findings produce individual plain-language questions with a 180-day end date. Use the printed `blueprint exception yes` or `no` command to record each owner answer; pending entries excuse nothing. Compose `${IMAGE_TAG...}` images are recognised automatically, and explicit pin exemptions still work. General base/Compose pin repair remains deferred for ARG and variable declarations; those pins remain opt-in.
+
+Compose uses the engine safety policy, yamlfmt and Docker Compose schema validation; no dclint is required. Upgrades retain existing dclint pins, lock files and config for custom recipes. Docker Compose is supplied by the host, with no Blueprint version pin. dockerfmt stays at 0.5.4 because 1.0.0 changes formatting verdicts on a2kay.

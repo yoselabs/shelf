@@ -290,12 +290,11 @@ def test_an_image_nobody_classified_as_shipped_needs_no_updater(repo: Repo) -> N
 _COMPOSE_ROWS = ("stack.compose.tests", "stack.compose.architecture")
 
 
-def test_a_compose_file_nothing_deploys_needs_no_healthcheck_or_architecture_policy(repo: Repo) -> None:
+def test_a_compose_file_nothing_deploys_still_needs_healthcheck_and_safety_policy(repo: Repo) -> None:
     repo.write("compose.yml", "services:\n  db:\n    image: postgres:17\n")
     rows = _rows(repo)
     for row in _COMPOSE_ROWS:
-        assert rows[row][0] is Verdict.NOT_APPLICABLE
-        assert "deployed" in rows[row][1]
+        assert rows[row][0] is Verdict.NOT_SET_UP
     assert rows["stack.compose.linter"][0] is not Verdict.NOT_APPLICABLE
 
 

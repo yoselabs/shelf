@@ -30,10 +30,10 @@ RECIPE_FILES = {
 
 def test_every_recipe_file_is_a_stack_copy_a_hook_or_a_packaged_module() -> None:
     targets = {src for pairs in RECIPE_TARGETS.values() for src, _ in pairs}
-    modules = {"check_dockerfile_pins.py"}
+    modules = {"check_dockerfile_pins.py", "compose_policy.rego"}
     assert not modules & targets
     assert {p.name for p in RECIPES.iterdir() if p.is_file()} == targets | modules | {"pre-commit-config.yaml", "__init__.py"}
-    assert all(importlib.util.find_spec(f"blueprint.recipes.{Path(name).stem}") is not None for name in modules)
+    assert all(importlib.util.find_spec(f"blueprint.recipes.{Path(name).stem}") is not None for name in modules if name.endswith(".py"))
     assert all((RECIPES / src).is_file() for src in targets)
 
 
@@ -157,6 +157,14 @@ def test_an_image_from_an_unset_arg_cannot_be_judged_and_fails(repo: Repo, capsy
     code, out = _pins(repo, "FROM python:${PYTHON_VERSION}-slim\n", capsys)
     assert code == 1
     assert "PYTHON_VERSION" in out
+
+
+def test_syntax_frontend_is_digest_pinned(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+    code, out = _pins(repo, "# syntax=docker/dockerfile:1\nFROM scratch\n", capsys)
+    assert code == 1
+    assert ":1" in out
+    assert "@sha256" in out
+    assert _pins(repo, f"# syntax=docker/dockerfile:1{_DIGEST}\nFROM scratch\n", capsys)[0] == 0
 
 
 _CLEAN_COMPOSE = """services:

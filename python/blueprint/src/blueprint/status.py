@@ -14,7 +14,9 @@ from blueprint import (
     config,
     exceptions_table,
     floor_adoption,
+    floor_pins,
     gate_dependencies,
+    image_apply,
     init,
     mise_trust,
     owner_rows,
@@ -116,6 +118,7 @@ def _facts(
     )
     dependency_diffs = {f"dev dependencies in {name}": diff for name, diff in gate_dependencies.diffs(repo).items()}
     writes = [f"{step} [{_digest('', [dependency_diffs[step]], [])}]" if step in dependency_diffs else step for step in writes]
+    writes += [step for step in (floor_pins.compose_plan(repo), image_apply.plan(repo)) if step]
     legacy = reconcile.candidates(repo)
     writes = [*writes, *(f"reconcile legacy part {name} [{_digest('', [diff], [])[:8]}]" for name, diff in legacy.items())]
     pins = verdict.pins

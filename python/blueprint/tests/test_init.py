@@ -267,11 +267,12 @@ def test_init_writes_no_compose_policy_for_a_repo_that_is_not_deployed(repo: Rep
     assert not (repo.root / "policy/compose.rego").exists()
 
 
-def test_init_writes_the_compose_policy_for_a_deployed_repo(repo: Repo) -> None:
+def test_init_runs_the_engine_policy_without_copying_it_for_a_deployed_repo(repo: Repo) -> None:
     repo.write("compose.yml", "services:\n  db:\n    image: postgres:17\n")
     repo.write("docs/blueprint/blueprint.toml", '[profile]\nkind = "infrastructure"\ntraits = ["deployed"]\n')
     _init(repo)
-    assert (repo.root / "policy/compose.rego").is_file()
+    assert not (repo.root / "policy/compose.rego").exists()
+    assert "blueprint.compose_safety" in (repo.root / ".config/blueprint/images.just").read_text()
 
 
 def test_a_fresh_uv_package_gets_gate_dependencies_without_the_shelfs_own_paths(repo: Repo) -> None:
