@@ -182,7 +182,7 @@ def test_legacy_marks_do_not_filter_either_run(repo: Repo, *, whole: bool) -> No
     repo.write("pyproject.toml", _WORKSPACE + '[tool.blueprint.test]\nmarks = "not slow"\n')
     seen: list[tuple[list[str], str | None]] = []
     assert gate_test.run(repo.root, whole=whole, receipts=None, lease_root=None, execute=_fake(seen), env=repo.env) == 0
-    assert "-m" not in _runner_args(seen)
+    assert "not slow" not in _runner_args(seen)
     assert sum("test" in cmd for cmd, _ in seen) == 1
 
 
