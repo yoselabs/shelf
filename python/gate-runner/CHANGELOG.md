@@ -2,7 +2,7 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
-## Unreleased
+## 0.20.0
 
 - `GATE_TEST_PRIORITY=1` also gives whole-gate waiters priority for the next free `gate` lease across repos and processes; running holders, stale-holder give-up behavior and explicit wait limits stay unchanged. Killed priority waiters are ignored. Older consumer pins ignore the gate queue and may win the lease race until upgraded.
 

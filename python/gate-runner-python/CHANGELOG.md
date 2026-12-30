@@ -1,6 +1,6 @@
 # gate-runner-python — changelog (formerly any-gate-python)
 
-## Unreleased
+## 0.10.0
 
 - The staged runner accepts a test command so coverage units share its pool and lanes. The coverage worker plugin measures xdist workers using the project's existing coverage and subprocess settings without pytest-cov.
 
