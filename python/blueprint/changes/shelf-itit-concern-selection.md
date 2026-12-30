@@ -1,0 +1,1 @@
+- Refuse unknown `--concern` names with the registered choices before running checks or writing reports; accept valid concerns even when no check applies to the repository profile.
