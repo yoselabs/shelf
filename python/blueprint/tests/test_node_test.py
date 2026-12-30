@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -20,11 +21,8 @@ _ROOT = Path("/repo")
 @pytest.mark.parametrize("failure", [False, True])
 def test_vitest_shares_the_cpu_claim_until_the_process_exits(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, failure: bool) -> None:
     env = {"GATE_LEASE_ROOT": str(tmp_path / "leases")}
-    monkeypatch.setattr(cli_vitest.os, "environ", env)
-    monkeypatch.setattr("gate_runner.pool_claims.detect", lambda: Resources(4, 16))
-    monkeypatch.setattr("gate_runner.pool_claims.measure", Mock(return_value=0.0))
-    monkeypatch.setattr("gate_runner.pool_claims.affinity", lambda: frozenset(range(4)))
-    monkeypatch.setattr("gate_runner.pool_claims.cpu_share", Mock(return_value=None))
+
+    monkeypatch.setattr(os, "sched_getaffinity", Mock(return_value=set(range(4))), raising=False)
 
     def launch(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
         assert cmd == ["pnpm", "exec", "vitest", "run", "--maxWorkers=2"]
@@ -37,13 +35,30 @@ def test_vitest_shares_the_cpu_claim_until_the_process_exits(tmp_path: Path, mon
             raise OSError(message)
         return subprocess.CompletedProcess(cmd, 7)
 
-    monkeypatch.setattr(cli_vitest.subprocess, "run", Mock(side_effect=launch))
-    with reserve(Resources(4, 16), env, lambda r: workers(5000, r, cap=2), lambda line: None) as parent:
+    monkeypatch.setattr(subprocess, "run", Mock(side_effect=launch))
+    with reserve(Resources(4, 16), env, lambda r: workers(5000, r, cap=2), lambda line: None, activity=Mock(return_value=0.0)) as parent:
         if failure:
             with pytest.raises(OSError, match="launch failed"):
-                node_test.run(tmp_path, ".", coverage=False, whole=True, changed=None)
+                node_test.run(
+                    tmp_path,
+                    ".",
+                    coverage=False,
+                    whole=True,
+                    changed=None,
+                    execute=lambda cmd, cwd: cli_vitest.spawn(cmd, cwd, env=env, activity=Mock(return_value=0.0)),
+                )
         else:
-            assert node_test.run(tmp_path, ".", coverage=False, whole=True, changed=None) == 7
+            assert (
+                node_test.run(
+                    tmp_path,
+                    ".",
+                    coverage=False,
+                    whole=True,
+                    changed=None,
+                    execute=lambda cmd, cwd: cli_vitest.spawn(cmd, cwd, env=env, activity=Mock(return_value=0.0)),
+                )
+                == 7
+            )
         assert len(list((tmp_path / "leases" / "pool-claims").glob("*.json"))) == 1
     assert not list((tmp_path / "leases" / "pool-claims").glob("*.json"))
 

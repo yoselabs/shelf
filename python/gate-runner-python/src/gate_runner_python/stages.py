@@ -15,7 +15,7 @@ from gate_runner.git_env import without_git_location
 from gate_runner.plan import Resources, detect, pool_decision, serial_slot
 from gate_runner.plan import limiter as pool_line
 from gate_runner.plan import workers as plan_workers
-from gate_runner.pool_claims import Pool, reserve
+from gate_runner.pool_claims import Pool, cpu_activity, reserve
 from stream_proc import run as run_process
 
 from gate_runner_python._toml import items, strs, table
@@ -162,12 +162,13 @@ def _lanes(path: str) -> tuple[set[str], tuple[str, ...] | None]:
 @contextmanager
 def _sized_pool(
     count: int,
-    workers: int | None,
+    limits: tuple[int | None, int | None],
     on_output: Callable[[str], None] | None,
     *,
     env: Mapping[str, str],
-    grow_to: int | None = None,
+    activity: Callable[[Path], float] = cpu_activity,
 ) -> Generator[Pool]:
+    workers, grow_to = limits
     if count <= _SERIAL_SIZE:
         _record_pool(
             env,
@@ -203,7 +204,7 @@ def _sized_pool(
     def size(resources: Resources) -> int:
         return plan_workers(count, resources, **bounds(resources))
 
-    with reserve(detect(), env, size, say) as pool:
+    with reserve(detect(), env, size, say, activity=activity) as pool:
         sizing = bounds(pool.resources)
         _record_pool(env, pool_decision(count, pool.resources, **sizing))
         say(pool_line(count, pool.resources, **sizing))
@@ -316,6 +317,7 @@ def run_tests(
     progress: Path | None = None,
     grow_to: int | None = None,
     command: Sequence[str] | None = None,
+    activity: Callable[[Path], float] = cpu_activity,
 ) -> Outcome:
     env = {k: v for k, v in without_git_location(env).items() if k != "PYTHONDONTWRITEBYTECODE"}
     retry_name = env.pop("BLUEPRINT_RELEASE_RETRY", None)
@@ -325,7 +327,7 @@ def run_tests(
         retry.unlink(missing_ok=True)
     lanes = set(LANES)
     with (
-        _sized_pool(_size(selected, cwd), workers, on_output, env=env, grow_to=grow_to) as pool,
+        _sized_pool(_size(selected, cwd), (workers, grow_to), on_output, env=env, activity=activity) as pool,
         tempfile.TemporaryDirectory() as scratch,
     ):
         stages: list[Stage] = []

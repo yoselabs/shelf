@@ -15,7 +15,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
-from gate_runner import Receipts, Resources, gate_lease
+from gate_runner import Receipts, gate_lease
 from gate_runner.cli import main as gate_main
 from gate_runner.runlog import RunLog
 from gate_runner.runner import RUNNER_IDLE_S
@@ -106,7 +106,6 @@ def test_pytest_starts_without_git_location(project: Callable[..., Path], monkey
 
 @pytest.fixture
 def _available_resources(monkeypatch: pytest.MonkeyPatch, _private_pool_sizing: None) -> None:
-    monkeypatch.setattr(run_module, "detect", lambda: Resources(14, 16, load=os.getloadavg()[0]))
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
     monkeypatch.setenv("PYTEST_PLUGINS", "xdist.plugin,pytest_timeout")
     monkeypatch.setattr(os, "getloadavg", lambda: (0.0, 0.0, 0.0))
@@ -156,8 +155,13 @@ def test_a_loaded_box_reduces_the_repo_pool_unless_pytest_workers_are_explicit(
     assert extra or "pool: 1 workers" in "".join(said)
 
 
+def _unavailable_activity(cache: Path) -> float:
+    message = "CPU sampling unavailable in this test"
+    raise OSError(message)
+
+
 def _run(root: Path, *paths: str, **kw: object):
-    return run_tests(list(paths) or ["."], cwd=root, **{"env": os.environ, **kw})  # type: ignore[arg-type]
+    return run_tests(list(paths) or ["."], cwd=root, activity=_unavailable_activity, **{"env": os.environ, **kw})  # type: ignore[arg-type]
 
 
 def test_passing_tests_make_an_ok_outcome(project: Callable[..., Path]) -> None:

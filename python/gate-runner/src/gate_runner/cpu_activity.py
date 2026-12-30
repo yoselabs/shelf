@@ -5,7 +5,7 @@ import math
 import os
 from pathlib import Path
 from time import monotonic, sleep
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -16,7 +16,7 @@ CPU_COUNTERS = 8
 
 
 def affinity() -> frozenset[int]:
-    get_affinity = cast("Callable[[int], set[int]] | None", getattr(os, "sched_getaffinity", None))
+    get_affinity = getattr(os, "sched_getaffinity", None)
     return frozenset(get_affinity(0)) if get_affinity is not None else frozenset(range(os.cpu_count() or 1))
 
 
@@ -37,8 +37,15 @@ def _cpu_counters(path: Path, cpus: frozenset[int]) -> dict[int, tuple[int, int]
     return found
 
 
-def measure(cache: Path, cpus: frozenset[int], stat: Path = Path("/proc/stat")) -> float:
-    now = monotonic()
+def measure(
+    cache: Path,
+    cpus: frozenset[int],
+    stat: Path = Path("/proc/stat"),
+    *,
+    pause: Callable[[float], None] = sleep,
+    clock: Callable[[], float] = monotonic,
+) -> float:
+    now = clock()
     try:
         row = json.loads(cache.read_text(encoding="utf-8"))
         busy = float(row["busy"])
@@ -47,7 +54,7 @@ def measure(cache: Path, cpus: frozenset[int], stat: Path = Path("/proc/stat")) 
     except (OSError, ValueError, KeyError, TypeError):
         row = None
     before = _cpu_counters(stat, cpus)
-    sleep(SAMPLE_SECONDS)
+    pause(SAMPLE_SECONDS)
     after = _cpu_counters(stat, cpus)
     total = idle = 0
     for cpu in cpus:
@@ -59,5 +66,5 @@ def measure(cache: Path, cpus: frozenset[int], stat: Path = Path("/proc/stat")) 
         total += elapsed
         idle += resting
     busy = len(cpus) * (1 - idle / total)
-    cache.write_text(json.dumps({"at": monotonic(), "cpus": sorted(cpus), "busy": busy}), encoding="utf-8")
+    cache.write_text(json.dumps({"at": clock(), "cpus": sorted(cpus), "busy": busy}), encoding="utf-8")
     return busy

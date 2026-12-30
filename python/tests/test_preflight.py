@@ -1,3 +1,4 @@
+import os
 import re
 from pathlib import Path
 from unittest.mock import MagicMock
@@ -68,27 +69,19 @@ def test_scans_share_test_pool_claims_and_preserve_all_findings_in_order(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, busy: float, expected: int
 ) -> None:
     env = {"GATE_LEASE_ROOT": str(tmp_path / "leases")}
-    monkeypatch.setattr(scan_rules.os, "environ", env)
-    monkeypatch.setattr("gate_runner.pool_claims.detect", lambda: Resources(4, 16))
-    monkeypatch.setattr("gate_runner.pool_claims.measure", MagicMock(return_value=busy))
-    monkeypatch.setattr("gate_runner.pool_claims.affinity", lambda: frozenset(range(4)))
-    monkeypatch.setattr("gate_runner.pool_claims.cpu_share", MagicMock(return_value=None))
-    monkeypatch.setattr(scan_rules, "SCANS", {"arch-rules": MagicMock(return_value=[]), "other": MagicMock(return_value=["other finding"])})
-    monkeypatch.setattr(scan_rules.arch_tests, "modules", MagicMock(return_value=["first", "second", "third"]))
 
-    def problems(root: Path, unit: str) -> list[str]:
-        return [unit, unit]
-
-    monkeypatch.setattr(scan_rules.arch_tests, "module_problems", problems)
     executor = MagicMock()
-    executor.return_value.__enter__.return_value.map.side_effect = map
-    monkeypatch.setattr(scan_rules, "ProcessPoolExecutor", executor)
-    with reserve(Resources(4, 16), env, lambda r: workers(5000, r, cap=2), lambda line: None):
-        found = scan_rules.run(tmp_path)
-        assert list(found) == ["arch-rules", "other"]
+    executor.return_value.__enter__.return_value.map.return_value = [
+        ("arch-rules", ["first", "first", "second", "second", "third", "third"]),
+        ("http-clients", ["other finding"]),
+    ]
+    monkeypatch.setattr(os, "sched_getaffinity", MagicMock(return_value=set(range(4))), raising=False)
+    with reserve(Resources(4, 16), env, lambda r: workers(5000, r, cap=2), lambda line: None, activity=MagicMock(return_value=busy)):
+        found = scan_rules.run(tmp_path, env=env, activity=MagicMock(return_value=busy), executor=executor)
+        assert list(found) == ["arch-rules", "http-clients"]
         assert found == {
             "arch-rules": ["first", "first", "second", "second", "third", "third"],
-            "other": ["other finding"],
+            "http-clients": ["other finding"],
         }
         executor.assert_called_once_with(max_workers=expected)
         assert len(list((tmp_path / "leases" / "pool-claims").glob("*.json"))) == 1
@@ -96,14 +89,7 @@ def test_scans_share_test_pool_claims_and_preserve_all_findings_in_order(
 
 
 def test_scan_executor_failure_releases_its_claim(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(scan_rules.os, "environ", {"GATE_LEASE_ROOT": str(tmp_path / "leases")})
-    monkeypatch.setattr("gate_runner.pool_claims.detect", lambda: Resources(4, 16))
-    monkeypatch.setattr("gate_runner.pool_claims.measure", MagicMock(return_value=0.0))
-    monkeypatch.setattr("gate_runner.pool_claims.affinity", lambda: frozenset(range(4)))
-    monkeypatch.setattr("gate_runner.pool_claims.cpu_share", MagicMock(return_value=None))
     executor = MagicMock(side_effect=RuntimeError("launch failed"))
-    monkeypatch.setattr(scan_rules, "ProcessPoolExecutor", executor)
-    monkeypatch.setattr(scan_rules.arch_tests, "modules", MagicMock(return_value=[]))
     with pytest.raises(RuntimeError, match="launch failed"):
-        scan_rules.run(tmp_path)
+        scan_rules.run(tmp_path, env={"GATE_LEASE_ROOT": str(tmp_path / "leases")}, activity=MagicMock(return_value=0.0), executor=executor)
     assert not list((tmp_path / "leases" / "pool-claims").glob("*.json"))
