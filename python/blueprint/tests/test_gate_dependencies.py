@@ -9,7 +9,8 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint.config import SettingsConfig
 from blueprint.runner import run
-from blueprint.tools import python_dependencies
+from blueprint.stack_manifests import python_stack_folder
+from blueprint.tools import pin_project, python_dependencies
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from python.blueprint.tests.apply_plan_support import tree_digest
@@ -159,6 +160,14 @@ def test_installed_tools_do_not_mark_a_fresh_repo_as_adopted(repo: Repo, folder:
     assert "pyproject.toml" in gate_dependencies.planned(repo.root)
 
 
+@pytest.mark.parametrize("folder", pin_project.FOLDERS)
+def test_a_pin_project_alone_does_not_mark_a_node_repo_as_adopted(repo: Repo, folder: str) -> None:
+    repo.write("package.json", '{"name":"fresh","private":true}\n')
+    repo.write(f"{folder}/pyproject.toml", pin_project.text(shelf_sources.canonical_url(), shelf_sources.snapshot_tag()))
+    changes = gate_dependencies.planned(repo.root)
+    assert {"vitest", "typescript"} <= json.loads(changes["package.json"])["devDependencies"].keys()
+
+
 def test_node_tools_are_locked_without_the_personal_or_system_mise_config(repo: Repo) -> None:
     repo.write("package.json", '{"name":"fresh"}\n')
     repo.env.update(MISE_IGNORED_CONFIG_PATHS="/other", MISE_SYSTEM_CONFIG_FILE="/system/mise.toml")
@@ -183,7 +192,8 @@ def test_a_fresh_repo_plans_and_installs_the_dependencies_its_gate_runs(repo: Re
     written = init.write_plan(repo.root, repo.env, frozenset(), SettingsConfig(no_hooks=True))
     calls = _dependency_calls(repo)
     assert isinstance(written, list)
-    data = tomllib.loads((repo.root / "pyproject.toml").read_text())
+    project = repo.root / python_stack_folder(repo.root)
+    data = tomllib.loads((project / "pyproject.toml").read_text())
     names = {dep.split("==")[0].split("[")[0] for dep in data["dependency-groups"]["dev"]}
     assert {"blueprint", "gate-runner", "gate-runner-python", "rust-just", "codespell"} <= names
     sources = data["tool"]["uv"]["sources"]
@@ -193,8 +203,8 @@ def test_a_fresh_repo_plans_and_installs_the_dependencies_its_gate_runs(repo: Re
             "tag": shelf_sources.snapshot_tag(),
             "subdirectory": f"python/{name}",
         }
-    assert (("uv", "lock"), repo.root) in calls
-    assert (("uv", "sync", "--locked"), repo.root) in calls
+    assert (("uv", "lock"), project) in calls
+    assert (("uv", "sync", "--locked"), project) in calls
     if stack == "node":
         package = json.loads((repo.root / "package.json").read_text())
         assert {"@biomejs/biome", "typescript", "knip", "dependency-cruiser", "vitest", "@vitest/coverage-v8"} <= set(

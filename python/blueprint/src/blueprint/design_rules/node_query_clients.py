@@ -169,7 +169,7 @@ class QueryClients:
         if static:
             value, annotation = (), ()
         self.bindings.append(_Binding(f"this.{name}" if field else name, scope, hit.start, value, annotation))
-        if property_parameter:
+        if property_parameter and not field:
             owner = _enclosing(self.ranges["class"], hit.start, hit.end, self.whole)
             self.bindings.append(_Binding(f"this.{name}", owner, hit.start, value, annotation))
 
@@ -181,7 +181,7 @@ class QueryClients:
             or any(part != "." for part in parts[1::2])
         ):
             return None
-        name = ".".join(parts[:3]) if parts[0] == "this" else parts[0]
+        name = "".join(parts[:3]) if parts[0] == "this" else parts[0]
         used = 3 if parts[0] == "this" else 1
         if name in seen or any(part in self.written for part in name.split(".")):
             return None

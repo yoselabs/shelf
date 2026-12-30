@@ -152,11 +152,16 @@ def _seed_design_findings(repo: Path) -> int:
     found = scan(repo, files, files)
     counts = Counter({key: len(lines) for key, lines in found.items()})
     ledger = _ledger(counts)
-    judged = escape_ledger.judge(repo, approvals.local_today(), ledger, escape_ledger.View(scope=lambda key: ledger.owns(key[0])))
+    history = escape_ledger.History(repo)
+    judged = escape_ledger.judge(
+        repo, approvals.local_today(), ledger, escape_ledger.View(scope=lambda key: ledger.owns(key[0]), history=history)
+    )
+    if history.base is None:
+        judged = replace(judged, grown=())
     seeded = _seeded(repo)
     recorded = _record(repo)
     granted = approvals.granted(repo, approvals.local_today())
-    moved = escape_ledger.History(repo).moved
+    moved = history.moved
     added = [
         key
         for key, count in counts.items()

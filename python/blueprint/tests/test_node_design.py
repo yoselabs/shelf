@@ -12,7 +12,7 @@ import pytest
 from blueprint.design_rules import design_ast, node_design
 from blueprint.testing import run_exception_cli
 
-from blueprint import findings, findings_baseline, floor, gate_js, init, node_lint
+from blueprint import escape_scan, findings, findings_baseline, floor, gate_js, init, node_lint
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -139,9 +139,13 @@ def design_repo(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> Path:
     return repo.root
 
 
-def test_apply_seeds_existing_floor_once_and_only_lowers(design_repo: Path) -> None:
+@pytest.mark.parametrize("base", [False, True])
+def test_apply_seeds_existing_floor_once_and_only_lowers(design_repo: Path, monkeypatch: pytest.MonkeyPatch, *, base: bool) -> None:
+    if not base:
+        monkeypatch.setattr(escape_scan, "base_of", lambda _repo: None)
     assert node_design.adopt(design_repo) == 0
-    assert node_design.judge(design_repo, ["app.ts"], ["app.ts"]) == 0
+    if base:
+        assert node_design.judge(design_repo, ["app.ts"], ["app.ts"]) == 0
     record = design_repo / node_design.RECORD
     before = record.read_bytes()
     (design_repo / "app.ts").write_text(_READ + _READ)
@@ -279,7 +283,11 @@ def test_all_languages_share_one_ast_scan(tmp_path: Path, monkeypatch: pytest.Mo
         return run(argv, cwd=cwd, capture_output=capture_output, check=check, timeout=timeout)
 
     monkeypatch.setattr(subprocess, "run", tracked)
-    assert len(design_ast.scan(tmp_path, ["app.ts", "component.tsx", "script.js"])) == 3
+    assert {
+        hit.path
+        for hit in design_ast.scan(tmp_path, ["app.ts", "component.tsx", "script.js"])
+        if hit.rule.removesuffix("-tsx") == "node-env-outside-settings"
+    } == {"app.ts", "component.tsx", "script.js"}
     assert len(calls) == 1
     assert calls[0][1] == "scan"
 
