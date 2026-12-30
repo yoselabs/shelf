@@ -1,0 +1,2 @@
+- Sized pools reserve workers through gate-runner for their full lifetime, releasing on failure and passing the reservation to nested runners. Small selections remain unsampled; explicit pytest worker arguments keep precedence.
+- Pytest launch environments drop `GATE_DETAIL_DIR` and `GATE_STEP` after the parent records its pool decision, so nested test runs no longer write into the outer gate's history.

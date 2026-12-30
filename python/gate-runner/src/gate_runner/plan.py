@@ -24,13 +24,18 @@ class Resources:
     ram_gb: float
     load: float = 0.0
     fair_share: int | None = None
+    busy: float | None = None
+    claimed: int = 0
+    source: str = "load"
+    starting: int = 0
 
     @property
     def available_cpus(self) -> int:
-        if self.fair_share is not None:
+        if self.fair_share is not None and self.busy is None:
             return self.fair_share
-        floor = min(self.cpus, max(2, self.cpus // 4))
-        return max(floor, self.cpus - math.ceil(self.load))
+        busy = self.load if self.busy is None else self.busy
+        available = max(1, self.cpus - math.ceil(max(busy + self.starting, self.claimed)))
+        return min(available, self.fair_share) if self.fair_share is not None else available
 
 
 def detect() -> Resources:
@@ -69,7 +74,7 @@ def pool_decision(
     ram_per_worker_gb: float = RAM_PER_WORKER_GB,
 ) -> dict[str, int | float | str | None]:
     terms = {
-        "cpus" if resources.fair_share is None else "fair share": resources.available_cpus,
+        "fair share" if resources.fair_share == resources.available_cpus else "cpus": resources.available_cpus,
         "ram": int(resources.ram_gb // ram_per_worker_gb),
         "tests": math.ceil(tests / per_worker_tests),
         "cap": cap,
@@ -81,6 +86,10 @@ def pool_decision(
         "tests": tests,
         "cores": resources.cpus,
         "load": resources.load,
+        "source": resources.source,
+        "busy": resources.load if resources.busy is None else resources.busy,
+        "claimed": resources.claimed,
+        "starting": resources.starting,
         "fair_share": resources.fair_share,
         "limited_by": held,
         "cpu_budget": resources.available_cpus,
@@ -99,10 +108,12 @@ def limiter(
     ram_per_worker_gb: float = RAM_PER_WORKER_GB,
 ) -> str:
     decision = pool_decision(tests, resources, cap=cap, per_worker_tests=per_worker_tests, ram_per_worker_gb=ram_per_worker_gb)
-    cpu = "cpus" if resources.fair_share is None else "fair share"
+    cpu = "fair share" if resources.fair_share == resources.available_cpus else "cpus"
+    busy = resources.load if resources.busy is None else resources.busy
     shown = f"{cpu} {decision['cpu_budget']}, ram {decision['ram_workers']}, tests {decision['test_workers']}, cap {cap}"
     return (
         f"pool: {decision['workers']} workers for {tests} tests ({shown}; cores {resources.cpus}, load {resources.load:.2f}; "
+        f"source {resources.source}, busy {busy:.2f}, claimed {resources.claimed}; starting {resources.starting}; "
         f"available RAM {resources.ram_gb:.1f} GB; limited by {decision['limited_by']})"
     )
 

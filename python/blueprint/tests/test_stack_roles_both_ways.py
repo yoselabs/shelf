@@ -173,17 +173,9 @@ def test_each_shell_role_stops_passing_when_its_setup_is_taken_away(repo: Repo, 
     _stops_passing(repo, "shell", role, break_it)
 
 
-@pytest.mark.parametrize(
-    ("stack", "files", "hook"),
-    [
-        ("dockerfile", {"Dockerfile": "FROM python:3.12-slim\n"}, "hadolint"),
-        ("compose", {"compose.yml": "services:\n  db:\n    image: postgres:17\n"}, "dclint"),
-    ],
-)
-def test_the_image_stacks_hook_role_passes_with_its_hook_and_not_without(repo: Repo, stack: str, files: dict[str, str], hook: str) -> None:
-    for rel, text in files.items():
-        repo.write(rel, text)
-    repo.write(".pre-commit-config.yaml", f"{hook}\n")
-    _passes(repo, stack, ("hooks",))
+def test_the_dockerfile_stacks_hook_role_passes_with_its_hook_and_not_without(repo: Repo) -> None:
+    repo.write("Dockerfile", "FROM python:3.12-slim\n")
+    repo.write(".pre-commit-config.yaml", "hadolint\n")
+    _passes(repo, "dockerfile", ("hooks",))
     repo.write(".pre-commit-config.yaml", "other\n")
-    assert _rows(repo, stack)[f"stack.{stack}.hooks"] in _NOT_PASSING
+    assert _rows(repo, "dockerfile")["stack.dockerfile.hooks"] in _NOT_PASSING

@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from blueprint import upgrade_steps
+from blueprint import pinned_render, upgrade_steps
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -98,14 +98,14 @@ def test_process_errors_keep_bounded_stderr(tmp_path: Path, monkeypatch: pytest.
         assert kwargs == {
             "cwd": tmp_path,
             "env": {"PATH": "/tools"},
-            "check": True,
+            "check": False,
             "capture_output": True,
             "text": True,
             "timeout": 300,
         }
         if failure == "timeout":
             raise subprocess.TimeoutExpired(argv, 300, stderr=stderr.encode())
-        raise subprocess.CalledProcessError(9, argv, stderr=stderr)
+        return subprocess.CompletedProcess(argv, 9, "", stderr)
 
     monkeypatch.setattr(upgrade_steps.subprocess, "run", fake_run)
     monkeypatch.setattr(upgrade_steps.subprocess, "Popen", fake_run)
@@ -113,3 +113,37 @@ def test_process_errors_keep_bounded_stderr(tmp_path: Path, monkeypatch: pytest.
         upgrade_steps.run_process(("uv", "lock"), cwd=tmp_path, env={"PATH": "/tools", "UV_FROZEN": "1"})
     assert "uv diagnostic 0\n" not in str(caught.value)
     assert len(str(caught.value)) < 5000
+
+
+@pytest.mark.parametrize(("tool", "action"), [("uv", "lock"), ("uv", "sync"), ("pnpm", "install"), ("npm", "install"), ("mise", "lock")])
+def test_dependency_commands_announce_start_and_kill_at_a_short_deadline(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], tool: str, action: str
+) -> None:
+    def hanging(argv: tuple[str, ...], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        limit = kwargs["timeout"]
+        assert isinstance(limit, (float, int))
+        assert 0 < limit <= 300
+        assert f"starting: {tool} {action}" in capsys.readouterr().err
+        raise subprocess.TimeoutExpired(argv, limit)
+
+    monkeypatch.setattr(subprocess, "run", hanging)
+    with pytest.raises(Exception, match="timed out"):
+        upgrade_steps.run_process((tool, action), cwd=tmp_path, env={})
+    assert f"killed: {tool} {action}" in capsys.readouterr().err
+
+
+def test_the_pinned_engine_probe_cannot_hide_an_unbounded_implicit_sync(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    argv = ("uv", "run", "--frozen", "blueprint", "gate", "render", "--check")
+
+    def hanging(command: tuple[str, ...], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        assert command == argv
+        assert kwargs["timeout"] == 300
+        assert "starting: uv run" in capsys.readouterr().err
+        raise subprocess.TimeoutExpired(command, 300)
+
+    monkeypatch.setattr(subprocess, "run", hanging)
+    with pytest.raises(subprocess.TimeoutExpired):
+        pinned_render.run_check(argv, cwd=tmp_path, env={})
+    assert "killed: uv run" in capsys.readouterr().err

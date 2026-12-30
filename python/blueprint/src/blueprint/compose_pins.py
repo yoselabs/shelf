@@ -5,6 +5,7 @@ Run by the rendered `images` step when `[tool.blueprint.gate] image-pins = true`
 No files: every tracked `*compose*.yml` / `*compose*.yaml` (git ls-files).
 `--exempt PREFIX` (config `image-pin-exempt`) excuses an image whose text starts with PREFIX, e.g. the repo's own image built from the
 same commit (`ghcr.io/org/app:${IMAGE_TAG:?`), which has no digest to write.
+Published `${IMAGE_TAG...}` images are recognised automatically; explicit prefixes still apply.
 A line scan, not a YAML parse: compose's `image:` is one scalar on one line, and the check needs no interpolation.
 Exit 1 with one `path:line message` per unpinned image.
 """
@@ -32,7 +33,7 @@ def check_text(text: str, rel: str, exempt: tuple[str, ...] = ()) -> list[str]:
     for number, line in enumerate(text.splitlines(), 1):
         match = IMAGE.match(line)
         image = _value(match["value"]) if match else ""
-        if image and not DIGEST.search(image) and not any(image.startswith(prefix) for prefix in exempt):
+        if image and "${IMAGE_TAG" not in image and not DIGEST.search(image) and not any(image.startswith(prefix) for prefix in exempt):
             findings.append(f"{rel}:{number} {image!r} has no @sha256:<64 hex> digest")
     return findings
 

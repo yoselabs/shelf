@@ -1,18 +1,20 @@
 from __future__ import annotations
 
 import argparse
+import os
 import sys
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from any_arch import check
+from gate_runner.pool_claims import cpu_activity, reserve_jobs
 from gate_runner_python import reads_audit
 
 from tools.scan_rules import arch_tests, atomic_writes, http_clients, stack_literals
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
 _ROOT = Path(__file__).resolve().parents[2]
 
@@ -57,21 +59,33 @@ SCANS: dict[str, Callable[[Path], list[str]]] = {
     "reads-mapped": _reads_mapped,
     "stack-literals": _stack_literals,
 }
-_WORKERS = 8
 
 
 def _job(name: str, root: Path, unit: str) -> tuple[str, list[str]]:
     return name, arch_tests.module_problems(root, unit) if unit else SCANS[name](root)
 
 
-def run(root: Path) -> dict[str, list[str]]:
+def run(
+    root: Path,
+    *,
+    env: Mapping[str, str] | None = None,
+    activity: Callable[[Path], float] = cpu_activity,
+    executor: type[ProcessPoolExecutor] = ProcessPoolExecutor,
+) -> dict[str, list[str]]:
     units = [(name, root, "") for name in SCANS if name != "arch-rules"]
     units += [("arch-rules", root, stem) for stem in arch_tests.modules(root)]
     found: dict[str, list[str]] = {name: [] for name in SCANS}
-    with ProcessPoolExecutor(max_workers=min(_WORKERS, len(units))) as pool:
+    with (
+        reserve_jobs(min(8, len(units)), os.environ if env is None else env, _notice, activity=activity) as claim,
+        executor(max_workers=claim.workers) as pool,
+    ):
         for name, problems in pool.map(_job, *zip(*units, strict=True)):
             found[name] += problems
     return {name: problems for name, problems in found.items() if problems}
+
+
+def _notice(message: str) -> None:
+    sys.stderr.write(f"scan_rules: {message}\n")
 
 
 def main(argv: Sequence[str] | None = None) -> int:

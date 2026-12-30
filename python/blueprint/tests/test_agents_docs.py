@@ -17,6 +17,44 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
+@pytest.mark.parametrize(
+    ("subject", "required", "forbidden"),
+    [
+        ("constitution", "only before a release tag", "keystone beads"),
+        ("agent-briefs", "coordinator relays an owner grant", "Commit locally"),
+        ("agent-briefs", "provided isolated worktree and branch", "git checkout"),
+        ("agent-briefs", "two functions", "an enum"),
+        ("agent-briefs", "uv run blueprint gate render", "| rendered files in step | `just render` |"),
+        ("gate", '[[override]] id = "gate.no-ci"', "No GitHub Actions."),
+        ("testing", "Arguments to a test recipe", "`test-all`"),
+    ],
+)
+def test_rendered_agent_rules_agree(tmp_path: Path, subject: str, required: str, forbidden: str) -> None:
+    root = _repo(tmp_path)
+    render.write(root)
+    text = (root / f"docs/agents/{subject}.md").read_text()
+    assert required in text
+    assert forbidden not in text
+
+
+def test_repo_can_supply_its_decision_store_and_workspace_commands(tmp_path: Path) -> None:
+    root = _repo(
+        tmp_path,
+        values=VALUES
+        + 'decision_dir = "docs/kb"\n'
+        + 'decision_index_command = "just kb-index"\n'
+        + 'render_command = "uv run --project python blueprint gate render"\n',
+    )
+    render.write(root)
+    for subject in ("constitution", "domain", "working-with-agents", "architecture"):
+        text = (root / f"docs/agents/{subject}.md").read_text()
+        assert "docs/kb" in text
+        assert "docs/adr" not in text
+    assert "just kb-index" in (root / "docs/agents/domain.md").read_text()
+    assert "uv run --project python blueprint gate render" in (root / "docs/agents/agent-briefs.md").read_text()
+    assert not _lines(root)
+
+
 def test_render_writes_every_linked_doc_with_its_values_and_then_the_check_passes(tmp_path: Path) -> None:
     root = _repo(tmp_path)
     changed = render.write(root)
@@ -329,7 +367,7 @@ def test_init_does_not_hide_an_unrelated_missing_module(tmp_path: Path, monkeypa
         apply_plan(root, {"PATH": ""}, hooks=False, beads=False)
 
 
-@pytest.mark.parametrize("blocked", ["new-size-part", "tools", "policy", "npmrc", "pyproject", "hooks", "beads", "mise"])
+@pytest.mark.parametrize("blocked", ["new-size-part", "tools", "npmrc", "pyproject", "hooks", "beads", "mise"])
 def test_init_checks_all_planned_writes_before_mutation(tmp_path: Path, capsys: pytest.CaptureFixture[str], blocked: str) -> None:
     if os.geteuid() == 0:
         pytest.skip("root bypasses mode permissions")
@@ -347,7 +385,6 @@ def test_init_checks_all_planned_writes_before_mutation(tmp_path: Path, capsys: 
     (root / "vite.config.js").write_text("export default {}\n")
     (root / ".npmrc").write_text("engine-strict=false\n")
     (root / "tools").mkdir()
-    (root / "policy").mkdir()
     if blocked == "tools":
         (root / "dotnet").mkdir()
         (root / "dotnet/App.csproj").write_text('<Project Sdk="Microsoft.NET.Sdk" />\n')
@@ -366,7 +403,6 @@ def test_init_checks_all_planned_writes_before_mutation(tmp_path: Path, capsys: 
     target = {
         "new-size-part": ".config/blueprint/guards.just",
         "tools": "tools/check_coverage.py",
-        "policy": "policy/compose.rego",
         "npmrc": ".npmrc",
         "pyproject": "pyproject.toml",
         "hooks": ".config/pre-commit-config.yaml",
@@ -374,7 +410,7 @@ def test_init_checks_all_planned_writes_before_mutation(tmp_path: Path, capsys: 
         "mise": ".config/mise.toml",
     }[blocked]
     restricted = root / target
-    if blocked in {"new-size-part", "tools", "policy", "hooks", "mise"}:
+    if blocked in {"new-size-part", "tools", "hooks", "mise"}:
         restricted = restricted.parent
     elif blocked == "beads":
         restricted = root

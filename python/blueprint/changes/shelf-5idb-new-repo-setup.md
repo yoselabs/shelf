@@ -1,0 +1,3 @@
+- Apply names dependency commands as they start and caps each install or lock at 5 minutes, reporting the killed command on timeout. Blueprint test repos fake installers, and a shared test guard refuses real package installs. Setup preserves existing gate installations and inline TOML tool settings.
+- First setup of a Python package at the repo root supplies strict test and spelling config, measured coverage at the standard floor, cache paths, module ownership, worktree ignores and pins for the generated gate; already adopted repos keep their plans and verdicts.
+- Apply plans and installs the Python and Node gate dev dependencies from release pins, preserving existing declarations and sources.

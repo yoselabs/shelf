@@ -6,7 +6,7 @@ import tomllib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from blueprint import render, shelf_sources, upgrade_steps
+from blueprint import install_process, render, shelf_sources, upgrade_steps
 from blueprint.names import canonical_name
 from blueprint.stack_manifests import python_stack_folder
 
@@ -15,7 +15,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 _PACKAGE = "blueprint"
-_TIMEOUT = 3600
 _SUMMARY = "render: "
 
 
@@ -48,7 +47,7 @@ class Checked:
 
 
 def run_check(argv: tuple[str, ...], *, cwd: Path, env: Mapping[str, str]) -> Checked:
-    done = subprocess.run(argv, cwd=cwd, env=dict(env), capture_output=True, text=True, check=False, timeout=_TIMEOUT)
+    done = install_process.capture(argv, cwd=cwd, env=env)
     return Checked(done.returncode, done.stderr)
 
 

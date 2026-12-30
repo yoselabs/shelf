@@ -20,7 +20,7 @@ library repo -> python/ + typescript/
 - Dependencies point inward: shell → core, never the reverse. Wire in one **composition root**.
 - Banned APIs (clock, random, global state, network in the core): one list, a reason per entry (Python:
   `[tool.ruff.lint.flake8-tidy-imports.banned-api]`).
-- A new edge the map forbids = a design change → ask the owner; edit map and enforcer config together, own commit, record an ADR.
+- A new edge the map forbids = a design change → ask the owner; edit map and enforcer config together, own commit, record the decision in `{{decision_dir}}/`.
 
 ## Where code goes
 

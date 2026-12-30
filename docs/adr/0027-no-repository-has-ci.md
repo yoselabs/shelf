@@ -1,11 +1,11 @@
 ---
 id: 0027
 title: No repository has GitHub Actions CI; the local gate is the gate
-statement: No repository holds GitHub Actions configuration. Done is the local `just check` green on the tree pushed; merges into main go through a pushed integration branch; `gate.no-ci` fails workflows.
+statement: The local gate is the gate; one post-merge image delivery workflow is standard for image-shipping repos (ADR 0044). Other GitHub workflows require an owner-approved exception.
 concerns: [gate, workflow]
 status: accepted
 decided_by: agent
-updated: 2026-12-20
+updated: 2026-12-30
 distilled_into: blueprint gate.no-ci; the pre-push hook running `just check`; the integration-branch working rule below
 ---
 
@@ -13,11 +13,16 @@ distilled_into: blueprint gate.no-ci; the pre-push hook running `just check`; th
 
 ## Decision
 
+- **Amended 2026-12-30 (owner-approved Docker standard, ADR 0044):** a repo that ships an image has one GitHub workflow
+  after merge to main to build, start, scan and publish linux/amd64 images. Fixable high/critical findings block publication
+  unless the owner allows one through with an expiry. The workflow and its automatic `gate.no-ci` allowance are not built
+  in part 1; until they ship, existing workflows still use the per-file exception below. The local gate remains required.
+
 - **Amended 2026-11-23 (owner: "No CI is not a must. It's up to the solution to decide. Home lab needs CI"):** no CI is the default, not a
   ban. A repo that needs a workflow (a deploy, an image build) excuses it per file with an `[[override]] id = "gate.no-ci"`, a scope, a
   reason and an expiry; `gate.no-ci` then passes and names it. The shelf itself still holds none.
 
-- No repository has GitHub Actions configuration: no `.github/workflows/*.yml|yaml`, no composite action under
+- Apart from that image delivery workflow, no repository has GitHub Actions configuration: no `.github/workflows/*.yml|yaml`, no composite action under
   `.github/actions`. This holds for the shelf and for every consumer app.
 - The gate is `just check` (native, one way), run by the pre-push hook on the
   tree being pushed. `just check-all` is run locally before a release tag.
@@ -32,7 +37,7 @@ distilled_into: blueprint gate.no-ci; the pre-push hook running `just check`; th
   `python-range-tested`, `python-ci` and `uv-ci` (the image half of `uv-ci` lives on as `uv-images`), the framework `ci` roles, the
   dockerfile `ship-smoke` row, and the facts read from workflow files (`ships-image`, `deployed`, `scheduled-jobs` are traits the agent
   classifies).
-- Onboarding never creates a workflow.
+- Onboarding creates no workflow until the image delivery implementation in ADR 0044 ships.
 - The macOS-only `stream-proc` probe (libproc through ctypes) runs in the native gate with the other tests.
 
 Why: waiting for CI blocked merges for 5 to 15 minutes after the same gate had already passed locally and in the
@@ -45,6 +50,9 @@ push hook; the owner builds and merges from machines that run it. On 2026-11-20 
 - A per-repo override of the no-CI rule: the policy is the owner's, not each repo's; a repo that wants a workflow asks the owner.
 
 ## History
+
+- 2026-12-30: owner approved the single post-merge image delivery workflow in ADR 0044; the earlier blanket workflow rule
+  is narrowed for repos shipping images. Implementation of that allowance is deferred beyond Docker standard part 1.
 
 - 2026-11-04: decided by the owner for the shelf ("remove ci workflow, I approve it. we don't want to wait for ci").
 - 2026-11-05: the container gate is gone (Docker purged: 10-minute image builds, disk pollution); `just check` runs natively on the Mac, one way. Linux and Windows return later as matrix legs, not gate modes.

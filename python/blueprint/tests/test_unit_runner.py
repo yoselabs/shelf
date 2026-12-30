@@ -1,11 +1,12 @@
 from __future__ import annotations
 
 import json
+from functools import partial
 from typing import TYPE_CHECKING
 
 import pytest
 from coverage import Coverage
-from gate_runner_python.stages import Outcome, Stage
+from gate_runner_python.stages import Outcome, Stage, run_tests
 
 from blueprint import gate_units, unit_runner
 
@@ -22,6 +23,9 @@ def test_worker_coverage_matches_serial_with_subprocesses_and_lanes(
 ) -> None:
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
     monkeypatch.setenv("PYTEST_PLUGINS", "pytest_cov,xdist.plugin")
+    monkeypatch.setenv("GATE_LEASE_ROOT", str(tmp_path / "leases"))
+    monkeypatch.delenv("GATE_RUNNER_POOL_CLAIM", raising=False)
+    idle_machine = partial(run_tests, activity=lambda _cache: 0.0)
     repo.write(
         "pyproject.toml",
         '[project]\nname="app"\nversion="0"\n[tool.pytest.ini_options]\nmarkers=["serial", "quarantine"]\n'
@@ -46,7 +50,7 @@ def test_worker_coverage_matches_serial_with_subprocesses_and_lanes(
         monkeypatch.setenv("EXPECTED_POOL", str(workers))
         config = gate_units.Config((gate_units.Unit("app", ("tests",)),), coverage=mode, floor=60)
         cache = tmp_path / f"cache-{workers}"
-        assert unit_runner.run_units(repo.root, cache, config, ["tests"], [], whole=False, unit_keys=keys) == 0
+        assert unit_runner.run_units(repo.root, cache, config, ["tests"], [], whole=False, unit_keys=keys, execute=idle_machine) == 0
         data = unit_runner.data_file(cache, "app", keys["app"])
         assert data.is_file()
         output = tmp_path / f"report-{workers}.json"

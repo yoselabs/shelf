@@ -7,7 +7,7 @@ from dataclasses import replace
 from datetime import date
 from typing import TYPE_CHECKING
 
-from blueprint import agents_block, agents_docs, audit_clone, concerns, config, waivers
+from blueprint import agents_block, agents_docs, audit_clone, concerns, config, image_exceptions, waivers
 from blueprint.concerns.gate import gate_git
 from blueprint.exemption import DETECTION
 from blueprint.model import REGISTRY, Check, Context, Finding, FixedBy, Profile, Sub, Verdict, not_checked, walk_cache
@@ -112,7 +112,10 @@ def orphan_override_notices(overrides: tuple[Override, ...], row_ids: set[str], 
     return tuple(
         f"override `{o.id}` names no checkpoint this repo runs: renamed, removed or not applicable; delete it"
         for o in {o.id: o for o in overrides}.values()
-        if o.id != DETECTION and o.id not in row_ids and o.id not in skipped_ids
+        if o.id != DETECTION
+        and o.id not in row_ids
+        and o.id not in skipped_ids
+        and not (o.scope and o.id in image_exceptions.rule_ids(row_ids))
     )
 
 
