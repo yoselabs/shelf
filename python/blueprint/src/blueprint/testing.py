@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import exception_cli
+from blueprint import docker_scaffold, exception_cli, image_registry, image_updates
 from blueprint.cli_args import build_parser
 from blueprint.tools import testing_installers
 from blueprint.tools.mise import NO_AUTO_INSTALL
@@ -31,6 +31,18 @@ def _captured_cli(arguments: list[str], invoke: Callable[[], int]) -> subprocess
 def run_exception_cli(repo: Path, words: Sequence[str], today: date) -> subprocess.CompletedProcess[str]:
     arguments = ["exception", *words, "--repo", str(repo)]
     return _captured_cli(arguments, lambda: exception_cli.execute(build_parser("").parse_args(arguments), today))
+
+
+def run_container_cli(words: list[str], resolver: Callable[[str], str]) -> subprocess.CompletedProcess[str]:
+    return _captured_cli(words, lambda: docker_scaffold.command(build_parser("").parse_args(words), resolver))
+
+
+def run_image_update_cli(
+    words: list[str],
+    resolver: Callable[[str], str] = image_registry.resolve,
+    paths: Callable[[Path], list[str]] = image_updates.tracked,
+) -> int:
+    return image_updates.command(build_parser("").parse_args(words), resolver, paths)
 
 
 def run_cli(argv: list[str], *, cwd: Path | None = None) -> subprocess.CompletedProcess[str]:

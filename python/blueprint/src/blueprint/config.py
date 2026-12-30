@@ -5,7 +5,7 @@ import tomllib
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
 
-from blueprint import approval_entry, config_removed, config_step, marker_entry
+from blueprint import approval_entry, config_removed, config_step, image_entry, marker_entry
 from blueprint.config_table import Table
 from blueprint.config_unknown import Unknown, installed_slots, line, unused_agent_keys
 from blueprint.config_waivers import WaiverEntry
@@ -208,6 +208,7 @@ class StateConfig:
     ratchets: tuple[RatchetEntry, ...] = ()
     approvals: tuple[approval_entry.ApprovalEntry, ...] = ()
     markers: tuple[marker_entry.MarkerEntry, ...] = ()
+    image: image_entry.ImageEntry = field(default_factory=image_entry.ImageEntry)
 
 
 def _judgements(t: Table, key: str) -> tuple[JudgementEntry, ...]:
@@ -279,6 +280,7 @@ def parse_state(data: object) -> tuple[StateConfig, list[Unknown]]:
         ),
         approval_entry.read(t),
         marker_entry.read(t),
+        image_entry.read(t.table("image")),
     )
     return state, t.unknown()
 

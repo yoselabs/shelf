@@ -317,7 +317,7 @@ def _recipes(repo: Path, root: Path, *, module: bool, build: str = "", lock: str
     if _has(root, ".dependency-cruiser.cjs", ".dependency-cruiser.js", ".dependency-cruiser.mjs"):
         config = next(n for n in (".dependency-cruiser.cjs", ".dependency-cruiser.js", ".dependency-cruiser.mjs") if (root / n).is_file())
         members = any((p.parent / "package.json").is_file() for p in sorted(root.glob("*/src")))
-        target = "src" if (root / "src").is_dir() else "*/src" if members else "*.js"
+        target = "src" if (root / "src").is_dir() else "./*/src" if members else "./*.js"
         out.append(
             recipe("arch", "dependency-cruiser: the layering rules of the folder's config.", f"depcruise {target} --config {config}")
         )

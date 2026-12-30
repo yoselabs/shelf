@@ -9,6 +9,7 @@ from blueprint.concerns.gate import (
     gate_command,
     gate_git,
     gate_guards,
+    gate_input_names,
     gate_inputs,
     gate_just_comment_paths,
     gate_just_fmt,
@@ -41,6 +42,11 @@ check(
     "docs/blueprint holds no tracked audit baseline (checkpoints.txt) or narrative report: the audit writes nothing tracked (ADR 0018)",
     fix=gate_audit_leftovers.remove_leftovers,
 )(gate_audit_leftovers.audit_leftovers)
+check(
+    gate_input_names.ROW,
+    "every gate input declaration names a live step, beyond the once-recorded historical orphans",
+    fix=gate_inputs.repair_input_names,
+)(gate_inputs.input_names)
 check(
     "gate.step-inputs",
     "every `check` step has inputs: the blueprint default or the repo exception in gate-inputs.toml, so an unaffected commit does no work",
@@ -120,9 +126,12 @@ check("gate.just-script", "a bash recipe is `[script]` under one strict `set scr
 check(
     "gate.just-arg", "a recipe parameter its body compares against fixed words carries an `[arg(pattern=...)]` (a bad value fails at parse)"
 )(gate_arg.arg)
-check("gate.just-shellcheck", "every shebang-bash or `[script]` recipe body passes shellcheck (interpolations replaced by a word)")(
-    gate_shellcheck.shellcheck
-)
+check(
+    "gate.just-shellcheck",
+    "every shell recipe passes shellcheck; line recipes run in separate shells and historical findings only shrink",
+    version=2,
+    fix=gate_shellcheck.freeze,
+)(gate_shellcheck.shellcheck)
 check("gate.code-owned", "every code file belongs to a [[module]], hidden folders included")(gate_code_owned.code_owned)
 check(
     "gate.module-declared",

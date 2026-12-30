@@ -20,6 +20,7 @@ from blueprint import (
     gate_member,
     gate_py,
     guards_gate,
+    image_delivery,
     images_gate,
     module_parts,
     node_gate,
@@ -124,10 +125,10 @@ def _compose(
     pyproject_text: str | None,
     *,
     node: tuple[node_gate.NodePlan, ...],
-    arch: bool,
-    py_folder: str,
     stacks: list[tuple[str, tuple[str, ...]]],
 ) -> tuple[list[Step], list[Part]]:
+    arch = _import_contracts(repo, pyproject_text=pyproject_text)
+    py_folder = _python_folder(repo)
     fixed = [
         images_gate.part(repo, settings=settings),
         workflows_gate.part(repo),
@@ -161,17 +162,7 @@ def _compose(
     return [python_gate.standard(s) for s in expanded], held
 
 
-def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
-    pyproject = None if pyproject_text is None else tomllib.loads(pyproject_text)
-    settings = config.tool(repo, pyproject=pyproject)[0].gate
-    node = node_gate.plans(repo)
-    arch = _import_contracts(repo, pyproject_text=pyproject_text)
-    py_folder = _python_folder(repo)
-    files = code_files.code_files(repo)
-    shell = code_files.listed_from(repo, code_files.SHELL, files)
-    javascript = code_files.listed_from(repo, code_files.NODE, files)
-    stacks = _stack_parts(repo, shell, javascript)
-    ordered, held = _compose(repo, settings, pyproject_text, node=node, arch=arch, py_folder=py_folder, stacks=stacks)
+def _base_recipes(repo: Path, ordered: list[Step], settings: config.GateConfig, py_folder: str) -> str:
     steps = [s.name for s in ordered]
     quick = _preflight_steps(ordered, settings)
     release = _release_gate(repo, settings)
@@ -193,14 +184,28 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
         f"cd {shlex.quote(folder)} && {node_gate.INSTALL}" if folder != "." else node_gate.INSTALL
         for folder in node_gate.install_folders(repo)
     ]
-    base = base.replace("@TOOLS@\n", "".join(f"    {line}\n" for line in installs))
+    return base.replace("@TOOLS@\n", "".join(f"    {line}\n" for line in installs))
+
+
+def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
+    settings = config.tool(repo, pyproject=None if pyproject_text is None else tomllib.loads(pyproject_text))[0].gate
+    node = node_gate.plans(repo)
+    arch = _import_contracts(repo, pyproject_text=pyproject_text)
+    py_folder = _python_folder(repo)
+    files = code_files.code_files(repo)
+    shell = code_files.listed_from(repo, code_files.SHELL, files)
+    javascript = code_files.listed_from(repo, code_files.NODE, files)
+    stacks = _stack_parts(repo, shell, javascript)
+    ordered, held = _compose(repo, settings, pyproject_text, node=node, stacks=stacks)
+    steps = [s.name for s in ordered]
+    release = _release_gate(repo, settings)
+    base = _base_recipes(repo, ordered, settings, py_folder)
     rendered = {f"{FOLDER}/base.just": base + _tasks_recipes(repo)}
     for part in node:
         for path, text in part.files.items():
             rendered[path] = rendered.get(path, "") + text
     rendered.update({**module_parts.standalone(repo), **dev_session.parts(repo)})
     rendered.update({f"{FOLDER}/{p.file}": p.text(capper=gate_py.CAPPER) for p in held})
-    state = config.engine_file(repo)
     if inputs := gate_inputs.table(
         ordered,
         node[0].folder if node else ".",
@@ -208,7 +213,7 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
         node[0].inputs_keys if len(node) == 1 and node[0].module else None,
         node_build=node[0].build if node else "",
         nodes=node,
-        settings_file=config.STATE_FILE if state else "",
+        settings_file=config.STATE_FILE if config.engine_file(repo) else "",
         named={"scripts": _unsuffixed_shell(repo, shell)},
     ):
         rendered[INPUTS_PART] = inputs
@@ -232,6 +237,7 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
         )
     if settings.adr_index and adr_index.files(repo):
         rendered[adr_index.INDEX_PATH] = adr_index.index(repo)
+    rendered.update(image_delivery.files(repo))
     return rendered_header.just_parts(rendered)
 
 
@@ -319,6 +325,7 @@ def _expected(repo: Path, *, pyproject_text: str | None = None) -> dict[str, str
 
 
 def _preflighted(repo: Path, rendered: dict[str, str]) -> None:
+    image_delivery.require_writable(repo)
     rendered_header.require_parts(repo, rendered, _present(repo))
     for name, text in rendered.items():
         target = repo / name
