@@ -1,0 +1,1 @@
+- Supply overridable defaults for the agent docs' decision store, decision index command and render repair command.
