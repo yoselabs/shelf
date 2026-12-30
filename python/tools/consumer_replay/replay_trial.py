@@ -13,6 +13,13 @@ if TYPE_CHECKING:
 
 DIGEST = re.compile(r"^Digest: (\w+)$", re.MULTILINE)
 PLAN_EMPTY = re.compile(r"^State: (?:current|failing)\b.*^\s+nothing to write$", re.MULTILINE | re.DOTALL)
+CLONE_PASSED = re.compile(
+    r"^apply: verify: gate\.clean-clone: fresh-clone gate passed in \d+s"
+    r"(?:, of which queued \d+s)? \(budget \d+s(?:, queue excluded)?\)"
+    r"(?:; warm: \d+ step\(s\) skipped by receipts, not a cold baseline)?"
+    r"(?:; working tree snapshot stages: [^\r\n]+)?$",
+    re.MULTILINE,
+)
 
 
 def run(tree: Path, trial: Trial, env: dict[str, str], *, reused: bool = False) -> ConsumerResult:
@@ -41,14 +48,17 @@ def run(tree: Path, trial: Trial, env: dict[str, str], *, reused: bool = False) 
         result["flags"].append(f"no digest in the first plan (exit {result['steps'][0]['exit']}), nothing could be approved: {lines}")
         return result
     applied = bool(PLAN_EMPTY.search(first or "")) and trial.commands.mode != "upgrade"
+    apply_output = ""
     if not applied:
-        applied = go("apply", (*engine, "apply", "--approve", digest[1], "--repo", ".")) is not None
+        output = go("apply", (*engine, "apply", "--approve", digest[1], "--repo", "."))
+        apply_output = output or ""
+        applied = output is not None
         after = go("plan-after", (*engine, "--repo", ".")) if applied and not result["flags"] else None
         if after is not None and not PLAN_EMPTY.search(after):
             result["flags"].append("plan is not empty after apply")
     if applied:
         result["upgrade_ready"] = upgrade_complete(tree, trial, result, reused=reused)
-        finish(tree, trial, env, result)
+        finish(tree, trial, env, result, apply_output)
     return result
 
 
@@ -62,8 +72,11 @@ def upgrade_complete(tree: Path, trial: Trial, result: ConsumerResult, *, reused
     return not result["flags"] and (reused or any(step["name"] == "apply" for step in result["steps"]))
 
 
-def finish(tree: Path, trial: Trial, env: dict[str, str], result: ConsumerResult) -> None:
+def finish(tree: Path, trial: Trial, env: dict[str, str], result: ConsumerResult, apply_output: str) -> None:
     if trial.commands.mode == "upgrade":
+        return
+    if clone_verdict(trial, result, apply_output):
+        result["check_source"] = "apply-clean-clone"
         return
     if trial.commands.mode == "preview":
         try:
@@ -78,6 +91,22 @@ def finish(tree: Path, trial: Trial, env: dict[str, str], result: ConsumerResult
     result["steps"].append(step)
     if step["exit"]:
         result["flags"].append(failure(command, step, out, trial.consumer.project))
+
+
+def clone_verdict(trial: Trial, result: ConsumerResult, output: str) -> bool:
+    return (
+        trial.commands.mode == "trial"
+        and trial.commands.check == ("just", "check")
+        and not result["flags"]
+        and result.get("upgrade_ready") is True
+        and not (trial.commands.stop and trial.commands.stop.is_set())
+        and any(step["name"] == "plan-after" for step in result["steps"])
+        and all(
+            not step.get("survivors") and (not step["exit"] or (step["name"] == "plan" and step["exit"] in {1, 2}))
+            for step in result["steps"]
+        )
+        and bool(CLONE_PASSED.search(output))
+    )
 
 
 def preview(tree: Path, trial: Trial, env: dict[str, str]) -> tuple[dict[str, object], str]:

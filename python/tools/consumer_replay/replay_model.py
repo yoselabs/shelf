@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, NotRequired, TypedDict
+from typing import TYPE_CHECKING, Literal, NotRequired, TypedDict
 
 if TYPE_CHECKING:
     import threading
@@ -16,6 +16,7 @@ class ConsumerResult(TypedDict):
     causes: NotRequired[list[dict[str, str]]]
     upgrade_reused: NotRequired[bool]
     upgrade_ready: NotRequired[bool]
+    check_source: NotRequired[Literal["apply-clean-clone"]]
 
 
 class Record(TypedDict):
