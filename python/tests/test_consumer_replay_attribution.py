@@ -44,6 +44,7 @@ def test_red_gate_compares_same_commit_without_candidate_redirect(tmp_path: Path
     script = tmp_path / "gate.py"
     script.write_text(
         "import os, pathlib, subprocess, sys\n"
+        "assert os.environ.get('GATE_TEST_PRIORITY') == '1'\n"
         "candidate = pathlib.Path('.replay-state').exists()\n"
         "if not candidate:\n"
         "    assert pathlib.Path('.baseline-ready').exists()\n"
