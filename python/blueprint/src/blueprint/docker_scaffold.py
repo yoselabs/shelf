@@ -18,11 +18,11 @@ if TYPE_CHECKING:
 _SMOKE = """#!/bin/sh
 set -eu
 if [ "$#" -eq 1 ] && [ "$1" = --help ]; then
-    echo 'Usage: deploy/smoke.sh <image-ref>'
+    echo "Usage: $0 <image-ref>"
     exit 0
 fi
 if [ "$#" -ne 1 ] || [ -z "$1" ] || [ "${1#-}" != "$1" ]; then
-    echo 'Usage: deploy/smoke.sh <image-ref>' >&2
+    echo "Usage: $0 <image-ref>" >&2
     exit 2
 fi
 container=$(docker run --detach --pull=never "$1")
@@ -84,10 +84,10 @@ def write(repo: Path, project: Path, context: Path, start: tuple[str, str], reso
     if context not in {project, repo}:
         message = "a spanning build uses the repository root as --context"
         raise ValueError(message)
-    folder = project if context == project else repo / "deploy"
+    folder = project
     dockerfile = folder / "Dockerfile"
     ignore = folder / "Dockerfile.dockerignore"
-    smoke = repo / "deploy/smoke.sh"
+    smoke = folder / "smoke.sh"
     for path in (dockerfile, ignore, smoke):
         if not path.resolve().is_relative_to(repo):
             message = f"output path leaves the repository: {path}"
