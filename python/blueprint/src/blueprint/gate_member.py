@@ -101,7 +101,6 @@ def _member_spelling(folder: Path, member: str, changed: list[str] | None) -> in
 
 
 def lint(folder: Path, member: str, *, changed: bool) -> int:
-    reader = comment_sources.Reader(lambda: comment_sources.python_sources(gate_py.anchor(folder)[0]))
     found = files(folder, member)
     if found is None:
         sys.stderr.write("lint: git cannot list the files of this repository\n")
@@ -110,7 +109,7 @@ def lint(folder: Path, member: str, *, changed: bool) -> int:
     picked = gate_py.changed(folder, [gate_py.everywhere(folder)], gate_py.LINT_CONFIGS, scope="changed") if changed else None
     if picked is not None:
         targets = [f for f in picked if gate_py.under(f, [member]) and f in set(found)]
-    checked = gate_py.judged_ruff(folder, targets, only_these=True, reader=reader) if targets else 0
+    checked = gate_py.judged_ruff(folder, targets, only_these=True) if targets else 0
     laid_out = code_files.laid_out(targets, folder)
     formatted = (
         gate_py.call_tool(
@@ -132,4 +131,4 @@ def lint(folder: Path, member: str, *, changed: bool) -> int:
     spelled = _member_spelling(folder, member, spell_changed)
     top, prefix = gate_py.anchor(folder)
     comments = [path for path in comment_sources.code(top) if gate_py.under(path, [posixpath.normpath(f"{prefix}{member}")])]
-    return checked or formatted or spelled or comment_ban.judge(top, comments, reader=reader)
+    return checked or formatted or spelled or comment_ban.judge(top, comments)

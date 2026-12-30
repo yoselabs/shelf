@@ -216,14 +216,13 @@ class _Readers:
                     continue
 
 
-def analyze(sources: Mapping[str, bytes], *, published: frozenset[Place] | None = None) -> Consumption:
+def analyze(sources: Mapping[str, bytes]) -> Consumption:
     trees, unread = _source_trees(sources)
     texts = tuple(t for path, tree in trees.items() for t in _docstring_texts(path, tree))
     readers = _Readers(texts)
     for path, tree in trees.items():
         readers.walk(path, tree)
-    if published is None:
-        published, _, _ = schema_types.docstrings_of(sources)
+    published, _, _ = schema_types.docstrings_of(sources)
     readers.consumed.update(published)
     return Consumption(texts, frozenset(readers.consumed), frozenset(unread))
 

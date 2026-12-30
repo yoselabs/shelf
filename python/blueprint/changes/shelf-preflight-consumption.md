@@ -1,1 +1,0 @@
-- Reuse one docstring and schema analysis across Ruff configuration groups and comment judging during a read-only lint operation; recompute for changed source mappings and after fixes.

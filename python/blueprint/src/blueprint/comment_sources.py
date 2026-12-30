@@ -1,17 +1,15 @@
 from __future__ import annotations
 
 import subprocess
-from dataclasses import dataclass, replace
+from dataclasses import replace
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 from blueprint import code_files, comment_directives, config, docstring_consumption, floor, schema_types
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping, Sequence
+    from collections.abc import Sequence
     from pathlib import Path
-
-    from blueprint.schema_types import Place
 
 _TIMEOUT = 600.0
 _RENDERED = ".config/blueprint/"
@@ -62,43 +60,8 @@ def code(repo: Path, files: Sequence[str] | None = None) -> dict[str, str]:
     return out
 
 
-def python_sources(repo: Path) -> dict[str, bytes]:
-    return {rel: (repo / rel).read_bytes() for rel, language in code(repo).items() if language == code_files.PYTHON}
-
-
-@dataclass(frozen=True)
-class Analysis:
-    sources: Mapping[str, bytes]
-    read: docstring_consumption.Consumption
-    published: frozenset[Place]
-    held: frozenset[Place]
-    unread: frozenset[str]
-
-    @property
-    def protected(self) -> docstring_consumption.Consumption:
-        return replace(self.read, consumed=self.read.consumed | self.held)
-
-
-def analyze(
-    sources: Mapping[str, bytes],
-    *,
-    schemas: Callable[[Mapping[str, bytes]], tuple[frozenset[Place], frozenset[Place], frozenset[str]]] = schema_types.docstrings_of,
-) -> Analysis:
-    published, held, unread = schemas(sources)
-    return Analysis(dict(sources), docstring_consumption.analyze(sources, published=published), published, held, unread)
-
-
-class Reader:
-    def __init__(self, load: Callable[[], Mapping[str, bytes]], *, analyze: Callable[[Mapping[str, bytes]], Analysis] = analyze) -> None:
-        self.load = load
-        self.analyze = analyze
-        self.analysis: Analysis | None = None
-
-    def get(self, sources: Mapping[str, bytes] | None = None) -> Analysis:
-        if self.analysis is None or (sources is not None and sources != self.analysis.sources):
-            self.analysis = self.analyze(self.load() if sources is None else sources)
-        return self.analysis
-
-
 def consumption(repo: Path) -> docstring_consumption.Consumption:
-    return analyze(python_sources(repo)).protected
+    sources = {rel: (repo / rel).read_bytes() for rel, language in code(repo).items() if language == code_files.PYTHON}
+    read = docstring_consumption.analyze(sources)
+    _, held, _ = schema_types.docstrings_of(sources)
+    return replace(read, consumed=read.consumed | held)
