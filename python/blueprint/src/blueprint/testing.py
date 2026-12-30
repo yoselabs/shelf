@@ -166,6 +166,7 @@ class Repo:
         (self.bin_dir / "bd.remotes").write_text(json.dumps([{"name": r, "url": url} for r in remotes]))
         (self.bin_dir / "bd").write_text(
             "#!/bin/sh\n"
+            'if [ "$1" = --readonly ]; then shift; fi\n'
             f'if [ "$1" = config ]; then cat "{self.bin_dir}/bd.json"; exit 0; fi\n'
             f'if [ "$1" = lint ]; then cat "{self.bin_dir}/bd.lint"; exit {lint_exit}; fi\n'
             f'if [ "$1" = dolt ]; then cat "{self.bin_dir}/bd.remotes"; exit 0; fi\n'

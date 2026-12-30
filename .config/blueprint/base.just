@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=4d948448cdd7d14d: never edit
+# rendered by `blueprint gate render` sha256=546c5a98a8c53791: never edit
 # Rendered by `blueprint gate render` -- never edit this file; `blueprint gate render` rewrites it and `just render` fails on any difference.
 # The base of this repo's gate. The repo's own `justfile` imports it and owns everything else: `check-extra` is the extension point
 # for one more step, and `[tool.blueprint.gate]` in pyproject.toml holds its paths and extra steps. A recipe of the same name replaces one here only
@@ -56,7 +56,7 @@ beads-lint:
         exit 1
     fi
     rc=0
-    for status in open blocked; do BD_DISABLE_METRICS=1 bd lint --status "$status" || rc=1; done
+    for status in open blocked; do BD_DISABLE_METRICS=1 bd --readonly lint --status "$status" || rc=1; done
     exit "$rc"
 
 # What an agent runs before it reports a branch: the gate's quick steps (blueprint, lint-changed, arch, size, stdlib-shadow, scripts, typecheck, arch-scans) at once, so a rule only the gate shows lands in

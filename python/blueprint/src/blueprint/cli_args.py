@@ -72,6 +72,11 @@ def _friction(value: str) -> str:
 
 
 def _verb_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    sync = sub.add_parser("task-sync", help="schedule bounded detached task sync")
+    sync.add_argument("--status", action="store_true", help="report failed or pending task sync")
+    sync.add_argument("--timeout", type=float, default=90, help="seconds per attempt, at most 300")
+    sync.add_argument("--backoff", type=float, default=2, help="initial retry delay, at most 5 seconds")
+    sync.add_argument("--worker", type=Path, help=argparse.SUPPRESS)
     app = sub.add_parser("apply", help="write the plan `blueprint` printed: --approve DIGEST (it stops if the plan changed since)")
     app.add_argument("--approve", metavar="DIGEST", required=True, help="the digest `blueprint` printed")
     app.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
@@ -168,7 +173,7 @@ def _record_steps(steps: argparse._SubParsersAction[argparse.ArgumentParser]) ->
 def build_parser(description: str) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="blueprint", description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
     _bare_args(parser)
-    sub = parser.add_subparsers(dest="command", required=False, metavar="{apply,classify,relay,exception,gate}")
+    sub = parser.add_subparsers(dest="command", required=False, metavar="{apply,classify,relay,exception,gate,task-sync}")
     _verb_parsers(sub)
     _exception_parsers(sub)
     gate = sub.add_parser(

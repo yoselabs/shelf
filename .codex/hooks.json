@@ -34,6 +34,14 @@
           }
         ],
         "matcher": "startup|resume|clear"
+      },
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --project python --frozen blueprint task-sync --status"
+          }
+        ]
       }
     ],
     "UserPromptSubmit": [
@@ -43,6 +51,16 @@
             "command": "bd codex-hook UserPromptSubmit",
             "statusMessage": "Refreshing Beads context",
             "type": "command"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "uv run --project python --frozen blueprint task-sync"
           }
         ]
       }

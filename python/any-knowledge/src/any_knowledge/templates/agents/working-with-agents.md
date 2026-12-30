@@ -20,7 +20,8 @@ Both folders are git-ignored (`agents.worktrees`): no linter, test run or `git a
 
 ## Rules
 
-- Commit and push only on the owner's explicit yes, per request. One yes ≠ a standing yes.
+- Code commit and push only on the owner's explicit yes, per request. One yes ≠ a standing yes.
+- Task sync is always allowed, including under "don't push". Push tasks sooner and more often than code; keep auto-push enabled.
 - Legwork (search, bulk edits, research reading) → Sonnet-class helpers. Judgement and design stay in the main session.
 - Helper brief: the goal, the files, what is ruled out, "do not commit".
 - No TODO files, no `TODO` comments, no markdown task lists.
