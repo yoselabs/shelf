@@ -1,0 +1,120 @@
+name: image
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: image-delivery
+  cancel-in-progress: false
+env:
+  IMAGE: @IMAGE@
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+    env:
+      TAG: sha-${{ github.sha }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+      - uses: docker/setup-docker-action@e43656e248c0bd0647d3f5c195d116aacf6fcaf4 # v4
+        with:
+          daemon-config: |
+            {"features": {"containerd-snapshotter": true}}
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4.4.1
+      - uses: docker/login-action@dbcb813823bdd20940b903addbd779551569679f # v4.6.0
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+      - name: Find published tag
+        id: tag
+        run: |
+          echo "tag=sha-$GITHUB_SHA" >> "$GITHUB_OUTPUT"
+          if docker buildx imagetools inspect "$IMAGE:$TAG" > /dev/null 2> "$RUNNER_TEMP/inspect.err"; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+          else
+            case "$(cat "$RUNNER_TEMP/inspect.err")" in
+              *"not found"*|*"manifest unknown"*) echo "published=false" >> "$GITHUB_OUTPUT" ;;
+              *) cat "$RUNNER_TEMP/inspect.err" >&2; exit 1 ;;
+            esac
+          fi
+      - name: Build once with SBOM
+        if: steps.tag.outputs.published == 'false'
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: @CONTEXT@
+          file: @DOCKERFILE@
+          platforms: linux/amd64
+          sbom: true
+          tags: ${{ env.IMAGE }}:${{ env.TAG }}
+          outputs: type=oci,dest=${{ runner.temp }}/image.tar
+          cache-from: type=registry,ref=${{ env.IMAGE }}:buildcache
+          cache-to: type=registry,ref=${{ env.IMAGE }}:buildcache,mode=max
+          labels: |
+            org.opencontainers.image.source=${{ github.server_url }}/${{ github.repository }}
+            org.opencontainers.image.revision=${{ github.sha }}
+      - name: Smoke run
+        if: steps.tag.outputs.published == 'false'
+        run: |
+          docker load --input "$RUNNER_TEMP/image.tar"
+          sh deploy/smoke.sh "$IMAGE:$TAG"
+      - name: Scan image
+        if: steps.tag.outputs.published == 'false'
+        run: |
+          curl --fail --silent --show-error --location https://github.com/anchore/grype/releases/download/v0.124.0/grype_0.124.0_linux_amd64.tar.gz -o "$RUNNER_TEMP/grype.tar.gz"
+          echo "eac3d7bfde660dcf286c32da3e470e1dd957fe5fe31bf4b32967587b35fb28fe  $RUNNER_TEMP/grype.tar.gz" | sha256sum --check
+          tar -xzf "$RUNNER_TEMP/grype.tar.gz" -C "$RUNNER_TEMP" grype
+          python3 - <<'PY' > "$RUNNER_TEMP/grype.json"
+          import datetime
+          import json
+          entries = @EXCEPTIONS@
+          today = datetime.date.today().isoformat()
+          ignore = [{"vulnerability": e["vulnerability"], "reason": e["reason"]} for e in entries if e["confirmed_on"] <= today <= e["expires"]]
+          print(json.dumps({"ignore": ignore, "check-for-app-update": False}))
+          PY
+          "$RUNNER_TEMP/grype" "docker:$IMAGE:$TAG" --config "$RUNNER_TEMP/grype.json" --fail-on high --only-fixed
+      - name: Publish image
+        if: steps.tag.outputs.published == 'false'
+        run: |
+          if docker buildx imagetools inspect "$IMAGE:$TAG" > /dev/null 2> "$RUNNER_TEMP/publish-inspect.err"; then
+            echo "::error::tag appeared during this build; refusing to overwrite $IMAGE:$TAG"
+            exit 1
+          fi
+          case "$(cat "$RUNNER_TEMP/publish-inspect.err")" in
+            *"not found"*|*"manifest unknown"*) ;;
+            *) cat "$RUNNER_TEMP/publish-inspect.err" >&2; exit 1 ;;
+          esac
+          docker push "$IMAGE:$TAG"
+      - uses: docker/setup-compose-action@54042514f505b273907334ae2b9cdbb9a0213c1a # v2.4.0
+      - name: Publish compose under the image tag
+        run: |
+          if docker buildx imagetools inspect "${IMAGE}-compose:$TAG" > /dev/null 2> "$RUNNER_TEMP/compose-inspect.err"; then
+            exit 0
+          fi
+          case "$(cat "$RUNNER_TEMP/compose-inspect.err")" in
+            *"not found"*|*"manifest unknown"*) ;;
+            *) cat "$RUNNER_TEMP/compose-inspect.err" >&2; exit 1 ;;
+          esac
+          python3 - <<'PY' > "$RUNNER_TEMP/placeholders.env"
+          import pathlib
+          import re
+          text = pathlib.Path('@COMPOSE@').read_text()
+          for name in sorted(set(re.findall(r'\$\{([A-Za-z_][A-Za-z0-9_]*)', text))):
+              print(f'{name}=placeholder')
+          PY
+          docker compose -f @COMPOSE@ --env-file "$RUNNER_TEMP/placeholders.env" publish "${IMAGE}-compose:$TAG" --yes
+      - name: Move main after smoke and scan
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          current=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" -q .sha)
+          if [ "$current" != "$GITHUB_SHA" ]; then echo "main moved to $current; its run publishes main"; exit 0; fi
+          docker buildx imagetools create --tag "$IMAGE:main" "$IMAGE:$TAG"

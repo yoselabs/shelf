@@ -31,6 +31,7 @@ from blueprint import (
     comment_ban,
     config,
     coverage_lint,
+    docker_scaffold,
     escape_ledger,
     exception_cli,
     findings,
@@ -47,6 +48,8 @@ from blueprint import (
     gate_test,
     gate_types,
     guard,
+    image_cli,
+    image_updates,
     import_cycles,
     mise_trust,
     node_lint,
@@ -61,7 +64,7 @@ from blueprint import (
     task_sync,
 )
 from blueprint.cli_args import build_parser
-from blueprint.concerns.gate import gate_audit_leftovers
+from blueprint.concerns.gate import gate_audit_leftovers, gate_inputs
 from blueprint.concerns.layout import structure
 from blueprint.model import REGISTRY, walk_cache
 from blueprint.projects import locate
@@ -90,7 +93,7 @@ def main(argv: list[str] | None = None) -> int:
     valid_concerns = sorted({c.concern for c in REGISTRY})
     if args.bare_concern is not None and args.bare_concern not in valid_concerns:
         parser.error(f"argument --concern: invalid choice: {args.bare_concern!r} (choose from {', '.join(valid_concerns)})")
-    if rest and args.command == "exception":
+    if rest and args.command in {"exception", "image-update", "docker", "image"}:
         parser.error(f"unrecognized arguments: {' '.join(rest)}")
     if rest:
         args.rest = rest
@@ -102,6 +105,8 @@ def main(argv: list[str] | None = None) -> int:
 
 
 def _dispatch(args: argparse.Namespace) -> int:
+    if args.command == "image":
+        return image_cli.command(args, os.environ)
     if args.command is None:
         return _run_named_verb(_bare, args)
     if args.command == "gate":
@@ -187,8 +192,11 @@ def _hook(args: argparse.Namespace) -> int:
 
 def _ratchet(args: argparse.Namespace) -> int:
     repo = args.repo.expanduser().resolve()
-    sizes = structure.measure(coverage_lint.context(repo, os.environ))
-    own = {structure.ROW: sizes} if sizes else {}
+    context = coverage_lint.context(repo, os.environ)
+    sizes = structure.measure(context)
+    own: dict[str, dict[str, int]] = gate_inputs.input_ratchet(context)
+    if sizes:
+        own[structure.ROW] = sizes
     code, lines = ratchet.command(repo, config.state(repo)[0].ratchets, dict(os.environ), lock_it=args.lock, own=own)
     sys.stdout.write("".join(f"{line}\n" for line in lines))
     return code
@@ -359,7 +367,14 @@ _GATE_STEPS = {
 }
 
 
-_VERBS = {"apply": _apply_verb, "classify": _classify, "relay": _relay, "exception": exception_cli.command}
+_VERBS = {
+    "apply": _apply_verb,
+    "classify": _classify,
+    "relay": _relay,
+    "exception": exception_cli.command,
+    "image-update": image_updates.command,
+    "docker": docker_scaffold.command,
+}
 
 
 if __name__ == "__main__":

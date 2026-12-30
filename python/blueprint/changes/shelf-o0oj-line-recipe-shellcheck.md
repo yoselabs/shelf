@@ -1,0 +1,2 @@
+- ShellCheck now checks ordinary just recipe commands in their declared shell, one logical line at a time, with just prefixes and interpolation handled. Apply freezes historical line-recipe findings once through the existing shrink-only ledger engine; later findings fail, and script-recipe findings remain blocking.
+- The generated dependency-cruiser recipe passes its glob as `./*/src` (or `./*.js`), so ShellCheck accepts it.

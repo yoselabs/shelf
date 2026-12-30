@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from blueprint import image_delivery
 from blueprint.model import Context, Finding, FixedBy, failing, passing
 
 _SUFFIXES = {".yml", ".yaml"}
@@ -16,11 +17,13 @@ def actions_files(ctx: Context) -> list[str]:
 
 def no_ci(ctx: Context) -> Finding:
     found = actions_files(ctx)
-    files = [f for f in found if ctx.excused("gate.no-ci", f) is None]
+    files = [f for f in found if not image_delivery.accepted(ctx.repo, f) and ctx.excused("gate.no-ci", f) is None]
     if not found:
         return passing("no .github/workflows or .github/actions configuration")
     if not files:
-        return passing(f'{len(found)} GitHub Actions file(s), each excused by an [[override]] id = "gate.no-ci" with a reason')
+        return passing(
+            f'{len(found)} GitHub Actions file(s), managed image delivery or excused by an [[override]] id = "gate.no-ci" with a reason'
+        )
     return failing(
         f"GitHub Actions configuration: {', '.join(files)}",
         "delete these files: the gate runs locally (pre-push hook, `just check`), never in CI. A duty a workflow carried that is not "

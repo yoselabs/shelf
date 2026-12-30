@@ -5,13 +5,14 @@ import json
 import shlex
 import subprocess
 import sys
+import tomllib
 from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.errors import BlueprintError
 from python.blueprint.tests.apply_plan_support import fake_the_cli_tools
 
-from blueprint import apply_write, escape_scan, findings, floor, rendered_header, shelf_sources, status, upgrade_steps
+from blueprint import apply_write, escape_scan, findings, floor, node_test, render, rendered_header, shelf_sources, status, upgrade_steps
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -57,6 +58,37 @@ def _approve(repo: Repo) -> int:
 
 def _write_plan(repo: Repo) -> int:
     return apply_write.write_plan(repo.root, repo.env, frozenset(), apply_write.Changes({}), {}).code
+
+
+def test_apply_repairs_input_names_after_replacing_the_rendered_step_names(repo: Repo) -> None:
+    repo.write("pyproject.toml", _PY)
+    repo.write("uv.lock", "version = 1\n")
+    repo.write("frontend/package.json", '{"devDependencies":{"vitest":"1"}}')
+    repo.write("frontend/pnpm-lock.yaml", "")
+    repo.declare_module("frontend")
+    render.write(repo.root)
+    base = repo.root / ".config/blueprint/base.just"
+    body = base.read_text().partition("\n")[2].replace("frontend::test", "ui-test")
+    base.write_text(rendered_header.just_parts({".config/blueprint/base.just": body})[".config/blueprint/base.just"])
+    with (repo.root / "justfile").open("a") as handle:
+        handle.write("\nui-test:\n    true\n")
+    repo.write(".config/gate-inputs.toml", 'ui-test = ["contract/*"]\n')
+    repo.commit()
+    applied = apply_write.write_plan(repo.root, repo.env, frozenset(), apply_write.Changes({}), {})
+    assert applied.written
+    inputs = tomllib.loads((repo.root / ".config/gate-inputs.toml").read_text())
+    assert inputs == {"frontend::test": ["contract/*"]}
+    calls: list[list[str]] = []
+    code = node_test.run(
+        repo.root,
+        "frontend",
+        coverage=True,
+        whole=False,
+        changed=["contract/api.json"],
+        execute=lambda command, _where: calls.append(command) or 7,
+    )
+    assert code == 7
+    assert calls == [["pnpm", "exec", "vitest", "run", "--coverage"]]
 
 
 def test_an_apply_that_fails_at_uv_lock_leaves_the_whole_tree_as_it_was(

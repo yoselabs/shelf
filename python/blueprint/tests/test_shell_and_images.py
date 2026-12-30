@@ -266,24 +266,15 @@ def _images(repo: Repo, *, ships: bool = True) -> None:
         repo.write(".config/blueprint.toml", _SHIPS)
 
 
-def test_a_shipped_image_needs_an_updater_and_names_the_file(repo: Repo) -> None:
+def test_a_shipped_image_needs_no_update_bot(repo: Repo) -> None:
     _images(repo)
-    verdict, evidence = _rows(repo)["stack.dockerfile.ship-updater"]
-    assert verdict is Verdict.NOT_SET_UP
-    assert "images/a/Dockerfile" in evidence
-
-
-def test_a_shipped_image_with_an_updater_passes(repo: Repo) -> None:
-    _images(repo)
-    repo.write(".github/dependabot.yml", "updates:\n  - package-ecosystem: docker\n    directory: /images/a\n")
-    assert _rows(repo)["stack.dockerfile.ship-updater"][0] is Verdict.PASSING
+    assert "stack.dockerfile.ship-updater" not in _rows(repo)
 
 
 def test_an_image_nobody_classified_as_shipped_needs_no_updater(repo: Repo) -> None:
     _images(repo, ships=False)
     rows = _rows(repo)
-    assert rows["stack.dockerfile.ship-updater"][0] is Verdict.NOT_APPLICABLE
-    assert "ships-image" in rows["stack.dockerfile.ship-updater"][1]
+    assert "stack.dockerfile.ship-updater" not in rows
     assert "stack.dockerfile.ship-smoke" not in rows
 
 
