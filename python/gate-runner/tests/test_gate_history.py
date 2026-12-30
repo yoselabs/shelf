@@ -13,7 +13,7 @@ from pathlib import Path
 from typing import Protocol, TypedDict
 
 import pytest
-from gate_runner import runlog
+from gate_runner import machine_history, runlog
 from gate_runner.history import RUN, read, top_steps, trend
 from gate_runner.machine_history import MAX_BYTES
 from gate_runner.runlog import KEEP_RUNS, RunLog, open_run
@@ -381,6 +381,37 @@ def test_an_unwritable_machine_history_cannot_change_the_verdict(tmp_path: Path,
     error = capsys.readouterr().err
     assert "runs.jsonl" in error
     assert "File exists" in error
+
+
+def test_concurrent_pool_writers_keep_every_decision(tmp_path: Path) -> None:
+    def record(number: int) -> None:
+        env = {"GATE_DETAIL_DIR": str(tmp_path), "GATE_STEP": f"test-{number}"}
+        assert machine_history.record_pool(env, {"workers": number}) is None
+
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        list(pool.map(record, range(20)))
+    found = machine_history.pools(tmp_path)
+    assert len(found) == 20
+    assert {row["workers"] for row in found} == set(range(20))
+    assert {row["step"] for row in found} == {f"test-{number}" for number in range(20)}
+
+
+@pytest.mark.parametrize("broken", ["missing", "invalid", "unreadable"])
+def test_missing_or_broken_pool_evidence_preserves_the_verdict(tmp_path: Path, capsys: pytest.CaptureFixture[str], broken: str) -> None:
+    target = tmp_path / "runs.jsonl"
+    log = open_run(tmp_path, {"GATE_LOG_ROOT": str(tmp_path / "logs"), "GATE_RUN_HISTORY": str(target)}, argv=["gate"], runner="just")
+    assert log is not None
+    pools = log.folder / "test.pools.jsonl"
+    if broken == "invalid":
+        pools.write_text('{"workers": 2}\nbroken\n{"workers": 3}\n')
+    elif broken == "unreadable":
+        pools.mkdir()
+    _finished(log, ["test"], results={"test": "pass"})
+    row = json.loads(target.read_text())
+    assert row["test_pools"] == ([{"workers": 2}, {"workers": 3}] if broken == "invalid" else [])
+    assert row["verdict"] == "pass"
+    if broken != "missing":
+        assert "test.pools.jsonl" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("lost", ["summary", "detail", "root"])

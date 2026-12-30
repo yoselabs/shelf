@@ -8,6 +8,7 @@ import sys
 import threading
 from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
+from contextlib import nullcontext
 from pathlib import Path
 from types import SimpleNamespace
 from typing import TYPE_CHECKING
@@ -16,6 +17,7 @@ from unittest.mock import Mock
 import pytest
 from gate_runner import Receipts, gate_lease
 from gate_runner.cli import main as gate_main
+from gate_runner.runlog import RunLog
 from gate_runner.runner import RUNNER_IDLE_S
 from gate_runner_python import stages as run_module
 from gate_runner_python.cli import main
@@ -25,7 +27,58 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 _LOWEST_PRIORITY = 19
-pytestmark = pytest.mark.usefixtures("_available_resources")
+pytestmark = pytest.mark.usefixtures("_available_resources", "_private_gate_history")
+
+
+@pytest.mark.parametrize(
+    "case",
+    [(40, None, None, 3, "cpus"), (40, 2, None, 2, "fair share"), (40, None, 8, 3, "cpus"), (2, None, None, 1, "small selection")],
+)
+def test_pool_decisions_reach_machine_history_without_an_output_callback(
+    project: Callable[..., Path],
+    monkeypatch: pytest.MonkeyPatch,
+    case: tuple[int, int | None, int | None, int, str],
+) -> None:
+    functions, share, grow_to, expected, limited = case
+    root = project(a="".join(f"def test_{n}():\n    pass\n" for n in range(functions)))
+    monkeypatch.setattr(os, "getloadavg", lambda: (33.125, 30.0, 20.0))
+    folder = root / "logs"
+    folder.mkdir()
+    target = root / "runs.jsonl"
+    log = RunLog(folder, root, "run", root, ["gate"], "just", machine_path=target)
+    log.plan(["test", "coverage"], {}, {})
+    leases = gate_lease.Leases(root / "leases")
+    with leases.acquire("tests", gate_lease.OwnLimit(7)) if share else nullcontext():
+        for step in ("test", "coverage", "coverage"):
+            env = {
+                **os.environ,
+                "GATE_DETAIL_DIR": str(folder),
+                "GATE_STEP": step,
+                "GATE_TEST_SLOTS": "7",
+                "GATE_RUNNER_TEST_PID": "999999999",
+            }
+            assert _run(root, "test_a.py", workers=4, grow_to=grow_to, env=env).ok
+    log.mark("test", "pass")
+    log.mark("coverage", "pass")
+    log.finish("ok")
+    pools = json.loads(target.read_text())["test_pools"]
+    assert len(pools) == 3
+    assert sorted(pool["step"] for pool in pools) == ["coverage", "coverage", "test"]
+    for pool in pools:
+        assert pool["workers"] == expected
+        assert pool["tests"] == round(functions * 1.5)
+        assert pool["cores"] == (14 if functions > 2 else None)
+        assert pool["load"] == (33.125 if functions > 2 else None)
+        assert pool["fair_share"] == share
+        assert pool["limited_by"] == limited
+
+
+def test_an_unwritable_pool_record_preserves_the_test_result(project: Callable[..., Path], capsys: pytest.CaptureFixture[str]) -> None:
+    root = project(a="def test_a():\n    pass\n")
+    blocked = root / "blocked"
+    blocked.touch()
+    assert _run(root, env={**os.environ, "GATE_DETAIL_DIR": str(blocked)}).ok
+    assert "pool" in capsys.readouterr().err
 
 
 @pytest.mark.parametrize("entry", ["cli", "library"])

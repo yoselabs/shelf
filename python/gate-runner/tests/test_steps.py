@@ -36,7 +36,7 @@ FAKE = textwrap.dedent(
       fail) echo "boom: the reason"; exit 3 ;;
       skip) echo "skipped lint: no file changed" ;;
       wait) [ -n "$GATE_NOTICE_FD" ] && echo "gate-lock: waiting for a slot" >&"$GATE_NOTICE_FD"; echo "quiet log line" ;;
-      env) echo "fd=$GATE_NOTICE_FD id=$GATE_NOTICE_ID"; exit 3 ;;
+      env) echo "fd=$GATE_NOTICE_FD id=$GATE_NOTICE_ID step=$GATE_STEP"; exit 3 ;;
     esac
     """
 )
@@ -385,11 +385,12 @@ def test_a_label_is_one_step_equals_one_label() -> None:
 
 
 def test_a_step_is_told_its_gates_descriptor_and_its_identity_whatever_the_outer_environment_said(fake: str) -> None:
-    done = _steps(fake, "env", GATE_NOTICE_FD="99", GATE_NOTICE_ID="1:2")
+    done = _steps(fake, "env", GATE_NOTICE_FD="99", GATE_NOTICE_ID="1:2", GATE_STEP="outer")
     told = re.search(r"fd=(\d+) id=(\d+:\d+)", done.stderr)
     assert told is not None, done.stderr
     assert told.group(1) != "99"
     assert told.group(2) != "1:2"
+    assert "step=env" in done.stderr
 
 
 def test_a_step_s_plan_cache_never_reaches_the_runner_of_a_test_suite() -> None:

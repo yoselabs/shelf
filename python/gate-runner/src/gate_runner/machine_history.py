@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import fcntl
 import json
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, TYPE_CHECKING
@@ -69,3 +70,38 @@ def record_metrics(env: Mapping[str, str], *, wait: float, ran: int, total: int)
     except OSError as error:
         return Unwritten(str(error))
     return None
+
+
+def record_pool(env: Mapping[str, str], decision: Mapping[str, object]) -> Unwritten | None:
+    if not (folder := env.get("GATE_DETAIL_DIR")):
+        return None
+    try:
+        line = json.dumps({**decision, "step": env.get("GATE_STEP")}) + "\n"
+        with (Path(folder) / "test.pools.jsonl").open("a", encoding="utf-8") as sink:
+            sink.write(line)
+    except (OSError, ValueError, TypeError) as error:
+        return Unwritten(str(error))
+    return None
+
+
+def pools(folder: Path) -> list[dict[str, object]]:
+    target = folder / "test.pools.jsonl"
+    found: list[dict[str, object]] = []
+    try:
+        lines = target.read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return found
+    except (OSError, UnicodeError) as error:
+        sys.stderr.write(f"gate-runner: could not read {target}: {error}\n")
+        return found
+    for number, line in enumerate(lines, start=1):
+        try:
+            value = json.loads(line)
+        except (ValueError, TypeError) as error:
+            sys.stderr.write(f"gate-runner: invalid {target}:{number}; omitting pool decision: {error}\n")
+        else:
+            if isinstance(value, dict):
+                found.append(value)
+            else:
+                sys.stderr.write(f"gate-runner: invalid {target}:{number}; omitting pool decision: not an object\n")
+    return found

@@ -132,6 +132,7 @@ class RunLog:
                 "suites_total": metrics.get("suites_total"),
                 "load": {"start": self.watch.start, "end": self.watch.end, "max": self.watch.top},
                 "test_detail": self.steps.get("test", {}).get("detail"),
+                "test_pools": machine_history.pools(self.folder),
             },
         )
 

@@ -6,6 +6,8 @@ AI-facing only: one line per contract-shape change, arrow notation.
 
 - Optional open/read instrumentation reports malformed rows, undecodable paths or commands and failed log writes with their cause; missing instrumentation remains quiet and check verdicts stay unchanged.
 
+- Machine run records include every `test_pools` sizing decision, with workers, estimated tests, cores, sampled load, nullable fair share, sizing bounds and limiting term; `GATE_STEP` attributes child decisions to their step. Pool evidence failures report a diagnostic and preserve the verdict.
+
 - Lost history, malformed history/detail JSON, unavailable log roots and failed summary or machine-history writes report their path and cause; optional diagnostic failures preserve the check's verdict. Concurrent summary writers use separate temporary files.
 
 - Linux pool RAM: free pages → `MemAvailable`, bounded by cgroup v2 ancestor headroom including reclaimable inactive file cache; missing data falls back to sysconf or other readable bounds. Pool notice says `available RAM`; macOS sizing, CPU caps and concurrent-run fair sharing unchanged.

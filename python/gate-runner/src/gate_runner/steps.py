@@ -65,6 +65,7 @@ def _run_step(
     stop: threading.Event,
     heard: Callable[[], None],
 ) -> tuple[int, bool]:
+    env = {**env, "GATE_STEP": name}
     writing = threading.Lock()
     with log.open("w", encoding="utf-8", errors="replace") as sink:  # lossy-ok: display
 

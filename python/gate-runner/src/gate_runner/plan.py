@@ -60,14 +60,14 @@ def workers(
     return max(1, min(resources.available_cpus, int(resources.ram_gb // ram_per_worker_gb), wanted, cap))
 
 
-def limiter(
+def pool_decision(
     tests: int,
     resources: Resources,
     *,
     cap: int = DEFAULT_CAP,
     per_worker_tests: int = PER_WORKER_TESTS,
     ram_per_worker_gb: float = RAM_PER_WORKER_GB,
-) -> str:
+) -> dict[str, int | float | str | None]:
     terms = {
         "cpus" if resources.fair_share is None else "fair share": resources.available_cpus,
         "ram": int(resources.ram_gb // ram_per_worker_gb),
@@ -76,10 +76,34 @@ def limiter(
     }
     size = workers(tests, resources, cap=cap, per_worker_tests=per_worker_tests, ram_per_worker_gb=ram_per_worker_gb)
     held = next((name for name, value in terms.items() if max(1, value) == size), "floor")
-    shown = ", ".join(f"{name} {value}" for name, value in terms.items())
+    return {
+        "workers": size,
+        "tests": tests,
+        "cores": resources.cpus,
+        "load": resources.load,
+        "fair_share": resources.fair_share,
+        "limited_by": held,
+        "cpu_budget": resources.available_cpus,
+        "ram_workers": terms["ram"],
+        "test_workers": terms["tests"],
+        "cap": cap,
+    }
+
+
+def limiter(
+    tests: int,
+    resources: Resources,
+    *,
+    cap: int = DEFAULT_CAP,
+    per_worker_tests: int = PER_WORKER_TESTS,
+    ram_per_worker_gb: float = RAM_PER_WORKER_GB,
+) -> str:
+    decision = pool_decision(tests, resources, cap=cap, per_worker_tests=per_worker_tests, ram_per_worker_gb=ram_per_worker_gb)
+    cpu = "cpus" if resources.fair_share is None else "fair share"
+    shown = f"{cpu} {decision['cpu_budget']}, ram {decision['ram_workers']}, tests {decision['test_workers']}, cap {cap}"
     return (
-        f"pool: {size} workers for {tests} tests ({shown}; cores {resources.cpus}, load {resources.load:.2f}; "
-        f"available RAM {resources.ram_gb:.1f} GB; limited by {held})"
+        f"pool: {decision['workers']} workers for {tests} tests ({shown}; cores {resources.cpus}, load {resources.load:.2f}; "
+        f"available RAM {resources.ram_gb:.1f} GB; limited by {decision['limited_by']})"
     )
 
 
