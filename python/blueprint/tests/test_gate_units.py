@@ -468,7 +468,7 @@ def _golden_app(repo: Repo) -> None:
     _app(repo)
     repo.write("src/app/ui/rel.py", "from . import view\nfrom .. import core\n")
     repo.write("src/app/ui/page.html", "<p>x</p>\n")
-    repo.write("src/app/plug/__init__.py", "import importlib\n\ndef load(name):\n    return importlib.import_module(name)\n")
+    repo.write("src/app/plug/__init__.py", "import importlib\n\ndef load(name):\n    return importlib.import_module('app.plug.a')\n")
     repo.write("src/app/plug/a.py", "A = 1\n")
     repo.write("src/app/plug/data.sql", "select 1;\n")
     repo.write("tests/ui/test_rel.py", "from app.ui import rel\nfrom app import plug\n\ndef test_rel():\n    assert rel and plug\n")
@@ -678,3 +678,94 @@ def test_reads_skip_bytecode_so_the_key_repeats(repo: Repo) -> None:
 def test_a_reads_glob_that_matches_nothing_is_a_problem(repo: Repo) -> None:
     config = _loose(repo, '[tool.blueprint.test.units.root]\npaths = ["tests/test_a.py"]\nreads = ["fixtures/**"]\n')
     assert any("reads" in p and "fixtures/**" in p and "matches nothing" in p for p in config.problems)
+
+
+@pytest.mark.parametrize(
+    "reference",
+    [
+        "monkeypatch.setattr('app.hidden.VALUE', 1)",
+        "mock.patch('app.hidden.VALUE')",
+        "importlib.util.spec_from_file_location('hidden', 'src/app/hidden.py')",
+        "runpy.run_path('src/app/hidden.py')",
+        "subprocess.run(['python', '-m', 'app.hidden'])",
+        "subprocess.run(['python', 'src/app/hidden.py'])",
+        "open('src/app/hidden.py').read()",
+    ],
+)
+def test_indirect_input_invalidates_receipt(tmp_path: Path, reference: str) -> None:
+    (tmp_path / "tests").mkdir()
+    (tmp_path / "src/app").mkdir(parents=True)
+    hidden = tmp_path / "src/app/hidden.py"
+    hidden.write_text("VALUE = 1\n")
+    (tmp_path / "tests/test_example.py").write_text(reference + "\n")
+    unit = gate_units.Unit("example", ("tests",))
+    before = gate_units.key(tmp_path, unit)
+    assert not before.startswith(gate_units.UNCACHED)
+    hidden.write_text("VALUE = 2\n")
+    after = gate_units.key(tmp_path, unit)
+    assert before != after
+
+
+@pytest.mark.parametrize(
+    "reference",
+    [
+        "open(path)",
+        "runpy.run_path(path)",
+        "importlib.util.spec_from_file_location('x', path)",
+        "subprocess.run(command)",
+        "mock.patch(target)",
+    ],
+)
+def test_unknown_references_never_reuse_unit_receipts(repo: Repo, caplog: pytest.LogCaptureFixture, reference: str) -> None:
+    _app(repo)
+    repo.write("tests/core/test_core.py", reference + "\n")
+    config = gate_units.read_config(repo.root)
+    first = gate_units.keys(repo.root, config)
+    assert first["core"].startswith(gate_units.UNCACHED)
+    assert len(first["core"]) == unit_runner.KEY_LENGTH
+    assert gate_units.keys(repo.root, config)["core"] != first["core"]
+    assert "tests/core/test_core.py:1" in caplog.text
+    cache = {f"{name}:{key}" for name, key in first.items()}
+    assert gate_units.plan(repo.root, config, cached=cache, unit_keys=first) == "tests/core\t\n"
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        "file = tmp_path / 'result'\n    file.read_text()",
+        "file = tmp_path_factory.mktemp('work') / 'result'\n    file.read_bytes()",
+        "open('output', 'w')",
+    ],
+)
+def test_generated_files_do_not_disable_unit_caching(repo: Repo, body: str) -> None:
+    _app(repo)
+    repo.write("tests/core/test_core.py", "def test_output(tmp_path, tmp_path_factory):\n    " + body + "\n")
+    before = _keys(repo)
+    assert not before["core"].startswith(gate_units.UNCACHED)
+    assert _keys(repo) == before
+
+
+def test_python_package_execution_hashes_its_entry_point(repo: Repo) -> None:
+    _app(repo)
+    repo.write("src/app/__main__.py", "VALUE = 1\n")
+    repo.write("tests/core/test_core.py", "import subprocess\nsubprocess.run(['python', '-m', 'app'])\n")
+    before = _keys(repo)
+    assert not before["core"].startswith(gate_units.UNCACHED)
+    repo.write("src/app/__main__.py", "VALUE = 2\n")
+    assert _keys(repo)["core"] != before["core"]
+
+
+def test_parameter_shadowing_does_not_resolve_to_an_unrelated_assignment(repo: Repo) -> None:
+    _app(repo)
+    repo.write("tests/core/test_core.py", "path = 'src/app/core.py'\ndef test_read(path):\n    open(path)\n")
+    assert _keys(repo)["core"].startswith(gate_units.UNCACHED)
+
+
+def test_undeclared_data_read_is_hashed_without_disabling_caching(repo: Repo) -> None:
+    _app(repo)
+    repo.write("data/settings.json", '{"value": 1}')
+    repo.write("tests/core/test_core.py", "from pathlib import Path\nPath('data/settings.json').read_text()\n")
+    before = _keys(repo)
+    assert not before["core"].startswith(gate_units.UNCACHED)
+    repo.write("data/settings.json", '{"value": 2}')
+    assert _keys(repo)["core"] != before["core"]

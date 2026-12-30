@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Test unit receipts include static patch targets, path loaders, Python subprocesses and file reads. Unresolved references run every time and report their source location instead of reusing potentially incomplete receipts.
+
 - `blueprint apply` plans and writes missing `[[module]]` declarations for adopted repos with rule-floor records and no modules, without repeating first adoption. Existing declarations remain unchanged; normal approval and uncommitted-file protections apply.
 - Clarify fixture moves: inline-silencer and banned-construct checks follow ordinary code into `evals/**/fixtures/**` until the move lands on main. Land the move first. Exact renames cannot establish that code is never imported or executed, so the existing guard remains unchanged.
 
