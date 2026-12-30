@@ -1,15 +1,23 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from blueprint import image_registry, image_updates
-from blueprint.model import check, passing
+from blueprint.model import check, failing, passing
 
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
     from blueprint.model import Context, Finding
+
+RESOLVER = "image-resolver"
+
+
+@dataclass(frozen=True)
+class Resolver:
+    resolve: Callable[[str], str]
 
 
 @check(
@@ -21,7 +29,8 @@ if TYPE_CHECKING:
     applies_when="the repository has Dockerfiles or Compose files",
 )
 def current(ctx: Context) -> Finding:
-    return audit_current(ctx, image_registry.resolve, image_updates.tracked)
+    given = ctx.memo.get(RESOLVER)
+    return audit_current(ctx, given.resolve if isinstance(given, Resolver) else image_registry.resolve, image_updates.tracked)
 
 
 def audit_current(
@@ -29,4 +38,6 @@ def audit_current(
 ) -> Finding:
     report = image_updates.audit(ctx.repo, paths(ctx.repo), resolver)
     ctx.notices.extend(report.text.splitlines())
+    if report.updates:
+        return failing(report.text, "ask the owner, then run the `blueprint image-update --approve` command each line prints")
     return passing(report.text)
