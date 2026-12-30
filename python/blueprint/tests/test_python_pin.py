@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint.model import Verdict
 from blueprint.runner import run, run_audit
 
@@ -141,6 +142,29 @@ def test_a_tool_env_matching_the_lock_passes(repo: Repo) -> None:
     _application(repo)
     _installed_tool(repo, {"sqlite-sidecar": "0.2.0", "mytool": "0.1.0", "extra-only-in-env": "9.9"})
     assert _tool_row(repo)[0] is Verdict.PASSING
+
+
+@pytest.mark.parametrize(("folder", "root_lock"), [(".", False), ("backend", False), ("backend", True)])
+def test_the_tool_environment_is_compared_with_the_python_projects_lock(repo: Repo, folder: str, *, root_lock: bool) -> None:
+    repo.write(f"{folder}/pyproject.toml", _TOOL_PYPROJECT)
+    repo.write(f"{folder}/uv.lock", _LOCK)
+    if root_lock:
+        repo.write("uv.lock", _LOCK.replace('version = "0.2.0"', 'version = "0.1.0"'))
+    _installed_tool(repo, {"sqlite-sidecar": "0.1.0"})
+    verdict, evidence, remediation = _tool_row(repo)
+    assert verdict is Verdict.FAILING
+    assert "sqlite-sidecar 0.1.0 (lock 0.2.0)" in evidence
+    assert f"{folder}/uv.lock".removeprefix("./") in remediation
+    assert "uv export" in remediation
+    assert "--locked" in remediation
+    assert "--format requirements.txt" in remediation
+
+
+def test_an_empty_project_lock_cannot_certify_the_tool_environment(repo: Repo) -> None:
+    _application(repo)
+    repo.write("uv.lock", "")
+    _installed_tool(repo, {"sqlite-sidecar": "0.1.0"})
+    assert _tool_row(repo)[0] is Verdict.NOT_CHECKED
 
 
 def test_a_tool_not_installed_on_this_machine_does_not_apply(repo: Repo) -> None:

@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
-from blueprint.concerns.agents import settings_json
+from blueprint import json_layout
 from blueprint.fix import Fix
 
 if TYPE_CHECKING:
@@ -26,6 +26,6 @@ def c8_for_a_test_script(ctx: Context) -> Fix | None:
     def wrap(text: str) -> str:
         loaded = json.loads(text)
         loaded.setdefault("scripts", {})["test"] = f"{_C8_FLAGS} {script}"
-        return json.dumps(loaded, indent=settings_json.json_indent(text), ensure_ascii=False) + ("\n" if text.endswith("\n") else "")
+        return json.dumps(loaded, indent=json_layout.json_indent(text), ensure_ascii=False) + ("\n" if text.endswith("\n") else "")
 
     return Fix(commands=[] if "c8" in deps else [_C8_ADD], edits={"package.json": wrap})

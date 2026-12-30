@@ -5,7 +5,7 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING
 
-from blueprint import code_files, gate_py, protected, toolchain
+from blueprint import code_files, comment_sources, docstring_consumption, gate_py, protected, toolchain
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -42,8 +42,16 @@ def fix(repo: Path) -> int:
         sys.stdout.write("fix: no Python file changed; nothing touched\n")
         return 0
     before = _digests(repo, files)
-    _ruff_pass(repo, ["check", "--fix", "--exit-zero", "--quiet"], files)
-    _ruff_pass(repo, ["format"], files)
+    top, prefix = gate_py.anchor(repo)
+    paths = [f"{prefix}{f}" for f in files]
+    read = comment_sources.consumption(top)
+    try:
+        with docstring_consumption.preserve(top, paths, read):
+            _ruff_pass(repo, ["check", "--fix", *read.unfixable(paths), "--exit-zero", "--quiet"], files)
+            _ruff_pass(repo, ["format"], files)
+    except ValueError as exc:
+        sys.stderr.write(f"fix: {exc}\n")
+        return 1
     left = gate_py.judged_ruff(repo, files, only_these=True)
     touched = [f for f, digest in _digests(repo, files).items() if before.get(f) != digest]
     sys.stdout.write(f"fix: {len(files)} files read, {len(touched)} touched\n")

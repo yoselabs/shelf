@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING
 
 from gate_runner.scope import member_folder
 
-from blueprint import code_files, comment_ban, findings, gate_py, toolchain
+from blueprint import code_files, comment_ban, comment_sources, findings, gate_py, toolchain
 from blueprint.model import toml_table
 from blueprint.tools import codespell as codespell_tool
 from blueprint.tools import ruff as ruff_tool
@@ -130,5 +130,5 @@ def lint(folder: Path, member: str, *, changed: bool) -> int:
     spell_changed = gate_py.changed(folder, [gate_py.everywhere(folder)], gate_py.SPELL_CONFIGS, scope="changed") if changed else None
     spelled = _member_spelling(folder, member, spell_changed)
     top, prefix = gate_py.anchor(folder)
-    comments = [path for path in comment_ban.code(top) if gate_py.under(path, [posixpath.normpath(f"{prefix}{member}")])]
+    comments = [path for path in comment_sources.code(top) if gate_py.under(path, [posixpath.normpath(f"{prefix}{member}")])]
     return checked or formatted or spelled or comment_ban.judge(top, comments)

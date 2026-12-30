@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from blueprint import approvals, comment_ban, comment_frozen
+from blueprint import approvals, comment_ban, comment_frozen, comment_sources
 from blueprint.model import Context, Finding, FixedBy, check, failing, passing
 
 _ID = "stack.comments-banned"
@@ -18,7 +18,7 @@ def judge(ctx: Context) -> Finding:
         return ctx.not_a_repository()
     names = sorted({*listed.modes, *listed.untracked})
     try:
-        hits = comment_ban.scan(ctx.repo, comment_ban.code(ctx.repo, names), records_published=True)
+        hits = comment_ban.scan(ctx.repo, comment_sources.code(ctx.repo, names), records_published=True)
         today = ctx.today or approvals.local_today()
         found = comment_frozen.unfrozen(ctx.repo, comment_ban.over(ctx.repo, hits, today), today)
     except (ValueError, OSError) as exc:

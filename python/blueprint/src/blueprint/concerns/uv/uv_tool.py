@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shlex
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -14,7 +15,6 @@ if TYPE_CHECKING:
 
 _ID = "stack.python-uv.uv-tool"
 _STATEMENT = "an application installed as a uv tool has the dependency versions uv.lock pins"
-_REINSTALL = "uv tool install --reinstall --editable ."
 _INSTALL_RECIPES = ("install", "reinstall", "tool-install", "install-tool")
 
 
@@ -59,8 +59,15 @@ def uv_tool(ctx: Context) -> list[Sub]:
         installed = {}
     if not installed:
         return _single(not_checked(f"could not list the packages of the {name} tool environment"))
-    raw = ctx.toml(uv_files.LOCK).get("package")
-    packages: list[object] = raw if isinstance(raw, list) else []
+    return _compare_tool(ctx, name, installed)
+
+
+def _compare_tool(ctx: Context, name: str, installed: dict[str, str]) -> list[Sub]:
+    lock = ctx.py(uv_files.LOCK)
+    raw = ctx.toml(lock).get("package")
+    if not isinstance(raw, list) or not raw:
+        return _single(not_checked(f"{lock} has no locked packages to compare with the {name} tool environment"))
+    packages: list[object] = raw
     locked = {canonical_name(str(p["name"])): str(p["version"]) for p in packages if isinstance(p, dict) and "name" in p and "version" in p}
     drift = [
         f"{n} {v} (lock {locked[n]})" for n, v in sorted(installed.items()) if n in locked and n != canonical_name(name) and locked[n] != v
@@ -68,10 +75,18 @@ def uv_tool(ctx: Context) -> list[Sub]:
     if not drift:
         return _single(passing(f"the {name} tool environment matches uv.lock ({len(installed)} packages)"))
     step = _reinstall_step(ctx)
+    folder = shlex.quote(ctx.py_folder())
+    reinstall = (
+        "constraints=$(mktemp) && "
+        f"uv export --project {folder} --locked --no-dev --no-emit-project --format requirements.txt "
+        '--output-file "$constraints" && '
+        f'uv tool install --reinstall --editable {folder} --constraints "$constraints"'
+    )
+    exact = f"reinstall from {lock}: `{reinstall}`"
     fix = (
-        f"reinstall the tool: {step} (and keep it running after every lock change)"
+        f"{exact}; update {step} to run this after every lock change"
         if step
-        else f"`{_REINSTALL}` now; add a `just install` recipe running it and a post-merge hook that calls it, so a lock change reinstalls"
+        else f"{exact}; add a `just install` recipe running it and a post-merge hook that calls it, so a lock change reinstalls"
     )
     return _single(
         failing(
