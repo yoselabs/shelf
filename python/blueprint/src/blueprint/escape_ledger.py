@@ -6,7 +6,7 @@ from dataclasses import dataclass, field, replace
 from functools import cached_property
 from typing import TYPE_CHECKING
 
-from blueprint import approvals, constructs, escape_scan, ratchet, setting_moves, setting_record, setting_scan
+from blueprint import approvals, code_files, constructs, escape_scan, ratchet, setting_moves, setting_record, setting_scan
 from blueprint.escape_scan import Key
 from blueprint.tools import floor_biome, floor_pyrefly, floor_ruff, floor_tsc, setting_ignores
 
@@ -135,6 +135,8 @@ def _ceiling(ledger: Ledger, repo: Path, view: View, keys: set[Key]) -> dict[Key
         return dict.fromkeys(old, _ADOPTED)
     count = ledger.at_commit
     held = recorded_counts(ledger.record, text) if text is not None or count is None else count(repo, base, {p for _, p in old.values()})
+    authored = set(code_files.authored([path for _, path in held], repo))
+    held = {key: n for key, n in held.items() if key[1] in authored}
     free = ledger.unbounded(repo, base, held) if text is not None else lambda _key: False
     return {key: _UNBOUNDED if free(key) else held.get(was, 0) for key, was in old.items()}
 

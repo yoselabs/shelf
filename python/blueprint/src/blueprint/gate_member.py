@@ -94,23 +94,7 @@ def format_(folder: Path, member: str) -> int:
 
 
 def _member_spelling(folder: Path, member: str, changed: list[str] | None) -> int:
-    paths = gate_py.spell_paths(folder)
-    found = gate_py.code(folder, code_files.PYTHON, code_files.SHELL, code_files.NODE) or []
-    patterns = gate_py.skip_patterns(folder)
-    roots = [path for path in paths or ["."] if gate_py.under(path, [member])]
-    if any(gate_py.under(member, [path]) for path in paths or ["."]):
-        roots.append(member)
-    targets = [
-        *roots,
-        *(f for f in found if gate_py.under(f, [member]) and not gate_py.walked(f, paths) and not gate_py.skipped(f, patterns)),
-    ]
-    if changed is not None:
-        targets = [
-            f
-            for f in changed
-            if gate_py.under(f, [member]) and (f in set(found) or (gate_py.under(f, paths) and (paths or not f.startswith(".."))))
-        ]
-        targets = [f for f in targets if not gate_py.skipped(f, patterns)]
+    targets = gate_py.spelling_targets(folder, changed, member)
     if not targets:
         return 0
     return gate_py.call_tool([*toolchain.for_stack(uv_tool.LANGUAGE).argv(codespell_tool.NAME, folder), *targets], folder)

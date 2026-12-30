@@ -96,6 +96,8 @@ def test_deps_refuses_warnings_and_keeps_diagnostics(repo: Repo, *, workspace: b
     if workspace:
         repo.write("packages/kept/pyproject.toml", project)
         repo.write("packages/kept/src/kept/__init__.py", "")
+    else:
+        repo.write("src/app.py", "value = 1\n")
     render.write(repo.root)
     scripts = {
         "uv": _STUBS["uv"],

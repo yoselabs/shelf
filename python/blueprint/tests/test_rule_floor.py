@@ -371,7 +371,7 @@ def test_the_pinned_biome_reads_the_base_and_every_finding_is_an_error(repo: Rep
 _FAKE_PNPM = """#!/bin/sh
 case "$2" in
 biome) echo "{\\"diagnostics\\": [$(cat "$FAKE_BIOME")]}"; [ ! -s "$FAKE_BIOME" ] ;;
-tsc) cat "$FAKE_TSC"; exit 2 ;;
+tsc) if [ "$3" = --showConfig ]; then echo '{"files":["src/a.ts"]}'; else cat "$FAKE_TSC"; exit 2; fi ;;
 esac
 """
 _ANY = '{"category": "lint/suspicious/noExplicitAny", "message": "no any", "location": {"path": "src/a.ts", "start": {"line": 1}}}'

@@ -118,7 +118,6 @@
   "setting:importlinter.ignore-imports=blueprint.testing%20->%20blueprint.__main__ python/pyproject.toml": 1,
   "setting:importlinter.ignore-imports=blueprint.tools.biome%20->%20blueprint.config_at python/pyproject.toml": 1,
   "setting:importlinter.ignore-imports=blueprint.tools.pyrefly%20->%20blueprint.config_at python/pyproject.toml": 1,
-  "setting:importlinter.ignore-imports=blueprint.tools.pyrefly%20->%20blueprint.stdlib_shadow python/pyproject.toml": 1,
   "setting:importlinter.ignore-imports=blueprint.tools.ruff%20->%20blueprint.config_at python/pyproject.toml": 1,
   "setting:importlinter.ignore-imports=blueprint.tools.typescript%20->%20blueprint.config_at python/pyproject.toml": 1
 }

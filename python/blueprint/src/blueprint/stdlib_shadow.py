@@ -24,7 +24,6 @@ from __future__ import annotations
 
 import argparse
 import re
-import subprocess
 import sys
 import tomllib
 from datetime import date
@@ -34,30 +33,18 @@ from typing import TYPE_CHECKING
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+from blueprint import code_files, listing
 from blueprint.exemption import Shape
 
 ALLOW_FILE = ".config/stdlib-shadow/allow.toml"
 ROOT = PurePosixPath()
-GIT_TIMEOUT = 60.0
 SCRIPT_DIRS = frozenset({"scripts", "tools", "bin", "src", "tests", "test"})
 SCRIPT_MARK = re.compile(r"""^if\s+__name__\s*==\s*["']__main__["']|^#\s*///\s*script\s*$""", re.MULTILINE)
 NOT_SHADOWS = frozenset({"__main__"})
 
 
-def tracked_python(repo: Path) -> list[str]:
-    done = subprocess.run(
-        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.py"],
-        cwd=repo,
-        capture_output=True,
-        text=True,
-        check=True,
-        timeout=GIT_TIMEOUT,
-    )
-    return sorted({p for p in done.stdout.split("\0") if p and (repo / p).is_file()})
-
-
 def shadows(repo: Path, paths: Sequence[str]) -> dict[str, str]:
-    files = {PurePosixPath(p) for p in paths}
+    files = {PurePosixPath(p) for p in code_files.authored(list(paths), repo)}
     packages = {p.parent for p in files if p.name == "__init__.py"}
 
     def marked(path: PurePosixPath) -> bool:
@@ -112,7 +99,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     args = parser.parse_args(argv)
     allow_file = args.allow or args.repo / ALLOW_FILE
     allow = tomllib.loads(allow_file.read_text(encoding="utf-8")).get("allow", {}) if allow_file.is_file() else {}
-    bad = problems(shadows(args.repo, tracked_python(args.repo)), allow, args.today)
+    bad = problems(shadows(args.repo, listing.tracked_python(args.repo)), allow, args.today)
     for line in bad:
         sys.stderr.write(f"stdlib-shadow: {line}\n")
     return 1 if bad else 0

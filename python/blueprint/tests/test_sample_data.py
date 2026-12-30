@@ -1,6 +1,10 @@
 from __future__ import annotations
 
+import json
+import subprocess
+import sys
 from datetime import date
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
@@ -9,7 +13,20 @@ from blueprint.model import Verdict
 from blueprint.projects import discover
 from blueprint.runner import run
 
-from blueprint import code_files, hidden_files, sample_data, sample_imports
+from blueprint import (
+    code_files,
+    escape_scan,
+    gate_member,
+    gate_py,
+    gate_shell,
+    hidden_files,
+    listing,
+    node_lint,
+    sample_data,
+    sample_imports,
+    size,
+    stdlib_shadow,
+)
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -196,3 +213,232 @@ def test_only_repository_and_manifest_roots_create_sample_positions(repo: Repo) 
     repo.write("backend/pyproject.toml", '[project]\nname = "app"\nversion = "0"\n')
     paths = ["backend/tests/fixtures/x.py", "scratch/tests/fixtures/x.py", "tests/fixtures/x.py"]
     assert code_files.laid_out(paths, repo.root) == [paths[1]]
+
+
+@pytest.mark.parametrize("root", ["", "backend/"])
+@pytest.mark.parametrize("position", ["tests/fixtures", "evals/case/fixtures"])
+@pytest.mark.parametrize("judge", ["size", "shadow", "escapes", "spell", "member-spell", "shell"])
+def test_remaining_judges_skip_only_frozen_evidence(repo: Repo, root: str, position: str, judge: str) -> None:
+    repo.write(root + "pyproject.toml", '[project]\nname = "app"\nversion = "0"\n')
+    bodies = {
+        "size": ("bad.py", "value = 1\n" * 4),
+        "shadow": ("scripts/queue.py", "value = 1\n"),
+        "escapes": ("bad.py", "value = 1  # noqa: F821\n"),
+        "spell": ("bad.md", "re" + "cie" + "ve\n"),
+        "member-spell": ("bad.md", "re" + "cie" + "ve\n"),
+        "shell": ("bad.sh", "#!/bin/sh\necho $1\n"),
+    }
+    name, body = bodies[judge]
+    frozen = f"{root}{position}/{name}"
+    real = f"{root}src/{name}"
+    repo.write(frozen, body)
+
+    def check() -> bool:
+        match judge:
+            case "size":
+                paths = [frozen, *([real] if (repo.root / real).exists() else [])]
+                return bool(size.problems(repo.root, paths, dict.fromkeys(size.KEYS, 2)))
+            case "shadow":
+                return bool(stdlib_shadow.shadows(repo.root, listing.tracked_python(repo.root)))
+            case "escapes":
+                return bool(escape_scan.measure(repo.root))
+            case "spell":
+                return bool(gate_py.spell(repo.root))
+            case "member-spell":
+                return bool(gate_member.lint(repo.root, root.rstrip("/") or ".", changed=False))
+            case _:
+                return bool(gate_shell.shellcheck(repo.root, repo.env, whole=True))
+
+    assert not check()
+    repo.write(real, body)
+    assert check()
+
+
+@pytest.mark.parametrize("folder", [".", "backend"])
+@pytest.mark.parametrize("position", ["tests/fixtures", "evals/case/fixtures"])
+def test_dependency_judge_skips_frozen_imports(repo: Repo, folder: str, position: str) -> None:
+    repo.write(f"{folder}/pyproject.toml", '[project]\nname = "app"\nversion = "0"\ndependencies = []\n')
+    repo.write(f"{folder}/{position}/bad.py", "import frozen_missing_dependency\n")
+    where = repo.root / folder
+    assert gate_py.deptry(where, ["."]) == 0
+    repo.write(f"{folder}/src/bad.py", "import frozen_missing_dependency\n")
+    assert gate_py.deptry(where, ["."]) != 0
+
+
+def test_dependency_excludes_preserve_project_settings(repo: Repo) -> None:
+    repo.write(
+        "pyproject.toml",
+        '[project]\nname = "app"\nversion = "0"\ndependencies = []\n[tool.deptry]\nextend_exclude = ["generated"]\n',
+    )
+    repo.write("tests/fixtures/bad.py", "import frozen_missing_dependency\n")
+    repo.write("generated/bad.py", "import frozen_missing_dependency\n")
+    repo.write("src/good.py", "value = 1\n")
+    assert gate_py.deptry(repo.root, ["."]) == 0
+    repo.write("src/bad.py", "import frozen_missing_dependency\n")
+    assert gate_py.deptry(repo.root, ["."]) != 0
+
+
+@pytest.mark.parametrize("judge", ["spell", "member-spell", "shell", "deptry", "biome", "tsc", "loose-tsc"])
+def test_empty_judge_inputs_never_launch_a_tool(repo: Repo, monkeypatch: pytest.MonkeyPatch, judge: str) -> None:
+    real_process = subprocess.run
+
+    def process(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str] | subprocess.CompletedProcess[bytes]:
+        assert argv[0] == "git"
+        if kwargs.get("text"):
+            return real_process(argv, cwd=str(kwargs["cwd"]), capture_output=True, text=True, check=False, timeout=120)
+        return real_process(argv, cwd=str(kwargs["cwd"]), capture_output=True, check=False, timeout=120)
+
+    monkeypatch.setattr(subprocess, "run", process)
+    match judge:
+        case "spell":
+            assert gate_py.spell(repo.root) == 0
+        case "member-spell":
+            assert gate_member.lint(repo.root, "backend", changed=False) == 0
+        case "shell":
+            assert gate_shell.shellcheck(repo.root, repo.env, whole=True) == 0
+        case "deptry":
+            assert gate_py.deptry(repo.root, ["."]) == 0
+        case "biome":
+            assert not node_lint.biome(repo.root, repo.root, ["biome"], []).lines
+        case "tsc":
+            assert not node_lint.tsc(repo.root, repo.root).lines
+        case _:
+            assert node_lint.loose_tsc(repo.root, []) is None
+
+
+def _node_output(
+    argv: list[str], where: Path, judge: str, paths: tuple[Path, Path], *, configured: bool
+) -> subprocess.CompletedProcess[str]:
+    frozen, real = paths
+    if judge == "biome":
+        assert argv[-1] == "."
+        written = Path(next(arg.removeprefix("--config-path=") for arg in argv if arg.startswith("--config-path=")))
+        config = json.loads(written.read_text(encoding="utf-8"))
+        assert config.get("extends") == ([str(where / "biome.json")] if configured else None)
+        assert config["files"]["includes"][0] == ("..." if configured else "**")
+        assert f"!!{frozen.relative_to(where).parent.as_posix()}/**" in config["files"]["includes"]
+        assert config["files"]["includes"][-1] == f"!!{written.name}"
+        targets = [str(real.relative_to(where))] if real.exists() else []
+        diagnostics = [{"category": "format", "message": "generated config", "location": {"path": str(written)}}]
+        diagnostics += [{"category": "lint/test", "message": "bad", "location": {"path": path}} for path in targets]
+        return subprocess.CompletedProcess(argv, 1, json.dumps({"diagnostics": diagnostics}), "")
+    if judge == "tsc":
+        assert argv == ["pnpm", "exec", "tsc", "--noEmit", "--pretty", "false"]
+        targets = [str(p.relative_to(where)) for p in (frozen, real) if p.exists()]
+    elif "-p" in argv:
+        config = json.loads(Path(argv[argv.index("-p") + 1]).read_text(encoding="utf-8"))
+        targets = config.get("files", [])
+    else:
+        targets = argv
+    bad = [p for p in targets if str(p).endswith("bad.ts")]
+    if judge != "tsc":
+        assert all("fixtures" not in p for p in bad)
+    if not bad:
+        return subprocess.CompletedProcess(argv, 0, "", "")
+    output = "".join(f"{path}(1,1): error TS2322: wrong\n" for path in bad)
+    return subprocess.CompletedProcess(argv, 1, output, "")
+
+
+@pytest.mark.parametrize("layout", [(".", False), (".", True), ("frontend", False), ("frontend", True)])
+@pytest.mark.parametrize("position", ["tests/fixtures", "evals/case/fixtures"])
+@pytest.mark.parametrize("judge", ["biome", "tsc", "loose-tsc"])
+def test_node_judges_skip_frozen_evidence(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, layout: tuple[str, bool], position: str, judge: str
+) -> None:
+    folder, configured = layout
+    repo.write(f"{folder}/package.json", '{"name":"app"}')
+    repo.write(f"{folder}/tsconfig.json", '{"compilerOptions":{"strict":true}}')
+    if configured:
+        repo.write(f"{folder}/biome.json", '{"files":{"includes":["src/**","tests/**","!src/ignored.ts"]}}')
+    repo.write(f"{folder}/README.md", "documentation\n")
+    repo.write(f"{folder}/image.svg", "<svg/>\n")
+    repo.write(f"{folder}/src/ignored.ts", "excluded by biome\n")
+    frozen = f"{folder}/{position}/bad.ts"
+    real = f"{folder}/src/bad.ts"
+    repo.write(frozen, 'const value: number = "wrong";\n')
+    real_process = subprocess.run
+
+    def process(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        if argv[0] not in {"pnpm", "biome", "tsc"}:
+            return real_process(argv, cwd=str(kwargs["cwd"]), capture_output=True, text=True, check=False, timeout=120)
+        return _node_output(argv, Path(str(kwargs["cwd"])), judge, (repo.root / frozen, repo.root / real), configured=configured)
+
+    monkeypatch.setattr(subprocess, "run", process)
+    files = [frozen]
+
+    def check() -> bool:
+        match judge:
+            case "biome":
+                found = node_lint.folder_biome(repo.root, repo.root / folder)
+            case "tsc":
+                found = node_lint.tsc(repo.root, repo.root / folder)
+            case _:
+                found = node_lint.loose_tsc(repo.root, files)
+        return bool(found and (found.failed or found.lines))
+
+    assert not check()
+    repo.write(real, 'const value: number = "wrong";\n')
+    files.append(real)
+    assert check()
+
+
+def _unchanged_commands(*, configured: bool) -> dict[str, list[str]]:
+    spell_targets = ["src", "README.md"] if configured else ["."]
+    return {
+        "spell": [sys.executable, "-m", "codespell_lib", *spell_targets],
+        "member-spell": [sys.executable, "-m", "codespell_lib", *(["src", "src"] if configured else ["src"])],
+        "root-member-spell": [
+            sys.executable,
+            "-m",
+            "codespell_lib",
+            *spell_targets,
+            *(["."] * (not configured)),
+        ],
+        "deptry": ["deptry", ".", "--ignore", "DEP003"],
+        "biome": ["pnpm", "exec", "biome", "ci", "--colors=off", "--reporter=json", "--max-diagnostics=none", "."],
+        "tsc": ["pnpm", "exec", "tsc", "--noEmit", "--pretty", "false"],
+    }
+
+
+@pytest.mark.parametrize("folder", [".", "backend"])
+@pytest.mark.parametrize("judge", ["spell", "member-spell", "root-member-spell", "deptry", "biome", "tsc"])
+@pytest.mark.parametrize("configured", [False, True])
+def test_without_frozen_inputs_tool_commands_are_unchanged(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, folder: str, judge: str, *, configured: bool
+) -> None:
+    manifest = '[project]\nname = "app"\nversion = "0"\n[tool.deptry]\nextend_exclude = ["generated"]\n'
+    if configured:
+        manifest += '[tool.blueprint.gate]\nspell-paths = ["src", "README.md"]\n'
+    repo.write(f"{folder}/pyproject.toml", manifest)
+    repo.write(f"{folder}/package.json", '{"name":"app"}')
+    repo.write(f"{folder}/src/app.py", "value = 1\n")
+    repo.write(f"{folder}/src/app.ts", "export const value = 1;\n")
+    repo.write(f"{folder}/README.md", "spelling\n")
+    if folder != ".":
+        repo.write("tests/fixtures/outside.md", "bad\n")
+    real_process = subprocess.run
+    commands: list[list[str]] = []
+
+    def process(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str] | subprocess.CompletedProcess[bytes]:
+        if argv[0] == "git" and not kwargs.get("text"):
+            return real_process(argv, cwd=str(kwargs["cwd"]), capture_output=True, check=False, timeout=120)
+        if argv[0] == "git":
+            return real_process(argv, cwd=str(kwargs["cwd"]), capture_output=True, text=True, check=False, timeout=120)
+        if "codespell_lib" in argv or judge not in {"member-spell", "root-member-spell"}:
+            commands.append(argv)
+        if not kwargs.get("text"):
+            return subprocess.CompletedProcess(argv, 0, b"", b"")
+        return subprocess.CompletedProcess(argv, 0, '{"diagnostics": []}' if judge == "biome" else "[]", "")
+
+    monkeypatch.setattr(subprocess, "run", process)
+    where = repo.root / folder
+    checks = {
+        "spell": lambda: gate_py.spell(where),
+        "member-spell": lambda: gate_member.lint(where, "src", changed=False),
+        "root-member-spell": lambda: gate_member.lint(where, ".", changed=False),
+        "deptry": lambda: gate_py.deptry(where, [".", "--ignore", "DEP003"]),
+        "biome": lambda: node_lint.folder_biome(repo.root, where).failed,
+        "tsc": lambda: node_lint.tsc(repo.root, where).failed,
+    }
+    assert not checks[judge]()
+    assert commands == [_unchanged_commands(configured=configured)[judge]]

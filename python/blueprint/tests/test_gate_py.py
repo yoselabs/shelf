@@ -199,6 +199,16 @@ def test_spell_reads_the_declared_paths(repo: Repo) -> None:
     assert gate_py.spell(repo.root) != 0
 
 
+@pytest.mark.long
+@pytest.mark.parametrize("form", ["changed", "configured-hidden"])
+def test_spelling_keeps_files_under_hidden_parents(repo: Repo, tmp_path: Path, form: str) -> None:
+    backend = _based_backend(repo, tmp_path)
+    if form == "configured-hidden":
+        repo.write("backend/.codespellrc", "[codespell]\ncheck-hidden = true\n")
+    repo.write(".notes/note.md", "re" + "cie" + "ve\n")
+    assert (gate_py.spell_changed(backend) if form == "changed" else gate_py.spell(backend)) != 0
+
+
 @pytest.mark.parametrize(
     "case",
     [

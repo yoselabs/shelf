@@ -74,7 +74,7 @@ def read_report(
     except (ValueError, KeyError, TypeError):
         return Found(tool, {}, warnings, failed=(done.stderr or done.stdout).strip() or f"exit {done.returncode}")
     paths = [_repo_path(repo, folder, name) for _, name, _, _ in entries]
-    authored = set(code_files.authored(paths, repo)) if tool in {RUFF, PYREFLY} else set(paths)
+    authored = set(code_files.authored(paths, repo)) if tool in {RUFF, PYREFLY, floor_tsc.NAME} else set(paths)
     lines: dict[Key, list[str]] = {}
     for (rule, _, line, message), path in zip(entries, paths, strict=True):
         if path not in authored:

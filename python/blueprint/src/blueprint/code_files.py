@@ -88,6 +88,19 @@ def authored(files: list[str], folder: Path) -> list[str]:
     return [rel for rel in files if sample_data.position(posixpath.normpath(f"{prefix}/{rel}"), roots) is None]
 
 
+def sample_folders(files: list[str], folder: Path) -> list[str]:
+    repo = repository_root(folder)
+    prefix = folder.resolve().relative_to(repo).as_posix()
+    roots = (".", *fixture_roots(repo))
+    return sorted(
+        {
+            posixpath.relpath(found, prefix)
+            for rel in files
+            if (found := sample_data.position(posixpath.normpath(f"{prefix}/{rel}"), roots)) is not None
+        }
+    )
+
+
 def built(repo: Path) -> tuple[str, ...]:
     return tuple(m.build for m in load_state(repo).modules if m.build)
 

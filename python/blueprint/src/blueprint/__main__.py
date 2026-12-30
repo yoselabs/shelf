@@ -166,6 +166,8 @@ def _guard(args: argparse.Namespace) -> int:
 
 
 def _tool_run(args: argparse.Namespace) -> int:
+    if args.tool == "deptry":
+        return gate_py.deptry(Path.cwd(), getattr(args, "rest", []))
     done = findings.run_tool(Path.cwd(), [args.tool, *getattr(args, "rest", [])])
     sys.stdout.write(done.stdout)
     sys.stderr.write(done.stderr)

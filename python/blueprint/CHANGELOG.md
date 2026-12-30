@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Deptry, codespell, inline escapes, shellcheck, size, stdlib-shadow, Biome and TypeScript exclude the same frozen sample-data positions as Ruff and Pyrefly. Empty inputs skip execution; native deptry and Biome exclusions preserve project settings; TypeScript uses the project’s own config and filters fixture diagnostics. Commands stay unchanged when no fixtures are in scope. Real-code silencer counts survive moves into fixtures; secret scanning still reads fixtures.
+
 ## 0.52.0
 
 - Remove the duration test tier: every reached test runs in one pass, including former `long` and `slow` tests. Partial-suite receipt keys expire; there is no slow pass or separate slow receipt. Legacy `test.marks` settings are ignored, reported by `stack.removed-config-keys` and deleted by `blueprint apply`; legacy marker labels stay accepted. Explicit pytest selection remains an override without receipts. Upgrade blueprint, gate-runner and gate-runner-python together; remove custom uses of `--gate-runner-skip-long` and `test-series`.
