@@ -35,7 +35,6 @@ import shutil
 import signal
 import subprocess
 import sys
-import tempfile
 import threading
 import time
 import tomllib
@@ -57,6 +56,7 @@ sys.path.append(str(package_path(Path(__file__).resolve().parents[2], "async-sco
 import consumer_smoke
 import replay_attribution
 import replay_reuse
+import replay_scratch
 import replay_trial
 import stream_proc
 from replay_model import Candidate, Commands, Consumer, ConsumerResult, Kept, Record, Trial
@@ -308,8 +308,9 @@ def _replay_consumer(consumer: Consumer, root: Path, found: Candidate, commands:
     if not (repo / ".git").exists():
         return {"steps": [], "flags": [f"{consumer.name} not found under {root}: replayed on nothing"]}
     consumer_smoke.git(repo, "fetch", "--quiet", "origin", check=False)
-    with tempfile.TemporaryDirectory(prefix="consumer-replay-") as tmp:
+    with replay_scratch.scratch() as tmp:
         tree = Path(tmp) / "tree"
+        consumer_smoke.git(repo, "worktree", "prune", check=False)
         consumer_smoke.git(repo, "worktree", "add", "--detach", str(tree), "origin/main")
         try:
             commit = consumer_smoke.git(tree, "rev-parse", "HEAD").stdout.strip()
@@ -334,7 +335,7 @@ def gate_slots(env: Mapping[str, str], which: Callable[[str], str | None] = shut
 def _replay_apart(consumer: Consumer, root: Path, found: Candidate, commands: Commands, env: dict[str, str]) -> ConsumerResult:
     sys.stdout.write(f"consumer-replay: {consumer.name} ...\n")
     sys.stdout.flush()
-    with tempfile.TemporaryDirectory(prefix="consumer-replay-engine-") as tmp:
+    with replay_scratch.scratch() as tmp:
         own = Path(shutil.copytree(found.path, Path(tmp) / "shelf", symlinks=True, ignore=shutil.ignore_patterns(".venv")))
         try:
             return _replay_consumer(consumer, root, replace(found, path=own), commands, env)
@@ -345,7 +346,7 @@ def _replay_apart(consumer: Consumer, root: Path, found: Candidate, commands: Co
 def replay(shelf: Path, ref: str, consumers: Sequence[Consumer], root: Path, commands: Commands) -> Record:
     stop = commands.stop or threading.Event()
     commands = replace(commands, stop=stop, logs=commands.logs or shelf / RECORD_DIR)
-    with tempfile.TemporaryDirectory(prefix="consumer-replay-shelf-") as tmp, candidate(shelf, ref, Path(tmp) / "shelf") as found:
+    with replay_scratch.scratch() as tmp, candidate(shelf, ref, Path(tmp) / "shelf") as found:
         env = redirect_env(Path(tmp) / "xdg", found.path)
         results: dict[str, ConsumerResult] = {}
         if not redirect_works(env, found, Path(tmp)):

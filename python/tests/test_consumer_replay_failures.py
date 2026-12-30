@@ -13,6 +13,8 @@ from tests.test_consumer_replay import commands, consumers, fake_shelf, run_git
 from tests.test_consumer_smoke import fake_consumer
 from tools.consumer_replay import consumer_replay as cr
 
+pytestmark = pytest.mark.usefixtures("_replay_scratch")
+
 if TYPE_CHECKING:
     from pathlib import Path
 

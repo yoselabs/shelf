@@ -10,6 +10,8 @@ import pytest
 from tests.test_consumer_smoke import fake_consumer
 from tools.consumer_replay import consumer_replay as cr
 
+pytestmark = pytest.mark.usefixtures("_replay_scratch")
+
 ENGINE = """\
 import os, pathlib, re, sys
 assert os.environ.get("GATE_TEST_PRIORITY") == "1"
@@ -343,6 +345,8 @@ def test_consumers_are_replayed_at_the_same_time_each_from_its_own_copy_of_the_c
     assert [record["consumers"][name]["flags"] for name in ("one", "two")] == [[], []]
     assert list(record["consumers"]) == ["one", "two"]
     assert len(set(seen)) == 2
+    assert all(path.parent.parent == Path(os.environ["SHELF_REPLAY_SCRATCH"]) for path in seen)
+    assert all(not path.exists() for path in seen)
 
 
 @pytest.mark.parametrize(("env", "mdatp", "slots"), [({"GATE_SLOTS": "3"}, None, 3), ({}, "found", 2), ({}, None, 5)])

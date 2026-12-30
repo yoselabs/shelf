@@ -2,11 +2,11 @@ from __future__ import annotations
 
 import re
 import subprocess
-import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import consumer_smoke
+import replay_scratch
 import replay_steps
 
 if TYPE_CHECKING:
@@ -79,10 +79,11 @@ def baseline(
 ) -> tuple[dict[str, dict[str, object]], str]:
     steps: dict[str, dict[str, object]] = {}
     problem = ""
-    with tempfile.TemporaryDirectory(prefix="consumer-replay-baseline-") as tmp:
+    with replay_scratch.scratch() as tmp:
         tree = Path(tmp) / "tree"
         added = False
         try:
+            consumer_smoke.git(repo, "worktree", "prune", check=False)
             consumer_smoke.git(repo, "worktree", "add", "--detach", str(tree), commit)
             added = True
             run_baseline(tree, failures, trial, steps=steps, result=result)
