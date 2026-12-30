@@ -22,6 +22,7 @@ from blueprint import (
     receipt_record,
     reconcile,
     setting_record,
+    source_paths,
     upgrade,
     verification,
     waiver_cleanup,
@@ -70,7 +71,7 @@ def _run_fixes(repo: Path, env: Mapping[str, str], diffs: Mapping[str, str], sai
         fixed = row_fixes.apply(repo, row_id, yes=True, env=env)
         noted.mark(row_id)
         said.append(f"apply: {row_id}: {fixed.message}\n")
-        if fixed.applied and setting_record.PATH in fixed.diff:
+        if fixed.applied and any(record in fixed.diff for record in (setting_record.PATH, source_paths.RECORD)):
             said.append(f"{fixed.diff}\n")
         if not fixed.applied:
             return 1

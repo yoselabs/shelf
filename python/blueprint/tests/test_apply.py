@@ -154,19 +154,21 @@ def test_apply_runs_the_listed_fix(repo: Repo, monkeypatch: pytest.MonkeyPatch) 
 
 
 @pytest.mark.parametrize("existing", [False, True])
+@pytest.mark.parametrize("kind", ["settings", "source"])
 def test_full_plan_and_apply_report_frozen_setting_entries(
-    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], *, existing: bool
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], kind: str, *, existing: bool
 ) -> None:
     audit_checks(monkeypatch, "stack.inline-escapes")
     _node_script_project(repo)
-    repo.write("knip.json", '{"ignore": ["historical", "historical"]}')
+    path = "knip.json" if kind == "settings" else "testdata/runtime.py"
+    repo.write(path, '{"ignore": ["historical", "historical"]}' if kind == "settings" else "value: int = 'wrong'\n")
     if existing:
         repo.write(".config/setting-ignores.json", "{}")
     repo.commit()
     repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
     planned = status.judged(repo.root, repo.env, audit=False, concern=None)
     found = status.build(repo.root, repo.env, planned.run, planned.fixable)
-    entry = '"setting:knip.ignore=historical knip.json": 2'
+    entry = '"setting:knip.ignore=historical knip.json": 2' if kind == "settings" else '"source-folder testdata/runtime.py": 1'
     assert entry in status.text(found)
     capsys.readouterr()
     status.apply(repo.root, repo.env, found.digest)
