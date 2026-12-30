@@ -39,13 +39,14 @@ def runs_in_clone(chk: Check) -> bool:
     return chk.audit_only and chk.id not in LIVE_ROWS
 
 
-def clone_head(ctx: Context, dest: Path) -> subprocess.CompletedProcess[str] | None:
+def clone_head(ctx: Context, dest: Path, *, checkout: bool) -> subprocess.CompletedProcess[str] | None:
     return ctx.run_fresh(
         "git",
         "-c",
         f"core.hooksPath={os.devnull}",
         "clone",
         "--quiet",
+        *(() if checkout else ("--no-checkout",)),
         str(ctx.repo),
         str(dest),
         timeout=300,
@@ -57,19 +58,21 @@ def snapshot(ctx: Context, folder: Path) -> bool:
     listed = ctx.listing()
     if listed is None:
         return False
+    cloned = clone_head(ctx, folder, checkout=False)
+    if cloned is None or cloned.returncode != 0:
+        return False
+    if ctx.git("rev-parse", "--verify", "HEAD") is not None:
+        indexed = ctx.run("git", "read-tree", "HEAD", cwd=folder, timeout=300)
+        if indexed is None or indexed.returncode != 0:
+            return False
     for rel in listed.visible:
         source = ctx.path(rel)
         if source.is_symlink() or source.is_file():
             target = folder / rel
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(source, target, follow_symlinks=False)
-    quiet = ("-c", "commit.gpgsign=false", "-c", f"core.hooksPath={os.devnull}", "-c", "user.email=blueprint@invalid")
-    steps = (
-        ("init", "-q"),
-        ("add", "-A"),
-        (*quiet, "-c", "user.name=blueprint", "commit", "--allow-empty", "-qm", "snapshot"),
-    )
-    return all((done := ctx.run("git", *args, cwd=folder, timeout=300)) is not None and done.returncode == 0 for args in steps)
+    added = ctx.run("git", "add", "-A", cwd=folder, timeout=300)
+    return added is not None and added.returncode == 0
 
 
 @contextmanager
@@ -78,7 +81,7 @@ def throwaway(ctx: Context) -> Generator[Context | Finding]:
         if not snapshot(ctx, Path(tmp)):
             yield not_checked(
                 "could not copy the working tree into the throwaway clone the audit-only rows run in",
-                "make `git ls-files` and `git commit` work here",
+                "make `git ls-files`, `git clone` and `git add` work here",
             )
             return
         yield replace(ctx, repo=Path(tmp).resolve(), memo={}, notices=[])

@@ -52,7 +52,7 @@ def fresh_hashes(repo: Path, env: Mapping[str, str]) -> dict[str, str]:
     with tempfile.TemporaryDirectory(prefix="blueprint-classify-") as tmp:
         copy = Path(tmp) / repo.name
         copy.mkdir()
-        if not audit_clone.snapshot(context, copy) or isinstance(init.write_plan(copy, dict(env), frozenset(), None), int):
+        if not audit_clone.snapshot(context, copy) or isinstance(init.render_plan(copy, dict(env), frozenset()), int):
             return {}
         return {rel: sha for rel in recorded if (sha := receipt.digest(copy, rel)) is not None}
 

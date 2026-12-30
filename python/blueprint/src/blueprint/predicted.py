@@ -50,7 +50,7 @@ def judge(
             return _as_it_is(judge_at(repo, env, None))
         in_copy = mise_trust.for_copy(env, repo, copy)
         reconcile.remove(copy, list(reconcile.candidates(repo)))
-        written = init.write_plan(copy, in_copy, taken, None) if context.profile.stacks else []
+        written = init.render_plan(copy, in_copy, taken) if context.profile.stacks else []
         if isinstance(written, int):
             return _as_it_is(judge_at(repo, env, None))
         memory = Answers()
