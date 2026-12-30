@@ -5,6 +5,9 @@
 - Module build exclusions share one proof across code inventory, comment policy and hidden-file checks. Unproved,
   source-overlapping or symlinked claims keep their files visible and fail `gate.module-declared`.
 
+- A `detection` approval now affects stack detection only. It no longer turns a folder into sample data, so lint
+  floors, frozen settings and inline-silencer rules apply inside it.
+
 - Test unit receipts include static patch targets, path loaders, Python subprocesses and file reads. Unresolved references run every time and report their source location instead of reusing potentially incomplete receipts.
 
 - `blueprint apply` plans and writes missing `[[module]]` declarations for adopted repos with rule-floor records and no modules, without repeating first adoption. Existing declarations remain unchanged; normal approval and uncommitted-file protections apply.

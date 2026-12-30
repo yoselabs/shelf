@@ -67,7 +67,7 @@ def sample_only(repo: Path, keys: Iterable[Key]) -> frozenset[Key]:
 
 def read(repo: Path, files: FileListing | None = None) -> Counter[Key]:
     found = paths(repo) if files is None else sorted({*files.tracked, *files.untracked})
-    skipped = fixtures(repo, approvals.local_today())
+    skipped = fixtures(repo)
     out: Counter[Key] = Counter()
     for name in found:
         if _holds_settings(name, skipped) and (repo / name).is_file():
