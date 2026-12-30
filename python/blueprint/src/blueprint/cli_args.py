@@ -171,6 +171,7 @@ def _file_steps(
 def _folder_steps(steps: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
     for name, text in (
         ("folder-lint", "the linter, the rule floor and the comment ban over one module folder (`just ui-lint`)"),
+        ("folder-openapi", "regenerate and check the Node folder OpenAPI artifact"),
         ("folder-types", "the type checker over one module folder (`just ui-types`)"),
     ):
         step = steps.add_parser(name, help=text)

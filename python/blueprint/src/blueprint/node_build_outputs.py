@@ -66,8 +66,8 @@ def _node_output_proof(repo: Path) -> _OutputProof:
     folders = {m.path for m in load_state(repo).modules if m.stack == NODE} if modules else set()
     if modules:
         folders.update(p.folder for p in projects.discover(repo) if NODE in p.languages)
-    planned = node_gate.plan(repo) if modules else None
-    problems = {m.path: reason for m in modules if (reason := _node_output_problem(repo, m, folders, planned)) is not None}
+    planned = {p.folder: p for p in node_gate.plans(repo)} if modules else {}
+    problems = {m.path: reason for m in modules if (reason := _node_output_problem(repo, m, folders, planned.get(m.path))) is not None}
     proof = _OutputProof(tuple(m.build for m in modules if m.path not in problems), problems)
     if memo is not None:
         memo["output-proof", repo] = proof

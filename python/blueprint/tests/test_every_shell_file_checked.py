@@ -1,12 +1,15 @@
 from __future__ import annotations
 
 import shutil
+import subprocess
 import tomllib
 from datetime import date
 from fnmatch import fnmatchcase
 from typing import TYPE_CHECKING
 
 import pytest
+from blueprint.model import Verdict
+from blueprint.runner import run
 from blueprint.testing import run_cli
 
 from blueprint import floor, gate_shell, render
@@ -17,7 +20,36 @@ if TYPE_CHECKING:
 _BAD = "#!/usr/bin/env bash\necho $1\n"
 
 
-@pytest.mark.parametrize("path", ["tools/hooks/run.sh", ".hsh/run.sh", "tools/hooks/pre-commit"])
+@pytest.mark.parametrize("path", ["deploy/tests/backup.bats", "deploy/tests/backup.sh", "deploy/backup_test.sh"])
+def test_deploy_tests_are_linted_and_run_by_the_rendered_gate(repo: Repo, path: str) -> None:
+    body = "@test 'backup' { false; }\n" if path.endswith(".bats") else "#!/bin/sh\nset -eu\nexit 1\n"
+    repo.write(path, body)
+    render.write(repo.root)
+    assert '"shell-test"' in (repo.root / ".config/blueprint/base.just").read_text()
+    repo.write_executable("../bin/uv", '#!/bin/sh\nexec "$@"\n')
+    repo.write_executable("../bin/bats", "#!/bin/sh\nexit 1\n")
+    failed = subprocess.run(["just", "shell-test"], cwd=repo.root, env=repo.env, capture_output=True, text=True, check=False, timeout=30)
+    assert failed.returncode != 0
+    assert path in failed.stderr + failed.stdout
+    repo.write(path, "@test 'backup' { true; }\n" if path.endswith(".bats") else "#!/bin/sh\nset -eu\nexit 0\n")
+    repo.write_executable("../bin/bats", "#!/bin/sh\nexit 0\n")
+    passed = subprocess.run(["just", "shell-test"], cwd=repo.root, env=repo.env, capture_output=True, text=True, check=False, timeout=30)
+    assert passed.returncode == 0, passed.stdout + passed.stderr
+    row = next(r for r in run(repo.root, concern="stack", env=repo.env).rows if r.id == "stack.shell.tests")
+    assert row.verdict is Verdict.PASSING
+
+
+@pytest.mark.parametrize(
+    "path",
+    [
+        "tools/hooks/run.sh",
+        ".hsh/run.sh",
+        "tools/hooks/pre-commit",
+        "deploy/tests/backup.bats",
+        "deploy/tests/backup.sh",
+        "deploy/backup_test.sh",
+    ],
+)
 def test_shellcheck_reads_the_file(repo: Repo, capfd: pytest.CaptureFixture[str], path: str) -> None:
     if not shutil.which("shellcheck"):
         pytest.skip("shellcheck is not installed")

@@ -27,8 +27,10 @@ from blueprint import (
     own_recipes,
     parts_folder,
     python_gate,
+    render_imports,
     render_invocation,
     rendered_header,
+    shell_tests,
     step_parts,
     values,
     workflows_gate,
@@ -44,13 +46,8 @@ from blueprint.tools import importlinter as importlinter_tool
 FOLDER = parts_folder.FOLDER
 _TEMPLATES = Path(__file__).resolve().parent / "just"
 INPUTS_PART = f"{FOLDER}/step-inputs.toml"
-_SETTING = "set allow-duplicate-recipes"
-_HEADER = (
-    "# The gate runner is just (ADR 0023), pinned as the `rust-just` dev dependency: `uv run just check`.\n"
-    'set shell := ["bash", "-euo", "pipefail", "-c"]\n'
-)
 
-_STACKS = {
+_STACKS: dict[str, tuple[str, tuple[str, ...]]] = {
     "python-uv": ("python", ("lint-changed", "typecheck", "deps", "test", "stdlib-shadow", "dep-audit")),
     "python": ("python", ("lint-changed", "typecheck", "deps", "test", "stdlib-shadow")),
     "shell": ("shell", ("scripts",)),
@@ -72,7 +69,7 @@ _COMMON_STEPS = ("blueprint", "secrets")
 def _stack_parts(repo: Path, shell: list[str] | None, javascript: list[str] | None) -> list[tuple[str, tuple[str, ...]]]:
     found = [_STACKS[s] for s in detect_stacks(repo, load_state(repo).skip) if s in _STACKS and s != "shell"]
     if shell or workspace_init.wanted(repo, _python_folder(repo)):
-        found.append(_STACKS["shell"])
+        found.append(("shell", shell_tests.steps(repo, _STACKS["shell"][1], load_state(repo).skip)))
     if gate_js.loose_from(repo, javascript):
         found.append(_STACKS["js"])
     seen: dict[str, tuple[str, ...]] = {}
@@ -127,7 +124,7 @@ def _compose(
     settings: config.GateConfig,
     pyproject_text: str | None,
     *,
-    node: node_gate.NodePlan | None,
+    node: tuple[node_gate.NodePlan, ...],
     stacks: list[tuple[str, tuple[str, ...]]],
 ) -> tuple[list[Step], list[Part]]:
     arch = _import_contracts(repo, pyproject_text=pyproject_text)
@@ -144,7 +141,7 @@ def _compose(
         *step_parts.generated(generated),
         *step_parts.declared(declared),
     ]
-    node_steps = [_template_step(s, node.folder, whole=node.whole.get(s)) for s in node.steps] if node else []
+    node_steps = [_template_step(s, part.folder, whole=part.whole.get(s)) for part in node for s in part.steps]
     composed = [
         *(_template_step(s) for s in _COMMON_STEPS),
         *(
@@ -185,15 +182,14 @@ def _base_recipes(repo: Path, ordered: list[Step], settings: config.GateConfig, 
     base = base.replace("@SCRIPT_INTERPRETER@", "" if own_script else f"{gate_graph.SCRIPT_INTERPRETER}\n\n")
     installs = [
         f"cd {shlex.quote(folder)} && {node_gate.INSTALL}" if folder != "." else node_gate.INSTALL
-        for folder in node_gate.node_folders(repo)
-        if (repo / folder / node_gate.LOCKFILE).is_file()
+        for folder in node_gate.install_folders(repo)
     ]
     return base.replace("@TOOLS@\n", "".join(f"    {line}\n" for line in installs))
 
 
 def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
     settings = config.tool(repo, pyproject=None if pyproject_text is None else tomllib.loads(pyproject_text))[0].gate
-    node = node_gate.plan(repo)
+    node = node_gate.plans(repo)
     arch = _import_contracts(repo, pyproject_text=pyproject_text)
     py_folder = _python_folder(repo)
     files = code_files.code_files(repo)
@@ -205,22 +201,24 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
     release = _release_gate(repo, settings)
     base = _base_recipes(repo, ordered, settings, py_folder)
     rendered = {f"{FOLDER}/base.just": base + _tasks_recipes(repo)}
-    if node:
-        rendered.update(node.files)
+    for part in node:
+        for path, text in part.files.items():
+            rendered[path] = rendered.get(path, "") + text
     rendered.update({**module_parts.standalone(repo), **dev_session.parts(repo)})
     rendered.update({f"{FOLDER}/{p.file}": p.text(capper=gate_py.CAPPER) for p in held})
     if inputs := gate_inputs.table(
         ordered,
-        node.folder if node else ".",
+        node[0].folder if node else ".",
         py_folder,
-        node.inputs_keys if node and node.module else None,
-        node_build=node.build if node else "",
+        node[0].inputs_keys if len(node) == 1 and node[0].module else None,
+        node_build=node[0].build if node else "",
+        nodes=node,
         settings_file=config.STATE_FILE if config.engine_file(repo) else "",
         named={"scripts": _unsuffixed_shell(repo, shell)},
     ):
         rendered[INPUTS_PART] = inputs
     for name, _ in stacks:
-        text = (_TEMPLATES / f"{name}.just").read_text()
+        text = shell_tests.template(repo, name, (_TEMPLATES / f"{name}.just").read_text(), load_state(repo).skip)
         text = gate_py.python_template(text, repo / py_folder)
         rendered[f"{FOLDER}/{name}.just"] = text + (
             "\n" + (_TEMPLATES / "python_arch.just").read_text() if name == "python" and arch else ""
@@ -232,7 +230,11 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
     for index, folder in enumerate(python_gate.folders(repo, load_state(repo).skip)[1:], 2):
         rendered[python_gate.part_path(index)] = python_gate.template(repo, folder, index, _TEMPLATES)
     if workspace_init.wanted(repo, py_folder):
-        rendered[workspace_init.PATH] = workspace_init.render(py_folder, node_gate.install_folders(repo))
+        rendered[workspace_init.PATH] = workspace_init.render(
+            py_folder,
+            node_gate.install_folders(repo),
+            node_inputs={folder: node_gate.install_files(repo, folder) for folder in node_gate.install_folders(repo)},
+        )
     if settings.adr_index and adr_index.files(repo):
         rendered[adr_index.INDEX_PATH] = adr_index.index(repo)
     rendered.update(image_delivery.files(repo))
@@ -309,14 +311,6 @@ def justfile_name(repo: Path) -> str:
     return _justfile(repo).relative_to(repo).as_posix()
 
 
-def _imports(name: str) -> str:
-    return f"import '{name}'"
-
-
-def _root_parts(rendered: dict[str, str]) -> list[str]:
-    return [name for name in rendered if name.endswith(".just") and "/" not in name.removeprefix(f"{FOLDER}/")]
-
-
 def preflight(repo: Path, *, pyproject_text: str | None = None) -> dict[str, str]:
     with walk_cache():
         rendered = _expected(repo, pyproject_text=pyproject_text)
@@ -346,8 +340,7 @@ def _preflighted(repo: Path, rendered: dict[str, str]) -> None:
     justfile = _justfile(repo)
     existing = justfile.read_text() if justfile.is_file() else ""
     moved = _legacy_imports(existing)
-    root_parts = _root_parts(rendered)
-    if moved != existing or not existing or _SETTING not in moved or any(_imports(name) not in moved for name in root_parts):
+    if moved != existing or render_imports.with_parts(moved, rendered) != existing:
         agents_docs.require_writable(repo, justfile.relative_to(repo).as_posix())
     if agents_block.drift(repo) or values.drift(repo):
         agents_docs.require_writable(repo, agents_block.FILE)
@@ -379,21 +372,11 @@ def write(repo: Path, taken: frozenset[str] = frozenset()) -> list[str]:
         justfile.write_text(moved)
         existing = moved
         changed.append(justfile.name)
-    updated = with_imports(existing, rendered)
+    updated = render_imports.with_parts(existing, rendered)
     if updated != existing:
         justfile.write_text(updated)
         changed.append(justfile.name)
     return changed + agents_block.write(repo) + agents_docs.write(repo, taken) + values.write(repo)
-
-
-def with_imports(existing: str, rendered: dict[str, str]) -> str:
-    lines = [] if existing else [_HEADER]
-    if _SETTING not in existing:
-        lines.append(_SETTING)
-    lines += [_imports(name) for name in _root_parts(rendered) if _imports(name) not in existing]
-    if not lines:
-        return existing
-    return "\n".join(lines).rstrip("\n") + "\n" + ("\n" + existing if existing else "")
 
 
 def _legacy_imports(text: str) -> str:
@@ -430,15 +413,21 @@ def _drift(repo: Path, rendered: dict[str, str] | None) -> list[str]:
     found += [f"  {line}" for line in (*agents_block.drift(repo), *agents_docs.drift(repo), *values.drift(repo))]
     justfile = _justfile(repo)
     text = justfile.read_text() if justfile.is_file() else ""
-    found += [f"  {justfile.name}: does not {_imports(name)}" for name in _root_parts(rendered) if _imports(name) not in text]
+    if render_imports.without_obsolete(text, rendered) != text:
+        found.append(f"  {justfile.name}: imports a part no stack renders")
+    found += [
+        f"  {justfile.name}: does not {render_imports.statement(name)}"
+        for name in render_imports.root_parts(rendered)
+        if render_imports.statement(name) not in text
+    ]
     for folder in module_parts.own_folders(repo):
         own = repo / node_gate.module_justfile(folder)
         if not own.is_file():
             found.append(f"  {node_gate.module_justfile(folder)}: missing (`blueprint gate render` creates it)")
         elif node_gate.module_import(folder) not in own.read_text():
             found.append(f"  {node_gate.module_justfile(folder)}: does not `{node_gate.module_import(folder)}`")
-    if _SETTING not in text:
-        found.append(f"  {justfile.name}: does not `{_SETTING}` (a recipe of its own could not replace a base one)")
+    if render_imports.SETTING not in text:
+        found.append(f"  {justfile.name}: does not `{render_imports.SETTING}` (a recipe of its own could not replace a base one)")
     return found
 
 

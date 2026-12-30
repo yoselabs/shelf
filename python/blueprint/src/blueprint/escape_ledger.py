@@ -147,6 +147,7 @@ class Judged:
     new_rules: tuple[str, ...] = ()
     total: int = 0
     recorded: bool = False
+    skipped: tuple[str, ...] = ()
 
     @property
     def problems(self) -> tuple[str, ...]:
@@ -156,7 +157,7 @@ class Judged:
 def setting_adoption(repo: Path, base: str, text: str | None, keys: set[Key]) -> dict[Key, int]:
     held = recorded_counts(SETTINGS.record, text) if text is not None else {}
     tools = {rule.split(".", 1)[0] for rule, _ in held}
-    wanted = {key for key in keys if key[0].split(".", 1)[0] in setting_ignores.NEW_TOOLS - tools}
+    wanted = {key for key in keys if key[0].split(".", 1)[0] in setting_ignores.NEW_TOOLS - tools or "=code:" in key[0]}
     historical = setting_scan.at_commit(repo, base, {path for _, path in wanted})
     return {key: historical[key] for key in wanted if historical[key]}
 
@@ -205,6 +206,7 @@ def judge(repo: Path, today: date, ledger: Ledger = SILENCERS, view: View | None
                 granted[f"hadolint-ignore:{rule.partition('=')[2]}", path] = count
     path = repo / ledger.record
     written = recorded_counts(ledger.record, path.read_text(encoding="utf-8")) if path.is_file() else {}
+    skipped = setting_scan.skipped(repo, view.files) if ledger is SETTINGS else {}
     history = view.history or History(repo)
     relocated = ledger.relocated(repo, history.base, history.moved) if history.base else {}
     free = ledger.exempt(repo, {*written, *granted, *relocated})
@@ -216,13 +218,19 @@ def judge(repo: Path, today: date, ledger: Ledger = SILENCERS, view: View | None
         for key, n in sorted(granted.items())
         if ledger.owns(key[0]) and key not in free and n > found[key] and view.holds(key)
     )
-    plain = Judged(debt, stale=unused, total=found.total(), recorded=path.is_file())
+    plain = Judged(debt, stale=unused, total=found.total(), recorded=path.is_file(), skipped=tuple(skipped.values()))
     if history.base is None:
         if not debt and not written:
             return plain
         return replace(plain, grown=("no base to compare with (no default branch or upstream): fetch it",))
-    compared = _compare(repo, ledger, replace(view, history=history, relocated=relocated), debt, written)
-    return replace(compared, stale=compared.stale + unused, total=plain.total, recorded=plain.recorded)
+    compared = _compare(
+        repo,
+        ledger,
+        replace(view, history=history, relocated=relocated),
+        debt,
+        written,
+    )
+    return replace(compared, stale=compared.stale + unused, total=plain.total, recorded=plain.recorded, skipped=plain.skipped)
 
 
 def _compare(repo: Path, ledger: Ledger, view: View, debt: dict[Key, int], written: dict[Key, int]) -> Judged:
@@ -290,6 +298,7 @@ def command(repo: Path, today: date, *, lock_it: bool) -> tuple[int, list[str]]:
     for ledger, what in LEDGERS:
         try:
             judged = judge(repo, today, ledger=ledger)
+            lines.extend(f"escapes: {note}" for note in judged.skipped)
             if lock_it and lock(repo, judged, ledger):
                 lines.append(f"escapes: {ledger.record} holds {sum(judged.debt.values())} {what} in {len(judged.debt)} (rule, file) pairs")
                 continue
@@ -299,6 +308,11 @@ def command(repo: Path, today: date, *, lock_it: bool) -> tuple[int, list[str]]:
         if problems:
             refused = [f"escapes: refused, {ledger.record} only shrinks"] if lock_it else []
             code, lines = 1, [*lines, *refused, *(f"escapes: {p}" for p in problems)]
+            if ledger is SETTINGS:
+                lines.append(
+                    "escapes: new settings require owner approval: "
+                    "blueprint exception add approval <rule> --file <file> --count <n> --reason <why>"
+                )
         else:
             lines.append(f"escapes: {judged.total} {what}, none above the record")
     return code, lines

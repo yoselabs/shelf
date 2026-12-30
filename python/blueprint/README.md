@@ -366,6 +366,18 @@ The engine finds each stack's root, from its manifest at the repo root or one fo
 - `blueprint gate render` writes each Python recipe with `[working-directory('backend')]`, and the repo-level recipes (`check`, `steps`,
   `blueprint`, `secrets`, `guard`, `preset`, `render`) as `uv run --project backend ...` from the root, so the root justfile stays the one
   entry. The node recipes already run in their folder (`cd frontend && ...`). A stack at the root renders what it always did, byte for byte.
+- Node `openapi` checks generated OpenAPI: a declared Node package with both `openapi.json` and a package script named
+  `openapi` runs `pnpm run openapi` in that package after the locked install. The script must regenerate the file in place without
+  a database or listening server. Different bytes or a failed script fail the step, naming the regeneration command from the repo root
+  (for example, `pnpm --dir server run openapi`). The gate restores the original artifact bytes and permissions even on failure.
+  Missing file or script skips the check unless both existed at the gate's Git base; removing either then needs a valid owner approval
+  for `node.openapi-removal` scoped to that package's `openapi.json`. Request it with
+  `blueprint exception add approval node.openapi-removal --file server/openapi.json --reason "retiring this API"`, ask the owner,
+  then record their words with `blueprint exception yes <id> --said "<their words>"`; the existing dated approval format applies.
+  Without a known
+  base, removal cannot be detected. Non-Node contracts are ignored. The separate generation step reads all repo inputs so sibling workspace
+  sources and generator data invalidate its receipt. Removal protection runs in the existing repo-wide `blueprint` step,
+  independently of generation-step rendering. Unenrolled packages render unchanged gates; dependency audits keep their narrow inputs. Existing staleness tests may stay.
 - `step-inputs.toml` scopes the Python steps (`lint-changed`, `typecheck`, `deps`, `arch`, `test`) to `backend/`, so a frontend edit starts
   none of them. A step that reads outside its folder (a test unit that reads `frontend/*`, a root document to spell-check) is widened in
   the repo's own `.config/gate-inputs.toml`.

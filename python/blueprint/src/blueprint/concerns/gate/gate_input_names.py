@@ -26,8 +26,10 @@ def declarations(text: str) -> set[str]:
 
 
 def renamed(ctx: Context) -> dict[str, str]:
-    plan = node_gate.plan(ctx.repo)
-    return {old: new for old, new in plan.inputs_keys.items() if old != new} if plan else {}
+    plans = node_gate.plans(ctx.repo)
+    if len(plans) != 1:
+        return {}
+    return {old: new for old, new in plans[0].inputs_keys.items() if old != new}
 
 
 def measure(ctx: Context, steps: tuple[str, ...], file: str) -> dict[str, int]:

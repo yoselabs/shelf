@@ -271,7 +271,9 @@ def test_apply_upgrade_removes_frozen_sample_counts(repo: Repo, monkeypatch: pyt
     repo.commit()
     repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
     assert _write_plan(repo) in {0, 1}
-    assert json.loads((repo.root / findings.RECORD).read_text()) == real
+    recorded = json.loads((repo.root / findings.RECORD).read_text())
+    assert {key: count for key, count in recorded.items() if not key.startswith("seed:")} == real
+    assert any(key.startswith("seed:") for key in recorded)
     assert findings.judge(repo.root, findings.Found("tsc", {("tsc:2304", "src/app.ts"): ("missing",)}), None) == 0
 
 
