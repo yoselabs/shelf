@@ -42,6 +42,6 @@ def test_init_pins_biome_from_the_release_the_standard_uses(repo: Repo) -> None:
     _says(repo, "biome", "#!/bin/sh\necho 'Version: 2.6.8'\n")
     repo.write("loose.js", "export {};\n")
     repo.commit()
-    init._write_mise(repo.root, detect(repo.root, load_state(repo.root)), repo.env, commands=True)
+    init._write_mise(repo.root, detect(repo.root, load_state(repo.root)), repo.env, commands=True, hooks=False)
     written = (repo.root / ".config" / "mise.toml").read_text(encoding="utf-8")
     assert '"github:biomejs/biome" = { version = "2.6.8", bin = "biome", version_prefix = "@biomejs/biome@" }' in written

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- First setup of a Python package at the repo root supplies strict test and spelling config, measured coverage at the standard floor, cache paths, module ownership, worktree ignores and pins for the generated gate; already adopted repos keep their plans and verdicts.
 - Apply plans and installs the Python and Node gate dev dependencies from release pins, preserving existing declarations and sources.
 
 ## 0.54.0

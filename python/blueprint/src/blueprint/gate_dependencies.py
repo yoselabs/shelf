@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from blueprint import agents_docs, shelf_manifest_scan, shelf_snapshot, shelf_sources, upgrade_steps
+from blueprint.concerns.python import setup as python_setup
 from blueprint.model_walk import walk
 from blueprint.profile import detect, load_state
 from blueprint.release_inventory import Inventory
@@ -16,20 +17,27 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
 
 
-def planned(repo: Path) -> dict[str, str]:
+def fresh(repo: Path) -> bool:
     for path in walk(repo, python_dependencies.PROJECT):
         data = tomllib.loads(path.read_text())
         if python_dependencies.adopted(data, shelf_manifest_scan.requirement_values(data)):
-            return {}
+            return False
+    return True
+
+
+def planned(repo: Path) -> dict[str, str]:
+    if not fresh(repo):
+        return {}
     profile = detect(repo, load_state(repo))
     if not set(profile.stacks) & python_dependencies.SUPPORTED:
         return {}
     folders = {folder for stack, folder in profile.stack_folders if stack in python_dependencies.STACKS}
     wanted = python_dependencies.requirements(shelf_snapshot.packaged_versions())
-    return {
+    changes = {
         **python_dependencies.repo_plan(repo, folders, python_stack_folder(repo), wanted, _shelf_sources()),
         **node_dependencies.repo_plan(repo, profile.stacks, profile.stack_folders),
     }
+    return python_setup.files(repo, changes) if set(profile.stacks) & python_dependencies.STACKS else changes
 
 
 def _shelf_sources() -> dict[str, dict[str, str]]:

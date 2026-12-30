@@ -114,6 +114,9 @@ def test_an_adopted_repo_keeps_its_older_tag_and_partial_tooling(repo: Repo, *, 
     )
     if node:
         repo.write("web/package.json", '{"name":"web","private":true}\n')
+    original = run(repo.root, env=repo.env)
+    original_steps = init.plan_steps(repo.root, (), repo.env, hooks=False, beads=False)
+
     before = tree_digest(repo.root)
     assert gate_dependencies.planned(repo.root) == {}
     assert gate_dependencies.diffs(repo.root) == {}
@@ -121,6 +124,8 @@ def test_an_adopted_repo_keeps_its_older_tag_and_partial_tooling(repo: Repo, *, 
     assert gate_dependencies.write(repo.root, repo.env, commands=True) == []
     assert tree_digest(repo.root) == before
     assert _dependency_calls(repo) == []
+    assert init.plan_steps(repo.root, (), repo.env, hooks=False, beads=False) == original_steps
+    assert run(repo.root, env=repo.env).rows == original.rows
 
 
 @pytest.mark.parametrize(
@@ -210,6 +215,58 @@ def test_the_file_only_preview_never_locks_or_installs(repo: Repo) -> None:
     assert isinstance(init.render_plan(repo.root, repo.env, frozenset()), list)
     assert "gate-runner" in (repo.root / "pyproject.toml").read_text()
     assert _dependency_calls(repo) == []
+
+
+def test_a_fresh_python_package_gets_the_standard_gate_configuration(repo: Repo) -> None:
+    repo.write("pyproject.toml", _PYTHON)
+    repo.write("src/fresh/__init__.py", "")
+    repo.write(".gitignore", ".venv/\n")
+    before = tree_digest(repo.root)
+    changes = gate_dependencies.planned(repo.root)
+    assert tree_digest(repo.root) == before
+    data = tomllib.loads(changes["pyproject.toml"])
+    assert data["tool"]["pytest"]["ini_options"] == {
+        "addopts": "--strict-markers",
+        "filterwarnings": ["error"],
+        "timeout": 900,
+        "testpaths": ["tests"],
+    }
+    assert data["tool"]["codespell"] == {"check-hidden": True}
+    assert data["tool"]["ruff"]["cache-dir"] == ".cache/ruff"
+    assert data["tool"]["coverage"]["run"] == {"source": ["src"], "data_file": ".cache/coverage"}
+    assert data["tool"]["blueprint"]["test"]["floor"] == 65
+    assert data["tool"]["blueprint"]["test"]["coverage"] == "pytest-cov"
+    assert tomllib.loads(changes[".config/blueprint.toml"])["module"] == [{"path": ".", "stack": "python"}]
+    assert changes[".gitignore"] == ".venv/\n.cache/\n.claude/worktrees/\n.worktrees/\n"
+
+
+def test_first_setup_preserves_owner_configuration(repo: Repo) -> None:
+    own = (
+        _PYTHON
+        + "[tool.pytest.ini_options]\ntimeout = 120\n"
+        + '[tool.coverage.run]\nsource = ["custom"]\ndata_file = ".cache/custom"\n'
+        + '[tool.blueprint.test]\nfloor = 90\ncoverage = "coverage"\n'
+        + "[tool.codespell]\ncheck-hidden = false\n"
+        + '[tool.ruff]\ncache-dir = ".cache/custom-ruff"\n'
+    )
+    repo.write("pyproject.toml", own)
+    repo.write(".config/blueprint.toml", '[[module]]\npath = "src"\nstack = "python"\n')
+    repo.write(".gitignore", ".cache/\n.claude/worktrees/\n.worktrees/\n")
+    changes = gate_dependencies.planned(repo.root)
+    assert changes["pyproject.toml"].startswith(own)
+    assert ".config/blueprint.toml" not in changes
+    assert ".gitignore" not in changes
+
+
+def test_first_setup_pins_tools_that_the_generated_gate_introduces(repo: Repo) -> None:
+    repo.write("pyproject.toml", _PYTHON)
+    for tool, version in (("uv", "0.13.13"), ("shellcheck", "0.12.0"), ("prek", "0.6.1"), ("gitleaks", "8.30.1")):
+        repo.fake_tool(repo.bin_dir / tool, f"{tool} {version}")
+    assert isinstance(init.write_plan(repo.root, repo.env, frozenset(), SettingsConfig()), list)
+    pins = tomllib.loads((repo.root / ".config/mise.toml").read_text())["tools"]
+    assert {"uv", "shellcheck", "prek", "gitleaks"} <= pins.keys()
+    data = tomllib.loads((repo.root / "pyproject.toml").read_text())
+    assert data["tool"]["uv"]["required-version"] == ">=0.13.13"
 
 
 def test_existing_requirements_sources_and_comments_survive(repo: Repo) -> None:

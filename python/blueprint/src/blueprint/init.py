@@ -32,6 +32,7 @@ from blueprint import (
 from blueprint.approvals import local_today
 from blueprint.concerns.mise import tool_pins
 from blueprint.concerns.python import marker_contracts
+from blueprint.concerns.python import setup as python_setup
 from blueprint.concerns.stacks.profile_data import load_profiles, profile_for
 from blueprint.floor import adopt
 from blueprint.model import Context, toml_table, without_git_location
@@ -161,7 +162,7 @@ def _kinds(profile: Profile) -> tuple[str, ...]:
 
 
 def _installed_version(tool: str, env: Mapping[str, str], repo: Path) -> str | None:
-    argv = tool_pins.VERSION_ARGV.get(tool)
+    argv = ("gitleaks", "version") if tool == "gitleaks" else tool_pins.VERSION_ARGV.get(tool)
     if argv is None or shutil.which(argv[0], path=env.get("PATH")) is None:
         return None
     asked = {**env, **mise_tool.NO_AUTO_INSTALL}
@@ -170,13 +171,17 @@ def _installed_version(tool: str, env: Mapping[str, str], repo: Path) -> str | N
 
 
 def _mise_needed(repo: Path, profile: Profile, env: Mapping[str, str]) -> dict[str, str]:
-    return tool_pins.needed(Context(repo=repo, profile=profile, env=dict(env)))
+    needed = tool_pins.needed(Context(repo=repo, profile=profile, env=dict(env)))
+    if _PYTHON & set(profile.stacks) and gate_dependencies.fresh(repo):
+        needed.update(dict.fromkeys(python_setup.INITIAL_TOOLS, "the initial Python gate"))
+    return needed
 
 
-def _write_mise(repo: Path, profile: Profile, env: Mapping[str, str], *, commands: bool) -> list[str]:
-    lines = [
-        floor_pins.line(tool, version) for tool in _mise_needed(repo, profile, env) if (version := _installed_version(tool, env, repo))
-    ]
+def _write_mise(repo: Path, profile: Profile, env: Mapping[str, str], *, commands: bool, hooks: bool) -> list[str]:
+    needed = _mise_needed(repo, profile, env)
+    if hooks and _PYTHON & set(profile.stacks) and gate_dependencies.fresh(repo):
+        needed["prek"] = "the initial Python hooks"
+    lines = [floor_pins.line(tool, version) for tool in needed if (version := _installed_version(tool, env, repo))]
     if not lines:
         return []
     (repo / ".config").mkdir(exist_ok=True)
@@ -285,7 +290,7 @@ def _apply(
         (repo / "pyproject.toml").write_text(text, encoding="utf-8")
         written.append(f"pyproject.toml ({', '.join(names)})")
     if any(s.startswith(mise_tool.CONFIG) for s in steps):
-        written += _write_mise(repo, detect(repo, load_state(repo)), env, commands=commands)
+        written += _write_mise(repo, detect(repo, load_state(repo)), env, commands=commands, hooks=hooks)
     written += gate_dependencies.write(repo, env, commands=commands)
     if written or any(s.startswith("the justfile") for s in steps):
         written += render.write(repo, taken)

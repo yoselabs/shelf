@@ -270,7 +270,8 @@ def test_a_fresh_uv_package_gets_gate_dependencies_without_the_shelfs_own_paths(
     _init(repo)
     data = tomllib.loads((repo.root / "pyproject.toml").read_text())
     assert any(dep.startswith("gate-runner==") for dep in data["dependency-groups"]["dev"])
-    assert "coverage" not in data["tool"]
+    assert data["tool"]["coverage"]["run"] == {"source": ["src"], "data_file": ".cache/coverage"}
+    assert data["tool"]["blueprint"]["test"]["floor"] == 65
     written = "".join(p.read_text() for p in (repo.root / ".config/blueprint").glob("*.just")) + (repo.root / "justfile").read_text()
     for shelf_only in ("catalog", "use-cases", "ledger", "conftest.py", "packages tools"):
         assert shelf_only not in written
