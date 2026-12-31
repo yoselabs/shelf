@@ -27,7 +27,7 @@ def test_an_overloaded_unit_keeps_no_coverage_or_pass_receipt(repo: Repo, tmp_pa
         return Outcome((Stage("parallel", 0, 0.0, None),), tests=1, not_judged=("tests/test_app.py::test_used",))
 
     cache = tmp_path / "cache"
-    keys = {"app": "a" * unit_runner.KEY_LENGTH}
+    keys: dict[str, str] = {"app": "a" * unit_runner.KEY_LENGTH}
     cache.mkdir()
     unit_runner.data_file(cache, "app", keys["app"]).write_text("older coverage")
     assert unit_runner.run_units(repo.root, cache, config, ["tests"], [], whole=False, unit_keys=keys, execute=execute) == 0
@@ -47,7 +47,7 @@ def test_a_unit_with_tests_rerun_after_a_cut_off_keeps_no_coverage_or_pass(
         return Outcome((Stage("parallel", 0, 0.0, None),), tests=1, recovered=("tests/test_app.py::test_used",))
 
     cache = tmp_path / "cache"
-    keys = {"app": "a" * unit_runner.KEY_LENGTH}
+    keys: dict[str, str] = {"app": "a" * unit_runner.KEY_LENGTH}
     cache.mkdir()
     unit_runner.data_file(cache, "app", keys["app"]).write_text("older coverage")
     assert unit_runner.run_units(repo.root, cache, config, ["tests"], [], whole=False, unit_keys=keys, execute=execute) == 1

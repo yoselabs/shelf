@@ -102,6 +102,8 @@ from gate_runner.stop import stop_on_terminate
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
+    from gate_runner.execution import Execution
+
 __all__ = ["REPEAT_WAIT_NOTICE", "PlanError", "main", "notice", "parse_plan", "wait_message"]
 
 GATE = "check"
@@ -295,6 +297,7 @@ def _gate_held(
             ended=ended,
             outline=None if os.environ.get("GATE_VERBOSE") else outline,
             queued=queued,
+            execution=args.execution,
             load=lambda: "; ".join(filter(None, [source, run.watch.text() if run is not None else ""])),
             heavy=inputs.heavy(repo),
             test_steps=args.test_step,
@@ -323,7 +326,7 @@ def _budget(args: argparse.Namespace, run: RunLog | None, ran: Sequence[str]) ->
     return budget.gate_budget(args.gate_budget, rows, ran)
 
 
-def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None) -> int:
+def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None, execution: Execution | None = None) -> int:
     clear_git_location(os.environ)
     parser = argparse.ArgumentParser(prog="gate-runner", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -368,6 +371,7 @@ def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None) -> i
     history_parser(sub)
     capped_parser(sub)
     args = parser.parse_args(argv)
+    args.execution = execution
     args.argv = list(sys.argv[1:] if argv is None else argv)
     if args.command == "steps":
         return _steps(args)
@@ -384,6 +388,6 @@ def main(argv: Sequence[str] | None = None, *, stdin: TextIO | None = None) -> i
 
 def _testing(args: argparse.Namespace, stdin: TextIO) -> int:
     stop = threading.Event()
-    with test_signals(stop), SlotSession(notice, _show, dict(os.environ), stop=stop) as session:
+    with test_signals(stop), SlotSession(notice, _show, dict(os.environ), stop=stop, execution=args.execution) as session:
         args.runner = args.runner[1:] if args.runner[:1] == ["--"] else args.runner
         return run_test(args, stdin, session, receipts_for)

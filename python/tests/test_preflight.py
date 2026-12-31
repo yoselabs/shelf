@@ -5,7 +5,7 @@ from unittest.mock import MagicMock
 
 import pytest
 from gate_runner import Resources, inputs, workers
-from gate_runner.pool_claims import reserve
+from gate_runner.pool_claims import PoolMeasurements, reserve
 from gate_runner_python import Rules
 
 from tools.scan_rules import scan_rules
@@ -76,7 +76,13 @@ def test_scans_share_test_pool_claims_and_preserve_all_findings_in_order(
         ("http-clients", ["other finding"]),
     ]
     monkeypatch.setattr(os, "sched_getaffinity", MagicMock(return_value=set(range(4))), raising=False)
-    with reserve(Resources(4, 16), env, lambda r: workers(5000, r, cap=2), lambda line: None, activity=MagicMock(return_value=busy)):
+    with reserve(
+        Resources(4, 16),
+        env,
+        lambda r: workers(5000, r, cap=2),
+        lambda line: None,
+        measurements=PoolMeasurements(MagicMock(return_value=busy)),
+    ):
         found = scan_rules.run(tmp_path, env=env, activity=MagicMock(return_value=busy), executor=executor)
         assert list(found) == ["arch-rules", "http-clients"]
         assert found == {

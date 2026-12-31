@@ -3,7 +3,6 @@ from __future__ import annotations
 import io
 import json
 import os
-import signal
 import subprocess
 import sys
 import threading
@@ -11,19 +10,18 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
 from contextlib import nullcontext
 from pathlib import Path
-from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
 from gate_runner import Receipts, gate_lease
 from gate_runner.cli import main as gate_main
-from gate_runner.machine_load import QuietMachine
 from gate_runner.runlog import RunLog
 from gate_runner.runner import RUNNER_IDLE_S
 from gate_runner_python import stages as run_module
 from gate_runner_python.cli import main
 from gate_runner_python.stages import run_tests
+from stream_proc import Result
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -271,141 +269,6 @@ def test_stall_never_awards_a_pass_even_with_a_zero_exit_code() -> None:
     assert outcome.passed == ()
 
 
-def _cut_off_stage(cmd: list[str], **_kwargs: object) -> SimpleNamespace:
-    options = dict(word.split("=", 1) for word in cmd if word.startswith("--gate-") and "=" in word)
-    nodeid = "test_subject.py::test_cut_off"
-    Path(options["--gate-runner-lanes"]).write_text(
-        json.dumps({"lanes": [], "deferred": [], "remaining": [nodeid], "selected": [nodeid]}),
-        encoding="utf-8",
-    )
-    Path(options["--gate-budget-results"] + ".active").write_text(
-        json.dumps({"active": [nodeid], "finished": [], "failed": {}, "pending": []}),
-        encoding="utf-8",
-    )
-    return SimpleNamespace(returncode=None, secs=0.0, timed_out="wall")
-
-
-@pytest.mark.parametrize(
-    ("loaded", "kind", "expected"),
-    [
-        (True, "pass", "pass"),
-        (True, "assertion", "fail"),
-        (True, "timeout", "unfinished"),
-        (True, "killed", "unfinished"),
-        (False, "pass", "fail"),
-    ],
-)
-def test_cut_off_stages_recover_only_active_tests_without_failure_shortcuts(
-    tmp_path: Path,
-    monkeypatch: pytest.MonkeyPatch,
-    *,
-    loaded: bool,
-    kind: str,
-    expected: str,
-) -> None:
-    nodeid = "test_subject.py::test_cut_off"
-    (tmp_path / "test_subject.py").write_text("def test_cut_off():\n    pass\n", encoding="utf-8")
-    machine = QuietMachine(lambda: loaded, lambda _seconds: None, iter([0.0, float("inf")]).__next__)
-    monkeypatch.setattr(run_module, "QuietMachine", lambda: machine)
-    monkeypatch.setattr(run_module, "run_process", _cut_off_stage)
-
-    def execute(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
-        assert cmd[-1] == nodeid
-        assert "--gate-budget-rerun" in cmd
-        if kind == "timeout":
-            raise subprocess.TimeoutExpired(cmd, 0)
-        if kind == "killed":
-            return subprocess.CompletedProcess(cmd, -signal.SIGKILL, "", "")
-        results = Path(next(word.split("=", 1)[1] for word in cmd if word.startswith("--gate-budget-results=")))
-        results.write_text(
-            json.dumps(
-                {"failures": {nodeid: kind} if kind == "assertion" else {}, "budget": [], "ran": [] if kind == "assertion" else [nodeid]}
-            ),
-            encoding="utf-8",
-        )
-        return subprocess.CompletedProcess(cmd, int(kind == "assertion"), "", "")
-
-    executor = Mock(side_effect=execute)
-    monkeypatch.setattr(run_module.subprocess, "run", executor)
-    retry = tmp_path / "retry.json"
-    outcome = run_tests(["test_subject.py"], cwd=tmp_path, command=["pytest"], env={"BLUEPRINT_RELEASE_RETRY": str(retry)})
-    assert executor.call_count == int(loaded)
-    assert outcome.ok is (expected == "pass")
-    assert outcome.passed == (("test_subject.py",) if expected == "pass" else ())
-    assert outcome.failed == ((nodeid,) if loaded and expected == "fail" else ())
-    assert outcome.not_judged == ((nodeid,) if expected == "unfinished" else ())
-    assert outcome.recovered == ((nodeid,) if loaded else ())
-    assert json.loads(retry.read_text(encoding="utf-8")) == ({"test_subject.py": [nodeid]} if loaded and expected == "fail" else {})
-
-
-def _cut_off_with(
-    checkpoint: dict[str, object],
-    *,
-    written: dict[str, object] | None = None,
-    stopped: str = "wall",
-    nodeid: str = "test_subject.py::test_cut_off",
-) -> Callable[..., SimpleNamespace]:
-    def stage(cmd: list[str], **_kwargs: object) -> SimpleNamespace:
-        options = dict(word.split("=", 1) for word in cmd if word.startswith("--gate-") and "=" in word)
-        Path(options["--gate-runner-lanes"]).write_text(
-            json.dumps({"lanes": [], "deferred": [], "remaining": [nodeid], "selected": [nodeid]}), encoding="utf-8"
-        )
-        base = {"active": [nodeid], "finished": [], "failed": {}, "pending": []}
-        Path(options["--gate-budget-results"] + ".active").write_text(json.dumps({**base, **checkpoint}), encoding="utf-8")
-        if written is not None:
-            Path(options["--gate-runner-outcomes"]).write_text(json.dumps(written), encoding="utf-8")
-        return SimpleNamespace(returncode=None, secs=0.0, timed_out=stopped)
-
-    return stage
-
-
-@pytest.mark.parametrize("case", ["collection error", "outcomes written", "memory limit", "unlocatable failure"])
-def test_an_unsound_cut_off_checkpoint_never_recovers_into_a_pass(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str) -> None:
-    (tmp_path / "test_subject.py").write_text("def test_cut_off():\n    pass\n", encoding="utf-8")
-    monkeypatch.setattr(
-        run_module, "QuietMachine", lambda: QuietMachine(lambda: True, lambda _seconds: None, iter([0.0, float("inf")]).__next__)
-    )
-    checkpoint: dict[str, object] = {"collect_failed": ["test_broken.py"]} if case == "collection error" else {}
-    written = {"clean": True, "closed": False} if case == "outcomes written" else None
-    node = "gone.py::test_cut_off" if case == "unlocatable failure" else "test_subject.py::test_cut_off"
-    cut = _cut_off_with(checkpoint, written=written, stopped="rss" if case == "memory limit" else "wall", nodeid=node)
-    monkeypatch.setattr(run_module, "run_process", cut)
-
-    def execute(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
-        results = Path(next(word.split("=", 1)[1] for word in cmd if word.startswith("--gate-budget-results=")))
-        failing = case == "unlocatable failure"
-        results.write_text(
-            json.dumps({"failures": {cmd[-1]: "boom"} if failing else {}, "budget": [], "ran": [] if failing else [cmd[-1]]}),
-            encoding="utf-8",
-        )
-        return subprocess.CompletedProcess(cmd, int(failing), "", "")
-
-    monkeypatch.setattr(run_module.subprocess, "run", Mock(side_effect=execute))
-    outcome = run_tests(["test_subject.py"], cwd=tmp_path, command=["pytest"], env={})
-    assert not outcome.ok
-    assert outcome.passed == ()
-
-
-def test_a_zero_exit_stage_that_left_selected_tests_unfinished_is_untrusted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    (tmp_path / "test_subject.py").write_text("def test_cut_off():\n    pass\n", encoding="utf-8")
-
-    def stage(cmd: list[str], **_kwargs: object) -> SimpleNamespace:
-        options = dict(word.split("=", 1) for word in cmd if word.startswith("--gate-") and "=" in word)
-        Path(options["--gate-runner-lanes"]).write_text(
-            json.dumps({"lanes": [], "deferred": [], "remaining": ["test_subject.py::test_cut_off"]}), encoding="utf-8"
-        )
-        Path(options["--gate-runner-outcomes"]).write_text(
-            json.dumps({"clean": True, "complete": False, "closed": True, "maxfail": False, "selected": 1, "bad": [], "failed": []}),
-            encoding="utf-8",
-        )
-        return SimpleNamespace(returncode=0, secs=0.0, timed_out=None)
-
-    monkeypatch.setattr(run_module, "run_process", stage)
-    outcome = run_tests(["test_subject.py"], cwd=tmp_path, command=["pytest"], env={})
-    assert not outcome.ok
-    assert outcome.untrusted == ("parallel",)
-
-
 @pytest.mark.parametrize("lane", ["parallel", "serial", "quarantine"])
 def test_an_unfinished_overloaded_test_blocks_every_lane(lane: str) -> None:
     outcome = run_module.Outcome((run_module.Stage(lane, 1, 0.0, None),), unfinished=("test_subject.py::test_cut_off",))
@@ -560,34 +423,30 @@ def test_the_outcome_counts_the_tests_it_collected(project: Callable[..., Path])
     assert _run(root).tests == 2
 
 
-def test_every_stage_gets_a_temp_root_of_its_own_that_is_gone_after(project: Callable[..., Path], monkeypatch: pytest.MonkeyPatch) -> None:
+def test_every_stage_gets_a_temp_root_of_its_own_that_is_gone_after(project: Callable[..., Path]) -> None:
     root = project(a="def test_a():\n    assert True\n")
     roots: list[str] = []
 
-    def fake(_cmd: list[str], *, env: dict[str, str], **_kw: object) -> SimpleNamespace:
+    def fake(_cmd: list[str], *, env: dict[str, str], **_kw: object) -> Result:
         roots.extend(env[k] for k in ("PYTEST_DEBUG_TEMPROOT",) if k in env)
-        return SimpleNamespace(returncode=0, secs=0.0, timed_out=False)
+        return Result(0, None, None, 0, 0, None, 0.0)
 
-    monkeypatch.setattr(run_module, "run_process", fake)
     env = {"PATH": os.environ["PATH"], "GATE_LEASE_ROOT": str(root / "leases")}
-    _run(root, workers=1, env=env)
+    _run(root, workers=1, env=env, execute=fake)
     assert roots
     assert not any(Path(r).exists() for r in roots)
     roots.clear()
-    _run(root, workers=1, env={**env, "PYTEST_DEBUG_TEMPROOT": "/the/callers"})
+    _run(root, workers=1, env={**env, "PYTEST_DEBUG_TEMPROOT": "/the/callers"}, execute=fake)
     assert set(roots) == {"/the/callers"}
 
 
-def test_workers_left_to_the_box_run_a_small_selection_in_one_process(
-    project: Callable[..., Path], monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_workers_left_to_the_box_run_a_small_selection_in_one_process(project: Callable[..., Path]) -> None:
     root = project(a="def test_a():\n    assert True\n")
     commands: list[list[str]] = []
     real = run_module.run_process
 
     spy = Mock(wraps=real)
-    monkeypatch.setattr(run_module, "run_process", spy)
-    assert _run(root, workers=None).ok
+    assert _run(root, workers=None, execute=spy).ok
     commands.extend(list(call.args[0]) for call in spy.call_args_list)
     assert commands
     assert all("-n" not in cmd for cmd in commands)

@@ -1,0 +1,1 @@
+- Require green `just preflight`, including architecture checks, before every branch handover; helpers forbidden to run it report the reason and leave acceptance to the coordinator's green run.

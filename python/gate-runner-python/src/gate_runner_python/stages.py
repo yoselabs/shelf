@@ -3,12 +3,11 @@ from __future__ import annotations
 import json
 import re
 import subprocess
-import sys
 import tempfile
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 from child_env import NotFound, find
 from gate_runner import machine_history
@@ -17,17 +16,21 @@ from gate_runner.machine_load import QuietMachine
 from gate_runner.plan import Resources, detect, pool_decision, serial_slot
 from gate_runner.plan import limiter as pool_line
 from gate_runner.plan import workers as plan_workers
-from gate_runner.pool_claims import Pool, cpu_activity, reserve
+from gate_runner.pool_claims import Pool, PoolMeasurements, cpu_activity, reserve
 from stream_proc import run as run_process
 
-from gate_runner_python._toml import items, strs, table
-from gate_runner_python.cli_budget import cpu_only, isolated_args, rerun_test, under_load
+from gate_runner_python._toml import items, strs
 from gate_runner_python.forward import Forward
+from gate_runner_python.stage_io import read_outcomes, say
+from gate_runner_python.stage_recovery import StageRecovery
+from gate_runner_python.stage_types import Stage, stage_ok
 from gate_runner_python.suite_selection import discover_test_files, empty_suites, explicit_filter
 from gate_runner_python.toolchain import argv
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Mapping, Sequence
+
+    from stream_proc import Result
 
 __all__ = ["RELEASE_CAP", "STAGE_IDLE_S", "STAGE_STALL_S", "Outcome", "Stage", "failed_suites", "run_tests"]
 
@@ -44,14 +47,6 @@ _CASES_PER_FUNCTION = 1.5
 _SCENARIO_CASE = re.compile(rb"^[ \t]*(?:Scenario:|\|)", re.MULTILINE)
 _TEST_FUNCTION = re.compile(rb"^[ \t]*(?:async[ \t]+)?def test_", re.MULTILINE)
 _STAGES: tuple[tuple[str, bool], ...] = (("parallel", False), ("serial", True), ("quarantine", True))
-
-
-@dataclass(frozen=True)
-class Stage:
-    name: str
-    returncode: int | None
-    seconds: float
-    stopped: Literal["wall", "idle", "stall", "stopped", "rss"] | None
 
 
 @dataclass(frozen=True)
@@ -73,16 +68,12 @@ class Outcome:
             not self.empty
             and not self.untrusted
             and not self.unfinished
-            and all(_ok(stage) for stage in self.stages if stage.name != "quarantine")
+            and all(stage_ok(stage) for stage in self.stages if stage.name != "quarantine")
         )
 
     @property
     def quarantined_failed(self) -> bool:
-        return any(not _ok(stage) for stage in self.stages if stage.name == "quarantine")
-
-
-def _ok(stage: Stage) -> bool:
-    return stage.stopped is None and stage.returncode in (0, _NO_TESTS)
+        return any(not stage_ok(stage) for stage in self.stages if stage.name == "quarantine")
 
 
 def _niced(cmd: list[str], nice: int, env: Mapping[str, str]) -> list[str]:
@@ -100,13 +91,6 @@ def _read(path: str) -> dict[str, float]:
         return {str(k): float(v) for k, v in json.loads(Path(path).read_text(encoding="utf-8")).items()}
     except FileNotFoundError:
         return {}
-
-
-def _outcomes(path: str) -> dict[str, object] | None:
-    try:
-        return table(json.loads(Path(path).read_text(encoding="utf-8")))
-    except FileNotFoundError:
-        return None
 
 
 def _selected(found: Mapping[str, object] | None) -> int:
@@ -163,7 +147,7 @@ def _size(paths: Sequence[str], cwd: Path) -> int:
 
 
 def _lanes(path: str) -> tuple[set[str], tuple[str, ...] | None]:
-    found = _outcomes(path)
+    found = read_outcomes(path)
     if found is None or not isinstance(found.get("lanes"), list):
         return {name for name, alone in _STAGES if alone}, None
     return set(strs(found.get("lanes"))), strs(found.get("deferred")) if "deferred" in found else None
@@ -198,9 +182,9 @@ def _sized_pool(
         yield Pool(1, Resources(1, 0), env)
         return
 
-    def say(message: str) -> None:
+    def announce(message: str) -> None:
         if on_output is None:
-            _say(message)
+            say(message)
         else:
             on_output(message + "\n")
 
@@ -214,123 +198,16 @@ def _sized_pool(
     def size(resources: Resources) -> int:
         return plan_workers(count, resources, **bounds(resources))
 
-    with reserve(detect(), env, size, say, activity=activity) as pool:
+    with reserve(detect(), env, size, announce, measurements=PoolMeasurements(activity)) as pool:
         sizing = bounds(pool.resources)
         _record_pool(env, pool_decision(count, pool.resources, **sizing))
-        say(pool_line(count, pool.resources, **sizing))
+        announce(pool_line(count, pool.resources, **sizing))
         yield pool
 
 
 def _record_pool(env: Mapping[str, str], decision: Mapping[str, object]) -> None:
     if unwritten := machine_history.record_pool(env, decision):
-        _say(f"could not record pool in {env.get('GATE_DETAIL_DIR')}: {unwritten.error}")
-
-
-def _say(line: str) -> None:
-    sys.stderr.write(f"gate-runner: {line}\n")
-    sys.stderr.flush()
-
-
-@dataclass
-class _StageRecovery:
-    command: list[str]
-    cwd: Path
-    env: Mapping[str, str]
-    machine: QuietMachine
-    execute: Callable[..., subprocess.CompletedProcess[str]]
-
-    def recover(self, stage: Stage, folder: str) -> Stage:
-        if _ok(stage):
-            return stage
-        checkpoint = _interrupted_checkpoint(stage, folder)
-        if checkpoint is None or not self.machine.sample(_say):
-            return stage
-        start = self.machine.wait(_say)
-        failures = {node: value for node, value in table(checkpoint.get("failed")).items() if isinstance(value, str)}
-        pending: set[str] = set()
-        unfinished: set[str] = set()
-        for nodeid in strs(checkpoint.get("active")):
-            found, deferred = self._judge(nodeid, start=start)
-            failures.update(found)
-            if deferred:
-                pending.add(nodeid)
-                if deferred == "unfinished":
-                    unfinished.add(nodeid)
-            start = self.machine.sample(_say)
-        return self._record(stage, folder, checkpoint, (failures, pending, unfinished))
-
-    def _record(
-        self,
-        stage: Stage,
-        folder: str,
-        checkpoint: dict[str, object],
-        verdict: tuple[dict[str, str], set[str], set[str]],
-    ) -> Stage:
-        failures, pending, unfinished = verdict
-        manifest = _outcomes(f"{folder}/{stage.name}.lanes.json") or {}
-        selected = strs(manifest.get("selected"))
-        ran = set(strs(checkpoint.get("finished"))) | set(strs(checkpoint.get("active")))
-        located = all((self.cwd / node.split("::")[0]).resolve().is_file() for node in failures.keys() | pending)
-        complete = "selected" in manifest and set(selected) <= ran and located
-        Path(f"{folder}/{stage.name}.outcomes.json").write_text(
-            json.dumps(
-                {
-                    "clean": complete,
-                    "complete": complete,
-                    "closed": complete,
-                    "maxfail": False,
-                    "selected": len(selected),
-                    "selected_files": sorted({str((self.cwd / node.split("::")[0]).resolve()) for node in selected}),
-                    "recovered": sorted(strs(checkpoint.get("active"))),
-                    "failed": sorted(failures),
-                    "bad": sorted({str(self.cwd / node.split("::")[0]) for node in failures.keys() | pending}),
-                    "not_judged": sorted(pending),
-                    "unfinished": sorted(unfinished),
-                }
-            ),
-            encoding="utf-8",
-        )
-        return Stage(stage.name, int(bool(failures or unfinished or not complete)), stage.seconds, None)
-
-    def _judge(self, nodeid: str, *, start: bool | None) -> tuple[dict[str, str], str]:
-        command = isolated_args(self.command, [])
-        if any(word.startswith(("-n", "--numprocesses")) for word in [*self.command, *self.env.get("PYTEST_ADDOPTS", "").split()]):
-            command += ["-n", "0"]
-        done, failures, budget = rerun_test(nodeid, command, cwd=self.cwd, execute=self.execute, env=self.env)
-        end = self.machine.sample(_say)
-        loaded = under_load(start=start, end=end)
-        if loaded and "gate_unfinished" in budget:
-            _say(f"{nodeid}: not judged, machine overloaded, run again")
-            return {}, "unfinished"
-        if loaded and cpu_only(done, failures, budget, nodeid):
-            _say(f"{nodeid}: not judged: machine overloaded")
-            return {}, "cpu"
-        _say(done.stdout + done.stderr)
-        if done.returncode:
-            return failures or {nodeid: "isolated rerun failed"}, ""
-        return {}, ""
-
-
-def _interrupted_checkpoint(stage: Stage, folder: str) -> dict[str, object] | None:
-    checkpoint = _outcomes(f"{folder}/{stage.name}.budget.json.active")
-    outcomes = _outcomes(f"{folder}/{stage.name}.outcomes.json")
-    if checkpoint is None or outcomes is not None:
-        return None
-    if stage.stopped in {"stopped", "rss"}:
-        return None
-    if stage.stopped is None and stage.returncode != 1 and (stage.returncode or 0) >= 0:
-        return None
-    return checkpoint if _recoverable(checkpoint) else None
-
-
-def _recoverable(checkpoint: dict[str, object]) -> bool:
-    active = set(strs(checkpoint.get("active")))
-    return (
-        bool(active)
-        and not (active & table(checkpoint.get("failed")).keys())
-        and not (set(strs(checkpoint.get("pending"))) - active)
-        and not strs(checkpoint.get("collect_failed"))
-    )
+        say(f"could not record pool in {env.get('GATE_DETAIL_DIR')}: {unwritten.error}")
 
 
 @dataclass
@@ -364,7 +241,7 @@ class _Results:
     def record(self, stage: Stage, folder: str, output: Callable[[str], None] | None) -> tuple[set[str], bool]:
         self.seconds.update(_read(f"{folder}/{stage.name}.json"))
         seen, deferred = _lanes(f"{folder}/{stage.name}.lanes.json")
-        outcomes = _outcomes(f"{folder}/{stage.name}.outcomes.json")
+        outcomes = read_outcomes(f"{folder}/{stage.name}.outcomes.json")
         self._absorb(outcomes)
         if _untrusted(stage, outcomes):
             self.untrusted.add(stage.name)
@@ -377,7 +254,7 @@ class _Results:
             and outcomes.get("closed") is True
             and outcomes.get("maxfail") is False
         ):
-            manifest = _outcomes(f"{folder}/{stage.name}.lanes.json")
+            manifest = read_outcomes(f"{folder}/{stage.name}.lanes.json")
             remaining = strs(manifest.get("remaining")) if manifest is not None else ()
             self.incomplete.update(remaining or ("",))
         if stage.name == "quarantine":
@@ -399,7 +276,7 @@ class _Results:
         empty = empty_suites(paths, cwd, self.selected)
         rejected = empty if not self.incomplete and not self.untrusted and not explicit_filter(manual) else ()
         for path in rejected:
-            _say(
+            say(
                 f"{path}: test files but selected zero tests across all lanes; "
                 "check pytest addopts, PYTEST_ADDOPTS and collection hooks; no suite receipt recorded"
             )
@@ -429,7 +306,7 @@ class _Results:
 
 
 def _retry_paths(paths: Sequence[str], retry: Path | None) -> list[str]:
-    prior = _outcomes(str(retry)) if retry is not None else None
+    prior = read_outcomes(str(retry)) if retry is not None else None
     return [
         node
         for path in paths
@@ -457,10 +334,12 @@ def run_tests(
     grow_to: int | None = None,
     command: Sequence[str] | None = None,
     activity: Callable[[Path], float] = cpu_activity,
+    execute: Callable[..., Result] = run_process,
+    machine: QuietMachine | None = None,
+    rerun: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
 ) -> Outcome:
     env = {k: v for k, v in without_git_location(env).items() if k != "PYTHONDONTWRITEBYTECODE"}
-    retry_name = env.pop("BLUEPRINT_RELEASE_RETRY", None)
-    retry = Path(retry_name) if retry_name else None
+    retry = Path(retry_name) if (retry_name := env.pop("BLUEPRINT_RELEASE_RETRY", None)) else None
     selected = _retry_paths(paths, retry)
     if retry is not None:
         retry.unlink(missing_ok=True)
@@ -494,9 +373,9 @@ def run_tests(
             if progress is not None:
                 cmd.append(f"--gate-runner-progress={results.reporting(progress, paths, cwd)}")
             forward = None if on_output is None else Forward(on_output)
-            slot = serial_slot(env=env, label=f"gate in {cwd}: {name}", say=_say) if alone else nullcontext(env)
+            slot = serial_slot(env=env, label=f"gate in {cwd}: {name}", say=say) if alone else nullcontext(env)
             with slot as child:
-                result = run_process(
+                result = execute(
                     _niced([*cmd, *selected], nice, child),
                     cwd=cwd,
                     env=child,
@@ -509,7 +388,7 @@ def run_tests(
             if forward is not None:
                 forward.close()
             stage = Stage(name, result.returncode, result.secs, result.timed_out)
-            stage = _StageRecovery(cmd, cwd, env, QuietMachine(), subprocess.run).recover(stage, scratch)
+            stage = StageRecovery(cmd, cwd, env, machine if machine is not None else QuietMachine(), rerun).recover(stage, scratch)
             stages.append(stage)
             seen, early = results.record(stages[-1], scratch, on_output)
             if name == "parallel":

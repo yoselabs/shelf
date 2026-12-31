@@ -1,15 +1,16 @@
 from __future__ import annotations
 
+import asyncio
 import json
 import os
 import sys
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import TYPE_CHECKING, Self
+from typing import TYPE_CHECKING
 
+from async_scope import to_thread_joined
 from stream_proc import proctable
 
 from gate_runner import machine_history
@@ -19,7 +20,6 @@ from gate_runner.suite_results import not_judged
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
-    from concurrent.futures import Future
 
     from stream_proc.procfs import Proc
 
@@ -55,18 +55,25 @@ def probe() -> MemoryProbe:
 
 
 class RunMemory:
-    def __init__(self, stop: threading.Event, say: Callable[[str], None], env: Mapping[str, str]) -> None:
+    def __init__(
+        self,
+        stop: threading.Event,
+        say: Callable[[str], None],
+        env: Mapping[str, str],
+        *,
+        reading: MemoryProbe | None = None,
+        watch: Callable[[RunMemory], None] | None = None,
+    ) -> None:
         self.stop = stop
         self.say = say
         self.env = dict(env)
-        self.probe = probe()
+        self.probe = reading if reading is not None else probe()
+        self.watch = watch
         self.peak = 0
         self.owns = True
         self.warned = False
         self.pending: Path | None = None
         self.done = threading.Event()
-        self.pool: ThreadPoolExecutor | None = None
-        self.future: Future[None] | None = None
         self.started = self.probe.clock()
 
     @property
@@ -125,12 +132,43 @@ class RunMemory:
         self.say(reason)
         not_judged(self.env, "run memory limit exceeded")
 
-    def __enter__(self) -> Self:
+    def run[T](self, operation: Callable[[], T]) -> T:
         self.sample()
+        try:
+            return asyncio.run(self._run_joined(operation))
+        finally:
+            self.done.set()
+            self.sample()
+            if self.reason:
+                forget_retry(self.env)
+            self.record()
+
+    async def _run_joined[T](self, operation: Callable[[], T]) -> T:
+        monitor: asyncio.Task[None] | None = None
         if self.owns and not self.warned:
-            self.pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="gate-memory")
-            self.future = self.pool.submit(self._watch)
-        return self
+            monitor = asyncio.create_task(to_thread_joined(self._monitor))
+        try:
+            return await self._operate(operation)
+        finally:
+            self.done.set()
+            if monitor is not None:
+                await monitor
+
+    async def _operate[T](self, operation: Callable[[], T]) -> T:
+        work = asyncio.create_task(to_thread_joined(operation))
+        try:
+            return await asyncio.shield(work)
+        finally:
+            if not work.done():
+                self.stop.set()
+                work.cancel()
+                await work
+
+    def _monitor(self) -> None:
+        if self.watch is None:
+            self._watch()
+        else:
+            self.watch(self)
 
     def _watch(self) -> None:
         try:
@@ -139,17 +177,6 @@ class RunMemory:
         finally:
             if sys.exception() is not None:
                 self.stop.set()
-
-    def __exit__(self, *_exc: object) -> None:
-        self.done.set()
-        if self.pool is not None:
-            self.pool.shutdown(wait=True)
-        if self.future is not None:
-            self.future.result()
-        self.sample()
-        if self.reason:
-            forget_retry(self.env)
-        self.record()
 
     def judged(self, report: Report) -> Report:
         if not self.reason:

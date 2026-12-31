@@ -9,6 +9,7 @@ from unittest.mock import Mock
 import pytest
 from gate_runner import run_memory
 from gate_runner import steps as gate_steps
+from gate_runner.execution import Execution
 from gate_runner.receipts import Receipts
 from gate_runner.runner import RunResult
 from gate_runner.step_types import Report, Step
@@ -18,20 +19,19 @@ from stream_proc.procfs import Proc
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from gate_runner.step_process import StepInvocation
+
 LIMIT = 1000
 OVER = 1200
 
 
 @pytest.mark.parametrize(("held", "stopped"), [(500, False), (OVER, True)])
-def test_memory_verdict_withholds_passes_and_failure_retries(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, held: int, *, stopped: bool
-) -> None:
+def test_memory_verdict_withholds_passes_and_failure_retries(tmp_path: Path, held: int, *, stopped: bool) -> None:
     row = Proc(os.getpid(), 1, 1, 1, "start", "R", cmd="worker", rss=held)
     probe = run_memory.MemoryProbe(lambda: {row.pid: row}, lambda: 0.0, LIMIT)
-    monkeypatch.setattr(run_memory, "probe", lambda: probe)
     stop = threading.Event()
     messages: list[str] = []
-    memory = run_memory.RunMemory(stop, messages.append, {"GATE_RUN_HISTORY": str(tmp_path / "machine" / "runs.jsonl")})
+    memory = run_memory.RunMemory(stop, messages.append, {"GATE_RUN_HISTORY": str(tmp_path / "machine" / "runs.jsonl")}, reading=probe)
     memory.prepare(tmp_path / "memory-stop")
     memory.sample()
     report = memory.judged(Report((Step("test", 0, 0, ""),), 0))
@@ -54,10 +54,10 @@ def test_memory_verdict_withholds_passes_and_failure_retries(
     assert metrics["peak_tree_rss_bytes"] == held
 
 
-def test_missing_process_table_warns_once(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr(run_memory, "probe", lambda: run_memory.MemoryProbe(lambda: None, lambda: 0.0, LIMIT))
+def test_missing_process_table_warns_once(tmp_path: Path) -> None:
+    probe = run_memory.MemoryProbe(lambda: None, lambda: 0.0, LIMIT)
     messages: list[str] = []
-    memory = run_memory.RunMemory(threading.Event(), messages.append, {})
+    memory = run_memory.RunMemory(threading.Event(), messages.append, {}, reading=probe)
     memory.prepare(tmp_path / "stop")
     memory.sample()
     memory.sample()
@@ -65,7 +65,7 @@ def test_missing_process_table_warns_once(tmp_path: Path, monkeypatch: pytest.Mo
     assert "cannot be enforced" in messages[0]
 
 
-def test_limit_sums_the_gate_and_every_descendant_but_excludes_other_trees(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_limit_sums_the_gate_and_every_descendant_but_excludes_other_trees(tmp_path: Path) -> None:
     root = os.getpid()
     child = root + 1
     grandchild = root + 2
@@ -76,10 +76,10 @@ def test_limit_sums_the_gate_and_every_descendant_but_excludes_other_trees(tmp_p
         grandchild: Proc(grandchild, child, grandchild, grandchild, "grandchild", "R", cmd="compiler", rss=500),
         other: Proc(other, 1, other, other, "other", "R", rss=OVER),
     }
-    monkeypatch.setattr(run_memory, "probe", lambda: run_memory.MemoryProbe(lambda: rows, lambda: 0.0, LIMIT))
+    probe = run_memory.MemoryProbe(lambda: rows, lambda: 0.0, LIMIT)
     stop = threading.Event()
     messages: list[str] = []
-    memory = run_memory.RunMemory(stop, messages.append, {})
+    memory = run_memory.RunMemory(stop, messages.append, {}, reading=probe)
     memory.prepare(tmp_path / "stop")
     memory.sample()
     memory.sample()
@@ -91,16 +91,16 @@ def test_limit_sums_the_gate_and_every_descendant_but_excludes_other_trees(tmp_p
     assert f"pid {other} " not in messages[0]
 
 
-def test_nested_run_uses_the_live_ancestor_monitor(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_nested_run_uses_the_live_ancestor_monitor(tmp_path: Path) -> None:
     parent_pid = 42
     rows = {
         parent_pid: Proc(parent_pid, 1, 1, 1, "parent", "R", rss=OVER),
         os.getpid(): Proc(os.getpid(), parent_pid, 1, 1, "child", "R"),
     }
-    monkeypatch.setattr(run_memory, "probe", lambda: run_memory.MemoryProbe(lambda: rows, lambda: 0.0, LIMIT))
+    probe = run_memory.MemoryProbe(lambda: rows, lambda: 0.0, LIMIT)
     messages = Mock()
     memory = run_memory.RunMemory(
-        threading.Event(), messages, {run_memory.OWNER: "42:parent", run_memory.STOP_FILE: str(tmp_path / "stop")}
+        threading.Event(), messages, {run_memory.OWNER: "42:parent", run_memory.STOP_FILE: str(tmp_path / "stop")}, reading=probe
     )
     memory.prepare(tmp_path / "unused")
     memory.sample()
@@ -110,7 +110,7 @@ def test_nested_run_uses_the_live_ancestor_monitor(tmp_path: Path, monkeypatch: 
     assert memory.reason == "memory limit exceeded"
 
 
-def test_one_limit_cancels_parallel_steps_while_they_are_running(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_one_limit_cancels_parallel_steps_while_they_are_running(tmp_path: Path) -> None:
     started = threading.Barrier(3)
     held = [0]
 
@@ -123,23 +123,22 @@ def test_one_limit_cancels_parallel_steps_while_they_are_running(tmp_path: Path,
         held[0] = OVER
         memory.sample()
 
-    def step(name: str, log: Path, **kwargs: object) -> tuple[int, bool]:
-        stop = kwargs["stop"]
+    def step(call: StepInvocation) -> tuple[int, bool]:
+        stop = call.stop
         assert isinstance(stop, threading.Event)
         started.wait(timeout=5)
         assert stop.wait(timeout=5)
-        log.write_text("interrupted", encoding="utf-8")
+        call.log.write_text("interrupted", encoding="utf-8")
         return 143, True
 
-    monkeypatch.setattr(run_memory, "probe", lambda: run_memory.MemoryProbe(read, lambda: 0.0, LIMIT))
-    monkeypatch.setattr(run_memory.RunMemory, "_watch", watch)
-    monkeypatch.setattr(gate_steps, "_run_step", step)
+    execution = Execution(step=step, memory=run_memory.MemoryProbe(read, lambda: 0.0, LIMIT), watch=watch)
     messages: list[str] = []
     report = gate_steps.run_steps(
         ["lint", "test"],
         env={"GATE_RUNNER_BUSY": "0", "GATE_RUN_HISTORY": str(tmp_path / "runs.jsonl")},
         terminal=2,
         memory_say=messages.append,
+        execution=execution,
     )
     assert len(report.not_judged) == 2
     assert not report.failed

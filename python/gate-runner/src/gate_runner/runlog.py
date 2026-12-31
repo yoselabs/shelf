@@ -118,7 +118,7 @@ class RunLog:
         try:
             memory = json.loads((self.folder / "memory.json").read_text(encoding="utf-8"))
         except FileNotFoundError:
-            memory = {}
+            memory: dict[str, object] = {}
         return machine_history.append(
             self.machine_path,
             {

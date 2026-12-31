@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import importlib
 import json
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 
+from gate_runner_python import cli_budget as budget
 from gate_runner_python._toml import strs, table
 
 if TYPE_CHECKING:
@@ -169,11 +169,10 @@ class Outcomes:
         if hasattr(session.config, "workerinput"):
             return
         self.selected_files.update(str(item.path) for item in session.items)
-        budget = importlib.import_module("gate_runner_python.cli_budget")
         if self.config.stash.get(budget.RETRY_ERROR, False):
             self.clean = False
-        resolved = self.config.stash.get(budget.RETRY_PASSED, set())
-        not_judged = self.config.stash.get(budget.RETRY_NOT_JUDGED, set())
+        resolved: set[str] = self.config.stash.get(budget.RETRY_PASSED, set[str]())
+        not_judged: set[str] = self.config.stash.get(budget.RETRY_NOT_JUDGED, set[str]())
         self.failed.difference_update(resolved | not_judged)
         self.finished.update(resolved)
         self.cpu_pending.difference_update(resolved)

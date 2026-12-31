@@ -108,7 +108,6 @@ NEEDS_A_PROPERTY = rule(
         ),
         **rows(
             _DEBT,
-            "gate-runner/src/gate_runner/cli.py:parse_plan#P5",
             "gate-runner/src/gate_runner/plan.py:too_wide#P2",
             "gate-runner/src/gate_runner/plan.py:workers#P7",
             "gate-runner/src/gate_runner/reads.py:opaque_commands#P1",

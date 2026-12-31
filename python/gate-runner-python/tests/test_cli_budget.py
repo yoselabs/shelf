@@ -6,9 +6,9 @@ import os
 import signal
 import subprocess
 import sys
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
-from unittest.mock import Mock
 
 import pytest
 from gate_runner import Receipts
@@ -24,6 +24,17 @@ if TYPE_CHECKING:
     from gate_runner_python.stages import Outcome
 
 pytestmark = pytest.mark.usefixtures("_budget_environment")
+
+
+@dataclass
+class TerminalLines:
+    lines: list[str] = field(default_factory=list)
+
+    def write_line(self, line: str) -> None:
+        self.lines.append(line)
+
+    def write_sep(self, separator: str, title: str) -> None:
+        self.lines.append(f"{separator} {title}")
 
 
 @pytest.mark.parametrize(
@@ -257,10 +268,10 @@ def _assert_retry_outcomes(reruns: BudgetReruns, target: Path, nodeid: str, expe
     assert reruns.config.stash.get(RETRY_UNFINISHED, set()) == ({nodeid} if expected == "unfinished" else set())
     assert recorded["not_judged"] == ([nodeid] if expected in {"cpu", "unfinished"} else [])
     assert recorded["failed"] == ([] if expected in {"pass", "cpu", "unfinished"} else [nodeid])
-    reporter = Mock()
+    reporter = TerminalLines()
     reruns.pytest_terminal_summary(reporter)
     if expected == "unfinished":
-        reporter.write_line.assert_called_once_with(f"{nodeid}: not judged, machine overloaded, run again")
+        assert reporter.lines == ["= not judged: machine overloaded", f"{nodeid}: not judged, machine overloaded, run again"]
 
 
 def test_a_finished_assertion_failure_never_gets_an_overload_rerun(pytester: pytest.Pytester) -> None:

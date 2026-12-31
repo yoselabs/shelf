@@ -12,11 +12,8 @@ if TYPE_CHECKING:
 
 
 @pytest.mark.parametrize(("age", "expected"), [(0.0, 2), (9.9, 2), (10.0, 4)])
-def test_starting_workers_reserve_memory_before_allocating(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, age: float, expected: int
-) -> None:
+def test_starting_workers_reserve_memory_before_allocating(tmp_path: Path, age: float, expected: int) -> None:
     now = 100.0
-    monkeypatch.setattr(pool_claims, "monotonic", lambda: now)
     folder = tmp_path / "pool-claims"
     folder.mkdir()
     with (folder / "peer.json").open("w+", encoding="utf-8") as held:
@@ -24,7 +21,11 @@ def test_starting_workers_reserve_memory_before_allocating(
         json.dump({"workers": 2, "created": now - age}, held)
         held.flush()
         with pool_claims.reserve(
-            Resources(32, 2), {"GATE_LEASE_ROOT": str(tmp_path)}, lambda r: plan.workers(5000, r), lambda _: None, activity=lambda _: 0.0
+            Resources(32, 2),
+            {"GATE_LEASE_ROOT": str(tmp_path)},
+            lambda r: plan.workers(5000, r),
+            lambda _: None,
+            measurements=pool_claims.PoolMeasurements(activity=lambda _: 0.0, clock=lambda: now),
         ) as pool:
             assert pool.workers == expected
             assert plan.pool_decision(5000, pool.resources)["ram_workers"] == expected

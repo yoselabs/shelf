@@ -3,19 +3,37 @@ from __future__ import annotations
 import os
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from gate_runner.pre_push import PrePush, run_pre_push
 from gate_runner.receipts import Receipts
 from gate_runner.state import GateState, common_dir
 
 if TYPE_CHECKING:
-    import argparse
     from collections.abc import Callable
     from typing import TextIO
 
     from gate_runner.runlog import RunLog
     from gate_runner.steps import Step
+
+
+class StateArguments(Protocol):
+    repo: str
+    receipts: str | None
+    command: str
+    gate: str
+    reason: str
+    cmd: list[str]
+    runner: str
+
+
+class GateFinish(Protocol):
+    @property
+    def verdict(self) -> str: ...
+
+    def finish(self, state: str) -> None: ...
+
+    def skipped_unproven(self) -> list[str]: ...
 
 
 def receipts_for(given: str | None, repo: Path) -> Receipts | None:
@@ -25,7 +43,7 @@ def receipts_for(given: str | None, repo: Path) -> Receipts | None:
     return Receipts(path, run=run) if path is not None else None
 
 
-def run_state(args: argparse.Namespace, stdin: TextIO, notice: Callable[[str], None]) -> int:
+def run_state(args: StateArguments, stdin: TextIO, notice: Callable[[str], None]) -> int:
     repo = Path(args.repo).resolve()
     receipts = receipts_for(args.receipts, repo)
     if args.command == "pre-push":
@@ -45,7 +63,7 @@ def run_state(args: argparse.Namespace, stdin: TextIO, notice: Callable[[str], N
     return 0
 
 
-def finish_gate(run: RunLog | None, code: int, pending: Path, say: Callable[[str], None]) -> int:
+def finish_gate(run: GateFinish | None, code: int, pending: Path, say: Callable[[str], None]) -> int:
     reason = pending.read_text(encoding="utf-8").strip() if pending.is_file() else ""
     if code == 0 and reason:
         say(reason)

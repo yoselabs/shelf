@@ -13,6 +13,18 @@ if TYPE_CHECKING:
     from collections.abc import Callable
 
 
+@dataclass(frozen=True)
+class MeasurementFailed:
+    error: OSError | ValueError
+
+
+def _probe_load(probe: Callable[[], bool]) -> bool | MeasurementFailed:
+    try:
+        return probe()
+    except (OSError, ValueError) as error:
+        return MeasurementFailed(error)
+
+
 def overloaded(busy: float, cores: int) -> bool:
     if not math.isfinite(busy) or busy < 0 or cores < 1:
         message = "invalid machine load"
@@ -34,11 +46,11 @@ class QuietMachine:
     clock: Callable[[], float] = monotonic
 
     def sample(self, say: Callable[[str], None]) -> bool | None:
-        try:
-            return self.probe()
-        except (OSError, ValueError) as error:
-            say(f"Machine load measurement failed ({error}); judging CPU limit as usual")
+        reading = _probe_load(self.probe)
+        if isinstance(reading, MeasurementFailed):
+            say(f"Machine load measurement failed ({reading.error}); judging CPU limit as usual")
             return None
+        return reading
 
     def wait(self, say: Callable[[str], None]) -> bool | None:
         deadline = self.clock() + 30.0

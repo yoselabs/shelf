@@ -9,9 +9,10 @@ import subprocess
 import tempfile
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 import pytest
+from child_env import build_env
 from gate_runner.machine_load import QuietMachine
 from gate_runner.suite_results import not_judged
 
@@ -24,8 +25,6 @@ if importlib.util.find_spec("hypothesis"):
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Mapping
 
-    from _pytest.terminal import TerminalReporter
-
 
 RETRY_PASSED = pytest.StashKey[set[str]]()
 RETRY_ERROR = pytest.StashKey[bool]()
@@ -35,6 +34,12 @@ RETRY_RECOVERED = pytest.StashKey[set[str]]()
 _COST = pytest.StashKey[float]()
 _HYPOTHESIS_SETTINGS = "_hypothesis_internal_use_settings"
 _RERUN_TIMEOUT_S = 900
+
+
+class TerminalOutput(Protocol):
+    def write_line(self, line: str) -> None: ...
+
+    def write_sep(self, separator: str, title: str) -> None: ...
 
 
 def budget_of(item: pytest.Item) -> float:
@@ -321,8 +326,8 @@ class BudgetReruns:
         self._record_pending()
 
     def _record_pending(self) -> None:
-        unfinished = self.config.stash.get(RETRY_UNFINISHED, set())
-        for nodeid in sorted(self.config.stash.get(RETRY_NOT_JUDGED, set())):
+        unfinished = self.config.stash.get(RETRY_UNFINISHED, set[str]())
+        for nodeid in sorted(self.config.stash.get(RETRY_NOT_JUDGED, set[str]())):
             reason = "not judged, machine overloaded, run again" if nodeid in unfinished else "not judged: machine overloaded"
             not_judged(os.environ, f"{nodeid}: {reason}")
 
@@ -365,7 +370,7 @@ class BudgetReruns:
         if reporter is not None:
             reporter.write_line(message)
 
-    def pytest_terminal_summary(self, terminalreporter: TerminalReporter) -> None:
+    def pytest_terminal_summary(self, terminalreporter: TerminalOutput) -> None:
         pending = self.config.stash.get(RETRY_NOT_JUDGED, set())
         if pending:
             terminalreporter.write_sep("=", "not judged: machine overloaded")
@@ -381,7 +386,7 @@ class BudgetReruns:
             [*argv("pytest", self.config.invocation_params.dir), *_rerun_args(self.config)],
             cwd=self.config.invocation_params.dir,
             execute=self.execute,
-            env=os.environ,
+            env=build_env(os.environ, allow=tuple(os.environ)),
         )
 
     def _judge(self, session: pytest.Session, nodeid: str, *, start: bool | None) -> None:
