@@ -37,6 +37,7 @@ def test_the_top_level_help_names_the_verbs_and_calls_gate_the_steps_of_just_che
 def test_help_runs_without_pytest_in_a_subprocess() -> None:
     script = """
 import importlib.abc
+import runpy
 import sys
 
 class WithoutPytest(importlib.abc.MetaPathFinder):
