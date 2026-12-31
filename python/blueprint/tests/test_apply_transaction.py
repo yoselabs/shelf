@@ -10,8 +10,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.errors import BlueprintError
-from blueprint.model import REGISTRY
-from python.blueprint.tests.apply_plan_support import audit_checks, fake_the_cli_tools
+from python.blueprint.tests.apply_plan_support import fake_the_cli_tools
 
 from blueprint import apply_write, escape_scan, findings, floor, node_test, render, rendered_header, shelf_sources, status, upgrade_steps
 
@@ -184,7 +183,6 @@ def _plan(repo: Repo) -> status.Status:
 def test_an_apply_that_moves_the_pin_also_leaves_a_plan_with_nothing_to_write(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
-    audit_checks(monkeypatch, *(chk.id for chk in REGISTRY if not chk.audit_only))
     _pin_differs_from_the_running_engine(repo, monkeypatch, pinned_tag="blueprint-v0")
     assert any("shelf pins to blueprint-v1" in step for step in _plan(repo).writes)
     assert _approve(repo) in {0, 1}

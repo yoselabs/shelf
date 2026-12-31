@@ -43,7 +43,6 @@ def _uv_that_runs_only_ruff(repo: Repo, *, runs: bool = True) -> None:
 
 @pytest.fixture(autouse=True)
 def _the_cli_runs_with_the_repos_fake_tools(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    audit_checks(monkeypatch, _AUTO, _HAND, "stack.shelf-sources")
     _uv_that_runs_only_ruff(repo)
     fake_the_cli_tools(repo, monkeypatch)
     monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v2")
@@ -89,8 +88,9 @@ def test_the_plan_shows_the_import_edit_and_the_pin_move_is_not_blocked(repo: Re
 
 
 def test_apply_renames_the_source_the_dependency_and_the_folder_and_moves_the_import_in_one_apply_and_the_second_plan_is_empty(
-    repo: Repo,
+    repo: Repo, monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    audit_checks(monkeypatch, _AUTO, _HAND, "stack.shelf-sources")
     _a2kay(repo)
     samples = ["evals/x/fixtures/a.py", "backend/tests/fixtures/a.py", "backend/evals/x/fixtures/a.py"]
     before = "from settings_base import SecretsFileSource\n"
@@ -143,7 +143,8 @@ def test_a_site_only_an_agent_can_move_blocks_the_whole_move_with_the_steps_and_
     assert capsys.readouterr().err.rstrip().endswith("apply: nothing written")
 
 
-def test_once_the_agent_has_edited_the_sites_the_pin_moves_and_the_rows_are_gone(repo: Repo) -> None:
+def test_once_the_agent_has_edited_the_sites_the_pin_moves_and_the_rows_are_gone(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    audit_checks(monkeypatch, _AUTO, _HAND, "stack.shelf-sources")
     _a2kay(repo, code="from settings_base.sub import A\n")
     assert _HAND in _failing(_found(repo))
     (repo.root / _CONFIG).write_text("from layered_config.env.sub import A\nfrom settings_base import B\n", encoding="utf-8")
