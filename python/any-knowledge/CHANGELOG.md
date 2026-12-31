@@ -2,6 +2,10 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
+## 0.14.0
+
+- Define whole-rerun external CPU load, a twice-limit ceiling under overload, and measured CPU times and limits in every completed CPU nonjudgment summary in the testing rule template.
+
 ## 0.13.0
 
 - Require green `just preflight`, including architecture checks, before every branch handover; helpers forbidden to run it report the reason and leave acceptance to the coordinator's green run.

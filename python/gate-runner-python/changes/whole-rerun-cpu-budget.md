@@ -1,2 +1,0 @@
-- Judge isolated CPU overruns using load across the whole rerun; retain the bounded quiet wait, quiet-machine limit and unfinished-test handling.
-- Fail CPU-only overruns above twice the limit even under overload, saying “over twice the limit”; report smaller overloaded overruns as not judged with their measured CPU time and limit, withholding all pass evidence.

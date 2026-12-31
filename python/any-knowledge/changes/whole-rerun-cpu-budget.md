@@ -1,1 +1,0 @@
-- Define whole-rerun external CPU load, a twice-limit ceiling under overload, and measured CPU times and limits in every completed CPU nonjudgment summary in the testing rule template.
