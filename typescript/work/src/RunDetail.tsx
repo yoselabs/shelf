@@ -3,7 +3,6 @@ import { Button } from "@shelf/ui-kit/Button";
 import { Fields } from "@shelf/ui-kit/Facts";
 import { Stack } from "@shelf/ui-kit/Stack";
 import { STEP_SAID, Steps } from "@shelf/ui-kit/Steps";
-import { Text } from "@shelf/ui-kit/Text";
 import { Term } from "./Term";
 import { Usage } from "./Usage";
 import { runSteps, type StepRow, slotText, stepRows, when } from "./words";
@@ -31,7 +30,14 @@ export interface RunDetailProps {
 
 export function RunDetail({ run, stuck, now, onOpen }: RunDetailProps) {
   const w = run.workflow;
+  const doing = run.doing
+    ? [
+        { id: "now", label: "Doing now", value: run.doing.now },
+        ...(run.doing.said ? [{ id: "said", label: "Last said", value: run.doing.said }] : []),
+      ]
+    : [];
   const facts = [
+    ...doing,
     { id: "tokens", label: <Term word="new tokens">New tokens</Term>, value: <Usage run={run} /> },
     {
       id: "slot",
@@ -56,9 +62,6 @@ export function RunDetail({ run, stuck, now, onOpen }: RunDetailProps) {
           </Button>
         </div>
       ) : null}
-      <Text size="caption" tone="faint">
-        What the agent is doing right now is not sent to this page yet.
-      </Text>
     </Stack>
   );
 }

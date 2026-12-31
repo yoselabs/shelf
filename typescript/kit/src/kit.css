@@ -1207,6 +1207,8 @@
   }
   @media (pointer: coarse) {
     .k-button,
+    .k-button[data-small="true"],
+    .k-details-summary,
     .k-input {
       min-height: 44px;
     }

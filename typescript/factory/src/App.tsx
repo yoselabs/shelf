@@ -98,10 +98,11 @@ function Alive({ data, day }: { data: Data; day?: Day | undefined }) {
     tone = "warn";
   }
   const quiet = age > 20 ? `No activity for ${Math.round(age / 10) * 10}s` : "Live";
+  tone = age > 20 ? "warn" : "ok";
   return (
     <span className="alive" data-tone={tone} title="Whether the factory is still sending activity">
       <i />
-      {c.stuck > 0 ? `${c.stuck} silent` : quiet}
+      {quiet}
     </span>
   );
 }
@@ -119,7 +120,7 @@ interface Focus {
   stage?: string | undefined;
 }
 interface WarnApi {
-  onWarning: (w: Warning, verdict: "expected" | "real", action?: WarningAction) => void;
+  onWarning: (w: Warning, verdict: "expected" | "real", action?: WarningAction) => Promise<Sent>;
 }
 
 function RunHeader({
@@ -214,10 +215,7 @@ function BriefingView({
       needs={needs}
       sinceLabel={new Date(day.lastSeen * 1000).toTimeString().slice(0, 5)}
       onOpen={onOpen}
-      onWarning={(w, verdict, action) => {
-        onWarning(w, verdict, action);
-        return live ? undefined : Promise.resolve(SAMPLE_SENT);
-      }}
+      onWarning={(w, verdict, action) => onWarning(w, verdict, action)}
       onAnswer={(q, a) => (live ? answerLive(q, a) : sampleAnswer(() => onAnswer(q, a)))}
       onRetry={live ? (run) => sendIntent({ run, kind: "retry" }).then(asSent) : undefined}
       onUndo={live ? undefined : (pr) => notify(`Undo requested for #${pr}.`)}
@@ -712,18 +710,33 @@ function confirmWarning(data: Data, notify: Notify, w: Warning, action: WarningA
   }
 }
 
+async function liveWarning(w: Warning, verdict: "expected" | "real", action: WarningAction | undefined): Promise<Sent> {
+  const run = w.run ?? "";
+  if (verdict === "expected") {
+    return asSent(await sendIntent({ run, kind: "dismiss_warning", id: w.id }));
+  }
+  return asSent(await sendIntent({ run, kind: action ? intentKind(action) : "confirm_warning", id: w.id, action }));
+}
+
 function warningHandler(
   data: Data,
   notify: Notify,
   mark: (id: string, m: Warning["dismissed"]) => void,
-): (w: Warning, verdict: "expected" | "real", action?: WarningAction) => void {
-  return (w, verdict, action) => {
-    mark(w.id, { at: Date.now() / 1000, value: w.value, verdict });
-    if (verdict === "real") {
-      confirmWarning(data, notify, w, action);
-    } else if (data.live) {
-      void sendIntent({ run: w.run ?? "", kind: "dismiss_warning", id: w.id });
+): (w: Warning, verdict: "expected" | "real", action?: WarningAction) => Promise<Sent> {
+  return async (w, verdict, action) => {
+    const done = () => mark(w.id, { at: Date.now() / 1000, value: w.value, verdict });
+    if (!data.live) {
+      done();
+      if (verdict === "real") {
+        confirmWarning(data, notify, w, action);
+      }
+      return SAMPLE_SENT;
     }
+    const sent = await liveWarning(w, verdict, action);
+    if (sent.ok) {
+      done();
+    }
+    return sent;
   };
 }
 

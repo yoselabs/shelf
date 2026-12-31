@@ -1,5 +1,4 @@
 import { Button } from "@shelf/ui-kit/Button";
-import { Details } from "@shelf/ui-kit/Details";
 import { Inline, Stack } from "@shelf/ui-kit/Stack";
 import { Text } from "@shelf/ui-kit/Text";
 import { Receipt, type ReceiptState } from "./Receipt";
@@ -16,39 +15,38 @@ export function ConcernLine({ concern }: { concern: ConcernSaid }) {
 
 export interface ConcernProps {
   concern: ConcernSaid;
+  left?: boolean | undefined;
   receipt?: ReceiptState | undefined;
   onLeave?: (() => void) | undefined;
   onStop?: (() => void) | undefined;
 }
 
-export function Concern({ concern, receipt, onLeave, onStop }: ConcernProps) {
+export function Concern({ concern, left = false, receipt, onLeave, onStop }: ConcernProps) {
+  const busy = receipt?.state === "sending" || receipt?.state === "sent";
   return (
     <Stack gap={2}>
-      {concern.more.length > 0 ? <Text tone="muted">Also on this run:</Text> : null}
+      {left ? <Text tone={concern.tone}>{concern.sentence}</Text> : null}
       {concern.more.map((m) => (
-        <Text key={m}>{m}</Text>
+        <Text key={m}>Also: {m}</Text>
       ))}
-      {concern.evidence.length > 0 ? (
-        <Details summary="What it is based on">
-          <Stack gap={1}>
-            {concern.evidence.map((e) => (
-              <Text key={e} tone="muted">
-                {e}
-              </Text>
-            ))}
-          </Stack>
-        </Details>
-      ) : null}
+      {concern.evidence.map((e) => (
+        <Text key={e} size="caption" tone="muted">
+          Seen in: {e}
+        </Text>
+      ))}
       <Inline gap={2}>
-        {onLeave ? <Button onClick={onLeave}>Leave it running</Button> : null}
-        {onStop && concern.canStop ? <Button onClick={onStop}>Stop the run…</Button> : null}
+        {onLeave && !left ? (
+          <Button pending={busy} onClick={onLeave}>
+            Leave it running
+          </Button>
+        ) : null}
+        {onStop && concern.canStop ? (
+          <Button pending={busy} onClick={onStop}>
+            Stop the run…
+          </Button>
+        ) : null}
         <Receipt receipt={receipt} what="your decision" />
       </Inline>
-      {onLeave ? (
-        <Text size="caption" tone="faint">
-          Leaving it running hides these warnings for this run. It stays marked below as left running.
-        </Text>
-      ) : null}
     </Stack>
   );
 }

@@ -55,6 +55,9 @@ export interface RunLine {
   ticket: { id: string; title: string };
   slot?: string | undefined;
   pool?: string | undefined;
+  can?: ("stop" | "retry")[] | undefined;
+  doing?: { now: string; said?: string | undefined; saidAt?: number | undefined } | undefined;
+  stopCost?: { keeps: string[]; loses: string[] } | undefined;
   mode?: "pool" | "fresh" | undefined;
   plan?: string | undefined;
   model?: string | undefined;

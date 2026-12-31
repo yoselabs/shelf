@@ -16,10 +16,22 @@ import { Prose, Question } from "@shelf/ui-work/Question";
 import { Receipt, type ReceiptState, type Reply, useReceipts } from "@shelf/ui-work/Receipt";
 import { RunDetail } from "@shelf/ui-work/RunDetail";
 import { Term } from "@shelf/ui-work/Term";
-import { timeSaid, when } from "@shelf/ui-work/words";
+import { stopSaid, timeSaid, when } from "@shelf/ui-work/words";
 import { useState } from "react";
 import type { Day } from "./fixture";
-import { type Home, home, isStuck, type LookItem, needIsLate, type TurnItem, type WorkingItem, waited } from "./model";
+import {
+  askedSaid,
+  type Home,
+  home,
+  isStuck,
+  type Kept,
+  type LookItem,
+  needIsLate,
+  nextUp,
+  type TurnItem,
+  type WorkingItem,
+  waited,
+} from "./model";
 
 export interface BriefingProps {
   day: Day;
@@ -47,6 +59,7 @@ interface Shared {
   receipts: Record<string, ReceiptState>;
   track: (key: string, reply: Reply) => void;
   ask: (a: Asking) => void;
+  keep: (q: HoldQuestion, answer: string) => void;
 }
 
 function warningsOf(day: Day, ids: string[]): Warning[] {
@@ -66,7 +79,7 @@ function concernActions(s: Shared, run: RunLine, ids: string[]) {
     ? () =>
         s.ask({
           title: `Stop "${run.ticket.title}"?`,
-          body: "The agent ends and its slot is freed. This page cannot tell yet whether unfinished edits are kept, so open the run first if that matters.",
+          body: stopSaid(run),
           confirm: "Stop the run",
           run: () => s.track(key, s.p.onWarning(stopper, "real", "stop")),
         })
@@ -87,18 +100,35 @@ function QuestionItem({ s, t, open }: { s: Shared; t: Extract<TurnItem, { kind: 
   const key = `answer:${q.id}`;
   const line = [run?.ticket.title ?? q.run, waited(q, s.day.now)].filter(Boolean).join(" · ");
   const late = q.answer === undefined && needIsLate(q, s.day.now);
+  const send = (a: string) => {
+    s.keep(q, a);
+    s.track(key, s.p.onAnswer(q, a));
+  };
   return (
-    <Item title={<Prose text={q.prompt} />} line={line} aside={<Badge>Question</Badge>} tone={late ? "bad" : "info"} open={open}>
+    <Item title={<Prose text={q.prompt} />} line={line} tone={late ? "bad" : "info"} open={open}>
       {t.concern ? <ConcernLine concern={t.concern} /> : null}
-      <Question q={q} receipt={s.receipts[key]} freeText={s.p.freeText} onSend={(a) => s.track(key, s.p.onAnswer(q, a))} />
+      <Question q={q} receipt={s.receipts[key]} freeText={s.p.freeText} asked={run ? askedSaid(run) : undefined} onSend={send} />
       {run ? <AboutRun s={s} run={run} /> : null}
+    </Item>
+  );
+}
+
+function AnsweredItem({ s, t }: { s: Shared; t: Extract<TurnItem, { kind: "answered" }> }) {
+  return (
+    <Item
+      title={<Prose text={t.q.prompt} />}
+      line={`You answered: ${t.answer}`}
+      aside={<Receipt receipt={s.receipts[`answer:${t.q.id}`]} what="your answer" />}
+    >
+      <Text tone="muted">The run continues when the factory takes the answer.</Text>
+      <AboutRun s={s} run={t.run} />
     </Item>
   );
 }
 
 function ReviewItem({ s, t, open }: { s: Shared; t: Extract<TurnItem, { kind: "review" }>; open: boolean }) {
   return (
-    <Item title={t.run.ticket.title} line="Finished and waiting for your review" aside={<Badge>Review</Badge>} tone="info" open={open}>
+    <Item title={t.run.ticket.title} line="Finished and waiting for your review" tone="info" open={open}>
       {t.concern ? <ConcernLine concern={t.concern} /> : null}
       <Inline gap={2}>
         <Button kind="primary" onClick={() => s.p.onOpen(t.run.id)}>
@@ -112,23 +142,35 @@ function ReviewItem({ s, t, open }: { s: Shared; t: Extract<TurnItem, { kind: "r
 
 function FailedItem({ s, t, open }: { s: Shared; t: Extract<TurnItem, { kind: "failed" }>; open: boolean }) {
   const retry = s.p.onRetry;
-  const key = `retry:${t.run.id}`;
+  const key = `retry:${t.runId}`;
+  const busy = s.receipts[key]?.state === "sending" || s.receipts[key]?.state === "sent";
   return (
-    <Item
-      title={t.run.ticket.title}
-      line="Failed and will not continue by itself"
-      aside={<Badge tone="bad">Failed</Badge>}
-      tone="bad"
-      open={open}
-    >
+    <Item title={t.title} line={t.reason} aside={<Badge tone="bad">Failed</Badge>} tone="bad" open={open}>
       {t.concern ? <ConcernLine concern={t.concern} /> : null}
       <Inline gap={2}>
-        {retry ? <Button onClick={() => s.track(key, retry(t.run.id))}>Run it again</Button> : null}
+        {retry ? (
+          <Button pending={busy} onClick={() => s.track(key, retry(t.runId))}>
+            Run it again
+          </Button>
+        ) : null}
+        <Button kind="quiet" onClick={() => s.p.onOpen(t.runId)}>
+          Open the run
+        </Button>
         <Receipt receipt={s.receipts[key]} what="run again" />
       </Inline>
-      <AboutRun s={s} run={t.run} />
+      {t.run ? <AboutRun s={s} run={t.run} /> : null}
     </Item>
   );
+}
+
+function TurnOne({ s, t, open }: { s: Shared; t: TurnItem; open: boolean }) {
+  if (t.kind === "question") {
+    return <QuestionItem s={s} t={t} open={open} />;
+  }
+  if (t.kind === "answered") {
+    return <AnsweredItem s={s} t={t} />;
+  }
+  return t.kind === "review" ? <ReviewItem s={s} t={t} open={open} /> : <FailedItem s={s} t={t} open={open} />;
 }
 
 function Turn({ s, items }: { s: Shared; items: TurnItem[] }) {
@@ -136,18 +178,11 @@ function Turn({ s, items }: { s: Shared; items: TurnItem[] }) {
     return null;
   }
   return (
-    <Section title={<Term word="your turn">Your turn</Term>} count={items.length} tone="bad">
+    <Section title={<Term word="your turn">Your turn</Term>} count={items.filter((t) => t.kind !== "answered").length} tone="bad">
       <Items label="Waiting for you">
-        {items.map((t, i) => {
-          if (t.kind === "question") {
-            return <QuestionItem key={t.id} s={s} t={t} open={i === 0} />;
-          }
-          return t.kind === "review" ? (
-            <ReviewItem key={t.id} s={s} t={t} open={i === 0} />
-          ) : (
-            <FailedItem key={t.id} s={s} t={t} open={i === 0} />
-          );
-        })}
+        {items.map((t) => (
+          <TurnOne key={`${t.kind}:${t.id}`} s={s} t={t} open={items.length === 1} />
+        ))}
       </Items>
     </Section>
   );
@@ -178,13 +213,14 @@ function Look({ s, items }: { s: Shared; items: LookItem[] }) {
 }
 
 function Queue({ day }: { day: Day }) {
-  if (day.queue.length === 0) {
+  const queue = nextUp(day);
+  const n = queue.length;
+  if (n === 0) {
     return null;
   }
-  const n = day.queue.length;
   return (
-    <Item title={`${n} ${n === 1 ? "task is" : "tasks are"} next`} line={day.queue.map((q) => q.title).join(", ")}>
-      <Fields items={day.queue.map((q) => ({ id: q.id, label: q.id, value: `${q.title} · waits for ${q.waitsOn}` }))} />
+    <Item title={`${n} ${n === 1 ? "task is" : "tasks are"} next`} line={queue.map((q) => q.title).join(", ")}>
+      <Fields items={queue.map((q) => ({ id: q.id, label: q.id, value: `${q.title} · waits for ${q.waitsOn}` }))} />
     </Item>
   );
 }
@@ -194,7 +230,7 @@ function Working({ s, items }: { s: Shared; items: WorkingItem[] }) {
     return null;
   }
   return (
-    <Section title="Working" count={items.length} note="Nothing to do here unless you are curious">
+    <Section title="Working" count={items.length}>
       <Items label="Runs working normally">
         {items.map((w) => (
           <Item
@@ -203,6 +239,7 @@ function Working({ s, items }: { s: Shared; items: WorkingItem[] }) {
             line={w.left ? `${w.line} · you left it running despite a warning` : w.line}
             aside={timeSaid(w.run)}
           >
+            {w.left ? <Concern concern={w.left} left {...concernActions(s, w.run, w.left.ids)} /> : null}
             <RunDetail run={w.run} stuck={false} now={s.day.now} onOpen={s.p.onOpen} />
           </Item>
         ))}
@@ -325,8 +362,9 @@ export function Briefing(p: BriefingProps) {
   const { day } = p;
   const [asking, setAsking] = useState<Asking | null>(null);
   const { receipts, track } = useReceipts();
-  const h = home(day, p.needs, p.sinceLabel);
-  const s: Shared = { day, p, receipts, track, ask: setAsking };
+  const [kept, setKept] = useState<Kept>({});
+  const h = home(day, p.needs, p.sinceLabel, kept);
+  const s: Shared = { day, p, receipts, track, ask: setAsking, keep: (q, answer) => setKept((k) => ({ ...k, [q.id]: { q, answer } })) };
   return (
     <Page>
       <Top h={h} />

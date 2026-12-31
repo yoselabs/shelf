@@ -508,6 +508,9 @@
                 },
                 "type": "object"
               },
+              "freeText": {
+                "type": "boolean"
+              },
               "id": {
                 "type": "string"
               },
@@ -686,6 +689,16 @@
                 ],
                 "type": "object"
               },
+              "can": {
+                "items": {
+                  "enum": [
+                    "stop",
+                    "retry"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
               "cap": {
                 "properties": {
                   "activeSec": {
@@ -708,6 +721,23 @@
                   "number",
                   "null"
                 ]
+              },
+              "doing": {
+                "properties": {
+                  "now": {
+                    "type": "string"
+                  },
+                  "said": {
+                    "type": "string"
+                  },
+                  "saidAt": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "now"
+                ],
+                "type": "object"
               },
               "expectedEndAt": {
                 "type": "number"
@@ -850,6 +880,27 @@
               },
               "startedAt": {
                 "type": "number"
+              },
+              "stopCost": {
+                "properties": {
+                  "keeps": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "loses": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "keeps",
+                  "loses"
+                ],
+                "type": "object"
               },
               "ticket": {
                 "properties": {

@@ -24,12 +24,13 @@ export interface QuestionProps {
   q: HoldQuestion;
   receipt?: ReceiptState | undefined;
   freeText?: boolean | undefined;
+  asked?: string | undefined;
   onSend: (answer: string) => void;
 }
 
-const UNSAID = "The agent did not say what this leads to.";
+const UNSAID = "The agent did not say what each answer leads to. Open the run below to read what it did before asking.";
 
-export function Question({ q, receipt, freeText = false, onSend }: QuestionProps) {
+export function Question({ q, receipt, freeText = false, asked, onSend }: QuestionProps) {
   const [picked, setPicked] = useState<string | null>(null);
   if (q.answer !== undefined) {
     return (
@@ -43,6 +44,7 @@ export function Question({ q, receipt, freeText = false, onSend }: QuestionProps
   const unsaid = options.some((o) => !q.effects?.[o]);
   return (
     <Stack gap={3}>
+      {asked ? <Text tone="muted">{asked}</Text> : null}
       {q.context ? (
         <Text tone="muted" dir="auto">
           Before asking, the agent said: {q.context}
@@ -58,7 +60,7 @@ export function Question({ q, receipt, freeText = false, onSend }: QuestionProps
         />
       ) : null}
       {unsaid && options.length > 0 ? (
-        <Text size="caption" tone="faint">
+        <Text size="caption" tone="muted">
           {UNSAID}
         </Text>
       ) : null}
@@ -68,7 +70,7 @@ export function Question({ q, receipt, freeText = false, onSend }: QuestionProps
             Send answer
           </Button>
         ) : null}
-        {freeText || options.length === 0 ? (
+        {(q.freeText ?? freeText) || options.length === 0 ? (
           <TextAnswer
             label={`Your own answer for ${q.run}`}
             placeholder="Write your own answer"

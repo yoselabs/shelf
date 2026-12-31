@@ -11,11 +11,13 @@ import {
   slotText,
   stepRows,
   stepText,
+  stopSaid,
   TERMS,
   timeSaid,
   usageSaid,
   warningFormat,
   warningLabel,
+  warningSaid,
   when,
 } from "@shelf/ui-work/words";
 import { expect, test } from "vitest";
@@ -80,6 +82,24 @@ test("all warnings of a run become one concern, worst first", () => {
   expect(c?.canStop).toBe(true);
   expect(c?.evidence.length).toBeGreaterThan(0);
   expect(concernSaid([])).toBeNull();
+  expect(concernSaid(mine, { ...run("tdp-58"), can: ["retry"] })?.canStop).toBe(false);
+  expect(stopSaid(run("tdp-58"))).toContain("cannot tell yet");
+  expect(stopSaid({ ...run("tdp-58"), stopCost: { keeps: ["branch yf/tdp-58"], loses: [] } })).toBe(
+    "The agent ends and its slot is freed. Kept: branch yf/tdp-58. Nothing is lost.",
+  );
+  expect(stopSaid({ ...run("tdp-58"), stopCost: { keeps: [], loses: ["uncommitted edits"] } })).toContain(
+    "Nothing is kept. Lost: uncommitted edits.",
+  );
+  const stuck = day.warnings.find((w) => w.kind === "stuck");
+  const slow = day.warnings.find((w) => w.kind === "slow");
+  const same = day.warnings.find((w) => w.kind === "same_failure");
+  if (!(stuck && slow && same)) {
+    throw new Error("sample warnings missing");
+  }
+  expect(warningSaid(stuck, run("ogy-207"))).toBe("No output for 11m, where about 1m is usual");
+  expect(warningSaid(slow, run("ogy-207"))).toBe("Takes 2.6× the usual time in Fix (31m of about 12m)");
+  expect(warningSaid(same)).toBe("Just check fails the same way in 3 runs");
+  expect(warningSaid({ ...stuck, value: undefined })).toBe("Silent 11m in pytest tests/kb, usually about 1m 30s");
 });
 
 test("small words: times, actions, units, kinds, terms", () => {

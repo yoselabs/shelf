@@ -97,6 +97,7 @@ export interface HoldQuestion {
   since?: number | undefined;
   context?: string | undefined;
   effects?: Record<string, string> | undefined;
+  freeText?: boolean | undefined;
 }
 
 export interface RunNeed {

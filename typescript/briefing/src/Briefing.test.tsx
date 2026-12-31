@@ -6,7 +6,7 @@ import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Briefing, type BriefingProps } from "./Briefing";
 import { type Day, fullDay } from "./fixture";
-import { headline, home, openNeeds } from "./model";
+import { headline, home, nextUp, openNeeds } from "./model";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -102,11 +102,12 @@ test("every run appears once: under your turn, worth a look, or working", () => 
 
 test("an answer is chosen, then sent, and the page says what became of it", async () => {
   const o = mount();
-  const card = all(".k-item", section("Your turn"))[0] as HTMLElement;
+  const card = unfold("Use base", section("Your turn"));
   expect(card.textContent).toContain("stood still for 42m");
+  expect(card.textContent).toContain("Asked at Implement, step 1 of 4 after 6m of work.");
   expect(card.textContent).toContain("Before asking, the agent said: The scope check cannot pass.");
   expect(card.textContent).toContain("Replays the work on an older version.");
-  expect(card.textContent).toContain("The agent did not say what this leads to.");
+  expect(card.textContent).toContain("The agent did not say what each answer leads to.");
   expect(card.querySelector("code")?.textContent).toBe("e7a82b8");
   expect(card.querySelector(".k-input")).toBeNull();
   const send = button("Send answer", card) as HTMLButtonElement;
@@ -122,7 +123,7 @@ test("an answer is chosen, then sent, and the page says what became of it", asyn
 test("a refused answer says why and can be sent again", async () => {
   const onAnswer = vi.fn(() => Promise.resolve({ ok: false, note: "The server refused it (400)." }));
   mount(fullDay(NOW), needs, { onAnswer });
-  const card = all(".k-item", section("Your turn"))[0] as HTMLElement;
+  const card = unfold("Use base", section("Your turn"));
   act(() => button("Skip", card).click());
   await act(async () => button("Send answer", card).click());
   expect(card.querySelector("[role=status]")?.textContent).toContain("Not sent: your answer The server refused it (400).");
@@ -131,9 +132,9 @@ test("a refused answer says why and can be sent again", async () => {
 
 test("a question without options, or with free text allowed, takes typed words; an answered one shows the answer", () => {
   mount(fullDay(NOW), [{ ...needs[0], options: [] } as HoldQuestion]);
-  expect(all(".k-input", section("Your turn"))).toHaveLength(1);
+  expect(all(".k-input", unfold("Use base"))).toHaveLength(1);
   mount(fullDay(NOW), needs, { freeText: true });
-  expect(all(".k-input", section("Your turn"))).toHaveLength(1);
+  expect(all(".k-input", unfold("Use base"))).toHaveLength(1);
   mount(fullDay(NOW), [{ ...needs[0], answer: "Skip" } as HoldQuestion]);
   expect(section("Your turn").textContent).toContain("You answered: Skip");
   expect(openNeeds([{ ...needs[0], answer: "Skip" } as HoldQuestion, { ...needs[0], id: "q2" } as HoldQuestion])[0]?.id).toBe("q2");
@@ -142,9 +143,12 @@ test("a question without options, or with free text allowed, takes typed words; 
 test("a run worth a look says why in its line, and stopping it asks first and says what is known", () => {
   const o = mount();
   const closed = all(".k-item", section("Worth a look")).find((i) => i.textContent?.includes("tide shader"));
-  expect(closed?.querySelector(".k-item-line")?.textContent).toContain("and 2 more");
+  expect(closed?.querySelector(".k-item-line")?.textContent).toBe(
+    "Uses 3.2× the usual new tokens in Gate (1.9M of about 600k) (and 2 more)",
+  );
   const item = unfold("tide shader", section("Worth a look"));
-  expect(item.textContent).toContain("What it is based on");
+  expect(item.textContent).toContain("Seen in: gate used 1.2M over 3 attempts");
+  expect(item.textContent).toContain("Also: On attempt 3 in Gate");
   expect(item.textContent).toContain("Workflow");
   expect(item.textContent).toContain("usual new tokens");
   act(() => button("Stop the run", item).click());
@@ -153,11 +157,13 @@ test("a run worth a look says why in its line, and stopping it asks first and sa
   expect(dialog.textContent).toContain("cannot tell yet whether unfinished edits are kept");
   act(() => button("Stop the run", dialog).click());
   expect(o.onWarning.mock.calls[0]?.slice(1)).toEqual(["real", "stop"]);
-  act(() => button("Leave it running", item).click());
-  expect(o.onWarning.mock.calls.slice(1).every((c) => c[1] === "expected")).toBe(true);
-  expect(o.onWarning.mock.calls.length).toBeGreaterThan(2);
+  expect((button("Leave it running", item) as HTMLButtonElement).disabled).toBe(true);
+  expect(item.querySelector("[role=status]")?.textContent).toContain("Sent to the factory: your decision");
   act(() => button("Open the whole run", item).click());
   expect(o.onOpen).toHaveBeenCalledWith("tdp-58");
+  const other = unfold("put loses YAML", section("Worth a look"));
+  act(() => button("Leave it running", other).click());
+  expect(o.onWarning.mock.calls.slice(1).map((c) => c[1])).toEqual(["expected", "expected"]);
 });
 
 test("a run left running stays marked, and a failed run offers to run again", () => {
@@ -167,7 +173,11 @@ test("a run left running stays marked, and a failed run offers to run again", ()
   const o = mount({ ...day, warnings: left, runs });
   const line = all(".k-item", section("Working")).find((i) => i.textContent?.includes("tide shader"));
   expect(line?.textContent).toContain("you left it running despite a warning");
-  const failed = unfold("Failed and will not continue", section("Your turn"));
+  const leftItem = unfold("tide shader", section("Working"));
+  expect(leftItem.textContent).toContain("Uses 3.2× the usual new tokens");
+  expect(all("button", leftItem).some((b) => b.textContent === "Leave it running")).toBe(false);
+  expect(button("Stop the run", leftItem)).toBeTruthy();
+  const failed = unfold("will not continue by itself", section("Your turn"));
   act(() => button("Run it again", failed).click());
   expect(o.onRetry).toHaveBeenCalledWith("shf-646");
 });
@@ -188,6 +198,42 @@ test("a review opens the change; finished work is undone only after a confirm; b
   expect(o.onWarning.mock.calls.at(-1)?.[1]).toBe("expected");
   mount(fullDay(NOW), needs, { onUndo: undefined, onTrials: undefined, onRetry: undefined });
   expect(all("button").some((b) => /Undo this change|Compare the trial/.test(b.textContent ?? ""))).toBe(false);
+});
+
+test("a sent answer stays in sight until the run moves on, and a failed gate is a failed run, not a question", async () => {
+  const day = fullDay(NOW);
+  const o = mount(day);
+  const card = unfold("Use base", section("Your turn"));
+  act(() => button("Restart", card).click());
+  await act(async () => button("Send answer", card).click());
+  const gate: HoldQuestion = {
+    id: "gate-ogy-207",
+    run: "ogy-207",
+    prompt: "Gate failed: just check, exit 2.",
+    options: ["Open", "Retry"],
+    kind: "gate",
+  };
+  act(() => root.render(<Briefing day={day} needs={[gate]} sinceLabel="23:40" {...o} />));
+  const kept = all(".k-item", section("Your turn")).find((i) => i.textContent?.includes("You answered: Restart"));
+  expect(kept?.textContent).toContain("Sent to the factory");
+  expect(host.querySelector("h1")?.textContent).toBe("2 things are waiting for you. 1 more run is worth a look.");
+  const failed = unfold("Gate failed: just check, exit 2.", section("Your turn"));
+  expect(all("[role=radio]", failed)).toHaveLength(0);
+  act(() => button("Run it again", failed).click());
+  expect(o.onRetry).toHaveBeenCalledWith("ogy-207");
+  act(() => button("Open the run", failed).click());
+  expect(o.onOpen).toHaveBeenCalledWith("ogy-207");
+  const moved = {
+    ...day,
+    runs: day.runs.map((r) => (r.id === "shf-641" ? { ...r, position: { ...r.position, stop: "stage" as const } } : r)),
+  };
+  act(() => root.render(<Briefing day={moved} needs={[gate]} sinceLabel="23:40" {...o} />));
+  expect(section("Your turn").textContent).not.toContain("You answered");
+});
+
+test("a task already running is not listed again as next", () => {
+  const day = fullDay(NOW);
+  expect(nextUp({ ...day, queue: [...day.queue, { id: "OGY-207", title: "dup", waitsOn: "slot" }] })).toHaveLength(day.queue.length);
 });
 
 test("an empty day says so and draws no empty sections", () => {

@@ -228,7 +228,28 @@ export interface ConcernSaid {
   ids: string[];
 }
 
-export function concernSaid(warnings: Warning[]): ConcernSaid | null {
+const times = (w: Warning): string => (w.value !== undefined && w.usual ? `${(w.value / w.usual).toFixed(1)}×` : "");
+const inStep = (w: Warning, run: RunLine | undefined): string => {
+  const label = run?.workflow.stages.find((s) => s.id === w.stage)?.label ?? w.stage;
+  return label ? ` in ${label}` : "";
+};
+const SAY: Record<string, (w: Warning, at: string) => string> = {
+  burn: (w, at) => `Uses ${times(w)} the usual new tokens${at} (${fmtFresh(w.value ?? 0)} of about ${fmtFresh(w.usual ?? 0)})`,
+  slow: (w, at) => `Takes ${times(w)} the usual time${at} (${fmtDur(w.value ?? 0)} of about ${fmtDur(w.usual ?? 0)})`,
+  stuck: (w, at) => `No output for ${fmtDur(w.value ?? 0)}${at}, where about ${fmtDur(w.usual ?? 0)} is usual`,
+  retry_loop: (w, at) => `On attempt ${w.value}${at}`,
+};
+
+export function warningSaid(w: Warning, run?: RunLine): string {
+  const say = SAY[w.kind];
+  if (say && w.value !== undefined && (w.usual || w.kind === "retry_loop")) {
+    return say(w, inStep(w, run));
+  }
+  const plain = w.text.replace(/^[A-Za-z]+-\d+\s+/, "").replace(/fresh tokens/g, "new tokens");
+  return plain.charAt(0).toUpperCase() + plain.slice(1);
+}
+
+export function concernSaid(warnings: Warning[], run?: RunLine): ConcernSaid | null {
   const ws = [...warnings].sort((a, b) => b.score - a.score);
   const first = ws[0];
   if (!first) {
@@ -236,10 +257,10 @@ export function concernSaid(warnings: Warning[]): ConcernSaid | null {
   }
   return {
     tone: ws.some((w) => w.severity === "bad") ? "bad" : "warn",
-    sentence: first.text,
+    sentence: warningSaid(first, run),
     evidence: [...new Set(ws.flatMap((w) => w.evidence.map((e) => e.label)))],
-    more: ws.slice(1).map((w) => w.text),
-    canStop: ws.some((w) => w.actions.includes("stop")),
+    more: ws.slice(1).map((w) => warningSaid(w, run)),
+    canStop: run?.can ? run.can.includes("stop") : ws.some((w) => w.actions.includes("stop")),
     ids: ws.map((w) => w.id),
   };
 }
@@ -255,3 +276,13 @@ export const TERMS = {
   "your turn": "Work that stands still until you answer, review or decide.",
 } as const;
 export type TermWord = keyof typeof TERMS;
+
+export function stopSaid(run: RunLine): string {
+  const cost = run.stopCost;
+  if (!cost) {
+    return "The agent ends and its slot is freed. This page cannot tell yet whether unfinished edits are kept, so open the run first if that matters.";
+  }
+  const keeps = cost.keeps.length > 0 ? `Kept: ${cost.keeps.join(", ")}.` : "Nothing is kept.";
+  const loses = cost.loses.length > 0 ? ` Lost: ${cost.loses.join(", ")}.` : " Nothing is lost.";
+  return `The agent ends and its slot is freed. ${keeps}${loses}`;
+}
