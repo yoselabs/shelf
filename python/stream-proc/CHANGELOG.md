@@ -4,6 +4,10 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 (see the ledger for why). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).
 
+## 0.26.0
+
+- Use a native no-op process in `testing.popen_from_run` instead of starting Python for every adapted command; preserve pipes, session isolation, and the supplied runner's input, output and exit status without loading Python startup hooks.
+
 ## 0.25.0
 
 - 0.25.0: `completed` returns captured bytes and `completed_text` returns decoded text through separate calls. Both preserve subprocess stdio and exit semantics; a timeout, interrupt or default-handled SIGTERM stops the whole descendant tree across sessions, and failed cleanup is raised together with the original error.
