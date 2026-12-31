@@ -58,7 +58,7 @@ agents, git, models or what a feature is: the runner owns processes (kernel leas
 
 Round 1, one big supervisor like yosefactory's 1300 lines? No: process supervision (leases, session groups, pid tokens) is the runner's,
 behind `poll`; the loop is bookkeeping and policy, so it is testable with a fake runner that survives a loop "kill".
-Round 2, who picks order? The tracker's ready order, then an optional `priority` key; ties by task key, so a replay picks the same.
+Round 2, who picks order? The tracker's ready order (its priority), re-ranked by an optional stable `priority` key, so a replay picks the same.
 Round 3, closing in the loop vs the controller: the contracts say only the controller closes after `merged`; `Landing.land` is
 that seam and a slow landing is a known limit (the tick waits). A task with a row in `landing` is retried, never closed twice
 (a stale close with the task already closed counts as done).

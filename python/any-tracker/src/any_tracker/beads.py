@@ -190,7 +190,7 @@ class BeadsTracker:
 
     def ready(self, label: str, /) -> Sequence[Held]:
         try:
-            return sorted((_held(b, written_in=self._written_in(b)) for b in self._bd.ready(label) if not _parked(b)), key=lambda h: h.key)
+            return [_held(b, written_in=self._written_in(b)) for b in self._bd.ready(label) if not _parked(b)]
         except BdError as error:
             raise _failed(error) from error
 

@@ -17,4 +17,4 @@ at most `max_wakes` times, then the task is parked. `Failed(retry=True)` and `Go
 A finished run is closed through `Dispatch.close_claimed`, but only when `Config.landing.land(task, done, run_id)` returns `Landed(ok=True)`
 (it must be idempotent by task key and run id; an exception from it leaves the row in `landing` and is raised out of `tick`). A lost claim
 (`stale` on renew) stops the run and forgets the row. Candidates are `Dispatch.ready` plus tasks of the label whose lease lapsed, in
-(priority, key) order, so a replay picks the same task. `drain()` takes nothing new; `stop_all()` stops every run and releases every claim.
+the tracker's order (its priority), re-ranked by `Config.priority` when given (a stable sort, so ties keep the tracker's order). `drain()` takes nothing new; `stop_all()` stops every run and releases every claim.

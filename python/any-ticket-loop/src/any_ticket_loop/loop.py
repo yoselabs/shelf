@@ -33,7 +33,7 @@ class Config:
     max_attempts: int = 2
     max_wakes: int = 6
     stop_after_parked: int = 3
-    priority: Callable[[Held], object] | None = None
+    priority: Callable[[Held], int] | None = None
     now: Callable[[], float] = time.time
     emit: Emit = _quiet
 
@@ -116,12 +116,12 @@ class Loop:
         free = list(self._dispatch.ready(self._label))
         free += [h for h in held.values() if h.lapsed and not h.parked and not h.blocked_by and h.status == "in_progress"]
         wanted = {h.key: h for h in free if h.key not in state.rows}
-        for task in sorted(wanted.values(), key=self._order)[:room]:
+        for task in self._ranked(list(wanted.values()))[:room]:
             row = self._put(Row(task.key, task.id, "claiming"))
             self._advance(row, {**held, task.key: task}, out)
 
-    def _order(self, task: Held) -> tuple[str, str]:
-        return (str(self._priority(task)) if self._priority else "", task.key)
+    def _ranked(self, tasks: list[Held]) -> list[Held]:
+        return sorted(tasks, key=self._priority) if self._priority else tasks
 
     def _advance(self, row: Row, held: dict[str, Held], out: dict[str, list[str]]) -> None:
         task = held.get(row.key)

@@ -280,3 +280,10 @@ def test_a_gone_outcome_reads_as_a_retryable_failure_with_its_reason(rig: Rig) -
     loop.tick()
     assert loop.tick().parked == ("f:1/a",)
     assert [h.parked for h in rig.board().parked] == ["host rebooted"]
+
+
+def test_the_tracker_order_decides_what_runs_first_not_the_task_key(rig: Rig) -> None:
+    rig.tree({"a": (), "z": ()})
+    by_priority = [h for h in rig.kids() if h.key == "f:1/z"] + [h for h in rig.kids() if h.key == "f:1/a"]
+    rig.dispatch.ready = lambda _label: by_priority
+    assert rig.loop(slots=1).tick().started == ("f:1/z",)
