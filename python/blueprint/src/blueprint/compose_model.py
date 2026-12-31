@@ -7,6 +7,7 @@ from pathlib import Path
 
 import stream_proc
 
+from blueprint import projects
 from blueprint.compose_pins import tracked
 from blueprint.config_at import as_table
 from blueprint.dockerfile_stages import stages
@@ -132,7 +133,17 @@ def own_dockerfile(repo: Path, path: str, name: str, service: Document, document
         if candidate.is_file():
             target = next((s.name for s in stages(candidate) if s.name.lower() == name.lower()), "")
             return candidate.resolve(), target
-    return None
+    return _beside_its_service(repo, name) if Path(path).parent == Path("deploy") else None
+
+
+def _beside_its_service(repo: Path, name: str) -> tuple[Path, str] | None:
+    beside = [repo / p.folder / "Dockerfile" for p in projects.discover(repo)]
+    found = [f for f in beside if f.is_file()]
+    chosen = [f for f in found if f.parent.name == name] or found
+    if len(chosen) != 1:
+        return None
+    target = next((s.name for s in stages(chosen[0]) if s.name.lower() == name.lower()), "")
+    return chosen[0].resolve(), target
 
 
 def one_shots(doc: Document) -> set[str]:
