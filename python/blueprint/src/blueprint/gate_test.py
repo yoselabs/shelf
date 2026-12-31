@@ -140,6 +140,7 @@ def commands(
     whole: bool,
     cache: Path | None = None,
     unit_keys: dict[str, str] | None = None,
+    statics: dict[str, str] | None = None,
 ) -> tuple[list[str] | None, list[str]]:
     py = sys.executable
     config = None if is_workspace(repo) else gate_units.load(repo)
@@ -153,6 +154,8 @@ def commands(
         where = cache or cache_dir(repo)
         runner = [py, "-m", "blueprint.unit_runner", "--repo", str(repo), "--cache", str(where), f"--pytest-args={pytest_args}"]
         given = [f"--keys={json.dumps(unit_keys, sort_keys=True)}"] if unit_keys is not None else []
+        given += [f"--statics={json.dumps(statics, sort_keys=True)}"] if statics else []
+        given += ["--receipts", str(receipts)] if receipts is not None else []
         test += ["--", *runner, *given, *(["--whole"] if whole else [])]
     else:
         settings = gate_units.read_config(repo)
@@ -233,9 +236,15 @@ def run(
         return 2
     where = cache or cache_dir(repo)
     blank = filtered or (whole and chain is None)
-    unit_keys = gate_units.keys(repo, config, env=test_env) if config is not None and (measuring or not blank) else None
+    planning = config is not None and (measuring or not blank)
+    unit_keys = gate_units.keys(repo, config, env=test_env, cache=None if blank else where) if config is not None and planning else None
+    statics = (
+        gate_units.static_keys(repo, config, env=test_env)
+        if config is not None and planning and any(u.observe for u in config.units)
+        else None
+    )
     plan_cmd, test_cmd = commands(
-        repo, receipts=receipts, lease_root=lease_root, pytest_args=args, cache=where, whole=whole, unit_keys=unit_keys
+        repo, receipts=receipts, lease_root=lease_root, pytest_args=args, cache=where, whole=whole, unit_keys=unit_keys, statics=statics
     )
     code, plan = _Execution(repo, test_env, execute).planned(
         _without_planner(repo, config, named, None if blank else where, unit_keys),
@@ -252,6 +261,8 @@ def run(
     judged = config is not None and measuring and not filtered and declared_floor(repo) is not None
     if code != 0 or not judged or config is None or execution.not_judged:
         return code
+    if statics:
+        unit_keys = gate_units.keys(repo, config, env=test_env, cache=None if blank else where)
     return unit_runner.combine(repo, where, config, unit_keys)
 
 

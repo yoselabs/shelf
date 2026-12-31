@@ -21,15 +21,17 @@ import posixpath
 import shlex
 import sys
 import tempfile
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import stream_proc
+from gate_runner.cli_state import receipts_for
 from gate_runner.suite_results import not_judged, pytest_unfiltered
 from gate_runner_python.stages import RELEASE_CAP, Outcome, run_tests
 
-from blueprint import gate_units, toolchain
+from blueprint import gate_observed, gate_units, observe_hook, toolchain
 from blueprint.config import tool
 
 KEY_LENGTH = 32
@@ -145,6 +147,8 @@ class _Units:
     whole: bool
     reports: _UnitReports
     execute: Execute
+    statics: dict[str, str] = field(default_factory=dict)
+    receipts: Path | None = None
 
     def _withheld(self, outcome: Outcome, unit: str, key: str, env: dict[str, str]) -> int | None:
         if outcome.not_judged:
@@ -163,6 +167,15 @@ class _Units:
 
     def run(self, unit: gate_units.Unit, todo: tuple[str, ...], key: str) -> int:
         settings = tool(self.repo)[0].test
+        static = self.statics.get(unit.name, "")
+        observing = bool(
+            unit.observe
+            and not self.whole
+            and static
+            and (key.startswith(gate_units.UNCACHED) or gate_observed.load(self.cache, unit.name, static) is not None)
+        )
+        before = _tree_state(self.repo) if observing else ""
+        started = time.time()
         partial = not {posixpath.normpath(p) for p in unit.paths} <= {posixpath.normpath(p) for p in todo}
         with tempfile.TemporaryDirectory(dir=self.cache) as tmp:
             target = Path(tmp) / "data"
@@ -171,6 +184,9 @@ class _Units:
                 for k, v in {**os.environ, **self.config.env, "COVERAGE_FILE": str(target), "COVERAGE_GATE_WORKERS": "1"}.items()
                 if k not in {"GATE_RUNNER_PASSED", "GATE_RUNNER_FAILURES", "COVERAGE_PROCESS_CONFIG", "COVERAGE_PROCESS_START"}
             }
+            seen = Path(tmp) / "observed"
+            if observing:
+                env = observe_hook.env_for(observe_hook.prepare(seen), env, (self.repo, self.repo.resolve()))
             options = [
                 *(["-p", "randomly"] if self.whole and settings.randomize else []),
                 *self.config.pytest_args,
@@ -206,10 +222,40 @@ class _Units:
                     f"blueprint: unit {unit.name} passed but {problem} ({self.config.coverage}); is it installed and enabled?\n"
                 )
                 return 1
+            if observing:
+                key = self._observed_key(unit, static, seen / "observed.log", before, started) or key
             target.replace(data_file(self.cache, unit.name, key))
             self.reports.completed(todo, partial=False)
         _prune(self.cache, unit.name)
         return 0
+
+    def _observed_key(self, unit: gate_units.Unit, static: str, log: Path, before: str, started: float) -> str | None:
+        found = gate_observed.parse(log, self.repo, started)
+        if isinstance(found, str):
+            return self._unkeyed(unit, found)
+        if _tree_state(self.repo) != before:
+            return self._unkeyed(unit, "its tests changed files in the repository")
+        gate_observed.save(self.cache, unit.name, static, found)
+        key = gate_observed.digest(self.repo, static, found, {**os.environ, **self.config.env})
+        ledger = receipts_for(str(self.receipts) if self.receipts else None, self.repo)
+        if ledger is not None:
+            for path in unit.paths:
+                ledger.record(path, key)
+        return key
+
+    def _unkeyed(self, unit: gate_units.Unit, why: str) -> None:
+        sys.stderr.write(f"blueprint: unit {unit.name} passed but is not keyed on its reads: {why}\n")
+
+
+def _tree_state(repo: Path) -> str:
+    done = stream_proc.completed_text(
+        ["git", "status", "--porcelain=v1", "-z", "--untracked-files=all"],
+        cwd=repo,
+        check=False,
+        timeout=_TOOL_TIMEOUT,
+        capture_output=True,
+    )
+    return gate_observed.tree_state(done.stdout)
 
 
 def _show(text: str) -> None:
@@ -227,11 +273,13 @@ def run_units(
     whole: bool,
     unit_keys: dict[str, str] | None = None,
     execute: Execute = run_tests,
+    statics: dict[str, str] | None = None,
+    receipts: Path | None = None,
 ) -> int:
     cache.mkdir(parents=True, exist_ok=True)
     unit_keys = unit_keys if unit_keys is not None else gate_units.keys(repo, config)
     reports = _UnitReports(os.environ.get("GATE_RUNNER_PASSED"), os.environ.get("GATE_RUNNER_FAILURES"))
-    runner = _Units(repo, cache, config, pytest_args, whole, reports, execute)
+    runner = _Units(repo, cache, config, pytest_args, whole, reports, execute, statics or {}, receipts)
     code = 0
     for unit in config.units:
         declared = [posixpath.normpath(p) for p in unit.paths]
@@ -282,6 +330,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--cache", type=Path, required=True)
     parser.add_argument("--pytest-args", default="")
     parser.add_argument("--keys", default="", help="the units' keys as JSON, computed by the caller (default: computed here)")
+    parser.add_argument("--statics", default="", help="the units' keys before observed reads, as JSON")
+    parser.add_argument("--receipts", type=Path, help="gate-runner's receipts file (default: the git directory's)")
     parser.add_argument("--whole", action="store_true", help="run every unit to completion: the release run")
     parser.add_argument("paths", nargs="+")
     args = parser.parse_args(argv)
@@ -297,6 +347,8 @@ def main(argv: list[str] | None = None) -> int:
         shlex.split(args.pytest_args),
         whole=args.whole,
         unit_keys=json.loads(args.keys) if args.keys else None,
+        statics=json.loads(args.statics) if args.statics else None,
+        receipts=args.receipts,
     )
 
 
