@@ -9,6 +9,8 @@ from blueprint import gate_test, node_gate, projects, python_gate
 from blueprint.engine import ownership
 from blueprint.model_walk import walk_cache
 from blueprint.profile import load_state, python_stack_folder
+from blueprint.tools import node_commands as node_tool
+from blueprint.tools import uv as uv_tool
 
 if TYPE_CHECKING:
     from blueprint.engine.ownership import Part
@@ -70,9 +72,9 @@ def _python_part_jobs(repo: Path, part: Part, folders: list[str]) -> tuple[PartC
 
 
 def _part_job_rows(repo: Path, part: Part, plans: tuple[node_gate.NodePlan, ...], folders: list[str]) -> tuple[PartCheck, ...]:
-    if part.language == "node":
+    if part.language == node_tool.LANGUAGE:
         return _node_part_jobs(repo, part, plans)
-    if part.language == "python":
+    if part.language == uv_tool.LANGUAGE:
         return _python_part_jobs(repo, part, folders)
     return tuple(PartCheck(part, job, "unknown") for job in JOBS)
 
