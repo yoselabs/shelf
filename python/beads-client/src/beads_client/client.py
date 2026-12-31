@@ -133,6 +133,16 @@ class Bd:
             raise malformed(msg)
         return found[0]
 
+    def show_many(self, beads: Sequence[str]) -> dict[str, Bead]:
+        if not beads:
+            return {}
+        r = self._must("show", *beads)
+        found = {b.id: b for b in beads_of(loads(r.out), r.out)}
+        if missing := [b for b in beads if b not in found]:
+            msg = f"bd show did not return {missing!r}"
+            raise malformed(msg)
+        return found
+
     def comments(self, bead: str) -> list[Comment]:
         r = self._must("comments", bead)
         return comments_of(loads(r.out), r.out)

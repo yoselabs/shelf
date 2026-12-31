@@ -196,12 +196,15 @@ class BeadsTracker:
 
     def children(self, parent_key: str, /) -> Sequence[Held]:
         try:
-            parent = self._one(parent_key)
-            kids = self._bd.find(include_closed=True, parent=parent.id)
-            known = {b.id: b.external_ref for b in kids} | {parent.id: parent.external_ref}
-            return sorted((self._read(self._bd.show(b.id) or b, known) for b in kids), key=lambda h: h.key)
+            return self._held_children(self._one(parent_key))
         except BdError as error:
             raise _failed(error) from error
+
+    def _held_children(self, parent: Bead) -> Sequence[Held]:
+        kids = self._bd.find(include_closed=True, parent=parent.id)
+        known = {b.id: b.external_ref for b in kids} | {parent.id: parent.external_ref}
+        shown = self._bd.show_many([b.id for b in kids])
+        return sorted((self._read(shown[b.id], known) for b in kids), key=lambda h: h.key)
 
     def add_need(self, task: Held, on: Held, /) -> Held:
         try:
@@ -210,18 +213,20 @@ class BeadsTracker:
             raise _failed(error) from error
 
     def _added(self, task: Held, on: Held) -> Held:
-        now, other = self._bead(task.id), self._bead(on.id)
+        shown = self._bd.show_many([task.id, on.id])
+        now, other = shown[task.id], shown[on.id]
         if now.parent != other.parent or not now.parent:
             msg = f"{now.external_ref!r} and {other.external_ref!r} do not share a parent"
             raise failed(msg)
-        if other.external_ref in self._read(now).needs:
-            return self._read(now)
-        graph = {h.key: h.needs for h in self.children(self._bead(now.parent).external_ref)}
-        if now.id == other.id or reaches(graph, other.external_ref, now.external_ref):
+        parent = self._bead(now.parent)
+        kids = {h.key: h for h in self._held_children(parent)}
+        if other.external_ref in kids[now.external_ref].needs:
+            return kids[now.external_ref]
+        if now.id == other.id or reaches({k: h.needs for k, h in kids.items()}, other.external_ref, now.external_ref):
             msg = f"{now.external_ref!r} needing {other.external_ref!r} would close a cycle"
             raise cycle(msg)
         self._bd.add_dep(now.id, other.id)
-        return self._read(self._bead(now.id))
+        return self._read(self._bead(now.id), {parent.id: parent.external_ref, other.id: other.external_ref})
 
     def drop_need(self, task: Held, on: Held, /) -> Held:
         try:
@@ -296,7 +301,7 @@ class BeadsTracker:
 
     def _free(self, bead_id: str) -> None:
         found = self._bd.show(bead_id)
-        if found is not None and (_parked(found) or self._read(found).blocked_by):
+        if found is not None and (_parked(found) or self._unclosed(found)):
             msg = f"{bead_id} is parked or waits on tasks that are not closed"
             raise stale(msg)
 
@@ -308,38 +313,41 @@ class BeadsTracker:
         return found
 
     def _one(self, key: str) -> Bead:
-        holders = [b for b in self._holders(key) if b.status != "closed"] or list(self._holders(key))
+        every = self._holders(key)
+        holders = [b for b in every if b.status != "closed"] or list(every)
         if not holders:
             msg = f"no task holds the key {key!r}"
             raise failed(msg)
         return holders[0]
 
     def _named(self, item: Item) -> tuple[str, tuple[str, ...]]:
-        parent = self._one(item.parent).id if item.parent else ""
-        needs = tuple(self._one(k).id for k in item.needs)
-        if any(self._bead(n).parent != parent for n in needs):
-            msg = f"{item.key!r} needs a task outside its parent {item.parent!r}"
+        if not item.parent:
+            if item.needs:
+                msg = f"{item.key!r} needs tasks but has no parent"
+                raise failed(msg)
+            return "", ()
+        parent = self._one(item.parent).id
+        siblings = {b.external_ref: b.id for b in self._bd.find(include_closed=True, parent=parent)}
+        if outside := [k for k in item.needs if k not in siblings]:
+            msg = f"{item.key!r} needs {outside} outside its parent {item.parent!r}"
             raise failed(msg)
-        return parent, needs
+        return parent, tuple(siblings[k] for k in item.needs)
+
+    def _unclosed(self, bead: Bead) -> Sequence[str]:
+        blocking = [d for d in bead.dependencies if d.type == BLOCKS]
+        unknown = [d.id for d in blocking if not d.status]
+        later = self._bd.show_many(unknown) if unknown else {}
+        return [d.id for d in blocking if (d.status or later[d.id].status) != "closed"]
 
     def _read(self, bead: Bead, known: dict[str, str] | None = None) -> Held:
         keys: dict[str, str] = dict(known or {})
-
-        def key_of(bead_id: str) -> str:
-            if bead_id not in keys:
-                keys[bead_id] = self._bead(bead_id).external_ref
-            return keys[bead_id]
-
-        needs: list[str] = []
-        blocked: list[str] = []
-        for dep in bead.dependencies:
-            if dep.type != BLOCKS:
-                continue
-            key = key_of(dep.id)
-            needs.append(key)
-            if (dep.status or self._bead(dep.id).status) != "closed":
-                blocked.append(key)
-        graph = Graph(key_of(bead.parent) if bead.parent else "", tuple(sorted(needs)), tuple(sorted(blocked)))
+        blocking = [d for d in bead.dependencies if d.type == BLOCKS]
+        wanted = [i for i in dict.fromkeys([bead.parent, *(d.id for d in blocking)]) if i and i not in keys]
+        keys |= {i: b.external_ref for i, b in self._bd.show_many(wanted).items()}
+        unclosed = set(self._unclosed(bead))
+        needs = sorted(keys[d.id] for d in blocking)
+        blocked = sorted(keys[i] for i in unclosed)
+        graph = Graph(keys[bead.parent] if bead.parent else "", tuple(needs), tuple(blocked))
         return _held(bead, written_in=self._written_in(bead), graph=graph)
 
     def _acts_as(self, holder: str) -> None:

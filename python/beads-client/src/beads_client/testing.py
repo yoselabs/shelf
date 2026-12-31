@@ -210,8 +210,8 @@ class FakeBdRunner:
         return BdRun(0, json.dumps(row), "")
 
     def _show(self, args: list[str]) -> BdRun:
-        row = self.beads.get(args[0])
-        return BdRun(0, json.dumps([self._row(args[0])]), "") if row else self._missing(args[0])
+        missing = [i for i in args if i not in self.beads]
+        return BdRun(0, json.dumps([self._row(i) for i in args]), "") if not missing else self._missing(missing[0])
 
     def _list(self, args: list[str]) -> BdRun:
         _, flags = self._flags(args)
