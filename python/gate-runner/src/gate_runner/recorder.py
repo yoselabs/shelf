@@ -22,7 +22,12 @@ def recorder(
     stable = inputs.step_keys(repo, tuple(inputs.declared(repo)), before, env) if before is not None and receipts is not None else {}
 
     def record(report: Report) -> None:
-        if receipts is None or before is None or GateState(repo, receipts, env).unjudged_reason() is not None:
+        if receipts is None or before is None:
+            return
+        _discard_unjudged(report, stable, receipts)
+        if GateState(repo, receipts, env).unjudged_reason() is not None:
+            for found in stable.values():
+                receipts.discard(found)
             return
         passed = [step.name for step in report.steps if recordable(step)]
         after = inputs.files_of(repo, env) if passed else None
@@ -37,3 +42,9 @@ def recorder(
                     tell(f"no receipt left for {name}: {err}")
 
     return record
+
+
+def _discard_unjudged(report: Report, stable: Mapping[str, str], receipts: Receipts) -> None:
+    for step in report.not_judged:
+        if found := stable.get(step.name):
+            receipts.discard(found)

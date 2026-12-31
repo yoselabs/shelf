@@ -22,6 +22,8 @@ from gate_runner.gate_lease import (
     queue_order,
     suite_slot,
 )
+from gate_runner.slot_queue import order
+from process_lock import ProcessLock, probe
 
 
 def test_pool_sizing_excludes_its_own_slot_and_ignores_released_slots(tmp_path: Path) -> None:
@@ -457,3 +459,107 @@ def test_a_waiter_from_another_pid_namespace_keeps_its_queue_place(tmp_path: Pat
     row = {"pid": 999999999, "created": 1000, "seconds": 60, "background": False, "priority": False}
     (tmp_path / "boxed.json").write_text(json.dumps({**row, "ns": namespace} if namespace else row))
     assert [path.stem for path in queue_order(tmp_path, now=1000)] == (["boxed"] if kept else [])
+
+
+@pytest.mark.parametrize("locked", [False, True])
+@pytest.mark.parametrize("pid", [1, 999999999])
+def test_lock_backed_waiters_prove_liveness_across_namespaces(tmp_path: Path, pid: int, *, locked: bool) -> None:
+    ticket = tmp_path / "boxed.json"
+    sidecar = ticket.with_suffix(".lock")
+    owner = ProcessLock.acquire_exclusive(sidecar)
+    ticket.write_text(json.dumps({"pid": pid, "ns": "other", "created": 0, "seconds": 600, "background": False, "lock": True}))
+    (tmp_path / "short.json").write_text(json.dumps({"pid": os.getpid(), "created": 1000, "seconds": 1, "background": False}))
+    if not locked:
+        owner.release()
+    try:
+        for _ in range(2):
+            ranked = order(tmp_path, now=1000, alive=lambda pid: pid == os.getpid(), namespace="local")
+            assert [path.stem for path in ranked] == (["boxed", "short"] if locked else ["short"])
+            assert ticket.exists() is locked
+            assert sidecar.exists() is locked
+    finally:
+        owner.release()
+
+
+@pytest.mark.parametrize(("namespace", "expected"), [("other", ["boxed"]), ("local", []), (None, [])])
+def test_legacy_waiters_keep_namespace_and_pid_liveness(tmp_path: Path, namespace: str | None, expected: list[str]) -> None:
+    ticket = tmp_path / "boxed.json"
+    ticket.write_text(json.dumps({"pid": 999999999, "ns": namespace, "created": 0, "seconds": 60, "background": False}))
+    assert [path.stem for path in order(tmp_path, now=1000, alive=lambda _: False, namespace="local")] == expected
+    assert ticket.exists()
+
+
+@pytest.mark.parametrize("resource", ["tests", "gate"])
+def test_dead_namespace_tickets_do_not_block_free_slots(tmp_path: Path, resource: str) -> None:
+    queue = tmp_path / ("test-queue" if resource == "tests" else "gate-queue")
+    queue.mkdir()
+    ticket = queue / "boxed.json"
+    sidecar = ticket.with_suffix(".lock")
+    with ProcessLock.acquire_exclusive(sidecar):
+        ticket.write_text(
+            json.dumps({"pid": 999999999, "ns": "other", "created": 0, "seconds": 600, "background": False, "priority": True, "lock": True})
+        )
+    slot = (
+        suite_slot(tmp_path, slots=2, env={}, label="interactive", say=lambda _: None)
+        if resource == "tests"
+        else hold(tmp_path, slots=2, wait_limit=0, wait_total=0, env={}, label="interactive", say=lambda _: None)
+    )
+    with slot:
+        assert len(Leases(tmp_path).holders(resource, OwnLimit(2))) == 1
+        assert not ticket.exists()
+        assert not sidecar.exists()
+
+
+def test_an_unprobeable_ticket_lock_preserves_the_waiter(tmp_path: Path) -> None:
+    ticket = tmp_path / "boxed.json"
+    sidecar = ticket.with_suffix(".lock")
+    sidecar.symlink_to(sidecar.name)
+    ticket.write_text(json.dumps({"pid": 999999999, "ns": "other", "created": 0, "seconds": 600, "background": False, "lock": True}))
+    assert order(tmp_path, now=1000, alive=lambda _: False, namespace="local") == [ticket]
+    assert ticket.exists()
+    assert sidecar.is_symlink()
+
+
+def test_concurrent_scanners_remove_an_abandoned_ticket(tmp_path: Path) -> None:
+    ticket = tmp_path / "boxed.json"
+    sidecar = ticket.with_suffix(".lock")
+    with ProcessLock.acquire_exclusive(sidecar):
+        ticket.write_text(json.dumps({"pid": 999999999, "ns": "other", "created": 0, "seconds": 600, "background": False, "lock": True}))
+    ready = threading.Barrier(2)
+
+    def scan() -> list[Path]:
+        ready.wait(timeout=5)
+        return order(tmp_path, now=1000, alive=lambda _: False, namespace="local")
+
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        scans = [pool.submit(scan) for _ in range(2)]
+        assert [one.result(timeout=5) for one in scans] == [[], []]
+    assert not ticket.exists()
+    assert not sidecar.exists()
+
+
+@pytest.mark.parametrize("resource", ["tests", "gate"])
+def test_waiting_ticket_owners_hold_locks_until_cleanup(tmp_path: Path, resource: str) -> None:
+    queue = tmp_path / ("test-queue" if resource == "tests" else "gate-queue")
+    seen: list[Path] = []
+
+    def waiting(_: str) -> None:
+        tickets = list(queue.glob("*.json"))
+        assert len(tickets) == 1
+        ticket = tickets[0]
+        assert json.loads(ticket.read_text())["lock"] is True
+        assert probe(ticket.with_suffix(".lock")).held
+        seen.append(ticket)
+        message = "stop waiting"
+        raise RuntimeError(message)
+
+    slot = (
+        suite_slot(tmp_path, slots=1, env={}, label="waiting", say=waiting)
+        if resource == "tests"
+        else hold(tmp_path, slots=1, wait_limit=0, env={"GATE_TEST_PRIORITY": "1"}, label="waiting", say=waiting)
+    )
+    with Leases(tmp_path).acquire(resource, OwnLimit(1)), pytest.raises(RuntimeError, match="stop waiting"), slot:
+        pytest.fail("a waiting owner took an occupied slot")
+    assert len(seen) == 1
+    assert not seen[0].exists()
+    assert not seen[0].with_suffix(".lock").exists()

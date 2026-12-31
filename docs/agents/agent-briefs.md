@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render` sha256=69b4f4b7b452ceb1: never edit -->
+<!-- rendered by `blueprint gate render` sha256=1f0d9b4ac694c6ab: never edit -->
 # Agent briefs
 
 Template for briefing an in-session coding agent (a helper that edits the repo). The coordinator copies it, fills `<…>`, sends it.
@@ -43,7 +43,7 @@ Never the tools raw (`uv run ruff`, `pytest`): a raw call skips the gate's recei
 - Provided branch, files touched, diff; commit sha only if authorized, else "not committed".
 - Red-first output quoted, then the green run. "Untested" and "not done" stated.
 - Each scope item: done | not done. Anything added outside scope: listed, or removed.
-- The recipes run, with their results.
+- The recipes run, with their results. Hand over a branch only with `just preflight` green (includes arch); forbidden to run it → report `preflight not run: <reason>` for the coordinator to run green before accepting.
 
 ## Coordinator: merging agent branches
 

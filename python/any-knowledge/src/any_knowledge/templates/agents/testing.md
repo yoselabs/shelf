@@ -38,8 +38,18 @@ Stack-neutral. The stack file names the tools.
 Every test runs when the change reaches its suite; no duration tier. `just check-all` runs every suite.
 Arguments to a test recipe are an override → no receipts. Use the commands in the stack file.
 
-One CPU limit per repo, call phase including subprocesses. Over → rerun once, alone, after the session's workers stop.
-Still over or failing → fail the run; no receipt. No marker overrides or warning mode. Wall-clock timeouts catch hangs.
+One CPU limit per repo, call phase including subprocesses. Over → rerun once after the session's workers stop.
+Alone means a quiet machine: wait up to 30 seconds, polling every two seconds, before the reruns. Sample fresh CPU activity
+before and after each rerun, while its process is absent; more than half the available cores busy → overloaded.
+Still over with overload in either sample → name each test “not judged: machine overloaded”; no failure for that overrun,
+no suite, coverage, release or gate pass receipt; next run judges it again. Quiet and still over → fail, same limit, no multiplier.
+Finished assertion failure or error → fail immediately, no rerun. Unfinished test (timeout, killed process, crashed worker)
+under overload → rerun alone once. Completed rerun → judge assertions and the unchanged limits as usual.
+Still unfinished with overload in either rerun sample → name the test “not judged, machine overloaded, run again”, exit non-zero;
+no pass of any kind, no test-failure entry for selective retry; push/merge gate refused. Includes isolated CPU rerun timeout.
+Quiet unfinished test → ordinary failure. Unattributable process cutoff → run failure, never guess a test or award a pass.
+Under-limit rerun → pass as usual. Probe unavailable → report it and judge as usual.
+No marker overrides or warning mode. Wall-clock timeouts catch hangs.
 
 ## Don't
 

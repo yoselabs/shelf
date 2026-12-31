@@ -47,7 +47,7 @@ Pool sizing measures busy affinity CPUs over 0.5 seconds on Linux, with a three-
 load-average fallback on macOS or unreadable counters. Worker claims beside the test leases reserve cores before workers
 start and stay locked for the pool's lifetime; nested runs reuse their parent's claim. A crash or kill releases the OS lock,
 making the reservation immediately inactive; the next sizer removes the file. PID namespaces and PID reuse do not affect
-claim liveness. Available cores subtract `ceil(max(busy + starting claims, all live claims))`, keeping a floor of one worker
+claim liveness. Available cores subtract `ceil(max(busy + starting claims, all live claims))`, keeping a quarter of the cores other pools have not claimed (at least one worker)
 and using peer fair share as an additional ceiling. Starting claims are younger than ten seconds: the three-second cache
 plus seven seconds of worker startup margin. They are added to busy cores so unrelated work cannot hide reservations;
 after the window, the maximum avoids double counting.
@@ -63,7 +63,28 @@ runners launched inside tests cannot append pool decisions to the outer gate's h
 
 Set pytest's `test_budget_s` to the repo's single call-phase CPU limit (the shelf uses 10 seconds), including subprocesses.
 An over-limit passing test reruns once at session end, after all xdist workers stop, in a subprocess without xdist workers.
-A rerun that exceeds the same limit or fails makes the run fail and prevents a pass receipt. `slow` never raises the limit;
+Before the reruns, wait at most 30 seconds for a quiet machine, polling every two seconds. Each rerun gets fresh activity
+samples immediately before launch and after exit, using `gate_runner.cpu_activity.measure` over the available affinity CPUs.
+More than half those cores busy means overloaded: half the capacity stays free as headroom. Samples use fresh temporary
+cache paths and run without the rerun process, excluding its CPU use. The wait is bounded once per session, not once per test.
+If either sample is overloaded and the rerun fails only its CPU limit, name that test **not judged: machine overloaded** in
+the summary. This does not fail the run, but withholds suite receipts, coverage unit caches, release full-pass evidence,
+step receipts and the whole-gate pass used by pre-push. The next run judges the suite again, without a failed-node shortcut.
+A quiet rerun over the same limit still fails, with no multiplier. A finished assertion failure or error fails immediately,
+without a rerun. An unfinished test (timeout, killed process or crashed worker) reruns alone once only when fresh activity
+shows overload after the original process stops. If it completes and passes its assertions and limits, it passes normally;
+if it completes and fails, it fails normally. If it remains unfinished with overload in either rerun sample, the run exits
+non-zero and names it **not judged, machine overloaded, run again**. It earns no pass of any kind and no failure entry for
+selective retry, so a push or merge gate is refused without blaming the test. This also covers an isolated CPU rerun timing
+out. On a quiet machine, an unfinished test remains an ordinary failure. Unavailable load measurements retain strict judgment.
+Signal timeouts are identified by pytest-timeout's raising frame; worker crashes use xdist's crash-item hook. A stage killed
+while a test is active uses its controller checkpoint to rerun the named active tests alone. Unstarted tests still block a
+pass. A kill before a test starts, after its finish checkpoint, or of the outer runner itself cannot be attributed to a test
+here and stays a run failure. Fresh CPU
+counters currently require Linux `/proc/stat`; other systems report the unavailable probe and judge strictly. Historical
+load averages include the rerun's subprocess tree, so they cannot safely replace fresh samples. Low free memory or occupied
+swap alone does not establish current contention and is not an overload signal.
+The load probe, pause, monotonic clock and rerun executor are injected for deterministic tests. `slow` never raises the limit;
 `GATE_TEST_BUDGET` controls only Hypothesis deadlines: ordinary runs disable them, strict runs retain them.
 Wall-clock stage and test timeouts catch hangs.
 

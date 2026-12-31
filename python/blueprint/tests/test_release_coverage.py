@@ -132,6 +132,31 @@ def test_release_retries_keep_planner_keys_and_coverage_in_their_own_chain(repo:
     assert Path(runs[0][2]["COVERAGE_FILE"]).read_text(encoding="utf-8") == "kept"
 
 
+def test_overload_does_not_judge_the_floor_or_seal_a_release_pass(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    _release_git_files(repo, monkeypatch)
+    repo.write("packages/a/pyproject.toml", _WORKSPACE)
+    repo.write("pyproject.toml", _WORKSPACE + "[tool.blueprint.test]\nfloor = 80\n")
+    signal = repo.root / "unjudged"
+    env = {**repo.env, "BLUEPRINT_RELEASE_CHAIN": "blueprint-v0.51.0", "GATE_RUNNER_UNJUDGED": str(signal)}
+    receipts: list[Path] = []
+
+    def execute(cmd: list[str], *, cwd: Path, stdin: str | None, env: dict[str, str]) -> tuple[int, str]:
+        if stdin is None:
+            return 0, "packages/a/tests\tk1\n"
+        assert "gate_runner" in cmd
+        receipt = Path(cmd[cmd.index("--receipts") + 1])
+        receipt.write_text("{}", encoding="utf-8")
+        receipts.append(receipt)
+        Path(env["COVERAGE_FILE"]).write_text("data", encoding="utf-8")
+        Path(env["GATE_RUNNER_UNJUDGED"]).write_text("not judged: machine overloaded", encoding="utf-8")
+        return 0, ""
+
+    assert gate_test.run(repo.root, env=env, receipts=None, lease_root=None, whole=True, execute=execute) == 0
+    assert signal.read_text() == "not judged: machine overloaded\n"
+    assert json.loads(receipts[0].read_text()) == {}
+    assert not (receipts[0].parent.parent / "full-pass.json").exists()
+
+
 @pytest.fixture
 def release_receipt_attempt(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> tuple[dict[str, str], Callable[[], Path]]:
     _release_git_files(repo, monkeypatch)

@@ -4,21 +4,25 @@ import os
 import subprocess
 from typing import TYPE_CHECKING
 
+import process_lock
 import pytest
 
 from any_slot import Config, Pool
 from any_slot.fakes import Script
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Mapping
+    from collections.abc import Callable, Iterator, Mapping
     from pathlib import Path
 
 
 @pytest.fixture
-def env(tmp_path: Path) -> Mapping[str, str]:
+def env(tmp_path: Path) -> Iterator[Mapping[str, str]]:
     home = tmp_path / "home"
     home.mkdir()
-    return {"PATH": os.environ.get("PATH", ""), "HOME": str(home)}
+    before = process_lock.held()
+    yield {"PATH": os.environ.get("PATH", ""), "HOME": str(home)}
+    for path in process_lock.held() - before:
+        process_lock.ProcessLock(path=path).release()
 
 
 @pytest.fixture

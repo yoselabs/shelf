@@ -16,6 +16,46 @@ if TYPE_CHECKING:
     from blueprint.testing import Repo
 
 
+def test_an_overloaded_unit_keeps_no_coverage_or_pass_receipt(repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    passed = tmp_path / "passed"
+    unjudged = tmp_path / "unjudged"
+    monkeypatch.setenv("GATE_RUNNER_PASSED", str(passed))
+    monkeypatch.setenv("GATE_RUNNER_UNJUDGED", str(unjudged))
+    config = gate_units.Config((gate_units.Unit("app", ("tests",)),), coverage="coverage")
+
+    def execute(*_args: object, **_kwargs: object) -> Outcome:
+        return Outcome((Stage("parallel", 0, 0.0, None),), tests=1, not_judged=("tests/test_app.py::test_used",))
+
+    cache = tmp_path / "cache"
+    keys: dict[str, str] = {"app": "a" * unit_runner.KEY_LENGTH}
+    cache.mkdir()
+    unit_runner.data_file(cache, "app", keys["app"]).write_text("older coverage")
+    assert unit_runner.run_units(repo.root, cache, config, ["tests"], [], whole=False, unit_keys=keys, execute=execute) == 0
+    assert not passed.exists()
+    assert not unit_runner.data_file(cache, "app", keys["app"]).exists()
+    assert unjudged.read_text()
+
+
+def test_a_unit_with_tests_rerun_after_a_cut_off_keeps_no_coverage_or_pass(
+    repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    passed = tmp_path / "passed"
+    monkeypatch.setenv("GATE_RUNNER_PASSED", str(passed))
+    config = gate_units.Config((gate_units.Unit("app", ("tests",)),), coverage="coverage")
+
+    def execute(*_args: object, **_kwargs: object) -> Outcome:
+        return Outcome((Stage("parallel", 0, 0.0, None),), tests=1, recovered=("tests/test_app.py::test_used",))
+
+    cache = tmp_path / "cache"
+    keys: dict[str, str] = {"app": "a" * unit_runner.KEY_LENGTH}
+    cache.mkdir()
+    unit_runner.data_file(cache, "app", keys["app"]).write_text("older coverage")
+    assert unit_runner.run_units(repo.root, cache, config, ["tests"], [], whole=False, unit_keys=keys, execute=execute) == 1
+    assert not passed.exists()
+    assert not unit_runner.data_file(cache, "app", keys["app"]).exists()
+    assert "coverage is incomplete" in capfd.readouterr().err
+
+
 @pytest.mark.parametrize("mode", ["coverage", "pytest-cov"])
 def test_a_release_unit_without_test_files_is_green(repo: Repo, tmp_path: Path, mode: str) -> None:
     repo.write("tests/helper.py", "VALUE = 1\n")
@@ -30,10 +70,11 @@ def test_a_release_unit_without_test_files_is_green(repo: Repo, tmp_path: Path, 
     )
 
 
-@pytest.mark.parametrize("mode", ["coverage", "pytest-cov"])
+@pytest.mark.parametrize("case", [("coverage", False), ("coverage", True), ("pytest-cov", False), ("pytest-cov", True)])
 def test_empty_selection_cannot_cache_coverage_or_a_suite_pass(
-    repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str], mode: str
+    repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str], case: tuple[str, bool]
 ) -> None:
+    mode, whole = case
     repo.write("tests/test_app.py", "def test_broken():\n    assert False\n")
     repo.write("app/__init__.py", "VALUE = 1\n")
     repo.write(
@@ -45,7 +86,7 @@ def test_empty_selection_cannot_cache_coverage_or_a_suite_pass(
     cache = tmp_path / "coverage"
     key = "a" * unit_runner.KEY_LENGTH
     config = gate_units.Config((gate_units.Unit("app", ("tests",)),), coverage=mode, floor=0)
-    assert unit_runner.run_units(repo.root, cache, config, ["tests"], [], whole=False, unit_keys={"app": key}) == 1
+    assert unit_runner.run_units(repo.root, cache, config, ["tests"], [], whole=whole, unit_keys={"app": key}) == 1
     assert not unit_runner.data_file(cache, "app", key).exists()
     assert not passed.exists() or passed.read_text() == ""
     captured = capfd.readouterr()
@@ -119,10 +160,14 @@ def test_cpu_retry_keeps_worker_coverage_and_awards_the_unit(
     repo.write("app/__init__.py", "def used():\n    return 1\n")
     repo.write(
         "conftest.py",
-        "from gate_runner_python import cli_budget\n"
+        "import pytest\nfrom gate_runner.machine_load import QuietMachine\n"
+        "from gate_runner_python.cli_budget import BudgetReruns\n"
+        "@pytest.hookimpl(trylast=True)\n"
         "def pytest_configure(config):\n"
         "    cost = 1. if config.getoption('--gate-budget-rerun', default=False) else 11.\n"
-        "    cli_budget._cpu_seconds = iter([0., cost]).__next__\n",
+        "    config.pluginmanager.unregister(name='gate-budget-reruns')\n"
+        "    reruns = BudgetReruns(config, machine=QuietMachine(lambda: False), cpu_seconds=iter([0., cost]).__next__)\n"
+        "    config.pluginmanager.register(reruns, 'gate-budget-reruns')\n",
     )
     repo.write(
         "tests/test_app.py",

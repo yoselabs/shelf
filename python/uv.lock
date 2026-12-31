@@ -1532,6 +1532,7 @@ dependencies = [
 [package.dev-dependencies]
 dev = [
     { name = "hypothesis" },
+    { name = "process-lock" },
     { name = "pytest" },
     { name = "pytest-asyncio" },
 ]
@@ -1548,6 +1549,7 @@ requires-dist = [
 [package.metadata.requires-dev]
 dev = [
     { name = "hypothesis", specifier = ">=6.100,<7" },
+    { name = "process-lock", editable = "process-lock" },
     { name = "pytest", specifier = ">=8,<10" },
     { name = "pytest-asyncio", specifier = ">=1.3,<2" },
 ]
@@ -3853,6 +3855,7 @@ source = { editable = "gate-runner" }
 dependencies = [
     { name = "any-agent-session" },
     { name = "any-lease" },
+    { name = "async-scope" },
     { name = "atomic-io" },
     { name = "child-env" },
     { name = "content-digest" },
@@ -3871,6 +3874,7 @@ dev = [
 requires-dist = [
     { name = "any-agent-session", editable = "any-agent-session" },
     { name = "any-lease", editable = "any-lease" },
+    { name = "async-scope", editable = "async-scope" },
     { name = "atomic-io", editable = "atomic-io" },
     { name = "child-env", editable = "child-env" },
     { name = "content-digest", editable = "content-digest" },
