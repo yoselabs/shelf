@@ -12,15 +12,33 @@ from blueprint import gate_units
 
 
 def clean_head(repo: Path) -> str | None:
-    def git(*args: str) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(["git", *args], cwd=repo, capture_output=True, text=True, check=False, timeout=60)
+    return _head_proof(repo)[0]
 
-    before = git("rev-parse", "HEAD")
-    status = git("status", "--porcelain", "--untracked-files=normal")
-    after = git("rev-parse", "HEAD")
-    if before.returncode or status.returncode or after.returncode or status.stdout.strip() or before.stdout != after.stdout:
-        return None
-    return before.stdout.strip() or None
+
+def _head_proof(repo: Path) -> tuple[str | None, str]:
+    outputs: list[str] = []
+    for args in (("rev-parse", "HEAD"), ("status", "--porcelain", "--untracked-files=normal"), ("rev-parse", "HEAD")):
+        command = ["git", *args]
+        try:
+            result = subprocess.run(command, cwd=repo, capture_output=True, text=True, check=False, timeout=60)
+        except (OSError, subprocess.TimeoutExpired) as error:
+            return None, f"{' '.join(command)} failed: {str(error)[:240]!r}"
+        if result.returncode:
+            return None, f"{' '.join(command)} failed (exit {result.returncode}): {result.stderr[:240]!r}"
+        outputs.append(result.stdout)
+    before, status, after = outputs
+    reasons: list[str] = []
+    if status.strip():
+        paths = status.splitlines()
+        limit = 8
+        shown = "; ".join(repr(path[:240]) for path in paths[:limit])
+        remainder = f"; {len(paths) - limit} more paths" if len(paths) > limit else ""
+        reasons.append(f"dirty paths: {shown}{remainder}")
+    if before != after:
+        reasons.append("HEAD moved during clean-tree proof")
+    if not before.strip():
+        reasons.append("git rev-parse HEAD returned no HEAD")
+    return (None, "; ".join(reasons)) if reasons else (before.strip(), "")
 
 
 def _full_pass(root: Path, floor: float) -> bool:
@@ -97,9 +115,9 @@ def for_chain(repo: Path, chain: str, floor: float | None, env: dict[str, str]) 
     if re.fullmatch(r"blueprint-v[0-9]+\.[0-9]+\.[0-9]+", chain) is None:
         msg = f"invalid release chain: {chain}"
         raise ValueError(msg)
-    head = clean_head(repo)
+    head, reason = _head_proof(repo)
     if head is None:
-        sys.stdout.write("release: clean HEAD not proven; full suites run without release reuse\n")
+        sys.stdout.write(f"release: clean HEAD not proven ({reason}); full suites run without release reuse\n")
         return None
     names = {dist.name for dist in metadata.distributions()}
     settings = {
