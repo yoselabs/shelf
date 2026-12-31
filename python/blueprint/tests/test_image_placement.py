@@ -65,8 +65,13 @@ def test_apply_moves_a2kay_image_with_built_pages_and_bind_mounts(placement_repo
     assert image_moves.apply(repo) == ""
 
 
-def test_apply_moves_let_it_brr_service_and_keeps_shared_deployment(placement_repo: Path) -> None:
+@pytest.mark.parametrize("symlinked", [False, True])
+def test_apply_moves_let_it_brr_service_and_keeps_shared_deployment(placement_repo: Path, *, symlinked: bool) -> None:
     repo = placement_repo
+    if symlinked:
+        alias = repo.parent / "alias"
+        alias.symlink_to(repo, target_is_directory=True)
+        repo = alias
     files = {
         "package.json": "{}\n",
         "pnpm-workspace.yaml": "packages:\n  - backend\n",
@@ -86,6 +91,7 @@ def test_apply_moves_let_it_brr_service_and_keeps_shared_deployment(placement_re
     assert image_placement.owners(repo, "deploy/Dockerfile") == ("backend",)
     assert image_placement.owners(repo, "deploy/Dockerfile.backup") == ()
     image_moves.apply(repo)
+    assert "dockerfile: backend/Dockerfile" in (repo / "deploy/compose.yml").read_text()
     assert (repo / "backend/Dockerfile").is_file()
     assert (repo / "deploy/Dockerfile.backup").is_file()
     assert (repo / ".dockerignore").read_bytes() == (repo / "backend/Dockerfile.dockerignore").read_bytes()

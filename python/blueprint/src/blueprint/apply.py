@@ -141,6 +141,7 @@ def _fix_of_row(row: Row, root: Path, env: Mapping[str, str]) -> Fix | None:
 
 
 def preflight(root: Path, env: Mapping[str, str], row_ids: Sequence[str]) -> str:
+    root = root.resolve()
     targets: set[str] = set()
     for row_id in row_ids:
         fixer = fix_of(row_id)
