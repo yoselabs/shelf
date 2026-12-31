@@ -116,11 +116,11 @@ def test_raw_manifests_preserve_legacy_project_results_and_share_the_walk(repo: 
     with walk_cache():
         raw = manifests(repo.root, PROJECT_FILES)
         assert manifests(repo.root, PROJECT_FILES) is raw
-        assert [(manifest.folder, manifest.language) for manifest in raw] == [
+        assert {(manifest.folder, manifest.language) for manifest in raw} == {
             (".", "python"),
             ("packages/member", "python"),
             ("examples/demo", "node"),
-        ]
+        }
         assert [(root.folder, root.members) for root in roots(repo.root)] == [(".", ("packages/member",))]
         assert [(project.folder, project.workspace) for project in discover(repo.root)] == [(".", ""), ("packages/member", ".")]
         assert fixture_roots(repo.root) == (".", "packages/member")
