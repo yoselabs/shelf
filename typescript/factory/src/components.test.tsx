@@ -5,7 +5,7 @@ import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { SampleBanner, Unreachable, useSnapshot } from "./connection";
-import { type Features, FeaturesTab, useFeatures } from "./features";
+import { type Features, FeaturesTab, untilApproved, useFeatures } from "./features";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -243,4 +243,22 @@ test("a new toast function does not reload the page and lose a comment being typ
   await flush();
   expect(host.querySelector(".rv-compose")).not.toBeNull();
   expect(fetchMock.mock.calls.filter(([u]) => u === `api/features/${reviewFixture.id}`)).toHaveLength(1);
+});
+
+test("after an accept the page asks again until the feature shows as approved", async () => {
+  const open = structuredClone(reviewFixture);
+  const done = { ...open, approved: true, merge_help: ["x", "  git push a"] };
+  const views = [open, open, done];
+  const load = vi.fn(() => Promise.resolve(views.shift() ?? done));
+  const wait = vi.fn(() => Promise.resolve());
+  expect((await untilApproved(load, wait)).approved).toBe(true);
+  expect(load).toHaveBeenCalledTimes(3);
+  expect(wait).toHaveBeenCalledTimes(2);
+});
+
+test("asking stops after the last try even if the feature never shows as approved", async () => {
+  const load = vi.fn(() => Promise.resolve(structuredClone(reviewFixture)));
+  const result = await untilApproved(load, () => Promise.resolve(), 3);
+  expect(result.approved).toBeUndefined();
+  expect(load).toHaveBeenCalledTimes(3);
 });
