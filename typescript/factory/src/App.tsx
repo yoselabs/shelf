@@ -1,39 +1,27 @@
 import { Tabs } from "@base-ui/react/tabs";
-import "@shelf/ui-board/src/board.css";
-import { capacity } from "@shelf/ui-capacity";
-import "@shelf/ui-capacity/src/capacity.css";
-import { briefing } from "@shelf/ui-briefing";
-import { type Day, sampleDay } from "@shelf/ui-briefing/fixture";
-import { runLine } from "@shelf/ui-briefing/runline";
-import "@shelf/ui-briefing/src/briefing.css";
-import { timeline } from "@shelf/ui-timeline";
-import "@shelf/ui-timeline/src/timeline.css";
-import type { HoldQuestion } from "@shelf/ui-contract";
-import { ACTION_LABEL, type RunLine, rankWarnings, type Warning, type WarningAction, warningIcon } from "@shelf/ui-contract/briefing";
-import { dayFromSnapshot } from "./dayLive";
-import "@shelf/ui-floor/src/floor.css";
+import { Briefing } from "@shelf/ui-briefing";
+import { type Day, fullDay } from "@shelf/ui-briefing/fixture";
 import { type Compare, compare, makeDiffs, type Trial } from "@shelf/ui-compare";
-import "@shelf/ui-compare/src/compare.css";
-import type { RunControl } from "@shelf/ui-contract";
-import { floorCounts, needsYou, type RunCard } from "@shelf/ui-contract";
-import { seenStore } from "@shelf/ui-contract/summary";
-import { type LandingState, landing } from "@shelf/ui-landing";
-import "@shelf/ui-landing/src/landing.css";
-import "@shelf/ui-stages/src/stages.css";
-import "@shelf/ui-cost/src/cost.css";
-import "@shelf/ui-hold/src/hold.css";
-import "@shelf/ui-status/src/status.css";
-import "@shelf/ui-ticket/src/ticket.css";
-import "@shelf/ui-transcript/src/transcript.css";
 import { compareFixture } from "@shelf/ui-compare/src/fixture";
-import type { Lane } from "@shelf/ui-contract";
+import type { HoldQuestion, Lane, RunControl } from "@shelf/ui-contract";
+import { floorCounts, needsYou, type RunCard } from "@shelf/ui-contract";
+import type { RunLine, Warning, WarningAction } from "@shelf/ui-contract/briefing";
 import { must } from "@shelf/ui-contract/must";
-import { landingFixture, landingNow } from "@shelf/ui-landing/src/fixture";
+import { seenStore } from "@shelf/ui-contract/summary";
+import { Floor } from "@shelf/ui-floor/Floor";
+import { Bar } from "@shelf/ui-kit/Bar";
+import { Boundary } from "@shelf/ui-kit/Boundary";
+import { Button } from "@shelf/ui-kit/Button";
+import { Choice } from "@shelf/ui-kit/Choice";
+import { Notices, useNotify } from "@shelf/ui-kit/Notices";
+import { NewTask } from "@shelf/ui-work/NewTask";
+import type { Sent } from "@shelf/ui-work/Receipt";
+import { RunHead } from "@shelf/ui-work/RunHead";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Data, SampleBanner, Unreachable, useSnapshot } from "./connection";
+import { dayFromSnapshot } from "./dayLive";
 import { type Features, FeaturesTab, useFeatures } from "./features";
-import { waitingRuns } from "./fixture";
-import { sendIntent } from "./live";
+import { sendIntent, sendNewTask } from "./live";
 import { dataMode, showApp } from "./source";
 import { TicketMenu, TicketView } from "./TicketView";
 
@@ -110,11 +98,12 @@ function Alive({ data, day }: { data: Data; day?: Day | undefined }) {
   } else if (age > 20) {
     tone = "warn";
   }
-  const bits = [`${c.running} working`, c.stuck ? `${c.stuck} stuck` : "", c.waiting ? `${c.waiting} waiting` : ""].filter(Boolean);
+  const quiet = age > 20 ? `No activity for ${Math.round(age / 10) * 10}s` : "Live";
+  tone = age > 20 ? "warn" : "ok";
   return (
-    <span className="alive" data-tone={tone} title="Everything the factory is doing right now">
+    <span className="alive" data-tone={tone} title="Whether the factory is still sending activity">
       <i />
-      {bits.join(" · ")} · last activity {age}s ago
+      {quiet}
     </span>
   );
 }
@@ -132,58 +121,24 @@ interface Focus {
   stage?: string | undefined;
 }
 interface WarnApi {
-  onWarning: (w: Warning, verdict: "expected" | "real", action?: WarningAction) => void;
+  onWarning: (w: Warning, verdict: "expected" | "real", action?: WarningAction) => Promise<Sent>;
 }
 
-function RunHeader({
-  run,
-  warnings,
-  now,
-  onWarning,
-  focus,
-}: { run: RunLine; warnings: Warning[]; now: number; focus?: string | undefined } & WarnApi) {
-  const el = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    el.current?.replaceChildren(runLine(run, { now, showSlot: true }));
-  }, [run, now]);
-  const mine = warnings.filter((w) => w.run === run.id || w.runs?.includes(run.id));
-  return (
-    <div className="run-head">
-      <div ref={el} />
-      {mine.map((w) => (
-        <div
-          key={w.id}
-          className="run-warn"
-          data-bad={w.severity === "bad"}
-          data-dismissed={Boolean(w.dismissed)}
-          data-focus={focus === w.id}
-        >
-          <span title={w.evidence[0]?.label}>
-            {warningIcon(w.kind)} {w.text}
-          </span>
-          {w.dismissed ? (
-            <em>dismissed as {w.dismissed.verdict}</em>
-          ) : (
-            <>
-              <button type="button" className="btn" onClick={() => onWarning(w, "expected")}>
-                ✓ Expected
-              </button>
-              {w.actions[0] && (
-                <button type="button" className="btn" onClick={() => onWarning(w, "real", w.actions[0])}>
-                  {ACTION_LABEL[w.actions[0]]}
-                </button>
-              )}
-            </>
-          )}
-        </div>
-      ))}
-      <div className="run-quiet">
-        {run.workflow.experiment ? `🧪 ${run.workflow.experiment.name} · ` : ""}
-        {run.workflow.name}@v{run.workflow.version}
-        {run.baseline ? ` · usual from ${run.baseline.n} runs` : " · no baseline yet"}
-      </div>
-    </div>
-  );
+const SAMPLE_SENT: Sent = { ok: true, note: "Sample data: nothing was sent." };
+const asSent = (note: string): Sent =>
+  note.startsWith("Sent") ? { ok: true, note: "Waiting for the runner to take it." } : { ok: false, note };
+const sampleAnswer = (apply: () => void): Promise<Sent> => {
+  apply();
+  return Promise.resolve(SAMPLE_SENT);
+};
+function answerLive(q: HoldQuestion, answer: string): Promise<Sent> {
+  if (q.kind !== "gate") {
+    return sendIntent({ run: q.run, kind: "answer", question: q.id, value: answer }).then(asSent);
+  }
+  if (!/^(approve|accept|yes|ok)/i.test(answer)) {
+    return Promise.resolve({ ok: false, note: "The factory can only take an approval for a gate yet. Open the run to stop or retry it." });
+  }
+  return sendIntent({ run: q.run, kind: "approve", question: q.id }).then(asSent);
 }
 
 function BriefingView({
@@ -204,61 +159,18 @@ function BriefingView({
   notify: Notify;
   live: boolean;
 } & WarnApi) {
-  const el = useRef<HTMLDivElement>(null);
-  const cube = useRef<ReturnType<typeof briefing> | null>(null);
-  const cb = useRef({ onOpen, onWarning, onAnswer });
-  cb.current = { onOpen, onWarning, onAnswer };
-  useEffect(() => {
-    cube.current = briefing(must(el.current), {
-      onOpen: (id, f) => cb.current.onOpen(id, f),
-      onWarning: (w, v, a) => cb.current.onWarning(w, v, a),
-      onAnswer: (q, a) => cb.current.onAnswer(q, a),
-      onUndo: live ? undefined : (pr) => notify(`Undo requested for #${pr}.`),
-      onFloor: () => goto("floor"),
-      onTrials: () => goto("trials"),
-      sinceLabel: new Date(day.lastSeen * 1000).toTimeString().slice(0, 5),
-    });
-    const t = setInterval(() => cube.current?.tick(), 1000);
-    return () => clearInterval(t);
-  }, [notify, day.lastSeen, live, goto]);
-  useEffect(() => {
-    cube.current?.update(day, needs);
-  }, [day, needs]);
   return (
-    <section className="box single">
-      <div ref={el} />
-    </section>
-  );
-}
-
-function TimelineView({ day, onOpen, data }: { day: Day; onOpen: (id: string, f?: Focus) => void; data: Data }) {
-  const el = useRef<HTMLDivElement>(null);
-  const cube = useRef<ReturnType<typeof timeline> | null>(null);
-  const cb = useRef(onOpen);
-  cb.current = onOpen;
-  useEffect(() => {
-    cube.current = timeline(must(el.current), { onOpen: (id, f) => cb.current(id, f) });
-    const t = setInterval(() => cube.current?.tick(), 1000);
-    return () => clearInterval(t);
-  }, []);
-  useEffect(() => {
-    cube.current?.update(day);
-  }, [day]);
-  return (
-    <>
-      <section className="box single">
-        <h2>Floor</h2>
-        <div ref={el} />
-      </section>
-      <details className="more">
-        <summary>Plans and limits</summary>
-        <Capacity onOpen={(id) => onOpen(id)} data={data} />
-      </details>
-      <details className="more">
-        <summary>Landing queue</summary>
-        <Landing notify={() => undefined} data={data} />
-      </details>
-    </>
+    <Briefing
+      day={day}
+      needs={needs}
+      sinceLabel={new Date(day.lastSeen * 1000).toTimeString().slice(0, 5)}
+      onOpen={onOpen}
+      onWarning={(w, verdict, action) => onWarning(w, verdict, action)}
+      onAnswer={(q, a) => (live ? answerLive(q, a) : sampleAnswer(() => onAnswer(q, a)))}
+      onRetry={live ? (run) => sendIntent({ run, kind: "retry" }).then(asSent) : undefined}
+      onUndo={live ? undefined : (pr) => notify(`Undo requested for #${pr}.`)}
+      onTrials={() => goto("trials")}
+    />
   );
 }
 
@@ -383,7 +295,7 @@ interface Opened {
 }
 
 function useOpenRun(day: Day, data: Data, pick: string | undefined) {
-  const [st, setSt] = useState<Opened>({ selected: undefined, run: undefined, focus: undefined, tab: "work", open: false, lastSeen: 0 });
+  const [st, setSt] = useState<Opened>({ selected: undefined, run: undefined, focus: undefined, tab: "exec", open: false, lastSeen: 0 });
   const openRun = useCallback(
     (id: string, f?: Focus) => {
       const r = day.runs.find((x) => x.id === id || x.ticket.id === id);
@@ -394,7 +306,7 @@ function useOpenRun(day: Day, data: Data, pick: string | undefined) {
       }
       const lastSeen = seen.get(c.id);
       seen.mark(c.id, Date.now() / 1000);
-      setSt({ selected: c, run: r, focus: f?.warning, tab: f?.stage ? "exec" : "work", open: true, lastSeen });
+      setSt({ selected: c, run: r, focus: f?.warning, tab: "exec", open: true, lastSeen });
     },
     [day.runs, data.live, data.cards],
   );
@@ -469,7 +381,7 @@ function Drawer({
           ✕
         </button>
       </h2>
-      {run && <RunHeader run={run} warnings={day.warnings} now={now} focus={o.focus} onWarning={onWarning} />}
+      {run && <RunHead plans={day.plans} run={run} warnings={day.warnings} now={now} onWarning={onWarning} />}
       <div className={run && !data.live ? "lean" : undefined}>
         <TicketView
           key={selected.id}
@@ -521,18 +433,30 @@ function Workspace({
       <div className="main">
         {view === "briefing" && landNeeds.length > 0 && <LandNeeds landNeeds={landNeeds} />}
         {view === "briefing" && (
-          <BriefingView
-            day={day}
-            needs={needs}
-            onOpen={openRun}
-            onAnswer={onAnswer}
-            goto={goto}
-            notify={notify}
-            live={data.live}
-            onWarning={onWarning}
-          />
+          <Boundary what="The briefing">
+            <BriefingView
+              day={day}
+              needs={needs}
+              onOpen={openRun}
+              onAnswer={onAnswer}
+              goto={goto}
+              notify={notify}
+              live={data.live}
+              onWarning={onWarning}
+            />
+          </Boundary>
         )}
-        {view === "floor" && <TimelineView day={day} onOpen={openRun} data={data} />}
+        {view === "floor" && (
+          <Boundary what="the Work screen">
+            <Floor
+              day={day}
+              needs={needs}
+              onOpen={openRun}
+              onWarning={(w, verdict, action) => onWarning(w, verdict, action)}
+              onAnswer={(q, a) => (data.live ? answerLive(q, a) : sampleAnswer(() => onAnswer(q, a)))}
+            />
+          </Boundary>
+        )}
         {(view === "features" || view === "review") && <FeaturesTab view={view} features={features} goto={goto} notify={notify} />}
         {view === "trials" && <Trials day={day} notify={notify} data={data} />}
       </div>
@@ -578,76 +502,35 @@ function CompareView({ onClose, notify }: { onClose: () => void; notify: Notify 
   );
 }
 
-function Landing({ notify, data }: { notify: Notify; data: Data }) {
-  const el = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const shift = Date.now() / 1000 - landingNow();
-    const real = data.live ? data.landing : undefined;
-    let state: LandingState = real ?? { ...landingFixture, items: landingFixture.items.map((i) => ({ ...i, since: i.since + shift })) };
-    const l = landing(must(el.current), {
-      ...state,
-      onApprove: (i) => {
-        state = {
-          ...state,
-          items: state.items.map((x) => (x.pr === i.pr ? { ...x, state: "queued", position: 1, since: Date.now() / 1000 } : x)),
-        };
-        l.update(state);
-        notify(`Approved #${i.pr} at ${i.head.slice(0, 7)}.`);
-      },
-      onHold: (i) => notify(`Kept #${i.pr} held.`),
-      onUndo: (i) => {
-        state = { ...state, items: state.items.map((x) => (x.pr === i.pr ? { ...x, state: "undone" } : x)) };
-        l.update(state);
-        notify(`Undo requested for #${i.pr}.`);
-      },
-      onOpen: (i) => {
-        const u = (i as { url?: string | undefined }).url;
-        if (u) {
-          window.open(u, "_blank", "noopener");
-        } else {
-          notify(`Open #${i.pr}: not wired in the demo.`);
-        }
-      },
-    });
-    const t = setInterval(() => l.tick(), 1000);
-    return () => clearInterval(t);
-  }, [data.live, notify, data.landing]);
-  return (
-    <section className="box single">
-      <h2>Landing</h2>
-      <div ref={el} />
-    </section>
-  );
-}
+const TOP = [
+  { id: "home", label: "Home" },
+  { id: "work", label: "Work" },
+  { id: "trials", label: "Trials" },
+];
+const WORK_VIEWS = [
+  { id: "floor" as const, label: "Slots" },
+  { id: "features" as const, label: "Features" },
+];
+type WorkView = "floor" | "features" | "review";
 
-function Capacity({ onOpen, data }: { onOpen: (id: string) => void; data: Data }) {
-  const el = useRef<HTMLDivElement>(null);
-  const c = useRef<ReturnType<typeof capacity> | null>(null);
-  useEffect(() => {
-    el.current?.replaceChildren();
-    c.current = capacity(must(el.current), data.lanes, {
-      onTicket: onOpen,
-      waitingRuns: data.live ? (data.waitingRuns ?? []) : waitingRuns,
-    });
-  }, [data.waitingRuns?.length, data.live, onOpen, data.waitingRuns, data.lanes]);
-  useEffect(() => {
-    c.current?.update(data.lanes);
-  }, [data]);
-  return (
-    <section className="box single">
-      <h2>Plans</h2>
-      <div ref={el} />
-    </section>
-  );
-}
-
-function useToast(): [string, Notify] {
-  const [toast, setToast] = useState("");
-  const notify: Notify = (t) => {
-    setToast(t);
-    window.setTimeout(() => setToast(""), 4000);
+function useViews() {
+  const [top, setTop] = useState("home");
+  const [work, setWork] = useState<WorkView>("floor");
+  const goto = (to: string) => {
+    if (to === "floor" || to === "features" || to === "review") {
+      setWork(to);
+      setTop("work");
+      return;
+    }
+    setTop(to === "trials" ? "trials" : "home");
   };
-  return [toast, notify];
+  let view: string = work;
+  if (top === "home") {
+    view = "briefing";
+  } else if (top === "trials") {
+    view = "trials";
+  }
+  return { top, setTop, work, setWork, goto, view };
 }
 
 const demoQuestion = (demo: Day): HoldQuestion => ({
@@ -658,32 +541,13 @@ const demoQuestion = (demo: Day): HoldQuestion => ({
   since: demo.now - 42 * 60,
 });
 
-const fmtFresh = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : `${Math.round(n / 1e3)}k`);
-
-function spendLabel(day: Day): string {
-  const cost = day.today.costUsd === null ? "" : `$${day.today.costUsd.toFixed(2)}`;
-  return day.today.freshTokens ? `${cost} · ${fmtFresh(day.today.freshTokens)}` : cost;
-}
-
-function Header({ data, day, needs, off, goHome }: { data: Data; day: Day; needs: number; off: number; goHome: () => void }) {
-  return (
-    <header>
-      Yose factory
-      <Alive data={data} day={day} />
-      <span className="hdr-counts">
-        <button type="button" className="btn need" onClick={goHome} title="Things waiting for you">
-          🙋 {needs} need you
-        </button>
-        <button type="button" className="btn off" onClick={goHome} title="Runs that may be wasting time or tokens">
-          👀 {off} look off
-        </button>
-        <span className="hdr-spend" title="Spent today · fresh tokens">
-          {spendLabel(day)}
-        </span>
-      </span>
-    </header>
-  );
-}
+const demoBaseQuestion = (demo: Day): HoldQuestion => ({
+  id: "q-c21c",
+  run: "F-20261231-c21c-T1-1",
+  prompt: "This run's base `e7a82b8` already contains the finished work, so the scope check can't pass; how should it proceed?",
+  options: ["Restart the run from base 2c5b921 with both commits on top", "Skip the run and open the pull request from the branch by hand"],
+  since: demo.now - 11 * 60,
+});
 
 function confirmWarning(data: Data, notify: Notify, w: Warning, action: WarningAction | undefined): void {
   if (data.live && action) {
@@ -693,33 +557,58 @@ function confirmWarning(data: Data, notify: Notify, w: Warning, action: WarningA
   }
 }
 
+async function liveWarning(w: Warning, verdict: "expected" | "real", action: WarningAction | undefined): Promise<Sent> {
+  const run = w.run ?? "";
+  if (verdict === "expected") {
+    return asSent(await sendIntent({ run, kind: "dismiss_warning", id: w.id }));
+  }
+  return asSent(await sendIntent({ run, kind: action ? intentKind(action) : "confirm_warning", id: w.id, action }));
+}
+
 function warningHandler(
   data: Data,
   notify: Notify,
   mark: (id: string, m: Warning["dismissed"]) => void,
-): (w: Warning, verdict: "expected" | "real", action?: WarningAction) => void {
-  return (w, verdict, action) => {
-    mark(w.id, { at: Date.now() / 1000, value: w.value, verdict });
-    if (verdict === "real") {
-      confirmWarning(data, notify, w, action);
-    } else if (data.live) {
-      void sendIntent({ run: w.run ?? "", kind: "dismiss_warning", id: w.id });
+): (w: Warning, verdict: "expected" | "real", action?: WarningAction) => Promise<Sent> {
+  return async (w, verdict, action) => {
+    const done = () => mark(w.id, { at: Date.now() / 1000, value: w.value, verdict });
+    if (!data.live) {
+      done();
+      if (verdict === "real") {
+        confirmWarning(data, notify, w, action);
+      }
+      return SAMPLE_SENT;
     }
+    const sent = await liveWarning(w, verdict, action);
+    if (sent.ok) {
+      done();
+    }
+    return sent;
   };
 }
 
 export function App() {
-  const [top, setTop] = useState("briefing");
+  return (
+    <Notices>
+      <Shell />
+    </Notices>
+  );
+}
+
+function Shell() {
+  const views = useViews();
+  const [asking, setAsking] = useState(false);
+  const say = useNotify();
+  const notify: Notify = (text) => say({ title: text });
   const mode = dataMode();
   const features = useFeatures(mode);
   const [data, conn] = useSnapshot();
-  const [toast, notify] = useToast();
-  const [demo] = useState<Day>(() => sampleDay(Date.now() / 1000));
+  const [demo] = useState<Day>(() => fullDay(Date.now() / 1000));
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [dismissed, setDismissed] = useState<Record<string, Warning["dismissed"]>>({});
   const base = data.live ? dayFromSnapshot(data, Date.now() / 1000) : demo;
   const day: Day = { ...base, warnings: base.warnings.map((w) => (dismissed[w.id] ? { ...w, dismissed: dismissed[w.id] } : w)) };
-  const sampleQuestions = data.live ? data.questions : [demoQuestion(demo), ...data.questions.slice(1)];
+  const sampleQuestions = data.live ? data.questions : [demoQuestion(demo), demoBaseQuestion(demo), ...data.questions.slice(1)];
   const needs = needsYou(
     sampleQuestions.map((q) => (answers[q.id] ? { ...q, answer: answers[q.id] } : q)),
     data.live ? data.needRuns : [],
@@ -742,27 +631,27 @@ export function App() {
   return (
     <>
       {mode === "demo" && <SampleBanner />}
-      <Header data={data} day={day} needs={needs.length} off={rankWarnings(day.warnings).length} goHome={() => setTop("briefing")} />
-      <Tabs.Root className="tabs" value={top} onValueChange={(v) => setTop(String(v))}>
-        <Tabs.List className="tablist">
-          <Tabs.Tab className="tab" value="briefing">
-            🏠 Briefing
-          </Tabs.Tab>
-          <Tabs.Tab className="tab" value="floor">
-            🏭 Floor
-          </Tabs.Tab>
-          <Tabs.Tab className="tab" value="features">
-            🧩 Features
-          </Tabs.Tab>
-          <Tabs.Tab className="tab" value="review">
-            🔍 Review
-          </Tabs.Tab>
-          <Tabs.Tab className="tab" value="trials">
-            🧪 Trials
-          </Tabs.Tab>
+      <Bar title="Yose factory" state={<Alive data={data} day={day} />}>
+        <Button kind="primary" onClick={() => setAsking(true)}>
+          New task
+        </Button>
+      </Bar>
+      <Tabs.Root className="tabs" value={views.top} onValueChange={(v) => views.setTop(String(v))}>
+        <Tabs.List className="k-root k-tab-list" aria-label="Screens">
+          {TOP.map((t) => (
+            <Tabs.Tab key={t.id} className="k-tab" value={t.id}>
+              {t.label}
+              {t.id === "home" && needs.length > 0 ? <span className="k-tab-count">{needs.length}</span> : null}
+            </Tabs.Tab>
+          ))}
         </Tabs.List>
+        {views.top === "work" && views.work !== "review" ? (
+          <Bar title="Work">
+            <Choice label="What to show" value={views.work} onChange={views.setWork} options={WORK_VIEWS} />
+          </Bar>
+        ) : null}
         <Workspace
-          view={top}
+          view={views.view}
           notify={notify}
           data={data}
           day={day}
@@ -770,15 +659,15 @@ export function App() {
           landNeeds={landNeeds}
           onWarning={onWarning}
           onAnswer={onAnswer}
-          goto={setTop}
+          goto={views.goto}
           features={features}
         />
       </Tabs.Root>
-      {toast && (
-        <div className="toast" role="status">
-          {toast}
-        </div>
-      )}
+      <NewTask
+        open={asking}
+        onClose={() => setAsking(false)}
+        onSave={(text) => (data.live ? sendNewTask(text) : Promise.resolve({ ok: true, note: "Sample data: nothing was saved." }))}
+      />
     </>
   );
 }

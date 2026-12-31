@@ -1,0 +1,61 @@
+{
+  "name": "@shelf/ui-kit",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@base-ui/react": "^1.9.0"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "jsdom": "^31.3.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "typescript": "^5.7.0",
+    "vitest": "^5.1.2"
+  },
+  "exports": {
+    "./tone": "./src/tone.ts",
+    "./testing": "./src/test/stage.tsx",
+    "./Against": "./src/show/Against.tsx",
+    "./Banner": "./src/show/Banner.tsx",
+    "./Bar": "./src/layout/Bar.tsx",
+    "./Boundary": "./src/input/Boundary.tsx",
+    "./Button": "./src/input/Button.tsx",
+    "./Card": "./src/layout/Card.tsx",
+    "./Choice": "./src/input/Choice.tsx",
+    "./Confirm": "./src/input/Confirm.tsx",
+    "./Details": "./src/layout/Details.tsx",
+    "./Diff": "./src/show/Diff.tsx",
+    "./Facts": "./src/layout/Facts.tsx",
+    "./Gauge": "./src/show/Gauge.tsx",
+    "./Hint": "./src/show/Hint.tsx",
+    "./Item": "./src/layout/Item.tsx",
+    "./Link": "./src/show/Link.tsx",
+    "./Menu": "./src/input/Menu.tsx",
+    "./Notices": "./src/input/Notices.tsx",
+    "./Panel": "./src/layout/Panel.tsx",
+    "./Peek": "./src/show/Peek.tsx",
+    "./RadioList": "./src/input/RadioList.tsx",
+    "./Row": "./src/layout/Row.tsx",
+    "./Section": "./src/layout/Section.tsx",
+    "./Stack": "./src/layout/Stack.tsx",
+    "./Status": "./src/show/Status.tsx",
+    "./Steps": "./src/show/Steps.tsx",
+    "./Table": "./src/layout/Table.tsx",
+    "./Tabs": "./src/layout/Tabs.tsx",
+    "./Text": "./src/show/Text.tsx",
+    "./TextAnswer": "./src/input/TextAnswer.tsx",
+    "./TextArea": "./src/input/TextArea.tsx",
+    "./Track": "./src/show/Track.tsx",
+    "./src/*.css": "./src/*.css"
+  }
+}

@@ -1,26 +1,13 @@
 :root {
-  --yose-bg: #0f1115;
-  --yose-panel: #161922;
-  --yose-line: #262b38;
-  --yose-fg: #d7dae0;
-  --yose-mut: #7f8799;
-  --yose-acc: #7aa2f7;
-  --yose-ok: #9ece6a;
-  --yose-warn: #e0af68;
-  --yose-err: #f7768e;
-}
-@media (prefers-color-scheme: light) {
-  :root {
-    --yose-bg: #f6f7f9;
-    --yose-panel: #fff;
-    --yose-line: #dfe2e8;
-    --yose-fg: #1d2230;
-    --yose-mut: #69708a;
-    --yose-acc: #2f5bd8;
-    --yose-ok: #2e7d32;
-    --yose-warn: #b26a00;
-    --yose-err: #c62828;
-  }
+  --yose-bg: var(--k-bg-page);
+  --yose-panel: var(--k-bg);
+  --yose-line: var(--k-line);
+  --yose-fg: var(--k-fg);
+  --yose-mut: var(--k-fg-muted);
+  --yose-acc: var(--k-accent);
+  --yose-ok: var(--k-ok-fg);
+  --yose-warn: var(--k-warn-fg);
+  --yose-err: var(--k-bad-fg);
 }
 * {
   box-sizing: border-box;
@@ -508,4 +495,7 @@ hr.grip {
   color: inherit;
   font: inherit;
   cursor: pointer;
+}
+.hdr-counts[hidden] {
+  display: none;
 }
