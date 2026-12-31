@@ -319,9 +319,9 @@ def _recipes(repo: Path, root: Path, *, module: bool, build: str = "", lock: str
         out.append(
             command_recipe("types", "tsc over the folder, nothing emitted; findings frozen per code and file only shrink.", judged("types"))
         )
-    if _has(root, knip_tool.JSON, knip_tool.JSONC) or _package_mentions(root, '"knip"'):
+    if unused_code_folder(repo, root, lock) == root:
         out.append(recipe("deps", "knip: no unused or unlisted dependency, no unused export.", "knip"))
-    elif root != repo / lock and (_has(repo / lock, knip_tool.JSON, knip_tool.JSONC) or _package_mentions(repo / lock, '"knip"')):
+    elif unused_code_folder(repo, root, lock) is not None:
         out.append(
             command_recipe(
                 "deps",
@@ -338,7 +338,7 @@ def _recipes(repo: Path, root: Path, *, module: bool, build: str = "", lock: str
             recipe("arch", "dependency-cruiser: the layering rules of the folder's config.", f"depcruise {target} --config {config}")
         )
     if _package_mentions(root, "vitest") or (root != repo / lock and _has(root, *_VITEST_CONFIGS)):
-        coverage = " --coverage" if _test_coverage(repo, root, lock) else ""
+        coverage = " --coverage" if test_coverage(repo, root, lock) else ""
         planner = f"{_uv_run(repo, root)} python -I -m blueprint.node_test{coverage}"
         doc = (
             "vitest, headless, run once: the test files the change reaches (`vitest related`, no coverage), every one when it cannot tell."
@@ -375,7 +375,16 @@ def _recipes(repo: Path, root: Path, *, module: bool, build: str = "", lock: str
     return out
 
 
-def _test_coverage(repo: Path, root: Path, lock: str) -> bool:
+def unused_code_folder(repo: Path, root: Path, lock: str) -> Path | None:
+    if _has(root, knip_tool.JSON, knip_tool.JSONC) or _package_mentions(root, '"knip"'):
+        return root
+    workspace = repo / lock
+    if root != workspace and (_has(workspace, knip_tool.JSON, knip_tool.JSONC) or _package_mentions(workspace, '"knip"')):
+        return workspace
+    return None
+
+
+def test_coverage(repo: Path, root: Path, lock: str) -> bool:
     return _package_mentions(root, "coverage") or (
         root != repo / lock
         and any("coverage" in path.read_text(encoding="utf-8") for name in _VITEST_CONFIGS if (path := root / name).is_file())

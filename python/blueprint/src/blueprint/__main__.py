@@ -5,6 +5,7 @@
   blueprint apply   write the plan: `--approve DIGEST` (the digest `blueprint` printed); stops if the plan changed since
   blueprint classify  which files apply wrote and which lines are generated, edited by hand or set, from the receipt
   blueprint relay   the block a run ends with, to paste into a shelf session
+  blueprint parts   the planned jobs for every part, including missing and unknown jobs
   blueprint gate    the steps of `just check` (guard, mise_trust, preset, render, test): the justfile and the git hooks
                     call them; you rarely type one
 
@@ -55,6 +56,7 @@ from blueprint import (
     node_lint,
     node_openapi,
     owner_yes,
+    part_checks,
     preset,
     ratchet,
     receipt_report,
@@ -146,6 +148,11 @@ def _apply_verb(args: argparse.Namespace) -> int:
 def _classify(args: argparse.Namespace) -> int:
     root, _ = locate(args.repo.expanduser(), os.environ)
     return receipt_report.command(root, os.environ, as_json=args.as_json)
+
+
+def _parts_report(args: argparse.Namespace) -> int:
+    sys.stdout.write("".join(f"{line}\n" for line in part_checks.lines(args.repo.expanduser().resolve())))
+    return 0
 
 
 def _relay(args: argparse.Namespace) -> int:
@@ -376,6 +383,7 @@ _VERBS = {
     "apply": _apply_verb,
     "classify": _classify,
     "relay": _relay,
+    "parts": _parts_report,
     "exception": exception_cli.command,
     "image-update": image_updates.command,
     "docker": docker_scaffold.command,

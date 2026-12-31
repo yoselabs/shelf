@@ -55,6 +55,14 @@ def manifests(repo: Path, project_files: tuple[ProjectFile, ...], skip: tuple[st
 
 
 def _real_project_file(path: Path, project_file: ProjectFile) -> bool:
+    try:
+        return _project_file_content(path, project_file)
+    except (tomllib.TOMLDecodeError, json.JSONDecodeError) as error:
+        message = f"{path}: invalid project file: {error}"
+        raise ValueError(message) from error
+
+
+def _project_file_content(path: Path, project_file: ProjectFile) -> bool:
     if project_file.project_table:
         data: object = tomllib.loads(path.read_text(encoding="utf-8"))
         for key in project_file.project_table:
@@ -92,6 +100,12 @@ def parts(
     candidates = manifests(repo, project_files, skip)
     folders = (".", *(manifest.folder for manifest in candidates))
     candidates = tuple(manifest for manifest in candidates if position(manifest.folder, folders) is None)
+    rules = {project_file.language: project_file for project_file in project_files}
+    real = tuple(
+        manifest
+        for manifest in candidates
+        if _real_project_file(repo / manifest.folder / rules[manifest.language].filename, rules[manifest.language])
+    )
     workspace_folders = {
         parent.as_posix() for manifest in candidates for parent in (PurePosixPath(manifest.folder), *PurePosixPath(manifest.folder).parents)
     }
@@ -99,11 +113,9 @@ def parts(
     declarations = tuple(
         Manifest(folder, language, workspace) for folder, languages in workspaces.items() for language, workspace in languages.items()
     )
-    rules = {project_file.language: project_file for project_file in project_files}
     return tuple(
         Part(manifest.folder, manifest.language, _part_workspace(manifest, declarations))
-        for manifest in sorted(candidates, key=lambda manifest: manifest.folder)
-        if _real_project_file(repo / manifest.folder / rules[manifest.language].filename, rules[manifest.language])
+        for manifest in sorted(real, key=lambda manifest: manifest.folder)
     )
 
 

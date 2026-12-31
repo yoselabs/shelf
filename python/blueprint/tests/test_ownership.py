@@ -12,6 +12,13 @@ if TYPE_CHECKING:
     from blueprint.testing import Repo
 
 
+@pytest.mark.parametrize("filename", ["package.json", "pyproject.toml"])
+def test_broken_project_files_name_the_file(repo: Repo, filename: str) -> None:
+    repo.write(f"app/{filename}", "{broken")
+    with pytest.raises(ValueError, match=r"app/.*: invalid project file:"):
+        parts(repo.root, PROJECT_FILES, workspaces)
+
+
 @pytest.mark.parametrize("folder", ["a/b/c/d", "examples/demo", "packages/standalone"])
 def test_parts_have_no_depth_or_folder_name_limit(repo: Repo, folder: str) -> None:
     repo.write(f"{folder}/pyproject.toml", '[project]\nname = "app"\n')
