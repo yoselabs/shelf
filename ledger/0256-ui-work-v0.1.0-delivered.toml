@@ -1,0 +1,10 @@
+seq = 256
+date = "2026-12-31"
+event = "delivery"
+software = "ui-work"
+release = "ui-work-v0.1.0"
+actor = "shelf"
+consumer = "yosefactory"
+verdict = ""
+cost = ""
+note = "The factory's words and shared parts (questions, concerns, run details, limits, activity, receipts) built on the UI kit."

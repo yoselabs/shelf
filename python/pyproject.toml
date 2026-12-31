@@ -709,6 +709,7 @@ spell-paths = [
     "../typescript/feature",
     "../typescript/floor",
     "../typescript/hold",
+    "../typescript/kit",
     "../typescript/landing",
     "../typescript/review",
     "../typescript/stages",
@@ -716,6 +717,7 @@ spell-paths = [
     "../typescript/ticket",
     "../typescript/timeline",
     "../typescript/transcript",
+    "../typescript/work",
 ]
 steps = ["tag-check", "arch-scans"]
 # `just preflight` adds the whole-repo rule scans to the quick steps: a rule only the gate shows lands in about a minute (the scans are no pytest test).

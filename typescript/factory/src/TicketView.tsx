@@ -1,25 +1,32 @@
 import { Tabs } from "@base-ui/react/tabs";
-import { health, type JournalEntry, project, type RunCard, type RunControl, type RunStatus, type Ticket } from "@shelf/ui-contract";
+import {
+  health,
+  type JournalEntry,
+  project,
+  type RunCard,
+  type RunControl,
+  type RunStatus,
+  type Ticket,
+  type TranscriptEvent,
+} from "@shelf/ui-contract";
 import { type EventLine, RunFollow } from "@shelf/ui-contract/follow";
 import { must, swallow } from "@shelf/ui-contract/must";
 import { summary } from "@shelf/ui-contract/summary";
+import { Stack } from "@shelf/ui-kit/Stack";
 import { runPlace, type Stage as StageT, stages } from "@shelf/ui-stages";
-import "@shelf/ui-stages/src/stages.css";
-import { status } from "@shelf/ui-status";
-import "@shelf/ui-status/src/status.css";
+import type { StatusBar } from "@shelf/ui-status";
 import { ticket } from "@shelf/ui-ticket";
-import "@shelf/ui-ticket/src/ticket.css";
-import { inferKind, type Transcript, transcript } from "@shelf/ui-transcript";
-import "@shelf/ui-transcript/src/transcript.css";
+import { inferKind, type Transcript } from "@shelf/ui-transcript";
+import { Activity } from "@shelf/ui-work/Activity";
+import { fold, type Step } from "@shelf/ui-work/log";
+import { Now } from "@shelf/ui-work/Now";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { baseStatus, demoEvents, journal, places, stagesDemo, ticketFor } from "./fixture";
-
-type StatusBar = ReturnType<typeof status>;
 
 interface LiveArgs {
   id: string;
   tx: Transcript;
-  bar: HTMLElement;
+  sb: StatusBar;
   stg: HTMLElement | null;
   holder: HTMLElement | null | undefined;
   stageData: StageT[] | undefined;
@@ -33,7 +40,8 @@ async function pullEvents(id: string, offset: number): Promise<{ offset: number;
 
 function followLive(a: LiveArgs): () => void {
   const run = new RunFollow(Date.now() / 1000);
-  const sb = status(a.bar, run.status, { quietAfter: 60, stuckAfter: 180, blocked: a.blocked });
+  const sb = a.sb;
+  sb.update(run.status);
   if (a.holder) {
     a.holder.hidden = true;
   }
@@ -106,7 +114,7 @@ function clockEvent(e0: DemoEvent, clock: { vt: number; calls: number }): DemoEv
 interface DemoArgs {
   card: string;
   tx: Transcript;
-  bar: HTMLElement;
+  sb: StatusBar;
   stg: HTMLElement;
   sum: HTMLElement;
   place: HTMLElement;
@@ -136,7 +144,8 @@ function writeSummary(st: RunStatus, a: DemoArgs): void {
 function runDemo(a: DemoArgs): () => void {
   const start = Date.now() / 1000;
   let st = baseStatus(start);
-  const sb: StatusBar = status(a.bar, st, { quietAfter: 6, stuckAfter: 15 });
+  const sb = a.sb;
+  sb.update(st);
   stages(a.stg, { stages: stagesDemo, onSelect: (id) => a.tx.only(id) });
   a.place.replaceChildren();
   const here = places[a.card];
@@ -221,6 +230,55 @@ function DemoControls({ t, silent }: { t: RefObject<Transcript | null>; silent: 
   );
 }
 
+const KEEP = 800;
+
+interface Feed {
+  steps: Step[];
+  only: string | null;
+}
+
+function feedInto(set: (f: (was: Feed) => Feed) => void): Transcript {
+  let events: TranscriptEvent[] = [];
+  let held: TranscriptEvent[] = [];
+  let paused = false;
+  const show = () => {
+    const steps = fold(events);
+    set((was) => ({ ...was, steps }));
+  };
+  return {
+    push(ev) {
+      if (paused) {
+        held.push(ev);
+        return;
+      }
+      events = [...events, ev].slice(-KEEP);
+      show();
+    },
+    pause(v) {
+      paused = v;
+      if (!v) {
+        events = [...events, ...held].slice(-KEEP);
+        held = [];
+        show();
+      }
+    },
+    filter() {
+      show();
+    },
+    only(node) {
+      set((was) => ({ ...was, only: node }));
+    },
+    showNew() {
+      show();
+    },
+    clear() {
+      events = [];
+      held = [];
+      show();
+    },
+  };
+}
+
 export function TicketView({
   card,
   tab,
@@ -243,11 +301,11 @@ export function TicketView({
   const blockedRef = useRef(Boolean(blocked));
   blockedRef.current = Boolean(blocked);
   const work = useRef<HTMLDivElement>(null);
-  const bar = useRef<HTMLDivElement>(null);
+  const [seen, setSeen] = useState<{ status: RunStatus; now: number } | null>(null);
   const sum = useRef<HTMLDivElement>(null);
   const stg = useRef<HTMLDivElement>(null);
   const place = useRef<HTMLSpanElement>(null);
-  const tr = useRef<HTMLDivElement>(null);
+  const [feed, setFeed] = useState<Feed>({ steps: [], only: null });
   const t = useRef<Transcript | null>(null);
   const silent = useRef(false);
   const view = useRef<{ update(t: Ticket): void } | null>(null);
@@ -257,13 +315,17 @@ export function TicketView({
   }, [card, ticketData]);
 
   useEffect(() => {
-    const tx = transcript(must(tr.current), { focus: true, newSince: newSince && newSince > 0 ? newSince : undefined });
+    const tx = feedInto(setFeed);
+    const sb: StatusBar = {
+      update: (status) => setSeen({ status: { ...status }, now: Date.now() / 1000 }),
+      tick: (now) => setSeen((was) => (was ? { ...was, now } : was)),
+    };
     t.current = tx;
     if (live) {
       return followLive({
         id: card.id,
         tx,
-        bar: must(bar.current),
+        sb,
         stg: stg.current,
         holder: sum.current?.parentElement,
         stageData,
@@ -273,36 +335,43 @@ export function TicketView({
     return runDemo({
       card: card.id,
       tx,
-      bar: must(bar.current),
+      sb,
       stg: must(stg.current),
       sum: must(sum.current),
       place: must(place.current),
       silent,
     });
-  }, [live, newSince, card.id, stageData]);
+  }, [live, card.id, stageData]);
 
   return (
     <>
-      <div ref={bar} />
+      {seen ? <Now status={seen.status} now={seen.now} blocked={blocked} quietAfter={live ? 60 : 6} stuckAfter={live ? 180 : 15} /> : null}
       <div className="summary">
         <span ref={sum} />
         <span ref={place} className="place" />
       </div>
       <div className="stg" ref={stg} hidden={live && !stageData?.length} />
       <Tabs.Root className="tabs inner" value={tab} onValueChange={(v) => onTab(String(v))}>
-        <Tabs.List className="tablist">
-          <Tabs.Tab className="tab" value="work">
-            Work
+        <Tabs.List className="k-root k-tab-list" aria-label="Parts of this run">
+          <Tabs.Tab className="k-tab" value="exec">
+            Activity
           </Tabs.Tab>
-          <Tabs.Tab className="tab" value="exec">
-            Execution
+          <Tabs.Tab className="k-tab" value="work">
+            Ticket
           </Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel className="panel" value="work" keepMounted>
           <div ref={work} />
         </Tabs.Panel>
         <Tabs.Panel className="panel" value="exec" keepMounted>
-          <div ref={tr} />
+          <Stack gap={3} className="k-root k-pad">
+            <Activity
+              since={newSince}
+              steps={feed.steps}
+              only={feed.only}
+              names={Object.fromEntries((stageData ?? []).map((st) => [st.id, st.label]))}
+            />
+          </Stack>
           {new URLSearchParams(location.search).has("demo") && <DemoControls t={t} silent={silent} />}
         </Tabs.Panel>
       </Tabs.Root>
