@@ -201,7 +201,7 @@ test("a snapshot from the server makes the connection live and subscribes to upd
   root = createRoot(host);
 });
 
-test("send back posts one intent per comment, and says when it was refused", async () => {
+test("send back posts the comments as one intent, and says when it was refused", async () => {
   const fetchMock = serve({ "api/features/": reviewFixture, "api/session": { token: "t" }, "api/intents": {} });
   vi.stubGlobal("fetch", fetchMock);
   const toasts: string[] = [];
@@ -222,6 +222,25 @@ test("send back posts one intent per comment, and says when it was refused", asy
   const sent = fetchMock.mock.calls
     .filter(([u]) => u === "api/intents")
     .map(([, i]) => JSON.parse((i as unknown as { body: string }).body));
-  expect(sent).toEqual([expect.objectContaining({ kind: "send_back", feature: reviewFixture.id, type: "fix", text: "colour is wrong" })]);
+  expect(sent).toEqual([
+    {
+      kind: "send_back",
+      feature: reviewFixture.id,
+      comments: [{ type: "fix", text: "colour is wrong", layer: "1", ref: expect.any(String) }],
+    },
+  ]);
   expect(toasts.at(-1)).toBe("Sent back.");
+});
+
+test("a new toast function does not reload the page and lose a comment being typed", async () => {
+  const fetchMock = serve({ "api/features/": reviewFixture });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<Live notify={() => undefined} />);
+  click(host.querySelector(".yfb-card"));
+  await flush();
+  click([...host.querySelectorAll("button")].find((b) => b.textContent === "Comment"));
+  render(<Live notify={() => undefined} />);
+  await flush();
+  expect(host.querySelector(".rv-compose")).not.toBeNull();
+  expect(fetchMock.mock.calls.filter(([u]) => u === `api/features/${reviewFixture.id}`)).toHaveLength(1);
 });
