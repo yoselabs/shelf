@@ -81,7 +81,11 @@ def _image_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> 
     init = docker_verbs.add_parser("init", help="write missing Dockerfile, ignore and smoke files once", allow_abbrev=False)
     init.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     init.add_argument("--project", default=".", type=Path, help="service folder, relative to the repository (default: .)")
-    init.add_argument("--context", type=Path, help="build context, relative to the repository (default: project); spanning uses deploy/")
+    init.add_argument(
+        "--context",
+        type=Path,
+        help="build context, relative to the repository (default: project); starter files stay beside the service",
+    )
     init.add_argument("--command", dest="start_command", required=True, help="service start command, split into exec-form arguments")
     init.add_argument("--health-url", required=True, help="HTTP(S) health endpoint inside the container")
 
@@ -93,7 +97,7 @@ def _delivery_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -
     yes.add_argument("--repo", type=Path, default=Path())
     yes.add_argument("--image", required=True, help="untagged ghcr.io/owner/name")
     yes.add_argument("--dockerfile", required=True, help="Dockerfile path relative to the repo")
-    yes.add_argument("--context", help="build context; default: repo root for deploy/, otherwise Dockerfile's folder")
+    yes.add_argument("--context", help="build context; default: Compose build, image approval, then Dockerfile source paths")
     yes.add_argument("--compose", required=True, help="publishable Compose file; no build or bind-mounted files")
     yes.add_argument("--said", required=True, help="the owner's actual words approving image delivery")
     yes.add_argument("--homelab-stack", default="", help="opt into homelab deployment for this stack")

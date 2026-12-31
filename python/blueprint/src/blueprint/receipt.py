@@ -27,11 +27,15 @@ class Entry:
     write: str = CREATED
 
 
+def content_digest(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
 def digest(repo: Path, rel: str) -> str | None:
     path = repo / rel
     if not path.is_file():
         return None
-    return hashlib.sha256(path.read_bytes()).hexdigest()
+    return content_digest(path.read_bytes())
 
 
 def text(entries: Iterable[Entry]) -> str:

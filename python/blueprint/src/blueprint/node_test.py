@@ -26,8 +26,10 @@ from __future__ import annotations
 
 import argparse
 import fnmatch
+import json
 import os
 import sys
+import tempfile
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
@@ -95,6 +97,35 @@ def command(chosen: Plan, *, coverage: bool, root: Path) -> list[str]:
     return ["pnpm", "exec", "vitest", "run", *(["--coverage"] if coverage else [])]
 
 
+def _node_test_files(folder: Path) -> bool:
+    for _, directories, files in folder.walk():
+        directories[:] = [name for name in directories if not name.startswith(".") and name not in {"node_modules", "dist", "coverage"}]
+        if any(Path(name).suffix in SOURCE and Path(name).stem.endswith((".test", ".spec")) for name in files):
+            return True
+    return False
+
+
+def _run_node_suite(cmd: list[str], cwd: Path, execute: Execute) -> int:
+    with tempfile.TemporaryDirectory(prefix="blueprint-vitest-") as scratch:
+        report = Path(scratch) / "results.json"
+        code = execute([*cmd, "--reporter=default", "--reporter=json", f"--outputFile.json={report}"], cwd)
+        if code:
+            return code
+        try:
+            recorded: object = json.loads(report.read_text(encoding="utf-8"))
+        except (FileNotFoundError, json.JSONDecodeError):
+            recorded = None
+    if isinstance(recorded, dict):
+        counts = [recorded.get(name) for name in ("numPassedTests", "numFailedTests")]
+        if all(isinstance(count, int) and count >= 0 for count in counts) and any(counts):
+            return 0
+    sys.stderr.write(
+        "blueprint: package has test files but Vitest reported zero executed tests or no valid test counts; "
+        "check its include, exclude, testNamePattern and filtering configuration\n"
+    )
+    return 1
+
+
 def run(repo: Path, folder: str, *, coverage: bool, whole: bool, changed: Sequence[str] | None, execute: Execute = spawn) -> int:
     step = "ui-test" if folder == "." else f"{PurePosixPath(folder).name.lstrip('.')}::test"
     chosen = (
@@ -106,7 +137,11 @@ def run(repo: Path, folder: str, *, coverage: bool, whole: bool, changed: Sequen
     if chosen.mode == "none":
         sys.stdout.write("skipped node tests: no node source changed\n")
         return 0
-    return execute(command(chosen, coverage=coverage, root=repo), repo / folder)
+    cmd = command(chosen, coverage=coverage, root=repo)
+    required = chosen.mode == "all" and _node_test_files(repo / folder)
+    if chosen.mode == "all":
+        cmd.append("--passWithNoTests=false" if required else "--passWithNoTests")
+    return _run_node_suite(cmd, repo / folder, execute) if required else execute(cmd, repo / folder)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

@@ -36,7 +36,7 @@ def validate(repo: Path, entry: ImageEntry) -> None:
     if entry.homelab_stack and (not re.fullmatch(r"[a-z0-9][a-z0-9-]*", entry.homelab_stack) or not entry.homelab_said.strip()):
         message = "--homelab-stack needs a lowercase stack name and --homelab-said quoting the owner's yes"
         raise ValueError(message)
-    for name in (entry.dockerfile, entry.compose, "deploy/smoke.sh"):
+    for name in (entry.dockerfile, entry.compose, (Path(entry.dockerfile).parent / "smoke.sh").as_posix()):
         if not _delivery_path(repo, name).is_file():
             message = f"image delivery needs file {name}"
             raise ValueError(message)
@@ -87,6 +87,7 @@ def files(repo: Path) -> dict[str, str]:
         "IMAGE": entry.image,
         "CONTEXT": entry.context,
         "DOCKERFILE": entry.dockerfile,
+        "SMOKE": (Path(entry.dockerfile).parent / "smoke.sh").as_posix(),
         "COMPOSE": entry.compose,
         "EXCEPTIONS": _scan_exceptions(repo),
     }.items():
@@ -97,7 +98,7 @@ def files(repo: Path) -> dict[str, str]:
     local = (
         "image-test:\n"
         f"    docker build --platform linux/amd64 -t blueprint-image-test -f {entry.dockerfile} {entry.context}\n"
-        "    sh deploy/smoke.sh blueprint-image-test\n"
+        f"    sh {(Path(entry.dockerfile).parent / 'smoke.sh').as_posix()} blueprint-image-test\n"
     )
     return {WORKFLOW: workflow, LOCAL: local}
 

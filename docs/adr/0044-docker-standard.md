@@ -1,11 +1,11 @@
 ---
 id: 0044
 title: Blueprint owns the Docker standard
-statement: Blueprint checks Dockerfiles and Compose locally; shipped amd64 images are built, started, scanned and published by one workflow after merge; base updates require an owner's yes.
+statement: Dockerfiles, ignores and smoke tests live beside their service; Blueprint checks locally and delivers amd64 images through one post-merge workflow; image updates require the owner's yes.
 concerns: [gate, stack, workflow]
 status: accepted
 decided_by: owner
-updated: 2026-12-30
+updated: 2026-12-31
 distilled_into: blueprint images step, stack profiles, managed image delivery, image-update and docker init
 ---
 
@@ -28,8 +28,8 @@ after merge to main. This is the image-delivery exception to ADR 0027, recorded 
   Separate build and runtime stages; the runtime has no compilers. Install locked production dependencies before source.
   Run final stages (including Compose build targets) with a numbered non-root `USER`, inherited through local stages.
   Secrets enter only through BuildKit secret mounts, never ARG/ENV names or COPY of secret files.
-- Follow ADR 0035: multi-project images and deployment files live in `deploy/`; an image of one project stays with that
-  project. Use a Dockerfile-specific ignore file. Keep lint settings in `.config/`.
+- Follow ADR 0035: Dockerfile, Dockerfile-specific ignore and smoke test stay with the running service, even when copying
+  another project's built output. Shared topology, backups and ownerless images live in `deploy/`; lint settings in `.config/`.
 - Every tracked Compose file activates safety checks without a `deployed` trait. Deny privileged containers, host networking,
   Docker socket mounts and ports bound to every interface. Long-running services need a working healthcheck in Compose or
   their own Dockerfile. Read main files together with additions; respect build targets and local stage inheritance.
@@ -59,7 +59,7 @@ Part 2 implements opt-in delivery: `blueprint image yes --image ghcr.io/<owner>/
 --said "<the owner's yes>"` records the approval and renders the managed workflow plus `just image-test` (outside the gate).
 `--homelab-stack <name> --homelab-said "<the owner's yes>"` adds the homelab dispatch/wait/log job. The workflow builds
 amd64 once into an OCI archive with a buildx SBOM, loads it into the runner's containerd image store, runs
-`sh deploy/smoke.sh <image-ref>` and checksum-pinned Grype 0.124.0 before pushing. Published commit tags skip rebuilding;
+`sh <Dockerfile-folder>/smoke.sh <image-ref>` and checksum-pinned Grype 0.124.0 before pushing. Published commit tags skip rebuilding;
 Compose is published under the same tag, and only the current main head advances the main image tag. Registry failures stop
 publication. Scan exceptions are `image.vulnerability` overrides scoped to a vulnerability id, with a mandatory expiry and
 the existing exception yes command; pending, changed and expired approvals excuse nothing. The no-CI allowance compares
@@ -73,11 +73,12 @@ literal Compose images are covered; a single-use ARG declaration can be updated 
 unresolved variables remain informational. Unavailable or private registries are reported without failing the audit.
 Newer version tags are neither checked nor applied.
 
-Part 4 implements `blueprint docker init`: missing Dockerfile, Dockerfile.dockerignore and executable `deploy/smoke.sh`
+Part 4 implements `blueprint docker init`: missing Dockerfile, Dockerfile.dockerignore and executable `smoke.sh`
 starter files for Python/uv and Node/pnpm services. Runtime and tool versions come from project or repository pins;
-public image digests resolve over HTTPS. A single project's Dockerfile stays with the project; a repository-spanning
-context puts it in `deploy/`. The smoke script accepts the same image-reference argument used by delivery, waits for a
-healthy container and cleans it up on exit. Existing files stay unchanged; subsequent apply/render runs do not own them.
+public image digests resolve over HTTPS. All three files stay in the service's folder, including when the build context
+is the repository root. The smoke script accepts the same image-reference argument used by delivery, waits for a
+healthy container and cleans it up on exit. Existing content stays unchanged. Apply relocates misplaced service files
+and operational references under ADR 0035; render does not regenerate their content. Root services keep these files at root.
 
 **Not built yet:** publication/audit freshness reporting, general base/Compose declaration pin repair and tool upgrades.
 Consumer adoption follows a release; these parts change neither a2kay nor Let It Brr.
@@ -93,6 +94,9 @@ Consumer adoption follows a release; these parts change neither a2kay nor Let It
 
 ## History
 
+- 2026-12-31: owner clarified placement using a2kay and Let It Brr: the running service owns its Dockerfile, ignore and
+  smoke test. Removed context-driven scaffolding into `deploy/` and delivery's hardcoded `deploy/smoke.sh`; apply moves
+  existing service images, keeping context and requiring fresh approval when an owner-approved path would change.
 - 2026-12-30: owner approved all five recommendations in `docker-standard.md` and dropping the declared-network rule.
   a2kay and Let It Brr established the need for local Dockerfile healthchecks and merged Compose additions. Part 1 records
   the full decision and implements only the file checks; delivery automation remains separate work.

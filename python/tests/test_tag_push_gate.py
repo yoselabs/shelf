@@ -92,8 +92,8 @@ def test_a_push_of_a_branch_and_a_tag_runs_the_gate(repo: Path, tmp_path: Path) 
     assert _push(repo, tmp_path, lines)[:2] == (0, True)
 
 
-def test_a_tag_deletion_runs_the_gate(repo: Path, tmp_path: Path) -> None:
-    assert _push(repo, tmp_path, _line("(delete)", ZERO, "refs/tags/pkg-v0.1.0"))[:2] == (0, True)
+def test_a_tag_deletion_checks_no_code(repo: Path, tmp_path: Path) -> None:
+    assert _push(repo, tmp_path, _line("(delete)", ZERO, "refs/tags/pkg-v0.1.0"))[:2] == (0, False)
 
 
 def test_a_hook_runner_that_names_one_tag_ref_in_the_environment_skips_the_gate(repo: Path, tmp_path: Path) -> None:

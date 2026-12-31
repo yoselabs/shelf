@@ -77,7 +77,7 @@ def test_new_service_gets_pinned_safe_starter_files(tmp_path: Path, registry: Re
     ignore = (tmp_path / "Dockerfile.dockerignore").read_text()
     for excluded in (".git", ".env", ".venv", "node_modules", ".ssh"):
         assert excluded in ignore
-    smoke = tmp_path / "deploy/smoke.sh"
+    smoke = tmp_path / "smoke.sh"
     assert smoke.stat().st_mode & 0o111
     assert "docker run" in smoke.read_text()
     assert "healthy" in smoke.read_text()
@@ -104,19 +104,20 @@ def test_newer_pnpm_uses_its_pinned_tool_image(tmp_path: Path, registry: Registr
 
 
 @pytest.mark.parametrize("spanning", [False, True])
-def test_layout_follows_the_build_context(tmp_path: Path, registry: Registry, *, spanning: bool) -> None:
+def test_starter_files_stay_with_the_service_for_every_context(tmp_path: Path, registry: Registry, *, spanning: bool) -> None:
     _service(tmp_path / "backend", "python")
     args = ["--project", "backend", *(["--context", "."] if spanning else [])]
     result = _init(tmp_path, *args, resolver=registry)
     assert result.returncode == 0, result.stderr
-    path = tmp_path / ("deploy/Dockerfile" if spanning else "backend/Dockerfile")
+    path = tmp_path / "backend/Dockerfile"
     assert path.is_file()
     assert path.with_name("Dockerfile.dockerignore").is_file()
-    assert (tmp_path / "deploy/smoke.sh").is_file()
+    assert (tmp_path / "backend/smoke.sh").is_file()
+    assert not (tmp_path / "deploy").exists()
     assert ("backend/pyproject.toml" if spanning else "COPY pyproject.toml") in path.read_text()
 
 
-@pytest.mark.parametrize("existing", ["Dockerfile", "Dockerfile.dockerignore", "deploy/smoke.sh"])
+@pytest.mark.parametrize("existing", ["Dockerfile", "Dockerfile.dockerignore", "smoke.sh"])
 def test_each_existing_file_is_preserved(tmp_path: Path, registry: Registry, existing: str) -> None:
     _service(tmp_path, "python")
     path = tmp_path / existing
@@ -140,7 +141,7 @@ def test_registry_failure_writes_nothing(tmp_path: Path) -> None:
     assert _init(tmp_path, resolver=offline).returncode == 2
     assert not (tmp_path / "Dockerfile").exists()
     assert not (tmp_path / "Dockerfile.dockerignore").exists()
-    assert not (tmp_path / "deploy/smoke.sh").exists()
+    assert not (tmp_path / "smoke.sh").exists()
 
 
 @pytest.mark.parametrize("missing", [".python-version", "uv.lock", ".config/mise.toml"])
@@ -179,7 +180,7 @@ def test_generated_files_pass_the_image_and_shell_linters(tmp_path: Path, regist
     arguments = {
         "hadolint": [str(tmp_path / "Dockerfile")],
         "dockerfmt": ["--check", "-n", str(tmp_path / "Dockerfile")],
-        "shellcheck": [str(tmp_path / "deploy/smoke.sh")],
+        "shellcheck": [str(tmp_path / "smoke.sh")],
     }
     result = subprocess.run([executable, *arguments[tool]], capture_output=True, text=True, check=False, timeout=30)
     assert result.returncode == 0, result.stdout + result.stderr
@@ -216,7 +217,7 @@ def test_invalid_registry_digest_writes_nothing(tmp_path: Path) -> None:
 
     assert _init(tmp_path, resolver=invalid_digest).returncode == 2
     assert not (tmp_path / "Dockerfile").exists()
-    assert not (tmp_path / "deploy/smoke.sh").exists()
+    assert not (tmp_path / "smoke.sh").exists()
 
 
 @pytest.mark.parametrize(("arguments", "code"), [(["--help"], 0), ([], 2), (["--unknown"], 2), (["one", "two"], 2)])
@@ -226,7 +227,7 @@ def test_smoke_help_and_invalid_arguments_do_not_start_a_container(
     _service(tmp_path, "python")
     assert _init(tmp_path, resolver=registry).returncode == 0
     result = subprocess.run(
-        ["/bin/sh", str(tmp_path / "deploy/smoke.sh"), *arguments],
+        ["/bin/sh", str(tmp_path / "smoke.sh"), *arguments],
         env={"PATH": ""},
         capture_output=True,
         text=True,
@@ -261,7 +262,7 @@ def test_smoke_observes_health_and_cleans_up_without_a_daemon(tmp_path: Path, re
     delay.chmod(0o755)
     calls = tmp_path / "calls"
     result = subprocess.run(
-        ["/bin/sh", str(tmp_path / "deploy/smoke.sh"), "service:sha-example"],
+        ["/bin/sh", str(tmp_path / "smoke.sh"), "service:sha-example"],
         env={"PATH": str(binaries), "SMOKE_STATE": state, "SMOKE_CALLS": str(calls)},
         capture_output=True,
         text=True,

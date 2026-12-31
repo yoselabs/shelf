@@ -34,7 +34,8 @@ def _stage_command() -> list[str]:
             "        Path(arg.split('=', 1)[1]).write_text(json.dumps({'lanes': []}))\n"
             "    if arg.startswith('--gate-runner-outcomes='):\n"
             "        Path(arg.split('=', 1)[1]).write_text(json.dumps({'clean': True, 'complete': True, "
-            "'closed': True, 'maxfail': False, 'bad': []}))\n"
+            "'closed': True, 'maxfail': False, 'bad': [], 'selected': 40, "
+            "'selected_files': [str(Path('test_a.py').resolve())]}))\n"
         ),
     ]
 
