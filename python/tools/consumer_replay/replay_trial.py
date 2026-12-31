@@ -5,8 +5,6 @@ from typing import TYPE_CHECKING
 
 import replay_steps
 
-from blueprint import hook_config
-
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
     from pathlib import Path
@@ -66,7 +64,9 @@ def run(tree: Path, trial: Trial, env: dict[str, str], *, reused: bool = False) 
 
 
 def commit_hooks(tree: Path, trial: Trial, go: Callable[[str, Sequence[str]], str | None]) -> None:
-    config = hook_config.locate(tree)
+    config = ".config/pre-commit-config.yaml"
+    if not (tree / config).is_file():
+        config = ".pre-commit-config.yaml"
     if trial.commands.mode == "trial" and (tree / config).is_file() and go("stage-upgrade", ("git", "add", "-A", "--", ".")) is not None:
         go("commit-hooks", ("prek", "run", "-c", config, "--hook-stage", "pre-commit"))
 
