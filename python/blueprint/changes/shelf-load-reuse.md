@@ -1,0 +1,2 @@
+- Withhold coverage unit caches and release full-pass evidence when CPU judgments are deferred by machine overload, while returning successful exit status for nonjudgment alone.
+- Remove older coverage for a deferred unit's current key so a quiet run cannot reuse it.

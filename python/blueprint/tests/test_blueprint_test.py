@@ -296,8 +296,8 @@ def test_the_configured_environment_reaches_every_test_run(repo: Repo, *, whole:
 
     assert gate_test.run(repo.root, receipts=None, lease_root=None, execute=fake, env={"INHERITED": "yes"}, whole=whole) == 0
     seen = dict(envs[-1])
-    assert "PYTEST_DEBUG_TEMPROOT" in seen
-    del seen["PYTEST_DEBUG_TEMPROOT"]
+    assert {"PYTEST_DEBUG_TEMPROOT", "GATE_RUNNER_UNJUDGED"} <= seen.keys()
+    del seen["PYTEST_DEBUG_TEMPROOT"], seen["GATE_RUNNER_UNJUDGED"]
     assert seen == {
         "INHERITED": "yes",
         "COVERAGE_CORE": "sysmon",

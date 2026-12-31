@@ -44,6 +44,17 @@ verdict = door.finish(Claim(run_id))  # written only if every required check pas
 
 ## The command
 
+Each gate and standalone test run samples its whole process tree's resident memory every 0.2 seconds and cancels through the
+existing stop path above the smaller of half of physical RAM and nine tenths of the smallest cgroup v2 `memory.max` at the
+process's group or any visible ancestor. The cgroup enforces its own cap; the guard leaves a margin to report a clear stop
+before that cap. Nested runs share the outer monitor. A
+memory stop reports held bytes, the limit and the largest processes, exits nonzero and withholds passes and selective test
+retries; machine history records `peak_tree_rss_bytes` and `memory_limit_bytes`. Without a process table it warns once and
+continues. Starting peer pools also reserve RAM for ten seconds before new pools size themselves. Summed resident memory
+counts shared pages more than once. This sampled RSS guard
+cannot account for reparented children, unmapped tmpfs files, kernel memory or allocations between samples; it is not a
+kernel-enforced machine memory guarantee.
+
 Automatic test pools fit the available CPU budget, RAM, test count and worker cap. On Linux RAM is `MemAvailable` from
 `/proc/meminfo`, bounded by cgroup v2 memory headroom at the process's group and every visible ancestor. Headroom counts
 `inactive_file` cache as reclaimable; unlimited groups impose no bound. Missing or unreadable cgroup data leaves the other
@@ -77,7 +88,11 @@ python -m gate_runner_python plan --plan | python -m gate_runner test --receipts
 The plan is `unit<TAB>key` per line on stdin (empty key: never skipped). A unit whose key has a receipt is skipped; the rest are appended to
 the runner command (after `--`: any command that takes the units last and exits 0 when they are green) and run under a lease (`--slots`,
 default 1, so gates started at once queue and say who holds the slot) and under `--wall` and `--idle` limits that stop the runner's whole
-process tree. Each unit is recorded when the runner exits 0. Exit 0: green or nothing to run; 1: the runner failed or was stopped; 2: usage.
+process tree. Each unit is recorded when the runner exits 0, unless it reports nonjudgment by writing a reason to
+`$GATE_RUNNER_UNJUDGED`. Nonjudgment withholds every suite pass from that invocation, even explicitly reported passes,
+and propagates to step receipts and the whole-gate receipt used by pre-push. The gate log records an incomplete verdict.
+Matching older suite, step and gate pass keys are discarded, so restarting cannot revive the evidence withheld by that run.
+Exit 0: green, not judged, or nothing to run; 1: the runner failed or was stopped; 2: usage.
 The core knows no language: the Python adapter's runner is `python -m gate_runner_python run` (pytest in parallel, serial and quarantine
 stages); a .NET one would wrap `dotnet test`.
 

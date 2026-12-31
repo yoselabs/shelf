@@ -42,6 +42,15 @@ def small_budget(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> 
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
     monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[1]))
     pytester.makeini("[pytest]\ntest_budget_s = 0.1\n")
+    pytester.makeconftest(
+        "import pytest\n"
+        "from gate_runner.machine_load import QuietMachine\n"
+        "from gate_runner_python.cli_budget import BudgetReruns\n"
+        "@pytest.hookimpl(trylast=True)\n"
+        "def pytest_configure(config):\n"
+        "    config.pluginmanager.unregister(name='gate-budget-reruns')\n"
+        "    config.pluginmanager.register(BudgetReruns(config, machine=QuietMachine(lambda: False)), 'gate-budget-reruns')\n"
+    )
 
 
 @pytest.mark.parametrize("strict", [False, True])

@@ -20,6 +20,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from gate_runner.git_env import clear_git_location
+from gate_runner.suite_results import not_judged
 
 from gate_runner_python.compact import Compact
 from gate_runner_python.durations import summarize
@@ -29,12 +30,14 @@ from gate_runner_python.select import affected, affected_packages, changed_files
 from gate_runner_python.stages import RELEASE_CAP, STAGE_IDLE_S, STAGE_STALL_S, failed_suites, run_tests
 
 if TYPE_CHECKING:
+    from gate_runner.machine_load import QuietMachine
+
     from gate_runner_python.stages import Outcome
 
 PASSED_ENV = "GATE_RUNNER_PASSED"
 
 
-def _run(args: argparse.Namespace) -> int:
+def _run(args: argparse.Namespace, machine: QuietMachine | None) -> int:
     def show(line: str) -> None:
         sys.stdout.write(line)
         sys.stdout.flush()
@@ -64,6 +67,7 @@ def _run(args: argparse.Namespace) -> int:
         nice=args.nice,
         progress=Path(report) if report else None,
         grow_to=RELEASE_CAP if args.release_pool else None,
+        machine=machine,
     )
     if compact:
         compact.finish()
@@ -82,10 +86,13 @@ def _run(args: argparse.Namespace) -> int:
 
 
 def _suite_results(paths: list[str], outcome: Outcome, *, report: str | None, failures: str | None) -> None:
+    for nodeid in outcome.not_judged:
+        reason = "not judged, machine overloaded, run again" if nodeid in outcome.unfinished else "not judged: machine overloaded"
+        not_judged(os.environ, f"{nodeid}: {reason}")
     if report:
         completed = set(Path(report).read_text(encoding="utf-8").split("\n")[:-1]) | set(outcome.passed)
         completed.difference_update(outcome.empty)
-        if outcome.untrusted and os.environ.get("BLUEPRINT_RELEASE_RETRY"):
+        if outcome.not_judged or outcome.unfinished or (outcome.untrusted and os.environ.get("BLUEPRINT_RELEASE_RETRY")):
             completed.clear()
         Path(report).write_text("".join(f"{path}\n" for path in paths if path in completed), encoding="utf-8")
     if failures:
@@ -108,7 +115,7 @@ def explain_line(changed: list[str] | None) -> str:
     return f"affected: {len(changed)} changed file(s): {shown}{more}"
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None, *, machine: QuietMachine | None = None) -> int:
     clear_git_location(os.environ)
     parser = argparse.ArgumentParser(prog="gate_runner_python", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = parser.add_subparsers(dest="command", required=True)
@@ -139,7 +146,7 @@ def main(argv: list[str] | None = None) -> int:
     run.add_argument("paths", nargs="+", metavar="PATH")
     args = parser.parse_args(argv)
     if args.command == "run":
-        return _run(args)
+        return _run(args, machine)
     repo = Path(args.repo).resolve()
     cache = os.environ.get("GATE_RUN_CACHE")
     selected = (

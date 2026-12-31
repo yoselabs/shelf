@@ -1,9 +1,19 @@
 from __future__ import annotations
 
+import os
 import re
 from pathlib import Path, PurePosixPath
+from typing import TYPE_CHECKING
+
+from stream_proc import capture
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 MOUNTINFO_REQUIRED_FIELDS = 6
+RUN_MEMORY_DIVISOR = 2
+CGROUP_MEMORY_LIMIT_NUMERATOR = 9
+CGROUP_MEMORY_LIMIT_DENOMINATOR = 10
 
 
 def _read_memory_file(path: Path) -> str | OSError:
@@ -76,4 +86,24 @@ def available_bytes(fallback: int) -> int:
         reclaimable = _fields(_read_memory_file(directory / "memory.stat")).get("inactive_file", 0)
         headroom = max(0, limit - max(0, current - reclaimable))
         budget = min(budget, headroom)
+    return budget
+
+
+def physical_bytes() -> int:
+    if "SC_PHYS_PAGES" in os.sysconf_names:
+        return os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
+    return int(capture(["sysctl", "-n", "hw.memsize"], timeout=10.0).text.strip())
+
+
+def run_limit(
+    *,
+    physical: Callable[[], int] = physical_bytes,
+    directories: Callable[[], list[Path]] = _cgroup_directories,
+    reading: Callable[[Path], str | OSError] = _read_memory_file,
+) -> int:
+    budget = physical() // RUN_MEMORY_DIVISOR
+    for directory in directories():
+        limit = _number(reading(directory / "memory.max"))
+        if limit is not None:
+            budget = min(budget, limit * CGROUP_MEMORY_LIMIT_NUMERATOR // CGROUP_MEMORY_LIMIT_DENOMINATOR)
     return budget

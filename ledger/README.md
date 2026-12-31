@@ -556,3 +556,5 @@ Sighting: a2web `src/a2web/error_wire.py` has its own copy, `guard_tool` raising
 | 252 | 2026-12-27 | delivery | ui-timeline | ui-timeline-v0.1.0 | shelf |  | First release, moved from yosefactory ui/src/packages/timeline with its tests; exact optional property types added to meet the shelf's strict tsconfig floor. |
 | 253 | 2026-12-27 | delivery | ui-transcript | ui-transcript-v0.1.0 | shelf |  | First release, moved from yosefactory ui/src/packages/transcript with its tests; exact optional property types added to meet the shelf's strict tsconfig floor. |
 | 254 | 2026-12-27 | delivery | factory-ui | factory-ui-v0.1.0 | shelf |  | The factory page built to one file plus the JSON schemas of the server snapshot and event lines, generated from the UI contract. |
+| 255 | 2026-12-31 | delivery | ui-kit | ui-kit-v0.1.0 | shelf |  | The generic parts of the factory page (tokens, layout, text, tables, panels, inputs) on Base UI, with no knowledge of the factory. |
+| 256 | 2026-12-31 | delivery | ui-work | ui-work-v0.1.0 | shelf |  | The factory's words and shared parts (questions, concerns, run details, limits, activity, receipts) built on the UI kit. |

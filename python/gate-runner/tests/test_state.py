@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING, Protocol
 
 import pytest
 from any_lease import Leases
-from gate_runner import GateState, Receipts
+from gate_runner import GateState, Receipts, inputs
 from gate_runner.gate_lease import GATE_LEASE, LEASED_ENV
 from gate_runner.state import commit_key, common_dir, head_key
 
@@ -176,6 +176,50 @@ def test_a_gate_that_judged_nothing_records_no_pass(state: GateState) -> None:
     assert state.passed("check") is False
     assert not state.green("check")
     assert state.unjudged_reason() == "test planned 0 suites"
+
+
+def test_overload_cannot_revive_an_older_gate_pass_on_the_next_start(state: GateState) -> None:
+    _green(state)
+    assert state.green("check")
+    state.unjudged("not judged: machine overloaded")
+    state.start()
+    assert not state.green("check")
+
+
+def test_an_unjudged_test_runner_blocks_gate_pass_and_pre_push_skip(repo: Git, tmp_path: Path) -> None:
+    receipts = tmp_path / "r.json"
+    repo.write("gate-inputs.toml", 'test = ["app.py"]\n')
+    repo.commit()
+    files = inputs.files_of(repo.root, repo.env)
+    assert files is not None
+    step_key = inputs.step_keys(repo.root, ["test"], files, repo.env)["test"]
+    Receipts(receipts).record("step-test", step_key)
+    runner = tmp_path / "runner.py"
+    runner.write_text(
+        "import os\nfrom pathlib import Path\nPath(os.environ['GATE_RUNNER_UNJUDGED']).write_text('not judged: machine overloaded')\n"
+    )
+    state = GateState(repo.root, Receipts(receipts), repo.env)
+    state.start()
+    cmd = [
+        sys.executable,
+        "-m",
+        "gate_runner",
+        "test",
+        "--cwd",
+        str(repo.root),
+        "--receipts",
+        str(receipts),
+        "--",
+        sys.executable,
+        str(runner),
+    ]
+    result = subprocess.run(cmd, input="tests\tkey\n", text=True, cwd=repo.root, env=repo.env, check=False, capture_output=True)
+    assert result.returncode == 0
+    assert not Receipts(receipts).has("tests", "key")
+    assert not Receipts(receipts).has("step-test", step_key)
+    assert not state.passed("check")
+    pushed = _push(repo, receipts)
+    assert (pushed.returncode, pushed.stdout) == (9, "gate ran\n")
 
 
 def test_the_next_start_clears_an_earlier_unjudged_note(state: GateState) -> None:

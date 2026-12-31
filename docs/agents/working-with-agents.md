@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render` sha256=b4c39adab975c362: never edit -->
+<!-- rendered by `blueprint gate render` sha256=4b39bce45cce3c13: never edit -->
 # Working with agents
 
 Rules for agents and people, session start to handoff. Not-ready states and `bd` traps: [issue-tracker.md](issue-tracker.md).
@@ -28,6 +28,7 @@ Both folders are git-ignored (`agents.worktrees`): no linter, test run or `git a
 - No TODO files, no `TODO` comments, no markdown task lists.
 - Project facts → `docs/adr/`, CONTEXT.md or a bead. Never memory files.
 - A "done" report names what was run. "Untested" and "not done" are stated, never implied.
+- Hand over a branch only with `just preflight` green (includes arch); forbidden to run it → report `preflight not run: <reason>` for the coordinator to run green before accepting.
 - A rule here blocks the task → stop and ask. Never route around it.
 
 ## Delivery scope for multi-ticket work

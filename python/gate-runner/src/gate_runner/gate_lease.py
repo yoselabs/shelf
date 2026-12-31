@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-import json
 import os
 import pwd
 import sys
 import time
-from contextlib import contextmanager
+from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -19,6 +18,7 @@ from stream_proc import alive
 from gate_runner.errors import GateError, StoppedError
 from gate_runner.gate_queue import GateAdmission
 from gate_runner.gate_queue import acquire as acquire_gate
+from gate_runner.queue_ticket import publish
 from gate_runner.slot_queue import InvalidTicket, order, read_ticket
 from gate_runner.state import branch
 
@@ -177,10 +177,12 @@ def _suite_slot(root: Path, *, slots: int | None, env: Mapping[str, str], label:
     queue = root / "test-queue"
     ticket = queue / f"{os.getpid()}-{time.time_ns()}.json"
     began = time.monotonic()
+    pending = ExitStack()
     try:
         queue.mkdir(parents=True, exist_ok=True)
-        ticket.write_text(
-            json.dumps(
+        pending.enter_context(
+            publish(
+                ticket,
                 {
                     "pid": os.getpid(),
                     "ns": pid_namespace(),
@@ -188,7 +190,7 @@ def _suite_slot(root: Path, *, slots: int | None, env: Mapping[str, str], label:
                     "seconds": estimate,
                     "background": background,
                     "priority": priority,
-                }
+                },
             )
         )
     except OSError as error:
@@ -214,7 +216,7 @@ def _suite_slot(root: Path, *, slots: int | None, env: Mapping[str, str], label:
             yield waited
     finally:
         try:
-            ticket.unlink(missing_ok=True)
+            pending.close()
         except OSError as error:
             say(f"test queue cleanup unavailable: {error}")
 

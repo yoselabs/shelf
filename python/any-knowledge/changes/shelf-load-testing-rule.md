@@ -1,0 +1,2 @@
+- Define quiet-machine CPU reruns and overloaded nonjudgment without suite, coverage, release or gate pass receipts in the testing rule template.
+- Distinguish completed CPU-only nonjudgment from unfinished overloaded tests: rerun the latter alone once, then refuse the gate without selective failure retry if still unfinished; never retry a finished assertion failure.

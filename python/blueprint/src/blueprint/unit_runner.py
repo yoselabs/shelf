@@ -26,7 +26,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 import stream_proc
-from gate_runner.suite_results import pytest_unfiltered
+from gate_runner.suite_results import not_judged, pytest_unfiltered
 from gate_runner_python.stages import RELEASE_CAP, Outcome, run_tests
 
 from blueprint import gate_units, toolchain
@@ -146,6 +146,21 @@ class _Units:
     reports: _UnitReports
     execute: Execute
 
+    def _withheld(self, outcome: Outcome, unit: str, key: str, env: dict[str, str]) -> int | None:
+        if outcome.not_judged:
+            not_judged(env, "not judged: machine overloaded: " + ", ".join(outcome.not_judged))
+        if outcome.not_judged or outcome.recovered:
+            data_file(self.cache, unit, key).unlink(missing_ok=True)
+        if outcome.recovered:
+            sys.stderr.write(
+                f"blueprint: unit {unit}: tests cut off by an overloaded machine were rerun alone, so its coverage is incomplete: "
+                "run again\n"
+            )
+            return 1
+        if not outcome.ok:
+            return 1
+        return None
+
     def run(self, unit: gate_units.Unit, todo: tuple[str, ...], key: str) -> int:
         settings = tool(self.repo)[0].test
         partial = not {posixpath.normpath(p) for p in unit.paths} <= {posixpath.normpath(p) for p in todo}
@@ -176,9 +191,9 @@ class _Units:
             unfiltered = pytest_unfiltered(env)
             if unfiltered:
                 self.reports.failures(todo, outcome.failed)
-            if not outcome.ok:
-                return 1
-            if not unfiltered:
+            if (code := self._withheld(outcome, unit.name, key, env)) is not None:
+                return code
+            if outcome.not_judged or not unfiltered:
                 return 0
             filtered = any(arg not in {"--maxfail=0", "--maxfail=1"} for arg in self.pytest_args)
             if filtered:
