@@ -103,12 +103,17 @@ def found(repo: Path) -> list[Hider]:
     folders = sorted({m.path for m in load_state(repo).modules if m.stack == "node"})
     seen: set[tuple[str, str]] = set()
     out: list[Hider] = []
+    try:
+        typed = typescript_programs.checked(repo)
+        suffixes_by_folder = {folder: typescript_programs.source_suffixes(repo, folder) for folder in folders}
+    except (ValueError, OSError):
+        typed = set[str]()
+        suffixes_by_folder = dict.fromkeys(folders, SUFFIXES)
     hiders = [(h, python, SUFFIXES) for h in _python(repo)] + [
-        (h, files, typescript_programs.source_suffixes(repo, folder) if h.kind.startswith("tsconfig") else SUFFIXES)
+        (h, files, suffixes_by_folder[folder] if h.kind.startswith("tsconfig") else SUFFIXES)
         for folder in folders
         for h in _node(repo, folder)
     ]
-    typed = typescript_programs.checked(repo) if any(h.kind.startswith("tsconfig") for h, _, _ in hiders) else set[str]()
     for hider, code, suffixes in hiders:
         if hider.kind.startswith("tsconfig"):
             sources = {path for path in code if path.endswith(suffixes) and reaches(hider.subject, path)}

@@ -10,8 +10,8 @@ from blueprint import code_files, escape_scan, node_build_outputs, node_gate, sa
 from blueprint.config_at import files_under, reaches
 from blueprint.model_walk import as_tables
 from blueprint.projects import fixture_roots
+from blueprint.tools import floor_tsc, typescript_config
 from blueprint.tools import typescript as typescript_tool
-from blueprint.tools import typescript_config
 from blueprint.tools.typescript_config import SUFFIXES, Programs
 from blueprint.tools.typescript_gate import Commands
 
@@ -45,9 +45,22 @@ def _reader(repo: Path) -> Callable[[str], str | None]:
 def checked(repo: Path) -> set[str]:
     names = files_under(repo, ".", ("",))
     read = _reader(repo)
-    commands = Commands(read)
+    commands = Commands(read, floor_only=True)
     commands.programs()
-    return _checked(names, read, commands)
+    programs = Programs(names, read, reaches)
+    covered = set[str]()
+    queue = list(commands.configs)
+    seen = set[str]()
+    while queue:
+        path, build, resolve = queue.pop()
+        path = programs.config_path(path)
+        if path in seen or not floor_tsc.judged(PurePosixPath(path).name):
+            continue
+        seen.add(path)
+        covered |= programs.checked(path, build=False, resolve=resolve)
+        if build:
+            queue.extend((ref, True, resolve) for ref in programs.config(path).references)
+    return covered
 
 
 def source_suffixes(repo: Path, folder: str) -> tuple[str, ...]:

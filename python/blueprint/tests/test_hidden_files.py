@@ -542,3 +542,36 @@ def test_cleanup_deletes_recognised_allow_entries_preserving_every_other_byte(re
     path.write_bytes(original)
     assert allow_cleanup.write(repo.root, deletions) == frozenset({hidden_files.ALLOW_FILE})
     assert path.read_bytes() == expected
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        "pnpm exec tsc --noEmit backend/src/main.ts",
+        "pnpm exec tsc -p backend --strict false",
+        "pnpm exec tsc -p backend --noImplicitAny=false",
+        "pnpm exec tsc -p backend/build.json",
+        "pnpm exec tsc -p backend || true",
+        "pnpm exec tsc -p backend; true",
+        "-pnpm exec tsc -p backend",
+        "just types; true",
+    ],
+)
+def test_exclusion_requires_floor_judged_failure_propagating_program(repo: Repo, command: str) -> None:
+    repo.declare_module(".")
+    repo.write("tsconfig.json", '{"exclude":["backend"]}')
+    repo.write("backend/tsconfig.json", "{}")
+    repo.write("backend/build.json", "{}")
+    repo.write("backend/src/main.ts", "export {};\n")
+    repo.write("justfile", f"check:\n    {command}\n\ntypes:\n    pnpm exec tsc -p backend\n")
+    assert any(h.subject == "backend" for h in hidden_files.found(repo.root))
+
+
+@pytest.mark.parametrize("base", ['"missing-package"', '"./invalid.json"'])
+def test_unreadable_inherited_config_keeps_the_hider(repo: Repo, base: str) -> None:
+    repo.declare_module(".")
+    repo.write("tsconfig.json", '{"exclude":["backend"],"extends":' + base + "}")
+    repo.write("invalid.json", "{invalid")
+    repo.write("backend/src/main.ts", "export {};\n")
+    repo.write("justfile", "check:\n    pnpm exec tsc --noEmit\n")
+    assert any(h.subject == "backend" for h in hidden_files.found(repo.root))

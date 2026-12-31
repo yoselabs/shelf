@@ -6,6 +6,7 @@ import shlex
 from typing import TYPE_CHECKING
 
 from blueprint.model_walk import toml_table as as_table
+from blueprint.tools import floor_tsc
 from blueprint.tools.typescript_config import SUFFIXES, joined, parsed
 
 if TYPE_CHECKING:
@@ -81,19 +82,34 @@ def _blueprint_step(words: list[str]) -> str:
     return ""
 
 
-def _just_calls(body: str) -> list[str]:
+def _propagates_failure(line: str) -> bool:
+    return not (line.strip().lstrip("@").startswith("-") or any(c in line for c in (";", "|", "\\", "`", "$")))
+
+
+def _just_calls(body: str, *, floor_only: bool = False) -> list[str]:
     return [
         words[1]
         for line in body.splitlines()
-        if re.search(r"\bjust\s", line)
+        if re.search(r"\bjust\s", line) and (not floor_only or _propagates_failure(line))
         for words in _shell_parts(line)
         if words[:1] == ["just"] and words[1:]
     ]
 
 
+def _weakens_floor(args: list[str]) -> bool:
+    options: dict[str, object] = {}
+    for index, arg in enumerate(args):
+        key, equals, value = arg.removeprefix("--").partition("=")
+        if arg.startswith("--"):
+            value = value if equals else args[index + 1] if index + 1 < len(args) else "true"
+            options[key] = value != "false"
+    return bool(list(floor_tsc.weaknesses({"compilerOptions": options})))
+
+
 class Commands:
-    def __init__(self, read: Callable[[str], str | None]) -> None:
+    def __init__(self, read: Callable[[str], str | None], *, floor_only: bool = False) -> None:
         self.read = read
+        self.floor_only = floor_only
         self.recipes: dict[str, tuple[str, str, str]] = {}
         self.loaded: set[tuple[str, str]] = set()
         self.configs: list[tuple[str, bool, bool]] = []
@@ -136,7 +152,7 @@ class Commands:
             seen.add(name)
             cwd, scope, body = self.recipes[name]
             dependencies, _, commands = body.partition("\n")
-            calls = _just_calls(commands)
+            calls = _just_calls(commands, floor_only=self.floor_only)
             for token in [*re.findall(r"[\w-]+(?:::[\w-]+)*", dependencies), *calls]:
                 target = scope + token if scope + token in self.recipes else token
                 if target in self.recipes:
@@ -151,6 +167,8 @@ class Commands:
     def command(self, cwd: str, body: str, seen: frozenset[tuple[str, str]]) -> None:
         for line in body.splitlines():
             if not re.search(r"\b(?:tsc|folder-types|js-lint|pnpm|npm|yarn)\b", line):
+                continue
+            if self.floor_only and not _propagates_failure(line):
                 continue
             directory = cwd
             for words in _shell_parts(line):
@@ -168,6 +186,8 @@ class Commands:
         elif step == "js-lint":
             self.loose.append(directory)
         elif (args := _tsc_arguments(words)) is not None:
+            if self.floor_only and _weakens_floor(args):
+                return
             if any(arg.partition("=")[0] in _NOT_CHECKING for arg in args):
                 return
             if any(a.endswith(SUFFIXES) for a in args) and not {"-p", "--project", "-b", "--build"}.intersection(args):
