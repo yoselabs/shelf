@@ -8,6 +8,7 @@ from dataclasses import dataclass
 from fnmatch import fnmatch
 from typing import TYPE_CHECKING
 
+from blueprint.engine import ownership
 from blueprint.model import as_list, toml_table, walk, without_git_location
 from blueprint.model_walk import walk_memo
 from blueprint.project_roots import Manifest, Root, Workspace, grouped
@@ -21,6 +22,15 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 MANIFESTS = ((uv_tool.LANGUAGE, uv_tool.PROJECT), (node_tool.LANGUAGE, node_tool.PROJECT), ("rust", "Cargo.toml"), ("go", "go.mod"))
+PROJECT_FILES = tuple(
+    ownership.ProjectFile(
+        language,
+        filename,
+        ("project",) if language == uv_tool.LANGUAGE else (),
+        "name" if language == node_tool.LANGUAGE else "",
+    )
+    for language, filename in MANIFESTS
+)
 _NOT_PROJECT = frozenset({"tests", "test", "examples", "example", "docs", "vendor", "third_party", "testdata"})
 _NOT_ROOT = _NOT_PROJECT | {"templates", "template", "vendored"}
 _DEPTH = 3
@@ -54,7 +64,7 @@ def _workspace_toml(path: Path) -> dict[str, object]:
         raise ValueError(message) from error
 
 
-def _workspaces(folder: Path) -> dict[str, Workspace]:
+def workspaces(folder: Path) -> dict[str, Workspace]:
     found: dict[str, Workspace] = {}
     data = _workspace_toml(folder / uv_tool.PROJECT)
     uv = toml_table(data, "tool", uv_tool.TABLE)
@@ -147,16 +157,15 @@ def roots(repo: Path, skip: tuple[str, ...] = ()) -> tuple[Root, ...]:
 
 def _discover_roots(repo: Path, skip: tuple[str, ...]) -> tuple[Root, ...]:
     candidates = [
-        (path.parent.relative_to(repo).as_posix(), language)
-        for language, manifest in MANIFESTS
-        for path in walk(repo, manifest, skip=skip)
-        if not any(part.startswith(".") or part in _NOT_ROOT for part in path.parent.relative_to(repo).parts)
+        (manifest.folder, manifest.language)
+        for manifest in ownership.manifests(repo, PROJECT_FILES, skip)
+        if not any(part in _NOT_ROOT for part in manifest.folder.split("/"))
     ]
     folders = tuple(folder for folder, _ in candidates)
-    workspaces = {folder: _workspaces(repo / folder) for folder in folders}
+    declarations = {folder: workspaces(repo / folder) for folder in folders}
     return grouped(
         tuple(
-            Manifest(folder, language, workspaces[folder].get(language))
+            Manifest(folder, language, declarations[folder].get(language))
             for folder, language in candidates
             if position(folder, (".", *folders)) is None
         )
@@ -204,9 +213,11 @@ def _discover(repo: Path, skip: tuple[str, ...]) -> tuple[Project, ...]:
     languages = {folder: sorted(langs, key=order.index) for folder, langs in languages.items()}
     members: dict[str, str] = {}
     for _, root in sorted((order.index(langs[0]), folder) for folder, langs in languages.items()):
-        workspaces = _workspaces(repo / root)
-        include = [pattern for workspace in workspaces.values() for pattern in workspace.include]
-        exclude = [pattern for language, workspace in workspaces.items() if language != node_tool.LANGUAGE for pattern in workspace.exclude]
+        declarations = workspaces(repo / root)
+        include = [pattern for workspace in declarations.values() for pattern in workspace.include]
+        exclude = [
+            pattern for language, workspace in declarations.items() if language != node_tool.LANGUAGE for pattern in workspace.exclude
+        ]
         for folder in languages:
             if folder == root:
                 continue
