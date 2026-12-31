@@ -206,11 +206,23 @@ def _queue(queue: Mapping[str, object] | None) -> dict[str, object] | None:
     }
 
 
-def _open(path: Path) -> int | None:
+def _open(folder: Path, *names: str) -> int | None:
+    if not names or any(name in {"", ".", ".."} or "/" in name for name in names):
+        return None
+    flags = os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC
+    parent: int | None = None
     try:
-        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC)
+        parent = os.open(folder, flags | os.O_DIRECTORY)
+        for name in names[:-1]:
+            child = os.open(name, flags | os.O_DIRECTORY, dir_fd=parent)
+            os.close(parent)
+            parent = child
+        fd = os.open(names[-1], flags, dir_fd=parent)
     except OSError:
         return None
+    finally:
+        if parent is not None:
+            os.close(parent)
     if stat.S_ISREG(os.fstat(fd).st_mode):
         return fd
     os.close(fd)
@@ -218,7 +230,7 @@ def _open(path: Path) -> int | None:
 
 
 def read(folder: Path, rows: Sequence[Mapping[str, object]] = (), *, now: float | None = None) -> Trace | None:
-    fd = None if folder.is_symlink() else _open(folder / "summary.json")
+    fd = _open(folder, "summary.json")
     if fd is None:
         return None
     try:
@@ -231,8 +243,8 @@ def read(folder: Path, rows: Sequence[Mapping[str, object]] = (), *, now: float 
 
 
 def log_tail(folder: Path, step: Step, cap: int = TAIL) -> str:
-    name = Path(step.log).name
-    fd = None if not name or folder.is_symlink() else _open(folder / name)
+    parts = Path(step.log).parts
+    fd = next((found for names in (parts[-2:], parts[-1:]) if (found := _open(folder, *names)) is not None), None)
     if fd is None:
         return ""
     try:

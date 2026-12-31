@@ -296,3 +296,15 @@ def test_the_summary_is_written_over_a_planted_link_without_following_it(tmp_pat
     run.plan(["lint"], {}, {})
     assert victim.read_text() == "keep"
     assert trace.read(run.folder) is not None
+
+
+def test_a_log_is_found_by_its_run_folder_and_name_whatever_the_path_looks_like_to_the_box(tmp_path: Path) -> None:
+    (tmp_path / "20261231-1").mkdir()
+    (tmp_path / "20261231-1" / "lint.log").write_text("boom\n")
+    (tmp_path.parent / "other.log").write_text("outside")
+    inside = trace.parse(_summary(a={"status": "FAIL", "log": "/workspace/.git/gate-logs/20261231-1/lint.log"}))
+    escaping = trace.parse(_summary(a={"status": "FAIL", "log": "../other.log"}))
+    assert inside is not None
+    assert escaping is not None
+    assert trace.log_tail(tmp_path, inside.steps[0]) == "boom\n"
+    assert trace.log_tail(tmp_path, escaping.steps[0]) == ""
