@@ -2,6 +2,10 @@
 
 ## 0.56.0
 
+- Affected repos: a2kay, iorlas-task-loop, iorlas.github.io, ogy, yosefactory ; a2kay fails `layout.root-files-in-config` until `blueprint apply` moves its Dockerfile beside its service, and `stack.dockerfile.ship-updater` becomes absent. The new `gate.input-names` row is not checked in this comparison on a2kay, iorlas-task-loop, ogy and yosefactory (no installed dependencies) and not applicable on iorlas.github.io. `gate.ratchets` now applies to blueprint's own size records: it passes on iorlas-task-loop, ogy and yosefactory, and on iorlas.github.io it failed only because unchanged files were measured as 0, which this release fixes.
+
+Keep unchanged oversized files at their base size without invoking a formatter, including when Node tools are absent from PATH. Growth and hand-raised ratchet records remain refused.
+
 - Reuse repository listings and project discovery within each read-only rule-floor and escape-ledger judgement; refresh them between adoption edits.
 - Avoid rereading whole JavaScript and shell files for each ordinary comment when checking Python launcher directives, preserving shebang handling.
 - Announce adoption steps before running them and include the captured child diagnostic suffix when the pinned engine times out, preserving all checks and deadlines.
