@@ -7,8 +7,13 @@ authors = [{ name = "yoselabs" }]
 requires-python = ">=3.12"
 license = "Apache-2.0"
 dependencies = [
-    "any-lease>=0.7.0,<1",
+    "any-lease>=0.7,<1",
+    "content-digest>=0.5,<1",
+    "git-porcelain>=0.32,<1",
 ]
+
+[tool.uv.sources]
+git-porcelain = { workspace = true }
 
 [dependency-groups]
 # The test libraries this package's suite imports, plus what the root conftest and pytest settings load (tests/test_package_tests_declare_their_dependencies.py).

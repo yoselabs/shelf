@@ -1,28 +1,29 @@
 # any-slot
 
-**A pool of reusable git checkouts for agent runs, with a lifecycle the pool enforces.** Slots are made on demand, a slot is `ready` only
-after the repository's own cheap readiness command passed in it, and a slot cannot be handed out or given back dirty.
+**A pool of reusable git checkouts for agent runs, with a lifecycle the pool enforces.** A run asks for a slot, works in it, and gives it back. The pool guarantees the slot it hands out is clean and passed the repository's own cheap readiness check, and that a slot is never given back with files nobody decided about.
 
-States: `ready` (clean, prepared, checked) · `acquired` (leased to one run) · `dirty` (uncommitted files nobody handled; cannot be acquired) ·
-`broken` (set aside for inspection, never reused).
+States, all derived from the lease, git and the disk each time: `unprepared` · `ready` · `acquired` (leased to one run) · `dirty` (files nobody handled; cannot be acquired) · `broken` (set aside, never reused).
 
 ```python
-pool = any_slot.Pool(repo, base="origin/main", max_slots=3, prepare=("just", "bootstrap"), ready=("just", "ready"))
-with pool.acquire("run-7") as lease:    # makes a slot when there is room and none is ready
-    ...                                  # work in lease.path; leaving with files left parks them on parked/run-7
-pool.list()                              # every slot, its state, leftover files
-pool.resolve("slot-1", "park")           # clear a dirty slot: park (default) or discard, then re-prove ready
+pool = Pool(repo, CommandPreparer(prepare_argv=("just", "bootstrap"), ready_argv=("just", "ready"), inputs=("uv.lock",)), os.environ)
+with pool.acquire("run-7", "origin/main", ticket="T-12") as slot:
+    ...
+    slot.finish(Save.PAUSE)
 ```
 
-CLI: `any-slot [--repo --base --max --prepare --ready --input --max-broken] list|create [N]|check NAME|resolve NAME [--discard]|retire NAME`.
+Leaving the block without `finish` behaves like `finish()`: leftover files raise `DirtySlotError`, and the slot stays dirty with the files in place. An exception out of the block does the same without raising a second error.
 
 ## Rules
 
-- **Prepared means checked.** `ready` is a cheap command the repository picks (not its full gate); it runs on every acquire, and `prepare` runs again only when an `--input` file changed. One retry, then the slot is not ready.
-- **Slot or repository?** When readiness fails, the base commit is tried in a throwaway checkout. Fails there too: `RepoNotReadyError`, no slot is marked broken. Passes there: this slot is broken, set aside, replaced.
-- **Release refuses a dirty tree** unless told `park` (commit to `parked/<run>`, then back to base and proved ready), `discard`, or `leave` (state `dirty`).
-- **A holder that died** leaves the slot `dirty` or `ready` by what the tree holds; the next `list` or `acquire` notices.
-- **Broken slots are kept** under `<root>/.broken`, at most `max_broken`. Clean ones are removed oldest first; one with unsaved work is never deleted: creation raises `BrokenLimitError` until someone looks.
-- `max_slots` caps live (non-broken) slots; broken ones do not count.
+- **The pool saves nothing by itself.** `finish()` with files raises. `finish(Save.PAUSE)` keeps one snapshot per run until `settled(run)`; `finish(Save.KEEP)` also writes branch `yose/parked/<run>` and keeps the snapshot until a person drops it. `max_kept` tickets with unreviewed kept work stop `acquire` with `KeptLimitError`.
+- **Resume.** `resume(run, at)` restores the run's snapshot into any free slot, exactly (staged, unstaged, untracked, branch), on the commit it started from. A killed holder's slot is found by its recorded owner.
+- **Prepared means checked.** `ready` runs on every acquire; `prepare` runs again only when the `inputs` files changed. Both run in their own process group under a timeout and the group is killed afterwards.
+- **Whose fault.** Readiness must fail twice, then the same commit is tried in a throwaway checkout. Fails there too: `RepoNotReadyError`, nothing marked broken. Passes there: the slot is set aside under `.broken` and one replacement is tried. A preparer may blame `slot`, `repo` or `environment` itself. `pinned=True` never retires by itself. Two retirements in an hour raise `PoolUnstableError`.
+- **Broken slots** are kept up to `max_broken`; one with unsaved work is never deleted (`BrokenLimitError`). `min_free_gb` guards creation (`DiskLowError`).
+- **Stray processes** noted through `slot.note_writer(pgid)`, or found by working directory, are stopped before a slot is reused.
 
-Not here yet: stopping stale writer processes and waiting-snapshot resume (still in yosefactory's `slots.py` and `writers.py`), Unity Library seeding.
+CLI: `python -m any_slot [--repo --prepare --ready --input --max-slots --min-free-gb] list|create N|check NAME [--scrub]|shell NAME|save NAME|discard NAME --yes FILE|saved|drop-saved REF|retire NAME|probe|doctor`.
+
+`any_slot.fakes.Script` is a scripted preparer for consumers' tests.
+
+Not here: Unity Library seeding, remote slots.

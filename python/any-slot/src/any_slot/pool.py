@@ -1,425 +1,547 @@
-"""A pool of reusable git checkouts (slots) with a lifecycle the pool enforces.
-
-States: ``ready`` (clean, prepared, checked), ``acquired`` (leased to one run), ``dirty`` (a run left uncommitted files; cannot be
-acquired until resolved), ``broken`` (set aside, never reused).
-"""
-
 from __future__ import annotations
 
-import hashlib
 import json
 import shutil
-import subprocess
-from dataclasses import dataclass
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal, Self
+from typing import TYPE_CHECKING, cast
 
-from any_lease import Held, Leases
+import content_digest
+from any_lease import Leases
+
+from any_slot.errors import (
+    BrokenLimitError,
+    DirtySlotError,
+    DiskLowError,
+    EnvironmentUnavailableError,
+    KeptLimitError,
+    NeedsPersonError,
+    NoFreeSlotError,
+    NotConfirmedError,
+    PoolUnstableError,
+    RepoNotReadyError,
+    SlotError,
+    SlotReusedError,
+)
+from any_slot.evidence import Evidence
+from any_slot.git import Git
+from any_slot.model import Check, Claim, Config, ProbeResult, Save, SavedWork, SlotInfo
+from any_slot.saves import Saves, check_label
+from any_slot.slot import Slot
+from any_slot.writers import Writers
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Sequence
+    from collections.abc import Mapping, Sequence
+    from typing import Final
 
-type State = Literal["ready", "acquired", "dirty", "broken"]
-type Command = tuple[str, ...]
-type Run = Callable[[Command, Path], tuple[int, str]]
-type Leftovers = Literal["refuse", "park", "discard", "leave"]
+    from any_lease import Held
 
-_BROKEN = ".broken"
+    from any_slot.model import Preparer
 
+__all__ = ["Pool"]
 
-class NoFreeSlotError(Exception):
-    def __init__(self, dirty: tuple[SlotInfo, ...] = ()) -> None:
-        super().__init__(f"no free slot ({len(dirty)} dirty)")
-        self.dirty = dirty
+_PROBE_TTL_S: Final = 600.0
+_NAME_PREFIX: Final = "slot-"
+_MIN_ENTRY: Final = 4
 
 
-class DirtySlotError(Exception):
-    def __init__(self, name: str, files: tuple[str, ...]) -> None:
-        super().__init__(f"{name} has uncommitted files: {', '.join(files[:10])}")
-        self.name = name
-        self.files = files
+class _ReplaceError(SlotError):
+    def __init__(self, why: str) -> None:
+        super().__init__(why)
+        self.why = why
 
 
-class RepoNotReadyError(Exception):
-    """A brand-new checkout of the base commit fails the readiness command too: the repository is at fault, not a slot."""
-
-    def __init__(self, step: str, output: str) -> None:
-        super().__init__(f"the base commit is not ready ({step} failed in a fresh checkout); no slot was marked broken")
-        self.step = step
-        self.output = output
-
-
-class BrokenLimitError(Exception):
-    def __init__(self, kept: tuple[str, ...]) -> None:
-        super().__init__(f"{len(kept)} broken slots with unsaved work are kept ({', '.join(kept)}); inspect and remove them by hand")
-        self.kept = kept
-
-
-class SlotPrepareError(Exception):
-    def __init__(self, name: str, step: str, output: str) -> None:
-        super().__init__(f"{name}: {step} failed")
-        self.name = name
-        self.step = step
-        self.output = output
-
-
-@dataclass(frozen=True, slots=True)
-class SlotInfo:
-    name: str
-    path: Path
-    state: State
-    files: tuple[str, ...] = ()
-    why: str = ""
-    run: str = ""
-
-
-class Lease:
-    def __init__(self, pool: Pool, name: str, path: Path, label: str, held: Held) -> None:
-        self.name = name
-        self.path = path
-        self.label = label
-        self._pool = pool
-        self._held = held
-
-    def release(self, leftovers: Leftovers = "refuse") -> SlotInfo:
-        """Give the slot back. A slot with uncommitted files is refused unless ``leftovers`` says what to do with them."""
-        return self._pool._release(self, leftovers)  # noqa: SLF001
-
-    def __enter__(self) -> Self:
-        return self
-
-    def __exit__(self, exc: object, *_: object) -> None:
-        if self._held is None:
-            return
-        self.release("park" if exc else "refuse")
-
-
-def _run(argv: Command, cwd: Path) -> tuple[int, str]:
-    done = subprocess.run(argv, cwd=cwd, capture_output=True, text=True, check=False)
-    return done.returncode, (done.stdout + done.stderr)[-4000:]
+def _free_gb(path: Path) -> float:
+    return shutil.disk_usage(path).free / 1e9
 
 
 class Pool:
-    """``repo`` is the main checkout, ``root`` holds the slots, ``state`` holds claims and per-slot records."""
-
-    def __init__(
-        self,
-        repo: Path,
-        *,
-        base: str = "origin/main",
-        root: Path | None = None,
-        state: Path | None = None,
-        max_slots: int = 1,
-        prepare: Command | None = None,
-        ready: Command | None = None,
-        max_broken: int = 3,
-        inputs: Sequence[str] = (),
-        run: Run = _run,
-    ) -> None:
-        self.repo = repo.resolve()
-        self.base = base
-        self.root = (root or self.repo / ".yose" / "slots").resolve()
-        self._state = (state or self.repo / ".yose" / "slot-state").resolve()
-        self.max_slots = max_slots
-        self._prepare = prepare
-        self._ready = ready
-        self.max_broken = max_broken
-        self._inputs = tuple(inputs)
-        self._run = run
-        self._state.mkdir(parents=True, exist_ok=True)
+    def __init__(self, repo: Path, preparer: Preparer, ambient: Mapping[str, str], config: Config | None = None) -> None:
+        config = config or Config()
+        self._repo = repo
+        self._preparer = preparer
+        self._root = config.root or repo / ".yose" / "slots"
+        self._state = config.state or repo / ".yose" / "state"
+        self._broken_root = self._root / ".broken"
+        self._max_slots = config.max_slots
+        self._max_broken = config.max_broken
+        self._max_kept = config.max_kept
+        self._min_free_gb = config.min_free_gb
+        self._pinned = config.pinned
+        self._also_save = config.also_save
+        self._breaker_limit = config.breaker_limit
+        self._breaker_window_s = config.breaker_window_s
+        self._lock_wait_s = config.lock_wait_s
+        self._clock = config.clock
+        self._disk_free = config.disk_free or _free_gb
+        self._point = config.point
+        self._git = Git(ambient)
         self._leases = Leases(self._state / "leases")
+        self._evidence = Evidence(self._state / "evidence")
+        self._writers = config.writers or Writers()
+        self._saves = Saves(self._git, repo, self._finished_tickets, config.clock)
 
-    # --- read -------------------------------------------------------------------------------------------------------------
-    def list(self) -> tuple[SlotInfo, ...]:
-        return tuple(self._info(name) for name in self._names())
+    def slots(self) -> tuple[SlotInfo, ...]:
+        live = [self._info(name) for name in self._names(self._root)]
+        broken = [self._broken_info(name) for name in self._names(self._broken_root)]
+        return (*live, *broken)
 
-    def _names(self) -> list[str]:
-        return sorted(p.stem for p in self._state.glob("slot-*.json"))
-
-    def _info(self, name: str) -> SlotInfo:
-        rec = self._read(name)
-        path = self.root / name
-        state: State = rec.get("state", "dirty")
-        if state == "broken":
-            return SlotInfo(name, path, "broken", why=rec.get("why", ""))
-        if self._leases.probe_claim(f"slot/{name}").held:
-            return SlotInfo(name, path, "acquired", run=rec.get("run", ""))
-        if state == "acquired":  # the holder died without releasing
-            files = self._files(path)
-            return SlotInfo(name, path, "dirty" if files else "ready", files, run=rec.get("run", ""))
-        if state == "dirty":
-            files = self._files(path)
-            return SlotInfo(name, path, "dirty" if files else "ready", files, run=rec.get("run", ""))
-        return SlotInfo(name, path, state, run=rec.get("run", ""))
-
-    # --- create -----------------------------------------------------------------------------------------------------------
-    def create(self, count: int = 1) -> tuple[SlotInfo, ...]:
-        """Make ``count`` new slots, each prepared and checked. Raises ``SlotPrepareError`` if one cannot be made ready."""
-        made = []
-        for _ in range(count):
-            if self._live() >= self.max_slots:
-                break
-            made.append(self._create_one())
-        return tuple(made)
-
-    def _live(self) -> int:
-        return sum(1 for n in self._names() if self._read(n).get("state") != "broken")
-
-    def _next_name(self) -> str:
-        used = {int(n.split("-")[1]) for n in self._names()}
-        return f"slot-{next(i for i in range(1, len(used) + 2) if i not in used)}"
-
-    def _create_one(self) -> SlotInfo:
-        name = self._next_name()
-        path = self.root / name
-        self.root.mkdir(parents=True, exist_ok=True)
-        self._make_room()
-        try:
-            self._git(self.repo, "worktree", "add", "--detach", "--force", str(path), self.base)
-        except subprocess.CalledProcessError as exc:
-            raise SlotPrepareError(name, "worktree add", exc.stderr) from exc
-        try:
-            self._make_ready(name, path)
-        except SlotPrepareError as exc:
-            # A brand-new checkout fails the same way: the repository is at fault. Take the slot away again, mark nothing broken.
-            self._git(self.repo, "worktree", "remove", "--force", str(path))
-            (self._state / f"{name}.json").unlink(missing_ok=True)
-            raise RepoNotReadyError(exc.step, exc.output) from exc
-        return self._info(name)
-
-    def _make_ready(self, name: str, path: Path, *, prepare: bool = True) -> None:
-        """Prepare, then run the repo's own check. One retry; a slot that still fails is not ready."""
-        for attempt in (1, 2):
-            failure = self._try_ready(path, prepare=prepare)
-            if failure is None:
-                self._write(name, {"state": "ready", "inputs": self._digest(path)})
-                return
-            if attempt == 2:
-                raise SlotPrepareError(name, *failure)
-
-    def _try_ready(self, path: Path, *, prepare: bool = True) -> tuple[str, str] | None:
-        for step, argv in (("prepare", self._prepare if prepare else None), ("ready", self._ready)):
-            if argv is None:
+    def acquire(self, owner: str, at: str, *, ticket: str = "", restore: SavedWork | str | None = None, fresh: bool = False) -> Slot:
+        check_label(owner)
+        if ticket:
+            check_label(ticket)
+        self._guard_kept(ticket)
+        work = self._pick_saved(ticket, restore)
+        replaced = False
+        while True:
+            name, held = self._claim(at, fresh=fresh)
+            self._point("acquire.claimed")
+            path = self._path(name)
+            try:
+                self._place(name, path, at)
+                self._point("acquire.moved")
+                self._ready(name, path, at)
+            except _ReplaceError as exc:
+                self._retire_held(name, exc.why)
+                held.release()
+                if replaced:
+                    raise NeedsPersonError(name, f"the replacement failed too: {exc.why}") from exc
+                replaced = True
                 continue
-            code, out = self._run(argv, path)
-            if code != 0:
-                return step, out
-        return None
+            except BaseException:
+                held.release()
+                raise
+            self._point("acquire.verified")
+            return self._hand_over(Claim(name, path, owner, ticket, at, fresh), held, work)
 
-    # --- acquire ----------------------------------------------------------------------------------------------------------
-    def acquire(self, label: str) -> Lease:
-        """Lease a ready slot to ``label``, checked out at the base commit. Makes one if the pool has room."""
-        dirty: list[SlotInfo] = []
-        for name in self._names():
-            info = self._info(name)
-            if info.state == "dirty":
-                dirty.append(info)
-            if info.state not in ("ready", "dirty") or (info.state == "dirty" and info.files):
+    def resume(self, owner: str, at: str, *, ticket: str = "") -> Slot:
+        check_label(owner)
+        mine = [work for work in self._saves.listing() if work.run == owner]
+        if mine:
+            return self.acquire(owner, at, ticket=ticket or mine[-1].ticket, restore=mine[-1])
+        for name in self._names(self._root):
+            if self._evidence.read(name).get("owner") != owner:
                 continue
-            held = self._leases.try_claim(f"slot/{name}", label=label)
+            held = self._leases.try_claim(self._lease(name), label=owner)
             if held is None:
                 continue
-            lease = self._enter(name, label, held)
-            if lease is not None:
-                return lease
-        if self._live() < self.max_slots:
-            info = self._create_one()
-            held = self._leases.try_claim(f"slot/{info.name}", label=label)
-            if held is not None:
-                lease = self._enter(info.name, label, held)
-                if lease is not None:
-                    return lease
-        raise NoFreeSlotError(tuple(d for d in dirty if d.files))
+            self._point("resume.claimed")
+            path = self._path(name)
+            self._writers.stop(path)
+            return Slot(self, Claim(name, path, owner, ticket, at), held)
+        raise SlotReusedError(owner)
 
-    def _enter(self, name: str, label: str, held: Held) -> Lease | None:
-        """Move a claimed slot to the base commit and make sure it is ready; a slot that cannot be is retired and None returned."""
-        path = self.root / name
-        try:
-            if not self._is_checkout(path) and not self._repair(path):
-                raise RuntimeError("not a git checkout and repair failed")  # noqa: TRY301
-            if self._files(path):
+    def settled(self, owner: str) -> None:
+        for work in self._saves.listing():
+            if work.run == owner and work.kind == "pause":
+                self._saves.delete(work.ref)
+
+    def finish_ticket(self, ticket: str) -> None:
+        done = self._finished_tickets() | {check_label(ticket)}
+        self._write_json(self._state / "finished.json", sorted(done))
+
+    def saved(self) -> tuple[SavedWork, ...]:
+        return self._saves.listing()
+
+    def drop_saved(self, ref: str) -> None:
+        self._saves.delete(ref)
+
+    def create(self, count: int, at: str = "HEAD") -> tuple[SlotInfo, ...]:
+        made: list[SlotInfo] = []
+        for _ in range(count):
+            name, held = self._make(at)
+            try:
+                self._point("create.worktree")
+                self._ready(name, self._path(name), at)
+                self._point("create.prepared")
+                made.append(self._info(name, held=True))
+            finally:
                 held.release()
-                return None
-            self._git(path, "checkout", "-q", "--detach", self._commit(self.base))
-            self._verified(name, path, prepare=self._read(name).get("inputs") != self._digest(path))
-        except RepoNotReadyError:
-            held.release()
-            raise
-        except (RuntimeError, OSError, subprocess.CalledProcessError, SlotPrepareError) as exc:
-            held.release()
-            self._retire(name, f"unusable on acquire: {str(exc)[:200]}")
-            return None
-        self._write(name, {"state": "acquired", "run": label, "inputs": self._read(name).get("inputs", "")})
-        return Lease(self, name, path, label, held)
+        return tuple(made)
 
-    # --- release / resolve ------------------------------------------------------------------------------------------------
-    def _release(self, lease: Lease, leftovers: Leftovers) -> SlotInfo:
-        path, name = lease.path, lease.name
+    def check(self, name: str, *, scrub: bool = False, at: str = "HEAD") -> SlotInfo:
+        held = self._hold_free(name)
+        try:
+            path = self._path(name)
+            if scrub:
+                self._git.run(path, "checkout", "-q", "-f", "--detach", at)
+                self._git.run(path, "clean", "-ffdxq")
+                self._evidence.update(name, inputs="")
+                self._evidence.update(name, suspect=False)
+            try:
+                self._ready(name, path, at)
+            except _ReplaceError as exc:
+                self._retire_held(name, exc.why)
+        finally:
+            held.release()
+        return self._info(name)
+
+    def hold(self, name: str, owner: str = "operator") -> Slot:
+        held = self._hold_free(name)
+        return Slot(self, Claim(name, self._path(name), owner, "", "HEAD"), held)
+
+    def save(self, name: str, *, ticket: str = "") -> SavedWork:
+        held = self._hold_free(name)
+        try:
+            path = self._path(name)
+            work = self._saves.write(path, ticket=ticket, run=name, kind="keep", also_save=self._also_save)
+            self._clean(path)
+            self._evidence.update(name, owner="", ticket="")
+            return work
+        finally:
+            held.release()
+
+    def discard(self, name: str, *, confirm: Sequence[str]) -> SlotInfo:
+        held = self._hold_free(name)
+        try:
+            path = self._path(name)
+            files = self._files(path)
+            if sorted(files) != sorted(confirm):
+                raise NotConfirmedError(files)
+            self._clean(path, nested=True)
+            self._evidence.update(name, owner="", ticket="")
+        finally:
+            held.release()
+        return self._info(name)
+
+    def retire(self, name: str, why: str) -> None:
+        held = self._hold_free(name)
+        try:
+            self._retire_held(name, why)
+        finally:
+            held.release()
+
+    def probe(self, at: str) -> ProbeResult:
+        commit = self._git.out(self._repo, "rev-parse", f"{at}^{{commit}}").strip()
+        cached = self._read_map(self._state / "probe" / f"{commit}.json")
+        if cached and self._clock() - float(str(cached.get("at", 0))) < _PROBE_TTL_S:
+            return ProbeResult(cached.get("ok") is True, str(cached.get("step", "")), str(cached.get("output", "")), 0.0, 0.0)
+        with self._leases.acquire("probe", 1, timeout=self._lock_wait_s):
+            scratch = self._state / "probe-work" / commit[:12]
+            shutil.rmtree(scratch, ignore_errors=True)
+            scratch.parent.mkdir(parents=True, exist_ok=True)
+            self._git.run(self._repo, "worktree", "add", "-q", "--detach", str(scratch), commit)
+            try:
+                began = self._clock()
+                made = self._preparer.prepare(scratch)
+                middle = self._clock()
+                step, outcome = ("prepare", made)
+                if made.ok:
+                    step, outcome = ("ready", self._preparer.ready(scratch))
+                result = ProbeResult(outcome.ok, step, outcome.output, middle - began, self._clock() - middle)
+            finally:
+                self._git.run(self._repo, "worktree", "remove", "--force", str(scratch), check=False)
+                shutil.rmtree(scratch, ignore_errors=True)
+        self._write_json(
+            self._state / "probe" / f"{commit}.json",
+            {"at": self._clock(), "ok": result.ok, "step": result.step, "output": result.output},
+        )
+        return result
+
+    def reconcile(self) -> None:
+        self._git.run(self._repo, "worktree", "prune", check=False)
+
+    def finish(self, slot: Slot, save: Save | None) -> SlotInfo:
+        path = slot.path
+        self._writers.stop(path)
         files = self._files(path)
-        if files:
-            match leftovers:
-                case "refuse":
-                    raise DirtySlotError(name, files)
-                case "park":
-                    self.park(path, lease.label)
-                    self._reset_to_base(lease.name, path)
-                case "discard":
-                    self._discard(path)
-                    self._reset_to_base(lease.name, path)
-                case "leave":
-                    self._write(name, {"state": "dirty", "run": lease.label, "why": "left by run"})
-                    lease._held.release()  # noqa: SLF001
-                    return self._info(name)
-        self._write(name, {"state": "ready", "inputs": self._read(name).get("inputs", ""), "run": lease.label})
-        lease._held.release()  # noqa: SLF001
-        return self._info(name)
-
-    def _reset_to_base(self, name: str, path: Path) -> None:
-        """Leftovers are saved or gone: put the slot back on the base commit and prove it ready before it is called ready."""
-        self._git(path, "checkout", "-q", "--detach", self._commit(self.base))
-        self._verified(name, path)
-
-    def resolve(self, name: str, how: Literal["park", "discard"] = "park") -> SlotInfo:
-        """Clear a dirty slot: park its leftovers on a branch or discard them, then make it ready again."""
-        info = self._info(name)
-        if info.state == "broken":
-            raise ValueError(f"{name} is broken")
-        held = self._leases.try_claim(f"slot/{name}", label="resolve")
-        if held is None:
-            raise ValueError(f"{name} is in use")
         try:
-            path = self.root / name
-            if self._files(path):
-                if how == "park":
-                    self.park(path, info.run or name)
-                else:
-                    self._discard(path)
-            self._reset_to_base(name, path)
-            self._write(name, {"state": "ready", "inputs": self._read(name).get("inputs", "")})
+            if files:
+                if save is None:
+                    self._evidence.update(slot.name, owner=slot.owner, ticket=slot.ticket)
+                    raise DirtySlotError(slot.name, files)
+                work = self._saves.write(path, ticket=slot.ticket, run=slot.owner, kind=save.value, also_save=self._also_save)
+                self._point("finish.saved")
+                if save is Save.KEEP:
+                    self._saves.branch(path, work, f"yose/parked/{slot.owner}")
+                self._clean(path)
+            self._point("finish.cleaned")
+            leftover = self._files(path)
+            if leftover:
+                self._evidence.update(slot.name, owner=slot.owner, ticket=slot.ticket)
+                raise DirtySlotError(slot.name, leftover)
+            self._evidence.update(slot.name, owner="", ticket=slot.ticket)
         finally:
-            held.release()
-        return self._info(name)
+            slot.drop_lease()
+        return self._info(slot.name)
 
-    def park(self, path: Path, label: str) -> str:
-        """Commit everything uncommitted in ``path`` onto ``parked/<label>`` so nothing is lost."""
-        branch = f"parked/{label}"
-        self._git(path, "checkout", "-q", "-B", branch)
-        self._git(path, "add", "-A")
-        self._git(path, "-c", "user.name=slot", "-c", "user.email=slot@localhost", "commit", "-q", "--no-verify", "-m", f"Parked: left by {label}")
-        return branch
+    def keep(self, slot: Slot, why: str) -> SlotInfo:
+        self._evidence.update(slot.name, owner=slot.owner, ticket=slot.ticket, why=why)
+        slot.drop_lease()
+        return self._info(slot.name)
 
-    def _discard(self, path: Path) -> None:
-        self._git(path, "reset", "-q", "--hard")
-        self._git(path, "clean", "-q", "-fd")
+    def note_writer(self, slot: Slot, pgid: int) -> None:
+        self._writers.note(slot.path, pgid)
 
-    # --- check / retire ---------------------------------------------------------------------------------------------------
-    def check(self, name: str) -> SlotInfo:
-        """Re-run prepare and the repo's check in a free, clean slot; a slot that fails is retired."""
-        held = self._leases.try_claim(f"slot/{name}", label="check")
+    def forget_writer(self, slot: Slot, pgid: int) -> None:
+        self._writers.forget(slot.path, pgid)
+
+    def _hand_over(self, claim: Claim, held: Held, work: SavedWork | None) -> Slot:
+        self._evidence.update(claim.name, owner=claim.owner, ticket=claim.ticket, at=claim.at)
+        slot = Slot(self, claim, held)
+        path = claim.path
+        if work is not None:
+            try:
+                self._saves.restore(path, work)
+                self._point("resume.restored")
+            except BaseException:
+                held.release()
+                raise
+            slot.saved = (work,)
+            slot.restored = True
+        return slot
+
+    def _claim(self, at: str, *, fresh: bool) -> tuple[str, Held]:
+        reasons: list[str] = []
+        with self._leases.acquire("pool", 1, timeout=self._lock_wait_s):
+            names = self._names(self._root)
+            ranked = sorted(names, key=lambda name: (fresh and bool(self._evidence.read(name).get("ticket")), name))
+            for name in ranked:
+                held = self._leases.try_claim(self._lease(name), label=name)
+                if held is None:
+                    reasons.append(f"{name} is acquired")
+                    continue
+                evidence = self._evidence.read(name)
+                if evidence.get("suspect"):
+                    held.release()
+                    reasons.append(f"{name} waits for a person: {evidence.get('why', 'suspect')}")
+                    continue
+                files = self._files(self._path(name))
+                if files:
+                    held.release()
+                    reasons.append(f"{name} is dirty: {', '.join(files[:3])}")
+                    continue
+                return name, held
+            if len(names) < self._max_slots:
+                return self._make_locked(at)
+        raise NoFreeSlotError(reasons)
+
+    def _make(self, at: str) -> tuple[str, Held]:
+        with self._leases.acquire("pool", 1, timeout=self._lock_wait_s):
+            if len(self._names(self._root)) >= self._max_slots:
+                raise NoFreeSlotError(["the pool is full"])
+            return self._make_locked(at)
+
+    def _make_locked(self, at: str) -> tuple[str, Held]:
+        free = self._disk_free(self._repo)
+        if free < self._min_free_gb:
+            raise DiskLowError(free, self._min_free_gb)
+        number = 1 + max(
+            (int(name.removeprefix(_NAME_PREFIX)) for name in (*self._names(self._root), *self._names(self._broken_root))), default=0
+        )
+        name = f"{_NAME_PREFIX}{number}"
+        held = self._leases.try_claim(self._lease(name), label=name)
         if held is None:
-            raise ValueError(f"{name} is in use")
-        try:
-            if self._files(self.root / name):
-                raise DirtySlotError(name, self._files(self.root / name))
-            self._verified(name, self.root / name)
-        finally:
-            held.release()
-        return self._info(name)
+            raise NoFreeSlotError([f"{name} was taken"])
+        self._ignore_state()
+        self._root.mkdir(parents=True, exist_ok=True)
+        self._git.run(self._repo, "worktree", "add", "-q", "--detach", str(self._path(name)), at)
+        return name, held
 
-    def retire(self, name: str, why: str = "retired by hand") -> SlotInfo:
-        self._retire(name, why)
-        return self._info(name)
+    def _place(self, name: str, path: Path, at: str) -> None:
+        self._writers.stop(path)
+        self._git.run(path, "checkout", "-q", "-f", "--detach", at)
+        self._git.run(path, "clean", "-fdq")
+        left = self._files(path)
+        if left:
+            self._evidence.update(name, owner="")
+            raise DirtySlotError(name, left)
 
-    def _retire(self, name: str, why: str) -> None:
-        """Set the slot aside (a git worktree move, kept for inspection) so a fresh one can take its place."""
-        path = self.root / name
-        if path.exists():
-            aside = self.root / _BROKEN / name
-            n = 1
-            while aside.exists():
-                n += 1
-                aside = self.root / _BROKEN / f"{name}.{n}"
-            aside.parent.mkdir(parents=True, exist_ok=True)
-            self._git(self.repo, "worktree", "move", str(path), str(aside))
-        self._write(name, {"state": "broken", "why": why})
+    def _ready(self, name: str, path: Path, at: str) -> None:
+        digest = self._digest(path)
+        if self._evidence.read(name).get("inputs") != digest:
+            made = self._preparer.prepare(path)
+            if not made.ok:
+                self._blame(name, "prepare", made, at)
+            self._evidence.update(name, inputs=digest)
+        outcome = self._preparer.ready(path)
+        if not outcome.ok:
+            outcome = self._preparer.ready(path)
+        if not outcome.ok:
+            self._blame(name, "ready", outcome, at)
+        if self._files(path):
+            why = "readiness left files behind"
+            raise _ReplaceError(why)
 
-    def _kept(self) -> list[Path]:
-        return sorted((self.root / _BROKEN).glob("slot-*"), key=lambda p: p.stat().st_mtime) if (self.root / _BROKEN).is_dir() else []
+    def _blame(self, name: str, step: str, outcome: Check, at: str) -> None:
+        if outcome.kind == "environment":
+            raise EnvironmentUnavailableError(step, outcome.output)
+        if outcome.kind == "repo":
+            raise RepoNotReadyError(step, outcome.output)
+        if outcome.kind == "slot":
+            self._guard_breaker(self._clock())
+            why = f"{step}: {outcome.output[-200:]}"
+            raise _ReplaceError(why)
+        if self._pinned or not self._preparer.probe:
+            self._evidence.update(name, suspect=True, why=f"{step} failed: {outcome.output[-200:]}")
+            why = f"{step} failed and nobody can tell whose fault it is"
+            raise NeedsPersonError(name, why)
+        verdict = self.probe(at)
+        if not verdict.ok:
+            raise RepoNotReadyError(verdict.step, verdict.output)
+        self._guard_breaker(self._clock())
+        why = f"{step} fails here and passes in a fresh checkout: {outcome.output[-200:]}"
+        raise _ReplaceError(why)
+
+    def _guard_breaker(self, now: float) -> None:
+        recent = [stamp for stamp in self._breaker() if now - stamp < self._breaker_window_s]
+        if len(recent) >= self._breaker_limit:
+            raise PoolUnstableError(len(recent), self._breaker_window_s)
+
+    def _breaker(self) -> list[float]:
+        return [float(str(stamp)) for stamp in self._read_list(self._state / "breaker.json")]
+
+    def _retire_held(self, name: str, why: str) -> None:
+        now = self._clock()
+        self._guard_breaker(now)
+        path = self._path(name)
+        self._writers.stop(path)
+        with self._leases.acquire("pool", 1, timeout=self._lock_wait_s):
+            self._make_room()
+            self._broken_root.mkdir(parents=True, exist_ok=True)
+            self._git.run(self._repo, "worktree", "move", str(path), str(self._broken_root / name))
+            self._point("retire.moved")
+        self._evidence.update(name, why=why, owner="")
+        self._write_json(self._state / "breaker.json", [*self._breaker(), now])
 
     def _make_room(self) -> None:
-        """Broken slots are kept up to ``max_broken``. Clean ones are removed oldest first; one with unsaved work is never deleted."""
-        kept = self._kept()
-        for aside in kept:
-            if len(kept) < self.max_broken:
-                break
-            if not self._files(aside) and subprocess.run(
-                ("git", "worktree", "remove", str(aside)), cwd=self.repo, capture_output=True, check=False
-            ).returncode == 0:
-                kept = self._kept()
-        if len(kept) >= self.max_broken:
-            raise BrokenLimitError(tuple(p.name for p in kept))
+        kept = self._names(self._broken_root)
+        while len(kept) >= self._max_broken:
+            for name in kept:
+                if not self._files(self._broken_root / name):
+                    self._git.run(self._repo, "worktree", "remove", "--force", str(self._broken_root / name))
+                    self._evidence.clear(name)
+                    break
+            else:
+                raise BrokenLimitError(kept)
+            kept = self._names(self._broken_root)
 
-    def _verified(self, name: str, path: Path, *, prepare: bool = True) -> None:
-        """Run prepare and the readiness command. On failure tell the slot from the base commit before blaming either."""
-        try:
-            self._make_ready(name, path, prepare=prepare)
-        except SlotPrepareError as exc:
-            failure = self._probe_base()
-            if failure is not None:
-                self._write(name, {"state": "ready", "inputs": "", "why": "base commit not ready"})
-                raise RepoNotReadyError(*failure) from exc
-            self._retire(name, f"{exc.step} failed here but passes in a fresh checkout")
-            raise
+    def _guard_kept(self, ticket: str) -> None:
+        tickets = sorted({work.ticket for work in self._saves.listing() if work.kind == "keep" and not work.finished and work.ticket})
+        if len(tickets) >= self._max_kept and ticket not in tickets:
+            raise KeptLimitError(tickets)
 
-    def _probe_base(self) -> tuple[str, str] | None:
-        """Try the readiness command in a throwaway checkout of the base commit; None means it passes there."""
-        probe = self.root / ".probe"
-        if probe.exists():
-            subprocess.run(("git", "worktree", "remove", "--force", str(probe)), cwd=self.repo, capture_output=True, check=False)
-        self.root.mkdir(parents=True, exist_ok=True)
-        self._git(self.repo, "worktree", "add", "--detach", "--force", str(probe), self.base)
-        try:
-            return self._try_ready(probe)
-        finally:
-            self._git(self.repo, "worktree", "remove", "--force", str(probe))
+    def _pick_saved(self, ticket: str, restore: SavedWork | str | None) -> SavedWork | None:
+        if restore is None or isinstance(restore, SavedWork):
+            return restore
+        mine = [work for work in self._saves.listing() if work.ticket == ticket]
+        return mine[-1] if mine else None
 
-    # --- git helpers ------------------------------------------------------------------------------------------------------
-    def _git(self, cwd: Path, *args: str) -> str:
-        done = subprocess.run(("git", *args), cwd=cwd, capture_output=True, text=True, check=True)
-        return done.stdout
+    def _hold_free(self, name: str) -> Held:
+        if name not in self._names(self._root):
+            reasons = [f"{name} does not exist"]
+            raise NoFreeSlotError(reasons)
+        held = self._leases.try_claim(self._lease(name), label="operator")
+        if held is None:
+            raise NoFreeSlotError([f"{name} is acquired"])
+        return held
 
-    def _commit(self, ref: str) -> str:
-        return self._git(self.repo, "rev-parse", "--verify", f"{ref}^{{commit}}").strip()
-
-    def _is_checkout(self, path: Path) -> bool:
-        if not path.is_dir():
-            return False
-        done = subprocess.run(("git", "rev-parse", "--show-toplevel"), cwd=path, capture_output=True, text=True, check=False)
-        return done.returncode == 0 and Path(done.stdout.strip()).resolve() == path.resolve()
-
-    def _repair(self, path: Path) -> bool:
-        subprocess.run(("git", "worktree", "repair", str(path)), cwd=self.repo, capture_output=True, check=False)
-        return self._is_checkout(path)
+    def _clean(self, path: Path, *, nested: bool = False) -> None:
+        self._git.run(path, "reset", "-q", "--hard")
+        self._git.run(path, "clean", "-ffdq" if nested else "-fdq")
 
     def _files(self, path: Path) -> tuple[str, ...]:
-        if not self._is_checkout(path):
-            return ()
-        out = self._git(path, "status", "--porcelain", "--untracked-files=all")
-        return tuple(line[3:] for line in out.splitlines())
+        raw = self._git.out(path, "status", "--porcelain=v1", "-z", "--untracked-files=all").split("\0")
+        found: list[str] = []
+        skip = False
+        for entry in raw:
+            if skip:
+                skip = False
+                continue
+            if len(entry) < _MIN_ENTRY:
+                continue
+            found.append(entry[3:])
+            skip = entry[0] in "RC"
+        return tuple(found)
 
     def _digest(self, path: Path) -> str:
-        h = hashlib.sha256()
-        for rel in self._inputs:
-            f = path / rel
-            h.update(rel.encode() + b"\0" + (f.read_bytes() if f.is_file() else b"") + b"\0")
-        return h.hexdigest()
+        parts = [
+            (str(hit.relative_to(path)), content_digest.digest_file(hit))
+            for pattern in self._preparer.inputs
+            for hit in sorted(path.glob(pattern))
+            if hit.is_file()
+        ]
+        return content_digest.digest(parts)
 
-    # --- records ----------------------------------------------------------------------------------------------------------
-    def _read(self, name: str) -> dict[str, str]:
-        f = self._state / f"{name}.json"
-        return json.loads(f.read_text(encoding="utf-8")) if f.is_file() else {}
+    def _info(self, name: str, *, held: bool = False) -> SlotInfo:
+        path = self._path(name)
+        evidence = self._evidence.read(name)
+        files = self._files(path)
+        owner = str(evidence.get("owner", ""))
+        ticket = str(evidence.get("ticket", ""))
+        why = str(evidence.get("why", ""))
+        busy = False
+        if not held:
+            probe = self._leases.try_claim(self._lease(name), label="peek")
+            busy = probe is None
+            if probe is not None:
+                probe.release()
+        if evidence.get("suspect"):
+            return SlotInfo(name, path, "broken", owner, ticket, files, why)
+        if busy:
+            return SlotInfo(name, path, "acquired", owner, ticket, files, why)
+        if files:
+            return SlotInfo(name, path, "dirty", owner, ticket, files, why)
+        prepared = evidence.get("inputs") == self._digest(path) and "inputs" in evidence
+        return SlotInfo(name, path, "ready" if prepared else "unprepared", owner, ticket, (), why)
 
-    def _write(self, name: str, rec: dict[str, str]) -> None:
-        tmp = self._state / f"{name}.json.tmp"
-        tmp.write_text(json.dumps(rec), encoding="utf-8")
-        tmp.replace(self._state / f"{name}.json")
+    def _broken_info(self, name: str) -> SlotInfo:
+        return SlotInfo(
+            name,
+            self._broken_root / name,
+            "broken",
+            why=str(self._evidence.read(name).get("why", "")),
+            files=self._files(self._broken_root / name),
+        )
+
+    def _names(self, root: Path) -> list[str]:
+        if not root.is_dir():
+            return []
+        return sorted(
+            (
+                entry.name
+                for entry in root.iterdir()
+                if entry.is_dir() and entry.name.startswith(_NAME_PREFIX) and entry.name.removeprefix(_NAME_PREFIX).isdigit()
+            ),
+            key=lambda name: int(name.removeprefix(_NAME_PREFIX)),
+        )
+
+    def _path(self, name: str) -> Path:
+        return self._root / name
+
+    @staticmethod
+    def _lease(name: str) -> str:
+        return f"slot:{name}"
+
+    def _ignore_state(self) -> None:
+        exclude = Path(self._git.out(self._repo, "rev-parse", "--git-path", "info/exclude").strip())
+        exclude = exclude if exclude.is_absolute() else self._repo / exclude
+        exclude.parent.mkdir(parents=True, exist_ok=True)
+        current = exclude.read_text(encoding="utf-8") if exclude.exists() else ""
+        if ".yose/" not in current.splitlines():
+            exclude.write_text(f"{current}{'' if current.endswith(chr(10)) or not current else chr(10)}.yose/\n", encoding="utf-8")
+
+    def _finished_tickets(self) -> frozenset[str]:
+        return frozenset(str(item) for item in self._read_list(self._state / "finished.json"))
+
+    @staticmethod
+    def _read_list(path: Path) -> list[object]:
+        try:
+            found: object = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return []
+        return list(cast("list[object]", found)) if isinstance(found, list) else []
+
+    @staticmethod
+    def _read_map(path: Path) -> dict[str, object]:
+        try:
+            found: object = json.loads(path.read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+        return dict(cast("dict[str, object]", found)) if isinstance(found, dict) else {}
+
+    @staticmethod
+    def _write_json(path: Path, value: object) -> None:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        scratch = path.with_name(f"{path.name}.tmp")
+        scratch.write_text(json.dumps(value), encoding="utf-8")
+        scratch.replace(path)
