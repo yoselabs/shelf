@@ -16,6 +16,7 @@ from unittest.mock import Mock
 import pytest
 from gate_runner import Receipts, gate_lease
 from gate_runner.cli import main as gate_main
+from gate_runner.machine_load import QuietMachine
 from gate_runner.runlog import RunLog
 from gate_runner.runner import RUNNER_IDLE_S
 from gate_runner_python import stages as run_module
@@ -28,6 +29,20 @@ if TYPE_CHECKING:
 
 _LOWEST_PRIORITY = 19
 pytestmark = pytest.mark.usefixtures("_available_resources", "_private_gate_history")
+
+
+def test_lanes_plugin_starts_with_warnings_as_errors(tmp_path: Path) -> None:
+    test = tmp_path / "test_ok.py"
+    test.write_text("def test_ok():\n    assert True\n", encoding="utf-8")
+    done = subprocess.run(
+        [sys.executable, "-m", "pytest", "-W", "error", "-p", "gate_runner_python.lanes_plugin", str(test)],
+        cwd=tmp_path,
+        env={**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1", "PYTEST_ADDOPTS": ""},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
 
 
 @pytest.mark.parametrize(
@@ -159,7 +174,8 @@ def _unavailable_activity(cache: Path) -> float:
 
 
 def _run(root: Path, *paths: str, **kw: object):
-    return run_tests(list(paths) or ["."], cwd=root, activity=_unavailable_activity, **{"env": os.environ, **kw})  # type: ignore[arg-type]
+    quiet = QuietMachine(probe=lambda: False)
+    return run_tests(list(paths) or ["."], cwd=root, activity=_unavailable_activity, **{"env": os.environ, "machine": quiet, **kw})  # type: ignore[arg-type]
 
 
 def test_passing_tests_make_an_ok_outcome(project: Callable[..., Path]) -> None:

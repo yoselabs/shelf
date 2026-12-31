@@ -17,6 +17,7 @@ from gate_runner.machine_load import QuietMachine
 from gate_runner.suite_results import not_judged
 
 from gate_runner_python._toml import strs, table
+from gate_runner_python.retry_state import RETRY_ERROR, RETRY_NOT_JUDGED, RETRY_PASSED, RETRY_RECOVERED, RETRY_UNFINISHED
 from gate_runner_python.toolchain import argv
 
 if importlib.util.find_spec("hypothesis"):
@@ -26,11 +27,6 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Mapping
 
 
-RETRY_PASSED = pytest.StashKey[set[str]]()
-RETRY_ERROR = pytest.StashKey[bool]()
-RETRY_NOT_JUDGED = pytest.StashKey[set[str]]()
-RETRY_UNFINISHED = pytest.StashKey[set[str]]()
-RETRY_RECOVERED = pytest.StashKey[set[str]]()
 _COST = pytest.StashKey[float]()
 _HYPOTHESIS_SETTINGS = "_hypothesis_internal_use_settings"
 _RERUN_TIMEOUT_S = 900

@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from gate_runner_python import cli_budget as budget
 from gate_runner_python._toml import strs, table
+from gate_runner_python.retry_state import RETRY_ERROR, RETRY_NOT_JUDGED, RETRY_PASSED, RETRY_RECOVERED, RETRY_UNFINISHED
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -169,10 +169,10 @@ class Outcomes:
         if hasattr(session.config, "workerinput"):
             return
         self.selected_files.update(str(item.path) for item in session.items)
-        if self.config.stash.get(budget.RETRY_ERROR, False):
+        if self.config.stash.get(RETRY_ERROR, False):
             self.clean = False
-        resolved: set[str] = self.config.stash.get(budget.RETRY_PASSED, set[str]())
-        not_judged: set[str] = self.config.stash.get(budget.RETRY_NOT_JUDGED, set[str]())
+        resolved: set[str] = self.config.stash.get(RETRY_PASSED, set[str]())
+        not_judged: set[str] = self.config.stash.get(RETRY_NOT_JUDGED, set[str]())
         self.failed.difference_update(resolved | not_judged)
         self.finished.update(resolved)
         self.cpu_pending.difference_update(resolved)
@@ -192,8 +192,8 @@ class Outcomes:
                     "complete": not (self.selected - self.finished),
                     "failed": sorted(self.failed),
                     "not_judged": sorted(not_judged),
-                    "unfinished": sorted(self.config.stash.get(budget.RETRY_UNFINISHED, set())),
-                    "recovered": sorted(self.config.stash.get(budget.RETRY_RECOVERED, set())),
+                    "unfinished": sorted(self.config.stash.get(RETRY_UNFINISHED, set())),
+                    "recovered": sorted(self.config.stash.get(RETRY_RECOVERED, set())),
                     "maxfail": bool(session.config.option.maxfail and session.testsfailed >= session.config.option.maxfail),
                 }
             ),
