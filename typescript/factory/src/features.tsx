@@ -71,6 +71,13 @@ function applyIntent(v: FeatureView, i: ReviewIntent, now: number): FeatureView 
   return v;
 }
 
+const SAMPLE_MERGE_HELP = [
+  "The factory merges nothing into main. To merge this feature yourself:",
+  "  git push origin refs/yose/feature/SAMPLE:refs/heads/yose/feature/SAMPLE",
+  "  gh pr create --base main --head yose/feature/SAMPLE",
+  "  then merge the pull request when you are satisfied",
+];
+
 function serverBody(v: FeatureView, i: ReviewIntent): Record<string, unknown> | undefined {
   if (i.kind === "accept") {
     return { kind: "approve", feature: v.id };
@@ -81,9 +88,23 @@ function serverBody(v: FeatureView, i: ReviewIntent): Record<string, unknown> | 
   return undefined;
 }
 
-function send(bodies: Record<string, unknown>[], notify: Notify, done: string): void {
+export async function untilApproved(load: () => Promise<FeatureView>, wait: () => Promise<void>, tries = 8): Promise<FeatureView> {
+  const latest = await load();
+  if (latest.approved === true || tries <= 1) {
+    return latest;
+  }
+  await wait();
+  return untilApproved(load, wait, tries - 1);
+}
+
+const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 1000));
+
+function send(bodies: Record<string, unknown>[], notify: Notify, done: string, then?: () => void): void {
   Promise.all(bodies.map(sendFeatureIntent))
-    .then(() => notify(done))
+    .then(() => {
+      notify(done);
+      then?.();
+    })
     .catch((e: Error) => notify(`Not sent: ${e.message}`));
 }
 
@@ -102,18 +123,40 @@ function sendBack(v: FeatureView, source: FeatureSource, notify: Notify): void {
   send(bodies, notify, "Sent back.");
 }
 
-function handle(v: FeatureView, i: ReviewIntent, source: FeatureSource, notify: Notify): FeatureView {
+function sendLive(
+  v: FeatureView,
+  i: ReviewIntent,
+  body: Record<string, unknown>,
+  notify: Notify,
+  reload: (v: FeatureView) => void,
+): FeatureView {
+  const again = () => {
+    untilApproved(() => fetchFeature(v.id), pause)
+      .then(reload)
+      .catch(() => notify("Sent, but the page could not be refreshed. Open the feature again."));
+  };
+  send([body], notify, "Sent.", i.kind === "accept" ? again : undefined);
+  return i.kind === "accept" ? v : applyIntent(v, i, Date.now() / 1000);
+}
+
+function onSample(v: FeatureView, i: ReviewIntent, body: Record<string, unknown> | undefined, notify: Notify): FeatureView {
+  if (body) {
+    notify(i.kind === "accept" ? "Accepted. Sample data: nothing was sent, and nothing is merged." : "Recorded on the sample.");
+  }
+  const next = applyIntent(v, i, Date.now() / 1000);
+  return i.kind === "accept" ? { ...next, approved: true, merge_help: SAMPLE_MERGE_HELP } : next;
+}
+
+function handle(v: FeatureView, i: ReviewIntent, source: FeatureSource, notify: Notify, reload: (v: FeatureView) => void): FeatureView {
   if (i.kind === "send_back") {
     sendBack(v, source, notify);
     return v;
   }
   const body = serverBody(v, i);
   if (body && source === "live") {
-    send([body], notify, "Sent.");
-  } else if (body) {
-    notify(i.kind === "accept" ? "Accepted. Sample data: nothing was sent, and nothing is merged." : "Recorded on the sample.");
+    return sendLive(v, i, body, notify, reload);
   }
-  return applyIntent(v, i, Date.now() / 1000);
+  return onSample(v, i, body, notify);
 }
 
 function mountReview(el: HTMLElement, v: FeatureView, source: FeatureSource, notify: Notify): void {
@@ -122,7 +165,10 @@ function mountReview(el: HTMLElement, v: FeatureView, source: FeatureSource, not
     view: v,
     artifactUrl: (p) => (source === "live" ? `api/features/${v.id}/evidence/${v.tip}/${p}` : p),
     onIntent: (i) => {
-      view = handle(view, i, source, notify);
+      view = handle(view, i, source, notify, (fresh) => {
+        view = fresh;
+        cube.update(view);
+      });
       cube.update(view);
     },
   });

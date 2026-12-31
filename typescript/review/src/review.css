@@ -560,3 +560,21 @@
   color: inherit;
   font-weight: 650;
 }
+
+.rv-merge {
+  flex-basis: 100%;
+  font-size: 13px;
+}
+.rv-merge p {
+  margin: 4px 0 8px;
+  font-weight: 600;
+}
+.rv-cmds {
+  margin: 0 0 8px;
+  padding: 8px 10px;
+  overflow-x: auto;
+  font-size: 12px;
+  background: var(--rv-bg, transparent);
+  border: 1px solid var(--rv-line);
+  border-radius: 6px;
+}

@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING, assert_never
 from git_porcelain import RefMoved, RefUpdated, UpToDate
 
 from any_land.bisect import first_failing
-from any_land.journal import SYNC
 
 if TYPE_CHECKING:
     from git_porcelain import RealWorktree
@@ -44,7 +43,7 @@ class _Round:
     def admit(self, tip: str) -> list[Sub]:
         ready: list[Sub] = []
         for sub in self.state.queue():
-            if sub.task != SYNC:
+            if not sub.sync:
                 held, flags = self.state.policy.holds(self._changed(tip, sub.head))
                 if held:
                     self.emit("held", task=sub.task, head=sub.head, submission=sub.seq, reasons=list(held))
@@ -58,8 +57,8 @@ class _Round:
         base = self.work.repo.merge_base(tip, head)
         if base is None:
             return ("(no common history)",)
-        out = self.work.repo.run(self.work.clone, "diff", "--name-only", str(base), head).out
-        return tuple(line for line in out.splitlines() if line)
+        out = self.work.repo.run(self.work.clone, "diff", "--name-only", "--no-renames", "-z", str(base), head).out
+        return tuple(name for name in out.split("\0") if name)
 
     def merge_all(self, wt: RealWorktree, tip: str, subs: list[Sub]) -> list[_Merged]:
         wt.reset(tip, mode="hard")
@@ -101,10 +100,10 @@ class _Round:
 
     def quick(self, wt: RealWorktree, rev: str, only: tuple[str, ...] = ()) -> CheckResult:
         wt.reset(rev, mode="hard")
-        return self.work.check(wt, self.state.policy, "quick", only)
+        return self.work.check(wt, self.state, "quick", only)
 
     def flaky(self, wt: RealWorktree, rev: str, result: CheckResult) -> bool:
-        if not result.failed or not self.quick(wt, rev, result.failed).ok:
+        if not self.quick(wt, rev, result.failed).ok:
             return False
         self.emit("flaky", tests=list(result.failed), tier="quick")
         return True
@@ -117,7 +116,9 @@ class _Round:
                 return chain
             low, report = self._first_bad(wt, chain, whole)
             if low == 0 and not self.quick(wt, tip).ok:
-                self.emit("tip_red", tip=tip, report_ref=self.work.report(self.feature, "tip", report))
+                self.emit(
+                    "tip_red", tip=tip, submissions=[sub.seq for sub in subs], report_ref=self.work.report(self.feature, "tip", report)
+                )
                 return []
             culprit = chain[low]
             self.set_candidate(culprit.sub.task, culprit.sha)
@@ -173,7 +174,7 @@ class _Round:
 
 
 def _kind(sub: Sub, kind: str) -> str:
-    if sub.task != SYNC:
+    if not sub.sync:
         return kind
     return {"merged": "synced", "conflict": "sync_conflict"}.get(kind, kind)
 

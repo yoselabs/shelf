@@ -20,7 +20,7 @@ def full_check(work: Work, feature: str, state: FeatureState, now: float) -> lis
     events: list[Event] = []
     wt = work.worktree(feature, tip)
     try:
-        result = work.check(wt, state.policy, "full")
+        result = work.check(wt, state, "full")
         if not result.ok and _flaky(work, wt, state, tip, result):
             events.append(work.emit(feature, "flaky", now, tests=list(result.failed), tier="full"))
             result = _GREEN
@@ -44,10 +44,8 @@ def full_check(work: Work, feature: str, state: FeatureState, now: float) -> lis
 
 
 def _flaky(work: Work, wt: RealWorktree, state: FeatureState, tip: str, result: CheckResult) -> bool:
-    if not result.failed:
-        return False
     wt.reset(tip, mode="hard")
-    return work.check(wt, state.policy, "full", tuple(result.failed)).ok
+    return work.check(wt, state, "full", tuple(result.failed)).ok
 
 
 def _find(work: Work, wt: RealWorktree, state: FeatureState, tip: str) -> tuple[str, str] | None:
@@ -55,20 +53,20 @@ def _find(work: Work, wt: RealWorktree, state: FeatureState, tip: str) -> tuple[
     if not chain:
         return None
     wt.reset(tip, mode="hard")
-    first = work.check(wt, state.policy, "full")
+    first = work.check(wt, state, "full")
     only = first.failed
 
     def fails(index: int) -> bool:
         wt.reset(chain[index][1], mode="hard")
-        return not work.check(wt, state.policy, "full", only).ok
+        return not work.check(wt, state, "full", only).ok
 
     low = first_failing(len(chain), fails)
     wt.reset(chain[low][1], mode="hard")
-    if work.check(wt, state.policy, "full", only).ok:
+    if work.check(wt, state, "full", only).ok:
         return None
     if low == 0 and state.last_green is not None:
         wt.reset(state.last_green.tip, mode="hard")
-        if not work.check(wt, state.policy, "full", only).ok:
+        if not work.check(wt, state, "full", only).ok:
             return None
     return chain[low]
 
