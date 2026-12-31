@@ -25,6 +25,7 @@
   },
   "exports": {
     "./words": "./src/words.ts",
+    "./log": "./src/log.ts",
     "./*": "./src/*.tsx"
   }
 }

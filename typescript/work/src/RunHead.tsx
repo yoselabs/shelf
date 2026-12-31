@@ -1,6 +1,7 @@
 import type { RunLine, Warning } from "@shelf/ui-contract/briefing";
 import { Card } from "@shelf/ui-kit/Card";
 import { Confirm } from "@shelf/ui-kit/Confirm";
+import { Details } from "@shelf/ui-kit/Details";
 import { Inline, Stack } from "@shelf/ui-kit/Stack";
 import { Status } from "@shelf/ui-kit/Status";
 import { Text } from "@shelf/ui-kit/Text";
@@ -57,7 +58,9 @@ export function RunHead({ run, warnings, now, onWarning }: RunHeadProps) {
         />
       ) : null}
       {left && !active ? <Text tone="muted">You left this run running despite the warning above.</Text> : null}
-      <RunDetail run={run} stuck={stuck} now={now} />
+      <Details summary="Steps, tokens and slot">
+        <RunDetail run={run} stuck={stuck} now={now} />
+      </Details>
       <Confirm
         open={asking}
         title={`Stop "${run.ticket.title}"?`}

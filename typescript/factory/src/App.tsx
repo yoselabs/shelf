@@ -330,7 +330,7 @@ interface Opened {
 }
 
 function useOpenRun(day: Day, data: Data, pick: string | undefined) {
-  const [st, setSt] = useState<Opened>({ selected: undefined, run: undefined, focus: undefined, tab: "work", open: false, lastSeen: 0 });
+  const [st, setSt] = useState<Opened>({ selected: undefined, run: undefined, focus: undefined, tab: "exec", open: false, lastSeen: 0 });
   const openRun = useCallback(
     (id: string, f?: Focus) => {
       const r = day.runs.find((x) => x.id === id || x.ticket.id === id);
@@ -341,7 +341,7 @@ function useOpenRun(day: Day, data: Data, pick: string | undefined) {
       }
       const lastSeen = seen.get(c.id);
       seen.mark(c.id, Date.now() / 1000);
-      setSt({ selected: c, run: r, focus: f?.warning, tab: f?.stage ? "exec" : "work", open: true, lastSeen });
+      setSt({ selected: c, run: r, focus: f?.warning, tab: "exec", open: true, lastSeen });
     },
     [day.runs, data.live, data.cards],
   );
