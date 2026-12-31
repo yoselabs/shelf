@@ -183,7 +183,7 @@ test("what changed is one row per subtask, and each note is said once", () => {
   );
   const all = JSON.stringify(s);
   for (const f of reviewFixture.findings) {
-    expect(all.split(JSON.stringify(f.text).slice(1, -1))).toHaveLength(2);
+    expect(all.split(JSON.stringify("text" in f ? f.text : f.what).slice(1, -1))).toHaveLength(2);
   }
   expect(s.changes[0]?.facts.map((f) => f.label)).toEqual(["For", "Files", "Size", "Commits"]);
   expect(s.about.map((a) => a.value)).toEqual(["$4.20", "3 merged", "3", "9f3c2e1", "F-20261231-a1b2"]);

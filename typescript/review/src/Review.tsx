@@ -376,6 +376,21 @@ function Top({ s }: { s: Shared }) {
   );
 }
 
+function Reviewer({ said }: { said: ReviewSaid["reviewer"] }) {
+  if (!said) {
+    return null;
+  }
+  return (
+    <Stack gap={1}>
+      <Text tone={said.tone}>{said.said}</Text>
+      {said.note ? <Text tone="muted">{said.note}</Text> : null}
+      {said.unread.length > 0 ? (
+        <Text tone="warn">The reviewer did not read these files because they are too large: {said.unread.join(", ")}</Text>
+      ) : null}
+    </Stack>
+  );
+}
+
 function Sections({ s }: { s: Shared }) {
   const { said } = s;
   const blocks = said.eyes.some((r) => r.is === "promise");
@@ -410,6 +425,7 @@ function Sections({ s }: { s: Shared }) {
           ))}
         </Items>
         {said.silence ? <Text tone="muted">{said.silence}</Text> : null}
+        <Reviewer said={said.reviewer} />
       </Section>
     </>
   );

@@ -195,3 +195,37 @@ test("accepting with code that was not shown names it, and the page says what be
   show({ ...ready, approved: true, published: { refused: "the branch is protected" } });
   expect(dom.host.textContent).toContain("The factory could not open the pull request: the branch is protected");
 });
+
+test("findings of the AI review are shown worst first with the small ones folded, and the page says how far the review is", () => {
+  const reviewed: FeatureView = {
+    ...ready,
+    findings: [
+      { id: "f1", severity: "blocker", what: "<b>Loses data</b> on retry", file: "src/a.py", line: 12 },
+      { id: "f2", severity: "minor", what: "A name could be clearer", file: "", line: 0 },
+    ],
+    reviewState: "done",
+    reviewVerdict: "request_changes",
+    reviewNote: "One problem must be fixed.",
+    reviewUnread: ["data/big.json"],
+  };
+  show(reviewed);
+  const text = dom.host.textContent ?? "";
+  expect(text).toContain("<b>Loses data</b> on retry");
+  expect(dom.host.querySelector("b")).toBeNull();
+  expect(text).toContain("Serious risk");
+  expect(text).toContain("An AI reviewer read this version and asks for changes.");
+  expect(text).toContain("One problem must be fixed.");
+  expect(text).toContain("did not read these files because they are too large: data/big.json");
+  expect(labels().some((l) => l.startsWith("Accept the feature"))).toBe(true);
+  dom.render(null);
+  show({ ...ready, findings: [], reviewState: "running" });
+  expect(dom.host.textContent).toContain("An AI reviewer is reading this version.");
+  expect(dom.host.textContent).not.toContain("cannot tell whether a reviewer looked");
+  dom.render(null);
+  show({ ...ready, findings: [], reviewState: "unavailable", reviewNote: "no quota" });
+  expect(dom.host.textContent).toContain("The AI review could not run");
+  expect(dom.host.textContent).toContain("no quota");
+  dom.render(null);
+  show({ ...ready, findings: [], reviewState: "done", reviewVerdict: "approve" });
+  expect(dom.host.textContent).toContain("found nothing that should stop it");
+});
