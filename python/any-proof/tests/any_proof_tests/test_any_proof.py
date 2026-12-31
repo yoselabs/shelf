@@ -9,6 +9,7 @@ import pytest
 from any_proof import (
     ABSENT_EXIT,
     ABSENT_WORDS,
+    EvidenceError,
     Found,
     Kind,
     Point,
