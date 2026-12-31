@@ -14,8 +14,9 @@ import pytest
 from gate_runner import Receipts
 from gate_runner.cli import main as gate_main
 from gate_runner.machine_load import QuietMachine
-from gate_runner_python.cli_budget import RETRY_NOT_JUDGED, RETRY_PASSED, RETRY_RECOVERED, RETRY_UNFINISHED, BudgetReruns
+from gate_runner_python.cli_budget import BudgetReruns
 from gate_runner_python.lanes_plugin import Outcomes
+from gate_runner_python.retry_state import RETRY_NOT_JUDGED, RETRY_PASSED, RETRY_RECOVERED, RETRY_UNFINISHED
 from gate_runner_python.stages import run_tests
 
 if TYPE_CHECKING:
