@@ -179,8 +179,10 @@ def lift_exclusions(repo: Path) -> list[str]:
         else {}
     )
     made = code_files.built(repo)
+    declared: tuple[str, ...] = ()
     if config.manifest(repo).is_file():
-        made = (*made, *(o.rstrip("/") for g in config.tool(repo)[0].gate.generated for o in g.outputs))
+        declared = tuple(o.rstrip("/") for g in config.tool(repo)[0].gate.generated for o in g.outputs)
+        made = (*made, *declared)
     written = []
     configs = {name for folder in node_gate.node_folders(repo) for name in files_under(repo, folder, biome_tool.FILES)}
     configs.update(
@@ -206,7 +208,11 @@ def lift_exclusions(repo: Path) -> list[str]:
         for output in made:
             if folder == "." or floor.under(output, (folder,)):
                 exclusion = f"!!{posixpath.relpath(output, folder)}/**"
-                if exclusion not in kept:
+                excluded = output in declared and any(
+                    entry.startswith("!") and reaches(posixpath.normpath(posixpath.join(folder, entry.lstrip("!"))), output)
+                    for entry in kept
+                )
+                if exclusion not in kept and not excluded:
                     kept.append(exclusion)
         text = replaced.json_with(before, "files.includes", kept) if kept != includes else before
         if text != before:

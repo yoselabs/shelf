@@ -18,9 +18,10 @@ from blueprint import findings, init, render, shelf_sources, status, upgrade, wo
 
 if TYPE_CHECKING:
     import subprocess
-    from collections.abc import Callable, Generator
+    from collections.abc import Callable, Generator, Mapping
 
     from blueprint.model import Context, Finding
+    from blueprint.predicted import Planned
 
 
 @pytest.fixture(autouse=True)
@@ -579,6 +580,27 @@ def audit_repair(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> Generator[str]:
         REGISTRY[:] = before
 
 
+def test_stale_plain_approval_never_runs_the_audit(
+    repo: Repo, audit_repair: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    status.command(repo.root, repo.env, audit=False, as_json_=True, concern=None, write=False)
+    digest = json.loads(capsys.readouterr().out)["digest"]
+    repo.write(".config/blueprint.toml", "[settings]\nno-hooks = false\n")
+    before = tree_digest(repo.root)
+    judged = status.judged
+    passes: list[bool] = []
+
+    def tracked(root: Path, env: Mapping[str, str], *, audit: bool, concern: str | None, verdict: status.Verdict | None = None) -> Planned:
+        passes.append(audit)
+        return judged(root, env, audit=audit, concern=concern, verdict=verdict)
+
+    monkeypatch.setattr(status, "judged", tracked)
+    assert status.apply(repo.root, repo.env, digest) == 2
+    assert passes == [False]
+    assert "plan changed" in capsys.readouterr().err
+    assert tree_digest(repo.root) == before
+
+
 @pytest.mark.parametrize("as_json", [False, True])
 @pytest.mark.parametrize("scope", ["bare", "audit"], ids=["shelf-tym2-bare", "shelf-tym2-audit"])
 def test_apply_writes_only_the_repairs_in_the_displayed_scope(
@@ -595,6 +617,12 @@ def test_apply_writes_only_the_repairs_in_the_displayed_scope(
     else:
         digest = next(line.removeprefix("Digest: ") for line in shown.splitlines() if line.startswith("Digest: "))
         assert (f"fix {audit_repair}:" in shown) == (scope == "audit")
+    assert digest.startswith("audit-") == (scope == "audit")
+    if as_json:
+        blocked = any("reconcile then render" in line or line.lstrip().startswith("shelf pins: cannot be read") for line in found["drift"])
+        assert found["next"] == ("blueprint" if blocked else f"blueprint apply --approve {digest}")
+    else:
+        assert f"blueprint apply --approve {digest}" in shown.splitlines()[-1]
     assert status.apply(repo.root, repo.env, digest) in {0, 1}
     ignored = (repo.root / ".gitignore").read_text()
     assert ignored.startswith("# owner text\n")
