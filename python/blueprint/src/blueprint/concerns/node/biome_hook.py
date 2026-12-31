@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import hashlib
 import re
 import shlex
 import sys
@@ -9,6 +8,7 @@ from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from blueprint import hook_config
+from blueprint.receipt import content_digest
 from blueprint.stack_manifests import python_stack_folder
 
 if TYPE_CHECKING:
@@ -99,7 +99,7 @@ def inspect(repo: Path) -> Proposal:
         text = text[:start] + replacement + text[end:]
     after = text.encode("utf-8")
     warning = "; ".join([WARNING, *notes])
-    digest = hashlib.sha256(relative.encode() + b"\0" + before + b"\0" + warning.encode() + b"\0" + after).hexdigest()
+    digest = content_digest(relative.encode() + b"\0" + before + b"\0" + warning.encode() + b"\0" + after)
     return Proposal(digest, warning, after, raw=True)
 
 

@@ -3,8 +3,9 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
+from blueprint.concerns.node import biome_hook as biome_hook_proposal
 
-from blueprint import biome_hook_proposal, hook_config
+from blueprint import hook_config
 
 if TYPE_CHECKING:
     from pathlib import Path

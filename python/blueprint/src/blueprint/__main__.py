@@ -27,7 +27,6 @@ from gate_runner.git_env import clear_git_location
 
 from blueprint import (
     approvals,
-    biome_hook_proposal,
     checkpoints,
     comment_ban,
     config,
@@ -68,6 +67,7 @@ from blueprint import (
 from blueprint.cli_args import build_parser
 from blueprint.concerns.gate import gate_audit_leftovers, gate_inputs, gate_ratchets
 from blueprint.concerns.layout import structure
+from blueprint.concerns.node import biome_hook as biome_hook_proposal
 from blueprint.model import REGISTRY, walk_cache
 from blueprint.projects import locate
 from blueprint.runner import run, scoped

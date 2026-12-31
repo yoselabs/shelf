@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING
 from blueprint import (
     agents_adoption,
     apply_write,
-    biome_hook_proposal,
     config,
     exceptions_table,
     floor_adoption,
@@ -36,6 +35,7 @@ from blueprint import (
 )
 from blueprint import apply as row_fixes
 from blueprint.concerns.gate.gate_clone_output import clone_log_root
+from blueprint.concerns.node import biome_hook as biome_hook_proposal
 from blueprint.model_walk import walk_cache
 from blueprint.profile import detect, load_state
 from blueprint.rendered_header import LEGACY_PART
