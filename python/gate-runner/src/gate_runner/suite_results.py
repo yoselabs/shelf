@@ -57,15 +57,19 @@ class SuiteResults:
     passed: set[str]
     failed: dict[str, object]
     not_judged: str = ""
+    collect_only: bool = False
 
     @classmethod
     def read(cls, path: Path, outcome: RunResult | None) -> Self:
         named = set(path.read_text(encoding="utf-8").split("\n")[:-1]) if path.is_file() else set[str]()
         pending = path.with_suffix(".unjudged")
         reason = pending.read_text(encoding="utf-8") if pending.is_file() else ""
-        return cls(named, failures(path.with_suffix(".failures.json"), outcome), reason)
+        return cls(named, failures(path.with_suffix(".failures.json"), outcome), reason, path.with_suffix(".collect_only").is_file())
 
     def record(self, receipts: SuiteReceipts, todo: Sequence[tuple[str, str]], outcome: RunResult, notice: Callable[[str], None]) -> None:
+        if self.collect_only:
+            notice("no test ran (collect-only), nothing recorded")
+            return
         for path, key in todo:
             if key and self.not_judged:
                 receipts.discard(key)

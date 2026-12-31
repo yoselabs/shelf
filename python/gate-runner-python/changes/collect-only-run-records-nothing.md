@@ -1,0 +1,1 @@
+- `run` marks a collect-only run as such: exit 0, no suite passed, a collection error still fails; any other selected test that never ran still exits 1 and names the suite and how many tests never ran.

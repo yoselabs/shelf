@@ -76,6 +76,14 @@ def _read_recorded_outcomes(path: Path) -> dict[str, object] | None:
     return table(json.loads(recorded))
 
 
+def _per_file(nodeids: set[str]) -> dict[str, int]:
+    counts: dict[str, int] = {}
+    for nodeid in nodeids:
+        file = nodeid.partition("::")[0]
+        counts[file] = counts.get(file, 0) + 1
+    return counts
+
+
 class Outcomes:
     def __init__(self, config: Config, path: str) -> None:
         self.config = config
@@ -180,7 +188,9 @@ class Outcomes:
             if isinstance(nodeid, str):
                 self._progress(nodeid)
         self.selected.update(item.nodeid for item in session.items)
-        bad = self.failed | (self.selected - self.finished) | not_judged
+        collect_only = bool(session.config.option.collectonly)
+        unrun = set() if collect_only else self.selected - self.finished
+        bad = self.failed | unrun | not_judged
         files = sorted({str(self.root / nodeid.split("::")[0]) for nodeid in bad})
         self.path.write_text(
             json.dumps(
@@ -189,7 +199,9 @@ class Outcomes:
                     "bad": files,
                     "selected": len(self.selected),
                     "selected_files": sorted(self.selected_files),
-                    "complete": not (self.selected - self.finished),
+                    "complete": not unrun,
+                    "collect_only": collect_only,
+                    "never_ran": _per_file(unrun),
                     "failed": sorted(self.failed),
                     "not_judged": sorted(not_judged),
                     "unfinished": sorted(self.config.stash.get(RETRY_UNFINISHED, set())),

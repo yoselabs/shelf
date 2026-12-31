@@ -89,7 +89,9 @@ def _suite_results(paths: list[str], outcome: Outcome, *, report: str | None, fa
     for nodeid in outcome.not_judged:
         reason = "not judged, machine overloaded, run again" if nodeid in outcome.unfinished else "not judged: machine overloaded"
         not_judged(os.environ, f"{nodeid}: {reason}")
-    if report:
+    if report and outcome.collect_only:
+        Path(report).with_suffix(".collect_only").write_text("1", encoding="utf-8")
+    elif report:
         completed = set(Path(report).read_text(encoding="utf-8").split("\n")[:-1]) | set(outcome.passed)
         completed.difference_update(outcome.empty)
         if outcome.not_judged or outcome.unfinished or (outcome.untrusted and os.environ.get("BLUEPRINT_RELEASE_RETRY")):

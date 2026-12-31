@@ -1,0 +1,1 @@
+- `gate test` on a run that only collected (pytest reports collect-only, so `--co` and addopts count too) exits 0, records no receipt, and says "no test ran (collect-only), nothing recorded"; a later normal run runs the tests.

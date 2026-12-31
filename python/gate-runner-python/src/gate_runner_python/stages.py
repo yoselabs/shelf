@@ -19,7 +19,7 @@ from gate_runner.plan import workers as plan_workers
 from gate_runner.pool_claims import Pool, PoolMeasurements, cpu_activity, reserve
 from stream_proc import run as run_process
 
-from gate_runner_python._toml import items, strs
+from gate_runner_python._toml import items, strs, table
 from gate_runner_python.forward import Forward
 from gate_runner_python.stage_io import read_outcomes, say
 from gate_runner_python.stage_recovery import StageRecovery
@@ -61,6 +61,7 @@ class Outcome:
     unfinished: tuple[str, ...] = ()
     empty: tuple[str, ...] = ()
     recovered: tuple[str, ...] = ()
+    collect_only: bool = False
 
     @property
     def ok(self) -> bool:
@@ -223,6 +224,8 @@ class _Results:
     unfinished: set[str] = field(default_factory=set)
     selected: set[str] = field(default_factory=set)
     recovered: set[str] = field(default_factory=set)
+    collect_only: bool = False
+    never_ran: dict[str, int] = field(default_factory=dict)
 
     def reporting(self, path: Path, paths: Sequence[str], cwd: Path) -> str:
         suites = {name: str((cwd / name).resolve()) for name in paths}
@@ -237,6 +240,10 @@ class _Results:
         self.unfinished.update(strs(found.get("unfinished")))
         self.selected.update(strs(found.get("selected_files")))
         self.recovered.update(strs(found.get("recovered")))
+        self.collect_only = self.collect_only or found.get("collect_only") is True
+        for file, count in table(found.get("never_ran")).items():
+            if isinstance(count, int):
+                self.never_ran[file] = self.never_ran.get(file, 0) + count
 
     def record(self, stage: Stage, folder: str, output: Callable[[str], None] | None) -> tuple[set[str], bool]:
         self.seconds.update(_read(f"{folder}/{stage.name}.json"))
@@ -280,17 +287,21 @@ class _Results:
                 f"{path}: test files but selected zero tests across all lanes; "
                 "check pytest addopts, PYTEST_ADDOPTS and collection hooks; no suite receipt recorded"
             )
+        for file, count in sorted(self.never_ran.items()):
+            say(f"{file}: {count} selected test(s) never ran; no suite receipt recorded")
+        recorded = self.judged and not self.not_judged and not self.collect_only
         return Outcome(
             tuple(stages),
             self.tests,
             self.seconds,
-            tuple(path for path in _passed(paths, cwd, self.bad) if path not in empty) if self.judged and not self.not_judged else (),
+            tuple(path for path in _passed(paths, cwd, self.bad) if path not in empty) if recorded else (),
             tuple(sorted(self.failed)),
             tuple(sorted(self.untrusted)),
             not_judged=tuple(sorted(self.not_judged)),
             unfinished=tuple(sorted(self.unfinished)),
             empty=rejected,
             recovered=tuple(sorted(self.recovered)),
+            collect_only=self.collect_only,
         )
 
     def save_retry(self, retry: Path, paths: Sequence[str], cwd: Path) -> None:
