@@ -1,0 +1,2 @@
+- Use the existing audit registry selection seam in focused apply tests to avoid unrelated checks and clean-clone installs; retain real plans, row repairs, receipts, pin rendering and import sorting, and leave broad apply and dedicated clean-clone tests unchanged.
+- Make the local-repair scenario report a specific remaining real failure (`gate.no-ci`) after repairing and rechecking its three rows.

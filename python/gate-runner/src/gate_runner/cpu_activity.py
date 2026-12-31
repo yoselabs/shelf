@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import math
 import os
+import resource
+from dataclasses import dataclass
 from pathlib import Path
 from time import monotonic, sleep
 from typing import TYPE_CHECKING
@@ -14,6 +16,36 @@ SAMPLE_SECONDS = 0.5
 CACHE_SECONDS = 3
 CPU_COUNTERS = 8
 BUSY_ENV = "GATE_RUNNER_BUSY"
+
+
+@dataclass(frozen=True)
+class CpuActivity:
+    busy: float
+    wall: float
+    children: float
+    cores: int
+
+
+def _children_cpu() -> float:
+    usage = resource.getrusage(resource.RUSAGE_CHILDREN)
+    return usage.ru_utime + usage.ru_stime
+
+
+def read_activity(
+    stat: Path = Path("/proc/stat"),
+    *,
+    cpus: frozenset[int] | None = None,
+    ticks: int | None = None,
+    clock: Callable[[], float] = monotonic,
+    children: Callable[[], float] = _children_cpu,
+) -> CpuActivity:
+    selected = affinity() if cpus is None else cpus
+    frequency = os.sysconf("SC_CLK_TCK") if ticks is None else ticks
+    if frequency <= 0 or not selected:
+        message = "invalid CPU counter frequency or affinity"
+        raise ValueError(message)
+    counters = _cpu_counters(stat, selected)
+    return CpuActivity(sum(total - idle for total, idle in counters.values()) / frequency, clock(), children(), len(selected))
 
 
 def at_start(env: Mapping[str, str], cache: Path, activity: Callable[[Path], float], say: Callable[[str], None]) -> dict[str, str]:
