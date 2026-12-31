@@ -1,0 +1,32 @@
+{
+  "name": "@shelf/ui-work",
+  "version": "0.1.0",
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@shelf/ui-contract": "github:yoselabs/shelf#ui-contract-v0.1.0&path:/ui/packages/contract",
+    "@shelf/ui-kit": "github:yoselabs/shelf#ui-kit-v0.1.0&path:/typescript/kit"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "jsdom": "^31.3.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "typescript": "^5.7.0",
+    "vitest": "^5.1.2"
+  },
+  "exports": {
+    "./words": "./src/words.ts",
+    "./log": "./src/log.ts",
+    "./limits": "./src/limits.ts",
+    "./*": "./src/*.tsx"
+  }
+}

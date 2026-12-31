@@ -1,0 +1,7 @@
+consumer = "yosefactory"
+software = "ui-kit"
+why = "The factory's web page is assembled from these cubes; each one should evolve and be reused on its own."
+needs = "Stop styling each screen by hand — one set of spacing, type and status tokens, and shared parts built on Base UI (table, steps, value against usual, status, card, button), so every screen is composed from the same pieces."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"

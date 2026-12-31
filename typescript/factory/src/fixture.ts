@@ -316,8 +316,6 @@ export const lanes: CapacityLane[] = [
   },
 ];
 
-export const waitingRuns = [{ wakeAt: T0 + 3000, plan: "claude-max" }];
-
 export const stagesDemo: Stage[] = [
   { id: "proof", label: "Proof", state: "done", attempts: 1, ms: 41_000, cost: 0.09, proof: { before: true, after: true } },
   { id: "implement", label: "Fix", state: "done", attempts: 2, ms: 193_000, cost: 0.31 },
