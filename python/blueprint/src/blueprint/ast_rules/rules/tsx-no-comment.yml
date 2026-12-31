@@ -8,6 +8,7 @@ rule:
   not:
     any:
       - regex: '^//\s*@ts-'
+      - regex: '^/\*\*\s*@type\s*\{\s*import\(\s*(?:"[^"\r\n]+"|''[^''\r\n]+'')\s*\)\.[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\s*\}\s*\*/$'
       - regex: '^//\s*@(vitest|jest)-environment\s+[\w@/.-]+\s*$'
       - regex: '^/\*\*?\s*@(vitest|jest)-environment\s+[\w@/.-]+\s*\*/$'
       - regex: '^///\s*<reference\s[^>]*/>\s*$'

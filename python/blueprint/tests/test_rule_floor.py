@@ -449,6 +449,21 @@ def test_the_node_lint_step_bans_comments_with_no_python_in_the_repo(
     assert "ui/src/a.ts:1" in capsys.readouterr().out
 
 
+@pytest.mark.parametrize("loose", [False, True])
+@pytest.mark.parametrize("prose", ["", " explanation"])
+def test_js_lint_keeps_only_bare_jsdoc_type_imports(repo: Repo, monkeypatch: pytest.MonkeyPatch, *, loose: bool, prose: str) -> None:
+    annotation = "/** @type {import('dependency-cruiser').IConfiguration}" + prose + " */\n"
+    if loose:
+        repo.write("js/config.cjs", annotation + "module.exports = {};\n")
+        repo.write_executable("../bin/biome", f'#!/bin/sh\nexec {real_biome()} "$@"\n')
+        monkeypatch.setenv("PATH", repo.env["PATH"])
+        assert gate_js.js_lint(repo.root, whole=True) == bool(prose)
+    else:
+        _node_folder(repo, monkeypatch, "")
+        repo.write("ui/config.cjs", annotation + "module.exports = {};\n")
+        assert _step(repo, "lint") == bool(prose)
+
+
 def test_js_lint_runs_the_floor_over_loose_files_and_bans_comments(
     repo: Repo, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
