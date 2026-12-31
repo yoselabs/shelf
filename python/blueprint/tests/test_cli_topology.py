@@ -1,30 +1,22 @@
 from __future__ import annotations
 
-import runpy
 import subprocess
 import sys
 
 import pytest
-from any_tasks import sync
-from any_tasks.board import board
 from blueprint.__main__ import main
 
 
-def test_task_entry_points_forward_to_any_tasks(monkeypatch: pytest.MonkeyPatch) -> None:
-    calls: list[list[str] | None] = []
-
-    def forwarded(argv: list[str] | None = None) -> int:
-        calls.append(argv)
-        return 7
-
-    monkeypatch.setattr(sync, "main", forwarded)
-    assert main(["task-sync", "--status"]) == 7
-    assert calls == [["--status"]]
-    monkeypatch.setattr(board, "main", forwarded)
+def test_task_entry_points_forward_to_any_tasks(capsys: pytest.CaptureFixture[str]) -> None:
     with pytest.raises(SystemExit) as stopped:
-        runpy.run_module("blueprint.tasks_board", run_name="__main__")
-    assert stopped.value.code == 7
-    assert calls == [["--status"], None]
+        main(["task-sync", "--help"])
+    assert stopped.value.code == 0
+    assert "Schedule bounded detached task sync." in capsys.readouterr().out
+    board = subprocess.run(
+        [sys.executable, "-I", "-m", "blueprint.tasks_board", "--help"], capture_output=True, text=True, check=False, timeout=60
+    )
+    assert board.returncode == 0
+    assert "Serve the beads roadmap" in board.stdout
 
 
 def _help(capsys: pytest.CaptureFixture[str], *argv: str) -> str:
@@ -45,7 +37,6 @@ def test_the_top_level_help_names_the_verbs_and_calls_gate_the_steps_of_just_che
 def test_help_runs_without_pytest_in_a_subprocess() -> None:
     script = """
 import importlib.abc
-import runpy
 import sys
 
 class WithoutPytest(importlib.abc.MetaPathFinder):

@@ -15,10 +15,8 @@ if TYPE_CHECKING:
 
 @pytest.mark.parametrize("package", ["any-dev", "any-tasks"])
 @pytest.mark.parametrize("folder", [".", "backend"])
-def test_missing_dependency_is_added_from_the_snapshot_and_locked_as_a_tag(
-    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, package: str, folder: str
-) -> None:
-    monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v9")
+def test_missing_dependency_is_added_from_the_snapshot_and_locked_as_a_tag(tmp_path: Path, package: str, folder: str) -> None:
+    tag = shelf_sources.snapshot_tag()
     profile = Profile("app", (), (), ("python-uv",), None, stack_roots=(("python-uv", folder),))
     ctx = Context(tmp_path, profile, env={})
     path = tmp_path / ctx.py("pyproject.toml")
@@ -27,12 +25,12 @@ def test_missing_dependency_is_added_from_the_snapshot_and_locked_as_a_tag(
     fix = add_shelf_dependency(ctx, package)
     assert fix is not None
     where: list[str] = [] if folder == "." else ["--directory", folder]
-    reference = f"{package} @ git+https://github.com/yoselabs/shelf@blueprint-v9#subdirectory=python/{package}"
+    reference = f"{package} @ git+https://github.com/yoselabs/shelf@{tag}#subdirectory=python/{package}"
     assert fix.commands == [["uv", "add", *where, "--group", "dev", reference]]
     assert fix.after == [["uv", "lock", *where]]
-    source = f'{package} = {{ git = "https://github.com/yoselabs/shelf", subdirectory = "python/{package}", rev = "blueprint-v9" }}\n'
+    source = f'{package} = {{ git = "https://github.com/yoselabs/shelf", subdirectory = "python/{package}", rev = "{tag}" }}\n'
     pinned = fix.edits[ctx.py("pyproject.toml")](source)
-    assert pinned == source.replace('rev = "blueprint-v9"', 'tag = "blueprint-v9"')
+    assert pinned == source.replace(f'rev = "{tag}"', f'tag = "{tag}"')
     assert fix.edits[ctx.py("pyproject.toml")](pinned) == pinned
     assert path.read_text() == '[project]\nname = "app"\nversion = "0"\n'
 
