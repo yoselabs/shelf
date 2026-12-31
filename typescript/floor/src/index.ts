@@ -70,8 +70,10 @@ function detailBit(s: FloorSlot, now: () => number): string {
   return `${s.doing}${s.since !== undefined && s.state !== "held" ? ` · ${fmtAge(now() - s.since)}` : ""}`;
 }
 
-function subBits(s: FloorSlot, ticket: { id: string }, now: () => number): string[] {
-  return [ticket.id, detailBit(s, now), s.state === "held" ? (s.idleWhy ?? "") : ""].filter(Boolean);
+function subBits(s: FloorSlot, ticket: { id: string; feature?: string | undefined }, now: () => number): string[] {
+  return [ticket.id, ticket.feature ? `of ${ticket.feature}` : "", detailBit(s, now), s.state === "held" ? (s.idleWhy ?? "") : ""].filter(
+    Boolean,
+  );
 }
 
 function ticketRow(

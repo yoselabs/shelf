@@ -77,11 +77,16 @@ any-repo-detect = { workspace = true }
 factory-ui = { workspace = true }
 any-stall = { workspace = true }
 any-budget = { workspace = true }
+any-proof = { workspace = true }
 any-route = { workspace = true }
 any-usage = { workspace = true }
 any-machine = { workspace = true }
 any-fence = { workspace = true }
 any-slot = { workspace = true }
+# any-land composes any-proc, git-porcelain, process-lock and jsonl-log.
+any-land = { workspace = true }
+git-porcelain = { workspace = true }
+jsonl-log = { workspace = true }
 beads-client = { workspace = true }
 app-dirs = { workspace = true }
 verb-cli = { workspace = true }
@@ -231,11 +236,13 @@ testpaths = [
     "factory-ui/tests",
     "any-stall/tests",
     "any-budget/tests",
+    "any-proof/tests",
     "any-route/tests",
     "any-usage/tests",
     "any-machine/tests",
     "any-fence/tests",
     "any-slot/tests",
+    "any-land/tests",
     "convert-md/tests",
     "dom-schema/tests",
     "duckdb-sidecar/tests",
@@ -377,6 +384,7 @@ root_packages = [
     "factory_ui",
     "any_stall",
     "any_budget",
+    "any_proof",
     "any_route",
     "any_usage",
     "any_machine",
@@ -452,6 +460,7 @@ root_packages = [
     "any_workflow",
     "any_sandbox",
     "any_slot",
+    "any_land",
     "sqlite_journal",
     "sqlite_resource",
     "sqlite_sidecar",
@@ -510,6 +519,7 @@ source_modules = [
     "factory_ui",
     "any_stall",
     "any_budget",
+    "any_proof",
     "any_route",
     "any_usage",
     "any_machine",
@@ -585,6 +595,7 @@ source_modules = [
     "any_workflow",
     "any_sandbox",
     "any_slot",
+    "any_land",
     "sqlite_journal",
     "sqlite_resource",
     "sqlite_sidecar",
@@ -691,9 +702,11 @@ spell-paths = [
     "../typescript/contract",
     "../typescript/cost",
     "../typescript/factory",
+    "../typescript/feature",
     "../typescript/floor",
     "../typescript/hold",
     "../typescript/landing",
+    "../typescript/review",
     "../typescript/stages",
     "../typescript/status",
     "../typescript/ticket",
@@ -1520,6 +1533,7 @@ ancestors = [
     "factory_ui",
     "any_stall",
     "any_budget",
+    "any_proof",
     "any_route",
     "any_usage",
     "any_machine",
@@ -1595,6 +1609,7 @@ ancestors = [
     "any_workflow",
     "any_sandbox",
     "any_slot",
+    "any_land",
     "sqlite_journal",
     "sqlite_resource",
     "sqlite_sidecar",

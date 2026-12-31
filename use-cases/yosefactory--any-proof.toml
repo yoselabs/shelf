@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "yosefactory"
+software = "any-proof"
+why = "yosefactory's review page must show, for each promise in a feature's spec, a picture or output that a person can look at, and must never show a point as passed when nobody proved it; the proof has to stay tied to the exact tree and be retaken only where code moved."
+needs = "Run a repository recipe per acceptance point at the merge base and the tip, keep digested artifacts and an evidence.json, derive proven, failed, stale, unproven, needs_look or waived for each point."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"          # active | retired
