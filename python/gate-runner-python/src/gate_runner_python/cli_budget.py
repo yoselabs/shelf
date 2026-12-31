@@ -31,6 +31,7 @@ RETRY_PASSED = pytest.StashKey[set[str]]()
 RETRY_ERROR = pytest.StashKey[bool]()
 RETRY_NOT_JUDGED = pytest.StashKey[set[str]]()
 RETRY_UNFINISHED = pytest.StashKey[set[str]]()
+RETRY_RECOVERED = pytest.StashKey[set[str]]()
 _COST = pytest.StashKey[float]()
 _HYPOTHESIS_SETTINGS = "_hypothesis_internal_use_settings"
 _RERUN_TIMEOUT_S = 900
@@ -206,7 +207,7 @@ def _rerun_result(
     active = _json(Path(str(results) + ".active"))
     failures = {name: value for name, value in table(recorded.get("failures")).items() if isinstance(value, str)}
     failures.update({name: value for name, value in table(active.get("failed")).items() if isinstance(value, str)})
-    if done.returncode == 0 and (not recorded or strs(active.get("active"))):
+    if done.returncode == 0 and (not recorded or strs(active.get("active")) or nodeid not in strs(recorded.get("ran"))):
         done = subprocess.CompletedProcess(done.args, pytest.ExitCode.TESTS_FAILED, done.stdout, done.stderr)
     interrupted = nodeid in strs(active.get("active")) or done.returncode < 0
     if nodeid in strs(recorded.get("unfinished")) and nodeid not in strs(recorded.get("other")):
@@ -236,6 +237,21 @@ class BudgetReruns:
         self.unfinished: dict[str, pytest.TestReport] = {}
         self.active: set[str] = set()
         self.finished: set[str] = set()
+        self.selected: set[str] = set()
+        self.ran: set[str] = set()
+        self.collect_failed: set[str] = set()
+
+    def pytest_collection_finish(self, session: pytest.Session) -> None:
+        self.selected.update(item.nodeid for item in session.items)
+
+    @pytest.hookimpl(optionalhook=True)
+    def pytest_xdist_node_collection_finished(self, ids: list[str]) -> None:
+        self.selected.update(ids)
+
+    def pytest_collectreport(self, report: pytest.CollectReport) -> None:
+        if report.failed:
+            self.collect_failed.add(report.nodeid or "<session>")
+            self._checkpoint()
 
     def pytest_runtest_logstart(self, nodeid: str) -> None:
         self.active.add(nodeid)
@@ -248,23 +264,29 @@ class BudgetReruns:
 
     def _checkpoint(self) -> None:
         if not hasattr(self.config, "workerinput") and (path := self.config.getoption("--gate-budget-results")):
-            Path(path + ".active").write_text(
+            target = Path(path + ".active")
+            partial = target.with_name(target.name + ".tmp")
+            partial.write_text(
                 json.dumps(
                     {
                         "active": sorted(self.active),
                         "finished": sorted(self.finished),
                         "failed": {node: failure for node, failure in self.failures.items() if node in self.other_failures},
                         "pending": sorted(self.over.keys() | self.unfinished.keys()),
+                        "collect_failed": sorted(self.collect_failed),
                     }
                 ),
                 encoding="utf-8",
             )
+            partial.replace(target)
 
     @pytest.hookimpl(optionalhook=True)
     def pytest_handlecrashitem(self, report: pytest.TestReport) -> None:
         report.user_properties.append(("gate_unfinished", "worker crashed"))
 
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
+        if report.when == "call" and report.passed:
+            self.ran.add(report.nodeid)
         if report.failed:
             self.failures[report.nodeid] = str(report.longrepr)
             if any(name == "gate_unfinished" for name, _ in report.user_properties):
@@ -313,6 +335,7 @@ class BudgetReruns:
                         "budget": sorted(self.budget_failures - self.other_failures),
                         "unfinished": sorted(self.unfinished),
                         "other": sorted(self.other_failures),
+                        "ran": sorted(self.ran),
                     }
                 ),
                 encoding="utf-8",
@@ -330,8 +353,12 @@ class BudgetReruns:
                 for reports in reporter.stats.values():
                     if report in reports:
                         reports.remove(report)
-        if not session.testsfailed and session.exitstatus == pytest.ExitCode.TESTS_FAILED:
+        if not session.testsfailed and session.exitstatus == pytest.ExitCode.TESTS_FAILED and self._every_test_ran():
             session.exitstatus = pytest.ExitCode.OK
+
+    def _every_test_ran(self) -> bool:
+        cut = self.selected - self.finished - self.unfinished.keys()
+        return bool(self.selected) and not cut and not self.collect_failed
 
     def _say(self, message: str) -> None:
         reporter = self.config.pluginmanager.get_plugin("terminalreporter")
@@ -394,6 +421,7 @@ class BudgetReruns:
     def _passed_rerun(self, nodeid: str) -> None:
         self.config.stash.setdefault(RETRY_PASSED, set()).add(nodeid)
         if nodeid in self.unfinished:
+            self.config.stash.setdefault(RETRY_RECOVERED, set()).add(nodeid)
             report = self.over[nodeid]
             report.outcome = "passed"
             report.longrepr = None

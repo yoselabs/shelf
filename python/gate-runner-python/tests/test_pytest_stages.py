@@ -229,13 +229,13 @@ def test_legacy_duration_markers_are_inert_in_every_lane(project: Callable[..., 
     }
 
 
-def test_a_clean_fully_deselected_suite_can_receive_a_selection_receipt(project: Callable[..., Path]) -> None:
+def test_a_clean_fully_deselected_suite_cannot_receive_a_selection_receipt(project: Callable[..., Path]) -> None:
     root = project(a="import pytest\n@pytest.mark.browser\ndef test_browser():\n    assert False\n")
     (root / "pytest.ini").write_text('[pytest]\naddopts = --strict-markers -m "not browser"\nmarkers =\n    browser: optional\n')
     outcome = _run(root, env={**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"})
-    assert outcome.ok
+    assert not outcome.ok
     assert outcome.tests == 0
-    assert outcome.passed == (".",)
+    assert outcome.passed == ()
 
 
 def test_the_runner_preserves_a_projects_default_marks(project: Callable[..., Path]) -> None:
@@ -317,7 +317,12 @@ def test_cut_off_stages_recover_only_active_tests_without_failure_shortcuts(
         if kind == "killed":
             return subprocess.CompletedProcess(cmd, -signal.SIGKILL, "", "")
         results = Path(next(word.split("=", 1)[1] for word in cmd if word.startswith("--gate-budget-results=")))
-        results.write_text(json.dumps({"failures": {nodeid: kind} if kind == "assertion" else {}, "budget": []}), encoding="utf-8")
+        results.write_text(
+            json.dumps(
+                {"failures": {nodeid: kind} if kind == "assertion" else {}, "budget": [], "ran": [] if kind == "assertion" else [nodeid]}
+            ),
+            encoding="utf-8",
+        )
         return subprocess.CompletedProcess(cmd, int(kind == "assertion"), "", "")
 
     executor = Mock(side_effect=execute)
@@ -329,7 +334,73 @@ def test_cut_off_stages_recover_only_active_tests_without_failure_shortcuts(
     assert outcome.passed == (("test_subject.py",) if expected == "pass" else ())
     assert outcome.failed == ((nodeid,) if loaded and expected == "fail" else ())
     assert outcome.not_judged == ((nodeid,) if expected == "unfinished" else ())
+    assert outcome.recovered == ((nodeid,) if loaded else ())
     assert json.loads(retry.read_text(encoding="utf-8")) == ({"test_subject.py": [nodeid]} if loaded and expected == "fail" else {})
+
+
+def _cut_off_with(
+    checkpoint: dict[str, object],
+    *,
+    written: dict[str, object] | None = None,
+    stopped: str = "wall",
+    nodeid: str = "test_subject.py::test_cut_off",
+) -> Callable[..., SimpleNamespace]:
+    def stage(cmd: list[str], **_kwargs: object) -> SimpleNamespace:
+        options = dict(word.split("=", 1) for word in cmd if word.startswith("--gate-") and "=" in word)
+        Path(options["--gate-runner-lanes"]).write_text(
+            json.dumps({"lanes": [], "deferred": [], "remaining": [nodeid], "selected": [nodeid]}), encoding="utf-8"
+        )
+        base = {"active": [nodeid], "finished": [], "failed": {}, "pending": []}
+        Path(options["--gate-budget-results"] + ".active").write_text(json.dumps({**base, **checkpoint}), encoding="utf-8")
+        if written is not None:
+            Path(options["--gate-runner-outcomes"]).write_text(json.dumps(written), encoding="utf-8")
+        return SimpleNamespace(returncode=None, secs=0.0, timed_out=stopped)
+
+    return stage
+
+
+@pytest.mark.parametrize("case", ["collection error", "outcomes written", "memory limit", "unlocatable failure"])
+def test_an_unsound_cut_off_checkpoint_never_recovers_into_a_pass(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, case: str) -> None:
+    (tmp_path / "test_subject.py").write_text("def test_cut_off():\n    pass\n", encoding="utf-8")
+    monkeypatch.setattr(
+        run_module, "QuietMachine", lambda: QuietMachine(lambda: True, lambda _seconds: None, iter([0.0, float("inf")]).__next__)
+    )
+    checkpoint: dict[str, object] = {"collect_failed": ["test_broken.py"]} if case == "collection error" else {}
+    written = {"clean": True, "closed": False} if case == "outcomes written" else None
+    node = "gone.py::test_cut_off" if case == "unlocatable failure" else "test_subject.py::test_cut_off"
+    cut = _cut_off_with(checkpoint, written=written, stopped="rss" if case == "memory limit" else "wall", nodeid=node)
+    monkeypatch.setattr(run_module, "run_process", cut)
+
+    def execute(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        results = Path(next(word.split("=", 1)[1] for word in cmd if word.startswith("--gate-budget-results=")))
+        failing = case == "unlocatable failure"
+        results.write_text(
+            json.dumps({"failures": {cmd[-1]: "boom"} if failing else {}, "budget": [], "ran": [] if failing else [cmd[-1]]}),
+            encoding="utf-8",
+        )
+        return subprocess.CompletedProcess(cmd, int(failing), "", "")
+
+    monkeypatch.setattr(run_module.subprocess, "run", Mock(side_effect=execute))
+    outcome = run_tests(["test_subject.py"], cwd=tmp_path, command=["pytest"], env={})
+    assert not outcome.ok
+    assert outcome.passed == ()
+
+
+def test_a_zero_exit_stage_that_left_selected_tests_unfinished_is_untrusted(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    (tmp_path / "test_subject.py").write_text("def test_cut_off():\n    pass\n", encoding="utf-8")
+
+    def stage(cmd: list[str], **_kwargs: object) -> SimpleNamespace:
+        options = dict(word.split("=", 1) for word in cmd if word.startswith("--gate-") and "=" in word)
+        Path(options["--gate-runner-outcomes"]).write_text(
+            json.dumps({"clean": True, "complete": False, "closed": True, "maxfail": False, "selected": 1, "bad": [], "failed": []}),
+            encoding="utf-8",
+        )
+        return SimpleNamespace(returncode=0, secs=0.0, timed_out=None)
+
+    monkeypatch.setattr(run_module, "run_process", stage)
+    outcome = run_tests(["test_subject.py"], cwd=tmp_path, command=["pytest"], env={})
+    assert not outcome.ok
+    assert outcome.untrusted == ("parallel",)
 
 
 @pytest.mark.parametrize("lane", ["parallel", "serial", "quarantine"])
