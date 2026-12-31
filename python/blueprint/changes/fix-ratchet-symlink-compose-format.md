@@ -1,2 +1,0 @@
-- Format Compose files written by apply with the images gate's own yamlfmt configuration before finalizing receipts and verification. A missing or failed formatter rolls back the apply rather than leaving output that fails its format check.
-- Refresh formatted files' receipt digests while preserving their owning row attribution.
