@@ -1,7 +1,6 @@
 import { Tabs } from "@base-ui/react/tabs";
 import { Briefing } from "@shelf/ui-briefing";
 import { type Day, fullDay } from "@shelf/ui-briefing/fixture";
-import { capacity } from "@shelf/ui-capacity";
 import { type Compare, compare, makeDiffs, type Trial } from "@shelf/ui-compare";
 import { compareFixture } from "@shelf/ui-compare/src/fixture";
 import type { HoldQuestion, Lane, RunControl } from "@shelf/ui-contract";
@@ -9,14 +8,12 @@ import { floorCounts, needsYou, type RunCard } from "@shelf/ui-contract";
 import type { RunLine, Warning, WarningAction } from "@shelf/ui-contract/briefing";
 import { must } from "@shelf/ui-contract/must";
 import { seenStore } from "@shelf/ui-contract/summary";
+import { Floor } from "@shelf/ui-floor/Floor";
 import { Bar } from "@shelf/ui-kit/Bar";
 import { Boundary } from "@shelf/ui-kit/Boundary";
 import { Button } from "@shelf/ui-kit/Button";
 import { Choice } from "@shelf/ui-kit/Choice";
 import { Notices, useNotify } from "@shelf/ui-kit/Notices";
-import { type LandingState, landing } from "@shelf/ui-landing";
-import { landingFixture, landingNow } from "@shelf/ui-landing/src/fixture";
-import { timeline } from "@shelf/ui-timeline";
 import { NewTask } from "@shelf/ui-work/NewTask";
 import type { Sent } from "@shelf/ui-work/Receipt";
 import { RunHead } from "@shelf/ui-work/RunHead";
@@ -24,7 +21,6 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { type Data, SampleBanner, Unreachable, useSnapshot } from "./connection";
 import { dayFromSnapshot } from "./dayLive";
 import { type Features, FeaturesTab, useFeatures } from "./features";
-import { waitingRuns } from "./fixture";
 import { sendIntent, sendNewTask } from "./live";
 import { dataMode, showApp } from "./source";
 import { TicketMenu, TicketView } from "./TicketView";
@@ -175,37 +171,6 @@ function BriefingView({
       onUndo={live ? undefined : (pr) => notify(`Undo requested for #${pr}.`)}
       onTrials={() => goto("trials")}
     />
-  );
-}
-
-function TimelineView({ day, onOpen, data }: { day: Day; onOpen: (id: string, f?: Focus) => void; data: Data }) {
-  const el = useRef<HTMLDivElement>(null);
-  const cube = useRef<ReturnType<typeof timeline> | null>(null);
-  const cb = useRef(onOpen);
-  cb.current = onOpen;
-  useEffect(() => {
-    cube.current = timeline(must(el.current), { onOpen: (id, f) => cb.current(id, f) });
-    const t = setInterval(() => cube.current?.tick(), 1000);
-    return () => clearInterval(t);
-  }, []);
-  useEffect(() => {
-    cube.current?.update(day);
-  }, [day]);
-  return (
-    <>
-      <section className="box single">
-        <h2>Floor</h2>
-        <div ref={el} />
-      </section>
-      <details className="more">
-        <summary>Plans and limits</summary>
-        <Capacity onOpen={(id) => onOpen(id)} data={data} />
-      </details>
-      <details className="more">
-        <summary>Landing queue</summary>
-        <Landing notify={() => undefined} data={data} />
-      </details>
-    </>
   );
 }
 
@@ -481,7 +446,17 @@ function Workspace({
             />
           </Boundary>
         )}
-        {view === "floor" && <TimelineView day={day} onOpen={openRun} data={data} />}
+        {view === "floor" && (
+          <Boundary what="the Work screen">
+            <Floor
+              day={day}
+              needs={needs}
+              onOpen={openRun}
+              onWarning={(w, verdict, action) => onWarning(w, verdict, action)}
+              onAnswer={(q, a) => (data.live ? answerLive(q, a) : sampleAnswer(() => onAnswer(q, a)))}
+            />
+          </Boundary>
+        )}
         {(view === "features" || view === "review") && <FeaturesTab view={view} features={features} goto={goto} notify={notify} />}
         {view === "trials" && <Trials day={day} notify={notify} data={data} />}
       </div>
@@ -527,76 +502,13 @@ function CompareView({ onClose, notify }: { onClose: () => void; notify: Notify 
   );
 }
 
-function Landing({ notify, data }: { notify: Notify; data: Data }) {
-  const el = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const shift = Date.now() / 1000 - landingNow();
-    const real = data.live ? data.landing : undefined;
-    let state: LandingState = real ?? { ...landingFixture, items: landingFixture.items.map((i) => ({ ...i, since: i.since + shift })) };
-    const l = landing(must(el.current), {
-      ...state,
-      onApprove: (i) => {
-        state = {
-          ...state,
-          items: state.items.map((x) => (x.pr === i.pr ? { ...x, state: "queued", position: 1, since: Date.now() / 1000 } : x)),
-        };
-        l.update(state);
-        notify(`Approved #${i.pr} at ${i.head.slice(0, 7)}.`);
-      },
-      onHold: (i) => notify(`Kept #${i.pr} held.`),
-      onUndo: (i) => {
-        state = { ...state, items: state.items.map((x) => (x.pr === i.pr ? { ...x, state: "undone" } : x)) };
-        l.update(state);
-        notify(`Undo requested for #${i.pr}.`);
-      },
-      onOpen: (i) => {
-        const u = (i as { url?: string | undefined }).url;
-        if (u) {
-          window.open(u, "_blank", "noopener");
-        } else {
-          notify(`Open #${i.pr}: not wired in the demo.`);
-        }
-      },
-    });
-    const t = setInterval(() => l.tick(), 1000);
-    return () => clearInterval(t);
-  }, [data.live, notify, data.landing]);
-  return (
-    <section className="box single">
-      <h2>Landing</h2>
-      <div ref={el} />
-    </section>
-  );
-}
-
-function Capacity({ onOpen, data }: { onOpen: (id: string) => void; data: Data }) {
-  const el = useRef<HTMLDivElement>(null);
-  const c = useRef<ReturnType<typeof capacity> | null>(null);
-  useEffect(() => {
-    el.current?.replaceChildren();
-    c.current = capacity(must(el.current), data.lanes, {
-      onTicket: onOpen,
-      waitingRuns: data.live ? (data.waitingRuns ?? []) : waitingRuns,
-    });
-  }, [data.waitingRuns?.length, data.live, onOpen, data.waitingRuns, data.lanes]);
-  useEffect(() => {
-    c.current?.update(data.lanes);
-  }, [data]);
-  return (
-    <section className="box single">
-      <h2>Plans</h2>
-      <div ref={el} />
-    </section>
-  );
-}
-
 const TOP = [
   { id: "home", label: "Home" },
   { id: "work", label: "Work" },
   { id: "trials", label: "Trials" },
 ];
 const WORK_VIEWS = [
-  { id: "floor" as const, label: "Runs and slots" },
+  { id: "floor" as const, label: "Slots" },
   { id: "features" as const, label: "Features" },
 ];
 type WorkView = "floor" | "features" | "review";

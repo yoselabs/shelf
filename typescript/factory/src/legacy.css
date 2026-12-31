@@ -2,7 +2,6 @@
 @import "./theme.css" layer(legacy);
 @import "@shelf/ui-board/src/board.css" layer(legacy);
 @import "@shelf/ui-briefing/src/briefing.css" layer(legacy);
-@import "@shelf/ui-capacity/src/capacity.css" layer(legacy);
 @import "@shelf/ui-compare/src/compare.css" layer(legacy);
 @import "@shelf/ui-cost/src/cost.css" layer(legacy);
 @import "@shelf/ui-feature/src/feature.css" layer(legacy);
@@ -13,5 +12,4 @@
 @import "@shelf/ui-stages/src/stages.css" layer(legacy);
 @import "@shelf/ui-status/src/status.css" layer(legacy);
 @import "@shelf/ui-ticket/src/ticket.css" layer(legacy);
-@import "@shelf/ui-timeline/src/timeline.css" layer(legacy);
 @import "@shelf/ui-transcript/src/transcript.css" layer(legacy);

@@ -35,7 +35,7 @@ module.exports = {
       name: "cubes-have-no-framework",
       severity: "error",
       comment: "A cube not yet rebuilt on the kit stays plain TypeScript over the DOM; the kit and the cubes rebuilt on it are React.",
-      from: { path: "^(?!factory/|kit/|briefing/|work/)[^/]+/" },
+      from: { path: "^(?!factory/|kit/|briefing/|floor/|work/)[^/]+/" },
       to: { path: "node_modules/(react|react-dom|@base-ui)/" },
     },
     {
@@ -73,7 +73,7 @@ module.exports = {
       severity: "error",
       comment:
         "A cube depends on the contract, and the briefing and timeline cubes on the ones they are built from (hold, briefing, transcript, status).",
-      from: { path: "^(?!contract/|factory/)([^/]+)/", pathNot: "^(briefing|timeline|capacity|stages|compare|landing)/" },
+      from: { path: "^(?!contract/|factory/)([^/]+)/", pathNot: "^(briefing|floor|timeline|capacity|stages|compare|landing)/" },
       to: { path: "^(?!contract/|kit/|factory/|node_modules/)[^/]+/", pathNot: "^$1/" },
     },
   ],

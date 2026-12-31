@@ -1219,6 +1219,101 @@
     padding: var(--k-space-1) var(--k-space-4) var(--k-space-4) calc(var(--k-space-4) + var(--k-space-3) + 5px);
   }
 
+  .k-item-plain {
+    cursor: default;
+    padding-left: calc(var(--k-space-4) + var(--k-space-3) + 5px);
+  }
+  .k-item-plain:hover {
+    background: none;
+  }
+  .k-item-lead {
+    font-family: var(--k-font-mono);
+    font-size: var(--k-size-caption);
+  }
+  .k-item-aside:has(.k-item-lead) {
+    display: inline-flex;
+    flex-direction: column;
+    align-items: flex-end;
+    gap: var(--k-space-0);
+  }
+  @media (max-width: 640px) {
+    .k-item-aside:has(.k-item-lead) {
+      flex: 1 0 100%;
+      flex-direction: row;
+      justify-content: space-between;
+      align-items: baseline;
+    }
+  }
+  .k-item-strip {
+    flex: 1 0 100%;
+    container-type: inline-size;
+    padding-left: calc(var(--k-space-3) + 5px);
+  }
+  .k-item-plain .k-item-strip {
+    padding-left: 0;
+  }
+  .k-path {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--k-space-1) var(--k-space-2);
+  }
+  .k-path-step {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--k-space-1);
+  }
+  .k-path-bar {
+    height: var(--k-mark-h);
+    border-radius: var(--k-radius-full);
+    background: transparent;
+    border: 1px solid var(--k-mark-off);
+    transition: background-color var(--k-motion);
+  }
+  .k-path-step[data-state="done"] > .k-path-bar {
+    background: var(--k-fg-muted);
+    border-color: var(--k-fg-muted);
+  }
+  .k-path-step[data-state="now"] > .k-path-bar {
+    background: var(--k-fg);
+    border-color: var(--k-fg);
+  }
+  .k-path-step[data-state="waiting"] > .k-path-bar {
+    border: 2px solid var(--k-fg);
+  }
+  .k-path-step[data-state="failed"] > .k-path-bar {
+    background: var(--k-bad-fg);
+    border-color: var(--k-bad-fg);
+  }
+  .k-path-name {
+    font-size: var(--k-size-caption);
+    color: var(--k-fg-muted);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .k-path-step[data-here] > .k-path-name {
+    color: var(--k-fg);
+    font-weight: var(--k-weight-strong);
+  }
+  .k-path-step[data-here] {
+    flex-grow: 2;
+  }
+  .k-path-short {
+    display: none;
+    flex: 1 0 100%;
+    font-size: var(--k-size-caption);
+  }
+  @container (max-width: 520px) {
+    .k-path-name {
+      display: none;
+    }
+    .k-path-short {
+      display: block;
+    }
+  }
+
   .k-radios {
     display: flex;
     flex-direction: column;
