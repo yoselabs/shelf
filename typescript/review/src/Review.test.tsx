@@ -99,6 +99,7 @@ test("a look is confirmed with what was seen, and a comment can be removed befor
   const onAct = show(look, { onBack: vi.fn() });
   expect(dom.host.querySelector("video")?.getAttribute("src")).toBe("art/clip.webm");
   expect(dom.host.textContent).toContain("x.zip: this file cannot be shown here.");
+  expect(dom.host.textContent).toContain("No picture from before the change was sent, so this may be new.");
   expect(dom.host.textContent).toContain("Nothing was merged into this feature yet.");
   expect(dom.host.textContent).toContain("1 comment you sent back before");
   dom.press("It is right");

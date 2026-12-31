@@ -1,6 +1,7 @@
 import type { Day } from "@shelf/ui-briefing/fixture";
 import type { HoldQuestion } from "@shelf/ui-contract";
 import type { Warning } from "@shelf/ui-contract/briefing";
+import type { GateRun } from "@shelf/ui-contract/gate";
 import { Banner, Empty } from "@shelf/ui-kit/Banner";
 import { Details } from "@shelf/ui-kit/Details";
 import { Item, Items } from "@shelf/ui-kit/Item";
@@ -8,6 +9,7 @@ import { Section } from "@shelf/ui-kit/Section";
 import { Page, Split, Stack } from "@shelf/ui-kit/Stack";
 import { Steps } from "@shelf/ui-kit/Steps";
 import { Headline, Text } from "@shelf/ui-kit/Text";
+import { Gate } from "@shelf/ui-work/Gate";
 import { Prose, Question } from "@shelf/ui-work/Question";
 import { type Reply, useReceipts } from "@shelf/ui-work/Receipt";
 import { RunBody } from "@shelf/ui-work/RunBody";
@@ -18,6 +20,7 @@ import { floorOf, type Place } from "./model";
 export interface FloorProps {
   day: Day;
   needs: HoldQuestion[];
+  gates?: Record<string, GateRun> | undefined;
   freeText?: boolean | undefined;
   onOpen(runId: string): void;
   onWarning(w: Warning, verdict: "expected" | "real", action?: "stop"): Reply;
@@ -34,6 +37,7 @@ function PlaceRow({ p, f }: { p: Place; f: FloorProps }) {
   }
   const stuck = f.day.warnings.some((w) => w.run === run.id && w.kind === "stuck");
   const need = p.need;
+  const check = f.gates?.[run.id];
   return (
     <Item
       title={run.ticket.title}
@@ -51,6 +55,7 @@ function PlaceRow({ p, f }: { p: Place; f: FloorProps }) {
       {need ? (
         <Question q={need} receipt={receipts.answer} freeText={f.freeText} onSend={(a) => track("answer", f.onAnswer(need, a))} />
       ) : null}
+      {check ? <Gate gate={check} now={f.day.now} /> : null}
       <RunBody
         run={run}
         warnings={f.day.warnings}
