@@ -55,6 +55,9 @@ export function samePlan(runPlan: string | undefined, plan: Plan): boolean {
   return want === name || want === low(plan.id) || name.endsWith(` ${want}`) || want.endsWith(` ${name}`);
 }
 
+export const planName = (name: string): string =>
+  /^[a-z][a-z0-9 -]*$/.test(name) ? `${name.charAt(0).toUpperCase()}${name.slice(1)}` : name;
+
 const waitsFor = (plan: Plan, runs: RunLine[]): RunLine[] => runs.filter((r) => r.position.stop === "quota" && samePlan(r.plan, plan));
 
 function closure(plan: Plan, now: number): { closed: boolean; until?: number | undefined } {
@@ -78,7 +81,7 @@ function modelsSaid(plan: Plan, now: number): string[] {
 function openSaid(plan: Plan, now: number): string {
   const meters = plan.meters ?? [];
   if (meters.length === 0) {
-    return "Open. It does not report how much is used.";
+    return "It does not report how much is used.";
   }
   return meters.map((m) => `${Math.round(m.usedPct)}% of the ${m.window} was used at ${when(m.at, now)}.`).join(" ");
 }
@@ -86,7 +89,7 @@ function openSaid(plan: Plan, now: number): string {
 export function planSaid(plan: Plan, runs: RunLine[], now: number): PlanSaid {
   const c = closure(plan, now);
   const waiting = waitsFor(plan, runs).length;
-  const base = { id: plan.id, name: plan.name };
+  const base = { id: plan.id, name: planName(plan.name) };
   if (c.closed) {
     return {
       ...base,
@@ -154,13 +157,14 @@ export function runLimit(run: RunLine, plans: Plan[], now: number): { text: stri
   }
   const plan = plans.find((p) => samePlan(run.plan, p));
   if (!plan) {
-    return { text: run.plan, tone: "neutral" };
+    return { text: planName(run.plan), tone: "neutral" };
   }
   const said = planSaid(plan, [], now);
   if (said.state === "open") {
-    return { text: plan.name, tone: "neutral" };
+    return { text: planName(plan.name), tone: "neutral" };
   }
   const waits = run.position.stop === "quota" ? " This run waits for it." : goesOn(run);
-  const lead = said.state === "closed" ? `${plan.name} is used up${until(said.until, now)}.` : `${plan.name}: ${said.sentence}`;
+  const lead =
+    said.state === "closed" ? `${planName(plan.name)} is used up${until(said.until, now)}.` : `${planName(plan.name)}: ${said.sentence}`;
   return { text: `${lead}${waits}`, tone: said.tone };
 }

@@ -90,6 +90,15 @@ def test_no_typos_config_renders_no_spell_step(repo: Repo) -> None:
     assert "\nspell:" not in render.parts(repo.root)[MODULE]
 
 
+def test_a_codespell_config_runs_the_spelling_check_in_the_node_gate(repo: Repo) -> None:
+    _node(repo, folder=".")
+    repo.write(".codespellrc", "[codespell]\ncheck-hidden = true\n")
+    assert "ui-spell" in _steps(repo)
+    assert "blueprint gate spell" in render.parts(repo.root)[NODE]
+    render.write(repo.root)
+    assert _audit_rows(repo, "stack.node.spelling")["stack.node.spelling"] is Verdict.PASSING
+
+
 def test_a_flat_node_folder_names_its_spell_recipe_with_the_prefix(repo: Repo) -> None:
     _node(repo, folder=".")
     repo.write("_typos.toml", "[default]\n")

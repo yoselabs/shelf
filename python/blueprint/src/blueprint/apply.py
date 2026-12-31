@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from blueprint import agents_adoption, agents_docs, apply_transaction, code_files, gate_units, install_process, protected, values
 from blueprint.concerns.gate import gate_git
+from blueprint.concerns.node import setup as node_setup
 from blueprint.concerns.tools import banned
 from blueprint.model import REGISTRY, Context, fix_of
 from blueprint.profile import detect, load_state
@@ -30,6 +31,7 @@ class Result:
     applied: bool
     diff: str = ""
     message: str = ""
+    satisfied: bool = False
 
 
 def _diff(root: Path, fix: Fix) -> str:
@@ -120,7 +122,7 @@ def apply(root: Path, row_id: str, *, yes: bool, env: Mapping[str, str], runner:
     skip = _VERIFIED_AT_THE_END | frozenset(chk.id for chk in REGISTRY if chk is not producer)
     row = next((r for r in run_audit(root, concern=producer.concern, env=dict(env), skip=skip).rows if r.id == row_id), None)
     if row is None or not row.verdict.is_bad:
-        return Result(applied=False, message=f"{row_id}: nothing to apply, the row is not failing")
+        return Result(applied=False, message=f"{row_id}: nothing to apply, the row is not failing", satisfied=row is not None)
     fix = fixer(_context(root, env))
     if fix is None:
         return Result(applied=False, message=f"{row_id}: nothing to apply here")
@@ -155,7 +157,7 @@ def preflight(root: Path, env: Mapping[str, str], row_ids: Sequence[str]) -> str
     changed = apply_transaction.changed_files(root)
     if changed is None:
         return "git cannot establish whether the row fix targets have uncommitted changes"
-    if dirty := sorted(targets & changed.keys()):
+    if dirty := sorted((targets & changed.keys()) - node_setup.disposable_manifest(root, changed, env)):
         return f"uncommitted changes in files it would overwrite: {', '.join(dirty)}"
     approved = frozenset(p for p in env.get(protected.APPROVED_ENV, "").split(",") if p)
     if denied := protected.problems(sorted(targets), values.protected_paths(root), approved):

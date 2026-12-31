@@ -13,7 +13,7 @@ export interface FeatureRow {
   path: { id: string; label: string; state: StepState }[];
   review: boolean;
   facts: { id: string; label: string; value: string }[];
-  tasks: { key: string; title: string; said: string }[];
+  tasks: { key: string; title: string; said: string; tone: Tone | undefined }[];
 }
 
 export interface FeaturesSaid {
@@ -36,7 +36,7 @@ const TASK_SAID: Record<FeatureTask["state"], string> = {
   ready: "Ready to start",
   running: "Running",
   parked: "Stuck",
-  merged: "Merged into the feature",
+  merged: "Merged",
   deferred: "Left out of this feature",
 };
 
@@ -115,6 +115,10 @@ function factsOf(c: FeatureCard): FeatureRow["facts"] {
   ];
 }
 
+const TASK_TONE: Partial<Record<FeatureTask["state"], Tone>> = { parked: "bad", running: "info", merged: "ok" };
+
+const shortKey = (feature: string, key: string): string => (key.startsWith(`${feature}/`) ? key.slice(feature.length + 1) : key);
+
 function rowOf(c: FeatureCard, tasks: FeatureTask[]): FeatureRow {
   return {
     id: c.id,
@@ -125,7 +129,7 @@ function rowOf(c: FeatureCard, tasks: FeatureTask[]): FeatureRow {
     path: pathOf(c),
     review: c.phase === "review",
     facts: factsOf(c),
-    tasks: tasks.filter((t) => t.state !== "merged").map((t) => ({ key: t.key, title: t.title, said: TASK_SAID[t.state] })),
+    tasks: tasks.map((t) => ({ key: shortKey(c.id, t.key), title: t.title, said: TASK_SAID[t.state], tone: TASK_TONE[t.state] })),
   };
 }
 

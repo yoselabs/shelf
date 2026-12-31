@@ -12,6 +12,10 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
+    from git_porcelain.real import Done
+
+    from any_land.work import Exempt
+
 from any_land.testing import POLICY, World, make_world, read
 
 
@@ -293,3 +297,97 @@ def test_an_exempt_hook_spares_only_the_paths_it_names_and_sees_the_exact_commit
     assert not any("constructs.json" in reason for reason in held["T2"])
     assert any("other.json" in reason for reason in held["T2"])
     assert len(seen) == 3
+
+
+def _exempt_world(tmp_path: Path) -> World:
+    return make_world(tmp_path, dict(os.environ), policy=POLICY.replace(b'["secrets/*"]', b'["secrets/*", ".config/*"]'))
+
+
+def _faulty(name: str, hook: Exempt) -> Callable[[Path], None]:
+    def check(tmp_path: Path) -> None:
+        world = _exempt_world(tmp_path / name)
+        world.integrator.set_exempt(hook)
+        world.open("F")
+        world.submit("F", "T1", world.task("T1", {"secrets/key.txt": "x\n"}))
+        world.integrator.step(2000.0)
+        events = world.integrator.events("F")
+        assert [e.data["task"] for e in events if e.kind == "held"] == ["T1"]
+        assert not [e for e in events if e.kind == "merged"]
+        assert [e for e in events if e.kind == "exempt_ignored"]
+
+    return check
+
+
+def _raises(_clone: Path, _base: str, _head: str, _paths: tuple[str, ...]) -> frozenset[str]:
+    message = "boom"
+    raise RuntimeError(message)
+
+
+def _returning(value: object) -> Exempt:
+    def hook(_clone: Path, _base: str, _head: str, _paths: tuple[str, ...]) -> object:
+        return value
+
+    return hook
+
+
+@pytest.mark.parametrize(
+    "hook",
+    [
+        _raises,
+        _returning(None),
+        _returning("secrets/key.txt"),
+        _returning(["secrets/key.txt"]),
+        _returning({"secrets/key.txt"}),
+        _returning(frozenset({1})),
+    ],
+    ids=["raises", "none", "string", "list", "plain set", "non-string members"],
+)
+def test_a_faulty_hook_spares_nothing_and_says_so(tmp_path: Path, hook: Exempt) -> None:
+    _faulty("w", hook)(tmp_path)
+
+
+def test_a_faulty_hook_does_not_stop_the_round_for_other_tasks(tmp_path: Path) -> None:
+    world = _exempt_world(tmp_path)
+    world.integrator.set_exempt(_raises)
+    world.open("F")
+    world.submit("F", "T1", world.task("T1", {"secrets/key.txt": "x\n"}))
+    world.submit("F", "T2", world.task("T2", {"plain.txt": "x\n"}))
+    world.integrator.step(2000.0)
+    events = world.integrator.events("F")
+    assert [e.data["task"] for e in events if e.kind == "merged"] == ["T2"]
+    reasons = [str(e.data["reason"]) for e in events if e.kind == "exempt_ignored"]
+    assert reasons
+    assert "RuntimeError: boom" in reasons[0]
+
+
+def test_the_spared_set_cannot_exempt_a_path_that_is_not_in_the_changed_list(tmp_path: Path) -> None:
+    world = _exempt_world(tmp_path)
+    world.integrator.set_exempt(
+        lambda *_a: frozenset({"secrets", "secrets/", "secrets/*", "secrets/key.txt.bak", ".config", "elsewhere.txt"})
+    )
+    world.open("F")
+    world.submit("F", "T1", world.task("T1", {"secrets/key.txt": "x\n"}))
+    world.integrator.step(2000.0)
+    events = world.integrator.events("F")
+    assert [e.data["task"] for e in events if e.kind == "held"] == ["T1"]
+    assert not [e for e in events if e.kind == "exempt_ignored"]
+
+
+def test_a_commit_s_tree_is_asked_of_git_once(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    world.open("F")
+    work = world.integrator.work
+    tip = world.tip("F")
+    work.trees.clear()
+    asked: list[str] = []
+    real = work.repo.run
+
+    def counting(cwd: Path, *args: str) -> Done:
+        asked.append(" ".join(args))
+        return real(cwd, *args)
+
+    monkeypatch.setattr(work.repo, "run", counting)
+    assert work.tree(tip) == work.tree(tip)
+    assert [a for a in asked if a.startswith("rev-parse") and "^{tree}" in a] == [f"rev-parse {tip}^{{tree}}"]
+    assert work.tree("refs/heads/yose/feature/F") == work.tree(tip)
+    assert work.tree("refs/heads/yose/feature/F") == work.tree(tip)
+    assert len([a for a in asked if "^{tree}" in a]) == 3

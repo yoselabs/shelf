@@ -12,7 +12,7 @@ if TYPE_CHECKING:
 
     from any_land.journal import FeatureState, Sub
     from any_land.model import CheckResult, Event
-    from any_land.work import Work
+    from any_land.work import Exempt, Work
 
 __all__ = ["merge_round"]
 
@@ -61,8 +61,20 @@ class _Round:
         paths = tuple(name for name in out.split("\0") if name)
         if self.work.exempt is None:
             return paths
-        spared = self.work.exempt(self.work.clone, str(base), head, paths)
+        spared = self._spared(self.work.exempt, str(base), head, paths)
         return tuple(name for name in paths if name not in spared)
+
+    def _spared(self, exempt: Exempt, base: str, head: str, paths: tuple[str, ...]) -> frozenset[str]:
+        try:
+            spared = exempt(self.work.clone, base, head, paths)
+        except Exception as exc:  # noqa: BLE001 - a faulty hook must keep every path held, and say so
+            self.emit("exempt_ignored", head=head, reason=f"the exempt hook raised {type(exc).__name__}: {exc}")
+            return frozenset()
+        names: frozenset[object] = spared if isinstance(spared, frozenset) else frozenset()
+        if not isinstance(spared, frozenset) or not all(isinstance(name, str) for name in names):
+            self.emit("exempt_ignored", head=head, reason=f"the exempt hook returned {type(spared).__name__}, not a frozenset of paths")
+            return frozenset()
+        return frozenset(str(name) for name in names)
 
     def merge_all(self, wt: RealWorktree, tip: str, subs: list[Sub]) -> list[_Merged]:
         wt.reset(tip, mode="hard")

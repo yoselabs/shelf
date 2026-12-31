@@ -5,12 +5,13 @@ import { Inline, Stack } from "@shelf/ui-kit/Stack";
 import { Status } from "@shelf/ui-kit/Status";
 import { Steps } from "@shelf/ui-kit/Steps";
 import { Text } from "@shelf/ui-kit/Text";
+import { Failed } from "./Failed";
 import type { Plan } from "./limits";
 import { Prose, Question } from "./Question";
 import { type Reply, useReceipts } from "./Receipt";
 import { RunBody, runConcern } from "./RunBody";
 import type { Known } from "./RunDetail";
-import { runStatus, runSteps, silentStatus, timeSaid } from "./words";
+import { failedSaid, isGateFail, runStatus, runSteps, silentStatus, timeSaid } from "./words";
 
 export interface RunHeadProps {
   run: RunLine;
@@ -21,6 +22,7 @@ export interface RunHeadProps {
   freeText?: boolean | undefined;
   onWarning: (w: Warning, verdict: "expected" | "real", action?: "stop") => Reply;
   onAnswer?: ((q: HoldQuestion, answer: string) => Reply) | undefined;
+  onRetry?: ((runId: string) => Reply) | undefined;
 }
 
 function Asked({
@@ -45,7 +47,19 @@ function Asked({
 
 const KNOWN: Known[] = ["path"];
 
-export function RunHead({ run, warnings, now, plans, need, freeText, onWarning, onAnswer }: RunHeadProps) {
+function Needs({ p }: { p: RunHeadProps }) {
+  const { need, onAnswer, onRetry, run } = p;
+  if (!need) {
+    return null;
+  }
+  if (isGateFail(need)) {
+    return <Failed said={failedSaid(need, run)} onRetry={onRetry ? () => onRetry(run.id) : undefined} />;
+  }
+  return onAnswer ? <Asked need={need} freeText={p.freeText} onAnswer={onAnswer} /> : null;
+}
+
+export function RunHead(p: RunHeadProps) {
+  const { run, warnings, now, plans, onWarning } = p;
   const { active, stuck } = runConcern(run, warnings);
   const status = stuck ? silentStatus(run) : runStatus(run);
   return (
@@ -60,7 +74,7 @@ export function RunHead({ run, warnings, now, plans, need, freeText, onWarning, 
         </Inline>
       </Stack>
       <Steps named steps={runSteps(run, stuck)} />
-      {need && onAnswer ? <Asked need={need} freeText={freeText} onAnswer={onAnswer} /> : null}
+      <Needs p={p} />
       <RunBody run={run} warnings={warnings} now={now} plans={plans} folded known={KNOWN} onWarning={onWarning} />
     </Card>
   );

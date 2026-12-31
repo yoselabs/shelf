@@ -200,6 +200,19 @@ def test_spell_reads_the_declared_paths(repo: Repo) -> None:
     assert gate_py.spell(repo.root) != 0
 
 
+def test_spelling_checks_authored_files_without_descending_into_installed_dependencies(repo: Repo) -> None:
+    repo.write(".codespellrc", "[codespell]\ncheck-hidden = true\n")
+    repo.write(".gitignore", "node_modules/\n.venv/\n")
+    for folder in ("node_modules/tool", ".venv/lib/tool"):
+        repo.write(f"{folder}/README.md", "re" + "cie" + "ve\n")
+    for lock in ("pnpm-lock.yaml", "uv.lock", "mise.lock"):
+        repo.write(lock, 'integrity = "sha512/re' + "cie" + 've"\n')
+    repo.write("README.md", "greeting\n")
+    assert gate_py.spell(repo.root) == 0
+    repo.write("README.md", "re" + "cie" + "ve\n")
+    assert gate_py.spell(repo.root) != 0
+
+
 @pytest.mark.long
 @pytest.mark.parametrize("form", ["changed", "configured-hidden"])
 def test_spelling_keeps_files_under_hidden_parents(repo: Repo, tmp_path: Path, form: str) -> None:

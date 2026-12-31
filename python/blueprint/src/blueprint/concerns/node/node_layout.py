@@ -4,7 +4,7 @@ import json
 from typing import TYPE_CHECKING
 
 from blueprint import stack_seam
-from blueprint.tools import container_starters
+from blueprint.tools import container_starters, floor_biome, floor_tsc, node_dependencies
 
 if TYPE_CHECKING:
     from blueprint.model import Context
@@ -41,4 +41,6 @@ stack_seam.LAYOUTS["node"] = stack_seam.Stack(
     suffixes=_CODE,
     sized=_STYLES,
     notes=_tooling_notes,
+    setup_pins={**node_dependencies.pins(), "biome": floor_biome.VERSION, floor_tsc.PACKAGE: "7.1.2"},
+    setup_tools=(*node_dependencies.pins(), "just", "biome", floor_tsc.PACKAGE),
 )
