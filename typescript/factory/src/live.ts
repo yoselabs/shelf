@@ -25,6 +25,16 @@ export interface Snapshot {
   warnings?: import("@shelf/ui-contract/briefing").Warning[] | undefined;
   cases?: { caseId: string; title: string; trials: Trial[] }[] | undefined;
   gates?: Record<string, import("@shelf/ui-contract/gate").GateRun> | undefined;
+  spend?: Spend | undefined;
+}
+
+export interface Spend {
+  since: number;
+  usd: number;
+  launches: number;
+  unpriced: number;
+  workTokens: number;
+  usageUnknown: number;
 }
 
 function snapshotOf(j: Partial<Snapshot>, cards: RunCard[]): Snapshot {
@@ -43,6 +53,7 @@ function snapshotOf(j: Partial<Snapshot>, cards: RunCard[]): Snapshot {
     landing: j.landing,
     cases: j.cases,
     gates: j.gates,
+    spend: j.spend,
     runs: j.runs,
     runLines: j.runLines,
     warnings: normalizeWarnings(j.warnings),

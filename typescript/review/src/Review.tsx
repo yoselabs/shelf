@@ -376,6 +376,24 @@ function Top({ s }: { s: Shared }) {
   );
 }
 
+function LoweredRules({ rows }: { rows: ReviewSaid["lowered"] }) {
+  if (rows.length === 0) {
+    return null;
+  }
+  return (
+    <Section title="Old problems fixed" count={rows.length} note="These no longer count as known exceptions, so the rules are stricter now">
+      <Stack gap={3}>
+        {rows.map((r) => (
+          <Stack key={r.id} gap={1}>
+            <Text tone={r.tone}>{r.text}</Text>
+            {r.look ? <Text tone="warn">The test itself was changed too, so read it. {r.look}</Text> : null}
+          </Stack>
+        ))}
+      </Stack>
+    </Section>
+  );
+}
+
 function Reviewer({ said }: { said: ReviewSaid["reviewer"] }) {
   if (!said) {
     return null;
@@ -427,6 +445,7 @@ function Sections({ s }: { s: Shared }) {
         {said.silence ? <Text tone="muted">{said.silence}</Text> : null}
         <Reviewer said={said.reviewer} />
       </Section>
+      <LoweredRules rows={said.lowered} />
     </>
   );
 }

@@ -117,6 +117,7 @@ export interface ReviewSaid {
   smallRisks: RiskRow[];
   changes: ChangeRow[];
   silence: string | null;
+  lowered: { id: string; text: string; look: string; tone: Tone | undefined }[];
   reviewer: { said: string; note: string; unread: string[]; tone: Tone | undefined } | null;
   about: { id: string; label: string; value: string }[];
   before: { id: string; text: string; at: number }[];
@@ -638,6 +639,12 @@ export function reviewSaid(view: FeatureView, visit: Visit): ReviewSaid {
     changes: changeRows(view),
     silence: silenceOf(view),
     reviewer: reviewerSaid(view),
+    lowered: (view.lowered ?? []).map((l, i) => ({
+      id: `${l.record}:${i}`,
+      text: l.plain ? l.text : `${l.text} (this is not a plain fix of an old problem, so it is yours to decide)`,
+      look: l.look ?? "",
+      tone: l.plain ? undefined : ("warn" as const),
+    })),
     about: aboutOf(view),
     before: (view.review?.comments ?? []).map((c) => ({ id: c.id, text: c.text, at: c.at })),
   };

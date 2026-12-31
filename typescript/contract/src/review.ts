@@ -36,7 +36,7 @@ export interface Point {
 export interface FeatureTask {
   key: string;
   title: string;
-  state: "waiting" | "ready" | "running" | "parked" | "merged" | "deferred";
+  state: "waiting" | "ready" | "built" | "running" | "parked" | "merged" | "deferred";
   serves: string[];
   cost?: number | null | undefined;
 }
@@ -84,6 +84,13 @@ export interface ReviewFinding {
   line: number;
 }
 
+export interface Lowered {
+  record: string;
+  text: string;
+  plain: boolean;
+  look?: string | undefined;
+}
+
 export type ReviewState = "off" | "none" | "running" | "done" | "unavailable";
 
 export type CommentType = "fix" | "change";
@@ -120,6 +127,7 @@ export interface FeatureView {
   reviewVerdict?: "approve" | "request_changes" | "" | undefined;
   reviewNote?: string | undefined;
   reviewUnread?: string[] | undefined;
+  lowered?: Lowered[] | undefined;
   review?: { comments: ReviewComment[]; waivers: Waiver[] } | undefined;
   approved?: boolean | undefined;
   merge_help?: string[] | undefined;
