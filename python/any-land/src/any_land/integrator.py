@@ -4,7 +4,7 @@ import time
 from typing import TYPE_CHECKING, assert_never
 
 import process_lock
-from git_porcelain import MissingRevision, RealRepo, RefMoved, RefUpdated
+from git_porcelain import MissingRevision, RealRepo, RefMoved, RefUpdated, hardened_env
 
 from any_land import policy as policy_module
 from any_land.fullcheck import full_check
@@ -52,7 +52,7 @@ class Integrator:
         self.source = source
         clone = root / "clone"
         clone.mkdir(parents=True, exist_ok=True)
-        repo = RealRepo(clone, ambient=ambient, identity=identity)
+        repo = RealRepo(clone, ambient={**ambient, **hardened_env(ambient)}, identity=identity)  # a check runs task code beside the clone
         if not (clone / "HEAD").exists():
             repo.run(clone, "init", "--bare", "-q")
         self.work = Work(root, clone, repo, checks, FeatureLog(root), time.time)
