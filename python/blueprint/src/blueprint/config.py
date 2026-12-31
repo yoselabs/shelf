@@ -56,6 +56,7 @@ class UnitConfig:
     paths: tuple[str, ...] = ()
     rest: bool = False
     reads: tuple[str, ...] = ()
+    observe: bool = False
 
 
 @dataclass(frozen=True)
@@ -304,7 +305,7 @@ def _gate(t: Table) -> GateConfig:
 
 
 def _unit(t: Table) -> UnitConfig:
-    return UnitConfig(t.texts("paths"), t.flag("rest"), t.texts("reads"))
+    return UnitConfig(t.texts("paths"), t.flag("rest"), t.texts("reads"), t.flag("observe"))
 
 
 def _test_table(t: Table) -> TestConfig:

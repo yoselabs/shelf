@@ -1,0 +1,1 @@
+- The open recorder's reads log carries a `p` line per started program: working directory, program and its first arguments (the `s` lines are unchanged).

@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 
 from gate_runner.receipts import execution_key
 
+from blueprint import gate_observed
 from blueprint.config import UnitConfig, tool
 from blueprint.gate_references import References, references
 from blueprint.model import as_strs, toml_table
@@ -35,6 +36,7 @@ class Unit:
     name: str
     paths: tuple[str, ...]
     reads: tuple[str, ...] = ()
+    observe: bool = False
 
 
 @dataclass(frozen=True)
@@ -141,12 +143,12 @@ def _declared_units(repo: Path, declared: dict[str, UnitConfig], roots: tuple[st
         elif is_rest:
             rest_name, rest_paths = name, expanded
         else:
-            units.append(Unit(name, tuple(expanded), spec.reads))
+            units.append(Unit(name, tuple(expanded), spec.reads, spec.observe))
     if rest_name:
         claimed = {p for u in units for p in u.paths} | set(rest_paths)
         owned = sorted({*rest_paths, *_unclaimed(repo, roots, claimed)})
         if owned:
-            units.append(Unit(rest_name, tuple(owned), declared[rest_name].reads))
+            units.append(Unit(rest_name, tuple(owned), declared[rest_name].reads, declared[rest_name].observe))
     return sorted(units, key=lambda u: u.name), problems
 
 
@@ -183,7 +185,8 @@ def uncovered_test_folders(repo: Path, config: Config) -> list[str]:
 
 
 class Reader:
-    def __init__(self) -> None:
+    def __init__(self, cache: Path | None = None) -> None:
+        self.cache = cache
         self._bytes: dict[Path, bytes] = {}
         self._parsed: dict[Path, tuple[tuple[tuple[str, ...], ...], bool]] = {}
         self._project: dict[Path, str] = {}
@@ -321,10 +324,22 @@ def with_settings(plan: str, settings: Config) -> str:
     return "".join(f"{path}\t{key}-{digest}\n" if key else f"{path}\t\n" for path, _, key in lines if path)
 
 
-def keys(repo: Path, config: Config, *, env: Mapping[str, str] | None = None) -> dict[str, str]:
-    reader = Reader()
+def keys(repo: Path, config: Config, *, env: Mapping[str, str] | None = None, cache: Path | None = None) -> dict[str, str]:
+    reader = Reader(cache)
     execution = execution_key(repo, {**(env or {}), **config.env})
     return {unit.name: key(repo, unit, reader, config, execution=execution) for unit in config.units}
+
+
+def static_keys(repo: Path, config: Config, *, env: Mapping[str, str] | None = None) -> dict[str, str]:
+    reader = Reader()
+    execution = execution_key(repo, {**(env or {}), **config.env})
+    found: dict[str, str] = {}
+    for unit in config.units:
+        try:
+            found[unit.name] = _static(repo.resolve(), unit, reader, config, execution=execution)[0]
+        except (OSError, UnicodeError, ValueError):
+            found[unit.name] = ""
+    return found
 
 
 def read_files(repo: Path, glob: str) -> list[Path]:
@@ -339,16 +354,31 @@ def _files_glob(glob: str) -> str:
     return f"{glob}/*" if glob.endswith("**") else glob
 
 
-def key(repo: Path, unit: Unit, reader: Reader | None = None, config: Config | None = None, *, execution: str | None = None) -> str:
+def key(
+    repo: Path,
+    unit: Unit,
+    reader: Reader | None = None,
+    config: Config | None = None,
+    *,
+    execution: str | None = None,
+) -> str:
     repo = repo.resolve()
     try:
-        return _unit_digest(repo, unit, reader, config, execution=execution)
+        static, reasons = _static(repo, unit, reader, config, execution=execution)
     except (OSError, UnicodeError, ValueError) as exc:
         logging.getLogger(__name__).warning("unit %s always runs: cannot parse/read inputs in %s: %s", unit.name, repo, exc)
         return UNCACHED + uuid.uuid4().hex[: 32 - len(UNCACHED)]
+    if not reasons:
+        return static
+    cache = reader.cache if reader is not None else None
+    seen = gate_observed.load(cache, unit.name, static) if unit.observe and cache is not None else None
+    if seen is not None:
+        return gate_observed.digest(repo, static, seen)
+    logging.getLogger(__name__).warning("unit %s always runs: %s", unit.name, reasons[0])
+    return UNCACHED + uuid.uuid4().hex[: 32 - len(UNCACHED)]
 
 
-def _unit_digest(repo: Path, unit: Unit, reader: Reader | None, config: Config | None, *, execution: str | None) -> str:
+def _static(repo: Path, unit: Unit, reader: Reader | None, config: Config | None, *, execution: str | None) -> tuple[str, list[str]]:
     reader = reader or Reader()
     config = config or read_config(repo)
     own = [f for p in unit.paths for f in _files(repo, p)]
@@ -357,9 +387,6 @@ def _unit_digest(repo: Path, unit: Unit, reader: Reader | None, config: Config |
     read = sorted({f for glob in unit.reads for f in read_files(repo, glob)})
     code = reached(repo, starts, reader)
     reasons = sorted({reason for file in code for reason in reader.references(repo, file).unresolved})
-    if reasons:
-        logging.getLogger(__name__).warning("unit %s always runs: %s", unit.name, reasons[0])
-        return UNCACHED + uuid.uuid4().hex[: 32 - len(UNCACHED)]
     beside = sorted(
         f
         for py in sorted(code - set(starts))
@@ -385,7 +412,7 @@ def _unit_digest(repo: Path, unit: Unit, reader: Reader | None, config: Config |
         message = f"pyproject.toml: {exc}"
         raise ValueError(message) from exc
     digest.update(project.encode())
-    return digest.hexdigest()[:32]
+    return digest.hexdigest()[:32], reasons
 
 
 def identity_hash(data: bytes) -> str:

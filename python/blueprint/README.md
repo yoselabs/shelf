@@ -219,6 +219,12 @@ including subprocess tracing; consumers need no additional coverage configuratio
 
 The key of a unit hashes its files, every first-party module they import (found by reading the imports), the `conftest.py` above them, the `reads` files,
 `uv.lock` and the dependency and pytest/coverage parts of `pyproject.toml`. An import it cannot see (`importlib` with a computed name) goes in `reads`.
+A unit whose tests read a file by a computed path (`(root / name).read_text()`) cannot be keyed by that scan and runs every time. `observe = true` on the unit
+lets it key on what its own last passing run opened instead: the run goes under gate-runner's open recorder, and its files, listed folders and the repository
+paths it handed to programs it started are saved beside the coverage data. The unit's key is then its static key plus the content of those, so it is skipped
+only when nothing it read changed and no code it reaches changed. A run that wrote into the repository, started a program inside it, or left `git status`
+different leaves no record and the unit keeps running (the reason is printed). Not seen: reads by programs started without the recorder's environment, by non-Python
+programs of files their arguments do not name, `stat`/`exists` checks and untracked files.
 Do not define your own `test` recipe: `gate.recipe-shadowing` fails it unless an `[[override]]` says why (ADR 0033).
 
 `blueprint gate test-all` normally runs `gate test` over every suite and mark with suite receipts ignored: one runner, one plan shape, one queue for the

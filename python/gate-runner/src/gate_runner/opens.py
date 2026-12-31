@@ -16,7 +16,7 @@ _log = os.environ.get("GATE_OPENS_LOG")
 _roots = tuple(r.rstrip("/") + "/" for r in os.environ.get("GATE_READS_ROOT", "").split(os.pathsep) if r)
 _n = {"open": 0, "spawn": 0}
 _SPAWN = {"subprocess.Popen", "os.posix_spawn", "os.fork", "os.system"}
-_seen = {"r": set(), "d": set(), "s": set()}
+_seen = {"r": set(), "d": set(), "s": set(), "p": set()}
 
 
 def _inside(path):
@@ -36,6 +36,13 @@ def _spawned(event, args):
     exe, argv = args[0], args[1]
     argv = [os.fsdecode(a) for a in argv][1:5] if isinstance(argv, (list, tuple)) else []
     return f"{os.fsdecode(exe) if exe else ''}\\t{' '.join(argv)}"
+
+
+def _launched(event, args):
+    cwd = args[2] if event == "subprocess.Popen" and len(args) > 2 and args[2] else os.getcwd()
+    exe, argv = args[0], args[1]
+    argv = [os.fsdecode(a) for a in argv][1:9] if isinstance(argv, (list, tuple)) else []
+    return f"{os.fsdecode(cwd)}\t{os.fsdecode(exe) if exe else ''}\t{' '.join(argv)}"
 
 
 def _importing():
@@ -62,6 +69,7 @@ def _hook(event, args):
         if _roots and event != "os.fork":
             try:
                 _seen["s"].add(_spawned(event, args))
+                _seen["p"].add(f"{os.getcwd()}\tsh\t-c" if event == "os.system" else _launched(event, args))
             except (TypeError, ValueError, IndexError) as exc:
                 sys.stderr.write(f"gate opens: cannot decode spawn; using unknown command: {exc}\\n")
                 _seen["s"].add("?\\t")
