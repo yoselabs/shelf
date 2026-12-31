@@ -74,7 +74,7 @@ gate = "blueprint.dockerfile_safety"
 [[role]]
 role = "hooks"
 tool = "prek hook per commit on staged Dockerfiles: hadolint"
-install = ".pre-commit-config.yaml local hook, id hadolint / language: system / entry hadolint / files: (^|/)(Dockerfile|Containerfile)|\\.Dockerfile$"
+install = ".config/pre-commit-config.yaml local hooks, ids hadolint and dockerfmt / language: system / entries hadolint and dockerfmt --check -n / files: (^|/)(Dockerfile|Containerfile)|\\.Dockerfile$ / exclude: \\.dockerignore$ (keep Dockerfile.<suffix> images selected)"
 config = [{ path = ".pre-commit-config.yaml", contains = "hadolint" }]
 
 

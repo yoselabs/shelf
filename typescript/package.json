@@ -33,7 +33,9 @@
     "overrides": {
       "@shelf/ui-contract": "workspace:*",
       "@shelf/ui-briefing": "workspace:*",
-      "@shelf/ui-hold": "workspace:*"
+      "@shelf/ui-hold": "workspace:*",
+      "@shelf/ui-feature": "workspace:*",
+      "@shelf/ui-review": "workspace:*"
     }
   }
 }

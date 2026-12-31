@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from blueprint import beads_sync as task_hooks
-from blueprint import hook_config
+from blueprint import dockerfile_hooks, hook_config
 from blueprint.fix import Fix
 from blueprint.model import check, failing, not_applicable, passing
 
@@ -246,3 +246,31 @@ def entry_is_the_recipe(ctx: Context) -> Finding:
             "run `blueprint apply` (it writes the recipe's entry), or restore it by hand",
         )
     return passing("the recipe-owned hook entries are the recipe's")
+
+
+def repaired_dockerfile_hooks(config: str) -> str:
+    result = config
+    start = len(config)
+    for hook in reversed(hooks_in(config)):
+        start -= len(hook.text)
+        if re.search(r"\b(?:hadolint|dockerfmt)\b", hook.id + " " + hook.entry):
+            result = result[:start] + dockerfile_hooks.exclude_ignores(hook.text) + result[start + len(hook.text) :]
+    return result
+
+
+def _repair_dockerfile_hooks(ctx: Context) -> Fix:
+    return Fix(edits={hook_config.locate(ctx.repo): repaired_dockerfile_hooks})
+
+
+@check(
+    "hooks.dockerfiles-only",
+    "hadolint and dockerfmt hooks exclude Dockerfile-specific ignore files",
+    fix=_repair_dockerfile_hooks,
+)
+def dockerfiles_only(ctx: Context) -> Finding:
+    config = hook_config.read(ctx)
+    if config is None:
+        return not_applicable(_NONE)
+    if repaired_dockerfile_hooks(config) != config:
+        return failing("a Dockerfile hook also selects *.dockerignore", "run blueprint apply to exclude *.dockerignore")
+    return passing("Dockerfile hooks exclude *.dockerignore")

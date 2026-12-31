@@ -26,6 +26,73 @@ _replay_scratch = pytest.fixture(autouse=True)(isolate_replay_scratch)
 PASS = "apply: verify: gate.clean-clone: fresh-clone gate passed in 3s (budget 10s)"
 
 
+@pytest.mark.parametrize("hook_exit", [0, 1])
+def test_trial_stages_apply_changes_and_runs_consumer_commit_hooks_even_after_a_clone_pass(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, hook_exit: int
+) -> None:
+    shelf, root, wired = setup_trial(tmp_path, monkeypatch)
+    script = tmp_path / "engine.py"
+    script.write_text(
+        script.read_text().replace(
+            '    state.write_text("applied")',
+            '    pathlib.Path(".config").mkdir(exist_ok=True)\n'
+            '    pathlib.Path(".config/pre-commit-config.yaml").write_text("repos: []\\n")\n'
+            '    pathlib.Path("backend/Dockerfile.dockerignore").write_text(".git\\n")\n'
+            '    state.write_text("applied")',
+        )
+    )
+    prek = tmp_path / "prek"
+    prek.write_text(
+        f"#!{sys.executable}\nimport pathlib, subprocess, sys\n"
+        "assert sys.argv[1:] == ['run', '-c', '.config/pre-commit-config.yaml', '--hook-stage', 'pre-commit']\n"
+        "assert pathlib.Path('.config/pre-commit-config.yaml').read_text() == 'repos: []\\n'\n"
+        "staged = subprocess.check_output(['git', 'diff', '--cached', '--name-only'], text=True).splitlines()\n"
+        "assert 'backend/Dockerfile.dockerignore' in staged\n"
+        "assert 'backend/pyproject.toml' in staged\n"
+        "print('consumer commit hook verdict')\n"
+        f"sys.exit({hook_exit})\n"
+    )
+    prek.chmod(0o755)
+    record = cr.replay(shelf, "HEAD", consumers("a2kay"), root, wired)
+    result = record["consumers"]["a2kay"]
+    assert record["green"] is (hook_exit == 0)
+    hooks = next(step for step in result["steps"] if step["name"] == "commit-hooks")
+    assert hooks["exit"] == hook_exit
+    if hook_exit:
+        assert any("commit-hooks exit 1" in flag for flag in result["flags"])
+    assert run_git(root / "a2kay", "diff", "--cached", "--name-only") == ""
+
+
+@pytest.mark.parametrize("exclude", ["", r"    exclude: \.dockerignore$" + "\n"])
+@pytest.mark.parametrize("config", [".pre-commit-config.yaml", ".config/pre-commit-config.yaml"])
+def test_real_consumer_hooks_reject_ignore_files_unless_the_dockerfile_hook_excludes_them(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, exclude: str, config: str
+) -> None:
+    shelf, root, wired = setup_trial(tmp_path, monkeypatch)
+    lint = "import sys\nassert 'backend/Dockerfile.server' in sys.argv\nassert not any(f.endswith('.dockerignore') for f in sys.argv)\n"
+    hook = (
+        "repos:\n- repo: local\n  hooks:\n  - id: hadolint\n    name: image lint\n"
+        f"    entry: {sys.executable} backend/lint_image.py\n    language: system\n"
+        "    files: (^|/)(Dockerfile|Containerfile)|\\.Dockerfile$\n" + exclude
+    )
+    script = tmp_path / "engine.py"
+    script.write_text(
+        script.read_text().replace(
+            '    state.write_text("applied")',
+            '    pathlib.Path(".config").mkdir(exist_ok=True)\n'
+            f"    pathlib.Path({config!r}).write_text({hook!r})\n"
+            '    pathlib.Path("backend/Dockerfile.dockerignore").write_text(".git\\n")\n'
+            '    pathlib.Path("backend/Dockerfile.server").write_text("FROM scratch\\n")\n'
+            f'    pathlib.Path("backend/lint_image.py").write_text({lint!r})\n'
+            '    state.write_text("applied")',
+        )
+    )
+    record = cr.replay(shelf, "HEAD", consumers("a2kay"), root, wired)
+    assert record["green"] is bool(exclude), record["consumers"]["a2kay"]
+    hooks = next(step for step in record["consumers"]["a2kay"]["steps"] if step["name"] == "commit-hooks")
+    assert hooks["exit"] == (0 if exclude else 1), hooks
+
+
 def setup_trial(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, output: str = PASS, engine_mode: str = "ok"
 ) -> tuple[Path, Path, cr.Commands]:

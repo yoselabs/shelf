@@ -445,3 +445,40 @@ def test_unproven_harnesses_never_report_a_hold(kind: str) -> None:
     h.kind = kind
     h.evidence.denials.append(ev.Denied(tool=PARK_TOOL, input={}))
     assert parked(h, "x") is None
+
+
+def _assistant(mid: str, out: int, block: dict[str, object]) -> str:
+    usage = {"input_tokens": 10, "cache_read_input_tokens": 100, "cache_creation_input_tokens": 0, "output_tokens": out}
+    return json.dumps({"type": "assistant", "message": {"id": mid, "role": "assistant", "model": "m", "content": [block], "usage": usage}})
+
+
+def test_later_usage_snapshots_of_one_message_count_live_in_the_summary_and_agree_with_the_result() -> None:
+    harness = ClaudeHarness(env={})
+    lines = [
+        _assistant("m1", 2, {"type": "text", "text": "hi"}),
+        _assistant("m1", 250, {"type": "tool_use", "id": "t1", "name": "Bash", "input": {"command": "ls"}}),
+        _assistant("m2", 40, {"type": "text", "text": "done"}),
+        _assistant("m2", 60, {"type": "text", "text": "done."}),
+    ]
+    seen = [e for line in lines for e in harness.parse_line(line) if isinstance(e, ev.Tokens)]
+    assert sum(t.out or 0 for t in seen) == 250 + 60, "live output tokens are the latest count per message"
+    assert sum(t.in_ or 0 for t in seen) == 2 * 110, "input is counted once per message"
+    assert stream_usage(harness.evidence.steps)["output_tokens"] == 310
+    assert harness.evidence.requests == 2
+    final_usage: dict[str, Json] = {
+        "input_tokens": 20,
+        "cache_read_input_tokens": 200,
+        "cache_creation_input_tokens": 0,
+        "output_tokens": 310,
+    }
+    result: dict[str, Json] = {
+        "type": "result",
+        "subtype": "success",
+        "is_error": False,
+        "result": "done.",
+        "session_id": "s",
+        "usage": final_usage,
+    }
+    harness.parse_line(json.dumps(result))
+    summary = harness.summary(0, "", "", None, timed_out=False)
+    assert summary.res["tokens"] == tokens_of(final_usage), "the final outcome and the live events agree"

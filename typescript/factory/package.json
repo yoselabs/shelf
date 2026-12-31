@@ -7,7 +7,7 @@
     "dev": "vite --config ../vite.config.ts",
     "build": "vite build --config ../vite.config.ts",
     "typecheck": "tsc -p .",
-    "test": "echo no shell tests yet"
+    "test": "vitest run"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
@@ -17,9 +17,11 @@
     "@shelf/ui-compare": "workspace:*",
     "@shelf/ui-contract": "workspace:*",
     "@shelf/ui-cost": "workspace:*",
+    "@shelf/ui-feature": "workspace:*",
     "@shelf/ui-floor": "workspace:*",
     "@shelf/ui-hold": "workspace:*",
     "@shelf/ui-landing": "workspace:*",
+    "@shelf/ui-review": "workspace:*",
     "@shelf/ui-stages": "workspace:*",
     "@shelf/ui-status": "workspace:*",
     "@shelf/ui-ticket": "workspace:*",
@@ -31,6 +33,8 @@
   "devDependencies": {
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
-    "typescript": "^5.7.0"
+    "typescript": "^5.7.0",
+    "vitest": "^5.1.2",
+    "jsdom": "^31.3.0"
   }
 }

@@ -6,7 +6,7 @@
       "project": ["src/**/*.{ts,tsx}"]
     },
     "*": {
-      "entry": ["src/*.test.ts"],
+      "entry": ["src/*.test.{ts,tsx}"],
       "project": ["src/**/*.ts"]
     }
   }

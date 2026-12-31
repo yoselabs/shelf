@@ -30,8 +30,11 @@ import type { Lane } from "@shelf/ui-contract";
 import { must } from "@shelf/ui-contract/must";
 import { landingFixture, landingNow } from "@shelf/ui-landing/src/fixture";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { cards, costs, lanes, needRuns, questions, queue, slots, waitingRuns } from "./fixture";
-import { fetchSnapshot, type Snapshot, sendIntent, subscribe } from "./live";
+import { type Data, SampleBanner, Unreachable, useSnapshot } from "./connection";
+import { type Features, FeaturesTab, useFeatures } from "./features";
+import { waitingRuns } from "./fixture";
+import { sendIntent } from "./live";
+import { dataMode, showApp } from "./source";
 import { TicketMenu, TicketView } from "./TicketView";
 
 const laneForStop = (stop: string): Lane => {
@@ -59,9 +62,6 @@ if (!seen.get("T-101")) {
 }
 
 type Notify = (text: string) => void;
-
-type Data = Snapshot & { live: boolean };
-const sample: Data = { live: false, cards, slots, queue, lanes, questions, needRuns, costs, tickets: {}, statuses: {} };
 
 const _LANES = [
   { id: "ready", title: "Ready", color: "#7f8799" },
@@ -498,7 +498,9 @@ function Workspace({
   onWarning,
   onAnswer,
   goto,
+  features,
 }: {
+  features: Features;
   view: string;
   pick?: string | undefined;
   notify: Notify;
@@ -531,6 +533,7 @@ function Workspace({
           />
         )}
         {view === "floor" && <TimelineView day={day} onOpen={openRun} data={data} />}
+        {(view === "features" || view === "review") && <FeaturesTab view={view} features={features} goto={goto} notify={notify} />}
         {view === "trials" && <Trials day={day} notify={notify} data={data} />}
       </div>
       {st.open && <button type="button" className="scrim" aria-label="close the drawer" tabIndex={-1} onClick={close} />}
@@ -638,22 +641,6 @@ function Capacity({ onOpen, data }: { onOpen: (id: string) => void; data: Data }
   );
 }
 
-function useSnapshot(): Data {
-  const [data, setData] = useState<Data>(sample);
-  useEffect(() => {
-    let stop = (): void => undefined;
-    void fetchSnapshot().then((s) => {
-      if (!s) {
-        return;
-      }
-      setData({ ...s, live: true });
-      stop = subscribe((n) => setData({ ...n, live: true }));
-    });
-    return () => stop();
-  }, []);
-  return data;
-}
-
 function useToast(): [string, Notify] {
   const [toast, setToast] = useState("");
   const notify: Notify = (t) => {
@@ -723,7 +710,9 @@ function warningHandler(
 
 export function App() {
   const [top, setTop] = useState("briefing");
-  const data = useSnapshot();
+  const mode = dataMode();
+  const features = useFeatures(mode);
+  const [data, conn] = useSnapshot();
   const [toast, notify] = useToast();
   const [demo] = useState<Day>(() => sampleDay(Date.now() / 1000));
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -747,8 +736,12 @@ export function App() {
     notify(`Answered "${answer}". Sample data: nothing was sent.`);
   }
   const onWarning = warningHandler(data, notify, (id, m) => setDismissed((d) => ({ ...d, [id]: m })));
+  if (!showApp(mode, conn)) {
+    return <Unreachable conn={conn} />;
+  }
   return (
     <>
+      {mode === "demo" && <SampleBanner />}
       <Header data={data} day={day} needs={needs.length} off={rankWarnings(day.warnings).length} goHome={() => setTop("briefing")} />
       <Tabs.Root className="tabs" value={top} onValueChange={(v) => setTop(String(v))}>
         <Tabs.List className="tablist">
@@ -757,6 +750,12 @@ export function App() {
           </Tabs.Tab>
           <Tabs.Tab className="tab" value="floor">
             🏭 Floor
+          </Tabs.Tab>
+          <Tabs.Tab className="tab" value="features">
+            🧩 Features
+          </Tabs.Tab>
+          <Tabs.Tab className="tab" value="review">
+            🔍 Review
           </Tabs.Tab>
           <Tabs.Tab className="tab" value="trials">
             🧪 Trials
@@ -772,6 +771,7 @@ export function App() {
           onWarning={onWarning}
           onAnswer={onAnswer}
           goto={setTop}
+          features={features}
         />
       </Tabs.Root>
       {toast && (

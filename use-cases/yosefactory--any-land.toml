@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "yosefactory"
+software = "any-land"
+why = "yosefactory's factory runs many agents on one feature at once; their finished commits must land on one feature branch without a person, each checked before the branch moves, and a failure must come back as work rather than a stuck branch."
+needs = "A merge queue over a local clone: submit commits, merge onto the tip, quick check per round and a coalesced full check, compare-and-swap branch move, candidate commits for conflicts and reds, revert by new commit, completion only with a full-check receipt for the tip's tree. Never writes a remote."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"          # active | retired
