@@ -4,7 +4,7 @@ import hashlib
 import json
 import subprocess
 import sys
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import TYPE_CHECKING
 
@@ -19,6 +19,7 @@ from blueprint import (
     image_apply,
     init,
     mise_trust,
+    node_output_evidence,
     owner_rows,
     pinned_render,
     plan,
@@ -30,8 +31,10 @@ from blueprint import (
     tally,
     template,
     upgrade,
+    verification,
 )
 from blueprint import apply as row_fixes
+from blueprint.concerns.gate.gate_clone_output import clone_log_root
 from blueprint.model_walk import walk_cache
 from blueprint.profile import detect, load_state
 from blueprint.rendered_header import LEGACY_PART
@@ -46,6 +49,7 @@ if TYPE_CHECKING:
     from blueprint.tally import Row, Run
 
 _DIGEST_LENGTH = 12
+_AUDIT_PREFIX = "audit-"
 _WRITES = ("new", "stale")
 
 
@@ -125,6 +129,7 @@ def _facts(
     writes = [*writes, *(f"reconcile legacy part {name} [{_digest('', [diff], [])[:8]}]" for name, diff in legacy.items())]
     pins = verdict.pins
     drift = [line for line in verdict.drift if not _reconciled(line, list(legacy))]
+    drift += [step for step in node_output_evidence.plan(repo) if step.startswith("refuse ")]
     if isinstance(pins, tuple):
         writes = [*writes, f"shelf pins to {pins[1]} (migration {pins[0]})"]
     elif pins is not None:
@@ -230,7 +235,7 @@ def text(found: Status) -> str:
 
 
 def _blocked(line: str) -> bool:
-    return "reconcile then render" in line or line.lstrip().startswith("shelf pins: cannot be read")
+    return "reconcile then render" in line or line.lstrip().startswith(("shelf pins: cannot be read", "refuse build declaration"))
 
 
 def _pin_blocked(line: str) -> bool:
@@ -295,6 +300,8 @@ def as_json(found: Status) -> str:
 def judged(repo: Path, env: Mapping[str, str], *, audit: bool, concern: str | None, verdict: Verdict | None = None) -> predicted.Planned:
     judge_at = run_audit if audit else audit_run
     drift = (verdict or render_verdict(repo, env)).drift
+    if audit and (root := clone_log_root(repo)) is not None:
+        env = {**env, "GATE_LOG_ROOT": str(root)}
     return predicted.judge(
         repo, env, _taken(repo, drift), drift, lambda at, seen, memory: judge_at(at, concern=concern, env=dict(seen), memory=memory)
     )
@@ -333,6 +340,8 @@ def _reported(
         planned = judged(root, env, audit=audit, concern=concern, verdict=verdict)
     with progress.stage("plan", sink, ledger):
         found = build(root, env, planned.run, planned.fixable, verdict)
+        if audit:
+            found = replace(found, digest=_AUDIT_PREFIX + found.digest)
     sys.stdout.write((as_json(found) if as_json_ else text(found)) + "\n")
     if write:
         saved = report.write_concern if concern else report.write
@@ -352,7 +361,7 @@ def _drift_names(drift: Sequence[str], name: str) -> bool:
 
 
 def _uncommitted(repo: Path, drift: Sequence[str], writes: Sequence[str]) -> list[str]:
-    targets = (config.STATE_FILE,) if floor_adoption.MODULES_LABEL in writes else ()
+    targets = (config.STATE_FILE,) if floor_adoption.MODULES_LABEL in writes or node_output_evidence.pending(repo) else ()
     done = subprocess.run(
         ["git", "status", "--porcelain", "--untracked-files=no", "--", *_OWNED, *targets],
         cwd=repo,
@@ -387,27 +396,28 @@ def _apply_refusal(repo: Path, env: Mapping[str, str], dirty: Sequence[str], row
         return str(exc)
 
 
+def _approval_failure(run: Run, approved: str, current: str) -> str:
+    if verification.red_gate(run):
+        return f"verification failed: {verification.clone_line(run)}"
+    if approved != current:
+        return f"the plan changed since it was read (you approved {approved}, it is now {current}); run `blueprint` and read it again\n"
+    return ""
+
+
 def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
     repo = repo.resolve()
     if line := mise_trust.diagnosis(repo, env):
         sys.stderr.write(f"apply: {line}\napply: nothing written\n")
         return mise_trust.EXIT
-    err = sys.stderr
     ledger: dict[str, float] = {}
-    for audit in (False, True):
-        with progress.stage("audit", err, ledger):
-            verdict = render_verdict(repo, env)
-            planned = judged(repo, env, audit=audit, concern=None, verdict=verdict)
-        with progress.stage("plan", err, ledger):
-            _, writes, drift, state, diffs, _ = _facts(repo, env, planned.run, planned.fixable, verdict)
-        now = _digest(state, writes, drift)
-        if digest == now:
-            break
-    else:
-        sys.stderr.write(
-            f"apply: the plan changed since it was read (you approved {digest}, it is now {now}); run `blueprint` and read it again\n"
-            "apply: nothing written\n"
-        )
+    with progress.stage("audit", sys.stderr, ledger):
+        verdict = render_verdict(repo, env)
+        planned = judged(repo, env, audit=digest.startswith(_AUDIT_PREFIX), concern=None, verdict=verdict)
+    with progress.stage("plan", sys.stderr, ledger):
+        _, writes, drift, state, diffs, _ = _facts(repo, env, planned.run, planned.fixable, verdict)
+    now = (_AUDIT_PREFIX if digest.startswith(_AUDIT_PREFIX) else "") + _digest(state, writes, drift)
+    if refused := _approval_failure(planned.run, digest, now):
+        sys.stderr.write(f"apply: {refused}apply: nothing written\n")
         return 2
     if stuck := [line.strip() for line in drift if _pin_blocked(line)]:
         sys.stderr.write(f"apply: refused as a whole: {'; '.join(stuck)}\napply: nothing written\n")

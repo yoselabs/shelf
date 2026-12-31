@@ -7,6 +7,8 @@ import subprocess
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+import stream_proc
+
 from blueprint import approvals, code_files, versions
 from blueprint.concerns.mise import tool_pins
 from blueprint.floor import judge as floor_judge
@@ -41,12 +43,11 @@ def line(tool: str, version: str) -> str:
 
 
 def _installed_release(tool: str, env: Mapping[str, str], repo: Path) -> str | None:
-    done = subprocess.run(
+    done = stream_proc.completed_text(
         ["mise", "ls", "--installed", "--json", _KEYS.get(tool, tool)],
         cwd=repo,
         env={**env, **mise_tool.NO_AUTO_INSTALL},
         capture_output=True,
-        text=True,
         check=False,
         timeout=_TIMEOUT,
     )
@@ -87,18 +88,20 @@ def _moved_biome(repo: Path) -> list[str]:
             old = list(floor_biome.dependencies(json.loads((repo / name).read_text(encoding="utf-8"))))
         else:
             continue
-        if not old or all(found == floor_biome.VERSION for found in old):
+        accepts = floor_biome.accepts if base == floor_biome.PACKAGES else floor_biome.pinned
+        if not old or all(accepts(found) for found in old):
             continue
         text = (repo / name).read_text(encoding="utf-8")
         for found in old:
-            text = floor_biome.repinned(text, found)
+            if not accepts(found):
+                text = floor_biome.repinned(text, found)
         (repo / name).write_text(text, encoding="utf-8")
         written.append(name)
     return written
 
 
 def _relock(repo: Path, env: Mapping[str, str], argv: list[str]) -> str:
-    done = subprocess.run(argv, cwd=repo, env=dict(env), capture_output=True, text=True, check=False, timeout=_TIMEOUT)
+    done = stream_proc.completed_text(argv, cwd=repo, env=dict(env), capture_output=True, check=False, timeout=_TIMEOUT)
     return "" if done.returncode == 0 else f"`{' '.join(argv)}` failed: {(done.stderr or done.stdout).strip()[-500:]}"
 
 

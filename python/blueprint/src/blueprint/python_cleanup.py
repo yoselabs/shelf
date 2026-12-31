@@ -1,7 +1,8 @@
 from __future__ import annotations
 
-import subprocess
 from typing import TYPE_CHECKING
+
+import stream_proc
 
 from blueprint import comment_sources, docstring_consumption, toolchain
 from blueprint.tools import floor_ruff
@@ -14,7 +15,7 @@ _TIMEOUT = 1800.0
 
 
 def _cleanup_tool(repo: Path, argv: list[str]) -> None:
-    subprocess.run(argv, cwd=repo, capture_output=True, check=False, timeout=_TIMEOUT)
+    stream_proc.completed(argv, cwd=repo, capture_output=True, check=False, timeout=_TIMEOUT)
 
 
 def fix(repo: Path, files: list[str]) -> None:

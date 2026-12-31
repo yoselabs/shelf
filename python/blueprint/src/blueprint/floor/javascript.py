@@ -143,8 +143,13 @@ def _pinned_versions(judge: Judge, listed: list[str]) -> None:
         if path in floor_biome.PINS:
             pinned += [(path, found) for found in floor_biome.pins(toml_table(toml_file(judge.repo, path) or {}, "tools"))]
     for path, found in pinned:
-        if found != floor_biome.VERSION:
-            judge.refuse(path, f"{floor_biome.NAME}.version", f"is {found}, the floor pins {floor_biome.VERSION} exactly")
+        accepts = floor_biome.pinned if path in floor_biome.PINS else floor_biome.accepts
+        if not accepts(found):
+            judge.refuse(
+                path,
+                f"{floor_biome.NAME}.version",
+                f"is {found}, needs {floor_biome.VERSION} or a newer supported stable minimum",
+            )
 
 
 def judge_into(judge: Judge, known: Sequence[str] | None = None) -> None:

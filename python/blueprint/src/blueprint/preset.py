@@ -79,10 +79,18 @@ def _python_drift(folder: Path, reference_file: Path) -> list[str]:
     return versions + size_drift({"tool": {"shelf-size": toml_table(reference, "shelf-size")}}, consumer)
 
 
+def _unreadable(exc: Exception) -> int:
+    sys.stderr.write(f"rule-floor: unreadable config or reference ({exc}) -- CANNOT VERIFY, not a pass\n")
+    return 2
+
+
 def check(repo: Path, reference_file: Path | None = None) -> int:
     root = repo
     folder = repo / (python_folder(repo) or ".")
-    python = bool(code_files.listed(root, code_files.PYTHON))
+    try:
+        python = bool(code_files.listed(root, code_files.PYTHON))
+    except (ValueError, OSError) as exc:
+        return _unreadable(exc)
     if python and not (folder / "pyproject.toml").is_file():
         sys.stderr.write(f"rule-floor: no pyproject.toml at {folder} -- CANNOT VERIFY, not a pass\n")
         return 2
@@ -91,8 +99,7 @@ def check(repo: Path, reference_file: Path | None = None) -> int:
         if python:
             findings += _python_drift(folder, reference_file or REFERENCE)
     except (ValueError, OSError) as exc:
-        sys.stderr.write(f"rule-floor: unreadable config or reference ({exc}) -- CANNOT VERIFY, not a pass\n")
-        return 2
+        return _unreadable(exc)
     if not findings:
         sys.stdout.write(f"rule-floor: {root.name} stands on the floor\n")
         return 0

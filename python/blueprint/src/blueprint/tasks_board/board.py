@@ -12,6 +12,8 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import TYPE_CHECKING, Required, TypedDict
 
+import stream_proc
+
 from blueprint.tasks_board import listen
 
 if TYPE_CHECKING:
@@ -290,7 +292,7 @@ def respond(path: str, snapshot: Snapshot) -> tuple[int, str, bytes]:
 
 
 def bd_issues() -> list[_RoadmapIssue]:
-    done = subprocess.run(["bd", "list", "--all", "--json", "--limit", "0"], capture_output=True, text=True, check=True, timeout=120)
+    done = stream_proc.completed_text(["bd", "list", "--all", "--json", "--limit", "0"], capture_output=True, check=True, timeout=120)
     loaded: list[_RoadmapIssue] = json.loads(done.stdout)
     return loaded
 

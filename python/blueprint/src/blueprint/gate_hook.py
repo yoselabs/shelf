@@ -5,6 +5,8 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING
 
+import stream_proc
+
 from blueprint import code_files, comment_ban, gate_py, guard, owner_yes, preset, secret_scan, toolchain
 
 if TYPE_CHECKING:
@@ -16,11 +18,10 @@ _RUFF_TIMEOUT = 600
 
 
 def _staged(repo: Path) -> list[str]:
-    done = subprocess.run(
+    done = stream_proc.completed_text(
         ["git", "diff", "--cached", "--name-only", "--diff-filter=ACMR", "-z"],
         cwd=repo,
         capture_output=True,
-        text=True,
         check=False,
         timeout=_GIT_TIMEOUT,
     )
@@ -49,11 +50,10 @@ def _run_ruff(folder: Path, files: list[str]) -> int:
     judged = code_files.laid_out(files, folder)
     if not judged:
         return checked
-    done = subprocess.run(
+    done = stream_proc.completed_text(
         [*toolchain.for_stack("python").argv("ruff", folder), "format", "--check", "--no-force-exclude", *judged],
         cwd=folder,
         capture_output=True,
-        text=True,
         check=False,
         timeout=_RUFF_TIMEOUT,
     )

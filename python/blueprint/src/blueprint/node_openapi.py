@@ -6,6 +6,8 @@ import subprocess
 import sys
 from pathlib import Path
 
+import stream_proc
+
 from blueprint import approvals, protected
 from blueprint.profile import load_state
 
@@ -70,7 +72,7 @@ def _regenerate(root: Path, command: str) -> int:
     before = artifact.read_bytes()
     mode = artifact.stat().st_mode
     try:
-        done = subprocess.run(["pnpm", "run", "openapi"], cwd=root, check=False, timeout=TIMEOUT)
+        done = stream_proc.completed(["pnpm", "run", "openapi"], cwd=root, check=False, timeout=TIMEOUT)
         if done.returncode:
             sys.stderr.write(f"openapi: {artifact}: script failed ({done.returncode}); run `{command}`\n")
             return 1

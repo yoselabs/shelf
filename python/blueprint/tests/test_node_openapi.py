@@ -6,6 +6,7 @@ import tomllib
 from typing import TYPE_CHECKING
 
 import pytest
+from stream_proc.testing import popen_from_run
 
 from blueprint import node_openapi, render
 
@@ -52,6 +53,8 @@ def test_node_step_checks_generated_openapi_and_restores_the_tree(
         return subprocess.CompletedProcess(cmd, 1, "", "no base")
 
     monkeypatch.setattr(subprocess, "run", execute)
+    monkeypatch.setattr(subprocess, "Popen", popen_from_run(execute))
+
     assert node_openapi.check(repo.root, repo.root / "server") == expected
     after = {p.relative_to(repo.root): p.read_bytes() for p in repo.root.rglob("*") if p.is_file()}
     assert after == before
@@ -127,6 +130,7 @@ def test_removing_an_enrolled_openapi_pair_fails(
         config.write_text(config.read_text() + '\n[[approval]]\nreason = "retiring this API"\ncount = 1\n' + record)
     assert "server::openapi" not in tomllib.loads(render.parts(repo.root)[render.INPUTS_PART])
     monkeypatch.setattr(subprocess, "run", execute)
+    monkeypatch.setattr(subprocess, "Popen", popen_from_run(execute))
     assert node_openapi.removals(repo.root) == expected
     if expected:
         message = capsys.readouterr().err
@@ -161,6 +165,7 @@ def test_generator_failures_restore_the_artifact(
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
     monkeypatch.setattr(subprocess, "run", execute)
+    monkeypatch.setattr(subprocess, "Popen", popen_from_run(execute))
     assert node_openapi.check(repo.root, repo.root / "server") == 1
     assert artifact.read_bytes() == before
     assert "pnpm --dir server run openapi" in capsys.readouterr().err
@@ -185,6 +190,7 @@ def test_workspace_packages_have_independent_checks(repo: Repo, monkeypatch: pyt
         return subprocess.CompletedProcess(cmd, 0, "", "")
 
     monkeypatch.setattr(subprocess, "run", execute)
+    monkeypatch.setattr(subprocess, "Popen", popen_from_run(execute))
     assert [node_openapi.check(repo.root, repo.root / folder) for folder in ("client", "server")] == [1, 1]
     assert generated == [repo.root / "client", repo.root / "server"]
     for folder in ("client", "server"):

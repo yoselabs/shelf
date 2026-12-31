@@ -10,6 +10,8 @@ from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import stream_proc
+
 if TYPE_CHECKING:
     from collections.abc import Generator
 
@@ -29,7 +31,7 @@ def _trash(parent: Path) -> list[str]:
 def _delete_apart(paths: list[str]) -> None:
     quiet = subprocess.DEVNULL
     command = ["/bin/sh", "-c", _DELETE, "sh", *paths]
-    subprocess.run(command, stdin=quiet, stdout=quiet, stderr=quiet, start_new_session=True, check=False, timeout=60)
+    stream_proc.completed(command, stdin=quiet, stdout=quiet, stderr=quiet, start_new_session=True, check=False, timeout=60)
 
 
 def _lock_of(root: Path) -> Path:

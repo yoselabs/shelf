@@ -370,10 +370,7 @@
   },
   "overrides": [
     {
-      "includes": [
-        "**/__snapshots__/**",
-        "**/testdata/**"
-      ],
+      "includes": ["**/__snapshots__/**", "**/testdata/**"],
       "formatter": {
         "enabled": false
       },
@@ -382,10 +379,7 @@
       }
     },
     {
-      "includes": [
-        "**/*.cjs",
-        "**/*.cts"
-      ],
+      "includes": ["**/*.cjs", "**/*.cts"],
       "linter": {
         "rules": {
           "style": {

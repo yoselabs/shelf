@@ -7,6 +7,7 @@ import pytest
 from blueprint.compose_safety import check
 from blueprint.model_types import Override
 from blueprint.runner import orphan_override_notices
+from stream_proc.testing import popen_from_run
 
 from blueprint import compose_schema
 
@@ -77,6 +78,20 @@ def test_a_published_stage_does_not_borrow_the_last_stage_healthcheck(tmp_path: 
     out = _check(tmp_path)
     assert out.returncode == 1
     assert "scanner" in out.stdout
+
+
+@pytest.mark.parametrize(("service", "healthcheck", "code"), [("app", "HEALTHCHECK CMD true\n", 0), ("app", "", 1)])
+def test_a_deploy_compose_reads_health_from_the_dockerfile_beside_the_service(
+    tmp_path: Path, service: str, healthcheck: str, code: int
+) -> None:
+    for folder in ("backend", "frontend", "deploy"):
+        (tmp_path / folder).mkdir()
+    (tmp_path / "backend/pyproject.toml").write_text('[project]\nname = "app"\nversion = "0"\n')
+    (tmp_path / "frontend/package.json").write_text("{}\n")
+    (tmp_path / "backend/Dockerfile").write_text("FROM scratch\n" + healthcheck)
+    (tmp_path / "deploy/compose.yml").write_text(f"services:\n  {service}:\n    image: ghcr.io/org/app:${{IMAGE_TAG:?set}}\n")
+    out = _check(tmp_path)
+    assert out.returncode == code, out.stdout + out.stderr
 
 
 def test_a_separate_project_dockerfile_does_not_supply_health(tmp_path: Path) -> None:
@@ -156,6 +171,7 @@ def test_schema_checks_main_with_additions_without_loading_environment_files(tmp
 
     binary = _binary()
     monkeypatch.setattr(subprocess, "run", fake)
+    monkeypatch.setattr(subprocess, "Popen", popen_from_run(fake))
     assert compose_schema.check(tmp_path, ["compose.yml", "compose.local.yml"], command=["docker", "compose"], conftest=binary) == 0
     assert len(calls) == 1
     assert calls[0][-4:] == ["config", "--no-interpolate", "--no-env-resolution", "-q"]

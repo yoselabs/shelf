@@ -23,6 +23,8 @@ from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import stream_proc
+
 from blueprint.dep_audit import NOT_INSTALLED, Offline, mark_unjudged, problems
 from blueprint.model import as_tables
 
@@ -51,7 +53,7 @@ def advisories(report: dict[str, object], level: str) -> dict[tuple[str, str], s
 
 def audit(folder: Path) -> dict[str, object] | Offline:
     try:
-        done = subprocess.run(["pnpm", "audit", "--json"], cwd=folder, capture_output=True, text=True, check=False, timeout=TIMEOUT)
+        done = stream_proc.completed_text(["pnpm", "audit", "--json"], cwd=folder, capture_output=True, check=False, timeout=TIMEOUT)
     except subprocess.TimeoutExpired:
         return Offline("pnpm audit timed out")
     try:

@@ -1,26 +1,16 @@
 from __future__ import annotations
 
 import subprocess
-from dataclasses import dataclass, field
 from typing import TYPE_CHECKING
+
+from blueprint.model_walk import FileListing, listed_once
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 LS_FILES = ("ls-files", "-s", "-t", "-z", "--cached", "--others", "--exclude-standard")
+__all__ = ["FileListing"]
 _UNTRACKED = "?"
-
-
-@dataclass(frozen=True)
-class FileListing:
-    tracked: tuple[str, ...]
-    untracked: tuple[str, ...]
-    modes: dict[str, str]
-    blobs: dict[str, str] = field(default_factory=dict)
-
-    @property
-    def visible(self) -> tuple[str, ...]:
-        return self.tracked + self.untracked
 
 
 def parse(output: str) -> FileListing:
@@ -44,13 +34,21 @@ def under(paths: tuple[str, ...], folder: str) -> list[str]:
     return [p for p in paths if p == folder or p.startswith(f"{folder}/")]
 
 
-def tracked_python(repo: Path) -> list[str]:
+def read(repo: Path) -> FileListing | None:
     done = subprocess.run(
-        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", "*.py"],
+        ["git", *LS_FILES],
         cwd=repo,
         capture_output=True,
         text=True,
-        check=True,
+        errors="surrogateescape",
+        check=False,
         timeout=60.0,
     )
-    return sorted({p for p in done.stdout.split("\0") if p and (repo / p).is_file()})
+    return parse(done.stdout) if done.returncode == 0 else None
+
+
+def tracked_python(repo: Path) -> list[str]:
+    found = listed_once(repo, lambda: read(repo))
+    if found is None:
+        return []
+    return sorted(p for p in found.visible if p.endswith(".py") and (repo / p).is_file())

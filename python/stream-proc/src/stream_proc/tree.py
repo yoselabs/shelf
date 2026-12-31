@@ -66,14 +66,14 @@ def _hit(pid: int, sig: int, sent: _Sent) -> None:
     sent.call(sig, os.kill, pid)
 
 
-def _leads(p: subprocess.Popen[bytes]) -> bool:
+def _leads(p: subprocess.Popen[bytes] | subprocess.Popen[str]) -> bool:
     try:
         return os.getpgid(p.pid) == p.pid
     except OSError:
         return p.returncode is not None and p.pid not in own_ids()
 
 
-def _survivors(p: subprocess.Popen[bytes], *, led: bool, noted: dict[int, str]) -> list[int]:
+def _survivors(p: subprocess.Popen[bytes] | subprocess.Popen[str], *, led: bool, noted: dict[int, str]) -> list[int]:
     ours = own_ids()
     if not proctable.has_table():
         return [p.pid] if led and proctable.group_alive(p.pid) else []
@@ -88,11 +88,11 @@ def _survivors(p: subprocess.Popen[bytes], *, led: bool, noted: dict[int, str]) 
     return sorted(live - ours)
 
 
-def stop_tree(p: subprocess.Popen[bytes], *, grace: float = 5.0, prove: float = 2.0) -> tuple[int, ...]:
+def stop_tree(p: subprocess.Popen[bytes] | subprocess.Popen[str], *, grace: float = 5.0, prove: float = 2.0) -> tuple[int, ...]:
     return stop_tree_report(p, grace=grace, prove=prove).survivors
 
 
-def stop_tree_report(p: subprocess.Popen[bytes], *, grace: float = 5.0, prove: float = 2.0) -> StopReport:
+def stop_tree_report(p: subprocess.Popen[bytes] | subprocess.Popen[str], *, grace: float = 5.0, prove: float = 2.0) -> StopReport:
     sent = _Sent()
     try:
         survivors = _stop(p, grace, prove, sent)
@@ -101,7 +101,7 @@ def stop_tree_report(p: subprocess.Popen[bytes], *, grace: float = 5.0, prove: f
     return sent.report(survivors)
 
 
-def _stop(p: subprocess.Popen[bytes], grace: float, prove: float, sent: _Sent) -> tuple[int, ...]:
+def _stop(p: subprocess.Popen[bytes] | subprocess.Popen[str], grace: float, prove: float, sent: _Sent) -> tuple[int, ...]:
     led = _leads(p)
     rows = proctable.table()
     noted = {r.pid: r.start for r in proctable.descendants(p.pid, rows)}

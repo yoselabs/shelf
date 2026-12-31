@@ -11,6 +11,7 @@ from any_proc.testing import runnable_tool
 from blueprint.__main__ import main
 from blueprint.config import SettingsConfig
 from python.blueprint.tests.apply_support import apply_plan
+from stream_proc.testing import popen_from_run
 
 from blueprint import agents_docs, init, render
 
@@ -376,7 +377,7 @@ def test_git_timeout_after_writes_reports_the_completed_setup(setup_repo: Repo, 
         cwd: Path | None = None,
         env: Mapping[str, str] | None = None,
         capture_output: bool,
-        text: bool,
+        text: bool = True,
         check: bool,
         timeout: float | None = None,
         errors: str | None = None,
@@ -387,6 +388,7 @@ def test_git_timeout_after_writes_reports_the_completed_setup(setup_repo: Repo, 
         return original(argv, cwd=cwd, env=env, capture_output=capture_output, text=True, check=check, timeout=timeout, errors=errors)
 
     monkeypatch.setattr(init.subprocess, "run", query)
+    monkeypatch.setattr(subprocess, "Popen", popen_from_run(query))
     out = "\n".join(_written(repo.root, repo, hooks=True))
     assert ".config/pre-commit-config.yaml" in out
     assert "git hooks FAILED:" in out

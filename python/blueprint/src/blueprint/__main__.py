@@ -200,7 +200,7 @@ def _ratchet(args: argparse.Namespace) -> int:
         config.state(repo)[0].ratchets,
         dict(os.environ),
         lock_it=args.lock,
-        own=ratchet.Owned(own, gate_ratchets.base_measures(os.environ)),
+        own=ratchet.Owned(own, gate_ratchets.base_measures(repo, os.environ)),
     )
     sys.stdout.write("".join(f"{line}\n" for line in lines))
     return code
