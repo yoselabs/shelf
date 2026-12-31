@@ -12,6 +12,7 @@ from blueprint import (
     apply_transaction,
     approvals,
     biome_format,
+    compose_pins,
     coverage_lint,
     escape_ledger,
     floor_adoption,
@@ -219,9 +220,16 @@ def finish_writes(
     format_compose: Callable[[Context, Iterable[str]], str] = images_gate.format_written,
 ) -> int:
     repo = ctx.repo
-    if error := format_compose(ctx, noted.touched):
+    listed = ctx.listing()
+    if listed is None:
+        sys.stderr.write("apply: git cannot list Compose files for formatting\n")
+        return 1
+    composes = {name for name in listed.tracked if compose_pins.COMPOSE.search(name)}
+    newly_formatted = frozenset(composes - noted.touched)
+    if error := format_compose(ctx, sorted(composes | noted.touched)):
         sys.stderr.write(f"apply: {error}\n")
         return 1
+    noted.mark("images.format", newly_formatted)
     noted.mark("waivers.delete-unused", waiver_cleanup.write(repo, changes.deletions))
     noted.mark("hidden-files.delete-redundant", allow_cleanup.write(repo, changes.allows))
     said.extend(f"apply: {step}\n" for deletion in (*changes.deletions, *changes.allows) for step in deletion.steps)

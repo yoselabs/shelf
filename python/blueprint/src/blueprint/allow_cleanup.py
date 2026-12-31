@@ -77,12 +77,15 @@ def write(repo: Path, deletions: Sequence[Deletion]) -> frozenset[str]:
     for deletion in deletions:
         path = repo / deletion.path
         text = path.read_bytes().decode("utf-8")
-        keys = frozenset(deletion.ids)
+        present = as_table(tomllib.loads(text).get("allow"))
+        keys = frozenset(key for key in deletion.ids if key in present)
         if not keys <= observed.redundant | observed.unused:
             message = f"planned allow entries in {deletion.path} now hide files; plan again before deleting them"
             raise BlueprintError(message)
         cuts = _allow_cuts(text, keys)
         for table in deletion.tables:
+            if table.id not in keys:
+                continue
             if "".join(text[start:end] for start, end in cuts.get(table.id, [])) != table.text:
                 message = f"planned allow entry {table.id!r} in {deletion.path} changed since it was planned"
                 raise BlueprintError(message)

@@ -124,7 +124,7 @@ def test_the_init_waits_for_an_install_already_running_and_reuses_it(ws: Workspa
     assert ws.init().returncode == 0
     assert ws.init("--force").returncode == 0
     assert ws.calls().count("pnpm install --frozen-lockfile") == 2
-    lock = ws.repo.root / "ui" / ".node-install.lock"
+    lock = ws.repo.root / ".git" / "blueprint-node-install" / "ui" / "lock"
     lock.mkdir()
     (lock / "pid").write_text(str(os.getpid()))
     (ws.repo.root / "ui" / "node_modules" / ".blueprint-install").unlink()
