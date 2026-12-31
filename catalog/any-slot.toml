@@ -1,0 +1,10 @@
+# One MicroSoftware instance; its executable contract lives with the package.
+name = "any-slot"
+kind = "any-lib"
+tier = "T1"
+release = "any-slot-v0.1.0"
+capability = "A pool of reusable git checkouts for agent runs: slots made on demand, handed out only after the repository's cheap readiness command passed, a clean-tree rule on every release, leftovers saved on an explicit ask or left in place for a person (never silently), blame split between slot, commit and environment before a slot is replaced, work restorable into another slot after a pause or a kill."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "Ordered by the owner on 2026-12-31 (thread 'Build a slot management library'); design approved the same day. Built from yosefactory's slots.py and writers.py; yosefactory is not switched over yet. Draft: the full shelf gate has not run. Born candidate."
