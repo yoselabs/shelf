@@ -24,7 +24,7 @@ def bad_if(name: str, text: str) -> Callable[[Path], tuple[str, ...]]:
 
 
 def test_g1_red_leaves_the_branch_where_it_was(world: World) -> None:
-    world.integrator.open_feature("F")
+    world.open("F")
     before = world.tip("F")
     world.checks.rules["quick"] = bad_if("t_bad", "BAD")
     world.submit("F", "T1", world.task("T1", {"a.txt": "BAD\n"}))
@@ -34,7 +34,7 @@ def test_g1_red_leaves_the_branch_where_it_was(world: World) -> None:
 
 
 def test_g2_g3_tip_is_the_checked_commit_with_first_parent_trailers(world: World) -> None:
-    world.integrator.open_feature("F")
+    world.open("F")
     world.submit("F", "T1", world.task("T1", {"a.txt": "a\n"}))
     world.integrator.step(2000.0)
     tip = world.tip("F")
@@ -49,7 +49,7 @@ def test_g2_g3_tip_is_the_checked_commit_with_first_parent_trailers(world: World
 
 
 def test_g4_a_pair_that_fails_together_loses_the_later_half(world: World) -> None:
-    world.integrator.open_feature("F")
+    world.open("F")
 
     def together(path: Path) -> tuple[str, ...]:
         return ("t_pair",) if read(path, "a.txt") and read(path, "b.txt") else ()
@@ -66,7 +66,7 @@ def test_g4_a_pair_that_fails_together_loses_the_later_half(world: World) -> Non
 
 
 def test_g5_a_conflict_returns_a_candidate_and_leaves_the_tip(world: World) -> None:
-    world.integrator.open_feature("F")
+    world.open("F")
     world.submit("F", "T1", world.task("T1", {"app.txt": "from one\n"}))
     world.integrator.step(2000.0)
     tip = world.tip("F")
@@ -83,7 +83,7 @@ def test_g5_a_conflict_returns_a_candidate_and_leaves_the_tip(world: World) -> N
 
 
 def test_g6_one_round_takes_every_queued_task_and_a_busy_round_does_nothing(world: World) -> None:
-    world.integrator.open_feature("F")
+    world.open("F")
     world.submit("F", "T1", world.task("T1", {"a.txt": "a\n"}))
     world.submit("F", "T2", world.task("T2", {"b.txt": "b\n"}))
     events = world.integrator.step(2000.0)
@@ -93,7 +93,7 @@ def test_g6_one_round_takes_every_queued_task_and_a_busy_round_does_nothing(worl
 
 
 def test_g7_submitting_twice_is_one_submission_and_a_newer_head_supersedes(world: World) -> None:
-    world.integrator.open_feature("F")
+    world.open("F")
     sha = world.task("T1", {"a.txt": "a\n"})
     first = world.submit("F", "T1", sha)
     again = world.submit("F", "T1", sha)
@@ -106,7 +106,7 @@ def test_g7_submitting_twice_is_one_submission_and_a_newer_head_supersedes(world
 
 
 def test_g9_complete_needs_a_full_check_receipt_for_the_tips_tree(world: World) -> None:
-    world.integrator.open_feature("F")
+    world.open("F")
     world.submit("F", "T1", world.task("T1", {"a.txt": "a\n"}))
     world.integrator.step(2000.0)
     assert not world.integrator.status("F").complete
@@ -119,7 +119,7 @@ def test_g9_complete_needs_a_full_check_receipt_for_the_tips_tree(world: World) 
 
 
 def test_g10_held_paths_are_held_and_test_edits_are_flagged(world: World) -> None:
-    world.integrator.open_feature("F")
+    world.open("F")
     world.submit("F", "T1", world.task("T1", {"secrets/key.txt": "x\n"}))
     world.submit("F", "T2", world.task("T2", {".config/yose-integrate.toml": "enabled = false\n"}))
     world.submit("F", "T3", world.task("T3", {"tests/test_a.py": "x\n"}))
@@ -131,7 +131,7 @@ def test_g10_held_paths_are_held_and_test_edits_are_flagged(world: World) -> Non
 
 
 def test_g11_the_failure_report_is_kept_by_reference(world: World) -> None:
-    world.integrator.open_feature("F")
+    world.open("F")
     world.checks.rules["quick"] = bad_if("t_secret_looking_name", "BAD")
     world.submit("F", "T1", world.task("T1", {"a.txt": "BAD\n"}))
     world.integrator.step(2000.0)
@@ -141,7 +141,7 @@ def test_g11_the_failure_report_is_kept_by_reference(world: World) -> None:
 
 
 def test_g12_a_failure_that_passes_on_rerun_is_flaky_not_blamed(world: World) -> None:
-    world.integrator.open_feature("F")
+    world.open("F")
     state = {"n": 0}
 
     def once(path: Path) -> tuple[str, ...]:
@@ -156,7 +156,7 @@ def test_g12_a_failure_that_passes_on_rerun_is_flaky_not_blamed(world: World) ->
 
 
 def test_g13_the_integrator_has_no_remote_and_leaves_the_source_alone(world: World) -> None:
-    world.integrator.open_feature("F")
+    world.open("F")
     world.submit("F", "T1", world.task("T1", {"a.txt": "a\n"}))
     before = world.git("for-each-ref", "--format=%(refname) %(objectname)")
     world.integrator.step(2000.0)
@@ -165,7 +165,7 @@ def test_g13_the_integrator_has_no_remote_and_leaves_the_source_alone(world: Wor
 
 
 def test_a_break_that_only_the_full_check_sees_is_found_and_blocks_complete(world: World) -> None:
-    world.integrator.open_feature("F")
+    world.open("F")
 
     def full_rule(path: Path) -> tuple[str, ...]:
         return ("t_full",) if "x" in read(path, "b.txt") else ()
@@ -186,7 +186,7 @@ def test_a_break_that_only_the_full_check_sees_is_found_and_blocks_complete(worl
 
 
 def test_revert_is_refused_while_a_merged_dependent_stands(world: World) -> None:
-    world.integrator.open_feature("F")
+    world.open("F")
     world.submit("F", "T1", world.task("T1", {"a.txt": "a\n"}))
     world.submit("F", "T2", world.task("T2", {"b.txt": "b\n"}))
     world.integrator.step(2000.0)
@@ -197,7 +197,7 @@ def test_revert_is_refused_while_a_merged_dependent_stands(world: World) -> None
 
 
 def test_sync_merges_the_base_branch_and_reports_a_conflict(world: World) -> None:
-    world.integrator.open_feature("F")
+    world.open("F")
     world.submit("F", "T1", world.task("T1", {"a.txt": "a\n"}))
     world.integrator.step(2000.0)
     world.main_commit({"c.txt": "c\n"})
@@ -215,11 +215,11 @@ def test_sync_merges_the_base_branch_and_reports_a_conflict(world: World) -> Non
 def test_a_repository_that_does_not_enable_integration_is_refused(tmp_path: Path) -> None:
     other = make_world(tmp_path, dict(os.environ), policy=b"enabled = false\n")
     with pytest.raises(NotEnabledError):
-        other.integrator.open_feature("F")
+        other.open("F")
 
 
 def test_the_interval_and_quiet_rules_decide_when_the_full_check_runs(world: World) -> None:
-    world.integrator.open_feature("F")
+    world.open("F")
     world.submit("F", "T1", world.task("T1", {"a.txt": "a\n"}))
     world.integrator.step(2000.0)
     world.integrator.step(2100.0)
@@ -231,7 +231,7 @@ def test_the_interval_and_quiet_rules_decide_when_the_full_check_runs(world: Wor
 
 
 def test_a_second_driver_finding_the_round_lease_busy_is_told_so(world: World) -> None:
-    world.integrator.open_feature("F")
+    world.open("F")
     lease = process_lock.ProcessLock.acquire_exclusive(world.integrator.root / "round.lock", timeout=0.0)
     try:
         with pytest.raises(RoundBusyError):
@@ -241,7 +241,7 @@ def test_a_second_driver_finding_the_round_lease_busy_is_told_so(world: World) -
 
 
 def test_closing_a_feature_drops_its_candidates_and_refuses_new_work(world: World) -> None:
-    world.integrator.open_feature("F")
+    world.open("F")
     world.submit("F", "T1", world.task("T1", {"app.txt": "from one\n"}))
     world.integrator.step(2000.0)
     world.submit("F", "T2", world.task("T2", {"app.txt": "two\n"}))
@@ -254,7 +254,7 @@ def test_closing_a_feature_drops_its_candidates_and_refuses_new_work(world: Worl
 
 
 def test_outcome_events_say_which_commit_they_are_about(world: World) -> None:
-    world.integrator.open_feature("F")
+    world.open("F")
     sha = world.task("T1", {"a.txt": "a\n"})
     world.submit("F", "T1", sha)
     world.submit("F", "T2", world.task("T2", {"secrets/k": "x\n"}), n=1)
