@@ -343,7 +343,7 @@ def test_contract_export_must_exist_and_inline_type_import_is_accepted(tmp_path:
         "backend/src/contract.ts": "export type Reply = string;",
     }
     manifests = _parts()
-    manifests["backend/package.json"] = {"name": "@app/backend"}
+    manifests["backend/package.json"] = {"name": "@app/backend", "dependencies": {"hono": "*"}}
     assert ("node-part-contract", "frontend/src/main.ts") in _scan(tmp_path, sources, manifests)
     manifests["backend/package.json"] = {"name": "@app/backend", "exports": {"./contract": "./src/contract.js"}}
     sources["frontend/src/main.ts"] = 'import { type Reply } from "@app/backend/contract";'
