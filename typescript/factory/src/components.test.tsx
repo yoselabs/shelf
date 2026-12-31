@@ -92,6 +92,10 @@ const sample = (): Features => ({
 });
 const click = (el: Element | null | undefined) => act(() => (el as HTMLElement).click());
 const button = (text: string) => [...host.querySelectorAll("button")].find((b) => b.textContent?.startsWith(text));
+const openReview = () => {
+  click(host.querySelector(".k-item-head"));
+  click(button("Review the feature"));
+};
 
 test("the board opens the review page, and a waiver on the sample records nothing real", () => {
   const toasts: string[] = [];
@@ -100,7 +104,7 @@ test("the board opens the review page, and a waiver on the sample records nothin
     <FeaturesTab view={view} features={sample()} goto={(v) => goto(v)} notify={(t) => toasts.push(t)} />
   );
   render(tab("features"));
-  click(host.querySelector(".yfb-card"));
+  openReview();
   expect(goto).toHaveBeenCalledWith("review");
   render(tab("review"));
   expect(host.querySelector(".rv h1")?.textContent).toBe(reviewFixture.title);
@@ -134,7 +138,7 @@ test("a live feature loads from the server and a waiver is posted with the sessi
   vi.stubGlobal("fetch", fetchMock);
   const toasts: string[] = [];
   render(<Live notify={(t) => toasts.push(t)} />);
-  click(host.querySelector(".yfb-card"));
+  openReview();
   await flush();
   expect(host.querySelector(".rv h1")?.textContent).toBe(reviewFixture.title);
   click(button("Waive this promise"));
@@ -163,7 +167,7 @@ test("a refused intent says so instead of pretending", async () => {
   vi.stubGlobal("fetch", fetchMock);
   const toasts: string[] = [];
   render(<Live notify={(t) => toasts.push(t)} />);
-  click(host.querySelector(".yfb-card"));
+  openReview();
   await flush();
   click(button("Waive this promise"));
   const ta = host.querySelector<HTMLTextAreaElement>(".rv-compose textarea");
@@ -180,7 +184,7 @@ test("a refused intent says so instead of pretending", async () => {
 
 test("the notice for a missing feature list says nothing real is shown", () => {
   render(<FeaturesTab view="features" features={{ source: "down", cards: [] }} goto={() => undefined} notify={() => undefined} />);
-  expect(host.textContent).toContain("nothing real");
+  expect(host.textContent).toContain("Nothing real");
   render(<FeaturesTab view="review" features={{ source: "loading", cards: [] }} goto={() => undefined} notify={() => undefined} />);
   expect(host.textContent).toContain("Loading");
 });
@@ -207,7 +211,7 @@ test("send back posts the comments as one intent, and says when it was refused",
   vi.stubGlobal("fetch", fetchMock);
   const toasts: string[] = [];
   render(<Live notify={(t) => toasts.push(t)} />);
-  click(host.querySelector(".yfb-card"));
+  openReview();
   await flush();
   click([...host.querySelectorAll("button")].find((b) => b.textContent === "Comment"));
   const ta = host.querySelector<HTMLTextAreaElement>(".rv-compose textarea");
@@ -238,7 +242,7 @@ test("a new toast function does not reload the page and lose a comment being typ
   const fetchMock = serve({ "api/features/": reviewFixture });
   vi.stubGlobal("fetch", fetchMock);
   render(<Live notify={() => undefined} />);
-  click(host.querySelector(".yfb-card"));
+  openReview();
   await flush();
   click([...host.querySelectorAll("button")].find((b) => b.textContent === "Comment"));
   render(<Live notify={() => undefined} />);
@@ -285,7 +289,7 @@ test("a feature that changed since it was opened is said so, kept comments survi
   vi.stubGlobal("fetch", fetchMock);
   const toasts: string[] = [];
   render(<Live notify={(t) => toasts.push(t)} />);
-  click(host.querySelector(".yfb-card"));
+  openReview();
   await flush();
   click([...host.querySelectorAll("button")].find((b) => b.textContent === "Comment"));
   const ta = host.querySelector<HTMLTextAreaElement>(".rv-compose textarea");

@@ -1,7 +1,7 @@
 import { cardOf, type FeatureCard } from "@shelf/ui-contract/feature";
 import { must } from "@shelf/ui-contract/must";
-import type { FeatureView } from "@shelf/ui-contract/review";
-import { type FeatureBoard, featureBoard } from "@shelf/ui-feature";
+import type { FeatureTask, FeatureView } from "@shelf/ui-contract/review";
+import { Features as FeatureList } from "@shelf/ui-feature/Features";
 import { featureCards } from "@shelf/ui-feature/sample";
 import { type ReviewIntent, review } from "@shelf/ui-review";
 import { reviewFixture } from "@shelf/ui-review/sample";
@@ -15,6 +15,7 @@ type Review = NonNullable<FeatureView["review"]>;
 export interface Features {
   source: FeatureSource;
   cards: FeatureCard[];
+  tasks?: Record<string, FeatureTask[]> | undefined;
 }
 
 export function useFeatures(mode: DataMode): Features {
@@ -27,7 +28,9 @@ export function useFeatures(mode: DataMode): Features {
       return;
     }
     fetchFeatures()
-      .then((list) => setF({ source: featureSource(mode, "ok"), cards: list.map(cardOf) }))
+      .then((list) =>
+        setF({ source: featureSource(mode, "ok"), cards: list.map(cardOf), tasks: Object.fromEntries(list.map((v) => [v.id, v.tasks])) }),
+      )
       .catch(() => setF({ source: featureSource(mode, "failed"), cards: [] }));
   }, [mode]);
   return f;
@@ -42,16 +45,12 @@ function Notice({ source, text }: { source: FeatureSource; text?: string }) {
   );
 }
 
-function FeatureBoardView({ features, onOpen }: { features: Features; onOpen: (id: string) => void }) {
-  const el = useRef<HTMLDivElement>(null);
-  const cube = useRef<FeatureBoard | null>(null);
-  useEffect(() => {
-    if (el.current) {
-      cube.current = featureBoard(el.current, { cards: features.cards, onSelect: (c) => onOpen(c.id) });
-    }
-  }, [features, onOpen]);
-  return features.source === "live" || features.source === "sample" ? <div ref={el} /> : <Notice source={features.source} />;
-}
+const LIST_STATE: Record<FeatureSource, "ready" | "loading" | "failed"> = {
+  live: "ready",
+  sample: "ready",
+  loading: "loading",
+  down: "failed",
+};
 
 function withReview(v: FeatureView, f: (r: Review) => Review): FeatureView {
   return { ...v, review: f(v.review ?? { comments: [], waivers: [] }) };
@@ -243,5 +242,12 @@ export function FeaturesTab(props: { view: "features" | "review"; features: Feat
     setId(picked);
     props.goto("review");
   };
-  return <FeatureBoardView features={props.features} onOpen={open} />;
+  return (
+    <FeatureList
+      cards={props.features.cards}
+      tasks={props.features.tasks}
+      state={LIST_STATE[props.features.source] ?? "failed"}
+      onReview={open}
+    />
+  );
 }

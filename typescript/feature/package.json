@@ -7,9 +7,14 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@shelf/ui-contract": "github:yoselabs/shelf#ui-contract-v0.1.0&path:/ui/packages/contract"
+    "@shelf/ui-contract": "github:yoselabs/shelf#ui-contract-v0.1.0&path:/ui/packages/contract",
+    "@shelf/ui-kit": "github:yoselabs/shelf#ui-kit-v0.1.0&path:/typescript/kit"
   },
   "devDependencies": {
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
     "typescript": "^5.7.0",
     "vitest": "^5.1.2",
     "jsdom": "^31.3.0"
@@ -17,6 +22,11 @@
   "exports": {
     ".": "./src/index.ts",
     "./sample": "./src/sample.ts",
-    "./src/*.css": "./src/*.css"
+    "./src/*.css": "./src/*.css",
+    "./Features": "./src/Features.tsx"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
   }
 }
