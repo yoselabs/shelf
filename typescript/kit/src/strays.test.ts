@@ -26,8 +26,8 @@ const OLD_SCREENS = [
   "factory/src/connection.tsx",
   "factory/src/features.tsx",
 ];
-const SHEETS = import.meta.glob("../../*/src/*.css", { query: "?raw", import: "default", eager: true });
-const SCREENS = import.meta.glob("../../*/src/*.tsx", { query: "?raw", import: "default", eager: true });
+const SHEETS = import.meta.glob("../../*/src/**/*.css", { query: "?raw", import: "default", eager: true });
+const SCREENS = import.meta.glob("../../*/src/**/*.tsx", { query: "?raw", import: "default", eager: true });
 const named = (files: Record<string, string>): [string, string][] =>
   Object.entries(files)
     .map(([path, text]): [string, string] => [path.replace("../../", "").replace(/^\.\//, "kit/src/"), text])
@@ -44,7 +44,10 @@ test("no stylesheet is added outside the kit: a screen is built from kit parts",
 });
 
 test("kit styles take colours and type sizes from tokens only", () => {
-  const css = SHEETS["./kit.css"] ?? "";
+  const css = Object.entries(SHEETS)
+    .filter(([path]) => path.startsWith("./css/"))
+    .map(([, text]) => text)
+    .join("\n");
   expect(css.length).toBeGreaterThan(1000);
   const stray = css.split("\n").filter((line) => (COLOUR.test(line) && !line.includes("rgb(0 0 0 /")) || SIZE.test(line));
   expect(stray).toEqual([]);

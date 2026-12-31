@@ -27,11 +27,12 @@ const STATUS: Partial<Record<string, RunStatus>> = {
   stopped: { tone: "neutral", label: "Stopped" },
 };
 
-export function runStatus(run: RunLine, stuck: boolean): RunStatus {
-  if (stuck && run.position.stop === "stage") {
-    return { tone: "warn", label: "Silent" };
-  }
+export function runStatus(run: RunLine): RunStatus {
   return STATUS[run.position.stop] ?? { tone: "neutral", label: String(run.position.stop) };
+}
+
+export function silentStatus(run: RunLine): RunStatus {
+  return run.position.stop === "stage" ? { tone: "warn", label: "Silent" } : runStatus(run);
 }
 
 const stageLabel = (run: RunLine, id: string | undefined): string => run.workflow.stages.find((s) => s.id === id)?.label ?? id ?? "";

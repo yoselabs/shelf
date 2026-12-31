@@ -1,15 +1,13 @@
 // @vitest-environment jsdom
 
 import type { HoldQuestion } from "@shelf/ui-contract";
+import { stage } from "@shelf/ui-kit/testing";
 import { RunHead } from "@shelf/ui-work/RunHead";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import { Briefing, type BriefingProps } from "./Briefing";
 import { type Day, fullDay } from "./fixture";
 import { headline, home, nextUp, openNeeds } from "./model";
-
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const NOW = 1_800_000_000;
 const needs: HoldQuestion[] = [
@@ -26,17 +24,7 @@ const needs: HoldQuestion[] = [
   { id: "s1", run: "ogy-207", prompt: "may be stuck", options: ["Open"], kind: "stuck", since: NOW - 600 },
 ];
 
-let host: HTMLElement;
-let root: Root;
-beforeEach(() => {
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
-});
-afterEach(() => {
-  act(() => root.unmount());
-  host.remove();
-});
+const dom = stage();
 
 function mount(day: Day = fullDay(NOW), n: HoldQuestion[] = needs, more: Partial<BriefingProps> = {}) {
   const o = {
@@ -47,10 +35,10 @@ function mount(day: Day = fullDay(NOW), n: HoldQuestion[] = needs, more: Partial
     onUndo: vi.fn(),
     onTrials: vi.fn(),
   };
-  act(() => root.render(<Briefing day={day} needs={n} sinceLabel="23:40" {...o} {...more} />));
+  act(() => dom.root.render(<Briefing day={day} needs={n} sinceLabel="23:40" {...o} {...more} />));
   return o;
 }
-const all = (s: string, within: ParentNode = host) => [...within.querySelectorAll<HTMLElement>(s)];
+const all = (s: string, within: ParentNode = dom.host) => [...within.querySelectorAll<HTMLElement>(s)];
 const button = (text: string, within: ParentNode = document) => {
   const b = all("button, [role=radio]", within).find((x) => x.textContent?.startsWith(text));
   if (!b) {
@@ -65,7 +53,7 @@ const section = (title: string) => {
   }
   return s;
 };
-const unfold = (text: string, within: ParentNode = host) => {
+const unfold = (text: string, within: ParentNode = dom.host) => {
   const item = all(".k-item", within).find((i) => i.textContent?.includes(text));
   if (!item) {
     throw new Error(`no item ${text}`);
@@ -79,8 +67,8 @@ const titles = (title: string) => all(".k-item-title", section(title)).map((t) =
 
 test("the page opens with whose turn it is, in one or two sentences", () => {
   mount();
-  expect(host.querySelector("h1")?.textContent).toBe("2 things are waiting for you. 2 more runs are worth a look.");
-  expect(host.textContent).toContain("Since 23:40: 4 merged, 1 sent back.");
+  expect(dom.host.querySelector("h1")?.textContent).toBe("2 things are waiting for you. 2 more runs are worth a look.");
+  expect(dom.host.textContent).toContain("Since 23:40: 4 merged, 1 sent back.");
   expect(headline(0, 0, 3)).toBe("Nothing needs you. 3 runs are working.");
   expect(headline(0, 1, 3)).toBe("1 run is worth a look.");
   expect(headline(1, 0, 0)).toBe("1 thing is waiting for you.");
@@ -214,10 +202,10 @@ test("a sent answer stays in sight until the run moves on, and a failed gate is 
     options: ["Open", "Retry"],
     kind: "gate",
   };
-  act(() => root.render(<Briefing day={day} needs={[gate]} sinceLabel="23:40" {...o} />));
+  act(() => dom.root.render(<Briefing day={day} needs={[gate]} sinceLabel="23:40" {...o} />));
   const kept = all(".k-item", section("Your turn")).find((i) => i.textContent?.includes("You answered: Restart"));
   expect(kept?.textContent).toContain("Sent to the factory");
-  expect(host.querySelector("h1")?.textContent).toBe("2 things are waiting for you. 1 more run is worth a look.");
+  expect(dom.host.querySelector("h1")?.textContent).toBe("2 things are waiting for you. 1 more run is worth a look.");
   const failed = unfold("Gate failed: just check, exit 2.", section("Your turn"));
   expect(all("[role=radio]", failed)).toHaveLength(0);
   act(() => button("Run it again", failed).click());
@@ -228,7 +216,7 @@ test("a sent answer stays in sight until the run moves on, and a failed gate is 
     ...day,
     runs: day.runs.map((r) => (r.id === "shf-641" ? { ...r, position: { ...r.position, stop: "stage" as const } } : r)),
   };
-  act(() => root.render(<Briefing day={moved} needs={[gate]} sinceLabel="23:40" {...o} />));
+  act(() => dom.root.render(<Briefing day={moved} needs={[gate]} sinceLabel="23:40" {...o} />));
   expect(section("Your turn").textContent).not.toContain("You answered");
 });
 
@@ -240,7 +228,7 @@ test("a task already running is not listed again as next", () => {
 test("an empty day says so and draws no empty sections", () => {
   const day: Day = { ...fullDay(NOW), runs: [], warnings: [], queue: [], landed: [], sentBack: [], experiment: undefined, plans: [] };
   mount(day, []);
-  expect(host.querySelector("h1")?.textContent).toBe("Nothing needs you. Nothing is running.");
+  expect(dom.host.querySelector("h1")?.textContent).toBe("Nothing needs you. Nothing is running.");
   expect(all(".k-section-title")).toHaveLength(0);
 });
 
@@ -251,15 +239,15 @@ test("the run panel speaks the same words as home and asks before stopping", () 
     throw new Error("no run");
   }
   const onWarning = vi.fn((..._a: unknown[]) => undefined);
-  act(() => root.render(<RunHead run={run} warnings={day.warnings} now={NOW} onWarning={onWarning} />));
-  expect(host.textContent).toContain("Uses 3.2× the usual new tokens in Gate (1.9M of about 600k)");
-  expect(host.textContent).toContain("Gate, step 2 of 4, attempt 3");
-  act(() => button("Stop the run", host).click());
+  act(() => dom.root.render(<RunHead run={run} warnings={day.warnings} now={NOW} onWarning={onWarning} />));
+  expect(dom.host.textContent).toContain("Uses 3.2× the usual new tokens in Gate (1.9M of about 600k)");
+  expect(dom.host.textContent).toContain("Gate, step 2 of 4, attempt 3");
+  act(() => button("Stop the run", dom.host).click());
   expect(onWarning).not.toHaveBeenCalled();
   act(() => button("Stop the run", document.querySelector("[role=alertdialog]") as HTMLElement).click());
   expect(onWarning.mock.calls[0]?.slice(1)).toEqual(["real", "stop"]);
   const left = day.warnings.map((w) => ({ ...w, dismissed: { at: NOW, verdict: "expected" as const } }));
-  act(() => root.render(<RunHead run={run} warnings={left} now={NOW} onWarning={onWarning} />));
-  expect(host.textContent).toContain("You left this run running despite the warning above.");
+  act(() => dom.root.render(<RunHead run={run} warnings={left} now={NOW} onWarning={onWarning} />));
+  expect(dom.host.textContent).toContain("You left this run running despite the warning above.");
   expect(all("button").some((b) => b.textContent === "Leave it running")).toBe(false);
 });

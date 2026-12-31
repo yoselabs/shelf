@@ -2,13 +2,11 @@
 
 import { fullDay } from "@shelf/ui-briefing/fixture";
 import type { HoldQuestion } from "@shelf/ui-contract";
+import { stage } from "@shelf/ui-kit/testing";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import { Floor, type FloorProps } from "./Floor";
 import { floorOf } from "./model";
-
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
 const NOW = 1_800_000_000;
 const day = fullDay(NOW);
@@ -26,32 +24,12 @@ const needs: HoldQuestion[] = asked
     ]
   : [];
 
-let host: HTMLElement;
-let root: Root;
-
-beforeEach(() => {
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
-});
-
-afterEach(() => {
-  act(() => root.unmount());
-  host.remove();
-});
+const dom = stage();
 
 const show = (over: Partial<FloorProps> = {}) => {
   const p: FloorProps = { day, needs, onOpen: vi.fn(), onWarning: vi.fn(() => undefined), onAnswer: vi.fn(() => undefined), ...over };
-  act(() => root.render(<Floor {...p} />));
+  act(() => dom.root.render(<Floor {...p} />));
   return p;
-};
-
-const press = (label: string) => {
-  const found = [...document.body.querySelectorAll("button, [role=radio]")].find((b) => b.textContent?.includes(label));
-  if (!(found instanceof HTMLElement)) {
-    throw new Error(`no button ${label}`);
-  }
-  act(() => found.click());
 };
 
 test("the floor says how many runs and idle slots there are, and what is marked", () => {
@@ -84,31 +62,31 @@ test("every slot has one place in a fixed order, and each run appears once", () 
 
 test("a row shows the named path, unfolds to the run, and an idle slot cannot be pressed", () => {
   const p = show();
-  const text = host.textContent ?? "";
+  const text = dom.host.textContent ?? "";
   expect(text).toContain("Fresh sandboxes");
   expect(text).toContain("Fix, attempt 2");
   expect(text).toContain("Your review");
   expect(text).toContain("Taken by the factory, waiting to start");
   expect(text).toContain("4 merged since");
-  expect([...host.querySelectorAll(".k-item-plain")].some((x) => x.textContent?.includes("Idle"))).toBe(true);
-  press("put loses YAML comments");
-  expect(host.textContent).toContain("Leave it running");
-  press("Open the whole run");
+  expect([...dom.host.querySelectorAll(".k-item-plain")].some((x) => x.textContent?.includes("Idle"))).toBe(true);
+  dom.press("put loses YAML comments");
+  expect(dom.host.textContent).toContain("Leave it running");
+  dom.press("Open the whole run");
   expect(p.onOpen).toHaveBeenCalledWith("ogy-207");
 });
 
 test("a run that waits for an answer can be answered on the floor", () => {
   const p = show();
-  press(asked?.ticket.title ?? "");
-  press("Both");
-  press("Send answer");
+  dom.press(asked?.ticket.title ?? "");
+  dom.press("Both");
+  dom.press("Send answer");
   expect(p.onAnswer).toHaveBeenCalledWith(needs[0], "Both");
 });
 
 test("an empty factory says so, and a factory with nothing marked says that too", () => {
   const none = { ...day, runs: [], slots: [], queue: [], warnings: [], landed: [], sentBack: [], plans: [] };
   show({ day: none, needs: [] });
-  expect(host.textContent).toContain("No slots and no runs yet.");
+  expect(dom.host.textContent).toContain("No slots and no runs yet.");
   const calm = {
     ...day,
     runs: day.runs.filter((r) => r.position.stop === "stage").slice(0, 1),

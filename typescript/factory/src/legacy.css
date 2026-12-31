@@ -1,12 +1,9 @@
 @layer legacy, kit, screen;
 @import "./theme.css" layer(legacy);
-@import "@shelf/ui-board/src/board.css" layer(legacy);
 @import "@shelf/ui-briefing/src/briefing.css" layer(legacy);
 @import "@shelf/ui-compare/src/compare.css" layer(legacy);
-@import "@shelf/ui-cost/src/cost.css" layer(legacy);
 @import "@shelf/ui-feature/src/feature.css" layer(legacy);
 @import "@shelf/ui-floor/src/floor.css" layer(legacy);
-@import "@shelf/ui-hold/src/hold.css" layer(legacy);
 @import "@shelf/ui-landing/src/landing.css" layer(legacy);
 @import "@shelf/ui-review/src/review.css" layer(legacy);
 @import "@shelf/ui-stages/src/stages.css" layer(legacy);

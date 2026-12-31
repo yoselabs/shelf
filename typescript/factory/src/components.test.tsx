@@ -1,28 +1,16 @@
 // @vitest-environment jsdom
 
+import { stage } from "@shelf/ui-kit/testing";
 import { reviewFixture } from "@shelf/ui-review/sample";
 import { act, useState } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { afterEach, expect, test, vi } from "vitest";
 import { SampleBanner, Unreachable, useSnapshot } from "./connection";
 import { type Features, FeaturesTab, keepingComments, untilApproved, useFeatures } from "./features";
 
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
+const dom = stage();
+afterEach(() => vi.unstubAllGlobals());
 
-let host: HTMLElement;
-let root: Root;
-beforeEach(() => {
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
-});
-afterEach(() => {
-  act(() => root.unmount());
-  host.remove();
-  vi.unstubAllGlobals();
-});
-
-const render = (node: React.ReactNode) => act(() => root.render(node));
+const render = (node: React.ReactNode) => act(() => dom.root.render(node));
 const flush = () =>
   act(async () => {
     for (let tick = 0; tick < 20; tick++) {
@@ -41,16 +29,16 @@ const serve = (routes: Record<string, unknown>) =>
 
 test("the unreachable notice says what happened, and how to ask for sample data", () => {
   render(<Unreachable conn="down" />);
-  expect(host.textContent).toContain("cannot be reached");
-  expect(host.textContent).toContain("?demo");
+  expect(dom.host.textContent).toContain("cannot be reached");
+  expect(dom.host.textContent).toContain("?demo");
   render(<Unreachable conn="loading" />);
-  expect(host.textContent).toContain("Connecting");
-  expect(host.textContent).not.toContain("?demo");
+  expect(dom.host.textContent).toContain("Connecting");
+  expect(dom.host.textContent).not.toContain("?demo");
 });
 
 test("the sample banner is visible", () => {
   render(<SampleBanner />);
-  expect(host.textContent).toContain("Sample data");
+  expect(dom.host.textContent).toContain("Sample data");
 });
 
 function Probe({ onConn }: { onConn: (c: string) => void }) {
@@ -75,15 +63,15 @@ function Source({ demo }: { demo: "demo" | "factory" }) {
 
 test("features: demo is sample, a failed server is down with no cards, a good one is live", async () => {
   render(<Source key="a" demo="demo" />);
-  expect(host.textContent).toMatch(/^sample:\d+/);
+  expect(dom.host.textContent).toMatch(/^sample:\d+/);
   vi.stubGlobal("fetch", serve({}));
   render(<Source key="b" demo="factory" />);
   await flush();
-  expect(host.textContent).toBe("down:0");
+  expect(dom.host.textContent).toBe("down:0");
   vi.stubGlobal("fetch", serve({ "api/features": [reviewFixture] }));
   render(<Source key="c" demo="factory" />);
   await flush();
-  expect(host.textContent).toBe("live:1");
+  expect(dom.host.textContent).toBe("live:1");
 });
 
 const sample = (): Features => ({
@@ -91,9 +79,9 @@ const sample = (): Features => ({
   cards: [{ id: "F-1", title: "x", phase: "review", tasks: { total: 1, merged: 1, running: 0, stuck: 0, waiting: 0 }, cost: null }],
 });
 const click = (el: Element | null | undefined) => act(() => (el as HTMLElement).click());
-const button = (text: string) => [...host.querySelectorAll("button")].find((b) => b.textContent?.startsWith(text));
+const button = (text: string) => [...dom.host.querySelectorAll("button")].find((b) => b.textContent?.startsWith(text));
 const openReview = () => {
-  click(host.querySelector(".k-item-head"));
+  click(dom.host.querySelector(".k-item-head"));
   click(button("Review the feature"));
 };
 
@@ -107,9 +95,9 @@ test("the board opens the review page, and a waiver on the sample records nothin
   openReview();
   expect(goto).toHaveBeenCalledWith("review");
   render(tab("review"));
-  expect(host.querySelector(".rv h1")?.textContent).toBe(reviewFixture.title);
+  expect(dom.host.querySelector(".rv h1")?.textContent).toBe(reviewFixture.title);
   click(button("Waive this promise"));
-  const ta = host.querySelector<HTMLTextAreaElement>(".rv-compose textarea");
+  const ta = dom.host.querySelector<HTMLTextAreaElement>(".rv-compose textarea");
   act(() => {
     if (ta) {
       ta.value = "checked by hand";
@@ -118,7 +106,7 @@ test("the board opens the review page, and a waiver on the sample records nothin
   });
   click(button("Waive"));
   expect(toasts.at(-1)).toContain("Recorded");
-  expect(host.textContent).toContain("You waived");
+  expect(dom.host.textContent).toContain("You waived");
 });
 
 function Live({ notify }: { notify: (t: string) => void }) {
@@ -140,9 +128,9 @@ test("a live feature loads from the server and a waiver is posted with the sessi
   render(<Live notify={(t) => toasts.push(t)} />);
   openReview();
   await flush();
-  expect(host.querySelector(".rv h1")?.textContent).toBe(reviewFixture.title);
+  expect(dom.host.querySelector(".rv h1")?.textContent).toBe(reviewFixture.title);
   click(button("Waive this promise"));
-  const ta = host.querySelector<HTMLTextAreaElement>(".rv-compose textarea");
+  const ta = dom.host.querySelector<HTMLTextAreaElement>(".rv-compose textarea");
   act(() => {
     if (ta) {
       ta.value = "no history to test";
@@ -170,7 +158,7 @@ test("a refused intent says so instead of pretending", async () => {
   openReview();
   await flush();
   click(button("Waive this promise"));
-  const ta = host.querySelector<HTMLTextAreaElement>(".rv-compose textarea");
+  const ta = dom.host.querySelector<HTMLTextAreaElement>(".rv-compose textarea");
   act(() => {
     if (ta) {
       ta.value = "x";
@@ -184,9 +172,9 @@ test("a refused intent says so instead of pretending", async () => {
 
 test("the notice for a missing feature list says nothing real is shown", () => {
   render(<FeaturesTab view="features" features={{ source: "down", cards: [] }} goto={() => undefined} notify={() => undefined} />);
-  expect(host.textContent).toContain("Nothing real");
+  expect(dom.host.textContent).toContain("Nothing real");
   render(<FeaturesTab view="review" features={{ source: "loading", cards: [] }} goto={() => undefined} notify={() => undefined} />);
-  expect(host.textContent).toContain("Loading");
+  expect(dom.host.textContent).toContain("Loading");
 });
 
 test("a snapshot from the server makes the connection live and subscribes to updates", async () => {
@@ -201,9 +189,8 @@ test("a snapshot from the server makes the connection live and subscribes to upd
   render(<Probe onConn={(c) => seen.push(c)} />);
   await flush();
   expect(seen.at(-1)).toBe("live");
-  act(() => root.unmount());
+  dom.render(null);
   expect(close).toHaveBeenCalled();
-  root = createRoot(host);
 });
 
 test("send back posts the comments as one intent, and says when it was refused", async () => {
@@ -213,8 +200,8 @@ test("send back posts the comments as one intent, and says when it was refused",
   render(<Live notify={(t) => toasts.push(t)} />);
   openReview();
   await flush();
-  click([...host.querySelectorAll("button")].find((b) => b.textContent === "Comment"));
-  const ta = host.querySelector<HTMLTextAreaElement>(".rv-compose textarea");
+  click([...dom.host.querySelectorAll("button")].find((b) => b.textContent === "Comment"));
+  const ta = dom.host.querySelector<HTMLTextAreaElement>(".rv-compose textarea");
   act(() => {
     if (ta) {
       ta.value = "colour is wrong";
@@ -244,10 +231,10 @@ test("a new toast function does not reload the page and lose a comment being typ
   render(<Live notify={() => undefined} />);
   openReview();
   await flush();
-  click([...host.querySelectorAll("button")].find((b) => b.textContent === "Comment"));
+  click([...dom.host.querySelectorAll("button")].find((b) => b.textContent === "Comment"));
   render(<Live notify={() => undefined} />);
   await flush();
-  expect(host.querySelector(".rv-compose")).not.toBeNull();
+  expect(dom.host.querySelector(".rv-compose")).not.toBeNull();
   expect(fetchMock.mock.calls.filter(([u]) => u === `api/features/${reviewFixture.id}`)).toHaveLength(1);
 });
 
@@ -291,8 +278,8 @@ test("a feature that changed since it was opened is said so, kept comments survi
   render(<Live notify={(t) => toasts.push(t)} />);
   openReview();
   await flush();
-  click([...host.querySelectorAll("button")].find((b) => b.textContent === "Comment"));
-  const ta = host.querySelector<HTMLTextAreaElement>(".rv-compose textarea");
+  click([...dom.host.querySelectorAll("button")].find((b) => b.textContent === "Comment"));
+  const ta = dom.host.querySelector<HTMLTextAreaElement>(".rv-compose textarea");
   act(() => {
     if (ta) {
       ta.value = "colour is wrong";
@@ -302,12 +289,12 @@ test("a feature that changed since it was opened is said so, kept comments survi
   click(button("Add comment"));
   click(button("Send back"));
   await flush();
-  expect(host.querySelector(".review-changed")?.textContent).toContain("This feature changed since you opened it");
+  expect(dom.host.querySelector(".review-changed")?.textContent).toContain("This feature changed since you opened it");
   expect(toasts.some((t) => t.startsWith("Not sent"))).toBe(false);
   click(button("Load the new version"));
   await flush();
-  expect(host.querySelector(".review-changed")).toBeNull();
-  expect(host.textContent).toContain("colour is wrong");
+  expect(dom.host.querySelector(".review-changed")).toBeNull();
+  expect(dom.host.textContent).toContain("colour is wrong");
   expect(loads).toBe(2);
 });
 

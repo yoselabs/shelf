@@ -6,7 +6,7 @@ import { Text } from "@shelf/ui-kit/Text";
 import type { Plan } from "./limits";
 import type { Reply } from "./Receipt";
 import { RunBody, runConcern } from "./RunBody";
-import { progressSaid, runStatus, timeSaid } from "./words";
+import { progressSaid, runStatus, silentStatus, timeSaid } from "./words";
 
 export interface RunHeadProps {
   run: RunLine;
@@ -18,7 +18,7 @@ export interface RunHeadProps {
 
 export function RunHead({ run, warnings, now, plans, onWarning }: RunHeadProps) {
   const { active, stuck } = runConcern(run, warnings);
-  const status = runStatus(run, stuck);
+  const status = stuck ? silentStatus(run) : runStatus(run);
   return (
     <Card tone={active?.tone} className="k-root">
       <Stack gap={1}>

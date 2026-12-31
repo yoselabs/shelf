@@ -1,35 +1,13 @@
 // @vitest-environment jsdom
 
+import { stage } from "@shelf/ui-kit/testing";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 import { Features } from "./Features";
 import { featuresOf } from "./model";
 import { featureCards } from "./sample";
 
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-
-let host: HTMLElement;
-let root: Root;
-
-beforeEach(() => {
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
-});
-
-afterEach(() => {
-  act(() => root.unmount());
-  host.remove();
-});
-
-const press = (label: string) => {
-  const found = [...host.querySelectorAll("button")].find((b) => b.textContent?.includes(label));
-  if (!found) {
-    throw new Error(`no button ${label}`);
-  }
-  act(() => found.click());
-};
+const dom = stage();
 
 test("features are grouped by whether they wait for the owner, review first", () => {
   const said = featuresOf(featureCards);
@@ -67,21 +45,21 @@ test("a feature unfolds to its subtasks and facts, and only a ready one offers t
       { key: "T1", title: "Old", state: "merged" as const, serves: [] },
     ],
   };
-  act(() => root.render(<Features cards={featureCards} tasks={tasks} state="ready" onReview={onReview} />));
-  expect(host.textContent).toContain("Waiting for you");
-  expect(host.textContent).toContain("You merge");
-  press("Quota wait shown on the floor");
-  expect(host.textContent).toContain("Show the wait: Stuck");
-  expect(host.textContent).not.toContain("Old: ");
-  expect([...host.querySelectorAll("button")].filter((b) => b.textContent === "Review the feature")).toHaveLength(0);
-  press("Badge for unusually costly runs");
-  press("Review the feature");
+  act(() => dom.root.render(<Features cards={featureCards} tasks={tasks} state="ready" onReview={onReview} />));
+  expect(dom.host.textContent).toContain("Waiting for you");
+  expect(dom.host.textContent).toContain("You merge");
+  dom.press("Quota wait shown on the floor");
+  expect(dom.host.textContent).toContain("Show the wait: Stuck");
+  expect(dom.host.textContent).not.toContain("Old: ");
+  expect([...dom.host.querySelectorAll("button")].filter((b) => b.textContent === "Review the feature")).toHaveLength(0);
+  dom.press("Badge for unusually costly runs");
+  dom.press("Review the feature");
   expect(onReview).toHaveBeenCalledWith("F-20261231-a1b2");
 });
 
 test("loading and failure say so instead of showing an empty list", () => {
-  act(() => root.render(<Features cards={[]} state="loading" onReview={vi.fn()} />));
-  expect(host.textContent).toContain("Loading features.");
-  act(() => root.render(<Features cards={[]} state="failed" onReview={vi.fn()} />));
-  expect(host.textContent).toContain("The factory did not send its features.");
+  act(() => dom.root.render(<Features cards={[]} state="loading" onReview={vi.fn()} />));
+  expect(dom.host.textContent).toContain("Loading features.");
+  act(() => dom.root.render(<Features cards={[]} state="failed" onReview={vi.fn()} />));
+  expect(dom.host.textContent).toContain("The factory did not send its features.");
 });

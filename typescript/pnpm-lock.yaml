@@ -156,9 +156,6 @@ importers:
       '@base-ui/react':
         specifier: ^1.9.0
         version: 1.10.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@shelf/ui-board':
-        specifier: workspace:*
-        version: link:../board
       '@shelf/ui-briefing':
         specifier: workspace:*
         version: link:../briefing
@@ -168,18 +165,12 @@ importers:
       '@shelf/ui-contract':
         specifier: workspace:*
         version: link:../contract
-      '@shelf/ui-cost':
-        specifier: workspace:*
-        version: link:../cost
       '@shelf/ui-feature':
         specifier: workspace:*
         version: link:../feature
       '@shelf/ui-floor':
         specifier: workspace:*
         version: link:../floor
-      '@shelf/ui-hold':
-        specifier: workspace:*
-        version: link:../hold
       '@shelf/ui-kit':
         specifier: workspace:*
         version: link:../kit

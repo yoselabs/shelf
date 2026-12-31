@@ -1,26 +1,12 @@
 // @vitest-environment jsdom
 
+import { stage } from "@shelf/ui-kit/testing";
 import { NewTask } from "@shelf/ui-work/NewTask";
 import type { Sent } from "@shelf/ui-work/Receipt";
 import { act } from "react";
-import { createRoot, type Root } from "react-dom/client";
-import { afterEach, beforeEach, expect, test, vi } from "vitest";
+import { expect, test, vi } from "vitest";
 
-Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
-
-let host: HTMLElement;
-let root: Root;
-
-beforeEach(() => {
-  host = document.createElement("div");
-  document.body.append(host);
-  root = createRoot(host);
-});
-
-afterEach(() => {
-  act(() => root.unmount());
-  host.remove();
-});
+const dom = stage();
 
 const area = (): HTMLTextAreaElement => {
   const found = document.body.querySelector("textarea");
@@ -47,7 +33,7 @@ const write = (text: string) => {
 };
 
 const show = (onSave: (text: string) => Promise<Sent>) => {
-  act(() => root.render(<NewTask open onClose={() => undefined} onSave={onSave} />));
+  act(() => dom.root.render(<NewTask open onClose={() => undefined} onSave={onSave} />));
 };
 
 test("an idea is saved once, trimmed, with what the factory said about it", async () => {

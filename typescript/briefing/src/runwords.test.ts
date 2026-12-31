@@ -8,6 +8,7 @@ import {
   runStatus,
   runSteps,
   sharedSlotNames,
+  silentStatus,
   slotText,
   stepRows,
   stepText,
@@ -34,9 +35,9 @@ const run = (id: string) => {
 };
 
 test("a run's state and place are said in words", () => {
-  expect(runStatus(run("ogy-207"), true).tone).toBe("warn");
-  expect(runStatus(run("ogy-212"), false).label).toBe("Ready for your review");
-  expect(runStatus({ ...run("ogy-212"), position: { stop: "paused" as never, attempt: 1, since: NOW } }, false).label).toBe("paused");
+  expect(silentStatus(run("ogy-207")).tone).toBe("warn");
+  expect(runStatus(run("ogy-212")).label).toBe("Ready for your review");
+  expect(runStatus({ ...run("ogy-212"), position: { stop: "paused" as never, attempt: 1, since: NOW } }).label).toBe("paused");
   expect(progressSaid(run("ogy-207"), false)).toBe("Fix, step 2 of 6, attempt 2");
   expect(progressSaid(run("ogy-212"), false)).toBe("Your review, step 5 of 6");
   const landed = { ...run("ogy-212"), position: { stop: "landed" as const, attempt: 1, since: NOW } };

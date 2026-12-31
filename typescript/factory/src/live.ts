@@ -106,7 +106,8 @@ export async function sendNewTask(text: string): Promise<{ ok: boolean; note: st
     return r.ok
       ? { ok: true, note: "Saved, not planned yet." }
       : { ok: false, note: `The factory refused it (${r.status}). Your words are still here.` };
-  } catch {
+  } catch (error) {
+    swallow(error);
     return { ok: false, note: "The factory is not answering. Your words are still here." };
   }
 }
