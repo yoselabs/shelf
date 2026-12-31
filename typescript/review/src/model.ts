@@ -439,6 +439,9 @@ function publishedSaid(view: FeatureView): ReviewSaid["published"] {
   if (why !== undefined) {
     return { said: `The factory could not open the pull request: ${why}`, url: undefined, tone: "bad" };
   }
+  if (view.publish === "off") {
+    return undefined;
+  }
   return { said: "The factory is pushing the accepted version and opening the pull request.", url: undefined, tone: undefined };
 }
 

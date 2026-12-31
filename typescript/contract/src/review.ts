@@ -110,6 +110,7 @@ export interface FeatureView {
   approved?: boolean | undefined;
   merge_help?: string[] | undefined;
   published?: Published | undefined;
+  publish?: "off" | "on" | undefined;
 }
 
 export interface Published {

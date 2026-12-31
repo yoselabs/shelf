@@ -184,6 +184,10 @@ test("accepting with code that was not shown names it, and the page says what be
   show({ ...ready, approved: true, published: {} });
   expect(dom.host.textContent).toContain("The factory is pushing the accepted version and opening the pull request.");
   dom.render(null);
+  show({ ...ready, approved: true, published: {}, publish: "off", merge_help: ["  git push origin a:b"] });
+  expect(dom.host.textContent).not.toContain("The factory is pushing");
+  expect(dom.host.querySelector(".k-code-block")?.textContent).toBe("git push origin a:b");
+  dom.render(null);
   show({ ...ready, approved: true, published: { url: "https://github.com/o/r/pull/1", branch: "feature/x" } });
   expect(dom.host.querySelector("a[href='https://github.com/o/r/pull/1']")?.textContent).toContain("Open the pull request");
   expect(dom.host.textContent).toContain("from feature/x");
