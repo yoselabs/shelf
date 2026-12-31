@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import os
 import re
 from typing import TYPE_CHECKING
 
@@ -29,9 +28,8 @@ def _is_credential(name: str) -> bool:
     return upper.startswith(CREDENTIAL_PREFIXES) or upper in CREDENTIAL_NAMES or any(marker in upper for marker in CREDENTIAL_MARKERS)
 
 
-def redact(text: str, env: Mapping[str, str] | None = None) -> str:
-    source = os.environ if env is None else env
-    for name, value in source.items():
+def redact(text: str, env: Mapping[str, str]) -> str:
+    for name, value in env.items():
         if len(value) >= MIN_SECRET and _is_credential(name):
             text = text.replace(value, MASK)
     text = _SHAPES.sub(MASK, text)

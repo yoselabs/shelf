@@ -88,9 +88,7 @@ class RunLog:
         holder = holder_of(wait)
         if self.queue is not None and self.queue.get("holder") == holder:
             return
-        first = self.queue.get("since") if self.queue is not None else None
-        since = first if isinstance(first, float) else time.time() - wait.elapsed
-        self.queue = {"state": "waiting", "for": "gate slot", "since": since, "holder": holder}
+        self.queue = {"state": "waiting", "for": "gate slot", "since": self.began, "holder": holder}
         self.state = "queued"
         self.write()
 

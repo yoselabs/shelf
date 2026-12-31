@@ -16,7 +16,7 @@ from gate_runner.redact import redact
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
 
-__all__ = ["MAX_BYTES", "Stat", "Step", "Trace", "Usual", "log_tail", "parse", "read", "stats", "usual"]
+__all__ = ["MAX_BYTES", "Stat", "Step", "Trace", "Unreadable", "Usual", "log_tail", "parse", "read", "stats", "usual"]
 
 MAX_BYTES = 1024 * 1024
 MAX_STEPS = 200
@@ -29,6 +29,11 @@ SLOW_EXTRA = 5.0
 MIN_RUNS = 3
 KEEP = 20
 LIMIT = 1e12
+
+
+@dataclass(frozen=True)
+class Unreadable:
+    reason: str
 
 
 @dataclass(frozen=True)
@@ -96,14 +101,14 @@ def _object(value: object) -> dict[str, object]:
     return {key: item for key, item in items.items() if isinstance(key, str)}
 
 
-def _number(value: object) -> float | None:
+def _finite(value: object) -> float | None:
     if isinstance(value, bool) or not isinstance(value, int | float):
         return None
     return float(value) if math.isfinite(value) and abs(value) < LIMIT else None
 
 
 def usual(rows: Sequence[Mapping[str, object]], step: str) -> Usual | None:
-    secs = [s for row in rows if row.get("step") == step and row.get("status") == "pass" and (s := _number(row.get("seconds"))) is not None]
+    secs = [s for row in rows if row.get("step") == step and row.get("status") == "pass" and (s := _finite(row.get("seconds"))) is not None]
     secs = secs[-KEEP:]
     return Usual(statistics.median(secs), len(secs)) if len(secs) >= MIN_RUNS else None
 
@@ -126,12 +131,12 @@ def _state(info: Mapping[str, object], outcome: str) -> str:
     if status == "skipped":
         return "reused" if outcome == "reused" else "skipped"
     if status == "running":
-        return "running" if _number(info.get("ran")) is not None or _number(info.get("began")) is None else "waiting"
+        return "running" if _finite(info.get("ran")) is not None or _finite(info.get("began")) is None else "waiting"
     return {"pass": "pass", "FAIL": "fail", "fail": "fail", "stop": "stopped", "pending": "pending"}.get(status, "pending")
 
 
 def _ended_or(info: Mapping[str, object], now: float) -> float:
-    ended = _number(info.get("ended"))
+    ended = _finite(info.get("ended"))
     return now if ended is None else ended
 
 
@@ -146,22 +151,22 @@ def _slow(state: str, seconds: float, found: Usual | None) -> bool:
 def _step(name: str, entry: tuple[Mapping[str, object], str], lane: int, now: float, rows: Sequence[Mapping[str, object]]) -> Step:
     info, outcome = entry
     state = _state(info, outcome)
-    began, ran, ended = (_number(info.get(key)) for key in ("began", "ran", "ended"))
-    seconds = (now if ended is None else ended) - ran if ran is not None else _number(info.get("seconds")) or 0.0
+    began, ran, ended = (_finite(info.get(key)) for key in ("began", "ran", "ended"))
+    seconds = (now if ended is None else ended) - ran if ran is not None else _finite(info.get("seconds")) or 0.0
     found = usual(rows, name)
-    wait, why, log = _number(info.get("wait")) or 0.0, _text(info.get("why")), _text(info.get("log"), 500)
+    wait, why, log = _finite(info.get("wait")) or 0.0, _text(info.get("why")), _text(info.get("log"), 500)
     return Step(name, state, began, ran, ended, round(max(0.0, seconds), 1), wait, why, log, lane, found, _slow(state, seconds, found))
 
 
-def parse(text: str, rows: Sequence[Mapping[str, object]] = (), *, now: float | None = None) -> Trace | None:
+def parse(text: str, rows: Sequence[Mapping[str, object]] = (), *, now: float | None = None) -> Trace | Unreadable:
     try:
         loaded = json.loads(text) if len(text) <= MAX_BYTES else None
-    except (ValueError, RecursionError):
-        return None
+    except (ValueError, RecursionError) as error:
+        return Unreadable(f"not a JSON summary: {type(error).__name__}")
     body = _object(loaded)
     raw = _object(body.get("steps")) if "steps" in body else None
     if raw is None:
-        return None
+        return Unreadable("no steps")
     now = time.time() if now is None else now
     spans: list[tuple[float, float, str]] = []
     built: dict[str, tuple[Mapping[str, object], str]] = {}
@@ -170,7 +175,7 @@ def parse(text: str, rows: Sequence[Mapping[str, object]] = (), *, now: float | 
             info = _object(value)
             built.setdefault(_text(name, 80), (info, _text(info.get("outcome"), 20)))
     for name, (info, _) in built.items():
-        if (ran := _number(info.get("ran"))) is not None:
+        if (ran := _finite(info.get("ran"))) is not None:
             spans.append((ran, _ended_or(info, now), name))
     lanes = _lanes(spans)
     steps = [_step(name, entry, lanes.get(name, 0), now, rows) for name, entry in built.items()]
@@ -185,9 +190,9 @@ def parse(text: str, rows: Sequence[Mapping[str, object]] = (), *, now: float | 
         _text(body.get("commit"), 40),
         _text(body.get("tree"), 40),
         _text(body.get("started"), 40),
-        _number(body.get("seconds")) or 0.0,
+        _finite(body.get("seconds")) or 0.0,
         _queue(queue),
-        _number(body.get("gate_wait_seconds")) or 0.0,
+        _finite(body.get("gate_wait_seconds")) or 0.0,
         tuple(steps),
         last,
     )
@@ -197,18 +202,18 @@ def _queue(queue: Mapping[str, object] | None) -> dict[str, object] | None:
     if queue is None:
         return None
     held = _object(queue.get("holder"))
-    since = _number(held.get("since"))
+    since = _finite(held.get("since"))
     return {
         "state": _text(queue.get("state"), 20),
         "for": _text(queue.get("for"), 40),
-        "since": _number(queue.get("since")),
-        "holder": {"who": _text(held.get("who")), "pid": _number(held.get("pid")), **({"since": since} if since is not None else {})},
+        "since": _finite(queue.get("since")),
+        "holder": {"who": _text(held.get("who")), "pid": _finite(held.get("pid")), **({"since": since} if since is not None else {})},
     }
 
 
-def _open(folder: Path, *names: str) -> int | None:
+def _open(folder: Path, *names: str) -> int | Unreadable:
     if not names or any(name in {"", ".", ".."} or "/" in name for name in names):
-        return None
+        return Unreadable("not a plain file name")
     flags = os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC
     parent: int | None = None
     try:
@@ -218,53 +223,59 @@ def _open(folder: Path, *names: str) -> int | None:
             os.close(parent)
             parent = child
         fd = os.open(names[-1], flags, dir_fd=parent)
-    except OSError:
-        return None
+    except OSError as error:
+        return Unreadable(f"cannot open without following links: {error.strerror}")
     finally:
         if parent is not None:
             os.close(parent)
     if stat.S_ISREG(os.fstat(fd).st_mode):
         return fd
     os.close(fd)
-    return None
+    return Unreadable("not a regular file")
 
 
-def read(folder: Path, rows: Sequence[Mapping[str, object]] = (), *, now: float | None = None) -> Trace | None:
+def read(folder: Path, rows: Sequence[Mapping[str, object]] = (), *, now: float | None = None) -> Trace | Unreadable:
     fd = _open(folder, "summary.json")
-    if fd is None:
-        return None
+    if isinstance(fd, Unreadable):
+        return fd
     try:
         data = os.read(fd, MAX_BYTES + 1)
-    except OSError:
-        return None
+    except OSError as error:
+        return Unreadable(f"read failed: {error.strerror}")
     finally:
         os.close(fd)
-    return parse(data.decode("utf-8", errors="replace"), rows, now=now) if len(data) <= MAX_BYTES else None  # lossy-ok: display
+    if len(data) > MAX_BYTES:
+        return Unreadable("over the size cap")
+    return parse(data.decode("utf-8", errors="replace"), rows, now=now)  # lossy-ok: display
 
 
-def log_tail(folder: Path, step: Step, cap: int = TAIL) -> str:
+def log_tail(folder: Path, step: Step, env: Mapping[str, str], cap: int = TAIL) -> str | Unreadable:
     parts = Path(step.log).parts
-    fd = next((found for names in (parts[-2:], parts[-1:]) if (found := _open(folder, *names)) is not None), None)
-    if fd is None:
-        return ""
+    fd: int | Unreadable = Unreadable("no log named")
+    for names in (parts[-2:], parts[-1:]):
+        fd = _open(folder, *names)
+        if not isinstance(fd, Unreadable):
+            break
+    if isinstance(fd, Unreadable):
+        return fd
     try:
         size = os.fstat(fd).st_size
         os.lseek(fd, max(0, size - cap), os.SEEK_SET)
         raw = os.read(fd, cap)
-    except OSError:
-        return ""
+    except OSError as error:
+        return Unreadable(f"read failed: {error.strerror}")
     finally:
         os.close(fd)
     text = raw.decode("utf-8", errors="replace")  # lossy-ok: display
     if size > cap and "\n" in text:
         text = text.split("\n", 1)[1]
-    return redact(_CONTROL.sub("", text))
+    return redact(_CONTROL.sub("", text), env)
 
 
 def stats(rows: Sequence[Mapping[str, object]], *, last: int = 10) -> list[Stat]:
     ran: dict[str, list[tuple[float, bool]]] = {}
     for row in rows:
-        name, status, secs = row.get("step"), row.get("status"), _number(row.get("seconds"))
+        name, status, secs = row.get("step"), row.get("status"), _finite(row.get("seconds"))
         if isinstance(name, str) and name != "<run>" and status in {"pass", "FAIL", "fail"} and secs is not None:
             ran.setdefault(name, []).append((secs, status != "pass"))
     found = [
