@@ -1,12 +1,11 @@
 import { Tabs } from "@base-ui/react/tabs";
 import { Briefing } from "@shelf/ui-briefing";
 import { type Day, fullDay } from "@shelf/ui-briefing/fixture";
-import { type Compare, compare, makeDiffs, type Trial } from "@shelf/ui-compare";
 import { compareFixture } from "@shelf/ui-compare/src/fixture";
+import { Trials } from "@shelf/ui-compare/Trials";
 import type { HoldQuestion, Lane, RunControl } from "@shelf/ui-contract";
 import { floorCounts, needsYou, type RunCard } from "@shelf/ui-contract";
-import type { RunLine, Warning, WarningAction } from "@shelf/ui-contract/briefing";
-import { must } from "@shelf/ui-contract/must";
+import { fmtDur, type RunLine, type Warning, type WarningAction } from "@shelf/ui-contract/briefing";
 import { seenStore } from "@shelf/ui-contract/summary";
 import { Floor } from "@shelf/ui-floor/Floor";
 import { Bar } from "@shelf/ui-kit/Bar";
@@ -17,7 +16,7 @@ import { Notices, useNotify } from "@shelf/ui-kit/Notices";
 import { NewTask } from "@shelf/ui-work/NewTask";
 import type { Sent } from "@shelf/ui-work/Receipt";
 import { RunHead } from "@shelf/ui-work/RunHead";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { type Data, SampleBanner, Unreachable, useSnapshot } from "./connection";
 import { dayFromSnapshot } from "./dayLive";
 import { type Features, FeaturesTab, useFeatures } from "./features";
@@ -30,12 +29,6 @@ const laneForStop = (stop: string): Lane => {
     return "hold";
   }
   return ["stage", "answer", "quota", "setup"].includes(stop) ? "run" : "ready";
-};
-const winnerOf = (id: string, a: string): "a" | "b" | undefined => {
-  if (id === "") {
-    return undefined;
-  }
-  return id === a ? "a" : "b";
 };
 const intentKind = (action: string): "stop" | "retry" | "confirm_warning" => {
   if (action === "stop" || action === "retry") {
@@ -98,7 +91,7 @@ function Alive({ data, day }: { data: Data; day?: Day | undefined }) {
   } else if (age > 20) {
     tone = "warn";
   }
-  const quiet = age > 20 ? `No activity for ${Math.round(age / 10) * 10}s` : "Live";
+  const quiet = age > 20 ? `No activity for ${fmtDur(Math.round(age / 10) * 10)}` : "Live";
   tone = age > 20 ? "warn" : "ok";
   return (
     <span className="alive" data-tone={tone} title="Whether the factory is still sending activity">
@@ -174,54 +167,12 @@ function BriefingView({
   );
 }
 
-function Trials({ day, notify, data }: { day: Day; notify: Notify; data: Data }) {
-  const [comparing, setComparing] = useState(true);
-  if (data.live) {
-    const c = data.cases?.find((x) => x.trials.length >= 2);
-    return (
-      <section className="box single">
-        <h2>Trials</h2>
-        {c ? (
-          <TrialPair title={c.title} caseId={c.caseId} a={c.trials[0] as Trial} b={c.trials[1] as Trial} notify={notify} />
-        ) : (
-          <p className="run-quiet">No trials yet. When a case has run under two workflow versions, the two runs are compared here.</p>
-        )}
-      </section>
-    );
-  }
-  return (
-    <section className="box single">
-      <h2>Trials</h2>
-      {day.experiment ? (
-        <p className="run-quiet">
-          🧪 {day.experiment.name}: {day.experiment.text}. Pick two runs of the same case to compare them.
-        </p>
-      ) : (
-        <p className="run-quiet">No experiments yet. A workflow version that runs as an experiment shows here, arm against arm.</p>
-      )}
-      {comparing && <CompareView onClose={() => setComparing(false)} notify={notify} />}
-      {!comparing && (
-        <button type="button" className="btn" onClick={() => setComparing(true)}>
-          Show the comparison
-        </button>
-      )}
-    </section>
-  );
-}
-
-function TrialPair({ title, caseId, a, b, notify }: { title: string; caseId: string; a: Trial; b: Trial; notify: Notify }) {
-  const el = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    let data: Compare = { caseId, title, a, b, diffs: makeDiffs(a, b) };
-    const c = compare(must(el.current), data, {
-      onPick: (id) => {
-        data = { ...data, winner: winnerOf(id, a.id) };
-        c.update(data);
-      },
-      onOpen: (id) => notify(`Run ${id}`),
-    });
-  }, [caseId, a.id, b.id, title, b, notify, a]);
-  return <div ref={el} />;
+function TrialsView({ day, data, onOpen }: { day: Day; data: Data; onOpen: (runId: string) => void }) {
+  const cases = data.live
+    ? (data.cases ?? [])
+    : [{ caseId: compareFixture.caseId, title: compareFixture.title, trials: [compareFixture.a, compareFixture.b] }];
+  const note = !data.live && day.experiment ? `Trial ${day.experiment.name}: ${day.experiment.text}` : undefined;
+  return <Trials cases={cases} note={note} canOpen={(id) => data.cards.some((c) => c.id === id)} onOpen={onOpen} />;
 }
 
 function LandNeeds({ landNeeds }: { landNeeds: (HoldQuestion & { url?: string | undefined })[] }) {
@@ -341,11 +292,15 @@ function Drawer({
   setOpen,
   setTab,
   resize,
+  needs,
+  onAnswer,
 }: {
   o: Opened;
   data: Data;
   day: Day;
   now: number;
+  needs: HoldQuestion[];
+  onAnswer: (q: HoldQuestion, answer: string) => Promise<Sent>;
   notify: Notify;
   goto: (v: string) => void;
   setOpen: (open: boolean) => void;
@@ -372,7 +327,7 @@ function Drawer({
         title="drag to resize, double-click to reset"
       />
       <h2>
-        {selected.id} <span className="ttl">{selected.title}</span>
+        {selected.id} {run ? null : <span className="ttl">{selected.title}</span>}
         <span className="grow" />
         {isLive(selected) && (
           <TicketMenu card={selected} onControl={controlHandler(data, notify)} onCompare={toTrials} serverMode={data.live} />
@@ -381,8 +336,18 @@ function Drawer({
           ✕
         </button>
       </h2>
-      {run && <RunHead plans={day.plans} run={run} warnings={day.warnings} now={now} onWarning={onWarning} />}
-      <div className={run && !data.live ? "lean" : undefined}>
+      {run && (
+        <RunHead
+          plans={day.plans}
+          run={run}
+          warnings={day.warnings}
+          now={now}
+          need={needs.find((q) => q.run === run.id && q.answer === undefined && q.kind !== "stuck")}
+          onWarning={onWarning}
+          onAnswer={onAnswer}
+        />
+      )}
+      <div className={run ? "lean" : undefined}>
         <TicketView
           key={selected.id}
           card={selected}
@@ -457,8 +422,12 @@ function Workspace({
             />
           </Boundary>
         )}
-        {(view === "features" || view === "review") && <FeaturesTab view={view} features={features} goto={goto} notify={notify} />}
-        {view === "trials" && <Trials day={day} notify={notify} data={data} />}
+        {(view === "features" || view === "review") && <FeaturesTab view={view} features={features} goto={goto} />}
+        {view === "trials" && (
+          <Boundary what="the Trials screen">
+            <TrialsView day={day} data={data} onOpen={openRun} />
+          </Boundary>
+        )}
       </div>
       {st.open && <button type="button" className="scrim" aria-label="close the drawer" tabIndex={-1} onClick={close} />}
       <Drawer
@@ -469,36 +438,13 @@ function Workspace({
         notify={notify}
         goto={goto}
         onWarning={onWarning}
+        needs={needs}
+        onAnswer={(q, a) => (data.live ? answerLive(q, a) : sampleAnswer(() => onAnswer(q, a)))}
         setOpen={setOpen}
         setTab={setTab}
         resize={resize}
       />
     </div>
-  );
-}
-
-function CompareView({ onClose, notify }: { onClose: () => void; notify: Notify }) {
-  const el = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    let data: Compare = compareFixture;
-    const c = compare(must(el.current), data, {
-      onPick: (id) => {
-        data = { ...data, winner: winnerOf(id, data.a.id) };
-        c.update(data);
-        notify(id ? `Picked ${id}.` : "Pick undone.");
-      },
-      onOpen: (id) => notify(`Open run ${id}: not wired in the demo.`),
-    });
-  }, [notify]);
-  return (
-    <>
-      <div className="bar">
-        <button type="button" className="btn" onClick={onClose}>
-          ← back to the board
-        </button>
-      </div>
-      <div ref={el} />
-    </>
   );
 }
 

@@ -2,6 +2,13 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
+## 0.13.0
+
+- Require green `just preflight`, including architecture checks, before every branch handover; helpers forbidden to run it report the reason and leave acceptance to the coordinator's green run.
+
+- Define quiet-machine CPU reruns and overloaded nonjudgment without suite, coverage, release or gate pass receipts in the testing rule template.
+- Distinguish completed CPU-only nonjudgment from unfinished overloaded tests: rerun the latter alone once, then refuse the gate without selective failure retry if still unfinished; never retry a finished assertion failure.
+
 ## 0.12.0
 
 ## 0.11.0

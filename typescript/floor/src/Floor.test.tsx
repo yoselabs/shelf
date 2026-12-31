@@ -78,6 +78,7 @@ test("a row shows the named path, unfolds to the run, and an idle slot cannot be
 test("a run that waits for an answer can be answered on the floor", () => {
   const p = show();
   dom.press(asked?.ticket.title ?? "");
+  expect(dom.host.textContent).toContain(needs[0]?.prompt ?? "no question");
   dom.press("Both");
   dom.press("Send answer");
   expect(p.onAnswer).toHaveBeenCalledWith(needs[0], "Both");
@@ -96,4 +97,17 @@ test("an empty factory says so, and a factory with nothing marked says that too"
   };
   expect(floorOf(calm, []).note).toBe("Nothing here needs you.");
   expect(floorOf(calm, []).slots.find((x) => !x.run)?.line).toBe("Nothing is queued for it");
+});
+
+test("an unfolded row adds to what the row says and repeats none of it", () => {
+  show();
+  dom.press("put loses YAML comments");
+  const row = [...dom.host.querySelectorAll(".k-item")].find((x) => x.textContent?.includes("put loses YAML comments"));
+  const text = row?.textContent ?? "";
+  expect(text.split("where about 1m is usual")).toHaveLength(2);
+  expect(text).not.toContain("Not started");
+  expect(text).not.toContain("Waiting");
+  expect(row?.querySelectorAll(".k-steps")).toHaveLength(0);
+  expect(text).toContain("In progress · 2 attempts");
+  expect(text).toContain("This run is still going and will wait if it needs the plan before then.");
 });

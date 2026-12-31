@@ -23,7 +23,7 @@ const QUIET: Partial<Record<Health, { label: string; tone: Tone }>> = {
   blocked: { label: "Waiting for you", tone: "info" },
 };
 
-const span = (sec: number): string => took(Math.max(0, sec) * 1000);
+const span = (sec: number): string => (sec < 1 ? "a moment" : took(sec * 1000));
 
 export function nowSaid(s: RunStatus, now: number, h: Health): string {
   if (h === "done") {
@@ -58,10 +58,12 @@ export function Now({ status, now, blocked, quietAfter, stuckAfter }: NowProps) 
   const found = problems(status, now, h);
   return (
     <Stack gap={2} className="k-root k-pad">
-      <Inline gap={3}>
-        {quiet ? <Status tone={quiet.tone}>{quiet.label}</Status> : null}
-        <Text>{nowSaid(status, now, h)}</Text>
-      </Inline>
+      {h === "blocked" ? null : (
+        <Inline gap={3}>
+          {quiet ? <Status tone={quiet.tone}>{quiet.label}</Status> : null}
+          <Text>{nowSaid(status, now, h)}</Text>
+        </Inline>
+      )}
       {found.map((p) => (
         <Banner key={p.id} tone={p.severity === "bad" ? "bad" : "warn"} title={p.title}>
           {p.detail}

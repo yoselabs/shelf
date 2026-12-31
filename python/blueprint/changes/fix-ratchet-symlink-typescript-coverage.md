@@ -1,3 +1,0 @@
-- Root TypeScript include/exclude gaps need no hidden-file exception when every affected TypeScript source belongs to a program actually checked by the gate. Unrun configs, excluded files and commands that only inspect configs still leave the gap failing.
-- Coverage evidence comes from reached TypeScript programs, without the unchecked-file ledger's loose-file allowance; `--noCheck=value` and inspection flags with values cannot claim a check.
-- When the excluding config enables checkJs, including through extends, uncovered JavaScript still requires an exception; programs without checkJs cannot supply that coverage.

@@ -1,1 +1,0 @@
-- Keep queue tickets alive with file locks across PID namespaces; remove abandoned waiters so free test and gate slots remain available, preserving legacy ticket liveness.

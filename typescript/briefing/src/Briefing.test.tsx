@@ -241,7 +241,7 @@ test("the run panel speaks the same words as home and asks before stopping", () 
   const onWarning = vi.fn((..._a: unknown[]) => undefined);
   act(() => dom.root.render(<RunHead run={run} warnings={day.warnings} now={NOW} onWarning={onWarning} />));
   expect(dom.host.textContent).toContain("Uses 3.2× the usual new tokens in Gate (1.9M of about 600k)");
-  expect(dom.host.textContent).toContain("Gate, step 2 of 4, attempt 3");
+  expect(dom.host.textContent).toContain("Gate, attempt 3");
   act(() => button("Stop the run", dom.host).click());
   expect(onWarning).not.toHaveBeenCalled();
   act(() => button("Stop the run", document.querySelector("[role=alertdialog]") as HTMLElement).click());
@@ -250,4 +250,11 @@ test("the run panel speaks the same words as home and asks before stopping", () 
   act(() => dom.root.render(<RunHead run={run} warnings={left} now={NOW} onWarning={onWarning} />));
   expect(dom.host.textContent).toContain("You left this run running despite the warning above.");
   expect(all("button").some((b) => b.textContent === "Leave it running")).toBe(false);
+  const need = { id: "q", run: run.id, prompt: "Which `base`?", options: ["One", "Two"], since: NOW };
+  const onAnswer = vi.fn((..._a: unknown[]) => undefined);
+  act(() => dom.root.render(<RunHead run={run} warnings={[]} now={NOW} need={need} onWarning={onWarning} onAnswer={onAnswer} />));
+  expect(dom.host.textContent).toContain("Which base?");
+  dom.press("Two");
+  dom.press("Send answer");
+  expect(onAnswer).toHaveBeenCalledWith(need, "Two");
 });

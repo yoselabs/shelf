@@ -26,6 +26,10 @@
     color: var(--k-bad);
   }
 
+  .k-pre {
+    white-space: pre-line;
+  }
+
   .k-pad {
     padding: var(--k-space-3) var(--k-space-4);
   }
@@ -146,6 +150,10 @@
   }
   .k-item-plain .k-item-strip {
     padding-left: 0;
+  }
+  .k-path-box {
+    display: block;
+    container-type: inline-size;
   }
   .k-path {
     display: flex;
@@ -361,6 +369,14 @@
     }
     .k-table tr[data-tone] td:first-child {
       border-left: var(--k-stripe) solid CanvasText;
+    }
+  }
+  .k-wide-only {
+    display: none;
+  }
+  @media (min-width: 900px) {
+    .k-wide-only {
+      display: block;
     }
   }
 }
