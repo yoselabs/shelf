@@ -23,8 +23,6 @@
     "vitest": "^5.1.2"
   },
   "exports": {
-    "./tone": "./src/tone.ts",
-    "./testing": "./src/test/stage.tsx",
     "./Against": "./src/show/Against.tsx",
     "./Banner": "./src/show/Banner.tsx",
     "./Bar": "./src/layout/Bar.tsx",
@@ -44,6 +42,7 @@
     "./Notices": "./src/input/Notices.tsx",
     "./Panel": "./src/layout/Panel.tsx",
     "./Peek": "./src/show/Peek.tsx",
+    "./Picture": "./src/show/Picture.tsx",
     "./RadioList": "./src/input/RadioList.tsx",
     "./Row": "./src/layout/Row.tsx",
     "./Section": "./src/layout/Section.tsx",
@@ -56,6 +55,8 @@
     "./TextAnswer": "./src/input/TextAnswer.tsx",
     "./TextArea": "./src/input/TextArea.tsx",
     "./Track": "./src/show/Track.tsx",
+    "./testing": "./src/test/stage.tsx",
+    "./tone": "./src/tone.ts",
     "./src/*.css": "./src/*.css"
   }
 }

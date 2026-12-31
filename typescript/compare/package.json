@@ -10,6 +10,24 @@
   "devDependencies": {
     "typescript": "^5.7.0",
     "vitest": "^5.1.2",
-    "jsdom": "^31.3.0"
+    "jsdom": "^31.3.0",
+    "@types/react": "^19.0.0",
+    "@types/react-dom": "^19.0.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "dependencies": {
+    "@shelf/ui-kit": "github:yoselabs/shelf#ui-kit-v0.1.0&path:/typescript/kit"
+  },
+  "peerDependencies": {
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./src/fixture": "./src/fixture.ts",
+    "./src/*.css": "./src/*.css",
+    "./model": "./src/model.ts",
+    "./Trials": "./src/Trials.tsx"
   }
 }

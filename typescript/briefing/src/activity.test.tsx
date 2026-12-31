@@ -5,6 +5,7 @@ import { stage } from "@shelf/ui-kit/testing";
 import { Activity } from "@shelf/ui-work/Activity";
 import { fold, kindOf, onlyFailures, stepTally, took } from "@shelf/ui-work/log";
 import { Now, nowSaid } from "@shelf/ui-work/Now";
+import { doneSaid, TicketBody } from "@shelf/ui-work/TicketBody";
 import { act } from "react";
 import { expect, test } from "vitest";
 
@@ -89,5 +90,66 @@ test("the line under the header says what the agent is doing now", () => {
   act(() => dom.root.render(<Now status={STATUS} now={1000} />));
   expect(dom.host.textContent).toContain("No sign of life");
   act(() => dom.root.render(<Now status={STATUS} now={105} blocked />));
-  expect(dom.host.textContent).toContain("Waiting for you");
+  expect(dom.host.textContent).not.toContain("Waiting for you");
+});
+
+test("a token note about a finished command does not reopen it, and a command left open in an earlier step is not called running", () => {
+  const steps = fold([
+    { type: "tool", text: "implement (attempt 1)", node: "implement", attempt: 1, kind: "run", ts: 1 },
+    { type: "tool", text: "git status", id: "a", node: "implement", attempt: 1, ts: 1 },
+    { type: "tool", text: "git status", id: "a", node: "implement", attempt: 1, ok: true, ts: 2 },
+    { type: "tool", text: "git status", id: "a", ts: 3, tok: { in: 10, cached: 5, out: 2 } },
+    { type: "tool", text: "sleep 9", id: "b", node: "implement", attempt: 1, ts: 4 },
+    { type: "tool", text: "scope.sh", id: "c", node: "scope", attempt: 1, ok: false, ms: 772, exit: 1, ts: 5 },
+  ]);
+  const states = steps.flatMap((s) => s.entries).map((e) => (e.is === "command" ? e.state : ""));
+  expect(states).toEqual(["ok", "lost", "failed"]);
+  expect(stepTally(steps[0] as (typeof steps)[number]).said).toBe("2 commands");
+  dom.render(<Activity steps={steps} names={{}} />);
+  dom.press("Implement");
+  expect(dom.host.textContent).toContain("No result recorded");
+  expect(dom.host.textContent).not.toContain("Running");
+});
+
+test("words the agent marked as strong or as code are shown that way, not as marks", () => {
+  dom.render(
+    <Activity steps={fold([{ type: "assistant", text: "**Blocked:** base `e7a` holds the work", node: "implement" }])} names={{}} />,
+  );
+  expect(dom.host.querySelector("strong")?.textContent).toBe("Blocked:");
+  expect(dom.host.querySelector("code")?.textContent).toBe("e7a");
+  expect(dom.host.textContent).not.toContain("**");
+});
+
+test("the ticket says what is done and what is open in words, and a question can be answered in the run panel", () => {
+  const ticket = {
+    id: "T-1",
+    title: "Cap retries",
+    status: "open",
+    description: "First part.\n\nSecond part with `code`.",
+    acceptance: [
+      { text: "default of 5", done: true },
+      { text: "gate passes", done: false },
+    ],
+    labels: ["bug"],
+    blockedBy: ["T-0"],
+    links: [{ title: "PR 1", url: "https://example.com/1" }],
+  };
+  dom.render(<TicketBody ticket={ticket} />);
+  const text = dom.host.textContent ?? "";
+  expect(text).toContain("T-1 · bug");
+  expect(text).toContain("Blocked by T-0");
+  expect(text).toContain("1 of 2 points are done.");
+  expect(text).toContain("Done: default of 5");
+  expect(text).toContain("Open: gate passes");
+  expect(dom.host.querySelectorAll("p.k-pre")).toHaveLength(2);
+  expect(dom.host.querySelector("a")?.getAttribute("href")).toBe("https://example.com/1");
+  expect(doneSaid({ ...ticket, acceptance: [] })).toBe("The ticket lists nothing to tick off.");
+  expect(doneSaid({ ...ticket, acceptance: [{ text: "x", done: true }] })).toBe("All 1 points are done.");
+  dom.render(<TicketBody ticket={{ id: "T-2", title: "Bare", status: "open", description: "", acceptance: [] }} />);
+  expect(dom.host.querySelector("a")).toBeNull();
+});
+
+test("a step with nothing in it says so", () => {
+  const steps = fold([{ type: "tool", text: "install (attempt 1)", node: "install", attempt: 1, kind: "run" }]);
+  expect(stepTally(steps[0] as (typeof steps)[number]).said).toBe("Nothing recorded");
 });

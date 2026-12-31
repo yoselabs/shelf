@@ -29,21 +29,23 @@ export const stepSummary = (steps: Step[]): string => {
 function Named({ steps }: { steps: Step[] }) {
   const at = steps.findIndex((s) => s.state === "now" || s.state === "waiting" || s.state === "failed");
   return (
-    <span className="k-path" role="img" aria-label={stepSummary(steps)}>
-      {steps.map((s, i) => (
-        <span key={s.id} className="k-path-step" data-state={s.state} data-here={i === at || undefined}>
-          <span className="k-path-bar" />
-          <span className="k-path-name">
-            {s.label}
-            {s.attempts && s.attempts > 1 ? `, attempt ${s.attempts}` : ""}
+    <span className="k-path-box">
+      <span className="k-path" role="img" aria-label={stepSummary(steps)}>
+        {steps.map((s, i) => (
+          <span key={s.id} className="k-path-step" data-state={s.state} data-here={i === at || undefined}>
+            <span className="k-path-bar" />
+            <span className="k-path-name">
+              {s.label}
+              {s.attempts && s.attempts > 1 ? `, attempt ${s.attempts}` : ""}
+            </span>
           </span>
-        </span>
-      ))}
-      {at >= 0 ? (
-        <span className="k-path-short">
-          {steps[at]?.label}, step {at + 1} of {steps.length}
-        </span>
-      ) : null}
+        ))}
+        {at >= 0 ? (
+          <span className="k-path-short">
+            {steps[at]?.label}, step {at + 1} of {steps.length}
+          </span>
+        ) : null}
+      </span>
     </span>
   );
 }

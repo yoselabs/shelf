@@ -53,7 +53,7 @@ const DOT_STATE: Record<string, StepState> = { done: "done", failed: "failed", t
 
 function dotState(d: Dot): StepState {
   if (d.mark === "now") {
-    return d.wait ? "waiting" : "now";
+    return d.wait && d.wait !== "stuck" ? "waiting" : "now";
   }
   return DOT_STATE[d.mark] ?? "todo";
 }
@@ -96,10 +96,18 @@ export interface StepRow {
   usualSec?: number | undefined;
   usualTokens?: number | undefined;
   used: boolean;
+  again: "failed" | "ran" | null;
 }
 
 const total = (us: StageUse[], key: "activeSec" | "freshTokens"): number | null =>
   us.reduce<number | null>((a, u) => (u[key] === null || a === null ? null : a + u[key]), 0);
+
+function againOf(state: StepState, us: StageUse[]): StepRow["again"] {
+  if (state !== "todo" || us.length === 0) {
+    return null;
+  }
+  return us.some((u) => u.state === "failed") ? "failed" : "ran";
+}
 
 export function stepRows(run: RunLine, stuck: boolean): StepRow[] {
   return runSteps(run, stuck).map((s) => {
@@ -115,6 +123,7 @@ export function stepRows(run: RunLine, stuck: boolean): StepRow[] {
       usualSec: usual?.activeSec?.p50,
       usualTokens: usual?.freshTokens?.p50,
       used: us.length > 0,
+      again: againOf(s.state, us),
     };
   });
 }

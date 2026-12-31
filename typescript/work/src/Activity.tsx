@@ -20,6 +20,7 @@ const SHOWS = [
 const STATE_SAID: Record<Command["state"], { label: string; tone: Tone } | null> = {
   running: { label: "Running", tone: "info" },
   failed: { label: "Failed", tone: "bad" },
+  lost: { label: "No result recorded", tone: "warn" },
   ok: null,
   done: null,
 };

@@ -5,18 +5,12 @@ import { reviewFixture } from "@shelf/ui-review/sample";
 import { act, useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { SampleBanner, Unreachable, useSnapshot } from "./connection";
-import { type Features, FeaturesTab, keepingComments, untilApproved, useFeatures } from "./features";
+import { type Features, FeaturesTab, untilApproved, useFeatures } from "./features";
 
 const dom = stage();
 afterEach(() => vi.unstubAllGlobals());
 
 const render = (node: React.ReactNode) => act(() => dom.root.render(node));
-const flush = () =>
-  act(async () => {
-    for (let tick = 0; tick < 20; tick++) {
-      await Promise.resolve();
-    }
-  });
 
 const json = (body: unknown) => Promise.resolve({ ok: true, status: 200, json: () => Promise.resolve(body) });
 const failure = () => Promise.resolve({ ok: false, status: 500, json: () => Promise.resolve({}) });
@@ -51,7 +45,7 @@ test("a server that does not answer leaves the connection down, never live", asy
   vi.stubGlobal("fetch", serve({}));
   const seen: string[] = [];
   render(<Probe onConn={(c) => seen.push(c)} />);
-  await flush();
+  await dom.settle();
   expect(seen[0]).toBe("loading");
   expect(seen.at(-1)).toBe("down");
 });
@@ -66,11 +60,11 @@ test("features: demo is sample, a failed server is down with no cards, a good on
   expect(dom.host.textContent).toMatch(/^sample:\d+/);
   vi.stubGlobal("fetch", serve({}));
   render(<Source key="b" demo="factory" />);
-  await flush();
+  await dom.settle();
   expect(dom.host.textContent).toBe("down:0");
   vi.stubGlobal("fetch", serve({ "api/features": [reviewFixture] }));
   render(<Source key="c" demo="factory" />);
-  await flush();
+  await dom.settle();
   expect(dom.host.textContent).toBe("live:1");
 });
 
@@ -85,95 +79,10 @@ const openReview = () => {
   click(button("Review the feature"));
 };
 
-test("the board opens the review page, and a waiver on the sample records nothing real", () => {
-  const toasts: string[] = [];
-  const goto = vi.fn();
-  const tab = (view: "features" | "review") => (
-    <FeaturesTab view={view} features={sample()} goto={(v) => goto(v)} notify={(t) => toasts.push(t)} />
-  );
-  render(tab("features"));
-  openReview();
-  expect(goto).toHaveBeenCalledWith("review");
-  render(tab("review"));
-  expect(dom.host.querySelector(".rv h1")?.textContent).toBe(reviewFixture.title);
-  click(button("Waive this promise"));
-  const ta = dom.host.querySelector<HTMLTextAreaElement>(".rv-compose textarea");
-  act(() => {
-    if (ta) {
-      ta.value = "checked by hand";
-      ta.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-  });
-  click(button("Waive"));
-  expect(toasts.at(-1)).toContain("Recorded");
-  expect(dom.host.textContent).toContain("You waived");
-});
-
-function Live({ notify }: { notify: (t: string) => void }) {
-  const [view, setView] = useState<"features" | "review">("features");
-  const card = {
-    id: reviewFixture.id,
-    title: "x",
-    phase: "review" as const,
-    tasks: { total: 1, merged: 1, running: 0, stuck: 0, waiting: 0 },
-    cost: null,
-  };
-  return <FeaturesTab view={view} features={{ source: "live", cards: [card] }} goto={() => setView("review")} notify={notify} />;
-}
-
-test("a live feature loads from the server and a waiver is posted with the session token", async () => {
-  const fetchMock = serve({ "api/features/": reviewFixture, "api/session": { token: "t0k" }, "api/intents": {} });
-  vi.stubGlobal("fetch", fetchMock);
-  const toasts: string[] = [];
-  render(<Live notify={(t) => toasts.push(t)} />);
-  openReview();
-  await flush();
-  expect(dom.host.querySelector(".rv h1")?.textContent).toBe(reviewFixture.title);
-  click(button("Waive this promise"));
-  const ta = dom.host.querySelector<HTMLTextAreaElement>(".rv-compose textarea");
-  act(() => {
-    if (ta) {
-      ta.value = "no history to test";
-      ta.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-  });
-  click(button("Waive"));
-  await flush();
-  const post = fetchMock.mock.calls.find(([u]) => u === "api/intents")?.[1] as unknown as { body: string; headers: Record<string, string> };
-  expect(JSON.parse(post.body)).toMatchObject({
-    kind: "waive",
-    feature: reviewFixture.id,
-    tip: reviewFixture.tip,
-    text: "no history to test",
-  });
-  expect(post.headers["X-Yose-Token"]).toBe("t0k");
-  expect(toasts.at(-1)).toBe("Sent.");
-});
-
-test("a refused intent says so instead of pretending", async () => {
-  const fetchMock = serve({ "api/features/": reviewFixture, "api/session": { token: "t" } });
-  vi.stubGlobal("fetch", fetchMock);
-  const toasts: string[] = [];
-  render(<Live notify={(t) => toasts.push(t)} />);
-  openReview();
-  await flush();
-  click(button("Waive this promise"));
-  const ta = dom.host.querySelector<HTMLTextAreaElement>(".rv-compose textarea");
-  act(() => {
-    if (ta) {
-      ta.value = "x";
-      ta.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-  });
-  click(button("Waive"));
-  await flush();
-  expect(toasts.at(-1)).toContain("Not sent");
-});
-
 test("the notice for a missing feature list says nothing real is shown", () => {
-  render(<FeaturesTab view="features" features={{ source: "down", cards: [] }} goto={() => undefined} notify={() => undefined} />);
+  render(<FeaturesTab view="features" features={{ source: "down", cards: [] }} goto={() => undefined} />);
   expect(dom.host.textContent).toContain("Nothing real");
-  render(<FeaturesTab view="review" features={{ source: "loading", cards: [] }} goto={() => undefined} notify={() => undefined} />);
+  render(<FeaturesTab view="review" features={{ source: "loading", cards: [] }} goto={() => undefined} />);
   expect(dom.host.textContent).toContain("Loading");
 });
 
@@ -187,55 +96,10 @@ test("a snapshot from the server makes the connection live and subscribes to upd
   vi.stubGlobal("fetch", serve({ "api/state": { cards: [], slots: [] } }));
   const seen: string[] = [];
   render(<Probe onConn={(c) => seen.push(c)} />);
-  await flush();
+  await dom.settle();
   expect(seen.at(-1)).toBe("live");
   dom.render(null);
   expect(close).toHaveBeenCalled();
-});
-
-test("send back posts the comments as one intent, and says when it was refused", async () => {
-  const fetchMock = serve({ "api/features/": reviewFixture, "api/session": { token: "t" }, "api/intents": {} });
-  vi.stubGlobal("fetch", fetchMock);
-  const toasts: string[] = [];
-  render(<Live notify={(t) => toasts.push(t)} />);
-  openReview();
-  await flush();
-  click([...dom.host.querySelectorAll("button")].find((b) => b.textContent === "Comment"));
-  const ta = dom.host.querySelector<HTMLTextAreaElement>(".rv-compose textarea");
-  act(() => {
-    if (ta) {
-      ta.value = "colour is wrong";
-      ta.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-  });
-  click(button("Add comment"));
-  click(button("Send back"));
-  await flush();
-  const sent = fetchMock.mock.calls
-    .filter(([u]) => u === "api/intents")
-    .map(([, i]) => JSON.parse((i as unknown as { body: string }).body));
-  expect(sent).toEqual([
-    {
-      kind: "send_back",
-      feature: reviewFixture.id,
-      tip: reviewFixture.tip,
-      comments: [{ type: "fix", text: "colour is wrong", layer: "1", ref: expect.any(String) }],
-    },
-  ]);
-  expect(toasts.at(-1)).toBe("Sent back.");
-});
-
-test("a new toast function does not reload the page and lose a comment being typed", async () => {
-  const fetchMock = serve({ "api/features/": reviewFixture });
-  vi.stubGlobal("fetch", fetchMock);
-  render(<Live notify={() => undefined} />);
-  openReview();
-  await flush();
-  click([...dom.host.querySelectorAll("button")].find((b) => b.textContent === "Comment"));
-  render(<Live notify={() => undefined} />);
-  await flush();
-  expect(dom.host.querySelector(".rv-compose")).not.toBeNull();
-  expect(fetchMock.mock.calls.filter(([u]) => u === `api/features/${reviewFixture.id}`)).toHaveLength(1);
 });
 
 test("after an accept the page asks again until the feature shows as approved", async () => {
@@ -256,7 +120,109 @@ test("asking stops after the last try even if the feature never shows as approve
   expect(load).toHaveBeenCalledTimes(3);
 });
 
-test("a feature that changed since it was opened is said so, kept comments survive, and the new version loads", async () => {
+function Live() {
+  const [view, setView] = useState<"features" | "review">("features");
+  const card = {
+    id: reviewFixture.id,
+    title: "x",
+    phase: "review" as const,
+    tasks: { total: 1, merged: 1, running: 0, stuck: 0, waiting: 0 },
+    cost: null,
+  };
+  return (
+    <FeaturesTab view={view} features={{ source: "live", cards: [card] }} goto={(v) => setView(v === "review" ? "review" : "features")} />
+  );
+}
+
+const UNPROVEN = "A run with fewer than five runs of history never gets a badge.";
+const waive = (why: string) => {
+  dom.press(UNPROVEN);
+  dom.press("Accept it without proof");
+  dom.write(why);
+  dom.press("Continue");
+  dom.press("Accept without proof");
+};
+const comment = (text: string) => {
+  dom.press(UNPROVEN);
+  dom.press("Comment");
+  dom.write(text);
+  dom.press("Keep this comment");
+};
+const posted = (fetchMock: ReturnType<typeof serve>) =>
+  fetchMock.mock.calls
+    .filter(([u]) => u === "api/intents")
+    .map(([, i]) => i as unknown as { body: string; headers: Record<string, string> });
+
+test("the list opens the review, and a waiver on the sample changes the page and says nothing was sent", async () => {
+  const goto = vi.fn();
+  const tab = (view: "features" | "review") => <FeaturesTab view={view} features={sample()} goto={(v) => goto(v)} />;
+  render(tab("features"));
+  openReview();
+  expect(goto).toHaveBeenCalledWith("review");
+  render(tab("review"));
+  expect(dom.host.querySelector("h1")?.textContent).toContain("You cannot accept this feature yet.");
+  waive("checked by hand");
+  await dom.settle();
+  expect(dom.host.textContent).toContain("You accepted it without proof: checked by hand");
+  expect(dom.host.querySelector("h1")?.textContent).toContain("The proof of 1 promise is older than the code.");
+  dom.press("All features");
+  expect(goto).toHaveBeenLastCalledWith("features");
+});
+
+test("a live waiver is posted with the session token and the page is read again", async () => {
+  const fetchMock = serve({ "api/features/": reviewFixture, "api/session": { token: "t0k" }, "api/intents": {} });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<Live />);
+  openReview();
+  await dom.settle();
+  waive("no history to test");
+  await dom.settle();
+  const post = posted(fetchMock)[0];
+  expect(JSON.parse(post?.body ?? "{}")).toEqual({
+    kind: "waive",
+    feature: reviewFixture.id,
+    tip: reviewFixture.tip,
+    point: "A4",
+    text: "no history to test",
+  });
+  expect(post?.headers["X-Yose-Token"]).toBe("t0k");
+  expect(dom.host.textContent).toContain("Sent to the factory: your decision");
+  expect(fetchMock.mock.calls.filter(([u]) => u === `api/features/${reviewFixture.id}`)).toHaveLength(2);
+});
+
+test("a refused intent says so beside the button instead of pretending", async () => {
+  vi.stubGlobal("fetch", serve({ "api/features/": reviewFixture, "api/session": { token: "t" } }));
+  render(<Live />);
+  openReview();
+  await dom.settle();
+  waive("x");
+  await dom.settle();
+  expect(dom.host.textContent).toContain("Not sent: your decision");
+});
+
+test("send back posts the kept comments as one intent with words an agent can read", async () => {
+  const fetchMock = serve({ "api/features/": reviewFixture, "api/session": { token: "t" }, "api/intents": {} });
+  vi.stubGlobal("fetch", fetchMock);
+  render(<Live />);
+  openReview();
+  await dom.settle();
+  comment("colour is wrong");
+  expect(dom.host.textContent).toContain(`About: ${UNPROVEN}`);
+  dom.press("Send back with 1 comment");
+  dom.press("Send it back");
+  await dom.settle();
+  expect(posted(fetchMock).map((p) => JSON.parse(p.body))).toEqual([
+    {
+      kind: "send_back",
+      feature: reviewFixture.id,
+      tip: reviewFixture.tip,
+      comments: [{ type: "change", text: "colour is wrong", layer: "1", ref: "A4" }],
+    },
+  ]);
+  expect(dom.host.querySelector("h1")?.textContent).toContain("You sent this feature back with 1 comment.");
+});
+
+test("a feature that changed since it was opened says so, keeps the comment, and loads the new version", async () => {
   const later = { ...structuredClone(reviewFixture), tip: "later1" };
   let loads = 0;
   const refused = () => Promise.resolve({ ok: false, status: 409, json: () => Promise.resolve({ error: "the feature changed" }) });
@@ -274,36 +240,26 @@ test("a feature that changed since it was opened is said so, kept comments survi
     return failure();
   });
   vi.stubGlobal("fetch", fetchMock);
-  const toasts: string[] = [];
-  render(<Live notify={(t) => toasts.push(t)} />);
+  render(<Live />);
   openReview();
-  await flush();
-  click([...dom.host.querySelectorAll("button")].find((b) => b.textContent === "Comment"));
-  const ta = dom.host.querySelector<HTMLTextAreaElement>(".rv-compose textarea");
-  act(() => {
-    if (ta) {
-      ta.value = "colour is wrong";
-      ta.dispatchEvent(new Event("input", { bubbles: true }));
-    }
-  });
-  click(button("Add comment"));
-  click(button("Send back"));
-  await flush();
-  expect(dom.host.querySelector(".review-changed")?.textContent).toContain("This feature changed since you opened it");
-  expect(toasts.some((t) => t.startsWith("Not sent"))).toBe(false);
-  click(button("Load the new version"));
-  await flush();
-  expect(dom.host.querySelector(".review-changed")).toBeNull();
+  await dom.settle();
+  comment("colour is wrong");
+  dom.press("Send back with 1 comment");
+  dom.press("Send it back");
+  await dom.settle();
+  expect(dom.host.textContent).toContain("This feature changed since you opened it.");
+  expect(dom.host.textContent).toContain("The feature changed. Nothing was applied.");
+  dom.press("Load the new version");
+  await dom.settle();
+  expect(dom.host.textContent).not.toContain("This feature changed since you opened it.");
   expect(dom.host.textContent).toContain("colour is wrong");
-  expect(loads).toBe(2);
+  expect(loads).toBe(3);
 });
 
-test("a comment already on the server is not added twice when the new version loads", () => {
-  const shown = structuredClone(reviewFixture);
-  const fresh = structuredClone(reviewFixture);
-  const c = { id: "c1", anchor: { layer: 1 as const, ref: "A1" }, type: "fix" as const, text: "t", at: 1 };
-  shown.review = { comments: [c], waivers: [] };
-  fresh.review = { comments: [c], waivers: [] };
-  expect(keepingComments(fresh, shown).review?.comments).toHaveLength(1);
-  expect(keepingComments(fresh, { ...shown, review: { comments: [{ ...c, id: "c2" }], waivers: [] } }).review?.comments).toHaveLength(2);
+test("a feature that cannot be loaded says so", async () => {
+  vi.stubGlobal("fetch", serve({}));
+  render(<Live />);
+  openReview();
+  await dom.settle();
+  expect(dom.host.textContent).toContain("That feature could not be loaded.");
 });

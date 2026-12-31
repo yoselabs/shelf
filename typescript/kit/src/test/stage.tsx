@@ -7,6 +7,8 @@ export interface Stage {
   readonly root: Root;
   render(node: ReactNode): void;
   press(label: string): void;
+  write(text: string): void;
+  settle(): Promise<void>;
 }
 
 function there<T>(value: T | undefined): T {
@@ -44,6 +46,21 @@ export function stage(): Stage {
         throw new Error(`no button ${label}`);
       }
       act(() => found.click());
+    },
+    write(text) {
+      const area = document.body.querySelector<HTMLTextAreaElement>("textarea");
+      const set = Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")?.set;
+      act(() => {
+        set?.call(area, text);
+        area?.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+    },
+    settle() {
+      return act(async () => {
+        for (let tick = 0; tick < 20; tick++) {
+          await Promise.resolve();
+        }
+      });
     },
   };
 }

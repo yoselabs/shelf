@@ -56,7 +56,19 @@ test("steps list every step with what was used, and slots carry their pool", () 
   const rows = stepRows(run("F-20261231-c21c-T1-1"), false);
   expect(rows.map((r) => r.label)).toEqual(["Install", "Seal", "Implement", "Scope", "Checks", "Findings", "Your review", "Landing"]);
   expect(rows[2]).toMatchObject({ state: "waiting", attempts: 2, activeSec: 120, used: true });
-  expect(rows[3]).toMatchObject({ used: false, activeSec: null });
+  expect(rows[3]).toMatchObject({ used: false, activeSec: null, again: null });
+  const real = run("F-20261231-c21c-T1-1");
+  const back = stepRows(
+    {
+      ...real,
+      stagesUsed: [
+        ...(real.stagesUsed ?? []),
+        { stage: "scope", attempt: 1, state: "failed", from: 1, to: 2, activeSec: 1, freshTokens: null, costUsd: null },
+      ],
+    },
+    false,
+  );
+  expect(back[3]).toMatchObject({ state: "todo", used: true, again: "failed" });
   expect(slotText(run("t-1-1"))).toBe("tickets / slot-1");
   expect(slotText({ ...run("t-1-1"), slot: undefined })).toBe("");
   expect([...sharedSlotNames(day.runs.map((r) => ({ ...r, pool: undefined })))]).toEqual(["slot-1"]);

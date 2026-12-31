@@ -15,11 +15,11 @@ import { summary } from "@shelf/ui-contract/summary";
 import { Stack } from "@shelf/ui-kit/Stack";
 import { runPlace, type Stage as StageT, stages } from "@shelf/ui-stages";
 import type { StatusBar } from "@shelf/ui-status";
-import { ticket } from "@shelf/ui-ticket";
 import { inferKind, type Transcript } from "@shelf/ui-transcript";
 import { Activity } from "@shelf/ui-work/Activity";
 import { fold, type Step } from "@shelf/ui-work/log";
 import { Now } from "@shelf/ui-work/Now";
+import { TicketBody } from "@shelf/ui-work/TicketBody";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { baseStatus, demoEvents, journal, places, stagesDemo, ticketFor } from "./fixture";
 
@@ -300,7 +300,6 @@ export function TicketView({
 }) {
   const blockedRef = useRef(Boolean(blocked));
   blockedRef.current = Boolean(blocked);
-  const work = useRef<HTMLDivElement>(null);
   const [seen, setSeen] = useState<{ status: RunStatus; now: number } | null>(null);
   const sum = useRef<HTMLDivElement>(null);
   const stg = useRef<HTMLDivElement>(null);
@@ -308,11 +307,6 @@ export function TicketView({
   const [feed, setFeed] = useState<Feed>({ steps: [], only: null });
   const t = useRef<Transcript | null>(null);
   const silent = useRef(false);
-  const view = useRef<{ update(t: Ticket): void } | null>(null);
-
-  useEffect(() => {
-    view.current = ticket(must(work.current), ticketData ?? ticketFor(card));
-  }, [card, ticketData]);
 
   useEffect(() => {
     const tx = feedInto(setFeed);
@@ -346,11 +340,11 @@ export function TicketView({
   return (
     <>
       {seen ? <Now status={seen.status} now={seen.now} blocked={blocked} quietAfter={live ? 60 : 6} stuckAfter={live ? 180 : 15} /> : null}
-      <div className="summary">
+      <div className="summary" hidden>
         <span ref={sum} />
         <span ref={place} className="place" />
       </div>
-      <div className="stg" ref={stg} hidden={live && !stageData?.length} />
+      <div className="stg" ref={stg} hidden />
       <Tabs.Root className="tabs inner" value={tab} onValueChange={(v) => onTab(String(v))}>
         <Tabs.List className="k-root k-tab-list" aria-label="Parts of this run">
           <Tabs.Tab className="k-tab" value="exec">
@@ -361,7 +355,7 @@ export function TicketView({
           </Tabs.Tab>
         </Tabs.List>
         <Tabs.Panel className="panel" value="work" keepMounted>
-          <div ref={work} />
+          <TicketBody ticket={ticketData ?? ticketFor(card)} />
         </Tabs.Panel>
         <Tabs.Panel className="panel" value="exec" keepMounted>
           <Stack gap={3} className="k-root k-pad">
