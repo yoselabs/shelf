@@ -12,7 +12,7 @@ The feature controller holds the acceptance points of a feature (id, kind, the r
 2. Every item records what made it: command, exit, commit, tree, recipe digest.
 3. Proof belongs to a tree. Stale when the tree differs from the tip's, or, for a point with a `scope`, when the watched files differ. Items keep the commit they ran on; nothing is re-stamped.
 4. Only what moved is retaken. Fresh verified items carry into the new tip's folder.
-5. Before at the merge base, after at the tip. A missing before is stored as "did not exist" when allowed, otherwise the point fails.
+5. Before at the merge base, after at the tip. A before command that exits 3 is stored as "did not exist" when allowed; any other failure, or any failure when not allowed, fails the point.
 6. A changed or missing file is not proof (digest re-read at status time).
 7. A changed recipe makes the proof stale.
 8. A waiver never turns into proven; it shows `waived` with the person's words.
@@ -33,3 +33,4 @@ Choosing what to prove, deciding whether it is enough, the page, waiver storage,
 - Round 2: a screenshot command that exits 0 and prints nothing, or an empty file, must not count. Media kinds require a real file of the right type; empty is refused.
 - Round 3: a new page has no "before", which would block every new feature. A recorded `before_may_be_absent` solves it without hiding the fact.
 - Round 4 (self-review of the code): `status` trusted stored `proven` after the artifact was edited; it now re-hashes every artifact each time it is read.
+- Round 5 (first real capture): a before command that crashed was taken for a missing page. Only exit 3 now means "did not exist"; any other failure fails the point.

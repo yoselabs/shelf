@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from any_proof.runner import Runner, RunResult
 
 ABSENT_WORDS = "did not exist on the base commit"
+ABSENT_EXIT = 3
 _MEDIA = {Kind.screenshot: "image/", Kind.recording: "video/"}
 
 
@@ -120,7 +121,7 @@ def _make_item(index: int, point: Point, run: _Run) -> Item:
         before = _run_phase(point, run, work, base_commit, "before")
         if before.ok and not _needs_media(point, before.artifacts):
             artifacts.extend(before.artifacts)
-        elif point.before_may_be_absent:
+        elif point.before_may_be_absent and before.result.exit == ABSENT_EXIT:
             artifacts.append(write_text_artifact(directory / point.acceptance / "before" / "absent.txt", ABSENT_WORDS, directory, "before"))
         else:
             problems.append("the before capture failed: " + "; ".join(before.problems or ["no media"]))

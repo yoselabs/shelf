@@ -31,7 +31,7 @@ A recipe is a command the repository owns. It runs in a checkout of the commit (
 - **Only what moved is retaken.** Fresh, verified items are carried into the new tip's folder unchanged.
 - **A changed recipe or a changed file is not proof.**
 - **A waiver is not proof.** It shows `waived` with the person's words, only for a point that is not `proven`.
-- **A missing "before" is data.** With `before_may_be_absent` it is stored as an artifact saying the page did not exist; otherwise the point fails.
+- **A missing "before" is data, a crash is not.** With `before_may_be_absent`, a before command that exits 3 (`ABSENT_EXIT`: "this did not exist") is stored as an artifact saying so; any other failure fails the point.
 
 `any-proof capture|status --feature F --tip SHA --repo DIR --points points.json --root DIR` does the same from a shell and prints each point's status as JSON. The file format is `yose.evidence/1`.
 

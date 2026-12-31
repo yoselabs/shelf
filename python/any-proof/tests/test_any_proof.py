@@ -6,7 +6,22 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from any_proof import ABSENT_WORDS, Found, Kind, Point, PointStatus, RunResult, Setup, State, Waiver, capture, latest, stale_items, status
+from any_proof import (
+    ABSENT_EXIT,
+    ABSENT_WORDS,
+    Found,
+    Kind,
+    Point,
+    PointStatus,
+    RunResult,
+    Setup,
+    State,
+    Waiver,
+    capture,
+    latest,
+    stale_items,
+    status,
+)
 from any_proof.testing import Fake, git, shot
 
 if TYPE_CHECKING:
@@ -107,7 +122,7 @@ def test_before_is_taken_at_the_merge_base_and_after_at_the_tip(gitrepo: GitRepo
 def test_a_missing_before_is_recorded_when_allowed_and_fails_otherwise(gitrepo: GitRepo, repo: Path, tmp_path: Path) -> None:
     def handler(argv: Sequence[str], cwd: Path, env: Mapping[str, str]) -> RunResult:
         if env["EVIDENCE_PHASE"] == "before":
-            return RunResult(1, "", "no such page\n")
+            return RunResult(ABSENT_EXIT, "", "no such page\n")
         return shot()(argv, cwd, env)
 
     tip = _tip(repo)
@@ -213,3 +228,14 @@ def test_latest_finds_the_newest_evidence(gitrepo: GitRepo, repo: Path, tmp_path
     found = latest(root, "F1")
     assert found is not None
     assert found.evidence.tip == _tip(repo)
+
+
+def test_a_broken_before_command_is_not_taken_for_a_missing_page(gitrepo: GitRepo, repo: Path, tmp_path: Path) -> None:
+    def handler(argv: Sequence[str], cwd: Path, env: Mapping[str, str]) -> RunResult:
+        if env["EVIDENCE_PHASE"] == "before":
+            return RunResult(1, "", "crash\n")
+        return shot()(argv, cwd, env)
+
+    point = _point(before=True, before_may_be_absent=True)
+    evidence = capture("F1", _tip(repo), [point], Setup(gitrepo, tmp_path / "ev", runner=Fake(handler)))
+    assert evidence.items[0].status is State.failed
