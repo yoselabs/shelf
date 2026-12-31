@@ -12,7 +12,7 @@ from beads_client.testing import FakeBdRunner
 
 from any_tracker import Close, Held, Item, TrackerError, apply, plan
 from any_tracker.beads import BeadsTracker
-from any_tracker.graph_testing import GraphRig, graph_contract
+from any_tracker.graph_testing import GraphRig, graph_contract, graph_finish_contract, graph_shape_contract, graph_work_contract
 from any_tracker.testing import (
     DispatchRig,
     FakeDispatch,
@@ -425,8 +425,19 @@ def test_children_of_an_unknown_parent_is_a_failure_not_an_empty_feature() -> No
     assert refused.value.kind == "failed"
 
 
-def test_a_real_bd_meets_the_graph_contract(real_bd: tuple[Bd, Bd]) -> None:
+def real_graph_rig(real_bd: tuple[Bd, Bd]) -> GraphRig:
     bd, other = real_bd
-    admin, theirs = BeadsTracker(bd), BeadsTracker(other)
+    admin = BeadsTracker(bd)
+    return GraphRig(admin, admin, BeadsTracker(other), admin, LABEL, (bd.actor, other.actor), None)
 
-    graph_contract(lambda: GraphRig(admin, admin, theirs, admin, LABEL, (bd.actor, other.actor), None))
+
+def test_a_real_bd_meets_the_graph_shape_contract(real_bd: tuple[Bd, Bd]) -> None:
+    graph_shape_contract(lambda: real_graph_rig(real_bd))
+
+
+def test_a_real_bd_meets_the_graph_work_contract(real_bd: tuple[Bd, Bd]) -> None:
+    graph_work_contract(lambda: real_graph_rig(real_bd))
+
+
+def test_a_real_bd_meets_the_graph_finish_contract(real_bd: tuple[Bd, Bd]) -> None:
+    graph_finish_contract(lambda: real_graph_rig(real_bd))

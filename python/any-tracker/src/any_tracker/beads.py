@@ -197,9 +197,9 @@ class BeadsTracker:
     def children(self, parent_key: str, /) -> Sequence[Held]:
         try:
             parent = self._one(parent_key)
-            return sorted(
-                (self._read(self._bd.show(b.id) or b) for b in self._bd.find(include_closed=True, parent=parent.id)), key=lambda h: h.key
-            )
+            kids = self._bd.find(include_closed=True, parent=parent.id)
+            known = {b.id: b.external_ref for b in kids} | {parent.id: parent.external_ref}
+            return sorted((self._read(self._bd.show(b.id) or b, known) for b in kids), key=lambda h: h.key)
         except BdError as error:
             raise _failed(error) from error
 
@@ -322,8 +322,8 @@ class BeadsTracker:
             raise failed(msg)
         return parent, needs
 
-    def _read(self, bead: Bead) -> Held:
-        keys: dict[str, str] = {}
+    def _read(self, bead: Bead, known: dict[str, str] | None = None) -> Held:
+        keys: dict[str, str] = dict(known or {})
 
         def key_of(bead_id: str) -> str:
             if bead_id not in keys:
