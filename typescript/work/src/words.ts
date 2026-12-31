@@ -26,6 +26,8 @@ const STATUS: Partial<Record<string, RunStatus>> = {
   landed: { tone: "ok", label: "Landed" },
   failed: { tone: "bad", label: "Failed" },
   stopped: { tone: "neutral", label: "Stopped" },
+  replaced: { tone: "neutral", label: "Replaced by a later attempt" },
+  parked: { tone: "bad", label: "Failed and set aside" },
 };
 
 export function runStatus(run: RunLine): RunStatus {
@@ -55,7 +57,7 @@ export const RETRY_SAID =
 const often = (n: number): string => (n > 1 ? ` ${n} times` : "");
 
 export function failedSaid(q: HoldQuestion, run: RunLine | undefined): string {
-  if (run && run.position.stop === "failed" && run.position.stage) {
+  if (run && (run.position.stop === "failed" || run.position.stop === "parked") && run.position.stage) {
     return `${stageLabel(run, run.position.stage)} failed${often(run.position.attempt)}, and the run will not continue by itself.`;
   }
   return q.step ? `The ${q.step} step failed, and the run will not continue by itself.` : q.prompt;

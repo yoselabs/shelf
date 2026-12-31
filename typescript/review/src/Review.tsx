@@ -376,6 +376,29 @@ function Top({ s }: { s: Shared }) {
   );
 }
 
+function LoweredRules({ rows }: { rows: ReviewSaid["lowered"] }) {
+  if (rows.length === 0) {
+    return null;
+  }
+  return (
+    <Section
+      title="Rules this feature loosened"
+      count={rows.length}
+      tone="warn"
+      note="A recorded count went down. That is only good if the code got better, not the test weaker"
+    >
+      <Stack gap={3}>
+        {rows.map((r) => (
+          <Stack key={r.id} gap={1}>
+            <Text tone={r.tone}>{r.text}</Text>
+            {r.look ? <Text strong>{r.look}</Text> : null}
+          </Stack>
+        ))}
+      </Stack>
+    </Section>
+  );
+}
+
 function Reviewer({ said }: { said: ReviewSaid["reviewer"] }) {
   if (!said) {
     return null;
@@ -427,6 +450,7 @@ function Sections({ s }: { s: Shared }) {
         {said.silence ? <Text tone="muted">{said.silence}</Text> : null}
         <Reviewer said={said.reviewer} />
       </Section>
+      <LoweredRules rows={said.lowered} />
     </>
   );
 }

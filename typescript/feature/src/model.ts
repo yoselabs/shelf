@@ -35,6 +35,7 @@ const TASK_SAID: Record<FeatureTask["state"], string> = {
   waiting: "Waits for an earlier subtask",
   ready: "Ready to start",
   running: "Running",
+  built: "Built, waiting to merge",
   parked: "Stuck",
   merged: "Merged",
   deferred: "Left out of this feature",

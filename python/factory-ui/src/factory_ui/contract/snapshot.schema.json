@@ -66,7 +66,8 @@
                   "run",
                   "gate",
                   "hold",
-                  "done"
+                  "done",
+                  "old"
                 ],
                 "type": "string"
               },
@@ -540,6 +541,9 @@
               "name": {
                 "type": "string"
               },
+              "note": {
+                "type": "string"
+              },
               "order": {
                 "type": "number"
               },
@@ -574,7 +578,8 @@
                 "enum": [
                   "ok",
                   "watch",
-                  "locked"
+                  "locked",
+                  "unavailable"
                 ],
                 "type": "string"
               },
@@ -586,6 +591,9 @@
                   "number",
                   "null"
                 ]
+              },
+              "unused": {
+                "type": "boolean"
               },
               "usageKnown": {
                 "type": "boolean"
@@ -1004,7 +1012,9 @@
                       "landing",
                       "landed",
                       "failed",
-                      "stopped"
+                      "stopped",
+                      "replaced",
+                      "parked"
                     ],
                     "type": "string"
                   },
@@ -1155,6 +1165,12 @@
                   "type": "string"
                 },
                 "type": "array"
+              },
+              "workTokens": {
+                "type": [
+                  "number",
+                  "null"
+                ]
               },
               "workflow": {
                 "properties": {
@@ -1336,6 +1352,37 @@
             "type": "object"
           },
           "type": "array"
+        },
+        "spend": {
+          "properties": {
+            "launches": {
+              "type": "number"
+            },
+            "since": {
+              "type": "number"
+            },
+            "unpriced": {
+              "type": "number"
+            },
+            "usageUnknown": {
+              "type": "number"
+            },
+            "usd": {
+              "type": "number"
+            },
+            "workTokens": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "since",
+            "usd",
+            "launches",
+            "unpriced",
+            "workTokens",
+            "usageUnknown"
+          ],
+          "type": "object"
         },
         "stages": {
           "additionalProperties": {

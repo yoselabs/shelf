@@ -13,6 +13,7 @@ export interface Place {
   line: string;
   tone?: Tone | undefined;
   need?: HoldQuestion | undefined;
+  look?: boolean | undefined;
 }
 
 interface NextRow {
@@ -43,6 +44,7 @@ const WAITS: Partial<Record<RunLine["position"]["stop"], (run: RunLine, sec: str
   setup: (_run, sec) => ({ text: `Setting up the slot for ${sec}` }),
   landing: (_run, sec) => ({ text: `Merging for ${sec}` }),
   stopped: () => ({ text: "Stopped" }),
+  parked: () => ({ text: "Failed and set aside. Its work is saved, and it runs again only when you say so", tone: "bad" }),
 };
 
 function placeLine(run: RunLine, day: Day): { text: string; tone?: Tone | undefined } {
@@ -82,13 +84,14 @@ function placeOf(name: string, run: RunLine | undefined, day: Day, needs: HoldQu
 const byName = (a: Place, b: Place): number => a.name.localeCompare(b.name, undefined, { numeric: true });
 
 function places(day: Day, needs: HoldQuestion[]): { slots: Place[]; sandboxes: Place[]; loose: Place[] } {
-  const live = day.runs.filter((r) => r.position.stop !== "landed" && r.position.stop !== "queue");
+  const live = day.runs.filter((r) => !["landed", "queue", "replaced"].includes(r.position.stop));
   const listed = new Set(day.slots.map((s) => s.name));
   const out: Place[] = [];
   for (const slot of day.slots) {
     const here = live.filter((r) => r.slot === slot.name);
     if (here.length === 0) {
-      out.push({ ...placeOf(slot.name, undefined, day, needs, idleLine(slot, day)), key: `slot:${slot.id}` });
+      const look = slot.look ? { look: true, tone: "warn" as const } : {};
+      out.push({ ...placeOf(slot.name, undefined, day, needs, idleLine(slot, day)), key: `slot:${slot.id}`, ...look });
     }
     for (const run of here) {
       out.push(placeOf(slot.name, run, day, needs, ""));
@@ -114,7 +117,7 @@ function nextLine(q: Day["queue"][number]): string {
 
 function planNotes(day: Day): { whole: string | null; notes: string[] } {
   const said = limitsSaid(day.plans, day.runs, day.now);
-  const closed = said.groups.flatMap((g) => g.plans).filter((p) => p.state !== "open");
+  const closed = said.groups.flatMap((g) => g.plans).filter((p) => p.state === "closed" || p.state === "limited");
   return {
     whole: said.whole,
     notes: said.whole ? [] : closed.map((p) => `${p.name}: ${[p.sentence, p.effect].filter(Boolean).join(" ")}`),
@@ -125,8 +128,11 @@ export function floorOf(day: Day, needs: HoldQuestion[]): Floor {
   const p = places(day, needs);
   const all = [...p.slots, ...p.sandboxes, ...p.loose];
   const runs = all.filter((x) => x.run);
-  const idle = p.slots.filter((x) => !x.run).length;
-  const look = runs.filter((x) => x.tone === "bad" || x.tone === "warn").length;
+  const idle = p.slots.filter((x) => !(x.run || x.look)).length;
+  const dirty = p.slots.filter((x) => x.look).length;
+  const going = runs.filter((x) => !["failed", "parked", "stopped"].includes(x.run?.position.stop ?? "")).length;
+  const ended = runs.length - going;
+  const look = all.filter((x) => x.tone === "bad" || x.tone === "warn").length;
   const turn = runs.filter((x) => x.tone === "info").length;
   const marks = [
     look > 0 ? `${look} ${look === 1 ? "is" : "are"} worth a look` : "",
@@ -136,7 +142,14 @@ export function floorOf(day: Day, needs: HoldQuestion[]): Floor {
   const names = new Set(p.slots.map((x) => x.name));
   const busy = new Set(p.slots.filter((x) => x.run).map((x) => x.name));
   return {
-    headline: `${count(runs.length, "run is", "runs are")} in progress. ${count(idle, "slot is", "slots are")} idle.`,
+    headline: [
+      `${count(going, "run is", "runs are")} in progress.`,
+      ended > 0 ? `${count(ended, "run has", "runs have")} failed or stopped.` : "",
+      `${count(idle, "slot is", "slots are")} idle.`,
+      dirty > 0 ? `${count(dirty, "slot needs", "slots need")} a look.` : "",
+    ]
+      .filter(Boolean)
+      .join(" "),
     note:
       marks.length > 0 ? `${marks.join(" and ")}. ${look + turn === 1 ? "It is" : "They are"} marked below.` : "Nothing here needs you.",
     whole: limits.whole,

@@ -1,6 +1,6 @@
 [project]
 name = "factory-ui"
-version = "0.4.4"
+version = "0.4.5"
 description = "The factory's web page as one built file, and the JSON schemas of what the page reads from the local server: its snapshot and the event lines."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]
