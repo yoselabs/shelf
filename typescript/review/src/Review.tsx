@@ -381,17 +381,12 @@ function LoweredRules({ rows }: { rows: ReviewSaid["lowered"] }) {
     return null;
   }
   return (
-    <Section
-      title="Rules this feature loosened"
-      count={rows.length}
-      tone="warn"
-      note="A recorded count went down. That is only good if the code got better, not the test weaker"
-    >
+    <Section title="Old problems fixed" count={rows.length} note="These no longer count as known exceptions, so the rules are stricter now">
       <Stack gap={3}>
         {rows.map((r) => (
           <Stack key={r.id} gap={1}>
             <Text tone={r.tone}>{r.text}</Text>
-            {r.look ? <Text strong>{r.look}</Text> : null}
+            {r.look ? <Text tone="warn">The test itself was changed too, so read it. {r.look}</Text> : null}
           </Stack>
         ))}
       </Stack>

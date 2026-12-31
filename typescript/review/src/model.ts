@@ -641,9 +641,9 @@ export function reviewSaid(view: FeatureView, visit: Visit): ReviewSaid {
     reviewer: reviewerSaid(view),
     lowered: (view.lowered ?? []).map((l, i) => ({
       id: `${l.record}:${i}`,
-      text: l.plain ? l.text : `${l.text} (not a plain lowering, so it is yours to decide)`,
+      text: l.plain ? l.text : `${l.text} (this is not a plain fix of an old problem, so it is yours to decide)`,
       look: l.look ?? "",
-      tone: l.plain && !l.look ? undefined : ("warn" as const),
+      tone: l.plain ? undefined : ("warn" as const),
     })),
     about: aboutOf(view),
     before: (view.review?.comments ?? []).map((c) => ({ id: c.id, text: c.text, at: c.at })),

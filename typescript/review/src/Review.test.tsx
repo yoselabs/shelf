@@ -230,7 +230,7 @@ test("findings of the AI review are shown worst first with the small ones folded
   expect(dom.host.textContent).toContain("found nothing that should stop it");
 });
 
-test("rules the feature loosened are listed with what to read, and a change that is not a plain lowering reads as a warning", () => {
+test("old problems the feature fixed are listed calmly, and only a changed test or a change that is not a plain fix warns", () => {
   show({
     ...ready,
     lowered: [
@@ -244,10 +244,10 @@ test("rules the feature loosened are listed with what to read, and a change that
     ],
   });
   const text = dom.host.textContent ?? "";
-  expect(text).toContain("Rules this feature loosened2");
-  expect(text).toContain("The same change edits tests/test_a.py (+2 -9), so read the test.");
-  expect(text).toContain("a row was rewritten (not a plain lowering, so it is yours to decide)");
+  expect(text).toContain("Old problems fixed2");
+  expect(text).toContain("The test itself was changed too, so read it. The same change edits tests/test_a.py (+2 -9), so read the test.");
+  expect(text).toContain("a row was rewritten (this is not a plain fix of an old problem, so it is yours to decide)");
   dom.render(null);
   show(ready);
-  expect(dom.host.textContent).not.toContain("Rules this feature loosened");
+  expect(dom.host.textContent).not.toContain("Old problems fixed");
 });
