@@ -391,6 +391,9 @@ def test_a_zero_exit_stage_that_left_selected_tests_unfinished_is_untrusted(tmp_
 
     def stage(cmd: list[str], **_kwargs: object) -> SimpleNamespace:
         options = dict(word.split("=", 1) for word in cmd if word.startswith("--gate-") and "=" in word)
+        Path(options["--gate-runner-lanes"]).write_text(
+            json.dumps({"lanes": [], "deferred": [], "remaining": ["test_subject.py::test_cut_off"]}), encoding="utf-8"
+        )
         Path(options["--gate-runner-outcomes"]).write_text(
             json.dumps({"clean": True, "complete": False, "closed": True, "maxfail": False, "selected": 1, "bad": [], "failed": []}),
             encoding="utf-8",

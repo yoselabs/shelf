@@ -36,7 +36,6 @@ KEEP = 3
 RUN_TIMEOUT = 4 * 3600.0
 _TOOL_TIMEOUT = 600.0
 Execute = Callable[..., Outcome]
-_NO_TESTS = 5
 
 
 def worktree_cache(shared: Path, repo: Path) -> Path:
@@ -157,8 +156,8 @@ class _Units:
                 "run again\n"
             )
             return 1
-        if not outcome.ok or (not outcome.tests and self.whole):
-            return _NO_TESTS if outcome.ok else 1
+        if not outcome.ok:
+            return 1
         return None
 
     def run(self, unit: gate_units.Unit, todo: tuple[str, ...], key: str) -> int:

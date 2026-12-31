@@ -189,6 +189,7 @@ def test_overload_cannot_revive_an_older_gate_pass_on_the_next_start(state: Gate
 def test_an_unjudged_test_runner_blocks_gate_pass_and_pre_push_skip(repo: Git, tmp_path: Path) -> None:
     receipts = tmp_path / "r.json"
     repo.write("gate-inputs.toml", 'test = ["app.py"]\n')
+    repo.commit()
     files = inputs.files_of(repo.root, repo.env)
     assert files is not None
     step_key = inputs.step_keys(repo.root, ["test"], files, repo.env)["test"]
