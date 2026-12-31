@@ -11,6 +11,7 @@ dependencies = [
     "any-knowledge>=0.11.0,<1",
     "ast-grep-cli==0.51.4",
     "child-env>=0.5.0,<1",
+    "content-digest>=0.4.0,<1",
     "gate-runner>=0.22.0,<1",
     "gate-runner-python>=0.11.0,<1",
     "grimp>=3.14,<4",
@@ -22,6 +23,7 @@ blueprint = "blueprint.__main__:main"
 [tool.uv.sources]
 any-knowledge = { workspace = true }
 child-env = { workspace = true }
+content-digest = { workspace = true }
 gate-runner = { workspace = true }
 gate-runner-python = { workspace = true }
 

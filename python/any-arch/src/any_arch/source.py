@@ -34,6 +34,7 @@ def _parse(path: Path, mtime_ns: int, size: int) -> tuple[str, ast.Module]:
 
 def sources(root: Path, scope: tuple[str, ...]) -> list[Source]:
     directories = members(root)
+    owners = {directory: (index, name) for index, (name, directory) in enumerate(directories.items())}
     patterns = [
         expanded
         for pattern in scope
@@ -50,7 +51,7 @@ def sources(root: Path, scope: tuple[str, ...]) -> list[Source]:
         stat = path.stat()
         text, tree = _parse(path, stat.st_mtime_ns, stat.st_size)
         rel = path.relative_to(root)
-        package = next((name for name, directory in directories.items() if path.is_relative_to(directory)), "")
+        package = min((owners[parent] for parent in path.parents if parent in owners), default=(len(owners), ""))[1]
         found.append(Source(rel.as_posix(), package, text, tree, corpus))
     corpus.files = tuple(found)
     return found

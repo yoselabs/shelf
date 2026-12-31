@@ -25,7 +25,7 @@ from gate_runner.suite_results import not_judged
 from gate_runner_python.compact import Compact
 from gate_runner_python.durations import summarize
 from gate_runner_python.graph import lock_touched, workspace
-from gate_runner_python.run_plan import build, shared
+from gate_runner_python.run_plan import build, discover, package_names, shared
 from gate_runner_python.select import affected, affected_packages, changed_files, everything, merge_base, plan, reach, wide_alarm, wideners
 from gate_runner_python.stages import RELEASE_CAP, STAGE_IDLE_S, STAGE_STALL_S, failed_suites, run_tests
 
@@ -147,15 +147,15 @@ def main(argv: list[str] | None = None) -> int:
     cache = os.environ.get("GATE_RUN_CACHE")
     selected = (
         shared(repo, Path(cache), lambda: build(repo, os.environ), env=os.environ)
-        if cache and not args.all and not getattr(args, "reach", None)
+        if cache and args.command != "packages" and not args.all and not getattr(args, "reach", None)
         else None
     )
     if args.command == "packages":
         names = (
-            selected.packages
-            if selected is not None
-            else sorted(workspace(repo)[0])
+            sorted(workspace(repo)[0])
             if args.all
+            else package_names(repo, Path(cache), lambda: discover(repo).packages, env=os.environ)
+            if cache
             else sorted(affected_packages(repo, changed_files(repo), lambda: _lock(repo)))
         )
         sys.stdout.write("".join(f"{name}\n" for name in names))

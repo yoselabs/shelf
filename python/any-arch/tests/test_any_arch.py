@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import ast
 from datetime import date
+from pathlib import Path
 from typing import TYPE_CHECKING
+from unittest.mock import Mock
 
 import pytest
 
@@ -12,8 +14,7 @@ from any_arch.rule import findings
 from any_arch.source import sources
 
 if TYPE_CHECKING:
-    from collections.abc import Iterable
-    from pathlib import Path
+    from collections.abc import Callable, Iterable
 
     from any_arch import Hit, Source
 
@@ -66,13 +67,59 @@ def test_scope_may_name_other_trees_and_a_file_outside_packages_has_no_package(t
     assert findings(wide, tmp_path) == {"": [1]}
 
 
-def test_a_file_is_parsed_once_and_again_after_it_changes(tmp_path: Path) -> None:
+def test_a_file_is_parsed_once_and_again_after_it_changes(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     path = _write(tmp_path, "packages/a/src/a/m.py", "x = 1\n")
+    parse = Mock(wraps=ast.parse)
+    monkeypatch.setattr(ast, "parse", parse)
     scope = ("packages/*/src/**/*.py",)
     first = sources(tmp_path, scope)[0].tree
     assert sources(tmp_path, scope)[0].tree is first
+    assert sources(tmp_path, ("{member}/src/**/*.py",))[0].tree is first
+    assert parse.call_count == 1
     path.write_text("x = 22\n", encoding="utf-8")
     assert sources(tmp_path, scope)[0].tree is not first
+    assert parse.call_count == 2
+
+
+def _as_method(spy: Mock) -> Callable[[Path, Path], bool]:
+    def method(path: Path, other: Path) -> bool:
+        return bool(spy(path, other))
+
+    return method
+
+
+def test_package_lookup_does_not_compare_every_member_for_each_file(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    for index in range(40):
+        _write(tmp_path, f"packages/p{index:02}/src/m.py", "print(1)\n")
+    original = Path.is_relative_to
+    comparisons = Mock(side_effect=original)
+    monkeypatch.setattr(Path, "is_relative_to", _as_method(comparisons))
+    found = sources(tmp_path, ("{member}/src/**/*.py",))
+    assert [(source.package, source.rel) for source in found] == [(f"p{index:02}", f"packages/p{index:02}/src/m.py") for index in range(40)]
+    assert comparisons.call_count <= 2 * len(found)
+
+
+@pytest.mark.parametrize("failing", [False, True])
+def test_overlapping_members_keep_first_owner_findings_and_messages(tmp_path: Path, *, failing: bool) -> None:
+    _write(tmp_path, "packages/a/src/a/m.py", "print(1)\n")
+    _write(tmp_path, "packages/a/nested/src/n.py", "print(2)\nprint(3)\n")
+    _write(tmp_path, "outside.py", "print(4)\n")
+    (tmp_path / "packages/a/nested/pyproject.toml").write_text('[project]\nname="nested"\n')
+    (tmp_path / "pyproject.toml").write_text('[tool.uv.workspace]\nmembers=["packages/*", "packages/a/nested"]\n')
+    rule = Rule(
+        "prints",
+        "use the log",
+        _prints,
+        {"a": Row("outcome: allowed", 2 if failing else 3), "": Row("outcome: outside")},
+        scope=("{member}/src/**/*.py", "outside.py"),
+    )
+    assert findings(rule, tmp_path) == {"": [1], "a": [1, 1, 2]}
+    if failing:
+        with pytest.raises(AssertionError) as error:
+            check(rule, tmp_path)
+        assert str(error.value) == "prints: use the log\nover: a has 3 hits, its row allows 2"
+    else:
+        check(rule, tmp_path)
 
 
 def test_a_clean_repo_with_matching_rows_passes(tmp_path: Path) -> None:

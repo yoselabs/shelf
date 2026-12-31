@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from blueprint import gate_py, workflow_pins
+from blueprint import config, gate_py, workflow_pins
 from blueprint.gate_step import RENDERED_HEADER, Part, Step
 
 if TYPE_CHECKING:
@@ -12,7 +12,7 @@ STEP = "workflows"
 
 
 def part(repo: Path) -> Part | None:
-    if not workflow_pins.workflow_files(repo):
+    if not workflow_pins.workflow_files(repo) and not config.state(repo)[0].image.image:
         return None
     run = (
         'command -v actionlint >/dev/null || { echo "workflows: actionlint is not installed -- run just tools" >&2; exit 2; }',

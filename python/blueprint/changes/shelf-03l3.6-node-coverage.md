@@ -1,0 +1,3 @@
+- Node coverage design checks freeze one finding per uncounted authored source file. Static Vitest and Vite configs, including root projects, must explicitly include every source; tests, declarations, tool configs and generated outputs are omitted. Dynamic configs report that inclusion cannot be proven instead of silently passing. Tests are never executed to judge coverage inclusion.
+- Child process modules may forward the environment through spreads, Object.entries and same-name properties while other environment reads remain findings.
+- Node lint shares its file list and scopes discovery reuse to one invocation, so later apply writes remain visible.

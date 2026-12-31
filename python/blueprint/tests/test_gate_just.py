@@ -3,6 +3,7 @@ from __future__ import annotations
 import re
 import shlex
 import shutil
+import tomllib
 from datetime import date
 from typing import TYPE_CHECKING
 
@@ -12,7 +13,8 @@ from blueprint.profile import load_state
 from blueprint.runner import judge_row, run
 from blueprint.testing import run_exception_cli
 
-from blueprint import gate_graph
+from blueprint import apply as row_fixes
+from blueprint import floor_adoption, gate_graph, render
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -208,6 +210,61 @@ def test_step_inputs_passes_when_every_step_declares(repo: Repo) -> None:
 def test_step_inputs_is_not_applicable_when_the_gate_runs_no_steps(repo: Repo) -> None:
     repo.write("justfile", "check: lint\nlint:\n    true\n")
     assert _row(repo, "gate.step-inputs")[0] is Verdict.NOT_APPLICABLE
+
+
+@pytest.mark.parametrize("file", ["gate-inputs.toml", ".config/gate-inputs.toml"])
+def test_orphan_input_declarations_name_the_missing_step_and_likely_replacement(repo: Repo, file: str) -> None:
+    repo.write("justfile", _STEPS)
+    repo.write(file, 'lint = ["*.py"]\ntest = ["*"]\ntset = []\n')
+    verdict, evidence = _row(repo, "gate.input-names")
+    assert verdict is Verdict.FAILING
+    assert file in evidence
+    assert "tset" in evidence
+    assert "test" in evidence
+
+
+def test_apply_freezes_existing_orphans_once_and_refuses_new_names(repo: Repo) -> None:
+    repo.write("justfile", _STEPS)
+    repo.write(".config/gate-inputs.toml", 'tset = ["contract/*"]\n')
+    assert row_fixes.apply(repo.root, "gate.input-names", yes=True, env=repo.env).applied
+    assert _row(repo, "gate.input-names")[0] is Verdict.PASSING
+    repo.write(".config/gate-inputs.toml", 'tset = ["contract/*"]\nother = ["contract/*"]\n')
+    assert _row(repo, "gate.input-names")[0] is Verdict.FAILING
+    assert not row_fixes.apply(repo.root, "gate.input-names", yes=True, env=repo.env).applied
+
+
+@pytest.mark.parametrize("collision", [False, True])
+def test_apply_repairs_blueprint_node_renames_instead_of_freezing_them(repo: Repo, *, collision: bool) -> None:
+    repo.write("frontend/package.json", '{"devDependencies":{"vitest":"1"}}')
+    repo.write("frontend/pnpm-lock.yaml", "")
+    repo.declare_module("frontend")
+    assert ".config/blueprint/step-inputs.toml" in render.write(repo.root)
+    before = '# contract inputs\n"ui-test" = [\n  "contract/*",\n]\n'
+    if collision:
+        before += '"frontend::test" = ["schema/*"]\n'
+    repo.write(".config/gate-inputs.toml", before)
+    verdict, evidence = _row(repo, "gate.input-names")
+    assert verdict is Verdict.FAILING
+    assert "frontend::test" in evidence
+    assert row_fixes.apply(repo.root, "gate.input-names", yes=True, env=repo.env).applied
+    inputs = tomllib.loads((repo.root / ".config/gate-inputs.toml").read_text())
+    assert "ui-test" not in inputs
+    assert set(inputs["frontend::test"]) == ({"contract/*", "schema/*"} if collision else {"contract/*"})
+    assert _row(repo, "gate.input-names")[0] is Verdict.PASSING
+
+
+@pytest.mark.parametrize("existing", [False, True])
+def test_adoption_records_input_orphans_even_when_empty_and_never_accepts_a_later_orphan(repo: Repo, *, existing: bool) -> None:
+    repo.write("justfile", _STEPS)
+    if existing:
+        repo.write(".config/gate-inputs.toml", 'tset = ["contract/*"]\n')
+    floor_adoption.freeze_sizes(repo.root, repo.env)
+    assert _row(repo, "gate.input-names")[0] is Verdict.PASSING
+    repo.write(".config/gate-inputs.toml", 'tset = ["contract/*"]\nother = []\n')
+    floor_adoption.freeze_sizes(repo.root, repo.env)
+    verdict, evidence = _row(repo, "gate.input-names")
+    assert verdict is Verdict.FAILING
+    assert "other" in evidence
 
 
 def test_a_step_run_on_any_change_without_a_reason_fails_and_is_named(repo: Repo) -> None:

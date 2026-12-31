@@ -5,9 +5,10 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from blueprint import sample_data
+from blueprint import sample_data, shell_tests
 from blueprint.model_walk import dockerfiles, python_folder, walk, walk_memo
 from blueprint.projects import fixture_roots, python_tool_only, roots
+from blueprint.tools import pin_project
 from blueprint.tools import typescript as typescript_tool
 from blueprint.tools import uv as uv_tool
 
@@ -20,7 +21,7 @@ _FIXTURE_FOLDERS = frozenset({"tests", "test", "__tests__", "evals", "eval", "be
 
 def _shell_scripts(repo: Path, skip: tuple[str, ...]) -> list[str]:
     scripts = [p for p in walk(repo, "*.sh", None, (*skip, ".beads/hooks")) if not _FIXTURE_FOLDERS & set(p.relative_to(repo).parts[:-1])]
-    tests = walk(repo, "*.bats", None, skip)
+    tests = [repo / rel for rel in shell_tests.files(repo, skip)]
     if (
         len(scripts) == 1 and not tests and len(scripts[0].read_text(encoding="utf-8", errors="replace").splitlines()) < _SHELL_MIN_LINES
     ):  # lossy-ok: parse
@@ -146,9 +147,9 @@ def detected_stack_roots(repo: Path) -> tuple[tuple[str, str], ...]:
 
 def python_stack_folder(repo: Path) -> str:
     roots = dict(detected_stack_roots(repo))
-    return roots.get("python-uv") or roots.get("python") or "."
+    return roots.get("python-uv") or roots.get("python") or pin_project.existing(repo) or "."
 
 
 def recipe_project_manifest(repo: Path) -> str:
     folder = python_stack_folder(repo)
-    return (Path(folder if folder in uv_tool.MEMBER_ROOTS else ".") / uv_tool.PROJECT).as_posix()
+    return (Path(folder if folder in uv_tool.MEMBER_ROOTS or folder in pin_project.FOLDERS else ".") / uv_tool.PROJECT).as_posix()

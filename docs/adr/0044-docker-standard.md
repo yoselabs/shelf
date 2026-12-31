@@ -6,7 +6,7 @@ concerns: [gate, stack, workflow]
 status: accepted
 decided_by: owner
 updated: 2026-12-30
-distilled_into: blueprint images step and stack profiles; remaining delivery work is tracked by shelf-tiax
+distilled_into: blueprint images step, stack profiles, managed image delivery, image-update and docker init
 ---
 
 # 0044 — Docker standard
@@ -55,10 +55,32 @@ General image pins remain opt-in for this slice: ARG-based Dockerfile references
 require editing their declaration rather than replacing a resolved reference. Safe general declaration repair and registry
 authentication for private images are not built. An upgrade therefore does not activate these additional pin failures.
 
-**Not built yet:** the managed publish workflow and its no-CI checkpoint allowance, start-test command, Grype scan and scan
-exceptions, publication/audit freshness reporting, outdated-base report and pin update command, initial Dockerfile/ignore/start
-test templates, general base/Compose declaration pin repair and tool upgrades. Consumer adoption follows a release;
-this part changes neither a2kay nor Let It Brr.
+Part 2 implements opt-in delivery: `blueprint image yes --image ghcr.io/<owner>/<repo> --dockerfile <path> --compose <path>
+--said "<the owner's yes>"` records the approval and renders the managed workflow plus `just image-test` (outside the gate).
+`--homelab-stack <name> --homelab-said "<the owner's yes>"` adds the homelab dispatch/wait/log job. The workflow builds
+amd64 once into an OCI archive with a buildx SBOM, loads it into the runner's containerd image store, runs
+`sh deploy/smoke.sh <image-ref>` and checksum-pinned Grype 0.124.0 before pushing. Published commit tags skip rebuilding;
+Compose is published under the same tag, and only the current main head advances the main image tag. Registry failures stop
+publication. Scan exceptions are `image.vulnerability` overrides scoped to a vulnerability id, with a mandatory expiry and
+the existing exception yes command; pending, changed and expired approvals excuse nothing. The no-CI allowance compares
+the exact rendered workflow. Existing hand-written workflows require reconciliation before adoption and are never replaced.
+An upgrade without adoption adds no workflow or image-test requirement.
+
+Part 3 reports outdated digest pins through `blueprint --audit`, comparing each pinned tag with its current public registry
+digest over HTTPS. `blueprint image-update --approve <id> --said "<the owner's yes>"` updates only approved references after
+rechecking them. It preserves unrelated content and refuses stale approvals. Syntax frontends, base and tool images, and
+literal Compose images are covered; a single-use ARG declaration can be updated safely. Shared or composed ARGs and
+unresolved variables remain informational. Unavailable or private registries are reported without failing the audit.
+Newer version tags are neither checked nor applied.
+
+Part 4 implements `blueprint docker init`: missing Dockerfile, Dockerfile.dockerignore and executable `deploy/smoke.sh`
+starter files for Python/uv and Node/pnpm services. Runtime and tool versions come from project or repository pins;
+public image digests resolve over HTTPS. A single project's Dockerfile stays with the project; a repository-spanning
+context puts it in `deploy/`. The smoke script accepts the same image-reference argument used by delivery, waits for a
+healthy container and cleans it up on exit. Existing files stay unchanged; subsequent apply/render runs do not own them.
+
+**Not built yet:** publication/audit freshness reporting, general base/Compose declaration pin repair and tool upgrades.
+Consumer adoption follows a release; these parts change neither a2kay nor Let It Brr.
 
 ## Rejected
 

@@ -15,7 +15,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from python.blueprint.tests.apply_plan_support import audit_checks
 
-from blueprint import approvals, findings, floor, gate_py
+from blueprint import approvals, findings, floor, floor_adoption, gate_py, node_lint, render
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -165,6 +165,18 @@ def test_the_record_cannot_be_grown_by_hand_or_won_back_by_deleting_it(repo: Rep
     assert _gate(repo, "lint").returncode == 1
     (repo.root / findings.RECORD).unlink()
     assert _gate(repo, "baseline", "--lock").returncode == 1
+
+
+def test_an_approved_finding_does_not_block_locking_an_unchanged_tree(repo: Repo) -> None:
+    _based(repo, _TWICE, record=f'{{"ruff:F401 {_APP}": 1, "pyrefly:unused-import {_APP}": 2}}\n')
+    repo.write(
+        ".config/blueprint.toml",
+        '[[approval]]\nrule = "ruff:F401"\nreason = "why"\ndecided_by = "owner"\ncount = 1\n'
+        f'file = "{_APP}"\nconfirmed_on = {approvals.local_today()}\n',
+    )
+    locked = _gate(repo, "baseline", "--lock")
+    assert locked.returncode == 0, locked.stdout + locked.stderr
+    assert _record(repo)[f"ruff:F401 {_APP}"] == 1
 
 
 def test_a_fixed_finding_is_locked_lower(repo: Repo) -> None:
@@ -340,3 +352,51 @@ def test_a_repo_on_the_floor_passes_the_config_rows(repo: Repo, monkeypatch: pyt
     for role in ("linter", "types", "formatter"):
         row = rows[f"stack.python-uv.{role}"]
         assert "base.toml" not in row.evidence or row.verdict is Verdict.PASSING, row.evidence
+
+
+@pytest.mark.parametrize("workspace", [False, True], ids=["standalone", "workspace"])
+def test_upgrade_freezes_existing_findings_in_the_newly_covered_node_part(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, *, workspace: bool
+) -> None:
+    _based(repo, _CLEAN, record="{}\n")
+    repo.write("pyproject.toml", _PYPROJECT.replace('version = "0.1.0"', 'version = "0.1.0"\nrequires-python = ">=3.12"'))
+    for folder in ("backend", "frontend"):
+        repo.write(f"{folder}/package.json", '{"name":"' + folder + '"}')
+        repo.write(f"{folder}/tsconfig.json", "{}")
+        repo.write(f"{folder}/biome.json", "{}")
+        repo.write(f"{folder}/src/index.ts", "export {}\n")
+        if not workspace:
+            repo.write(f"{folder}/pnpm-lock.yaml", "")
+    if workspace:
+        repo.write("package.json", '{"private":true}')
+        repo.write("pnpm-workspace.yaml", "packages: [backend, frontend]\n")
+        repo.write("pnpm-lock.yaml", "")
+    repo.declare_module("backend")
+    render.write(repo.root)
+    debt = "src/index.ts(1,1): error TS2322: existing debt\n"
+    repo.write("frontend/debt", debt)
+    repo.commit()
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    repo.declare_module("frontend")
+    render.write(repo.root)
+    repo.fake_tool(repo.bin_dir / "pnpm", "")
+    (repo.bin_dir / "pnpm").write_text(
+        '#!/bin/sh\nif [ "$1" = install ]; then mkdir -p node_modules; exit 0; fi\n'
+        'if [ "$2" = tsc ] && [ -f debt ]; then cat debt; exit 1; fi\n'
+        "echo '{\"diagnostics\":[]}'\n"
+    )
+    monkeypatch.setenv("PATH", repo.env["PATH"])
+    assert floor_adoption.remove_unused(repo.root, approvals.local_today(), repo.env) == ""
+    key = "tsc:TS2322 frontend/src/index.ts"
+    assert _record(repo)[key] == 1
+    assert node_lint.types(repo.root, repo.root / "frontend") == 0
+    fresh = repo.write("frontend/src/new.ts", "export {}\n")
+    repo.write("frontend/debt", debt.replace("index.ts", "new.ts"))
+    assert node_lint.types(repo.root, repo.root / "frontend") == 1
+    assert _gate(repo, "baseline", "--lock").returncode == 1
+    assert _record(repo) == {key: 1}
+    fresh.unlink()
+    repo.write("frontend/debt", debt * 2)
+    assert node_lint.types(repo.root, repo.root / "frontend") == 1
+    assert _gate(repo, "baseline", "--lock").returncode == 1
+    assert _record(repo)[key] == 1

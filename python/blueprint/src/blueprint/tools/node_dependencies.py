@@ -44,7 +44,10 @@ def commands(repo: Path, changes: Mapping[str, str]) -> list[tuple[tuple[str, ..
         if name.endswith("package.json")
         for argv in (node_commands.LOCK_ONLY, node_commands.INSTALL)
     ]
-    if any(name.endswith("mise.toml") for name in changes):
+    missing_lock = any(
+        (repo / name).is_file() and not (repo / name).with_suffix(".lock").is_file() for name in (".config/mise.toml", "mise.toml")
+    )
+    if any(name.endswith("mise.toml") for name in changes) or (changes and missing_lock):
         found.append((("mise", "lock"), repo))
     return found
 

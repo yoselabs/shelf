@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from blueprint import approvals, escape_ledger
 from blueprint.fix import Fix
-from blueprint.model import Context, Finding, FixedBy, check, failing, passing
+from blueprint.model import Context, Finding, FixedBy, check, failing, not_checked, passing
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -32,6 +32,7 @@ _LOCK = (
 def judge(ctx: Context) -> Finding:
     today = ctx.today or approvals.local_today()
     totals: list[str] = []
+    skipped: list[str] = []
     problems: list[str] = []
     needs_fix = False
     history = escape_ledger.History(ctx.repo)
@@ -39,13 +40,20 @@ def judge(ctx: Context) -> Finding:
         for ledger, what in escape_ledger.LEDGERS:
             judged = escape_ledger.judge(ctx.repo, today, ledger, escape_ledger.View(ctx.listing(), history=history))
             totals.append(f"{judged.total} {what}")
+            skipped.extend(judged.skipped)
             problems += judged.problems
             needs_fix = needs_fix or bool(judged.grown or (judged.recorded and judged.added))
     except ValueError as exc:
         return failing(str(exc), _LOCK, FixedBy.AGENT)
     if not problems:
+        if skipped:
+            return not_checked(f"{', '.join(totals)}, none above the record or an approval; {'; '.join(skipped)}")
         return passing(f"{', '.join(totals)}, none above the record or an approval")
-    return failing(escape_ledger.summary(tuple(problems)), f"{_NEW}. Then {_LOCK}" if needs_fix else _LOCK, FixedBy.AGENT)
+    return failing(
+        escape_ledger.summary(tuple(problems)) + "".join(f"; {note}" for note in skipped),
+        f"{_NEW}. Then {_LOCK}" if needs_fix else _LOCK,
+        FixedBy.AGENT,
+    )
 
 
 def _freeze_judgment(ctx: Context, ledger: escape_ledger.Ledger) -> escape_ledger.Judged | str:

@@ -7,7 +7,9 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from blueprint import code_files, config, findings, gate_py, node_gate, node_lint, parts_folder
+from blueprint.design_rules import node_design
 from blueprint.floor import javascript
+from blueprint.model_walk import walk_cache
 from blueprint.tools import biome as biome_tool
 from blueprint.tools import floor_biome, floor_tsc
 from blueprint.tools import typescript as typescript_tool
@@ -34,35 +36,43 @@ def loose(repo: Path, known: FileListing | None = None) -> list[str] | None:
 def loose_from(repo: Path, files: list[str] | None) -> list[str] | None:
     if not files:
         return files
-    plan = node_gate.plan(repo)
-    if plan is None or not any((repo / plan.folder / name).is_file() for name in biome_tool.FILES):
-        return files
-    return [] if plan.folder == "." else [f for f in files if not f.startswith(f"{plan.folder}/")]
+    for plan in node_gate.plans(repo):
+        if node_gate.biome_config(repo, plan.folder):
+            files = [] if plan.folder == "." else [f for f in files if not f.startswith(f"{plan.folder}/")]
+    return files
 
 
 def untyped(repo: Path, files: list[str]) -> list[str]:
     typed = [
         folder
         for folder in node_gate.node_folders(repo)
-        if (repo / folder / node_gate.LOCKFILE).is_file() and (repo / folder / typescript_tool.TSCONFIG).is_file()
+        if node_gate.lock_folder(repo, folder) is not None and (repo / folder / typescript_tool.TSCONFIG).is_file()
     ]
     return [f for f in files if f.endswith(floor_tsc.SOURCES) and not any(folder == "." or f.startswith(f"{folder}/") for folder in typed)]
 
 
 def js_lint(repo: Path, *, whole: bool) -> int:
-    files = loose(repo)
+    with walk_cache():
+        return _lint_loose_node(repo, whole=whole)
+
+
+def _lint_loose_node(repo: Path, *, whole: bool) -> int:
+    all_files = code_files.listed(repo, code_files.NODE)
+    files = loose_from(repo, all_files)
     if files is None:
         sys.stderr.write("js-lint: git cannot list the files of this repository\n")
         return 2
     files = code_files.authored(files, repo)
-    if not whole and (picked := gate_py.changed(repo, ["*"], _CONFIGS, scope="changed")) is not None:
+    coverage_configs = tuple(f for f in all_files or () if Path(f).name.startswith(("vitest.config.", "vite.config.")))
+    if not whole and (picked := gate_py.changed(repo, ["*"], (*_CONFIGS, *coverage_configs), scope="changed")) is not None:
         files = [f for f in files if f in set(picked)]
     if not files:
         sys.stdout.write("skipped js-lint: no JavaScript file changed\n")
         return 0
     sys.stdout.write(f"gate-note: {len(files)} files\n")
     sys.stdout.flush()
-    code = node_lint.floor_and_comments(repo, files)
+    code = node_lint.floor_and_comments(repo, files, all_files)
+    code = max(code, node_design.judge(repo, files, all_files or []))
     code = max(code, findings.judge(repo, lint_loose(repo, files), files))
     typed = node_lint.loose_tsc(repo, untyped(repo, files))
     return code if typed is None else max(code, findings.judge(repo, typed, files))

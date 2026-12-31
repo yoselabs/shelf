@@ -8,7 +8,7 @@ from collections import Counter
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
 
-from blueprint import approvals, code_files, comment_sources, escape_ledger, escape_scan, floor, toolchain
+from blueprint import approvals, code_files, comment_sources, escape_ledger, escape_scan, floor, node_coverage, toolchain
 from blueprint.tools import floor_biome, floor_pyrefly, floor_ruff, floor_tsc
 from blueprint.tools import ruff as ruff_tool
 
@@ -20,6 +20,7 @@ if TYPE_CHECKING:
     from blueprint.escape_scan import Key
 
 RECORD = ".config/rule-floor.json"
+SEED_PREFIX = "seed:"
 LOCK_COMMAND = "blueprint gate baseline --lock"
 RUFF, PYREFLY = floor_ruff.NAME, floor_pyrefly.NAME
 TOOLS = (RUFF, PYREFLY, floor_biome.NAME, floor_tsc.NAME, "comments")
@@ -137,7 +138,14 @@ def pyrefly(repo: Path, folder: Path, targets: list[str], *, search_paths: Seque
 def _floor_grew(repo: Path, base: str, held: Mapping[Key, int]) -> Callable[[Key], bool]:
     changed = any(escape_scan.file_at(repo, base, name) != text_of(repo, name) for name in floor.rendered())
     known = {rule for rule, _ in held}
-    return lambda key: changed and key[0] not in known
+    current = escape_ledger.recorded_counts(RECORD, text_of(repo, RECORD))
+    adopted = seeded(current) - seeded(held)
+    newly_checked = node_coverage.adopting(repo, base)
+    return lambda key: (changed and key[0] not in known) or key[0] in adopted or (key not in held and newly_checked(key))
+
+
+def seeded(record: Mapping[Key, int]) -> frozenset[str]:
+    return frozenset(rule.removeprefix(SEED_PREFIX) for rule, path in record if rule.startswith(SEED_PREFIX) and path == RECORD)
 
 
 def text_of(repo: Path, rel: str) -> str | None:
@@ -198,7 +206,9 @@ def lower(repo: Path, found: Found, today: date, read: list[str]) -> bool:
         }
     )
     held = ledger(capped)
-    return escape_ledger.lock(repo, escape_ledger.judge(repo, today, held), held)
+    judged = escape_ledger.judge(repo, today, held)
+    kept = {key: count for key, count in recorded.items() if not scope(key)}
+    return escape_ledger.lock(repo, replace(judged, debt=kept | judged.debt), held)
 
 
 def lower_changed(repo: Path, found: Found, today: date, read: list[str]) -> int:
