@@ -4,6 +4,7 @@ import fcntl
 import json
 import os
 import platform
+import re
 import shlex
 import sys
 from contextlib import contextmanager
@@ -41,8 +42,22 @@ RESULT_SETTINGS = frozenset(
 )
 
 
+_WORKERS = re.compile(r"(-n|--numprocesses=)(\d+|auto|logical)")
+
+
 def key(**parts: object) -> str:
     return digest(parts, length=KEY_LENGTH)
+
+
+def _without_worker_count(options: list[str]) -> list[str]:
+    words = iter(options)
+    kept: list[str] = []
+    for word in words:
+        if word in {"-n", "--numprocesses"}:
+            next(words, None)
+        elif not _WORKERS.fullmatch(word):
+            kept.append(word)
+    return kept
 
 
 def execution_key(repo: Path, env: Mapping[str, str]) -> str:
@@ -54,6 +69,7 @@ def execution_key(repo: Path, env: Mapping[str, str]) -> str:
         "PYTEST_ADDOPTS",
         "PYTEST_CURRENT_TEST",
         "PYTEST_DEBUG_TEMPROOT",
+        "PYTEST_XDIST_AUTO_NUM_WORKERS",
         "COVERAGE_FILE",
         "PYTHONDONTWRITEBYTECODE",
         "PYTHONUNBUFFERED",
@@ -69,7 +85,7 @@ def execution_key(repo: Path, env: Mapping[str, str]) -> str:
             settings["PYTHONPATH"] = os.pathsep.join(paths)
         else:
             settings.pop("PYTHONPATH", None)
-    options = shlex.split(env.get("PYTEST_ADDOPTS", ""))
+    options = _without_worker_count(shlex.split(env.get("PYTEST_ADDOPTS", "")))
     if any(word not in display for word in options):
         settings["PYTEST_ADDOPTS"] = shlex.join(options)
     roots = [repo.resolve()]

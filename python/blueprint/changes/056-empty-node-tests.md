@@ -1,0 +1,2 @@
+- Whole Node test runs require executed tests in Vitest's JSON report and override passWithNoTests when the package has test files, so file and test-name filters cannot silently empty the test step; related runs and packages without test files may still match nothing.
+- Coverage units use the Python runner's suite judgment in release runs too: suites without test files remain valid, while emptied suites fail before coverage data or receipts are cached.

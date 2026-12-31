@@ -5,7 +5,17 @@ import subprocess
 from datetime import timedelta
 from typing import TYPE_CHECKING
 
-from blueprint import cli_args, compose_model, compose_safety, dockerfile_safety, exception_cli, exception_records, image_registry
+from blueprint import (
+    cli_args,
+    compose_model,
+    compose_safety,
+    dockerfile_safety,
+    exception_cli,
+    exception_records,
+    image_moves,
+    image_placement,
+    image_registry,
+)
 from blueprint.config_at import git_lines
 from blueprint.errors import BlueprintError
 
@@ -28,20 +38,17 @@ _WORDS = {
 
 
 def files(repo: Path) -> list[str]:
-    return [
-        p
-        for p in git_lines(repo, "ls-files", "-z")
-        if re.search(r"(^|/)(?:Dockerfile(?:\.[^/]+)?|Containerfile)$|\.Dockerfile$", p) and not p.endswith(".dockerignore")
-    ]
+    return image_placement.dockerfiles(repo)
 
 
 def plan(repo: Path) -> str:
     unpinned = [
         rel for rel in files(repo) if (found := _SYNTAX.search((repo / rel).read_text(encoding="utf-8"))) and "@sha256:" not in found[2]
     ]
-    if not unpinned:
-        return ""
-    return f"pin the syntax frontend by digest over HTTPS in {', '.join(unpinned)}, then ask about any image safety finding"
+    placement = [f"{e}; {r}" for e, r in image_placement.findings(repo)]
+    if unpinned:
+        placement.append(f"pin the syntax frontend by digest over HTTPS in {', '.join(unpinned)}, then ask about any image safety finding")
+    return "; ".join(placement)
 
 
 def repair(repo: Path, paths: list[str], resolver: Callable[[str], str] = image_registry.resolve) -> str:
@@ -131,10 +138,11 @@ def findings(repo: Path, paths: list[str]) -> list[tuple[str, str, str]]:
 
 
 def run(repo: Path, today: date) -> str:
+    moved = image_moves.apply(repo)
     paths = files(repo)
     repaired = repair(repo, paths)
     try:
         questions = propose(repo, findings(repo, paths), today)
     except (OSError, ValueError, subprocess.SubprocessError, BlueprintError) as error:
         questions = f"Image safety could not be checked: {error}; run just images after installing its tools"
-    return "\n".join(part for part in (repaired, questions) if part)
+    return "\n".join(part for part in (moved, repaired, questions) if part)

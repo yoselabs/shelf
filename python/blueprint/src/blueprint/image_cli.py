@@ -1,17 +1,19 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
-from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import approvals, config, exception_records, floor_pins, image_delivery, owner_yes, render
+from blueprint import approvals, config, exception_records, floor_pins, image_delivery, image_placement, owner_yes, render
+from blueprint.errors import BlueprintError
 from blueprint.image_entry import ImageEntry
 from blueprint.toml_spans import headers, lex
 
 if TYPE_CHECKING:
     import argparse
     from collections.abc import Mapping
+    from pathlib import Path
 
 
 def _without_image(text: str) -> str:
@@ -32,7 +34,7 @@ def _prepare_delivery(repo: Path, env: Mapping[str, str]) -> None:
 
 
 def _record(repo: Path, args: argparse.Namespace, env: Mapping[str, str]) -> str:
-    context = args.context or ("." if args.dockerfile.startswith("deploy/") else str(Path(args.dockerfile).parent))
+    context = args.context or image_placement.context(repo, args.dockerfile)
     entry = ImageEntry(
         args.image,
         args.dockerfile,
@@ -92,7 +94,7 @@ def command(args: argparse.Namespace, env: Mapping[str, str]) -> int:
     try:
         source = _record(repo, args, env)
         written = render.write(repo)
-    except (ValueError, OSError, ModuleNotFoundError) as exc:
+    except (ValueError, OSError, ModuleNotFoundError, subprocess.SubprocessError, BlueprintError) as exc:
         sys.stderr.write(f"blueprint image: {exc}\n")
         return 2
     sys.stdout.write(f"image delivery: recorded yes in {source}\n" + "".join(f"wrote {name}\n" for name in written))

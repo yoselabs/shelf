@@ -17,6 +17,42 @@ if TYPE_CHECKING:
 
 
 @pytest.mark.parametrize("mode", ["coverage", "pytest-cov"])
+def test_a_release_unit_without_test_files_is_green(repo: Repo, tmp_path: Path, mode: str) -> None:
+    repo.write("tests/helper.py", "VALUE = 1\n")
+    repo.write("app/__init__.py", "VALUE = 1\n")
+    repo.write("pyproject.toml", '[project]\nname="app"\nversion="0"\n[tool.coverage.run]\nsource=["app"]\n')
+    config = gate_units.Config((gate_units.Unit("app", ("tests",)),), coverage=mode, floor=0)
+    assert (
+        unit_runner.run_units(
+            repo.root, tmp_path / "coverage", config, ["tests"], [], whole=True, unit_keys={"app": "a" * unit_runner.KEY_LENGTH}
+        )
+        == 0
+    )
+
+
+@pytest.mark.parametrize("mode", ["coverage", "pytest-cov"])
+def test_empty_selection_cannot_cache_coverage_or_a_suite_pass(
+    repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str], mode: str
+) -> None:
+    repo.write("tests/test_app.py", "def test_broken():\n    assert False\n")
+    repo.write("app/__init__.py", "VALUE = 1\n")
+    repo.write(
+        "pyproject.toml",
+        '[project]\nname="app"\nversion="0"\n[tool.pytest.ini_options]\naddopts="-k no_such_test"\n[tool.coverage.run]\nsource=["app"]\n',
+    )
+    passed = tmp_path / "passed"
+    monkeypatch.setenv("GATE_RUNNER_PASSED", str(passed))
+    cache = tmp_path / "coverage"
+    key = "a" * unit_runner.KEY_LENGTH
+    config = gate_units.Config((gate_units.Unit("app", ("tests",)),), coverage=mode, floor=0)
+    assert unit_runner.run_units(repo.root, cache, config, ["tests"], [], whole=False, unit_keys={"app": key}) == 1
+    assert not unit_runner.data_file(cache, "app", key).exists()
+    assert not passed.exists() or passed.read_text() == ""
+    captured = capfd.readouterr()
+    assert "test files but selected zero tests" in captured.out + captured.err
+
+
+@pytest.mark.parametrize("mode", ["coverage", "pytest-cov"])
 @pytest.mark.parametrize("subprocesses", [False, True])
 def test_worker_coverage_matches_serial_with_subprocesses_and_lanes(
     repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, mode: str, *, subprocesses: bool

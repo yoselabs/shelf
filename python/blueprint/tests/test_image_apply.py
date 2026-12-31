@@ -14,6 +14,8 @@ from blueprint import exception_records, image_apply
 if TYPE_CHECKING:
     from pathlib import Path
 
+    from blueprint.testing import Repo
+
 
 def test_apply_pins_frontend_without_changing_other_lines(tmp_path: Path) -> None:
     path = tmp_path / "Dockerfile"
@@ -86,3 +88,16 @@ def test_dockerfile_discovery_in_deploy_and_project_folder(tmp_path: Path) -> No
         path.write_text("FROM scratch\nUSER 1000\n")
         expected.append(path)
     assert dockerfiles(tmp_path) == sorted(expected)
+
+
+def test_image_apply_moves_an_already_adopted_repos_service_and_is_idempotent(repo: Repo) -> None:
+    repo.write(".config/blueprint.toml", '[profile]\nkind = "app"\n')
+    repo.write("backend/package.json", "{}\n")
+    repo.write("deploy/Dockerfile", "FROM scratch\nCOPY backend/package.json /app/\nUSER 1000\n")
+    repo.commit()
+    today = date(2026, 12, 30)
+    output = image_apply.run(repo.root, today)
+    assert "moved deploy/Dockerfile to backend/Dockerfile" in output
+    assert not (repo.root / "deploy/Dockerfile").exists()
+    assert (repo.root / "backend/Dockerfile").is_file()
+    assert image_apply.run(repo.root, today) == ""
