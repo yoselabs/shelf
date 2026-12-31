@@ -85,7 +85,6 @@ class RunLog:
         self.write()
 
     def queued(self, wait: Waiting) -> None:
-        """Write the summary while this run waits for the gate slot, once per change of holder (it is polled twice a second)."""
         holder = holder_of(wait)
         if self.queue is not None and self.queue.get("holder") == holder:
             return
@@ -94,6 +93,13 @@ class RunLog:
         self.queue = {"state": "waiting", "for": "gate slot", "since": since, "holder": holder}
         self.state = "queued"
         self.write()
+
+    @staticmethod
+    def _ended(info: dict[str, object], now: float) -> None:
+        info["ended"] = now
+        ran, began = info.get("ran"), info.get("began")
+        if isinstance(ran, float) and isinstance(began, float):
+            info["wait"] = round(ran - began, 1)
 
     def launched(self, name: str) -> None:
         if name in self.steps:
@@ -107,9 +113,7 @@ class RunLog:
             if status == "running":
                 self.steps[name].update(began=now)
             elif status != "pending" and "began" in self.steps[name]:
-                self.steps[name]["ended"] = now
-                if isinstance(ran := self.steps[name].get("ran"), float):
-                    self.steps[name]["wait"] = round(ran - float(self.steps[name]["began"]), 1)  # type: ignore[arg-type]
+                self._ended(self.steps[name], now)
             if why:
                 self.steps[name]["why"] = why
             self._detail(name)
@@ -258,7 +262,9 @@ class RunLog:
         for target in (self.folder / SUMMARY, self.root / SUMMARY):
             try:
                 part = target.with_name(f".{target.name}.{os.getpid()}.{get_ident()}")
-                part.write_text(text, encoding="utf-8")
+                part.unlink(missing_ok=True)
+                with os.fdopen(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644), "w", encoding="utf-8") as sink:
+                    sink.write(text)
                 part.replace(target)
             except OSError as error:
                 sys.stderr.write(f"gate-runner: could not write {target}: {error}\n")

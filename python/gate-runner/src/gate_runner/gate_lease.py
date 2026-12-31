@@ -89,8 +89,11 @@ def wait_message(wait: Waiting, *, what: str = "test slot", now: float | None = 
     return f"waiting for a {what}, held by {who} (pid {holder.pid}{held}){hint}"
 
 
+def _ignore(_: Waiting) -> None:
+    return None
+
+
 def holder_of(wait: Waiting) -> dict[str, object]:
-    """Who a waiting run waits for, as data a page can print: words, pid, and when the holder took the slot (epoch seconds)."""
     holder = wait.occupants[0].holder if wait.occupants else None
     if holder is None:
         return {"who": "an unnamed run"}
@@ -347,8 +350,7 @@ def hold(
     def waiting(wait: Waiting) -> None:
         nonlocal told
         latest[:] = [wait]
-        if on_wait is not None:
-            on_wait(wait)
+        (on_wait or _ignore)(wait)
         since = time.monotonic() - queued
         if told < 0 or since - told >= REPEAT_WAIT_NOTICE:
             told = since

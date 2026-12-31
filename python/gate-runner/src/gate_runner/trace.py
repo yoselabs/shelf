@@ -1,12 +1,17 @@
 from __future__ import annotations
 
 import json
+import math
+import os
 import re
+import stat
 import statistics
 import time
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+from gate_runner.redact import redact
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -17,26 +22,23 @@ MAX_BYTES = 1024 * 1024
 MAX_STEPS = 200
 TEXT = 300
 TAIL = 4096
-_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f]")
+_CONTROL = re.compile(r"[\x00-\x08\x0b-\x1f\x7f-\x9f\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff]")
 _PASSED = {"pass", "ok"}
 SLOW_RATIO = 2.0
 SLOW_EXTRA = 5.0
 MIN_RUNS = 3
 KEEP = 20
+LIMIT = 1e12
 
 
 @dataclass(frozen=True)
 class Usual:
-    """What a step usually takes: the median of its last passes, and how many passes stand behind it."""
-
     seconds: float
     runs: int
 
 
 @dataclass(frozen=True)
 class Stat:
-    """One step over time: runs that ran it, mean and 90th percentile seconds, share that failed, and its last durations."""
-
     name: str
     runs: int
     mean: float
@@ -95,11 +97,12 @@ def _object(value: object) -> dict[str, object]:
 
 
 def _number(value: object) -> float | None:
-    return float(value) if isinstance(value, int | float) and not isinstance(value, bool) and value == value and abs(value) < 1e12 else None  # noqa: PLR0124
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        return None
+    return float(value) if math.isfinite(value) and abs(value) < LIMIT else None
 
 
 def usual(rows: Sequence[Mapping[str, object]], step: str) -> Usual | None:
-    """Return the median of a step's last passes in `history.jsonl` rows; none while fewer than three passes exist."""
     secs = [s for row in rows if row.get("step") == step and row.get("status") == "pass" and (s := _number(row.get("seconds"))) is not None]
     secs = secs[-KEEP:]
     return Usual(statistics.median(secs), len(secs)) if len(secs) >= MIN_RUNS else None
@@ -127,6 +130,11 @@ def _state(info: Mapping[str, object], outcome: str) -> str:
     return {"pass": "pass", "FAIL": "fail", "fail": "fail", "stop": "stopped", "pending": "pending"}.get(status, "pending")
 
 
+def _ended_or(info: Mapping[str, object], now: float) -> float:
+    ended = _number(info.get("ended"))
+    return now if ended is None else ended
+
+
 def _slow(state: str, seconds: float, found: Usual | None) -> bool:
     return (
         found is not None
@@ -135,11 +143,20 @@ def _slow(state: str, seconds: float, found: Usual | None) -> bool:
     )
 
 
+def _step(name: str, entry: tuple[Mapping[str, object], str], lane: int, now: float, rows: Sequence[Mapping[str, object]]) -> Step:
+    info, outcome = entry
+    state = _state(info, outcome)
+    began, ran, ended = (_number(info.get(key)) for key in ("began", "ran", "ended"))
+    seconds = (now if ended is None else ended) - ran if ran is not None else _number(info.get("seconds")) or 0.0
+    found = usual(rows, name)
+    wait, why, log = _number(info.get("wait")) or 0.0, _text(info.get("why")), _text(info.get("log"), 500)
+    return Step(name, state, began, ran, ended, round(max(0.0, seconds), 1), wait, why, log, lane, found, _slow(state, seconds, found))
+
+
 def parse(text: str, rows: Sequence[Mapping[str, object]] = (), *, now: float | None = None) -> Trace | None:
-    """Read a gate summary as untrusted data: bounded, typed, strings clamped. None when it is not one."""
     try:
         loaded = json.loads(text) if len(text) <= MAX_BYTES else None
-    except ValueError:
+    except (ValueError, RecursionError):
         return None
     body = _object(loaded)
     raw = _object(body.get("steps")) if "steps" in body else None
@@ -151,33 +168,12 @@ def parse(text: str, rows: Sequence[Mapping[str, object]] = (), *, now: float | 
     for name, value in list(raw.items())[:MAX_STEPS]:
         if isinstance(value, dict):
             info = _object(value)
-            built[_text(name, 80)] = (info, _text(info.get("outcome"), 20))
+            built.setdefault(_text(name, 80), (info, _text(info.get("outcome"), 20)))
     for name, (info, _) in built.items():
         if (ran := _number(info.get("ran"))) is not None:
-            spans.append((ran, _number(info.get("ended")) or now, name))
+            spans.append((ran, _ended_or(info, now), name))
     lanes = _lanes(spans)
-    steps: list[Step] = []
-    for name, (info, outcome) in built.items():
-        state = _state(info, outcome)
-        began, ran, ended = (_number(info.get(key)) for key in ("began", "ran", "ended"))
-        seconds = (ended or now) - ran if ran is not None else _number(info.get("seconds")) or 0.0
-        found = usual(rows, name)
-        steps.append(
-            Step(
-                name,
-                state,
-                began,
-                ran,
-                ended,
-                round(max(0.0, seconds), 1),
-                _number(info.get("wait")) or 0.0,
-                _text(info.get("why")),
-                _text(info.get("log"), 500),
-                lanes.get(name, 0),
-                found,
-                _slow(state, seconds, found),
-            )
-        )
+    steps = [_step(name, entry, lanes.get(name, 0), now, rows) for name, entry in built.items()]
     queue = _object(body["queue"]) if isinstance(body.get("queue"), dict) else None
     ended_steps = [s for s in steps if s.ended is not None]
     last = max(ended_steps, key=lambda s: s.ended or 0.0).name if ended_steps else ""
@@ -210,34 +206,50 @@ def _queue(queue: Mapping[str, object] | None) -> dict[str, object] | None:
     }
 
 
-def read(folder: Path, rows: Sequence[Mapping[str, object]] = (), *, now: float | None = None) -> Trace | None:
-    """`summary.json` in a gate's log folder, unless it is a link, missing or over the size cap."""
-    path = folder / "summary.json"
+def _open(path: Path) -> int | None:
     try:
-        if path.is_symlink() or path.stat().st_size > MAX_BYTES:
-            return None
-        return parse(path.read_text(encoding="utf-8", errors="replace"), rows, now=now)  # lossy-ok: display
+        fd = os.open(path, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW | os.O_CLOEXEC)
     except OSError:
         return None
+    if stat.S_ISREG(os.fstat(fd).st_mode):
+        return fd
+    os.close(fd)
+    return None
+
+
+def read(folder: Path, rows: Sequence[Mapping[str, object]] = (), *, now: float | None = None) -> Trace | None:
+    fd = None if folder.is_symlink() else _open(folder / "summary.json")
+    if fd is None:
+        return None
+    try:
+        data = os.read(fd, MAX_BYTES + 1)
+    except OSError:
+        return None
+    finally:
+        os.close(fd)
+    return parse(data.decode("utf-8", errors="replace"), rows, now=now) if len(data) <= MAX_BYTES else None  # lossy-ok: display
 
 
 def log_tail(folder: Path, step: Step, cap: int = TAIL) -> str:
-    """Return the end of a step's log, only when the file sits inside the gate's folder and is no link; read at most `cap` bytes."""
     name = Path(step.log).name
-    path = folder / name
+    fd = None if not name or folder.is_symlink() else _open(folder / name)
+    if fd is None:
+        return ""
     try:
-        if not name or path.is_symlink() or not path.resolve().is_relative_to(folder.resolve()):
-            return ""
-        with path.open("rb") as handle:
-            handle.seek(0, 2)
-            handle.seek(max(0, handle.tell() - cap))
-            return _CONTROL.sub("", handle.read().decode("utf-8", errors="replace"))  # lossy-ok: display
+        size = os.fstat(fd).st_size
+        os.lseek(fd, max(0, size - cap), os.SEEK_SET)
+        raw = os.read(fd, cap)
     except OSError:
         return ""
+    finally:
+        os.close(fd)
+    text = raw.decode("utf-8", errors="replace")  # lossy-ok: display
+    if size > cap and "\n" in text:
+        text = text.split("\n", 1)[1]
+    return redact(_CONTROL.sub("", text))
 
 
 def stats(rows: Sequence[Mapping[str, object]], *, last: int = 10) -> list[Stat]:
-    """Return per-step figures from `history.jsonl` rows, slowest mean first; skipped and stopped rows do not count."""
     ran: dict[str, list[tuple[float, bool]]] = {}
     for row in rows:
         name, status, secs = row.get("step"), row.get("status"), _number(row.get("seconds"))

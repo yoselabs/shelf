@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import os
 import threading
+import threading as th
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
@@ -11,8 +12,10 @@ from gate_runner.gate_lease import hold
 from gate_runner.runlog import open_run
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
+    import pytest
     from any_lease import Waiting
 
 NOW = 1000.0
@@ -88,7 +91,7 @@ def test_hostile_content_is_bounded_and_typed() -> None:
     found = trace.parse(json.dumps({"run": "r", "steps": steps, "queue": {"holder": "not a dict", "state": 7}}))
     assert found is not None
     assert len(found.steps) == trace.MAX_STEPS
-    assert all("\x1b" not in s.why and len(s.why) <= trace.TEXT and s.wait == 0.0 and s.ran is None for s in found.steps)
+    assert all("\x1b" not in s.why and len(s.why) <= trace.TEXT and not s.wait and s.ran is None for s in found.steps)
     assert found.queue == {"state": "", "for": "", "since": None, "holder": {"who": "", "pid": None}}
     assert trace.parse("[1]") is None
     assert trace.parse("not json") is None
@@ -198,3 +201,98 @@ def test_stats_rank_steps_by_mean_and_count_failures() -> None:
     found = trace.stats(rows)
     assert [(s.name, s.runs, s.mean, s.p90, s.fail_rate) for s in found] == [("test", 3, 120.0, 140.0, 0.33), ("lint", 2, 3.0, 4.0, 0.0)]
     assert found[0].recent == (100.0, 120.0, 140.0)
+
+
+def _blocks(call: Callable[[], object]) -> bool:
+    done = th.Event()
+
+    def run() -> None:
+        call()
+        done.set()
+
+    th.Thread(target=run, daemon=True).start()
+    return not done.wait(2)
+
+
+def test_a_pipe_in_place_of_the_summary_or_a_log_never_blocks_the_reader(tmp_path: Path) -> None:
+    os.mkfifo(tmp_path / "summary.json")
+    os.mkfifo(tmp_path / "lint.log")
+    assert not _blocks(lambda: trace.read(tmp_path))
+    assert trace.read(tmp_path) is None
+    step = trace.parse(_summary(lint={"status": "FAIL", "log": str(tmp_path / "lint.log")}))
+    assert step is not None
+    assert not _blocks(lambda: trace.log_tail(tmp_path, step.steps[0]))
+    assert trace.log_tail(tmp_path, step.steps[0]) == ""
+
+
+def test_a_linked_folder_is_not_followed(tmp_path: Path) -> None:
+    real = tmp_path / "real"
+    real.mkdir()
+    (real / "summary.json").write_text(_summary(a={"status": "pass"}))
+    (real / "a.log").write_text("root:x:0:0")
+    link = tmp_path / "link"
+    link.symlink_to(real)
+    assert trace.read(real) is not None
+    assert trace.read(link) is None
+    found = trace.parse(_summary(a={"status": "FAIL", "log": "a.log"}))
+    assert found is not None
+    assert trace.log_tail(real, found.steps[0]) == "root:x:0:0"
+    assert trace.log_tail(link, found.steps[0]) == ""
+
+
+def test_deep_nesting_is_not_a_summary_and_does_not_crash() -> None:
+    assert trace.parse("[" * (1 << 19)) is None
+    assert trace.parse('{"steps":' + "[" * 100_000) is None
+
+
+def test_names_that_clamp_to_the_same_name_keep_the_first_and_hidden_marks_are_removed() -> None:
+    steps: dict[str, dict[str, object]] = {
+        "a" + "x" * 90: {"status": "pass"},
+        "a\x00" + "x" * 90: {"status": "FAIL"},
+        "b": {"status": "pass", "why": "\u202e\u200b\x9b31m<x>"},
+    }
+    body = _summary(**steps)
+    found = trace.parse(body)
+    assert found is not None
+    assert [s.state for s in found.steps] == ["pass", "pass"]
+    assert found.steps[1].why == "31m<x>"
+
+
+def test_the_end_of_a_log_is_cut_at_a_line_and_secrets_in_it_are_masked(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("MY_API_TOKEN", "supersecretvalue123")
+    lines = [
+        "pad " * 2000,
+        "token: ghp_" + "A" * 36,
+        "Authorization: Bearer abc.def.ghi",
+        "env supersecretvalue123 here",
+        "https://u:pw@host/x",
+        "AKIA" + "B" * 16,
+        "fine line",
+    ]
+    (tmp_path / "t.log").write_text("\n".join(lines))
+    found = trace.parse(_summary(t={"status": "FAIL", "log": "t.log"}))
+    assert found is not None
+    tail = trace.log_tail(tmp_path, found.steps[0], cap=500)
+    for leaked in ("ghp_", "abc.def.ghi", "supersecretvalue123", "u:pw", "AKIA"):
+        assert leaked not in tail
+    assert tail.endswith("fine line")
+
+
+def test_a_huge_sparse_log_reads_only_its_end(tmp_path: Path) -> None:
+    with (tmp_path / "big.log").open("wb") as sink:
+        sink.seek(5 * 1024**3)
+        sink.write(b"\nthe end\n")
+    found = trace.parse(_summary(b={"status": "FAIL", "log": "big.log"}))
+    assert found is not None
+    assert trace.log_tail(tmp_path, found.steps[0]).endswith("the end\n")
+
+
+def test_the_summary_is_written_over_a_planted_link_without_following_it(tmp_path: Path) -> None:
+    run = open_run(tmp_path, {"GATE_LOG_ROOT": str(tmp_path / "logs"), "PATH": os.environ["PATH"]}, argv=["gate"], runner="just")
+    assert run is not None
+    victim = tmp_path / "victim"
+    victim.write_text("keep")
+    (run.folder / f".summary.json.{os.getpid()}.{th.get_ident()}").symlink_to(victim)
+    run.plan(["lint"], {}, {})
+    assert victim.read_text() == "keep"
+    assert trace.read(run.folder) is not None
