@@ -20,6 +20,19 @@ export function Prose({ text }: { text: string }): ReactNode {
   });
 }
 
+function Before({ asked, context }: { asked: string | undefined; context: string | undefined }) {
+  return (
+    <>
+      {asked ? <Text tone="muted">{asked}</Text> : null}
+      {context ? (
+        <Text tone="muted" dir="auto">
+          Before asking, the agent said: {context}
+        </Text>
+      ) : null}
+    </>
+  );
+}
+
 export interface QuestionProps {
   q: HoldQuestion;
   receipt?: ReceiptState | undefined;
@@ -44,12 +57,7 @@ export function Question({ q, receipt, freeText = false, asked, onSend }: Questi
   const unsaid = options.some((o) => !q.effects?.[o]);
   return (
     <Stack gap={3}>
-      {asked ? <Text tone="muted">{asked}</Text> : null}
-      {q.context ? (
-        <Text tone="muted" dir="auto">
-          Before asking, the agent said: {q.context}
-        </Text>
-      ) : null}
+      <Before asked={asked} context={q.context} />
       {options.length > 0 ? (
         <RadioList
           label={`Answers for ${q.run}`}
