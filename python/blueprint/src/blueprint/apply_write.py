@@ -19,6 +19,7 @@ from blueprint import (
     gate_dependencies,
     hidden_files_fix,
     image_apply,
+    images_gate,
     import_sort,
     init,
     pinned_render,
@@ -38,9 +39,10 @@ from blueprint.design_rules import node_design
 from blueprint.errors import BlueprintError
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping
+    from collections.abc import Callable, Iterable, Mapping
     from pathlib import Path
 
+    from blueprint.model import Context
     from blueprint.tools import Covered
 
 
@@ -208,6 +210,29 @@ def _clean_floor(repo: Path, env: Mapping[str, str], ledger: dict[str, float], n
     return 0
 
 
+def finish_writes(
+    ctx: Context,
+    changes: Changes,
+    noted: receipt_record.Recorder,
+    said: list[str],
+    *,
+    format_compose: Callable[[Context, Iterable[str]], str] = images_gate.format_written,
+) -> int:
+    repo = ctx.repo
+    if error := format_compose(ctx, noted.touched):
+        sys.stderr.write(f"apply: {error}\n")
+        return 1
+    noted.mark("waivers.delete-unused", waiver_cleanup.write(repo, changes.deletions))
+    noted.mark("hidden-files.delete-redundant", allow_cleanup.write(repo, changes.allows))
+    said.extend(f"apply: {step}\n" for deletion in (*changes.deletions, *changes.allows) for step in deletion.steps)
+    noted.absorb()
+    noted.finish()
+    if wrong := noted.disagreeing():
+        sys.stderr.write(f"apply: the receipt does not match the bytes on disk for {', '.join(wrong)}; nothing is kept\n")
+        return 1
+    return 0
+
+
 def write_plan(
     repo: Path,
     env: Mapping[str, str],
@@ -244,18 +269,10 @@ def write_plan(
             or (adopting and _adopt_floor(repo, env, ledger, said))
             or (upgrading and not adopting and _clean_floor(repo, env, ledger, noted))
             or node_design.adopt(repo)
+            or finish_writes(coverage_lint.context(repo, env), changes, noted, said)
         ):
             held.restore()
             return Applied(rendered, written=False)
-        noted.mark("waivers.delete-unused", waiver_cleanup.write(repo, changes.deletions))
-        noted.mark("hidden-files.delete-redundant", allow_cleanup.write(repo, changes.allows))
-        said.extend(f"apply: {step}\n" for deletion in (*changes.deletions, *changes.allows) for step in deletion.steps)
-        noted.absorb()
-        noted.finish()
-        if wrong := noted.disagreeing():
-            sys.stderr.write(f"apply: the receipt does not match the bytes on disk for {', '.join(wrong)}; nothing is kept\n")
-            held.restore()
-            return Applied(1, written=False)
         unverified, red = _verify_once(repo, env, ledger, said)
         if unverified:
             held.restore()

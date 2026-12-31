@@ -1,0 +1,2 @@
+- Resolve temporary snapshot roots before checking path containment, so ratchet base measurements work on macOS and under symlinked temporary folders. Paths and symlink targets that escape the snapshot remain refused.
+- Resolve row-fix and test receipt roots consistently, and keep rewritten Compose Dockerfile references relative to the physical build context when apply runs through a symlinked repository path.

@@ -40,6 +40,14 @@ def _row(repo: Repo) -> Verdict:
     return next(r.verdict for r in run(repo.root, concern="stack", env=repo.env).rows if r.id == _ROW)
 
 
+def test_row_fix_preflight_accepts_a_symlinked_repository_root(repo: Repo) -> None:
+    _node_script_project(repo)
+    repo.commit()
+    alias = repo.root.parent / "alias"
+    alias.symlink_to(repo.root.parent, target_is_directory=True)
+    assert apply.preflight(alias / repo.root.name, repo.env, [_ROW]) == ""
+
+
 class _FakePnpm:
     def __init__(self, root: Path) -> None:
         self.root = root
