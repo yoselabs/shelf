@@ -4,7 +4,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from blueprint import image_moves, receipt
+from blueprint import image_moves, image_placement, receipt
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -165,3 +165,34 @@ def test_rewritten_receipted_image_stays_current(repo: Repo) -> None:
     repo.git("add", "-A")
     assert "moved deploy/Dockerfile" in image_moves.apply(repo.root)
     assert receipt.classify(repo.root, {}) == {"backend/Dockerfile": "current"}
+
+
+@pytest.mark.parametrize("image", ["Dockerfile", "Dockerfile.server"])
+def test_image_moves_preserve_hook_file_selectors(repo: Repo, image: str) -> None:
+    config = (
+        "repos:\n- repo: local\n  hooks:\n  - id: hadolint\n"
+        "    entry: hadolint\n    files: (^|/)(Dockerfile|Containerfile)|\\.Dockerfile$\n"
+        "    exclude: \\.dockerignore$\n"
+    )
+    repo.write("backend/package.json", "{}")
+    repo.write(image, "FROM scratch\nCOPY backend/package.json /app/\n")
+    repo.write(".config/pre-commit-config.yaml", config)
+    repo.git("add", "-A")
+    assert f"moved {image}" in image_moves.apply(repo.root)
+    assert (repo.root / ".config/pre-commit-config.yaml").read_text() == config
+
+
+def test_suffixed_images_move_with_their_ignores_and_remain_discoverable(repo: Repo) -> None:
+    repo.write("backend/package.json", "{}")
+    for suffix in ("server", "worker"):
+        repo.write(f"deploy/Dockerfile.{suffix}", "FROM scratch\nCOPY backend/package.json /app/\n")
+        repo.write(f"deploy/Dockerfile.{suffix}.dockerignore", ".git\n")
+    repo.git("add", "-A")
+    assert image_placement.dockerfiles(repo.root) == ["deploy/Dockerfile.server", "deploy/Dockerfile.worker"]
+    output = image_moves.apply(repo.root)
+    for suffix in ("server", "worker"):
+        assert f"moved deploy/Dockerfile.{suffix} to backend/Dockerfile.{suffix}" in output
+        assert (repo.root / f"backend/Dockerfile.{suffix}.dockerignore").read_text() == ".git\n"
+    repo.git("add", "-A")
+    assert image_placement.dockerfiles(repo.root) == ["backend/Dockerfile.server", "backend/Dockerfile.worker"]
+    assert image_moves.apply(repo.root) == ""

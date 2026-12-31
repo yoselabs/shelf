@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 import replay_steps
 
 if TYPE_CHECKING:
-    from collections.abc import Sequence
+    from collections.abc import Callable, Sequence
     from pathlib import Path
 
     from replay_model import ConsumerResult, Trial
@@ -57,9 +57,18 @@ def run(tree: Path, trial: Trial, env: dict[str, str], *, reused: bool = False) 
         if after is not None and not PLAN_EMPTY.search(after):
             result["flags"].append("plan is not empty after apply")
     if applied:
+        commit_hooks(tree, trial, go)
         result["upgrade_ready"] = upgrade_complete(tree, trial, result, reused=reused)
         finish(tree, trial, env, result, apply_output)
     return result
+
+
+def commit_hooks(tree: Path, trial: Trial, go: Callable[[str, Sequence[str]], str | None]) -> None:
+    config = ".config/pre-commit-config.yaml"
+    if not (tree / config).is_file():
+        config = ".pre-commit-config.yaml"
+    if trial.commands.mode == "trial" and (tree / config).is_file() and go("stage-upgrade", ("git", "add", "-A", "--", ".")) is not None:
+        go("commit-hooks", ("prek", "run", "-c", config, "--hook-stage", "pre-commit"))
 
 
 def reusable_plan(result: ConsumerResult, first: str | None) -> bool:
