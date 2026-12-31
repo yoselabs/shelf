@@ -36,3 +36,14 @@ test("cost shows only near the budget", () => {
   expect(el.querySelector('[data-id="F-20261231-e5f6"]')?.textContent).toContain("$6.40 / $8.00");
   expect(el.querySelector('[data-id="F-20261231-0a1b"]')?.textContent).not.toContain("$2.20");
 });
+
+test("mounting twice on one element and updating twice never stacks", () => {
+  const el = document.createElement("div");
+  const f = featureBoard(el, { cards: featureCards });
+  const once = el.innerHTML;
+  featureBoard(el, { cards: featureCards });
+  expect(el.innerHTML).toBe(once);
+  f.update(featureCards);
+  f.update(featureCards);
+  expect(el.innerHTML).toBe(once);
+});

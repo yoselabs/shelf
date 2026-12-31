@@ -36,3 +36,14 @@ test("shows what kind of thing needs you, and for how long", () => {
   expect(el.textContent).toContain("⚠️ stuck · T-1 · waiting 2m");
   expect(el.querySelector<HTMLElement>(".yh-item")?.dataset.kind).toBe("stuck");
 });
+
+test("mounting twice on one element and updating twice never stacks", () => {
+  const el = document.createElement("div");
+  const h = hold(el, { questions: [q], onAnswer: () => undefined });
+  const once = el.innerHTML;
+  hold(el, { questions: [q], onAnswer: () => undefined });
+  expect(el.innerHTML).toBe(once);
+  h.update([q]);
+  h.update([q]);
+  expect(el.innerHTML).toBe(once);
+});

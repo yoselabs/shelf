@@ -222,3 +222,11 @@ test("only() shows one stage's lines and keeps filtering lines that arrive later
   t.only(null);
   expect(el.querySelectorAll(".yt-off")).toHaveLength(0);
 });
+
+test("mounting twice on one element leaves one header", () => {
+  const el = document.createElement("div");
+  transcript(el);
+  const once = el.innerHTML;
+  transcript(el);
+  expect(el.innerHTML).toBe(once);
+});

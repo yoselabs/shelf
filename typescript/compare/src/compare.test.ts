@@ -117,3 +117,10 @@ test("empty diffs", () => {
   const { el } = mount({ ...compareFixture, diffs: [] });
   expect(el.textContent).toContain("No meaningful difference.");
 });
+
+test("mounting twice on one element never stacks", () => {
+  const { el } = mount();
+  const once = el.innerHTML;
+  compare(el, compareFixture, { onPick: vi.fn(), onOpen: vi.fn() });
+  expect(el.innerHTML).toBe(once);
+});
