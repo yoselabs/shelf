@@ -8,6 +8,8 @@ from stream_proc import capture
 
 MOUNTINFO_REQUIRED_FIELDS = 6
 RUN_MEMORY_DIVISOR = 2
+CGROUP_MEMORY_LIMIT_NUMERATOR = 9
+CGROUP_MEMORY_LIMIT_DENOMINATOR = 10
 
 
 def _read_memory_file(path: Path) -> str | OSError:
@@ -88,8 +90,9 @@ def run_limit() -> int:
         physical = os.sysconf("SC_PHYS_PAGES") * os.sysconf("SC_PAGE_SIZE")
     else:
         physical = int(capture(["sysctl", "-n", "hw.memsize"], timeout=10.0).text.strip())
+    budget = physical // RUN_MEMORY_DIVISOR
     for directory in _cgroup_directories():
         limit = _number(_read_memory_file(directory / "memory.max"))
         if limit is not None:
-            physical = min(physical, limit)
-    return physical // RUN_MEMORY_DIVISOR
+            budget = min(budget, limit * CGROUP_MEMORY_LIMIT_NUMERATOR // CGROUP_MEMORY_LIMIT_DENOMINATOR)
+    return budget
