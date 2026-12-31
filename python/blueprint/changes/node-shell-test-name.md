@@ -1,1 +1,0 @@
-- A repo with its own `shell-test` recipe keeps it: blueprint no longer renders a second one over it (`gate.recipe-shadowing`).

@@ -1,1 +1,0 @@
-- Unreleased: `completed` returns captured bytes and `completed_text` returns decoded text through separate calls. Both preserve subprocess stdio and exit semantics; a timeout, interrupt or default-handled SIGTERM stops the whole descendant tree across sessions, and failed cleanup is raised together with the original error.

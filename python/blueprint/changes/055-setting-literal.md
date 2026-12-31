@@ -1,4 +1,0 @@
-- Build dynamic JavaScript expressions from raw tokens instead of recursively expanding dataclass representations.
-- Count suppression-capable code as settings debt with code-specific identities and ordinary owner approvals; upgrades adopt only identical historical code, including in previously adopted tools.
-- List other code as not read without failing, including generated dependency rules and template-string paths.
-- Use positional labels for computed rule names and report computed severities as code instead of dataclass representations.
