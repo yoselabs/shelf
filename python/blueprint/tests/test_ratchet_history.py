@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 from typing import TYPE_CHECKING
 
@@ -251,3 +252,32 @@ def test_an_unformatted_file_gets_no_allowance_from_its_formatted_base(repo: Rep
     pnpm.chmod(0o755)
     floor_adoption.freeze_sizes(repo.root, repo.env)
     assert not (repo.root / ratchet.RECORD).exists()
+
+
+@pytest.mark.parametrize("suffix", ["js", "jsx", "ts", "tsx", "mjs", "cjs", "css"])
+@pytest.mark.parametrize("minimal_path", [False, True])
+def test_unchanged_oversize_files_need_no_formatter_but_growth_and_raised_records_fail(
+    repo: Repo, suffix: str, *, minimal_path: bool
+) -> None:
+    repo.write("package.json", '{"name":"app"}')
+    path = f"src/big.{suffix}"
+    text = ".item { color: red; }\n" if suffix == "css" else "const item=1;\n"
+    repo.write(path, text * 824)
+    _history_branch(repo)
+    if minimal_path:
+        git = shutil.which("git")
+        assert git is not None
+        tools = repo.bin_dir.parent / "minimal-bin"
+        tools.mkdir()
+        (tools / "git").symlink_to(git)
+        repo.env.update(PATH=str(tools), HOME=str(repo.root))
+    row = _history_row(repo)
+    assert row.verdict is Verdict.PASSING, row.evidence
+    repo.write(ratchet.RECORD, json.dumps({_LAYOUT: {path: 825}}))
+    row = _history_row(repo)
+    assert row.verdict is Verdict.FAILING
+    assert "base allows" in row.evidence
+    (repo.root / ratchet.RECORD).unlink()
+    repo.write(path, text * 825)
+    row = _history_row(repo)
+    assert row.verdict is Verdict.FAILING

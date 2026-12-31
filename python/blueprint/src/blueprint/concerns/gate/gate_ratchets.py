@@ -54,9 +54,12 @@ def base_measures(repo: Path, env: Mapping[str, str]) -> ratchet.Measurements:
             ):
                 continue
             held = (repo / rel).read_bytes()
+            before = path.read_bytes()
+            if before == held:
+                continue
             if _formatted(repo, rel, held, env) != held:
                 continue
-            lines = _formatted(repo, rel, path.read_bytes(), env).count(b"\n")
+            lines = _formatted(repo, rel, before, env).count(b"\n")
             sizes.pop(rel, None)
             if lines > structure.FILE_FAIL:
                 sizes[rel] = lines
