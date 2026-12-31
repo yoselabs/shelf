@@ -6,13 +6,18 @@ import { type Compare, compare, makeDiffs, type Trial } from "@shelf/ui-compare"
 import { compareFixture } from "@shelf/ui-compare/src/fixture";
 import type { HoldQuestion, Lane, RunControl } from "@shelf/ui-contract";
 import { floorCounts, needsYou, type RunCard } from "@shelf/ui-contract";
-import { type RunLine, rankWarnings, type Warning, type WarningAction } from "@shelf/ui-contract/briefing";
+import type { RunLine, Warning, WarningAction } from "@shelf/ui-contract/briefing";
 import { must } from "@shelf/ui-contract/must";
 import { seenStore } from "@shelf/ui-contract/summary";
+import { Bar } from "@shelf/ui-kit/Bar";
 import { Boundary } from "@shelf/ui-kit/Boundary";
+import { Button } from "@shelf/ui-kit/Button";
+import { Choice } from "@shelf/ui-kit/Choice";
+import { Notices, useNotify } from "@shelf/ui-kit/Notices";
 import { type LandingState, landing } from "@shelf/ui-landing";
 import { landingFixture, landingNow } from "@shelf/ui-landing/src/fixture";
 import { timeline } from "@shelf/ui-timeline";
+import { NewTask } from "@shelf/ui-work/NewTask";
 import type { Sent } from "@shelf/ui-work/Receipt";
 import { RunHead } from "@shelf/ui-work/RunHead";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -20,7 +25,7 @@ import { type Data, SampleBanner, Unreachable, useSnapshot } from "./connection"
 import { dayFromSnapshot } from "./dayLive";
 import { type Features, FeaturesTab, useFeatures } from "./features";
 import { waitingRuns } from "./fixture";
-import { sendIntent } from "./live";
+import { sendIntent, sendNewTask } from "./live";
 import { dataMode, showApp } from "./source";
 import { TicketMenu, TicketView } from "./TicketView";
 
@@ -585,13 +590,35 @@ function Capacity({ onOpen, data }: { onOpen: (id: string) => void; data: Data }
   );
 }
 
-function useToast(): [string, Notify] {
-  const [toast, setToast] = useState("");
-  const notify: Notify = (t) => {
-    setToast(t);
-    window.setTimeout(() => setToast(""), 4000);
+const TOP = [
+  { id: "home", label: "Home" },
+  { id: "work", label: "Work" },
+  { id: "trials", label: "Trials" },
+];
+const WORK_VIEWS = [
+  { id: "floor" as const, label: "Runs and slots" },
+  { id: "features" as const, label: "Features" },
+];
+type WorkView = "floor" | "features" | "review";
+
+function useViews() {
+  const [top, setTop] = useState("home");
+  const [work, setWork] = useState<WorkView>("floor");
+  const goto = (to: string) => {
+    if (to === "floor" || to === "features" || to === "review") {
+      setWork(to);
+      setTop("work");
+      return;
+    }
+    setTop(to === "trials" ? "trials" : "home");
   };
-  return [toast, notify];
+  let view: string = work;
+  if (top === "home") {
+    view = "briefing";
+  } else if (top === "trials") {
+    view = "trials";
+  }
+  return { top, setTop, work, setWork, goto, view };
 }
 
 const demoQuestion = (demo: Day): HoldQuestion => ({
@@ -609,47 +636,6 @@ const demoBaseQuestion = (demo: Day): HoldQuestion => ({
   options: ["Restart the run from base 2c5b921 with both commits on top", "Skip the run and open the pull request from the branch by hand"],
   since: demo.now - 11 * 60,
 });
-
-const fmtFresh = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : `${Math.round(n / 1e3)}k`);
-
-function spendLabel(day: Day): string {
-  const cost = day.today.costUsd === null ? "" : `$${day.today.costUsd.toFixed(2)}`;
-  return day.today.freshTokens ? `${cost} · ${fmtFresh(day.today.freshTokens)}` : cost;
-}
-
-function Header({
-  data,
-  day,
-  needs,
-  off,
-  home,
-  goHome,
-}: {
-  data: Data;
-  day: Day;
-  needs: number;
-  off: number;
-  home: boolean;
-  goHome: () => void;
-}) {
-  return (
-    <header>
-      Yose factory
-      <Alive data={data} day={day} />
-      <span className="hdr-counts" hidden={home}>
-        <button type="button" className="btn need" onClick={goHome} title="Things waiting for you">
-          {needs} need you
-        </button>
-        <button type="button" className="btn off" onClick={goHome} title="Runs that may be wasting time or tokens">
-          {off} look off
-        </button>
-        <span className="hdr-spend" title="Spent today · fresh tokens">
-          {spendLabel(day)}
-        </span>
-      </span>
-    </header>
-  );
-}
 
 function confirmWarning(data: Data, notify: Notify, w: Warning, action: WarningAction | undefined): void {
   if (data.live && action) {
@@ -690,11 +676,21 @@ function warningHandler(
 }
 
 export function App() {
-  const [top, setTop] = useState("briefing");
+  return (
+    <Notices>
+      <Shell />
+    </Notices>
+  );
+}
+
+function Shell() {
+  const views = useViews();
+  const [asking, setAsking] = useState(false);
+  const say = useNotify();
+  const notify: Notify = (text) => say({ title: text });
   const mode = dataMode();
   const features = useFeatures(mode);
   const [data, conn] = useSnapshot();
-  const [toast, notify] = useToast();
   const [demo] = useState<Day>(() => fullDay(Date.now() / 1000));
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [dismissed, setDismissed] = useState<Record<string, Warning["dismissed"]>>({});
@@ -723,34 +719,27 @@ export function App() {
   return (
     <>
       {mode === "demo" && <SampleBanner />}
-      <Header
-        data={data}
-        day={day}
-        needs={needs.length}
-        off={rankWarnings(day.warnings).length}
-        home={top === "briefing"}
-        goHome={() => setTop("briefing")}
-      />
-      <Tabs.Root className="tabs" value={top} onValueChange={(v) => setTop(String(v))}>
-        <Tabs.List className="tablist">
-          <Tabs.Tab className="tab" value="briefing">
-            Briefing
-          </Tabs.Tab>
-          <Tabs.Tab className="tab" value="floor">
-            Floor
-          </Tabs.Tab>
-          <Tabs.Tab className="tab" value="features">
-            Features
-          </Tabs.Tab>
-          <Tabs.Tab className="tab" value="review">
-            Review
-          </Tabs.Tab>
-          <Tabs.Tab className="tab" value="trials">
-            Trials
-          </Tabs.Tab>
+      <Bar title="Yose factory" state={<Alive data={data} day={day} />}>
+        <Button kind="primary" onClick={() => setAsking(true)}>
+          New task
+        </Button>
+      </Bar>
+      <Tabs.Root className="tabs" value={views.top} onValueChange={(v) => views.setTop(String(v))}>
+        <Tabs.List className="k-root k-tab-list" aria-label="Screens">
+          {TOP.map((t) => (
+            <Tabs.Tab key={t.id} className="k-tab" value={t.id}>
+              {t.label}
+              {t.id === "home" && needs.length > 0 ? <span className="k-tab-count">{needs.length}</span> : null}
+            </Tabs.Tab>
+          ))}
         </Tabs.List>
+        {views.top === "work" && views.work !== "review" ? (
+          <Bar title="Work">
+            <Choice label="What to show" value={views.work} onChange={views.setWork} options={WORK_VIEWS} />
+          </Bar>
+        ) : null}
         <Workspace
-          view={top}
+          view={views.view}
           notify={notify}
           data={data}
           day={day}
@@ -758,15 +747,15 @@ export function App() {
           landNeeds={landNeeds}
           onWarning={onWarning}
           onAnswer={onAnswer}
-          goto={setTop}
+          goto={views.goto}
           features={features}
         />
       </Tabs.Root>
-      {toast && (
-        <div className="toast" role="status">
-          {toast}
-        </div>
-      )}
+      <NewTask
+        open={asking}
+        onClose={() => setAsking(false)}
+        onSave={(text) => (data.live ? sendNewTask(text) : Promise.resolve({ ok: true, note: "Sample data: nothing was saved." }))}
+      />
     </>
   );
 }

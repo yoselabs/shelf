@@ -95,6 +95,22 @@ export async function sendIntent(body: {
   }
 }
 
+export async function sendNewTask(text: string): Promise<{ ok: boolean; note: string }> {
+  try {
+    const { token } = (await (await fetch("api/session")).json()) as { token: string };
+    const r = await fetch("api/intents", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Yose-Token": token },
+      body: JSON.stringify({ kind: "new_task", text }),
+    });
+    return r.ok
+      ? { ok: true, note: "Saved, not planned yet." }
+      : { ok: false, note: `The factory refused it (${r.status}). Your words are still here.` };
+  } catch {
+    return { ok: false, note: "The factory is not answering. Your words are still here." };
+  }
+}
+
 interface ServerWarning {
   id: string;
   code: string;
