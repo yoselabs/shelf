@@ -100,3 +100,23 @@ def test_a_kill_between_moving_the_branch_and_writing_the_event_does_not_merge_t
     assert world.tip("F") == moved
     assert world.integrator.status("F").merged == ("T1",)
     assert world.integrator.status("F").queue == ()
+
+
+def test_a_revert_that_cannot_apply_cleanly_stops_and_leaves_the_branch_as_it_was(world: World) -> None:
+    world.integrator.open_feature("F")
+    first = world.task("T1", {"a.txt": "one\ntwo\nthree\n"})
+    world.submit("F", "T1", first)
+    second = world.task("T2", {"a.txt": "one\nTWO\nthree\n"}, base=first)
+    world.submit("F", "T2", second)
+    world.integrator.step(2000.0)
+    tip = world.tip("F")
+    assert world.integrator.status("F").merged == ("T1", "T2")
+    events = world.integrator.revert("F", "T1")
+    assert [event.kind for event in events] == ["revert_failed"]
+    assert world.tip("F") == tip
+    assert world.integrator.status("F").merged == ("T1", "T2")
+    assert world.show(tip, "a.txt") == "one\nTWO\nthree\n"
+    assert not (world.integrator.root / "wt" / "F").exists()
+    again = world.integrator.revert("F", "T2")
+    assert [event.kind for event in again] == ["reverted"]
+    assert world.show(world.tip("F"), "a.txt") == "one\ntwo\nthree\n"
