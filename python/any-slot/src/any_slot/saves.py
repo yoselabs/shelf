@@ -7,7 +7,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from any_slot.errors import SaveFailedError
+from any_slot.errors import SaveFailedError, StateDamagedError
 from any_slot.model import SavedWork
 
 if TYPE_CHECKING:
@@ -22,6 +22,7 @@ _PREFIX = "refs/yose/saved"
 _LABEL = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]{0,63}")
 _NONE = "-"
 _FIELDS = 3
+_REQUIRED = ("ticket", "run", "kind", "base", "created")
 
 
 def check_label(label: str) -> str:
@@ -40,7 +41,7 @@ class Saves:
 
     def write(self, path: Path, *, ticket: str, run: str, kind: str, also_save: Sequence[str] = ()) -> SavedWork:
         head = self._git.out(path, "rev-parse", "HEAD").strip()
-        branch = self._git.run(path, "symbolic-ref", "-q", "HEAD", check=False).stdout.strip()
+        branch = self._git.attempt(path, "symbolic-ref", "-q", "HEAD").stdout.strip()
         try:
             index_tree = self._git.out(path, "write-tree").strip()
         except subprocess.CalledProcessError as exc:
@@ -66,7 +67,7 @@ class Saves:
         try:
             index_commit = self._git.out(path, "commit-tree", index_tree, "-p", head, "-m", "index").strip()
             snapshot = self._git.out(path, "commit-tree", work_tree, "-p", head, "-p", index_commit, "-m", message).strip()
-            ref = self._claim(ticket, run, snapshot)
+            ref = self._take_ref(ticket, run, snapshot)
         except subprocess.CalledProcessError as exc:
             raise SaveFailedError(exc.stderr.strip()[:200]) from exc
         return SavedWork(ref, ticket, run, kind, head, created, ticket in self._finished())
@@ -84,32 +85,29 @@ class Saves:
         self._git.run(path, "checkout", "-q", "-f", "--detach", snapshot)
         self._git.run(path, "reset", "-q", "--soft", head)
         self._git.run(path, "read-tree", index_commit)
-        if branch and self._git.run(path, "rev-parse", "-q", "--verify", branch, check=False).stdout.strip() == head:
+        if branch and self._git.attempt(path, "rev-parse", "-q", "--verify", branch).stdout.strip() == head:
             self._git.run(path, "symbolic-ref", "HEAD", branch)
 
     def listing(self) -> tuple[SavedWork, ...]:
         raw = self._git.out(self._repo, "for-each-ref", "--format=%(refname)%1f%(objectname)%1f%(contents)%1e", _PREFIX)
         done = self._finished()
-        found: list[SavedWork] = []
-        for record in raw.split("\x1e"):
-            fields = record.strip("\n").split("\x1f")
-            if len(fields) != _FIELDS:
-                continue
-            facts = _trailers(fields[2])
-            ticket = facts.get("ticket", _NONE)
-            ticket = "" if ticket == _NONE else ticket
-            found.append(
-                SavedWork(
-                    fields[0],
-                    ticket,
-                    facts.get("run", ""),
-                    facts.get("kind", ""),
-                    facts.get("base", ""),
-                    float(facts.get("created", "0") or 0),
-                    ticket in done,
-                )
-            )
+        records = [record.strip("\n").split("\x1f") for record in raw.split("\x1e") if record.strip()]
+        found = [self._work(fields, done) for fields in records]
         return tuple(sorted(found, key=lambda work: (work.created, work.ref)))
+
+    @staticmethod
+    def _work(fields: list[str], done: frozenset[str]) -> SavedWork:
+        ref = fields[0]
+        facts = _trailers(fields[2]) if len(fields) == _FIELDS else {}
+        missing = [key for key in _REQUIRED if key not in facts]
+        if missing:
+            raise StateDamagedError(ref, f"missing {', '.join(missing)}")
+        try:
+            created = float(facts["created"])
+        except ValueError as exc:
+            raise StateDamagedError(ref, "created is not a number") from exc
+        ticket = "" if facts["ticket"] == _NONE else facts["ticket"]
+        return SavedWork(ref, ticket, facts["run"], facts["kind"], facts["base"], created, ticket in done)
 
     def delete(self, ref: str) -> None:
         if ref.startswith(_PREFIX + "/"):
@@ -118,12 +116,12 @@ class Saves:
     def _facts(self, path: Path, snapshot: str) -> dict[str, str]:
         return _trailers(self._git.out(path, "log", "-1", "--format=%B", snapshot))
 
-    def _claim(self, ticket: str, run: str, snapshot: str) -> str:
+    def _take_ref(self, ticket: str, run: str, snapshot: str) -> str:
         folder = f"{_PREFIX}/{ticket or _NONE}/{check_label(run)}"
         number = len(self._git.out(self._repo, "for-each-ref", "--format=%(refname)", folder).split()) + 1
         while True:
             ref = f"{folder}/{number}"
-            if self._git.run(self._repo, "update-ref", ref, snapshot, _ZERO, check=False).returncode == 0:
+            if self._git.attempt(self._repo, "update-ref", ref, snapshot, _ZERO).returncode == 0:
                 return ref
             number += 1
 
@@ -133,7 +131,7 @@ class Saves:
             self._git.run(path, "read-tree", head, index=index)
             self._git.run(path, "add", "-A", index=index)
             for pattern in also_save:
-                self._git.run(path, "add", "-f", "--", f":(glob){pattern}", index=index, check=False)
+                self._git.attempt(path, "add", "-f", "--", f":(glob){pattern}", index=index)
             self._flatten(path, head, index)
             return self._git.out(path, "write-tree", index=index).strip()
 

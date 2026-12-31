@@ -59,13 +59,10 @@ class Pool:
         self._state = config.state or repo / ".yose" / "state"
         self._broken_root = self._root / ".broken"
         self._max_slots = config.max_slots
-        self._max_broken = config.max_broken
         self._max_kept = config.max_kept
         self._min_free_gb = config.min_free_gb
         self._pinned = config.pinned
         self._also_save = config.also_save
-        self._breaker_limit = config.breaker_limit
-        self._breaker_window_s = config.breaker_window_s
         self._lock_wait_s = config.lock_wait_s
         self._clock = config.clock
         self._disk_free = config.disk_free or _free_gb
@@ -89,16 +86,17 @@ class Pool:
             config.point,
         )
         self._retirer = Retirer(parts, rules)
-        self._view = View(self._evidence, self._tree, self._leases, self._root)
+        self._view = View(self._evidence, self._tree, self._leases, self._writers, self._root)
         place = ProbePlace(repo, self._state / "probe-work", config.lock_wait_s, config.clock)
         self._prober = Prober(self._git, preparer, self._store, self._leases, place)
 
     def slots(self) -> tuple[SlotInfo, ...]:
+        self._git.attempt(self._repo, "worktree", "prune")
         live = [self._view.live(name) for name in slot_names(self._root)]
         broken = [self._view.broken(name) for name in slot_names(self._broken_root)]
         return (*live, *broken)
 
-    def acquire(self, owner: str, at: str, *, ticket: str = "", restore: SavedWork | str | None = None, fresh: bool = False) -> Slot:
+    def acquire(self, owner: str, at: str, *, ticket: str = "", restore: SavedWork | str | None = None) -> Slot:
         check_label(owner)
         if ticket:
             check_label(ticket)
@@ -106,9 +104,9 @@ class Pool:
         work = self._pick_saved(ticket, restore)
         replaced = False
         while True:
-            name, held = self._claim(at, fresh=fresh)
+            name, held = self._claim(at)
             self._point("acquire.claimed")
-            claim = Claim(name, self._path(name), owner, ticket, at, fresh)
+            claim = Claim(name, self._path(name), owner, ticket, at)
             try:
                 return self._make_ready(claim, held, work)
             except _ReplaceError as exc:
@@ -156,27 +154,16 @@ class Pool:
                 self._point("create.worktree")
                 self._ready(name, self._path(name), at)
                 self._point("create.prepared")
-                made.append(self._view.live(name, held=True))
+                made.append(self._view.live_while_held(name))
             finally:
                 held.release()
         return tuple(made)
 
-    def check(self, name: str, *, scrub: bool = False, at: str = "HEAD") -> SlotInfo:
-        held = self._hold_free(name)
-        try:
-            path = self._path(name)
-            if scrub:
-                self._git.run(path, "checkout", "-q", "-f", "--detach", at)
-                self._git.run(path, "clean", "-ffdxq")
-                self._evidence.update(name, inputs="")
-                self._evidence.update(name, suspect=False)
-            try:
-                self._ready(name, path, at)
-            except _ReplaceError as exc:
-                self._retirer.retire(name, exc.why)
-        finally:
-            held.release()
-        return self._view.live(name)
+    def check(self, name: str, at: str = "HEAD") -> SlotInfo:
+        return self._recheck(name, at, scrub=False)
+
+    def scrub(self, name: str, at: str = "HEAD") -> SlotInfo:
+        return self._recheck(name, at, scrub=True)
 
     def hold(self, name: str, owner: str = "operator") -> Slot:
         held = self._hold_free(name)
@@ -200,7 +187,7 @@ class Pool:
             files = self._tree.files(path)
             if sorted(files) != sorted(confirm):
                 raise NotConfirmedError(files)
-            self._tree.clean(path, nested=True)
+            self._tree.clean_nested(path)
             self._evidence.update(name, owner="", ticket="")
         finally:
             held.release()
@@ -215,9 +202,6 @@ class Pool:
 
     def probe(self, at: str) -> ProbeResult:
         return self._prober.probe(at)
-
-    def reconcile(self) -> None:
-        self._git.run(self._repo, "worktree", "prune", check=False)
 
     def finish(self, slot: Slot, save: Save | None) -> SlotInfo:
         path = slot.path
@@ -254,6 +238,22 @@ class Pool:
     def forget_writer(self, slot: Slot, pgid: int) -> None:
         self._writers.forget(slot.path, pgid)
 
+    def _recheck(self, name: str, at: str, *, scrub: bool) -> SlotInfo:
+        held = self._hold_free(name)
+        try:
+            path = self._path(name)
+            if scrub:
+                self._git.run(path, "checkout", "-q", "-f", "--detach", at)
+                self._git.run(path, "clean", "-ffdxq")
+                self._evidence.update(name, inputs="", suspect=False)
+            try:
+                self._ready(name, path, at)
+            except _ReplaceError as exc:
+                self._retirer.retire(name, exc.why)
+        finally:
+            held.release()
+        return self._view.live(name)
+
     def _make_ready(self, claim: Claim, held: Held, work: SavedWork | None) -> Slot:
         handed = False
         try:
@@ -282,20 +282,19 @@ class Pool:
             slot.restored = True
         return slot
 
-    def _claim(self, at: str, *, fresh: bool) -> tuple[str, Held]:
+    def _claim(self, at: str) -> tuple[str, Held]:
         reasons: list[str] = []
         with self._leases.acquire("pool", 1, timeout=self._lock_wait_s):
             names = slot_names(self._root)
-            ranked = sorted(names, key=lambda name: (fresh and bool(self._evidence.read(name).get("ticket")), name))
-            for name in ranked:
+            for name in names:
                 held = self._leases.try_claim(lease_key(name), label=name)
                 if held is None:
                     reasons.append(f"{name} is acquired")
                     continue
-                evidence = self._evidence.read(name)
-                if evidence.get("suspect"):
+                unfit = self._view.unfit(name)
+                if unfit:
                     held.release()
-                    reasons.append(f"{name} waits for a person: {evidence.get('why', 'suspect')}")
+                    reasons.append(unfit)
                     continue
                 files = self._tree.files(self._path(name))
                 if files:

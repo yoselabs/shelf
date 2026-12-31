@@ -14,6 +14,7 @@ from any_slot.errors import (
     SaveFailedError,
     SlotError,
     SlotReusedError,
+    StateDamagedError,
 )
 from any_slot.model import Check, Config, Preparer, ProbeResult, Save, SavedWork, SlotInfo, State
 from any_slot.pool import Pool
@@ -45,4 +46,5 @@ __all__ = [
     "SlotInfo",
     "SlotReusedError",
     "State",
+    "StateDamagedError",
 ]

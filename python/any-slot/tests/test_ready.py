@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import sys
-import time
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
@@ -108,7 +107,7 @@ def test_a_pinned_pool_never_retires_a_slot_by_itself(make: Callable[[Config | N
 
 def test_checking_a_slot_with_scrub_prepares_it_again(pool: Pool, script: Script) -> None:
     pool.acquire("run-1", "main").finish()
-    info = pool.check("slot-1", scrub=True)
+    info = pool.scrub("slot-1")
     assert info.state == "ready"
     assert script.prepares == 2
 
@@ -185,9 +184,6 @@ def test_the_command_preparer_kills_everything_the_command_started(tmp_path: Pat
     outcome = CommandPreparer(ready_argv=(sys.executable, "-c", code)).ready(tmp_path)
     assert outcome.ok
     pid = int(marker.read_text(encoding="utf-8"))
-    deadline = time.monotonic() + 5
-    while stream_proc.alive(pid) and time.monotonic() < deadline:
-        time.sleep(0.05)
     assert not stream_proc.alive(pid), "the background child outlived its command"
 
 

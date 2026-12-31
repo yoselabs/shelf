@@ -40,7 +40,6 @@ def test_a_kill_while_creating_leaves_a_slot_the_next_acquire_can_use(
     with pytest.raises(KilledError):
         pool.create(1)
     again = make(config)
-    again.reconcile()
     _after(again)
 
 

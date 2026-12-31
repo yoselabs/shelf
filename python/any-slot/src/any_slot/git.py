@@ -27,16 +27,22 @@ class Git:
         self._env = {**kept, **_IDENTITY, **git_porcelain.hardened_env(kept)}
         self._timeout_s = timeout_s
 
-    def run(
-        self, cwd: Path, *args: str, index: str | None = None, stdin: str | None = None, check: bool = True
-    ) -> subprocess.CompletedProcess[str]:
-        env = {**self._env, "GIT_INDEX_FILE": index} if index else self._env
-        return stream_proc.completed_text(
-            ("git", *args), cwd=cwd, env=env, input=stdin, capture_output=True, check=check, timeout=self._timeout_s
-        )
+    def run(self, cwd: Path, *args: str, index: str | None = None, stdin: str | None = None) -> subprocess.CompletedProcess[str]:
+        return self._call(cwd, args, index, stdin, check=True)
+
+    def attempt(self, cwd: Path, *args: str, index: str | None = None) -> subprocess.CompletedProcess[str]:
+        return self._call(cwd, args, index, None, check=False)
 
     def out(self, cwd: Path, *args: str, index: str | None = None, stdin: str | None = None) -> str:
         return self.run(cwd, *args, index=index, stdin=stdin).stdout
 
     def ok(self, cwd: Path, *args: str) -> bool:
-        return self.run(cwd, *args, check=False).returncode == 0
+        return self.attempt(cwd, *args).returncode == 0
+
+    def _call(
+        self, cwd: Path, args: tuple[str, ...], index: str | None, stdin: str | None, *, check: bool
+    ) -> subprocess.CompletedProcess[str]:
+        env = {**self._env, "GIT_INDEX_FILE": index} if index else self._env
+        return stream_proc.completed_text(
+            ("git", *args), cwd=cwd, env=env, input=stdin, capture_output=True, check=check, timeout=self._timeout_s
+        )

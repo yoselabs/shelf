@@ -29,7 +29,6 @@ class Slot:
         self.owner = claim.owner
         self.ticket = claim.ticket
         self.at = claim.at
-        self.fresh = claim.fresh
         self.saved: tuple[SavedWork, ...] = ()
         self.restored = False
         self._host = host

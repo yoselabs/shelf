@@ -140,3 +140,13 @@ def test_a_process_standing_in_the_slot_is_found_without_any_registry_and_stoppe
         if child.poll() is None:
             _end(child)
     assert writers.strays(slot) == ()
+
+
+def test_a_process_whose_directory_cannot_be_read_is_reported_not_hidden(tmp_path: Path) -> None:
+    fake = tmp_path / "proc"
+    (fake / "self").mkdir(parents=True)
+    slot = tmp_path / "slot-1"
+    slot.mkdir()
+    scan = Writers(proc_root=fake).scan(slot)
+    assert scan.found == ()
+    assert os.getpid() in scan.unreadable

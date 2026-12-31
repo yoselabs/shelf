@@ -79,7 +79,6 @@ class Claim:
     owner: str
     ticket: str
     at: str
-    fresh: bool = False
 
 
 def _nothing(_point: str) -> None:

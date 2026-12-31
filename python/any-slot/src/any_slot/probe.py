@@ -52,7 +52,7 @@ class Prober:
             try:
                 result = self._measure(scratch)
             finally:
-                self._git.run(place.repo, "worktree", "remove", "--force", str(scratch), check=False)
+                self._git.attempt(place.repo, "worktree", "remove", "--force", str(scratch))
                 shutil.rmtree(scratch, ignore_errors=True)
         self._store.add_verdict(commit, Verdict(place.clock(), result.ok, result.step, result.output))
         return result

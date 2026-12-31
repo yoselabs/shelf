@@ -4,18 +4,29 @@ import contextlib
 import fcntl
 import os
 import threading
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import stream_proc
 
+from any_slot.errors import StateDamagedError
+
 if TYPE_CHECKING:
     from collections.abc import Generator
 
-__all__ = ["Writers"]
+__all__ = ["Scan", "Writers"]
+
+
+@dataclass(frozen=True, slots=True)
+class Scan:
+    found: tuple[int, ...]
+    unreadable: tuple[int, ...]
+
 
 _UNKNOWN = "?"
 _LSOF_TIMEOUT_S = 30.0
+_COLUMNS = 3
 
 
 class Writers:
@@ -26,33 +37,35 @@ class Writers:
     def note(self, slot: Path, pgid: int) -> None:
         born = stream_proc.proc_start(pgid) or _UNKNOWN
         with self._exclusive(slot):
-            self._write(slot, [*[row for row in self.holders(slot) if row[0] != pgid], (pgid, born)])
+            self._store_rows(slot, [*[row for row in self.holders(slot) if row[0] != pgid], (pgid, born)])
 
     def forget(self, slot: Path, pgid: int) -> None:
         with self._exclusive(slot):
-            self._write(slot, [row for row in self.holders(slot) if row[0] != pgid])
+            self._store_rows(slot, [row for row in self.holders(slot) if row[0] != pgid])
 
     def holders(self, slot: Path) -> list[tuple[int, str]]:
         try:
-            lines = self._file(slot).read_text(encoding="utf-8").splitlines()
-        except OSError:
+            lines = self._registry(slot).read_text(encoding="utf-8").splitlines()
+        except FileNotFoundError:
             return []
         now = stream_proc.current_boot() or _UNKNOWN
-        rows = [line.split(" ", 2) for line in lines]
-        return [
-            (int(pid), born)
-            for pid, boot, born in (row for row in rows if len(row) == len(("pid", "boot", "born")))
-            if pid.isdigit() and _same_boot(boot, now)
-        ]
+        rows = [(line, line.split(" ", 2)) for line in lines]
+        for line, row in rows:
+            if len(row) != _COLUMNS or not row[0].isdigit():
+                raise StateDamagedError(str(self._registry(slot)), f"unreadable row {line!r}")
+        return [(int(pid), born) for _line, (pid, boot, born) in rows if _same_boot(boot, now)]
 
     def alive(self, slot: Path) -> tuple[int, ...]:
         return tuple(pgid for pgid, born in self.holders(slot) if self._lives(pgid, born))
 
     def in_cwd(self, slot: Path) -> tuple[int, ...]:
+        return self.scan(slot).found
+
+    def scan(self, slot: Path) -> Scan:
         root = str(slot.resolve())
         mine = {os.getpid(), os.getppid()}
-        found = self._cwd_proc(root) if (self._proc_root / "self").exists() else self._cwd_lsof(root)
-        return tuple(sorted(pid for pid in found if pid not in mine))
+        scan = self._cwd_proc(root) if (self._proc_root / "self").exists() else Scan(tuple(self._cwd_lsof(root)), ())
+        return Scan(tuple(sorted(pid for pid in scan.found if pid not in mine)), scan.unreadable)
 
     def strays(self, slot: Path) -> tuple[int, ...]:
         return tuple(sorted({*self.alive(slot), *self.in_cwd(slot)}))
@@ -67,7 +80,7 @@ class Writers:
         for pid in loose:
             stream_proc.stop_pid(pid, stream_proc.proc_start(pid))
         with self._exclusive(slot):
-            self._write(slot, [row for row in self.holders(slot) if row[0] not in groups])
+            self._store_rows(slot, [row for row in self.holders(slot) if row[0] not in groups])
         return (*groups, *loose)
 
     @staticmethod
@@ -77,14 +90,18 @@ class Writers:
         now = stream_proc.proc_start(pgid)
         return now is None or born in {_UNKNOWN, now}
 
-    def _cwd_proc(self, root: str) -> list[int]:
-        return [pid for pid in stream_proc.table() if _inside(self._cwd_of(pid), root)]
-
-    def _cwd_of(self, pid: int) -> str:
-        try:
-            return str((self._proc_root / str(pid) / "cwd").readlink())
-        except OSError:
-            return ""
+    def _cwd_proc(self, root: str) -> Scan:
+        found: list[int] = []
+        unreadable: list[int] = []
+        for pid in stream_proc.table():
+            try:
+                target = str((self._proc_root / str(pid) / "cwd").readlink())
+            except OSError:
+                unreadable.append(pid)
+                continue
+            if _inside(target, root):
+                found.append(pid)
+        return Scan(tuple(found), tuple(unreadable))
 
     @staticmethod
     def _cwd_lsof(root: str) -> list[int]:
@@ -99,11 +116,11 @@ class Writers:
         return found
 
     @staticmethod
-    def _file(slot: Path) -> Path:
+    def _registry(slot: Path) -> Path:
         return slot.parent / f"{slot.name}.writers"
 
-    def _write(self, slot: Path, rows: list[tuple[int, str]]) -> None:
-        target = self._file(slot)
+    def _store_rows(self, slot: Path, rows: list[tuple[int, str]]) -> None:
+        target = self._registry(slot)
         boot = stream_proc.current_boot() or _UNKNOWN
         scratch = target.with_name(f"{target.name}.{os.getpid()}.{threading.get_ident()}.tmp")
         scratch.write_text("".join(f"{pid} {boot} {born}\n" for pid, born in rows), encoding="utf-8")
@@ -111,7 +128,7 @@ class Writers:
 
     @contextlib.contextmanager
     def _exclusive(self, slot: Path) -> Generator[None]:
-        with self._threads, self._file(slot).with_name(f"{self._file(slot).name}.lock").open("a") as lock:
+        with self._threads, self._registry(slot).with_name(f"{self._registry(slot).name}.lock").open("a") as lock:
             fcntl.flock(lock, fcntl.LOCK_EX)
             try:
                 yield

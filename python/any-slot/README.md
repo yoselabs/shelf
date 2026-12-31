@@ -4,6 +4,10 @@
 
 States, all derived from the lease, git and the disk each time: `unprepared` · `ready` · `acquired` (leased to one run) · `dirty` (files nobody handled; cannot be acquired) · `broken` (set aside, never reused).
 
+**Default view:** `pool.acquire(run, commit)` hands out a clean, checked slot or raises one typed error saying why not.
+
+**Opt-ins:** none; saving work (`Save.PAUSE`, `Save.KEEP`), `pinned` and every limit are explicit, so the pool never keeps or retires anything on its own.
+
 ```python
 pool = Pool(repo, CommandPreparer(prepare_argv=("just", "bootstrap"), ready_argv=("just", "ready"), inputs=("uv.lock",)), os.environ)
 with pool.acquire("run-7", "origin/main", ticket="T-12") as slot:

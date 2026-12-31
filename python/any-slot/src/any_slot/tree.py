@@ -44,9 +44,13 @@ class Tree:
         self._git = git
         self._inputs = tuple(inputs)
 
-    def clean(self, path: Path, *, nested: bool = False) -> None:
+    def clean(self, path: Path) -> None:
         self._git.run(path, "reset", "-q", "--hard")
-        self._git.run(path, "clean", "-ffdq" if nested else "-fdq")
+        self._git.run(path, "clean", "-fdq")
+
+    def clean_nested(self, path: Path) -> None:
+        self._git.run(path, "reset", "-q", "--hard")
+        self._git.run(path, "clean", "-ffdq")
 
     def files(self, path: Path) -> tuple[str, ...]:
         raw = self._git.out(path, "status", "--porcelain=v1", "-z", "--untracked-files=all").split("\0")

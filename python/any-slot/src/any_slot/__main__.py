@@ -105,9 +105,8 @@ def _show(pool: Pool, args: argparse.Namespace) -> None:
         case "create":
             lines = [_line(info) for info in pool.create(args.count)]
         case "check":
-            lines = [_line(pool.check(args.name, scrub=args.scrub))]
+            lines = [_line(pool.scrub(args.name) if args.scrub else pool.check(args.name))]
         case _:
-            pool.reconcile()
             lines = [_line(info) for info in pool.slots()]
     sys.stdout.write("".join(f"{line}\n" for line in lines))
 

@@ -19,6 +19,7 @@ __all__ = [
     "SaveFailedError",
     "SlotError",
     "SlotReusedError",
+    "StateDamagedError",
 ]
 
 
@@ -101,3 +102,10 @@ class NotConfirmedError(SlotError):
     def __init__(self, files: Sequence[str]) -> None:
         super().__init__(f"the files to discard are not the ones confirmed: {', '.join(files[:10])}")
         self.files = tuple(files)
+
+
+class StateDamagedError(SlotError):
+    def __init__(self, where: str, why: str) -> None:
+        super().__init__(f"{where} is damaged ({why}); a person must look before the pool trusts it")
+        self.where = where
+        self.why = why
