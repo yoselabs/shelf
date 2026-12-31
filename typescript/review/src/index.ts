@@ -67,6 +67,20 @@ function btn(label: string, cls: string, on: () => void, disabled = false): HTML
   return b;
 }
 
+function copyText(button: HTMLButtonElement, text: string): void {
+  const say = (t: string) => {
+    button.textContent = t;
+  };
+  if (!navigator.clipboard) {
+    say("Select the commands and copy them by hand");
+    return;
+  }
+  navigator.clipboard.writeText(text).then(
+    () => say("Copied"),
+    () => say("Copy failed: select the commands by hand"),
+  );
+}
+
 const SIDE_LABEL: Record<string, string> = { before: "Before", after: "After" };
 const SIGN: Record<string, string> = { add: "+", del: "−", ctx: " " };
 
@@ -456,17 +470,44 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
     const s = standing(view);
     const why = blockers(view);
     const el = h("div", "rv-bar");
-    el.dataset.ok = String(why.length === 0);
+    el.dataset.ok = String(why.length === 0 || view.approved === true);
     const chips = chipsOf(s);
-    const accept = btn("Accept", "rv-b primary", () => opts.onIntent({ kind: "accept" }), why.length > 0);
+    const done = view.approved === true;
+    const accept = btn(done ? "Accepted" : "Accept", "rv-b primary", () => opts.onIntent({ kind: "accept" }), done || why.length > 0);
     accept.title = why.length > 0 ? why.join("; ") : "Accept the feature; you merge it on GitHub";
     const comments = view.review?.comments.length ?? 0;
     const send = btn(`Send back${comments ? ` (${comments})` : ""}`, "rv-b", () => opts.onIntent({ kind: "send_back" }), comments === 0);
     el.append(h("div", "rv-chips", ...chips), h("div", "rv-row", send, accept));
-    if (why.length > 0) {
-      el.append(whyNot());
-    }
+    el.append(...afterBar(why));
     return el;
+  }
+
+  function afterBar(why: string[]): HTMLElement[] {
+    if (view.approved === true) {
+      return [mergeHelp()];
+    }
+    return why.length > 0 ? [whyNot()] : [];
+  }
+
+  function mergeHelp(): HTMLElement {
+    const box = h("div", "rv-merge");
+    box.setAttribute("role", "status");
+    box.append(h("p", undefined, "Accepted. Nothing has been merged yet: the factory never merges into main, so merging is up to you."));
+    const lines = (view.merge_help ?? []).slice(1);
+    if (lines.length === 0) {
+      return box;
+    }
+    const copy = btn("Copy commands", "rv-b", () =>
+      copyText(
+        copy,
+        lines
+          .map((l) => l.trim())
+          .filter((l) => /^(git|gh) /.test(l))
+          .join("\n"),
+      ),
+    );
+    box.append(h("pre", "rv-cmds", lines.join("\n")), copy);
+    return box;
   }
 
   function section(n: number, title: string, hint: string, body: HTMLElement | HTMLElement[]): HTMLElement {

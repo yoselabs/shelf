@@ -194,3 +194,63 @@ test("the card of a feature view counts subtasks and promises, and says what is 
   expect(c.proven).toEqual({ done: 2, total: 4 });
   expect(c.needs).toBe("2 promises not proven");
 });
+
+const HELP = [
+  "The factory merges nothing into main. To merge this feature yourself:",
+  "  git push origin refs/yose/feature/F:refs/heads/yose/feature/F",
+  "  gh pr create --base main --head yose/feature/F",
+  "  then merge the pull request when you are satisfied",
+];
+const accepted = (help: string[] | undefined): FeatureView => ({ ...ready(), approved: true, merge_help: help });
+const text = (el: HTMLElement, sel: string) => el.querySelector(sel)?.textContent ?? "";
+const settle = async () => {
+  for (let i = 0; i < 5; i++) {
+    await Promise.resolve();
+  }
+};
+
+test("an accepted feature says nothing is merged and shows the commands", () => {
+  const { el } = mount(accepted(HELP));
+  expect(text(el, ".rv-merge p")).toContain("Nothing has been merged yet");
+  expect(text(el, ".rv-cmds")).toContain("gh pr create --base main");
+  expect(el.querySelector<HTMLButtonElement>(".rv-bar .primary")?.disabled).toBe(true);
+  expect(text(el, ".rv-bar .primary")).toBe("Accepted");
+});
+
+test("an open feature shows no merge commands", () => {
+  const { el } = mount(ready());
+  expect(el.querySelector(".rv-merge")).toBeNull();
+});
+
+test("an accepted feature without commands still says nothing is merged", () => {
+  const { el } = mount(accepted(undefined));
+  expect(text(el, ".rv-merge p")).toContain("Nothing has been merged yet");
+  expect(el.querySelector(".rv-cmds")).toBeNull();
+});
+
+test("copy puts only the commands on the clipboard", async () => {
+  const writeText = vi.fn().mockResolvedValue(undefined);
+  Object.defineProperty(navigator, "clipboard", { value: { writeText }, configurable: true });
+  const { el } = mount(accepted(HELP));
+  const button = [...el.querySelectorAll("button")].find((b) => b.textContent === "Copy commands");
+  button?.click();
+  await settle();
+  expect(writeText).toHaveBeenCalledWith(
+    "git push origin refs/yose/feature/F:refs/heads/yose/feature/F\ngh pr create --base main --head yose/feature/F",
+  );
+  expect(button?.textContent).toBe("Copied");
+});
+
+test("copy says so when the clipboard refuses or is missing", async () => {
+  Object.defineProperty(navigator, "clipboard", { value: { writeText: vi.fn().mockRejectedValue(new Error("no")) }, configurable: true });
+  const first = mount(accepted(HELP));
+  const refused = [...first.el.querySelectorAll("button")].find((b) => b.textContent === "Copy commands");
+  refused?.click();
+  await settle();
+  expect(refused?.textContent).toContain("Copy failed");
+  Object.defineProperty(navigator, "clipboard", { value: undefined, configurable: true });
+  const second = mount(accepted(HELP));
+  const missing = [...second.el.querySelectorAll("button")].find((b) => b.textContent === "Copy commands");
+  missing?.click();
+  expect(missing?.textContent).toContain("by hand");
+});

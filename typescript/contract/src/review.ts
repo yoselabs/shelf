@@ -107,6 +107,8 @@ export interface FeatureView {
   evidence: { tip: string; items: EvidenceItem[] };
   findings: Finding[];
   review?: { comments: ReviewComment[]; waivers: Waiver[] } | undefined;
+  approved?: boolean | undefined;
+  merge_help?: string[] | undefined;
 }
 
 export type PointState = "proven" | "failed" | "stale" | "unproven" | "look" | "waived" | "looked";
