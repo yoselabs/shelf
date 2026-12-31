@@ -79,7 +79,7 @@ class Integrator:
                 raise FeatureClosedError(msg)
             case other:
                 assert_never(other)
-        return work.emit(feature, "opened", work._now(), base=base, base_branch=base_branch, policy=found.as_data())  # noqa: SLF001
+        return work.emit(feature, "opened", work.now(), base=base, base_branch=base_branch, policy=found.as_data())
 
     def submit(self, feature: str, task: str, head: str, started_from: str, ref: str) -> Receipt:
         work = self._work
@@ -96,7 +96,7 @@ class Integrator:
         for sub in state.subs.values():
             if sub.task == task and sub.head == head and (sub.seq not in state.outcome or state.outcome[sub.seq] in {"merged", "synced"}):
                 return Receipt(feature, task, sub.seq)
-        now = work._now()  # noqa: SLF001
+        now = work.now()
         for sub in state.queue():
             if sub.task == task:
                 work.emit(feature, "superseded", now, task=task, submission=sub.seq)
@@ -105,11 +105,11 @@ class Integrator:
 
     def pause(self, feature: str) -> None:
         self._state(feature)
-        self._work.emit(feature, "paused", self._work._now())  # noqa: SLF001
+        self._work.emit(feature, "paused", self._work.now())
 
     def resume(self, feature: str) -> None:
         self._state(feature)
-        self._work.emit(feature, "resumed", self._work._now())  # noqa: SLF001
+        self._work.emit(feature, "resumed", self._work.now())
 
     def close_feature(self, feature: str) -> None:
         work = self._work
@@ -118,11 +118,11 @@ class Integrator:
             return
         for entry in work.repo.refs([f"refs/yose/integrate/{feature}/"]):
             work.repo.run(work.clone, "update-ref", "-d", entry.name, str(entry.sha))
-        work.emit(feature, "closed", work._now(), tip=work.tip(feature))  # noqa: SLF001
+        work.emit(feature, "closed", work.now(), tip=work.tip(feature))
 
     def step(self, now: float | None = None) -> tuple[Event, ...]:
         work = self._work
-        stamp = work._now() if now is None else now  # noqa: SLF001
+        stamp = work.now() if now is None else now
         lock = self.root / "round.lock"
         try:
             lease = process_lock.ProcessLock.acquire_exclusive(lock, timeout=0.0)
@@ -154,7 +154,7 @@ class Integrator:
     def force_full(self, feature: str, now: float | None = None) -> tuple[Event, ...]:
         work = self._work
         state = self._state(feature)
-        stamp = work._now() if now is None else now  # noqa: SLF001
+        stamp = work.now() if now is None else now
         if state.queue() or work.tip(feature) == state.last_tried_tip:
             return ()
         with process_lock.ProcessLock.acquire(self.root / "round.lock", timeout=0.0):
@@ -215,7 +215,7 @@ class Integrator:
         state = self._state(feature)
         self._fetch()
         head = str(work.repo.commit(f"refs/yose/src/{state.base_branch}"))
-        now = work._now()  # noqa: SLF001
+        now = work.now()
         event = work.emit(feature, "submitted", now, task=SYNC, head=head, started_from=head, ref=f"refs/yose/src/{state.base_branch}")
         return Receipt(feature, SYNC, event.seq)
 

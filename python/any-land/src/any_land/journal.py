@@ -46,7 +46,8 @@ class FeatureLog:
         with process_lock.ProcessLock.acquire(self._dir / f"{feature}.lock", timeout=_LOCK_WAIT_S):
             log = Jsonl(path)
             last = log.tail(1)
-            seq = int(last[0].data["seq"]) + 1 if last else 1  # type: ignore[call-overload]
+            previous = _event(feature, last[0].data) if last else None
+            seq = previous.seq + 1 if previous else 1
             log.append({"seq": seq, "kind": kind, "at": at, "data": dict(data)})
         return Event(seq, kind, feature, at, dict(data))
 

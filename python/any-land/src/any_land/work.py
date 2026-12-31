@@ -34,7 +34,7 @@ class Work:
     def candidate_ref(self, feature: str, task: str) -> str:
         return f"refs/yose/integrate/{feature}/{_slug(task)}/candidate"
 
-    def _now(self) -> float:
+    def now(self) -> float:
         return self.clock()
 
     def tip(self, feature: str) -> str:
