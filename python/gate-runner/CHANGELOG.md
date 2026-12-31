@@ -2,6 +2,10 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
+## 0.23.1
+
+- A gate slot whose holder, and a queue ticket whose owner, was recorded from another pid namespace (a sandboxed gate) is no longer judged gone by its pid; tickets gain `ns` (needs process-lock 0.9.0).
+
 ## 0.23.0
 
 - Send tag-only pushes with both local and remote refs under refs/tags/ to the tag checker. Skip deletions; gate every other
