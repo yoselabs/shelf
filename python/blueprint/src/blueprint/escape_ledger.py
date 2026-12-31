@@ -18,6 +18,7 @@ from blueprint import (
     typescript_programs,
 )
 from blueprint.escape_scan import Key
+from blueprint.model_walk import walk_cache
 from blueprint.record_history import History
 from blueprint.tools import floor_biome, floor_pyrefly, floor_ruff, floor_tsc, setting_ignores
 
@@ -182,6 +183,7 @@ class View:
         return self.scope is None or self.scope(key)
 
 
+@walk_cache()
 def judge(repo: Path, today: date, ledger: Ledger = SILENCERS, view: View | None = None) -> Judged:
     view = view or View()
     found = ledger.measure(repo, view.files)

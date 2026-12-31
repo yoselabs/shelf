@@ -4,13 +4,14 @@ import contextlib
 import io
 import json
 import posixpath
-import subprocess
 import sys
 import tempfile
 import tomllib
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
+
+import stream_proc
 
 from blueprint import (
     adoption_moves,
@@ -38,6 +39,7 @@ from blueprint import (
 from blueprint.concerns.gate import gate_input_names, gate_inputs, gate_ratchets, gate_shellcheck
 from blueprint.concerns.layout import structure
 from blueprint.concerns.python import marker_contracts, python_layout
+from blueprint.config_at import git_lines
 from blueprint.floor import adopt, javascript, replaced
 from blueprint.model import Context
 from blueprint.names import canonical_name
@@ -113,7 +115,7 @@ def root_ruff(repo: Path, today: date) -> list[str]:
 
 
 def _tool(repo: Path, argv: list[str]) -> None:
-    subprocess.run(argv, cwd=repo, capture_output=True, check=False, timeout=_TIMEOUT)
+    stream_proc.completed(argv, cwd=repo, capture_output=True, check=False, timeout=_TIMEOUT)
 
 
 def _python_targets(repo: Path) -> list[str]:
@@ -171,7 +173,7 @@ def remove_unused(repo: Path, today: date, env: Mapping[str, str]) -> str:
 def _freeze_node_coverage(repo: Path, today: date, env: Mapping[str, str]) -> str:
     if not node_coverage.pending(repo):
         return ""
-    if error := _biome_fixes(repo) or _rebuild(repo) or _freeze(repo, today):
+    if error := fix_javascript(repo) or _rebuild(repo) or _freeze(repo, today):
         return error
     return _finish_adoption(repo, env, []).error
 
@@ -180,7 +182,7 @@ def _node_projects(repo: Path) -> list[Path]:
     return [repo / folder for folder in node_gate.install_folders(repo)]
 
 
-def _biome_fixes(repo: Path) -> str:
+def fix_javascript(repo: Path) -> str:
     for where in _node_projects(repo):
         if not (where / node_commands.MODULES).is_dir() and (error := _ran(where, node_commands.INSTALL)):
             return error
@@ -188,10 +190,12 @@ def _biome_fixes(repo: Path) -> str:
         where = repo / part.folder
         if node_gate.biome_config(repo, part.folder):
             files = code_files.authored(node_lint.under_folder(repo, where), repo)
-            targets = [posixpath.relpath(repo / file, where) for file in files if (repo / file).is_file()]
+            targets = [
+                posixpath.relpath(repo / file, where) for file in files if (repo / file).is_file() and not code_files.blueprint_owned(file)
+            ]
             if targets:
                 _tool(where, [*node_commands.EXEC, *biome_tool.WRITE.split(), *targets])
-    if files := code_files.authored(gate_js.loose(repo) or [], repo):
+    if files := [f for f in code_files.authored(gate_js.loose(repo) or [], repo) if not code_files.blueprint_owned(f)]:
         with tempfile.TemporaryDirectory() as folder:
             config = {**javascript.biome_base(), "files": {"includes": ["**"]}}
             (Path(folder) / biome_tool.JSON).write_text(json.dumps(config), encoding="utf-8")
@@ -202,8 +206,10 @@ def _biome_fixes(repo: Path) -> str:
 def _rebuild(repo: Path) -> str:
     built = [m for m in load_state(repo).modules if m.build and node_gate.lock_folder(repo, m.path) is not None]
     for module in built:
-        changed = subprocess.run(
-            ["git", "status", "--porcelain", "--", module.path], cwd=repo, capture_output=True, text=True, check=False, timeout=_TIMEOUT
+        if git_lines(repo, "ls-files", "-z", "--", module.build):
+            continue
+        changed = stream_proc.completed_text(
+            ["git", "status", "--porcelain", "--", module.path], cwd=repo, capture_output=True, check=False, timeout=_TIMEOUT
         )
         if changed.stdout.strip() and (error := _ran(repo / module.path, node_commands.BUILD)):
             return error
@@ -211,7 +217,7 @@ def _rebuild(repo: Path) -> str:
 
 
 def _ran(where: Path, argv: tuple[str, ...]) -> str:
-    done = subprocess.run(list(argv), cwd=where, capture_output=True, text=True, check=False, timeout=_TIMEOUT)
+    done = stream_proc.completed_text(list(argv), cwd=where, capture_output=True, check=False, timeout=_TIMEOUT)
     return "" if done.returncode == 0 else f"`{' '.join(argv)}` failed in {where.name}: {(done.stdout + done.stderr).strip()[-_SHOWN:]}"
 
 
@@ -222,7 +228,7 @@ def freeze_sizes(repo: Path, env: Mapping[str, str]) -> list[str]:
     if sizes:
         own[structure.ROW] = sizes
     code, lines = ratchet.command(
-        repo, config.state(repo)[0].ratchets, dict(env), lock_it=True, own=ratchet.Owned(own, gate_ratchets.base_measures(env))
+        repo, config.state(repo)[0].ratchets, dict(env), lock_it=True, own=ratchet.Owned(own, gate_ratchets.base_measures(repo, env))
     )
     if code:
         sys.stderr.writelines(f"{line}\n" for line in lines)
@@ -314,41 +320,65 @@ def declare_modules(repo: Path, today: date) -> list[str]:
     return [config.STATE_FILE]
 
 
+def _progress(step: str) -> None:
+    sys.stderr.write(f"adopt: {step} ...\n")
+    sys.stderr.flush()
+
+
 def run(repo: Path, today: date, env: Mapping[str, str]) -> Adopted:
+    _progress("extend configs")
     written = adopt.write(repo, today)
+    _progress("freeze initial escapes")
     if error := _freeze(repo, today):
         return Adopted(error=error)
+    _progress("protect hidden files and samples")
     held = adoption_moves.protected(repo)
+    _progress("drop replaced settings")
     written += replaced.drop(repo, today)
+    _progress("lift exclusions")
     written += adoption_moves.lift_exclusions(repo)
+    _progress("add root Ruff config")
     written += root_ruff(repo, today)
+    _progress("declare modules")
     written += declare_modules(repo, today)
+    _progress("add package markers")
     written += package_markers(repo, today, env)
+    _progress("pin tools")
     pinned = floor_pins.write(repo, env)
     if pinned.error:
         return Adopted(error=pinned.error)
     written += pinned.written
+    _progress("move descriptions")
     written += adoption_moves.describe_and_move(repo)
+    _progress("strip comments")
     published = comment_ban.publishes_records(repo)
     written += comment_ban.fix(repo, comment_sources.code(repo), records_published=published)
+    _progress("fix and format Python")
     try:
         python_cleanup.fix(repo, _python_targets(repo))
     except ValueError as exc:
         return Adopted(error=str(exc))
-    if error := _biome_fixes(repo):
+    _progress("fix and format JavaScript")
+    if error := fix_javascript(repo):
         return Adopted(error=error)
+    _progress("restore protected files")
     adoption_moves.restore(repo, held)
     written = [rel for rel in written if rel not in held]
+    _progress("regenerate outputs")
     written += adoption_moves.regenerate(repo)
+    _progress("drop dead hidden-file entries")
     written += adoption_moves.drop_dead_entries(repo)
+    _progress("rebuild changed modules and freeze final escapes")
     if error := _rebuild(repo) or _freeze(repo, today):
         return Adopted(error=error)
     return _finish_adoption(repo, env, written)
 
 
 def _finish_adoption(repo: Path, env: Mapping[str, str], written: list[str]) -> Adopted:
+    _progress("freeze sizes")
     written += freeze_sizes(repo, env)
     written += freeze_recipes(repo, env)
+    _progress("freeze findings")
     code, said = _quiet(findings_baseline.baseline, repo, lock_it=True)
     if code:
         return Adopted(error=f"the rule floor record cannot be locked: {said.strip()[-_SHOWN:]}")
@@ -365,9 +395,12 @@ def command(repo: Path, today: date, env: Mapping[str, str]) -> int:
 
 
 def apply(repo: Path, env: Mapping[str, str], today: date) -> str:
+    _progress("check package-marker contracts")
     sys.stdout.writelines(f"{line}\n" for line in marker_contracts.marker_breaks(repo, today, env))
+    _progress("select pinned engine")
     argv = pinned_render.command(repo, "adopt")
     if argv is None:
         return run(repo, today, env).error
+    _progress("start pinned engine and sync its environment")
     done = pinned_render.run_check(argv, cwd=repo, env=upgrade_steps.process_environment(env))
     return "" if done.code == 0 else done.stderr.strip()[-_SHOWN:] or f"adopt exit {done.code}"

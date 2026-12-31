@@ -18,12 +18,16 @@ from blueprint import findings, init, render, shelf_sources, status, upgrade, wo
 
 if TYPE_CHECKING:
     import subprocess
-    from collections.abc import Callable, Generator
+    from collections.abc import Callable, Generator, Mapping
 
     from blueprint.model import Context, Finding
+    from blueprint.predicted import Planned
 
 
-@pytest.fixture(autouse=True)
+pytestmark = pytest.mark.usefixtures("_the_cli_runs_with_the_repos_fake_tools")
+
+
+@pytest.fixture
 def _the_cli_runs_with_the_repos_fake_tools(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     fake_the_cli_tools(repo, monkeypatch)
 
@@ -41,7 +45,7 @@ def _python(repo: Repo) -> None:
     repo.commit()
 
 
-def _apply(repo: Repo, digest: str):
+def _apply(repo: Repo, digest: str) -> subprocess.CompletedProcess[str]:
     return run_cli(["apply", "--repo", str(repo.root), "--approve", digest], cwd=repo.root)
 
 
@@ -105,6 +109,25 @@ def test_the_repos_own_config_survives_an_apply(repo: Repo) -> None:
     repo.write(".config/blueprint.toml", own)
     _apply(repo, _digest(repo))
     assert "# the owner wrote this" in (repo.root / ".config/blueprint.toml").read_text()
+
+
+def test_apply_declares_a_committed_bundle_in_its_plan_and_preserves_its_bytes(repo: Repo) -> None:
+    _python(repo)
+    repo.write(".config/blueprint.toml", '[[module]]\npath = "."\nstack = "node"\n')
+    repo.write("package.json", '{"name":"app","devDependencies":{"vite":"7"}}')
+    repo.write("pnpm-lock.yaml", "")
+    repo.write("vite.config.ts", 'export default {build: {outDir: "served"}};\n')
+    repo.write("served/index.html", '<script type="module" src="index-AbCd1234.js"></script>\n')
+    repo.write("served/index-AbCd1234.js", 'const a="' + "x" * 300 + '";export{a};\n')
+    repo.commit()
+    before = (repo.root / "served/index-AbCd1234.js").read_bytes()
+    plan = _build(repo)
+    assert any('build = "served"' in step and "Vite config" in step for step in plan.writes)
+    assert status.apply(repo.root, repo.env, plan.digest) in {0, 1}
+    state = tomllib.loads((repo.root / ".config/blueprint.toml").read_text())
+    assert state["module"][0]["build"] == "served"
+    assert (repo.root / "served/index-AbCd1234.js").read_bytes() == before
+    assert not any('declare build = "served"' in step for step in _build(repo).writes)
 
 
 @pytest.mark.parametrize("state", ["missing", "undeclared", "declared", "partial", "unadopted"])
@@ -210,12 +233,12 @@ def test_a_stale_shelf_pin_is_part_of_the_plan_and_apply_moves_it(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     audit_checks(monkeypatch, "stack.shelf-sources")
-    monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v1")
+    target = shelf_sources.snapshot_tag()
     _pinned(repo, "blueprint-v0")
     found = _build(repo)
-    assert any("shelf pins to blueprint-v1" in step for step in found.writes)
+    assert any(f"shelf pins to {target}" in step for step in found.writes)
     assert status.apply(repo.root, repo.env, found.digest) in {0, 1}
-    assert 'tag="blueprint-v1"' in (repo.root / "pyproject.toml").read_text().replace(" ", "")
+    assert f'tag="{target}"' in (repo.root / "pyproject.toml").read_text().replace(" ", "")
     assert not any("shelf pins" in step for step in _build(repo).writes)
     out = capsys.readouterr().out
     assert out.count("wrote ") >= 1
@@ -462,7 +485,9 @@ def test_a_dirty_owned_file_that_differs_from_the_render_still_refuses(legacy_ap
     repo = copy_of(legacy_applied.repo, tmp_path / "copy")
     path = repo.root / _BASE
     path.write_text(path.read_text() + "\nmine:\n    echo mine\n")
-    assert status._uncommitted(repo.root, render.drift(repo.root), []) == [_BASE]
+    done = _apply(repo, _build(repo).digest)
+    assert done.returncode == 2
+    assert f"uncommitted changes in files it would overwrite: {_BASE}" in done.stderr
 
 
 def test_approved_local_repairs_recheck_the_rows_and_report_remaining_failures(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
@@ -560,6 +585,27 @@ def audit_repair(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> Generator[str]:
         REGISTRY[:] = before
 
 
+def test_stale_plain_approval_never_runs_the_audit(
+    repo: Repo, audit_repair: str, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    status.command(repo.root, repo.env, audit=False, as_json_=True, concern=None, write=False)
+    digest = json.loads(capsys.readouterr().out)["digest"]
+    repo.write(".config/blueprint.toml", "[settings]\nno-hooks = false\n")
+    before = tree_digest(repo.root)
+    judged = status.judged
+    passes: list[bool] = []
+
+    def tracked(root: Path, env: Mapping[str, str], *, audit: bool, concern: str | None, verdict: status.Verdict | None = None) -> Planned:
+        passes.append(audit)
+        return judged(root, env, audit=audit, concern=concern, verdict=verdict)
+
+    monkeypatch.setattr(status, "judged", tracked)
+    assert status.apply(repo.root, repo.env, digest) == 2
+    assert passes == [False]
+    assert "plan changed" in capsys.readouterr().err
+    assert tree_digest(repo.root) == before
+
+
 @pytest.mark.parametrize("as_json", [False, True])
 @pytest.mark.parametrize("scope", ["bare", "audit"], ids=["shelf-tym2-bare", "shelf-tym2-audit"])
 def test_apply_writes_only_the_repairs_in_the_displayed_scope(
@@ -573,9 +619,13 @@ def test_apply_writes_only_the_repairs_in_the_displayed_scope(
         found = json.loads(shown)
         digest = found["digest"]
         assert any(audit_repair in step for step in found["writes"]) == (scope == "audit")
+        blocked = any("reconcile then render" in line or line.lstrip().startswith("shelf pins: cannot be read") for line in found["drift"])
+        assert found["next"] == ("blueprint" if blocked else f"blueprint apply --approve {digest}")
     else:
         digest = next(line.removeprefix("Digest: ") for line in shown.splitlines() if line.startswith("Digest: "))
         assert (f"fix {audit_repair}:" in shown) == (scope == "audit")
+        assert f"blueprint apply --approve {digest}" in shown.splitlines()[-1]
+    assert digest.startswith("audit-") == (scope == "audit")
     assert status.apply(repo.root, repo.env, digest) in {0, 1}
     ignored = (repo.root / ".gitignore").read_text()
     assert ignored.startswith("# owner text\n")

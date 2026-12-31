@@ -146,6 +146,27 @@ def json_without(text: str, targets: Sequence[str]) -> str:
         text = _cut_member(text, members, *hit)
 
 
+def json_with(text: str, target: str, value: object) -> str:
+    members = _Members(text)
+    for name, first, after in members.found:
+        if name == target:
+            start = members.tokens[first + 2].start()
+            end = members.tokens[after - 1].end()
+            return text[:start] + json.dumps(value) + text[end:]
+    parent, _, key = target.rpartition(".")
+    if not parent:
+        opening = members.tokens[0]
+    else:
+        held = next(((first, after) for name, first, after in members.found if name == parent), None)
+        if held is None:
+            return json_with(text, parent, {key: value})
+        opening = members.tokens[held[0] + 2]
+    at = opening.end()
+    rest = text[at:]
+    comma = "" if members.tokens[members.tokens.index(opening) + 1].group() == "}" else ","
+    return text[:at] + f"\n{json.dumps(key)}: {json.dumps(value)}{comma}" + rest
+
+
 def _added_codes(data: dict[str, object]) -> list[str]:
     floor_lint = toml_table(tomllib.loads(floor.bases()[floor.RUFF_BASE]), "lint")
     known = {*map(str, as_list(floor_lint.get("select"))), *map(str, as_list(floor_lint.get("ignore")))}

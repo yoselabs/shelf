@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from content_digest import digest_text
 
-from blueprint import image_registry
+from blueprint import code_files, image_registry
 from blueprint.compose_pins import COMPOSE
 from blueprint.config_at import git_lines
 from blueprint.image_references import references
@@ -55,7 +55,12 @@ class Report:
 
 
 def tracked(repo: Path, listing: Callable[..., list[str]] = git_lines) -> list[str]:
-    return [p for p in listing(repo, "ls-files", "-z") if (NAME.search(p) or COMPOSE.search(p)) and not p.endswith(".dockerignore")]
+    outputs = tuple(f"{output}/" for output in code_files.built(repo))
+    return [
+        p
+        for p in listing(repo, "ls-files", "-z")
+        if not p.startswith(outputs) and (NAME.search(p) or COMPOSE.search(p)) and not p.endswith(".dockerignore")
+    ]
 
 
 def _safe(repo: Path, rel: str) -> bool:

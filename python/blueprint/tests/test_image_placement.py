@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import os
+import shutil
 import subprocess
 from typing import TYPE_CHECKING
 
@@ -340,3 +342,26 @@ def test_reference_scan_includes_ordinary_files_with_previously_filtered_names(p
 def test_ownership_reads_sources_without_a_stage_guard(placement_repo: Path) -> None:
     _placement_files(placement_repo, {"backend/package.json": "{}", "deploy/Dockerfile": "COPY backend/package.json /app\n"})
     assert image_placement.owners(placement_repo, "deploy/Dockerfile") == ("backend",)
+
+
+def test_a_move_finds_a_tool_that_resolves_only_inside_the_repository(
+    placement_repo: Path, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    real = shutil.which("conftest")
+    shims = tmp_path_factory.mktemp("shims")
+    shim = shims / "conftest"
+    shim.write_text(
+        f'#!/bin/sh\ncase "$PWD/" in "{placement_repo.resolve()}"/*) exec "{real}" "$@";; esac\necho "No version is set" >&2\nexit 1\n'
+    )
+    shim.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{shims}{os.pathsep}{os.environ['PATH']}")
+    _placement_files(
+        placement_repo,
+        {
+            "backend/pyproject.toml": '[project]\nname = "app"\nversion = "0"\n',
+            "backend/src/app.py": "",
+            "deploy/Dockerfile": "FROM scratch\nCOPY backend/src /app\n",
+            "deploy/compose.yml": "services:\n  app:\n    build: {context: .., dockerfile: deploy/Dockerfile}\n",
+        },
+    )
+    assert "moved deploy/Dockerfile" in image_moves.apply(placement_repo)

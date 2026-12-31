@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import argparse
 import shutil
-import subprocess
 import sys
 from pathlib import Path
+
+import stream_proc
 
 from blueprint import compose_model
 
@@ -22,7 +23,7 @@ def check(repo: Path, files: list[str], *, command: list[str], conftest: str = "
             "--no-env-resolution",
             "-q",
         ]
-        done = subprocess.run(argv, cwd=repo, check=False, timeout=30)
+        done = stream_proc.completed(argv, cwd=repo, check=False, timeout=30)
         failed |= done.returncode != 0
     return int(failed)
 

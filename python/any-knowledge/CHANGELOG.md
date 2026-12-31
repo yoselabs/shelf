@@ -2,6 +2,8 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
+## 0.12.0
+
 ## 0.11.0
 
 - Align generated agent docs on release-only full checks, helper authority and isolation, render repairs, and declared workflow exceptions.

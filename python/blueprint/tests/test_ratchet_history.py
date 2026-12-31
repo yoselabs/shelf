@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import shutil
 import sys
 from typing import TYPE_CHECKING
 
@@ -10,7 +11,7 @@ from blueprint.model import Verdict
 from blueprint.runner import run
 from blueprint.testing import run_cli
 
-from blueprint import ratchet
+from blueprint import floor_adoption, ratchet
 
 if TYPE_CHECKING:
     import subprocess
@@ -214,3 +215,69 @@ def test_an_unmeasurable_base_refuses_to_record_new_debt(repo: Repo) -> None:
     assert code == 1
     assert "cannot measure the base" in "\n".join(lines)
     assert not (repo.root / ratchet.RECORD).exists()
+
+
+@pytest.mark.parametrize("handwritten", [False, True])
+def test_first_css_size_record_counts_only_formatter_expansion(repo: Repo, *, handwritten: bool) -> None:
+    repo.write("package.json", '{"name":"app"}')
+    repo.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+    repo.write("biome.json", '{"formatter":{"indentStyle":"space","lineWidth":140}}')
+    repo.declare_module(".")
+    repo.write("src/style.css", ".item { color: red; }\n" * 300)
+    _history_branch(repo)
+    repo.write("src/style.css", ".item {\n  color: red;\n}\n" * 300 + (".added { color: blue; }\n" if handwritten else ""))
+    pnpm = repo.bin_dir / "pnpm"
+    pnpm.write_text('#!/bin/sh\nshift\nexec "$@"\n')
+    pnpm.chmod(0o755)
+    floor_adoption.freeze_sizes(repo.root, repo.env)
+    if handwritten:
+        assert not (repo.root / ratchet.RECORD).exists()
+    else:
+        assert json.loads((repo.root / ratchet.RECORD).read_text())[_LAYOUT] == {"src/style.css": 900}
+        assert _history_row(repo).verdict is Verdict.PASSING
+        repo.write("src/style.css", (repo.root / "src/style.css").read_text() + ".added { color: blue; }\n")
+        assert _history_row(repo).verdict is Verdict.FAILING
+
+
+def test_an_unformatted_file_gets_no_allowance_from_its_formatted_base(repo: Repo) -> None:
+    repo.write("package.json", '{"name":"app"}')
+    repo.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+    repo.write("biome.json", '{"formatter":{"indentStyle":"space","lineWidth":140}}')
+    repo.declare_module(".")
+    repo.write("src/style.css", ".item { color: red; }\n" * 300)
+    _history_branch(repo)
+    repo.write("src/style.css", ".item { color: red; }\n" * 850)
+    pnpm = repo.bin_dir / "pnpm"
+    pnpm.write_text('#!/bin/sh\nshift\nexec "$@"\n')
+    pnpm.chmod(0o755)
+    floor_adoption.freeze_sizes(repo.root, repo.env)
+    assert not (repo.root / ratchet.RECORD).exists()
+
+
+@pytest.mark.parametrize("suffix", ["js", "jsx", "ts", "tsx", "mjs", "cjs", "css"])
+@pytest.mark.parametrize("minimal_path", [False, True])
+def test_unchanged_oversize_files_need_no_formatter_but_growth_and_raised_records_fail(
+    repo: Repo, suffix: str, *, minimal_path: bool
+) -> None:
+    repo.write("package.json", '{"name":"app"}')
+    path = f"src/big.{suffix}"
+    text = ".item { color: red; }\n" if suffix == "css" else "const item=1;\n"
+    repo.write(path, text * 824)
+    _history_branch(repo)
+    if minimal_path:
+        git = shutil.which("git")
+        assert git is not None
+        tools = repo.bin_dir.parent / "minimal-bin"
+        tools.mkdir()
+        (tools / "git").symlink_to(git)
+        repo.env.update(PATH=str(tools), HOME=str(repo.root))
+    row = _history_row(repo)
+    assert row.verdict is Verdict.PASSING, row.evidence
+    repo.write(ratchet.RECORD, json.dumps({_LAYOUT: {path: 825}}))
+    row = _history_row(repo)
+    assert row.verdict is Verdict.FAILING
+    assert "base allows" in row.evidence
+    (repo.root / ratchet.RECORD).unlink()
+    repo.write(path, text * 825)
+    row = _history_row(repo)
+    assert row.verdict is Verdict.FAILING

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from any_arch import rows
+from any_arch import plant, rows
 from any_predictable import rule
 
 from tests.arch_keys import DEBT_UNTIL
@@ -187,3 +187,8 @@ NEEDS_A_PROPERTY = rule(
     },
     debt_until=DEBT_UNTIL,
 )
+
+
+def test_an_untested_pair_of_bounds_is_reported_with_its_property(tmp_path: Path) -> None:
+    source = "def span(lo: int, hi: int) -> int:\n    return hi - lo\n"
+    assert "packages/pkg/src/pkg/mod.py:span#P2" in plant(rule(tmp_path, {}), tmp_path, source)

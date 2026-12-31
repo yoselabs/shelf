@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import posixpath
-import subprocess
 import sys
 from typing import TYPE_CHECKING
+
+import stream_proc
 
 from blueprint import code_files, findings, gate_py
 from blueprint.projects import python_members
@@ -15,8 +16,8 @@ _TIMEOUT = 3600.0
 
 
 def _reached_packages(folder: Path) -> list[str] | None:
-    done = subprocess.run(
-        [sys.executable, "-m", "gate_runner_python", "packages"], cwd=folder, capture_output=True, text=True, check=False, timeout=_TIMEOUT
+    done = stream_proc.completed_text(
+        [sys.executable, "-m", "gate_runner_python", "packages"], cwd=folder, capture_output=True, check=False, timeout=_TIMEOUT
     )
     return done.stdout.split() if done.returncode == 0 else None
 

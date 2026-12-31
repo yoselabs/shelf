@@ -5,7 +5,7 @@ import shlex
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from blueprint import gate_graph, node_openapi, snippets
+from blueprint import gate_graph, node_openapi, node_output_evidence, snippets
 from blueprint.model import Finding, FixedBy, failing
 from blueprint.parts_folder import FOLDER
 from blueprint.profile import load_state, python_stack_folder
@@ -133,7 +133,7 @@ def plans(repo: Path) -> tuple[NodePlan, ...]:
         lock = lock_folder(repo, folder)
         if lock is None:
             continue
-        build = next((m.build for m in load_state(repo).modules if m.path == folder), "")
+        build = next((m.build for m in load_state(repo).modules if m.path == folder and m.stack == "node"), "")
         chosen = _recipes(
             repo,
             repo / folder,
@@ -165,7 +165,7 @@ def _planned_part(repo: Path, folder: str, lock: str, build: str, chosen: list[t
 
 
 def _module_body(repo: Path, folder: str, body: str) -> str:
-    declared = next(m for m in load_state(repo).modules if m.path == folder)
+    declared = next(m for m in load_state(repo).modules if m.path == folder and m.stack == "node")
     composed = snippets.text(repo, declared)
     mine = repo / module_justfile(folder)
     own = mine.is_file() and gate_graph.SCRIPT_INTERPRETER_DECLARED.search(_without_comments(mine.read_text(encoding="utf-8")))
@@ -274,6 +274,22 @@ def _quoted(path: str) -> str:
     return "'" + path.replace("'", "'\\''") + "'"
 
 
+def _vite_runner(repo: Path, root: Path, build: str) -> str:
+    if _has(root, *_VITE_CONFIGS):
+        return RUN
+    output = os.path.relpath(root / build, repo)
+    producers = {e.producer for e in node_output_evidence.discover(repo) if e.output == output and not e.problem}
+    if len(producers) != 1:
+        return ""
+    folder = os.path.relpath(repo / producers.pop(), root)
+    return f"pnpm --dir {_quoted(folder)} exec"
+
+
+def _vite_build(runner: str, build: str) -> str:
+    output = f' --outDir "$PWD"/{_quoted(build)}' if build and runner != RUN else ""
+    return f"{runner} vite build{output}"
+
+
 def _recipes(repo: Path, root: Path, *, module: bool, build: str = "", lock: str = ".") -> list[tuple[str, str]]:
     install = "install" if module else "ui-install"
 
@@ -337,12 +353,12 @@ def _recipes(repo: Path, root: Path, *, module: bool, build: str = "", lock: str
     audit_command = f"{_uv_run(repo, root)} python -I -m blueprint.node_audit --repo {shlex.quote(repo_root)}"
     lock_arg = "" if root == repo / lock else f" --folder {shlex.quote(os.path.relpath(repo / lock, root))}"
     out.append(("dep-audit", f"{doc}\n[group('gate')]\n{name}:\n    {audit_command + lock_arg}"))
-    if _has(root, *_VITE_CONFIGS):
+    if vite := _vite_runner(repo, root, build):
         out.append(
-            recipe(
+            command_recipe(
                 "build",
                 "vite build: the app, into the folder the Vite config names (the developer's recipe when the build is committed).",
-                "vite build",
+                _vite_build(vite, build),
             )
         )
         if build:
@@ -352,7 +368,7 @@ def _recipes(repo: Path, root: Path, *, module: bool, build: str = "", lock: str
                 "# Rebuild into a temp folder and diff it against the committed build folder: a stale build fails the gate, not a deploy.\n"
                 f"[group('gate')]\n[script]\n{name}: {install}\n"
                 f'    built="$(mktemp -d)"\n    trap \'rm -rf "$built"\' EXIT\n'
-                f'    {RUN} vite build --outDir "$built" --emptyOutDir --logLevel error\n'
+                f'    {vite} vite build --outDir "$built" --emptyOutDir --logLevel error\n'
                 f'    diff -r "$built" {_quoted(build)} >/dev/null || {{ echo "{name}: stale build -- run {fix}" >&2; exit 1; }}'
             )
             out.append(("build-check", body))

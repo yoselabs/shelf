@@ -7,6 +7,7 @@ import pytest
 from blueprint.model import FixedBy, Verdict
 from blueprint.report import gate as gate_report
 from blueprint.runner import run, run_audit
+from stream_proc.testing import popen_from_run
 
 from blueprint import apply
 
@@ -174,6 +175,7 @@ def test_git_timeout_reports_command_and_checkpoint(
         raise subprocess.TimeoutExpired(cmd, expected)
 
     monkeypatch.setattr(subprocess, "run", slow_run)
+    monkeypatch.setattr(subprocess, "Popen", popen_from_run(slow_run))
     result = run_audit(repo.root, concern="gate", env=repo.env)
     row = next(r for r in result.rows if r.id == "gate.git-remote")
     assert row.verdict is Verdict.NOT_CHECKED

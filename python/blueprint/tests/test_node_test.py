@@ -10,6 +10,7 @@ from unittest.mock import Mock
 import pytest
 from gate_runner import Resources, workers
 from gate_runner.pool_claims import PoolMeasurements, reserve
+from stream_proc.testing import popen_from_run
 
 from blueprint import cli_vitest, node_test, protected
 
@@ -90,6 +91,7 @@ def test_vitest_shares_the_cpu_claim_until_the_process_exits(tmp_path: Path, mon
         return subprocess.CompletedProcess(cmd, 7)
 
     monkeypatch.setattr(subprocess, "run", Mock(side_effect=launch))
+    monkeypatch.setattr(subprocess, "Popen", popen_from_run(Mock(side_effect=launch)))
     with reserve(
         Resources(4, 16), env, lambda r: workers(5000, r, cap=2), lambda line: None, measurements=PoolMeasurements(Mock(return_value=0.0))
     ) as parent:

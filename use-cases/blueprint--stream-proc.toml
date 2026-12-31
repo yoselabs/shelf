@@ -1,0 +1,7 @@
+consumer = "blueprint"
+software = "stream-proc"
+why = "Tool deadlines killed only the immediate uv child, leaving nested Biome processes running after adoption timed out."
+needs = "completed() preserves subprocess output and timeout semantics while stopping the whole descendant tree across sessions on timeout and interrupt, on Linux and macOS."
+sponsor = "yoselabs"
+requester = "blueprint"
+status = "active"

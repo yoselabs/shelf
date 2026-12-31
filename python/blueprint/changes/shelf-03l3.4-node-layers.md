@@ -1,4 +1,0 @@
-- Infer Node feature boundaries from web-framework dependencies, file roles and imports; keep services framework-free, enforce layer direction and composition-root isolation, and reject value-import cycles across features.
-- Keep database value imports and recognizable query syntax in repositories or database plumbing; allow service transactions and exempt tests.
-- Require type-only imports through another Node part's exported contract entry; keep reachable contract files limited to Zod and contract files.
-- Resolve relative imports, JavaScript spellings of TypeScript sources and directory indexes without repository configuration. Custom aliases, computed module specifiers, aliased SQL tags, query wrappers and Drizzle's select/insert/update/delete builders escape these syntax-based rules.
