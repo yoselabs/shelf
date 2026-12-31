@@ -224,7 +224,7 @@ def test_the_summary_says_its_schema_and_what_it_is_about(repo: Git, tmp_path: P
     log = _opened(repo, tmp_path)
     _finished(log, ["lint"], results={"lint": "pass"})
     body = _summary(tmp_path)
-    assert body["schema"] == 2
+    assert body["schema"] == 3
     assert body["commit"] == repo.git("rev-parse", "HEAD")
     assert body["tree"] == repo.git("rev-parse", "HEAD^{tree}")
 

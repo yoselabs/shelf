@@ -3,7 +3,7 @@ from __future__ import annotations
 import os
 import time
 from pathlib import Path
-from typing import TYPE_CHECKING, Protocol
+from typing import TYPE_CHECKING, NamedTuple, Protocol
 
 from gate_runner.pre_push import PrePush, run_pre_push
 from gate_runner.receipts import Receipts
@@ -75,13 +75,23 @@ def finish_gate(run: GateFinish | None, code: int, pending: Path, say: Callable[
     return code
 
 
-def run_events(run: RunLog | None, skip: dict[str, str]) -> tuple[Callable[[str], None], Callable[[Step], None]]:
+class Events(NamedTuple):
+    started: Callable[[str], None]
+    launched: Callable[[str], None]
+    ended: Callable[[Step], None]
+
+
+def run_events(run: RunLog | None, skip: dict[str, str]) -> Events:
     def began(name: str) -> None:
         if run is not None and name not in skip:
             run.mark(name, "running")
+
+    def launched(name: str) -> None:
+        if run is not None and name not in skip:
+            run.launched(name)
 
     def ended(step: Step) -> None:
         if run is not None and step.name not in skip:
             run.step_finished(step)
 
-    return began, ended
+    return Events(began, launched, ended)
