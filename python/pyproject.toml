@@ -81,6 +81,7 @@ any-route = { workspace = true }
 any-usage = { workspace = true }
 any-machine = { workspace = true }
 any-fence = { workspace = true }
+any-slot = { workspace = true }
 beads-client = { workspace = true }
 app-dirs = { workspace = true }
 verb-cli = { workspace = true }
@@ -234,6 +235,7 @@ testpaths = [
     "any-usage/tests",
     "any-machine/tests",
     "any-fence/tests",
+    "any-slot/tests",
     "convert-md/tests",
     "dom-schema/tests",
     "duckdb-sidecar/tests",
