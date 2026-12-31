@@ -1,16 +1,32 @@
 from __future__ import annotations
 
-import argparse
 import json
+import os
 import sys
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
+
+import verb_cli as vc
 
 from any_proof import store
 from any_proof.capture import Setup, capture
 from any_proof.model import Kind, Point, Waiver
 from any_proof.repo import GitRepo
 from any_proof.status import status
+
+_KEEP_ENV = ("PATH", "HOME", "LANG", "TMPDIR")
+
+
+@dataclass(frozen=True)
+class Target:
+    feature: str
+    tip: str
+    repo: Path
+    points: Path
+    root: Path
+    main: str = "main"
+    scratch: Path = Path(tempfile.gettempdir()) / "any-proof-work"
 
 
 def _points(path: Path) -> list[Point]:
@@ -29,33 +45,31 @@ def _points(path: Path) -> list[Point]:
     ]
 
 
-def _parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(prog="any-proof", description="Make and read proof for the acceptance points of a feature.")
-    sub = parser.add_subparsers(dest="verb", required=True)
-    for name, text in (("capture", "run the recipes of points that are not fresh"), ("status", "print the derived status of each point")):
-        verb = sub.add_parser(name, help=text, description=text)
-        verb.add_argument("--feature", required=True)
-        verb.add_argument("--tip", required=True, help="commit to prove")
-        verb.add_argument("--repo", type=Path, required=True)
-        verb.add_argument("--points", type=Path, required=True, help="JSON list of acceptance points and their recipes")
-        verb.add_argument("--root", type=Path, required=True, help="evidence folder, e.g. .yose/evidence")
-        verb.add_argument("--main", default="main")
-        verb.add_argument("--scratch", type=Path, default=Path(tempfile.gettempdir()) / "any-proof-work")
-    sub.choices["status"].add_argument("--waivers", type=Path, help="JSON list of {acceptance, words}")
-    return parser
+def _report(target: Target, repo: GitRepo, tip: str, points: list[Point], waivers: list[Waiver]) -> None:
+    result = status(store.latest(target.root, target.feature), points, repo, tip, waivers)
+    sys.stdout.write(json.dumps({"feature": target.feature, "tip": tip, "points": [p.to_json() for p in result]}, indent=2) + "\n")
+
+
+def capture_verb(target: Target) -> None:
+    """Run the recipes of the points that are not fresh, then print each point's status."""
+    repo = GitRepo(target.repo, target.scratch, target.main)
+    tip = repo.rev_parse(target.tip)
+    points = _points(target.points)
+    env = {k: v for k, v in os.environ.items() if k in _KEEP_ENV}
+    capture(target.feature, tip, points, Setup(repo, target.root, env=env, main=target.main))
+    _report(target, repo, tip, points, [])
+
+
+def status_verb(target: Target, waivers: Path | None = None) -> None:
+    """Print the derived status of each point, optionally with waivers (a JSON list of acceptance and words)."""
+    repo = GitRepo(target.repo, target.scratch, target.main)
+    given = [Waiver(w["acceptance"], w["words"]) for w in json.loads(waivers.read_text(encoding="utf-8"))] if waivers else []
+    _report(target, repo, repo.rev_parse(target.tip), _points(target.points), given)
+
+
+CLI = vc.VerbCli({"capture": capture_verb, "status": status_verb}, shared=Target)
 
 
 def main(argv: list[str] | None = None) -> int:
-    args = _parser().parse_args(argv)
-    repo = GitRepo(args.repo, args.scratch, args.main)
-    points = _points(args.points)
-    tip = repo._git("rev-parse", args.tip)  # noqa: SLF001
-    if args.verb == "capture":
-        capture(args.feature, tip, points, Setup(repo, args.root, args.main))
-    found = store.latest(args.root, args.feature)
-    waivers: list[Waiver] = []
-    if args.verb == "status" and args.waivers:
-        waivers = [Waiver(w["acceptance"], w["words"]) for w in json.loads(args.waivers.read_text(encoding="utf-8"))]
-    result = status(found, points, repo, tip, waivers)
-    sys.stdout.write(json.dumps({"feature": args.feature, "tip": tip, "points": [p.to_json() for p in result]}, indent=2) + "\n")
+    CLI.parse(argv if argv is not None else sys.argv[1:]).call()
     return 0

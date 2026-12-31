@@ -23,7 +23,7 @@ def item_state(item: Item, point: Point, repo: Repo, tip: str, directory: Path) 
     reason = stale_reason(item, point, repo, tip)
     if reason is not None:
         return State.stale, (reason,)
-    if item.status in {State.stale, State.unproven, State.waived}:
+    if not item.status.claims_proof:
         return State.unproven, ("the stored item does not claim proof",)
     return item.status, (item.summary,) if item.summary else ()
 

@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-import hashlib
 import mimetypes
 from typing import TYPE_CHECKING
+
+from content_digest import digest_file
 
 from any_proof.model import Artifact
 
@@ -21,11 +22,7 @@ def mime_of(path: Path) -> str:
 
 
 def digest_of(path: Path) -> str:
-    h = hashlib.sha256()
-    with path.open("rb") as handle:
-        for block in iter(lambda: handle.read(1 << 20), b""):
-            h.update(block)
-    return h.hexdigest()
+    return digest_file(path, length=64)
 
 
 def _label(point: str, role: str, meta: dict[str, str], path: Path) -> str:

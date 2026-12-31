@@ -1,10 +1,9 @@
 from __future__ import annotations
 
-import os
-import signal
-import subprocess
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, Protocol
+
+from stream_proc import run
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -19,29 +18,16 @@ class RunResult:
     timed_out: bool = False
 
 
-class Runner(Protocol):
+class CommandRunner(Protocol):
     def run(self, argv: Sequence[str], cwd: Path, env: Mapping[str, str], timeout: float) -> RunResult: ...
 
 
-class SubprocessRunner:
+class StreamRunner:
     def run(self, argv: Sequence[str], cwd: Path, env: Mapping[str, str], timeout: float) -> RunResult:
+        out: list[str] = []
+        err: list[str] = []
         try:
-            child = subprocess.Popen(
-                list(argv),
-                cwd=cwd,
-                env=dict(env),
-                stdout=subprocess.PIPE,
-                stderr=subprocess.PIPE,
-                text=True,
-                errors="replace",
-                start_new_session=True,
-            )
+            done = run(list(argv), cwd=cwd, env=dict(env), on_stdout=out.append, on_stderr=err.append, timeout=timeout)
         except OSError as error:
             return RunResult(None, "", f"could not start {argv[0]}: {error}")
-        try:
-            out, err = child.communicate(timeout=timeout)
-        except subprocess.TimeoutExpired:
-            os.killpg(child.pid, signal.SIGKILL)
-            out, err = child.communicate()
-            return RunResult(None, out or "", err or "", timed_out=True)
-        return RunResult(child.returncode, out, err)
+        return RunResult(done.returncode, "".join(out), "".join(err), timed_out=done.timed_out is not None)

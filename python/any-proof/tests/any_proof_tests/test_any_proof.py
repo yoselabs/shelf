@@ -25,7 +25,7 @@ from any_proof import (
 from any_proof.testing import Fake, git, shot
 
 if TYPE_CHECKING:
-    from collections.abc import Mapping, Sequence
+    from collections.abc import Callable, Mapping, Sequence
 
     from any_proof import GitRepo
 
@@ -199,11 +199,41 @@ def test_a_command_that_exits_non_zero_or_times_out_is_failed(gitrepo: GitRepo, 
     assert "timed out" in slow.items[0].summary
 
 
-def test_command_and_test_proof_needs_only_a_clean_exit(gitrepo: GitRepo, repo: Path, tmp_path: Path) -> None:
-    ok = Fake(lambda *_: RunResult(0, "", "3 passed\n"))
-    evidence = capture("F1", _tip(repo), [_point(kind=Kind.test)], Setup(gitrepo, tmp_path / "ev", runner=ok))
+def _junit(passed: int, failed: int) -> Callable[[Sequence[str], Path, Mapping[str, str]], RunResult]:
+    def handler(argv: Sequence[str], cwd: Path, env: Mapping[str, str]) -> RunResult:
+        del argv, cwd
+        cases = "".join(f'<testcase classname="t" name="ok{i}"/>' for i in range(passed))
+        cases += "".join(f'<testcase classname="t" name="bad{i}"><failure/></testcase>' for i in range(failed))
+        (Path(env["EVIDENCE_REPORTS"]) / "junit.xml").write_text(f"<testsuite>{cases}</testsuite>", encoding="utf-8")
+        return RunResult(0 if not failed else 1, "", "")
+
+    return handler
+
+
+def test_a_test_point_is_proven_by_counted_passing_tests(gitrepo: GitRepo, repo: Path, tmp_path: Path) -> None:
+    evidence = capture("F1", _tip(repo), [_point(kind=Kind.test)], Setup(gitrepo, tmp_path / "ev", runner=Fake(_junit(3, 0))))
+    item = evidence.items[0]
+    assert item.status is State.proven
+    assert item.receipt == {"tests": {"passed": 3, "failed": 0, "skipped": 0}}
+    assert item.summary == "3 passed, 0 failed, 0 skipped"
+
+
+def test_a_test_point_that_counted_nothing_or_a_failure_is_not_proven(gitrepo: GitRepo, repo: Path, tmp_path: Path) -> None:
+    clean_exit_nothing_read = Fake(lambda *_: RunResult(0, "", "ok\n"))
+    nothing = capture("F1", _tip(repo), [_point(kind=Kind.test)], Setup(gitrepo, tmp_path / "a", runner=clean_exit_nothing_read))
+    assert nothing.items[0].status is State.failed
+    assert "no passing test" in nothing.items[0].summary
+    failing = capture("F1", _tip(repo), [_point(kind=Kind.test)], Setup(gitrepo, tmp_path / "b", runner=Fake(_junit(2, 1))))
+    assert failing.items[0].status is State.failed
+    assert "1 tests failed" in failing.items[0].summary
+
+
+def test_a_command_point_needs_only_a_clean_exit(gitrepo: GitRepo, repo: Path, tmp_path: Path) -> None:
+    ok = Fake(lambda *_: RunResult(0, "", "built 4 files\n"))
+    evidence = capture("F1", _tip(repo), [_point(kind=Kind.command)], Setup(gitrepo, tmp_path / "ev", runner=ok))
     assert evidence.items[0].status is State.proven
-    assert evidence.items[0].summary == "3 passed"
+    assert evidence.items[0].summary == "built 4 files"
+    assert evidence.items[0].receipt == {}
 
 
 def test_a_look_point_waits_for_a_person(gitrepo: GitRepo, repo: Path, tmp_path: Path) -> None:

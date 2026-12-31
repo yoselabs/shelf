@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-import hashlib
-import json
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import cast
+from typing import assert_never, cast
+
+from content_digest import digest
 
 
 def _s(data: dict[str, object], key: str) -> str:
@@ -35,6 +35,38 @@ class Kind(StrEnum):
     recording = "recording"
     look = "look"
 
+    @property
+    def runs_command(self) -> bool:
+        match self:
+            case Kind.test | Kind.command | Kind.screenshot | Kind.recording:
+                return True
+            case Kind.look:
+                return False
+            case _:
+                assert_never(self)
+
+    @property
+    def reads_tests(self) -> bool:
+        match self:
+            case Kind.test:
+                return True
+            case Kind.command | Kind.screenshot | Kind.recording | Kind.look:
+                return False
+            case _:
+                assert_never(self)
+
+    @property
+    def media_prefix(self) -> str | None:
+        match self:
+            case Kind.screenshot:
+                return "image/"
+            case Kind.recording:
+                return "video/"
+            case Kind.test | Kind.command | Kind.look:
+                return None
+            case _:
+                assert_never(self)
+
 
 class State(StrEnum):
     proven = "proven"
@@ -43,6 +75,26 @@ class State(StrEnum):
     unproven = "unproven"
     waived = "waived"
     needs_look = "needs_look"
+
+    @property
+    def carries_forward(self) -> bool:
+        match self:
+            case State.proven | State.needs_look:
+                return True
+            case State.failed | State.stale | State.unproven | State.waived:
+                return False
+            case _:
+                assert_never(self)
+
+    @property
+    def claims_proof(self) -> bool:
+        match self:
+            case State.proven | State.needs_look | State.failed:
+                return True
+            case State.stale | State.unproven | State.waived:
+                return False
+            case _:
+                assert_never(self)
 
 
 @dataclass(frozen=True)
@@ -56,8 +108,7 @@ class Point:
     timeout: float = 120.0
 
     def recipe_digest(self) -> str:
-        body = json.dumps([self.kind.value, list(self.command), list(self.scope), self.before, self.before_may_be_absent], sort_keys=True)
-        return hashlib.sha256(body.encode("utf-8")).hexdigest()[:16]
+        return digest([self.kind.value, list(self.command), list(self.scope), self.before, self.before_may_be_absent], length=16)
 
 
 @dataclass(frozen=True)

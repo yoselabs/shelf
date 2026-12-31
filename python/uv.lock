@@ -1317,7 +1317,11 @@ name = "any-proof"
 version = "0.1.0"
 source = { editable = "any-proof" }
 dependencies = [
+    { name = "any-test-results" },
     { name = "atomic-io" },
+    { name = "content-digest" },
+    { name = "stream-proc" },
+    { name = "verb-cli" },
 ]
 
 [package.dev-dependencies]
@@ -1328,7 +1332,13 @@ dev = [
 ]
 
 [package.metadata]
-requires-dist = [{ name = "atomic-io", editable = "atomic-io" }]
+requires-dist = [
+    { name = "any-test-results", editable = "any-test-results" },
+    { name = "atomic-io", editable = "atomic-io" },
+    { name = "content-digest", editable = "content-digest" },
+    { name = "stream-proc", editable = "stream-proc" },
+    { name = "verb-cli", editable = "verb-cli" },
+]
 
 [package.metadata.requires-dev]
 dev = [

@@ -6,7 +6,7 @@ readme = "README.md"
 authors = [{ name = "yoselabs" }]
 requires-python = ">=3.12"
 license = "Apache-2.0"
-dependencies = ["atomic-io>=0.6,<1"]
+dependencies = ["any-test-results>=0.1,<1", "atomic-io>=0.6,<1", "content-digest>=0.5,<1", "stream-proc>=0.25,<1", "verb-cli>=0.11,<1"]
 
 [project.scripts]
 any-proof = "any_proof.cli:main"
@@ -23,7 +23,11 @@ build-backend = "hatchling.build"
 packages = ["src/any_proof"]
 
 [tool.uv.sources]
+any-test-results = { workspace = true }
 atomic-io = { workspace = true }
+content-digest = { workspace = true }
+stream-proc = { workspace = true }
+verb-cli = { workspace = true }
 
 [tool.ruff]
 extend = "../pyproject.toml"

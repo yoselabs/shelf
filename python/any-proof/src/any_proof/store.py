@@ -27,12 +27,23 @@ def save(directory: Path, evidence: Evidence) -> None:
     atomic_write_json(directory / "evidence.json", evidence.to_json(), indent=2)
 
 
+class EvidenceError(ValueError):
+    pass
+
+
 def load(directory: Path) -> Evidence | None:
-    try:
-        raw = json.loads((directory / "evidence.json").read_text(encoding="utf-8"))
-        return Evidence.from_json(raw) if isinstance(raw, dict) else None
-    except (OSError, ValueError, KeyError):
+    path = directory / "evidence.json"
+    if not path.is_file():
         return None
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+        if not isinstance(raw, dict):
+            msg = "not an object"
+            raise TypeError(msg)  # noqa: TRY301
+        return Evidence.from_json(raw)
+    except (OSError, ValueError, KeyError, TypeError) as error:
+        msg = f"{path} is not readable evidence: {error}"
+        raise EvidenceError(msg) from error
 
 
 def latest(root: Path, feature: str) -> Found | None:
