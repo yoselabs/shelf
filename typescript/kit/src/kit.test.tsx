@@ -44,7 +44,8 @@ const FRUIT: Fruit[] = [
 ];
 const COLUMNS: Column<Fruit>[] = [
   { id: "name", header: "Name", cell: (f) => <button type="button">{f.name}</button> },
-  { id: "price", header: "Price", align: "end", width: "80px", extra: true, cell: (f) => f.price },
+  { id: "price", header: "Price", about: "What one costs", align: "end", width: "80px", extra: true, cell: (f) => f.price },
+  { id: "stock", header: "Stock", showWhen: (rows) => rows.some((f) => f.price > 5), cell: () => "many" },
 ];
 
 test("a table is a real table: caption, column headers, one row per item, a label on every cell", () => {
@@ -55,6 +56,7 @@ test("a table is a real table: caption, column headers, one row per item, a labe
   expect(one("tbody tr:last-child").dataset.tone).toBe("warn");
   expect(one("tbody td:last-child").dataset.label).toBe("Price");
   expect(one("tbody td:last-child").dataset.extra).toBe("true");
+  expect(one("th:last-child button").textContent).toBe("Price");
 });
 
 test("a row opens on a click, but not when the click was on a control inside it", () => {
@@ -135,9 +137,7 @@ test("small parts carry their meaning as data, not as colour names", () => {
     <Section title="Needs you" count={2} tone="bad" note="note" action={<Button onClick={onClick}>Go</Button>}>
       <Card tone="warn">
         <Badge tone="ok">Landed</Badge>
-        <Status tone="bad" live>
-          Waiting
-        </Status>
+        <Status tone="bad">Waiting</Status>
         <Clip title="full name" lines={2}>
           full
         </Clip>
@@ -150,7 +150,7 @@ test("small parts carry their meaning as data, not as colour names", () => {
   expect(one(".k-section-count").textContent).toBe("2");
   expect(one(".k-card").dataset.tone).toBe("warn");
   expect(one(".k-badge").dataset.tone).toBe("ok");
-  expect(one(".k-dot").dataset.live).toBe("true");
+  expect(one(".k-dot").dataset.tone).toBe("bad");
   expect(one(".k-clip").title).toBe("full name");
   expect(one(".k-fact").textContent).toBe("Queued3soon");
   act(() => one(".k-button").click());

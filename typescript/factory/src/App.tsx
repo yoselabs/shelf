@@ -664,12 +664,26 @@ function spendLabel(day: Day): string {
   return day.today.freshTokens ? `${cost} · ${fmtFresh(day.today.freshTokens)}` : cost;
 }
 
-function Header({ data, day, needs, off, goHome }: { data: Data; day: Day; needs: number; off: number; goHome: () => void }) {
+function Header({
+  data,
+  day,
+  needs,
+  off,
+  home,
+  goHome,
+}: {
+  data: Data;
+  day: Day;
+  needs: number;
+  off: number;
+  home: boolean;
+  goHome: () => void;
+}) {
   return (
     <header>
       Yose factory
       <Alive data={data} day={day} />
-      <span className="hdr-counts">
+      <span className="hdr-counts" hidden={home}>
         <button type="button" className="btn need" onClick={goHome} title="Things waiting for you">
           {needs} need you
         </button>
@@ -741,7 +755,14 @@ export function App() {
   return (
     <>
       {mode === "demo" && <SampleBanner />}
-      <Header data={data} day={day} needs={needs.length} off={rankWarnings(day.warnings).length} goHome={() => setTop("briefing")} />
+      <Header
+        data={data}
+        day={day}
+        needs={needs.length}
+        off={rankWarnings(day.warnings).length}
+        home={top === "briefing"}
+        goHome={() => setTop("briefing")}
+      />
       <Tabs.Root className="tabs" value={top} onValueChange={(v) => setTop(String(v))}>
         <Tabs.List className="tablist">
           <Tabs.Tab className="tab" value="briefing">

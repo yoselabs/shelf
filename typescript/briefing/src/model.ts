@@ -20,25 +20,24 @@ import type { Day } from "./fixture";
 export interface RunStatus {
   tone: Tone;
   label: string;
-  live: boolean;
 }
 
 const STATUS: Record<Stop, RunStatus> = {
-  queue: { tone: "neutral", label: "Queued", live: false },
-  setup: { tone: "info", label: "Setting up", live: true },
-  stage: { tone: "ok", label: "Working", live: true },
-  answer: { tone: "bad", label: "Waiting for you", live: false },
-  quota: { tone: "neutral", label: "Waiting for quota", live: false },
-  look: { tone: "info", label: "Ready for your review", live: false },
-  landing: { tone: "info", label: "Landing", live: true },
-  landed: { tone: "ok", label: "Landed", live: false },
-  failed: { tone: "bad", label: "Failed", live: false },
-  stopped: { tone: "neutral", label: "Stopped", live: false },
+  queue: { tone: "neutral", label: "Queued" },
+  setup: { tone: "neutral", label: "Setting up" },
+  stage: { tone: "neutral", label: "Working" },
+  answer: { tone: "bad", label: "Waiting for you" },
+  quota: { tone: "neutral", label: "Waiting for quota" },
+  look: { tone: "info", label: "Ready for your review" },
+  landing: { tone: "neutral", label: "Landing" },
+  landed: { tone: "ok", label: "Landed" },
+  failed: { tone: "bad", label: "Failed" },
+  stopped: { tone: "neutral", label: "Stopped" },
 };
 
 export function runStatus(run: RunLine, stuck: boolean): RunStatus {
   if (stuck && run.position.stop === "stage") {
-    return { tone: "warn", label: "Silent", live: false };
+    return { tone: "warn", label: "Silent" };
   }
   return STATUS[run.position.stop];
 }

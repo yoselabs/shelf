@@ -254,20 +254,6 @@
 .k-dot[data-tone="bad"] {
   background: var(--k-bad);
 }
-.k-dot[data-live="true"] {
-  animation: k-pulse 1.6s ease-in-out infinite;
-}
-@keyframes k-pulse {
-  50% {
-    opacity: 0.35;
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .k-dot[data-live="true"],
-  .k-step[data-state="now"] {
-    animation: none;
-  }
-}
 .k-status {
   display: inline-flex;
   align-items: center;
@@ -354,13 +340,13 @@
 }
 .k-step[data-state="now"] {
   width: 20px;
-  background: var(--k-info);
+  background: var(--k-text);
   opacity: 1;
-  animation: k-pulse 1.6s ease-in-out infinite;
 }
 .k-step[data-state="waiting"] {
   width: 20px;
-  background: var(--k-warn);
+  background: transparent;
+  box-shadow: inset 0 0 0 1.5px var(--k-text);
   opacity: 1;
 }
 .k-step[data-state="failed"] {
@@ -465,6 +451,20 @@
 .k-peek .k-table-wrap {
   border: 0;
 }
+.k-hint {
+  all: unset;
+  cursor: help;
+  text-decoration: underline dotted var(--k-text-faint);
+  text-underline-offset: 3px;
+}
+.k-tip {
+  background: var(--k-text);
+  color: var(--k-surface);
+  border-radius: var(--k-radius-s);
+  padding: var(--k-space-1) var(--k-space-2);
+  max-width: 280px;
+  font: var(--k-text-caption) / var(--k-leading-body) var(--k-font);
+}
 .k-peek-title {
   margin: 0;
   font-size: var(--k-text-body);
@@ -535,6 +535,7 @@
 }
 .k-button:focus-visible,
 .k-peek-trigger:focus-visible,
+.k-hint:focus-visible,
 .k-input:focus-visible {
   outline: 2px solid var(--k-accent);
   outline-offset: 1px;

@@ -9,14 +9,14 @@ export function Badge({ tone = "neutral", children }: { tone?: Tone; children: R
   );
 }
 
-export function Dot({ tone = "neutral", live = false }: { tone?: Tone; live?: boolean }) {
-  return <span className="k-dot" data-tone={tone} data-live={live} aria-hidden="true" />;
+export function Dot({ tone = "neutral" }: { tone?: Tone }) {
+  return <span className="k-dot" data-tone={tone} aria-hidden="true" />;
 }
 
-export function Status({ tone = "neutral", live = false, children }: { tone?: Tone; live?: boolean; children: ReactNode }) {
+export function Status({ tone = "neutral", children }: { tone?: Tone; children: ReactNode }) {
   return (
     <span className="k-status" data-tone={tone}>
-      <Dot tone={tone} live={live} />
+      <Dot tone={tone} />
       {children}
     </span>
   );

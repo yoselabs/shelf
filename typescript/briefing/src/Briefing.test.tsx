@@ -123,6 +123,7 @@ test("runs sit in a real table with named columns; waiting runs come first", () 
   expect(table?.textContent).toContain("features / slot-1");
   expect(table?.textContent).toContain("tickets / slot-1");
   expect(table?.textContent).not.toContain("?");
+  expect(table?.querySelectorAll(".k-dot[data-tone=ok]")).toHaveLength(0);
 });
 
 test("a row opens its run; a warning row offers the evidence and both verdicts", () => {
@@ -153,6 +154,15 @@ test("landed work can be undone, the trial opens trials, plans show labelled gau
   expect(all(".k-gauge-label").map((g) => g.textContent)).toContain("5-hour window");
 });
 
+test("a column nobody has a value for is not drawn", () => {
+  const day = fullDay(NOW);
+  const runs = day.runs.map((r) => ({ ...r, costUsd: null, workflow: { ...r.workflow, isDefault: true } }));
+  mount({ ...day, runs });
+  const heads = all("th").map((h) => h.textContent);
+  expect(heads).not.toContain("Cost");
+  expect(heads).not.toContain("Workflow");
+});
+
 test("an empty day says nothing is running and shows no empty sections", () => {
   const day: Day = { ...fullDay(NOW), runs: [], warnings: [], queue: [], landed: [], sentBack: [], experiment: undefined, plans: [] };
   mount(day, []);
@@ -172,7 +182,7 @@ test("two runs showing the same slot name are flagged", () => {
 
 test("the model: status, steps and facts in plain words", () => {
   const day = fullDay(NOW);
-  expect(runStatus(run(day, "ogy-207"), true)).toEqual({ tone: "warn", label: "Silent", live: false });
+  expect(runStatus(run(day, "ogy-207"), true)).toEqual({ tone: "warn", label: "Silent" });
   expect(runStatus(run(day, "ogy-212"), false).label).toBe("Ready for your review");
   const review = runSteps(run(day, "ogy-212"), false);
   expect(review.at(-2)).toEqual({ id: "look", label: "Your review", state: "waiting" });

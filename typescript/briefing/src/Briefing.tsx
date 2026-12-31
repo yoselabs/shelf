@@ -179,9 +179,7 @@ function Where({ run }: { run: Row }) {
   const warnings = run.warningsShown;
   return (
     <Stack gap={1}>
-      <Status tone={status.tone} live={status.live}>
-        {status.label}
-      </Status>
+      <Status tone={status.tone}>{status.label}</Status>
       <Peek
         label={`Steps of ${run.ticket.id}`}
         title={`${run.workflow.name}, version ${run.workflow.version}${run.startedAt ? ` · started ${hhmm(run.startedAt)}` : ""}`}
@@ -217,7 +215,13 @@ function runColumns(): Column<Row>[] {
         </Stack>
       ),
     },
-    { id: "where", header: "Where it is", width: "270px", cell: (r) => <Where run={r} /> },
+    {
+      id: "where",
+      header: "Where it is",
+      about: "The state of the run and the step it is on. Hover the steps for each one's time and tokens.",
+      width: "270px",
+      cell: (r) => <Where run={r} />,
+    },
     {
       id: "slot",
       header: "Slot",
@@ -237,6 +241,7 @@ function runColumns(): Column<Row>[] {
     {
       id: "time",
       header: "Active time",
+      about: "Time the agent spent working, without waiting for answers, quota or a slot",
       align: "end",
       width: "110px",
       cell: (r) => <Value n={r.activeSec} format={fmtDur} usual={r.baseline?.run.activeSec?.p50} what="Active time" />,
@@ -244,6 +249,7 @@ function runColumns(): Column<Row>[] {
     {
       id: "tokens",
       header: "Fresh tokens",
+      about: "Tokens that were neither read from the model's cache nor written to it, against what this workflow usually takes",
       align: "end",
       width: "160px",
       cell: (r) => (
@@ -259,6 +265,8 @@ function runColumns(): Column<Row>[] {
     {
       id: "cost",
       header: "Cost",
+      about: "What this run has cost so far, where the plan reports a price",
+      showWhen: (rows) => rows.some((r) => r.costUsd !== null),
       align: "end",
       width: "80px",
       extra: true,
@@ -267,16 +275,21 @@ function runColumns(): Column<Row>[] {
     {
       id: "workflow",
       header: "Workflow",
+      about: "Shown only for runs that do not use the standard version of their workflow",
+      showWhen: (rows) => rows.some((r) => !r.workflow.isDefault),
       width: "120px",
       extra: true,
-      cell: (r) => (
-        <Stack gap={1}>
-          <Clip title={`${r.workflow.name}, version ${r.workflow.version}`}>
-            {r.workflow.name} v{r.workflow.version}
-          </Clip>
-          {r.workflow.experiment ? <Muted>trial {r.workflow.experiment.name}</Muted> : null}
-        </Stack>
-      ),
+      cell: (r) =>
+        r.workflow.isDefault ? (
+          ""
+        ) : (
+          <Stack gap={1}>
+            <Clip title={`${r.workflow.name}, version ${r.workflow.version}`}>
+              {r.workflow.name} v{r.workflow.version}
+            </Clip>
+            {r.workflow.experiment ? <Muted>trial {r.workflow.experiment.name}</Muted> : null}
+          </Stack>
+        ),
     },
   ];
 }
@@ -304,6 +317,7 @@ function offColumns(now: number, p: Pick<BriefingProps, "onOpen" | "onWarning">)
     {
       id: "against",
       header: "Against usual",
+      about: "The measured value, and how many times the usual value it is. The bar is full at twice the usual.",
       align: "end",
       width: "170px",
       cell: ({ w }) =>
@@ -453,7 +467,7 @@ export function Briefing(p: BriefingProps) {
     return { ...r, stuck: ws.some((w) => w.kind === "stuck"), warningsShown: ws, sharedSlot: shared.has(slotText(r)) };
   });
   const rowTone = (r: Row) => {
-    if (r.position.stop === "answer" || r.warningsShown.some((w) => w.severity === "bad")) {
+    if (r.warningsShown.some((w) => w.severity === "bad")) {
       return "bad" as const;
     }
     return r.warningsShown.length > 0 ? ("warn" as const) : undefined;

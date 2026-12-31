@@ -496,3 +496,6 @@ hr.grip {
   font: inherit;
   cursor: pointer;
 }
+.hdr-counts[hidden] {
+  display: none;
+}

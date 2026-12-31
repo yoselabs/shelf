@@ -1,9 +1,12 @@
 import type { ReactNode } from "react";
+import { Hint } from "./Hint";
 import type { Tone } from "./tone";
 
 export interface Column<R> {
   id: string;
   header: string;
+  about?: string | undefined;
+  showWhen?: ((rows: R[]) => boolean) | undefined;
   align?: "end" | undefined;
   width?: string | undefined;
   extra?: boolean | undefined;
@@ -23,7 +26,8 @@ export interface TableProps<R> {
 
 const interactive = (target: EventTarget | null): boolean => target instanceof Element && target.closest("button, a, input") !== null;
 
-export function Table<R>({ caption, columns, rows, rowKey, rowTone, onOpen, empty, dense }: TableProps<R>) {
+export function Table<R>({ caption, columns: every, rows, rowKey, rowTone, onOpen, empty, dense }: TableProps<R>) {
+  const columns = every.filter((c) => c.showWhen?.(rows) ?? true);
   if (rows.length === 0 && empty) {
     return <p className="k-empty">{empty}</p>;
   }
@@ -40,7 +44,7 @@ export function Table<R>({ caption, columns, rows, rowKey, rowTone, onOpen, empt
           <tr>
             {columns.map((c) => (
               <th key={c.id} scope="col" data-align={c.align} data-extra={c.extra ? true : undefined}>
-                {c.header}
+                {c.about ? <Hint about={c.about}>{c.header}</Hint> : c.header}
               </th>
             ))}
           </tr>
