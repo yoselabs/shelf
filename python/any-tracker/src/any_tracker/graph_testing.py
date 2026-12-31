@@ -22,7 +22,7 @@ class FakeGraph:
         self.tracker = tracker
 
     def children(self, parent_key: str, /) -> Sequence[Held]:
-        return [self.tracker.snapshot(t) for t in self.tracker.tasks.values() if t.parent == parent_key]
+        return sorted((self.tracker.snapshot(t) for t in self.tracker.tasks.values() if t.parent == parent_key), key=lambda h: h.key)
 
     def add_need(self, task: Held, on: Held, /) -> Held:
         t, other = self.tracker.tasks[task.id], self.tracker.tasks[on.id]

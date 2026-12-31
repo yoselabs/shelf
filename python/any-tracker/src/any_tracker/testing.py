@@ -52,8 +52,8 @@ class FakeTracker:
             close_reason=t.reason,
             status=status,
             parent=t.parent,
-            needs=t.needs,
-            blocked_by=tuple(k for k in t.needs if not self._by_key(k).closed),
+            needs=tuple(sorted(t.needs)),
+            blocked_by=tuple(sorted(k for k in t.needs if not self._by_key(k).closed)),
             holder=t.holder,
             lapsed=bool(t.holder) and t.id in self.lapsed,
             parked=t.parked,
@@ -147,7 +147,7 @@ class FakeDispatch:
             msg = "the tracker could not be read"
             raise failed(msg)
         shots = [self.tracker.snapshot(t) for t in self.tracker.tasks.values() if label in t.labels and not t.closed and not t.holder]
-        return [h for h in shots if not h.blocked_by and not h.parked]
+        return sorted((h for h in shots if not h.blocked_by and not h.parked), key=lambda h: h.key)
 
     def claim(self, task: Held, holder: str, /) -> Claim:
         t = self.tracker.tasks[task.id]

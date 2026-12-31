@@ -190,14 +190,16 @@ class BeadsTracker:
 
     def ready(self, label: str, /) -> Sequence[Held]:
         try:
-            return [_held(b, written_in=self._written_in(b)) for b in self._bd.ready(label) if not _parked(b)]
+            return sorted((_held(b, written_in=self._written_in(b)) for b in self._bd.ready(label) if not _parked(b)), key=lambda h: h.key)
         except BdError as error:
             raise _failed(error) from error
 
     def children(self, parent_key: str, /) -> Sequence[Held]:
         try:
             parent = self._one(parent_key)
-            return [self._read(self._bd.show(b.id) or b) for b in self._bd.find(include_closed=True, parent=parent.id)]
+            return sorted(
+                (self._read(self._bd.show(b.id) or b) for b in self._bd.find(include_closed=True, parent=parent.id)), key=lambda h: h.key
+            )
         except BdError as error:
             raise _failed(error) from error
 
@@ -337,7 +339,7 @@ class BeadsTracker:
             needs.append(key)
             if (dep.status or self._bead(dep.id).status) != "closed":
                 blocked.append(key)
-        graph = Graph(key_of(bead.parent) if bead.parent else "", tuple(needs), tuple(blocked))
+        graph = Graph(key_of(bead.parent) if bead.parent else "", tuple(sorted(needs)), tuple(sorted(blocked)))
         return _held(bead, written_in=self._written_in(bead), graph=graph)
 
     def _acts_as(self, holder: str) -> None:
