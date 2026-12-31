@@ -292,3 +292,14 @@ def test_artifacts_carry_a_label_and_inline_text(gitrepo: GitRepo, repo: Path, t
     assert picture.label
     assert absent.text == ABSENT_WORDS
     assert absent.label
+
+
+def test_unreadable_evidence_is_an_error_not_an_empty_result(tmp_path: Path) -> None:
+    folder = tmp_path / "ev" / "F1" / "abc"
+    folder.mkdir(parents=True)
+    (folder / "evidence.json").write_text("{not json", encoding="utf-8")
+    with pytest.raises(EvidenceError):
+        latest(tmp_path / "ev", "F1")
+    (folder / "evidence.json").write_text("[]", encoding="utf-8")
+    with pytest.raises(EvidenceError):
+        latest(tmp_path / "ev", "F1")

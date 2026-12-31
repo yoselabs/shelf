@@ -2,9 +2,17 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from enum import StrEnum
-from typing import assert_never, cast
+from typing import TypeGuard, assert_never
 
 from content_digest import digest
+
+
+def is_object(value: object) -> TypeGuard[dict[str, object]]:
+    return isinstance(value, dict)
+
+
+def is_list(value: object) -> TypeGuard[list[object]]:
+    return isinstance(value, list)
 
 
 def _s(data: dict[str, object], key: str) -> str:
@@ -18,14 +26,14 @@ def _opt(data: dict[str, object], key: str) -> str | None:
 
 def _strs(data: dict[str, object], key: str) -> tuple[str, ...]:
     value = data.get(key)
-    return tuple(str(v) for v in cast("list[object]", value)) if isinstance(value, list) else ()
+    return tuple(str(v) for v in value) if is_list(value) else ()
 
 
 def _dicts(data: dict[str, object], key: str) -> list[dict[str, object]]:
     value = data.get(key)
-    if not isinstance(value, list):
+    if not is_list(value):
         return []
-    return [cast("dict[str, object]", v) for v in cast("list[object]", value) if isinstance(v, dict)]
+    return [v for v in value if is_object(v)]
 
 
 class Kind(StrEnum):
@@ -205,8 +213,8 @@ class Item:
             scope_tree=_opt(data, "scope_tree") or "",
             artifacts=tuple(Artifact.from_json(a) for a in _dicts(data, "artifacts")),
             summary=_opt(data, "summary") or "",
-            receipt=cast("dict[str, object]", receipt) if isinstance(receipt, dict) else {},
-            carried=cast("dict[str, str]", carried) if isinstance(carried, dict) else None,
+            receipt=receipt if is_object(receipt) else {},
+            carried={k: str(v) for k, v in carried.items()} if is_object(carried) else None,
         )
 
 

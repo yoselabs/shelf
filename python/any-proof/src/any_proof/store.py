@@ -3,12 +3,12 @@ from __future__ import annotations
 import json
 import shutil
 from dataclasses import dataclass
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 from atomic_io import atomic_write_json
 
 from any_proof.errors import EvidenceError
-from any_proof.model import Evidence
+from any_proof.model import Evidence, is_object
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -34,8 +34,15 @@ def load(directory: Path) -> Evidence | None:
         return None
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
-        return Evidence.from_json(cast("dict[str, object]", raw))
-    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
+    except (OSError, ValueError) as error:
+        msg = f"{path} is not readable evidence: {error}"
+        raise EvidenceError(msg) from error
+    if not is_object(raw):
+        msg = f"{path} is not readable evidence: not an object"
+        raise EvidenceError(msg)
+    try:
+        return Evidence.from_json(raw)
+    except (ValueError, KeyError) as error:
         msg = f"{path} is not readable evidence: {error}"
         raise EvidenceError(msg) from error
 
