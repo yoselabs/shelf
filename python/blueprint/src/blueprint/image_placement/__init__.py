@@ -8,13 +8,13 @@ import subprocess
 from fnmatch import fnmatch
 from pathlib import Path
 
-from blueprint import compose_model, config, config_at, exception_records, projects
+from blueprint import code_files, compose_model, config, exception_records, projects
 from blueprint.errors import BlueprintError
 from blueprint.recipes.check_dockerfile_pins import ARG, NAME, logical_lines, substitute
 
 
 def tracked_files(repo: Path) -> list[str]:
-    return sorted(set(config_at.git_lines(repo, "ls-files", "-z", "--cached")))
+    return code_files.tracked(repo)
 
 
 def dockerfiles(repo: Path) -> list[str]:
