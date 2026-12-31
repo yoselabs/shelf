@@ -8,7 +8,7 @@ import { type ReviewIntent, review } from "@shelf/ui-review";
 import "@shelf/ui-review/src/review.css";
 import { reviewFixture } from "@shelf/ui-review/sample";
 import { useEffect, useRef, useState } from "react";
-import { fetchFeature, fetchFeatures, sendFeatureIntent } from "./live";
+import { fetchFeature, fetchFeatures, IntentRefused, sendFeatureIntent } from "./live";
 import { type DataMode, type FeatureSource, featureSource } from "./source";
 
 type Notify = (text: string) => void;
@@ -80,10 +80,10 @@ const SAMPLE_MERGE_HELP = [
 
 function serverBody(v: FeatureView, i: ReviewIntent): Record<string, unknown> | undefined {
   if (i.kind === "accept") {
-    return { kind: "approve", feature: v.id };
+    return { kind: "approve", feature: v.id, tip: v.tip };
   }
   if (i.kind === "waive" || i.kind === "look") {
-    return { kind: i.kind, feature: v.id, point: i.point, text: i.text };
+    return { kind: i.kind, feature: v.id, tip: v.tip, point: i.point, text: i.text };
   }
   return undefined;
 }
@@ -99,18 +99,30 @@ export async function untilApproved(load: () => Promise<FeatureView>, wait: () =
 
 const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 1000));
 
-function send(bodies: Record<string, unknown>[], notify: Notify, done: string, then?: () => void): void {
-  Promise.all(bodies.map(sendFeatureIntent))
-    .then(() => {
-      notify(done);
-      then?.();
-    })
-    .catch((e: Error) => notify(`Not sent: ${e.message}`));
+const CHANGED = "This feature changed since you opened it";
+
+interface Reactions {
+  notify: Notify;
+  reload: (v: FeatureView) => void;
+  changed: () => void;
 }
 
-function sendBack(v: FeatureView, source: FeatureSource, notify: Notify): void {
+function changedSince(e: Error): boolean {
+  return e instanceof IntentRefused && e.status === 409;
+}
+
+function send(bodies: Record<string, unknown>[], r: Reactions, done: string, then?: () => void): void {
+  Promise.all(bodies.map(sendFeatureIntent))
+    .then(() => {
+      r.notify(done);
+      then?.();
+    })
+    .catch((e: Error) => (changedSince(e) ? r.changed() : r.notify(`Not sent: ${e.message}`)));
+}
+
+function sendBack(v: FeatureView, source: FeatureSource, r: Reactions): void {
   if (source !== "live") {
-    notify("Sent back. Sample data: nothing was sent.");
+    r.notify("Sent back. Sample data: nothing was sent.");
     return;
   }
   const comments = (v.review?.comments ?? []).map((c) => ({
@@ -119,23 +131,16 @@ function sendBack(v: FeatureView, source: FeatureSource, notify: Notify): void {
     layer: String(c.anchor.layer),
     ref: c.anchor.ref,
   }));
-  const bodies = [{ kind: "send_back", feature: v.id, comments }];
-  send(bodies, notify, "Sent back.");
+  send([{ kind: "send_back", feature: v.id, tip: v.tip, comments }], r, "Sent back.");
 }
 
-function sendLive(
-  v: FeatureView,
-  i: ReviewIntent,
-  body: Record<string, unknown>,
-  notify: Notify,
-  reload: (v: FeatureView) => void,
-): FeatureView {
+function sendLive(v: FeatureView, i: ReviewIntent, body: Record<string, unknown>, r: Reactions): FeatureView {
   const again = () => {
     untilApproved(() => fetchFeature(v.id), pause)
-      .then(reload)
-      .catch(() => notify("Sent, but the page could not be refreshed. Open the feature again."));
+      .then(r.reload)
+      .catch(() => r.notify("Sent, but the page could not be refreshed. Open the feature again."));
   };
-  send([body], notify, "Sent.", i.kind === "accept" ? again : undefined);
+  send([body], r, "Sent.", i.kind === "accept" ? again : undefined);
   return i.kind === "accept" ? v : applyIntent(v, i, Date.now() / 1000);
 }
 
@@ -147,30 +152,44 @@ function onSample(v: FeatureView, i: ReviewIntent, body: Record<string, unknown>
   return i.kind === "accept" ? { ...next, approved: true, merge_help: SAMPLE_MERGE_HELP } : next;
 }
 
-function handle(v: FeatureView, i: ReviewIntent, source: FeatureSource, notify: Notify, reload: (v: FeatureView) => void): FeatureView {
+function handle(v: FeatureView, i: ReviewIntent, source: FeatureSource, r: Reactions): FeatureView {
   if (i.kind === "send_back") {
-    sendBack(v, source, notify);
+    sendBack(v, source, r);
     return v;
   }
   const body = serverBody(v, i);
   if (body && source === "live") {
-    return sendLive(v, i, body, notify, reload);
+    return sendLive(v, i, body, r);
   }
-  return onSample(v, i, body, notify);
+  return onSample(v, i, body, r.notify);
 }
 
-function mountReview(el: HTMLElement, v: FeatureView, source: FeatureSource, notify: Notify): void {
+export function keepingComments(fresh: FeatureView, shown: FeatureView): FeatureView {
+  const have = new Set((fresh.review?.comments ?? []).map((c) => c.id));
+  const mine = (shown.review?.comments ?? []).filter((c) => !have.has(c.id));
+  return mine.length === 0 ? fresh : withReview(fresh, (r) => ({ ...r, comments: [...r.comments, ...mine] }));
+}
+
+interface Mounted {
+  load: () => void;
+}
+
+function mountReview(el: HTMLElement, v: FeatureView, source: FeatureSource, notify: Notify, onChanged: (m: Mounted) => void): void {
   let view = v;
+  const show = (next: FeatureView) => {
+    view = next;
+    cube.update(view);
+  };
+  const load = () => {
+    fetchFeature(view.id)
+      .then((fresh) => show(keepingComments(fresh, view)))
+      .catch(() => notify("The new version could not be loaded."));
+  };
+  const reactions: Reactions = { notify, reload: show, changed: () => onChanged({ load }) };
   const cube = review(el, {
     view: v,
-    artifactUrl: (p) => (source === "live" ? `api/features/${v.id}/evidence/${v.tip}/${p}` : p),
-    onIntent: (i) => {
-      view = handle(view, i, source, notify, (fresh) => {
-        view = fresh;
-        cube.update(view);
-      });
-      cube.update(view);
-    },
+    artifactUrl: (p) => (source === "live" ? `api/features/${view.id}/evidence/${view.tip}/${p}` : p),
+    onIntent: (i) => show(handle(view, i, source, reactions)),
   });
 }
 
@@ -178,23 +197,42 @@ function ReviewView({ id, source, notify }: { id: string | undefined; source: Fe
   const el = useRef<HTMLDivElement>(null);
   const say = useRef(notify);
   say.current = notify;
+  const [changed, setChanged] = useState<Mounted | undefined>();
   useEffect(() => {
     const tell = (text: string) => say.current(text);
+    setChanged(undefined);
     if (source === "sample") {
-      mountReview(must(el.current), reviewFixture, source, tell);
+      mountReview(must(el.current), reviewFixture, source, tell, setChanged);
     } else if (source === "live" && id) {
       fetchFeature(id)
-        .then((v) => mountReview(must(el.current), v, source, tell))
+        .then((v) => mountReview(must(el.current), v, source, tell, setChanged))
         .catch(() => tell("That feature could not be loaded."));
     }
   }, [id, source]);
   if (source !== "live" && source !== "sample") {
     return <Notice source={source} />;
   }
-  return id || source === "sample" ? (
-    <div ref={el} className="review-scroll" />
-  ) : (
-    <Notice source={source} text="Pick a feature on the Features tab." />
+  if (!id && source !== "sample") {
+    return <Notice source={source} text="Pick a feature on the Features tab." />;
+  }
+  return (
+    <div className="review-scroll">
+      {changed && (
+        <div className="review-changed" role="alert">
+          <span>{CHANGED}. Nothing you asked for was applied. Your comments are kept.</span>
+          <button
+            type="button"
+            onClick={() => {
+              changed.load();
+              setChanged(undefined);
+            }}
+          >
+            Load the new version
+          </button>
+        </div>
+      )}
+      <div ref={el} />
+    </div>
   );
 }
 

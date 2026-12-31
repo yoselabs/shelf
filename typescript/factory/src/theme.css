@@ -490,3 +490,22 @@ hr.grip {
   font-weight: 650;
   text-align: center;
 }
+.review-changed {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 12px;
+  align-items: center;
+  padding: 10px 14px;
+  background: var(--yose-warn);
+  color: #10131a;
+  font-weight: 600;
+}
+.review-changed button {
+  padding: 4px 12px;
+  border: 1px solid #10131a;
+  border-radius: 6px;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}

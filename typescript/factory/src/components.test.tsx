@@ -5,7 +5,7 @@ import { act, useState } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { SampleBanner, Unreachable, useSnapshot } from "./connection";
-import { type Features, FeaturesTab, untilApproved, useFeatures } from "./features";
+import { type Features, FeaturesTab, keepingComments, untilApproved, useFeatures } from "./features";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
@@ -151,6 +151,7 @@ test("a live feature loads from the server and a waiver is posted with the sessi
   expect(JSON.parse(post.body)).toMatchObject({
     kind: "waive",
     feature: reviewFixture.id,
+    tip: reviewFixture.tip,
     text: "no history to test",
   });
   expect(post.headers["X-Yose-Token"]).toBe("t0k");
@@ -226,6 +227,7 @@ test("send back posts the comments as one intent, and says when it was refused",
     {
       kind: "send_back",
       feature: reviewFixture.id,
+      tip: reviewFixture.tip,
       comments: [{ type: "fix", text: "colour is wrong", layer: "1", ref: expect.any(String) }],
     },
   ]);
@@ -261,4 +263,56 @@ test("asking stops after the last try even if the feature never shows as approve
   const result = await untilApproved(load, () => Promise.resolve(), 3);
   expect(result.approved).toBeUndefined();
   expect(load).toHaveBeenCalledTimes(3);
+});
+
+test("a feature that changed since it was opened is said so, kept comments survive, and the new version loads", async () => {
+  const later = { ...structuredClone(reviewFixture), tip: "later1" };
+  let loads = 0;
+  const refused = () => Promise.resolve({ ok: false, status: 409, json: () => Promise.resolve({ error: "the feature changed" }) });
+  const fetchMock = vi.fn((...args: [string, RequestInit?]) => {
+    if (args[0] === "api/session") {
+      return json({ token: "t" });
+    }
+    if (args[0] === "api/intents") {
+      return refused();
+    }
+    if (args[0].startsWith("api/features/")) {
+      loads += 1;
+      return json(loads === 1 ? reviewFixture : later);
+    }
+    return failure();
+  });
+  vi.stubGlobal("fetch", fetchMock);
+  const toasts: string[] = [];
+  render(<Live notify={(t) => toasts.push(t)} />);
+  click(host.querySelector(".yfb-card"));
+  await flush();
+  click([...host.querySelectorAll("button")].find((b) => b.textContent === "Comment"));
+  const ta = host.querySelector<HTMLTextAreaElement>(".rv-compose textarea");
+  act(() => {
+    if (ta) {
+      ta.value = "colour is wrong";
+      ta.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+  });
+  click(button("Add comment"));
+  click(button("Send back"));
+  await flush();
+  expect(host.querySelector(".review-changed")?.textContent).toContain("This feature changed since you opened it");
+  expect(toasts.some((t) => t.startsWith("Not sent"))).toBe(false);
+  click(button("Load the new version"));
+  await flush();
+  expect(host.querySelector(".review-changed")).toBeNull();
+  expect(host.textContent).toContain("colour is wrong");
+  expect(loads).toBe(2);
+});
+
+test("a comment already on the server is not added twice when the new version loads", () => {
+  const shown = structuredClone(reviewFixture);
+  const fresh = structuredClone(reviewFixture);
+  const c = { id: "c1", anchor: { layer: 1 as const, ref: "A1" }, type: "fix" as const, text: "t", at: 1 };
+  shown.review = { comments: [c], waivers: [] };
+  fresh.review = { comments: [c], waivers: [] };
+  expect(keepingComments(fresh, shown).review?.comments).toHaveLength(1);
+  expect(keepingComments(fresh, { ...shown, review: { comments: [{ ...c, id: "c2" }], waivers: [] } }).review?.comments).toHaveLength(2);
 });

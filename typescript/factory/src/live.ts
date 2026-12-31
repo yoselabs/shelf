@@ -196,6 +196,14 @@ export async function fetchFeature(id: string): Promise<FeatureView> {
   return (await r.json()) as FeatureView;
 }
 
+export class IntentRefused extends Error {
+  readonly status: number;
+  constructor(status: number) {
+    super(`the server refused it (${status})`);
+    this.status = status;
+  }
+}
+
 export async function sendFeatureIntent(body: Record<string, unknown>): Promise<void> {
   const { token } = (await (await fetch("api/session")).json()) as { token: string };
   const r = await fetch("api/intents", {
@@ -204,6 +212,6 @@ export async function sendFeatureIntent(body: Record<string, unknown>): Promise<
     body: JSON.stringify(body),
   });
   if (!r.ok) {
-    throw new Error(`the server refused it (${r.status})`);
+    throw new IntentRefused(r.status);
   }
 }
