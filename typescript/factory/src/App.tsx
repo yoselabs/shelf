@@ -14,6 +14,7 @@ import { Boundary } from "@shelf/ui-kit/Boundary";
 import { type LandingState, landing } from "@shelf/ui-landing";
 import { landingFixture, landingNow } from "@shelf/ui-landing/src/fixture";
 import { timeline } from "@shelf/ui-timeline";
+import type { Sent } from "@shelf/ui-work/Receipt";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Data, SampleBanner, Unreachable, useSnapshot } from "./connection";
 import { dayFromSnapshot } from "./dayLive";
@@ -172,6 +173,23 @@ function RunHeader({
   );
 }
 
+const SAMPLE_SENT: Sent = { ok: true, note: "Sample data: nothing was sent." };
+const asSent = (note: string): Sent =>
+  note.startsWith("Sent") ? { ok: true, note: "Waiting for the runner to take it." } : { ok: false, note };
+const sampleAnswer = (apply: () => void): Promise<Sent> => {
+  apply();
+  return Promise.resolve(SAMPLE_SENT);
+};
+function answerLive(q: HoldQuestion, answer: string): Promise<Sent> {
+  if (q.kind !== "gate") {
+    return sendIntent({ run: q.run, kind: "answer", question: q.id, value: answer }).then(asSent);
+  }
+  if (!/^(approve|accept|yes|ok)/i.test(answer)) {
+    return Promise.resolve({ ok: false, note: "The factory can only take an approval for a gate yet. Open the run to stop or retry it." });
+  }
+  return sendIntent({ run: q.run, kind: "approve", question: q.id }).then(asSent);
+}
+
 function BriefingView({
   day,
   needs,
@@ -196,10 +214,13 @@ function BriefingView({
       needs={needs}
       sinceLabel={new Date(day.lastSeen * 1000).toTimeString().slice(0, 5)}
       onOpen={onOpen}
-      onWarning={onWarning}
-      onAnswer={onAnswer}
+      onWarning={(w, verdict, action) => {
+        onWarning(w, verdict, action);
+        return live ? undefined : Promise.resolve(SAMPLE_SENT);
+      }}
+      onAnswer={(q, a) => (live ? answerLive(q, a) : sampleAnswer(() => onAnswer(q, a)))}
+      onRetry={live ? (run) => sendIntent({ run, kind: "retry" }).then(asSent) : undefined}
       onUndo={live ? undefined : (pr) => notify(`Undo requested for #${pr}.`)}
-      onFloor={() => goto("floor")}
       onTrials={() => goto("trials")}
     />
   );

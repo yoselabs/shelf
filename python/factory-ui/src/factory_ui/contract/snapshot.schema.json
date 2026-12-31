@@ -499,6 +499,15 @@
               "answer": {
                 "type": "string"
               },
+              "context": {
+                "type": "string"
+              },
+              "effects": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
               "id": {
                 "type": "string"
               },

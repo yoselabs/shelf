@@ -9,11 +9,12 @@ export interface ConfirmProps {
   children: ReactNode;
   confirm: string;
   cancel?: string;
+  danger?: boolean;
   onConfirm: () => void;
   onClose: () => void;
 }
 
-export function Confirm({ open, title, children, confirm, cancel = "Cancel", onConfirm, onClose }: ConfirmProps) {
+export function Confirm({ open, title, children, confirm, cancel = "Cancel", danger = true, onConfirm, onClose }: ConfirmProps) {
   return (
     <AlertDialog.Root open={open} onOpenChange={(next) => (next ? undefined : onClose())}>
       <AlertDialog.Portal>
@@ -26,7 +27,7 @@ export function Confirm({ open, title, children, confirm, cancel = "Cancel", onC
           <div className="k-dialog-actions">
             <Button onClick={onClose}>{cancel}</Button>
             <Button
-              kind="danger"
+              kind={danger ? "danger" : "primary"}
               onClick={() => {
                 onConfirm();
                 onClose();

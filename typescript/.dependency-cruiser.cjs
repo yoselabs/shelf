@@ -35,7 +35,7 @@ module.exports = {
       name: "cubes-have-no-framework",
       severity: "error",
       comment: "A cube not yet rebuilt on the kit stays plain TypeScript over the DOM; the kit and the cubes rebuilt on it are React.",
-      from: { path: "^(?!factory/|kit/|briefing/)[^/]+/" },
+      from: { path: "^(?!factory/|kit/|briefing/|work/)[^/]+/" },
       to: { path: "node_modules/(react|react-dom|@base-ui)/" },
     },
     {
@@ -57,8 +57,16 @@ module.exports = {
       severity: "error",
       comment:
         "A screen's model.ts turns data into words and numbers. It imports no React, no Base UI and no kit part, so it is tested without a page.",
-      from: { path: "/src/model\\.ts$" },
+      from: { path: "/src/(model|words)\\.ts$" },
       to: { path: "(^kit/|node_modules/(react|react-dom|@base-ui)/)" },
+    },
+    {
+      name: "work-parts-know-no-screen",
+      severity: "error",
+      comment:
+        "The parts that give a run, a question or a warning its words are shared by every screen, so they import only the contract and the kit.",
+      from: { path: "^work/" },
+      to: { path: "^(?!work/|contract/|kit/)[^/]+/", pathNot: "node_modules" },
     },
     {
       name: "cube-edges",

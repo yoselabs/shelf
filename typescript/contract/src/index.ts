@@ -95,6 +95,8 @@ export interface HoldQuestion {
   answer?: string | undefined;
   kind?: NeedKind | undefined;
   since?: number | undefined;
+  context?: string | undefined;
+  effects?: Record<string, string> | undefined;
 }
 
 export interface RunNeed {

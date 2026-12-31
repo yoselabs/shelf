@@ -1,4 +1,4 @@
-import type { ComponentPropsWithoutRef, CSSProperties } from "react";
+import type { ComponentPropsWithoutRef, CSSProperties, ReactNode } from "react";
 import { cx } from "./cx";
 import "./kit.css";
 
@@ -29,4 +29,13 @@ export function Grid({ gap = 3, min, max = "1fr", className, style, ...rest }: B
 
 export function Page({ className, ...rest }: Box) {
   return <div className={cx("k-root k-page", className)} {...rest} />;
+}
+
+export function Split({ aside, children }: { aside: ReactNode; children: ReactNode }) {
+  return (
+    <div className="k-split">
+      <div className="k-split-main">{children}</div>
+      <aside className="k-split-aside">{aside}</aside>
+    </div>
+  );
 }

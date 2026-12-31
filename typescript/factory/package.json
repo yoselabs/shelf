@@ -29,7 +29,8 @@
     "@shelf/ui-timeline": "workspace:*",
     "@shelf/ui-transcript": "workspace:*",
     "react": "^19.0.0",
-    "react-dom": "^19.0.0"
+    "react-dom": "^19.0.0",
+    "@shelf/ui-work": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "^19.0.0",

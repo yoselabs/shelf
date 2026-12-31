@@ -8,7 +8,8 @@
   },
   "dependencies": {
     "@shelf/ui-contract": "github:yoselabs/shelf#ui-contract-v0.1.0&path:/ui/packages/contract",
-    "@shelf/ui-kit": "github:yoselabs/shelf#ui-kit-v0.1.0&path:/typescript/kit"
+    "@shelf/ui-kit": "github:yoselabs/shelf#ui-kit-v0.1.0&path:/typescript/kit",
+    "@shelf/ui-work": "github:yoselabs/shelf#ui-work-v0.1.0&path:/typescript/work"
   },
   "peerDependencies": {
     "react": "^19.0.0",

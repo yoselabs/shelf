@@ -36,7 +36,8 @@
       "@shelf/ui-hold": "workspace:*",
       "@shelf/ui-kit": "workspace:*",
       "@shelf/ui-feature": "workspace:*",
-      "@shelf/ui-review": "workspace:*"
+      "@shelf/ui-review": "workspace:*",
+      "@shelf/ui-work": "workspace:*"
     }
   }
 }
