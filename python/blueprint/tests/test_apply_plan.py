@@ -24,7 +24,10 @@ if TYPE_CHECKING:
     from blueprint.predicted import Planned
 
 
-@pytest.fixture(autouse=True)
+pytestmark = pytest.mark.usefixtures("_the_cli_runs_with_the_repos_fake_tools")
+
+
+@pytest.fixture
 def _the_cli_runs_with_the_repos_fake_tools(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     fake_the_cli_tools(repo, monkeypatch)
 
@@ -42,7 +45,7 @@ def _python(repo: Repo) -> None:
     repo.commit()
 
 
-def _apply(repo: Repo, digest: str):
+def _apply(repo: Repo, digest: str) -> subprocess.CompletedProcess[str]:
     return run_cli(["apply", "--repo", str(repo.root), "--approve", digest], cwd=repo.root)
 
 
@@ -230,12 +233,12 @@ def test_a_stale_shelf_pin_is_part_of_the_plan_and_apply_moves_it(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     audit_checks(monkeypatch, "stack.shelf-sources")
-    monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v1")
+    target = shelf_sources.snapshot_tag()
     _pinned(repo, "blueprint-v0")
     found = _build(repo)
-    assert any("shelf pins to blueprint-v1" in step for step in found.writes)
+    assert any(f"shelf pins to {target}" in step for step in found.writes)
     assert status.apply(repo.root, repo.env, found.digest) in {0, 1}
-    assert 'tag="blueprint-v1"' in (repo.root / "pyproject.toml").read_text().replace(" ", "")
+    assert f'tag="{target}"' in (repo.root / "pyproject.toml").read_text().replace(" ", "")
     assert not any("shelf pins" in step for step in _build(repo).writes)
     out = capsys.readouterr().out
     assert out.count("wrote ") >= 1
@@ -482,7 +485,9 @@ def test_a_dirty_owned_file_that_differs_from_the_render_still_refuses(legacy_ap
     repo = copy_of(legacy_applied.repo, tmp_path / "copy")
     path = repo.root / _BASE
     path.write_text(path.read_text() + "\nmine:\n    echo mine\n")
-    assert status._uncommitted(repo.root, render.drift(repo.root), []) == [_BASE]
+    done = _apply(repo, _build(repo).digest)
+    assert done.returncode == 2
+    assert f"uncommitted changes in files it would overwrite: {_BASE}" in done.stderr
 
 
 def test_approved_local_repairs_recheck_the_rows_and_report_remaining_failures(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
@@ -614,15 +619,13 @@ def test_apply_writes_only_the_repairs_in_the_displayed_scope(
         found = json.loads(shown)
         digest = found["digest"]
         assert any(audit_repair in step for step in found["writes"]) == (scope == "audit")
-    else:
-        digest = next(line.removeprefix("Digest: ") for line in shown.splitlines() if line.startswith("Digest: "))
-        assert (f"fix {audit_repair}:" in shown) == (scope == "audit")
-    assert digest.startswith("audit-") == (scope == "audit")
-    if as_json:
         blocked = any("reconcile then render" in line or line.lstrip().startswith("shelf pins: cannot be read") for line in found["drift"])
         assert found["next"] == ("blueprint" if blocked else f"blueprint apply --approve {digest}")
     else:
+        digest = next(line.removeprefix("Digest: ") for line in shown.splitlines() if line.startswith("Digest: "))
+        assert (f"fix {audit_repair}:" in shown) == (scope == "audit")
         assert f"blueprint apply --approve {digest}" in shown.splitlines()[-1]
+    assert digest.startswith("audit-") == (scope == "audit")
     assert status.apply(repo.root, repo.env, digest) in {0, 1}
     ignored = (repo.root / ".gitignore").read_text()
     assert ignored.startswith("# owner text\n")

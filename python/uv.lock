@@ -818,7 +818,7 @@ dev = [
 
 [[package]]
 name = "any-knowledge"
-version = "0.11.0"
+version = "0.12.0"
 source = { editable = "any-knowledge" }
 
 [package.dev-dependencies]
@@ -2171,7 +2171,7 @@ wheels = [
 
 [[package]]
 name = "blueprint"
-version = "0.55.0"
+version = "0.56.0"
 source = { editable = "blueprint" }
 dependencies = [
     { name = "any-knowledge" },
@@ -3712,7 +3712,7 @@ dev = [
 
 [[package]]
 name = "gate-runner"
-version = "0.22.0"
+version = "0.23.0"
 source = { editable = "gate-runner" }
 dependencies = [
     { name = "any-agent-session" },
@@ -3749,7 +3749,7 @@ dev = [
 
 [[package]]
 name = "gate-runner-python"
-version = "0.11.0"
+version = "0.12.0"
 source = { editable = "gate-runner-python" }
 dependencies = [
     { name = "any-printable" },
@@ -8474,7 +8474,7 @@ dev = [
 
 [[package]]
 name = "stream-proc"
-version = "0.24.0"
+version = "0.25.0"
 source = { editable = "stream-proc" }
 dependencies = [
     { name = "async-scope" },

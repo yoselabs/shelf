@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint.design_rules import design_ast, node_design
 from blueprint.testing import run_exception_cli
+from stream_proc.testing import popen_from_run
 
 from blueprint import findings, findings_baseline, floor, gate_js, init, node_lint
 
@@ -282,7 +283,7 @@ def test_all_languages_share_one_ast_scan(tmp_path: Path, monkeypatch: pytest.Mo
         calls.append(argv)
         return run(argv, cwd=cwd, capture_output=capture_output, check=check, timeout=timeout)
 
-    monkeypatch.setattr(subprocess, "run", tracked)
+    monkeypatch.setattr(subprocess, "Popen", popen_from_run(tracked))
     assert {
         hit.path
         for hit in design_ast.scan(tmp_path, ["app.ts", "component.tsx", "script.js"])

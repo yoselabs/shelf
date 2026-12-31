@@ -1,1 +1,0 @@
-- The Node example service has routes, a service and an in-memory repository, and its Biome pin matches the floor. Rendering now removes a justfile import of a blueprint part that no stack renders any more.

@@ -43,12 +43,11 @@ def line(tool: str, version: str) -> str:
 
 
 def _installed_release(tool: str, env: Mapping[str, str], repo: Path) -> str | None:
-    done = stream_proc.completed(
+    done = stream_proc.completed_text(
         ["mise", "ls", "--installed", "--json", _KEYS.get(tool, tool)],
         cwd=repo,
         env={**env, **mise_tool.NO_AUTO_INSTALL},
         capture_output=True,
-        text=True,
         check=False,
         timeout=_TIMEOUT,
     )
@@ -102,7 +101,7 @@ def _moved_biome(repo: Path) -> list[str]:
 
 
 def _relock(repo: Path, env: Mapping[str, str], argv: list[str]) -> str:
-    done = stream_proc.completed(argv, cwd=repo, env=dict(env), capture_output=True, text=True, check=False, timeout=_TIMEOUT)
+    done = stream_proc.completed_text(argv, cwd=repo, env=dict(env), capture_output=True, check=False, timeout=_TIMEOUT)
     return "" if done.returncode == 0 else f"`{' '.join(argv)}` failed: {(done.stderr or done.stdout).strip()[-500:]}"
 
 

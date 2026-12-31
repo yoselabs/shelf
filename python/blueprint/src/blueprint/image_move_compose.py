@@ -65,6 +65,11 @@ def _image_compose_validate(
                 raise ValueError(message)
 
 
+def _image_compose_parse(repo: Path, staged: Path, names: list[str]) -> dict[str, compose_model.Document]:
+    parsed = compose_model.parse(repo, [str(staged / name) for name in names])
+    return {Path(path).relative_to(staged).as_posix(): doc for path, doc in parsed.items()}
+
+
 def rewrite(
     repo: Path, move: tuple[str, str], docs: dict[str, compose_model.Document], edits: dict[str, str]
 ) -> dict[str, compose_model.Document]:
@@ -80,6 +85,6 @@ def rewrite(
                 encoding="utf-8",
                 errors="surrogateescape",
             )
-        after = compose_model.parse(staged, list(docs))
+        after = _image_compose_parse(repo, staged, list(docs))
     _image_compose_validate(repo, move, docs, after)
     return after

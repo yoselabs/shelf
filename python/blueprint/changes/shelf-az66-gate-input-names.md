@@ -1,1 +1,0 @@
-- Gate input declarations naming no live step now fail with the orphan name and a likely replacement. `blueprint apply` repairs blueprint's known Node step renames, preserving widening globs; adoption records other historical orphans once in the existing shrink-only ratchet, so upgrades stay green and new orphan names fail.

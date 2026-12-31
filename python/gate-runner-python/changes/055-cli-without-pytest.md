@@ -1,1 +1,0 @@
-- Keep test stage orchestration independent of the pytest plugin so consuming CLIs can start without pytest installed.

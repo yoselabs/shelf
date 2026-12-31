@@ -38,12 +38,11 @@ def _interpreter(repo: Path, folder: PurePosixPath) -> str:
 def _broken(python: str, project: Path, env: Mapping[str, str]) -> tuple[set[str], str]:
     path = os.pathsep.join((str(project / "src"), str(project)))
     plain = {key: value for key, value in env.items() if key != "FORCE_COLOR"}
-    done = stream_proc.completed(
+    done = stream_proc.completed_text(
         [python, "-c", _LINT, "--no-cache"],
         cwd=project,
         env={**plain, "PYTHONPATH": path, "NO_COLOR": "1", "COLUMNS": "1000"},
         capture_output=True,
-        text=True,
         check=False,
         timeout=_TIMEOUT,
     )

@@ -35,8 +35,8 @@ def spawn(repo: Path, env: dict[str, str] | None) -> Runner:
 
     def run(argv: tuple[str, ...]) -> str | Unreadable:
         try:
-            done = stream_proc.completed(  # lossy-ok: display
-                argv, cwd=repo, env=env, capture_output=True, text=True, errors="replace", timeout=_TIMEOUT, check=False
+            done = stream_proc.completed_text(  # lossy-ok: display
+                argv, cwd=repo, env=env, capture_output=True, errors="replace", timeout=_TIMEOUT, check=False
             )
         except (OSError, subprocess.TimeoutExpired) as exc:
             return Unreadable(f"did not run ({type(exc).__name__})")

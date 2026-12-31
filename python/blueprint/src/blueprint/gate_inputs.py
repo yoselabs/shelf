@@ -117,7 +117,7 @@ def table(
     for s in known:
         globs = scoped[s]
         lines.append(f"{_quote(s) if ':' in s else s} = [{', '.join(_quote(g) for g in (['*'] if '*' in globs else globs))}]")
-    reasons = [s for s in known if s in wide and "*" in scoped[s]]
+    reasons = [s for s in known if s in wide and ("*" in scoped[s] or wide[s].startswith("outside-files:"))]
     if reasons:
         lines += ["", "[wide]", *(f"{_quote(s) if ':' in s else s} = {_quote(wide[s])}" for s in reasons)]
     return "\n".join(lines) + "\n"

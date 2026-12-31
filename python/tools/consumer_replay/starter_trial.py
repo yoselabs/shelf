@@ -6,10 +6,64 @@ import shlex
 import subprocess
 import sys
 from typing import TYPE_CHECKING
+from urllib.parse import urlsplit
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from pathlib import Path
+
+
+ALLOWLIST = frozenset(
+    {
+        "PATH",
+        "HOME",
+        "USER",
+        "LOGNAME",
+        "LANG",
+        "TMPDIR",
+        "SSL_CERT_FILE",
+        "NIX_SSL_CERT_FILE",
+        "LC_ALL",
+        "LC_CTYPE",
+        "LC_NUMERIC",
+        "LC_TIME",
+        "LC_COLLATE",
+        "LC_MONETARY",
+        "LC_MESSAGES",
+        "LC_PAPER",
+        "LC_NAME",
+        "LC_ADDRESS",
+        "LC_TELEPHONE",
+        "LC_MEASUREMENT",
+        "LC_IDENTIFICATION",
+        "UV_CACHE_DIR",
+        "MISE_DATA_DIR",
+        "MISE_CACHE_DIR",
+        "XDG_CACHE_HOME",
+        "XDG_DATA_HOME",
+        "XDG_RUNTIME_DIR",
+    }
+)
+PROXY_VARIABLES = frozenset({"http_proxy", "https_proxy", "ftp_proxy", "all_proxy", "no_proxy"})
+
+
+def build_env(outer: Mapping[str, str], overlay: Mapping[str, str]) -> dict[str, str]:
+    env = {name: value for name, value in outer.items() if name in ALLOWLIST}
+    for name, value in outer.items():
+        if name.lower() not in PROXY_VARIABLES or "@" in value:
+            continue
+        if name.lower() == "no_proxy":
+            if not any(part in value for part in ("/", "?", "#")):
+                env[name] = value
+            continue
+        try:
+            proxy = urlsplit(value)
+            safe = proxy.hostname and not (proxy.username or proxy.password or proxy.query or proxy.fragment)
+            if safe and proxy.scheme in {"http", "https", "socks4", "socks5", "socks5h"} and proxy.path in {"", "/"}:
+                env[name] = value
+        except ValueError:
+            continue
+    return {**env, **overlay}
 
 
 def _starter_command(argv: list[str], repo: Path, env: Mapping[str, str]) -> subprocess.CompletedProcess[str]:

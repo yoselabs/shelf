@@ -5,16 +5,17 @@ import posixpath
 import re
 import shlex
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, assert_never
 
 from blueprint import config, projects, sample_data
 from blueprint.config_at import files_under
+from blueprint.tools import node_commands
 
 if TYPE_CHECKING:
     from pathlib import Path
 
 _TOKEN = re.compile(r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|[\w$]+|[^\s]""", re.DOTALL)
-_CONFIG = re.compile(r"vite\.config\.(?:[cm]?[jt]s)$")
+_CONFIG = re.compile(node_commands.BUILD_CONFIG)
 _VITE_ARGUMENTS = 8
 _DIFF_ARGUMENTS = 4
 
@@ -24,6 +25,11 @@ class Candidate:
     producer: str
     output: str
     evidence: str
+
+
+@dataclass(frozen=True)
+class InvalidCommand:
+    reason: str
 
 
 def _literal_output(text: str) -> str | None:
@@ -80,18 +86,18 @@ def _build_starts(tokens: list[str]) -> list[int]:
     return starts
 
 
-def _gate_candidate(command: str, packages: dict[str, str]) -> Candidate | None:
+def _gate_candidate(command: str, packages: dict[str, str]) -> Candidate | InvalidCommand | None:
     try:
         words = shlex.split(command)
-    except ValueError:
-        return None
+    except ValueError as error:
+        return InvalidCommand(str(error))
     if words.count("&&") != 1:
         return None
     split = words.index("&&")
-    return _compared(words[:split], words[split + 1 :], packages, command)
+    return _compared_bundle(words[:split], words[split + 1 :], packages, command)
 
 
-def _compared(build: list[str], diff: list[str], packages: dict[str, str], command: str) -> Candidate | None:
+def _compared_bundle(build: list[str], diff: list[str], packages: dict[str, str], command: str) -> Candidate | None:
     if not _vite_command(build):
         return None
     if len(diff) != _DIFF_ARGUMENTS or diff[0] != "diff" or diff[1] not in {"-r", "-rq", "-qr", "--recursive"}:
@@ -109,14 +115,14 @@ def _compared(build: list[str], diff: list[str], packages: dict[str, str], comma
 def _vite_command(words: list[str]) -> bool:
     return (
         len(words) >= _VITE_ARGUMENTS
-        and words[:2] == ["pnpm", "--filter"]
-        and words[3:7] == ["exec", "vite", "build", "--outDir"]
+        and words[:2] == list(node_commands.FILTER)
+        and words[3:7] == list(node_commands.BUNDLE)
         and all(w in {"--emptyOutDir", "--logLevel", "error"} for w in words[8:])
     )
 
 
 def discover(repo: Path) -> tuple[Candidate, ...]:
-    files = files_under(repo, ".", (".ts", ".js", ".mts", ".mjs", ".cts", ".cjs", "package.json"))
+    files = files_under(repo, ".", (".ts", ".js", ".mts", ".mjs", ".cts", ".cjs", node_commands.PROJECT))
     found: list[Candidate] = []
     packages: dict[str, set[str]] = {}
     members = {p.folder for p in projects.discover(repo) if p.folder == "." or p.workspace == "."}
@@ -125,14 +131,21 @@ def discover(repo: Path) -> tuple[Candidate, ...]:
         if path.resolve() != repo.resolve() / name or sample_data.position(name, (".",)) is not None:
             continue
         producer = posixpath.dirname(name) or "."
-        if path.name == "package.json" and producer in members:
+        if path.name == node_commands.PROJECT and producer in members:
             package = json.loads(path.read_text(encoding="utf-8"))
             if isinstance(package.get("name"), str):
                 packages.setdefault(package["name"], set()).add(producer)
         elif _CONFIG.fullmatch(path.name) and (output := _literal_output(path.read_text(encoding="utf-8"))):
             found.append(Candidate(producer, posixpath.normpath(posixpath.join(producer, output)), f"Vite config {name}: build.outDir"))
     unique = {name: next(iter(folders)) for name, folders in packages.items() if len(folders) == 1}
-    found.extend(
-        candidate for step in config.tool(repo)[0].gate.declared for command in step.run if (candidate := _gate_candidate(command, unique))
-    )
+    for step in config.tool(repo)[0].gate.declared:
+        for command in step.run:
+            outcome = _gate_candidate(command, unique)
+            match outcome:
+                case Candidate() as candidate:
+                    found.append(candidate)
+                case InvalidCommand() | None:
+                    continue
+                case _:
+                    assert_never(outcome)
     return tuple(found)

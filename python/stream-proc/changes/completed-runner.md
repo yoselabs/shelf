@@ -1,1 +1,0 @@
-- Unreleased: additive ⇒ `completed(argv, timeout=, capture_output=, text=, input=, check=, ...) -> subprocess.CompletedProcess`: `subprocess.run` semantics, but a timeout, interrupt or default-handled SIGTERM stops the whole descendant tree, across sessions; a failed cleanup is raised together with the original error.

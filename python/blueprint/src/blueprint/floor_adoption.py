@@ -173,7 +173,7 @@ def remove_unused(repo: Path, today: date, env: Mapping[str, str]) -> str:
 def _freeze_node_coverage(repo: Path, today: date, env: Mapping[str, str]) -> str:
     if not node_coverage.pending(repo):
         return ""
-    if error := _biome_fixes(repo) or _rebuild(repo) or _freeze(repo, today):
+    if error := fix_javascript(repo) or _rebuild(repo) or _freeze(repo, today):
         return error
     return _finish_adoption(repo, env, []).error
 
@@ -182,7 +182,7 @@ def _node_projects(repo: Path) -> list[Path]:
     return [repo / folder for folder in node_gate.install_folders(repo)]
 
 
-def _biome_fixes(repo: Path) -> str:
+def fix_javascript(repo: Path) -> str:
     for where in _node_projects(repo):
         if not (where / node_commands.MODULES).is_dir() and (error := _ran(where, node_commands.INSTALL)):
             return error
@@ -190,10 +190,12 @@ def _biome_fixes(repo: Path) -> str:
         where = repo / part.folder
         if node_gate.biome_config(repo, part.folder):
             files = code_files.authored(node_lint.under_folder(repo, where), repo)
-            targets = [posixpath.relpath(repo / file, where) for file in files if (repo / file).is_file()]
+            targets = [
+                posixpath.relpath(repo / file, where) for file in files if (repo / file).is_file() and not code_files.blueprint_owned(file)
+            ]
             if targets:
                 _tool(where, [*node_commands.EXEC, *biome_tool.WRITE.split(), *targets])
-    if files := code_files.authored(gate_js.loose(repo) or [], repo):
+    if files := [f for f in code_files.authored(gate_js.loose(repo) or [], repo) if not code_files.blueprint_owned(f)]:
         with tempfile.TemporaryDirectory() as folder:
             config = {**javascript.biome_base(), "files": {"includes": ["**"]}}
             (Path(folder) / biome_tool.JSON).write_text(json.dumps(config), encoding="utf-8")
@@ -206,8 +208,8 @@ def _rebuild(repo: Path) -> str:
     for module in built:
         if git_lines(repo, "ls-files", "-z", "--", module.build):
             continue
-        changed = stream_proc.completed(
-            ["git", "status", "--porcelain", "--", module.path], cwd=repo, capture_output=True, text=True, check=False, timeout=_TIMEOUT
+        changed = stream_proc.completed_text(
+            ["git", "status", "--porcelain", "--", module.path], cwd=repo, capture_output=True, check=False, timeout=_TIMEOUT
         )
         if changed.stdout.strip() and (error := _ran(repo / module.path, node_commands.BUILD)):
             return error
@@ -215,7 +217,7 @@ def _rebuild(repo: Path) -> str:
 
 
 def _ran(where: Path, argv: tuple[str, ...]) -> str:
-    done = stream_proc.completed(list(argv), cwd=where, capture_output=True, text=True, check=False, timeout=_TIMEOUT)
+    done = stream_proc.completed_text(list(argv), cwd=where, capture_output=True, check=False, timeout=_TIMEOUT)
     return "" if done.returncode == 0 else f"`{' '.join(argv)}` failed in {where.name}: {(done.stdout + done.stderr).strip()[-_SHOWN:]}"
 
 
@@ -226,7 +228,7 @@ def freeze_sizes(repo: Path, env: Mapping[str, str]) -> list[str]:
     if sizes:
         own[structure.ROW] = sizes
     code, lines = ratchet.command(
-        repo, config.state(repo)[0].ratchets, dict(env), lock_it=True, own=ratchet.Owned(own, gate_ratchets.base_measures(env))
+        repo, config.state(repo)[0].ratchets, dict(env), lock_it=True, own=ratchet.Owned(own, gate_ratchets.base_measures(repo, env))
     )
     if code:
         sys.stderr.writelines(f"{line}\n" for line in lines)
@@ -357,7 +359,7 @@ def run(repo: Path, today: date, env: Mapping[str, str]) -> Adopted:
     except ValueError as exc:
         return Adopted(error=str(exc))
     _progress("fix and format JavaScript")
-    if error := _biome_fixes(repo):
+    if error := fix_javascript(repo):
         return Adopted(error=error)
     _progress("restore protected files")
     adoption_moves.restore(repo, held)

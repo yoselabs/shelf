@@ -54,8 +54,8 @@ def _repo_path(repo: Path, folder: Path, name: str) -> str:
 
 
 def run_tool(folder: Path, argv: list[str]) -> subprocess.CompletedProcess[str]:
-    return stream_proc.completed(
-        argv, cwd=folder, capture_output=True, text=True, errors="replace", check=False, timeout=_TIMEOUT
+    return stream_proc.completed_text(
+        argv, cwd=folder, capture_output=True, errors="replace", check=False, timeout=_TIMEOUT
     )  # lossy-ok: display
 
 

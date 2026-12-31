@@ -1,3 +1,0 @@
-- Reuse repository listings and project discovery within each read-only rule-floor and escape-ledger judgement; refresh them between adoption edits.
-- Avoid rereading whole JavaScript and shell files for each ordinary comment when checking Python launcher directives, preserving shebang handling.
-- Announce adoption steps before running them and include the captured child diagnostic suffix when the pinned engine times out, preserving all checks and deadlines.

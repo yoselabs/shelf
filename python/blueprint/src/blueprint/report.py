@@ -104,10 +104,9 @@ def engine() -> str:
     here = Path(__file__).resolve().parent
     commit = ""
     try:
-        done = stream_proc.completed(
+        done = stream_proc.completed_text(
             ["git", "-C", str(here), "rev-parse", "--short=9", "HEAD"],
             capture_output=True,
-            text=True,
             timeout=10,
             check=False,
             env=without_git_location(os.environ),

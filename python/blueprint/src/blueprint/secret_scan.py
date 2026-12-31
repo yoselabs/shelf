@@ -60,7 +60,7 @@ _GITLEAKS_TIMEOUT = 900
 
 def _exec(argv: Sequence[str], repo: Path, env: Mapping[str, str] | None, timeout: int) -> subprocess.CompletedProcess[str]:
     try:
-        return stream_proc.completed(argv, cwd=repo, env=env, capture_output=True, text=True, check=False, timeout=timeout)
+        return stream_proc.completed_text(argv, cwd=repo, env=env, capture_output=True, check=False, timeout=timeout)
     except subprocess.TimeoutExpired as error:
         hung = f"`{argv[0]}` timed out after {timeout}s"
         raise ScanError(hung) from error

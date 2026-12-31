@@ -176,7 +176,8 @@ def _image_perform(repo: Path, wanted: dict[str, str], docs: dict[str, compose_m
             docs = image_placement.documents(repo)
             paths = image_placement.dockerfiles(repo)
         except (OSError, ValueError, subprocess.SubprocessError, BlueprintError) as error:
-            messages.append(f"{old}: {error}")
+            said = str(getattr(error, "stderr", "") or "").strip()
+            messages.append(f"{old}: not moved: {error}{': ' + said if said else ''}")
     return messages
 
 

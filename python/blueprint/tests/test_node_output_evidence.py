@@ -1,15 +1,17 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from datetime import date
 from pathlib import Path
-from typing import TYPE_CHECKING, cast
+from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.config_at import as_table, reaches, read_jsonc, strings
 from blueprint.profile import load_state
+from stream_proc.testing import popen_from_run
 
-from blueprint import adoption_moves, code_files, comment_sources, findings, hidden_files, node_lint, node_output_evidence, render
+from blueprint import adoption_moves, code_files, comment_sources, hidden_files, node_lint, node_output_evidence, render
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -173,14 +175,16 @@ def test_folder_biome_excludes_bundles_even_before_the_repo_config_is_updated(
         repo.write("biome.json", '{"files":{"includes":["**"]}}')
     repo.commit()
     seen: list[str] = []
+    original = subprocess.run
 
-    def report(*args: object) -> findings.Found:
-        argv = cast("list[str]", args[3])
+    def report(argv: list[str], **_options: object) -> subprocess.CompletedProcess[str]:
+        if argv[0] == "git":
+            return original(argv, cwd=str(_options["cwd"]), text=True, capture_output=True, check=False, timeout=120)
         path = next(value.split("=", 1)[1] for value in argv if value.startswith("--config-path="))
         seen.extend(json.loads(Path(path).read_text(encoding="utf-8"))["files"]["includes"])
-        return findings.Found("biome", {})
+        return subprocess.CompletedProcess(argv, 0, '{"diagnostics": []}', "")
 
-    monkeypatch.setattr(node_lint, "_report", report)
+    monkeypatch.setattr(subprocess, "Popen", popen_from_run(report))
     assert not node_lint.folder_biome(repo.root, repo.root).failed
     assert f"!!{_OUTPUT}/**" in seen
 

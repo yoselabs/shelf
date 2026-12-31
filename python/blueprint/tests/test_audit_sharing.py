@@ -4,9 +4,9 @@ import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
 
-import stream_proc
 from blueprint.model import Context, Profile
 from blueprint.runner import run
+from stream_proc.testing import popen_from_run
 
 from blueprint import plugins
 
@@ -80,7 +80,11 @@ def count_children(monkeypatch: pytest.MonkeyPatch) -> list[tuple[tuple[str, ...
         return original(argv, *args, **kwargs)
 
     monkeypatch.setattr(subprocess, "run", counting)
-    monkeypatch.setattr(stream_proc, "completed", counting)
+
+    def counting_text(argv: Sequence[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        return counting(argv, **{**kwargs, "text": True})
+
+    monkeypatch.setattr(subprocess, "Popen", popen_from_run(counting_text))
     return started
 
 

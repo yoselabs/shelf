@@ -32,7 +32,7 @@ def installed_version(tool: str, env: Mapping[str, str], repo: Path) -> str | No
     except child_env.NotFound:
         return None
     asked = {**env, **mise_tool.NO_AUTO_INSTALL}
-    done = stream_proc.completed((str(executable), *argv[1:]), cwd=repo, env=asked, capture_output=True, text=True, check=False, timeout=30)
+    done = stream_proc.completed_text((str(executable), *argv[1:]), cwd=repo, env=asked, capture_output=True, check=False, timeout=30)
     return versions.printed_release(done.stdout) if done.returncode == 0 else None
 
 

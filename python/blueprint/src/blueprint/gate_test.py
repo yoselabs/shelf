@@ -84,9 +84,7 @@ def project_receipts(repo: Path, receipts: Path | None) -> Path | None:
 
 
 def shared_git_dir(repo: Path) -> Path:
-    done = stream_proc.completed(
-        ["git", "rev-parse", "--git-common-dir"], cwd=repo, capture_output=True, text=True, check=False, timeout=60
-    )
+    done = stream_proc.completed_text(["git", "rev-parse", "--git-common-dir"], cwd=repo, capture_output=True, check=False, timeout=60)
     shared = Path(done.stdout.strip()) if done.returncode == 0 and done.stdout.strip() else Path(".git")
     return shared if shared.is_absolute() else repo / shared
 
@@ -176,9 +174,9 @@ def commands(
 
 def _execute(cmd: list[str], *, cwd: Path, stdin: str | None, env: dict[str, str]) -> tuple[int, str]:
     if stdin is None:
-        done = stream_proc.completed(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, text=True, check=False)
+        done = stream_proc.completed_text(cmd, cwd=cwd, env=env, stdout=subprocess.PIPE, check=False)
         return done.returncode, done.stdout
-    return stream_proc.completed(cmd, cwd=cwd, env=env, input=stdin, text=True, check=False).returncode, ""
+    return stream_proc.completed_text(cmd, cwd=cwd, env=env, input=stdin, check=False).returncode, ""
 
 
 def declared_floor(repo: Path) -> float | None:

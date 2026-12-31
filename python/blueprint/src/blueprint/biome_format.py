@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import posixpath
 import shlex
 from typing import TYPE_CHECKING
 
@@ -24,7 +25,8 @@ def settle(ctx: Context, written: tuple[Covered, ...]) -> tuple[list[str], str]:
     notes: list[str] = []
     for item in written:
         for name in item.paths:
-            if not code_files.authored([f"{item.folder}/{name}"], ctx.repo):
+            rel = posixpath.normpath(f"{item.folder}/{name}")
+            if code_files.blueprint_owned(rel) or not code_files.authored([rel], ctx.repo):
                 continue
             line, note = _format_one(ctx, item.folder, name)
             lines.append(line)

@@ -1,32 +1,25 @@
 from __future__ import annotations
 
-import subprocess
 from dataclasses import replace
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint import code_files, comment_directives, config, docstring_consumption, floor, schema_types
+from blueprint import code_files, comment_directives, config, docstring_consumption, floor, listing, schema_types
+from blueprint.model_walk import listed_once
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
 
-_TIMEOUT = 600.0
 _RENDERED = ".config/blueprint/"
 
 
 def _listed(repo: Path) -> list[str]:
-    done = subprocess.run(
-        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-        cwd=repo,
-        capture_output=True,
-        check=False,
-        timeout=_TIMEOUT,
-    )
-    if done.returncode:
+    found = listed_once(repo, lambda: listing.read(repo))
+    if found is None:
         message = "git cannot list the files of this repository"
         raise ValueError(message)
-    return sorted({n for n in done.stdout.decode(errors="surrogateescape").split("\0") if n})
+    return sorted(found.visible)
 
 
 def _file_language(repo: Path, rel: str) -> str | None:
