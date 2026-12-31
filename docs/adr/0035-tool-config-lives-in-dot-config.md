@@ -1,11 +1,11 @@
 ---
 id: 0035
 title: Tool config lives in .config/, caches in .cache/, deploy files in deploy/
-statement: Tool config leaves the repo root for .config/, caches for .cache/, deploy files for deploy/, unless the tool cannot, moving breaks it, or it is an IDE or ecosystem file.
+statement: Tool config lives in .config/ and caches in .cache/; Dockerfiles, ignores and smoke tests live with their service; deploy/ holds shared deployment files and ownerless images.
 concerns: [gate, packaging]
 status: accepted
 decided_by: owner
-updated: 2026-11-30
+updated: 2026-12-31
 distilled_into: N/A — self-enforcing via the blueprint audit row layout.root-files-in-config and the flags the rendered recipes pass
 ---
 
@@ -27,8 +27,8 @@ Where it goes:
 |---|---|
 | tool config files | `.config/<tool>.<ext>` |
 | tool caches (every cache and data file a run writes) | `.cache/<tool>` (one ignored folder) |
-| Dockerfile and compose spanning projects | `deploy/` |
-| Dockerfile building one project | that project's folder |
+| Dockerfile, Dockerfile-specific ignore and smoke.sh | the service's folder, including the root when it is the service |
+| shared Compose topology, backups and images belonging to no service | `deploy/` |
 | infrastructure as code (Terraform, Pulumi) | `infra/` |
 
 **The row** `layout.root-files-in-config` (waivable, ADR 0018) lists the root files that could move with the exact `git mv`, and the cache settings still at a tool default with the exact setting. It judges **only what the engine reads in the new place too**: a file a repo cannot move never fails it. Rendered recipes and the secret scan pass the flag when the file is in `.config/` (`hadolint -c`, `yamlfmt -conf`, `dclint -c`, `gitleaks --config`); `lint-imports --cache-dir` and `HYPOTHESIS_STORAGE_DIRECTORY` always point at `.cache/`.
@@ -54,7 +54,7 @@ Where it goes:
 | `.hypothesis` | hypothesis 6.165 | n/a | `HYPOTHESIS_STORAGE_DIRECTORY` (no settings key) | none | moves (rendered `export` in `.config/blueprint/python.just`) |
 | `.import_linter_cache` | import-linter | n/a | `lint-imports --cache-dir` (no config key) | none | moves (rendered recipe passes it) |
 | `justfile` | just | **no**: `just a` → "no justfile found"; works only with `--justfile` in every call | `--justfile` | editors and `just` itself discover the root file | **stays** (exception 3 and 2) |
-| `Dockerfile`, `compose.yml` | docker | n/a: `-f deploy/compose.yml` and `build -f deploy/Dockerfile` both ran (compose `config` printed project `deploy`; `build --check`: no warnings) | `-f` in every call | VS Code Docker extension finds `**/Dockerfile` and `**/compose*.yml` in subfolders | move to `deploy/` (decided 2026-11-30; **engine follows, done 2026-11-30**: detection, image steps and pin checks find `deploy/` as they find the root) |
+| `Dockerfile`, `compose.yml` | docker | n/a: `-f deploy/compose.yml` and `build -f deploy/Dockerfile` both ran (compose `config` printed project `deploy`; `build --check`: no warnings) | `-f` in every call | VS Code Docker extension finds `**/Dockerfile` and `**/compose*.yml` in subfolders | paths work in either folder; Dockerfiles now live beside their service, shared Compose in `deploy/` (owner clarification 2026-12-31) |
 
 dockerfmt and the `images` step's BuildKit `--check` take the file path as an argument, so they follow the folder. dclint, hadolint and yamlfmt take their config by flag, as above. Not measurable here: the VS Code extensions (no editor in the measurement); their risk is stated from the extension settings, marked untested.
 
@@ -77,7 +77,7 @@ dockerfmt and the `images` step's BuildKit `--check` take the file path as an ar
 
 ## Where Dockerfile and compose go: `deploy/` or `docker/`
 
-Research pass (21 well-known repos, 2026-11-28, indicative): compose at the root in about 11, in `docker/` in about 6 (immich, supabase, n8n, documenso), in `deploy/` in 3 (cal.com, appsmith, plane; there it holds several deploy targets or only scripts), `infra/` in none. So `docker/` is the second most common home and `deploy/` the minority one. The owner's recommendation stays `deploy/` (runtime topology spanning projects) with `infra/` for IaC only; `docker/` is the named alternative, and the engine accepts both when it follows (bead). This ADR does not change the rule on the research's counts.
+Research pass (21 well-known repos, 2026-11-28, indicative): compose at the root in about 11, in `docker/` in about 6 (immich, supabase, n8n, documenso), in `deploy/` in 3 (cal.com, appsmith, plane; there it holds several deploy targets or only scripts), `infra/` in none. The owner chose `deploy/` for shared runtime topology and ownerless images, `infra/` for IaC, and service folders for service Dockerfiles. Research counts do not decide placement.
 
 ## Where the measurements confirm or contradict the research
 
@@ -85,13 +85,23 @@ Research pass (21 well-known repos, 2026-11-28, indicative): compose at the root
 - **Contradicted:** "do not support it" for those five tools. Each worked with its flag in a real run; the cost is a flag in every recipe and hook that runs the tool, and the audit remedy says so.
 - **Not measured:** editor extensions, and `docker/` discovery beyond `-f`.
 
-## `deploy/` decided, and what the engine does (2026-11-30, bead shelf-ossx)
+## `deploy/` holds shared deployment files
 
-The owner chose `deploy/` over `docker/`. Every reader finds a Dockerfile or compose file by its tracked path (`git ls-files` globs match any folder, detection walks three levels), so `deploy/Dockerfile` and `deploy/compose.yml` are found as the root ones are, and the root stays read for repos on older pins.
+A Dockerfile, its Dockerfile-specific ignore and `smoke.sh` live beside the service that runs. Copying built frontend pages
+does not make a backend image a shared image: it lives in `backend/`. A frontend gets its own files only when released
+separately. When the root is the service, all three files live at the root. A repo with no shared deployment files has no
+`deploy/`. Compose files covering several services, backups and images with no owner service stay in `deploy/`. One delivery
+pipeline per repo stays in `.github/workflows`.
 
-- **Build context:** `deploy/` spans projects, so its Dockerfile builds from the repo root: compose `build.context: ..` with `build.dockerfile: deploy/Dockerfile`, and `docker build -f deploy/Dockerfile .`. The rendered `images` step runs `docker build --check -f deploy/Dockerfile .`; a Dockerfile in a project folder still builds from its own folder. A root `.dockerignore` applies (a `deploy/Dockerfile.dockerignore` takes precedence).
-- **Proof:** `docker build --check -f deploy/Dockerfile .` and `docker compose -f deploy/compose.yml config --no-interpolate -q` ran green on a fixture (test_render_images.py, with a daemon; skipped without docker).
-- **The row** `layout.root-files-in-config` fails a root Dockerfile, Containerfile or compose file only in a repo of two or more projects (the file spans them), with the `git mv` and the compose edits (`build.context`, `build.dockerfile`, `../` on other relative paths). A one-project repo and a project folder's Dockerfile never fail.
+- **Ownership:** application COPY/ADD and bind-mount sources identify the project. Workspace roots are excluded; a project
+  contributing only `dist`, `build` or `out` is excluded when another candidate remains. Ambiguous ownership is reported.
+- **Build context:** independent of placement. Resolve a Compose build naming the Dockerfile first, then the recorded
+  image context, then source paths (legacy `deploy/` defaults to the root). The gate and image approval share this resolver.
+- **Apply:** every apply moves an unambiguously owned image beside its service, preserves context, relocates ignore and
+  unshared smoke files, and rewrites operational references. Compose builds are checked before moving. Collisions and
+  path-scoped owner approvals block a move; approval paths require a new `blueprint image yes` or `blueprint exception yes`.
+- **The row** `layout.root-files-in-config` names `blueprint apply` for misplaced service images and reports a root image
+  without a clear owner in a multi-project repo. Ownerless images in `deploy/` pass. Compose keeps its existing placement rule.
 
 ## Rejected
 
@@ -105,6 +115,9 @@ Engine support, then add each to the row: none left. Done 2026-11-30: the hook c
 
 ## History
 
+- 2026-12-31: owner clarified service ownership after a2kay and Let It Brr: a backend image stays beside the backend even
+  when it copies frontend output. Replaced placement by build-context breadth with placement by the running service;
+  `deploy/` retains shared topology and ownerless images. Apply migrates existing repos without rewriting approvals.
 - 2026-11-30: `mise.toml` and `mise.lock` move to `.config/` (shelf-ossx): pins, render, tests and recipes read the new place first and the root second; `MOVABLE` lists both; the shelf's own files moved.
 - 2026-11-28: decided by the owner; measured; shelf's own root moved (`.gitleaks.toml`, the five caches).
 - 2026-11-30: `deploy/` (not `docker/`) decided by the owner; engine and row follow. Shelf has no Dockerfile or compose file of its own to move.

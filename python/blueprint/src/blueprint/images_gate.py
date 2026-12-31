@@ -17,7 +17,7 @@ STEP = "images"
 _DOCKERFILES = "'*Dockerfile' '*Dockerfile.*' '*Containerfile'"
 _COMPOSES = "'*compose*.yml' '*compose*.yaml'"
 _BUILD_CHECK = (
-    'while IFS= read -r -d "" f; do case "$f" in deploy/*) ctx=. ;; *) ctx=$(dirname "$f") ;; esac; '
+    'while IFS= read -r -d "" f; do ctx=$({engine} blueprint.image_placement "$f") || {{ rc=1; continue; }}; '
     'docker build --check -f "$f" "$ctx" || rc=1; done < <({files})'
 )
 
@@ -70,7 +70,7 @@ def _dockerfile_lines(repo: Path, gate: GateConfig) -> list[str]:
     lines += [
         f"{files} | xargs -0 -r {_flag(repo, 'hadolint', '-c', '.config/hadolint.yaml')} || rc=1",
         f"{files} | xargs -0 -r -n1 dockerfmt --check -n || rc=1",
-        _BUILD_CHECK.format(files=files),
+        _BUILD_CHECK.format(files=files, engine=gate_py.ENGINE),
     ]
     return lines
 

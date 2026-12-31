@@ -78,7 +78,7 @@ def _two_projects(repo: Repo) -> None:
     repo.write("web/package.json", "{}\n")
 
 
-@pytest.mark.parametrize("name", ["Dockerfile", "compose.yml"])
+@pytest.mark.parametrize("name", ["compose.yml", "compose.yaml"])
 def test_a_root_image_file_in_a_repo_of_two_projects_fails_with_the_git_mv_and_the_path_edits(repo: Repo, name: str) -> None:
     _two_projects(repo)
     repo.write(name, "")
@@ -87,6 +87,28 @@ def test_a_root_image_file_in_a_repo_of_two_projects_fails_with_the_git_mv_and_t
     assert f"git mv {name} deploy/{name}" in row.remediation
     assert "build.context" in row.remediation
     assert "deploy/" in row.evidence or name in row.evidence
+
+
+def test_a_root_dockerfile_without_a_clear_owner_reports_ambiguity(repo: Repo) -> None:
+    _two_projects(repo)
+    repo.write("Dockerfile", "FROM scratch\n")
+    repo.git("add", "-A")
+    row = _row(repo)
+    assert row.verdict is Verdict.FAILING
+    assert "no clear owner" in row.evidence
+    assert "blueprint apply" in row.remediation
+    assert "git mv Dockerfile deploy/" not in row.remediation
+
+
+@pytest.mark.parametrize("name", ["Dockerfile", "deploy/Dockerfile", "deploy/Containerfile"])
+def test_a_service_image_away_from_its_owner_is_moved_by_apply(repo: Repo, name: str) -> None:
+    _two_projects(repo)
+    repo.write(name, "FROM scratch\nCOPY web/package.json /app/\n")
+    repo.git("add", "-A")
+    row = _row(repo)
+    assert row.verdict is Verdict.FAILING
+    assert "service web" in row.evidence
+    assert "blueprint apply" in row.remediation
 
 
 def test_a_dockerfile_in_a_project_folder_never_fails(repo: Repo) -> None:

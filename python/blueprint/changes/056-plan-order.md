@@ -1,0 +1,1 @@
+- Keep design-rule seed and lowering plans in stable file order so repeated plans retain the same apply approval digest.
