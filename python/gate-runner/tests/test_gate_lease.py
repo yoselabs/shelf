@@ -367,7 +367,7 @@ def test_a_stale_holder_is_overridden_at_the_limit(tmp_path: Path) -> None:
 
 
 def test_a_holder_whose_pid_is_gone_is_overridden(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.setattr("gate_runner.gate_lease.alive", lambda _pid: False)
+    monkeypatch.setattr("process_lock.alive", lambda _pid, _start=None: False)
     with Leases(tmp_path).acquire(GATE_LEASE, 1, label="orphan"):
         _, said = _hold(tmp_path, limit=0.1)
     assert any("holder is gone" in line for line in said)
@@ -450,3 +450,11 @@ def test_the_steps_verb_queues_behind_a_held_slot_and_still_runs(tmp_path: Path)
     assert "waiting for a gate slot, held by holder" in done.stderr
     assert "running anyway" in done.stderr
     assert (tmp_path / "r").read_text() == "a\n"
+
+
+@pytest.mark.parametrize(("namespace", "kept"), [("pid:[4026539999]", True), (None, False)])
+def test_a_waiter_from_another_pid_namespace_keeps_its_queue_place(tmp_path: Path, namespace: str | None, *, kept: bool) -> None:
+    """A sandboxed gate's pid means nothing here, so a dead-looking pid must not drop its ticket."""
+    row = {"pid": 999999999, "created": 1000, "seconds": 60, "background": False, "priority": False}
+    (tmp_path / "boxed.json").write_text(json.dumps({**row, "ns": namespace} if namespace else row))
+    assert [path.stem for path in queue_order(tmp_path, now=1000)] == (["boxed"] if kept else [])
