@@ -27,6 +27,7 @@ from gate_runner.git_env import clear_git_location
 
 from blueprint import (
     approvals,
+    biome_hook_proposal,
     checkpoints,
     comment_ban,
     config,
@@ -140,6 +141,8 @@ def _bare(args: argparse.Namespace) -> int:
 
 def _apply_verb(args: argparse.Namespace) -> int:
     root, _ = locate(args.repo.expanduser(), os.environ)
+    if args.approve_biome_hook is not None:
+        return biome_hook_proposal.approve(root, args.approve_biome_hook)
     return status.apply(root, os.environ, args.approve)
 
 

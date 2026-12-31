@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from blueprint import (
     agents_adoption,
     apply_write,
+    biome_hook_proposal,
     config,
     exceptions_table,
     floor_adoption,
@@ -187,7 +188,7 @@ def _build(repo: Path, env: Mapping[str, str], result: Run, fixable: Sequence[Ro
         tuple(owner_rows.cards(repo, env, result.rows).items()),
         table,
         verdict.fallback,
-        tuple(agents_adoption.proposal(repo)[1]),
+        (*agents_adoption.proposal(repo)[1], *biome_hook_proposal.plan(repo)),
     )
 
 
@@ -406,6 +407,7 @@ def _approval_failure(run: Run, approved: str, current: str) -> str:
 
 def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
     repo = repo.resolve()
+    sys.stdout.write(biome_hook_proposal.pending(repo))
     if line := mise_trust.diagnosis(repo, env):
         sys.stderr.write(f"apply: {line}\napply: nothing written\n")
         return mise_trust.EXIT
