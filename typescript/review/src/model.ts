@@ -110,6 +110,8 @@ export interface ReviewSaid {
   acceptAsks: Asks | null;
   sendBackAsks: Asks | null;
   mergeCommands: string[];
+  unshown: string[];
+  published: { said: string; url: string | undefined; tone: Tone | undefined } | undefined;
   eyes: EyeRow[];
   gets: PromiseRow[];
   smallRisks: RiskRow[];
@@ -421,6 +423,28 @@ function gapRows(view: FeatureView): GapRow[] {
 
 const LEVELS = ["high", "medium", "low"];
 
+function publishedSaid(view: FeatureView): ReviewSaid["published"] {
+  const p = view.published;
+  if (view.approved !== true || p === undefined) {
+    return undefined;
+  }
+  if (p.url?.startsWith("https://")) {
+    return {
+      said: `The factory opened the pull request${p.branch === undefined ? "" : ` from ${p.branch}`}. Merging it is up to you.`,
+      url: p.url,
+      tone: undefined,
+    };
+  }
+  const why = p.refused ?? p.error;
+  if (why !== undefined) {
+    return { said: `The factory could not open the pull request: ${why}`, url: undefined, tone: "bad" };
+  }
+  if (view.publish === "off") {
+    return undefined;
+  }
+  return { said: "The factory is pushing the accepted version and opening the pull request.", url: undefined, tone: undefined };
+}
+
 function taskTitle(view: FeatureView, key: string): string {
   if (key === "integration") {
     return "Fixes made while merging";
@@ -551,6 +575,11 @@ export function reviewSaid(view: FeatureView, visit: Visit): ReviewSaid {
     acceptAsks: acceptAsks(view, states, gaps.length),
     sendBackAsks: sendBackAsks(view, visit),
     mergeCommands: (view.merge_help ?? []).map((l) => l.trim()).filter((l) => l.startsWith("git ") || l.startsWith("gh ")),
+    unshown: gaps
+      .flatMap((g) => g.files)
+      .slice(0, 50)
+      .map((f) => `${f.slice(0, 250)} (the changed lines were not all sent)`),
+    published: publishedSaid(view),
     eyes: [...bad, ...loud.sort((a, b) => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level)), ...gaps],
     gets: [...settled.filter((r) => r.thumb), ...settled.filter((r) => !r.thumb)],
     smallRisks: risks.map((x) => x.row).filter((r) => r.level === "low"),
