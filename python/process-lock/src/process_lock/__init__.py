@@ -7,16 +7,17 @@ import os
 import threading
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
 from stream_proc import alive, proc_start
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
-    from pathlib import Path
 
 _READ_BYTES = 65536
 _POLL = 0.05
+_PID_NAMESPACE = Path("/proc/self/ns/pid")
 
 
 @dataclass(frozen=True)
@@ -26,6 +27,19 @@ class Holder:
     label: str | None = None
     meta: dict[str, object] = field(default_factory=dict[str, object])
     start: str | None = None
+    ns: str | None = None
+
+
+def pid_namespace() -> str | None:
+    if not _PID_NAMESPACE.exists():
+        return None
+    return str(_PID_NAMESPACE.readlink())
+
+
+def holder_alive(who: Holder) -> bool:
+    if who.ns is not None and who.ns != pid_namespace():
+        return True
+    return alive(who.pid, who.start)
 
 
 @dataclass(frozen=True)
@@ -40,7 +54,7 @@ class LockHeldError(Exception):
         self.path = path
         self.pid = pid
         self.holder = holder
-        if pid is not None and holder is not None and not alive(pid, holder.start):
+        if pid is not None and holder is not None and not holder_alive(holder):
             super().__init__(f"{path} is locked: held by an inherited descriptor; recorded holder pid {pid} is gone")
             return
         who = f"pid {pid}" if pid is not None else "an unknown process"
@@ -225,7 +239,7 @@ def _try_once(key: Path, record: dict[str, object], *, reentrant: bool, break_st
                 fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
             except BlockingIOError:
                 seen = _parse(os.pread(fd, _READ_BYTES, 0))
-                if break_stale and seen is not None and not alive(seen.pid, seen.start) and _unlink_if_same(key, fd):
+                if break_stale and seen is not None and not holder_alive(seen) and _unlink_if_same(key, fd):
                     return _Refused(seen, stale=True)
                 return _Refused(seen)
             _write(fd, record)
@@ -250,6 +264,8 @@ def _write(fd: int, record: dict[str, object]) -> None:
     body = {"pid": os.getpid(), "created": time.time(), **record}
     if (token := proc_start(os.getpid())) is not None:
         body["start"] = token
+    if (namespace := pid_namespace()) is not None:
+        body["ns"] = namespace
     data = json.dumps(body).encode()
     os.pwrite(fd, data, 0)
     os.ftruncate(fd, len(data))
@@ -268,13 +284,15 @@ def _parse(raw: bytes) -> Holder | None:
     if not isinstance(data, dict) or not isinstance(data.get("pid"), int):
         return None
     created, label, meta, start = data.get("created"), data.get("label"), data.get("meta"), data.get("start")
+    ns = data.get("ns")
     return Holder(
         pid=data["pid"],
         created=float(created) if isinstance(created, int | float) else 0.0,
         label=label if isinstance(label, str) else None,
         meta={str(k): v for k, v in meta.items()} if isinstance(meta, dict) else {},
         start=start if isinstance(start, str) else None,
+        ns=ns if isinstance(ns, str) else None,
     )
 
 
-__all__ = ["Holder", "LockHeldError", "Probe", "ProcessLock", "Waiting", "held", "holder", "probe"]
+__all__ = ["Holder", "LockHeldError", "Probe", "ProcessLock", "Waiting", "held", "holder", "holder_alive", "pid_namespace", "probe"]

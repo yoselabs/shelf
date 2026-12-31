@@ -280,7 +280,7 @@ wheels = [
 
 [[package]]
 name = "any-agent"
-version = "0.44.0"
+version = "0.44.1"
 source = { editable = "any-agent" }
 dependencies = [
     { name = "any-printable" },
@@ -3712,7 +3712,7 @@ dev = [
 
 [[package]]
 name = "gate-runner"
-version = "0.23.0"
+version = "0.23.1"
 source = { editable = "gate-runner" }
 dependencies = [
     { name = "any-agent-session" },
@@ -3720,6 +3720,7 @@ dependencies = [
     { name = "atomic-io" },
     { name = "child-env" },
     { name = "content-digest" },
+    { name = "process-lock" },
     { name = "stream-proc" },
 ]
 
@@ -3737,6 +3738,7 @@ requires-dist = [
     { name = "atomic-io", editable = "atomic-io" },
     { name = "child-env", editable = "child-env" },
     { name = "content-digest", editable = "content-digest" },
+    { name = "process-lock", editable = "process-lock" },
     { name = "stream-proc", editable = "stream-proc" },
 ]
 
@@ -6712,7 +6714,7 @@ wheels = [
 
 [[package]]
 name = "process-lock"
-version = "0.8.0"
+version = "0.9.0"
 source = { editable = "process-lock" }
 dependencies = [
     { name = "stream-proc" },
