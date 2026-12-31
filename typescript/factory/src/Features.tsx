@@ -9,23 +9,37 @@ import "@shelf/ui-review/src/review.css";
 import { reviewFixture } from "@shelf/ui-review/fixture";
 import { useEffect, useRef, useState } from "react";
 import { fetchFeature, fetchFeatures, sendFeatureIntent } from "./live";
+import { type FeatureSource, featureSource } from "./source";
 
 export interface Features {
+  /** "sample" only with ?demo; "down" when the server does not serve features, so nothing invented is shown. */
+  source: FeatureSource;
   live: boolean;
   cards: FeatureCard[];
 }
 
-/** The features the server knows; without a server, invented sample data. */
-export function useFeatures(): Features {
-  const [f, setF] = useState<Features>({ live: false, cards: featureCards });
+export function useFeatures(demo: boolean): Features {
+  const [f, setF] = useState<Features>(
+    demo ? { source: featureSource(true, "pending"), live: false, cards: featureCards } : { source: "loading", live: false, cards: [] },
+  );
   useEffect(() => {
+    if (demo) {
+      return;
+    }
     void fetchFeatures().then((list) => {
-      if (list) {
-        setF({ live: true, cards: list.map(cardOf) });
-      }
+      setF({ source: featureSource(false, list ? "ok" : "failed"), live: list !== null, cards: (list ?? []).map(cardOf) });
     });
-  }, []);
+  }, [demo]);
   return f;
+}
+
+/** What to show where a feature view would be, when there is no real one. */
+function FeaturesNotice({ source }: { source: Features["source"] }) {
+  return (
+    <p className="unreachable" role="alert">
+      {source === "loading" ? "Loading features…" : "The factory did not serve any features, so there is nothing real to show."}
+    </p>
+  );
 }
 
 export function FeatureBoardView({ features, onOpen }: { features: Features; onOpen: (id: string) => void }) {
@@ -34,7 +48,7 @@ export function FeatureBoardView({ features, onOpen }: { features: Features; onO
   useEffect(() => {
     cube.current = featureBoard(must(el.current), { cards: features.cards, onSelect: (c) => onOpen(c.id) });
   }, [features, onOpen]);
-  return <div ref={el} />;
+  return features.source === "live" || features.source === "sample" ? <div ref={el} /> : <FeaturesNotice source={features.source} />;
 }
 
 type Notify = (text: string) => void;
@@ -100,7 +114,8 @@ function handle(v: FeatureView, i: ReviewIntent, live: boolean, notify: Notify):
   return applyIntent(v, i, Date.now() / 1000);
 }
 
-export function ReviewView({ id, live, notify }: { id: string | undefined; live: boolean; notify: Notify }) {
+export function ReviewView({ id, source, notify }: { id: string | undefined; source: Features["source"]; notify: Notify }) {
+  const live = source === "live";
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
     let view: FeatureView | undefined;
@@ -116,11 +131,18 @@ export function ReviewView({ id, live, notify }: { id: string | undefined; live:
         },
       });
     };
-    if (live) {
-      void fetchFeature(id ?? "").then((v) => (v ? mount(v) : notify("That feature could not be loaded.")));
-    } else {
+    if (source === "sample") {
       mount(reviewFixture);
+    } else if (live && id) {
+      void fetchFeature(id).then((v) => (v ? mount(v) : notify("That feature could not be loaded.")));
     }
-  }, [id, live, notify]);
-  return <div ref={el} className="review-scroll" />;
+  }, [id, live, source, notify]);
+  if (source !== "live" && source !== "sample") {
+    return <FeaturesNotice source={source} />;
+  }
+  return id || source === "sample" ? (
+    <div ref={el} className="review-scroll" />
+  ) : (
+    <p className="unreachable">Pick a feature on the Features tab.</p>
+  );
 }

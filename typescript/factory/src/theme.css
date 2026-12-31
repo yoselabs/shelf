@@ -477,3 +477,16 @@ hr.grip {
     white-space: nowrap;
   }
 }
+.unreachable {
+  max-width: 560px;
+  margin: 12vh auto;
+  padding: 0 16px;
+}
+.sample-banner {
+  padding: 4px 14px;
+  background: var(--yose-warn);
+  color: #10131a;
+  font-size: 12px;
+  font-weight: 650;
+  text-align: center;
+}

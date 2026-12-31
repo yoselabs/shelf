@@ -49,3 +49,9 @@ after side by side, with cases (empty, error, phone) as a row of tabs; code is u
 
 Real screenshots come from the proof library; the fixture draws its own. A split diff view, syntax colour and keyboard
 navigation between findings are later. The server routes for the intents are the controller's work.
+
+## Sample data
+
+The factory app shows invented data only with `?demo` in the address, under a visible "Sample data" banner. Without it, a server that
+does not answer gives "The factory cannot be reached", and a server that serves no features gives a notice, never an invented
+feature (`typescript/factory/src/source.ts`, tested).

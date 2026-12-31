@@ -32,7 +32,8 @@ import { landingFixture, landingNow } from "@shelf/ui-landing/src/fixture";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FeatureBoardView, type Features, ReviewView, useFeatures } from "./Features";
 import { cards, costs, lanes, needRuns, questions, queue, slots, waitingRuns } from "./fixture";
-import { fetchSnapshot, type Snapshot, sendIntent, subscribe } from "./live";
+import { fetchSnapshot, isDemo, type Snapshot, sendIntent, subscribe } from "./live";
+import { type Conn, showApp } from "./source";
 import { TicketMenu, TicketView } from "./TicketView";
 
 const laneForStop = (stop: string): Lane => {
@@ -547,7 +548,7 @@ function Workspace({
             }}
           />
         )}
-        {view === "review" && <ReviewView id={feature} live={features.live} notify={notify} />}
+        {view === "review" && <ReviewView id={feature} source={features.source} notify={notify} />}
         {view === "trials" && <Trials day={day} notify={notify} data={data} />}
       </div>
       {st.open && <button type="button" className="scrim" aria-label="close the drawer" tabIndex={-1} onClick={close} />}
@@ -655,20 +656,38 @@ function Capacity({ onOpen, data }: { onOpen: (id: string) => void; data: Data }
   );
 }
 
-function useSnapshot(): Data {
+function useSnapshot(): [Data, Conn] {
   const [data, setData] = useState<Data>(sample);
+  const [conn, setConn] = useState<Conn>("loading");
   useEffect(() => {
     let stop = (): void => undefined;
     void fetchSnapshot().then((s) => {
       if (!s) {
+        setConn("down");
         return;
       }
+      setConn("live");
       setData({ ...s, live: true });
       stop = subscribe((n) => setData({ ...n, live: true }));
     });
     return () => stop();
   }, []);
-  return data;
+  return [data, conn];
+}
+
+/** Shown instead of the app when the factory's server does not answer. Invented data appears only with ?demo. */
+function Unreachable({ conn }: { conn: Conn }) {
+  return (
+    <main className="unreachable" role="alert">
+      <h1>{conn === "loading" ? "Connecting to the factory…" : "The factory cannot be reached"}</h1>
+      {conn === "down" && (
+        <p>
+          Nothing is shown because nothing real can be. Start it with the factory's run command and reload. To look at invented sample data
+          instead, add <code>?demo</code> to the address.
+        </p>
+      )}
+    </main>
+  );
 }
 
 function useToast(): [string, Notify] {
@@ -740,9 +759,10 @@ function warningHandler(
 
 export function App() {
   const [top, setTop] = useState("briefing");
-  const features = useFeatures();
+  const sampleOn = isDemo();
+  const features = useFeatures(sampleOn);
   const [feature, setFeature] = useState<string | undefined>();
-  const data = useSnapshot();
+  const [data, conn] = useSnapshot();
   const [toast, notify] = useToast();
   const [demo] = useState<Day>(() => sampleDay(Date.now() / 1000));
   const [answers, setAnswers] = useState<Record<string, string>>({});
@@ -766,8 +786,16 @@ export function App() {
     notify(`Answered "${answer}". Sample data: nothing was sent.`);
   }
   const onWarning = warningHandler(data, notify, (id, m) => setDismissed((d) => ({ ...d, [id]: m })));
+  if (!showApp(sampleOn, conn)) {
+    return <Unreachable conn={conn} />;
+  }
   return (
     <>
+      {sampleOn && (
+        <div className="sample-banner" role="status">
+          Sample data: invented, nothing here is real.
+        </div>
+      )}
       <Header data={data} day={day} needs={needs.length} off={rankWarnings(day.warnings).length} goHome={() => setTop("briefing")} />
       <Tabs.Root className="tabs" value={top} onValueChange={(v) => setTop(String(v))}>
         <Tabs.List className="tablist">

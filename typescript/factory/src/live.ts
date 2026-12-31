@@ -217,3 +217,8 @@ export async function sendFeatureIntent(body: Record<string, unknown>): Promise<
     return "The server is not answering.";
   }
 }
+
+/** Invented sample data is shown only when asked for with ?demo. */
+export function isDemo(): boolean {
+  return new URLSearchParams(window.location.search).has("demo");
+}
