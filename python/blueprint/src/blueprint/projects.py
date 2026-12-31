@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import json
-import re
 import subprocess
 import tomllib
 from dataclasses import dataclass
@@ -34,7 +33,6 @@ PROJECT_FILES = tuple(
 _NOT_PROJECT = frozenset({"tests", "test", "examples", "example", "docs", "vendor", "third_party", "testdata"})
 _NOT_ROOT = _NOT_PROJECT | {"templates", "template", "vendored"}
 _DEPTH = 3
-_YAML_ITEM = re.compile(r"""^\s+-\s+['"]?([^'"#\s]+)['"]?\s*(?:#.*)?$""")
 
 
 @dataclass(frozen=True)
@@ -107,22 +105,8 @@ def pnpm_packages(path: Path) -> list[str]:
 def _pnpm_patterns(path: Path) -> list[str] | None:
     if not path.is_file():
         return None
-    lines = path.read_text(encoding="utf-8", errors="replace").splitlines()  # lossy-ok: parse
-    found: list[str] | None = None
-    inside = False
-    for line in lines:
-        if re.match(r"^packages\s*:", line):
-            found = []
-            inside = True
-            value = line.partition(":")[2].strip()
-            if value.startswith("[") and "]" in value:
-                found.extend(item.strip().strip("'\"") for item in value[1 : value.index("]")].split(",") if item.strip().strip("'\""))
-                inside = False
-        elif inside and line.strip() and not line.startswith((" ", "\t", "#")):
-            inside = False
-        elif inside and found is not None and (m := _YAML_ITEM.match(line)):
-            found.append(m.group(1))
-    return found
+    text = path.read_text(encoding="utf-8", errors="replace")  # lossy-ok: parse
+    return node_tool.workspace_patterns(text)
 
 
 def python_members(folder: Path) -> dict[str, str]:

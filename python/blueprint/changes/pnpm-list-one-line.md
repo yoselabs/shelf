@@ -1,0 +1,1 @@
+- Share pnpm workspace pattern parsing between project discovery and TypeScript gate checks, recognising block and one-line package lists while preserving quoted items, comments and exclusions.
