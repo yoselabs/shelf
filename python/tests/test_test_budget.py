@@ -45,11 +45,14 @@ def small_budget(pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch) -> 
     pytester.makeconftest(
         "import pytest\n"
         "from gate_runner.machine_load import QuietMachine\n"
+        "from gate_runner.cpu_activity import CpuActivity\n"
         "from gate_runner_python.cli_budget import BudgetReruns\n"
         "@pytest.hookimpl(trylast=True)\n"
         "def pytest_configure(config):\n"
         "    config.pluginmanager.unregister(name='gate-budget-reruns')\n"
-        "    config.pluginmanager.register(BudgetReruns(config, machine=QuietMachine(lambda: False)), 'gate-budget-reruns')\n"
+        "    readings = iter([CpuActivity(0, 0, 0, 4), CpuActivity(0, 10, 0, 4)] * 10)\n"
+        "    machine = QuietMachine(lambda: False, read=readings.__next__)\n"
+        "    config.pluginmanager.register(BudgetReruns(config, machine=machine), 'gate-budget-reruns')\n"
     )
 
 
@@ -63,6 +66,43 @@ def test_over_budget_tests_fail_after_one_isolated_rerun(
     result.assert_outcomes(passed=2, failed=3)
     assert result.ret == 1
     result.stdout.fnmatch_lines(["*test_over*over its time budget*of CPU against 0.1s*"])
+
+
+@pytest.mark.parametrize("case", [(False, 15, 1, 0), (True, 15, 0, 1), (True, 21, 1, 0), (True, 5, 0, 0)])
+def test_the_repo_budget_judges_the_whole_rerun_and_names_unjudged_cpu(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, case: tuple[bool, float, int, int]
+) -> None:
+    busy, cost, failed, pending = case
+    monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
+    monkeypatch.setenv("PYTHONPATH", str(Path(__file__).resolve().parents[1]))
+    notes = pytester.path / "unjudged"
+    monkeypatch.setenv("GATE_RUNNER_UNJUDGED", str(notes))
+    pytester.makeini("[pytest]\ntest_budget_s = 10\n")
+    pytester.makeconftest(
+        "import pytest\n"
+        "from gate_runner.cpu_activity import CpuActivity\n"
+        "from gate_runner.machine_load import QuietMachine\n"
+        "from gate_runner_python.cli_budget import BudgetReruns\n"
+        "@pytest.hookimpl(trylast=True)\n"
+        "def pytest_configure(config):\n"
+        "    config.pluginmanager.unregister(name='gate-budget-reruns')\n"
+        "    retry = config.getoption('--gate-budget-rerun', default=False)\n"
+        f"    cpu = iter([0., {cost} if retry else 15.])\n"
+        f"    readings = iter([CpuActivity(0, 0, 0, 4), CpuActivity({40 if busy else 0}, 10, 0, 4)])\n"
+        "    machine = QuietMachine(lambda: False, read=readings.__next__)\n"
+        "    config.pluginmanager.register(BudgetReruns(config, machine=machine, cpu_seconds=cpu.__next__), 'gate-budget-reruns')\n"
+    )
+    pytester.makepyfile("def test_costly():\n    pass\n")
+    result = pytester.runpytest_inprocess("-p", "tools.test_budget.test_budget")
+    assert result.ret == failed
+    if pending:
+        note = "test_costly: not judged: machine overloaded; 15.0s of CPU against 10s"
+        assert note in result.stdout.str()
+        assert note in notes.read_text()
+    else:
+        assert not notes.exists()
+    if cost > 20:
+        assert "over twice the limit" in result.stdout.str()
 
 
 def test_the_budget_is_not_charged_to_a_test_that_fails_for_its_own_reason(pytester: pytest.Pytester, small_budget: None) -> None:

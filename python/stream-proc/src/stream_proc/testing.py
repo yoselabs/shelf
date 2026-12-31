@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import subprocess
-import sys
 from contextvars import ContextVar
 from inspect import signature
 from subprocess import Popen
@@ -28,7 +27,7 @@ def popen_from_run(
                 and not (key == "shell" and value is False)
                 and not (key == "close_fds" and value is True)
             }
-            super().__init__([sys.executable, "-c", ""], stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+            super().__init__(["/bin/sh", "-c", ":"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
 
         @override
         def communicate(self, input: bytes | None = None, timeout: float | None = None) -> tuple[bytes, bytes]:

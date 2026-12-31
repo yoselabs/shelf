@@ -13,6 +13,7 @@ from typing import TYPE_CHECKING
 import pytest
 from gate_runner import Receipts
 from gate_runner.cli import main as gate_main
+from gate_runner.cpu_activity import CpuActivity
 from gate_runner.machine_load import QuietMachine
 from gate_runner_python.cli_budget import BudgetReruns
 from gate_runner_python.lanes_plugin import Outcomes
@@ -38,38 +39,51 @@ class TerminalLines:
         self.lines.append(f"{separator} {title}")
 
 
-@pytest.mark.parametrize(
-    "case",
-    [
-        (False, False, "budget", 1, False, True),
-        (True, False, "budget", 1, True, False),
-        (False, True, "budget", 1, True, False),
-        (True, True, "assertion", 1, False, True),
-        (True, True, "crash", 3, False, True),
-        (True, True, "timeout", 1, False, True),
-        (True, True, "wall", 1, True, True),
-        (False, False, "wall", 1, False, True),
-        (True, True, "pass", 0, False, False),
-        (None, True, "budget", 1, False, True),
-        (True, None, "budget", 1, False, True),
-    ],
-)
-def test_cpu_retry_judgment_depends_on_load_and_failure_kind(
-    pytester: pytest.Pytester, case: tuple[bool | None, bool | None, str, int, bool, bool]
-) -> None:
-    start, end, kind, code, deferred, failed = case
-    config = pytester.parseconfig("-p", "gate_runner_python.cli_budget")
-    session = pytest.Session.from_config(config)
-    session.exitstatus = pytest.ExitCode.OK
-    nodeid = "test_subject.py::test_costly"
-    finished = [False]
+_COSTLY = "test_subject.py::test_costly"
 
-    def probe() -> bool:
+
+def _machine(*, start: bool | None, end: bool | None, finished: list[bool]) -> QuietMachine:
+    def now() -> bool:
         value = end if finished[0] else start
         if value is None:
             message = "unavailable"
             raise OSError(message)
         return value
+
+    def read() -> CpuActivity:
+        now()
+        return CpuActivity(40.0 if finished[0] and (start or end) else 0.0, 10.0 if finished[0] else 0.0, 0.0, 4)
+
+    return QuietMachine(now, lambda _seconds: None, iter([0.0, 31.0]).__next__, read=read)
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        (False, False, "budget", 15, 1, False, True),
+        (True, False, "budget", 15, 1, True, False),
+        (False, True, "budget", 15, 1, True, False),
+        (True, True, "budget", 20, 1, True, False),
+        (True, True, "budget", 20.1, 1, False, True),
+        (True, True, "assertion", 15, 1, False, True),
+        (True, True, "crash", 15, 3, False, True),
+        (True, True, "timeout", 15, 1, False, True),
+        (True, True, "wall", 15, 1, True, True),
+        (False, False, "wall", 15, 1, False, True),
+        (True, True, "pass", 5, 0, False, False),
+        (None, True, "budget", 15, 1, False, True),
+        (True, None, "budget", 15, 1, False, True),
+    ],
+)
+def test_cpu_retry_judgment_depends_on_load_and_failure_kind(
+    pytester: pytest.Pytester, monkeypatch: pytest.MonkeyPatch, case: tuple[bool | None, bool | None, str, float, int, bool, bool]
+) -> None:
+    start, end, kind, cost, code, deferred, failed = case
+    pytester.makeini("[pytest]\ntest_budget_s = 10\n")
+    config = pytester.parseconfig("-p", "gate_runner_python.cli_budget")
+    session = pytest.Session.from_config(config)
+    session.exitstatus = pytest.ExitCode.OK
+    finished = [False]
 
     def execute(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
         finished[0] = True
@@ -79,23 +93,33 @@ def test_cpu_retry_judgment_depends_on_load_and_failure_kind(
         Path(results).write_text(
             json.dumps(
                 {
-                    "failures": {} if code == 0 else {nodeid: kind},
-                    "budget": [nodeid] if kind == "budget" else [],
-                    "ran": [nodeid] if code == 0 else [],
+                    "failures": {} if code == 0 else {_COSTLY: kind},
+                    "budget": [_COSTLY] if kind == "budget" else [],
+                    "ran": [_COSTLY] if code == 0 else [],
+                    "cpu": {_COSTLY: [cost, 10]},
                 }
             ),
             encoding="utf-8",
         )
         return subprocess.CompletedProcess(args, code, "", "")
 
-    machine = QuietMachine(probe, lambda _seconds: None, iter([0.0, 31.0]).__next__)
-    reruns = BudgetReruns(config, machine=machine, execute=execute)
-    report = pytest.TestReport(nodeid, ("test_subject.py", 0, "test_costly"), {}, "passed", None, "call")
-    reruns.over[nodeid] = report
+    reruns = BudgetReruns(config, machine=_machine(start=start, end=end, finished=finished), execute=execute)
+    report = pytest.TestReport(_COSTLY, ("test_subject.py", 0, "test_costly"), {}, "passed", None, "call")
+    reruns.over[_COSTLY] = report
+    notes = pytester.path / "unjudged"
+    monkeypatch.setenv("GATE_RUNNER_UNJUDGED", str(notes))
     reruns.pytest_sessionfinish(session)
-    assert config.stash.get(RETRY_NOT_JUDGED, set()) == ({nodeid} if deferred else set())
+    assert config.stash.get(RETRY_NOT_JUDGED, set()) == ({_COSTLY} if deferred else set())
     assert session.exitstatus == (pytest.ExitCode.TESTS_FAILED if failed else pytest.ExitCode.OK)
-    assert config.stash.get(RETRY_PASSED, set()) == ({nodeid} if kind == "pass" else set())
+    assert config.stash.get(RETRY_PASSED, set()) == ({_COSTLY} if kind == "pass" else set())
+    if deferred and kind == "budget":
+        expected = f"{_COSTLY}: not judged: machine overloaded; {cost:.1f}s of CPU against 10s"
+        assert expected in notes.read_text()
+        reporter = TerminalLines()
+        reruns.pytest_terminal_summary(reporter)
+        assert expected in reporter.lines
+    if kind == "budget" and cost > 20:
+        assert "over twice the limit" in str(report.longrepr)
 
 
 def test_a_teardown_error_is_never_classified_as_only_a_cpu_failure(pytester: pytest.Pytester) -> None:
@@ -115,6 +139,7 @@ def test_a_teardown_error_is_never_classified_as_only_a_cpu_failure(pytester: py
         "unfinished": [],
         "other": [nodeid],
         "ran": [],
+        "cpu": {},
     }
 
 
@@ -138,6 +163,7 @@ def _interrupted_executor(nodeid: str, kind: str, calls: list[list[str]]) -> Cal
                     "failures": {} if kind == "pass" else {nodeid: kind},
                     "budget": [nodeid] if kind == "budget" else [],
                     "ran": [nodeid] if kind == "pass" else [],
+                    "cpu": {nodeid: [15, 10]},
                 }
             ),
             encoding="utf-8",
@@ -181,7 +207,12 @@ def test_unfinished_tests_retry_only_under_load_and_never_cache_an_unfinished_pa
     probes = iter([True, False, False] if kind == "quiet" else [])
     reruns = BudgetReruns(
         config,
-        machine=QuietMachine(lambda: next(probes, loaded), lambda _seconds: None, iter([0.0, float("inf")]).__next__),
+        machine=QuietMachine(
+            lambda: next(probes, loaded),
+            lambda _seconds: None,
+            iter([0.0, float("inf")]).__next__,
+            read=iter([CpuActivity(0, 0, 0, 4), CpuActivity(40 if loaded else 0, 10, 0, 4)]).__next__,
+        ),
         execute=_interrupted_executor(nodeid, "pass" if kind == "quiet" else kind, calls),
     )
     config.pluginmanager.register(reruns)
@@ -210,7 +241,12 @@ def _unfinished_run(pytester: pytest.Pytester, calls: list[list[str]]) -> tuple[
     session.exitstatus = pytest.ExitCode.TESTS_FAILED
     session.testsfailed = 1
     nodeid = "test_subject.py::test_cut_off"
-    machine = QuietMachine(lambda: True, lambda _seconds: None, iter([0.0, float("inf")]).__next__)
+    machine = QuietMachine(
+        lambda: True,
+        lambda _seconds: None,
+        iter([0.0, float("inf")]).__next__,
+        read=iter([CpuActivity(0, 0, 0, 4), CpuActivity(40, 10, 0, 4)]).__next__,
+    )
     reruns = BudgetReruns(config, machine=machine, execute=_interrupted_executor(nodeid, "pass", calls))
     report = pytest.TestReport(nodeid, ("test_subject.py", 0, "test_cut_off"), {}, "failed", "timeout", "call")
     report.user_properties.append(("gate_unfinished", "timeout"))
@@ -255,7 +291,12 @@ def test_a_rerun_that_executed_nothing_is_never_a_pass(pytester: pytest.Pytester
         Path(results).write_text(json.dumps({"failures": {}, "budget": [], "ran": []}), encoding="utf-8")
         return subprocess.CompletedProcess(args, 0, "", "")
 
-    machine = QuietMachine(lambda: False, lambda _seconds: None, iter([0.0, 31.0]).__next__)
+    machine = QuietMachine(
+        lambda: False,
+        lambda _seconds: None,
+        iter([0.0, 31.0]).__next__,
+        read=iter([CpuActivity(0, 0, 0, 4), CpuActivity(0, 10, 0, 4)]).__next__,
+    )
     reruns = BudgetReruns(config, machine=machine, execute=execute)
     reruns.over[nodeid] = pytest.TestReport(nodeid, ("test_subject.py", 0, "test_costly"), {}, "passed", None, "call")
     reruns.pytest_sessionfinish(session)
@@ -292,6 +333,7 @@ def test_signal_timeout_is_identified_from_the_raising_plugin_without_waiting(py
     pytester.makeconftest(
         "import json, subprocess\nfrom pathlib import Path\nimport pytest\n"
         "from gate_runner.machine_load import QuietMachine\n"
+        "from gate_runner.cpu_activity import CpuActivity\n"
         "from gate_runner_python.cli_budget import BudgetReruns\n"
         "def execute(args, **kwargs):\n"
         "    target = next(word.split('=', 1)[1] for word in args if word.startswith('--gate-budget-results='))\n"
@@ -300,7 +342,8 @@ def test_signal_timeout_is_identified_from_the_raising_plugin_without_waiting(py
         "@pytest.hookimpl(trylast=True)\n"
         "def pytest_configure(config):\n"
         "    config.pluginmanager.unregister(name='gate-budget-reruns')\n"
-        "    machine = QuietMachine(lambda: True, lambda _: None, iter([0., float('inf')]).__next__)\n"
+        "    machine = QuietMachine(lambda: True, lambda _: None, iter([0., float('inf')]).__next__, "
+        "read=iter([CpuActivity(0, 0, 0, 4), CpuActivity(40, 10, 0, 4)]).__next__)\n"
         "    reruns = BudgetReruns(config, machine=machine, execute=execute, cpu_seconds=lambda: 0.)\n"
         "    config.pluginmanager.register(reruns, 'gate-budget-reruns')\n"
     )
@@ -325,11 +368,13 @@ def test_overloaded_tests_are_named_and_retry_whole_without_receipts(
     (root / "conftest.py").write_text(
         "import json, subprocess\nfrom pathlib import Path\nimport pytest\n"
         "from gate_runner.machine_load import QuietMachine\n"
+        "from gate_runner.cpu_activity import CpuActivity\n"
         "from gate_runner_python.cli_budget import BudgetReruns\n"
         "def pytest_sessionstart(session):\n"
         "    config = session.config\n"
         "    config.pluginmanager.unregister(name='gate-budget-reruns')\n"
-        "    machine = QuietMachine(lambda: True, lambda _: None, iter([0., 31.]).__next__)\n"
+        "    machine = QuietMachine(lambda: True, lambda _: None, iter([0., 31.]).__next__, "
+        "read=iter([CpuActivity(0, 0, 0, 4), CpuActivity(40, 10, 0, 4)]).__next__)\n"
         "    config.pluginmanager.register(BudgetReruns(config, machine=machine), 'gate-budget-reruns')\n"
         "@pytest.hookimpl(wrapper=True, tryfirst=True)\n"
         "def pytest_runtest_makereport(item, call):\n"
@@ -340,6 +385,7 @@ def test_overloaded_tests_are_named_and_retry_whole_without_receipts(
         "            report.outcome = 'failed'\n"
         "            report.longrepr = 'synthetic CPU overrun'\n"
         "        report.user_properties.append(('cpu_budget_failure' if retry else 'cpu_budget_overrun', 'over'))\n"
+        "        report.user_properties.append(('cpu_budget_cost', [15., 10.]))\n"
         "    return report\n"
     )
     retry = root / "retry.json"
@@ -361,7 +407,7 @@ def test_overloaded_tests_are_named_and_retry_whole_without_receipts(
         f"--pytest-args=-n {workers}",
     ]
     assert gate_main(args, stdin=io.StringIO("test_a.py\tkey\n")) == 0
-    assert "test_a.py::test_costly: not judged: machine overloaded" in capsys.readouterr().out
+    assert "test_a.py::test_costly: not judged: machine overloaded; 15.0s of CPU against 10s" in capsys.readouterr().out
     assert not Receipts(receipts).has("test_a.py", "key")
     assert json.loads(retry.read_text()) == {}
     assert gate_main(args, stdin=io.StringIO("test_a.py\tkey\n")) == 0
@@ -371,10 +417,12 @@ def test_overloaded_tests_are_named_and_retry_whole_without_receipts(
 
 QUIET_MACHINE = (
     "import pytest\nfrom gate_runner.machine_load import QuietMachine\n"
+    "from gate_runner.cpu_activity import CpuActivity\n"
     "from gate_runner_python.cli_budget import BudgetReruns, _cpu_seconds\n"
     "def quiet(config, cpu_seconds=_cpu_seconds):\n"
     "    config.pluginmanager.unregister(name='gate-budget-reruns')\n"
-    "    reruns = BudgetReruns(config, machine=QuietMachine(lambda: False), cpu_seconds=cpu_seconds)\n"
+    "    readings = iter([CpuActivity(0, 0, 0, 4), CpuActivity(0, 10, 0, 4)] * 10)\n"
+    "    reruns = BudgetReruns(config, machine=QuietMachine(lambda: False, read=readings.__next__), cpu_seconds=cpu_seconds)\n"
     "    config.pluginmanager.register(reruns, 'gate-budget-reruns')\n"
 )
 

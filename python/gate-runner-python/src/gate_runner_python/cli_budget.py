@@ -15,7 +15,7 @@ from child_env import build_env
 from gate_runner.machine_load import QuietMachine
 from gate_runner.suite_results import not_judged
 
-from gate_runner_python.budget_recovery import cpu_only, isolated_args, rerun_test, under_load
+from gate_runner_python.budget_recovery import cpu_cost, cpu_note, cpu_only, isolated_args, over_ceiling, rerun_test
 from gate_runner_python.retry_state import RETRY_ERROR, RETRY_NOT_JUDGED, RETRY_PASSED, RETRY_RECOVERED, RETRY_UNFINISHED
 from gate_runner_python.toolchain import argv
 
@@ -88,6 +88,7 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[None]) ->
     budget = budget_of(item)
     cost = item.stash.get(_COST, report.duration)
     if cost > budget:
+        report.user_properties.append(("cpu_budget_cost", [cost, budget]))
         message = (
             f"{item.nodeid}: over its time budget: {cost:.1f}s of CPU against {budget:g}s ({report.duration:.1f}s on the clock). "
             "Make it faster."
@@ -133,6 +134,7 @@ class BudgetReruns:
         self.selected: set[str] = set()
         self.ran: set[str] = set()
         self.collect_failed: set[str] = set()
+        self.costs: dict[str, tuple[float, float]] = {}
 
     def pytest_collection_finish(self, session: pytest.Session) -> None:
         self.selected.update(item.nodeid for item in session.items)
@@ -178,6 +180,9 @@ class BudgetReruns:
         report.user_properties.append(("gate_unfinished", "worker crashed"))
 
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
+        for name, value in report.user_properties:
+            if name == "cpu_budget_cost" and (cost := cpu_cost(value)) is not None:
+                self.costs[report.nodeid] = cost
         if report.when == "call" and report.passed:
             self.ran.add(report.nodeid)
         if report.failed:
@@ -206,17 +211,17 @@ class BudgetReruns:
         self._say("Rerunning tests over the CPU limit or unfinished under load alone, after all workers stopped")
         if self.unfinished and self.machine.sample(self._say):
             self._retry_unfinished(session)
-        start = self.machine.wait(self._say)
-        for index, nodeid in enumerate(self.over):
-            if index:
-                start = self.machine.sample(self._say)
-            self._judge(session, nodeid, start=start)
+        self.machine.wait(self._say)
+        for nodeid in self.over:
+            self._judge(session, nodeid)
         self._record_pending()
 
     def _record_pending(self) -> None:
         unfinished = self.config.stash.get(RETRY_UNFINISHED, set[str]())
         for nodeid in sorted(self.config.stash.get(RETRY_NOT_JUDGED, set[str]())):
             reason = "not judged, machine overloaded, run again" if nodeid in unfinished else "not judged: machine overloaded"
+            if nodeid not in unfinished and nodeid in self.costs:
+                reason += f"; {cpu_note(self.costs[nodeid])}"
             not_judged(os.environ, f"{nodeid}: {reason}")
 
     def _write_results(self) -> None:
@@ -229,6 +234,7 @@ class BudgetReruns:
                         "unfinished": sorted(self.unfinished),
                         "other": sorted(self.other_failures),
                         "ran": sorted(self.ran),
+                        "cpu": self.costs,
                     }
                 ),
                 encoding="utf-8",
@@ -264,11 +270,12 @@ class BudgetReruns:
             terminalreporter.write_sep("=", "not judged: machine overloaded")
             for nodeid in sorted(pending):
                 suffix = ", run again" if nodeid in self.config.stash.get(RETRY_UNFINISHED, set()) else ""
-                terminalreporter.write_line(
-                    f"{nodeid}: not judged, machine overloaded{suffix}" if suffix else f"{nodeid}: not judged: machine overloaded"
-                )
+                reason = f"{nodeid}: not judged, machine overloaded{suffix}" if suffix else f"{nodeid}: not judged: machine overloaded"
+                if not suffix and nodeid in self.costs:
+                    reason += f"; {cpu_note(self.costs[nodeid])}"
+                terminalreporter.write_line(reason)
 
-    def _rerun(self, nodeid: str) -> tuple[subprocess.CompletedProcess[str], dict[str, str], set[str]]:
+    def _rerun(self, nodeid: str) -> tuple[subprocess.CompletedProcess[str], dict[str, str], set[str], tuple[float, float] | None]:
         return rerun_test(
             nodeid,
             [*argv("pytest", self.config.invocation_params.dir), *_rerun_args(self.config)],
@@ -277,10 +284,10 @@ class BudgetReruns:
             env=build_env(os.environ, allow=tuple(os.environ)),
         )
 
-    def _judge(self, session: pytest.Session, nodeid: str, *, start: bool | None) -> None:
-        done, failures, budget = self._rerun(nodeid)
-        end = self.machine.sample(self._say)
-        loaded = under_load(start=start, end=end)
+    def _judge(self, session: pytest.Session, nodeid: str) -> None:
+        start = self.machine.begin(self._say)
+        done, failures, budget, cost = self._rerun(nodeid)
+        loaded = self.machine.finish(start, self._say)
         if "gate_unfinished" in budget and loaded:
             self.config.stash.setdefault(RETRY_UNFINISHED, set()).add(nodeid)
             self.config.stash.setdefault(RETRY_NOT_JUDGED, set()).add(nodeid)
@@ -288,9 +295,13 @@ class BudgetReruns:
             self._say(f"{nodeid}: not judged, machine overloaded, run again")
             self._remove_pass(nodeid)
             return
-        if cpu_only(done, failures, budget, nodeid) and loaded:
-            self._unjudged_cpu(nodeid)
-            return
+        if cpu_only(done, failures, budget, nodeid):
+            if over_ceiling(cost):
+                failures[nodeid] += "; over twice the limit"
+            elif loaded and cost is not None:
+                self.costs[nodeid] = cost
+                self._unjudged_cpu(nodeid)
+                return
         if "gate_unfinished" in budget:
             self.config.stash[RETRY_ERROR] = True
         self._say(done.stdout + done.stderr)
