@@ -18,7 +18,7 @@ class MeasurementFailed:
     error: OSError | ValueError
 
 
-def _probe_load(probe: Callable[[], bool]) -> bool | MeasurementFailed:
+def _probe_load[Reading](probe: Callable[[], Reading]) -> Reading | MeasurementFailed:
     try:
         return probe()
     except (OSError, ValueError) as error:
@@ -47,11 +47,11 @@ class QuietMachine:
     read: Callable[[], CpuActivity] = read_activity
 
     def begin(self, say: Callable[[str], None]) -> CpuActivity | None:
-        try:
-            return self.read()
-        except (OSError, ValueError) as error:
-            say(f"Machine load measurement failed ({error}); judging CPU limit as usual")
+        reading = _probe_load(self.read)
+        if isinstance(reading, MeasurementFailed):
+            say(f"Machine load measurement failed ({reading.error}); judging CPU limit as usual")
             return None
+        return reading
 
     def finish(self, start: CpuActivity | None, say: Callable[[str], None]) -> bool | None:
         end = self.begin(say)

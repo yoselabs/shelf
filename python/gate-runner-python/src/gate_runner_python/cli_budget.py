@@ -111,6 +111,17 @@ def _rerun_args(config: pytest.Config) -> list[str]:
     return args
 
 
+def _cost(value: object) -> tuple[float, float] | None:
+    if not isinstance(value, list | tuple):
+        return None
+    entries: list[object] | tuple[object, ...] = value
+    numbers = [float(entry) for entry in entries if isinstance(entry, int | float)]
+    match numbers:
+        case [cost, limit]:
+            return cost, limit
+    return None
+
+
 class BudgetReruns:
     def __init__(
         self,
@@ -181,8 +192,8 @@ class BudgetReruns:
 
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
         for name, value in report.user_properties:
-            if name == "cpu_budget_cost":
-                self.costs[report.nodeid] = value
+            if name == "cpu_budget_cost" and (cost := _cost(value)) is not None:
+                self.costs[report.nodeid] = cost
         if report.when == "call" and report.passed:
             self.ran.add(report.nodeid)
         if report.failed:

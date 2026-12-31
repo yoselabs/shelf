@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import shutil
 import subprocess
 from contextvars import ContextVar
 from inspect import signature
@@ -12,9 +11,6 @@ if TYPE_CHECKING:
 
 
 _CALLING: ContextVar[bool] = ContextVar("stream_proc_test_run", default=False)
-
-
-_NOOP = shutil.which("true") or "true"
 
 
 def popen_from_run(
@@ -31,7 +27,7 @@ def popen_from_run(
                 and not (key == "shell" and value is False)
                 and not (key == "close_fds" and value is True)
             }
-            super().__init__([_NOOP], stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
+            super().__init__(["/bin/sh", "-c", ":"], stdout=subprocess.PIPE, stderr=subprocess.PIPE, start_new_session=True)
 
         @override
         def communicate(self, input: bytes | None = None, timeout: float | None = None) -> tuple[bytes, bytes]:
