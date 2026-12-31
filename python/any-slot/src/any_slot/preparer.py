@@ -1,12 +1,9 @@
 from __future__ import annotations
 
-import contextlib
-import os
-import signal
-import subprocess
-import tempfile
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+
+import stream_proc
 
 from any_slot.model import Check
 
@@ -22,27 +19,19 @@ _TAIL = 4000
 def run_group(argv: tuple[str, ...], cwd: Path, timeout_s: float, env: Mapping[str, str] | None) -> Check:
     if not argv:
         return Check(ok=True)
-    with tempfile.TemporaryFile() as sink:
-        try:
-            child = subprocess.Popen(
-                argv, cwd=cwd, stdout=sink, stderr=subprocess.STDOUT, start_new_session=True, env=None if env is None else dict(env)
-            )
-        except OSError as exc:
-            return Check(ok=False, output=str(exc))
-        timed_out = False
-        try:
-            code = child.wait(timeout=timeout_s)
-        except subprocess.TimeoutExpired:
-            timed_out = True
-            code = -1
-        with contextlib.suppress(ProcessLookupError, PermissionError):
-            os.killpg(child.pid, signal.SIGKILL)
-        child.wait()
-        sink.seek(0)
-        text = sink.read().decode("utf-8", errors="replace")[-_TAIL:]
-    if timed_out:
+    lines: list[str] = []
+    try:
+        result = stream_proc.run(argv, cwd=cwd, env=env, on_stdout=lines.append, on_stderr=lines.append, timeout=timeout_s)
+    except OSError as exc:
+        return Check(ok=False, output=str(exc))
+    for row in [row for row in stream_proc.table().values() if row.pgid == result.pgid]:
+        stream_proc.stop_pid(row.pid, row.start)
+    text = "".join(lines)[-_TAIL:]
+    if result.exec_errno is not None:
+        return Check(ok=False, output=f"could not start {argv[0]}: errno {result.exec_errno}")
+    if result.timed_out is not None:
         return Check(ok=False, output=f"timed out after {timeout_s:.0f}s\n{text}")
-    return Check(ok=code == 0, output=text)
+    return Check(ok=result.returncode == 0, output=text)
 
 
 @dataclass(frozen=True, slots=True, kw_only=True)

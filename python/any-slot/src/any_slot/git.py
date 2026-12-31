@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-import subprocess
 from typing import TYPE_CHECKING
 
 import git_porcelain
+import stream_proc
 
 if TYPE_CHECKING:
+    import subprocess
     from collections.abc import Mapping
     from pathlib import Path
 
@@ -17,18 +18,22 @@ _IDENTITY = {
     "GIT_COMMITTER_NAME": "slot",
     "GIT_COMMITTER_EMAIL": "slot@localhost",
 }
+_TIMEOUT_S = 900.0
 
 
 class Git:
-    def __init__(self, ambient: Mapping[str, str]) -> None:
+    def __init__(self, ambient: Mapping[str, str], timeout_s: float = _TIMEOUT_S) -> None:
         kept = {key: value for key, value in ambient.items() if not key.startswith("GIT_")}
         self._env = {**kept, **_IDENTITY, **git_porcelain.hardened_env(kept)}
+        self._timeout_s = timeout_s
 
     def run(
         self, cwd: Path, *args: str, index: str | None = None, stdin: str | None = None, check: bool = True
     ) -> subprocess.CompletedProcess[str]:
         env = {**self._env, "GIT_INDEX_FILE": index} if index else self._env
-        return subprocess.run(("git", *args), cwd=cwd, env=env, input=stdin, capture_output=True, text=True, check=check)
+        return stream_proc.completed_text(
+            ("git", *args), cwd=cwd, env=env, input=stdin, capture_output=True, check=check, timeout=self._timeout_s
+        )
 
     def out(self, cwd: Path, *args: str, index: str | None = None, stdin: str | None = None) -> str:
         return self.run(cwd, *args, index=index, stdin=stdin).stdout

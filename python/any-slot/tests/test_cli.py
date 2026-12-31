@@ -20,7 +20,8 @@ def test_help_lists_every_operator_verb() -> None:
 
 
 def test_create_then_list_shows_a_ready_slot(repo: Path, env: Mapping[str, str], capsys: pytest.CaptureFixture[str]) -> None:
-    base = ["--repo", str(repo), "--ready", "true", "--prepare", "true", "--min-free-gb", "0"]
+    ok = f"{sys.executable} -c pass"
+    base = ["--repo", str(repo), "--ready", ok, "--prepare", ok, "--min-free-gb", "0"]
     assert main([*base, "create", "1"], env) == 0
     capsys.readouterr()
     assert main([*base, "list"], env) == 0

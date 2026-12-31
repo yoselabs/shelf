@@ -1,12 +1,12 @@
 from __future__ import annotations
 
-import os
-import signal
+import sys
 import time
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
 import pytest
+import stream_proc
 
 from any_slot import (
     BrokenLimitError,
@@ -180,30 +180,28 @@ def test_a_stopped_pause_still_leaves_the_slot_ready(pool: Pool) -> None:
 
 def test_the_command_preparer_kills_everything_the_command_started(tmp_path: Path) -> None:
     marker = tmp_path / "child.pid"
-    command = f"sleep 60 & echo $! > {marker}; exit 0"
-    outcome = CommandPreparer(ready_argv=("sh", "-c", command)).ready(tmp_path)
+    nap = "import time; time.sleep(60)"
+    code = f"import subprocess, sys; p = subprocess.Popen([sys.executable, '-c', {nap!r}]); open({str(marker)!r}, 'w').write(str(p.pid))"
+    outcome = CommandPreparer(ready_argv=(sys.executable, "-c", code)).ready(tmp_path)
     assert outcome.ok
     pid = int(marker.read_text(encoding="utf-8"))
     deadline = time.monotonic() + 5
-    while time.monotonic() < deadline:
-        try:
-            os.kill(pid, 0)
-        except ProcessLookupError:
-            return
+    while stream_proc.alive(pid) and time.monotonic() < deadline:
         time.sleep(0.05)
-    os.kill(pid, signal.SIGKILL)
-    pytest.fail("the background child outlived its command")
+    assert not stream_proc.alive(pid), "the background child outlived its command"
 
 
 def test_the_command_preparer_times_out_and_reports_the_tail(tmp_path: Path) -> None:
-    outcome = CommandPreparer(ready_argv=("sh", "-c", "echo started; sleep 30"), ready_timeout_s=0.5).ready(tmp_path)
+    outcome = CommandPreparer(
+        ready_argv=(sys.executable, "-c", "import time; print('started', flush=True); time.sleep(30)"), ready_timeout_s=1.0
+    ).ready(tmp_path)
     assert not outcome.ok
     assert "timed out" in outcome.output
     assert "started" in outcome.output
 
 
 def test_the_command_preparer_reports_failure_and_missing_programs(tmp_path: Path) -> None:
-    assert not CommandPreparer(ready_argv=("sh", "-c", "exit 3")).ready(tmp_path).ok
+    assert not CommandPreparer(ready_argv=(sys.executable, "-c", "raise SystemExit(3)")).ready(tmp_path).ok
     missing = CommandPreparer(ready_argv=("definitely-not-a-program",)).ready(tmp_path)
     assert not missing.ok
     assert CommandPreparer().ready(tmp_path).ok

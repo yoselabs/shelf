@@ -67,6 +67,5 @@ class Slot:
             return
         try:
             self.finish()
-        except BaseException:
+        finally:
             self.drop_lease()
-            raise

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import os
-import shutil
 import signal
 import subprocess
 import sys
@@ -15,14 +14,12 @@ from any_slot.writers import Writers
 if TYPE_CHECKING:
     from pathlib import Path
 
-MAC_PS = "Sun Dec  6 09:03:14 2026\n"
-MAC_SYSCTL = "{ sec = 1797000000, usec = 492811 } Thu Dec  3 21:20:00 2026\n"
-NOTE = "import sys, pathlib\nfrom any_slot.writers import Writers\nWriters().note(pathlib.Path(sys.argv[1]), int(sys.argv[2]))\n"
+NAP = (sys.executable, "-c", "import time; time.sleep(30)")
 
 
 @pytest.fixture
 def sleeper() -> subprocess.Popen[bytes]:
-    return subprocess.Popen(("sleep", "30"), start_new_session=True)
+    return subprocess.Popen(NAP, start_new_session=True)
 
 
 def _end(child: subprocess.Popen[bytes]) -> None:
@@ -30,80 +27,58 @@ def _end(child: subprocess.Popen[bytes]) -> None:
     child.wait()
 
 
-def _identity(writers: Writers, slot: Path, pid: int) -> tuple[str, str]:
-    writers.note(slot, pid)
-    line = (slot.parent / f"{slot.name}.writers").read_text(encoding="utf-8").splitlines()[-1]
-    _, boot, born = line.split(" ", 2)
-    writers.forget(slot, pid)
-    return boot, born
+def _row(slot: Path) -> list[str]:
+    return (slot.parent / f"{slot.name}.writers").read_text(encoding="utf-8").splitlines()[-1].split(" ", 2)
 
 
-def test_a_row_noted_in_another_time_zone_and_language_is_still_the_same_process(tmp_path: Path, sleeper: subprocess.Popen[bytes]) -> None:
+def test_a_group_noted_by_one_process_is_seen_alive_by_another(tmp_path: Path, sleeper: subprocess.Popen[bytes]) -> None:
     slot = tmp_path / "slot-1"
     slot.mkdir()
+    note = "import sys, pathlib\nfrom any_slot.writers import Writers\nWriters().note(pathlib.Path(sys.argv[1]), int(sys.argv[2]))\n"
     try:
-        there = {**os.environ, "TZ": "Asia/Tokyo", "LC_ALL": "C", "LANG": "C"}
-        subprocess.run((sys.executable, "-c", NOTE, str(slot), str(sleeper.pid)), check=True, env=there)
+        subprocess.run((sys.executable, "-c", note, str(slot), str(sleeper.pid)), check=True)
         assert Writers().alive(slot) == (sleeper.pid,)
     finally:
         _end(sleeper)
     assert Writers().alive(slot) == ()
 
 
-def test_the_macos_answers_are_read_and_both_are_asked_in_fixed_terms(tmp_path: Path) -> None:
-    asked: list[tuple[str, ...]] = []
-
-    def ask(argv: tuple[str, ...]) -> str:
-        asked.append(argv)
-        return MAC_SYSCTL if argv[0].endswith("sysctl") else MAC_PS
-
-    writers = Writers(ask=ask, boot_id=tmp_path / "no-proc")
-    slot = tmp_path / "slot-1"
-    slot.mkdir()
-    writers.note(slot, 4242)
-    assert (tmp_path / "slot-1.writers").read_text(encoding="utf-8") == "4242 1797000000 1796547794\n"
-    assert writers.holders(slot) == [(4242, "1796547794")]
-    assert next(argv[0] for argv in asked if argv[0].endswith("sysctl")) == "/usr/sbin/sysctl"
-
-
-def test_a_row_from_before_start_times_were_fixed_keeps_its_slot_busy_while_the_group_lives(
-    tmp_path: Path, sleeper: subprocess.Popen[bytes]
-) -> None:
+def test_a_row_noted_without_a_start_time_is_kept_while_the_group_lives(tmp_path: Path, sleeper: subprocess.Popen[bytes]) -> None:
     writers = Writers()
     slot = tmp_path / "slot-1"
     slot.mkdir()
     try:
-        boot, _ = _identity(writers, tmp_path / "probe", sleeper.pid)
-        (tmp_path / "slot-1.writers").write_text(f"{sleeper.pid} {boot} So 27 Dez 16:03:14 2026\n", encoding="utf-8")
+        writers.note(slot, sleeper.pid)
+        boot = _row(slot)[1]
+        (tmp_path / "slot-1.writers").write_text(f"{sleeper.pid} {boot} ?\n", encoding="utf-8")
         assert writers.alive(slot) == (sleeper.pid,)
     finally:
         _end(sleeper)
     assert writers.alive(slot) == ()
 
 
-def test_a_reader_that_cannot_tell_the_boot_still_sees_a_live_process(tmp_path: Path, sleeper: subprocess.Popen[bytes]) -> None:
-    slot = tmp_path / "slot-1"
-    slot.mkdir()
-    try:
-        subprocess.run((sys.executable, "-c", NOTE, str(slot), str(sleeper.pid)), check=True)
-        blind = Writers(ask=lambda _argv: "", boot_id=tmp_path / "no-proc")
-        assert blind.alive(slot) == (sleeper.pid,)
-        assert Writers().alive(slot) == (sleeper.pid,)
-    finally:
-        _end(sleeper)
-
-
-def test_a_row_noted_without_a_known_boot_is_kept_and_one_of_another_boot_is_dropped(
-    tmp_path: Path, sleeper: subprocess.Popen[bytes]
-) -> None:
+def test_a_row_whose_start_time_differs_is_a_reused_number_and_is_not_alive(tmp_path: Path, sleeper: subprocess.Popen[bytes]) -> None:
     writers = Writers()
     slot = tmp_path / "slot-1"
     slot.mkdir()
     try:
-        _, born = _identity(writers, tmp_path / "probe", sleeper.pid)
-        for unknown in ("?", "-"):
-            (tmp_path / "slot-1.writers").write_text(f"{sleeper.pid} {unknown} {born}\n", encoding="utf-8")
-            assert writers.alive(slot) == (sleeper.pid,)
+        writers.note(slot, sleeper.pid)
+        boot = _row(slot)[1]
+        (tmp_path / "slot-1.writers").write_text(f"{sleeper.pid} {boot} 1\n", encoding="utf-8")
+        assert writers.alive(slot) == ()
+    finally:
+        _end(sleeper)
+
+
+def test_a_row_of_another_boot_is_dropped_and_an_unknown_boot_is_kept(tmp_path: Path, sleeper: subprocess.Popen[bytes]) -> None:
+    writers = Writers()
+    slot = tmp_path / "slot-1"
+    slot.mkdir()
+    try:
+        writers.note(slot, sleeper.pid)
+        born = _row(slot)[2]
+        (tmp_path / "slot-1.writers").write_text(f"{sleeper.pid} ? {born}\n", encoding="utf-8")
+        assert writers.alive(slot) == (sleeper.pid,)
         (tmp_path / "slot-1.writers").write_text(f"{sleeper.pid} another-boot {born}\n", encoding="utf-8")
         assert writers.alive(slot) == ()
     finally:
@@ -114,7 +89,7 @@ def test_groups_noted_at_the_same_time_are_all_remembered(tmp_path: Path) -> Non
     writers = Writers()
     slot = tmp_path / "slot-1"
     slot.mkdir()
-    children = [subprocess.Popen(("sleep", "30"), start_new_session=True) for _ in range(8)]
+    children = [subprocess.Popen(NAP, start_new_session=True) for _ in range(8)]
     try:
         threads = [threading.Thread(target=writers.note, args=(slot, child.pid)) for child in children]
         for thread in threads:
@@ -127,35 +102,40 @@ def test_groups_noted_at_the_same_time_are_all_remembered(tmp_path: Path) -> Non
             _end(child)
 
 
-def test_a_group_is_recorded_before_ps_is_asked_about_it(tmp_path: Path, sleeper: subprocess.Popen[bytes]) -> None:
+def test_forgetting_a_group_removes_only_that_row(tmp_path: Path, sleeper: subprocess.Popen[bytes]) -> None:
+    writers = Writers()
     slot = tmp_path / "slot-1"
     slot.mkdir()
-    seen = tmp_path / "seen"
-    real = shutil.which("ps")
-
-    def ask(argv: tuple[str, ...]) -> str:
-        if argv[0] == "ps" and not seen.exists():
-            shutil.copy(tmp_path / "slot-1.writers", seen)
-        return subprocess.run((real or "ps", *argv[1:]), check=False, capture_output=True, text=True).stdout if argv[0] == "ps" else ""
-
-    writers = Writers(ask=ask)
+    other = subprocess.Popen(NAP, start_new_session=True)
     try:
         writers.note(slot, sleeper.pid)
-        assert seen.read_text(encoding="utf-8").split()[0] == str(sleeper.pid)
-        assert writers.alive(slot) == (sleeper.pid,)
+        writers.note(slot, other.pid)
+        writers.forget(slot, sleeper.pid)
+        assert writers.alive(slot) == (other.pid,)
     finally:
         _end(sleeper)
+        _end(other)
+
+
+def test_stopping_kills_the_noted_group_and_forgets_it(tmp_path: Path, sleeper: subprocess.Popen[bytes]) -> None:
+    writers = Writers()
+    slot = tmp_path / "slot-1"
+    slot.mkdir()
+    writers.note(slot, sleeper.pid)
+    assert sleeper.pid in writers.stop(slot)
+    sleeper.wait(timeout=10)
+    assert writers.holders(slot) == []
 
 
 def test_a_process_standing_in_the_slot_is_found_without_any_registry_and_stopped(tmp_path: Path) -> None:
     slot = tmp_path / "slot-1"
     slot.mkdir()
-    child = subprocess.Popen(("sleep", "30"), cwd=slot, start_new_session=True)
+    child = subprocess.Popen(NAP, cwd=slot, start_new_session=True)
     writers = Writers()
     try:
         assert child.pid in writers.strays(slot)
         assert child.pid in writers.stop(slot)
-        child.wait(timeout=5)
+        child.wait(timeout=10)
     finally:
         if child.poll() is None:
             _end(child)

@@ -3,10 +3,11 @@ from __future__ import annotations
 import argparse
 import os
 import shlex
-import subprocess
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
+
+import stream_proc
 
 from any_slot.errors import SlotError
 from any_slot.model import Config
@@ -89,7 +90,9 @@ def _run(pool: Pool, args: argparse.Namespace, env: Mapping[str, str]) -> int:
             return 0 if result.ok else 1
         case "shell":
             with pool.hold(args.name) as slot:
-                return subprocess.run([env.get("SHELL", "/bin/sh")], cwd=slot.path, env=dict(env), check=False).returncode
+                return stream_proc.completed_text(
+                    [env.get("SHELL", "/bin/sh")], cwd=slot.path, env=env, check=False, timeout=None
+                ).returncode
         case _:
             _change(pool, args)
     return 0

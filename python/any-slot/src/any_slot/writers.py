@@ -1,58 +1,32 @@
 from __future__ import annotations
 
-import calendar
 import contextlib
 import fcntl
 import os
-import re
-import signal
-import subprocess
 import threading
-import time
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import stream_proc
+
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator
+    from collections.abc import Generator
 
-__all__ = ["Ask", "Writers", "ask_process_table"]
+__all__ = ["Writers"]
 
-type Ask = Callable[[tuple[str, ...]], str]
-
-_FIXED = {"LC_ALL": "C", "LANG": "C", "TZ": "UTC"}
-_LSTART = "%a %b %d %H:%M:%S %Y"
 _UNKNOWN = "?"
-_PENDING = "?"
-_SYSCTL = ("/usr/sbin/sysctl", "/sbin/sysctl", "sysctl")
-
-
-def ask_process_table(argv: tuple[str, ...]) -> str:
-    try:
-        return subprocess.run(argv, check=False, capture_output=True, text=True, env={**os.environ, **_FIXED}).stdout
-    except OSError:
-        return ""
+_LSOF_TIMEOUT_S = 30.0
 
 
 class Writers:
-    def __init__(
-        self,
-        *,
-        ask: Ask = ask_process_table,
-        boot_id: Path = Path("/proc/sys/kernel/random/boot_id"),
-        proc_root: Path = Path("/proc"),
-    ) -> None:
-        self._ask = ask
-        self._boot_id = boot_id
+    def __init__(self, *, proc_root: Path = Path("/proc")) -> None:
         self._proc_root = proc_root
-        self._boot_known: list[str] = []
         self._threads = threading.Lock()
 
     def note(self, slot: Path, pgid: int) -> None:
+        born = stream_proc.proc_start(pgid) or _UNKNOWN
         with self._exclusive(slot):
-            self._write(slot, [*self.holders(slot), (pgid, _PENDING)])
-        born = self._born(pgid)
-        with self._exclusive(slot):
-            self._write(slot, [(pid, born if pid == pgid and noted == _PENDING else noted) for pid, noted in self.holders(slot)])
+            self._write(slot, [*[row for row in self.holders(slot) if row[0] != pgid], (pgid, born)])
 
     def forget(self, slot: Path, pgid: int) -> None:
         with self._exclusive(slot):
@@ -63,21 +37,16 @@ class Writers:
             lines = self._file(slot).read_text(encoding="utf-8").splitlines()
         except OSError:
             return []
-        now = self._boot()
-        rows = [(pid, *rest.partition(" ")) for pid, _, rest in (line.partition(" ") for line in lines)]
-        return [(int(pid), born) for pid, boot, sep, born in rows if pid.isdigit() and sep and _same_boot(boot, now)]
+        now = stream_proc.current_boot() or _UNKNOWN
+        rows = [line.split(" ", 2) for line in lines]
+        return [
+            (int(pid), born)
+            for pid, boot, born in (row for row in rows if len(row) == len(("pid", "boot", "born")))
+            if pid.isdigit() and _same_boot(boot, now)
+        ]
 
     def alive(self, slot: Path) -> tuple[int, ...]:
-        out: list[int] = []
-        for pgid, born in self.holders(slot):
-            try:
-                os.killpg(pgid, 0)
-            except (ProcessLookupError, PermissionError):
-                continue
-            now = self._born(pgid)
-            if not now or now == born or not born.isdigit():
-                out.append(pgid)
-        return tuple(out)
+        return tuple(pgid for pgid, born in self.holders(slot) if self._lives(pgid, born))
 
     def in_cwd(self, slot: Path) -> tuple[int, ...]:
         root = str(slot.resolve())
@@ -90,73 +59,54 @@ class Writers:
 
     def stop(self, slot: Path) -> tuple[int, ...]:
         groups = self.alive(slot)
-        loose = tuple(pid for pid in self.in_cwd(slot) if pid not in groups)
-        for pgid in groups:
-            with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.killpg(pgid, signal.SIGKILL)
+        rows = stream_proc.table()
+        members = [row for row in rows.values() if row.pgid in groups]
+        loose = tuple(pid for pid in self.in_cwd(slot) if pid not in {row.pid for row in members})
+        for row in members:
+            stream_proc.stop_pid(row.pid, row.start)
         for pid in loose:
-            with contextlib.suppress(ProcessLookupError, PermissionError):
-                os.kill(pid, signal.SIGKILL)
+            stream_proc.stop_pid(pid, stream_proc.proc_start(pid))
         with self._exclusive(slot):
             self._write(slot, [row for row in self.holders(slot) if row[0] not in groups])
         return (*groups, *loose)
 
-    def _cwd_proc(self, root: str) -> list[int]:
-        found: list[int] = []
-        for entry in self._proc_root.iterdir():
-            if not entry.name.isdigit():
-                continue
-            try:
-                target = str((entry / "cwd").readlink())
-            except OSError:
-                continue
-            if target == root or target.startswith(root + os.sep):
-                found.append(int(entry.name))
-        return found
+    @staticmethod
+    def _lives(pgid: int, born: str) -> bool:
+        if not stream_proc.group_alive(pgid):
+            return False
+        now = stream_proc.proc_start(pgid)
+        return now is None or born in {_UNKNOWN, now}
 
-    def _cwd_lsof(self, root: str) -> list[int]:
+    def _cwd_proc(self, root: str) -> list[int]:
+        return [pid for pid in stream_proc.table() if _inside(self._cwd_of(pid), root)]
+
+    def _cwd_of(self, pid: int) -> str:
+        try:
+            return str((self._proc_root / str(pid) / "cwd").readlink())
+        except OSError:
+            return ""
+
+    @staticmethod
+    def _cwd_lsof(root: str) -> list[int]:
+        done = stream_proc.completed_text(("lsof", "-a", "-d", "cwd", "-Fpn"), capture_output=True, check=False, timeout=_LSOF_TIMEOUT_S)
         found: list[int] = []
         pid = 0
-        for line in self._ask(("lsof", "-a", "-d", "cwd", "-Fpn")).splitlines():
+        for line in done.stdout.splitlines():
             if line.startswith("p") and line[1:].isdigit():
                 pid = int(line[1:])
-            elif line.startswith("n") and pid and (line[1:] == root or line[1:].startswith(root + os.sep)):
+            elif line.startswith("n") and pid and _inside(line[1:], root):
                 found.append(pid)
         return found
 
-    def _file(self, slot: Path) -> Path:
+    @staticmethod
+    def _file(slot: Path) -> Path:
         return slot.parent / f"{slot.name}.writers"
-
-    def _born(self, pid: int) -> str:
-        text = " ".join(self._ask(("ps", "-o", "lstart=", "-p", str(pid))).split())
-        if not text:
-            return ""
-        try:
-            return str(calendar.timegm(time.strptime(text, _LSTART)))
-        except ValueError:
-            return text.replace(" ", "_")
-
-    def _boot(self) -> str:
-        if self._boot_known:
-            return self._boot_known[0]
-        found = ""
-        try:
-            found = self._boot_id.read_text(encoding="utf-8").strip()
-        except OSError:
-            for program in _SYSCTL:
-                seen = re.search(r"sec = (\d+)", self._ask((program, "-n", "kern.boottime")))
-                if seen:
-                    found = seen.group(1)
-                    break
-        if not found:
-            return _UNKNOWN
-        self._boot_known.append(found)
-        return found
 
     def _write(self, slot: Path, rows: list[tuple[int, str]]) -> None:
         target = self._file(slot)
+        boot = stream_proc.current_boot() or _UNKNOWN
         scratch = target.with_name(f"{target.name}.{os.getpid()}.{threading.get_ident()}.tmp")
-        scratch.write_text("".join(f"{pid} {self._boot()} {born}\n" for pid, born in rows), encoding="utf-8")
+        scratch.write_text("".join(f"{pid} {boot} {born}\n" for pid, born in rows), encoding="utf-8")
         scratch.replace(target)
 
     @contextlib.contextmanager
@@ -169,5 +119,9 @@ class Writers:
                 fcntl.flock(lock, fcntl.LOCK_UN)
 
 
+def _inside(target: str, root: str) -> bool:
+    return bool(target) and (target == root or target.startswith(root + os.sep))
+
+
 def _same_boot(noted: str, now: str) -> bool:
-    return noted == now or _UNKNOWN in {noted, now} or noted == "-"
+    return noted == now or _UNKNOWN in {noted, now}

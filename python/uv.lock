@@ -1454,6 +1454,8 @@ dependencies = [
     { name = "any-lease" },
     { name = "content-digest" },
     { name = "git-porcelain" },
+    { name = "pydantic" },
+    { name = "stream-proc" },
 ]
 
 [package.dev-dependencies]
@@ -1468,6 +1470,8 @@ requires-dist = [
     { name = "any-lease", editable = "any-lease" },
     { name = "content-digest", editable = "content-digest" },
     { name = "git-porcelain", editable = "git-porcelain" },
+    { name = "pydantic", specifier = ">=2,<3" },
+    { name = "stream-proc", editable = "stream-proc" },
 ]
 
 [package.metadata.requires-dev]
