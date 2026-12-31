@@ -4,7 +4,6 @@
 @import "@shelf/ui-feature/src/feature.css" layer(legacy);
 @import "@shelf/ui-floor/src/floor.css" layer(legacy);
 @import "@shelf/ui-landing/src/landing.css" layer(legacy);
-@import "@shelf/ui-review/src/review.css" layer(legacy);
 @import "@shelf/ui-stages/src/stages.css" layer(legacy);
 @import "@shelf/ui-status/src/status.css" layer(legacy);
 @import "@shelf/ui-transcript/src/transcript.css" layer(legacy);

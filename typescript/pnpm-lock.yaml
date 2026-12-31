@@ -360,10 +360,28 @@ importers:
       '@shelf/ui-contract':
         specifier: workspace:*
         version: link:../contract
+      '@shelf/ui-kit':
+        specifier: workspace:*
+        version: link:../kit
+      '@shelf/ui-work':
+        specifier: workspace:*
+        version: link:../work
     devDependencies:
+      '@types/react':
+        specifier: ^19.0.0
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: ^19.0.0
+        version: 19.3.0(@types/react@19.3.4)
       jsdom:
         specifier: ^31.3.0
         version: 31.3.0
+      react:
+        specifier: ^19.0.0
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.0.0
+        version: 19.3.1(react@19.3.1)
       typescript:
         specifier: ^5.7.0
         version: 5.9.3

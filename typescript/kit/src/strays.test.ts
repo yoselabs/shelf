@@ -12,7 +12,6 @@ const OLD_SHEETS = [
   "floor/src/floor.css",
   "hold/src/hold.css",
   "landing/src/landing.css",
-  "review/src/review.css",
   "stages/src/stages.css",
   "status/src/status.css",
   "ticket/src/ticket.css",

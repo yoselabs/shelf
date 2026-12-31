@@ -422,7 +422,7 @@ function Workspace({
             />
           </Boundary>
         )}
-        {(view === "features" || view === "review") && <FeaturesTab view={view} features={features} goto={goto} notify={notify} />}
+        {(view === "features" || view === "review") && <FeaturesTab view={view} features={features} goto={goto} />}
         {view === "trials" && (
           <Boundary what="the Trials screen">
             <TrialsView day={day} data={data} onOpen={openRun} />

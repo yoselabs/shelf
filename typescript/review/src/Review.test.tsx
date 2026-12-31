@@ -1,0 +1,167 @@
+// @vitest-environment jsdom
+
+import type { FeatureView } from "@shelf/ui-contract/review";
+import { stage } from "@shelf/ui-kit/testing";
+import { act } from "react";
+import { expect, test, vi } from "vitest";
+import { Review, type ReviewAct, type ReviewProps } from "./Review";
+import { reviewFixture } from "./sample";
+
+const dom = stage();
+const ready: FeatureView = { ...reviewFixture, spec: { ...reviewFixture.spec, points: reviewFixture.spec.points.slice(0, 2) } };
+const sent = () => Promise.resolve({ ok: true, note: "" });
+
+const show = (view: FeatureView, over: Partial<ReviewProps> = {}) => {
+  const onAct = vi.fn((_a: ReviewAct) => sent());
+  dom.render(<Review view={view} artifactUrl={(p) => `art/${p}`} onAct={onAct} {...over} />);
+  return onAct;
+};
+const labels = () => [...document.body.querySelectorAll("button")].map((b) => b.textContent ?? "");
+
+test("a blocked feature shows no accept button, the work list first, and a picture in each folded proof", () => {
+  show(reviewFixture);
+  expect(dom.host.querySelector("h1")?.textContent).toBe(
+    "You cannot accept this feature yet. The proof of 1 promise is older than the code and 1 promise has no proof.",
+  );
+  expect(labels().some((l) => l.startsWith("Accept the feature"))).toBe(false);
+  expect([...dom.host.querySelectorAll(".k-section-title")].map((h) => h.textContent)).toEqual([
+    "Needs your eyes4",
+    "What you get2",
+    "What changed",
+    "About this feature",
+  ]);
+  const small = dom.host.querySelector<HTMLImageElement>(".k-picture[data-small] img");
+  expect(small?.alt).toContain("Run board after");
+  expect(small?.getAttribute("src")).toMatch(/^art\/data:image/);
+});
+
+test("an unfolded proof shows before beside after, other cases folded, and outputs as text", () => {
+  show(reviewFixture);
+  dom.press("A run card shows a badge");
+  const captions = [...dom.host.querySelectorAll("figcaption")].map((c) => c.textContent ?? "");
+  expect(captions[0]).toMatch(/^Before: Run board before/);
+  expect(captions[1]).toMatch(/^After: Run board after/);
+  expect(dom.host.textContent).toContain("Empty: before and after");
+  dom.press("The threshold is a setting");
+  expect(dom.host.querySelector(".k-code-block")?.textContent).toBe("cost.badge_ratio = 2.0");
+  const img = dom.host.querySelector<HTMLImageElement>(".k-picture:not([data-small]) img");
+  act(() => {
+    img?.dispatchEvent(new Event("error"));
+  });
+  expect(dom.host.textContent).toContain("This picture could not be loaded.");
+});
+
+test("accepting asks first when risks are open, then shows the receipt and the commands once accepted", async () => {
+  const onAct = show(ready);
+  dom.press("Accept the feature");
+  expect(document.body.textContent).toContain("Accept with 2 open risks?");
+  expect(onAct).not.toHaveBeenCalled();
+  act(() => [...document.body.querySelectorAll<HTMLElement>("[role=alertdialog] button")].find((b) => b.textContent === "Accept")?.click());
+  await dom.settle();
+  expect(onAct).toHaveBeenCalledWith({ kind: "accept" });
+  expect(dom.host.querySelector("h1")?.textContent).toBe("Your acceptance is sent. The factory has not confirmed it yet.");
+  expect(dom.host.textContent).toContain("Sent to the factory: your acceptance");
+  dom.render(null);
+  show({ ...ready, approved: true, merge_help: ["read this", "  git push origin a:b", "  gh pr create"] });
+  expect(dom.host.querySelector(".k-code-block")?.textContent).toBe("git push origin a:b\ngh pr create");
+  dom.render(null);
+  const calm = show({ ...ready, findings: [] });
+  dom.press("Accept the feature");
+  expect(calm).toHaveBeenCalledWith({ kind: "accept" });
+  expect(dom.host.textContent).toContain("This page cannot tell whether a reviewer looked.");
+});
+
+test("a look is confirmed with what was seen, and a comment can be removed before it is sent", async () => {
+  const look: FeatureView = {
+    ...ready,
+    spec: { revision: 1, points: [{ id: "L1", text: "It looks calm.", proof_kind: "look", status: "needs_look", evidence: [] }] },
+    evidence: {
+      tip: ready.tip,
+      items: [
+        {
+          id: "E",
+          acceptance: "L1",
+          kind: "look",
+          status: "needs_look",
+          commit: "c",
+          summary: "",
+          artifacts: [
+            { path: "clip.webm", mime: "video/webm", role: "case", label: "A clip" },
+            { path: "x.zip", mime: "application/zip", role: "case" },
+          ],
+        },
+      ],
+    },
+    findings: [],
+    merges: [],
+    review: { comments: [{ id: "c", anchor: { layer: 1, ref: "L1" }, type: "fix", text: "older words", at: 10 }], waivers: [] },
+  };
+  const onAct = show(look, { onBack: vi.fn() });
+  expect(dom.host.querySelector("video")?.getAttribute("src")).toBe("art/clip.webm");
+  expect(dom.host.textContent).toContain("x.zip: this file cannot be shown here.");
+  expect(dom.host.textContent).toContain("Nothing was merged into this feature yet.");
+  expect(dom.host.textContent).toContain("1 comment you sent back before");
+  dom.press("It is right");
+  dom.write("opened it on the phone");
+  dom.press("It is right");
+  await dom.settle();
+  expect(onAct).toHaveBeenCalledWith({ kind: "look", point: "L1", text: "opened it on the phone" });
+  dom.press("Comment");
+  dom.press("Cancel");
+  dom.press("Comment");
+  dom.write("too loud");
+  dom.press("Keep this comment");
+  expect(dom.host.textContent).toContain("About: It looks calm.");
+  dom.press("too loud");
+  dom.press("Remove");
+  expect(dom.host.textContent).not.toContain("too loud");
+});
+
+test("code opens over the page from the row that raised doubt, and a part of it can be commented", () => {
+  const onAct = show(reviewFixture);
+  dom.press("A run that fails early");
+  dom.press("Read the code");
+  const panel = document.body.querySelector("[role=dialog]");
+  expect(panel?.textContent).toContain("src/yosefactory/serve/model.py");
+  expect(panel?.querySelectorAll(".k-diff").length).toBeGreaterThan(0);
+  dom.press("Comment on this part");
+  dom.write("sort by finish time");
+  dom.press("Keep this comment");
+  expect(dom.host.textContent).toMatch(/About: src\/yosefactory\/serve\/model\.py:\d+/);
+  dom.press("Send back with 1 comment");
+  dom.press("Send it back");
+  const call = onAct.mock.calls[0]?.[0];
+  expect(call).toMatchObject({ kind: "send_back", comments: [{ type: "change", text: "sort by finish time", layer: "4" }] });
+  dom.press("Compute cost against history");
+  expect(dom.host.textContent).toContain("Commits");
+});
+
+test("a changed feature offers only the new version, and a feature with a gap says which files", () => {
+  const onLoadNew = vi.fn();
+  show(reviewFixture, { newestTip: "newer", onLoadNew });
+  expect(dom.host.querySelector("[role=alert], .k-banner")?.textContent).toContain("This feature changed since you opened it.");
+  expect(dom.host.querySelector("h1")?.textContent).toBe("You are looking at the older version, so nothing can be accepted here.");
+  expect(labels()).not.toContain("Comment");
+  dom.press("Load the new version");
+  expect(onLoadNew).toHaveBeenCalled();
+  const first = reviewFixture.merges[0];
+  const gap: FeatureView = {
+    ...reviewFixture,
+    tasks: [...reviewFixture.tasks, { key: "T9", title: "Later", state: "deferred", serves: [] }],
+    merges: first ? [{ ...first, files: first.files.map((f) => ({ ...f, adds: f.adds + 3, hunks: undefined })) }] : [],
+  };
+  dom.render(null);
+  show(gap);
+  dom.press("Part of the code could not be shown");
+  expect(dom.host.textContent).toContain("Compare these files on GitHub before you merge.");
+  expect(dom.host.textContent).toContain("Left out of this feature");
+  dom.press("Compute cost against history");
+  act(() =>
+    [...dom.host.querySelectorAll("button")]
+      .filter((b) => b.textContent === "Read the code")
+      .at(-1)
+      ?.click(),
+  );
+  dom.press(first?.files[0]?.path ?? "");
+  expect(document.body.textContent).toContain("The lines of this file were not sent.");
+});
