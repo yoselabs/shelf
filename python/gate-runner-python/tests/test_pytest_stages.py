@@ -547,6 +547,15 @@ CRASH = "import os\n\ndef test_dies():\n    os._exit(3)\n"
 
 def _passed(root: Path, monkeypatch: pytest.MonkeyPatch, suites: dict[str, str], *args: str) -> list[str]:
     (root / "pytest.ini").write_text("[pytest]\nmarkers =\n    serial: runs alone\n    quarantine: flaky\n")
+    (root / "conftest.py").write_text(
+        "import pytest\n"
+        "from gate_runner.machine_load import QuietMachine\n"
+        "from gate_runner_python.cli_budget import BudgetReruns\n"
+        "@pytest.hookimpl(trylast=True)\n"
+        "def pytest_configure(config):\n"
+        "    config.pluginmanager.unregister(name='gate-budget-reruns')\n"
+        "    config.pluginmanager.register(BudgetReruns(config, machine=QuietMachine(lambda: False)), 'gate-budget-reruns')\n"
+    )
     for name, body in suites.items():
         (root / name).mkdir()
         (root / name / f"test_{name.replace('-', '_')}.py").write_text(body)
@@ -555,7 +564,7 @@ def _passed(root: Path, monkeypatch: pytest.MonkeyPatch, suites: dict[str, str],
     monkeypatch.setenv("GATE_RUNNER_PASSED", str(report))
     for name in [n for n in os.environ if n == "GATE_RUNNER_FULL"]:
         monkeypatch.delenv(name)
-    assert main(["run", "--nice", "0", *(args or ("--workers", "1")), *sorted(suites)]) == 1
+    assert main(["run", "--nice", "0", *(args or ("--workers", "1")), *sorted(suites)], machine=QuietMachine(lambda: False)) == 1
     return report.read_text(encoding="utf-8").split() if report.is_file() else []
 
 
@@ -626,7 +635,7 @@ def test_a_killed_pytest_keeps_completed_suites_only(project: Callable[..., Path
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
     report = root / "passed"
     monkeypatch.setenv("GATE_RUNNER_PASSED", str(report))
-    assert main(["run", "--workers", "1", "--nice", "0", "."]) == 1
+    assert main(["run", "--workers", "1", "--nice", "0", "."], machine=QuietMachine(lambda: False)) == 1
     assert report.read_text().splitlines() == []
     assert (
         main(
@@ -640,7 +649,8 @@ def test_a_killed_pytest_keeps_completed_suites_only(project: Callable[..., Path
                 "test_b.py",
                 "test_c.py",
                 "test_d.py",
-            ]
+            ],
+            machine=QuietMachine(lambda: False),
         )
         == 1
     )
