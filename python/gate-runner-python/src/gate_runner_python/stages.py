@@ -2,29 +2,36 @@ from __future__ import annotations
 
 import json
 import re
-import sys
+import subprocess
 import tempfile
 from contextlib import contextmanager, nullcontext
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import TYPE_CHECKING, Literal
+from typing import TYPE_CHECKING
 
 from child_env import NotFound, find
 from gate_runner import machine_history
 from gate_runner.git_env import without_git_location
+from gate_runner.machine_load import QuietMachine
 from gate_runner.plan import Resources, detect, pool_decision, serial_slot
 from gate_runner.plan import limiter as pool_line
 from gate_runner.plan import workers as plan_workers
-from gate_runner.pool_claims import Pool, cpu_activity, reserve
+from gate_runner.pool_claims import Pool, PoolMeasurements, cpu_activity, reserve
+from gate_runner.suite_results import not_judged
 from stream_proc import run as run_process
 
-from gate_runner_python._toml import items, strs, table
+from gate_runner_python._toml import items, strs
 from gate_runner_python.forward import Forward
+from gate_runner_python.stage_io import read_outcomes, say
+from gate_runner_python.stage_recovery import StageRecovery
+from gate_runner_python.stage_types import Stage, stage_ok
 from gate_runner_python.suite_selection import discover_test_files, empty_suites, explicit_filter
 from gate_runner_python.toolchain import argv
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Mapping, Sequence
+
+    from stream_proc import Result
 
 __all__ = ["RELEASE_CAP", "STAGE_IDLE_S", "STAGE_STALL_S", "Outcome", "Stage", "failed_suites", "run_tests"]
 
@@ -44,14 +51,6 @@ _STAGES: tuple[tuple[str, bool], ...] = (("parallel", False), ("serial", True), 
 
 
 @dataclass(frozen=True)
-class Stage:
-    name: str
-    returncode: int | None
-    seconds: float
-    stopped: Literal["wall", "idle", "stall", "stopped", "rss"] | None
-
-
-@dataclass(frozen=True)
 class Outcome:
     stages: tuple[Stage, ...]
     tests: int = 0
@@ -59,19 +58,23 @@ class Outcome:
     passed: tuple[str, ...] = ()
     failed: tuple[str, ...] = ()
     untrusted: tuple[str, ...] = ()
+    not_judged: tuple[str, ...] = ()
+    unfinished: tuple[str, ...] = ()
     empty: tuple[str, ...] = ()
+    recovered: tuple[str, ...] = ()
 
     @property
     def ok(self) -> bool:
-        return not self.empty and not self.untrusted and all(_ok(stage) for stage in self.stages if stage.name != "quarantine")
+        return (
+            not self.empty
+            and not self.untrusted
+            and not self.unfinished
+            and all(stage_ok(stage) for stage in self.stages if stage.name != "quarantine")
+        )
 
     @property
     def quarantined_failed(self) -> bool:
-        return any(not _ok(stage) for stage in self.stages if stage.name == "quarantine")
-
-
-def _ok(stage: Stage) -> bool:
-    return stage.stopped is None and stage.returncode in (0, _NO_TESTS)
+        return any(not stage_ok(stage) for stage in self.stages if stage.name == "quarantine")
 
 
 def _niced(cmd: list[str], nice: int, env: Mapping[str, str]) -> list[str]:
@@ -91,13 +94,6 @@ def _read(path: str) -> dict[str, float]:
         return {}
 
 
-def _outcomes(path: str) -> dict[str, object] | None:
-    try:
-        return table(json.loads(Path(path).read_text(encoding="utf-8")))
-    except FileNotFoundError:
-        return None
-
-
 def _selected(found: Mapping[str, object] | None) -> int:
     count = found.get("selected") if found is not None else None
     return count if isinstance(count, int) else 0
@@ -111,6 +107,14 @@ def _bad_files(found: Mapping[str, object] | None, returncode: int | None) -> li
     if not found.get("clean") or not allowed or (returncode in {1, _INTERRUPTED} and not bad):
         return None
     return bad
+
+
+def _untrusted(stage: Stage, outcomes: dict[str, object] | None) -> bool:
+    if stage.stopped:
+        return False
+    if outcomes is None or _bad_files(outcomes, stage.returncode) is None or outcomes.get("closed") is not True:
+        return True
+    return stage.returncode in {0, _NO_TESTS} and outcomes.get("complete") is not True and outcomes.get("collect_only") is not True
 
 
 def _passed(paths: Sequence[str], cwd: Path, bad: Sequence[Path]) -> tuple[str, ...]:
@@ -144,7 +148,7 @@ def _size(paths: Sequence[str], cwd: Path) -> int:
 
 
 def _lanes(path: str) -> tuple[set[str], tuple[str, ...] | None]:
-    found = _outcomes(path)
+    found = read_outcomes(path)
     if found is None or not isinstance(found.get("lanes"), list):
         return {name for name, alone in _STAGES if alone}, None
     return set(strs(found.get("lanes"))), strs(found.get("deferred")) if "deferred" in found else None
@@ -179,9 +183,9 @@ def _sized_pool(
         yield Pool(1, Resources(1, 0), env)
         return
 
-    def say(message: str) -> None:
+    def announce(message: str) -> None:
         if on_output is None:
-            _say(message)
+            say(message)
         else:
             on_output(message + "\n")
 
@@ -195,21 +199,16 @@ def _sized_pool(
     def size(resources: Resources) -> int:
         return plan_workers(count, resources, **bounds(resources))
 
-    with reserve(detect(), env, size, say, activity=activity) as pool:
+    with reserve(detect(), env, size, announce, measurements=PoolMeasurements(activity)) as pool:
         sizing = bounds(pool.resources)
         _record_pool(env, pool_decision(count, pool.resources, **sizing))
-        say(pool_line(count, pool.resources, **sizing))
+        announce(pool_line(count, pool.resources, **sizing))
         yield pool
 
 
 def _record_pool(env: Mapping[str, str], decision: Mapping[str, object]) -> None:
     if unwritten := machine_history.record_pool(env, decision):
-        _say(f"could not record pool in {env.get('GATE_DETAIL_DIR')}: {unwritten.error}")
-
-
-def _say(line: str) -> None:
-    sys.stderr.write(f"gate-runner: {line}\n")
-    sys.stderr.flush()
+        say(f"could not record pool in {env.get('GATE_DETAIL_DIR')}: {unwritten.error}")
 
 
 @dataclass
@@ -221,7 +220,11 @@ class _Results:
     tests: int = 0
     incomplete: set[str] = field(default_factory=set)
     untrusted: set[str] = field(default_factory=set)
+    not_judged: set[str] = field(default_factory=set)
+    unfinished: set[str] = field(default_factory=set)
     selected: set[str] = field(default_factory=set)
+    recovered: set[str] = field(default_factory=set)
+    collect_only: bool = False
 
     def reporting(self, path: Path, paths: Sequence[str], cwd: Path) -> str:
         suites = {name: str((cwd / name).resolve()) for name in paths}
@@ -229,13 +232,23 @@ class _Results:
             {"passed": str(path), "suites": suites, "blocked": list(map(str, self.bad)) if self.judged else list(suites.values())}
         )
 
-    def record(self, stage: Stage, folder: str, output: Callable[[str], None] | None) -> tuple[set[str], bool]:
+    def _absorb(self, outcomes: dict[str, object] | None) -> None:
+        found = outcomes or {}
+        self.collect_only = self.collect_only or found.get("collect_only") is True
+        self.tests += _selected(outcomes)
+        self.not_judged.update(strs(found.get("not_judged")))
+        self.unfinished.update(strs(found.get("unfinished")))
+        self.selected.update(strs(found.get("selected_files")))
+        self.recovered.update(strs(found.get("recovered")))
+
+    def record(self, stage: Stage, folder: str, output: Callable[[str], None] | None, env: Mapping[str, str]) -> tuple[set[str], bool]:
         self.seconds.update(_read(f"{folder}/{stage.name}.json"))
         seen, deferred = _lanes(f"{folder}/{stage.name}.lanes.json")
-        outcomes = _outcomes(f"{folder}/{stage.name}.outcomes.json")
-        self.tests += _selected(outcomes)
-        self.selected.update(strs(outcomes.get("selected_files")) if outcomes is not None else ())
-        if not stage.stopped and (_bad_files(outcomes, stage.returncode) is None or outcomes is None or outcomes.get("closed") is not True):
+        outcomes = read_outcomes(f"{folder}/{stage.name}.outcomes.json")
+        self._absorb(outcomes)
+        if self.collect_only:
+            not_judged(env, "collection only: no tests executed")
+        if _untrusted(stage, outcomes):
             self.untrusted.add(stage.name)
         if not (
             stage.stopped is None
@@ -246,14 +259,14 @@ class _Results:
             and outcomes.get("closed") is True
             and outcomes.get("maxfail") is False
         ):
-            manifest = _outcomes(f"{folder}/{stage.name}.lanes.json")
+            manifest = read_outcomes(f"{folder}/{stage.name}.lanes.json")
             remaining = strs(manifest.get("remaining")) if manifest is not None else ()
             self.incomplete.update(remaining or ("",))
         if stage.name == "quarantine":
             return seen, False
         self.failed.update(strs(outcomes.get("failed")) if outcomes is not None else ())
         found = None if stage.stopped else _bad_files(outcomes, stage.returncode)
-        self.judged = self.judged and found is not None
+        self.judged = self.judged and found is not None and not self.collect_only
         self.bad += found or []
         if outcomes is None or outcomes.get("maxfail") is not True:
             return seen, False
@@ -266,9 +279,9 @@ class _Results:
 
     def outcome(self, stages: list[Stage], paths: Sequence[str], cwd: Path, manual: Sequence[str]) -> Outcome:
         empty = empty_suites(paths, cwd, self.selected)
-        rejected = empty if not self.incomplete and not self.untrusted and not explicit_filter(manual) else ()
+        rejected = empty if not self.collect_only and not self.incomplete and not self.untrusted and not explicit_filter(manual) else ()
         for path in rejected:
-            _say(
+            say(
                 f"{path}: test files but selected zero tests across all lanes; "
                 "check pytest addopts, PYTEST_ADDOPTS and collection hooks; no suite receipt recorded"
             )
@@ -276,22 +289,29 @@ class _Results:
             tuple(stages),
             self.tests,
             self.seconds,
-            tuple(path for path in _passed(paths, cwd, self.bad) if path not in empty) if self.judged else (),
+            tuple(path for path in _passed(paths, cwd, self.bad) if path not in empty) if self.judged and not self.not_judged else (),
             tuple(sorted(self.failed)),
             tuple(sorted(self.untrusted)),
-            rejected,
+            not_judged=tuple(sorted(self.not_judged)),
+            unfinished=tuple(sorted(self.unfinished)),
+            empty=rejected,
+            recovered=tuple(sorted(self.recovered)),
         )
 
     def save_retry(self, retry: Path, paths: Sequence[str], cwd: Path) -> None:
         retry.parent.mkdir(parents=True, exist_ok=True)
         blocked = failed_suites(paths, cwd, sorted(self.incomplete))
         failures = failed_suites(paths, cwd, sorted(self.failed))
-        kept = {path: ids for path, ids in failures.items() if path not in blocked and "" not in self.incomplete and not self.untrusted}
+        kept = {
+            path: ids
+            for path, ids in failures.items()
+            if path not in blocked and "" not in self.incomplete and not self.untrusted and not self.not_judged and not self.unfinished
+        }
         retry.write_text(json.dumps(kept), encoding="utf-8")
 
 
 def _retry_paths(paths: Sequence[str], retry: Path | None) -> list[str]:
-    prior = _outcomes(str(retry)) if retry is not None else None
+    prior = read_outcomes(str(retry)) if retry is not None else None
     return [
         node
         for path in paths
@@ -319,10 +339,12 @@ def run_tests(
     grow_to: int | None = None,
     command: Sequence[str] | None = None,
     activity: Callable[[Path], float] = cpu_activity,
+    execute: Callable[..., Result] = run_process,
+    machine: QuietMachine | None = None,
+    rerun: Callable[..., subprocess.CompletedProcess[str]] = subprocess.run,
 ) -> Outcome:
     env = {k: v for k, v in without_git_location(env).items() if k != "PYTHONDONTWRITEBYTECODE"}
-    retry_name = env.pop("BLUEPRINT_RELEASE_RETRY", None)
-    retry = Path(retry_name) if retry_name else None
+    retry = Path(retry_name) if (retry_name := env.pop("BLUEPRINT_RELEASE_RETRY", None)) else None
     selected = _retry_paths(paths, retry)
     if retry is not None:
         retry.unlink(missing_ok=True)
@@ -348,6 +370,7 @@ def run_tests(
                 f"--gate-runner-durations={scratch}/{name}.json",
                 f"--gate-runner-outcomes={scratch}/{name}.outcomes.json",
                 f"--gate-runner-lanes={scratch}/{name}.lanes.json",
+                f"--gate-budget-results={scratch}/{name}.budget.json",
                 *extra,
             ]
             if pool.workers > 1 and not alone and not any(word == "-n" or word.startswith(("-n", "--numprocesses")) for word in extra):
@@ -355,9 +378,9 @@ def run_tests(
             if progress is not None:
                 cmd.append(f"--gate-runner-progress={results.reporting(progress, paths, cwd)}")
             forward = None if on_output is None else Forward(on_output)
-            slot = serial_slot(env=env, label=f"gate in {cwd}: {name}", say=_say) if alone else nullcontext(env)
+            slot = serial_slot(env=env, label=f"gate in {cwd}: {name}", say=say) if alone else nullcontext(env)
             with slot as child:
-                result = run_process(
+                result = execute(
                     _niced([*cmd, *selected], nice, child),
                     cwd=cwd,
                     env=child,
@@ -369,11 +392,13 @@ def run_tests(
                 )
             if forward is not None:
                 forward.close()
-            stages.append(Stage(name, result.returncode, result.secs, result.timed_out))
-            seen, early = results.record(stages[-1], scratch, on_output)
+            stage = Stage(name, result.returncode, result.secs, result.timed_out)
+            stage = StageRecovery(cmd, cwd, env, machine if machine is not None else QuietMachine(), rerun).recover(stage, scratch)
+            stages.append(stage)
+            seen, early = results.record(stages[-1], scratch, on_output, env)
             if name == "parallel":
                 lanes = seen
-            if early or (result.timed_out and name == "parallel"):
+            if early or (stage.stopped and name == "parallel"):
                 break
         if retry is not None:
             results.save_retry(retry, paths, cwd)

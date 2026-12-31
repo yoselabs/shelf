@@ -66,6 +66,7 @@ sqlite-store = { workspace = true }
 content-digest = { workspace = true }
 any-objectstore = { workspace = true }
 any-tracker = { workspace = true }
+any-ticket-loop = { workspace = true }
 any-outbox = { workspace = true }
 any-document-store = { workspace = true }
 any-drain = { workspace = true }
@@ -77,10 +78,16 @@ any-repo-detect = { workspace = true }
 factory-ui = { workspace = true }
 any-stall = { workspace = true }
 any-budget = { workspace = true }
+any-proof = { workspace = true }
 any-route = { workspace = true }
 any-usage = { workspace = true }
 any-machine = { workspace = true }
 any-fence = { workspace = true }
+any-slot = { workspace = true }
+# any-land composes any-proc, git-porcelain, process-lock and jsonl-log.
+any-land = { workspace = true }
+git-porcelain = { workspace = true }
+jsonl-log = { workspace = true }
 beads-client = { workspace = true }
 app-dirs = { workspace = true }
 verb-cli = { workspace = true }
@@ -219,6 +226,7 @@ testpaths = [
     "content-digest/tests",
     "any-objectstore/tests",
     "any-tracker/tests",
+    "any-ticket-loop/tests",
     "any-outbox/tests",
     "any-document-store/tests",
     "any-drain/tests",
@@ -230,10 +238,13 @@ testpaths = [
     "factory-ui/tests",
     "any-stall/tests",
     "any-budget/tests",
+    "any-proof/tests",
     "any-route/tests",
     "any-usage/tests",
     "any-machine/tests",
     "any-fence/tests",
+    "any-slot/tests",
+    "any-land/tests",
     "convert-md/tests",
     "dom-schema/tests",
     "duckdb-sidecar/tests",
@@ -364,6 +375,7 @@ root_packages = [
     "content_digest",
     "any_objectstore",
     "any_tracker",
+    "any_ticket_loop",
     "any_outbox",
     "any_document_store",
     "any_drain",
@@ -375,6 +387,7 @@ root_packages = [
     "factory_ui",
     "any_stall",
     "any_budget",
+    "any_proof",
     "any_route",
     "any_usage",
     "any_machine",
@@ -449,6 +462,8 @@ root_packages = [
     "sqlite_backup",
     "any_workflow",
     "any_sandbox",
+    "any_slot",
+    "any_land",
     "sqlite_journal",
     "sqlite_resource",
     "sqlite_sidecar",
@@ -496,6 +511,7 @@ source_modules = [
     "content_digest",
     "any_objectstore",
     "any_tracker",
+    "any_ticket_loop",
     "any_outbox",
     "any_document_store",
     "any_drain",
@@ -507,6 +523,7 @@ source_modules = [
     "factory_ui",
     "any_stall",
     "any_budget",
+    "any_proof",
     "any_route",
     "any_usage",
     "any_machine",
@@ -581,6 +598,8 @@ source_modules = [
     "sqlite_backup",
     "any_workflow",
     "any_sandbox",
+    "any_slot",
+    "any_land",
     "sqlite_journal",
     "sqlite_resource",
     "sqlite_sidecar",
@@ -687,14 +706,18 @@ spell-paths = [
     "../typescript/contract",
     "../typescript/cost",
     "../typescript/factory",
+    "../typescript/feature",
     "../typescript/floor",
     "../typescript/hold",
+    "../typescript/kit",
     "../typescript/landing",
+    "../typescript/review",
     "../typescript/stages",
     "../typescript/status",
     "../typescript/ticket",
     "../typescript/timeline",
     "../typescript/transcript",
+    "../typescript/work",
 ]
 steps = ["tag-check", "arch-scans"]
 # `just preflight` adds the whole-repo rule scans to the quick steps: a rule only the gate shows lands in about a minute (the scans are no pytest test).
@@ -788,7 +811,7 @@ repo-tests = "tests"
     "tools/test_budget/*",
 ]
 "test_adr_distillation.py" = ["docs/*"]
-"test_hermetic_gate_env.py" = ["conftest.py"]
+"test_hermetic_gate_env.py" = ["conftest.py", "gate-runner-python/*"]
 "test_api_surface.py" = ["README.md", "*/README.md", "*/src/*", "tools/*"]
 "test_one_gate_per_tree.py" = [".config/*", "blueprint/src/*", "gate-runner-python/src/*"]
 "test_arch_atomic_writes.py" = ["!*", "!tools/*", "any-arch/src/*", "tools/scan_rules/arch_tests.py", "tools/scan_rules/*", "!*/src/*"]
@@ -1505,6 +1528,7 @@ ancestors = [
     "content_digest",
     "any_objectstore",
     "any_tracker",
+    "any_ticket_loop",
     "any_outbox",
     "any_document_store",
     "any_drain",
@@ -1516,6 +1540,7 @@ ancestors = [
     "factory_ui",
     "any_stall",
     "any_budget",
+    "any_proof",
     "any_route",
     "any_usage",
     "any_machine",
@@ -1590,6 +1615,8 @@ ancestors = [
     "sqlite_backup",
     "any_workflow",
     "any_sandbox",
+    "any_slot",
+    "any_land",
     "sqlite_journal",
     "sqlite_resource",
     "sqlite_sidecar",

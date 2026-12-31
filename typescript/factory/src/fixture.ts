@@ -216,7 +216,7 @@ export const slots: FloorSlot[] = [
     name: "slot-1",
     lane: "claude",
     state: "running",
-    ticket: { id: "T-101", title: "Add retry cap to outbox" },
+    ticket: { id: "T-101", title: "Add retry cap to outbox", feature: "Retry cap on the outbox" },
     doing: "gate · attempt 2",
     since: T0 - 130,
   },
@@ -315,8 +315,6 @@ export const lanes: CapacityLane[] = [
     statusAt: T0 - 300,
   },
 ];
-
-export const waitingRuns = [{ wakeAt: T0 + 3000, plan: "claude-max" }];
 
 export const stagesDemo: Stage[] = [
   { id: "proof", label: "Proof", state: "done", attempts: 1, ms: 41_000, cost: 0.09, proof: { before: true, after: true } },

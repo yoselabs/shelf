@@ -1,14 +1,16 @@
 from __future__ import annotations
 
-import json
 import os
 import time
+from contextlib import ExitStack
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
 from any_lease import Held, Leases, LeaseTimeoutError, Waiting
+from process_lock import pid_namespace
 from stream_proc import alive
 
+from gate_runner.queue_ticket import publish
 from gate_runner.slot_queue import order
 
 if TYPE_CHECKING:
@@ -32,7 +34,7 @@ def _attempt(leases: Leases, request: GateAdmission, ticket: Path) -> Held | Lea
     if claim is None:
         return None
     with claim:
-        waiting = order(queue, now=time.time(), alive=alive)
+        waiting = order(queue, now=time.time(), alive=alive, namespace=pid_namespace())
         if waiting and waiting[0] != ticket:
             return None
         try:
@@ -55,9 +57,22 @@ def acquire(
     began = time.monotonic()
     held: Held | None = None
     waited = False
-    if request.priority:
-        ticket.write_text(json.dumps({"pid": os.getpid(), "created": time.time(), "seconds": 0, "background": False, "priority": True}))
+    pending = ExitStack()
     try:
+        if request.priority:
+            pending.enter_context(
+                publish(
+                    ticket,
+                    {
+                        "pid": os.getpid(),
+                        "ns": pid_namespace(),
+                        "created": time.time(),
+                        "seconds": 0,
+                        "background": False,
+                        "priority": True,
+                    },
+                )
+            )
         while True:
             attempt = _attempt(leases, request, ticket)
             if isinstance(attempt, Held):
@@ -74,10 +89,9 @@ def acquire(
                 raise LeaseTimeoutError(name, request.limit.units, occupants)
             time.sleep(min(poll, timeout - elapsed))
     finally:
-        if request.priority:
-            try:
-                ticket.unlink()
-            except OSError:
-                if held is not None:
-                    held.release()
-                raise
+        try:
+            pending.close()
+        except OSError:
+            if held is not None:
+                held.release()
+            raise

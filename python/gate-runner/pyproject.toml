@@ -1,6 +1,6 @@
 [project]
 name = "gate-runner"
-version = "0.23.0"
+version = "0.24.0"
 description = "Stop re-running what already passed: green results remembered under a key of exactly what they ran on, the units left run through a stack's runner under a lease and limits that stop a hang."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]
@@ -9,18 +9,22 @@ license = "Apache-2.0"
 dependencies = [
     "any-agent-session>=0.2.0,<1",
     "any-lease>=0.7.0,<1",
+    "async-scope>=0.7.0,<1",
     "atomic-io>=0.6.0,<1",
     "child-env>=0.6.0,<1",
     "content-digest>=0.5.0,<1",
+    "process-lock>=0.9.0,<1",
     "stream-proc>=0.25.0,<1",
 ]
 
 [tool.uv.sources]
 any-agent-session = { workspace = true }
 any-lease = { workspace = true }
+async-scope = { workspace = true }
 atomic-io = { workspace = true }
 child-env = { workspace = true }
 content-digest = { workspace = true }
+process-lock = { workspace = true }
 stream-proc = { workspace = true }
 
 [dependency-groups]

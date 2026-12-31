@@ -1,0 +1,9 @@
+@layer legacy, kit, screen;
+@import "./theme.css" layer(legacy);
+@import "@shelf/ui-briefing/src/briefing.css" layer(legacy);
+@import "@shelf/ui-feature/src/feature.css" layer(legacy);
+@import "@shelf/ui-floor/src/floor.css" layer(legacy);
+@import "@shelf/ui-landing/src/landing.css" layer(legacy);
+@import "@shelf/ui-stages/src/stages.css" layer(legacy);
+@import "@shelf/ui-status/src/status.css" layer(legacy);
+@import "@shelf/ui-transcript/src/transcript.css" layer(legacy);

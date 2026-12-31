@@ -37,3 +37,14 @@ test("only http(s) links are drawn", () => {
   const hrefs = [...el.querySelectorAll("a")].map((a) => a.getAttribute("href"));
   expect(hrefs).toEqual(["https://github.com/x/y/pull/40"]);
 });
+
+test("mounting twice on one element and updating twice never stacks", () => {
+  const el = document.createElement("div");
+  const v = ticket(el, t);
+  const once = el.innerHTML;
+  ticket(el, t);
+  expect(el.innerHTML).toBe(once);
+  v.update(t);
+  v.update(t);
+  expect(el.innerHTML).toBe(once);
+});

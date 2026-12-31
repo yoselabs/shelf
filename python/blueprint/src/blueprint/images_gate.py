@@ -2,16 +2,19 @@ from __future__ import annotations
 
 import re
 import shlex
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, Protocol
 
 from blueprint import gate_py
 from blueprint.gate_step import RENDERED_HEADER, Part, Step
 from blueprint.profile import detect_stacks
 
 if TYPE_CHECKING:
+    import subprocess
+    from collections.abc import Iterable
     from pathlib import Path
 
     from blueprint.config import GateConfig
+    from blueprint.model import Context
 
 STEP = "images"
 _DOCKERFILES = "'*Dockerfile' '*Dockerfile.*' '*Containerfile'"
@@ -20,6 +23,10 @@ _BUILD_CHECK = (
     'while IFS= read -r -d "" f; do ctx=$({engine} blueprint.image_placement "$f") || {{ rc=1; continue; }}; '
     'docker build --check -f "$f" "$ctx" || rc=1; done < <({files})'
 )
+
+
+class ComposeRunner(Protocol):
+    def __call__(self, *argv: str, timeout: float) -> subprocess.CompletedProcess[str] | None: ...
 
 
 def part(repo: Path, *, settings: GateConfig | None = None) -> Part | None:
@@ -59,6 +66,22 @@ def part(repo: Path, *, settings: GateConfig | None = None) -> Part | None:
 
 def _flag(repo: Path, tool: str, flag: str, rel: str) -> str:
     return f"{tool} {flag} {rel}" if (repo / rel).is_file() else tool
+
+
+def format_written(ctx: Context, paths: Iterable[str], *, execute: ComposeRunner | None = None) -> str:
+    files = sorted(name for name in paths if re.search(r"compose[^/]*\.ya?ml$", name) and ctx.path(name).is_file())
+    if not files:
+        return ""
+    for name in files:
+        path = ctx.path(name)
+        if path.is_symlink() or not path.resolve().is_relative_to(ctx.repo.resolve()):
+            return f"{name}: refusing Compose formatting through a symlink or outside the repository"
+    argv = shlex.split(_flag(ctx.repo, "yamlfmt", "-conf", ".config/yamlfmt.yaml"))
+    run = ctx.run_fresh if execute is None else execute
+    done = run(*argv, *files, timeout=60)
+    if done is None:
+        return "yamlfmt could not run; install the images tools with just tools"
+    return "" if done.returncode == 0 else f"yamlfmt failed: {done.stderr or done.stdout or str(done.returncode)}"
 
 
 def _dockerfile_lines(repo: Path, gate: GateConfig) -> list[str]:

@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import importlib
 import json
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -8,6 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 
 from gate_runner_python._toml import strs, table
+from gate_runner_python.retry_state import RETRY_ERROR, RETRY_NOT_JUDGED, RETRY_PASSED, RETRY_RECOVERED, RETRY_UNFINISHED
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -43,7 +43,10 @@ def pytest_collection_modifyitems(config: Config, items: list[pytest.Item]) -> N
         pending = set(LANES) if lane == "parallel" else ({"quarantine"} if lane == "serial" else set())
         deferred = sorted({str(item.path) for item in items if lane_of(item) in pending})
         remaining = [item.nodeid for item in items if lane is None or lane_of(item) in pending | {lane}]
-        Path(path).write_text(json.dumps({"lanes": seen, "deferred": deferred, "remaining": remaining}), encoding="utf-8")
+        selected = [item.nodeid for item in items if lane is None or lane_of(item) == lane]
+        Path(path).write_text(
+            json.dumps({"lanes": seen, "deferred": deferred, "remaining": remaining, "selected": selected}), encoding="utf-8"
+        )
     if lane:
         kept = [item for item in items if lane_of(item) == lane]
         dropped = [item for item in items if lane_of(item) != lane]
@@ -103,6 +106,8 @@ class Outcomes:
         if report.when == "teardown":
             self.finished.add(report.nodeid)
         if any(name == "cpu_budget_overrun" for name, _ in report.user_properties):
+            self.cpu_pending.add(report.nodeid)
+        if any(name == "gate_unfinished" for name, _ in report.user_properties):
             self.cpu_pending.add(report.nodeid)
         if report.failed:
             self._fail(report.nodeid)
@@ -164,16 +169,18 @@ class Outcomes:
         if hasattr(session.config, "workerinput"):
             return
         self.selected_files.update(str(item.path) for item in session.items)
-        budget = importlib.import_module("gate_runner_python.cli_budget")
-        if self.config.stash.get(budget.RETRY_ERROR, False):
+        if self.config.stash.get(RETRY_ERROR, False):
             self.clean = False
-        resolved = self.config.stash.get(budget.RETRY_PASSED, set())
+        resolved: set[str] = self.config.stash.get(RETRY_PASSED, set[str]())
+        not_judged: set[str] = self.config.stash.get(RETRY_NOT_JUDGED, set[str]())
+        self.failed.difference_update(resolved | not_judged)
+        self.finished.update(resolved)
         self.cpu_pending.difference_update(resolved)
         for nodeid in resolved:
             if isinstance(nodeid, str):
                 self._progress(nodeid)
         self.selected.update(item.nodeid for item in session.items)
-        bad = self.failed | (self.selected - self.finished)
+        bad = self.failed | (self.selected - self.finished) | not_judged
         files = sorted({str(self.root / nodeid.split("::")[0]) for nodeid in bad})
         self.path.write_text(
             json.dumps(
@@ -183,7 +190,11 @@ class Outcomes:
                     "selected": len(self.selected),
                     "selected_files": sorted(self.selected_files),
                     "complete": not (self.selected - self.finished),
+                    "collect_only": self.config.getoption("collectonly"),
                     "failed": sorted(self.failed),
+                    "not_judged": sorted(not_judged),
+                    "unfinished": sorted(self.config.stash.get(RETRY_UNFINISHED, set())),
+                    "recovered": sorted(self.config.stash.get(RETRY_RECOVERED, set())),
                     "maxfail": bool(session.config.option.maxfail and session.testsfailed >= session.config.option.maxfail),
                 }
             ),

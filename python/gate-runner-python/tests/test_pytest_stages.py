@@ -10,24 +10,40 @@ from concurrent.futures import ThreadPoolExecutor
 from concurrent.futures import TimeoutError as FutureTimeoutError
 from contextlib import nullcontext
 from pathlib import Path
-from types import SimpleNamespace
 from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
 from gate_runner import Receipts, gate_lease
 from gate_runner.cli import main as gate_main
+from gate_runner.cpu_activity import CpuActivity
+from gate_runner.machine_load import QuietMachine
 from gate_runner.runlog import RunLog
 from gate_runner.runner import RUNNER_IDLE_S
 from gate_runner_python import stages as run_module
 from gate_runner_python.cli import main
 from gate_runner_python.stages import run_tests
+from stream_proc import Result
 
 if TYPE_CHECKING:
     from collections.abc import Callable
 
 _LOWEST_PRIORITY = 19
 pytestmark = pytest.mark.usefixtures("_available_resources", "_private_gate_history")
+
+
+def test_lanes_plugin_starts_with_warnings_as_errors(tmp_path: Path) -> None:
+    test = tmp_path / "test_ok.py"
+    test.write_text("def test_ok():\n    assert True\n", encoding="utf-8")
+    done = subprocess.run(
+        [sys.executable, "-m", "pytest", "-W", "error", "-p", "gate_runner_python.lanes_plugin", str(test)],
+        cwd=tmp_path,
+        env={**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1", "PYTEST_ADDOPTS": ""},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
 
 
 @pytest.mark.parametrize(
@@ -159,7 +175,13 @@ def _unavailable_activity(cache: Path) -> float:
 
 
 def _run(root: Path, *paths: str, **kw: object):
-    return run_tests(list(paths) or ["."], cwd=root, activity=_unavailable_activity, **{"env": os.environ, **kw})  # type: ignore[arg-type]
+    quiet = _quiet_machine()
+    return run_tests(list(paths) or ["."], cwd=root, activity=_unavailable_activity, **{"env": os.environ, "machine": quiet, **kw})  # type: ignore[arg-type]
+
+
+def _quiet_machine() -> QuietMachine:
+    readings = iter([CpuActivity(0, 0, 0, 4), CpuActivity(0, 10, 0, 4)] * 10)
+    return QuietMachine(probe=lambda: False, read=readings.__next__)
 
 
 def test_passing_tests_make_an_ok_outcome(project: Callable[..., Path]) -> None:
@@ -269,12 +291,32 @@ def test_stall_never_awards_a_pass_even_with_a_zero_exit_code() -> None:
     assert outcome.passed == ()
 
 
+@pytest.mark.parametrize("lane", ["parallel", "serial", "quarantine"])
+def test_an_unfinished_overloaded_test_blocks_every_lane(lane: str) -> None:
+    outcome = run_module.Outcome((run_module.Stage(lane, 1, 0.0, None),), unfinished=("test_subject.py::test_cut_off",))
+    assert not outcome.ok
+
+
 def test_failed_ids_survive_the_stage_report(project: Callable[..., Path]) -> None:
     root = project(a="def test_a():\n    pass\n", b="def test_b():\n    assert False\n")
     outcome = _run(root, "test_a.py", "test_b.py", env={**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"})
     assert not outcome.ok
     assert outcome.passed == ("test_a.py",)
     assert outcome.failed == ("test_b.py::test_b",)
+
+
+def test_a_successful_pytest_exit_with_unfinished_tests_is_untrusted(project: Callable[..., Path]) -> None:
+    root = project(a="def test_first():\n    pass\ndef test_later():\n    pass\n")
+    (root / "conftest.py").write_text(
+        "def pytest_runtestloop(session):\n"
+        "    session.items[0].ihook.pytest_runtest_protocol(item=session.items[0], nextitem=None)\n"
+        "    return True\n"
+    )
+    outcome = _run(root, "test_a.py")
+    assert outcome.stages[0].returncode == 0
+    assert not outcome.ok
+    assert outcome.untrusted == ("parallel",)
+    assert outcome.passed == ()
 
 
 def test_release_retry_runs_only_failed_nodes_of_completed_suites(project: Callable[..., Path]) -> None:
@@ -417,34 +459,30 @@ def test_the_outcome_counts_the_tests_it_collected(project: Callable[..., Path])
     assert _run(root).tests == 2
 
 
-def test_every_stage_gets_a_temp_root_of_its_own_that_is_gone_after(project: Callable[..., Path], monkeypatch: pytest.MonkeyPatch) -> None:
+def test_every_stage_gets_a_temp_root_of_its_own_that_is_gone_after(project: Callable[..., Path]) -> None:
     root = project(a="def test_a():\n    assert True\n")
     roots: list[str] = []
 
-    def fake(_cmd: list[str], *, env: dict[str, str], **_kw: object) -> SimpleNamespace:
+    def fake(_cmd: list[str], *, env: dict[str, str], **_kw: object) -> Result:
         roots.extend(env[k] for k in ("PYTEST_DEBUG_TEMPROOT",) if k in env)
-        return SimpleNamespace(returncode=0, secs=0.0, timed_out=False)
+        return Result(0, None, None, 0, 0, None, 0.0)
 
-    monkeypatch.setattr(run_module, "run_process", fake)
     env = {"PATH": os.environ["PATH"], "GATE_LEASE_ROOT": str(root / "leases")}
-    _run(root, workers=1, env=env)
+    _run(root, workers=1, env=env, execute=fake)
     assert roots
     assert not any(Path(r).exists() for r in roots)
     roots.clear()
-    _run(root, workers=1, env={**env, "PYTEST_DEBUG_TEMPROOT": "/the/callers"})
+    _run(root, workers=1, env={**env, "PYTEST_DEBUG_TEMPROOT": "/the/callers"}, execute=fake)
     assert set(roots) == {"/the/callers"}
 
 
-def test_workers_left_to_the_box_run_a_small_selection_in_one_process(
-    project: Callable[..., Path], monkeypatch: pytest.MonkeyPatch
-) -> None:
+def test_workers_left_to_the_box_run_a_small_selection_in_one_process(project: Callable[..., Path]) -> None:
     root = project(a="def test_a():\n    assert True\n")
     commands: list[list[str]] = []
     real = run_module.run_process
 
     spy = Mock(wraps=real)
-    monkeypatch.setattr(run_module, "run_process", spy)
-    assert _run(root, workers=None).ok
+    assert _run(root, workers=None, execute=spy).ok
     commands.extend(list(call.args[0]) for call in spy.call_args_list)
     assert commands
     assert all("-n" not in cmd for cmd in commands)
@@ -529,6 +567,18 @@ CRASH = "import os\n\ndef test_dies():\n    os._exit(3)\n"
 
 def _passed(root: Path, monkeypatch: pytest.MonkeyPatch, suites: dict[str, str], *args: str) -> list[str]:
     (root / "pytest.ini").write_text("[pytest]\nmarkers =\n    serial: runs alone\n    quarantine: flaky\n")
+    (root / "conftest.py").write_text(
+        "import pytest\n"
+        "from gate_runner.machine_load import QuietMachine\n"
+        "from gate_runner.cpu_activity import CpuActivity\n"
+        "from gate_runner_python.cli_budget import BudgetReruns\n"
+        "@pytest.hookimpl(trylast=True)\n"
+        "def pytest_configure(config):\n"
+        "    config.pluginmanager.unregister(name='gate-budget-reruns')\n"
+        "    readings = iter([CpuActivity(0, 0, 0, 4), CpuActivity(0, 10, 0, 4)] * 10)\n"
+        "    machine = QuietMachine(lambda: False, read=readings.__next__)\n"
+        "    config.pluginmanager.register(BudgetReruns(config, machine=machine), 'gate-budget-reruns')\n"
+    )
     for name, body in suites.items():
         (root / name).mkdir()
         (root / name / f"test_{name.replace('-', '_')}.py").write_text(body)
@@ -537,7 +587,7 @@ def _passed(root: Path, monkeypatch: pytest.MonkeyPatch, suites: dict[str, str],
     monkeypatch.setenv("GATE_RUNNER_PASSED", str(report))
     for name in [n for n in os.environ if n == "GATE_RUNNER_FULL"]:
         monkeypatch.delenv(name)
-    assert main(["run", "--nice", "0", *(args or ("--workers", "1")), *sorted(suites)]) == 1
+    assert main(["run", "--nice", "0", *(args or ("--workers", "1")), *sorted(suites)], machine=_quiet_machine()) == 1
     return report.read_text(encoding="utf-8").split() if report.is_file() else []
 
 
@@ -608,7 +658,7 @@ def test_a_killed_pytest_keeps_completed_suites_only(project: Callable[..., Path
     monkeypatch.setenv("PYTEST_DISABLE_PLUGIN_AUTOLOAD", "1")
     report = root / "passed"
     monkeypatch.setenv("GATE_RUNNER_PASSED", str(report))
-    assert main(["run", "--workers", "1", "--nice", "0", "."]) == 1
+    assert main(["run", "--workers", "1", "--nice", "0", "."], machine=_quiet_machine()) == 1
     assert report.read_text().splitlines() == []
     assert (
         main(
@@ -622,7 +672,8 @@ def test_a_killed_pytest_keeps_completed_suites_only(project: Callable[..., Path
                 "test_b.py",
                 "test_c.py",
                 "test_d.py",
-            ]
+            ],
+            machine=_quiet_machine(),
         )
         == 1
     )

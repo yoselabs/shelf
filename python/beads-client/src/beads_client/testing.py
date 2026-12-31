@@ -48,7 +48,8 @@ class FakeBdRunner:
             }
         ),
         "show": frozenset(),
-        "list": frozenset({"-n", "--all", "--status", "--label", "--external-ref"}),
+        "list": frozenset({"-n", "--all", "--status", "--label", "--external-ref", "--parent"}),
+        "dep": frozenset({"--type"}),
         "update": frozenset(
             {
                 "--title",
@@ -59,6 +60,7 @@ class FakeBdRunner:
                 "--notes",
                 "--claim",
                 "--set-metadata",
+                "--unset-metadata",
                 "--if-status",
                 "--if-assignee",
             }
@@ -74,6 +76,7 @@ class FakeBdRunner:
         self.calls: list[list[str]] = []
         self._comments: dict[str, list[dict[str, str]]] = {}
         self._history: dict[str, list[dict[str, object]]] = {}
+        self.edges: dict[str, list[tuple[str, str]]] = {}
 
     def seed(self, bead_id: str, *, title: str = "", description: str = "", status: str = "open") -> None:
         self.beads[bead_id] = {"id": bead_id, "title": title, "description": description, "status": status}
@@ -90,6 +93,7 @@ class FakeBdRunner:
             "comments": partial(self._comments_verb, actor=actor),
             "history": self._history_of,
             "where": self._where,
+            "dep": self._dep_verb,
         }
         handler = handlers.get(verb)
         if handler is None:
@@ -133,7 +137,41 @@ class FakeBdRunner:
     def _row(self, bead_id: str) -> dict[str, object]:
         row = dict(self.beads[bead_id])
         row["comment_count"] = len(self._comments.get(bead_id, []))
+        deps = self.edges.get(bead_id, [])
+        if deps:
+            row["dependencies"] = [
+                {"id": other, "dependency_type": kind, "status": self.beads[other]["status"], "title": self.beads[other].get("title", "")}
+                for other, kind in deps
+                if other in self.beads
+            ]
         return row
+
+    def _dep_verb(self, args: list[str]) -> BdRun:
+        positional, flags = self._flags(args)
+        verb, bead_id, other = positional
+        if bead_id not in self.beads or other not in self.beads:
+            return self._missing(bead_id if bead_id not in self.beads else other)
+        edges = self.edges.setdefault(bead_id, [])
+        kind = flags.get("--type", ["blocks"])[0]
+        if verb == "remove":
+            self.edges[bead_id] = [e for e in edges if e[0] != other]
+            return BdRun(0, json.dumps({"status": "removed"}), "")
+        if self._reaches(other, bead_id):
+            return BdRun(1, "", f"adding {bead_id} -> {other} would create a cycle")
+        if (other, kind) not in edges:
+            edges.append((other, kind))
+        return BdRun(0, json.dumps({"status": "added"}), "")
+
+    def _reaches(self, start: str, target: str) -> bool:
+        stack, seen = [start], set()
+        while stack:
+            node = stack.pop()
+            if node == target:
+                return True
+            if node not in seen:
+                seen.add(node)
+                stack.extend(o for o, k in self.edges.get(node, []) if k == "blocks")
+        return False
 
     def _record(self, bead_id: str) -> None:
         row = self.beads[bead_id]
@@ -159,13 +197,21 @@ class FakeBdRunner:
             row["external_ref"] = flags["--external-ref"][0]
         if "--labels" in flags:
             row["labels"] = flags["--labels"][0].split(",")
+        edges = [(d, "blocks") for d in flags.get("--deps", [""])[0].split(",") if d]
+        if "--parent" in flags:
+            row["parent"] = flags["--parent"][0]
+            edges.append((flags["--parent"][0], "parent-child"))
+        missing = [o for o, _ in edges if o not in self.beads]
+        if missing:
+            return self._missing(missing[0])
+        self.edges[bead_id] = edges
         self.beads[bead_id] = row
         self._record(bead_id)
         return BdRun(0, json.dumps(row), "")
 
     def _show(self, args: list[str]) -> BdRun:
-        row = self.beads.get(args[0])
-        return BdRun(0, json.dumps([self._row(args[0])]), "") if row else self._missing(args[0])
+        missing = [i for i in args if i not in self.beads]
+        return BdRun(0, json.dumps([self._row(i) for i in args]), "") if not missing else self._missing(missing[0])
 
     def _list(self, args: list[str]) -> BdRun:
         _, flags = self._flags(args)
@@ -178,6 +224,7 @@ class FakeBdRunner:
             and (not statuses or r["status"] in statuses)
             and all(label in self._labels(r) for label in wanted_labels)
             and ("--external-ref" not in flags or r.get("external_ref") == flags["--external-ref"][0])
+            and ("--parent" not in flags or r.get("parent") == flags["--parent"][0])
         ]
         return BdRun(0, json.dumps(rows) if rows else "", "")
 
@@ -210,13 +257,20 @@ class FakeBdRunner:
         if flags.get("--status") == ["open"]:
             row.pop("closed_at", None)
             row.pop("close_reason", None)
-        for pair in flags.get("--set-metadata", []):
-            name, _, value = pair.partition("=")
-            meta = row.setdefault("metadata", {})
-            if isinstance(meta, dict):
-                meta[name] = value
+        self._metadata(row, flags)
         self._record(bead_id)
         return BdRun(0, json.dumps([self._row(bead_id)]), "")
+
+    @staticmethod
+    def _metadata(row: dict[str, object], flags: dict[str, list[str]]) -> None:
+        meta = row.setdefault("metadata", {}) if "--set-metadata" in flags else row.get("metadata")
+        if not isinstance(meta, dict):
+            return
+        for name in flags.get("--unset-metadata", []):
+            meta.pop(name, None)
+        for pair in flags.get("--set-metadata", []):
+            name, _, value = pair.partition("=")
+            meta[name] = value
 
     @staticmethod
     def _stale(bead_id: str, row: dict[str, object], flags: dict[str, list[str]]) -> str:

@@ -95,6 +95,7 @@ Stricter rule → `just consumer-preview` before merge; any step “new with thi
 ## Working agreement (managed by blueprint; do not edit between the markers)
 
 Done = the bead's scenarios green and `just check` green. Never `--no-verify`. Code commit/push only on the owner's yes.
+Hand over a branch only with `just preflight` green (includes arch); forbidden to run it → report `preflight not run: <reason>` for the coordinator to run green before accepting.
 Task sync is always allowed, including under "don't push"; keep auto-push enabled.
 Gate: `just check`, bare (no `|`, `>`). Run before `git push`; the hook then skips. One run per tree: never again on an unchanged tree. `just preflight` (about a minute) after writing the first implementation file and again before reporting: the quick steps and the whole-repo rules the gate shows last. Slow → background. Red → read its log, don't re-run. While fixing a red step, rerun only it with `just <step>`, then the whole preflight once at the end; otherwise never run parts alone. Verify with the repo's `just` recipes, never the tools raw (`uv run ruff`, `pyrefly`, `pytest`): a raw call skips the gate's receipts and its flags drift from the gate's.
 Search with `rg`, never `grep` or `find`. No `head` or `tail` on gate or test output without need.

@@ -3,17 +3,20 @@ from __future__ import annotations
 import posixpath
 import re
 import shlex
-from typing import TYPE_CHECKING
+from fnmatch import fnmatchcase
+from typing import TYPE_CHECKING, override
 
 from blueprint.model_walk import toml_table as as_table
+from blueprint.tools import floor_tsc
 from blueprint.tools.typescript_config import SUFFIXES, joined, parsed
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable
 
 _IMPORT = re.compile(r"^import\??\s+['\"]([^'\"]+)['\"]", re.MULTILINE)
 _MODULE = re.compile(r"^mod\??\s+([\w-]+)(?:\s+['\"]([^'\"]+)['\"])?", re.MULTILINE)
 _RECIPE = re.compile(r"^([\w-]+)(?:\s+[^:=]*)?:(?!=)(.*)$")
+_NOT_CHECKING = frozenset({"--noCheck", "--showConfig", "--listFilesOnly", "--help", "--version"})
 
 
 def _recipe_bodies(text: str) -> dict[str, str]:
@@ -50,7 +53,7 @@ def _shell_parts(line: str) -> list[list[str]]:
 
 
 def _projects(args: list[str]) -> list[tuple[str, bool]]:
-    if any(arg in {"--noCheck", "--showConfig", "--listFilesOnly", "--help", "--version"} for arg in args):
+    if any(arg.partition("=")[0] in _NOT_CHECKING for arg in args):
         return []
     build = "-b" in args or "--build" in args
     if build:
@@ -80,18 +83,33 @@ def _blueprint_step(words: list[str]) -> str:
     return ""
 
 
-def _just_calls(body: str) -> list[str]:
+def _propagates_failure(line: str) -> bool:
+    return not (line.strip().lstrip("@").startswith("-") or any(c in line for c in (";", "|", "\\", "`", "$")))
+
+
+def _just_calls(body: str, accepts: Callable[[str], bool]) -> list[str]:
     return [
         words[1]
         for line in body.splitlines()
-        if re.search(r"\bjust\s", line)
+        if re.search(r"\bjust\s", line) and accepts(line)
         for words in _shell_parts(line)
         if words[:1] == ["just"] and words[1:]
     ]
 
 
+def _weakens_floor(args: list[str]) -> bool:
+    options: dict[str, object] = {}
+    for index, arg in enumerate(args):
+        key, equals, value = arg.removeprefix("--").partition("=")
+        if arg.startswith("--"):
+            value = value if equals else args[index + 1] if index + 1 < len(args) else "true"
+            options[key] = value != "false"
+    return bool(list(floor_tsc.weaknesses({"compilerOptions": options})))
+
+
 class Commands:
-    def __init__(self, read: Callable[[str], str | None]) -> None:
+    def __init__(self, read: Callable[[str], str | None], *, names: Iterable[str] = ()) -> None:
+        self.names = tuple(names)
         self.read = read
         self.recipes: dict[str, tuple[str, str, str]] = {}
         self.loaded: set[tuple[str, str]] = set()
@@ -99,6 +117,12 @@ class Commands:
         self.loose: list[str] = []
         self.files: set[str] = set()
         self.unresolved_files: set[str] = set()
+
+    def accepts_line(self, _line: str) -> bool:
+        return True
+
+    def accepts_arguments(self, _args: list[str]) -> bool:
+        return True
 
     def load(self, file: str, prefix: str = "", cwd: str = ".") -> None:
         if (file, prefix) in self.loaded:
@@ -135,7 +159,7 @@ class Commands:
             seen.add(name)
             cwd, scope, body = self.recipes[name]
             dependencies, _, commands = body.partition("\n")
-            calls = _just_calls(commands)
+            calls = _just_calls(commands, self.accepts_line)
             for token in [*re.findall(r"[\w-]+(?:::[\w-]+)*", dependencies), *calls]:
                 target = scope + token if scope + token in self.recipes else token
                 if target in self.recipes:
@@ -151,6 +175,8 @@ class Commands:
         for line in body.splitlines():
             if not re.search(r"\b(?:tsc|folder-types|js-lint|pnpm|npm|yarn)\b", line):
                 continue
+            if not self.accepts_line(line):
+                continue
             directory = cwd
             for words in _shell_parts(line):
                 if not words or words[0] in {"echo", "printf"}:
@@ -161,13 +187,18 @@ class Commands:
                     self.invocation(directory, words, seen)
 
     def invocation(self, directory: str, words: list[str], seen: frozenset[tuple[str, str]]) -> None:
+        if words[:1] == ["pnpm"] and words[1:2] and words[1].startswith("--filter"):
+            self.filtered(directory, words[1:], seen)
+            return
         step = _blueprint_step(words)
         if step == "folder-types":
             self.configs.append((joined(directory, "tsconfig.json"), False, True))
         elif step == "js-lint":
             self.loose.append(directory)
         elif (args := _tsc_arguments(words)) is not None:
-            if any(arg in {"--noCheck", "--showConfig", "--listFilesOnly", "--help", "--version"} for arg in args):
+            if not self.accepts_arguments(args):
+                return
+            if any(arg.partition("=")[0] in _NOT_CHECKING for arg in args):
                 return
             if any(a.endswith(SUFFIXES) for a in args) and not {"-p", "--project", "-b", "--build"}.intersection(args):
                 roots = self.unresolved_files if "--noResolve" in args else self.files
@@ -176,6 +207,50 @@ class Commands:
                 self.configs.extend((joined(directory, p), build, "--noResolve" not in args) for p, build in _projects(args))
         elif words[0] in {"pnpm", "npm", "yarn"}:
             self.script(directory, words[1:], seen)
+
+    def filtered(self, directory: str, args: list[str], seen: frozenset[tuple[str, str]]) -> None:
+        selectors = []
+        while args:
+            flag = args.pop(0)
+            if flag == "exec":
+                break
+            if flag == "--filter" and args:
+                selectors.append(args.pop(0))
+            elif flag.startswith("--filter="):
+                selectors.append(flag.partition("=")[2])
+            else:
+                return
+        else:
+            return
+        packages = self.workspace_packages(directory)
+        folders = []
+        for selector in selectors:
+            if not re.fullmatch(r"(?:@[\w-]+/)?[\w-]+(?:[.-][\w-]+)*", selector) or len(packages.get(selector, [])) != 1:
+                return
+            folders.extend(packages[selector])
+        for folder in folders:
+            self.invocation(folder, ["pnpm", "exec", *args], seen)
+
+    def workspace_packages(self, directory: str) -> dict[str, list[str]]:
+        text = self.read(joined(directory, "pnpm-workspace.yaml")) or ""
+        section = re.search(r"(?m)^packages:\s*\n((?:[ \t]+[^\n]*\n?)*)", text)
+        if section is None:
+            return {}
+        patterns = re.findall(r"(?m)^\s+-\s+['\"]?([^'\"\s#]+)", section[1])
+        packages: dict[str, list[str]] = {}
+        for path in self.names:
+            if not path.endswith("/package.json"):
+                continue
+            folder = posixpath.dirname(path)
+            rel = posixpath.relpath(folder, directory)
+            if not any(fnmatchcase(rel, p) for p in patterns if not p.startswith("!")) or any(
+                fnmatchcase(rel, p[1:]) for p in patterns if p.startswith("!")
+            ):
+                continue
+            name = parsed(self.read(path) or "{}").get("name")
+            if isinstance(name, str):
+                packages.setdefault(name, []).append(folder)
+        return packages
 
     def script(self, directory: str, args: list[str], seen: frozenset[tuple[str, str]]) -> None:
         if args[:1] == ["run"]:
@@ -186,3 +261,13 @@ class Commands:
         scripts = as_table(parsed(text).get("scripts")) if text else dict[str, object]()
         if isinstance(script := scripts.get(args[0]), str):
             self.command(directory, script, seen | {(directory, args[0])})
+
+
+class FloorCommands(Commands):
+    @override
+    def accepts_line(self, _line: str) -> bool:
+        return _propagates_failure(_line)
+
+    @override
+    def accepts_arguments(self, _args: list[str]) -> bool:
+        return not _weakens_floor(_args)

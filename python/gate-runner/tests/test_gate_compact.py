@@ -112,3 +112,14 @@ def test_no_queue_wait_leaves_the_total_line_as_it_was() -> None:
 def test_a_gate_that_queued_says_so_in_the_verbose_total_too() -> None:
     shown = render(Report((Step("lint", 0, 1, ""),), 4, queued=95), step_budget=60.0, gate_budget=180.0)
     assert shown[-1].endswith("| 4s work, queued 95s")
+
+
+@pytest.mark.parametrize("verbose", [False, True])
+def test_every_unjudged_cpu_time_reaches_the_gate_summary_without_truncation(*, verbose: bool) -> None:
+    names = [f"tests/test_costly.py::test_{index}_{'long_name' * 30}" for index in range(12)]
+    notes = [f"{name}: not judged: machine overloaded; 15.2s of CPU against 10s" for name in names]
+    log = "\n".join(["noise"] * 30 + notes + notes + ["noise"] * 30)
+    report = Report((Step("test", 0, 1, log),), 1)
+    lines = render(report, step_budget=60, gate_budget=180) if verbose else outline(report)
+    for note in notes:
+        assert lines.count(note) == 1

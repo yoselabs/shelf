@@ -17,6 +17,7 @@ _JSONC = re.compile(r'"(?:\\.|[^"\\])*"|//[^\n]*|/\*.*?\*/', re.DOTALL)
 _TOKEN = re.compile(r"""//[^\n]*|/\*.*?\*/|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`|[\w$]+|[^\s]""", re.DOTALL)
 _REFERENCE = re.compile(r"""^\s*///\s*<reference\s+path=["']([^"']+)["']""", re.MULTILINE)
 SUFFIXES = (".ts", ".tsx", ".cts", ".mts")
+JS_SUFFIXES = (".js", ".jsx", ".cjs", ".mjs")
 RULE = "typescript:unchecked"
 RECORD = ".config/typescript-programs.json"
 
@@ -47,6 +48,10 @@ class Config:
     paths: dict[str, tuple[str, ...]]
     options: dict[str, object]
     references: tuple[str, ...]
+
+    @property
+    def suffixes(self) -> tuple[str, ...]:
+        return (*SUFFIXES, *JS_SUFFIXES) if self.options.get("checkJs") else SUFFIXES
 
 
 class Programs:
@@ -120,13 +125,15 @@ class Programs:
             covered |= {
                 name
                 for name in self.names
-                if name.endswith(SUFFIXES)
+                if name.endswith(config.suffixes)
                 and not {"node_modules", "bower_components", "jspm_packages"}.intersection(name.split("/"))
                 and any(self.matches(p, name) for p in include)
                 and not any(self.matches(p, name) for p in exclude)
             }
             if resolve and not config.options.get("noResolve"):
                 covered = self.imports(covered, config)
+            if not config.options.get("checkJs"):
+                covered = {name for name in covered if not name.endswith(JS_SUFFIXES)}
         if build:
             for ref in config.references:
                 covered |= self.checked(ref, build=True, resolve=resolve, seen=seen | {path})

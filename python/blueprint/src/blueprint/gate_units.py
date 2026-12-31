@@ -340,6 +340,7 @@ def _files_glob(glob: str) -> str:
 
 
 def key(repo: Path, unit: Unit, reader: Reader | None = None, config: Config | None = None, *, execution: str | None = None) -> str:
+    repo = repo.resolve()
     try:
         return _unit_digest(repo, unit, reader, config, execution=execution)
     except (OSError, UnicodeError, ValueError) as exc:

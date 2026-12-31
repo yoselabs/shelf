@@ -14,6 +14,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from gate_runner.errors import StoppedError
+from gate_runner.execution import Execution
 from gate_runner.notice import scrub
 from gate_runner.steps import INTERNAL, _run_threads, run_steps
 
@@ -288,13 +289,12 @@ def test_a_recipe_that_itself_exits_125_is_a_failure_not_a_stop(fake: str) -> No
     assert "not judged" not in done.stderr
 
 
-def test_a_step_the_gate_could_not_run_fails_and_the_report_survives(monkeypatch: pytest.MonkeyPatch) -> None:
+def test_a_step_the_gate_could_not_run_fails_and_the_report_survives() -> None:
     def boom(*_args: object, **_kwargs: object) -> tuple[int, bool]:
         message = "disk full"
         raise RuntimeError(message)
 
-    monkeypatch.setattr("gate_runner.steps._run_step", boom)
-    report = run_steps(["a", "b"], env={})
+    report = run_steps(["a", "b"], env={}, execution=Execution(step=boom))
     assert [step.returncode for step in report.steps] == [INTERNAL, INTERNAL]
     assert "disk full" in report.steps[0].log
     assert len(report.failed) == 2
@@ -308,9 +308,7 @@ def test_sigterm_stops_every_steps_tree(fake: str, tmp_path: Path) -> None:
     with fifo.open() as started:
         pid = int(started.read())
     proc.send_signal(signal.SIGTERM)
-    proc.wait(timeout=30)
-    assert proc.stderr is not None
-    proc.stderr.close()
+    proc.communicate(timeout=30)
     with pytest.raises(ProcessLookupError):
         os.kill(pid, 0)
 

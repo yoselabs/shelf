@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import json
 import time
-from dataclasses import replace
-from typing import TYPE_CHECKING, assert_never
+from dataclasses import dataclass, replace
+from typing import TYPE_CHECKING, Literal, assert_never
 
 from beads_client import Bd, BdError, CloseOutcome, NewBead
 
+from any_tracker.graph import reaches
 from any_tracker.model import Claim, Held, Item, Revision, fingerprint
-from any_tracker.tracker import TrackerError, failed, key_held, stale
+from any_tracker.tracker import TrackerError, cycle, failed, key_held, stale
 
 if TYPE_CHECKING:
     from collections.abc import Sequence
@@ -18,6 +19,15 @@ if TYPE_CHECKING:
 
 NO_BODY = "(no description)"
 MARK = "[any-tracker]"
+PARKED = "parked"
+BLOCKS = "blocks"
+
+
+@dataclass(frozen=True)
+class Graph:
+    parent: str = ""
+    needs: tuple[str, ...] = ()
+    blocked_by: tuple[str, ...] = ()
 
 
 def _written(body: str) -> str:
@@ -39,7 +49,16 @@ def _version(status: str, assignee: str) -> str:
     return json.dumps([status, assignee])
 
 
-def _held(bead: Bead, *, written_in: bool) -> Held:
+def _status(bead: Bead) -> Literal["open", "in_progress", "closed"]:
+    return "closed" if bead.status == "closed" else "in_progress" if bead.status == "in_progress" else "open"
+
+
+def _parked(bead: Bead) -> str:
+    value = bead.metadata.get(PARKED, "")
+    return value if isinstance(value, str) else ""
+
+
+def _held(bead: Bead, *, written_in: bool, graph: Graph = Graph()) -> Held:
     touched = bool(bead.assignee) or bead.status == "in_progress" or written_in
     return Held(
         bead.id,
@@ -49,6 +68,13 @@ def _held(bead: Bead, *, written_in: bool) -> Held:
         touched=touched,
         version=_version(bead.status, bead.assignee),
         close_reason=bead.close_reason,
+        status=_status(bead),
+        parent=graph.parent,
+        needs=graph.needs,
+        blocked_by=graph.blocked_by,
+        holder=bead.assignee,
+        lapsed=bead.status == "in_progress" and bead.lease_expired(time.time()),
+        parked=_parked(bead),
     )
 
 
@@ -93,6 +119,7 @@ class BeadsTracker:
             if holders := [b.id for b in self._holders(item.key)]:
                 msg = f"{item.key!r} is held by {', '.join(holders)}"
                 raise key_held(msg, tuple(holders))
+            parent, needs = self._named(item)
             made = self._bd.create(
                 NewBead(
                     item.title,
@@ -100,6 +127,9 @@ class BeadsTracker:
                     acceptance_criteria=item.acceptance,
                     labels=item.labels,
                     external_ref=item.key,
+                    parent=parent,
+                    deps=needs,
+                    no_inherit_labels=True,
                 )
             )
             first = self._holders(item.key)[0]
@@ -160,13 +190,79 @@ class BeadsTracker:
 
     def ready(self, label: str, /) -> Sequence[Held]:
         try:
-            return [_held(b, written_in=self._written_in(b)) for b in self._bd.ready(label)]
+            return [_held(b, written_in=self._written_in(b)) for b in self._bd.ready(label) if not _parked(b)]
+        except BdError as error:
+            raise _failed(error) from error
+
+    def children(self, parent_key: str, /) -> Sequence[Held]:
+        try:
+            return self._held_children(self._one(parent_key))
+        except BdError as error:
+            raise _failed(error) from error
+
+    def _held_children(self, parent: Bead) -> Sequence[Held]:
+        kids = self._bd.find(include_closed=True, parent=parent.id)
+        known = {b.id: b.external_ref for b in kids} | {parent.id: parent.external_ref}
+        shown = self._bd.show_many([b.id for b in kids])
+        return sorted((self._read(shown[b.id], known) for b in kids), key=lambda h: h.key)
+
+    def add_need(self, task: Held, on: Held, /) -> Held:
+        try:
+            return self._added(task, on)
+        except BdError as error:
+            raise _failed(error) from error
+
+    def _added(self, task: Held, on: Held) -> Held:
+        shown = self._bd.show_many([task.id, on.id])
+        now, other = shown[task.id], shown[on.id]
+        if now.parent != other.parent or not now.parent:
+            msg = f"{now.external_ref!r} and {other.external_ref!r} do not share a parent"
+            raise failed(msg)
+        parent = self._bead(now.parent)
+        kids = {h.key: h for h in self._held_children(parent)}
+        if other.external_ref in kids[now.external_ref].needs:
+            return kids[now.external_ref]
+        if now.id == other.id or reaches({k: h.needs for k, h in kids.items()}, other.external_ref, now.external_ref):
+            msg = f"{now.external_ref!r} needing {other.external_ref!r} would close a cycle"
+            raise cycle(msg)
+        self._bd.add_dep(now.id, other.id)
+        return self._read(self._bead(now.id), {parent.id: parent.external_ref, other.id: other.external_ref})
+
+    def drop_need(self, task: Held, on: Held, /) -> Held:
+        try:
+            self._bd.remove_dep(task.id, on.id)
+            return self._read(self._bead(task.id))
+        except BdError as error:
+            raise _failed(error) from error
+
+    def unpark(self, task: Held, /) -> Held:
+        try:
+            bead = self._bead(task.id)
+            if not _parked(bead):
+                msg = f"{task.id} is not parked"
+                raise stale(msg)
+            self._bd.update(task.id, unset_metadata=[PARKED], if_status=bead.status, if_assignee=bead.assignee)
+            return self._read(self._bead(task.id))
+        except BdError as error:
+            raise _failed(error) from error
+
+    def park(self, claim: Claim, reason: str, /) -> Held:
+        self._acts_as(claim.holder)
+        note = " ".join(reason.split())[:200] or "parked"
+        try:
+            self._still_held(claim)
+            self._bd.update(claim.id, set_metadata={PARKED: note}, if_assignee=claim.holder)
+            if not self._bd.unclaim(claim.id, if_assignee=claim.holder):
+                msg = f"{claim.id} is no longer held by {claim.holder}"
+                raise stale(msg)
+            return self._read(self._bead(claim.id))
         except BdError as error:
             raise _failed(error) from error
 
     def claim(self, task: Held, holder: str, /) -> Claim:
         self._acts_as(holder)
         try:
+            self._free(task.id)
             if not self._bd.claim(task.id) and not self._retaken(task.id):
                 msg = f"{task.id} is not free to claim"
                 raise stale(msg)
@@ -202,6 +298,57 @@ class BeadsTracker:
             msg = f"{claim.id} was not closed: {result.outcome.value} {result.detail}".strip()
             raise _close_refusal(result.outcome, msg)
         return _held(bead, written_in=True)
+
+    def _free(self, bead_id: str) -> None:
+        found = self._bd.show(bead_id)
+        if found is not None and (_parked(found) or self._unclosed(found)):
+            msg = f"{bead_id} is parked or waits on tasks that are not closed"
+            raise stale(msg)
+
+    def _bead(self, bead_id: str) -> Bead:
+        found = self._bd.show(bead_id)
+        if found is None:
+            msg = f"{bead_id} does not exist"
+            raise failed(msg)
+        return found
+
+    def _one(self, key: str) -> Bead:
+        every = self._holders(key)
+        holders = [b for b in every if b.status != "closed"] or list(every)
+        if not holders:
+            msg = f"no task holds the key {key!r}"
+            raise failed(msg)
+        return holders[0]
+
+    def _named(self, item: Item) -> tuple[str, tuple[str, ...]]:
+        if not item.parent:
+            if item.needs:
+                msg = f"{item.key!r} needs tasks but has no parent"
+                raise failed(msg)
+            return "", ()
+        parent = self._one(item.parent).id
+        siblings = {b.external_ref: b.id for b in self._bd.find(include_closed=True, parent=parent)}
+        if outside := [k for k in item.needs if k not in siblings]:
+            msg = f"{item.key!r} needs {outside} outside its parent {item.parent!r}"
+            raise failed(msg)
+        return parent, tuple(siblings[k] for k in item.needs)
+
+    def _unclosed(self, bead: Bead) -> Sequence[str]:
+        blocking = [d for d in bead.dependencies if d.type == BLOCKS]
+        unknown = [d.id for d in blocking if not d.status]
+        later = self._bd.show_many(unknown) if unknown else {}
+        return [d.id for d in blocking if (d.status or later[d.id].status) != "closed"]
+
+    def _read(self, bead: Bead, known: dict[str, str] | None = None) -> Held:
+        keys: dict[str, str] = dict(known or {})
+        blocking = [d for d in bead.dependencies if d.type == BLOCKS]
+        wanted = [i for i in dict.fromkeys([bead.parent, *(d.id for d in blocking)]) if i and i not in keys]
+        keys |= {i: b.external_ref for i, b in self._bd.show_many(wanted).items()}
+        unclosed = set(self._unclosed(bead))
+        needs = sorted(keys[d.id] for d in blocking)
+        blocked = sorted(keys[i] for i in unclosed)
+        graph = Graph(keys[bead.parent] if bead.parent else "", tuple(needs), tuple(blocked))
+        return _held(bead, written_in=self._written_in(bead), graph=graph)
 
     def _acts_as(self, holder: str) -> None:
         if holder != self._bd.actor:

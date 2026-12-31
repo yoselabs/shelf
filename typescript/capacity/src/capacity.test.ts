@@ -96,3 +96,14 @@ test("ordered plans: sorted by order, role badges in words, summary, used-up is 
   expect(el.querySelector(".yc2-summary")?.textContent).toMatch(/^Now: codex \(claude-max used up, back at \d\d:\d\d\)\.$/);
   expect(el.querySelector(".yc2-note")?.textContent).toContain("Plans in the order they are tried.");
 });
+
+test("mounting twice on one element and updating twice never stacks", () => {
+  const el = document.createElement("div");
+  const c = capacity(el, lanes, { now: () => NOW });
+  const once = el.innerHTML;
+  capacity(el, lanes, { now: () => NOW });
+  expect(el.innerHTML).toBe(once);
+  c.update(lanes);
+  c.update(lanes);
+  expect(el.innerHTML).toBe(once);
+});

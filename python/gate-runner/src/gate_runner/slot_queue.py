@@ -6,6 +6,8 @@ import statistics
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from gate_runner.queue_ticket import lock_held
+
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
@@ -25,6 +27,8 @@ class Ticket:
     seconds: float
     background: bool
     priority: bool
+    ns: str | None = None
+    lock: bool = False
 
 
 def read_ticket(path: Path) -> Ticket | InvalidTicket:
@@ -44,14 +48,27 @@ def read_ticket(path: Path) -> Ticket | InvalidTicket:
         or not isinstance(priority, bool)
     ):
         return InvalidTicket(row)
-    return Ticket(pid, float(created), float(seconds), background, priority)
+    ns = row.get("ns")
+    return Ticket(
+        pid, float(created), float(seconds), background, priority, ns if isinstance(ns, str) else None, lock=row.get("lock") is True
+    )
 
 
-def order(root: Path, *, now: float, alive: Callable[[int], bool]) -> list[Path]:
+def _waiting(path: Path, row: Ticket, alive: Callable[[int], bool], namespace: str | None) -> bool:
+    if row.lock:
+        return lock_held(path)
+    if row.pid <= 1:
+        return False
+    if row.ns is not None and namespace is not None and row.ns != namespace:
+        return True
+    return alive(row.pid)
+
+
+def order(root: Path, *, now: float, alive: Callable[[int], bool], namespace: str | None = None) -> list[Path]:
     ranked: list[tuple[tuple[float, ...], Path]] = []
     for path in sorted(root.glob("*.json")):
         row = read_ticket(path)
-        if isinstance(row, InvalidTicket) or row.pid <= 1 or not alive(row.pid) or not math.isfinite(row.created + row.seconds):
+        if isinstance(row, InvalidTicket) or not _waiting(path, row, alive, namespace) or not math.isfinite(row.created + row.seconds):
             continue
         rank = (0.0, row.created, 0.0) if now - row.created >= MAX_AGE else (1.0 + row.background, row.seconds, row.created)
         ranked.append(((-1.0, row.created, 0.0) if row.priority else rank, path))

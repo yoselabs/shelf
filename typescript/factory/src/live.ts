@@ -3,6 +3,7 @@ import type { CapacityLane, CostRow, FloorSlot, HoldQuestion, RunCard, RunNeed, 
 import type { Warning } from "@shelf/ui-contract/briefing";
 import { swallow } from "@shelf/ui-contract/must";
 import type { QuotaWait } from "@shelf/ui-contract/quota";
+import type { FeatureView } from "@shelf/ui-contract/review";
 import type { LandingState } from "@shelf/ui-landing";
 import type { Stage } from "@shelf/ui-stages";
 
@@ -46,20 +47,16 @@ function snapshotOf(j: Partial<Snapshot>, cards: RunCard[]): Snapshot {
   };
 }
 
-export async function fetchSnapshot(): Promise<Snapshot | null> {
-  try {
-    const r = await fetch("api/state", { cache: "no-store" });
-    if (!r.ok) {
-      return null;
-    }
-    const j = (await r.json()) as Partial<Snapshot>;
-    if (!Array.isArray(j.cards)) {
-      return null;
-    }
-    return snapshotOf(j, j.cards);
-  } catch {
-    return null;
+export async function fetchSnapshot(): Promise<Snapshot> {
+  const r = await fetch("api/state", { cache: "no-store" });
+  if (!r.ok) {
+    throw new Error(`state: ${r.status}`);
   }
+  const j = (await r.json()) as Partial<Snapshot>;
+  if (!Array.isArray(j.cards)) {
+    throw new Error("state: no cards");
+  }
+  return snapshotOf(j, j.cards);
 }
 
 export function subscribe(onState: (s: Snapshot) => void): () => void {
@@ -95,6 +92,23 @@ export async function sendIntent(body: {
     return r.ok ? "Sent. Waiting for the runner to confirm." : `The server refused it (${r.status}).`;
   } catch {
     return "The server is not answering.";
+  }
+}
+
+export async function sendNewTask(text: string): Promise<{ ok: boolean; note: string }> {
+  try {
+    const { token } = (await (await fetch("api/session")).json()) as { token: string };
+    const r = await fetch("api/intents", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Yose-Token": token },
+      body: JSON.stringify({ kind: "new_task", text }),
+    });
+    return r.ok
+      ? { ok: true, note: "Saved, not planned yet." }
+      : { ok: false, note: `The factory refused it (${r.status}). Your words are still here.` };
+  } catch (error) {
+    swallow(error);
+    return { ok: false, note: "The factory is not answering. Your words are still here." };
   }
 }
 
@@ -177,4 +191,44 @@ function fromServer(x: ServerWarning): Warning {
     actions: x.run && hard ? ["stop"] : [],
     dismissed: dismissedOf(x),
   };
+}
+
+export async function fetchFeatures(): Promise<FeatureView[]> {
+  const r = await fetch("api/features", { cache: "no-store" });
+  if (!r.ok) {
+    throw new Error(`features: ${r.status}`);
+  }
+  const j = (await r.json()) as unknown;
+  if (!Array.isArray(j)) {
+    throw new Error("features: not a list");
+  }
+  return j as FeatureView[];
+}
+
+export async function fetchFeature(id: string): Promise<FeatureView> {
+  const r = await fetch(`api/features/${encodeURIComponent(id)}`, { cache: "no-store" });
+  if (!r.ok) {
+    throw new Error(`feature ${id}: ${r.status}`);
+  }
+  return (await r.json()) as FeatureView;
+}
+
+export class IntentRefused extends Error {
+  readonly status: number;
+  constructor(status: number) {
+    super(`the server refused it (${status})`);
+    this.status = status;
+  }
+}
+
+export async function sendFeatureIntent(body: Record<string, unknown>): Promise<void> {
+  const { token } = (await (await fetch("api/session")).json()) as { token: string };
+  const r = await fetch("api/intents", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Yose-Token": token },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) {
+    throw new IntentRefused(r.status);
+  }
 }

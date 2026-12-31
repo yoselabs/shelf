@@ -2,7 +2,8 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from gate_runner.steps import FAILED_LOG_LINES, Report, Step, note, render
+from gate_runner.step_render import FAILED_LOG_LINES
+from gate_runner.steps import Report, Step, note, render
 
 if TYPE_CHECKING:
     import pytest

@@ -1,0 +1,427 @@
+import type { FeatureView } from "@shelf/ui-contract/review";
+import { Banner } from "@shelf/ui-kit/Banner";
+import { Button } from "@shelf/ui-kit/Button";
+import { Confirm } from "@shelf/ui-kit/Confirm";
+import { Details } from "@shelf/ui-kit/Details";
+import { CodeBlock } from "@shelf/ui-kit/Diff";
+import { Fields } from "@shelf/ui-kit/Facts";
+import { Item, Items } from "@shelf/ui-kit/Item";
+import { Picture } from "@shelf/ui-kit/Picture";
+import { Section } from "@shelf/ui-kit/Section";
+import { Grid, Inline, Page, Split, Stack } from "@shelf/ui-kit/Stack";
+import { Headline, Text } from "@shelf/ui-kit/Text";
+import { Receipt, type ReceiptState, type Reply, useReceipts } from "@shelf/ui-work/Receipt";
+import { when } from "@shelf/ui-work/words";
+import { type ReactNode, useState } from "react";
+import { Code } from "./Code";
+import { Compose } from "./Compose";
+import {
+  type CaseSaid,
+  type ChangeRow,
+  type CodeRef,
+  type Draft,
+  type EyeRow,
+  type GapRow,
+  type PromiseRow,
+  type ReviewSaid,
+  type RiskRow,
+  reviewSaid,
+  type Shot,
+  sendBackBody,
+} from "./model";
+
+export type ReviewAct =
+  | { kind: "accept" }
+  | { kind: "send_back"; comments: ReturnType<typeof sendBackBody> }
+  | { kind: "waive" | "look"; point: string; text: string };
+
+export interface ReviewProps {
+  view: FeatureView;
+  newestTip?: string | undefined;
+  artifactUrl: (path: string) => string;
+  onAct: (act: ReviewAct) => Reply;
+  onLoadNew?: (() => void) | undefined;
+  onBack?: (() => void) | undefined;
+}
+
+interface Shared {
+  p: ReviewProps;
+  said: ReviewSaid;
+  receipts: Record<string, ReceiptState>;
+  track: (key: string, reply: Reply) => void;
+  keep: (d: Omit<Draft, "id">) => void;
+  read: (code: CodeRef) => void;
+}
+
+type Writing = "comment" | "waive" | "looked" | null;
+
+function Shots({ shots, s, label }: { shots: Shot[]; s: Shared; label: string }) {
+  return (
+    <Stack gap={2}>
+      {shots.map((shot) => (
+        <Picture
+          key={shot.path}
+          src={s.p.artifactUrl(shot.path)}
+          kind={shot.kind}
+          caption={[label, shot.caption].filter(Boolean).join(": ")}
+        />
+      ))}
+    </Stack>
+  );
+}
+
+function CaseShots({ c, s }: { c: CaseSaid; s: Shared }) {
+  if (c.before.length === 0) {
+    return <Shots shots={c.after} s={s} label="" />;
+  }
+  return (
+    <Grid min="280px">
+      <Shots shots={c.before} s={s} label="Before" />
+      <Shots shots={c.after} s={s} label="After" />
+    </Grid>
+  );
+}
+
+function Proof({ row, s }: { row: PromiseRow; s: Shared }) {
+  const [first, ...rest] = row.proof.cases;
+  return (
+    <>
+      {first ? <CaseShots c={first} s={s} /> : null}
+      {rest.map((c) => (
+        <Details key={c.id} summary={`${c.title}: ${c.before.length > 0 ? "before and after" : "what it looks like"}`}>
+          <CaseShots c={c} s={s} />
+        </Details>
+      ))}
+      {row.proof.outputs.map((o) => (
+        <CodeBlock key={o.id} label={o.label} text={o.text} />
+      ))}
+      {row.proof.odd.map((o) => (
+        <Text key={o} tone="muted">
+          {o}: this file cannot be shown here.
+        </Text>
+      ))}
+    </>
+  );
+}
+
+const WRITE: Record<Exclude<Writing, null>, { label: string; keep: string }> = {
+  comment: { label: "What should be different?", keep: "Keep this comment" },
+  waive: { label: "Why is this fine without proof?", keep: "Continue" },
+  looked: { label: "What did you look at?", keep: "It is right" },
+};
+
+function Acts({
+  id,
+  acts,
+  about,
+  ref,
+  layer,
+  code,
+  s,
+}: {
+  id: string;
+  acts: ("looked" | "waive")[];
+  about: string;
+  ref: string;
+  layer: 1 | 3;
+  code: CodeRef | null;
+  s: Shared;
+}) {
+  const [writing, setWriting] = useState<Writing>(null);
+  const [waiving, setWaiving] = useState<string | null>(null);
+  const point = id.slice(2);
+  const done = (text: string) => {
+    if (writing === "comment") {
+      s.keep({ about, ref, layer, text });
+    } else if (writing === "looked") {
+      s.track(id, s.p.onAct({ kind: "look", point, text }));
+    } else {
+      setWaiving(text);
+    }
+    setWriting(null);
+  };
+  if (writing) {
+    return <Compose {...WRITE[writing]} onKeep={done} onCancel={() => setWriting(null)} />;
+  }
+  return (
+    <Inline gap={2}>
+      {s.said.can.decide && acts.includes("looked") ? <Button onClick={() => setWriting("looked")}>It is right…</Button> : null}
+      {s.said.can.decide && acts.includes("waive") ? <Button onClick={() => setWriting("waive")}>Accept it without proof…</Button> : null}
+      {s.said.can.comment ? <Button onClick={() => setWriting("comment")}>Comment</Button> : null}
+      {code ? <Button onClick={() => s.read(code)}>Read the code</Button> : null}
+      <Receipt receipt={s.receipts[id]} what="your decision" />
+      <Confirm
+        open={waiving !== null}
+        title="Accept this promise without proof?"
+        confirm="Accept without proof"
+        onConfirm={() => s.track(id, s.p.onAct({ kind: "waive", point, text: waiving ?? "" }))}
+        onClose={() => setWaiving(null)}
+      >
+        The feature can then be accepted although this is not proven. It counts for this version only, and cannot be taken back on this
+        page.
+      </Confirm>
+    </Inline>
+  );
+}
+
+function PromiseItem({ row, s, open }: { row: PromiseRow; s: Shared; open?: boolean }) {
+  const facts = [
+    { id: "id", label: "Promise", value: row.point },
+    ...(row.builtBy.length > 0 ? [{ id: "by", label: "Built by", value: row.builtBy.join(", ") }] : []),
+  ];
+  return (
+    <Item
+      title={row.title}
+      line={row.line}
+      tone={row.tone}
+      open={open}
+      strip={
+        row.thumb ? <Picture small src={s.p.artifactUrl(row.thumb.path)} kind={row.thumb.kind} caption={row.thumb.caption} /> : undefined
+      }
+    >
+      {row.extra.map((e) => (
+        <Text key={e} tone="muted">
+          {e}
+        </Text>
+      ))}
+      <Proof row={row} s={s} />
+      <Fields items={facts} />
+      <Acts id={row.id} acts={row.acts} about={row.title} ref={row.point} layer={1} code={row.code} s={s} />
+    </Item>
+  );
+}
+
+const LEVEL_SAID = { high: "Serious risk", medium: "Risk", low: "Small risk" };
+
+function RiskItem({ row, s }: { row: RiskRow; s: Shared }) {
+  const facts = [{ id: "by", label: "Said by", value: row.by }, ...(row.where ? [{ id: "where", label: "Where", value: row.where }] : [])];
+  return (
+    <Item title={row.title} line={row.line} tone={row.tone} aside={LEVEL_SAID[row.level]}>
+      <Fields items={facts} />
+      <Acts id={row.id} acts={[]} about={row.title} ref={row.ref} layer={3} code={row.code} s={s} />
+    </Item>
+  );
+}
+
+function GapItem({ row }: { row: GapRow }) {
+  return (
+    <Item title={row.title} line={row.line} tone={row.tone}>
+      <Text>{row.files.join(", ")}</Text>
+      <Text tone="muted">The counts and the lines shown do not match. Compare these files on GitHub before you merge.</Text>
+    </Item>
+  );
+}
+
+function Eye({ row, s, open }: { row: EyeRow; s: Shared; open: boolean }) {
+  if (row.is === "promise") {
+    return <PromiseItem row={row} s={s} open={open} />;
+  }
+  return row.is === "risk" ? <RiskItem row={row} s={s} /> : <GapItem row={row} />;
+}
+
+function ChangeItem({ row, s }: { row: ChangeRow; s: Shared }) {
+  const code = row.code;
+  if (row.facts.length === 0) {
+    return <Item title={row.title} line={row.line} />;
+  }
+  return (
+    <Item title={row.title} line={row.line} aside={row.aside}>
+      {row.more.map((m) => (
+        <Text key={m}>{m}</Text>
+      ))}
+      <Fields items={row.facts} />
+      {code ? (
+        <div>
+          <Button onClick={() => s.read(code)}>Read the code</Button>
+        </div>
+      ) : null}
+    </Item>
+  );
+}
+
+function Drafts({ drafts, s, remove }: { drafts: Draft[]; s: Shared; remove: (id: string) => void }) {
+  const [asking, setAsking] = useState(false);
+  const asks = s.said.sendBackAsks;
+  if (drafts.length === 0 || !asks) {
+    return null;
+  }
+  const n = drafts.length;
+  return (
+    <Stack gap={2}>
+      <Items label="Comments not sent">
+        {drafts.map((d) => (
+          <Item key={d.id} title={d.text} line={`About: ${d.about}`}>
+            <div>
+              <Button small onClick={() => remove(d.id)}>
+                Remove
+              </Button>
+            </div>
+          </Item>
+        ))}
+      </Items>
+      <Inline gap={2}>
+        <Button kind="primary" disabled={!s.said.can.sendBack} onClick={() => setAsking(true)}>
+          Send back with {n} {n === 1 ? "comment" : "comments"}…
+        </Button>
+        <Receipt receipt={s.receipts.send_back} what={`${n} ${n === 1 ? "comment" : "comments"}`} />
+      </Inline>
+      <Confirm
+        open={asking}
+        title={asks.title}
+        confirm="Send it back"
+        onConfirm={() => s.track("send_back", s.p.onAct({ kind: "send_back", comments: sendBackBody(drafts) }))}
+        onClose={() => setAsking(false)}
+      >
+        {asks.body}
+      </Confirm>
+    </Stack>
+  );
+}
+
+function Decision({ s }: { s: Shared }) {
+  const [asking, setAsking] = useState(false);
+  const accept = () => s.track("accept", s.p.onAct({ kind: "accept" }));
+  const asks = s.said.acceptAsks;
+  let body: ReactNode = null;
+  if (s.said.can.accept) {
+    body = (
+      <Stack gap={1}>
+        <Inline gap={2}>
+          <Button kind="primary" onClick={() => (asks ? setAsking(true) : accept())}>
+            Accept the feature
+          </Button>
+          <Receipt receipt={s.receipts.accept} what="your acceptance" />
+        </Inline>
+        <Text tone="muted">Accepting merges nothing. It gives you the commands to merge.</Text>
+      </Stack>
+    );
+  } else if (s.said.stand === "accepted" && s.said.mergeCommands.length > 0) {
+    body = (
+      <Stack gap={1}>
+        <CodeBlock label="Commands to merge" text={s.said.mergeCommands.join("\n")} />
+        <Text tone="muted">Run these on the computer that has the factory's repository.</Text>
+      </Stack>
+    );
+  } else if (s.receipts.accept) {
+    body = <Receipt receipt={s.receipts.accept} what="your acceptance" />;
+  }
+  return (
+    <>
+      {body}
+      <Confirm open={asking} title={asks?.title ?? ""} confirm="Accept" danger={false} onConfirm={accept} onClose={() => setAsking(false)}>
+        {asks?.body}
+      </Confirm>
+    </>
+  );
+}
+
+function About({ s, now }: { s: Shared; now: number }) {
+  return (
+    <Section title="About this feature" level={3}>
+      <Stack gap={3}>
+        <Fields items={s.said.about} />
+        {s.said.before.length > 0 ? (
+          <Details summary={`${s.said.before.length} ${s.said.before.length === 1 ? "comment" : "comments"} you sent back before`}>
+            <Stack gap={1}>
+              {s.said.before.map((c) => (
+                <Text key={c.id} dir="auto">
+                  {c.text} ({when(c.at, now)})
+                </Text>
+              ))}
+            </Stack>
+          </Details>
+        ) : null}
+      </Stack>
+    </Section>
+  );
+}
+
+function Top({ s }: { s: Shared }) {
+  const { said, p } = s;
+  const changed = said.stand === "changed";
+  return (
+    <Stack gap={2}>
+      {p.onBack ? (
+        <div>
+          <Button kind="quiet" small onClick={p.onBack}>
+            All features
+          </Button>
+        </div>
+      ) : null}
+      {changed ? (
+        <Banner
+          tone="warn"
+          title={said.headline[0]}
+          action={p.onLoadNew ? <Button onClick={p.onLoadNew}>Load the new version</Button> : undefined}
+        />
+      ) : null}
+      <Text tone="muted">{said.title}</Text>
+      <Headline>{changed ? said.headline[1] : said.headline.join(" ")}</Headline>
+    </Stack>
+  );
+}
+
+function Sections({ s }: { s: Shared }) {
+  const { said } = s;
+  const blocks = said.eyes.some((r) => r.is === "promise");
+  return (
+    <>
+      {said.eyes.length > 0 ? (
+        <Section title="Needs your eyes" count={said.eyes.length} tone={blocks ? "bad" : "warn"}>
+          <Items label="Needs your eyes">
+            {said.eyes.map((r) => (
+              <Eye key={r.id} row={r} s={s} open={said.eyes.length === 1} />
+            ))}
+          </Items>
+        </Section>
+      ) : null}
+      {said.gets.length + said.smallRisks.length > 0 ? (
+        <Section title="What you get" count={said.gets.length} note="Proven on the version you are reviewing">
+          <Items label="What you get">
+            {said.gets.map((r) => (
+              <PromiseItem key={r.id} row={r} s={s} />
+            ))}
+            {said.smallRisks.map((r) => (
+              <RiskItem key={r.id} row={r} s={s} />
+            ))}
+          </Items>
+        </Section>
+      ) : null}
+      <Section title="What changed" note="One row per subtask, in the order they were merged">
+        {said.changes.length === 0 ? <Text tone="muted">Nothing was merged into this feature yet.</Text> : null}
+        <Items label="What changed">
+          {said.changes.map((r) => (
+            <ChangeItem key={r.id} row={r} s={s} />
+          ))}
+        </Items>
+        {said.silence ? <Text tone="muted">{said.silence}</Text> : null}
+      </Section>
+    </>
+  );
+}
+
+export function Review(p: ReviewProps) {
+  const [drafts, setDrafts] = useState<Draft[]>([]);
+  const [code, setCode] = useState<CodeRef | null>(null);
+  const { receipts, track } = useReceipts();
+  const sent = receipts.send_back?.state === "sent" ? drafts.length : undefined;
+  const said = reviewSaid(p.view, {
+    drafts: sent === undefined ? drafts : [],
+    newestTip: p.newestTip,
+    sentBack: sent,
+    acceptSent: receipts.accept?.state === "sent" && !p.view.approved,
+  });
+  const keep = (d: Omit<Draft, "id">) => setDrafts((was) => [...was, { ...d, id: `d${was.length}:${d.ref}` }]);
+  const s: Shared = { p, said, receipts, track, keep, read: setCode };
+  return (
+    <Page>
+      <Top s={s} />
+      <Decision s={s} />
+      {sent === undefined ? <Drafts drafts={drafts} s={s} remove={(id) => setDrafts((was) => was.filter((d) => d.id !== id))} /> : null}
+      <Split aside={<About s={s} now={Date.now() / 1000} />}>
+        <Sections s={s} />
+      </Split>
+      <Code view={p.view} code={code} canComment={said.can.comment} onKeep={keep} onClose={() => setCode(null)} />
+    </Page>
+  );
+}

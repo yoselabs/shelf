@@ -28,6 +28,12 @@ def cpu_activity(cache: Path) -> float:
 
 
 @dataclass(frozen=True)
+class PoolMeasurements:
+    activity: Callable[[Path], float] = cpu_activity
+    clock: Callable[[], float] = monotonic
+
+
+@dataclass(frozen=True)
 class Pool:
     workers: int
     resources: Resources
@@ -42,9 +48,20 @@ class _Claim:
 
 @contextmanager
 def reserve_jobs(
-    count: int, env: Mapping[str, str], say: Callable[[str], None], *, activity: Callable[[Path], float] = cpu_activity
+    count: int,
+    env: Mapping[str, str],
+    say: Callable[[str], None],
+    *,
+    activity: Callable[[Path], float] = cpu_activity,
+    machine: Callable[[], Resources] = detect,
 ) -> Generator[Pool]:
-    with reserve(detect(), env, lambda resources: workers(count, resources, cap=count, per_worker_tests=1), say, activity=activity) as pool:
+    with reserve(
+        machine(),
+        env,
+        lambda resources: workers(count, resources, cap=count, per_worker_tests=1),
+        say,
+        measurements=PoolMeasurements(activity),
+    ) as pool:
         yield pool
 
 
@@ -74,32 +91,33 @@ def _claimed_resources(
     env: Mapping[str, str],
     claims: Mapping[str, _Claim],
     warn: Callable[[object], None],
-    activity: Callable[[], float],
+    measurements: PoolMeasurements,
 ) -> Resources:
     parent = env.get(CLAIM_ENV, "")
     inherited = claims.get(parent)
     try:
-        busy = inherited_busy(env, resources.cpus, activity)
+        busy = inherited_busy(env, resources.cpus, lambda: measurements.activity(default_root(env) / "pool-claims" / "activity"))
         source = "measured"
     except (OSError, ValueError) as error:
         warn(error)
         busy, source = resources.load, "load"
+    now = measurements.clock()
     return replace(
         resources,
         busy=busy,
         source=source,
         claimed=sum(value.workers for key, value in claims.items() if key != parent),
-        starting=sum(value.workers for key, value in claims.items() if key != parent and monotonic() - value.created < STARTUP_SECONDS),
+        starting=sum(value.workers for key, value in claims.items() if key != parent and now - value.created < STARTUP_SECONDS),
         fair_share=min(resources.fair_share or resources.cpus, inherited.workers) if inherited is not None else resources.fair_share,
     )
 
 
-def _write_claim(claim: Path, workers: int) -> IO[str]:
+def _write_claim(claim: Path, workers: int, created: float) -> IO[str]:
     held = claim.open("x+", encoding="utf-8")
     succeeded = False
     try:
         fcntl.flock(held, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        json.dump({"pid": os.getpid(), "workers": workers, "created": monotonic()}, held)
+        json.dump({"pid": os.getpid(), "workers": workers, "created": created}, held)
         held.flush()
         succeeded = True
     finally:
@@ -113,20 +131,20 @@ def _acquire_pool(
     env: Mapping[str, str],
     size: Callable[[Resources], int],
     warn: Callable[[object], None],
-    activity: Callable[[Path], float],
+    measurements: PoolMeasurements,
 ) -> tuple[Pool, Path | None, IO[str] | None]:
     folder = default_root(env) / "pool-claims"
     with (folder / "lock").open("a") as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         claims = _claims(folder)
-        resources = _claimed_resources(resources, env, claims, warn, lambda: activity(folder / "activity"))
+        resources = _claimed_resources(resources, env, claims, warn, measurements)
         count = size(resources)
         child = dict(env)
         claim = None
         held = None
         if env.get(CLAIM_ENV, "") not in claims:
             claim = folder / f"{uuid.uuid4().hex}.json"
-            held = _write_claim(claim, count)
+            held = _write_claim(claim, count, measurements.clock())
             child[CLAIM_ENV] = claim.stem
         return Pool(count, resources, child), claim, held
 
@@ -138,7 +156,7 @@ def reserve(
     size: Callable[[Resources], int],
     say: Callable[[str], None],
     *,
-    activity: Callable[[Path], float] = cpu_activity,
+    measurements: PoolMeasurements = PoolMeasurements(),
 ) -> Generator[Pool]:
     folder = default_root(env) / "pool-claims"
     claim: Path | None = None
@@ -155,7 +173,7 @@ def reserve(
     try:
         share = cpu_share(resources.cpus, env)
         folder.mkdir(parents=True, exist_ok=True)
-        pool, claim, held = _acquire_pool(replace(resources, fair_share=share), env, size, warn, activity)
+        pool, claim, held = _acquire_pool(replace(resources, fair_share=share), env, size, warn, measurements)
     except (OSError, ValueError, TypeError) as error:
         warn(error)
         resources = replace(resources, busy=None, claimed=0, starting=0, source="load", fair_share=share)

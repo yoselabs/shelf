@@ -1,0 +1,27 @@
+[project]
+name = "any-land"
+version = "0.2.0"
+description = "A merge queue for git commits into one feature branch: merge each submitted commit onto the tip, check the result, move the branch only to a checked commit, bisect a red batch to the culprit, revert, sync with the base branch. No remote, no pull request."
+readme = "README.md"
+authors = [{ name = "yoselabs" }]
+requires-python = ">=3.12"
+license = "Apache-2.0"
+dependencies = [
+    "git-porcelain>=0.38.0,<1",
+    "process-lock>=0.8.0,<1",
+    "jsonl-log>=0.9.0,<1",
+    "any-proc>=0.9.0,<1",
+]
+
+[dependency-groups]
+dev = ["pytest>=8,<10", "pytest-asyncio>=1.3,<2", "hypothesis>=6.100,<7"]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/any_land"]
+
+[tool.ruff]
+extend = "../pyproject.toml"

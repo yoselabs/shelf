@@ -1,5 +1,38 @@
 # Changelog
 
+## 0.57.0
+
+- Recognise pnpm filter type checks by exact, unique workspace package name (including --filter=name), resolving each program in its package folder. Unsupported selectors and scope flags supply no coverage evidence.
+- Apply removes obsolete TypeScript program ledger entries using a strict intersection with the existing record; audit reports stale entries without writing them.
+
+- Suppress TypeScript hiders only with floor-judged config programs whose gate commands preserve the strictness floor and propagate failure. Bare-file commands and unjudged configs cannot excuse exclusions; the unchecked-file ledger is unchanged.
+- Keep hiders requiring exceptions when inherited configs are missing or invalid, rather than raising from the hidden-files scan.
+
+- Format Compose files written by apply with the images gate's own yamlfmt configuration before finalizing receipts and verification. A missing or failed formatter rolls back the apply rather than leaving output that fails its format check.
+- Refresh formatted files' receipt digests while preserving their owning row attribution.
+
+- Resolve temporary snapshot roots before checking path containment, so ratchet base measurements work on macOS and under symlinked temporary folders. Paths and symlink targets that escape the snapshot remain refused.
+- Resolve row-fix and test receipt roots consistently, and keep rewritten Compose Dockerfile references relative to the physical build context when apply runs through a symlinked repository path.
+
+- Preserve Biome exclusions of the task tracker's `.beads` directory when adoption lifts hidden-file exclusions.
+
+- Root TypeScript include/exclude gaps need no hidden-file exception when every affected TypeScript source belongs to a program actually checked by the gate. Unrun configs, excluded files and commands that only inspect configs still leave the gap failing.
+- Coverage evidence comes from reached TypeScript programs, without the unchecked-file ledger's loose-file allowance; `--noCheck=value` and inspection flags with values cannot claim a check.
+- When the excluding config enables checkJs, including through extends, uncovered JavaScript still requires an exception; programs without checkJs cannot supply that coverage.
+
+- Withhold coverage unit caches and release full-pass evidence when CPU judgments are deferred by machine overload, while returning successful exit status for nonjudgment alone.
+- Remove older coverage for a deferred unit's current key so a quiet run cannot reuse it.
+
+## 0.56.2
+
+## 0.56.1
+
+- Affected repos: a2kay, iorlas-task-loop, iorlas.github.io, ogy, yosefactory ; new row `hooks.dockerfiles-only`: a2kay fails it until `blueprint apply` excludes `*.dockerignore` from its hadolint and dockerfmt hooks, the others pass it
+
+- `blueprint apply` repairs existing hadolint and dockerfmt hooks to exclude `*.dockerignore`, preserving comments and other hooks; the audit plan includes the repair and the Dockerfile profile prescribes it. `Dockerfile.<suffix>` images remain checked.
+- Ignore-file comments are no longer mistaken for Dockerfile hadolint suppression settings after an image move.
+- Release consumer trials stage the upgrade and run the consumer's own pre-commit hooks, including when apply's clean-clone gate passed; a failing commit hook makes the trial red.
+
 ## 0.56.0
 
 - Affected repos: a2kay, iorlas-task-loop, iorlas.github.io, ogy, yosefactory ; a2kay fails `layout.root-files-in-config` until `blueprint apply` moves its Dockerfile beside its service, and `stack.dockerfile.ship-updater` becomes absent. The new `gate.input-names` row is not checked in this comparison on a2kay, iorlas-task-loop, ogy and yosefactory (no installed dependencies) and not applicable on iorlas.github.io. `gate.ratchets` now applies to blueprint's own size records: it passes on iorlas-task-loop, ogy and yosefactory, and on iorlas.github.io it failed only because unchanged files were measured as 0, which this release fixes.

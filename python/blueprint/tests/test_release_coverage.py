@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from importlib import metadata
 from pathlib import Path
@@ -9,7 +10,7 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint.release_coverage import ReleaseCoverage
 
-from blueprint import gate_test
+from blueprint import gate_test, release_coverage
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -78,6 +79,38 @@ def test_an_invalid_or_lower_floor_record_cannot_authorize_reuse(tmp_path: Path)
 _WORKSPACE = '[project]\nname = "x"\n'
 
 
+@pytest.mark.parametrize(
+    "proof",
+    [
+        (" M tracked.py\n?? new.py\n" + "".join(f"?? extra-{n}.py\n" for n in range(20)), "a", "", "tracked.py"),
+        ("", "b", "", "HEAD moved"),
+        ("", "a", "status", "git status --porcelain --untracked-files=normal failed"),
+        ("", "a", "rev-parse", "git rev-parse HEAD failed"),
+    ],
+)
+def test_release_refusal_explains_the_failed_clean_head_proof(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], proof: tuple[str, str, str, str]
+) -> None:
+    status, after, failure, expected = proof
+    heads = iter(["a", after])
+
+    def git(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        output = status if args[1] == "status" else next(heads)
+        return subprocess.CompletedProcess(args, int(args[1] == failure), output, "git failed" if failure else "")
+
+    monkeypatch.setattr(subprocess, "run", git)
+    assert release_coverage.for_chain(repo.root, "blueprint-v0.57.0", None, repo.env) is None
+    message = capsys.readouterr().out
+    assert "clean HEAD not proven" in message
+    assert expected in message
+    if status:
+        assert "new.py" in message
+        assert "extra-19.py" not in message
+        assert "more" in message
+        assert len(message) < 1000
+    assert not (repo.root / ".blueprint-replay").exists()
+
+
 def _release_plan_execution(seen: list[tuple[list[str], str | None]]) -> Execute:
     def execute(cmd: list[str], *, cwd: Path, stdin: str | None, env: dict[str, str]) -> tuple[int, str]:
         seen.append((cmd, stdin))
@@ -130,6 +163,31 @@ def test_release_retries_keep_planner_keys_and_coverage_in_their_own_chain(repo:
         assert "--cov-append" in " ".join(cmd)
     assert runs[0][2]["COVERAGE_FILE"] == runs[1][2]["COVERAGE_FILE"]
     assert Path(runs[0][2]["COVERAGE_FILE"]).read_text(encoding="utf-8") == "kept"
+
+
+def test_overload_does_not_judge_the_floor_or_seal_a_release_pass(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    _release_git_files(repo, monkeypatch)
+    repo.write("packages/a/pyproject.toml", _WORKSPACE)
+    repo.write("pyproject.toml", _WORKSPACE + "[tool.blueprint.test]\nfloor = 80\n")
+    signal = repo.root / "unjudged"
+    env = {**repo.env, "BLUEPRINT_RELEASE_CHAIN": "blueprint-v0.51.0", "GATE_RUNNER_UNJUDGED": str(signal)}
+    receipts: list[Path] = []
+
+    def execute(cmd: list[str], *, cwd: Path, stdin: str | None, env: dict[str, str]) -> tuple[int, str]:
+        if stdin is None:
+            return 0, "packages/a/tests\tk1\n"
+        assert "gate_runner" in cmd
+        receipt = Path(cmd[cmd.index("--receipts") + 1])
+        receipt.write_text("{}", encoding="utf-8")
+        receipts.append(receipt)
+        Path(env["COVERAGE_FILE"]).write_text("data", encoding="utf-8")
+        Path(env["GATE_RUNNER_UNJUDGED"]).write_text("not judged: machine overloaded", encoding="utf-8")
+        return 0, ""
+
+    assert gate_test.run(repo.root, env=env, receipts=None, lease_root=None, whole=True, execute=execute) == 0
+    assert signal.read_text() == "not judged: machine overloaded\n"
+    assert json.loads(receipts[0].read_text()) == {}
+    assert not (receipts[0].parent.parent / "full-pass.json").exists()
 
 
 @pytest.fixture

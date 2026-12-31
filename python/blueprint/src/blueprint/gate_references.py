@@ -140,7 +140,7 @@ class ReferenceResolver:
                     return
             else:
                 target = (self.repo / value).resolve()
-                if target.is_relative_to(self.repo) and target.is_file():
+                if target.is_relative_to(self.repo.resolve()) and target.is_file():
                     self.result.files.add(target)
                     return
         if not self.temporary(node):

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import posixpath
 import re
 import subprocess
 from dataclasses import dataclass
@@ -7,7 +8,7 @@ from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint import gate_py, node_build_outputs, sample_data
+from blueprint import gate_py, node_build_outputs, sample_data, typescript_programs
 from blueprint.config_at import GIT_TIMEOUT, as_table, files_under, grep, norm, reaches, read_toml
 from blueprint.exemption import Shape
 from blueprint.model_walk import python_folder, walk
@@ -16,6 +17,7 @@ from blueprint.projects import fixture_roots
 from blueprint.tools import At, Hider, Tool, serving
 from blueprint.tools import pyrefly as pyrefly_tool
 from blueprint.tools import ruff as ruff_tool
+from blueprint.tools.typescript_config import SUFFIXES
 
 if TYPE_CHECKING:
     from datetime import date
@@ -76,6 +78,10 @@ def _under_output(subject: str, outputs: tuple[str, ...]) -> bool:
     return any(path == output or path.startswith(f"{output}/") for output in outputs)
 
 
+def _tracker_owned(subject: str) -> bool:
+    return ".beads" in PurePosixPath(posixpath.normpath(subject)).parts
+
+
 def redundant(repo: Path) -> frozenset[str]:
     allow = as_table(read_toml(repo / ALLOW_FILE).get("allow"))
     if not allow:
@@ -89,7 +95,7 @@ def redundant(repo: Path) -> frozenset[str]:
         derived = _under_output(key, outputs) or (
             bool(covered) and all(_under_output(f, outputs) or sample_data.position(f, roots) is not None for f in covered)
         )
-        if derived or (covered == [key] and _not_code(key)):
+        if _tracker_owned(key) or derived or (covered == [key] and _not_code(key)):
             out.add(key)
     return frozenset(out)
 
@@ -102,8 +108,24 @@ def found(repo: Path) -> list[Hider]:
     folders = sorted({m.path for m in load_state(repo).modules if m.stack == "node"})
     seen: set[tuple[str, str]] = set()
     out: list[Hider] = []
-    hiders = [(h, python) for h in _python(repo)] + [(h, files) for folder in folders for h in _node(repo, folder)]
-    for hider, code in hiders:
+    try:
+        typed = typescript_programs.checked(repo)
+        suffixes_by_folder = {folder: typescript_programs.source_suffixes(repo, folder) for folder in folders}
+    except (ValueError, OSError):
+        typed = set[str]()
+        suffixes_by_folder = dict.fromkeys(folders, SUFFIXES)
+    hiders = [(h, python, SUFFIXES) for h in _python(repo)] + [
+        (h, files, suffixes_by_folder[folder] if h.kind.startswith("tsconfig") else SUFFIXES)
+        for folder in folders
+        for h in _node(repo, folder)
+    ]
+    for hider, code, suffixes in hiders:
+        if _tracker_owned(hider.subject):
+            continue
+        if hider.kind.startswith("tsconfig"):
+            sources = {path for path in code if path.endswith(suffixes) and reaches(hider.subject, path)}
+            if sources and sources.issubset(typed):
+                continue
         if (hider.kind, hider.subject) not in seen and _worth_listing(hider, code):
             seen.add((hider.kind, hider.subject))
             out.append(hider)

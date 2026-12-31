@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "yosefactory"
+software = "any-ticket-loop"
+why = "yosefactory's feature workflow splits a feature into subtasks with dependencies and runs any ready one in a free slot; the claiming, quota waits, parking of a failure and recovery after a kill are generic and live in one library instead of the factory's own supervisor."
+needs = "Loop(tracker, dispatch, runner, store, Config).tick(), status(), drain(), stop_all(); a TicketRunner it implements over its run processes; a Landing hook; JsonStore; FakeRunner for tests."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"          # active | retired

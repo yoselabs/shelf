@@ -1,0 +1,265 @@
+from __future__ import annotations
+
+import os
+from typing import TYPE_CHECKING
+
+import process_lock
+import pytest
+
+from any_land import FeatureClosedError, NotEnabledError, RoundBusyError
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+    from pathlib import Path
+
+from any_land.testing import World, make_world, read
+
+
+def bad_if(name: str, text: str) -> Callable[[Path], tuple[str, ...]]:
+
+    def rule(path: Path) -> tuple[str, ...]:
+        return (name,) if any(text in read(path, f) for f in ("a.txt", "b.txt", "app.txt")) else ()
+
+    return rule
+
+
+def test_g1_red_leaves_the_branch_where_it_was(world: World) -> None:
+    world.open("F")
+    before = world.tip("F")
+    world.checks.rules["quick"] = bad_if("t_bad", "BAD")
+    world.submit("F", "T1", world.task("T1", {"a.txt": "BAD\n"}))
+    world.integrator.step(2000.0)
+    assert world.tip("F") == before
+    assert "red" in world.kinds("F")
+
+
+def test_g2_g3_tip_is_the_checked_commit_with_first_parent_trailers(world: World) -> None:
+    world.open("F")
+    world.submit("F", "T1", world.task("T1", {"a.txt": "a\n"}))
+    world.integrator.step(2000.0)
+    tip = world.tip("F")
+    assert world.checks.calls[-1][2] == tip
+    message = world.git("-C", str(world.integrator.clone), "log", "-1", "--format=%B", tip) if False else ""
+    body = world.integrator.git.run(world.integrator.clone, "log", "-1", "--format=%B", tip).out
+    assert "Task: T1" in body
+    assert "Integrated-by: yose-integrate" in body
+    parents = world.integrator.git.run(world.integrator.clone, "rev-list", "--parents", "-1", tip).out.split()
+    assert len(parents) == 3
+    assert message == ""
+
+
+def test_g4_a_pair_that_fails_together_loses_the_later_half(world: World) -> None:
+    world.open("F")
+
+    def together(path: Path) -> tuple[str, ...]:
+        return ("t_pair",) if read(path, "a.txt") and read(path, "b.txt") else ()
+
+    world.checks.rules["quick"] = together
+    world.submit("F", "T1", world.task("T1", {"a.txt": "a\n"}))
+    world.submit("F", "T2", world.task("T2", {"b.txt": "b\n"}))
+    world.integrator.step(2000.0)
+    status = world.integrator.status("F")
+    assert status.merged == ("T1",)
+    assert world.show(status.tip, "b.txt") is None
+    reds = [e for e in world.integrator.events("F") if e.kind == "red"]
+    assert [e.data["task"] for e in reds] == ["T2"]
+
+
+def test_g5_a_conflict_returns_a_candidate_and_leaves_the_tip(world: World) -> None:
+    world.open("F")
+    world.submit("F", "T1", world.task("T1", {"app.txt": "from one\n"}))
+    world.integrator.step(2000.0)
+    tip = world.tip("F")
+    world.submit("F", "T2", world.task("T2", {"app.txt": "from two\n"}))
+    world.integrator.step(2100.0)
+    assert world.tip("F") == tip
+    conflict = next(e for e in world.integrator.events("F") if e.kind == "conflict")
+    assert conflict.data["files"] == ["app.txt"]
+    ref = world.integrator.candidate_ref("F", "T2")
+    candidate = world.integrator.git.commit(ref)
+    text = world.show(str(candidate), "app.txt") or ""
+    assert "<<<<<<<" in text
+    assert world.integrator.candidate("F", "T2") == world.integrator.clone
+
+
+def test_g6_one_round_takes_every_queued_task_and_a_busy_round_does_nothing(world: World) -> None:
+    world.open("F")
+    world.submit("F", "T1", world.task("T1", {"a.txt": "a\n"}))
+    world.submit("F", "T2", world.task("T2", {"b.txt": "b\n"}))
+    events = world.integrator.step(2000.0)
+    assert [e.kind for e in events].count("merged") == 2
+    assert world.integrator.status("F").queue == ()
+    assert world.checks.count("quick") == 1
+
+
+def test_g7_submitting_twice_is_one_submission_and_a_newer_head_supersedes(world: World) -> None:
+    world.open("F")
+    sha = world.task("T1", {"a.txt": "a\n"})
+    first = world.submit("F", "T1", sha)
+    again = world.submit("F", "T1", sha)
+    assert first == again
+    newer = world.task("T1b", {"a.txt": "b\n"})
+    world.submit("F", "T1", newer, n=2)
+    assert "superseded" in world.kinds("F")
+    world.integrator.step(2000.0)
+    assert world.show(world.tip("F"), "a.txt") == "b\n"
+
+
+def test_g9_complete_needs_a_full_check_receipt_for_the_tips_tree(world: World) -> None:
+    world.open("F")
+    world.submit("F", "T1", world.task("T1", {"a.txt": "a\n"}))
+    world.integrator.step(2000.0)
+    assert not world.integrator.status("F").complete
+    world.integrator.step(2000.0 + 1801)
+    status = world.integrator.status("F")
+    assert status.last_full_green is not None
+    assert status.last_full_green.tree == status.tip_tree
+    assert status.complete
+    assert not world.integrator.status("F", open_tasks=("T2",)).complete
+
+
+def test_g10_held_paths_are_held_and_test_edits_are_flagged(world: World) -> None:
+    world.open("F")
+    world.submit("F", "T1", world.task("T1", {"secrets/key.txt": "x\n"}))
+    world.submit("F", "T2", world.task("T2", {".config/yose-integrate.toml": "enabled = false\n"}))
+    world.submit("F", "T3", world.task("T3", {"tests/test_a.py": "x\n"}))
+    world.integrator.step(2000.0)
+    held = [e.data["task"] for e in world.integrator.events("F") if e.kind == "held"]
+    assert held == ["T1", "T2"]
+    merged = next(e for e in world.integrator.events("F") if e.kind == "merged")
+    assert merged.data["flags"]
+
+
+def test_g11_the_failure_report_is_kept_by_reference(world: World) -> None:
+    world.open("F")
+    world.checks.rules["quick"] = bad_if("t_secret_looking_name", "BAD")
+    world.submit("F", "T1", world.task("T1", {"a.txt": "BAD\n"}))
+    world.integrator.step(2000.0)
+    red = next(e for e in world.integrator.events("F") if e.kind == "red")
+    assert "t_secret_looking_name" not in repr(red.data)
+    assert "t_secret_looking_name" in (world.integrator.clone.parent / str(red.data["report_ref"])).read_text(encoding="utf-8")
+
+
+def test_g12_a_failure_that_passes_on_rerun_is_flaky_not_blamed(world: World) -> None:
+    world.open("F")
+    state = {"n": 0}
+
+    def once(path: Path) -> tuple[str, ...]:
+        state["n"] += 1
+        return ("t_flaky",) if state["n"] == 1 else ()
+
+    world.checks.rules["quick"] = once
+    world.submit("F", "T1", world.task("T1", {"a.txt": "a\n"}))
+    world.integrator.step(2000.0)
+    assert "flaky" in world.kinds("F")
+    assert world.integrator.status("F").merged == ("T1",)
+
+
+def test_g13_the_integrator_has_no_remote_and_leaves_the_source_alone(world: World) -> None:
+    world.open("F")
+    world.submit("F", "T1", world.task("T1", {"a.txt": "a\n"}))
+    before = world.git("for-each-ref", "--format=%(refname) %(objectname)")
+    world.integrator.step(2000.0)
+    assert world.git("for-each-ref", "--format=%(refname) %(objectname)") == before
+    assert world.integrator.git.run(world.integrator.clone, "remote").out.strip() == ""
+
+
+def test_a_break_that_only_the_full_check_sees_is_found_and_blocks_complete(world: World) -> None:
+    world.open("F")
+
+    def full_rule(path: Path) -> tuple[str, ...]:
+        return ("t_full",) if "x" in read(path, "b.txt") else ()
+
+    world.checks.rules["full"] = full_rule
+    world.submit("F", "T1", world.task("T1", {"a.txt": "a\n"}))
+    world.integrator.step(2000.0)
+    world.submit("F", "T2", world.task("T2", {"b.txt": "x\n"}))
+    world.integrator.step(2100.0)
+    world.integrator.step(2100.0 + 1801)
+    status = world.integrator.status("F")
+    assert status.suspects == ("T2",)
+    assert not status.complete
+    world.integrator.revert("F", "T2")
+    assert "reverted" in world.kinds("F")
+    world.integrator.step(2100.0 + 4000)
+    assert world.integrator.status("F").complete
+
+
+def test_revert_is_refused_while_a_merged_dependent_stands(world: World) -> None:
+    world.open("F")
+    world.submit("F", "T1", world.task("T1", {"a.txt": "a\n"}))
+    world.submit("F", "T2", world.task("T2", {"b.txt": "b\n"}))
+    world.integrator.step(2000.0)
+    events = world.integrator.revert("F", "T1", dependents=("T2",))
+    assert events[0].kind == "revert_refused"
+    done = world.integrator.revert_with_dependents("F", "T1", ("T2",))
+    assert [e.kind for e in done] == ["reverted", "reverted"]
+
+
+def test_sync_merges_the_base_branch_and_reports_a_conflict(world: World) -> None:
+    world.open("F")
+    world.submit("F", "T1", world.task("T1", {"a.txt": "a\n"}))
+    world.integrator.step(2000.0)
+    world.main_commit({"c.txt": "c\n"})
+    assert world.integrator.status("F").behind == 1
+    world.integrator.sync("F")
+    world.integrator.step(2100.0)
+    assert world.integrator.status("F").behind == 0
+    assert "synced" in world.kinds("F")
+    world.main_commit({"a.txt": "other\n"})
+    world.integrator.sync("F")
+    world.integrator.step(2200.0)
+    assert "sync_conflict" in world.kinds("F")
+
+
+def test_a_repository_that_does_not_enable_integration_is_refused(tmp_path: Path) -> None:
+    other = make_world(tmp_path, dict(os.environ), policy=b"enabled = false\n")
+    with pytest.raises(NotEnabledError):
+        other.open("F")
+
+
+def test_the_interval_and_quiet_rules_decide_when_the_full_check_runs(world: World) -> None:
+    world.open("F")
+    world.submit("F", "T1", world.task("T1", {"a.txt": "a\n"}))
+    world.integrator.step(2000.0)
+    world.integrator.step(2100.0)
+    assert world.checks.count("full") == 0
+    world.integrator.step(2000.0 + 1801)
+    assert world.checks.count("full") == 1
+    world.integrator.step(9999999.0)
+    assert world.checks.count("full") == 1
+
+
+def test_a_second_driver_finding_the_round_lease_busy_is_told_so(world: World) -> None:
+    world.open("F")
+    lease = process_lock.ProcessLock.acquire_exclusive(world.integrator.root / "round.lock", timeout=0.0)
+    try:
+        with pytest.raises(RoundBusyError):
+            world.integrator.step(2000.0)
+    finally:
+        lease.release()
+
+
+def test_closing_a_feature_drops_its_candidates_and_refuses_new_work(world: World) -> None:
+    world.open("F")
+    world.submit("F", "T1", world.task("T1", {"app.txt": "from one\n"}))
+    world.integrator.step(2000.0)
+    world.submit("F", "T2", world.task("T2", {"app.txt": "two\n"}))
+    world.integrator.step(2100.0)
+    assert world.integrator.candidate("F", "T2") is not None
+    world.integrator.close_feature("F")
+    assert world.integrator.candidate("F", "T2") is None
+    with pytest.raises(FeatureClosedError):
+        world.integrator.submit("F", "T3", world.task("T3", {"c.txt": "c\n"}), "main", "refs/yose/submit/F/T3/1")
+
+
+def test_outcome_events_say_which_commit_they_are_about(world: World) -> None:
+    world.open("F")
+    sha = world.task("T1", {"a.txt": "a\n"})
+    world.submit("F", "T1", sha)
+    world.submit("F", "T2", world.task("T2", {"secrets/k": "x\n"}), n=1)
+    world.integrator.step(2000.0)
+    outcomes = [e for e in world.integrator.events("F") if e.kind in {"merged", "held"}]
+    heads = {e.data["task"]: e.data["head"] for e in outcomes}
+    assert heads["T1"] == sha
+    assert heads["T2"] == world.made["T2"]

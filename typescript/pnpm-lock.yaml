@@ -8,6 +8,10 @@ overrides:
   '@shelf/ui-contract': workspace:*
   '@shelf/ui-briefing': workspace:*
   '@shelf/ui-hold': workspace:*
+  '@shelf/ui-kit': workspace:*
+  '@shelf/ui-feature': workspace:*
+  '@shelf/ui-review': workspace:*
+  '@shelf/ui-work': workspace:*
 
 importers:
 
@@ -65,13 +69,28 @@ importers:
       '@shelf/ui-contract':
         specifier: workspace:*
         version: link:../contract
-      '@shelf/ui-hold':
+      '@shelf/ui-kit':
         specifier: workspace:*
-        version: link:../hold
+        version: link:../kit
+      '@shelf/ui-work':
+        specifier: workspace:*
+        version: link:../work
     devDependencies:
+      '@types/react':
+        specifier: ^19.0.0
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: ^19.0.0
+        version: 19.3.0(@types/react@19.3.4)
       jsdom:
         specifier: ^31.3.0
         version: 31.3.0
+      react:
+        specifier: ^19.0.0
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.0.0
+        version: 19.3.1(react@19.3.1)
       typescript:
         specifier: ^5.7.0
         version: 5.9.3
@@ -96,10 +115,26 @@ importers:
         version: 5.1.2(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@7.3.8(jiti@2.7.0)(yaml@2.9.1))
 
   compare:
+    dependencies:
+      '@shelf/ui-kit':
+        specifier: workspace:*
+        version: link:../kit
     devDependencies:
+      '@types/react':
+        specifier: ^19.0.0
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: ^19.0.0
+        version: 19.3.0(@types/react@19.3.4)
       jsdom:
         specifier: ^31.3.0
         version: 31.3.0
+      react:
+        specifier: ^19.0.0
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.0.0
+        version: 19.3.1(react@19.3.1)
       typescript:
         specifier: ^5.7.0
         version: 5.9.3
@@ -137,48 +172,42 @@ importers:
       '@base-ui/react':
         specifier: ^1.9.0
         version: 1.10.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
-      '@shelf/ui-board':
-        specifier: workspace:*
-        version: link:../board
       '@shelf/ui-briefing':
         specifier: workspace:*
         version: link:../briefing
-      '@shelf/ui-capacity':
-        specifier: workspace:*
-        version: link:../capacity
       '@shelf/ui-compare':
         specifier: workspace:*
         version: link:../compare
       '@shelf/ui-contract':
         specifier: workspace:*
         version: link:../contract
-      '@shelf/ui-cost':
+      '@shelf/ui-feature':
         specifier: workspace:*
-        version: link:../cost
+        version: link:../feature
       '@shelf/ui-floor':
         specifier: workspace:*
         version: link:../floor
-      '@shelf/ui-hold':
+      '@shelf/ui-kit':
         specifier: workspace:*
-        version: link:../hold
+        version: link:../kit
       '@shelf/ui-landing':
         specifier: workspace:*
         version: link:../landing
+      '@shelf/ui-review':
+        specifier: workspace:*
+        version: link:../review
       '@shelf/ui-stages':
         specifier: workspace:*
         version: link:../stages
       '@shelf/ui-status':
         specifier: workspace:*
         version: link:../status
-      '@shelf/ui-ticket':
-        specifier: workspace:*
-        version: link:../ticket
-      '@shelf/ui-timeline':
-        specifier: workspace:*
-        version: link:../timeline
       '@shelf/ui-transcript':
         specifier: workspace:*
         version: link:../transcript
+      '@shelf/ui-work':
+        specifier: workspace:*
+        version: link:../work
       react:
         specifier: ^19.0.0
         version: 19.3.1
@@ -192,19 +221,77 @@ importers:
       '@types/react-dom':
         specifier: ^19.0.0
         version: 19.3.0(@types/react@19.3.4)
+      jsdom:
+        specifier: ^31.3.0
+        version: 31.3.0
       typescript:
         specifier: ^5.7.0
         version: 5.9.3
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@7.3.8(jiti@2.7.0)(yaml@2.9.1))
 
-  floor:
+  feature:
     dependencies:
       '@shelf/ui-contract':
         specifier: workspace:*
         version: link:../contract
+      '@shelf/ui-kit':
+        specifier: workspace:*
+        version: link:../kit
     devDependencies:
+      '@types/react':
+        specifier: ^19.0.0
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: ^19.0.0
+        version: 19.3.0(@types/react@19.3.4)
       jsdom:
         specifier: ^31.3.0
         version: 31.3.0
+      react:
+        specifier: ^19.0.0
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.0.0
+        version: 19.3.1(react@19.3.1)
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@7.3.8(jiti@2.7.0)(yaml@2.9.1))
+
+  floor:
+    dependencies:
+      '@shelf/ui-briefing':
+        specifier: workspace:*
+        version: link:../briefing
+      '@shelf/ui-contract':
+        specifier: workspace:*
+        version: link:../contract
+      '@shelf/ui-kit':
+        specifier: workspace:*
+        version: link:../kit
+      '@shelf/ui-work':
+        specifier: workspace:*
+        version: link:../work
+    devDependencies:
+      '@types/react':
+        specifier: ^19.0.0
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: ^19.0.0
+        version: 19.3.0(@types/react@19.3.4)
+      jsdom:
+        specifier: ^31.3.0
+        version: 31.3.0
+      react:
+        specifier: ^19.0.0
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.0.0
+        version: 19.3.1(react@19.3.1)
       typescript:
         specifier: ^5.7.0
         version: 5.9.3
@@ -228,11 +315,73 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@7.3.8(jiti@2.7.0)(yaml@2.9.1))
 
+  kit:
+    dependencies:
+      '@base-ui/react':
+        specifier: ^1.9.0
+        version: 1.10.0(@types/react@19.3.4)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+    devDependencies:
+      '@types/react':
+        specifier: ^19.0.0
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: ^19.0.0
+        version: 19.3.0(@types/react@19.3.4)
+      jsdom:
+        specifier: ^31.3.0
+        version: 31.3.0
+      react:
+        specifier: ^19.0.0
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.0.0
+        version: 19.3.1(react@19.3.1)
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@7.3.8(jiti@2.7.0)(yaml@2.9.1))
+
   landing:
     devDependencies:
       jsdom:
         specifier: ^31.3.0
         version: 31.3.0
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@7.3.8(jiti@2.7.0)(yaml@2.9.1))
+
+  review:
+    dependencies:
+      '@shelf/ui-contract':
+        specifier: workspace:*
+        version: link:../contract
+      '@shelf/ui-kit':
+        specifier: workspace:*
+        version: link:../kit
+      '@shelf/ui-work':
+        specifier: workspace:*
+        version: link:../work
+    devDependencies:
+      '@types/react':
+        specifier: ^19.0.0
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: ^19.0.0
+        version: 19.3.0(@types/react@19.3.4)
+      jsdom:
+        specifier: ^31.3.0
+        version: 31.3.0
+      react:
+        specifier: ^19.0.0
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.0.0
+        version: 19.3.1(react@19.3.1)
       typescript:
         specifier: ^5.7.0
         version: 5.9.3
@@ -312,6 +461,37 @@ importers:
       jsdom:
         specifier: ^31.3.0
         version: 31.3.0
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@7.3.8(jiti@2.7.0)(yaml@2.9.1))
+
+  work:
+    dependencies:
+      '@shelf/ui-contract':
+        specifier: workspace:*
+        version: link:../contract
+      '@shelf/ui-kit':
+        specifier: workspace:*
+        version: link:../kit
+    devDependencies:
+      '@types/react':
+        specifier: ^19.0.0
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: ^19.0.0
+        version: 19.3.0(@types/react@19.3.4)
+      jsdom:
+        specifier: ^31.3.0
+        version: 31.3.0
+      react:
+        specifier: ^19.0.0
+        version: 19.3.1
+      react-dom:
+        specifier: ^19.0.0
+        version: 19.3.1(react@19.3.1)
       typescript:
         specifier: ^5.7.0
         version: 5.9.3

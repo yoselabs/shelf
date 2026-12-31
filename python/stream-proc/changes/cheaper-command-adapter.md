@@ -1,0 +1,1 @@
+- Use a native no-op process in `testing.popen_from_run` instead of starting Python for every adapted command; preserve pipes, session isolation, and the supplied runner's input, output and exit status without loading Python startup hooks.

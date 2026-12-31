@@ -88,3 +88,16 @@ test("a calm run shows no problems; unknown numbers read ? and never 0", () => {
   expect(el.querySelector(".ys-meter")?.textContent).toContain("?");
   expect(el.textContent).toContain("?");
 });
+
+test("mounting twice on one element and updating twice never stacks", () => {
+  const el = document.createElement("div");
+  const bar = status(el, s);
+  bar.tick(110);
+  const once = el.innerHTML;
+  status(el, s).tick(110);
+  expect(el.innerHTML).toBe(once);
+  bar.update(s);
+  bar.update(s);
+  bar.tick(110);
+  expect(el.innerHTML).toBe(once);
+});

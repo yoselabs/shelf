@@ -127,6 +127,8 @@ class GateState:
     def start(self) -> None:
         marker = _own_path(self._repo, self._env, UNJUDGED)
         if marker is not None:
+            if marker.is_file():
+                self._discard_pass()
             marker.unlink(missing_ok=True)
         path, key = _own_path(self._repo, self._env, START), working_key(self._repo, self._env)
         if path is None or key is None:
@@ -155,6 +157,7 @@ class GateState:
         return key
 
     def unjudged(self, reason: str) -> None:
+        self._discard_pass()
         marker = _own_path(self._repo, self._env, UNJUDGED)
         if marker is None:
             return
@@ -169,9 +172,14 @@ class GateState:
         marker = _own_path(self._repo, self._env, UNJUDGED)
         return marker.read_text().strip() if marker is not None and marker.is_file() else None
 
+    def _discard_pass(self) -> None:
+        if key := working_key(self._repo, self._env):
+            self._receipts.discard(key)
+
     def passed(self, gate: str) -> bool:
         begun = _own_path(self._repo, self._env, START)
         if self.unjudged_reason() is not None:
+            self._discard_pass()
             if begun is not None:
                 begun.unlink(missing_ok=True)
             return False
@@ -189,6 +197,8 @@ class GateState:
         return True
 
     def green(self, gate: str) -> bool:
+        if self.unjudged_reason() is not None:
+            return False
         key = head_key(self._repo, self._env)
         if key is None:
             return False

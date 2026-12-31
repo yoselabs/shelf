@@ -61,7 +61,7 @@ def test_linux_pool_uses_available_memory_within_every_cgroup_limit(
         memory_files[f"{directory}/memory.max"] = str(limit if limit == "max" else int(limit) * 1024**3)
         memory_files[f"{directory}/memory.current"] = str(current * 1024**3)
         memory_files[f"{directory}/memory.stat"] = f"file {current * 1024**3}\ninactive_file {cache * 1024**3}\n"
-    resources = detect()
+    resources = detect(memory_limit=lambda: None)
     assert resources.ram_gb == available
     assert workers(5000, resources) == max(1, min(8, available * 2))
     assert workers(5000, Resources(8, resources.ram_gb, fair_share=4)) == max(1, min(4, available * 2))
@@ -70,7 +70,7 @@ def test_linux_pool_uses_available_memory_within_every_cgroup_limit(
 @pytest.mark.parametrize("value", [FileNotFoundError(), PermissionError(), "MemFree: 1024 kB\n", "MemAvailable: broken kB\n"])
 def test_linux_without_readable_available_memory_uses_sysconf(value: str | OSError, memory_files: dict[str, str | OSError]) -> None:
     memory_files["/proc/meminfo"] = value
-    assert detect().ram_gb == 2
+    assert detect(memory_limit=lambda: None).ram_gb == 2
 
 
 @pytest.mark.parametrize(
@@ -89,7 +89,7 @@ def test_linux_resolves_the_process_cgroup_under_its_visible_mount(
     memory_files["/proc/self/mountinfo"] = f"29 23 0:26 {mount_root} {mount_path} rw - cgroup2 cgroup rw\n"
     memory_files[f"{group_path}/memory.max"] = str(4 * 1024**3)
     memory_files[f"{group_path}/memory.current"] = str(3 * 1024**3)
-    assert detect().ram_gb == 1
+    assert detect(memory_limit=lambda: None).ram_gb == 1
 
 
 @pytest.mark.parametrize(
@@ -123,7 +123,7 @@ def test_linux_uses_the_memory_information_it_can_read(
         }
     )
     memory_files[path] = value
-    assert detect().ram_gb == expected
+    assert detect(memory_limit=lambda: None).ram_gb == expected
 
 
 @pytest.mark.parametrize(
@@ -143,6 +143,13 @@ def test_linux_uses_the_memory_information_it_can_read(
 )
 def test_a_run_uses_the_fewest_workers_its_work_the_cores_and_the_memory_allow(tests: int, cpus: int, ram_gb: float, expected: int) -> None:
     assert workers(tests, Resources(cpus=cpus, ram_gb=ram_gb)) == expected
+
+
+@pytest.mark.parametrize(("limit", "expected"), [(None, 2), (1024**3, 1), (8 * 1024**3, 2)])
+def test_detect_caps_available_ram_only_when_the_run_limit_is_enforceable(
+    memory_files: dict[str, str | OSError], limit: int | None, expected: int
+) -> None:
+    assert detect(memory_limit=lambda: limit).ram_gb == expected
 
 
 def test_the_cap_and_the_size_of_a_worker_are_the_callers_to_change() -> None:
@@ -195,7 +202,7 @@ def test_auto_workers_fit_the_cores_left_by_other_work(load: float, expected: in
     monkeypatch.setattr(os, "getloadavg", lambda: (load, 0.0, 0.0))
     monkeypatch.setattr(os, "sysconf_names", {"SC_AVPHYS_PAGES": 1})
     monkeypatch.setattr(os, "sysconf", sysconf)
-    resources = detect()
+    resources = detect(memory_limit=lambda: None)
     assert workers(5000, resources) == expected
     assert f"load {load:.2f}" in plan.limiter(5000, resources)
 
@@ -218,7 +225,7 @@ def test_a_box_without_available_pages_reports_the_memory_vm_stat_calls_free(mon
     monkeypatch.setattr(os, "sysconf_names", {"SC_PAGE_SIZE": 0})
     monkeypatch.setattr(os, "sysconf", lambda name: 16384)
     monkeypatch.setattr(plan, "capture", lambda *a, **k: Captured(0, vm_stat.encode(), b"", 0.0, False))
-    assert detect().ram_gb == pytest.approx(160 * 16384 / 1024**3)
+    assert detect(memory_limit=lambda: None).ram_gb == pytest.approx(160 * 16384 / 1024**3)
 
 
 @pytest.mark.parametrize(

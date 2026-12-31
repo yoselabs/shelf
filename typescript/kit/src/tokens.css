@@ -1,0 +1,78 @@
+@layer legacy, kit, screen;
+
+:root {
+  color-scheme: light dark;
+
+  --k-space-0: 2px;
+  --k-space-1: 4px;
+  --k-space-2: 8px;
+  --k-space-3: 12px;
+  --k-space-4: 16px;
+  --k-space-5: 24px;
+  --k-space-6: 40px;
+  --k-space-7: 56px;
+
+  --k-size-caption: 0.75rem;
+  --k-size-body: 0.875rem;
+  --k-size-lead: 1rem;
+  --k-size-title: 1.125rem;
+  --k-size-headline: 1.5rem;
+  --k-lh-caption: 1rem;
+  --k-lh-body: 1.25rem;
+  --k-lh-lead: 1.5rem;
+  --k-lh-title: 1.5rem;
+  --k-lh-headline: 1.875rem;
+  --k-weight-regular: 400;
+  --k-weight-medium: 500;
+  --k-weight-strong: 600;
+  --k-font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  --k-font-mono: ui-monospace, "SF Mono", Menlo, monospace;
+
+  --k-radius-s: 4px;
+  --k-radius-m: 8px;
+  --k-radius-full: 999px;
+  --k-control-h: 32px;
+  --k-control-h-s: 26px;
+  --k-stripe: 3px;
+  --k-mark-h: 6px;
+  --k-meter-w: 48px;
+  --k-measure: 68ch;
+  --k-page: 1200px;
+  --k-z-panel: 20;
+  --k-z-popup: 30;
+  --k-z-toast: 40;
+  --k-motion: 120ms ease-out;
+
+  --k-bg-page: light-dark(#f4f5f8, #0f1115);
+  --k-bg: light-dark(#ffffff, #1a1e28);
+  --k-bg-sunken: light-dark(#e9ecf2, #222735);
+  --k-bg-hover: light-dark(#f0f2f6, #242a38);
+  --k-line: light-dark(#dde1e8, #323848);
+  --k-line-control: light-dark(#8f97a8, #5d667c);
+  --k-fg: light-dark(#1a1f2b, #e1e4ea);
+  --k-fg-muted: light-dark(#5b6377, #9aa2b4);
+  --k-fg-faint: light-dark(#6b7286, #8790a5);
+  --k-accent: light-dark(#2f5bd8, #7aa2f7);
+  --k-accent-fg: light-dark(#ffffff, #0f1115);
+  --k-focus: 2px solid var(--k-accent);
+  --k-shadow: 0 8px 28px light-dark(rgb(20 25 40 / 0.14), rgb(0 0 0 / 0.5));
+  --k-track: light-dark(#d5d9e2, #343b4c);
+  --k-mark-off: light-dark(#9aa2b3, #566078);
+
+  --k-neutral-fg: light-dark(#5b6377, #9aa2b4);
+  --k-neutral-bg: light-dark(#eceef3, #262b38);
+  --k-info-fg: light-dark(#2f5bd8, #7aa2f7);
+  --k-info-bg: light-dark(#e6ecfc, #1b2540);
+  --k-ok-fg: light-dark(#23793a, #8fce6a);
+  --k-ok-bg: light-dark(#e2f3e6, #1a2a1c);
+  --k-warn-fg: light-dark(#8f5400, #e0af68);
+  --k-warn-bg: light-dark(#fbeed3, #32270f);
+  --k-bad-fg: light-dark(#b8252a, #f7768e);
+  --k-bad-bg: light-dark(#fbe4e4, #3a1a22);
+}
+[data-theme="light"] {
+  color-scheme: light;
+}
+[data-theme="dark"] {
+  color-scheme: dark;
+}

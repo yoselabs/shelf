@@ -1,26 +1,13 @@
 :root {
-  --yose-bg: #0f1115;
-  --yose-panel: #161922;
-  --yose-line: #262b38;
-  --yose-fg: #d7dae0;
-  --yose-mut: #7f8799;
-  --yose-acc: #7aa2f7;
-  --yose-ok: #9ece6a;
-  --yose-warn: #e0af68;
-  --yose-err: #f7768e;
-}
-@media (prefers-color-scheme: light) {
-  :root {
-    --yose-bg: #f6f7f9;
-    --yose-panel: #fff;
-    --yose-line: #dfe2e8;
-    --yose-fg: #1d2230;
-    --yose-mut: #69708a;
-    --yose-acc: #2f5bd8;
-    --yose-ok: #2e7d32;
-    --yose-warn: #b26a00;
-    --yose-err: #c62828;
-  }
+  --yose-bg: var(--k-bg-page);
+  --yose-panel: var(--k-bg);
+  --yose-line: var(--k-line);
+  --yose-fg: var(--k-fg);
+  --yose-mut: var(--k-fg-muted);
+  --yose-acc: var(--k-accent);
+  --yose-ok: var(--k-ok-fg);
+  --yose-warn: var(--k-warn-fg);
+  --yose-err: var(--k-bad-fg);
 }
 * {
   box-sizing: border-box;
@@ -452,4 +439,44 @@ header {
 hr.grip {
   border: 0;
   margin: 0;
+}
+@media (max-width: 600px) {
+  header {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+  header .alive {
+    order: 3;
+    flex-basis: 100%;
+    margin: 0;
+  }
+  .hdr-counts {
+    flex-wrap: wrap;
+  }
+  .hdr-counts .btn,
+  .hdr-spend {
+    white-space: nowrap;
+  }
+  .tablist {
+    overflow-x: auto;
+  }
+  .tab {
+    white-space: nowrap;
+  }
+}
+.unreachable {
+  max-width: 560px;
+  margin: 12vh auto;
+  padding: 0 16px;
+}
+.sample-banner {
+  padding: 4px 14px;
+  background: var(--yose-warn);
+  color: #10131a;
+  font-size: 12px;
+  font-weight: 650;
+  text-align: center;
+}
+.hdr-counts[hidden] {
+  display: none;
 }

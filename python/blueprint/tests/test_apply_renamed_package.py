@@ -143,7 +143,8 @@ def test_a_site_only_an_agent_can_move_blocks_the_whole_move_with_the_steps_and_
     assert capsys.readouterr().err.rstrip().endswith("apply: nothing written")
 
 
-def test_once_the_agent_has_edited_the_sites_the_pin_moves_and_the_rows_are_gone(repo: Repo) -> None:
+def test_once_the_agent_has_edited_the_sites_the_pin_moves_and_the_rows_are_gone(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    audit_checks(monkeypatch, _AUTO, _HAND, "stack.shelf-sources")
     _a2kay(repo, code="from settings_base.sub import A\n")
     assert _HAND in _failing(_found(repo))
     (repo.root / _CONFIG).write_text("from layered_config.env.sub import A\nfrom settings_base import B\n", encoding="utf-8")

@@ -354,6 +354,9 @@
                   "null"
                 ]
               },
+              "harness": {
+                "type": "string"
+              },
               "id": {
                 "type": "string"
               },
@@ -362,6 +365,31 @@
               },
               "lockedUntil": {
                 "type": "number"
+              },
+              "meters": {
+                "items": {
+                  "properties": {
+                    "at": {
+                      "type": "number"
+                    },
+                    "resetsAt": {
+                      "type": "number"
+                    },
+                    "usedPct": {
+                      "type": "number"
+                    },
+                    "window": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "window",
+                    "usedPct",
+                    "at"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
               },
               "model": {
                 "type": "string"
@@ -439,6 +467,35 @@
                   "number",
                   "null"
                 ]
+              },
+              "windows": {
+                "items": {
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "resetsAt": {
+                      "type": "number"
+                    },
+                    "scope": {
+                      "enum": [
+                        "plan",
+                        "model"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "scope",
+                    "label",
+                    "resetsAt"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
               }
             },
             "required": [
@@ -498,6 +555,18 @@
             "properties": {
               "answer": {
                 "type": "string"
+              },
+              "context": {
+                "type": "string"
+              },
+              "effects": {
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "type": "object"
+              },
+              "freeText": {
+                "type": "boolean"
               },
               "id": {
                 "type": "string"
@@ -677,6 +746,16 @@
                 ],
                 "type": "object"
               },
+              "can": {
+                "items": {
+                  "enum": [
+                    "stop",
+                    "retry"
+                  ],
+                  "type": "string"
+                },
+                "type": "array"
+              },
               "cap": {
                 "properties": {
                   "activeSec": {
@@ -699,6 +778,23 @@
                   "number",
                   "null"
                 ]
+              },
+              "doing": {
+                "properties": {
+                  "now": {
+                    "type": "string"
+                  },
+                  "said": {
+                    "type": "string"
+                  },
+                  "saidAt": {
+                    "type": "number"
+                  }
+                },
+                "required": [
+                  "now"
+                ],
+                "type": "object"
               },
               "expectedEndAt": {
                 "type": "number"
@@ -723,6 +819,9 @@
                 "type": "string"
               },
               "plan": {
+                "type": "string"
+              },
+              "pool": {
                 "type": "string"
               },
               "position": {
@@ -838,6 +937,27 @@
               },
               "startedAt": {
                 "type": "number"
+              },
+              "stopCost": {
+                "properties": {
+                  "keeps": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  },
+                  "loses": {
+                    "items": {
+                      "type": "string"
+                    },
+                    "type": "array"
+                  }
+                },
+                "required": [
+                  "keeps",
+                  "loses"
+                ],
+                "type": "object"
               },
               "ticket": {
                 "properties": {
@@ -1020,6 +1140,9 @@
               },
               "ticket": {
                 "properties": {
+                  "feature": {
+                    "type": "string"
+                  },
                   "id": {
                     "type": "string"
                   },

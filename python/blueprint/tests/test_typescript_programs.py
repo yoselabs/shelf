@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 
-from blueprint import apply, escape_ledger
+from blueprint import apply, escape_ledger, hidden_files
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -156,3 +156,111 @@ def test_apply_adopts_historical_gaps_once_and_refuses_new_ones(repo: Repo, exis
     repo.write("tools/new.ts", "export {};")
     apply.apply(repo.root, "stack.inline-escapes", yes=True, env=repo.env)
     assert escape_ledger.judge(repo.root, _TODAY, escape_ledger.PROGRAMS).grown
+
+
+@pytest.mark.parametrize(
+    ("filters", "missing"),
+    [
+        ("--filter backend --filter board-ui", set()),
+        ("--filter=backend --filter=board-ui", set()),
+        ("--filter backend", {"frontend/src/app.tsx"}),
+        (
+            "--filter '*'",
+            {
+                "backend/src/main.ts",
+                "backend/test/wishes.test.ts",
+                "backend/tools/openapi.ts",
+                "backend/test/openapi.test.ts",
+                "frontend/src/app.tsx",
+            },
+        ),
+        ("--filter backend...", None),
+        ("--filter '!backend'", None),
+        ("--filter unknown", None),
+        ("--filter backend --prod", None),
+        ("--filter backend --filter unknown", None),
+        ("--filter backend --recursive", None),
+        ("--filter backend --dir frontend", None),
+    ],
+)
+def test_consumer_filtered_gate_programs(repo: Repo, filters: str, missing: set[str] | None) -> None:
+    sources = _consumer(repo, filters)
+    expected = sources if missing is None else missing
+    assert _missing(repo) == expected
+    hiders = {h.subject for h in hidden_files.found(repo.root) if h.kind.startswith("tsconfig")}
+    assert ("backend/*" in hiders) is any(p.startswith("backend/") for p in expected)
+    assert ("frontend/*" in hiders) is any(p.startswith("frontend/") for p in expected)
+
+
+def _consumer(repo: Repo, filters: str) -> set[str]:
+    repo.declare_module(".")
+    repo.write("package.json", '{"name":"root"}')
+    repo.write("pnpm-workspace.yaml", "packages:\n  - backend\n  - frontend\n")
+    repo.write(
+        "justfile",
+        'set shell := ["bash", "-euo", "pipefail", "-c"]\nset allow-duplicate-recipes\n'
+        'import ".config/blueprint/base.just"\n'
+        'import ".config/blueprint/node.just"\nimport ".config/blueprint/steps.just"\n',
+    )
+    repo.write(
+        ".config/blueprint/base.just",
+        'check: (steps "ui-types" "step-types")\n\nsteps +names:\n    uv run --project checks python -m gate_runner steps {{ names }}\n',
+    )
+    repo.write(".config/blueprint/node.just", "ui-types:\n    uv run --project checks python -I -m blueprint gate folder-types --repo .\n")
+    repo.write(".config/blueprint/steps.just", f"step-types:\n    pnpm {filters} exec tsc --noEmit\n")
+    repo.write(
+        ".config/blueprint/tsconfig.base.json",
+        '{"compilerOptions":{"strict":true,"noUncheckedIndexedAccess":true,"exactOptionalPropertyTypes":true}}',
+    )
+    repo.write(
+        "tsconfig.json",
+        '{"extends":["./.config/blueprint/tsconfig.base.json","./backend/tsconfig.json"],'
+        '"include":["*.config.ts","*/*.config.ts","frontend/e2e/*.config.ts","frontend/e2e/steps"]}',
+    )
+    for folder, name, include in [("backend", "backend", ["src", "test"]), ("frontend", "board-ui", ["src"])]:
+        repo.write(folder + "/package.json", json.dumps({"name": name}))
+        repo.write(folder + "/tsconfig.json", json.dumps({"extends": "../.config/blueprint/tsconfig.base.json", "include": include}))
+    sources = {
+        "backend/src/main.ts",
+        "backend/test/wishes.test.ts",
+        "backend/tools/openapi.ts",
+        "backend/test/openapi.test.ts",
+        "frontend/src/app.tsx",
+    }
+    for path in sources:
+        repo.write(path, 'import "../tools/openapi.js";' if path.endswith("openapi.test.ts") else "export {};\n")
+    return sources
+
+
+@pytest.mark.parametrize("filters", ["--filter backend", "--filter backend --filter board-ui"])
+def test_apply_removes_previously_frozen_checked_programs(repo: Repo, filters: str) -> None:
+    sources = _consumer(repo, filters)
+    record = escape_ledger.PROGRAMS.record
+    repo.write(record, json.dumps({f"{_RULE} {p}": 1 for p in sources}))
+    repo.commit()
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    before = (repo.root / record).read_text()
+    assert escape_ledger.judge(repo.root, _TODAY, escape_ledger.PROGRAMS).problems
+    assert (repo.root / record).read_text() == before
+    apply.apply(repo.root, "stack.inline-escapes", yes=True, env=repo.env)
+    remaining = {f"{_RULE} {p}": 1 for p in _missing(repo)}
+    assert json.loads((repo.root / record).read_text()) == remaining
+    assert not escape_ledger.judge(repo.root, _TODAY, escape_ledger.PROGRAMS).problems
+
+
+def test_duplicate_workspace_names_cannot_claim_coverage(repo: Repo) -> None:
+    sources = _consumer(repo, "--filter backend --filter board-ui")
+    repo.write("frontend/package.json", '{"name":"backend"}')
+    assert _missing(repo) == sources
+
+
+def test_apply_program_cleanup_never_adds_new_unchecked_files(repo: Repo) -> None:
+    sources = _consumer(repo, "--filter backend --filter board-ui")
+    record = escape_ledger.PROGRAMS.record
+    repo.write(record, json.dumps({f"{_RULE} {p}": 1 for p in sources}))
+    repo.commit()
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    repo.write("frontend/tools/new.ts", "export {};\n")
+    apply.apply(repo.root, "stack.inline-escapes", yes=True, env=repo.env)
+    assert json.loads((repo.root / record).read_text()) == {}
+    assert escape_ledger.judge(repo.root, _TODAY, escape_ledger.PROGRAMS).problems

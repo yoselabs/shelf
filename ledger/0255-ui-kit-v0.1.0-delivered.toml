@@ -1,0 +1,10 @@
+seq = 255
+date = "2026-12-31"
+event = "delivery"
+software = "ui-kit"
+release = "ui-kit-v0.1.0"
+actor = "shelf"
+consumer = "yosefactory"
+verdict = ""
+cost = ""
+note = "The generic parts of the factory page (tokens, layout, text, tables, panels, inputs) on Base UI, with no knowledge of the factory."
