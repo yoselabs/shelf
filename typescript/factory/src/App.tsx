@@ -1,13 +1,12 @@
 import { Tabs } from "@base-ui/react/tabs";
 import { Briefing } from "@shelf/ui-briefing";
 import { type Day, fullDay } from "@shelf/ui-briefing/fixture";
-import { runLine } from "@shelf/ui-briefing/runline";
 import { capacity } from "@shelf/ui-capacity";
 import { type Compare, compare, makeDiffs, type Trial } from "@shelf/ui-compare";
 import { compareFixture } from "@shelf/ui-compare/src/fixture";
 import type { HoldQuestion, Lane, RunControl } from "@shelf/ui-contract";
 import { floorCounts, needsYou, type RunCard } from "@shelf/ui-contract";
-import { ACTION_LABEL, type RunLine, rankWarnings, type Warning, type WarningAction, warningIcon } from "@shelf/ui-contract/briefing";
+import { type RunLine, rankWarnings, type Warning, type WarningAction } from "@shelf/ui-contract/briefing";
 import { must } from "@shelf/ui-contract/must";
 import { seenStore } from "@shelf/ui-contract/summary";
 import { Boundary } from "@shelf/ui-kit/Boundary";
@@ -15,6 +14,7 @@ import { type LandingState, landing } from "@shelf/ui-landing";
 import { landingFixture, landingNow } from "@shelf/ui-landing/src/fixture";
 import { timeline } from "@shelf/ui-timeline";
 import type { Sent } from "@shelf/ui-work/Receipt";
+import { RunHead } from "@shelf/ui-work/RunHead";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Data, SampleBanner, Unreachable, useSnapshot } from "./connection";
 import { dayFromSnapshot } from "./dayLive";
@@ -121,57 +121,6 @@ interface Focus {
 }
 interface WarnApi {
   onWarning: (w: Warning, verdict: "expected" | "real", action?: WarningAction) => Promise<Sent>;
-}
-
-function RunHeader({
-  run,
-  warnings,
-  now,
-  onWarning,
-  focus,
-}: { run: RunLine; warnings: Warning[]; now: number; focus?: string | undefined } & WarnApi) {
-  const el = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    el.current?.replaceChildren(runLine(run, { now, showSlot: true }));
-  }, [run, now]);
-  const mine = warnings.filter((w) => w.run === run.id || w.runs?.includes(run.id));
-  return (
-    <div className="run-head">
-      <div ref={el} />
-      {mine.map((w) => (
-        <div
-          key={w.id}
-          className="run-warn"
-          data-bad={w.severity === "bad"}
-          data-dismissed={Boolean(w.dismissed)}
-          data-focus={focus === w.id}
-        >
-          <span title={w.evidence[0]?.label}>
-            {warningIcon(w.kind)} {w.text}
-          </span>
-          {w.dismissed ? (
-            <em>dismissed as {w.dismissed.verdict}</em>
-          ) : (
-            <>
-              <button type="button" className="btn" onClick={() => onWarning(w, "expected")}>
-                ✓ Expected
-              </button>
-              {w.actions[0] && (
-                <button type="button" className="btn" onClick={() => onWarning(w, "real", w.actions[0])}>
-                  {ACTION_LABEL[w.actions[0]]}
-                </button>
-              )}
-            </>
-          )}
-        </div>
-      ))}
-      <div className="run-quiet">
-        {run.workflow.experiment ? `🧪 ${run.workflow.experiment.name} · ` : ""}
-        {run.workflow.name}@v{run.workflow.version}
-        {run.baseline ? ` · usual from ${run.baseline.n} runs` : " · no baseline yet"}
-      </div>
-    </div>
-  );
 }
 
 const SAMPLE_SENT: Sent = { ok: true, note: "Sample data: nothing was sent." };
@@ -462,7 +411,7 @@ function Drawer({
           ✕
         </button>
       </h2>
-      {run && <RunHeader run={run} warnings={day.warnings} now={now} focus={o.focus} onWarning={onWarning} />}
+      {run && <RunHead run={run} warnings={day.warnings} now={now} onWarning={onWarning} />}
       <div className={run && !data.live ? "lean" : undefined}>
         <TicketView
           key={selected.id}

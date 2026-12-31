@@ -35,7 +35,7 @@ export function Concern({ concern, left = false, receipt, onLeave, onStop }: Con
         </Text>
       ))}
       <Inline gap={2}>
-        {onLeave && !left ? (
+        {onLeave ? (
           <Button pending={busy} onClick={onLeave}>
             Leave it running
           </Button>

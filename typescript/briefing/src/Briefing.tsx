@@ -239,7 +239,7 @@ function Working({ s, items }: { s: Shared; items: WorkingItem[] }) {
             line={w.left ? `${w.line} · you left it running despite a warning` : w.line}
             aside={timeSaid(w.run)}
           >
-            {w.left ? <Concern concern={w.left} left {...concernActions(s, w.run, w.left.ids)} /> : null}
+            {w.left ? <Concern concern={w.left} left {...concernActions(s, w.run, w.left.ids)} onLeave={undefined} /> : null}
             <RunDetail run={w.run} stuck={false} now={s.day.now} onOpen={s.p.onOpen} />
           </Item>
         ))}

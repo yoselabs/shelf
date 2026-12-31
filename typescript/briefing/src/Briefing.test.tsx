@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 
 import type { HoldQuestion } from "@shelf/ui-contract";
+import { RunHead } from "@shelf/ui-work/RunHead";
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
@@ -241,4 +242,24 @@ test("an empty day says so and draws no empty sections", () => {
   mount(day, []);
   expect(host.querySelector("h1")?.textContent).toBe("Nothing needs you. Nothing is running.");
   expect(all(".k-section-title")).toHaveLength(0);
+});
+
+test("the run panel speaks the same words as home and asks before stopping", () => {
+  const day = fullDay(NOW);
+  const run = day.runs.find((r) => r.id === "tdp-58");
+  if (!run) {
+    throw new Error("no run");
+  }
+  const onWarning = vi.fn((..._a: unknown[]) => undefined);
+  act(() => root.render(<RunHead run={run} warnings={day.warnings} now={NOW} onWarning={onWarning} />));
+  expect(host.textContent).toContain("Uses 3.2× the usual new tokens in Gate (1.9M of about 600k)");
+  expect(host.textContent).toContain("Gate, step 2 of 4, attempt 3");
+  act(() => button("Stop the run", host).click());
+  expect(onWarning).not.toHaveBeenCalled();
+  act(() => button("Stop the run", document.querySelector("[role=alertdialog]") as HTMLElement).click());
+  expect(onWarning.mock.calls[0]?.slice(1)).toEqual(["real", "stop"]);
+  const left = day.warnings.map((w) => ({ ...w, dismissed: { at: NOW, verdict: "expected" as const } }));
+  act(() => root.render(<RunHead run={run} warnings={left} now={NOW} onWarning={onWarning} />));
+  expect(host.textContent).toContain("You left this run running despite the warning above.");
+  expect(all("button").some((b) => b.textContent === "Leave it running")).toBe(false);
 });
