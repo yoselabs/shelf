@@ -18,8 +18,8 @@ from any_land.model import (
     UnknownCommitError,
     UnknownFeatureError,
 )
-from any_land.work import Exempt
 from any_land.policy import POLICY_PATH, Policy, PolicyError, parse
+from any_land.work import Exempt
 
 __all__ = [
     "POLICY_PATH",

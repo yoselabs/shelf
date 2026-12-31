@@ -265,6 +265,12 @@ def test_outcome_events_say_which_commit_they_are_about(world: World) -> None:
     assert heads["T2"] == world.made["T2"]
 
 
+def _reasons(raw: object) -> list[str]:
+    assert isinstance(raw, list)
+    items: list[object] = raw
+    return [str(reason) for reason in items]
+
+
 def test_an_exempt_hook_spares_only_the_paths_it_names_and_sees_the_exact_commits(tmp_path: Path) -> None:
     world = make_world(tmp_path, dict(os.environ), policy=POLICY.replace(b'["secrets/*"]', b'["secrets/*", ".config/*"]'))
     seen: list[tuple[str, tuple[str, ...]]] = []
@@ -274,7 +280,7 @@ def test_an_exempt_hook_spares_only_the_paths_it_names_and_sees_the_exact_commit
         assert base != head
         return frozenset(path for path in paths if path == ".config/constructs.json")
 
-    world.integrator.work.exempt = exempt
+    world.integrator.set_exempt(exempt)
     world.open("F")
     world.submit("F", "T1", world.task("T1", {".config/constructs.json": "{}\n"}))
     world.submit("F", "T2", world.task("T2", {".config/constructs.json": "{}\n", ".config/other.json": "{}\n"}))
@@ -282,7 +288,7 @@ def test_an_exempt_hook_spares_only_the_paths_it_names_and_sees_the_exact_commit
     world.integrator.step(2000.0)
     events = world.integrator.events("F")
     assert [e.data["task"] for e in events if e.kind == "merged"] == ["T1"]
-    held = {e.data["task"]: e.data["reasons"] for e in events if e.kind == "held"}
+    held = {str(e.data["task"]): _reasons(e.data["reasons"]) for e in events if e.kind == "held"}
     assert set(held) == {"T2", "T3"}
     assert not any("constructs.json" in reason for reason in held["T2"])
     assert any("other.json" in reason for reason in held["T2"])
