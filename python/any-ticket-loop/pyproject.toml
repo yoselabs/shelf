@@ -7,7 +7,7 @@ authors = [{ name = "yoselabs" }]
 requires-python = ">=3.12"
 license = "Apache-2.0"
 dependencies = [
-    "any-tracker>=0.4,<1",
+    "any-tracker>=0.5,<1",
     "atomic-io>=0.3,<1",
 ]
 

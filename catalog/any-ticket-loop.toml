@@ -2,7 +2,7 @@
 name = "any-ticket-loop"
 kind = "any-lib"
 tier = "T1"
-release = ""
+release = "any-ticket-loop-v0.1.0"
 capability = "Run any ready subtask in a free slot, up to the number of slots — claim ready tasks from a tracker, hand each to a runner, write every outcome back (closed through a landing hook, parked alone so only its dependents wait, quota wait that keeps its slot and resumes the same run, lost claim), and carry on after a kill from intent rows replayed against the tracker and the runner."
 implementation = "ours"
 status = "candidate"
