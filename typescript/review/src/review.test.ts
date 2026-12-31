@@ -254,3 +254,13 @@ test("copy says so when the clipboard refuses or is missing", async () => {
   missing?.click();
   expect(missing?.textContent).toContain("by hand");
 });
+
+test("mounting twice on one element and updating twice never stacks", () => {
+  const { el, r } = mount(clone());
+  const once = el.innerHTML;
+  review(el, { view: clone(), artifactUrl: (p) => p, onIntent: () => undefined });
+  expect(el.innerHTML).toBe(once);
+  r.update(clone());
+  r.update(clone());
+  expect(el.innerHTML).toBe(once);
+});

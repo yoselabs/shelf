@@ -169,3 +169,13 @@ test("presets change the axis; tick moves the now-line; unit toggle", () => {
   el.querySelector<HTMLElement>(".yt-unit")?.click();
   expect(el.querySelector(".yt-unit")?.textContent).toBe("$");
 });
+
+test("mounting twice on one element and updating twice never stacks", () => {
+  const { el, t } = mount();
+  const once = el.innerHTML;
+  timeline(el, { onOpen: vi.fn(), onPlan: vi.fn(), now: () => NOW }).update(sampleDay(NOW));
+  expect(el.innerHTML).toBe(once);
+  t.update(sampleDay(NOW));
+  t.update(sampleDay(NOW));
+  expect(el.innerHTML).toBe(once);
+});
