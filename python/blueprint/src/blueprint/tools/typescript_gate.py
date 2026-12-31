@@ -3,6 +3,7 @@ from __future__ import annotations
 import posixpath
 import re
 import shlex
+from fnmatch import fnmatchcase
 from typing import TYPE_CHECKING
 
 from blueprint.model_walk import toml_table as as_table
@@ -10,7 +11,7 @@ from blueprint.tools import floor_tsc
 from blueprint.tools.typescript_config import SUFFIXES, joined, parsed
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
+    from collections.abc import Callable, Iterable
 
 _IMPORT = re.compile(r"^import\??\s+['\"]([^'\"]+)['\"]", re.MULTILINE)
 _MODULE = re.compile(r"^mod\??\s+([\w-]+)(?:\s+['\"]([^'\"]+)['\"])?", re.MULTILINE)
@@ -107,7 +108,8 @@ def _weakens_floor(args: list[str]) -> bool:
 
 
 class Commands:
-    def __init__(self, read: Callable[[str], str | None], *, floor_only: bool = False) -> None:
+    def __init__(self, read: Callable[[str], str | None], *, floor_only: bool = False, names: Iterable[str] = ()) -> None:
+        self.names = tuple(names)
         self.read = read
         self.floor_only = floor_only
         self.recipes: dict[str, tuple[str, str, str]] = {}
@@ -180,6 +182,9 @@ class Commands:
                     self.invocation(directory, words, seen)
 
     def invocation(self, directory: str, words: list[str], seen: frozenset[tuple[str, str]]) -> None:
+        if words[:1] == ["pnpm"] and words[1:2] and words[1].startswith("--filter"):
+            self.filtered(directory, words[1:], seen)
+            return
         step = _blueprint_step(words)
         if step == "folder-types":
             self.configs.append((joined(directory, "tsconfig.json"), False, True))
@@ -197,6 +202,50 @@ class Commands:
                 self.configs.extend((joined(directory, p), build, "--noResolve" not in args) for p, build in _projects(args))
         elif words[0] in {"pnpm", "npm", "yarn"}:
             self.script(directory, words[1:], seen)
+
+    def filtered(self, directory: str, args: list[str], seen: frozenset[tuple[str, str]]) -> None:
+        selectors = []
+        while args:
+            flag = args.pop(0)
+            if flag == "exec":
+                break
+            if flag == "--filter" and args:
+                selectors.append(args.pop(0))
+            elif flag.startswith("--filter="):
+                selectors.append(flag.partition("=")[2])
+            else:
+                return
+        else:
+            return
+        packages = self.workspace_packages(directory)
+        folders = []
+        for selector in selectors:
+            if not re.fullmatch(r"(?:@[\w-]+/)?[\w-]+(?:[.-][\w-]+)*", selector) or len(packages.get(selector, [])) != 1:
+                return
+            folders.extend(packages[selector])
+        for folder in folders:
+            self.invocation(folder, ["pnpm", "exec", *args], seen)
+
+    def workspace_packages(self, directory: str) -> dict[str, list[str]]:
+        text = self.read(joined(directory, "pnpm-workspace.yaml")) or ""
+        section = re.search(r"(?m)^packages:\s*\n((?:[ \t]+[^\n]*\n?)*)", text)
+        if section is None:
+            return {}
+        patterns = re.findall(r"(?m)^\s+-\s+['\"]?([^'\"\s#]+)", section[1])
+        packages: dict[str, list[str]] = {}
+        for path in self.names:
+            if not path.endswith("/package.json"):
+                continue
+            folder = posixpath.dirname(path)
+            rel = posixpath.relpath(folder, directory)
+            if not any(fnmatchcase(rel, p) for p in patterns if not p.startswith("!")) or any(
+                fnmatchcase(rel, p[1:]) for p in patterns if p.startswith("!")
+            ):
+                continue
+            name = parsed(self.read(path) or "{}").get("name")
+            if isinstance(name, str):
+                packages.setdefault(name, []).append(folder)
+        return packages
 
     def script(self, directory: str, args: list[str], seen: frozenset[tuple[str, str]]) -> None:
         if args[:1] == ["run"]:

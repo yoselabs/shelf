@@ -63,9 +63,22 @@ def _freeze_judgment(ctx: Context, ledger: escape_ledger.Ledger) -> escape_ledge
         return str(exc)
 
 
+def _lower_programs(ctx: Context) -> dict[str, Callable[[str], str]]:
+    ledger = escape_ledger.PROGRAMS
+    judged = _freeze_judgment(ctx, ledger)
+    if isinstance(judged, str) or not judged.recorded:
+        return {}
+    written = escape_ledger.recorded_counts(ledger.record, (ctx.repo / ledger.record).read_text(encoding="utf-8"))
+    kept = {key: min(n, judged.debt.get(key, 0)) for key, n in written.items() if judged.debt.get(key, 0)}
+    if kept == written:
+        return {}
+    body = json.dumps({f"{rule} {path}": n for (rule, path), n in kept.items()}, indent=2, sort_keys=True) + "\n"
+    return {ledger.record: lambda _text: body}
+
+
 def freeze_settings(ctx: Context) -> Fix | None:
     creates: dict[str, str] = {}
-    edits: dict[str, Callable[[str], str]] = {}
+    edits = _lower_programs(ctx)
     for ledger, _ in escape_ledger.LEDGERS:
         judged = _freeze_judgment(ctx, ledger)
         if isinstance(judged, str):

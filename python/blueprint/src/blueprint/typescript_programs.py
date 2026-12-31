@@ -45,7 +45,7 @@ def _reader(repo: Path) -> Callable[[str], str | None]:
 def checked(repo: Path) -> set[str]:
     names = files_under(repo, ".", ("",))
     read = _reader(repo)
-    commands = Commands(read, floor_only=True)
+    commands = Commands(read, floor_only=True, names=names)
     commands.programs()
     programs = Programs(names, read, reaches)
     covered = set[str]()
@@ -79,7 +79,7 @@ def _measure(repo: Path, names: list[str], read: Callable[[str], str | None]) ->
     sources = [p for p in sources if sample_data.position(p, roots) is None and not any(p.startswith(f"{folder}/") for folder in outputs)]
     if not sources:
         return Counter()
-    commands = Commands(read)
+    commands = Commands(read, names=names)
     commands.programs()
     checked = _checked(names, read, commands)
     state = tomllib.loads(read(".config/blueprint.toml") or "")
