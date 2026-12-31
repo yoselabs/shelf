@@ -72,6 +72,7 @@ def parse(log: Path, repo: Path) -> Reads | str:
 
 
 _PURE_GIT = frozenset({"--version", "--exec-path", "--html-path", "version"})
+_SYSTEM = frozenset({"uname", "ps", "hostname", "whoami", "id", "pgrep", "pkill", "sleep", "true", "false", "date", "nproc", "sysctl"})
 
 
 def _inside(path: Path, roots: tuple[Path, ...]) -> bool:
@@ -90,6 +91,9 @@ def _benign_git(words: list[str], cwd: str, roots: tuple[Path, ...]) -> bool:
     home, rest = _git_home(cwd, words)
     if not _inside(home, roots):
         return True
+    if rest[:1] == ["init"]:
+        targets = [word for word in rest[1:] if not word.startswith("-")]
+        return bool(targets) and not _inside(Path(cwd) / targets[0], roots)
     return bool(rest) and (rest[0] in _PURE_GIT or rest[:2] == ["rev-parse", "--local-env-vars"])
 
 
@@ -107,7 +111,7 @@ def _spawn(value: str, roots: tuple[Path, ...], files: set[str], trees: set[str]
     elif name.startswith("python") or exe == sys.executable:
         refused = recorded != "1"
     else:
-        refused = _inside(Path(cwd), roots)
+        refused = name not in _SYSTEM and _inside(Path(cwd), roots)
     if refused:
         return f"a program was started that the record cannot follow: {exe} {args}".strip()
     for word in [exe, *words[:_SHELL_ARGS]]:

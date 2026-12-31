@@ -132,7 +132,7 @@ def test_a_file_a_started_program_is_told_about_is_an_input(cycle: _Cycle) -> No
     ("body", "why"),
     [
         ("(ROOT / 'made.txt').write_text('x')\n", "changed files in the repository"),
-        ("subprocess.run(['true'], cwd=ROOT, check=True)\n", "cannot follow"),
+        ("subprocess.run(['ls'], cwd=ROOT, check=True)\n", "cannot follow"),
         ("subprocess.run([sys.executable, '-c', '1'], env={}, check=True)\n", "cannot follow"),
     ],
 )
