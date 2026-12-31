@@ -1823,7 +1823,6 @@
   "ruff:PLR2004 python/any-predictable/src/any_predictable/finders.py": 2,
   "ruff:PLR2004 python/any-shell-policy/src/any_shell_policy/regions.py": 1,
   "ruff:PLR2004 python/any-stt/src/any_stt/format.py": 3,
-  "ruff:PLR2004 python/any-tracker/src/any_tracker/testing.py": 1,
   "ruff:PLR2004 python/async-scope/src/async_scope/asgi.py": 1,
   "ruff:PLR2004 python/blueprint/src/blueprint/concerns/gate/gate_clone.py": 1,
   "ruff:PLR2004 python/blueprint/src/blueprint/concerns/gate/gate_inputs.py": 1,

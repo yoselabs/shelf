@@ -3,3 +3,6 @@
 AI-facing only: one line per contract-shape change, arrow notation.
 
 - 0.1.0: first release: `page_dir() -> Path`, `snapshot_schema() -> dict`, `event_schema() -> dict`.
+- 0.2.0: the built page gains the Features and Review tabs (ui-feature, ui-review); the page reads `api/features`, `api/features/<id>`, `api/features/<id>/evidence/<tip>/<path>` and posts `approve`, `send_back`, `waive`, `look` to `api/intents`; sample data only with `?demo`; `snapshot_schema()` gains `FloorSlot.ticket.feature`.
+- 0.2.1: the review page of an accepted feature says nothing is merged yet and shows the commands to merge it (`merge_help`) with a copy button; after Accept the page asks the server again until the feature shows as accepted.
+- 0.2.2: Accept, Waive, Looked and Send back carry `tip`, the commit the page was showing; when the server refuses because the feature changed, the page says "This feature changed since you opened it", keeps the comments and offers to load the new version.

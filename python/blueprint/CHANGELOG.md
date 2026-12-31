@@ -1,5 +1,7 @@
 # Changelog
 
+## 0.56.2
+
 ## 0.56.1
 
 - Affected repos: a2kay, iorlas-task-loop, iorlas.github.io, ogy, yosefactory ; new row `hooks.dockerfiles-only`: a2kay fails it until `blueprint apply` excludes `*.dockerignore` from its hadolint and dockerfmt hooks, the others pass it

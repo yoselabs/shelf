@@ -66,6 +66,7 @@ sqlite-store = { workspace = true }
 content-digest = { workspace = true }
 any-objectstore = { workspace = true }
 any-tracker = { workspace = true }
+any-ticket-loop = { workspace = true }
 any-outbox = { workspace = true }
 any-document-store = { workspace = true }
 any-drain = { workspace = true }
@@ -225,6 +226,7 @@ testpaths = [
     "content-digest/tests",
     "any-objectstore/tests",
     "any-tracker/tests",
+    "any-ticket-loop/tests",
     "any-outbox/tests",
     "any-document-store/tests",
     "any-drain/tests",
@@ -373,6 +375,7 @@ root_packages = [
     "content_digest",
     "any_objectstore",
     "any_tracker",
+    "any_ticket_loop",
     "any_outbox",
     "any_document_store",
     "any_drain",
@@ -508,6 +511,7 @@ source_modules = [
     "content_digest",
     "any_objectstore",
     "any_tracker",
+    "any_ticket_loop",
     "any_outbox",
     "any_document_store",
     "any_drain",
@@ -1522,6 +1526,7 @@ ancestors = [
     "content_digest",
     "any_objectstore",
     "any_tracker",
+    "any_ticket_loop",
     "any_outbox",
     "any_document_store",
     "any_drain",
