@@ -21,17 +21,17 @@ import posixpath
 import shlex
 import sys
 import tempfile
+import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
 import stream_proc
-from gate_runner import opens, reads
 from gate_runner.cli_state import receipts_for
 from gate_runner.suite_results import not_judged, pytest_unfiltered
 from gate_runner_python.stages import RELEASE_CAP, Outcome, run_tests
 
-from blueprint import gate_observed, gate_units, toolchain
+from blueprint import gate_observed, gate_units, observe_hook, toolchain
 from blueprint.config import tool
 
 KEY_LENGTH = 32
@@ -170,10 +170,12 @@ class _Units:
         static = self.statics.get(unit.name, "")
         observing = bool(
             unit.observe
+            and not self.whole
             and static
             and (key.startswith(gate_units.UNCACHED) or gate_observed.load(self.cache, unit.name, static) is not None)
         )
         before = _tree_state(self.repo) if observing else ""
+        started = time.time()
         partial = not {posixpath.normpath(p) for p in unit.paths} <= {posixpath.normpath(p) for p in todo}
         with tempfile.TemporaryDirectory(dir=self.cache) as tmp:
             target = Path(tmp) / "data"
@@ -184,7 +186,7 @@ class _Units:
             }
             seen = Path(tmp) / "observed"
             if observing:
-                env = {**opens.env_for("unit", opens.prepare(seen), env), "GATE_READS_ROOT": reads.root_env(self.repo)}
+                env = observe_hook.env_for(observe_hook.prepare(seen), env, (self.repo, self.repo.resolve()))
             options = [
                 *(["-p", "randomly"] if self.whole and settings.randomize else []),
                 *self.config.pytest_args,
@@ -221,20 +223,20 @@ class _Units:
                 )
                 return 1
             if observing:
-                key = self._observed_key(unit, static, seen / "unit.reads", before) or key
+                key = self._observed_key(unit, static, seen / "observed.log", before, started) or key
             target.replace(data_file(self.cache, unit.name, key))
             self.reports.completed(todo, partial=False)
         _prune(self.cache, unit.name)
         return 0
 
-    def _observed_key(self, unit: gate_units.Unit, static: str, log: Path, before: str) -> str | None:
-        found = gate_observed.parse(log, self.repo)
+    def _observed_key(self, unit: gate_units.Unit, static: str, log: Path, before: str, started: float) -> str | None:
+        found = gate_observed.parse(log, self.repo, started)
         if isinstance(found, str):
             return self._unkeyed(unit, found)
         if _tree_state(self.repo) != before:
             return self._unkeyed(unit, "its tests changed files in the repository")
         gate_observed.save(self.cache, unit.name, static, found)
-        key = gate_observed.digest(self.repo, static, found)
+        key = gate_observed.digest(self.repo, static, found, {**os.environ, **self.config.env})
         ledger = receipts_for(str(self.receipts) if self.receipts else None, self.repo)
         if ledger is not None:
             for path in unit.paths:

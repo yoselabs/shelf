@@ -220,11 +220,16 @@ including subprocess tracing; consumers need no additional coverage configuratio
 The key of a unit hashes its files, every first-party module they import (found by reading the imports), the `conftest.py` above them, the `reads` files,
 `uv.lock` and the dependency and pytest/coverage parts of `pyproject.toml`. An import it cannot see (`importlib` with a computed name) goes in `reads`.
 A unit whose tests read a file by a computed path (`(root / name).read_text()`) cannot be keyed by that scan and runs every time. `observe = true` on the unit
-lets it key on what its own last passing run opened instead: the run goes under gate-runner's open recorder, and its files, listed folders and the repository
-paths it handed to programs it started are saved beside the coverage data. The unit's key is then its static key plus the content of those, so it is skipped
-only when nothing it read changed and no code it reaches changed. A run that wrote into the repository, started a program inside it, or left `git status`
-different leaves no record and the unit keeps running (the reason is printed). Not seen: reads by programs started without the recorder's environment, by non-Python
-programs of files their arguments do not name, `stat`/`exists` checks and untracked files.
+lets it key on what its own last passing run read instead. The run goes under a recorder (`observe_hook`, a `sitecustomize` that also follows the Python programs
+the tests start) that notes every file opened, listed or stat-ed, the folders searched for imports, the programs started and the environment they were given.
+The unit's key is its static key plus the content of everything read (and which names exist next to it), the listings and file types looked at, anything read
+outside the repository, the binaries of programs started and the environment (volatile variables aside). The unit is then skipped only when none of that
+changed. A run leaves no record, and the unit keeps running (the reason is printed), when it wrote into the repository, read git's own files, started git
+at the repository, started a Python program the recorder cannot follow (`-I`, `-E`, `-S`, a cleared environment), started a program inside the repository or
+with the repository path in its environment that is not a system tool, called native code (`ctypes`, `mmap`, `cffi`, `dir_fd`, `os.fwalk`), or ended without a
+complete record. The record is a plain file beside the coverage data: it cannot be trusted against a program with write access to that cache, so a check
+that must not trust it (the whole-suite and `check-all` runs, and a trusted check run in a fresh folder) never reads it. Not seen, so not keyed: the clock,
+the network, random order, reads before the recorder starts and reads done by native extensions of third-party libraries.
 Do not define your own `test` recipe: `gate.recipe-shadowing` fails it unless an `[[override]]` says why (ADR 0033).
 
 `blueprint gate test-all` normally runs `gate test` over every suite and mark with suite receipts ignored: one runner, one plan shape, one queue for the

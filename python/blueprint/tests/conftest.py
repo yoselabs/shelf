@@ -4,8 +4,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.testing import Repo
+from python.blueprint.tests.observed_cycle import cycle
 
 from blueprint import upgrade_steps
+
+__all__ = ["cycle"]
 
 if TYPE_CHECKING:
     from collections.abc import Generator

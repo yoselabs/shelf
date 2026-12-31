@@ -237,7 +237,7 @@ def run(
     where = cache or cache_dir(repo)
     blank = filtered or (whole and chain is None)
     planning = config is not None and (measuring or not blank)
-    unit_keys = gate_units.keys(repo, config, env=test_env, cache=where) if config is not None and planning else None
+    unit_keys = gate_units.keys(repo, config, env=test_env, cache=None if blank else where) if config is not None and planning else None
     statics = (
         gate_units.static_keys(repo, config, env=test_env)
         if config is not None and planning and any(u.observe for u in config.units)
@@ -262,7 +262,7 @@ def run(
     if code != 0 or not judged or config is None or execution.not_judged:
         return code
     if statics:
-        unit_keys = gate_units.keys(repo, config, env=test_env, cache=where)
+        unit_keys = gate_units.keys(repo, config, env=test_env, cache=None if blank else where)
     return unit_runner.combine(repo, where, config, unit_keys)
 
 
