@@ -6,8 +6,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from blueprint import agents_docs, findings, initial_setup, parts_folder, shelf_manifest_scan, shelf_snapshot, shelf_sources, upgrade_steps
+from blueprint.concerns.mise import tool_pins
 from blueprint.concerns.node import setup as node_setup
 from blueprint.concerns.python import setup as python_setup
+from blueprint.model import Context
 from blueprint.model_walk import walk
 from blueprint.profile import detect, load_state
 from blueprint.release_inventory import Inventory
@@ -22,6 +24,15 @@ if TYPE_CHECKING:
 
 def initial(repo: Path, profile: Profile) -> bool:
     return bool(python_dependencies.STACKS & set(profile.stacks) or node_setup.eligible(repo)) and fresh(repo)
+
+
+def needed_tools(repo: Path, profile: Profile, env: Mapping[str, str]) -> dict[str, str]:
+    needed = tool_pins.needed(Context(repo=repo, profile=profile, env=dict(env)))
+    if initial(repo, profile):
+        needed.update(dict.fromkeys(python_setup.INITIAL_TOOLS, "the initial gate"))
+        if node_setup.eligible(repo):
+            needed.update(node_setup.initial_tools())
+    return needed
 
 
 def fresh(repo: Path) -> bool:

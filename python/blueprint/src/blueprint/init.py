@@ -34,11 +34,10 @@ from blueprint.approvals import local_today
 from blueprint.concerns.mise import tool_pins
 from blueprint.concerns.node import setup as node_setup
 from blueprint.concerns.python import marker_contracts
-from blueprint.concerns.python import setup as python_setup
 from blueprint.concerns.stacks.profile_data import load_profiles, profile_for
 from blueprint.design_rules import node_design
 from blueprint.floor import adopt
-from blueprint.model import Context, toml_table, without_git_location
+from blueprint.model import toml_table, without_git_location
 from blueprint.model_walk import walk_cache
 from blueprint.profile import detect, load_state
 from blueprint.protected import APPROVED_ENV
@@ -168,17 +167,8 @@ def _kinds(profile: Profile) -> tuple[str, ...]:
     return (*profile.stacks, *(name for name, _ in profile.frameworks))
 
 
-def _mise_needed(repo: Path, profile: Profile, env: Mapping[str, str]) -> dict[str, str]:
-    needed = tool_pins.needed(Context(repo=repo, profile=profile, env=dict(env)))
-    if gate_dependencies.initial(repo, profile):
-        needed.update(dict.fromkeys(python_setup.INITIAL_TOOLS, "the initial gate"))
-        if node_setup.eligible(repo):
-            needed.update(node_setup.initial_tools())
-    return needed
-
-
 def _write_mise(repo: Path, profile: Profile, env: Mapping[str, str], *, commands: bool, hooks: bool) -> list[str]:
-    needed = _mise_needed(repo, profile, env)
+    needed = gate_dependencies.needed_tools(repo, profile, env)
     fresh = gate_dependencies.initial(repo, profile)
     if hooks and fresh:
         needed["prek"] = "the initial hooks"
@@ -279,7 +269,9 @@ def plan_steps(
         steps.append(f"the hook config, then the git hooks ({hook_config.SHARED_HOOKS})")
     if beads and not (repo / ".beads").is_dir():
         steps.append("beads (bd init --skip-hooks)")
-    if not any((repo / p).is_file() for p in (".config/mise.toml", mise_tool.CONFIG)) and _mise_needed(repo, profile, env):
+    if not any((repo / p).is_file() for p in (".config/mise.toml", mise_tool.CONFIG)) and gate_dependencies.needed_tools(
+        repo, profile, env
+    ):
         steps.append("mise.toml pins, from the versions of the tools on PATH")
     return steps
 
@@ -357,7 +349,7 @@ def _preflight(repo: Path, steps: list[str], env: Mapping[str, str], planned_pre
 
 
 def _mise_targets(repo: Path, steps: list[str], env: Mapping[str, str]) -> list[str]:
-    tools = set(_mise_needed(repo, detect(repo, load_state(repo)), env))
+    tools = set(gate_dependencies.needed_tools(repo, detect(repo, load_state(repo)), env))
     groups = toml_table(_tables(repo)[0], "dependency-groups")
     rust_just = any(isinstance(deps, list) and any(str(d).startswith("rust-just") for d in deps) for deps in groups.values())
     if not rust_just:
