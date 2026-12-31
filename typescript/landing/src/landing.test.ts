@@ -123,3 +123,13 @@ test("update() re-renders; tick() refreshes ages", () => {
   expect(root.querySelector(".yl-held")).toBeNull();
   expect(q(root, ".yl-counts").textContent).not.toContain("held");
 });
+
+test("mounting twice on one element and updating twice never stacks", () => {
+  const { root, api, ...o } = mk();
+  const once = root.innerHTML;
+  landing(root, { ...landingFixture, now: landingNow, ...o });
+  expect(root.innerHTML).toBe(once);
+  api.update(landingFixture);
+  api.update(landingFixture);
+  expect(root.innerHTML).toBe(once);
+});

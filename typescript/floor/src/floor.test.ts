@@ -111,3 +111,14 @@ test("a waiting slot is calm: dashed row, wait text, counted apart, not free or 
   expect(rows[2]?.textContent).toContain("Wake time passed 12m ago · rerun to continue");
   expect(rows[2]?.dataset.tone).toBe("amber");
 });
+
+test("mounting twice on one element and updating twice never stacks", () => {
+  const el = document.createElement("div");
+  const f = floor(el, { slots, now: () => 220 });
+  const once = el.innerHTML;
+  floor(el, { slots, now: () => 220 });
+  expect(el.innerHTML).toBe(once);
+  f.update(slots);
+  f.update(slots);
+  expect(el.innerHTML).toBe(once);
+});

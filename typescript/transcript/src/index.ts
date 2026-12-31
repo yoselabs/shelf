@@ -663,7 +663,7 @@ export function transcript(
     lastEnd: null,
   };
   el.classList.add("yt");
-  el.append(c.hdr);
+  el.replaceChildren(c.hdr);
   wireJump(c);
 
   return {

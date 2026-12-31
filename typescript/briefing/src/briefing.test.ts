@@ -112,3 +112,17 @@ test("all quiet: first two blocks hidden", () => {
   expect(q(root, ".yb-sentence").textContent).toMatch(/all quiet$/);
   expect(q(root, ".yb-dot").dataset.tone).toBe("green");
 });
+
+test("mounting twice on one element and updating twice never stacks", () => {
+  const { root, o, b } = mount();
+  const once = root.innerHTML;
+  const again = briefing(root, o);
+  again.update(sampleDay(1000), []);
+  expect(root.querySelectorAll(".yb-sentence")).toHaveLength(1);
+  b.update(sampleDay(1000), []);
+  b.update(sampleDay(1000), []);
+  expect(root.querySelectorAll(".yb-sentence")).toHaveLength(1);
+  expect(root.querySelectorAll(".yb-needs")).toHaveLength(1);
+  expect(root.querySelectorAll(".yb-moving")).toHaveLength(1);
+  expect(once).not.toBe("");
+});
