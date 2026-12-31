@@ -11,13 +11,6 @@ if TYPE_CHECKING:
     from pathlib import Path
 
 
-def _remove(path: Path) -> None:
-    try:
-        path.unlink()
-    except FileNotFoundError:
-        return
-
-
 @contextmanager
 def publish(path: Path, row: Mapping[str, object]) -> Generator[None]:
     sidecar = path.with_suffix(".lock")
@@ -27,10 +20,10 @@ def publish(path: Path, row: Mapping[str, object]) -> Generator[None]:
         yield
     finally:
         try:
-            _remove(path)
+            path.unlink(missing_ok=True)
         finally:
             lock.release()
-        _remove(sidecar)
+        sidecar.unlink(missing_ok=True)
 
 
 def lock_held(path: Path) -> bool:
@@ -40,6 +33,6 @@ def lock_held(path: Path) -> bool:
     except OSError:
         return True
     if not held:
-        _remove(path)
-        _remove(sidecar)
+        path.unlink(missing_ok=True)
+        sidecar.unlink(missing_ok=True)
     return held
