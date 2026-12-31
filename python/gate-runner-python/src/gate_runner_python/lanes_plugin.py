@@ -79,6 +79,7 @@ class Outcomes:
         self.root = config.rootpath
         self.path = Path(path)
         self.selected: set[str] = set()
+        self.selected_files: set[str] = set()
         self.finished: set[str] = set()
         self.failed: set[str] = set()
         self.cpu_pending: set[str] = set()
@@ -149,11 +150,20 @@ class Outcomes:
     def pytest_xdist_node_collection_finished(self, ids: list[str]) -> None:
         self.selected.update(ids)
 
+    @pytest.hookimpl(optionalhook=True)
+    def pytest_testnodedown(self, node: object) -> None:
+        self.selected_files.update(strs(table(getattr(node, "workeroutput", None)).get("gate_runner_selected_files")))
+
     @pytest.hookimpl(wrapper=True, tryfirst=True)
     def pytest_sessionfinish(self, session: pytest.Session) -> Generator[None, object, None]:
+        if hasattr(session.config, "workerinput"):
+            table(getattr(session.config, "workeroutput", None))["gate_runner_selected_files"] = sorted(
+                {str(item.path) for item in session.items}
+            )
         yield
         if hasattr(session.config, "workerinput"):
             return
+        self.selected_files.update(str(item.path) for item in session.items)
         budget = importlib.import_module("gate_runner_python.cli_budget")
         if self.config.stash.get(budget.RETRY_ERROR, False):
             self.clean = False
@@ -171,6 +181,7 @@ class Outcomes:
                     "clean": self.clean,
                     "bad": files,
                     "selected": len(self.selected),
+                    "selected_files": sorted(self.selected_files),
                     "complete": not (self.selected - self.finished),
                     "failed": sorted(self.failed),
                     "maxfail": bool(session.config.option.maxfail and session.testsfailed >= session.config.option.maxfail),

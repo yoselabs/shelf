@@ -1,0 +1,3 @@
+- Prefix audit approval digests with `audit-`; stale plain approvals are refused after the bare plan without running the full audit.
+- Refuse failed fresh-clone checks before approval matching, naming the failing step and preserving its full log under the real repository's git directory.
+- Preserve existing Biome exclusions for explicitly declared generated folders without adding duplicate exclusions during adoption.

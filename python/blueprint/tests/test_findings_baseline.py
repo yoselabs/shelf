@@ -8,6 +8,7 @@ from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
 import pytest
+import stream_proc
 from blueprint.model import Verdict
 from blueprint.runner import run
 from blueprint.testing import run_cli
@@ -241,6 +242,7 @@ def test_empty_authored_file_lists_never_check_the_directory(
         pytest.fail("an empty file list must not start a tool")
 
     monkeypatch.setattr(subprocess, "run", unexpected_tool)
+    monkeypatch.setattr(stream_proc, "completed", unexpected_tool)
     found = (
         findings.ruff(repo.root, repo.root, targets)
         if tool == "ruff"

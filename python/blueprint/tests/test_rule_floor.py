@@ -325,6 +325,19 @@ def test_another_biome_version_in_the_tool_pins_is_refused(repo: Repo) -> None:
     assert "2.6.11" in floor_problems(repo)
 
 
+@pytest.mark.parametrize("version", ["2.6.12", "^2.6.12", "~2.7.0"])
+def test_a_kept_newer_biome_dependency_passes_the_floor(repo: Repo, version: str) -> None:
+    js_consumer(repo)
+    repo.write("package.json", json.dumps({"devDependencies": {"@biomejs/biome": version}}))
+    assert floor_problems(repo) == ""
+
+
+def test_a_kept_newer_biome_mise_pin_passes_the_floor(repo: Repo) -> None:
+    js_consumer(repo)
+    repo.write(".config/mise.toml", '[tools."github:biomejs/biome"]\nversion = "2.6.12"\nbin = "biome"\n')
+    assert floor_problems(repo) == ""
+
+
 def test_one_rule_off_in_one_approved_file_is_the_exit(repo: Repo) -> None:
     override = {"includes": ["src/a.ts"], "linter": {"rules": {"a11y": {"useAltText": "off"}}}}
     js_consumer(repo, biome=extended_biome({"overrides": [override]}))
@@ -756,7 +769,9 @@ _OLD_PIN = (
 _UNTIDY = "from __future__ import annotations\n\nimport sys\nimport os\n\n# why\nprint(sys.argv)\nexcept_me = 1\n"
 
 
-def test_the_first_adoption_cuts_replaced_settings_strips_comments_fixes_what_is_safe_and_freezes_the_rest(repo: Repo) -> None:
+def test_the_first_adoption_cuts_replaced_settings_strips_comments_fixes_what_is_safe_and_freezes_the_rest(
+    repo: Repo, capsys: pytest.CaptureFixture[str]
+) -> None:
     _consumer(repo, pyrefly=_PYREFLY)
     repo.write("pyproject.toml", _PROJECT + _OLD_PIN + _ADOPTING + _PYREFLY)
     repo.write("src/c/app.py", _UNTIDY)
@@ -767,6 +782,9 @@ def test_the_first_adoption_cuts_replaced_settings_strips_comments_fixes_what_is
     assert floor_adoption.due(repo.root, FLOOR_TODAY)
     said = floor_adoption.run(repo.root, FLOOR_TODAY, repo.env)
     assert said.error == ""
+    progress = capsys.readouterr().err
+    assert "adopt: extend configs ..." in progress
+    assert "adopt: freeze findings ..." in progress
     text = (repo.root / "src/c/app.py").read_text(encoding="utf-8")
     assert "# why" not in text
     assert "import os" not in text
@@ -774,6 +792,19 @@ def test_the_first_adoption_cuts_replaced_settings_strips_comments_fixes_what_is
     assert "ruff:T201" in (repo.root / findings.RECORD).read_text(encoding="utf-8")
     assert floor.problems(repo.root, FLOOR_TODAY) == []
     assert not floor_adoption.due(repo.root, FLOOR_TODAY)
+
+
+def test_adoption_announces_the_step_before_it_can_time_out(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    def hanging(repo: Path, today: date) -> list[str]:
+        assert "adopt: extend configs ..." in capsys.readouterr().err
+        command = "extend configs"
+        raise subprocess.TimeoutExpired(command, 300)
+
+    monkeypatch.setattr(adopt, "write", hanging)
+    with pytest.raises(subprocess.TimeoutExpired):
+        floor_adoption.run(tmp_path, FLOOR_TODAY, {})
 
 
 def test_a_repo_already_on_this_blueprint_is_not_adopted_again_by_apply(repo: Repo) -> None:

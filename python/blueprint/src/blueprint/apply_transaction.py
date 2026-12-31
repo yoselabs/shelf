@@ -1,10 +1,11 @@
 from __future__ import annotations
 
 import stat
-import subprocess
 import sys
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+
+import stream_proc
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -21,7 +22,7 @@ class _Held:
 
 
 def _txn_entries(repo: Path) -> dict[str, str] | None:
-    done = subprocess.run(
+    done = stream_proc.completed(
         ["git", "status", "--porcelain", "-z", "--untracked-files=all", "--no-renames"],
         cwd=repo,
         capture_output=True,
@@ -75,7 +76,7 @@ def _txn_restore(repo: Path, held: dict[str, _Held]) -> None:
             (repo / name).unlink(missing_ok=True)
             _txn_prune(repo, name)
     if committed:
-        subprocess.run(
+        stream_proc.completed(
             ["git", "restore", "--source=HEAD", "--staged", "--worktree", "--", *committed],
             cwd=repo,
             capture_output=True,

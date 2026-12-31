@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+import stream_proc
 from blueprint.floor.judge import fixtures
 from blueprint.model import Verdict
 from blueprint.projects import discover
@@ -288,6 +289,7 @@ def test_empty_judge_inputs_never_launch_a_tool(repo: Repo, monkeypatch: pytest.
         return real_process(argv, cwd=str(kwargs["cwd"]), capture_output=True, check=False, timeout=120)
 
     monkeypatch.setattr(subprocess, "run", process)
+    monkeypatch.setattr(stream_proc, "completed", process)
     match judge:
         case "spell":
             assert gate_py.spell(repo.root) == 0
@@ -363,6 +365,7 @@ def test_node_judges_skip_frozen_evidence(
         return _node_output(argv, Path(str(kwargs["cwd"])), judge, (repo.root / frozen, repo.root / real), configured=configured)
 
     monkeypatch.setattr(subprocess, "run", process)
+    monkeypatch.setattr(stream_proc, "completed", process)
     files = [frozen]
 
     def check() -> bool:
@@ -430,6 +433,7 @@ def test_without_frozen_inputs_tool_commands_are_unchanged(
         return subprocess.CompletedProcess(argv, 0, '{"diagnostics": []}' if judge == "biome" else "[]", "")
 
     monkeypatch.setattr(subprocess, "run", process)
+    monkeypatch.setattr(stream_proc, "completed", process)
     where = repo.root / folder
     checks = {
         "spell": lambda: gate_py.spell(where),

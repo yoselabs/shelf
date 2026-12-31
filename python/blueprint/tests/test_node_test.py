@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import os
 import subprocess
 from pathlib import Path
@@ -7,6 +8,7 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
+import stream_proc
 from gate_runner import Resources, workers
 from gate_runner.pool_claims import reserve
 
@@ -18,6 +20,59 @@ if TYPE_CHECKING:
 _ROOT = Path("/repo")
 
 
+@pytest.mark.parametrize("whole", [False, True])
+@pytest.mark.parametrize("report", [None, "invalid", {"numPassedTests": 0, "numFailedTests": 0, "numPendingTests": 1}])
+def test_a_whole_run_cannot_hide_test_files_with_pass_with_no_tests(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str], report: dict[str, int] | str | None, *, whole: bool
+) -> None:
+    (tmp_path / "hidden.test.ts").write_text("test('broken', () => { throw Error('broken') })")
+    (tmp_path / "vitest.config.ts").write_text("export default { test: { include: [], passWithNoTests: true } }")
+
+    def vitest(cmd: list[str], cwd: Path) -> int:
+        assert cwd == tmp_path
+        for word in cmd:
+            if word.startswith("--outputFile.json=") and report is not None:
+                Path(word.partition("=")[2]).write_text(json.dumps(report) if isinstance(report, dict) else report, encoding="utf-8")
+        return 0
+
+    assert node_test.run(tmp_path, ".", coverage=False, whole=whole, changed=None, execute=vitest) == 1
+    assert "test files" in capsys.readouterr().err
+
+
+def test_a_whole_run_accepts_executed_tests(tmp_path: Path) -> None:
+    (tmp_path / "real.spec.ts").touch()
+
+    def passing(cmd: list[str], cwd: Path) -> int:
+        assert "--passWithNoTests=false" in cmd
+        report = next(word.partition("=")[2] for word in cmd if word.startswith("--outputFile.json="))
+        Path(report).write_text(json.dumps({"numPassedTests": 1, "numFailedTests": 0}), encoding="utf-8")
+        return 0
+
+    assert node_test.run(tmp_path, ".", coverage=False, whole=True, changed=None, execute=passing) == 0
+
+
+@pytest.mark.parametrize("test_file", [False, True])
+def test_related_runs_allow_zero_matches(tmp_path: Path, *, test_file: bool) -> None:
+    (tmp_path / "unrelated.ts").touch()
+    if test_file:
+        (tmp_path / "hidden.test.ts").touch()
+
+    def related(cmd: list[str], cwd: Path) -> int:
+        assert "related" in cmd
+        assert "--passWithNoTests" in cmd
+        return 0
+
+    assert node_test.run(tmp_path, ".", coverage=False, whole=False, changed=["unrelated.ts"], execute=related) == 0
+
+
+def test_whole_runs_without_test_files_allow_zero(tmp_path: Path) -> None:
+    def empty(cmd: list[str], cwd: Path) -> int:
+        assert "--passWithNoTests" in cmd
+        return 0
+
+    assert node_test.run(tmp_path, ".", coverage=False, whole=True, changed=None, execute=empty) == 0
+
+
 @pytest.mark.parametrize("failure", [False, True])
 def test_vitest_shares_the_cpu_claim_until_the_process_exits(tmp_path: Path, monkeypatch: pytest.MonkeyPatch, *, failure: bool) -> None:
     env = {"GATE_LEASE_ROOT": str(tmp_path / "leases")}
@@ -25,7 +80,7 @@ def test_vitest_shares_the_cpu_claim_until_the_process_exits(tmp_path: Path, mon
     monkeypatch.setattr(os, "sched_getaffinity", Mock(return_value=set(range(4))), raising=False)
 
     def launch(cmd: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
-        assert cmd == ["pnpm", "exec", "vitest", "run", "--maxWorkers=2"]
+        assert cmd == ["pnpm", "exec", "vitest", "run", "--passWithNoTests", "--maxWorkers=2"]
         assert len(list((tmp_path / "leases" / "pool-claims").glob("*.json"))) == 2
         child = kwargs["env"]
         assert isinstance(child, dict)
@@ -36,6 +91,7 @@ def test_vitest_shares_the_cpu_claim_until_the_process_exits(tmp_path: Path, mon
         return subprocess.CompletedProcess(cmd, 7)
 
     monkeypatch.setattr(subprocess, "run", Mock(side_effect=launch))
+    monkeypatch.setattr(stream_proc, "completed", Mock(side_effect=launch))
     with reserve(Resources(4, 16), env, lambda r: workers(5000, r, cap=2), lambda line: None, activity=Mock(return_value=0.0)) as parent:
         if failure:
             with pytest.raises(OSError, match="launch failed"):
@@ -177,13 +233,13 @@ def test_run_executes_the_command_the_plan_names_in_the_folder(tmp_path: Path) -
 
     code = node_test.run(tmp_path, "ui", coverage=True, whole=True, changed=None, execute=execute)
     assert code == 0
-    assert calls == [(["pnpm", "exec", "vitest", "run", "--coverage"], tmp_path / "ui")]
+    assert calls == [(["pnpm", "exec", "vitest", "run", "--coverage", "--passWithNoTests"], tmp_path / "ui")]
 
 
 def test_the_release_run_is_every_test_whatever_changed(tmp_path: Path) -> None:
     calls: list[list[str]] = []
     node_test.run(tmp_path, "ui", coverage=True, whole=True, changed=["ui/src/a.ts"], execute=lambda c, _: calls.append(c) or 0)
-    assert calls == [["pnpm", "exec", "vitest", "run", "--coverage"]]
+    assert calls == [["pnpm", "exec", "vitest", "run", "--coverage", "--passWithNoTests"]]
 
 
 def test_a_plan_of_nothing_runs_no_vitest(tmp_path: Path) -> None:
@@ -218,7 +274,7 @@ def test_declared_data_inputs_run_every_node_test(tmp_path: Path, folder: str, c
     calls: list[list[str]] = []
     code = node_test.run(tmp_path, folder, coverage=True, whole=False, changed=changed, execute=lambda c, _: calls.append(c) or 7)
     assert code == 7
-    assert calls == [["pnpm", "exec", "vitest", "run", "--coverage"]]
+    assert calls == [["pnpm", "exec", "vitest", "run", "--coverage", "--passWithNoTests"]]
 
 
 @pytest.mark.parametrize("changed", [["docs/README.md"], ["backend/unrelated.py"], ["frontend/README.md"]])

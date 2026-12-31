@@ -2,17 +2,19 @@ from __future__ import annotations
 
 import json
 import re
-import subprocess
 import sys
 from collections import Counter
 from dataclasses import dataclass, replace
 from typing import TYPE_CHECKING
+
+import stream_proc
 
 from blueprint import approvals, code_files, comment_sources, escape_ledger, escape_scan, floor, node_coverage, toolchain
 from blueprint.tools import floor_biome, floor_pyrefly, floor_ruff, floor_tsc
 from blueprint.tools import ruff as ruff_tool
 
 if TYPE_CHECKING:
+    import subprocess
     from collections.abc import Callable, Iterable, Mapping, Sequence
     from datetime import date
     from pathlib import Path
@@ -52,8 +54,9 @@ def _repo_path(repo: Path, folder: Path, name: str) -> str:
 
 
 def run_tool(folder: Path, argv: list[str]) -> subprocess.CompletedProcess[str]:
-    run = subprocess.run
-    return run(argv, cwd=folder, capture_output=True, text=True, errors="replace", check=False, timeout=_TIMEOUT)  # lossy-ok: display
+    return stream_proc.completed(
+        argv, cwd=folder, capture_output=True, text=True, errors="replace", check=False, timeout=_TIMEOUT
+    )  # lossy-ok: display
 
 
 def warnings_in(done: subprocess.CompletedProcess[str]) -> tuple[str, ...]:

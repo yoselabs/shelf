@@ -3,12 +3,13 @@ from __future__ import annotations
 import codecs
 import importlib.metadata
 import json
-import subprocess
 import sys
 import tempfile
 from dataclasses import dataclass, replace
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING, NotRequired, TypedDict
+
+import stream_proc
 
 from blueprint import approvals, code_files, comment_directives, comment_frozen, comment_sources, docstring_consumption, schema_types
 
@@ -86,7 +87,7 @@ def _argument_batches(names: list[str]) -> Iterator[list[str]]:
 
 
 def _json(repo: Path, argv: list[str]) -> list[_Match]:
-    done = subprocess.run(argv, cwd=repo, capture_output=True, check=False, timeout=_TIMEOUT)
+    done = stream_proc.completed(argv, cwd=repo, capture_output=True, check=False, timeout=_TIMEOUT)
     text = done.stdout.decode(errors="surrogateescape")
     if done.returncode not in {0, 1} or b"warning" in done.stderr.lower():
         message = f"ast-grep failed: {done.stderr.decode(errors='replace').strip() or done.returncode}"  # lossy-ok: display
@@ -164,11 +165,12 @@ def _script_block(lines: list[str]) -> range:
 def _read_by_the_launcher(repo: Path, found: _Match) -> bool:
     if not found.get("ruleId", "").endswith("no-comment"):
         return False
-    data = (repo / found["file"]).read_bytes().removeprefix(codecs.BOM_UTF8)
-    if found["text"].startswith("#!"):
-        return data.startswith(found["text"].encode(errors="surrogateescape"))
-    if found.get("ruleId") != "py-no-comment":
+    shebang = found["text"].startswith("#!")
+    if not shebang and found.get("ruleId") != "py-no-comment":
         return False
+    data = (repo / found["file"]).read_bytes().removeprefix(codecs.BOM_UTF8)
+    if shebang:
+        return data.startswith(found["text"].encode(errors="surrogateescape"))
     lines = data.decode(errors="surrogateescape").splitlines()
     line = found["range"]["start"]["line"]
     return line + 1 in _script_block(lines) and lines[line] == found["text"].rstrip()

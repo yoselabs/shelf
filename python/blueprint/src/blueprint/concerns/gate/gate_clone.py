@@ -127,7 +127,7 @@ def judge_clone(done: subprocess.CompletedProcess[str] | None, took: int, budget
         return _timed_out("`just check` in a fresh clone", limit, "find the step that hangs", queue_note=_GATE_QUEUE_NOTE)
     if done.returncode != 0:
         return failing(
-            red_gate_evidence(done, took, clone_log_root(ctx.repo)),
+            red_gate_evidence(done, took, Path(ctx.env["GATE_LOG_ROOT"]) if ctx.env.get("GATE_LOG_ROOT") else clone_log_root(ctx.repo)),
             "make the gate pass from a clean checkout (a clone of a worktree also needs MISE_TRUSTED_CONFIG_PATHS set for bd's mise shim)",
         )
     queued = queued_seconds(done)
@@ -299,7 +299,7 @@ def _gate_in(ctx: Context, folder: Path, budget: object, timings: _CloneTimings 
     if (failed := _fresh_clone_steps(ctx, folder, timings)) is not None:
         return timings.finding(failed)
     with timings.stage("gate") as stage:
-        root = clone_log_root(ctx.repo)
+        root = Path(ctx.env["GATE_LOG_ROOT"]) if ctx.env.get("GATE_LOG_ROOT") else clone_log_root(ctx.repo)
         logs = {"GATE_LOG_ROOT": str(root)} if root is not None else {}
         done = ctx.run(
             gate_graph.just_command(ctx), "check", cwd=folder, timeout=3600, env={**_clone_env(ctx), **logs, "GATE_BACKGROUND": "1"}

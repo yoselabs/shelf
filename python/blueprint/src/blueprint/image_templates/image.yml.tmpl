@@ -65,7 +65,7 @@ jobs:
         if: steps.tag.outputs.published == 'false'
         run: |
           docker load --input "$RUNNER_TEMP/image.tar"
-          sh deploy/smoke.sh "$IMAGE:$TAG"
+          sh @SMOKE@ "$IMAGE:$TAG"
       - name: Scan image
         if: steps.tag.outputs.published == 'false'
         run: |

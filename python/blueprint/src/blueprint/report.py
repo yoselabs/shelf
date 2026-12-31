@@ -12,6 +12,8 @@ from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING, assert_never
 
+import stream_proc
+
 from blueprint import facts, parts_folder, tally
 from blueprint.model import FixedBy, Verdict, without_git_location
 from blueprint.runner import active
@@ -102,7 +104,7 @@ def engine() -> str:
     here = Path(__file__).resolve().parent
     commit = ""
     try:
-        done = subprocess.run(
+        done = stream_proc.completed(
             ["git", "-C", str(here), "rev-parse", "--short=9", "HEAD"],
             capture_output=True,
             text=True,

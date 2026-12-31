@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import posixpath
-import subprocess
 import tomllib
 from typing import TYPE_CHECKING
+
+import stream_proc
 
 from blueprint import approvals, listing, sample_data, setting_record
 from blueprint.model import as_list, toml_table
@@ -38,7 +39,7 @@ def _flat(table: Settings, prefix: str = "") -> Iterator[tuple[str, object]]:
 
 
 def _floor_file_listing(repo: Path) -> listing.FileListing:
-    done = subprocess.run(
+    done = stream_proc.completed(
         ["git", *listing.LS_FILES], cwd=repo, capture_output=True, text=True, errors="surrogateescape", check=False, timeout=_TIMEOUT
     )
     if done.returncode != 0:

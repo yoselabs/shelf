@@ -5,6 +5,7 @@ import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
+import stream_proc
 from blueprint.model import FixedBy, Profile, Verdict
 from blueprint.tally import Row, Run
 
@@ -141,6 +142,7 @@ def test_upgrade_default_process_is_bounded_and_scrubs_git(monkeypatch: pytest.M
         return subprocess.CompletedProcess(argv, 0)
 
     monkeypatch.setattr(upgrade_steps.subprocess, "run", fake_subprocess)
+    monkeypatch.setattr(stream_proc, "completed", fake_subprocess)
     monkeypatch.setattr(upgrade_steps.subprocess, "Popen", fake_subprocess)
     upgrade_steps.run_process(("uv", "lock"), cwd=tmp_path, env={"GIT_DIR": "bad", "PATH": "/tools"})
     assert calls == [

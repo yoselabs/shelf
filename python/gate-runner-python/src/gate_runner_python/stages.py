@@ -20,6 +20,7 @@ from stream_proc import run as run_process
 
 from gate_runner_python._toml import items, strs, table
 from gate_runner_python.forward import Forward
+from gate_runner_python.suite_selection import discover_test_files, empty_suites, explicit_filter
 from gate_runner_python.toolchain import argv
 
 if TYPE_CHECKING:
@@ -39,7 +40,6 @@ _SERIAL_SIZE = 50
 _CASES_PER_FUNCTION = 1.5
 _SCENARIO_CASE = re.compile(rb"^[ \t]*(?:Scenario:|\|)", re.MULTILINE)
 _TEST_FUNCTION = re.compile(rb"^[ \t]*(?:async[ \t]+)?def test_", re.MULTILINE)
-_UNWALKED = frozenset({"node_modules", "__pycache__"})
 _STAGES: tuple[tuple[str, bool], ...] = (("parallel", False), ("serial", True), ("quarantine", True))
 
 
@@ -59,10 +59,11 @@ class Outcome:
     passed: tuple[str, ...] = ()
     failed: tuple[str, ...] = ()
     untrusted: tuple[str, ...] = ()
+    empty: tuple[str, ...] = ()
 
     @property
     def ok(self) -> bool:
-        return not self.untrusted and all(_ok(stage) for stage in self.stages if stage.name != "quarantine")
+        return not self.empty and not self.untrusted and all(_ok(stage) for stage in self.stages if stage.name != "quarantine")
 
     @property
     def quarantined_failed(self) -> bool:
@@ -129,15 +130,6 @@ def failed_suites(paths: Sequence[str], cwd: Path, nodeids: Sequence[str]) -> di
     return suites
 
 
-def _test_files(folder: Path) -> list[Path]:
-    return [
-        file
-        for file in sorted(folder.rglob("*.py"))
-        if (file.name.startswith("test_") or file.name.endswith("_test.py"))
-        and not any(part.startswith(".") or part in _UNWALKED for part in file.relative_to(folder).parts[:-1])
-    ]
-
-
 def _size(paths: Sequence[str], cwd: Path) -> int:
     functions = scenarios = 0
     for path in paths:
@@ -145,7 +137,7 @@ def _size(paths: Sequence[str], cwd: Path) -> int:
             functions += 1
             continue
         target = cwd / path
-        files = [target] if target.is_file() else _test_files(target)
+        files = [target] if target.is_file() else discover_test_files(target)
         functions += sum(len(_TEST_FUNCTION.findall(file.read_bytes())) for file in files)
         scenarios += sum(len(_SCENARIO_CASE.findall(file.read_bytes())) for file in sorted(target.rglob("*.feature")))
     return round(functions * _CASES_PER_FUNCTION) + scenarios or _UNKNOWN_SIZE
@@ -229,6 +221,7 @@ class _Results:
     tests: int = 0
     incomplete: set[str] = field(default_factory=set)
     untrusted: set[str] = field(default_factory=set)
+    selected: set[str] = field(default_factory=set)
 
     def reporting(self, path: Path, paths: Sequence[str], cwd: Path) -> str:
         suites = {name: str((cwd / name).resolve()) for name in paths}
@@ -241,6 +234,7 @@ class _Results:
         seen, deferred = _lanes(f"{folder}/{stage.name}.lanes.json")
         outcomes = _outcomes(f"{folder}/{stage.name}.outcomes.json")
         self.tests += _selected(outcomes)
+        self.selected.update(strs(outcomes.get("selected_files")) if outcomes is not None else ())
         if not stage.stopped and (_bad_files(outcomes, stage.returncode) is None or outcomes is None or outcomes.get("closed") is not True):
             self.untrusted.add(stage.name)
         if not (
@@ -270,14 +264,22 @@ class _Results:
             output("gate-runner-python: stopped early after the first test failure (GATE_TEST_FAIL_FAST=0 runs to the end)\n")
         return seen, True
 
-    def outcome(self, stages: list[Stage], paths: Sequence[str], cwd: Path) -> Outcome:
+    def outcome(self, stages: list[Stage], paths: Sequence[str], cwd: Path, manual: Sequence[str]) -> Outcome:
+        empty = empty_suites(paths, cwd, self.selected)
+        rejected = empty if not self.incomplete and not self.untrusted and not explicit_filter(manual) else ()
+        for path in rejected:
+            _say(
+                f"{path}: test files but selected zero tests across all lanes; "
+                "check pytest addopts, PYTEST_ADDOPTS and collection hooks; no suite receipt recorded"
+            )
         return Outcome(
             tuple(stages),
             self.tests,
             self.seconds,
-            _passed(paths, cwd, self.bad) if self.judged else (),
+            tuple(path for path in _passed(paths, cwd, self.bad) if path not in empty) if self.judged else (),
             tuple(sorted(self.failed)),
             tuple(sorted(self.untrusted)),
+            rejected,
         )
 
     def save_retry(self, retry: Path, paths: Sequence[str], cwd: Path) -> None:
@@ -375,4 +377,4 @@ def run_tests(
                 break
         if retry is not None:
             results.save_retry(retry, paths, cwd)
-        return results.outcome(stages, paths, cwd)
+        return results.outcome(stages, paths, cwd, extra if progress is None and command is None else ())

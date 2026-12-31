@@ -4,6 +4,7 @@ import json
 import re
 from typing import TYPE_CHECKING
 
+from blueprint import toml_spans
 from blueprint.model_walk import as_list, toml_table
 from blueprint.tools import biome
 
@@ -19,6 +20,7 @@ PACKAGE = "@biomejs/biome"
 PACKAGES = "package.json"
 DEPENDENCIES = ("dependencies", "devDependencies", "optionalDependencies", "peerDependencies")
 ROOT_REFERENCE = "//"
+_TOOL_PATH_PARTS = 2
 FIXABLE = "assist/"
 NEVER_FROZEN = frozenset({"format", "parse"})
 CHECK = ("ci", "--colors=off", "--reporter=json", "--max-diagnostics=none")
@@ -207,4 +209,37 @@ def rows(out: str) -> list[tuple[str, str, int, str]]:
 
 
 def repinned(text: str, found: str) -> str:
-    return re.sub(rf'((?:biome(?:js/biome)?"|{NAME})[^\n]*?"){re.escape(found)}(")', rf"\g<1>{VERSION}\g<2>", text)
+    if text.lstrip().startswith("{"):
+        return re.sub(rf'("{re.escape(PACKAGE)}"\s*:\s*"){re.escape(found)}(")', rf"\g<1>{VERSION}\g<2>", text)
+    spans = toml_spans.Spans(text)
+    tokens = [
+        token
+        for path, values in spans.values.items()
+        if (
+            len(path) >= _TOOL_PATH_PARTS
+            and path[0] == "tools"
+            and isinstance(path[1], str)
+            and pinned_tool(path[1])
+            and path[2:] in {(), ("version",)}
+        )
+        for token in values
+        if token.key() == found
+    ]
+    for token in sorted(tokens, key=lambda t: -t.start):
+        text = f'{text[: token.start]}"{VERSION}"{text[token.end :]}'
+    return text
+
+
+def accepts(version: str) -> bool:
+    if version == VERSION:
+        return True
+    release = re.fullmatch(r"[~^]?(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)", version)
+    if release is None:
+        return False
+    numbers = tuple(int(n) for n in release.groups())
+    floor = tuple(int(n) for n in VERSION.split("."))
+    return numbers[0] == floor[0] and numbers > floor
+
+
+def pinned(version: str) -> bool:
+    return not version.startswith(("^", "~")) and accepts(version)

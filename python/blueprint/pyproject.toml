@@ -15,6 +15,7 @@ dependencies = [
     "gate-runner>=0.22.0,<1",
     "gate-runner-python>=0.11.0,<1",
     "grimp>=3.14,<4",
+    "stream-proc>=0.24.0,<1",
 ]  # the agent-doc templates: located with find_spec (template.py), never imported
 
 [project.scripts]
@@ -26,6 +27,7 @@ child-env = { workspace = true }
 content-digest = { workspace = true }
 gate-runner = { workspace = true }
 gate-runner-python = { workspace = true }
+stream-proc = { workspace = true }
 
 [tool.deptry.per_rule_ignores]
 DEP002 = ["any-knowledge", "ast-grep-cli"]  # located with find_spec or run as a program, not imported

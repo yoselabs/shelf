@@ -9,7 +9,8 @@ the remediation with who applies it (auto, agent, owner). Stdlib only.
 
 A stale shelf pin shows in the Plan of bare `blueprint` (`shelf pins to <tag> (migration <digest>)`).
 Review that plan, then run `blueprint apply --approve DIGEST` using the digest from a full run, bare or `--audit`,
-without `--concern`. Apply recomputes the bare plan, then the audit plan if the digest differs, and refuses a changed digest or uncommitted edits to owned files it must change.
+without `--concern`. Audit digests have an `audit-` prefix; apply recomputes the audit plan only for those digests.
+A plain digest recomputes only the bare plan. Apply refuses a changed digest or uncommitted edits to owned files it must change.
 It has no `--no-git-check` or `--json` option. Bare `blueprint --json` prints the status value, including `state`, `writes`, `drift`,
 `digest`, `next`, and checkpoint `rows`; `blueprint classify --json` prints the ownership receipt.
 Apply prints text, stage timings, and a closing result; after writes it judges the repo again, so remaining findings can
@@ -110,17 +111,17 @@ Processes default to a 120-second timeout. Set `BLUEPRINT_TIMEOUT` to a number o
 Record the owner's approval with a command; no TOML or YAML editing:
 
 ```bash
-blueprint image yes --image ghcr.io/owner/app --dockerfile deploy/Dockerfile --compose deploy/compose.yml --said "<the owner's actual yes>"
+blueprint image yes --image ghcr.io/owner/app --dockerfile backend/Dockerfile --compose deploy/compose.yml --said "<the owner's actual yes>"
 ```
 
 The command pins actionlint 1.7.12 through mise when absent and locks it, preserving existing pins. Run `just tools` to
 install the added tool. Repeat the command with a new quoted approval to change paths or enable homelab deployment later.
 
-Provide a publishable Compose file (no `build:` or bind-mounted files) and `deploy/smoke.sh`: one image reference argument,
+Provide a publishable Compose file (no `build:` or bind-mounted files) and `smoke.sh` beside the Dockerfile: one image reference argument,
 start it once, exit 0 on success, clean up containers on exit. `blueprint docker init` can write missing Dockerfile, ignore
 and smoke starter files; the project owns them afterward. Blueprint manages the workflow and `just image-test`.
-A Dockerfile under `deploy/` builds from the repository root; a project Dockerfile builds
-from its folder. `--context <path>` names another context. `just image-test` builds locally and runs the same smoke script;
+Context comes from a Compose build naming this Dockerfile, then the recorded image context, then its source paths;
+legacy `deploy/` defaults to the root. `--context <path>` names another context. `just image-test` builds locally and runs the same smoke script;
 it is never part of `just check`.
 
 The workflow runs after pushes to main, builds amd64 with a registry cache and SBOM, then smoke-tests and scans before
@@ -422,8 +423,13 @@ publishing with smoke and vulnerability checks, audit reports with owner-approve
 
 `blueprint docker init --project backend --command 'python -m app' --health-url http://127.0.0.1:8000/health`
 writes missing starter files for a Python/uv or Node/pnpm service: its Dockerfile and Dockerfile.dockerignore, plus
-executable `deploy/smoke.sh <image-ref>`. A single project's build context is its folder. `--context .` builds from the
-repository root and puts the Dockerfile in `deploy/`. Existing files stay unchanged, including on later render/apply runs.
+executable `backend/smoke.sh <image-ref>`. A single project's build context is its folder. `--context .` builds from the
+repository root while keeping all three files in `backend/`. Root services keep all three files at root. Existing content
+stays unchanged. `blueprint apply` also moves existing misplaced Dockerfiles, ignores and unshared smoke scripts beside
+their service, preserving build context and rewriting operational references. Ambiguous ownership, occupied targets and
+path-scoped approvals block the move with a diagnostic. Approval paths require a fresh `blueprint image yes` or
+`blueprint exception yes`. Shared Compose files, backups and images with no service owner stay in `deploy/`; a repo with no
+shared deployment files needs no `deploy/`. Copying frontend build output does not give the frontend a separate image.
 Python reads `.python-version` and the mise uv pin; Node reads its mise pin (or `.node-version`/`.nvmrc`) and
 `package.json`'s `packageManager`. Pins are read from the project up to the repository root, with `.config/mise.toml`
 before `mise.toml`. Lockfiles must already exist. Public image digests resolve over HTTPS at generation time; no daemon

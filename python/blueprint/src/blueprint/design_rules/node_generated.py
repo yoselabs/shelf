@@ -5,7 +5,7 @@ import re
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint import config
+from blueprint import code_files, config
 from blueprint.profile import load_state
 
 if TYPE_CHECKING:
@@ -40,6 +40,7 @@ def _vite_outputs(path: Path) -> list[Path]:
 
 def authored(repo: Path, files: Sequence[str]) -> list[str]:
     outputs = [repo / module.build for module in load_state(repo).modules if module.build]
+    outputs.extend(repo / output for output in code_files.built(repo))
     outputs.extend(repo / output for step in config.tool(repo)[0].gate.generated for output in step.outputs)
     for name in files:
         if PurePosixPath(name).name in _VITE_CONFIGS:

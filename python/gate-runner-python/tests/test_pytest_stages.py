@@ -227,13 +227,13 @@ def test_legacy_duration_markers_are_inert_in_every_lane(project: Callable[..., 
     }
 
 
-def test_a_clean_fully_deselected_suite_can_receive_a_selection_receipt(project: Callable[..., Path]) -> None:
+def test_a_clean_fully_deselected_suite_cannot_receive_a_selection_receipt(project: Callable[..., Path]) -> None:
     root = project(a="import pytest\n@pytest.mark.browser\ndef test_browser():\n    assert False\n")
     (root / "pytest.ini").write_text('[pytest]\naddopts = --strict-markers -m "not browser"\nmarkers =\n    browser: optional\n')
     outcome = _run(root, env={**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1"})
-    assert outcome.ok
+    assert not outcome.ok
     assert outcome.tests == 0
-    assert outcome.passed == (".",)
+    assert outcome.passed == ()
 
 
 def test_the_runner_preserves_a_projects_default_marks(project: Callable[..., Path]) -> None:

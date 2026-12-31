@@ -40,6 +40,33 @@ def _rules(repo: Repo, name: str, text: str) -> list[str]:
 
 
 @pytest.mark.parametrize(
+    ("name", "comment", "body"),
+    [
+        ("bundle.js", "// note\n", "const value = 1;\n"),
+        ("app.ts", "// note\n", "const value = 1;\n"),
+        ("run.sh", "# note\n", "echo 1\n"),
+    ],
+)
+def test_non_python_comments_do_not_reread_the_source_for_launcher_checks(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, name: str, comment: str, body: str
+) -> None:
+    reads: list[Path] = []
+    path_class = type(repo.root)
+    original = path_class.read_bytes
+
+    def read(path: Path) -> bytes:
+        if path == repo.root / name:
+            reads.append(path)
+        return original(path)
+
+    monkeypatch.setattr(path_class, "read_bytes", read)
+    rules = _rules(repo, name, comment * 25 + body)
+    assert len(rules) == 25
+    assert all(rule.endswith("no-comment") for rule in rules)
+    assert reads == []
+
+
+@pytest.mark.parametrize(
     "text",
     [
         "#!/usr/bin/env python3\n# /// script\n# dependencies = []\n# ///\nx = 1\n",

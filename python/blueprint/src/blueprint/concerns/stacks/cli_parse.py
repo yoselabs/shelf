@@ -4,9 +4,10 @@ import fnmatch
 import json
 import logging
 import re
-import subprocess
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
+
+import stream_proc
 
 from blueprint import code_files
 from blueprint.console_scripts import console_scripts
@@ -41,7 +42,7 @@ def _direct_scripts(ctx: Context, files: list[str]) -> list[str]:
         refused = f"cannot parse direct scripts: {reasons[0]}"
         interpreter = uv_interpreter.of_the_repo(ctx.repo, refused)
         worker = "import sys; sys.path.insert(0, sys.argv[1]); from blueprint.tools.direct_scripts import answer; answer()"
-        done = subprocess.run(
+        done = stream_proc.completed(
             [interpreter.path, "-I", "-c", worker, str(Path(__file__).parents[3])],
             input=json.dumps(unparsed),
             capture_output=True,

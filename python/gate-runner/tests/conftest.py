@@ -17,6 +17,7 @@ class Git:
         self.env = {
             "PATH": os.environ["PATH"],
             "HOME": str(root),
+            "LC_ALL": "C.UTF-8",
             "GIT_CONFIG_GLOBAL": "/dev/null",
             "GIT_CONFIG_SYSTEM": "/dev/null",
             "GIT_AUTHOR_NAME": "t",

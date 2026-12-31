@@ -20,6 +20,7 @@ from blueprint import (
     init_pins,
     install_process,
     node_gate,
+    node_output_evidence,
     parts_folder,
     pinned_render,
     preset,
@@ -255,7 +256,7 @@ def plan_steps(
 ) -> list[str]:
     drift = pinned_render.drift(repo, env) if drift is None else drift
     profile = detect(repo, load_state(repo))
-    steps: list[str] = []
+    steps = [step for step in node_output_evidence.plan(repo) if not step.startswith("refuse ")]
     steps += pin_project.plan(repo, stacks)
     if any(name != config.STATE_FILE for name in config.state_files(repo)):
         steps.append("the blueprint state file in .config/blueprint.toml")
@@ -297,6 +298,7 @@ def _apply(
     first_setup = gate_dependencies.fresh(repo)
     starter = gate_dependencies.starter_files(repo)
     written = [*moved]
+    written += node_output_evidence.write(repo)
     if floor_adoption.MODULES_LABEL in steps:
         written += floor_adoption.declare_modules(repo, local_today())
     text, names = planned_preset
@@ -336,7 +338,7 @@ def _preflight(repo: Path, steps: list[str], env: Mapping[str, str], planned_pre
             targets.append(agents_block.FILE)
     if planned_preset[1]:
         targets.append("pyproject.toml")
-    if floor_adoption.MODULES_LABEL in steps:
+    if floor_adoption.MODULES_LABEL in steps or node_output_evidence.pending(repo):
         targets.append(config.STATE_FILE)
     if _EXTENDS in steps:
         targets += [path for _, path in adopt.pending(repo, local_today()) if (repo / path).is_file()]

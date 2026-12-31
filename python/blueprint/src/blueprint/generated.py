@@ -19,10 +19,11 @@ Exit 0 current · 1 differs · 2 could not run (unknown name, generator failed).
 from __future__ import annotations
 
 import argparse
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+import stream_proc
 
 from blueprint import config
 
@@ -65,7 +66,7 @@ def check(repo: Path, name: str) -> int:
     command, outputs = entry.command, list(entry.outputs)
     with tempfile.TemporaryDirectory(prefix="generated-") as tmp:
         built = Path(tmp)
-        done = subprocess.run(command.replace("{out}", str(built)), shell=True, cwd=repo, check=False, timeout=_TIMEOUT)  # noqa: S602
+        done = stream_proc.completed(["/bin/sh", "-c", command.replace("{out}", str(built))], cwd=repo, check=False, timeout=_TIMEOUT)
         if done.returncode != 0:
             sys.stderr.write(f"generated {name}: the generator exited {done.returncode}: {command}\n")
             return 2

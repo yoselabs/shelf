@@ -6,6 +6,7 @@ from datetime import timedelta
 from typing import TYPE_CHECKING
 
 import pytest
+import stream_proc
 from blueprint.approvals import local_today
 from blueprint.model import Verdict
 from blueprint.runner import run, run_audit
@@ -258,6 +259,7 @@ def test_apply_installs_with_the_requested_environment_and_a_short_deadline(repo
         return original(argv, **kwargs)
 
     monkeypatch.setattr(subprocess, "run", installer)
+    monkeypatch.setattr(stream_proc, "completed", installer)
     assert apply.apply(repo.root, _ROW, yes=True, env=repo.env).applied
     assert len(calls) == 1
     assert calls[0]["env"] == repo.env

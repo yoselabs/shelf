@@ -72,12 +72,18 @@ def red_gate_evidence(done: subprocess.CompletedProcess[str], took: int, root: P
         return f"`just check` {recipe}fails in a fresh clone ({took}s): {summary}{where}\n{tail}"
     blocks: list[str] = []
     tests: list[str] = []
-    for name, log in steps:
-        text = _step_log(log, output)
+    for name, original in steps:
+        log = original
+        text = _step_log(original, output)
+        if root is not None:
+            root.mkdir(parents=True, exist_ok=True)
+            kept = root / (re.sub(r"[^\w.-]", "_", name) + ".log")
+            kept.write_text(text, encoding="utf-8")
+            log = str(kept)
         tests += [line.strip() for line in _TEST_ID.findall(text)]
         where = f" (log {log.strip()})" if log else ""
         blocks.append(f"--- {name}{where}\n" + "\n".join(_tail(text)))
-    first_log = next((log.strip() for _, log in steps if log), "")
+    first_log = str(root / (re.sub(r"[^\w.-]", "_", steps[0][0]) + ".log")) if root is not None else steps[0][1]
     where = f" (log: {first_log})" if first_log else ""
     names = ", ".join(name for name, _ in steps)
     summary = _summary(tests, _tail(_step_log(steps[0][1], output)), cause_of(done))

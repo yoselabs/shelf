@@ -11,6 +11,7 @@ from enum import StrEnum
 from pathlib import Path
 from typing import TYPE_CHECKING, assert_never, cast
 
+import stream_proc
 from gate_runner.git_env import without_git_location
 
 from blueprint import listing as listing_mod
@@ -302,7 +303,7 @@ class Context:
         if exe is None:
             return None
         try:
-            return subprocess.run(  # lossy-ok: display
+            return stream_proc.completed(  # lossy-ok: display
                 [exe, *argv[1:]],
                 cwd=cwd or self.repo,
                 env=env,

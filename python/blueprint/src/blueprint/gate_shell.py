@@ -1,8 +1,9 @@
 from __future__ import annotations
 
-import subprocess
 import sys
 from typing import TYPE_CHECKING
+
+import stream_proc
 
 from blueprint import code_files, gate_py
 
@@ -31,7 +32,9 @@ def shellcheck(repo: Path, env: Mapping[str, str], *, whole: bool) -> int:
     sys.stdout.write(f"gate-note: {len(files)} files\n")
     sys.stdout.flush()
     try:
-        done = subprocess.run(["shellcheck", *files], cwd=repo, env=env, capture_output=True, text=True, check=False, timeout=_TIMEOUT)
+        done = stream_proc.completed(
+            ["shellcheck", *files], cwd=repo, env=env, capture_output=True, text=True, check=False, timeout=_TIMEOUT
+        )
         sys.stdout.write(done.stdout)
         sys.stderr.write(done.stderr)
         return done.returncode or int(bool(done.stdout.strip() or done.stderr.strip()))

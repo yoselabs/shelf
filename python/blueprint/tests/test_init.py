@@ -381,17 +381,21 @@ _GENERATED = (
 _PNPM = '#!/bin/sh\nif [ "$1 $2" = "run build" ]; then mkdir -p dist && cp src/gen.ts dist/gen.js; fi\n'
 
 
-def test_the_first_adoption_rebuilds_the_build_from_the_regenerated_sources(
-    repo: Repo, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch
+@pytest.mark.parametrize("committed", [False, True])
+def test_adoption_rebuilds_only_uncommitted_outputs_after_regenerating_sources(
+    repo: Repo, tmp_path_factory: pytest.TempPathFactory, monkeypatch: pytest.MonkeyPatch, *, committed: bool
 ) -> None:
     _consumer(repo)
     repo.write("pyproject.toml", _PROJECT + _OLD_PIN + _ADOPTING + _PYREFLY + _GENERATED)
     repo.write(".config/blueprint.toml", '[[module]]\npath = "web"\nstack = "node"\nbuild = "web/dist"\n')
     repo.write("web/package.json", '{"name": "web"}\n')
     repo.write("web/pnpm-lock.yaml", "")
+    repo.write("web/vite.config.ts", "export default {};\n")
     repo.write("web/src/gen.ts", "export const api = 1;\n")
     repo.write("schema.ts", "export const api = 2;\n")
-    repo.write(".gitignore", "node_modules/\nweb/dist/\n")
+    repo.write(".gitignore", "node_modules/\n" + ("" if committed else "web/dist/\n"))
+    if committed:
+        repo.write("web/dist/gen.js", "export const api = 1;\n")
     repo.commit()
     (repo.root / "web" / "node_modules").mkdir()
     tools = tmp_path_factory.mktemp("tools")
@@ -400,7 +404,8 @@ def test_the_first_adoption_rebuilds_the_build_from_the_regenerated_sources(
         (tools / name).chmod(0o755)
     monkeypatch.setenv("PATH", f"{tools}{os.pathsep}{os.environ['PATH']}")
     assert floor_adoption.run(repo.root, _ADOPTION_DAY, repo.env).error == ""
-    assert (repo.root / "web/dist/gen.js").read_text(encoding="utf-8") == "export const api = 2;\n"
+    expected = "export const api = 1;\n" if committed else "export const api = 2;\n"
+    assert (repo.root / "web/dist/gen.js").read_text(encoding="utf-8") == expected
 
 
 _CONTRACTS = """[tool.importlinter]

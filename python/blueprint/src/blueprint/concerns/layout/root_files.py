@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from blueprint import hook_config
+from blueprint import hook_config, image_placement
 from blueprint.model import Context, Finding, FixedBy, check, failing, passing
 from blueprint.projects import discover
 from blueprint.tools import coverage as coverage_tool
@@ -34,10 +34,10 @@ MOVABLE: dict[str, str] = {
     "gate-inputs.toml": ".config/gate-inputs.toml",
 }
 
-_DEPLOY = ("Dockerfile", "Containerfile", "compose.yml", "compose.yaml", "docker-compose.yml", "docker-compose.yaml")
+_DEPLOY = ("compose.yml", "compose.yaml", "docker-compose.yml", "docker-compose.yaml")
 _DEPLOY_EDITS = (
-    "then in the compose file `build.context: .` becomes `..` and `build.dockerfile: Dockerfile` becomes `deploy/Dockerfile` "
-    "(the context stays the repo root, so the Dockerfile's COPY paths do not change), and every other path in it "
+    "then in the compose file `build.context: .` becomes `..`; build.dockerfile stays relative to that unchanged context, "
+    "and every other path in it "
     "(volumes, env_file, secrets) gains `../`; recipes that run docker add `-f deploy/<file>`"
 )
 
@@ -95,11 +95,13 @@ def judge(ctx: Context) -> Finding:
     at_root = [(name, target) for name, target in MOVABLE.items() if (ctx.repo / name).is_file()]
     spanning = _spanning_root_images(ctx)
     at_root += spanning
+    images = image_placement.findings(ctx.repo)
     caches = _cache_fixes(ctx)
-    if not at_root and not caches:
+    if not at_root and not caches and not images:
         return passing("tool config is in .config/ and caches are in .cache/ (nothing at the root could move)")
-    evidence = [f"{name} at the root" for name, _ in at_root] + [e for e, _ in caches]
+    evidence = [f"{name} at the root" for name, _ in at_root] + [e for e, _ in (*caches, *images)]
     remedy = "; ".join(_move(ctx, name, target) for name, target in at_root)
+    remedy = "; ".join(part for part in (remedy, *(r for _, r in images)) if part)
     if any(name == ".pre-commit-config.yaml" for name, _ in at_root):
         remedy += (
             f". The hooks must be installed with the config's path: run `{hook_config.MOVED_INSTALL}` in every existing clone and worktree "
@@ -112,7 +114,7 @@ def judge(ctx: Context) -> Finding:
         )
     if spanning:
         names = ", ".join(n for n, _ in spanning)
-        remedy += f"; for {names}: {_DEPLOY_EDITS} (ADR 0035: it spans projects; one project's own Dockerfile stays in its folder)"
+        remedy += f"; for {names}: {_DEPLOY_EDITS} (ADR 0035: shared deployment topology belongs in deploy/)"
     if caches:
         remedy += (
             ("; " if remedy else "")

@@ -4,6 +4,7 @@ import subprocess
 from typing import TYPE_CHECKING
 
 import pytest
+import stream_proc
 from blueprint.compose_safety import check
 from blueprint.model_types import Override
 from blueprint.runner import orphan_override_notices
@@ -156,6 +157,7 @@ def test_schema_checks_main_with_additions_without_loading_environment_files(tmp
 
     binary = _binary()
     monkeypatch.setattr(subprocess, "run", fake)
+    monkeypatch.setattr(stream_proc, "completed", fake)
     assert compose_schema.check(tmp_path, ["compose.yml", "compose.local.yml"], command=["docker", "compose"], conftest=binary) == 0
     assert len(calls) == 1
     assert calls[0][-4:] == ["config", "--no-interpolate", "--no-env-resolution", "-q"]
