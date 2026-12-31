@@ -1,3 +1,5 @@
 - Reuse repository listings and project discovery within each read-only rule-floor and escape-ledger judgement; refresh them between adoption edits.
 - Avoid rereading whole JavaScript and shell files for each ordinary comment when checking Python launcher directives, preserving shebang handling.
 - Announce adoption steps before running them and include the captured child diagnostic suffix when the pinned engine times out, preserving all checks and deadlines.
+- Keep rendered files out of apply's formatting passes and ship a formatter-stable Biome base.
+- Bound first size recordings by formatter-normalized base content so adoption's CSS expansion costs no allowance and handwritten growth remains refused.

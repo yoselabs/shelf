@@ -23,6 +23,8 @@ from hypothesis import strategies as st
 from blueprint import (
     adoption_moves,
     code_files,
+    comment_ban,
+    comment_sources,
     findings,
     findings_baseline,
     floor,
@@ -1000,3 +1002,47 @@ def test_adoption_freezes_an_oversize_file_and_it_only_shrinks(repo: Repo) -> No
     repo.write("src/c/big.py", "x = 1\n" * 950)
     assert floor_adoption.freeze_sizes(repo.root, repo.env) == [".config/ratchets.json"]
     assert "900" in (repo.root / ".config/ratchets.json").read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("module", [".", "ui", None])
+def test_adoption_never_formats_or_strips_rendered_files(repo: Repo, module: str | None, monkeypatch: pytest.MonkeyPatch) -> None:
+    if module is not None:
+        prefix = "" if module == "." else f"{module}/"
+        repo.write(f"{prefix}package.json", '{"name":"app"}')
+        repo.write(f"{prefix}pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+        repo.write(f"{prefix}biome.json", "{}")
+        repo.declare_module(module)
+        (repo.root / prefix / "node_modules").mkdir()
+    repo.write("loose.js", "// authored\nexport const answer = 42;\n")
+    rendered = {"biome.base.json": '{"formatter":{"lineWidth":140}}\n', "helper.js": "// rendered\nexport {};\n"}
+    for name, text in rendered.items():
+        repo.write(f".config/blueprint/{name}", text)
+    calls: list[list[str]] = []
+
+    def record_call(_where: Path, argv: list[str]) -> None:
+        calls.append(argv)
+
+    monkeypatch.setattr(floor_adoption, "_tool", record_call)
+    assert floor_adoption.fix_javascript(repo.root) == ""
+    comment_ban.fix(repo.root, comment_sources.code(repo.root), records_published=True)
+    for name, text in rendered.items():
+        assert (repo.root / ".config/blueprint" / name).read_text() == text
+    assert calls
+    assert not any(".config/blueprint/" in arg for call in calls for arg in call)
+
+
+def test_the_shipped_biome_floor_is_stable_under_its_own_formatter(repo: Repo) -> None:
+    before = floor.bases()["biome.base.json"]
+    repo.write("biome.json", before)
+    done = subprocess.run(
+        ["biome", "format", "--stdin-file-path=biome.base.json"],
+        input=before,
+        cwd=repo.root,
+        env=repo.env,
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=30,
+    )
+    assert done.returncode == 0, done.stderr
+    assert done.stdout == before

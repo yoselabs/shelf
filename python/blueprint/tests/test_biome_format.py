@@ -19,6 +19,7 @@ if TYPE_CHECKING:
     from blueprint.testing import Repo
 
 _LAID_OUT = '{\n  "files": {\n    "includes": ["dev/**", "tests/**", "src/**"]\n  }\n}\n'
+pytestmark = pytest.mark.usefixtures("_the_cli_runs_with_the_repos_fake_tools")
 
 
 @pytest.fixture
@@ -36,7 +37,7 @@ def ui_repo(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> Repo:
     return repo
 
 
-@pytest.fixture(autouse=True)
+@pytest.fixture
 def _the_cli_runs_with_the_repos_fake_tools(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     fake_the_cli_tools(repo, monkeypatch)
 
@@ -105,6 +106,19 @@ def test_no_package_runner_on_the_path_is_not_checked_with_the_command(ui_repo: 
     assert "pnpm is not on PATH" in lines[0]
     assert "`cd ui && pnpm exec biome format --write biome.jsonc`" in lines[0]
     assert note == "ui/biome.jsonc not formatted by Biome"
+
+
+@pytest.mark.parametrize(("folder", "name"), [(".", ".config/blueprint/biome.base.json"), ("ui", "../.config/blueprint/biome.base.json")])
+def test_apply_leaves_rendered_files_out_of_config_formatting(ui_repo: Repo, folder: str, name: str) -> None:
+    repo = ui_repo
+    log = _fake_pnpm(repo, fmt='    echo changed > "$last"')
+    before = '{"formatter":{"lineWidth":140}}\n'
+    path = repo.write(".config/blueprint/biome.base.json", before)
+    state = load_state(repo.root)
+    ctx = Context(repo=repo.root, profile=detect(repo.root, state), env=repo.env)
+    assert biome_format.settle(ctx, (Covered("biome", folder, (name,)),)) == ([], "")
+    assert path.read_text() == before
+    assert not log.exists()
 
 
 def _real_biome() -> str | None:

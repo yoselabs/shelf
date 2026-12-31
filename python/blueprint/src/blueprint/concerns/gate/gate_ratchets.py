@@ -1,21 +1,66 @@
 from __future__ import annotations
 
+import json
+import tempfile
+from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import config, coverage_lint, ratchet
+import stream_proc
+
+from blueprint import code_files, config, coverage_lint, node_gate, ratchet
 from blueprint.concerns.gate import gate_input_names, gate_inputs
 from blueprint.concerns.layout import structure
+from blueprint.floor import javascript
 from blueprint.model import Context, Finding, FixedBy, failing, not_applicable, passing
+from blueprint.tools import biome, node_commands
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
-    from pathlib import Path
 
 
-def base_measures(env: Mapping[str, str]) -> ratchet.Measurements:
+def _formatted(repo: Path, rel: str, text: bytes, env: Mapping[str, str]) -> bytes:
+    plans = [part for part in node_gate.plans(repo) if part.folder == "." or rel.startswith(f"{part.folder}/")]
+    covered = [part for part in plans if node_gate.biome_config(repo, part.folder)]
+    with tempfile.TemporaryDirectory() as folder:
+        if covered:
+            part = max(covered, key=lambda part: len(part.folder))
+            where = repo / part.folder
+            argv = [*node_commands.EXEC, biome.NAME, "format"]
+        else:
+            where = repo
+            settings = {**javascript.biome_base(), "files": {"includes": ["**"]}}
+            (Path(folder) / biome.JSON).write_text(json.dumps(settings), encoding="utf-8")
+            argv = [biome.NAME, "format", f"--config-path={folder}"]
+        done = stream_proc.completed(
+            [*argv, f"--stdin-file-path={repo / rel}"], input=text, cwd=where, env=dict(env), capture_output=True, check=False, timeout=1800
+        )
+        if done.returncode:
+            message = f"cannot format base {rel}: {done.stderr.decode(errors='replace')}"
+            raise ValueError(message)
+        return done.stdout
+
+
+def base_measures(repo: Path, env: Mapping[str, str]) -> ratchet.Measurements:
     def measure(tree: Path) -> dict[str, ratchet.Value]:
         ctx = coverage_lint.context(tree, env)
-        return {gate_input_names.ROW: gate_inputs.input_orphans(ctx), structure.ROW: structure.measure(ctx)}
+        sizes = structure.measure(ctx)
+        current = structure.measure(coverage_lint.context(repo, env))
+        for rel in current:
+            path = tree / rel
+            if (
+                not path.is_file()
+                or code_files.blueprint_owned(rel)
+                or path.suffix not in {".css", ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs"}
+            ):
+                continue
+            held = (repo / rel).read_bytes()
+            if _formatted(repo, rel, held, env) != held:
+                continue
+            lines = _formatted(repo, rel, path.read_bytes(), env).count(b"\n")
+            sizes.pop(rel, None)
+            if lines > structure.FILE_FAIL:
+                sizes[rel] = lines
+        return {gate_input_names.ROW: gate_inputs.input_orphans(ctx), structure.ROW: sizes}
 
     return measure
 
@@ -30,7 +75,7 @@ def ratchets(ctx: Context) -> Finding:
         entries,
         ratchet.spawn(ctx.repo, ctx.env),
         env=ctx.env,
-        own=ratchet.Owned(own, base_measures(ctx.env)),
+        own=ratchet.Owned(own, base_measures(ctx.repo, ctx.env)),
     )
     if found.problems:
         return failing(

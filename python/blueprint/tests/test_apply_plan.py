@@ -24,7 +24,10 @@ if TYPE_CHECKING:
     from blueprint.predicted import Planned
 
 
-@pytest.fixture(autouse=True)
+pytestmark = pytest.mark.usefixtures("_the_cli_runs_with_the_repos_fake_tools")
+
+
+@pytest.fixture
 def _the_cli_runs_with_the_repos_fake_tools(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     fake_the_cli_tools(repo, monkeypatch)
 
@@ -42,7 +45,7 @@ def _python(repo: Repo) -> None:
     repo.commit()
 
 
-def _apply(repo: Repo, digest: str):
+def _apply(repo: Repo, digest: str) -> subprocess.CompletedProcess[str]:
     return run_cli(["apply", "--repo", str(repo.root), "--approve", digest], cwd=repo.root)
 
 
@@ -482,7 +485,9 @@ def test_a_dirty_owned_file_that_differs_from_the_render_still_refuses(legacy_ap
     repo = copy_of(legacy_applied.repo, tmp_path / "copy")
     path = repo.root / _BASE
     path.write_text(path.read_text() + "\nmine:\n    echo mine\n")
-    assert status._uncommitted(repo.root, render.drift(repo.root), []) == [_BASE]
+    done = _apply(repo, _build(repo).digest)
+    assert done.returncode == 2
+    assert f"uncommitted changes in files it would overwrite: {_BASE}" in done.stderr
 
 
 def test_approved_local_repairs_recheck_the_rows_and_report_remaining_failures(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
@@ -614,15 +619,13 @@ def test_apply_writes_only_the_repairs_in_the_displayed_scope(
         found = json.loads(shown)
         digest = found["digest"]
         assert any(audit_repair in step for step in found["writes"]) == (scope == "audit")
-    else:
-        digest = next(line.removeprefix("Digest: ") for line in shown.splitlines() if line.startswith("Digest: "))
-        assert (f"fix {audit_repair}:" in shown) == (scope == "audit")
-    assert digest.startswith("audit-") == (scope == "audit")
-    if as_json:
         blocked = any("reconcile then render" in line or line.lstrip().startswith("shelf pins: cannot be read") for line in found["drift"])
         assert found["next"] == ("blueprint" if blocked else f"blueprint apply --approve {digest}")
     else:
+        digest = next(line.removeprefix("Digest: ") for line in shown.splitlines() if line.startswith("Digest: "))
+        assert (f"fix {audit_repair}:" in shown) == (scope == "audit")
         assert f"blueprint apply --approve {digest}" in shown.splitlines()[-1]
+    assert digest.startswith("audit-") == (scope == "audit")
     assert status.apply(repo.root, repo.env, digest) in {0, 1}
     ignored = (repo.root / ".gitignore").read_text()
     assert ignored.startswith("# owner text\n")
