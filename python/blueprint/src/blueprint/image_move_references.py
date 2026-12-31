@@ -9,29 +9,29 @@ from pathlib import Path
 from blueprint import agents_block, escape_ledger, findings, image_placement, receipt, stack_seam
 
 
-def _move_reference_excluded(name: str, text: str) -> bool:
+def _move_reference_generated_or_history(name: str, text: str) -> bool:
     path = Path(name)
     return (
         text.startswith(("# rendered", "<!-- rendered"))
         or name.startswith((".config/blueprint/", ".blueprint/"))
         or path.name.upper().startswith("CHANGELOG")
         or "changes" in path.parts
-        or name in {findings.RECORD, *(ledger.record for ledger, _ in escape_ledger.LEDGERS)}
-        or (name.startswith(".config/") and ("receipt" in name or "record" in name))
     )
 
 
-def _move_reference_locked_line(name: str, before: str, after: str) -> int | None:
-    excluded = _move_reference_excluded(name, before)
+def _move_reference_record(name: str) -> bool:
+    records = {findings.RECORD, *(ledger.record for ledger, _ in escape_ledger.LEDGERS)}
+    return name in records or (name.startswith(".config/") and ("receipt" in name or "record" in name))
+
+
+def _move_reference_keep_managed(before: str, after: str) -> str:
     managed = False
-    for line, (old, new) in enumerate(zip(before.splitlines(), after.splitlines(), strict=True), 1):
-        if agents_block.BEGIN in old:
-            managed = True
-        if old != new and (excluded or managed):
-            return line
-        if agents_block.END in old:
-            managed = False
-    return None
+    kept = []
+    for old, new in zip(before.splitlines(keepends=True), after.splitlines(keepends=True), strict=True):
+        managed = managed or agents_block.BEGIN in old
+        kept.append(old if managed else new)
+        managed = managed and agents_block.END not in old
+    return "".join(kept)
 
 
 def _move_reference_operational(name: str) -> bool:
@@ -106,13 +106,16 @@ def prepare(repo: Path, moves: dict[str, str], planned: dict[str, str]) -> dict[
         if name == receipt.FILE or not path.is_file() or path.is_symlink() or not path.resolve().is_relative_to(repo.resolve()):
             continue
         before = path.read_text(encoding="utf-8", errors="surrogateescape")
+        if _move_reference_generated_or_history(name, before):
+            continue
         for old in moves:
             if failure := _move_reference_indirect(before, old):
                 message = f"{name}:{failure}; kept all image files"
                 raise ValueError(message)
-        after = _move_reference_text(name, planned.get(name, before), moves)
-        if line := _move_reference_locked_line(name, before, after):
-            message = f"{name}:{line}: reference is in an excluded generated or historical file; kept all image files"
+        after = _move_reference_keep_managed(before, _move_reference_text(name, planned.get(name, before), moves))
+        if after != before and _move_reference_record(name):
+            line = next(n for n, (old, new) in enumerate(zip(before.splitlines(), after.splitlines(), strict=True), 1) if old != new)
+            message = f"{name}:{line}: a saved record names an old path and apply cannot rewrite it; kept all image files"
             raise ValueError(message)
         if after != before:
             edits[name] = after

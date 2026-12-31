@@ -94,25 +94,29 @@ def test_unrelated_deploy_mentions_do_not_refuse_a_move(repo: Repo) -> None:
     assert (repo.root / "notes.md").read_text().startswith("Use deploy/compose.yml")
 
 
-@pytest.mark.parametrize(
-    "name", ["CHANGELOG.md", "changes/image.md", ".config/blueprint/image.just", ".config/rule-floor.json", ".config/escapes.json"]
-)
-def test_excluded_reference_refuses_the_move_without_editing_history(repo: Repo, name: str) -> None:
+@pytest.mark.parametrize("name", ["CHANGELOG.md", "changes/image.md", ".config/blueprint/images.just"])
+def test_generated_and_history_files_neither_block_the_move_nor_change(repo: Repo, name: str) -> None:
+    text = 'case "$f" in deploy/*) ctx=. ;; esac  # deploy/Dockerfile\n'
+    _reference_repo_files(repo, {name: text})
+    assert "moved deploy/Dockerfile" in image_moves.apply(repo.root)
+    assert (repo.root / name).read_text() == text
+
+
+@pytest.mark.parametrize("name", [".config/rule-floor.json", ".config/escapes.json"])
+def test_a_saved_record_naming_the_old_path_refuses_the_move(repo: Repo, name: str) -> None:
     _reference_repo_files(repo, {name: "deploy/Dockerfile\n"})
     output = image_moves.apply(repo.root)
     assert f"{name}:1:" in output
-    assert "excluded" in output
     assert (repo.root / "deploy/Dockerfile").is_file()
     assert (repo.root / name).read_text() == "deploy/Dockerfile\n"
     assert not (repo.root / "backend/Dockerfile").exists()
 
 
-def test_managed_agents_reference_refuses_without_changing_owner_text(repo: Repo) -> None:
-    text = "Build deploy/Dockerfile\n<!-- blueprint:begin -->\ndeploy/Dockerfile\n<!-- blueprint:end -->\n"
-    _reference_repo_files(repo, {"AGENTS.md": text})
-    assert "AGENTS.md:3:" in image_moves.apply(repo.root)
-    assert (repo.root / "AGENTS.md").read_text() == text
-    assert (repo.root / "deploy/Dockerfile").is_file()
+def test_the_managed_agents_block_is_left_to_render(repo: Repo) -> None:
+    block = "<!-- blueprint:begin -->\ndeploy/Dockerfile\n<!-- blueprint:end -->\n"
+    _reference_repo_files(repo, {"AGENTS.md": "Build deploy/Dockerfile\n" + block})
+    assert "moved deploy/Dockerfile" in image_moves.apply(repo.root)
+    assert (repo.root / "AGENTS.md").read_text() == "Build backend/Dockerfile\n" + block
 
 
 def test_specific_ignore_and_smoke_references_move_together(repo: Repo) -> None:
