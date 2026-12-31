@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 import sys
 from importlib import metadata
 from pathlib import Path
@@ -9,7 +10,7 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint.release_coverage import ReleaseCoverage
 
-from blueprint import gate_test
+from blueprint import gate_test, release_coverage
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -76,6 +77,38 @@ def test_an_invalid_or_lower_floor_record_cannot_authorize_reuse(tmp_path: Path)
 
 
 _WORKSPACE = '[project]\nname = "x"\n'
+
+
+@pytest.mark.parametrize(
+    "proof",
+    [
+        (" M tracked.py\n?? new.py\n" + "".join(f"?? extra-{n}.py\n" for n in range(20)), "a", "", "tracked.py"),
+        ("", "b", "", "HEAD moved"),
+        ("", "a", "status", "git status --porcelain --untracked-files=normal failed"),
+        ("", "a", "rev-parse", "git rev-parse HEAD failed"),
+    ],
+)
+def test_release_refusal_explains_the_failed_clean_head_proof(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], proof: tuple[str, str, str, str]
+) -> None:
+    status, after, failure, expected = proof
+    heads = iter(["a", after])
+
+    def git(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        output = status if args[1] == "status" else next(heads)
+        return subprocess.CompletedProcess(args, int(args[1] == failure), output, "git failed" if failure else "")
+
+    monkeypatch.setattr(subprocess, "run", git)
+    assert release_coverage.for_chain(repo.root, "blueprint-v0.57.0", None, repo.env) is None
+    message = capsys.readouterr().out
+    assert "clean HEAD not proven" in message
+    assert expected in message
+    if status:
+        assert "new.py" in message
+        assert "extra-19.py" not in message
+        assert "more" in message
+        assert len(message) < 1000
+    assert not (repo.root / ".blueprint-replay").exists()
 
 
 def _release_plan_execution(seen: list[tuple[list[str], str | None]]) -> Execute:

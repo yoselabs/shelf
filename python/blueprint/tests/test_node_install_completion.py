@@ -91,7 +91,7 @@ def test_a_killed_install_is_redone(repo: Repo, tmp_path: Path) -> None:
     first.communicate(timeout=30)
     assert _code(_start(repo, script, log, BLUEPRINT_INSTALL_WAIT="20")) == 0
     assert (modules / "done").exists()
-    assert not (repo.root / "ui" / ".node-install.lock").exists()
+    assert not (repo.root / ".git" / "blueprint-node-install" / "ui" / "lock").exists()
 
 
 def test_a_complete_install_is_kept_until_the_lockfile_changes(repo: Repo, tmp_path: Path) -> None:

@@ -5,6 +5,8 @@ import subprocess
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+import pytest
+
 from blueprint import render
 
 if TYPE_CHECKING:
@@ -54,7 +56,7 @@ def test_two_concurrent_callers_install_once_in_the_folder_and_leave_no_lock(rep
     assert len(runs) == 1
     assert runs[0].split(" ", 1)[0].endswith("/ui")
     assert runs[0].endswith("install --frozen-lockfile")
-    assert not (repo.root / "ui" / ".node-install.lock").exists()
+    assert not (repo.root / ".git" / "blueprint-node-install" / "ui" / "lock").exists()
     assert (repo.root / "ui" / "node_modules").is_dir()
 
 
@@ -64,7 +66,7 @@ def test_the_install_failing_still_releases_the_lock(repo: Repo, tmp_path: Path)
     script = _recipe(repo)
     run = _start(repo, script, tmp_path / "log")
     assert _finish(run)[0] == 3
-    assert not (repo.root / "ui" / ".node-install.lock").exists()
+    assert not (repo.root / ".git" / "blueprint-node-install" / "ui" / "lock").exists()
 
 
 def test_a_lock_whose_owner_is_dead_is_reclaimed(repo: Repo, tmp_path: Path) -> None:
@@ -73,8 +75,8 @@ def test_a_lock_whose_owner_is_dead_is_reclaimed(repo: Repo, tmp_path: Path) -> 
     script = _recipe(repo)
     dead = subprocess.Popen(["true"])
     dead.wait()
-    lock = repo.root / "ui" / ".node-install.lock"
-    lock.mkdir()
+    lock = repo.root / ".git" / "blueprint-node-install" / "ui" / "lock"
+    lock.mkdir(parents=True)
     (lock / "pid").write_text(str(dead.pid))
     run = _start(repo, script, tmp_path / "log", BLUEPRINT_INSTALL_WAIT="20")
     assert _finish(run)[0] == 0
@@ -86,8 +88,8 @@ def test_a_lock_held_by_a_live_process_times_out_naming_the_lock_and_its_pid(rep
     (repo.bin_dir / "pnpm").write_text(FAKE_PNPM)
     (repo.bin_dir / "pnpm").chmod(0o755)
     script = _recipe(repo)
-    lock = repo.root / "ui" / ".node-install.lock"
-    lock.mkdir()
+    lock = repo.root / ".git" / "blueprint-node-install" / "ui" / "lock"
+    lock.mkdir(parents=True)
     (lock / "pid").write_text(str(os.getpid()))
     run = _start(repo, script, tmp_path / "log", BLUEPRINT_INSTALL_WAIT="2")
     code, err = _finish(run)
@@ -99,10 +101,32 @@ def test_a_lock_held_by_a_live_process_times_out_naming_the_lock_and_its_pid(rep
     assert not (repo.root / "ui" / "node_modules").exists()
 
 
-def test_a_folder_at_the_repo_root_installs_there(repo: Repo, tmp_path: Path) -> None:
+@pytest.mark.parametrize("layout", ["repo", "gitfile", "outside"])
+def test_a_folder_at_the_repo_root_installs_there(repo: Repo, tmp_path: Path, layout: str) -> None:
     (repo.bin_dir / "pnpm").write_text(FAKE_PNPM)
     (repo.bin_dir / "pnpm").chmod(0o755)
     script, log = _recipe(repo, "."), tmp_path / "install.log"
+    git_dir = repo.root / ".git"
+    if layout != "repo":
+        git_dir = git_dir.rename(tmp_path / "metadata")
+        if layout == "gitfile":
+            repo.write(".git", f"gitdir: {git_dir}\n")
     assert _finish(_start(repo, script, log))[0] == 0
     assert Path(log.read_text().split(" ", 1)[0]).resolve() == repo.root.resolve()
-    assert not (repo.root / ".node-install.lock").exists()
+    assert not (git_dir / "blueprint-node-install" / "lock").exists()
+    assert not list(Path(repo.env["TMPDIR"]).glob("blueprint-node-install-*/*/lock"))
+
+
+@pytest.mark.parametrize("folder", ["ui", "."])
+def test_install_keeps_git_clean_while_the_package_manager_holds_the_lock(repo: Repo, tmp_path: Path, folder: str) -> None:
+    script = _recipe(repo, folder)
+    repo.write(".gitignore", "node_modules/\n")
+    repo.commit()
+    repo.write_executable(
+        str(repo.bin_dir / "pnpm"),
+        '#!/bin/sh\ngit status --porcelain --untracked-files=normal > "$INSTALL_LOG"\n',
+    )
+    log = tmp_path / "status"
+    assert _finish(_start(repo, script, log)) == (0, "")
+    assert log.read_text() == ""
+    assert repo.git("status", "--porcelain", "--untracked-files=normal") == ""

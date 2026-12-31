@@ -1,11 +1,18 @@
 node_install() (
     name=$1
     root="$PWD"
-    lock="$root/.node-install.lock"
     node_stamp=node_modules/.blueprint-install
     key() { { cat @NODE_INPUTS@ 2>/dev/null || true; } | cksum; }
     up_to_date() { [ -f "$node_stamp" ] && [ "$(cat "$node_stamp")" = "$(key)" ]; }
     if up_to_date; then exit 0; fi
+    if git_dir=$(git rev-parse --absolute-git-dir 2>/dev/null); then
+        lock_root="$git_dir/blueprint-node-install/$(git rev-parse --show-prefix)"
+    else
+        folder_key=$(printf '%s\n' "$root" | cksum | cut -d ' ' -f 1)
+        lock_root="${TMPDIR:-/tmp}/blueprint-node-install-$(id -u)/$folder_key"
+    fi
+    mkdir -p "$lock_root"
+    lock="${lock_root%/}/lock"
     limit="${BLUEPRINT_INSTALL_WAIT:-600}"
     waited=0
     until mkdir "$lock" 2>/dev/null; do
