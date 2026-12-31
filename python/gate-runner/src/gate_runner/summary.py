@@ -8,7 +8,7 @@ if TYPE_CHECKING:
 
 __all__ = ["SCHEMA", "outcome", "verdict"]
 
-SCHEMA: Final = 2
+SCHEMA: Final = 3
 _LEGACY = {"pass": "pass", "FAIL": "fail", "fail": "fail", "stop": "unknown"}
 _RECEIPT = re.compile(r"(^|: )receipt ")
 
@@ -20,7 +20,7 @@ def outcome(status: str, why: str = "") -> str:
 
 
 def verdict(state: str, outcomes: Mapping[str, str]) -> str:
-    if state == "running":
+    if state in {"running", "queued"}:
         return "running"
     if "fail" in outcomes.values() or state.startswith("FAIL"):
         return "fail"
