@@ -5,6 +5,7 @@ import {
   type EvidenceItem,
   type FeatureView,
   type Finding,
+  isSettled,
   type Merge,
   type Point,
   type PointState,
@@ -76,31 +77,38 @@ function leadOf(f: Finding): string {
   return f.level ? f.level.toUpperCase() : "";
 }
 
-function pointFacts(state: PointState, items: EvidenceItem[], served: string[]): HTMLElement[] {
+function pointWhy(state: PointState, items: EvidenceItem[]): HTMLElement {
   const why = items.map((i) => i.summary);
   if (state === "unproven") {
     why.unshift("Nothing proves this promise yet.");
   } else if (state === "stale") {
     why.unshift("The proof was made before the latest change. It says nothing about the code you would merge.");
   }
-  const out: HTMLElement[] = [
-    h("p", "rv-why", ...why.map((w) => h("span", undefined, `${w} `))),
-    h("p", "rv-served", served.length > 0 ? `Built by ${served.join(", ")}` : "No task serves this point"),
-  ];
+  return h("p", "rv-why", ...why.map((w) => h("span", undefined, `${w} `)));
+}
+
+/** The small print behind a promise: who built it, how it was proven. Folded, so the pictures come first. */
+function pointDetails(items: EvidenceItem[], served: string[]): HTMLElement {
+  const out: HTMLElement[] = [h("p", "rv-served", served.length > 0 ? `Built by: ${served.join(", ")}` : "No subtask serves this point")];
   const receipts = items
     .filter((i) => i.receipt?.tests)
     .map((i) => `${i.receipt?.tests?.passed ?? 0} passed, ${i.receipt?.tests?.failed ?? 0} failed`);
   if (receipts.length > 0) {
-    out.push(h("p", "rv-receipt", receipts.join(" · ")));
+    out.push(h("p", "rv-receipt", `Tests: ${receipts.join(" · ")}`));
   }
   const cmd = items.find((i) => i.command)?.command;
   if (cmd) {
     out.push(h("code", "rv-cmd", cmd.join(" ")));
   }
-  return out;
+  return h("details", "rv-more", h("summary", undefined, "How it was checked"), ...out);
 }
 
-function artifactNode(a: EvidenceArtifact, pointId: string, url: (p: string) => string): HTMLElement {
+function artifactNode(
+  a: EvidenceArtifact,
+  pointId: string,
+  url: (p: string) => string,
+  zoom: (src: string, alt: string) => void,
+): HTMLElement {
   if (a.mime.startsWith("text/")) {
     return h("div", "rv-text", h("b", undefined, a.role === "before" ? "Before" : "Output"), ` ${a.text ?? a.label ?? ""}`);
   }
@@ -117,6 +125,14 @@ function artifactNode(a: EvidenceArtifact, pointId: string, url: (p: string) => 
   img.src = url(a.path);
   img.alt = label;
   img.loading = "lazy";
+  img.tabIndex = 0;
+  img.title = "Open full screen";
+  img.onclick = () => zoom(img.src, label);
+  img.onkeydown = (e) => {
+    if (e.key === "Enter") {
+      zoom(img.src, label);
+    }
+  };
   fig.append(h("figcaption", undefined, h("b", undefined, SIDE_LABEL[a.role] ?? "Case"), ` ${label}`), img);
   return fig;
 }
@@ -134,14 +150,7 @@ function textBox(d: { text: string }, placeholder: string): HTMLTextAreaElement 
 }
 
 function chipsOf(s: Standing): Kid[] {
-  return [
-    h("span", "rv-sum", `${s.proven} of ${s.total} proven`),
-    s.stale > 0 && h("span", "rv-pill bad", `${s.stale} out of date`),
-    s.unproven > 0 && h("span", "rv-pill bad", `${s.unproven} not proven`),
-    s.failed > 0 && h("span", "rv-pill bad", `${s.failed} failed`),
-    s.look > 0 && h("span", "rv-pill warn", `${s.look} need your look`),
-    s.waived > 0 && h("span", "rv-pill mut", `${s.waived} waived`),
-  ];
+  return [h("span", "rv-sum", `${s.proven} of ${s.total} proven`), s.waived > 0 && h("span", "rv-pill mut", `${s.waived} waived`)];
 }
 
 const plural = (n: number, w: string): string => `${n} ${w}${n === 1 ? "" : "s"}`;
@@ -153,6 +162,20 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
   const caseOf = new Map<string, string>();
   const expanded = new Set<string>();
   root.classList.add("rv");
+  let zoomed: { src: string; alt: string } | undefined;
+  const openZoom = (src: string, alt: string): void => {
+    zoomed = { src, alt };
+    render();
+  };
+  const closeZoom = (): void => {
+    zoomed = undefined;
+    render();
+  };
+  document.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" && zoomed) {
+      closeZoom();
+    }
+  });
 
   const redraw = (): void => render();
   const draftKey = (layer: number, ref: string): string => `${layer}:${ref}`;
@@ -243,7 +266,7 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
     const pair = h(
       "div",
       "rv-pair",
-      ...arts.filter((x) => (x.case ?? "main") === active).map((x) => artifactNode(x, point.id, opts.artifactUrl)),
+      ...arts.filter((x) => (x.case ?? "main") === active).map((x) => artifactNode(x, point.id, opts.artifactUrl, openZoom)),
     );
     wrap.append(pair);
     return wrap;
@@ -254,7 +277,7 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
       return undefined;
     }
     const k = `decide:${point.id}`;
-    const isLook = state === "look";
+    const isLook = state === "look" && point.proof_kind === "look";
     if (!open.has(k)) {
       return btn(isLook ? "I looked, it is right…" : "Waive this promise…", "rv-b", () => {
         open.add(k);
@@ -294,17 +317,20 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
     const chip = h("span", "rv-chip", `${STATE_ICON[state]} ${STATE_TEXT[state]}`);
     chip.dataset.state = state;
     art.append(h("header", "rv-phead", h("b", "rv-id", p.id), h("span", "rv-ptext", p.text), chip));
-    art.append(
-      ...pointFacts(
-        state,
-        items,
-        view.tasks.filter((t) => t.serves.includes(p.id)).map((t) => t.key),
-      ),
-    );
     const g = gallery(p, items);
+    const settled = isSettled(state);
     if (g) {
       art.append(g);
     }
+    if (!(settled && g)) {
+      art.append(pointWhy(state, items));
+    }
+    art.append(
+      pointDetails(
+        items,
+        view.tasks.filter((t) => t.serves.includes(p.id)).map((t) => t.title),
+      ),
+    );
     const w = view.review?.waivers.find((x) => x.point === p.id);
     if (w) {
       art.append(h("p", "rv-waiver", h("b", undefined, w.kind === "looked" ? "You looked: " : "You waived: "), w.text));
@@ -325,7 +351,7 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
         "rv-frow",
         h("span", "rv-tag", leadOf(f)),
         h("span", undefined, f.text),
-        h("span", "rv-src", f.source === "reviewer" ? "reviewer" : "signal"),
+        h("span", "rv-src", f.source === "reviewer" ? "AI reviewer" : "automatic check"),
       ),
       f.why && h("div", "rv-fwhy", f.why),
       f.file && h("code", "rv-where", `${f.file}${f.line ? `:${f.line}` : ""}`),
@@ -392,7 +418,7 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
       h(
         "span",
         "rv-gmeta",
-        `${m.task} · ${plural(m.files.length, "file")} · +${m.files.reduce((n, f) => n + f.adds, 0)} −${m.files.reduce((n, f) => n + f.dels, 0)} · ${m.merge_sha.slice(0, 7)}`,
+        `${plural(m.files.length, "file")} · +${m.files.reduce((n, f) => n + f.adds, 0)} −${m.files.reduce((n, f) => n + f.dels, 0)} · ${m.merge_sha.slice(0, 7)}`,
       ),
       m.changed && h("span", "rv-new", "changed since your last look"),
     );
@@ -411,6 +437,21 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
   }
 
   // ---------- frame
+  /** One line, said once: which promises are not trustworthy (each a link to it) and anything else in the way. */
+  function whyNot(): HTMLElement {
+    const line = h("div", "rv-why-no", "Cannot accept: ");
+    line.setAttribute("role", "alert");
+    const bad = view.spec.points.filter((p) => ["failed", "stale", "unproven", "look"].includes(pointState(view, p)));
+    for (const p of bad) {
+      const l = h("a", undefined, `${p.id} ${STATE_TEXT[pointState(view, p)].toLowerCase()}`);
+      l.href = `#rv-${p.id}`;
+      line.append(l, " ");
+    }
+    const other = blockers(view).filter((x) => !x.includes("not proven"));
+    line.append(other.join("; "));
+    return line;
+  }
+
   function bar(): HTMLElement {
     const s = standing(view);
     const why = blockers(view);
@@ -423,30 +464,35 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
     const send = btn(`Send back${comments ? ` (${comments})` : ""}`, "rv-b", () => opts.onIntent({ kind: "send_back" }), comments === 0);
     el.append(h("div", "rv-chips", ...chips), h("div", "rv-row", send, accept));
     if (why.length > 0) {
-      el.append(h("div", "rv-why-no", `Cannot accept: ${why.join("; ")}.`));
+      el.append(whyNot());
     }
     return el;
-  }
-
-  function alertBanner(): HTMLElement | undefined {
-    const bad = view.spec.points.filter((p) => ["failed", "stale", "unproven"].includes(pointState(view, p)));
-    if (bad.length === 0) {
-      return undefined;
-    }
-    const a = h("div", "rv-alert", h("b", undefined, `${plural(bad.length, "promise")} cannot be trusted yet: `));
-    a.setAttribute("role", "alert");
-    for (const p of bad) {
-      const l = h("a", undefined, `${p.id} ${STATE_TEXT[pointState(view, p)].toLowerCase()}`);
-      l.href = `#rv-${p.id}`;
-      a.append(l, " ");
-    }
-    return a;
   }
 
   function section(n: number, title: string, hint: string, body: HTMLElement | HTMLElement[]): HTMLElement {
     const sec = h("section", "rv-layer", h("h2", undefined, h("span", "rv-ln", String(n)), title, h("small", undefined, hint)));
     sec.append(...(Array.isArray(body) ? body : [body]));
     return sec;
+  }
+
+  function zoomEl(): HTMLElement[] {
+    if (!zoomed) {
+      return [];
+    }
+    const img = h("img", "rv-zoom-img");
+    img.src = zoomed.src;
+    img.alt = zoomed.alt;
+    const close = btn("Close", "rv-b primary rv-zoom-x", closeZoom);
+    const box = h("div", "rv-zoom", close, img, h("p", undefined, zoomed.alt));
+    box.setAttribute("role", "dialog");
+    box.setAttribute("aria-modal", "true");
+    box.setAttribute("aria-label", zoomed.alt);
+    box.onclick = (e) => {
+      if (e.target !== img) {
+        closeZoom();
+      }
+    };
+    return [box];
   }
 
   function render(): void {
@@ -467,17 +513,17 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
       h(
         "p",
         "rv-meta",
-        `${view.id} · tip ${view.tip.slice(0, 7)} on ${view.base.slice(0, 7)} · spec revision ${view.spec.revision}${reviewer ? ` · ${plural(reviewer, "reviewer note")}` : ""}`,
+        `${view.id} · checked at change ${view.tip.slice(0, 7)} · spec version ${view.spec.revision}${reviewer ? ` · ${plural(reviewer, "AI reviewer note")}` : ""}`,
       ),
     );
     root.replaceChildren(
       top,
       bar(),
-      ...[alertBanner()].filter((x): x is HTMLElement => x !== undefined),
       section(1, "What you asked for", "each promise and its proof", view.spec.points.map(pointEl)),
       section(2, "What changed", "behaviour, data and interfaces", findings(2)),
       section(3, "What could go wrong", "risks and the reviewer's doubts", findings(3)),
-      section(4, "The code", "grouped by the task that made it", code),
+      section(4, "The code", "grouped by the subtask that made it", code),
+      ...zoomEl(),
     );
   }
 

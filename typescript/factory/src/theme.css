@@ -453,3 +453,27 @@ hr.grip {
   border: 0;
   margin: 0;
 }
+@media (max-width: 600px) {
+  header {
+    flex-wrap: wrap;
+    gap: 6px 10px;
+  }
+  header .alive {
+    order: 3;
+    flex-basis: 100%;
+    margin: 0;
+  }
+  .hdr-counts {
+    flex-wrap: wrap;
+  }
+  .hdr-counts .btn,
+  .hdr-spend {
+    white-space: nowrap;
+  }
+  .tablist {
+    overflow-x: auto;
+  }
+  .tab {
+    white-space: nowrap;
+  }
+}

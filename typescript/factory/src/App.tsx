@@ -30,7 +30,7 @@ import type { Lane } from "@shelf/ui-contract";
 import { must } from "@shelf/ui-contract/must";
 import { landingFixture, landingNow } from "@shelf/ui-landing/src/fixture";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FeatureBoardView, ReviewView } from "./Features";
+import { FeatureBoardView, type Features, ReviewView, useFeatures } from "./Features";
 import { cards, costs, lanes, needRuns, questions, queue, slots, waitingRuns } from "./fixture";
 import { fetchSnapshot, type Snapshot, sendIntent, subscribe } from "./live";
 import { TicketMenu, TicketView } from "./TicketView";
@@ -499,7 +499,13 @@ function Workspace({
   onWarning,
   onAnswer,
   goto,
+  features,
+  feature,
+  setFeature,
 }: {
+  features: Features;
+  feature: string | undefined;
+  setFeature: (id: string) => void;
   view: string;
   pick?: string | undefined;
   notify: Notify;
@@ -532,8 +538,16 @@ function Workspace({
           />
         )}
         {view === "floor" && <TimelineView day={day} onOpen={openRun} data={data} />}
-        {view === "features" && <FeatureBoardView onOpen={() => goto("review")} />}
-        {view === "review" && <ReviewView notify={notify} />}
+        {view === "features" && (
+          <FeatureBoardView
+            features={features}
+            onOpen={(id) => {
+              setFeature(id);
+              goto("review");
+            }}
+          />
+        )}
+        {view === "review" && <ReviewView id={feature} live={features.live} notify={notify} />}
         {view === "trials" && <Trials day={day} notify={notify} data={data} />}
       </div>
       {st.open && <button type="button" className="scrim" aria-label="close the drawer" tabIndex={-1} onClick={close} />}
@@ -726,6 +740,8 @@ function warningHandler(
 
 export function App() {
   const [top, setTop] = useState("briefing");
+  const features = useFeatures();
+  const [feature, setFeature] = useState<string | undefined>();
   const data = useSnapshot();
   const [toast, notify] = useToast();
   const [demo] = useState<Day>(() => sampleDay(Date.now() / 1000));
@@ -781,6 +797,9 @@ export function App() {
           onWarning={onWarning}
           onAnswer={onAnswer}
           goto={setTop}
+          features={features}
+          feature={feature}
+          setFeature={setFeature}
         />
       </Tabs.Root>
       {toast && (

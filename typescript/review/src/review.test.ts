@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { cardOf } from "@shelf/ui-contract/feature";
 import type { FeatureView } from "@shelf/ui-contract/review";
 import { blockers, diffGaps, pointState, standing } from "@shelf/ui-contract/review";
 import { expect, test, vi } from "vitest";
@@ -152,4 +153,44 @@ test("layer 3 lists the highest risk first and large groups start collapsed", ()
   }
   const m = mount(v);
   expect(m.el.textContent).toContain("Show the code");
+});
+
+test("the pictures come first and the small print is folded", () => {
+  const { el } = mount(ready());
+  const a1 = el.querySelector("#rv-A1");
+  expect(a1?.querySelector(".rv-gallery")).not.toBeNull();
+  expect(a1?.querySelector("details.rv-more")?.hasAttribute("open")).toBe(false);
+  expect(a1?.querySelector("details.rv-more")?.textContent).toContain("Compute cost against history");
+  const kids = [...(a1?.children ?? [])].map((c) => c.className);
+  expect(kids.indexOf("rv-gallery")).toBeLessThan(kids.indexOf("rv-more"));
+});
+
+test("not proven is said once, in the bar, with a link to each promise", () => {
+  const { el } = mount(clone());
+  expect(el.querySelectorAll('[role="alert"]')).toHaveLength(1);
+  expect(el.querySelector('[role="alert"] a[href="#rv-A4"]')).not.toBeNull();
+});
+
+test("a picture opens full screen and Escape closes it", () => {
+  const { el } = mount(ready());
+  el.querySelector<HTMLImageElement>(".rv-img")?.click();
+  expect(el.querySelector('[role="dialog"] img')).not.toBeNull();
+  document.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" }));
+  expect(el.querySelector('[role="dialog"]')).toBeNull();
+});
+
+test("only a look proof offers I looked; anything else offers a waiver", () => {
+  const v = ready();
+  v.evidence.items = v.evidence.items.map((i) => (i.id === "E2" ? { ...i, status: "needs_look" as const } : i));
+  const { el } = mount(v);
+  expect(el.querySelector("#rv-A2")?.textContent).toContain("Waive this promise");
+  expect(el.querySelector("#rv-A2")?.textContent).not.toContain("I looked");
+});
+
+test("the card of a feature view counts subtasks and promises, and says what is not proven", () => {
+  const c = cardOf(reviewFixture);
+  expect(c.phase).toBe("review");
+  expect(c.tasks).toMatchObject({ total: 3, merged: 3 });
+  expect(c.proven).toEqual({ done: 2, total: 4 });
+  expect(c.needs).toBe("2 promises not proven");
 });

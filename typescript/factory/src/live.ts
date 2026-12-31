@@ -178,3 +178,42 @@ function fromServer(x: ServerWarning): Warning {
     dismissed: dismissedOf(x),
   };
 }
+
+import type { FeatureView } from "@shelf/ui-contract/review";
+
+export async function fetchFeatures(): Promise<FeatureView[] | null> {
+  try {
+    const r = await fetch("api/features", { cache: "no-store" });
+    if (!r.ok) {
+      return null;
+    }
+    const j = (await r.json()) as unknown;
+    return Array.isArray(j) ? (j as FeatureView[]) : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function fetchFeature(id: string): Promise<FeatureView | null> {
+  try {
+    const r = await fetch(`api/features/${encodeURIComponent(id)}`, { cache: "no-store" });
+    return r.ok ? ((await r.json()) as FeatureView) : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Writes from the review page: approve, send_back, waive, look. Approve records his approval; it never merges to main. */
+export async function sendFeatureIntent(body: Record<string, unknown>): Promise<string> {
+  try {
+    const { token } = (await (await fetch("api/session")).json()) as { token: string };
+    const r = await fetch("api/intents", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Yose-Token": token },
+      body: JSON.stringify(body),
+    });
+    return r.ok ? "Sent." : `The server refused it (${r.status}).`;
+  } catch {
+    return "The server is not answering.";
+  }
+}
