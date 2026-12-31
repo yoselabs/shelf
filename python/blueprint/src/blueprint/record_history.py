@@ -10,12 +10,13 @@ from typing import TYPE_CHECKING
 from blueprint import escape_scan
 
 if TYPE_CHECKING:
-    from collections.abc import Generator
+    from collections.abc import Callable, Generator, Iterable
 
 
 class History:
-    def __init__(self, repo: Path) -> None:
+    def __init__(self, repo: Path, *, blobs: Callable[[Path, str, Iterable[str]], Iterable[tuple[str, bytes]]] = escape_scan.blobs) -> None:
         self.repo = repo
+        self.blobs = blobs
 
     @cached_property
     def base(self) -> str | None:
@@ -41,9 +42,9 @@ class History:
             for meta, _, name in [entry.partition("\t")]
         }
         with TemporaryDirectory(prefix="blueprint-base-") as folder:
-            root = Path(folder)
+            root = Path(folder).resolve()
             paths = [name for name, mode in modes.items() if mode in {"100644", "100755", "120000"}]
-            for name, data in escape_scan.blobs(self.repo, self.base, paths):
+            for name, data in self.blobs(self.repo, self.base, paths):
                 path = root / name
                 if not path.resolve().is_relative_to(root):
                     message = f"base path leaves its snapshot: {name}"

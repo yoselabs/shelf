@@ -1,0 +1,2 @@
+- Suppress TypeScript hiders only with floor-judged config programs whose gate commands preserve the strictness floor and propagate failure. Bare-file commands and unjudged configs cannot excuse exclusions; the unchecked-file ledger is unchanged.
+- Keep hiders requiring exceptions when inherited configs are missing or invalid, rather than raising from the hidden-files scan.

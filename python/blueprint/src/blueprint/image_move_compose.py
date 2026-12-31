@@ -29,7 +29,7 @@ def _image_compose_service(repo: Path, name: str, move: tuple[str, str], service
         message = f"{_image_compose_location(repo, name, 'build')}: implicit Dockerfile cannot be rewritten safely"
         raise ValueError(message)
     context = ((repo / name).parent / str(options.get("context", "."))).resolve()
-    return str(raw), posixpath.relpath(repo / new, context)
+    return str(raw), posixpath.relpath((repo / new).resolve(), context)
 
 
 def _image_compose_references(repo: Path, move: tuple[str, str], docs: dict[str, compose_model.Document], edits: dict[str, str]) -> bool:

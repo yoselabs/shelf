@@ -9,12 +9,13 @@ import tomllib
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint.model import Verdict
+from blueprint.model import Context, Verdict
 from blueprint.runner import run
 
-from blueprint import render
+from blueprint import apply_write, coverage_lint, images_gate, receipt, receipt_record, render
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
     from pathlib import Path
 
     from blueprint.testing import Repo
@@ -22,6 +23,57 @@ if TYPE_CHECKING:
 PINNED = "FROM python:3.12-slim@sha256:" + "a" * 64 + "\n"
 UNPINNED = "FROM python:3.12-slim\n"
 COMPOSE = "services:\n  db:\n    image: postgres:17\n"
+
+
+def test_apply_keeps_compose_receipt_attribution_after_formatting(repo: Repo) -> None:
+    name = "deploy/compose.yml"
+    noted = receipt_record.Recorder.begin(repo.root)
+    repo.write(name, "services: {db: {image: postgres:17}}\n")
+    noted.mark("layout.root-files-in-config")
+
+    def formatter(_ctx: Context, paths: Iterable[str]) -> str:
+        assert list(paths) == [name]
+        repo.write(name, COMPOSE)
+        return ""
+
+    ctx = coverage_lint.context(repo.root, repo.env)
+    assert apply_write.finish_writes(ctx, apply_write.Changes({}), noted, [], format_compose=formatter) == 0
+    entry = receipt.load(repo.root)[name]
+    assert entry.sha256 == receipt.digest(repo.root, name)
+    assert entry.row == "layout.root-files-in-config"
+
+
+@pytest.mark.parametrize("configured", [False, True])
+def test_apply_formats_written_compose_with_the_images_steps_formatter(repo: Repo, *, configured: bool) -> None:
+    name = "deploy/compose.yml"
+    repo.write(name, "services: {db: {image: postgres:17}}\n")
+    if configured:
+        repo.write(".config/yamlfmt.yaml", "formatter: {retain_line_breaks_single: true}\n")
+    calls: list[tuple[str, ...]] = []
+
+    def formatter(*argv: str, timeout: float) -> subprocess.CompletedProcess[str]:
+        assert timeout == 60
+        calls.append(argv)
+        repo.write(name, COMPOSE)
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    ctx = coverage_lint.context(repo.root, repo.env)
+    assert images_gate.format_written(ctx, [name, "notes.yml", "backend/Dockerfile"], execute=formatter) == ""
+    flags = ("-conf", ".config/yamlfmt.yaml") if configured else ()
+    assert calls == [("yamlfmt", *flags, name)]
+    assert (repo.root / name).read_text() == COMPOSE
+    assert "yamlfmt" + (" -conf .config/yamlfmt.yaml" if configured else "") + " -lint" in _images(repo)
+
+
+@pytest.mark.parametrize("returncode", [None, 1])
+def test_apply_reports_a_compose_formatter_that_cannot_finish(repo: Repo, returncode: int | None) -> None:
+    repo.write("compose.yml", COMPOSE)
+
+    def formatter(*argv: str, timeout: float) -> subprocess.CompletedProcess[str] | None:
+        assert timeout == 60
+        return None if returncode is None else subprocess.CompletedProcess(argv, returncode, "", "invalid YAML")
+
+    assert images_gate.format_written(coverage_lint.context(repo.root, repo.env), ["compose.yml"], execute=formatter)
 
 
 def _steps(repo: Repo) -> list[str]:

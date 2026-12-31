@@ -204,7 +204,7 @@ def lift_exclusions(repo: Path) -> list[str]:
         for entry in includes:
             subject = posixpath.normpath(posixpath.join(folder, entry.lstrip("!")))
             lift = any(hidden_files.allowed(key, subject) for key in allow) or any(reaches(subject, output) for output in made)
-            if not entry.startswith("!") or not lift or floor.under(subject, made):
+            if not entry.startswith("!") or not lift or floor.under(subject, (*made, ".beads", "**/.beads")):
                 kept.append(entry)
         for output in made:
             if folder == "." or floor.under(output, (folder,)):

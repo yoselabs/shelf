@@ -522,6 +522,17 @@ def test_a_biome_negation_that_skips_hand_written_files_is_cut_and_one_for_gener
     )
 
 
+@pytest.mark.parametrize("negation", ["!", "!!"])
+@pytest.mark.parametrize("pattern", [".beads", ".beads/**", "**/.beads/**"])
+def test_adoption_preserves_the_task_trackers_biome_exclusion(repo: Repo, negation: str, pattern: str) -> None:
+    repo.declare_module(".")
+    before = json.dumps({"files": {"includes": ["**", negation + pattern, "!.beads-other/**"]}})
+    repo.write("biome.json", before)
+    repo.write(".config/hidden-files/allow.toml", f'[allow]\n"{pattern}" = {{ reason = "task tracker owns it" }}\n')
+    adoption_moves.lift_exclusions(repo.root)
+    assert (repo.root / "biome.json").read_text() == before
+
+
 def test_a_fixture_is_linted_but_its_layout_is_never_judged(repo: Repo) -> None:
     js_consumer(repo)
     repo.write("package.json", '{"name":"app"}\n')

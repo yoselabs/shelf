@@ -749,7 +749,14 @@ def test_a_reads_glob_that_matches_nothing_is_a_problem(repo: Repo) -> None:
         "open('src/app/hidden.py').read()",
     ],
 )
-def test_indirect_input_invalidates_receipt(tmp_path: Path, reference: str) -> None:
+@pytest.mark.parametrize("symlinked", [False, True])
+def test_indirect_input_invalidates_receipt(tmp_path: Path, reference: str, *, symlinked: bool) -> None:
+    if symlinked:
+        actual = tmp_path / "actual"
+        actual.mkdir()
+        alias = tmp_path / "alias"
+        alias.symlink_to(actual, target_is_directory=True)
+        tmp_path = alias
     (tmp_path / "tests").mkdir()
     (tmp_path / "src/app").mkdir(parents=True)
     hidden = tmp_path / "src/app/hidden.py"
