@@ -31,6 +31,7 @@ class Result:
     applied: bool
     diff: str = ""
     message: str = ""
+    satisfied: bool = False
 
 
 def _diff(root: Path, fix: Fix) -> str:
@@ -121,7 +122,7 @@ def apply(root: Path, row_id: str, *, yes: bool, env: Mapping[str, str], runner:
     skip = _VERIFIED_AT_THE_END | frozenset(chk.id for chk in REGISTRY if chk is not producer)
     row = next((r for r in run_audit(root, concern=producer.concern, env=dict(env), skip=skip).rows if r.id == row_id), None)
     if row is None or not row.verdict.is_bad:
-        return Result(applied=False, message=f"{row_id}: nothing to apply, the row is not failing")
+        return Result(applied=False, message=f"{row_id}: nothing to apply, the row is not failing", satisfied=row is not None)
     fix = fixer(_context(root, env))
     if fix is None:
         return Result(applied=False, message=f"{row_id}: nothing to apply here")

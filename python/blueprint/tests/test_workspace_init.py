@@ -269,8 +269,9 @@ def _hooks(command: str) -> str:
         (_hooks(workspace_init.HOOK_COMMAND), Verdict.PASSING),
     ],
 )
-def test_session_start_runs_the_workspace_init(repo: Repo, settings: str | None, verdict: Verdict) -> None:
-    repo.write(".config/mise.toml", "[tools]\n")
+@pytest.mark.parametrize("manifest", [".config/mise.toml", "pyproject.toml", "package.json"])
+def test_session_start_runs_the_workspace_init(repo: Repo, settings: str | None, verdict: Verdict, manifest: str) -> None:
+    repo.write(manifest, "{}" if manifest.endswith(".json") else "[tools]\n")
     if settings:
         repo.write(".claude/settings.json", settings)
     rows = {r.id: r.verdict for r in run(repo.root, concern="agents", env=repo.env).rows}

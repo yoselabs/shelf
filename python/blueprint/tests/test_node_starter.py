@@ -28,6 +28,9 @@ def test_generated_service_passes_design_rules_and_biome(tmp_path: Path) -> None
     floor = tmp_path / FOLDER / "biome.base.json"
     floor.parent.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(Path(node_design.__file__).parent.parent / "floor" / "biome.base.json", floor)
+    installed = tmp_path / ".config/checks/.venv/lib/tool/package.json"
+    installed.parent.mkdir(parents=True)
+    installed.write_text('{"generated":true}', encoding="utf-8")
     assert node_design.scan(tmp_path, list(files), list(files)) == {}
     biome = runnable_tool("biome")
     assert biome is not None, "the pinned Biome tool must be installed"

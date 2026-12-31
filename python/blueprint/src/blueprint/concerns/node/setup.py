@@ -58,12 +58,11 @@ def files(repo: Path) -> dict[str, str]:
 def disposable_manifest(repo: Path, changed: Mapping[str, str], env: Mapping[str, str]) -> frozenset[str]:
     if changed.get("package.json") != "??" or not eligible(repo):
         return frozenset()
-    history = stream_proc.completed(
+    history = stream_proc.completed_text(
         ["git", "rev-list", "--all", "--max-count=1"],
         cwd=repo,
         env=without_git_location(env),
         capture_output=True,
-        text=True,
         check=False,
         timeout=60,
     )

@@ -62,7 +62,7 @@ def _node_configuration() -> dict[str, str]:
             {
               "extends": ["./.config/blueprint/biome.base.json"],
               "files": {
-                "includes": ["src/**", "tests/**", "*.json", "*.cjs", "*.config.ts", ".claude/**", ".config/**"]
+                "includes": ["src/**", "tests/**", "*.json", "*.cjs", "*.config.ts", ".claude/**", ".config/**", "!**/.venv"]
               }
             }
         """),

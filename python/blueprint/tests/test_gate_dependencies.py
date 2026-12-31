@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import json
 import multiprocessing
+import shlex
+import subprocess
 import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+from any_proc.testing import runnable_tool
 from blueprint.config import SettingsConfig
 from blueprint.runner import run
 from blueprint.stack_manifests import python_stack_folder
@@ -15,7 +18,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from python.blueprint.tests.apply_plan_support import tree_digest
 
-from blueprint import apply, gate_dependencies, init, shelf_sources, status
+from blueprint import apply, gate_dependencies, init, shelf_sources, status, workspace_init
 from blueprint import initial_tracker as initial
 
 if TYPE_CHECKING:
@@ -267,6 +270,31 @@ def test_npm_starter_locks_all_node_tools_before_the_first_locked_install(repo: 
         repo.env["HOME"] + "/.config/mise",
         "/nonexistent/mise/config.toml",
     ]
+
+
+def test_npm_apply_continues_past_coverage_satisfied_by_the_starter(repo: Repo) -> None:
+    biome = runnable_tool("biome")
+    assert biome is not None, "the pinned Biome tool must be installed"
+    repo.write("package.json", _NPM_INIT)
+    repo.write_executable(
+        "../bin/pnpm",
+        '#!/bin/sh\nif [ "$1 $2" = "install --lockfile-only" ]; then touch pnpm-lock.yaml; fi\n'
+        f'if [ "$1 $2 $3" = "exec biome format" ]; then shift 2; exec {shlex.quote(biome)} "$@"; fi\n',
+    )
+    repo.write_executable(
+        "../bin/mise",
+        '#!/bin/sh\nif [ "$1" = lock ]; then mkdir -p .config/mise/locks/tool; '
+        'printf "key:  true\\n" > .config/mise/locks/tool/aube-lock.yaml; fi\n',
+    )
+    planned = status.judged(repo.root, repo.env, audit=False, concern=None)
+    found = status.build(repo.root, repo.env, planned.run, planned.fixable)
+    assert {"stack.node.coverage", "agents.workspace-init-hook"} <= dict(found.diffs).keys()
+    status.apply(repo.root, repo.env, found.digest)
+    settings = json.loads((repo.root / ".claude/settings.json").read_text())
+    commands = [hook["command"] for entry in settings["hooks"]["SessionStart"] for hook in entry["hooks"]]
+    assert workspace_init.HOOK_COMMAND in commands
+    checked = subprocess.run([biome, "ci", "."], cwd=repo.root, capture_output=True, text=True, check=False, timeout=30)
+    assert checked.returncode == 0, checked.stdout + checked.stderr
 
 
 @pytest.mark.parametrize(
