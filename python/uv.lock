@@ -1,5 +1,5 @@
 version = 1
-revision = 3
+revision = 5
 requires-python = ">=3.12"
 resolution-markers = [
     "python_full_version >= '3.15' and platform_python_implementation != 'PyPy' and sys_platform == 'win32'",
@@ -37,6 +37,7 @@ members = [
     "any-frontmatter",
     "any-json-doc",
     "any-knowledge",
+    "any-land",
     "any-lease",
     "any-llm",
     "any-local-service",
@@ -53,6 +54,7 @@ members = [
     "any-predictable",
     "any-printable",
     "any-proc",
+    "any-proof",
     "any-question",
     "any-recorded-fixture",
     "any-repo-detect",
@@ -839,6 +841,39 @@ dev = [
 ]
 
 [[package]]
+name = "any-land"
+version = "0.1.0"
+source = { editable = "any-land" }
+dependencies = [
+    { name = "any-proc" },
+    { name = "git-porcelain" },
+    { name = "jsonl-log" },
+    { name = "process-lock" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "hypothesis" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "any-proc", editable = "any-proc" },
+    { name = "git-porcelain", editable = "git-porcelain" },
+    { name = "jsonl-log", editable = "jsonl-log" },
+    { name = "process-lock", editable = "process-lock" },
+]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "hypothesis", specifier = ">=6.100,<7" },
+    { name = "pytest", specifier = ">=8,<10" },
+    { name = "pytest-asyncio", specifier = ">=1.3,<2" },
+]
+
+[[package]]
 name = "any-lease"
 version = "0.7.0"
 source = { editable = "any-lease" }
@@ -1304,6 +1339,41 @@ dev = [
 
 [package.metadata]
 requires-dist = [{ name = "stream-proc", editable = "stream-proc" }]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "hypothesis", specifier = ">=6.100,<7" },
+    { name = "pytest", specifier = ">=8,<10" },
+    { name = "pytest-asyncio", specifier = ">=1.3,<2" },
+]
+
+[[package]]
+name = "any-proof"
+version = "0.1.0"
+source = { editable = "any-proof" }
+dependencies = [
+    { name = "any-test-results" },
+    { name = "atomic-io" },
+    { name = "content-digest" },
+    { name = "stream-proc" },
+    { name = "verb-cli" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "hypothesis" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "any-test-results", editable = "any-test-results" },
+    { name = "atomic-io", editable = "atomic-io" },
+    { name = "content-digest", editable = "content-digest" },
+    { name = "stream-proc", editable = "stream-proc" },
+    { name = "verb-cli", editable = "verb-cli" },
+]
 
 [package.metadata.requires-dev]
 dev = [
@@ -2209,7 +2279,7 @@ wheels = [
 
 [[package]]
 name = "blueprint"
-version = "0.56.0"
+version = "0.56.1"
 source = { editable = "blueprint" }
 dependencies = [
     { name = "any-knowledge" },
@@ -2349,7 +2419,7 @@ name = "browser-cookie3"
 version = "0.20.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
-    { name = "jeepney", marker = "'bsd' in sys_platform or sys_platform == 'linux'" },
+    { name = "jeepney", marker = "sys_platform == 'linux' or 'bsd' in sys_platform" },
     { name = "lz4" },
     { name = "pycryptodomex" },
     { name = "shadowcopy", marker = "sys_platform == 'win32'" },

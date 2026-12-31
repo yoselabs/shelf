@@ -285,7 +285,7 @@ export interface FloorSlot {
   name: string;
   lane: string;
   state: SlotState;
-  ticket?: { id: string; title: string };
+  ticket?: { id: string; title: string; feature?: string | undefined };
   doing?: string | undefined;
   since?: number | undefined;
   idleWhy?: string | undefined;

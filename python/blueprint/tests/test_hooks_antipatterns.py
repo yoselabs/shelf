@@ -48,7 +48,7 @@ def _rows(repo: Repo, config: str | None) -> dict[str, tuple[Verdict, str]]:
 def test_a_lean_config_passes_every_hook_checkpoint(repo: Repo) -> None:
     rows = _rows(repo, _GOOD)
     assert {v for v, _ in rows.values()} == {Verdict.PASSING}
-    assert len(rows) == 7
+    assert len(rows) == 8
 
 
 def test_a_repo_without_a_hook_config_has_nothing_to_judge(repo: Repo) -> None:

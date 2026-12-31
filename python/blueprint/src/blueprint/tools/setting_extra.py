@@ -41,7 +41,9 @@ _CONFIGS = {
 
 
 def holds(name: str) -> bool:
-    return name in _CONFIGS or name == "Dockerfile" or name.startswith("Dockerfile.") or name.endswith(".Dockerfile")
+    return not name.endswith(".dockerignore") and (
+        name in _CONFIGS or name == "Dockerfile" or name.startswith("Dockerfile.") or name.endswith(".Dockerfile")
+    )
 
 
 @dataclass(frozen=True)
