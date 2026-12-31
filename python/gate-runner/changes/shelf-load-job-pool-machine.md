@@ -1,1 +1,0 @@
-- `reserve_jobs` takes the machine's resources from an injectable probe, so a caller's tests do not depend on the free memory of the box.

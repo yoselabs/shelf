@@ -2,6 +2,25 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
+## 0.24.0
+
+- Keep queue tickets alive with file locks across PID namespaces; remove abandoned waiters so free test and gate slots remain available, preserving legacy ticket liveness.
+
+- `reserve_jobs` takes the machine's resources from an injectable probe, so a caller's tests do not depend on the free memory of the box.
+
+- Add injectable quiet-machine sampling and a bounded wait using fresh CPU activity outside the measured process.
+- Propagate nonjudgment through suite results, step and whole-gate evidence, and pre-push reuse without failing successful commands.
+- Invalidate matching older pass keys when a run is not judged, preserving other inputs and genuine failure history.
+- Refuse selective failure recording as well as passes for an unjudged incomplete run, while its non-zero exit refuses the gate.
+
+- Retry an owning gate's parallel memory stop with every selected step running one at a time; retain the higher sampled peak and withhold passes if a step still exceeds the unchanged limit.
+- Cap automatically planned test pools by the enforceable run memory limit as well as available RAM.
+- Leave receipt storage untouched when invalidating a pass that was never recorded.
+
+- Reserve RAM for starting peer pools before sizing workers, preserving the one-worker floor.
+- Bound each gate or standalone test run's resident process tree to the smaller of half of physical RAM and nine tenths of the smallest cgroup v2 `memory.max`; cancel over-limit work as not judged, with one diagnostic and no pass or selective failure retry. Cgroups enforce their own cap; the guard leaves a margin for a clear stop. Summed resident memory counts shared pages more than once.
+- Record peak sampled tree RSS and the memory limit in machine run history; nested runs share the outer monitor.
+
 ## 0.23.1
 
 - A gate slot whose holder, and a queue ticket whose owner, was recorded from another pid namespace (a sandboxed gate) is no longer judged gone by its pid; tickets gain `ns` (needs process-lock 0.9.0).

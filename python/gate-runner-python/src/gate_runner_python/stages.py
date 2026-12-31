@@ -17,6 +17,7 @@ from gate_runner.plan import Resources, detect, pool_decision, serial_slot
 from gate_runner.plan import limiter as pool_line
 from gate_runner.plan import workers as plan_workers
 from gate_runner.pool_claims import Pool, PoolMeasurements, cpu_activity, reserve
+from gate_runner.suite_results import not_judged
 from stream_proc import run as run_process
 
 from gate_runner_python._toml import items, strs
@@ -113,7 +114,7 @@ def _untrusted(stage: Stage, outcomes: dict[str, object] | None) -> bool:
         return False
     if outcomes is None or _bad_files(outcomes, stage.returncode) is None or outcomes.get("closed") is not True:
         return True
-    return stage.returncode in {0, _NO_TESTS} and outcomes.get("complete") is not True
+    return stage.returncode in {0, _NO_TESTS} and outcomes.get("complete") is not True and outcomes.get("collect_only") is not True
 
 
 def _passed(paths: Sequence[str], cwd: Path, bad: Sequence[Path]) -> tuple[str, ...]:
@@ -223,6 +224,7 @@ class _Results:
     unfinished: set[str] = field(default_factory=set)
     selected: set[str] = field(default_factory=set)
     recovered: set[str] = field(default_factory=set)
+    collect_only: bool = False
 
     def reporting(self, path: Path, paths: Sequence[str], cwd: Path) -> str:
         suites = {name: str((cwd / name).resolve()) for name in paths}
@@ -232,17 +234,20 @@ class _Results:
 
     def _absorb(self, outcomes: dict[str, object] | None) -> None:
         found = outcomes or {}
+        self.collect_only = self.collect_only or found.get("collect_only") is True
         self.tests += _selected(outcomes)
         self.not_judged.update(strs(found.get("not_judged")))
         self.unfinished.update(strs(found.get("unfinished")))
         self.selected.update(strs(found.get("selected_files")))
         self.recovered.update(strs(found.get("recovered")))
 
-    def record(self, stage: Stage, folder: str, output: Callable[[str], None] | None) -> tuple[set[str], bool]:
+    def record(self, stage: Stage, folder: str, output: Callable[[str], None] | None, env: Mapping[str, str]) -> tuple[set[str], bool]:
         self.seconds.update(_read(f"{folder}/{stage.name}.json"))
         seen, deferred = _lanes(f"{folder}/{stage.name}.lanes.json")
         outcomes = read_outcomes(f"{folder}/{stage.name}.outcomes.json")
         self._absorb(outcomes)
+        if self.collect_only:
+            not_judged(env, "collection only: no tests executed")
         if _untrusted(stage, outcomes):
             self.untrusted.add(stage.name)
         if not (
@@ -261,7 +266,7 @@ class _Results:
             return seen, False
         self.failed.update(strs(outcomes.get("failed")) if outcomes is not None else ())
         found = None if stage.stopped else _bad_files(outcomes, stage.returncode)
-        self.judged = self.judged and found is not None
+        self.judged = self.judged and found is not None and not self.collect_only
         self.bad += found or []
         if outcomes is None or outcomes.get("maxfail") is not True:
             return seen, False
@@ -274,7 +279,7 @@ class _Results:
 
     def outcome(self, stages: list[Stage], paths: Sequence[str], cwd: Path, manual: Sequence[str]) -> Outcome:
         empty = empty_suites(paths, cwd, self.selected)
-        rejected = empty if not self.incomplete and not self.untrusted and not explicit_filter(manual) else ()
+        rejected = empty if not self.collect_only and not self.incomplete and not self.untrusted and not explicit_filter(manual) else ()
         for path in rejected:
             say(
                 f"{path}: test files but selected zero tests across all lanes; "
@@ -390,7 +395,7 @@ def run_tests(
             stage = Stage(name, result.returncode, result.secs, result.timed_out)
             stage = StageRecovery(cmd, cwd, env, machine if machine is not None else QuietMachine(), rerun).recover(stage, scratch)
             stages.append(stage)
-            seen, early = results.record(stages[-1], scratch, on_output)
+            seen, early = results.record(stages[-1], scratch, on_output, env)
             if name == "parallel":
                 lanes = seen
             if early or (stage.stopped and name == "parallel"):
