@@ -8,7 +8,8 @@ from any_tracker.apply import ApplyError, apply
 from any_tracker.github import GhError, GitHubTracker
 from any_tracker.model import Claim, Held, Item, Revision, fingerprint
 from any_tracker.plan import Close, plan
-from any_tracker.tracker import Dispatch, Tracker, TrackerError, failed, key_held, stale
+from any_tracker.graph import board, reaches
+from any_tracker.tracker import Dispatch, Graph, Tracker, TrackerError, cycle, failed, key_held, stale
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence
@@ -29,12 +30,16 @@ class _Task:
     comments: int = 0
     reason: str = ""
     notes: int = 0
+    parent: str = ""
+    needs: tuple[str, ...] = ()
+    parked: str = ""
 
 
 class FakeTracker:
     def __init__(self) -> None:
         self.tasks: dict[str, _Task] = {}
         self._past: dict[str, list[Revision]] = {}
+        self.lapsed: set[str] = set()
 
     def snapshot(self, t: _Task) -> Held:
         status = "closed" if t.closed else "in_progress" if t.holder else "open"
@@ -47,7 +52,17 @@ class FakeTracker:
             touched=touched,
             version=json.dumps([status, t.holder]),
             close_reason=t.reason,
+            status=status,
+            parent=t.parent,
+            needs=t.needs,
+            blocked_by=tuple(k for k in t.needs if not self._by_key(k).closed),
+            holder=t.holder,
+            lapsed=bool(t.holder) and t.id in self.lapsed,
+            parked=t.parked,
         )
+
+    def _by_key(self, key: str) -> _Task:
+        return next(t for t in self.tasks.values() if t.key == key)
 
     def _task(self, held: Held) -> _Task:
         t = self.tasks[held.id]
@@ -68,11 +83,22 @@ class FakeTracker:
         if holders := sorted(t.id for t in self.tasks.values() if t.key == item.key):
             msg = f"{item.key!r} is held by {', '.join(holders)}"
             raise key_held(msg, tuple(holders))
+        self._check_names(item)
         task_id = f"fake-{len(self.tasks) + 1}"
-        self.tasks[task_id] = _Task(task_id, item.key, item.title, item.body, item.labels, item.acceptance)
+        self.tasks[task_id] = _Task(task_id, item.key, item.title, item.body, item.labels, item.acceptance, parent=item.parent, needs=item.needs)
         self._past[task_id] = []
         self._note(self.tasks[task_id])
         return task_id
+
+    def _check_names(self, item: Item) -> None:
+        keys = {t.key: t for t in self.tasks.values()}
+        for name in (item.parent, *item.needs):
+            if name and name not in keys:
+                msg = f"{item.key!r} names {name!r}, which no task holds"
+                raise failed(msg)
+        if any(keys[n].parent != item.parent for n in item.needs):
+            msg = f"{item.key!r} needs a task outside its parent {item.parent!r}"
+            raise failed(msg)
 
     def update(self, held: Held, item: Item, /) -> Held:
         t = self._task(held)
@@ -112,31 +138,31 @@ class FakeDispatch:
     def __init__(self, tracker: FakeTracker) -> None:
         self.tracker = tracker
         self.down = False
-        self._lapsed: set[str] = set()
 
     def expire(self, task_id: str) -> None:
-        self._lapsed.add(task_id)
+        self.tracker.lapsed.add(task_id)
 
     def ready(self, label: str, /) -> Sequence[Held]:
         if self.down:
             msg = "the tracker could not be read"
             raise failed(msg)
-        return [self.tracker.snapshot(t) for t in self.tracker.tasks.values() if label in t.labels and not t.closed and not t.holder]
+        shots = [self.tracker.snapshot(t) for t in self.tracker.tasks.values() if label in t.labels and not t.closed and not t.holder]
+        return [h for h in shots if not h.blocked_by and not h.parked]
 
     def claim(self, task: Held, holder: str, /) -> Claim:
         t = self.tracker.tasks[task.id]
-        if t.holder and t.id in self._lapsed:
+        if t.holder and t.id in self.tracker.lapsed:
             t.holder = ""
-        if t.closed or t.holder:
+        if t.closed or t.holder or t.parked or self.tracker.snapshot(t).blocked_by:
             msg = f"{task.id} is not free to claim"
             raise stale(msg)
         t.holder = holder
-        self._lapsed.discard(t.id)
+        self.tracker.lapsed.discard(t.id)
         return Claim(t.id, holder)
 
     def renew(self, claim: Claim, /) -> None:
         self._task_for(claim)
-        self._lapsed.discard(claim.id)
+        self.tracker.lapsed.discard(claim.id)
 
     def release(self, claim: Claim, /) -> None:
         self._task_for(claim).holder = ""
@@ -146,12 +172,63 @@ class FakeDispatch:
         t.closed, t.reason = True, reason
         return self.tracker.snapshot(t)
 
+    def park(self, claim: Claim, reason: str, /) -> Held:
+        t = self._task_for(claim)
+        t.parked, t.holder = reason or "parked", ""
+        return self.tracker.snapshot(t)
+
     def _task_for(self, claim: Claim) -> _Task:
         t = self.tracker.tasks[claim.id]
         if t.closed or t.holder != claim.holder:
             msg = f"{claim.id} is no longer held by {claim.holder}"
             raise stale(msg)
         return t
+
+
+class FakeGraph:
+    def __init__(self, tracker: FakeTracker) -> None:
+        self.tracker = tracker
+
+    def children(self, parent_key: str, /) -> Sequence[Held]:
+        return [self.tracker.snapshot(t) for t in self.tracker.tasks.values() if t.parent == parent_key]
+
+    def add_need(self, task: Held, on: Held, /) -> Held:
+        t, other = self.tracker.tasks[task.id], self.tracker.tasks[on.id]
+        if t.parent != other.parent:
+            msg = f"{t.key!r} and {other.key!r} have different parents"
+            raise failed(msg)
+        if other.key in t.needs:
+            return self.tracker.snapshot(t)
+        needs = {x.key: x.needs for x in self.tracker.tasks.values()}
+        if reaches(needs, other.key, t.key) or other.key == t.key:
+            msg = f"{t.key!r} needing {other.key!r} would close a cycle"
+            raise cycle(msg)
+        t.needs = (*t.needs, other.key)
+        return self.tracker.snapshot(t)
+
+    def drop_need(self, task: Held, on: Held, /) -> Held:
+        t = self.tracker.tasks[task.id]
+        t.needs = tuple(k for k in t.needs if k != self.tracker.tasks[on.id].key)
+        return self.tracker.snapshot(t)
+
+    def unpark(self, task: Held, /) -> Held:
+        t = self.tracker.tasks[task.id]
+        if not t.parked:
+            msg = f"{task.id} is not parked"
+            raise stale(msg)
+        t.parked = ""
+        return self.tracker.snapshot(t)
+
+
+@dataclass(frozen=True)
+class GraphRig:
+    tracker: Tracker
+    dispatch: Dispatch
+    rival: Dispatch
+    graph: Graph
+    label: str
+    holders: tuple[str, str]
+    expire: Callable[[str], None] | None
 
 
 @dataclass(frozen=True)
@@ -288,6 +365,61 @@ def dispatch_contract(make: Callable[[], DispatchRig]) -> None:
 
     rig.go_dark()
     _refused("failed", lambda: d.ready(label))
+
+
+def graph_contract(make: Callable[[], GraphRig]) -> None:
+    rig = make()
+    t, d, other, g, label = rig.tracker, rig.dispatch, rig.rival, rig.graph, rig.label
+    mine, theirs = rig.holders
+    feature = Item("f:1", "Feature", "", ("feature",), acceptance="the feature holds")
+
+    def task(name: str, *needs: str) -> Item:
+        return Item(f"f:1/{name}", name, "", (label,), acceptance=f"{name} holds", parent="f:1", needs=tuple(f"f:1/{n}" for n in needs))
+
+    items = [feature, task("a"), task("b", "a"), task("c", "a"), task("d", "b", "c")]
+    apply(t, plan(items, t.list(label) + t.list("feature")))
+    _expect(sorted(h.key for h in g.children("f:1")), ["f:1/a", "f:1/b", "f:1/c", "f:1/d"], "children of the feature")
+    kids = {h.key.split("/")[1]: h for h in g.children("f:1")}
+    _expect(kids["d"].blocked_by, ("f:1/b", "f:1/c"), "d waits on b and c")
+    _expect((kids["d"].parent, kids["b"].needs, kids["a"].status), ("f:1", ("f:1/a",), "open"), "parent, needs and status are read back")
+    _expect([h.key for h in d.ready(label)], ["f:1/a"], "only the unblocked task is ready")
+    _expect([h.key for h in board(g.children("f:1")).claimable], ["f:1/a"], "the board agrees with ready")
+    _check(not plan(items, t.list(label) + t.list("feature")), "not settled after creating the tree")
+    _refused("failed", lambda: t.create(task("e", "nope")))
+    _refused("cycle", lambda: g.add_need(kids["a"], kids["d"]))
+    _expect(g.add_need(kids["b"], kids["a"]).needs, ("f:1/a",), "adding a need twice is a no-op")
+
+    claim = d.claim(kids["a"], mine)
+    _expect([h.key for h in board(g.children("f:1")).running], ["f:1/a"], "a claimed task runs")
+    _expect(list(d.ready(label)), [], "nothing is ready while the only free task runs")
+    d.close_claimed(claim, "merged")
+    _expect(sorted(h.key for h in d.ready(label)), ["f:1/b", "f:1/c"], "closing a makes b and c ready")
+
+    kids = {h.key.split("/")[1]: h for h in g.children("f:1")}
+    failing = d.claim(kids["b"], mine)
+    parked = d.park(failing, "tests would not pass")
+    _expect(parked.parked, "tests would not pass", "the reason is kept")
+    _expect(parked.holder, "", "a parked task holds no claim")
+    _refused("stale", lambda: d.renew(failing))
+    _expect([h.key for h in d.ready(label)], ["f:1/c"], "a parked task is not ready")
+    _refused("stale", lambda: other.claim(parked, theirs))
+    d.close_claimed(d.claim(kids["c"], mine), "merged")
+    state = board(g.children("f:1"))
+    _expect(([h.key for h in state.stuck], [h.key for h in state.parked], state.stalled), (["f:1/d"], ["f:1/b"], True), "only d waits on the failure")
+
+    g.unpark(next(h for h in g.children("f:1") if h.key == "f:1/b"))
+    _refused("stale", lambda: g.unpark(next(h for h in g.children("f:1") if h.key == "f:1/b")))
+    d.close_claimed(d.claim(next(h for h in d.ready(label)), mine), "merged")
+    _expect([h.key for h in d.ready(label)], ["f:1/d"], "d is ready once b and c are closed")
+
+    last = d.claim(next(iter(d.ready(label))), mine)
+    if rig.expire is None:
+        return
+    rig.expire(last.id)
+    _expect([h.key for h in board(g.children("f:1")).claimable], ["f:1/d"], "a lapsed lease counts as claimable after a kill")
+    won = other.claim(next(h for h in g.children("f:1") if h.key == "f:1/d"), theirs)
+    other.close_claimed(won, "merged")
+    _check(board(g.children("f:1")).finished, "the feature is finished when every child is closed")
 
 
 def apply_one(tracker: Tracker, p: Plan) -> None:

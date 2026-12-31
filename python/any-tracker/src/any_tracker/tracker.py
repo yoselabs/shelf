@@ -7,7 +7,7 @@ if TYPE_CHECKING:
 
     from any_tracker.model import Claim, Held, Item, Revision
 
-ErrorKind = Literal["stale", "key_held", "failed"]
+ErrorKind = Literal["stale", "key_held", "failed", "cycle"]
 
 
 class TrackerError(Exception):
@@ -53,6 +53,26 @@ class Dispatch(Protocol):
     def release(self, claim: Claim, /) -> None: ...
 
     def close_claimed(self, claim: Claim, reason: str, /) -> Held: ...
+
+    def park(self, claim: Claim, reason: str, /) -> Held: ...
+
+
+class Graph(Protocol):
+    def children(self, parent_key: str, /) -> Sequence[Held]: ...
+
+    def add_need(self, task: Held, on: Held, /) -> Held: ...
+
+    def drop_need(self, task: Held, on: Held, /) -> Held: ...
+
+    def unpark(self, task: Held, /) -> Held: ...
+
+
+class CycleError(TrackerError):
+    kind: ErrorKind = "cycle"
+
+
+def cycle(text: str) -> TrackerError:
+    return CycleError(text)
 
 
 def stale(text: str) -> TrackerError:

@@ -12,7 +12,17 @@ from beads_client.testing import FakeBdRunner
 
 from any_tracker import Close, Held, Item, TrackerError, apply, plan
 from any_tracker.beads import BeadsTracker
-from any_tracker.testing import DispatchRig, FakeDispatch, FakeTracker, Rig, dispatch_contract, tracker_contract
+from any_tracker.testing import (
+    DispatchRig,
+    FakeDispatch,
+    FakeGraph,
+    FakeTracker,
+    GraphRig,
+    Rig,
+    dispatch_contract,
+    graph_contract,
+    tracker_contract,
+)
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -309,9 +319,16 @@ class LeasedBd:
         rows = [
             self.fake.beads[i] | {"comment_count": 0}
             for i, r in self.fake.beads.items()
-            if r["status"] == "open" and (not label or (isinstance(r.get("labels"), list) and label in r["labels"]))
+            if r["status"] == "open"
+            and not self._blocked(i)
+            and (not label or (isinstance(r.get("labels"), list) and label in r["labels"]))
         ]
         return BdRun(0, json.dumps(rows) if rows else "", "")
+
+    def _blocked(self, bead_id: str) -> bool:
+        return any(
+            kind == "blocks" and self.fake.beads[other]["status"] != "closed" for other, kind in self.fake._edges.get(bead_id, [])  # noqa: SLF001
+        )
 
     def _heartbeat(self, actor: str, rest: list[str]) -> BdRun:
         row = self.fake.beads.get(rest[0])
@@ -371,3 +388,49 @@ def test_a_tracker_claims_only_as_the_actor_it_runs_as() -> None:
     with pytest.raises(TrackerError) as refused:
         tracker.claim(held, "w2")
     assert refused.value.kind == "failed"
+
+
+def test_the_beads_graph_meets_the_contract() -> None:
+    def make() -> GraphRig:
+        leased = LeasedBd()
+        mine, theirs = BeadsTracker(Bd("w1", exe="bd", run=leased)), BeadsTracker(Bd("w2", exe="bd", run=leased))
+        admin = BeadsTracker(Bd("sync", exe="bd", run=leased))
+        return GraphRig(admin, mine, theirs, mine, LABEL, ("w1", "w2"), leased.expire)
+
+    graph_contract(make)
+
+
+def test_children_never_inherit_the_parents_label() -> None:
+    fake = FakeBdRunner()
+    tracker = BeadsTracker(Bd("sync", exe="bd", run=fake))
+    tracker.create(Item("f:1", "Feature", "", ("feature",), acceptance="holds"))
+    tracker.create(Item("f:1/a", "A", "", (LABEL,), acceptance="a holds", parent="f:1"))
+    assert [h.key for h in tracker.list("feature")] == ["f:1"]
+    assert [h.key for h in tracker.children("f:1")] == ["f:1/a"]
+
+
+def test_a_need_outside_the_parent_or_a_missing_parent_is_refused() -> None:
+    tracker = BeadsTracker(Bd("sync", exe="bd", run=FakeBdRunner()))
+    for key in ("f:1", "f:2"):
+        tracker.create(Item(key, key, "", ("feature",), acceptance="holds"))
+    tracker.create(Item("f:1/a", "A", "", (LABEL,), acceptance="holds", parent="f:1"))
+    for bad in (
+        Item("f:2/b", "B", "", (LABEL,), acceptance="holds", parent="f:2", needs=("f:1/a",)),
+        Item("f:3/b", "B", "", (LABEL,), acceptance="holds", parent="f:3"),
+    ):
+        with pytest.raises(TrackerError) as refused:
+            tracker.create(bad)
+        assert refused.value.kind == "failed"
+
+
+def test_children_of_an_unknown_parent_is_a_failure_not_an_empty_feature() -> None:
+    with pytest.raises(TrackerError) as refused:
+        BeadsTracker(Bd("sync", exe="bd", run=FakeBdRunner())).children("f:9")
+    assert refused.value.kind == "failed"
+
+
+def test_a_real_bd_meets_the_graph_contract(real_bd: tuple[Bd, Bd]) -> None:
+    bd, other = real_bd
+    admin, theirs = BeadsTracker(bd), BeadsTracker(other)
+
+    graph_contract(lambda: GraphRig(admin, admin, theirs, admin, LABEL, (bd.actor, other.actor), None))

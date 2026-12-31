@@ -3,6 +3,8 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal
 
+from any_tracker.graph import order
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
 
@@ -100,7 +102,15 @@ def plan(wanted: Sequence[Item], held: Sequence[Held], policy: Policy | None = N
     for key in sorted(items.keys() | by_key.keys()):
         holders = sorted(by_key.get(key, []), key=lambda h: h.id)
         steps += _for_key(key, items.get(key), holders, policy)
-    return Plan(tuple(steps))
+    return Plan(_creates_in_order(steps, {h.key for h in held}))
+
+
+def _creates_in_order(steps: list[Step], held_keys: set[str]) -> tuple[Step, ...]:
+    slots = [i for i, s in enumerate(steps) if isinstance(s, Create)]
+    ordered = iter(order([s.item for s in steps if isinstance(s, Create)], held_keys))
+    for i in slots:
+        steps[i] = Create(next(ordered))
+    return tuple(steps)
 
 
 def _for_key(key: str, item: Item | None, holders: list[Held], policy: Policy) -> list[Step]:

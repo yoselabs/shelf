@@ -137,7 +137,9 @@ class Bd:
         r = self._must("comments", bead)
         return comments_of(loads(r.out), r.out)
 
-    def find(self, status: str = "", label: str = "", *, include_closed: bool = False, external_ref: str = "") -> list[Bead]:
+    def find(
+        self, status: str = "", label: str = "", *, include_closed: bool = False, external_ref: str = "", parent: str = ""
+    ) -> list[Bead]:
         a = ["list", "-n", "0"]
         if include_closed:
             a.append("--all")
@@ -147,6 +149,8 @@ class Bd:
             a += ["--label", label]
         if external_ref:
             a += ["--external-ref", external_ref]
+        if parent:
+            a += ["--parent", parent]
         return self._beads(self._must(*a).out)
 
     def history(self, bead: str) -> list[Revision]:
