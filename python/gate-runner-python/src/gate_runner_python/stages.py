@@ -366,6 +366,8 @@ def run_tests(
                 "-q",
                 "-p",
                 "gate_runner_python.lanes_plugin",
+                "-o",
+                "tmp_path_retention_policy=failed",
                 f"--gate-runner-lane={name}",
                 f"--gate-runner-durations={scratch}/{name}.json",
                 f"--gate-runner-outcomes={scratch}/{name}.outcomes.json",

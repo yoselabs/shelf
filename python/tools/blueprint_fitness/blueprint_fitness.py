@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import atexit
 import json
 import os
 import re
@@ -100,6 +101,7 @@ def pytest_configure(config: pytest.Config) -> None:  # noqa: ARG001
         return
     if _ENV not in os.environ:
         os.environ[_ENV] = tempfile.mkdtemp(prefix="blueprint-fitness-")
+        atexit.register(_remove_created_directory, os.environ[_ENV], os.getpid())
         _state["controller"] = True
     directory = os.environ[_ENV]
     original = runner._judge  # noqa: SLF001
@@ -111,6 +113,11 @@ def pytest_configure(config: pytest.Config) -> None:  # noqa: ARG001
         return subs
 
     runner._judge = observed  # noqa: SLF001
+
+
+def _remove_created_directory(directory: str, creator: int) -> None:
+    if os.getpid() == creator:
+        shutil.rmtree(directory)
 
 
 def _whole_suite(session: pytest.Session) -> bool:
@@ -161,5 +168,6 @@ def pytest_sessionfinish(session: pytest.Session, exitstatus: int) -> None:
             else:
                 print(text)
     finally:
+        atexit.unregister(_remove_created_directory)
         os.environ.pop(_ENV, None)
         shutil.rmtree(directory, ignore_errors=True)

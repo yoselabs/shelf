@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+from gate_runner.suite_results import not_judged
 
 from gate_runner_python._toml import strs, table
 from gate_runner_python.retry_state import RETRY_ERROR, RETRY_NOT_JUDGED, RETRY_PASSED, RETRY_RECOVERED, RETRY_UNFINISHED
@@ -17,6 +20,38 @@ if TYPE_CHECKING:
 
 LANES = ("serial", "quarantine")
 pytest_plugins = ["gate_runner_python.cli_budget"]
+
+
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_runtest_makereport(item: pytest.Item) -> Generator[None, pytest.TestReport, pytest.TestReport]:
+    report = yield
+    if not report.failed:
+        return report
+    root = Path(item.config.option.basetemp or os.environ.get("PYTEST_DEBUG_TEMPROOT") or tempfile.gettempdir())
+    while not root.exists():
+        root = root.parent
+    try:
+        disk = os.statvfs(root)
+    except OSError as error:
+        report.sections.append(("temp disk probe unavailable", str(error)))
+        return report
+    free = ((disk.f_favail, disk.f_files), (disk.f_bavail, disk.f_blocks))
+    enospc = "No space left on device" in report.longreprtext
+    if any(total > 0 and (available * 100 < total or (enospc and available * 10 < total)) for available, total in free):
+        reason = (
+            f"{report.nodeid}: not judged: temp disk {root}; "
+            f"free inodes {disk.f_favail}/{disk.f_files}; "
+            f"free bytes {disk.f_bavail * disk.f_frsize}/{disk.f_blocks * disk.f_frsize}"
+        )
+        report.user_properties.append(("gate_temp_disk_full", reason))
+        report.sections.append(("machine problem", reason))
+    return report
+
+
+def pytest_runtest_logreport(report: pytest.TestReport) -> None:
+    for name, reason in report.user_properties:
+        if name == "gate_temp_disk_full":
+            not_judged(os.environ, str(reason))
 
 
 def lane_of(item: pytest.Item) -> str:
@@ -105,6 +140,10 @@ class Outcomes:
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
         if report.when == "teardown":
             self.finished.add(report.nodeid)
+        if any(name == "gate_temp_disk_full" for name, _ in report.user_properties):
+            self.clean = False
+            self.failed.discard(report.nodeid)
+            return
         if any(name == "cpu_budget_overrun" for name, _ in report.user_properties):
             self.cpu_pending.add(report.nodeid)
         if any(name == "gate_unfinished" for name, _ in report.user_properties):
