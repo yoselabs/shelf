@@ -41,7 +41,7 @@ def _one(work: Work, feature: str, state: FeatureState, task: str, now: float) -
         message = f"Revert {task} from {feature}\n\nFeature: {feature}\nTask: {task}\nReverts: {sha}\nIntegrated-by: yose-integrate"
         work.repo.run(wt.path, "commit", "-q", "--no-verify", "--allow-empty", "-m", message)
         new = work.repo.run(wt.path, "rev-parse", "HEAD").out.strip()
-        checked = work.check(wt, state.policy, "quick")
+        checked = work.check(wt, state, "quick")
         if not checked.ok:
             wt.reset(tip, mode="hard")
             return work.emit(

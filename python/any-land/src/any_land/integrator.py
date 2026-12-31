@@ -15,6 +15,7 @@ from any_land.model import (
     FullGreen,
     NotEnabledError,
     Receipt,
+    ReservedTaskError,
     RoundBusyError,
     SourceUnreadableError,
     Status,
@@ -88,6 +89,9 @@ class Integrator:
     def submit(self, feature: str, task: str, head: str, started_from: str, ref: str) -> Receipt:
         work = self.work
         state = self._state(feature)
+        if task.startswith("@"):
+            msg = f"task names starting with @ are reserved: {task!r}"
+            raise ReservedTaskError(msg)
         if state.closed:
             msg = f"{feature} is closed"
             raise FeatureClosedError(msg)
@@ -224,7 +228,7 @@ class Integrator:
         state = self._state(feature)
         head = self._fetch_base(feature, state.base_from, state.base_branch)
         now = work.now()
-        event = work.emit(feature, "submitted", now, task=SYNC, head=head, started_from=head, ref=_base_ref(feature))
+        event = work.emit(feature, "submitted", now, task=SYNC, head=head, started_from=head, ref=_base_ref(feature), sync=True)
         return Receipt(feature, SYNC, event.seq)
 
     def revert(self, feature: str, task: str, dependents: Sequence[str] = ()) -> tuple[Event, ...]:

@@ -1,21 +1,22 @@
 from __future__ import annotations
 
 import shutil
+import tempfile
+from contextlib import contextmanager
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 from any_land.journal import check_name
 from any_land.model import CheckJob, CheckResult, Event, Tier
 
 if TYPE_CHECKING:
-    from collections.abc import Callable
-    from pathlib import Path
+    from collections.abc import Callable, Generator
 
     from git_porcelain import RealRepo, RealWorktree
 
-    from any_land.journal import FeatureLog
+    from any_land.journal import FeatureLog, FeatureState
     from any_land.model import Checks
-    from any_land.policy import Policy
 
 __all__ = ["Work"]
 
@@ -59,9 +60,28 @@ class Work:
         shutil.rmtree(self.root / "wt" / feature, ignore_errors=True)
         self.repo.prune_worktrees()
 
-    def check(self, wt: RealWorktree, policy: Policy, tier: Tier, only: tuple[str, ...] = ()) -> CheckResult:
-        argv = policy.quick_argv() if tier == "quick" else policy.full
-        return self.checks.run(CheckJob(wt.path, tier, argv, only))
+    def check(self, wt: RealWorktree, state: FeatureState, tier: Tier, only: tuple[str, ...] = ()) -> CheckResult:
+        argv = state.policy.quick_argv() if tier == "quick" else state.policy.full
+        feature = wt.path.name
+        sha = self.repo.run(wt.path, "rev-parse", "HEAD").out.strip()
+        with self.isolated(feature, sha, state.base_branch) as path:
+            return self.checks.run(CheckJob(path, tier, argv, only))
+
+    @contextmanager
+    def isolated(self, feature: str, sha: str, base_branch: str) -> Generator[Path]:
+        parent = self.root / "check"
+        parent.mkdir(parents=True, exist_ok=True)
+        path = Path(tempfile.mkdtemp(prefix=f"{feature}-", dir=parent))
+        try:
+            ref = f"refs/yose/check/{feature}"
+            self.repo.run(self.clone, "update-ref", ref, sha)
+            self.repo.run(path, "init", "-q")
+            specs = [f"+{ref}:refs/yose/tip", f"+refs/yose/base/{feature}:refs/heads/{base_branch}"]
+            self.repo.run(path, "fetch", "-q", "--no-tags", str(self.clone), *specs)
+            self.repo.run(path, "checkout", "-q", "--detach", "refs/yose/tip")
+            yield path
+        finally:
+            shutil.rmtree(path, ignore_errors=True)
 
     def report(self, feature: str, label: str, result: CheckResult) -> str:
         folder = self.root / "reports" / feature

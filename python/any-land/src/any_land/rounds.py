@@ -6,7 +6,6 @@ from typing import TYPE_CHECKING, assert_never
 from git_porcelain import RefMoved, RefUpdated, UpToDate
 
 from any_land.bisect import first_failing
-from any_land.journal import SYNC
 
 if TYPE_CHECKING:
     from git_porcelain import RealWorktree
@@ -44,7 +43,7 @@ class _Round:
     def admit(self, tip: str) -> list[Sub]:
         ready: list[Sub] = []
         for sub in self.state.queue():
-            if sub.task != SYNC:
+            if not sub.sync:
                 held, flags = self.state.policy.holds(self._changed(tip, sub.head))
                 if held:
                     self.emit("held", task=sub.task, head=sub.head, submission=sub.seq, reasons=list(held))
@@ -101,7 +100,7 @@ class _Round:
 
     def quick(self, wt: RealWorktree, rev: str, only: tuple[str, ...] = ()) -> CheckResult:
         wt.reset(rev, mode="hard")
-        return self.work.check(wt, self.state.policy, "quick", only)
+        return self.work.check(wt, self.state, "quick", only)
 
     def flaky(self, wt: RealWorktree, rev: str, result: CheckResult) -> bool:
         if not self.quick(wt, rev, result.failed).ok:
@@ -175,7 +174,7 @@ class _Round:
 
 
 def _kind(sub: Sub, kind: str) -> str:
-    if sub.task != SYNC:
+    if not sub.sync:
         return kind
     return {"merged": "synced", "conflict": "sync_conflict"}.get(kind, kind)
 

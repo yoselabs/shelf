@@ -74,6 +74,7 @@ class Sub:
     head: str
     started_from: str
     ref: str
+    sync: bool = False
 
 
 @dataclass(frozen=True)
@@ -112,7 +113,7 @@ class FeatureState:
         return sorted(latest.values(), key=lambda s: s.seq)
 
     def sync_pending(self) -> bool:
-        return any(sub.task == SYNC for sub in self.queue())
+        return any(sub.sync for sub in self.queue())
 
 
 SYNC = "@sync"
@@ -162,7 +163,8 @@ def _opened(state: FeatureState, event: Event) -> None:
 
 def _submitted(state: FeatureState, event: Event) -> None:
     data = event.data
-    state.subs[event.seq] = Sub(event.seq, _text(data, "task"), _text(data, "head"), _text(data, "started_from"), _text(data, "ref"))
+    sync = data.get("sync") is True
+    state.subs[event.seq] = Sub(event.seq, _text(data, "task"), _text(data, "head"), _text(data, "started_from"), _text(data, "ref"), sync)
 
 
 def _full_green(state: FeatureState, event: Event) -> None:

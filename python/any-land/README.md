@@ -35,3 +35,7 @@ A full check that fails is bisected over the merges since the last green; the cu
 (a new commit on top, never a rewrite). `sync` queues a merge of the base branch like any other submission.
 
 Every outcome event (`merged`, `conflict`, `red`, `held`) carries `task`, `head` and `submission`.
+
+## What is left to the caller
+
+A check runs in a throwaway repository under `<root>/check/` with no link back to the integrator's clone, but it is still a process of the same user. `CommandChecks` runs unboxed, so a caller that does not trust the branch passes its own boxed `Checks` and keeps `<root>` (the clone and the journal live there) out of the box. Task names starting with `@` are reserved. Each check pays for a fresh `git init` and a fetch of the commit and the base branch; not measured on a large repository.

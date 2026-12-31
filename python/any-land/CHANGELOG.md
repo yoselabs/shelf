@@ -6,7 +6,9 @@
 - An unreadable source or base repository (for example a bad line in its `packed-refs`) raises one `SourceUnreadableError` that names the repository and the repair command.
 - Git hardening for the integrator's own calls, and held paths named exactly (quoted names, moved files) (from PR 764).
 - A feature name is checked before a worktree is created or removed.
-- Known limit: slots that share one git folder with the source (alternates) are not isolated from each other.
+- A task name starting with `@` is refused (`ReservedTaskError`); a sync is marked by a field only `sync()` writes, so a task can no longer skip the hold by being named like a sync.
+- Checks run in a throwaway repository (the commit and the base branch fetched into a fresh `git init`, no remote, no shared objects, no link to the integrator's clone), under `<root>/check/`, removed after each check. `Work.check` takes the feature state instead of the policy.
+- Known limits: a check that runs unboxed as the same user can still reach any file that user can, so the caller must box it and must not expose `<root>` (the clone lives there). Slots that share one git folder with the source (alternates) are not isolated from each other.
 
 ## 0.1.1
 
