@@ -1,0 +1,1 @@
+- Offer to repoint a raw Biome commit hook at `blueprint gate folder-lint`, as a proposal with its own approval (`apply --approve-hook DIGEST`). The ordinary approval never applies it; hooks doing more are reported and left unchanged.
