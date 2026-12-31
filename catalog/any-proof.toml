@@ -1,0 +1,10 @@
+# One MicroSoftware instance; its executable contract lives with the package.
+name = "any-proof"
+kind = "any-lib"
+tier = "T1"
+release = "any-proof-v0.1.0"
+capability = "Stop asking whether a finished change works and look at it — for each acceptance point, run the repository's own command and keep the screenshot, recording or output it made bound to the tree it came from; a point nobody proved is unproven, never passed, and only points whose tree moved are retaken."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "New for the factory's feature workflow (docs/missions/any-proof). Writes evidence.json (yose.evidence/1). Does not launch a browser: the repository's recipe command does. Stdlib plus atomic-io. Born candidate."

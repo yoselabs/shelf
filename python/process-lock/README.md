@@ -11,21 +11,24 @@ lock = pl.ProcessLock.acquire(Path("~/.app/owner.lock").expanduser())
 try:
     ...
 finally:
-    lock.release()          # idempotent; the lock goes with the process's last handle
+    lock.release()  # idempotent; the lock goes with the process's last handle
 
-with pl.ProcessLock.acquire(path):   # or as a context manager
+with pl.ProcessLock.acquire(path):  # or as a context manager
     ...
 
-pl.held()                   # the lock files this process holds now
+pl.held()  # the lock files this process holds now
 
 # wait up to 30 s, telling the user who we wait for; label the record
 pl.ProcessLock.acquire(
-    path, timeout=30, label="sync", meta={"job": 7},
+    path,
+    timeout=30,
+    label="sync",
+    meta={"job": 7},
     on_wait=lambda w: print(f"waiting {w.elapsed:.0f}s for {w.holder}"),
 )
 
-pl.holder(path)             # Holder(pid, created, label, meta, start) -- no lock taken
-pl.probe(path)              # Probe(held=True, holder=Holder(...)) -- is it held now, by whom; takes and creates nothing
+pl.holder(path)  # Holder(pid, created, label, meta, start) -- no lock taken
+pl.probe(path)  # Probe(held=True, holder=Holder(...)) -- is it held now, by whom; takes and creates nothing
 ```
 
 ## Rules

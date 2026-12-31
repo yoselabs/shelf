@@ -1,0 +1,7 @@
+consumer = "yosefactory"
+software = "ui-review"
+why = "The factory's web page is assembled from these cubes; each one should evolve and be reused on its own."
+needs = "Stop hand-building the review page — one finished feature read in layers: each acceptance promise with whether it is proven and its pictures or test receipt, what changed, ranked risks, and the decision of whether it may go to main."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"

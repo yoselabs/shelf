@@ -1,0 +1,7 @@
+consumer = "yosefactory"
+software = "ui-feature"
+why = "The factory's web page is assembled from these cubes; each one should evolve and be reused on its own."
+needs = "Stop hand-drawing the feature board — cards for features by phase with progress text, and a callback when one is selected."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"
