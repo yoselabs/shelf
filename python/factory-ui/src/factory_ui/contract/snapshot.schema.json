@@ -736,6 +736,9 @@
               },
               "since": {
                 "type": "number"
+              },
+              "step": {
+                "type": "string"
               }
             },
             "required": [

@@ -98,6 +98,7 @@ export interface HoldQuestion {
   context?: string | undefined;
   effects?: Record<string, string> | undefined;
   freeText?: boolean | undefined;
+  step?: string | undefined;
 }
 
 export interface RunNeed {
@@ -129,7 +130,8 @@ export function needsYou(questions: HoldQuestion[], runs: RunNeed[], now: number
         kind: "gate",
         since: r.gateAt,
         options: ["Open", "Retry"],
-        prompt: `${r.title}: gate failed (${r.failedGate}).`,
+        step: r.failedGate,
+        prompt: `The ${r.failedGate} step failed.`,
       });
     }
   }
