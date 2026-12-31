@@ -1,1 +1,0 @@
-- `node-part-contract` judges only imports of a backend part (one that depends on a web framework or exports `./contract`). Importing a library part is an ordinary dependency.

@@ -1,2 +1,0 @@
-- Refuse hand-raised ratchet records against the same base and file moves as the escape ledger, including blueprint's measured sizes.
-- Keep existing base allowances; first recordings are bounded by measurements of base content. Without a base, ratchets retain local recording and lowering.

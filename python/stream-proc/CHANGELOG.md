@@ -4,6 +4,11 @@ AI-facing only: one line per contract-shape change, arrow notation. No prose, no
 (see the ledger for why). Read this before source/README when reconciling a pin
 (agent-loop.md WORKFLOW: RECEIVE).
 
+## 0.25.0
+
+- 0.25.0: `completed` returns captured bytes and `completed_text` returns decoded text through separate calls. Both preserve subprocess stdio and exit semantics; a timeout, interrupt or default-handled SIGTERM stops the whole descendant tree across sessions, and failed cleanup is raised together with the original error.
+
+- 0.25.0: additive ⇒ `run(stall: float | None = None)`, `Result.timed_out == "stall"`: no output and less than 1 CPU s of tree time over the whole window (under 0.33% at 300 s), sampled every 2 s; new process identities count as activity, missing process-table evidence disables stall enforcement; existing wall/idle limits remain.
 
 - 0.15.0: breaking: `popen_registered(argv, *, registered, env, ...)` and `run_registered(...)` require `env` (`None` no longer falls back to `os.environ`); the package never reads the process environment
 - 0.1.0: new  ⇒  `run(argv, cwd=, env=, on_stdout=, on_stderr=, timeout=, idle=, stop=, grace=, prove=, drain=) -> Result(returncode, signal, timed_out, pid, pgid, start, secs, survivors)`, `stop_tree(p, grace=, prove=) -> tuple[int, ...]`, `alive(pid, start=None)`, `proc_start(pid)`, `TermHold`, `popen_held`
