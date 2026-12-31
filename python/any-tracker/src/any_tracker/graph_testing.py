@@ -63,13 +63,13 @@ class GraphRig:
     expire: Callable[[str], None] | None
 
 
-def _task(label: str, name: str, *needs: str) -> Item:
+def _child(label: str, name: str, *needs: str) -> Item:
     return Item(f"f:1/{name}", name, "", (label,), acceptance=f"{name} holds", parent="f:1", needs=tuple(f"f:1/{n}" for n in needs))
 
 
 def _items(label: str) -> list[Item]:
     feature = Item("f:1", "Feature", "", ("feature",), acceptance="the feature holds")
-    return [feature, _task(label, "a"), _task(label, "b", "a"), _task(label, "c", "a"), _task(label, "d", "b", "c")]
+    return [feature, _child(label, "a"), _child(label, "b", "a"), _child(label, "c", "a"), _child(label, "d", "b", "c")]
 
 
 def _tree(rig: GraphRig) -> dict[str, Held]:
@@ -101,7 +101,7 @@ def graph_shape_contract(make: Callable[[], GraphRig]) -> None:
     expect([h.key for h in d.ready(label)], ["f:1/a"], "only the unblocked task is ready")
     expect([h.key for h in board(g.children("f:1")).claimable], ["f:1/a"], "the board agrees with ready")
     check(not plan(_items(label), [*t.list(label), *t.list("feature")]), "not settled after creating the tree")
-    refused("failed", lambda: t.create(_task(label, "e", "nope")))
+    refused("failed", lambda: t.create(_child(label, "e", "nope")))
     refused("cycle", lambda: g.add_need(kids["a"], kids["d"]))
     expect(g.add_need(kids["b"], kids["a"]).needs, ("f:1/a",), "adding a need twice is a no-op")
 
