@@ -224,6 +224,7 @@ def _steps(args: argparse.Namespace) -> int:
                 wait_total=args.wait,
                 env=os.environ,
                 say=_say,
+                on_wait=run.queued if run is not None else None,
             ) as env,
             tempfile.TemporaryDirectory() as folder,
         ):
@@ -272,7 +273,7 @@ def _gate_held(
         step_env = {**step_env, "GATE_DETAIL_DIR": str(run.folder)}
         run.plan(args.names, skip, why)
 
-    began, ended = run_events(run, skip)
+    began, launched, ended = run_events(run, skip)
     gate_budget, source = _budget(args, run, [n for n in args.names if n not in skip])
     code = 1
     try:
@@ -294,6 +295,7 @@ def _gate_held(
             logs=run.folder if run is not None else None,
             heartbeat=args.heartbeat,
             started=began,
+            launched=launched,
             ended=ended,
             outline=None if os.environ.get("GATE_VERBOSE") else outline,
             queued=queued,

@@ -19,6 +19,8 @@
     "./waiting": "./src/waiting.ts",
     "./quota": "./src/quota.ts",
     "./review": "./src/review.ts",
-    "./feature": "./src/feature.ts"
+    "./feature": "./src/feature.ts",
+    "./gate": "./src/gate.ts",
+    "./gateSample": "./src/gateSample.ts"
   }
 }

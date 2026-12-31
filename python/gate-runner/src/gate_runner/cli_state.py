@@ -75,13 +75,17 @@ def finish_gate(run: GateFinish | None, code: int, pending: Path, say: Callable[
     return code
 
 
-def run_events(run: RunLog | None, skip: dict[str, str]) -> tuple[Callable[[str], None], Callable[[Step], None]]:
+def run_events(run: RunLog | None, skip: dict[str, str]) -> tuple[Callable[[str], None], Callable[[str], None], Callable[[Step], None]]:
     def began(name: str) -> None:
         if run is not None and name not in skip:
             run.mark(name, "running")
+
+    def launched(name: str) -> None:
+        if run is not None and name not in skip:
+            run.launched(name)
 
     def ended(step: Step) -> None:
         if run is not None and step.name not in skip:
             run.step_finished(step)
 
-    return began, ended
+    return began, launched, ended

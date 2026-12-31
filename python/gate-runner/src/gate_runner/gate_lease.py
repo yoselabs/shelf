@@ -89,6 +89,15 @@ def wait_message(wait: Waiting, *, what: str = "test slot", now: float | None = 
     return f"waiting for a {what}, held by {who} (pid {holder.pid}{held}){hint}"
 
 
+def holder_of(wait: Waiting) -> dict[str, object]:
+    """Who a waiting run waits for, as data a page can print: words, pid, and when the holder took the slot (epoch seconds)."""
+    holder = wait.occupants[0].holder if wait.occupants else None
+    if holder is None:
+        return {"who": "an unnamed run"}
+    who = ", ".join(bit for bit in (_session(holder.meta), holder.label or "") if bit) or "an unnamed run"
+    return {"who": who, "pid": holder.pid, **({"since": holder.created} if holder.created else {})}
+
+
 def gate_holder(env: Mapping[str, str], *, home: Path, user: str, host: str, cwd: Path) -> str:
     return env.get(HOLDER_ENV, "").strip() or current(env, home=home, user=user, host=host, cwd=cwd).label()
 
@@ -322,6 +331,7 @@ def hold(
     wait_total: float | None = None,
     same: str | None = None,
     holder: str = "",
+    on_wait: Callable[[Waiting], None] | None = None,
 ) -> Generator[dict[str, str]]:
     if slots <= 0 or _enclosing(env):
         yield dict(env)
@@ -337,6 +347,8 @@ def hold(
     def waiting(wait: Waiting) -> None:
         nonlocal told
         latest[:] = [wait]
+        if on_wait is not None:
+            on_wait(wait)
         since = time.monotonic() - queued
         if told < 0 or since - told >= REPEAT_WAIT_NOTICE:
             told = since
