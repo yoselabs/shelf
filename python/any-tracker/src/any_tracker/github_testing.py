@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Mapping
 from typing import TYPE_CHECKING
 
 from any_tracker.github import GhError, GitHubTracker
@@ -16,7 +17,8 @@ COMMENT_PATH = 2
 
 def _labelled(issue: dict[str, object], name: str) -> bool:
     labels = issue["labels"]
-    return isinstance(labels, list) and any(isinstance(lb, dict) and lb["name"] == name for lb in labels)
+    raw: list[object] = list(labels) if isinstance(labels, list) else []
+    return any(isinstance(lb, Mapping) and lb["name"] == name for lb in raw)
 
 
 class FakeGitHub:

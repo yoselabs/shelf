@@ -86,6 +86,6 @@ def test_order_puts_every_need_before_the_item_that_names_it_whatever_the_input_
 
 @given(st.lists(st.sampled_from("abcd"), min_size=1, max_size=6, unique=True))
 def test_reaches_follows_a_chain_of_needs_exactly_as_far_as_it_goes(chain: list[str]) -> None:
-    needs = {n: (chain[i + 1],) for i, n in enumerate(chain[:-1])}
+    needs: dict[str, tuple[str, ...]] = {n: (chain[i + 1],) for i, n in enumerate(chain[:-1])}
     assert reaches(needs, chain[0], chain[-1])
     assert reaches(needs, chain[-1], chain[0]) == (len(chain) == 1)

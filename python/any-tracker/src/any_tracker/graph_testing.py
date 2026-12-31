@@ -72,14 +72,14 @@ def graph_contract(make: Callable[[], GraphRig]) -> None:
         return Item(f"f:1/{name}", name, "", (label,), acceptance=f"{name} holds", parent="f:1", needs=tuple(f"f:1/{n}" for n in needs))
 
     items = [feature, task("a"), task("b", "a"), task("c", "a"), task("d", "b", "c")]
-    apply(t, plan(items, t.list(label) + t.list("feature")))
+    apply(t, plan(items, [*t.list(label), *t.list("feature")]))
     expect(sorted(h.key for h in g.children("f:1")), ["f:1/a", "f:1/b", "f:1/c", "f:1/d"], "children of the feature")
     kids = {h.key.split("/")[1]: h for h in g.children("f:1")}
     expect(kids["d"].blocked_by, ("f:1/b", "f:1/c"), "d waits on b and c")
     expect((kids["d"].parent, kids["b"].needs, kids["a"].status), ("f:1", ("f:1/a",), "open"), "parent, needs and status are read back")
     expect([h.key for h in d.ready(label)], ["f:1/a"], "only the unblocked task is ready")
     expect([h.key for h in board(g.children("f:1")).claimable], ["f:1/a"], "the board agrees with ready")
-    check(not plan(items, t.list(label) + t.list("feature")), "not settled after creating the tree")
+    check(not plan(items, [*t.list(label), *t.list("feature")]), "not settled after creating the tree")
     refused("failed", lambda: t.create(task("e", "nope")))
     refused("cycle", lambda: g.add_need(kids["a"], kids["d"]))
     expect(g.add_need(kids["b"], kids["a"]).needs, ("f:1/a",), "adding a need twice is a no-op")

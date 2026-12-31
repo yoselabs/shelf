@@ -138,6 +138,7 @@ class FakeDispatch:
     def __init__(self, tracker: FakeTracker) -> None:
         self.tracker = tracker
         self.down = False
+        self.rank: dict[str, int] = {}
 
     def expire(self, task_id: str) -> None:
         self.tracker.lapsed.add(task_id)
@@ -147,7 +148,7 @@ class FakeDispatch:
             msg = "the tracker could not be read"
             raise failed(msg)
         shots = [self.tracker.snapshot(t) for t in self.tracker.tasks.values() if label in t.labels and not t.closed and not t.holder]
-        return sorted((h for h in shots if not h.blocked_by and not h.parked), key=lambda h: h.key)
+        return sorted((h for h in shots if not h.blocked_by and not h.parked), key=lambda h: (self.rank.get(h.key, 0), h.key))
 
     def claim(self, task: Held, holder: str, /) -> Claim:
         t = self.tracker.tasks[task.id]

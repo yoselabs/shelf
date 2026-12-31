@@ -43,7 +43,12 @@ def board(children: Iterable[Held]) -> Board:
         memo[h.key] = found
         return found
 
-    claimable, running, parked, waiting, stuck, done = ([] for _ in range(6))
+    claimable: list[Held] = []
+    running: list[Held] = []
+    parked: list[Held] = []
+    waiting: list[Held] = []
+    stuck: list[Held] = []
+    done: list[Held] = []
     for h in sorted(kids.values(), key=lambda t: t.key):
         if h.status == "closed":
             done.append(h)

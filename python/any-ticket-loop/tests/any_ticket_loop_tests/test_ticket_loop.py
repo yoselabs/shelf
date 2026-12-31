@@ -9,7 +9,7 @@ from any_ticket_loop.testing import FakeLanding
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from .rig import Rig
+    from any_ticket_loop.testing_rig import Rig
 
 
 def keys(rows: tuple[Row, ...]) -> list[str]:
@@ -284,6 +284,5 @@ def test_a_gone_outcome_reads_as_a_retryable_failure_with_its_reason(rig: Rig) -
 
 def test_the_tracker_order_decides_what_runs_first_not_the_task_key(rig: Rig) -> None:
     rig.tree({"a": (), "z": ()})
-    by_priority = [h for h in rig.kids() if h.key == "f:1/z"] + [h for h in rig.kids() if h.key == "f:1/a"]
-    rig.dispatch.ready = lambda _label: by_priority
+    rig.dispatch.rank = {"f:1/z": -1}
     assert rig.loop(slots=1).tick().started == ("f:1/z",)

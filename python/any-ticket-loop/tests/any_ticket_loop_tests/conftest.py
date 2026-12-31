@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import pytest
 
-from .rig import Rig, make_rig
+from any_ticket_loop.testing_rig import Rig, make_rig
 
 
 @pytest.fixture
