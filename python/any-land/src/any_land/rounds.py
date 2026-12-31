@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from subprocess import SubprocessError
 from typing import TYPE_CHECKING, assert_never
 
 from git_porcelain import RefMoved, RefUpdated, UpToDate
@@ -17,6 +18,7 @@ if TYPE_CHECKING:
 __all__ = ["merge_round"]
 
 _ATTEMPTS = 3
+_HOOK_FAULTS = (ArithmeticError, AttributeError, LookupError, OSError, RuntimeError, SubprocessError, TypeError, ValueError)
 _TRAILERS = "Feature: {feature}\nTask: {task}\nIntegrated-by: yose-integrate"
 
 
@@ -67,7 +69,7 @@ class _Round:
     def _spared(self, exempt: Exempt, base: str, head: str, paths: tuple[str, ...]) -> frozenset[str]:
         try:
             spared = exempt(self.work.clone, base, head, paths)
-        except Exception as exc:  # noqa: BLE001 - a faulty hook must keep every path held, and say so
+        except _HOOK_FAULTS as exc:
             self.emit("exempt_ignored", head=head, reason=f"the exempt hook raised {type(exc).__name__}: {exc}")
             return frozenset()
         names: frozenset[object] = spared if isinstance(spared, frozenset) else frozenset()
