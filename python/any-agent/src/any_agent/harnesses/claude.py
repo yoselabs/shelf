@@ -264,34 +264,33 @@ class ClaudeHarness(Quiet):
             self.evidence.model = answered
         u = msg.get("usage")
         if isinstance(u, dict):
-            if not answered.startswith("<") and raw.get("parent_tool_use_id") is None:
-                self.context_model = answered or self.context_model
-                self.evidence.context = (self.evidence.context or ContextUsage(compactions=0)).observe(
-                    context_input(u, "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
-                )
-            mid = opt_str(msg.get("id"))
-            if mid not in self.seen_usage:
-                self.seen_usage[mid] = len(self.evidence.steps)
-                self.evidence.steps.append(u)
-                self.evidence.requests += 1
-                cached = opt_int(u.get("cache_read_input_tokens")) or 0
-                out.append(
-                    ev.Tokens(
-                        context=self.evidence.context,
-                        in_=input_of(u),
-                        cached=cached,
-                        out=opt_int(u.get("output_tokens")),
-                        cache_write=opt_int(u.get("cache_creation_input_tokens")),
-                    )
-                )
-            else:
-                grown = self._grown(self.seen_usage[mid], u)
-                if grown:
-                    out.append(ev.Tokens(context=self.evidence.context, in_=0, cached=0, out=grown, cache_write=0))
+            out.extend(self._message_usage(raw, msg, answered, u))
         return out
 
+    def _message_usage(self, raw: dict[str, Json], msg: dict[str, Json], answered: str, u: dict[str, Json]) -> list[ev.HarnessEvent]:
+        if not answered.startswith("<") and raw.get("parent_tool_use_id") is None:
+            self.context_model = answered or self.context_model
+            self.evidence.context = (self.evidence.context or ContextUsage(compactions=0)).observe(
+                context_input(u, "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
+            )
+        mid = opt_str(msg.get("id"))
+        if mid in self.seen_usage:
+            grown = self._grown(self.seen_usage[mid], u)
+            return [ev.Tokens(context=self.evidence.context, in_=0, cached=0, out=grown, cache_write=0)] if grown else []
+        self.seen_usage[mid] = len(self.evidence.steps)
+        self.evidence.steps.append(u)
+        self.evidence.requests += 1
+        return [
+            ev.Tokens(
+                context=self.evidence.context,
+                in_=input_of(u),
+                cached=opt_int(u.get("cache_read_input_tokens")) or 0,
+                out=opt_int(u.get("output_tokens")),
+                cache_write=opt_int(u.get("cache_creation_input_tokens")),
+            )
+        ]
+
     def _grown(self, index: int, u: dict[str, Json]) -> int:
-        """Keep the highest count of each kind seen for one message: later snapshots of it carry the output so far."""
         before = self.evidence.steps[index]
         self.evidence.steps[index] = {**before, **{k: max(num(before.get(k)), num(u.get(k))) for k in STREAM_USAGE if k in u}}
         return int(num(self.evidence.steps[index].get("output_tokens")) - num(before.get("output_tokens")))

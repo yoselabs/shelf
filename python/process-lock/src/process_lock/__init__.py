@@ -7,16 +7,17 @@ import os
 import threading
 import time
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import TYPE_CHECKING, Self
 
 from stream_proc import alive, proc_start
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
-    from pathlib import Path
 
 _READ_BYTES = 65536
 _POLL = 0.05
+_PID_NAMESPACE = Path("/proc/self/ns/pid")
 
 
 @dataclass(frozen=True)
@@ -30,21 +31,13 @@ class Holder:
 
 
 def pid_namespace() -> str | None:
-    """The pid namespace this process is in, as a record can name it; None where the OS has none."""
-    try:
-        return os.readlink("/proc/self/ns/pid")
-    except OSError:
+    if not _PID_NAMESPACE.exists():
         return None
+    return str(_PID_NAMESPACE.readlink())
 
 
 def holder_alive(who: Holder) -> bool:
-    """Whether the recorded holder is still running, as far as this process can tell.
-
-    A holder recorded from another pid namespace (a sandboxed gate) wrote a pid that means nothing here: that number may name
-    some unrelated process, or none. The flock is the authority for such a holder, so it is never judged gone by its pid.
-    """
-    mine = pid_namespace()
-    if who.ns is not None and mine is not None and who.ns != mine:
+    if who.ns is not None and who.ns != pid_namespace():
         return True
     return alive(who.pid, who.start)
 

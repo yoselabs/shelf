@@ -57,7 +57,11 @@ def acquire(
     held: Held | None = None
     waited = False
     if request.priority:
-        ticket.write_text(json.dumps({"pid": os.getpid(), "ns": pid_namespace(), "created": time.time(), "seconds": 0, "background": False, "priority": True}))
+        ticket.write_text(
+            json.dumps(
+                {"pid": os.getpid(), "ns": pid_namespace(), "created": time.time(), "seconds": 0, "background": False, "priority": True}
+            )
+        )
     try:
         while True:
             attempt = _attempt(leases, request, ticket)

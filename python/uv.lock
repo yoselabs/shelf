@@ -280,7 +280,7 @@ wheels = [
 
 [[package]]
 name = "any-agent"
-version = "0.44.0"
+version = "0.44.1"
 source = { editable = "any-agent" }
 dependencies = [
     { name = "any-printable" },

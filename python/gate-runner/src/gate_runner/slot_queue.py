@@ -50,7 +50,6 @@ def read_ticket(path: Path) -> Ticket | InvalidTicket:
 
 
 def _waiting(row: Ticket, alive: Callable[[int], bool], namespace: str | None) -> bool:
-    # A pid written inside another pid namespace (a sandboxed gate) means nothing here: keep the ticket, its owner removes it.
     if row.ns is not None and namespace is not None and row.ns != namespace:
         return True
     return alive(row.pid)
@@ -60,7 +59,12 @@ def order(root: Path, *, now: float, alive: Callable[[int], bool], namespace: st
     ranked: list[tuple[tuple[float, ...], Path]] = []
     for path in sorted(root.glob("*.json")):
         row = read_ticket(path)
-        if isinstance(row, InvalidTicket) or row.pid <= 1 or not _waiting(row, alive, namespace) or not math.isfinite(row.created + row.seconds):
+        if (
+            isinstance(row, InvalidTicket)
+            or row.pid <= 1
+            or not _waiting(row, alive, namespace)
+            or not math.isfinite(row.created + row.seconds)
+        ):
             continue
         rank = (0.0, row.created, 0.0) if now - row.created >= MAX_AGE else (1.0 + row.background, row.seconds, row.created)
         ranked.append(((-1.0, row.created, 0.0) if row.priority else rank, path))
