@@ -231,7 +231,7 @@
   "noqa:S102 python/any-contract/tests/test_surface.py": 1,
   "noqa:S105 python/any-llm/src/any_llm/providers/claude_code_sdk.py": 1,
   "noqa:S108 python/any-agent/src/any_agent/harnesses/opencode_sandbox.py": 1,
-  "noqa:S310 python/blueprint/tests/test_tasks_board_port.py": 1,
+  "noqa:S310 python/any-tasks/tests/test_tasks_board_port.py": 1,
   "noqa:S310 python/tools/version_watch/version_watch.py": 2,
   "noqa:S311 python/any-plan/src/any_plan/sim.py": 1,
   "noqa:S314 python/mutation-prune/src/mutation_prune/runs.py": 1,

@@ -26,7 +26,7 @@ def test_missing_dependency_is_added_from_the_snapshot_and_locked_as_a_tag(
     path.write_text('[project]\nname = "app"\nversion = "0"\n')
     fix = add_shelf_dependency(ctx, package)
     assert fix is not None
-    where = [] if folder == "." else ["--directory", folder]
+    where: list[str] = [] if folder == "." else ["--directory", folder]
     reference = f"{package} @ git+https://github.com/yoselabs/shelf@blueprint-v9#subdirectory=python/{package}"
     assert fix.commands == [["uv", "add", *where, "--group", "dev", reference]]
     assert fix.after == [["uv", "lock", *where]]

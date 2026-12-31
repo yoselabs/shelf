@@ -23,7 +23,6 @@ _SCOPE = ("{member}/src/**/*.py", "tools/**/*.py")
 _KILL_ALLOWED = {
     **rows(
         "kept: standalone consumer hook cannot import stream-proc; detached worker kills each transport group on its bounded timeout",
-        "blueprint/src/blueprint/task_sync.py",
         "any-tasks/src/any_tasks/sync.py",
     ),
     **rows(
@@ -51,7 +50,6 @@ _KILL_ALLOWED = {
 _UNBOUNDED_ALLOWED = {
     **rows(
         "kept: standalone hook Popen detaches a three-attempt worker; each transport uses communicate(timeout) and kills its group",
-        "blueprint/src/blueprint/task_sync.py",
         "any-tasks/src/any_tasks/sync.py",
     ),
     **rows(

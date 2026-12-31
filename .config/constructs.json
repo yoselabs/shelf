@@ -291,7 +291,7 @@
   "test-skip python/blueprint/tests/test_render_tasks_board.py": 1,
   "test-skip python/blueprint/tests/test_secrets.py": 1,
   "test-skip python/blueprint/tests/test_stack_roots.py": 4,
-  "test-skip python/blueprint/tests/test_tasks_board_port.py": 2,
+  "test-skip python/any-tasks/tests/test_tasks_board_port.py": 2,
   "test-skip python/blueprint/tests/test_two_codebase_layout.py": 1,
   "test-skip python/blueprint/tests/test_workflows_gate.py": 1,
   "test-skip python/gate-runner-python/tests/test_pytest_stages.py": 1,

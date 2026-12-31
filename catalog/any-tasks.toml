@@ -6,4 +6,4 @@ capability = "Serve a live local beads task board and schedule bounded detached 
 implementation = "ours"
 status = "candidate"
 owner = "yoselabs"
-notes = "Extracted 2026-12-31 from blueprint tasks_board and task_sync. Blueprint retains its own copies in step 1. Includes bundled CSS/JS, per-worktree board ports and bounded detached sync; POSIX only. No release tag created."
+notes = "Extracted 2026-12-31 from blueprint tasks_board and task_sync. Blueprint forwards its public task entry points to any-tasks; no implementation copy remains. Includes bundled CSS/JS, per-worktree board ports and bounded detached sync; POSIX only. No release tag created."

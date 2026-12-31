@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from blueprint import shelf_snapshot, shelf_sources
 from blueprint.fix import Fix
 from blueprint.shelf_dependency import has_dependency
+from blueprint.tools import uv
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -19,7 +20,7 @@ def _shelf_pin_as_tag(name: str, tag: str) -> Callable[[str], str]:
 
 
 def add_shelf_dependency(ctx: Context, package: str) -> Fix | None:
-    pyproject, folder = ctx.py("pyproject.toml"), ctx.py_folder()
+    pyproject, folder = ctx.py(uv.PROJECT), ctx.py_folder()
     if not (ctx.repo / pyproject).is_file() or has_dependency(ctx, pyproject, package):
         return None
     tag = shelf_sources.snapshot_tag()
@@ -27,7 +28,7 @@ def add_shelf_dependency(ctx: Context, package: str) -> Fix | None:
     directory = shelf_snapshot.subdirectory(package)
     reference = f"{package} @ git+{shelf_sources.canonical_url()}@{tag}#subdirectory={directory}"
     return Fix(
-        commands=[["uv", "add", *where, "--group", "dev", reference]],
+        commands=[[*uv.ADD, *where, "--group", "dev", reference]],
         edits={pyproject: _shelf_pin_as_tag(package, tag)},
-        after=[["uv", "lock", *where]],
+        after=[[*uv.LOCK_COMMAND, *where]],
     )

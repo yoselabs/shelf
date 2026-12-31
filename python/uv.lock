@@ -2339,6 +2339,7 @@ version = "0.57.0"
 source = { editable = "blueprint" }
 dependencies = [
     { name = "any-knowledge" },
+    { name = "any-tasks" },
     { name = "ast-grep-cli" },
     { name = "child-env" },
     { name = "content-digest" },
@@ -2362,6 +2363,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "any-knowledge", editable = "any-knowledge" },
+    { name = "any-tasks", editable = "any-tasks" },
     { name = "ast-grep-cli", specifier = "==0.51.4" },
     { name = "child-env", editable = "child-env" },
     { name = "content-digest", editable = "content-digest" },

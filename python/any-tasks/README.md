@@ -20,4 +20,4 @@ databases; concurrent requests share a worker for the resolved database. `--time
 and `--backoff` defaults to 2 seconds (maximum 5). `--status` reports pending or failed syncs. Status aliases and runtime
 files retain blueprint's names so the extracted program reaches the same state.
 
-Extracted from blueprint on 2026-12-31. Candidate, version 0.1.0; blueprint keeps its own implementations in this step.
+Extracted from blueprint on 2026-12-31. Candidate, version 0.1.0; blueprint forwards its public task entry points here.

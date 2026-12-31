@@ -8,6 +8,7 @@ requires-python = ">=3.12"
 license = "Apache-2.0"
 
 dependencies = [
+    "any-tasks>=0.1.0,<1",
     "any-knowledge>=0.13.0,<1",
     "ast-grep-cli==0.51.4",
     "child-env>=0.5.0,<1",
@@ -22,6 +23,7 @@ dependencies = [
 blueprint = "blueprint.__main__:main"
 
 [tool.uv.sources]
+any-tasks = { workspace = true }
 any-knowledge = { workspace = true }
 child-env = { workspace = true }
 content-digest = { workspace = true }

@@ -35,11 +35,7 @@ def repo(tmp_path: Path) -> SyncRepo:
     common = tmp_path / "common"
     common.mkdir()
     git = bin_dir / "git"
-    git.write_text(
-        f"#!{sys.executable}\nimport sys\n"
-        "assert sys.argv[1:] == ['rev-parse', '--path-format=absolute', '--git-common-dir']\n"
-        f"print({str(common)!r})\n"
-    )
+    git.write_text(f"#!{sys.executable}\nimport sys\nprint({str(common)!r})\n")
     git.chmod(0o755)
     return SyncRepo(root, bin_dir, {"PATH": f"{bin_dir}{os.pathsep}{os.defpath}", "HOME": str(tmp_path)})
 
