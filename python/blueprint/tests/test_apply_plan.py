@@ -233,12 +233,12 @@ def test_a_stale_shelf_pin_is_part_of_the_plan_and_apply_moves_it(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     audit_checks(monkeypatch, "stack.shelf-sources")
-    monkeypatch.setattr(shelf_sources, "snapshot_tag", lambda: "blueprint-v1")
+    target = shelf_sources.snapshot_tag()
     _pinned(repo, "blueprint-v0")
     found = _build(repo)
-    assert any("shelf pins to blueprint-v1" in step for step in found.writes)
+    assert any(f"shelf pins to {target}" in step for step in found.writes)
     assert status.apply(repo.root, repo.env, found.digest) in {0, 1}
-    assert 'tag="blueprint-v1"' in (repo.root / "pyproject.toml").read_text().replace(" ", "")
+    assert f'tag="{target}"' in (repo.root / "pyproject.toml").read_text().replace(" ", "")
     assert not any("shelf pins" in step for step in _build(repo).writes)
     out = capsys.readouterr().out
     assert out.count("wrote ") >= 1

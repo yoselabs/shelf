@@ -3,6 +3,7 @@ from __future__ import annotations
 import os
 from contextlib import contextmanager
 from contextvars import ContextVar
+from dataclasses import dataclass, field
 from fnmatch import fnmatch
 from pathlib import Path
 from typing import TYPE_CHECKING, cast
@@ -12,7 +13,6 @@ from blueprint import reads
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator
 
-    from blueprint.listing import FileListing
 
 SKIP_DIRS = frozenset(
     {
@@ -70,6 +70,18 @@ def repository_root(path: Path) -> Path:
 
 _Folder = tuple[Path, str, int, list[str]]
 _TREES: ContextVar[dict[Path, list[_Folder]] | None] = ContextVar("blueprint_trees", default=None)
+
+
+@dataclass(frozen=True)
+class FileListing:
+    tracked: tuple[str, ...]
+    untracked: tuple[str, ...]
+    modes: dict[str, str]
+    blobs: dict[str, str] = field(default_factory=dict)
+
+    @property
+    def visible(self) -> tuple[str, ...]:
+        return self.tracked + self.untracked
 
 
 _LISTINGS: ContextVar[dict[Path, FileListing | None] | None] = ContextVar("blueprint_listings", default=None)

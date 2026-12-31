@@ -44,12 +44,11 @@ def inputs(repo: Path, files: list[str], conftest: str) -> list[dict[str, object
 def check(repo: Path, files: list[str], *, conftest: str = "conftest") -> subprocess.CompletedProcess[str]:
     data = inputs(repo, files, conftest)
     policy = Path(__file__).parent / "recipes/compose_policy.rego"
-    return stream_proc.completed(
+    return stream_proc.completed_text(
         [conftest, "test", "--policy", str(policy), "--parser", "json", "-"],
         input=json.dumps({"blueprint_files": data}),
         cwd=repo,
         capture_output=True,
-        text=True,
         check=False,
         timeout=30,
     )

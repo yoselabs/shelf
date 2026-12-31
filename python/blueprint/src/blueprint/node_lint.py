@@ -29,8 +29,8 @@ def _report(
     tool: str, repo: Path, folder: Path, argv: list[str], parse: Callable[[str], list[tuple[str, str, int, str]]]
 ) -> findings.Found:
     try:
-        done = stream_proc.completed(
-            argv, cwd=folder, capture_output=True, text=True, errors="replace", check=False, timeout=_TIMEOUT
+        done = stream_proc.completed_text(
+            argv, cwd=folder, capture_output=True, errors="replace", check=False, timeout=_TIMEOUT
         )  # lossy-ok: display
     except FileNotFoundError:
         return findings.Found(tool, {}, failed=f"{argv[0]} is not installed -- run just tools")

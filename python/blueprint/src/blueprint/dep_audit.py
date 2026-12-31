@@ -78,13 +78,13 @@ class Offline:
 
 def audit(repo: Path) -> dict[str, object] | Offline:
     export = ["uv", "export", "--frozen", "--no-hashes", "--all-packages", "--no-emit-workspace", "--quiet"]
-    locked = stream_proc.completed(export, cwd=repo, capture_output=True, text=True, check=True, timeout=TIMEOUT).stdout
+    locked = stream_proc.completed_text(export, cwd=repo, capture_output=True, check=True, timeout=TIMEOUT).stdout
     with tempfile.TemporaryDirectory() as tmp:
         req = Path(tmp) / "requirements.txt"
         req.write_text(locked, encoding="utf-8")
         cmd = ["uv", "run", "pip-audit", "-r", str(req), "--no-deps", "--disable-pip", "--format", "json"]
         try:
-            done = stream_proc.completed(cmd, cwd=repo, capture_output=True, text=True, check=False, timeout=TIMEOUT)
+            done = stream_proc.completed_text(cmd, cwd=repo, capture_output=True, check=False, timeout=TIMEOUT)
         except subprocess.TimeoutExpired:
             return Offline("pip-audit timed out")
         if "Failed to spawn" in done.stderr:
@@ -98,11 +98,10 @@ def audit(repo: Path) -> dict[str, object] | Offline:
 
 
 def mark_unjudged(repo: Path, reason: str) -> None:
-    found = stream_proc.completed(
+    found = stream_proc.completed_text(
         ["git", "rev-parse", "--path-format=absolute", "--git-path", "gate-unjudged"],
         cwd=repo,
         capture_output=True,
-        text=True,
         check=False,
         timeout=60,
     )

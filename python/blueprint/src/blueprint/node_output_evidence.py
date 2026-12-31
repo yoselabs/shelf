@@ -11,6 +11,7 @@ from typing import TYPE_CHECKING
 from blueprint import config, node_output_candidates, toml_spans
 from blueprint.config_at import git_lines
 from blueprint.profile import load_state
+from blueprint.tools import node_commands
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -30,14 +31,16 @@ class Evidence:
     problem: str = ""
 
 
-def _owner(repo: Path, producer: str) -> str | None:
+def _bundle_owner(repo: Path, producer: str) -> str | None:
     modules = [
-        m.path for m in load_state(repo).modules if m.stack == "node" and (m.path in {".", producer} or producer.startswith(f"{m.path}/"))
+        m.path
+        for m in load_state(repo).modules
+        if m.stack == node_commands.LANGUAGE and (m.path in {".", producer} or producer.startswith(f"{m.path}/"))
     ]
     if modules:
         return max(modules, key=len)
     folder = PurePosixPath(producer)
-    return next((p.as_posix() for p in (folder, *folder.parents) if (repo / p / "pnpm-lock.yaml").is_file()), None)
+    return next((p.as_posix() for p in (folder, *folder.parents) if (repo / p / node_commands.LOCKFILE).is_file()), None)
 
 
 def _location_problem(repo: Path, output: str, producer: str) -> str:
@@ -108,7 +111,7 @@ def _bundle_problem(repo: Path, output: str) -> str:
 def discover(repo: Path) -> tuple[Evidence, ...]:
     found: list[Evidence] = []
     for candidate in node_output_candidates.discover(repo):
-        owner = _owner(repo, candidate.producer)
+        owner = _bundle_owner(repo, candidate.producer)
         if owner is None:
             continue
         problem = _location_problem(repo, candidate.output, candidate.producer) or _bundle_problem(repo, candidate.output)
@@ -121,7 +124,10 @@ def discover(repo: Path) -> tuple[Evidence, ...]:
 def _unambiguous(evidence: Evidence, found: list[Evidence]) -> Evidence:
     outputs = {e.output for e in found if e.module == evidence.module and not e.problem}
     if len(outputs) > 1:
-        return replace(evidence, problem=f"node module {evidence.module} has multiple candidate outputs; cannot declare one build folder")
+        return replace(
+            evidence,
+            problem=f"{node_commands.LANGUAGE} module {evidence.module} has multiple candidate outputs; cannot declare one build folder",
+        )
     return evidence
 
 
@@ -130,7 +136,7 @@ def proved(repo: Path) -> tuple[str, ...]:
 
 
 def pending(repo: Path) -> tuple[Evidence, ...]:
-    held = {m.path: m.build for m in load_state(repo).modules if m.stack == "node"}
+    held = {m.path: m.build for m in load_state(repo).modules if m.stack == node_commands.LANGUAGE}
     candidates = [e for e in discover(repo) if not e.problem and not held.get(e.module)]
     unique = {e.module: e for e in candidates if len({c.output for c in candidates if c.module == e.module}) == 1}
     return tuple(unique.values())
@@ -138,14 +144,15 @@ def pending(repo: Path) -> tuple[Evidence, ...]:
 
 def plan(repo: Path) -> list[str]:
     declarations = [
-        f'declare build = "{e.output}" on node module {e.module}; preserve committed hashed bundle linked from HTML ({e.reason})'
+        f'declare build = "{e.output}" on {node_commands.LANGUAGE} module {e.module}; '
+        f"preserve committed hashed bundle linked from HTML ({e.reason})"
         for e in pending(repo)
     ]
     refused = [f"refuse build declaration {e.output}: {e.problem} ({e.reason})" for e in discover(repo) if e.problem]
     return [*declarations, *refused]
 
 
-def _declare(text: str, evidence: Evidence) -> str:
+def _declare_output(text: str, evidence: Evidence) -> str:
     tokens = toml_spans.lex(text)
     headers = toml_spans.headers(tokens)
     for i, (at, table, array) in enumerate(headers):
@@ -154,7 +161,7 @@ def _declare(text: str, evidence: Evidence) -> str:
         start = tokens[at].start
         end = tokens[headers[i + 1][0]].start if i + 1 < len(headers) else len(text)
         module = tomllib.loads(text[start:end])["module"][0]
-        if module.get("path") == evidence.module and module.get("stack") == "node":
+        if module.get("path") == evidence.module and module.get("stack") == node_commands.LANGUAGE:
             line = text.index("\n", start) + 1
             return f"{text[:line]}build = {json.dumps(evidence.output)}\n{text[line:]}"
     return _inline_declaration(text, evidence)
@@ -162,10 +169,13 @@ def _declare(text: str, evidence: Evidence) -> str:
 
 def _inline_declaration(text: str, evidence: Evidence) -> str:
     for i, module in enumerate(tomllib.loads(text).get("module", [])):
-        if module.get("path") == evidence.module and module.get("stack") == "node":
+        if module.get("path") == evidence.module and module.get("stack") == node_commands.LANGUAGE:
             _, end = toml_spans.Spans(text).ranges["module", i][0]
             return f"{text[: end - 1]}, build = {json.dumps(evidence.output)}{text[end - 1 :]}"
-    return f'{text}\n[[module]]\npath = {json.dumps(evidence.module)}\nstack = "node"\nbuild = {json.dumps(evidence.output)}\n'
+    return (
+        f"{text}\n[[module]]\npath = {json.dumps(evidence.module)}\n"
+        f"stack = {json.dumps(node_commands.LANGUAGE)}\nbuild = {json.dumps(evidence.output)}\n"
+    )
 
 
 def write(repo: Path) -> list[str]:
@@ -176,7 +186,7 @@ def write(repo: Path) -> list[str]:
     path = repo / name
     text = path.read_text(encoding="utf-8") if path.is_file() else ""
     for evidence in changes:
-        text = _declare(text, evidence)
+        text = _declare_output(text, evidence)
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
     return [name]

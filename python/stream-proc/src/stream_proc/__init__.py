@@ -1,5 +1,5 @@
 from stream_proc.capture import Captured, capture, run_inherited
-from stream_proc.completed import completed
+from stream_proc.completed import completed, completed_text
 from stream_proc.detach import Detached, spawn_detached
 from stream_proc.errors import StreamProcError
 from stream_proc.hold import MeasuredPopen, TermHold, peak_bytes, popen_held
@@ -42,6 +42,7 @@ __all__ = [
     "alive",
     "capture",
     "completed",
+    "completed_text",
     "current_boot",
     "descendants",
     "group_alive",

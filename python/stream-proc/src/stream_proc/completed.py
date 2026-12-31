@@ -1,13 +1,14 @@
 from __future__ import annotations
 
+import locale
 import signal
 import subprocess
 import threading
 from contextlib import contextmanager
-from typing import IO, TYPE_CHECKING, Literal, TypedDict, Unpack, cast, overload
+from typing import IO, TYPE_CHECKING, Literal, TypedDict, Unpack
 
 from stream_proc.errors import StreamProcError
-from stream_proc.hold import TermHold, popen_held
+from stream_proc.hold import TermHold
 from stream_proc.tree import stop_tree_report
 
 if TYPE_CHECKING:
@@ -43,55 +44,70 @@ class _Options(TypedDict, total=False):
     stdout: int | IO[bytes] | IO[str] | None
     stderr: int | IO[bytes] | IO[str] | None
     shell: bool
-    encoding: str | None
-    errors: str | None
     start_new_session: bool
     close_fds: bool
 
 
-@overload
-def completed(
-    args: Sequence[str] | str,
-    *,
-    text: Literal[True],
-    **options: Unpack[_Options],
-) -> subprocess.CompletedProcess[str]: ...
-
-
-@overload
-def completed(
-    args: Sequence[str] | str,
-    *,
-    text: Literal[False] = False,
-    **options: Unpack[_Options],
-) -> subprocess.CompletedProcess[bytes]: ...
-
-
-@overload
-def completed(
-    args: Sequence[str] | str,
-    *,
-    text: bool,
-    **options: Unpack[_Options],
-) -> subprocess.CompletedProcess[str] | subprocess.CompletedProcess[bytes]: ...
+class _TextOptions(_Options, total=False):
+    encoding: str | None
+    errors: str | None
 
 
 def completed(
     args: Sequence[str] | str,
-    *,
-    text: bool = False,
     **options: Unpack[_Options],
-) -> subprocess.CompletedProcess[str] | subprocess.CompletedProcess[bytes]:
+) -> subprocess.CompletedProcess[bytes]:
     with _default_term():
-        return _completed(args, text=text, **options)
+        return _completed(args, **options)
+
+
+def completed_text(args: Sequence[str] | str, **options: Unpack[_TextOptions]) -> subprocess.CompletedProcess[str]:
+    encoding = options.pop("encoding", None) or locale.getpreferredencoding(do_setlocale=False)
+    errors = options.pop("errors", None) or "strict"
+    check = options.pop("check", False)
+    data = options.get("input")
+    if isinstance(data, str):
+        options["input"] = data.encode(encoding, errors)
+    binary_options: _Options = options
+    done = completed(args, **binary_options)
+    decoded = subprocess.CompletedProcess(
+        done.args,
+        done.returncode,
+        _decoded(done.stdout, encoding, errors),
+        _decoded(done.stderr, encoding, errors),
+    )
+    if check:
+        decoded.check_returncode()
+    return decoded
+
+
+def _decoded(data: bytes | None, encoding: str, errors: str) -> str | None:
+    return None if data is None else data.decode(encoding, errors).replace("\r\n", "\n").replace("\r", "\n")
+
+
+class _CommandTree:
+    def __init__(self, child: subprocess.Popen[bytes] | subprocess.Popen[str]) -> None:
+        self.child = child
+
+    def __enter__(self) -> None:
+        return
+
+    def __exit__(self, kind: type[BaseException] | None, error: BaseException | None, _trace: object) -> Literal[False]:
+        if error is not None:
+            with TermHold() as cancellation:
+                report = stop_tree_report(self.child)
+                cancellation.replay()
+            if report.error or report.survivors:
+                message = f"process tree cleanup failed: {report}"
+                group = "command and cleanup failed"
+                raise BaseExceptionGroup(group, [error, StreamProcError(message)]) from None
+        return False
 
 
 def _completed(
     args: Sequence[str] | str,
-    *,
-    text: bool,
     **options: Unpack[_Options],
-) -> subprocess.CompletedProcess[str] | subprocess.CompletedProcess[bytes]:
+) -> subprocess.CompletedProcess[bytes]:
     input_data = options.pop("input", None)
     capture_output = options.pop("capture_output", False)
     check = options.pop("check", False)
@@ -106,20 +122,25 @@ def _completed(
             message = "stdout and stderr arguments may not be used with capture_output"
             raise ValueError(message)
         options.update(stdout=subprocess.PIPE, stderr=subprocess.PIPE)
-    options["start_new_session"] = True
-    child, hold = popen_held(args, text=text, **options)
+    if isinstance(input_data, str):
+        message = "binary input must be bytes"
+        raise TypeError(message)
+    with TermHold() as hold:
+        child = subprocess.Popen(
+            args,
+            stdin=options.get("stdin"),
+            stdout=options.get("stdout"),
+            stderr=options.get("stderr"),
+            cwd=options.get("cwd"),
+            env=options.get("env"),
+            shell=options.get("shell", False),
+            start_new_session=True,
+            close_fds=options.get("close_fds", True),
+        )
     try:
-        hold.replay()
-        out, err = child.communicate(cast("bytes | None", input_data), timeout=timeout)
-    except BaseException as error:
-        with TermHold() as cancellation:
-            report = stop_tree_report(child)
-            cancellation.replay()
-        if report.error or report.survivors:
-            message = f"process tree cleanup failed: {report}"
-            group = "command and cleanup failed"
-            raise BaseExceptionGroup(group, [error, StreamProcError(message)]) from None
-        raise
+        with _CommandTree(child):
+            hold.replay()
+            out, err = child.communicate(input_data, timeout=timeout)
     finally:
         for pipe in (child.stdin, child.stdout, child.stderr):
             if pipe is not None:
@@ -127,4 +148,4 @@ def _completed(
     done = subprocess.CompletedProcess(args, child.wait(), out, err)
     if check:
         done.check_returncode()
-    return cast("subprocess.CompletedProcess[str] | subprocess.CompletedProcess[bytes]", done)
+    return done

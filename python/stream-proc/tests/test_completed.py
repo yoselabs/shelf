@@ -7,7 +7,7 @@ import sys
 from typing import TYPE_CHECKING
 
 import pytest
-from stream_proc import alive, completed
+from stream_proc import alive, completed, completed_text
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -32,7 +32,7 @@ def test_cancellation_stops_a_grandchild_that_started_its_own_session(tmp_path: 
     try:
         expected = {"timeout": subprocess.TimeoutExpired, "interrupt": KeyboardInterrupt, "terminate": SystemExit}[cancellation]
         with pytest.raises(expected) as caught:
-            completed([sys.executable, "-c", code], capture_output=True, text=True, timeout=10)
+            completed_text([sys.executable, "-c", code], capture_output=True, timeout=10)
         assert signal.getsignal(signal.SIGTERM) == signal.SIG_DFL
         if cancellation == "terminate":
             assert isinstance(caught.value, SystemExit)
@@ -50,11 +50,10 @@ def test_cancellation_stops_a_grandchild_that_started_its_own_session(tmp_path: 
 
 @pytest.mark.parametrize("text", [False, True])
 def test_completed_preserves_input_output_and_exit_status(*, text: bool) -> None:
-    done = completed(
+    done = (completed_text if text else completed)(
         [sys.executable, "-c", "import sys; sys.stdout.write(sys.stdin.read()); sys.stderr.write('err'); sys.exit(7)"],
         input="hello" if text else b"hello",
         capture_output=True,
-        text=text,
         timeout=10,
     )
     assert done.returncode == 7
@@ -68,6 +67,6 @@ def test_inherited_output_and_checked_exit_keep_subprocess_semantics(capfd: pyte
     assert done.stdout is None
     assert capfd.readouterr().out == "inherited\n"
     with pytest.raises(subprocess.CalledProcessError) as caught:
-        completed([sys.executable, "-c", "print('failed'); raise SystemExit(7)"], capture_output=True, text=True, check=True, timeout=10)
+        completed_text([sys.executable, "-c", "print('failed'); raise SystemExit(7)"], capture_output=True, check=True, timeout=10)
     assert caught.value.returncode == 7
     assert caught.value.stdout == "failed\n"

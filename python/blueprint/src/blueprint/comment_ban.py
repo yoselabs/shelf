@@ -121,6 +121,12 @@ def _sgconfig(targets: dict[str, str]) -> str:
 
 def _marked_hit(found: _Match, markers: Sequence[re.Pattern[str]]) -> Hit | None:
     rule, text = found.get("ruleId", ""), found["text"]
+    if (
+        rule.endswith("no-comment")
+        and PurePosixPath(found["file"]).suffix in {".js", ".jsx", ".mjs", ".cjs"}
+        and comment_directives.whole(text, comment_directives.RULES.directives)
+    ):
+        return None
     hit = _hit(found, rule, found.get("message", ""))
     if not (rule.endswith(_COMMENT_RULES) and text.startswith("#")):
         return hit

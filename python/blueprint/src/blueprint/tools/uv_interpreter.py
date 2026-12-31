@@ -38,7 +38,7 @@ def of_the_repo(repo: Path, refused: str) -> Interpreter:
     if not wanted:
         message = f"{refused}, and the repository names no Python version"
         raise ValueError(message)
-    found = stream_proc.completed(["uv", "python", "find", wanted], cwd=repo, capture_output=True, text=True, check=False, timeout=_TIMEOUT)
+    found = stream_proc.completed_text(["uv", "python", "find", wanted], cwd=repo, capture_output=True, check=False, timeout=_TIMEOUT)
     if found.returncode:
         message = f"{refused}, and uv finds no Python {wanted}"
         raise ValueError(message)

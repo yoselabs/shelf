@@ -4,7 +4,6 @@ import os
 import shutil
 import subprocess
 from contextlib import nullcontext
-from types import SimpleNamespace
 from typing import TYPE_CHECKING
 
 import pytest
@@ -55,13 +54,29 @@ def test_starter_environment_passes_only_credential_free_proxies(name: str, valu
 
 
 def test_replay_starter_uses_the_filtered_environment(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
-    found = SimpleNamespace(path=tmp_path / "shelf")
+    found = consumer_replay.Candidate(tmp_path / "shelf", "sha", "0", "tag")
     monkeypatch.setenv("FAKE_SECRET_TOKEN", "secret")
     monkeypatch.setenv("HOME", str(tmp_path))
-    monkeypatch.setattr(consumer_replay.signal, "signal", lambda *_args: None)
-    monkeypatch.setattr(consumer_replay.replay_scratch, "scratch", lambda: nullcontext(str(tmp_path)))
-    monkeypatch.setattr(consumer_replay, "candidate", lambda *_args: nullcontext(found))
-    monkeypatch.setattr(consumer_replay, "real_commands", lambda: SimpleNamespace(engine=lambda _found: ("blueprint",)))
+
+    def ignore_signal(*_args: object) -> None:
+        return
+
+    def scratch() -> nullcontext[str]:
+        return nullcontext(str(tmp_path))
+
+    def candidate(*_args: object) -> nullcontext[consumer_replay.Candidate]:
+        return nullcontext(found)
+
+    def engine(_found: consumer_replay.Candidate) -> tuple[str, ...]:
+        return ("blueprint",)
+
+    def commands() -> consumer_replay.Commands:
+        return consumer_replay.Commands(engine, ())
+
+    monkeypatch.setattr(consumer_replay.signal, "signal", ignore_signal)
+    monkeypatch.setattr(consumer_replay.replay_scratch, "scratch", scratch)
+    monkeypatch.setattr(consumer_replay, "candidate", candidate)
+    monkeypatch.setattr(consumer_replay, "real_commands", commands)
 
     def start(_repo: Path, _engine: object, env: dict[str, str]) -> None:
         assert shutil.which("git", path=env["PATH"])

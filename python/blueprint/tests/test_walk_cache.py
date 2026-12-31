@@ -6,9 +6,9 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
-import stream_proc
 from hypothesis import HealthCheck, given, settings
 from hypothesis import strategies as st
+from stream_proc.testing import popen_from_run
 
 from blueprint import escape_ledger, floor, init, listing, model, projects, stack_manifests
 
@@ -146,7 +146,11 @@ def test_adoption_judgements_share_scans_only_until_the_next_edit(repo: Repo, mo
 
     monkeypatch.setattr(os, "walk", walking)
     monkeypatch.setattr(subprocess, "run", running)
-    monkeypatch.setattr(stream_proc, "completed", running)
+
+    def running_text(argv: list[str], **kwargs: object) -> subprocess.CompletedProcess[str]:
+        return running(argv, **{**kwargs, "text": True})
+
+    monkeypatch.setattr(subprocess, "Popen", popen_from_run(running_text))
     before = judged()
     assert scans.count(repo.root) == 1
     assert len(listings) == 1

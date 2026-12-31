@@ -35,7 +35,7 @@ def _formatted(repo: Path, rel: str, text: bytes, env: Mapping[str, str]) -> byt
             [*argv, f"--stdin-file-path={repo / rel}"], input=text, cwd=where, env=dict(env), capture_output=True, check=False, timeout=1800
         )
         if done.returncode:
-            message = f"cannot format base {rel}: {done.stderr.decode(errors='replace')}"
+            message = f"cannot format base {rel}: {done.stderr.decode()}"
             raise ValueError(message)
         return done.stdout
 

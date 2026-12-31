@@ -61,7 +61,6 @@ _UNBOUNDED_ALLOWED = {
         "kept: the run wrapper waits on an arbitrary user command, a deadline would kill it",
         "any-lease/src/any_lease/__main__.py",
     ),
-    **rows("kept: runs the repo's whole test suite, which has no fixed duration", "blueprint/src/blueprint/gate_test.py"),
 }
 
 

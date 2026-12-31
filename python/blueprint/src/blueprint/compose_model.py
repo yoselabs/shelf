@@ -34,7 +34,7 @@ def table(value: object) -> Document:
 def parse(repo: Path, files: list[str], conftest: str = "conftest") -> dict[str, Document]:
     if not files:
         return {}
-    done = stream_proc.completed([conftest, "parse", "--combine", *files], cwd=repo, capture_output=True, text=True, check=True, timeout=30)
+    done = stream_proc.completed_text([conftest, "parse", "--combine", *files], cwd=repo, capture_output=True, check=True, timeout=30)
     return {str(row["path"]): table(row["contents"]) for row in json.loads(done.stdout)}
 
 

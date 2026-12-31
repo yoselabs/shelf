@@ -35,7 +35,7 @@ def capture(argv: Sequence[str], *, cwd: Path, env: Mapping[str, str]) -> subpro
     return _announced(
         argv,
         cwd,
-        lambda: stream_proc.completed(argv, cwd=cwd, env=dict(env), capture_output=True, text=True, check=False, timeout=LIMIT),
+        lambda: stream_proc.completed_text(argv, cwd=cwd, env=dict(env), capture_output=True, check=False, timeout=LIMIT),
     )
 
 
@@ -43,5 +43,5 @@ def attached(argv: Sequence[str], *, cwd: Path, env: Mapping[str, str]) -> subpr
     return _announced(
         argv,
         cwd,
-        lambda: stream_proc.completed(argv, cwd=cwd, env=dict(env), text=True, check=False, timeout=LIMIT),
+        lambda: stream_proc.completed_text(argv, cwd=cwd, env=dict(env), check=False, timeout=LIMIT),
     )

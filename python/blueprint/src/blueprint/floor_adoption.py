@@ -208,8 +208,8 @@ def _rebuild(repo: Path) -> str:
     for module in built:
         if git_lines(repo, "ls-files", "-z", "--", module.build):
             continue
-        changed = stream_proc.completed(
-            ["git", "status", "--porcelain", "--", module.path], cwd=repo, capture_output=True, text=True, check=False, timeout=_TIMEOUT
+        changed = stream_proc.completed_text(
+            ["git", "status", "--porcelain", "--", module.path], cwd=repo, capture_output=True, check=False, timeout=_TIMEOUT
         )
         if changed.stdout.strip() and (error := _ran(repo / module.path, node_commands.BUILD)):
             return error
@@ -217,7 +217,7 @@ def _rebuild(repo: Path) -> str:
 
 
 def _ran(where: Path, argv: tuple[str, ...]) -> str:
-    done = stream_proc.completed(list(argv), cwd=where, capture_output=True, text=True, check=False, timeout=_TIMEOUT)
+    done = stream_proc.completed_text(list(argv), cwd=where, capture_output=True, check=False, timeout=_TIMEOUT)
     return "" if done.returncode == 0 else f"`{' '.join(argv)}` failed in {where.name}: {(done.stdout + done.stderr).strip()[-_SHOWN:]}"
 
 

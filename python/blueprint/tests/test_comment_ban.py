@@ -118,20 +118,59 @@ def test_the_other_languages(repo: Repo, name: str, text: str, rules: list[str])
     assert _rules(repo, name, text) == rules
 
 
+@pytest.mark.parametrize(
+    "annotation",
+    [
+        "/** @type {number} */",
+        "/** @typedef {Object} Settings */",
+        "/** @param {string} name The name. */",
+        "/** @template T */",
+        "/** Handles a name.\n * @param {string} name\n */",
+        "// @ts-check",
+        "// @ts-expect-error",
+        "// @vitest-environment jsdom",
+        "/** @jsx h */",
+        "/** @jsxFrag Fragment */",
+        "/** @jsxImportSource preact */",
+        "/** @jsxRuntime automatic */",
+        '/* webpackChunkName: "settings" */',
+        "/* @vite-ignore */",
+        "//# sourceMappingURL=config.js.map",
+        "/*! Copyright the authors */",
+        "/** @license MIT */",
+        "/** Copyright the authors.\n * @license MIT\n */",
+    ],
+)
+def test_tool_read_javascript_comments_survive_beside_rejected_prose(repo: Repo, annotation: str) -> None:
+    name = "config.js"
+    assert comment_directives.whole(annotation, comment_directives.RULES.directives)
+    source = annotation + "\n// ordinary prose\nexport const value = 1;\n"
+    assert _rules(repo, name, source) == ["tsx-no-comment"]
+    comment_ban.fix(repo.root, comment_sources.code(repo.root), records_published=True)
+    assert (repo.root / name).read_text() == annotation + "\nexport const value = 1;\n"
+    assert comment_ban.judge(repo.root, [name]) == 0
+
+
+def test_typescript_prose_jsdoc_is_still_removed(repo: Repo) -> None:
+    assert _rules(repo, "config.ts", "/** Explains the code. */\nexport const value = 1;\n") == ["ts-no-comment"]
+    comment_ban.fix(repo.root, comment_sources.code(repo.root), records_published=True)
+    assert (repo.root / "config.ts").read_text() == "export const value = 1;\n"
+
+
 @pytest.mark.parametrize("name", ["config.js", "config.jsx", "config.mjs", ".dependency-cruiser.cjs"])
 @pytest.mark.parametrize(
     ("annotation", "kept"),
     [
         ("/** @type {import('dependency-cruiser').IConfiguration} */", True),
         ('/** @type {import("x").Y} */', True),
-        ("/** @type {import('x').Y} explanation */", False),
+        ("/** @type {import('x').Y} explanation */", True),
         ("/** explanation @type {import('x').Y} */", False),
-        ("/** @type {import('x').Y} @see elsewhere */", False),
+        ("/** @type {import('x').Y} @see elsewhere */", True),
         ("/* @type {import('x').Y} */", False),
-        ("/** @type {import('x\").Y} */", False),
+        ("/** @type {import('x\").Y} */", True),
     ],
 )
-def test_only_bare_jsdoc_type_imports_survive_comment_checks_and_stripping(repo: Repo, name: str, annotation: str, *, kept: bool) -> None:
+def test_jsdoc_type_annotations_survive_comment_checks_and_stripping(repo: Repo, name: str, annotation: str, *, kept: bool) -> None:
     body = "module.exports = {};\n"
     source = annotation + "\n" + body
     rules = _rules(repo, name, source)

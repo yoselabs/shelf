@@ -42,11 +42,10 @@ def _direct_scripts(ctx: Context, files: list[str]) -> list[str]:
         refused = f"cannot parse direct scripts: {reasons[0]}"
         interpreter = uv_interpreter.of_the_repo(ctx.repo, refused)
         worker = "import sys; sys.path.insert(0, sys.argv[1]); from blueprint.tools.direct_scripts import answer; answer()"
-        done = stream_proc.completed(
+        done = stream_proc.completed_text(
             [interpreter.path, "-I", "-c", worker, str(Path(__file__).parents[3])],
             input=json.dumps(unparsed),
             capture_output=True,
-            text=True,
             check=False,
             timeout=30,
         )

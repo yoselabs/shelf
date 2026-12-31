@@ -303,15 +303,8 @@ class Context:
         if exe is None:
             return None
         try:
-            return stream_proc.completed(  # lossy-ok: display
-                [exe, *argv[1:]],
-                cwd=cwd or self.repo,
-                env=env,
-                capture_output=True,
-                text=True,
-                errors="replace",
-                timeout=timeout,
-                check=False,
+            return stream_proc.completed_text(  # lossy-ok: display
+                [exe, *argv[1:]], cwd=cwd or self.repo, env=env, capture_output=True, errors="replace", timeout=timeout, check=False
             )
         except subprocess.TimeoutExpired:
             self.timeouts.append((argv, timeout))

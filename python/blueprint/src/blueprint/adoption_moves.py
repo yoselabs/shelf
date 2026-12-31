@@ -20,6 +20,7 @@ from blueprint.floor import replaced
 from blueprint.model_walk import as_list, toml_table
 from blueprint.names import canonical_name
 from blueprint.tools import biome as biome_tool
+from blueprint.tools import node_commands
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -154,7 +155,7 @@ def move_schema_docstrings(repo: Path) -> list[str]:
 
 def protected(repo: Path) -> dict[str, bytes]:
     hidden = [h.subject for h in hidden_files.found(repo)]
-    tracked = stream_proc.completed(["git", "ls-files", "-z"], cwd=repo, capture_output=True, text=True, check=False, timeout=_TIMEOUT)
+    tracked = stream_proc.completed_text(["git", "ls-files", "-z"], cwd=repo, capture_output=True, check=False, timeout=_TIMEOUT)
     paths = [rel for rel in tracked.stdout.split("\0") if rel]
     samples = set(paths) - set(code_files.laid_out(paths, repo))
     return {rel: (repo / rel).read_bytes() for rel in paths if (repo / rel).is_file() and (rel in samples or rel in hidden)}
@@ -193,7 +194,7 @@ def lift_exclusions(repo: Path) -> list[str]:
         if (repo / parent / name).is_file()
     )
     for name in sorted(configs):
-        if "node_modules" in name.split("/") or floor.under(name, made):
+        if node_commands.MODULES in name.split("/") or floor.under(name, made):
             continue
         path = repo / name
         folder = posixpath.dirname(name) or "."

@@ -39,8 +39,8 @@ def _flat(table: Settings, prefix: str = "") -> Iterator[tuple[str, object]]:
 
 
 def _floor_file_listing(repo: Path) -> listing.FileListing:
-    done = stream_proc.completed(
-        ["git", *listing.LS_FILES], cwd=repo, capture_output=True, text=True, errors="surrogateescape", check=False, timeout=_TIMEOUT
+    done = stream_proc.completed_text(
+        ["git", *listing.LS_FILES], cwd=repo, capture_output=True, errors="surrogateescape", check=False, timeout=_TIMEOUT
     )
     if done.returncode != 0:
         message = f"git cannot list the files: {done.stderr.strip()}"

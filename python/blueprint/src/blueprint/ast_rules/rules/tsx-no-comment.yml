@@ -2,12 +2,17 @@ id: tsx-no-comment
 language: tsx
 severity: error
 message: "Comments and docstrings are banned unless a program reads them. Make the code self-explanatory: rename, extract, retype. If you wanted a comment because the code is convoluted, rewrite or rethink it. `blueprint gate comments --fix` removes them."
-note: Only shebang and bare tool directives stay (@ts-expect-error, triple-slash reference, biome-ignore, sourceMappingURL, PURE).
+note: Tool-read directives, JSDoc type tags, JSX pragmas, bundler annotations, source maps and licences stay. Ordinary prose is removed.
 rule:
   kind: comment
   not:
     any:
       - regex: '^//\s*@ts-'
+      - regex: '^/\*\*(?:\s*\*?\s*|[\s\S]*?\n\s*\*?\s*)@(type|typedef|param|template)\b[\s\S]*\*/$'
+      - regex: '^(//\s*|/\*\*?\s*)@(jsx|jsxFrag|jsxImportSource|jsxRuntime)\s+\S+\s*(\*/)?$'
+      - regex: '^/\*\s*webpack[A-Z][A-Za-z]*\s*:[\s\S]*\*/$'
+      - regex: '^/\*![\s\S]*\*/$'
+      - regex: '^/\*\*?[\s\S]*@license\b[\s\S]*\*/$'
       - regex: '^/\*\*\s*@type\s*\{\s*import\(\s*(?:"[^"\r\n]+"|''[^''\r\n]+'')\s*\)\.[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\s*\}\s*\*/$'
       - regex: '^//\s*@(vitest|jest)-environment\s+[\w@/.-]+\s*$'
       - regex: '^/\*\*?\s*@(vitest|jest)-environment\s+[\w@/.-]+\s*\*/$'

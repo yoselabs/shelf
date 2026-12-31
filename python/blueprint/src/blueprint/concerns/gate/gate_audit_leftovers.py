@@ -50,14 +50,7 @@ def _leftovers(tracked: list[str], is_report: Callable[[str], bool]) -> list[str
 
 
 def clean(repo: Path) -> int:
-    listed = stream_proc.completed(
-        ["git", "ls-files", "-z", "--", _DIR],
-        cwd=repo,
-        capture_output=True,
-        text=True,
-        check=False,
-        timeout=30,
-    )
+    listed = stream_proc.completed_text(["git", "ls-files", "-z", "--", _DIR], cwd=repo, capture_output=True, check=False, timeout=30)
     if listed.returncode != 0:
         sys.stderr.write("clean-reports: not a git repository\n")
         return 1
@@ -73,7 +66,7 @@ def clean(repo: Path) -> int:
     if not stale:
         sys.stdout.write(f"clean-reports: nothing to remove in {_DIR}\n")
         return 0
-    done = stream_proc.completed(["git", "rm", "-q", "--", *stale], cwd=repo, capture_output=True, text=True, check=False, timeout=60)
+    done = stream_proc.completed_text(["git", "rm", "-q", "--", *stale], cwd=repo, capture_output=True, check=False, timeout=60)
     if done.returncode != 0:
         sys.stderr.write(f"clean-reports: git rm failed: {done.stderr.strip()}\n")
         return 1
