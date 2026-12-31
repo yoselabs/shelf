@@ -7,6 +7,7 @@ import { Status } from "@shelf/ui-kit/Status";
 import { Text } from "@shelf/ui-kit/Text";
 import { useState } from "react";
 import { Concern } from "./Concern";
+import type { Plan } from "./limits";
 import { type Reply, useReceipts } from "./Receipt";
 import { RunDetail } from "./RunDetail";
 import { concernSaid, progressSaid, runStatus, stopSaid, timeSaid } from "./words";
@@ -15,10 +16,11 @@ export interface RunHeadProps {
   run: RunLine;
   warnings: Warning[];
   now: number;
+  plans?: Plan[] | undefined;
   onWarning: (w: Warning, verdict: "expected" | "real", action?: "stop") => Reply;
 }
 
-export function RunHead({ run, warnings, now, onWarning }: RunHeadProps) {
+export function RunHead({ run, warnings, now, plans, onWarning }: RunHeadProps) {
   const [asking, setAsking] = useState(false);
   const { receipts, track } = useReceipts();
   const mine = warnings.filter((w) => w.run === run.id);
@@ -59,7 +61,7 @@ export function RunHead({ run, warnings, now, onWarning }: RunHeadProps) {
       ) : null}
       {left && !active ? <Text tone="muted">You left this run running despite the warning above.</Text> : null}
       <Details summary="Steps, tokens and slot">
-        <RunDetail run={run} stuck={stuck} now={now} />
+        <RunDetail run={run} stuck={stuck} now={now} plans={plans} />
       </Details>
       <Confirm
         open={asking}

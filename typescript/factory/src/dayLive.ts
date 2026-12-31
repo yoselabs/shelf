@@ -41,7 +41,11 @@ export function dayFromSnapshot(d: Snapshot & { runLines?: RunLine[] | undefined
       icon: icon(l),
       pct: l.windowPct,
       weekPct: l.weekPct ?? null,
-      resetsAt: l.resetsAt,
+      resetsAt: l.lockedUntil ?? l.resetsAt,
+      harness: l.harness,
+      locked: l.state === "locked",
+      windows: l.windows,
+      meters: l.meters,
     })),
     today: {
       costUsd: d.costs.some((r) => r.spent !== null) ? costSum : null,

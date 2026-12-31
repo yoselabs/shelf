@@ -354,6 +354,9 @@
                   "null"
                 ]
               },
+              "harness": {
+                "type": "string"
+              },
               "id": {
                 "type": "string"
               },
@@ -362,6 +365,31 @@
               },
               "lockedUntil": {
                 "type": "number"
+              },
+              "meters": {
+                "items": {
+                  "properties": {
+                    "at": {
+                      "type": "number"
+                    },
+                    "resetsAt": {
+                      "type": "number"
+                    },
+                    "usedPct": {
+                      "type": "number"
+                    },
+                    "window": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "window",
+                    "usedPct",
+                    "at"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
               },
               "model": {
                 "type": "string"
@@ -439,6 +467,35 @@
                   "number",
                   "null"
                 ]
+              },
+              "windows": {
+                "items": {
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "model": {
+                      "type": "string"
+                    },
+                    "resetsAt": {
+                      "type": "number"
+                    },
+                    "scope": {
+                      "enum": [
+                        "plan",
+                        "model"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "scope",
+                    "label",
+                    "resetsAt"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
               }
             },
             "required": [

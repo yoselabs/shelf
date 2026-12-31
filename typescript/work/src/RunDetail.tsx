@@ -3,6 +3,8 @@ import { Button } from "@shelf/ui-kit/Button";
 import { Fields } from "@shelf/ui-kit/Facts";
 import { Stack } from "@shelf/ui-kit/Stack";
 import { STEP_SAID, Steps } from "@shelf/ui-kit/Steps";
+import { Text } from "@shelf/ui-kit/Text";
+import { type Plan, runLimit } from "./limits";
 import { Term } from "./Term";
 import { Usage } from "./Usage";
 import { runSteps, type StepRow, slotText, stepRows, when } from "./words";
@@ -21,14 +23,23 @@ function stepLine(s: StepRow): string {
   return bits.join(" · ");
 }
 
+function planFact(run: RunLine, plans: Plan[], now: number) {
+  const limit = runLimit(run, plans, now);
+  if (!limit) {
+    return [];
+  }
+  return [{ id: "plan", label: "Plan", value: <Text tone={limit.tone === "neutral" ? undefined : limit.tone}>{limit.text}</Text> }];
+}
+
 export interface RunDetailProps {
   run: RunLine;
   stuck: boolean;
   now: number;
   onOpen?: ((runId: string) => void) | undefined;
+  plans?: Plan[] | undefined;
 }
 
-export function RunDetail({ run, stuck, now, onOpen }: RunDetailProps) {
+export function RunDetail({ run, stuck, now, onOpen, plans = [] }: RunDetailProps) {
   const w = run.workflow;
   const doing = run.doing
     ? [
@@ -44,6 +55,7 @@ export function RunDetail({ run, stuck, now, onOpen }: RunDetailProps) {
       label: <Term word="slot">Slot</Term>,
       value: `${slotText(run) || "No slot yet"}${run.mode === "fresh" ? " (fresh sandbox, built for this run)" : ""}`,
     },
+    ...planFact(run, plans, now),
     { id: "how", label: "Workflow", value: `${w.name}, version ${w.version}${w.experiment ? `, trial ${w.experiment.name}` : ""}` },
     ...(run.startedAt ? [{ id: "start", label: "Started", value: when(run.startedAt, now) }] : []),
     { id: "id", label: "Ticket", value: run.ticket.id },

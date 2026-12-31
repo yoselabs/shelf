@@ -5,13 +5,14 @@ import { Card } from "@shelf/ui-kit/Card";
 import { Confirm } from "@shelf/ui-kit/Confirm";
 import { Details } from "@shelf/ui-kit/Details";
 import { Fields } from "@shelf/ui-kit/Facts";
-import { Gauge } from "@shelf/ui-kit/Gauge";
 import { Item, Items } from "@shelf/ui-kit/Item";
 import { Section } from "@shelf/ui-kit/Section";
 import { Inline, Page, Split, Stack } from "@shelf/ui-kit/Stack";
 import { Badge } from "@shelf/ui-kit/Status";
 import { Headline, Text } from "@shelf/ui-kit/Text";
 import { Concern, ConcernLine } from "@shelf/ui-work/Concern";
+import { Limits, planWarnings, WholeLimit } from "@shelf/ui-work/Limits";
+import { limitsSaid } from "@shelf/ui-work/limits";
 import { Prose, Question } from "@shelf/ui-work/Question";
 import { Receipt, type ReceiptState, type Reply, useReceipts } from "@shelf/ui-work/Receipt";
 import { RunDetail } from "@shelf/ui-work/RunDetail";
@@ -90,7 +91,7 @@ function concernActions(s: Shared, run: RunLine, ids: string[]) {
 function AboutRun({ s, run }: { s: Shared; run: RunLine }) {
   return (
     <Details summary="About this run">
-      <RunDetail run={run} stuck={isStuck(s.day, run)} now={s.day.now} onOpen={s.p.onOpen} />
+      <RunDetail run={run} stuck={isStuck(s.day, run)} now={s.day.now} plans={s.day.plans} onOpen={s.p.onOpen} />
     </Details>
   );
 }
@@ -204,7 +205,7 @@ function Look({ s, items }: { s: Shared; items: LookItem[] }) {
             tone={l.concern.tone}
           >
             <Concern concern={l.concern} {...concernActions(s, l.run, l.concern.ids)} />
-            <RunDetail run={l.run} stuck={l.stuck} now={s.day.now} onOpen={s.p.onOpen} />
+            <RunDetail run={l.run} stuck={l.stuck} now={s.day.now} plans={s.day.plans} onOpen={s.p.onOpen} />
           </Item>
         ))}
       </Items>
@@ -240,7 +241,7 @@ function Working({ s, items }: { s: Shared; items: WorkingItem[] }) {
             aside={timeSaid(w.run)}
           >
             {w.left ? <Concern concern={w.left} left {...concernActions(s, w.run, w.left.ids)} onLeave={undefined} /> : null}
-            <RunDetail run={w.run} stuck={false} now={s.day.now} onOpen={s.p.onOpen} />
+            <RunDetail run={w.run} stuck={false} now={s.day.now} plans={s.day.plans} onOpen={s.p.onOpen} />
           </Item>
         ))}
         <Queue day={s.day} />
@@ -249,27 +250,14 @@ function Working({ s, items }: { s: Shared; items: WorkingItem[] }) {
   );
 }
 
-function Limits({ day }: { day: Day }) {
-  if (day.plans.length === 0) {
-    return null;
-  }
+function HideWarning({ s, w }: { s: Shared; w: Warning }) {
   return (
-    <Section title="Limits" level={3} note="How much of each plan is used">
-      {day.plans.map((p) => (
-        <Card key={p.id}>
-          <Inline gap={2} align="baseline" justify="between">
-            <Text strong>{p.name}</Text>
-            {p.resetsAt ? (
-              <Text size="caption" tone="muted">
-                resets {when(p.resetsAt, day.now)}
-              </Text>
-            ) : null}
-          </Inline>
-          <Gauge label="5-hour window" percent={p.pct} />
-          <Gauge label="This week" percent={p.weekPct} />
-        </Card>
-      ))}
-    </Section>
+    <Inline gap={2}>
+      <Button small onClick={() => s.track(`wide:${w.id}`, s.p.onWarning(w, "expected"))}>
+        Hide this warning
+      </Button>
+      <Receipt receipt={s.receipts[`wide:${w.id}`]} what="hidden" />
+    </Inline>
   );
 }
 
@@ -282,12 +270,7 @@ function Wide({ s, warnings }: { s: Shared; warnings: Warning[] }) {
       {warnings.map((w) => (
         <Card key={w.id} tone={w.severity === "bad" ? "bad" : "warn"}>
           <Text>{w.text}</Text>
-          <Inline gap={2}>
-            <Button small onClick={() => s.track(`wide:${w.id}`, s.p.onWarning(w, "expected"))}>
-              Hide this warning
-            </Button>
-            <Receipt receipt={s.receipts[`wide:${w.id}`]} what="hidden" />
-          </Inline>
+          <HideWarning s={s} w={w} />
         </Card>
       ))}
     </Section>
@@ -365,14 +348,16 @@ export function Briefing(p: BriefingProps) {
   const [kept, setKept] = useState<Kept>({});
   const h = home(day, p.needs, p.sinceLabel, kept);
   const s: Shared = { day, p, receipts, track, ask: setAsking, keep: (q, answer) => setKept((k) => ({ ...k, [q.id]: { q, answer } })) };
+  const planNotes = planWarnings(h.wide, day.plans);
   return (
     <Page>
       <Top h={h} />
+      <WholeLimit said={limitsSaid(day.plans, day.runs, day.now)} />
       <Split
         aside={
           <>
-            <Wide s={s} warnings={h.wide} />
-            <Limits day={day} />
+            <Wide s={s} warnings={h.wide.filter((w) => !planNotes.includes(w))} />
+            <Limits plans={day.plans} runs={day.runs} now={day.now} warnings={planNotes} action={(w) => <HideWarning s={s} w={w} />} />
             <Finished s={s} />
           </>
         }

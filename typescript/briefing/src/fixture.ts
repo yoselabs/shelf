@@ -1,3 +1,4 @@
+import type { LimitMeter, LimitWindow } from "@shelf/ui-contract";
 import type { RunLine, StageUse, Warning, WorkflowRef } from "@shelf/ui-contract/briefing";
 
 const wf = (name: string, version: number, ids: string[], o: Partial<WorkflowRef> = {}): WorkflowRef => ({
@@ -24,7 +25,18 @@ export interface Day {
   sentBack: { pr: number; id: string; reason: string }[];
   experiment?: { name: string; text: string } | undefined;
   slots: { id: string; name: string; mode: "pool" | "fresh"; idleWhy?: string | undefined }[];
-  plans: { id: string; name: string; icon: string; pct: number | null; weekPct: number | null; resetsAt?: number | undefined }[];
+  plans: {
+    id: string;
+    name: string;
+    icon: string;
+    pct: number | null;
+    weekPct: number | null;
+    resetsAt?: number | undefined;
+    harness?: string | undefined;
+    locked?: boolean | undefined;
+    windows?: LimitWindow[] | undefined;
+    meters?: LimitMeter[] | undefined;
+  }[];
   today: { costUsd: number | null; freshTokens: number | null };
   lastSeen: number;
 }
@@ -383,5 +395,27 @@ export function fullDay(now: number): Day {
       costUsd: 0.41,
     },
   ];
-  return { ...day, runs: [...added, ...day.runs] };
+  const plans: Day["plans"] = [
+    {
+      id: "max",
+      name: "Claude Max",
+      icon: "",
+      harness: "claude",
+      pct: null,
+      weekPct: null,
+      meters: [{ window: "5-hour window", usedPct: 62, at: now - 4 * m, resetsAt: now + 3 * 3600 }],
+    },
+    {
+      id: "pro",
+      name: "ChatGPT Pro",
+      icon: "",
+      harness: "codex",
+      pct: null,
+      weekPct: null,
+      locked: true,
+      resetsAt: now + 25 * m,
+      windows: [{ scope: "plan", label: "5-hour window", resetsAt: now + 25 * m }],
+    },
+  ];
+  return { ...day, plans, runs: [...added, ...day.runs] };
 }

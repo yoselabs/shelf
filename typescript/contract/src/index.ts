@@ -297,9 +297,26 @@ export interface FloorSlot {
   wait?: QuotaWait | undefined;
 }
 
+export interface LimitWindow {
+  scope: "plan" | "model";
+  model?: string | undefined;
+  label: string;
+  resetsAt: number;
+}
+
+export interface LimitMeter {
+  window: string;
+  usedPct: number;
+  at: number;
+  resetsAt?: number | undefined;
+}
+
 export interface CapacityLane {
   id: string;
   name: string;
+  harness?: string | undefined;
+  windows?: LimitWindow[] | undefined;
+  meters?: LimitMeter[] | undefined;
   plan?: string | undefined;
   model?: string | undefined;
   state: "ok" | "watch" | "locked";

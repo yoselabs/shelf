@@ -416,7 +416,7 @@ function Drawer({
           ✕
         </button>
       </h2>
-      {run && <RunHead run={run} warnings={day.warnings} now={now} onWarning={onWarning} />}
+      {run && <RunHead plans={day.plans} run={run} warnings={day.warnings} now={now} onWarning={onWarning} />}
       <div className={run && !data.live ? "lean" : undefined}>
         <TicketView
           key={selected.id}
