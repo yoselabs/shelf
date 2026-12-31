@@ -2,6 +2,9 @@
 
 ## 0.13.0
 
+- Accept pytest collection-only runs using pytest's resolved option, including `--collect-only` and `--co`, without awarding suite passes, receipts or selective retry state.
+- Keep collection errors failing and unfinished test execution untrusted.
+
 - Rerun CPU overruns after a bounded quiet-machine wait; report overloaded CPU-only reruns per test as not judged without failing them or awarding receipts.
 - Distinguish completed CPU-only nonjudgment (exit zero) from unfinished overloaded tests (exit non-zero, “not judged, machine overloaded, run again”); neither earns any pass or selective failure retry entry.
 - Rerun unfinished tests alone once only under observed overload, including timeouts and crashed workers; recover named active tests from a killed stage's checkpoint. Finished assertions fail immediately; quiet interruptions remain ordinary failures.
