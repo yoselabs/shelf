@@ -7,7 +7,6 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from gate_runner.suite_results import not_judged
 
 from gate_runner_python._toml import strs, table
 from gate_runner_python.retry_state import RETRY_ERROR, RETRY_NOT_JUDGED, RETRY_PASSED, RETRY_RECOVERED, RETRY_UNFINISHED
@@ -27,7 +26,7 @@ def pytest_runtest_makereport(item: pytest.Item) -> Generator[None, pytest.TestR
     report = yield
     if not report.failed:
         return report
-    root = Path(item.config.option.basetemp or os.environ.get("PYTEST_DEBUG_TEMPROOT") or tempfile.gettempdir())
+    root = Path(item.config.option.basetemp or tempfile.gettempdir())
     while not root.exists():
         root = root.parent
     try:
@@ -46,12 +45,6 @@ def pytest_runtest_makereport(item: pytest.Item) -> Generator[None, pytest.TestR
         report.user_properties.append(("gate_temp_disk_full", reason))
         report.sections.append(("machine problem", reason))
     return report
-
-
-def pytest_runtest_logreport(report: pytest.TestReport) -> None:
-    for name, reason in report.user_properties:
-        if name == "gate_temp_disk_full":
-            not_judged(os.environ, str(reason))
 
 
 def lane_of(item: pytest.Item) -> str:
@@ -120,6 +113,7 @@ class Outcomes:
         self.selected_files: set[str] = set()
         self.finished: set[str] = set()
         self.failed: set[str] = set()
+        self.not_judged_reasons: dict[str, str] = {}
         self.cpu_pending: set[str] = set()
         self.clean = True
         self.progress = table(json.loads(config.getoption("--gate-runner-progress") or "{}"))
@@ -140,7 +134,9 @@ class Outcomes:
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
         if report.when == "teardown":
             self.finished.add(report.nodeid)
-        if any(name == "gate_temp_disk_full" for name, _ in report.user_properties):
+        disk_reasons = [str(reason) for name, reason in report.user_properties if name == "gate_temp_disk_full"]
+        if disk_reasons:
+            self.not_judged_reasons[report.nodeid] = disk_reasons[0]
             self.clean = False
             self.failed.discard(report.nodeid)
             return
@@ -212,6 +208,7 @@ class Outcomes:
             self.clean = False
         resolved: set[str] = self.config.stash.get(RETRY_PASSED, set[str]())
         not_judged: set[str] = self.config.stash.get(RETRY_NOT_JUDGED, set[str]())
+        not_judged |= self.not_judged_reasons.keys()
         self.failed.difference_update(resolved | not_judged)
         self.finished.update(resolved)
         self.cpu_pending.difference_update(resolved)
@@ -232,6 +229,7 @@ class Outcomes:
                     "collect_only": self.config.getoption("collectonly"),
                     "failed": sorted(self.failed),
                     "not_judged": sorted(not_judged),
+                    "not_judged_reasons": self.not_judged_reasons,
                     "unfinished": sorted(self.config.stash.get(RETRY_UNFINISHED, set())),
                     "recovered": sorted(self.config.stash.get(RETRY_RECOVERED, set())),
                     "maxfail": bool(session.config.option.maxfail and session.testsfailed >= session.config.option.maxfail),
