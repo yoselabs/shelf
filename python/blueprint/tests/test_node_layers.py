@@ -283,6 +283,15 @@ def test_parts_are_used_only_through_type_contract_imports(tmp_path: Path, state
     assert _scan(tmp_path, sources, _parts()) == {}
 
 
+def test_a_library_part_is_imported_like_any_dependency(tmp_path: Path) -> None:
+    path = "tool/src/main.ts"
+    sources = {path: 'import { money } from "@app/cost";', "cost/src/index.ts": "export const money = 1;"}
+    manifests: dict[str, dict[str, object]] = {"tool/package.json": {"name": "@app/tool"}, "cost/package.json": {"name": "@app/cost"}}
+    assert _scan(tmp_path, sources, manifests) == {}
+    manifests["cost/package.json"]["dependencies"] = {"hono": "*"}
+    assert ("node-part-contract", path) in _scan(tmp_path, sources, manifests)
+
+
 @pytest.mark.parametrize("statement", ['import pg from "pg";', 'import type { App } from "../service.js";'])
 def test_contract_graph_contains_only_zod_and_contract_files(tmp_path: Path, statement: str) -> None:
     sources = {
