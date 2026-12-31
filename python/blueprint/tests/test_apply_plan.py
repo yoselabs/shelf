@@ -111,7 +111,8 @@ def test_the_repos_own_config_survives_an_apply(repo: Repo) -> None:
     assert "# the owner wrote this" in (repo.root / ".config/blueprint.toml").read_text()
 
 
-def test_apply_declares_a_committed_bundle_in_its_plan_and_preserves_its_bytes(repo: Repo) -> None:
+def test_apply_declares_a_committed_bundle_in_its_plan_and_preserves_its_bytes(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    audit_checks(monkeypatch)
     _python(repo)
     repo.write(".config/blueprint.toml", '[[module]]\npath = "."\nstack = "node"\n')
     repo.write("package.json", '{"name":"app","devDependencies":{"vite":"7"}}')
@@ -337,8 +338,9 @@ def test_apply_writes_the_workspace_init_hook_into_claude_settings(repo: Repo) -
     ["agents.bd-metrics-off", "agents.session-hooks", "stack.python-uv.python-pin", "stack.python-uv.uv-version"],
 )
 def test_approved_apply_fixes_missing_upgrade_settings_in_an_adopted_repo(
-    repo: Repo, row_id: str, capsys: pytest.CaptureFixture[str]
+    repo: Repo, row_id: str, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:
+    audit_checks(monkeypatch, row_id)
     _python(repo)
     repo.write(findings.RECORD, "{}\n")
     repo.write("mise.toml", '[tools]\npython="3.12.9"\nuv="0.13.0"\n')
@@ -490,13 +492,17 @@ def test_a_dirty_owned_file_that_differs_from_the_render_still_refuses(legacy_ap
     assert f"uncommitted changes in files it would overwrite: {_BASE}" in done.stderr
 
 
-def test_approved_local_repairs_recheck_the_rows_and_report_remaining_failures(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+def test_approved_local_repairs_recheck_the_rows_and_report_remaining_failures(
+    repo: Repo, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
     row_ids = {"agents.worktrees", "backlog.lock-ignored", "gate.no-audit-leftovers"}
+    audit_checks(monkeypatch, *sorted(row_ids), "gate.no-ci")
     _python(repo)
     repo.write(".config/blueprint.toml", "[settings]\nno-hooks = true\n")
     repo.write(".beads/config.yaml", "")
     repo.write(".gitignore", "# owner text\n")
     repo.write("docs/blueprint/checkpoints.txt", "old baseline\n")
+    repo.write(".github/workflows/check.yml", "name: legacy CI\non: push\njobs: {}\n")
     repo.commit()
     found = _build(repo)
     assert row_ids <= dict(found.diffs).keys()
@@ -507,6 +513,7 @@ def test_approved_local_repairs_recheck_the_rows_and_report_remaining_failures(r
     assert row_ids.isdisjoint(dict(_build(repo).diffs))
     out = capsys.readouterr().out
     assert "apply: failing rows after verification:" in out
+    assert "apply: failing rows after verification: gate.no-ci" in out
     assert "# owner text" in (repo.root / ".gitignore").read_text()
 
 

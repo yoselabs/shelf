@@ -5,10 +5,16 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
-from gate_runner.cpu_activity import affinity, measure
+from gate_runner.cpu_activity import CpuActivity, affinity, measure, read_activity
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+
+def test_activity_reads_busy_seconds_without_guest_double_counting(tmp_path: Path) -> None:
+    stat = tmp_path / "stat"
+    stat.write_text("cpu0 100 0 50 200 30 10 20 0 80 0\ncpu1 900 0 0 0 0 0 0 0\n", encoding="utf-8")
+    assert read_activity(stat, cpus=frozenset({0}), ticks=100, clock=lambda: 10.0, children=lambda: 2.0) == CpuActivity(1.8, 10, 2, 1)
 
 
 @pytest.mark.parametrize("available", [True, False])

@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, Literal
 from unittest.mock import Mock
 
 import pytest
+from gate_runner.cpu_activity import CpuActivity
 from gate_runner.machine_load import QuietMachine
 from gate_runner_python.stages import run_tests
 from stream_proc import Result
@@ -37,11 +38,15 @@ def _cut_off_stage(cmd: list[str], **_kwargs: object) -> Result:
         (True, "assertion", "fail"),
         (True, "timeout", "unfinished"),
         (True, "killed", "unfinished"),
+        (True, "cpu", "cpu"),
+        (True, "ceiling", "fail"),
+        (True, "quiet_cpu", "fail"),
         (False, "pass", "fail"),
     ],
 )
 def test_cut_off_stages_recover_only_active_tests_without_failure_shortcuts(
     tmp_path: Path,
+    capsys: pytest.CaptureFixture[str],
     *,
     loaded: bool,
     kind: str,
@@ -49,7 +54,12 @@ def test_cut_off_stages_recover_only_active_tests_without_failure_shortcuts(
 ) -> None:
     nodeid = "test_subject.py::test_cut_off"
     (tmp_path / "test_subject.py").write_text("def test_cut_off():\n    pass\n", encoding="utf-8")
-    machine = QuietMachine(lambda: loaded, lambda _seconds: None, iter([0.0, float("inf")]).__next__)
+    machine = QuietMachine(
+        lambda: loaded,
+        lambda _seconds: None,
+        iter([0.0, float("inf")]).__next__,
+        read=iter([CpuActivity(0, 0, 0, 4), CpuActivity(40 if loaded and kind != "quiet_cpu" else 0, 10, 0, 4)]).__next__,
+    )
 
     def execute(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
         assert cmd[-1] == nodeid
@@ -59,32 +69,44 @@ def test_cut_off_stages_recover_only_active_tests_without_failure_shortcuts(
         if kind == "killed":
             return subprocess.CompletedProcess(cmd, -signal.SIGKILL, "", "")
         results = Path(next(word.split("=", 1)[1] for word in cmd if word.startswith("--gate-budget-results=")))
+        cpu = kind in {"cpu", "ceiling", "quiet_cpu"}
+        failed = kind == "assertion" or cpu
         results.write_text(
             json.dumps(
-                {"failures": {nodeid: kind} if kind == "assertion" else {}, "budget": [], "ran": [] if kind == "assertion" else [nodeid]}
+                {
+                    "failures": {nodeid: kind} if failed else {},
+                    "budget": [nodeid] if cpu else [],
+                    "ran": [] if failed else [nodeid],
+                    "cpu": {nodeid: [21 if kind == "ceiling" else 15, 10]},
+                }
             ),
             encoding="utf-8",
         )
-        return subprocess.CompletedProcess(cmd, int(kind == "assertion"), "", "")
+        return subprocess.CompletedProcess(cmd, int(failed), "", "")
 
     executor = Mock(side_effect=execute)
     retry = tmp_path / "retry.json"
+    notes = tmp_path / "unjudged"
     outcome = run_tests(
         ["test_subject.py"],
         cwd=tmp_path,
         command=["pytest"],
-        env={"BLUEPRINT_RELEASE_RETRY": str(retry)},
+        env={"BLUEPRINT_RELEASE_RETRY": str(retry), "GATE_RUNNER_UNJUDGED": str(notes)},
         execute=_cut_off_stage,
         machine=machine,
         rerun=executor,
     )
     assert executor.call_count == int(loaded)
-    assert outcome.ok is (expected == "pass")
+    assert outcome.ok is (expected in {"pass", "cpu"})
     assert outcome.passed == (("test_subject.py",) if expected == "pass" else ())
     assert outcome.failed == ((nodeid,) if loaded and expected == "fail" else ())
-    assert outcome.not_judged == ((nodeid,) if expected == "unfinished" else ())
+    assert outcome.not_judged == ((nodeid,) if expected in {"unfinished", "cpu"} else ())
     assert outcome.recovered == ((nodeid,) if loaded else ())
     assert json.loads(retry.read_text(encoding="utf-8")) == ({"test_subject.py": [nodeid]} if loaded and expected == "fail" else {})
+    if expected == "cpu":
+        assert f"{nodeid}: not judged: machine overloaded; 15.0s of CPU against 10s" in notes.read_text()
+    if kind == "ceiling":
+        assert "over twice the limit" in capsys.readouterr().err
 
 
 def _cut_off_with(
@@ -111,7 +133,12 @@ def _cut_off_with(
 @pytest.mark.parametrize("case", ["collection error", "outcomes written", "memory limit", "unlocatable failure"])
 def test_an_unsound_cut_off_checkpoint_never_recovers_into_a_pass(tmp_path: Path, case: str) -> None:
     (tmp_path / "test_subject.py").write_text("def test_cut_off():\n    pass\n", encoding="utf-8")
-    machine = QuietMachine(lambda: True, lambda _seconds: None, iter([0.0, float("inf")]).__next__)
+    machine = QuietMachine(
+        lambda: True,
+        lambda _seconds: None,
+        iter([0.0, float("inf")]).__next__,
+        read=iter([CpuActivity(0, 0, 0, 4), CpuActivity(40, 10, 0, 4)]).__next__,
+    )
     checkpoint: dict[str, object] = {"collect_failed": ["test_broken.py"]} if case == "collection error" else {}
     written: dict[str, object] | None = {"clean": True, "closed": False} if case == "outcomes written" else None
     node = "gone.py::test_cut_off" if case == "unlocatable failure" else "test_subject.py::test_cut_off"

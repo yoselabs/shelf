@@ -63,17 +63,19 @@ runners launched inside tests cannot append pool decisions to the outer gate's h
 
 Set pytest's `test_budget_s` to the repo's single call-phase CPU limit (the shelf uses 10 seconds), including subprocesses.
 An over-limit passing test reruns once at session end, after all xdist workers stop, in a subprocess without xdist workers.
-Before the reruns, wait at most 30 seconds for a quiet machine, polling every two seconds. Each rerun gets fresh activity
-samples immediately before launch and after exit, using `gate_runner.cpu_activity.measure` over the available affinity CPUs.
-More than half those cores busy means overloaded: half the capacity stays free as headroom. Samples use fresh temporary
-cache paths and run without the rerun process, excluding its CPU use. The wait is bounded once per session, not once per test.
-If either sample is overloaded and the rerun fails only its CPU limit, name that test **not judged: machine overloaded** in
-the summary. This does not fail the run, but withholds suite receipts, coverage unit caches, release full-pass evidence,
+Before the reruns, wait at most 30 seconds for a quiet machine, polling every two seconds. Measure each whole rerun using
+`/proc/stat` busy CPU counter deltas over the available affinity CPUs, minus the rerun's own child CPU from rusage, divided
+by elapsed wall time. More than half those cores busy means overloaded: half the capacity stays free as headroom. A load
+spike in the middle counts even when both endpoints are quiet. The wait is bounded once per session, not once per test.
+If the window is overloaded and the rerun fails only its CPU limit, name that test **not judged: machine overloaded** with
+its measured CPU seconds and limit in the check summary. CPU over twice the limit fails however busy the machine is; the
+failure says **over twice the limit**. Exactly twice the limit can still be not judged under overload.
+Nonjudgment does not fail the run, but withholds suite receipts, coverage unit caches, release full-pass evidence,
 step receipts and the whole-gate pass used by pre-push. The next run judges the suite again, without a failed-node shortcut.
 A quiet rerun over the same limit still fails, with no multiplier. A finished assertion failure or error fails immediately,
 without a rerun. An unfinished test (timeout, killed process or crashed worker) reruns alone once only when fresh activity
 shows overload after the original process stops. If it completes and passes its assertions and limits, it passes normally;
-if it completes and fails, it fails normally. If it remains unfinished with overload in either rerun sample, the run exits
+if it completes and fails, it fails normally. If it remains unfinished with overload over the rerun window, the run exits
 non-zero and names it **not judged, machine overloaded, run again**. It earns no pass of any kind and no failure entry for
 selective retry, so a push or merge gate is refused without blaming the test. This also covers an isolated CPU rerun timing
 out. On a quiet machine, an unfinished test remains an ordinary failure. Unavailable load measurements retain strict judgment.

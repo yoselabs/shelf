@@ -39,6 +39,14 @@ def label(labels: Mapping[str, str] | None, name: str) -> str:
     return (labels or {}).get(name, name)
 
 
+def unjudged_lines(report: Report) -> list[str]:
+    return list(
+        dict.fromkeys(
+            line for step in report.steps for line in step.log.splitlines() if line and not line[0].isspace() and ": not judged" in line
+        )
+    )
+
+
 def _skipped(line: str, name: str, labels: Mapping[str, str] | None) -> str:
     shown = label(labels, name)
     if shown == name:
@@ -131,6 +139,7 @@ def render(report: Report, style: RenderStyle) -> list[str]:
     )
     return [
         *lines,
+        *unjudged_lines(report),
         f"gate {verdict} | {' '.join(f'{n} {k}' for k, n in counts.items() if n)} | {seconds_line(report)}",
         *recap(report.failed, labels),
     ]

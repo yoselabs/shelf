@@ -7,7 +7,7 @@ from pathlib import Path
 from time import monotonic, sleep
 from typing import TYPE_CHECKING
 
-from gate_runner.cpu_activity import affinity, measure
+from gate_runner.cpu_activity import CpuActivity, affinity, measure, read_activity
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -44,6 +44,32 @@ class QuietMachine:
     probe: Callable[[], bool] = probe
     pause: Callable[[float], None] = sleep
     clock: Callable[[], float] = monotonic
+    read: Callable[[], CpuActivity] = read_activity
+
+    def begin(self, say: Callable[[str], None]) -> CpuActivity | None:
+        try:
+            return self.read()
+        except (OSError, ValueError) as error:
+            say(f"Machine load measurement failed ({error}); judging CPU limit as usual")
+            return None
+
+    def finish(self, start: CpuActivity | None, say: Callable[[str], None]) -> bool | None:
+        end = self.begin(say)
+        if start is None or end is None:
+            return None
+        wall = end.wall - start.wall
+        busy = end.busy - start.busy
+        own = end.children - start.children
+        if (
+            not all(math.isfinite(n) for n in (wall, busy, own))
+            or min(busy, own) < 0
+            or wall <= 0
+            or end.cores < 1
+            or start.cores != end.cores
+        ):
+            say("Machine load measurement failed (invalid CPU window); judging CPU limit as usual")
+            return None
+        return overloaded(max(0.0, busy - own) / wall, end.cores)
 
     def sample(self, say: Callable[[str], None]) -> bool | None:
         reading = _probe_load(self.probe)
