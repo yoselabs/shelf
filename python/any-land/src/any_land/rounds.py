@@ -44,7 +44,7 @@ class _Round:
         ready: list[Sub] = []
         for sub in self.state.queue():
             if not sub.sync:
-                held, flags = self.state.policy.holds(self._changed(tip, sub.head))
+                held, flags = self.state.policy.holds(self._judged(tip, sub.head))
                 if held:
                     self.emit("held", task=sub.task, head=sub.head, submission=sub.seq, reasons=list(held))
                     self.state.outcome[sub.seq] = "held"
@@ -53,12 +53,16 @@ class _Round:
             ready.append(sub)
         return ready
 
-    def _changed(self, tip: str, head: str) -> tuple[str, ...]:
+    def _judged(self, tip: str, head: str) -> tuple[str, ...]:
         base = self.work.repo.merge_base(tip, head)
         if base is None:
             return ("(no common history)",)
         out = self.work.repo.run(self.work.clone, "diff", "--name-only", "--no-renames", "-z", str(base), head).out
-        return tuple(name for name in out.split("\0") if name)
+        paths = tuple(name for name in out.split("\0") if name)
+        if self.work.exempt is None:
+            return paths
+        spared = self.work.exempt(self.work.clone, str(base), head, paths)
+        return tuple(name for name in paths if name not in spared)
 
     def merge_all(self, wt: RealWorktree, tip: str, subs: list[Sub]) -> list[_Merged]:
         wt.reset(tip, mode="hard")

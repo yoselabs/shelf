@@ -18,6 +18,7 @@ from any_land.model import (
     UnknownCommitError,
     UnknownFeatureError,
 )
+from any_land.work import Exempt
 from any_land.policy import POLICY_PATH, Policy, PolicyError, parse
 
 __all__ = [
@@ -27,6 +28,7 @@ __all__ = [
     "Checks",
     "CommandChecks",
     "Event",
+    "Exempt",
     "FeatureClosedError",
     "FullGreen",
     "Integrator",

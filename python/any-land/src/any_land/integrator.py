@@ -27,6 +27,7 @@ from any_land.rounds import merge_round
 from any_land.work import Work
 
 if TYPE_CHECKING:
+    from any_land.work import Exempt
     from collections.abc import Callable, Mapping, Sequence
     from pathlib import Path
 
@@ -53,6 +54,7 @@ class Integrator:
         *,
         ambient: Mapping[str, str],
         identity: Identity,
+        exempt: Exempt | None = None,
     ) -> None:
         self.root = root
         self.source = source
@@ -61,7 +63,7 @@ class Integrator:
         repo = RealRepo(clone, ambient={**ambient, **hardened_env(ambient)}, identity=identity)
         if not (clone / "HEAD").exists():
             repo.run(clone, "init", "--bare", "-q")
-        self.work = Work(root, clone, repo, checks, FeatureLog(root), time.time)
+        self.work = Work(root, clone, repo, checks, FeatureLog(root), time.time, exempt)
 
     def set_clock(self, clock: Callable[[], float]) -> None:
         self.work.clock = clock

@@ -1,5 +1,9 @@
 # any-land
 
+## 0.3.0
+
+- `Integrator(..., exempt=...)`: a caller hook `exempt(clone, merge_base, head, paths) -> paths` that the hold rules do not apply to, called at merge time on the exact commits being merged (`merge_base..head`). Nothing else is exempt, the policy file itself stays held, and with no hook behaviour is unchanged.
+
 ## 0.2.0
 
 - Breaking: `open_feature(feature, base_from, base_branch="main")`. The base branch and the policy come from `base_from`, a repository the caller pins (the factory's origin or its own landing clone), never from the source repository's local branches, which a task in a slot can move. `sync` fetches the base the same way. The source repository is read only for `refs/yose/submit/*`.
