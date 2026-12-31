@@ -44,8 +44,6 @@ def full_check(work: Work, feature: str, state: FeatureState, now: float) -> lis
 
 
 def _flaky(work: Work, wt: RealWorktree, state: FeatureState, tip: str, result: CheckResult) -> bool:
-    if not result.failed:
-        return False
     wt.reset(tip, mode="hard")
     return work.check(wt, state.policy, "full", tuple(result.failed)).ok
 

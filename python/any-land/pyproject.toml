@@ -1,6 +1,6 @@
 [project]
 name = "any-land"
-version = "0.1.0"
+version = "0.1.1"
 description = "A merge queue for git commits into one feature branch: merge each submitted commit onto the tip, check the result, move the branch only to a checked commit, bisect a red batch to the culprit, revert, sync with the base branch. No remote, no pull request."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]

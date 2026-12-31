@@ -55,13 +55,13 @@ class Integrator:
         repo = RealRepo(clone, ambient=ambient, identity=identity)
         if not (clone / "HEAD").exists():
             repo.run(clone, "init", "--bare", "-q")
-        self._work = Work(root, clone, repo, checks, FeatureLog(root), time.time)
+        self.work = Work(root, clone, repo, checks, FeatureLog(root), time.time)
 
     def set_clock(self, clock: Callable[[], float]) -> None:
-        self._work.clock = clock
+        self.work.clock = clock
 
     def open_feature(self, feature: str, base_branch: str = "main", base_sha: str | None = None) -> Event:
-        work = self._work
+        work = self.work
         existing = fold(work.journal.read(feature))
         if existing.opened:
             return work.journal.read(feature)[0]
@@ -82,7 +82,7 @@ class Integrator:
         return work.emit(feature, "opened", work.now(), base=base, base_branch=base_branch, policy=found.as_data())
 
     def submit(self, feature: str, task: str, head: str, started_from: str, ref: str) -> Receipt:
-        work = self._work
+        work = self.work
         state = self._state(feature)
         if state.closed:
             msg = f"{feature} is closed"
@@ -105,14 +105,14 @@ class Integrator:
 
     def pause(self, feature: str) -> None:
         self._state(feature)
-        self._work.emit(feature, "paused", self._work.now())
+        self.work.emit(feature, "paused", self.work.now())
 
     def resume(self, feature: str) -> None:
         self._state(feature)
-        self._work.emit(feature, "resumed", self._work.now())
+        self.work.emit(feature, "resumed", self.work.now())
 
     def close_feature(self, feature: str) -> None:
-        work = self._work
+        work = self.work
         state = self._state(feature)
         if state.closed:
             return
@@ -121,7 +121,7 @@ class Integrator:
         work.emit(feature, "closed", work.now(), tip=work.tip(feature))
 
     def step(self, now: float | None = None) -> tuple[Event, ...]:
-        work = self._work
+        work = self.work
         stamp = work.now() if now is None else now
         lock = self.root / "round.lock"
         try:
@@ -136,14 +136,19 @@ class Integrator:
                 state = fold(work.journal.read(feature))
                 if state.closed or state.paused or not state.opened:
                     continue
-                if state.queue():
-                    produced += merge_round(work, feature, state, stamp)
+                queue = state.queue()
+                if queue:
+                    if not self._waiting_on_red_tip(work.tip(feature), state):
+                        produced += merge_round(work, feature, state, stamp)
                     continue
                 produced += self._maybe_full(feature, state, stamp)
             return tuple(produced)
 
+    def _waiting_on_red_tip(self, tip: str, state: FeatureState) -> bool:
+        return state.red_tip == tip and {sub.seq for sub in state.queue()} <= state.red_seen
+
     def _maybe_full(self, feature: str, state: FeatureState, now: float) -> list[Event]:
-        work = self._work
+        work = self.work
         tip = work.tip(feature)
         if state.policy.one_tier or tip == state.last_tried_tip or not state.since_green:
             return []
@@ -152,7 +157,7 @@ class Integrator:
         return full_check(work, feature, state, now)
 
     def force_full(self, feature: str, now: float | None = None) -> tuple[Event, ...]:
-        work = self._work
+        work = self.work
         state = self._state(feature)
         stamp = work.now() if now is None else now
         if state.queue() or work.tip(feature) == state.last_tried_tip:
@@ -162,10 +167,10 @@ class Integrator:
 
     def events(self, feature: str, after: int = 0) -> tuple[Event, ...]:
         self._state(feature)
-        return self._work.journal.read(feature, after)
+        return self.work.journal.read(feature, after)
 
     def status(self, feature: str, open_tasks: Sequence[str] = ()) -> Status:
-        work = self._work
+        work = self.work
         state = self._state(feature)
         self._fetch()
         tip = work.tip(feature)
@@ -192,26 +197,26 @@ class Integrator:
 
     def candidate(self, feature: str, task: str) -> Path | None:
         self._state(feature)
-        ref = self._work.candidate_ref(feature, task)
-        found = self._work.repo.refs([ref])
-        return self._work.clone if found else None
+        ref = self.work.candidate_ref(feature, task)
+        found = self.work.repo.refs([ref])
+        return self.work.clone if found else None
 
     def candidate_ref(self, feature: str, task: str) -> str:
-        return self._work.candidate_ref(feature, task)
+        return self.work.candidate_ref(feature, task)
 
     @property
     def git(self) -> RealRepo:
-        return self._work.repo
+        return self.work.repo
 
     @property
     def clone(self) -> Path:
-        return self._work.clone
+        return self.work.clone
 
     def branch(self, feature: str) -> str:
-        return self._work.branch(feature)
+        return self.work.branch(feature)
 
     def sync(self, feature: str) -> Receipt:
-        work = self._work
+        work = self.work
         state = self._state(feature)
         self._fetch()
         head = str(work.repo.commit(f"refs/yose/src/{state.base_branch}"))
@@ -223,7 +228,7 @@ class Integrator:
         state = self._state(feature)
         standing = tuple(name for name in dependents if name in state.merged)
         if standing:
-            return (self._work.emit(feature, "revert_refused", self._work.clock(), task=task, dependents=list(standing)),)
+            return (self.work.emit(feature, "revert_refused", self.work.clock(), task=task, dependents=list(standing)),)
         return self._revert(feature, state, (task,))
 
     def revert_with_dependents(self, feature: str, task: str, dependents: Sequence[str]) -> tuple[Event, ...]:
@@ -233,20 +238,20 @@ class Integrator:
 
     def _revert(self, feature: str, state: FeatureState, order: tuple[str, ...]) -> tuple[Event, ...]:
         with process_lock.ProcessLock.acquire(self.root / "round.lock", timeout=60.0):
-            return revert_task(self._work, feature, state, order)
+            return revert_task(self.work, feature, state, order)
 
     def _state(self, feature: str) -> FeatureState:
-        state = fold(self._work.journal.read(feature))
+        state = fold(self.work.journal.read(feature))
         if not state.opened:
             msg = f"unknown feature {feature}"
             raise UnknownFeatureError(msg)
         return state
 
     def _fetch(self) -> None:
-        self._work.repo.fetch(str(self.source), refspecs=[_SUBMIT, _HEADS])
+        self.work.repo.fetch(str(self.source), refspecs=[_SUBMIT, _HEADS])
 
     def _behind(self, state: FeatureState, tip: str) -> int:
-        work = self._work
+        work = self.work
         found = work.repo.refs([f"refs/yose/src/{state.base_branch}"])
         if not found:
             return 0

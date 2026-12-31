@@ -95,6 +95,8 @@ class FeatureState:
     suspects: set[str] = field(default_factory=set)
     last_green: FullGreen | None = None
     last_tried_tip: str = ""
+    red_tip: str = ""
+    red_seen: frozenset[int] = frozenset()
     last_full_at: float = 0.0
     paused: bool = False
     closed: bool = False
@@ -171,6 +173,14 @@ def _red_tip(state: FeatureState, event: Event) -> None:
     state.last_full_at = event.at
 
 
+def _tip_red(state: FeatureState, event: Event) -> None:
+    _red_tip(state, event)
+    state.red_tip = _text(event.data, "tip")
+    seen = event.data.get("submissions", [])
+    numbers: list[object] = list(seen) if isinstance(seen, list) else []
+    state.red_seen = frozenset(n for n in numbers if isinstance(n, int))
+
+
 def _culprit(state: FeatureState, event: Event) -> None:
     state.suspects.add(_text(event.data, "task"))
 
@@ -199,7 +209,7 @@ _HANDLERS = {
     "submitted": _submitted,
     "full_green": _full_green,
     "full_red": _red_tip,
-    "tip_red": _red_tip,
+    "tip_red": _tip_red,
     "culprit": _culprit,
     "reverted": _reverted,
     "paused": _paused,

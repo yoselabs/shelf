@@ -104,7 +104,7 @@ class _Round:
         return self.work.check(wt, self.state.policy, "quick", only)
 
     def flaky(self, wt: RealWorktree, rev: str, result: CheckResult) -> bool:
-        if not result.failed or not self.quick(wt, rev, result.failed).ok:
+        if not self.quick(wt, rev, result.failed).ok:
             return False
         self.emit("flaky", tests=list(result.failed), tier="quick")
         return True
@@ -117,7 +117,9 @@ class _Round:
                 return chain
             low, report = self._first_bad(wt, chain, whole)
             if low == 0 and not self.quick(wt, tip).ok:
-                self.emit("tip_red", tip=tip, report_ref=self.work.report(self.feature, "tip", report))
+                self.emit(
+                    "tip_red", tip=tip, submissions=[sub.seq for sub in subs], report_ref=self.work.report(self.feature, "tip", report)
+                )
                 return []
             culprit = chain[low]
             self.set_candidate(culprit.sub.task, culprit.sha)
