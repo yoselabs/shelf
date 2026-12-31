@@ -1,0 +1,2 @@
+- Run Python and Node dependency advisory audits on every gate invocation that includes them, even when the tree or lockfile is unchanged.
+- Preserve `outside-files:` reasons for scoped and renamed audit steps so saved gate and step passes cannot skip fresh advisory checks.

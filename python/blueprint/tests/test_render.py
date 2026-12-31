@@ -416,12 +416,34 @@ def test_a_shell_stack_adds_the_scripts_default(repo: Repo) -> None:
     ]
 
 
-def test_every_wide_default_says_why_in_a_known_kind(repo: Repo) -> None:
-    _python(repo)
-    table = tomllib.loads(render.parts(repo.root)[render.INPUTS_PART])
+@pytest.mark.parametrize(
+    ("python_folders", "node_folders", "audits"),
+    [
+        ((".",), (), ("dep-audit",)),
+        (("backend",), (".",), ("dep-audit", "ui-dep-audit")),
+        (("api", "worker"), ("typescript",), ("dep-audit", "python-2-dep-audit", "typescript::dep-audit")),
+        ((".",), ("apps/frontend", "apps/admin"), ("dep-audit", "frontend::dep-audit", "admin::dep-audit")),
+    ],
+)
+def test_every_wide_default_says_why_and_advisory_audits_always_run(
+    repo: Repo, python_folders: tuple[str, ...], node_folders: tuple[str, ...], audits: tuple[str, ...]
+) -> None:
+    for folder in python_folders:
+        repo.write(f"{folder}/pyproject.toml", '[project]\nname = "x"\n')
+        repo.write(f"{folder}/uv.lock", "")
+    for folder in node_folders:
+        repo.write(f"{folder}/package.json", '{"name":"ui"}')
+        repo.write(f"{folder}/pnpm-lock.yaml", "")
+        repo.declare_module(folder)
+    render.write(repo.root)
+    table = tomllib.loads((repo.root / render.INPUTS_PART).read_text())
     wide = [s for s, v in table.items() if isinstance(v, list) and "*" in v]
-    assert sorted(wide) == sorted(table["wide"])
+    assert set(wide) | set(audits) == set(table["wide"])
     assert all(reason.split(":")[0] in gate_inputs.WIDE_KINDS for reason in table["wide"].values())
+    for step in audits:
+        assert step in table
+        assert table["wide"][step].startswith("outside-files:")
+        assert step in inputs.always_steps(repo.root)
 
 
 def test_an_extra_step_named_like_a_default_gets_that_default(repo: Repo) -> None:
