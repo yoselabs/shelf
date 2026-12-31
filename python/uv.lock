@@ -2171,7 +2171,7 @@ wheels = [
 
 [[package]]
 name = "blueprint"
-version = "0.56.0"
+version = "0.56.1"
 source = { editable = "blueprint" }
 dependencies = [
     { name = "any-knowledge" },
