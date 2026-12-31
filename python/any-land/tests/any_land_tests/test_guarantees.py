@@ -12,6 +12,8 @@ if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
 
+    from git_porcelain.real import Done
+
 from any_land.testing import World, make_world, read
 
 
@@ -263,3 +265,23 @@ def test_outcome_events_say_which_commit_they_are_about(world: World) -> None:
     heads = {e.data["task"]: e.data["head"] for e in outcomes}
     assert heads["T1"] == sha
     assert heads["T2"] == world.made["T2"]
+
+
+def test_a_commit_s_tree_is_asked_of_git_once(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
+    world.open("F")
+    work = world.integrator.work
+    tip = world.tip("F")
+    work.trees.clear()
+    asked: list[str] = []
+    real = work.repo.run
+
+    def counting(cwd: Path, *args: str) -> Done:
+        asked.append(" ".join(args))
+        return real(cwd, *args)
+
+    monkeypatch.setattr(work.repo, "run", counting)
+    assert work.tree(tip) == work.tree(tip)
+    assert [a for a in asked if a.startswith("rev-parse") and "^{tree}" in a] == [f"rev-parse {tip}^{{tree}}"]
+    assert work.tree("refs/heads/yose/feature/F") == work.tree(tip)
+    assert work.tree("refs/heads/yose/feature/F") == work.tree(tip)
+    assert len([a for a in asked if "^{tree}" in a]) == 3
