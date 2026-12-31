@@ -23,7 +23,7 @@ const QUIET: Partial<Record<Health, { label: string; tone: Tone }>> = {
   blocked: { label: "Waiting for you", tone: "info" },
 };
 
-const span = (sec: number): string => took(Math.max(0, sec) * 1000);
+const span = (sec: number): string => (sec < 1 ? "a moment" : took(sec * 1000));
 
 export function nowSaid(s: RunStatus, now: number, h: Health): string {
   if (h === "done") {

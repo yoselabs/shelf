@@ -202,9 +202,6 @@ importers:
       '@shelf/ui-status':
         specifier: workspace:*
         version: link:../status
-      '@shelf/ui-ticket':
-        specifier: workspace:*
-        version: link:../ticket
       '@shelf/ui-transcript':
         specifier: workspace:*
         version: link:../transcript

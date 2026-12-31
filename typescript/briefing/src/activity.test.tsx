@@ -5,6 +5,7 @@ import { stage } from "@shelf/ui-kit/testing";
 import { Activity } from "@shelf/ui-work/Activity";
 import { fold, kindOf, onlyFailures, stepTally, took } from "@shelf/ui-work/log";
 import { Now, nowSaid } from "@shelf/ui-work/Now";
+import { doneSaid, TicketBody } from "@shelf/ui-work/TicketBody";
 import { act } from "react";
 import { expect, test } from "vitest";
 
@@ -117,4 +118,38 @@ test("words the agent marked as strong or as code are shown that way, not as mar
   expect(dom.host.querySelector("strong")?.textContent).toBe("Blocked:");
   expect(dom.host.querySelector("code")?.textContent).toBe("e7a");
   expect(dom.host.textContent).not.toContain("**");
+});
+
+test("the ticket says what is done and what is open in words, and a question can be answered in the run panel", () => {
+  const ticket = {
+    id: "T-1",
+    title: "Cap retries",
+    status: "open",
+    description: "First part.\n\nSecond part with `code`.",
+    acceptance: [
+      { text: "default of 5", done: true },
+      { text: "gate passes", done: false },
+    ],
+    labels: ["bug"],
+    blockedBy: ["T-0"],
+    links: [{ title: "PR 1", url: "https://example.com/1" }],
+  };
+  dom.render(<TicketBody ticket={ticket} />);
+  const text = dom.host.textContent ?? "";
+  expect(text).toContain("T-1 · bug");
+  expect(text).toContain("Blocked by T-0");
+  expect(text).toContain("1 of 2 points are done.");
+  expect(text).toContain("Done: default of 5");
+  expect(text).toContain("Open: gate passes");
+  expect(dom.host.querySelectorAll("p.k-pre")).toHaveLength(2);
+  expect(dom.host.querySelector("a")?.getAttribute("href")).toBe("https://example.com/1");
+  expect(doneSaid({ ...ticket, acceptance: [] })).toBe("The ticket lists nothing to tick off.");
+  expect(doneSaid({ ...ticket, acceptance: [{ text: "x", done: true }] })).toBe("All 1 points are done.");
+  dom.render(<TicketBody ticket={{ id: "T-2", title: "Bare", status: "open", description: "", acceptance: [] }} />);
+  expect(dom.host.querySelector("a")).toBeNull();
+});
+
+test("a step with nothing in it says so", () => {
+  const steps = fold([{ type: "tool", text: "install (attempt 1)", node: "install", attempt: 1, kind: "run" }]);
+  expect(stepTally(steps[0] as (typeof steps)[number]).said).toBe("Nothing recorded");
 });

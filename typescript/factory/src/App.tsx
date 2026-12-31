@@ -292,11 +292,15 @@ function Drawer({
   setOpen,
   setTab,
   resize,
+  needs,
+  onAnswer,
 }: {
   o: Opened;
   data: Data;
   day: Day;
   now: number;
+  needs: HoldQuestion[];
+  onAnswer: (q: HoldQuestion, answer: string) => Promise<Sent>;
   notify: Notify;
   goto: (v: string) => void;
   setOpen: (open: boolean) => void;
@@ -323,7 +327,7 @@ function Drawer({
         title="drag to resize, double-click to reset"
       />
       <h2>
-        {selected.id} <span className="ttl">{selected.title}</span>
+        {selected.id} {run ? null : <span className="ttl">{selected.title}</span>}
         <span className="grow" />
         {isLive(selected) && (
           <TicketMenu card={selected} onControl={controlHandler(data, notify)} onCompare={toTrials} serverMode={data.live} />
@@ -332,8 +336,18 @@ function Drawer({
           ✕
         </button>
       </h2>
-      {run && <RunHead plans={day.plans} run={run} warnings={day.warnings} now={now} onWarning={onWarning} />}
-      <div className={run && !data.live ? "lean" : undefined}>
+      {run && (
+        <RunHead
+          plans={day.plans}
+          run={run}
+          warnings={day.warnings}
+          now={now}
+          need={needs.find((q) => q.run === run.id && q.answer === undefined && q.kind !== "stuck")}
+          onWarning={onWarning}
+          onAnswer={onAnswer}
+        />
+      )}
+      <div className={run ? "lean" : undefined}>
         <TicketView
           key={selected.id}
           card={selected}
@@ -424,6 +438,8 @@ function Workspace({
         notify={notify}
         goto={goto}
         onWarning={onWarning}
+        needs={needs}
+        onAnswer={(q, a) => (data.live ? answerLive(q, a) : sampleAnswer(() => onAnswer(q, a)))}
         setOpen={setOpen}
         setTab={setTab}
         resize={resize}

@@ -200,6 +200,9 @@ export function stepTally(step: Step): { failed: number; running: number; said: 
   const commands = step.entries.filter((e) => e.is === "command");
   const failed = commands.filter((c) => c.state === "failed").length;
   const running = commands.filter((c) => c.state === "running").length;
+  if (step.entries.length === 0) {
+    return { failed: 0, running: 0, said: "Nothing recorded" };
+  }
   const parts = [commands.length > 0 ? count(commands.length, "command") : count(step.entries.length, "note")];
   if (failed > 0) {
     parts.push(`${failed} failed`);
