@@ -59,7 +59,7 @@ def planned(repo: Path) -> dict[str, str]:
     if not set(profile.stacks) & python_dependencies.SUPPORTED:
         return {}
     folders = {folder for stack, folder in profile.stack_folders if stack in python_dependencies.STACKS}
-    fallback = python_stack_folder(repo) if folders else pin_project.existing(repo) or pin_project.FOLDER
+    fallback = pin_project.existing(repo) or (pin_project.FOLDER if pin_project.plan(repo, profile.stacks) else python_stack_folder(repo))
     wanted = python_dependencies.requirements(shelf_snapshot.packaged_versions())
     changes = {
         **python_dependencies.repo_plan(repo, folders, fallback, wanted, _shelf_sources()),

@@ -54,7 +54,7 @@ class Stack:
     container_probe: Callable[[str], list[str]] = field(default=_no_container_probe)
     imports: Callable[[Context, str, tuple[str, ...]], dict[str, list[str]]] = field(default=no_imports)
     setup_venv: str = ""
-    setup_pins: dict[str, str] = field(default_factory=dict)
+    setup_pins: dict[str, str] = field(default_factory=dict, hash=False)
     setup_tools: tuple[str, ...] = ()
 
 
