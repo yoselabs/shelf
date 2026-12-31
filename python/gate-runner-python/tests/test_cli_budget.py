@@ -311,7 +311,7 @@ def test_signal_timeout_is_identified_from_the_raising_plugin_without_waiting(py
         "    settings = pytest_timeout.Settings(timeout=0, method='signal', func_only=True, disable_debugger_detection=True)\n"
         "    pytest_timeout.timeout_sigalrm(request.node, settings)\n"
     )
-    result = pytester.runpytest_inprocess("-p", "gate_runner_python.lanes_plugin")
+    result = pytester.runpytest_subprocess("-p", "gate_runner_python.lanes_plugin")
     assert result.ret == pytest.ExitCode.OK
     result.assert_outcomes(passed=1)
 

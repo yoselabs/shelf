@@ -125,6 +125,7 @@ class RunLog:
                 "run": self.run,
                 "peak_tree_rss_bytes": memory.get("peak_tree_rss_bytes"),
                 "memory_limit_bytes": memory.get("memory_limit_bytes"),
+                "memory_serial_fallback": memory.get("memory_serial_fallback", False),
                 "at": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(self.began)),
                 "repo": str(self.repo),
                 "commit": self.commit,

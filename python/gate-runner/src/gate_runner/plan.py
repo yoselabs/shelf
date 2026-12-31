@@ -4,11 +4,15 @@ import math
 import os
 import re
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
-from stream_proc import capture
+from stream_proc import capture, proctable
 
 from gate_runner.gate_lease import serial_slot
-from gate_runner.linux_memory import available_bytes
+from gate_runner.linux_memory import available_bytes, run_limit
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 __all__ = ["Resources", "detect", "serial_slot", "too_wide", "workers"]
 
@@ -39,9 +43,15 @@ class Resources:
         return min(available, self.fair_share) if self.fair_share is not None else available
 
 
-def detect() -> Resources:
+def enforced_memory_limit() -> int | None:
+    return run_limit() if proctable.has_table() else None
+
+
+def detect(*, memory_limit: Callable[[], int | None] = enforced_memory_limit) -> Resources:
     cpus = len(os.sched_getaffinity(0)) if hasattr(os, "sched_getaffinity") else (os.cpu_count() or 1)
-    return Resources(cpus=cpus, ram_gb=_free_gb(), load=os.getloadavg()[0])
+    free = _free_gb()
+    limit = memory_limit()
+    return Resources(cpus=cpus, ram_gb=free if limit is None else min(free, limit / 1024**3), load=os.getloadavg()[0])
 
 
 def _free_gb() -> float:

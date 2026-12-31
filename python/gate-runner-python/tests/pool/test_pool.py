@@ -55,8 +55,8 @@ def memory_files(monkeypatch: pytest.MonkeyPatch, _private_pool_sizing: None) ->
         return original(path, encoding=encoding, errors=errors)
 
     monkeypatch.setattr(Path, "read_text", memory_text)
-    monkeypatch.setattr(os, "sysconf_names", {"SC_AVPHYS_PAGES": 1})
-    monkeypatch.setattr(os, "sysconf", {"SC_PAGE_SIZE": 4096, "SC_AVPHYS_PAGES": 4194304}.__getitem__)
+    monkeypatch.setattr(os, "sysconf_names", {"SC_AVPHYS_PAGES": 1, "SC_PHYS_PAGES": 2})
+    monkeypatch.setattr(os, "sysconf", {"SC_PAGE_SIZE": 4096, "SC_AVPHYS_PAGES": 4194304, "SC_PHYS_PAGES": 8388608}.__getitem__)
     return files
 
 

@@ -308,9 +308,7 @@ def test_sigterm_stops_every_steps_tree(fake: str, tmp_path: Path) -> None:
     with fifo.open() as started:
         pid = int(started.read())
     proc.send_signal(signal.SIGTERM)
-    proc.wait(timeout=30)
-    assert proc.stderr is not None
-    proc.stderr.close()
+    proc.communicate(timeout=30)
     with pytest.raises(ProcessLookupError):
         os.kill(pid, 0)
 

@@ -70,6 +70,7 @@ class RunMemory:
         self.probe = reading if reading is not None else probe()
         self.watch = watch
         self.peak = 0
+        self.serial_fallback = False
         self.owns = True
         self.warned = False
         self.pending: Path | None = None
@@ -159,6 +160,8 @@ class RunMemory:
         try:
             return await asyncio.shield(work)
         finally:
+            if sys.exception() is not None:
+                self.stop.set()
             if not work.done():
                 self.stop.set()
                 work.cancel()
@@ -191,7 +194,11 @@ class RunMemory:
     def record(self) -> None:
         if not self.owns:
             return
-        metrics = {"peak_tree_rss_bytes": None if self.warned else self.peak, "memory_limit_bytes": self.probe.limit}
+        metrics = {
+            "peak_tree_rss_bytes": None if self.warned else self.peak,
+            "memory_limit_bytes": self.probe.limit,
+            "memory_serial_fallback": self.serial_fallback,
+        }
         if folder := self.env.get("GATE_DETAIL_DIR"):
             (Path(folder) / "memory.json").write_text(json.dumps(metrics), encoding="utf-8")
         elif unwritten := machine_history.append(

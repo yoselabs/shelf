@@ -110,36 +110,114 @@ def test_nested_run_uses_the_live_ancestor_monitor(tmp_path: Path) -> None:
     assert memory.reason == "memory limit exceeded"
 
 
-def test_one_limit_cancels_parallel_steps_while_they_are_running(tmp_path: Path) -> None:
+@pytest.mark.parametrize("alone", [500, OVER])
+def test_parallel_memory_stop_retries_every_step_serially(tmp_path: Path, alone: int) -> None:
     started = threading.Barrier(3)
     held = [0]
+    attempts: list[run_memory.RunMemory] = []
+    ready = threading.Condition()
+    calls: list[str] = []
 
     def read() -> dict[int, Proc]:
         row = Proc(os.getpid(), 1, 1, 1, "start", "R", rss=held[0])
         return {row.pid: row}
 
     def watch(memory: run_memory.RunMemory) -> None:
-        started.wait(timeout=5)
-        held[0] = OVER
-        memory.sample()
+        with ready:
+            attempts.append(memory)
+            ready.notify_all()
+        if len(attempts) == 1:
+            started.wait(timeout=5)
+            held[0] = OVER
+            memory.sample()
 
     def step(call: StepInvocation) -> tuple[int, bool]:
         stop = call.stop
         assert isinstance(stop, threading.Event)
-        started.wait(timeout=5)
-        assert stop.wait(timeout=5)
-        call.log.write_text("interrupted", encoding="utf-8")
-        return 143, True
+        with ready:
+            assert ready.wait_for(lambda: attempts and attempts[-1].env[run_memory.STOP_FILE] == call.env[run_memory.STOP_FILE], timeout=5)
+        calls.append(call.name)
+        if len(attempts) == 1:
+            started.wait(timeout=5)
+            assert stop.wait(timeout=5)
+            held[0] = 0
+        else:
+            held[0] = alone
+            attempts[-1].sample()
+        call.log.write_text("finished", encoding="utf-8")
+        return (143, True) if stop.is_set() else (0, False)
 
     execution = Execution(step=step, memory=run_memory.MemoryProbe(read, lambda: 0.0, LIMIT), watch=watch)
     messages: list[str] = []
+    ended: list[Step] = []
+    halt = threading.Event()
     report = gate_steps.run_steps(
-        ["lint", "test"],
-        env={"GATE_RUNNER_BUSY": "0", "GATE_RUN_HISTORY": str(tmp_path / "runs.jsonl")},
+        ["lint", "test", "unchanged"],
+        env={
+            "GATE_RUNNER_BUSY": "0",
+            "GATE_DETAIL_DIR": str(tmp_path),
+            "GATE_RUNNER_UNJUDGED": str(tmp_path / "unjudged"),
+        },
+        skip={"unchanged": "skipped unchanged"},
         terminal=2,
         memory_say=messages.append,
         execution=execution,
+        ended=ended.append,
+        halt=halt,
+        logs=tmp_path,
     )
-    assert len(report.not_judged) == 2
+    assert len(attempts) == 2
+    assert calls[:2] == ["lint", "test"] or calls[:2] == ["test", "lint"]
+    assert calls[2:] == (["lint", "test"] if alone < LIMIT else ["lint"])
+    assert len(report.not_judged) == (0 if alone < LIMIT else 3)
     assert not report.failed
-    assert len(messages) == 1
+    assert {step.name: step for step in ended} == {step.name: step for step in report.steps}
+    assert sum("one at a time" in message for message in messages) == 1
+    if alone > LIMIT:
+        assert any("lint alone exceeded" in message for message in messages)
+    assert halt.is_set() is (alone > LIMIT)
+    assert (tmp_path / "unjudged").exists() is (alone > LIMIT)
+    metrics = json.loads((tmp_path / "memory.json").read_text(encoding="utf-8"))
+    assert metrics["peak_tree_rss_bytes"] == OVER
+    assert metrics["memory_serial_fallback"] is True
+
+
+@pytest.mark.parametrize("cause", ["one step", "one active step", "caller", "fail-fast"])
+def test_memory_never_retries_a_single_step_or_a_cancelled_run(tmp_path: Path, cause: str) -> None:
+    held = [0]
+    monitors: list[run_memory.RunMemory] = []
+    ready = threading.Event()
+    halt = threading.Event()
+    calls: list[str] = []
+
+    def read() -> dict[int, Proc]:
+        row = Proc(os.getpid(), 1, 1, 1, "start", "R", rss=held[0])
+        return {row.pid: row}
+
+    def watch(memory: run_memory.RunMemory) -> None:
+        monitors.append(memory)
+        ready.set()
+
+    def step(call: StepInvocation) -> tuple[int, bool]:
+        assert ready.wait(timeout=5)
+        calls.append(call.name)
+        if cause == "caller":
+            halt.set()
+        held[0] = OVER
+        monitors[-1].sample()
+        call.log.write_text("attempt", encoding="utf-8")
+        return (1, False) if cause == "fail-fast" else (143, True)
+
+    report = gate_steps.run_steps(
+        ["lint"] if cause == "one step" else ["lint", "test"],
+        env={"GATE_RUNNER_BUSY": "0", "GATE_RUN_HISTORY": str(tmp_path / "runs.jsonl")},
+        terminal=2,
+        skip={"test": "skipped test"} if cause == "one active step" else None,
+        halt=halt,
+        execution=Execution(step=step, memory=run_memory.MemoryProbe(read, lambda: 0.0, LIMIT), watch=watch),
+    )
+    assert len(monitors) == 1
+    assert calls.count("lint") == 1
+    assert calls.count("test") <= 1
+    assert report.not_judged
+    assert halt.is_set()

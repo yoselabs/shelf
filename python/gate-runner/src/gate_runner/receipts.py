@@ -131,8 +131,10 @@ class Receipts:
     def discard(self, key: str) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True)
         with self._locked():
-            receipts = {name: [found for found in keys if found != key] for name, keys in self._recorded_passes().items()}
-            self._write(receipts, self._failures())
+            recorded = self._recorded_passes()
+            receipts = {name: [found for found in keys if found != key] for name, keys in recorded.items()}
+            if receipts != recorded:
+                self._write(receipts, self._failures())
 
     def record(self, name: str, key: str) -> tuple[str, ...]:
         self._path.parent.mkdir(parents=True, exist_ok=True)

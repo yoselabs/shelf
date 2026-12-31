@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import threading
 from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
@@ -121,3 +122,47 @@ def test_standalone_test_memory_stop_withholds_even_explicit_suite_passes(
     assert retry.exists() is (code == 0)
     if code:
         assert receipts.record("suite", "key") == ()
+
+
+def test_serial_memory_fallback_records_only_the_completed_gate(repo: Git, held: HeldMemory) -> None:
+    repo.write(".config/gate-inputs.toml", 'lint = ["app.py"]\ntest = ["app.py"]\n')
+    env = {**os.environ, **repo.env, "GATE_VERBOSE": "", "GATE_RUNNER_BUSY": "0"}
+    receipts = Receipts(repo.root / repo.git("rev-parse", "--git-common-dir") / "gate-receipts.json")
+    files = inputs.files_of(repo.root, env)
+    assert files is not None
+    keys = inputs.step_keys(repo.root, ("lint", "test"), files, env)
+    started = threading.Barrier(3)
+    calls: list[str] = []
+
+    def watch(memory: run_memory.RunMemory) -> None:
+        if not memory.serial_fallback:
+            started.wait(timeout=5)
+            held.changed(OVER)
+            memory.sample()
+
+    def step(call: StepInvocation) -> tuple[int, bool]:
+        calls.append(call.name)
+        if "parallel-memory-stop" in call.env[run_memory.STOP_FILE]:
+            started.wait(timeout=5)
+            assert call.stop.wait(timeout=5)
+            held.changed(UNDER)
+        call.log.write_text("finished", encoding="utf-8")
+        return (143, True) if call.stop.is_set() else (0, False)
+
+    run_gate_cli(["start", "--repo", str(repo.root)], cwd=repo.root, env=env)
+    done = run_gate_cli(
+        ["steps", "--repo", str(repo.root), "--all", "lint", "test"],
+        cwd=repo.root,
+        env=env,
+        execution=Execution(step=step, memory=held.probe, watch=watch),
+    )
+    assert done.returncode == 0
+    assert calls[2:] == ["lint", "test"]
+    assert done.stderr.count("one at a time") == 1
+    run_gate_cli(["passed", "--repo", str(repo.root)], cwd=repo.root, env=env)
+    assert receipts.remembers("gate-check")
+    assert all(receipts.has(inputs.receipt_name(name), keys[name]) for name in ("lint", "test"))
+    rows = [json.loads(line) for line in Path(env["GATE_RUN_HISTORY"]).read_text(encoding="utf-8").splitlines()]
+    assert rows[-1]["peak_tree_rss_bytes"] == OVER
+    assert rows[-1]["memory_serial_fallback"] is True
+    assert rows[-1]["verdict"] == "pass"

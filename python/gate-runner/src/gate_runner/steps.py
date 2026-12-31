@@ -15,6 +15,7 @@ from gate_runner.execution import Execution
 from gate_runner.heartbeat import HEARTBEAT, Beat, cut
 from gate_runner.pool_claims import cpu_activity
 from gate_runner.run_memory import RunMemory, memory_notice
+from gate_runner.step_attempt import StepAttempts
 from gate_runner.step_env import child_env as _child_env
 from gate_runner.step_process import StepInvocation
 from gate_runner.step_render import SKIPPED, RenderStyle, ReportDelivery, failure_lines, header, label, note, recordable, seconds_line
@@ -69,13 +70,6 @@ class _Hooks:
             self.ended(step)
         return step
 
-    def judged(self, memory: RunMemory, report: Report) -> Report:
-        report = memory.judged(report)
-        if memory.reason and self.ended is not None:
-            for step in report.steps:
-                self.ended(step)
-        return report
-
     def finish(self, step: Step, shown: str, halt: threading.Event | None, beat: Beat | None) -> None:
         if beat is not None:
             beat.stop(shown)
@@ -122,17 +116,18 @@ def run_steps(
     tty = os.dup(2) if terminal is None else terminal
     results: dict[str, Step] = {}
     began = time.monotonic()
-    stopper = halt if halt is not None else threading.Event()
     hooks = _Hooks(progress, started, ended, on_done, labels, logs=logs, opens=opens)
-    test_stop = TestCancellation(stopper, test_steps, static_steps)
     beat = Beat(heartbeat, progress) if progress is not None and heartbeat > 0 else None
     hooks.beat, hooks.halt = beat, halt
 
     with tempfile.TemporaryDirectory() as scratch:
-        memory = RunMemory(
-            stopper, memory_say, _child_env(env, tty, scratch, activity, hooks.say), reading=execution.memory, watch=execution.watch
+        attempts = StepAttempts(
+            _child_env(env, tty, scratch, activity, hooks.say),
+            Path(scratch),
+            execution,
+            memory_say,
+            TestCancellation(halt if halt is not None else threading.Event(), test_steps, static_steps),
         )
-        memory.prepare(Path(scratch) / "memory-stop")
         folder = logs if logs is not None else Path(scratch)
 
         def one(name: str) -> None:
@@ -146,21 +141,29 @@ def run_steps(
                 folder / f"{name}.log",
                 runner,
                 cwd,
-                memory.env,
+                attempts.memory.env,
                 tty,
                 step_limit,
-                test_stop.for_step(name),
+                attempts.cancellation.for_step(name),
                 (lambda: beat.heard(shown)) if beat is not None else (lambda: None),
             )
 
             def resource() -> AbstractContextManager[dict[str, str]]:
                 return slot(name, call.stop) if slot is not None and name in heavy else nullcontext(dict[str, str]())
 
-            results[name] = _invoke(call, hooks, test_stop, resource, execution)
+            results[name] = _invoke(call, hooks, attempts.cancellation, resource, execution)
 
-        _run_measured(memory, beat, lambda: _run_threads(names, one, stopper))
-        test_stop.explain(results, folder, labels=labels, ended=hooks.ended, keep_logs=logs is not None)
-        report = hooks.judged(memory, Report(tuple(results[name] for name in names), int(time.monotonic() - began)))
+        _run_measured(attempts.memory, beat, lambda: _run_threads(names, one, attempts.stop))
+        active = [name for name in names if skip is None or name not in skip]
+        if attempts.retry(active):
+            attempts.serial(len(active))
+            results = {name: step for name, step in results.items() if name not in active}
+            _run_measured(attempts.memory, beat, lambda: _run_serial(active, one, attempts))
+        attempts.cancellation.explain(results, folder, labels=labels, ended=hooks.ended, keep_logs=logs is not None)
+        report = attempts.judged(Report(tuple(results[name] for name in names), int(time.monotonic() - began)))
+        if attempts.memory.reason and hooks.ended is not None:
+            for step in report.steps:
+                hooks.ended(step)
     if terminal is None:
         os.close(tty)
     return report
@@ -201,6 +204,15 @@ def _run_threads(names: Sequence[str], one: Callable[[str], None], stopper: thre
             while not flag.wait(0.5):
                 pass
         raise
+
+
+def _run_serial(names: Sequence[str], one: Callable[[str], None], attempts: StepAttempts) -> None:
+    stopped = False
+    for name in names:
+        one(name)
+        if attempts.memory.reason and not stopped:
+            attempts.say(f"gate: {name} alone exceeded the run memory limit; run stopped")
+            stopped = True
 
 
 def run_and_report(
