@@ -1,0 +1,3 @@
+- Node packages with `openapi.json` and an `openapi` script get a dedicated generation check with repo-wide inputs and a locked-install prerequisite; stale output or generator failure fails and the artifact is restored.
+- The existing blueprint step detects removal of an enrolled file or script using the Git base. Unenrolled packages render unchanged gates, and dependency auditing is unchanged.
+- Deliberate removal accepts an existing dated owner approval for `node.openapi-removal` scoped to the package's `openapi.json`; rejection explains how to request approval.

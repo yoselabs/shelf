@@ -86,7 +86,7 @@ test-impact package target:
 # rather than a skip -- the one environment obligated to prove the browser starts.
 # The trailing `-m browser` overrides the pyproject `-m "not browser"` default.
 test-browser:
-    uv run --project python pytest $(uv run --project python python -c 'from pathlib import Path; from gate_runner_python.graph import member_dirs; print(member_dirs(Path.cwd())["any-browser"] + "/tests")') -m browser -p no:cacheprovider
+    uv run --project python pytest "$(uv run --project python python -c 'from pathlib import Path; from gate_runner_python.graph import member_dirs; print(member_dirs(Path.cwd())["any-browser"] + "/tests")')" -m browser -p no:cacheprovider
 
 # The skills' eval cases (evals/<skill>/<case>/), with `claude plugin eval`. Not in `check`: live
 # runs cost money. Run from a copy without .venv and .git: plugin eval refuses a plugin dir of

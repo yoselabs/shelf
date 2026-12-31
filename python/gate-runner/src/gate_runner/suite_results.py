@@ -72,5 +72,5 @@ class SuiteResults:
             if key and not self.not_judged and (outcome.ok or path in self.passed):
                 if prior_ids := receipts.record(path, key):
                     notice(f"flake: {path} passed on unchanged inputs after failing: " + ", ".join(prior_ids))
-            elif key and not outcome.stopped and (ids := test_ids(self.failed.get(path))):
+            elif key and not self.not_judged and not outcome.stopped and (ids := test_ids(self.failed.get(path))):
                 receipts.record_failure(path, key, ids)

@@ -32,14 +32,13 @@ def create_once(path: Path, text: str) -> Made:
     return Made.CREATED
 
 
-def _node_folder(repo: Path) -> str | None:
-    plan = node_gate.plan(repo)
-    return plan.folder if plan and plan.module else None
+def _planned_modules(repo: Path) -> list[str]:
+    return [plan.folder for plan in node_gate.plans(repo) if plan.module]
 
 
 def _composed(repo: Path) -> dict[str, str]:
-    taken = _node_folder(repo)
-    return {m.path: composed for m in load_state(repo).modules if m.path not in {".", taken} and (composed := snippets.text(repo, m))}
+    taken = {".", *_planned_modules(repo)}
+    return {m.path: composed for m in load_state(repo).modules if m.path not in taken and (composed := snippets.text(repo, m))}
 
 
 def standalone(repo: Path) -> dict[str, str]:
@@ -61,5 +60,4 @@ def standalone(repo: Path) -> dict[str, str]:
 
 
 def own_folders(repo: Path) -> list[str]:
-    node = _node_folder(repo)
-    return [*([node] if node else []), *sorted(_composed(repo))]
+    return [*_planned_modules(repo), *sorted(_composed(repo))]

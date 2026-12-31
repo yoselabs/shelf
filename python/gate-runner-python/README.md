@@ -70,8 +70,17 @@ cache paths and run without the rerun process, excluding its CPU use. The wait i
 If either sample is overloaded and the rerun fails only its CPU limit, name that test **not judged: machine overloaded** in
 the summary. This does not fail the run, but withholds suite receipts, coverage unit caches, release full-pass evidence,
 step receipts and the whole-gate pass used by pre-push. The next run judges the suite again, without a failed-node shortcut.
-A quiet rerun over the same limit still fails, with no multiplier. Assertions, errors, crashes and timeouts still fail under
-load; under-limit reruns still pass. A failed load measurement is reported and retains the strict CPU judgment. Fresh CPU
+A quiet rerun over the same limit still fails, with no multiplier. A finished assertion failure or error fails immediately,
+without a rerun. An unfinished test (timeout, killed process or crashed worker) reruns alone once only when fresh activity
+shows overload after the original process stops. If it completes and passes its assertions and limits, it passes normally;
+if it completes and fails, it fails normally. If it remains unfinished with overload in either rerun sample, the run exits
+non-zero and names it **not judged, machine overloaded, run again**. It earns no pass of any kind and no failure entry for
+selective retry, so a push or merge gate is refused without blaming the test. This also covers an isolated CPU rerun timing
+out. On a quiet machine, an unfinished test remains an ordinary failure. Unavailable load measurements retain strict judgment.
+Signal timeouts are identified by pytest-timeout's raising frame; worker crashes use xdist's crash-item hook. A stage killed
+while a test is active uses its controller checkpoint to rerun the named active tests alone. Unstarted tests still block a
+pass. A kill before a test starts, after its finish checkpoint, or of the outer runner itself cannot be attributed to a test
+here and stays a run failure. Fresh CPU
 counters currently require Linux `/proc/stat`; other systems report the unavailable probe and judge strictly. Historical
 load averages include the rerun's subprocess tree, so they cannot safely replace fresh samples. Low free memory or occupied
 swap alone does not establish current contention and is not an overload signal.

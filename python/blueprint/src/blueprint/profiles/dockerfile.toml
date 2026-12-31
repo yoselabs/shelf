@@ -43,7 +43,7 @@ optional = true
 tool = """every FROM, `# syntax=`, `COPY --from=<image>` and `RUN --mount=from=<image>` is `name:tag@sha256:<64 hex>` (tag for the human, digest for the machine; hadolint DL3006/DL3007 force a tag, never a digest), \
 judged by the `dockerfile-pins` recipe (stdlib, no network). Exempt: `scratch`, an earlier stage alias, a stage number, and a bare name in COPY --from (a `--build-context`, e.g. `--from=shelf`). An ARG default before the first FROM is substituted; an ARG with no default is a finding. \
 Seen red (exit 1) on a planted file (`:latest`, a bare `nginx`, an ARG-built `python:${PY}-slim`, a `COPY --from=uv:0.13.0`) and on 9 real unpinned references in 4 Dockerfiles; green (exit 0) on a consumer's devbox image (digest-pinned) and on a planted file of pinned forms. \
-The digest to write comes from `crane digest <image:tag>` (network; seen: exit 0, one sha256 line). Keeping a pin from freezing a shipped image is the ship-updater row's"""
+The audit compares each tagged pin with its registry; `blueprint image-update` rewrites only approved pins after the owner's yes."""
 install = "optional: `[tool.blueprint.gate] image-pins = true` (and `image-pin-contexts = [\"<name>\"]`) makes the rendered `images` step run `python -m blueprint.recipes.check_dockerfile_pins`, so a repo copies no script; pin with `crane digest`"
 config = [{ any = [{ path = "justfile", contains = "check_dockerfile_pins" }, { path = ".config/blueprint/images.just", contains = "check_dockerfile_pins" }, { path = ".blueprint/images.just", contains = "check_dockerfile_pins" }] }]
 gate = "check_dockerfile_pins"
@@ -78,9 +78,3 @@ install = ".pre-commit-config.yaml local hook, id hadolint / language: system / 
 config = [{ path = ".pre-commit-config.yaml", contains = "hadolint" }]
 
 
-[[role]]
-role = "ship-updater"
-requires = "shipped-image"
-tool = "A shipped image needs a report of outdated bases, with updates after an owner's yes and no bot (ADR 0044). Blueprint's report and pin update command are not built yet. Existing updater configurations remain recognized until that migration ships."
-install = "Use the repo's existing base-image report until Blueprint's audit report and approved update command ship; do not install a new update bot."
-config = [{ any = [{ path = ".github/dependabot.yml", contains = "docker" }, { path = "renovate.json", contains = "pinDigests" }, { path = ".github/renovate.json", contains = "pinDigests" }, { path = "tools/check-updates.py" }] }]

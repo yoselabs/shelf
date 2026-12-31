@@ -31,8 +31,8 @@ statement, the fact that turns it on. A failing row's install fix (ADR 0042; tod
 
 1. Run `blueprint --repo . --audit --write`: writes git-ignored reports and the audit record, no tracked files. Read `.config/blueprint/reports/README.md` and the printed plan; open a concern's report only to remediate it.
 2. A `not checked` row that is not a blueprint gap → find why (a missing tool, no commits).
-3. The output is an audit plan (State, Detected, Plan with its DIGEST, Not run, Next); apply recomputes a full bare plan,
-   so an audit or concern-filtered digest is not the approval digest. Propose fact classifications and config edits in chat,
+3. The output is an audit plan (State, Detected, Plan with its DIGEST, Not run, Next); apply accepts a full bare or full
+   audit digest, never a concern-filtered one. Propose fact classifications and config edits in chat,
    without editing tracked files: in `.config/blueprint.toml`, `[[profile.classified]]` accepts, `[[profile.rejected]]` silences evidence; `decided_by`
    = `agent`, or `owner` with the reason in their words. Accept facts and high-confidence evidence; judge low-confidence
    evidence yourself; ask the owner what nothing detects: one numbered question round, grouped, each with your recommended
@@ -67,6 +67,9 @@ The owner's one yes covers the `auto` and `agent` rows, never the `owner` rows. 
 - Re-run `blueprint --concern <c> --audit` with a registered name (`stack` for `stack/python-uv` report rows; invalid names print the choices). Finish: the repo's `just check` green, then `--write` again. Never `just check-all`
   here (the release gate).
 - Rows still not ✅ → beads. AGENTS.md block, docs/agents → `blueprint gate render`; their values: `[agents]` in `.config/blueprint.toml`.
+- Hand-written AGENTS.md → bare `blueprint` offers adoption in Plan. Ask for its missing `[agents]` values; propose config,
+  then fresh bare plan → owner approves digest → `blueprint apply --approve DIGEST`. Existing instructions stay byte for byte;
+  existing agent-doc files block adoption. Declined → leave it unadopted; no failing checkpoint.
 
 ## 4. What the owner sees, who does the work
 

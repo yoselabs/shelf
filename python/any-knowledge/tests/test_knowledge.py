@@ -109,9 +109,10 @@ def test_architecture_exposes_the_python_and_node_layout_decision_tree() -> None
     text = templates.render("architecture")
     assert "Python and node code bases" in text
     assert (
-        """One language?
+        """One service?
   yes -> code at the repo root (a second package -> uv/pnpm workspace at the root)
-  no  -> library: python/ + typescript/ ; app: backend/ + frontend/
-         (a second package -> workspace inside that folder)"""
+  no  -> a folder per part (app: backend/ + frontend/)
+         TypeScript parts -> one pnpm workspace at the root
+library repo -> python/ + typescript/"""
         in text
     )

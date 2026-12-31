@@ -1,0 +1,1 @@
+- `blueprint apply --approve DIGEST` accepts full-audit plans by rebuilding the audit scope when the bare plan does not match. Only the matching plan's repairs are applied; changed plans still refuse before writing.

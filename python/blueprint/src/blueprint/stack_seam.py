@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING
 
 if TYPE_CHECKING:
     from collections.abc import Callable
+    from pathlib import Path
 
     from blueprint.model import Context
 
@@ -34,6 +35,10 @@ def _no_notes(_ctx: Context, _served: frozenset[str]) -> list[str]:
     return []
 
 
+def _no_container_probe(_url: str) -> list[str]:
+    return []
+
+
 @dataclass(frozen=True)
 class Stack:
     id: str
@@ -44,6 +49,9 @@ class Stack:
     sized: tuple[str, ...] = ()
     skips: Callable[[Context, str], bool] = _never
     notes: Callable[[Context, frozenset[str]], list[str]] = field(default=_no_notes)
+    container_manifest: str = ""
+    container: Callable[[Path, Path, str, str, Callable[[str], str]], tuple[str, str]] | None = None
+    container_probe: Callable[[str], list[str]] = field(default=_no_container_probe)
     imports: Callable[[Context, str, tuple[str, ...]], dict[str, list[str]]] = field(default=no_imports)
 
 

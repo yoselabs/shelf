@@ -65,7 +65,7 @@ BASELINE: dict[str, int] = {
     "release_impact.py": 2,
     "release_inventory.py": 1,
     "rename_edits.py": 1,
-    "render.py": 12,
+    "render.py": 11,
     "report.py": 1,
     "secret_scan.py": 1,
     "shelf_discovery.py": 13,

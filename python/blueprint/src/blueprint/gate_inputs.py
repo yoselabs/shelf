@@ -44,6 +44,19 @@ def _scoped(globs: list[str], step: Step | None, py_folder: str) -> list[str]:
     return [f"{py_folder}/{g}" for g in globs]
 
 
+def _part_defaults(table: dict[str, object], nodes: tuple[node_gate.NodePlan, ...]) -> None:
+    if len(nodes) > 1:
+        for part in nodes:
+            for default, step in part.inputs_keys.items():
+                table[step] = table[default]
+
+
+def _shared_reads(scoped: dict[str, list[str]], nodes: tuple[node_gate.NodePlan, ...]) -> None:
+    for part in nodes:
+        for step in part.steps:
+            scoped[step] += part.shared_inputs
+
+
 def table(
     steps: list[Step],
     node_folder: str = ".",
@@ -53,12 +66,16 @@ def table(
     node_build: str = "",
     settings_file: str = "",
     named: dict[str, list[str]] | None = None,
+    nodes: tuple[node_gate.NodePlan, ...] = (),
 ) -> str:
     by_name = {s.name: s for s in steps}
     table = tomllib.loads(_DEFAULTS.read_text())
     wide = table.pop("wide", {})
     for default, step in (node_keys or {}).items():
         table[step] = table.pop(default)
+    wide.update({step: wide[default] for default, step in (node_keys or {}).items() if default in wide})
+    _part_defaults(table, nodes)
+    wide.update({step: wide[default] for part in nodes for default, step in part.inputs_keys.items() if default in wide})
     for step in steps:
         original = gate_py.root_step_name(step.name)
         if original != step.name and original in table:
@@ -74,14 +91,19 @@ def table(
         "# a step none of whose inputs changed is not started.",
         "# The repo's .config/gate-inputs.toml holds only its exceptions: a list there widens a step, `[narrow]` with a reason narrows it.",
     ]
-    glob = node_gate.inputs_folder(node_folder)
-    build = f"{node_build}/*" if node_build else ""
-    prefix = glob.removesuffix("*")
 
-    def expand(g: str) -> str:
+    def expand(g: str, step: str) -> str:
+        part = next((part for part in nodes if step in part.steps), None)
+        folder = part.folder if part else node_folder
+        output = part.build if part else node_build
+        if part and step.endswith("dep-audit"):
+            folder = part.lock_folder
+        prefix = node_gate.inputs_folder(folder).removesuffix("*")
+        build = f"{output}/*" if output else ""
         return prefix + g.removeprefix("@NODE@/") if g.startswith("@NODE@/") else build if g == "@BUILD@/*" else g
 
-    scoped = {s: _scoped([g for g in dict.fromkeys(expand(g) for g in table[s]) if g], by_name[s], py_folder) for s in known}
+    scoped = {s: _scoped([g for g in dict.fromkeys(expand(g, s) for g in table[s]) if g], by_name[s], py_folder) for s in known}
+    _shared_reads(scoped, nodes)
     for step, paths in (named or {}).items():
         if step in scoped:
             scoped[step] += paths
@@ -97,7 +119,7 @@ def table(
         lines.append(f"{_quote(s) if ':' in s else s} = [{', '.join(_quote(g) for g in (['*'] if '*' in globs else globs))}]")
     reasons = [s for s in known if s in wide and "*" in scoped[s]]
     if reasons:
-        lines += ["", "[wide]", *(f"{s} = {_quote(wide[s])}" for s in reasons)]
+        lines += ["", "[wide]", *(f"{_quote(s) if ':' in s else s} = {_quote(wide[s])}" for s in reasons)]
     return "\n".join(lines) + "\n"
 
 

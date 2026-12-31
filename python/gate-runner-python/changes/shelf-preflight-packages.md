@@ -1,0 +1,1 @@
+- Select package names through the full plan's selection logic without fingerprinting test suites or publishing an incomplete shared plan; retain completed-plan cache hits.

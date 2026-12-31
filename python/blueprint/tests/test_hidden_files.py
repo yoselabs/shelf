@@ -390,7 +390,7 @@ def test_hidden_output_needs_no_exception_only_when_the_gate_proves_it(repo: Rep
         target = "src" + suffix
         repo.write("frontend/biome.json", '{"files": {"includes": ["**", "!' + target + '"]}}\n')
         repo.write("frontend/src/handwritten.ts", "export {}\n")
-    needed = proof in {"unbuilt", "unlocked", "unselected", "ungenerated", "mixed"}
+    needed = proof in {"unbuilt", "unlocked", "ungenerated", "mixed"}
     rows = {r.id: r for r in run(repo.root, env=repo.env, today=_TODAY).rows}
     assert rows[_ROW].verdict.is_bad is needed, rows[_ROW].evidence
     repo.write(hidden_files.ALLOW_FILE, '[allow]\n"frontend/' + target + '" = ' + record + "\n")

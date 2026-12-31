@@ -124,6 +124,8 @@ _ALLOWED = {
         ("gate-runner/src/gate_runner/state.py:GateState.passed", 1),
         ("launchd-agent/src/launchd_agent/__init__.py:uninstall", 1),
         ("shelf-vendor/src/shelf_vendor/__init__.py:_install", 2),
+        ("blueprint/src/blueprint/floor_pins.py:write_workflows", 1),
+        ("blueprint/src/blueprint/image_cli.py:_record", 1),
     ),
     **rows(
         "outcome: read, compare, write the same bytes: the check only skips a redundant idempotent write, and the file has one writer",

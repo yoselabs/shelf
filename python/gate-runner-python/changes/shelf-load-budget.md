@@ -1,2 +1,4 @@
 - Rerun CPU overruns after a bounded quiet-machine wait; report overloaded CPU-only reruns per test as not judged without failing them or awarding receipts.
-- Preserve strict quiet-machine limits and all other failures; keep deferred tests out of successful reruns and failed-node retry shortcuts.
+- Distinguish completed CPU-only nonjudgment (exit zero) from unfinished overloaded tests (exit non-zero, “not judged, machine overloaded, run again”); neither earns any pass or selective failure retry entry.
+- Rerun unfinished tests alone once only under observed overload, including timeouts and crashed workers; recover named active tests from a killed stage's checkpoint. Finished assertions fail immediately; quiet interruptions remain ordinary failures.
+- Preserve strict limits, require completion of every selected test, and refuse recovery for unattributable cutoffs or recorded assertion failures.

@@ -1,0 +1,37 @@
+id: node-behavior-candidate
+language: typescript
+severity: error
+message: Inspect function behavior.
+rule:
+  any:
+    - kind: catch_clause
+    - kind: new_expression
+    - kind: call_expression
+    - kind: function_declaration
+    - kind: function_expression
+    - kind: arrow_function
+    - kind: method_definition
+---
+id: node-behavior-candidate-tsx
+language: tsx
+severity: error
+message: Inspect function behavior.
+rule:
+  any:
+    - kind: catch_clause
+    - kind: new_expression
+    - kind: call_expression
+    - kind: function_declaration
+    - kind: function_expression
+    - kind: arrow_function
+    - kind: method_definition
+
+---
+id: node-jsx-render-tsx
+language: tsx
+severity: error
+message: JSX rendered by a function.
+rule:
+  any:
+    - kind: jsx_element
+    - kind: jsx_self_closing_element

@@ -138,7 +138,7 @@ def _rule_applies(found: _Match) -> bool:
     return found.get("ruleId", "") not in _REGISTERING or "tests" not in PurePosixPath(found["file"]).parts
 
 
-def _silenced(repo: Path, configured: Path, targets: dict[str, str]) -> Iterator[Hit]:
+def silenced(repo: Path, configured: Path, targets: dict[str, str]) -> Iterator[Hit]:
     for language in sorted(set(targets.values())):
         named = sorted(n for n, have in targets.items() if have == language)
         options = ["-c", str(configured), "--kind", "comment", "-l", language, "--json=stream", "--no-ignore", "hidden"]
@@ -211,6 +211,15 @@ def _published(repo: Path, targets: dict[str, str], hits: list[Hit], *, records_
     return out
 
 
+def scan_rules(repo: Path, targets: Sequence[str], configured: Path) -> list[Hit]:
+    options = ["-c", str(configured), "--json=stream", "--no-ignore", "hidden"]
+    return [
+        _hit(one, one.get("ruleId", ""), one.get("message", ""))
+        for batch in _argument_batches(sorted(targets))
+        for one in _json(repo, [_ast_grep(), "scan", *options, *batch])
+    ]
+
+
 def scan(repo: Path, targets: dict[str, str], *, records_published: bool) -> list[Hit]:
     hits: list[Hit] = []
     markers = comment_directives.markers(repo)
@@ -222,7 +231,7 @@ def scan(repo: Path, targets: dict[str, str], *, records_published: bool) -> lis
             found = _json(repo, [_ast_grep(), "scan", *options, *batch])
             judged = (_marked_hit(one, markers) for one in found if _rule_applies(one) and not _read_by_the_launcher(repo, one))
             hits.extend(hit for hit in judged if hit is not None)
-        hits.extend(_silenced(repo, configured, targets))
+        hits.extend(silenced(repo, configured, targets))
     hits = _published(repo, targets, hits, records_published=records_published)
     return sorted(hits, key=lambda h: (h.path, h.start, h.rule))
 

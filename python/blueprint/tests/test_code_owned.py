@@ -156,7 +156,7 @@ def test_only_the_owners_dated_yes_excepts_a_file(repo: Repo, yes: str, excepted
         ("backend/src/pkg", "complete", False),
         ("frontend/dist", "no-vite", False),
         ("frontend/dist", "no-lock", False),
-        ("frontend/dist", "unselected", False),
+        ("frontend/dist", "unselected", True),
         ("frontend/src", "complete", False),
         ("frontend/src/nested", "complete", False),
         ("frontend/tests", "complete", False),
