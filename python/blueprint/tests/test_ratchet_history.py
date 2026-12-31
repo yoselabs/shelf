@@ -14,6 +14,7 @@ from blueprint import ratchet
 
 if TYPE_CHECKING:
     import subprocess
+    from pathlib import Path
 
     from blueprint.tally import Row
     from blueprint.testing import Repo
@@ -185,6 +186,10 @@ def test_injected_measurements_share_base_allowances_and_can_lock_lower(repo: Re
     assert code == 1, lines
 
 
+def _measured(tree: Path) -> dict[str, int]:
+    return {"owned": int((tree / "measure.json").read_text())}
+
+
 def test_injected_first_measurements_can_use_base_content(repo: Repo) -> None:
     repo.write("measure.json", "5")
     _history_branch(repo)
@@ -194,7 +199,7 @@ def test_injected_first_measurements_can_use_base_content(repo: Repo) -> None:
         (),
         repo.env,
         lock_it=True,
-        own=ratchet.Owned({"owned": 4}, lambda tree: {"owned": int((tree / "measure.json").read_text())}),
+        own=ratchet.Owned({"owned": 4}, _measured),
     )
     assert code == 0, lines
     assert json.loads((repo.root / ratchet.RECORD).read_text()) == {"owned": 4}

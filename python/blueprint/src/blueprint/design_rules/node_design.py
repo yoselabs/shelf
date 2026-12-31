@@ -105,12 +105,12 @@ def plan(repo: Path) -> list[str]:
     counts = {key: max(len(lines) - granted.get(key, 0), 0) for key, lines in found.items()}
     seeds = [
         f"seed {RECORD}: {rule}: "
-        + (", ".join(f"{path}={count}" for (name, path), count in counts.items() if name == rule) or "no findings")
+        + (", ".join(f"{path}={count}" for (name, path), count in sorted(counts.items()) if name == rule) or "no findings")
         for rule in new
     ]
     lowered = [
         f"lower {RECORD}: {rule} {path}: {count} -> {counts.get((rule, path), 0)}"
-        for (rule, path), count in recorded.items()
+        for (rule, path), count in sorted(recorded.items())
         if rule in rules and count > counts.get((rule, path), 0)
     ]
     return seeds + lowered

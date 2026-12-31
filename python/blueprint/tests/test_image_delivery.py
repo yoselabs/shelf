@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import subprocess
 from datetime import date
+from pathlib import Path
 from typing import TYPE_CHECKING
 from unittest.mock import patch
 
@@ -20,7 +21,7 @@ if TYPE_CHECKING:
 def _app(repo: Repo, dockerfile: str = "deploy/Dockerfile") -> None:
     repo.write(dockerfile, "FROM scratch\nUSER 1000\n")
     repo.write("deploy/compose.yml", "services:\n  app:\n    image: ghcr.io/org/app:${IMAGE_TAG:?}\n")
-    repo.write("deploy/smoke.sh", "#!/bin/sh\nexit 0\n")
+    repo.write((Path(dockerfile).parent / "smoke.sh").as_posix(), "#!/bin/sh\nexit 0\n")
 
 
 def _adopt(repo: Repo, *extra: str) -> subprocess.CompletedProcess[str]:
@@ -70,7 +71,7 @@ def test_adoption_refuses_to_clobber_authored_workflow_without_recording_yes(rep
     assert (repo.root / ".github/workflows/image.yml").read_text() == original
 
 
-@pytest.mark.parametrize(("dockerfile", "context"), [("deploy/Dockerfile", "."), ("backend/Dockerfile", "backend")])
+@pytest.mark.parametrize(("dockerfile", "context"), [("Dockerfile", "."), ("deploy/Dockerfile", "."), ("backend/Dockerfile", "backend")])
 def test_yes_renders_delivery_and_local_smoke_with_the_right_context(repo: Repo, dockerfile: str, context: str) -> None:
     _app(repo, dockerfile)
     done = _adopt(repo, "--dockerfile", dockerfile)
@@ -79,7 +80,8 @@ def test_yes_renders_delivery_and_local_smoke_with_the_right_context(repo: Repo,
     assert f"context: {context}\n" in workflow
     assert f"file: {dockerfile}\n" in workflow
     assert "platforms: linux/amd64" in workflow
-    assert 'sh deploy/smoke.sh "$IMAGE:$TAG"' in workflow
+    smoke = (Path(dockerfile).parent / "smoke.sh").as_posix()
+    assert f'sh {smoke} "$IMAGE:$TAG"' in workflow
     assert "--fail-on high --only-fixed" in workflow
     assert "sha256sum --check" in workflow
     assert "sbom: true" in workflow
@@ -91,7 +93,7 @@ def test_yes_renders_delivery_and_local_smoke_with_the_right_context(repo: Repo,
     local = (repo.root / ".config/blueprint/image.just").read_text()
     assert "image-test:" in local
     assert f"-f {dockerfile} {context}" in local
-    assert "sh deploy/smoke.sh" in local
+    assert f"sh {smoke}" in local
     assert '"image-test"' not in render.parts(repo.root)[".config/blueprint/base.just"]
     assert _judge(repo) is Verdict.PASSING
     assert not workflow_pins.problems(repo.root)
@@ -114,6 +116,27 @@ def test_homelab_is_an_explicit_opt_in_and_extra_workflows_still_fail(repo: Repo
     assert done.returncode == 0, done.stdout + done.stderr
     repo.write(".github/workflows/ci.yml", "name: ci\n")
     assert _judge(repo) is Verdict.FAILING
+
+
+def test_delivery_requires_the_service_smoke_script_without_a_deploy_fallback(repo: Repo) -> None:
+    _app(repo, "backend/Dockerfile")
+    (repo.root / "backend/smoke.sh").unlink()
+    repo.write("deploy/smoke.sh", "#!/bin/sh\nexit 0\n")
+    done = _adopt(repo, "--dockerfile", "backend/Dockerfile")
+    assert done.returncode == 2
+    assert "backend/smoke.sh" in done.stderr
+    assert not (repo.root / ".config/blueprint.toml").exists()
+
+
+def test_image_yes_infers_a_root_context_for_service_dockerfiles_copying_repo_sources(repo: Repo) -> None:
+    _app(repo, "backend/Dockerfile")
+    repo.write("backend/package.json", "{}\n")
+    repo.write("backend/Dockerfile", "FROM scratch\nCOPY backend/package.json /app/\nUSER 1000\n")
+    done = _adopt(repo, "--dockerfile", "backend/Dockerfile")
+    assert done.returncode == 0, done.stderr
+    workflow = (repo.root / ".github/workflows/image.yml").read_text()
+    assert "context: .\n" in workflow
+    assert 'sh backend/smoke.sh "$IMAGE:$TAG"' in workflow
 
 
 def test_image_help_changes_nothing(repo: Repo) -> None:

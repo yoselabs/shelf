@@ -1,14 +1,17 @@
 from __future__ import annotations
 
+import re
 import shlex
 from typing import TYPE_CHECKING
 
-from blueprint import sample_data
+from blueprint import own_recipes, sample_data
 from blueprint.model_walk import is_skipped, walk
 from blueprint.projects import fixture_roots
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+_OWN = re.compile(r"(?m)^@?shell-test(?:\s[^\n:=]*)?:(?!=)")
 
 
 def files(repo: Path, skip: tuple[str, ...] = ()) -> list[str]:
@@ -36,11 +39,17 @@ def recipe(paths: list[str]) -> str:
     return "\n[group('gate')]\nshell-test:\n" + "".join(commands)
 
 
+def _tests_to_render(repo: Path, skip: tuple[str, ...]) -> list[str]:
+    if _OWN.search(own_recipes.own_recipe_text(repo)):
+        return []
+    return files(repo, skip)
+
+
 def steps(repo: Path, group: tuple[str, ...], skip: tuple[str, ...]) -> tuple[str, ...]:
-    return (*group, "shell-test") if files(repo, skip) else group
+    return (*group, "shell-test") if _tests_to_render(repo, skip) else group
 
 
 def template(repo: Path, name: str, text: str, skip: tuple[str, ...]) -> str:
-    if name == "shell" and (paths := files(repo, skip)):
+    if name == "shell" and (paths := _tests_to_render(repo, skip)):
         return text + recipe(paths)
     return text

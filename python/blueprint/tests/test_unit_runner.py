@@ -70,10 +70,11 @@ def test_a_release_unit_without_test_files_is_green(repo: Repo, tmp_path: Path, 
     )
 
 
-@pytest.mark.parametrize("mode", ["coverage", "pytest-cov"])
+@pytest.mark.parametrize("case", [("coverage", False), ("coverage", True), ("pytest-cov", False), ("pytest-cov", True)])
 def test_empty_selection_cannot_cache_coverage_or_a_suite_pass(
-    repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str], mode: str
+    repo: Repo, tmp_path: Path, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str], case: tuple[str, bool]
 ) -> None:
+    mode, whole = case
     repo.write("tests/test_app.py", "def test_broken():\n    assert False\n")
     repo.write("app/__init__.py", "VALUE = 1\n")
     repo.write(
@@ -85,7 +86,7 @@ def test_empty_selection_cannot_cache_coverage_or_a_suite_pass(
     cache = tmp_path / "coverage"
     key = "a" * unit_runner.KEY_LENGTH
     config = gate_units.Config((gate_units.Unit("app", ("tests",)),), coverage=mode, floor=0)
-    assert unit_runner.run_units(repo.root, cache, config, ["tests"], [], whole=False, unit_keys={"app": key}) == 1
+    assert unit_runner.run_units(repo.root, cache, config, ["tests"], [], whole=whole, unit_keys={"app": key}) == 1
     assert not unit_runner.data_file(cache, "app", key).exists()
     assert not passed.exists() or passed.read_text() == ""
     captured = capfd.readouterr()

@@ -298,10 +298,10 @@ def test_image_files_under_deploy_are_found_and_named_by_path(repo: Repo) -> Non
     assert "images" in _steps(repo)
 
 
-def test_the_build_check_of_a_deploy_dockerfile_uses_the_repo_root_as_its_context(repo: Repo) -> None:
+def test_the_build_check_resolves_context_through_the_shared_placement_function(repo: Repo) -> None:
     repo.write("deploy/Dockerfile", PINNED)
     repo.commit()
-    assert 'case "$f" in deploy/*) ctx=. ;; *) ctx=$(dirname "$f") ;; esac' in _images(repo)
+    assert 'ctx=$(uv run python -I -m blueprint.image_placement "$f")' in _images(repo)
 
 
 def test_compose_gate_no_longer_runs_or_requires_dclint(repo: Repo) -> None:
