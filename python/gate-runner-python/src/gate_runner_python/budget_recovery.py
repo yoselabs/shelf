@@ -105,8 +105,8 @@ def over_ceiling(cost: tuple[float, float] | None) -> bool:
     return cost is not None and cost[0] > 2 * cost[1]
 
 
-def _cost(recorded: dict[str, object], nodeid: str) -> tuple[float, float] | None:
-    value = items(table(recorded.get("cpu")).get(nodeid))
+def cpu_cost(recorded: object) -> tuple[float, float] | None:
+    value = items(recorded)
     if len(value) == _COST_FIELDS:
         seconds, limit = value
         if (
@@ -138,4 +138,4 @@ def _rerun_result(
         return done, failures, {"gate_unfinished"}, None
     if nodeid not in failures and interrupted:
         return done, {nodeid: "isolated rerun did not finish"}, {"gate_unfinished"}, None
-    return done, failures, set(strs(recorded.get("budget"))), _cost(recorded, nodeid)
+    return done, failures, set(strs(recorded.get("budget"))), cpu_cost(table(recorded.get("cpu")).get(nodeid))

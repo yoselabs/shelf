@@ -385,7 +385,7 @@ def test_overloaded_tests_are_named_and_retry_whole_without_receipts(
         "            report.outcome = 'failed'\n"
         "            report.longrepr = 'synthetic CPU overrun'\n"
         "        report.user_properties.append(('cpu_budget_failure' if retry else 'cpu_budget_overrun', 'over'))\n"
-        "        report.user_properties.append(('cpu_budget_cost', (15., 10.)))\n"
+        "        report.user_properties.append(('cpu_budget_cost', [15., 10.]))\n"
         "    return report\n"
     )
     retry = root / "retry.json"
