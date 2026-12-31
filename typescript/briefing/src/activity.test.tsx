@@ -89,5 +89,32 @@ test("the line under the header says what the agent is doing now", () => {
   act(() => dom.root.render(<Now status={STATUS} now={1000} />));
   expect(dom.host.textContent).toContain("No sign of life");
   act(() => dom.root.render(<Now status={STATUS} now={105} blocked />));
-  expect(dom.host.textContent).toContain("Waiting for you");
+  expect(dom.host.textContent).not.toContain("Waiting for you");
+});
+
+test("a token note about a finished command does not reopen it, and a command left open in an earlier step is not called running", () => {
+  const steps = fold([
+    { type: "tool", text: "implement (attempt 1)", node: "implement", attempt: 1, kind: "run", ts: 1 },
+    { type: "tool", text: "git status", id: "a", node: "implement", attempt: 1, ts: 1 },
+    { type: "tool", text: "git status", id: "a", node: "implement", attempt: 1, ok: true, ts: 2 },
+    { type: "tool", text: "git status", id: "a", ts: 3, tok: { in: 10, cached: 5, out: 2 } },
+    { type: "tool", text: "sleep 9", id: "b", node: "implement", attempt: 1, ts: 4 },
+    { type: "tool", text: "scope.sh", id: "c", node: "scope", attempt: 1, ok: false, ms: 772, exit: 1, ts: 5 },
+  ]);
+  const states = steps.flatMap((s) => s.entries).map((e) => (e.is === "command" ? e.state : ""));
+  expect(states).toEqual(["ok", "lost", "failed"]);
+  expect(stepTally(steps[0] as (typeof steps)[number]).said).toBe("2 commands");
+  dom.render(<Activity steps={steps} names={{}} />);
+  dom.press("Implement");
+  expect(dom.host.textContent).toContain("No result recorded");
+  expect(dom.host.textContent).not.toContain("Running");
+});
+
+test("words the agent marked as strong or as code are shown that way, not as marks", () => {
+  dom.render(
+    <Activity steps={fold([{ type: "assistant", text: "**Blocked:** base `e7a` holds the work", node: "implement" }])} names={{}} />,
+  );
+  expect(dom.host.querySelector("strong")?.textContent).toBe("Blocked:");
+  expect(dom.host.querySelector("code")?.textContent).toBe("e7a");
+  expect(dom.host.textContent).not.toContain("**");
 });

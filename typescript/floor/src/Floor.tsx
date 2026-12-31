@@ -8,9 +8,10 @@ import { Section } from "@shelf/ui-kit/Section";
 import { Page, Split, Stack } from "@shelf/ui-kit/Stack";
 import { Steps } from "@shelf/ui-kit/Steps";
 import { Headline, Text } from "@shelf/ui-kit/Text";
-import { Question } from "@shelf/ui-work/Question";
+import { Prose, Question } from "@shelf/ui-work/Question";
 import { type Reply, useReceipts } from "@shelf/ui-work/Receipt";
 import { RunBody } from "@shelf/ui-work/RunBody";
+import type { Known } from "@shelf/ui-work/RunDetail";
 import { runSteps, timeSaid, when } from "@shelf/ui-work/words";
 import { floorOf, type Place } from "./model";
 
@@ -22,6 +23,8 @@ export interface FloorProps {
   onWarning(w: Warning, verdict: "expected" | "real", action?: "stop"): Reply;
   onAnswer(q: HoldQuestion, answer: string): Reply;
 }
+
+const KNOWN: Known[] = ["path", "concern", "slot"];
 
 function PlaceRow({ p, f }: { p: Place; f: FloorProps }) {
   const { receipts, track } = useReceipts();
@@ -41,9 +44,22 @@ function PlaceRow({ p, f }: { p: Place; f: FloorProps }) {
       strip={<Steps named steps={runSteps(run, stuck)} />}
     >
       {need ? (
+        <Text strong dir="auto">
+          <Prose text={need.prompt} />
+        </Text>
+      ) : null}
+      {need ? (
         <Question q={need} receipt={receipts.answer} freeText={f.freeText} onSend={(a) => track("answer", f.onAnswer(need, a))} />
       ) : null}
-      <RunBody run={run} warnings={f.day.warnings} now={f.day.now} plans={f.day.plans} onWarning={f.onWarning} onOpen={f.onOpen} />
+      <RunBody
+        run={run}
+        warnings={f.day.warnings}
+        now={f.day.now}
+        plans={f.day.plans}
+        known={KNOWN}
+        onWarning={f.onWarning}
+        onOpen={f.onOpen}
+      />
     </Item>
   );
 }

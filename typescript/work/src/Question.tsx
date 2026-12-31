@@ -7,16 +7,28 @@ import { TextAnswer } from "@shelf/ui-kit/TextAnswer";
 import { type ReactNode, useState } from "react";
 import { Receipt, type ReceiptState } from "./Receipt";
 
-export function Prose({ text }: { text: string }): ReactNode {
-  const pieces = text.split("`");
-  if (pieces.length % 2 === 0) {
-    return text;
+const MARKED = /(`[^`]+`|\*\*[^*]+\*\*)/;
+
+function piece(part: string, key: number): ReactNode {
+  if (part.startsWith("`") && part.length > 2) {
+    return <Code key={key}>{part.slice(1, -1)}</Code>;
   }
+  if (part.startsWith("**") && part.length > 4) {
+    return (
+      <Text key={key} as="strong" strong>
+        {part.slice(2, -2)}
+      </Text>
+    );
+  }
+  return part;
+}
+
+export function Prose({ text }: { text: string }): ReactNode {
   let at = 0;
-  return pieces.map((part, i) => {
+  return text.split(MARKED).map((part) => {
     const key = at;
-    at += part.length + 1;
-    return i % 2 === 1 ? <Code key={key}>{part}</Code> : part;
+    at += part.length;
+    return piece(part, key);
   });
 }
 

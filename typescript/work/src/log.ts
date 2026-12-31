@@ -1,6 +1,6 @@
 import type { GroupStatus, ToolKind, TranscriptEvent } from "@shelf/ui-contract";
 
-export type CommandState = "running" | "ok" | "failed" | "done";
+export type CommandState = "running" | "ok" | "failed" | "done" | "lost";
 
 export interface Command {
   is: "command";
@@ -99,9 +99,11 @@ function stateOf(ev: TranscriptEvent): CommandState {
 function command(f: Fold, step: Step, ev: TranscriptEvent): void {
   const known = ev.id ? f.byId.get(ev.id) : undefined;
   if (known?.is === "command") {
-    known.state = stateOf(ev);
-    known.ms = ev.ms;
-    known.exit = ev.exit;
+    if (ev.ok !== undefined || ev.ms !== undefined) {
+      known.state = stateOf(ev);
+      known.ms = ev.ms;
+      known.exit = ev.exit;
+    }
     return;
   }
   const made: Command = {
@@ -145,12 +147,16 @@ function output(f: Fold, step: Step, ev: TranscriptEvent): void {
   step.entries.push({ is: "said", key: `s${f.n}`, who: WHO[ev.type === "error" ? "error" : "result"], text: ev.text });
 }
 
+const stepMark = (ev: TranscriptEvent): boolean => !ev.id && ev.node !== undefined && ev.text === `${ev.node} (attempt ${ev.attempt ?? 1})`;
+
 function take(f: Fold, ev: TranscriptEvent): void {
   f.n += 1;
   const step = stepFor(f, ev);
   step.at = ev.ts ?? step.at;
   if (ev.type === "tool") {
-    command(f, step, ev);
+    if (!stepMark(ev)) {
+      command(f, step, ev);
+    }
     return;
   }
   if (ev.type === "subagent") {
@@ -169,6 +175,13 @@ export function fold(events: TranscriptEvent[]): Step[] {
   const f: Fold = { steps: [], byId: new Map(), last: null, n: 0 };
   for (const ev of events) {
     take(f, ev);
+  }
+  for (const step of f.steps.slice(0, -1)) {
+    for (const e of step.entries) {
+      if (e.is === "command" && e.state === "running") {
+        e.state = "lost";
+      }
+    }
   }
   return f.steps;
 }

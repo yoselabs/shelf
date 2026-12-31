@@ -144,6 +144,10 @@ export function limitsSaid(plans: Plan[], runs: RunLine[], now: number): LimitsS
   return { groups: whole ? plain : plain.map((g) => withOthers(g, plain)), grouped: ids.length > 1, whole };
 }
 
+const OVER = new Set(["look", "landing", "landed", "failed", "stopped"]);
+const goesOn = (run: RunLine): string =>
+  OVER.has(run.position.stop) ? "" : " This run is still going and will wait if it needs the plan before then.";
+
 export function runLimit(run: RunLine, plans: Plan[], now: number): { text: string; tone: Tone } | null {
   if (!run.plan) {
     return null;
@@ -156,7 +160,7 @@ export function runLimit(run: RunLine, plans: Plan[], now: number): { text: stri
   if (said.state === "open") {
     return { text: plan.name, tone: "neutral" };
   }
-  const waits = run.position.stop === "quota" ? " This run waits for it." : "";
+  const waits = run.position.stop === "quota" ? " This run waits for it." : goesOn(run);
   const lead = said.state === "closed" ? `${plan.name} is used up${until(said.until, now)}.` : `${plan.name}: ${said.sentence}`;
   return { text: `${lead}${waits}`, tone: said.tone };
 }

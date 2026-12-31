@@ -5,7 +5,7 @@ import { type Compare, compare, makeDiffs, type Trial } from "@shelf/ui-compare"
 import { compareFixture } from "@shelf/ui-compare/src/fixture";
 import type { HoldQuestion, Lane, RunControl } from "@shelf/ui-contract";
 import { floorCounts, needsYou, type RunCard } from "@shelf/ui-contract";
-import type { RunLine, Warning, WarningAction } from "@shelf/ui-contract/briefing";
+import { fmtDur, type RunLine, type Warning, type WarningAction } from "@shelf/ui-contract/briefing";
 import { must } from "@shelf/ui-contract/must";
 import { seenStore } from "@shelf/ui-contract/summary";
 import { Floor } from "@shelf/ui-floor/Floor";
@@ -98,7 +98,7 @@ function Alive({ data, day }: { data: Data; day?: Day | undefined }) {
   } else if (age > 20) {
     tone = "warn";
   }
-  const quiet = age > 20 ? `No activity for ${Math.round(age / 10) * 10}s` : "Live";
+  const quiet = age > 20 ? `No activity for ${fmtDur(Math.round(age / 10) * 10)}` : "Live";
   tone = age > 20 ? "warn" : "ok";
   return (
     <span className="alive" data-tone={tone} title="Whether the factory is still sending activity">
