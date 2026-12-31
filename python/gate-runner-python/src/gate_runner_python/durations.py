@@ -36,7 +36,7 @@ def _package(nodeid: str, directories: dict[str, str]) -> str:
     return parts[0] if len(parts) > 1 else "."
 
 
-def summarize(seconds: Mapping[str, float], keep: int = 20) -> Summary:
+def summarize(seconds: Mapping[str, float], keep: int = 30) -> Summary:
     ranked = sorted(seconds.items(), key=lambda item: -item[1])
     per: dict[str, float] = {}
     directories = member_dirs(Path.cwd())

@@ -1,0 +1,1 @@
+- `test.detail.json` keeps the slowest 30 tests (was 20).
