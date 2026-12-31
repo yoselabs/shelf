@@ -16,7 +16,12 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
     from pathlib import Path
 
-pytestmark = pytest.mark.usefixtures("_private_gate_history")
+pytestmark = pytest.mark.usefixtures("_private_gate_history", "_private_unjudged")
+
+
+@pytest.fixture
+def _private_unjudged(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("GATE_RUNNER_UNJUDGED", str(tmp_path / "unjudged"))
 
 
 def _run(root: Path, *paths: str, extra: tuple[str, ...] = (), env: Mapping[str, str] | None = None) -> Outcome:
