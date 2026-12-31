@@ -3,10 +3,14 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
+import stream_proc
+
 from blueprint import config, initial_setup, stack_seam
 from blueprint.concerns.node import starter
+from blueprint.model import without_git_location
 
 if TYPE_CHECKING:
+    from collections.abc import Mapping
     from pathlib import Path
 
 
@@ -49,6 +53,21 @@ def files(repo: Path) -> dict[str, str]:
     changes[".codespellrc"] = "[codespell]\ncheck-hidden = true\n"
     changes[".gitignore"] += ".claude/worktrees/\n.worktrees/\n"
     return initial_setup.files(repo, changes, "dependency-cruiser rules in `.dependency-cruiser.cjs`", ".config/checks/.venv")
+
+
+def disposable_manifest(repo: Path, changed: Mapping[str, str], env: Mapping[str, str]) -> frozenset[str]:
+    if changed.get("package.json") != "??" or not eligible(repo):
+        return frozenset()
+    history = stream_proc.completed(
+        ["git", "rev-list", "--all", "--max-count=1"],
+        cwd=repo,
+        env=without_git_location(env),
+        capture_output=True,
+        text=True,
+        check=False,
+        timeout=60,
+    )
+    return frozenset({"package.json"}) if history.returncode == 0 and not history.stdout.strip() else frozenset()
 
 
 def initial_tools() -> dict[str, str]:

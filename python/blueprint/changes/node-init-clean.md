@@ -1,0 +1,1 @@
+Allow the Node starter to replace an untouched, untracked npm-init manifest only before the repository has history, preserving its name. Keep refusing customized manifests and other dirty targets. Normalize printed tool versions and lock initial mise tools with the same isolated configuration used by the locked install.

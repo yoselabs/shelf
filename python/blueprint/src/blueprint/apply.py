@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 
 from blueprint import agents_adoption, agents_docs, apply_transaction, code_files, gate_units, install_process, protected, values
 from blueprint.concerns.gate import gate_git
+from blueprint.concerns.node import setup as node_setup
 from blueprint.concerns.tools import banned
 from blueprint.model import REGISTRY, Context, fix_of
 from blueprint.profile import detect, load_state
@@ -154,7 +155,7 @@ def preflight(root: Path, env: Mapping[str, str], row_ids: Sequence[str]) -> str
     changed = apply_transaction.changed_files(root)
     if changed is None:
         return "git cannot establish whether the row fix targets have uncommitted changes"
-    if dirty := sorted(targets & changed.keys()):
+    if dirty := sorted((targets & changed.keys()) - node_setup.disposable_manifest(root, changed, env)):
         return f"uncommitted changes in files it would overwrite: {', '.join(dirty)}"
     approved = frozenset(p for p in env.get(protected.APPROVED_ENV, "").split(",") if p)
     if denied := protected.problems(sorted(targets), values.protected_paths(root), approved):

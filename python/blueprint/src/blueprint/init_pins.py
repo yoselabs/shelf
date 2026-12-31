@@ -13,7 +13,7 @@ if TYPE_CHECKING:
 def lines(repo: Path, needed: dict[str, str], env: Mapping[str, str], *, fresh: bool) -> list[str]:
     defaults = initial_setup.pins()
     return [
-        (initial_setup.pin(tool, version) if fresh else None) or floor_pins.line(tool, version)
+        (initial_setup.pin(tool, version.removeprefix("v")) if fresh else None) or floor_pins.line(tool, version.removeprefix("v"))
         for tool in needed
         if (version := (tool_pins.installed_version(tool, env, repo) or (defaults.get(tool) if fresh else None)))
     ]

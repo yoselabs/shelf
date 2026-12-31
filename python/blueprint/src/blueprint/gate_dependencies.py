@@ -59,8 +59,16 @@ def install_tools(repo: Path, env: Mapping[str, str]) -> None:
     upgrade_steps.run_process(
         ("mise", "install", "--locked"),
         cwd=repo,
-        env={**env, "MISE_IGNORED_CONFIG_PATHS": env["HOME"] + "/.config/mise", "MISE_SYSTEM_CONFIG_FILE": "/nonexistent/mise/config.toml"},
+        env=mise_environment(env),
     )
+
+
+def mise_environment(env: Mapping[str, str]) -> dict[str, str]:
+    return {
+        **env,
+        "MISE_IGNORED_CONFIG_PATHS": str(Path(env["HOME"]) / ".config" / "mise"),
+        "MISE_SYSTEM_CONFIG_FILE": "/nonexistent/mise/config.toml",
+    }
 
 
 def planned(repo: Path) -> dict[str, str]:
@@ -138,14 +146,6 @@ def write_files(repo: Path, env: Mapping[str, str], changes: Mapping[str, str], 
         (repo / name).write_text(text, encoding="utf-8")
     if commands:
         for argv, folder in _commands(repo, changes):
-            asked = (
-                {
-                    **env,
-                    "MISE_IGNORED_CONFIG_PATHS": str(Path(env["HOME"]) / ".config" / "mise"),
-                    "MISE_SYSTEM_CONFIG_FILE": "/nonexistent/mise/config.toml",
-                }
-                if argv[0] == "mise"
-                else env
-            )
+            asked = mise_environment(env) if argv[0] == "mise" else env
             upgrade_steps.run_process(argv, cwd=folder, env=asked)
     return list(changes)

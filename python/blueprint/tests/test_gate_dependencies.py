@@ -15,7 +15,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from python.blueprint.tests.apply_plan_support import tree_digest
 
-from blueprint import gate_dependencies, init, shelf_sources, status
+from blueprint import apply, gate_dependencies, init, shelf_sources, status
 from blueprint import initial_tracker as initial
 
 if TYPE_CHECKING:
@@ -214,6 +214,7 @@ def test_npm_init_offers_the_service_and_complete_setup_in_one_plan(repo: Repo) 
     assert tree_digest(repo.root) == before
     written = init.write_plan(repo.root, repo.env, frozenset(), None)
     assert isinstance(written, list)
+    assert json.loads((repo.root / "package.json").read_text())["name"] == "fresh"
     for name in changes:
         assert (repo.root / name).is_file(), name
     assert (("mise", "install", "--locked"), repo.root) in _dependency_calls(repo)
@@ -226,6 +227,46 @@ def test_npm_init_offers_the_service_and_complete_setup_in_one_plan(repo: Repo) 
     assert {".claude/**", ".config/**"} <= set(includes)
     assert 'stack = "node"' in (repo.root / ".config/blueprint.toml").read_text()
     assert gate_dependencies.planned(repo.root) == {}
+
+
+@pytest.mark.parametrize("history", [False, True])
+@pytest.mark.parametrize("customized", [False, True])
+def test_only_an_untouched_npm_init_without_history_can_be_overwritten(repo: Repo, *, history: bool, customized: bool) -> None:
+    repo.write("package.json", _NPM_INIT)
+    if history:
+        repo.commit()
+    if customized:
+        repo.write("package.json", json.dumps(json.loads(_NPM_INIT) | {"description": "Owner's service"}))
+    elif history:
+        repo.write("package.json", _NPM_INIT + "\n")
+    judged = status.judged(repo.root, repo.env, audit=False, concern=None)
+    refusal = apply.preflight(repo.root, repo.env, list(apply.fixes(repo.root, repo.env, judged.fixable)))
+    assert ("package.json" in refusal) == (history or customized)
+
+
+def test_npm_starter_locks_all_node_tools_before_the_first_locked_install(repo: Repo) -> None:
+    repo.write("package.json", _NPM_INIT)
+    repo.fake_tool(repo.bin_dir / "node", "v26.14.0")
+    repo.env.update(MISE_IGNORED_CONFIG_PATHS="/other", MISE_SYSTEM_CONFIG_FILE="/system/mise.toml")
+    mise = repo.bin_dir / "mise"
+    mise.write_text(
+        '#!/bin/sh\ncase "$1" in\n'
+        'lock) if [ ! -f "$0.first-lock" ]; then\n'
+        'cp .config/mise.toml "$0.first-lock"\n'
+        'printf "%s\\n%s\\n" "$MISE_IGNORED_CONFIG_PATHS" "$MISE_SYSTEM_CONFIG_FILE" > "$0.first-env"\n'
+        "fi;;\n"
+        'install) cmp .config/mise.toml "$0.first-lock" || exit 1;;\n'
+        "esac\n"
+    )
+    mise.chmod(0o755)
+    assert isinstance(init.write_plan(repo.root, repo.env, frozenset(), None), list)
+    locked = tomllib.loads((repo.bin_dir / "mise.first-lock").read_text())["tools"]
+    assert {"node", "pnpm", "npm:typescript"} <= locked.keys()
+    assert locked["node"] == "26.14.0"
+    assert (repo.bin_dir / "mise.first-env").read_text().splitlines() == [
+        repo.env["HOME"] + "/.config/mise",
+        "/nonexistent/mise/config.toml",
+    ]
 
 
 @pytest.mark.parametrize(

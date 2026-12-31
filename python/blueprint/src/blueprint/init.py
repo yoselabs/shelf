@@ -181,7 +181,7 @@ def _write_mise(repo: Path, profile: Profile, env: Mapping[str, str], *, command
     (repo / ".config" / mise_tool.CONFIG).write_text("[tools]\n" + "\n".join(lines) + "\n", encoding="utf-8")
     changed = [".config/mise.toml"]
     if commands and shutil.which("mise", path=env.get("PATH")) is not None:
-        failed = _launch(["mise", "lock"], repo, env)
+        failed = _launch(["mise", "lock"], repo, gate_dependencies.mise_environment(env))
         changed.append(".config/mise.lock" if failed is None else f"mise.lock FAILED: {failed}")
         if fresh and failed is None:
             gate_dependencies.install_tools(repo, env)

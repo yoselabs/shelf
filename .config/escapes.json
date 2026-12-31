@@ -235,7 +235,6 @@
   "noqa:S310 python/tools/version_watch/version_watch.py": 2,
   "noqa:S311 python/any-plan/src/any_plan/sim.py": 1,
   "noqa:S314 python/mutation-prune/src/mutation_prune/runs.py": 1,
-  "noqa:S602 python/blueprint/src/blueprint/generated.py": 1,
   "noqa:S606 python/gate-runner/src/gate_runner/pre_push.py": 1,
   "noqa:S608 python/any-drain/src/any_drain/gate.py": 3,
   "noqa:S608 python/any-outbox/src/any_outbox/outbox.py": 3,
