@@ -28,7 +28,12 @@ def digest_of(path: Path) -> str:
     return h.hexdigest()
 
 
-def read_printed(stdout: str, outdir: Path, evidence_dir: Path, default_role: str) -> tuple[list[Artifact], list[str]]:
+def _label(point: str, role: str, meta: dict[str, str], path: Path) -> str:
+    parts = [point, meta.get("role", role), meta.get("case") or path.stem]
+    return " ".join(p for p in parts if p)
+
+
+def read_printed(stdout: str, outdir: Path, evidence_dir: Path, default_role: str, point: str = "") -> tuple[list[Artifact], list[str]]:
     found: list[Artifact] = []
     problems: list[str] = []
     base = outdir.resolve()
@@ -55,6 +60,7 @@ def read_printed(stdout: str, outdir: Path, evidence_dir: Path, default_role: st
                     role=meta.get("role", default_role),
                     case=meta.get("case"),
                     viewport=meta.get("viewport"),
+                    label=meta.get("label") or _label(point, default_role, meta, candidate),
                 )
             )
     return found, problems
@@ -63,7 +69,9 @@ def read_printed(stdout: str, outdir: Path, evidence_dir: Path, default_role: st
 def write_text_artifact(path: Path, text: str, evidence_dir: Path, role: str) -> Artifact:
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(text, encoding="utf-8")
-    return Artifact(str(path.resolve().relative_to(evidence_dir.resolve())), digest_of(path), "text/plain", role)
+    return Artifact(
+        str(path.resolve().relative_to(evidence_dir.resolve())), digest_of(path), "text/plain", role, label=path.name, text=text
+    )
 
 
 def verify(artifact: Artifact, evidence_dir: Path) -> str | None:

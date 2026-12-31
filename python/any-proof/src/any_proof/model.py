@@ -68,6 +68,8 @@ class Artifact:
     role: str
     case: str | None = None
     viewport: str | None = None
+    label: str = ""
+    text: str | None = None
 
     def to_json(self) -> dict[str, object]:
         out: dict[str, object] = {"path": self.path, "sha256": self.sha256, "mime": self.mime, "role": self.role}
@@ -75,11 +77,23 @@ class Artifact:
             out["case"] = self.case
         if self.viewport is not None:
             out["viewport"] = self.viewport
+        out["label"] = self.label
+        if self.text is not None:
+            out["text"] = self.text
         return out
 
     @classmethod
     def from_json(cls, data: dict[str, object]) -> Artifact:
-        return cls(_s(data, "path"), _s(data, "sha256"), _s(data, "mime"), _s(data, "role"), _opt(data, "case"), _opt(data, "viewport"))
+        return cls(
+            _s(data, "path"),
+            _s(data, "sha256"),
+            _s(data, "mime"),
+            _s(data, "role"),
+            _opt(data, "case"),
+            _opt(data, "viewport"),
+            _opt(data, "label") or "",
+            _opt(data, "text"),
+        )
 
 
 @dataclass(frozen=True)
@@ -98,9 +112,10 @@ class Item:
     artifacts: tuple[Artifact, ...] = ()
     summary: str = ""
     receipt: dict[str, object] = field(default_factory=dict)
+    carried: dict[str, str] | None = None
 
     def to_json(self) -> dict[str, object]:
-        return {
+        out: dict[str, object] = {
             "id": self.id,
             "acceptance": self.acceptance,
             "kind": self.kind.value,
@@ -116,11 +131,15 @@ class Item:
             "summary": self.summary,
             "receipt": self.receipt,
         }
+        if self.carried is not None:
+            out["carried"] = self.carried
+        return out
 
     @classmethod
     def from_json(cls, data: dict[str, object]) -> Item:
         code = data.get("exit")
         receipt = data.get("receipt")
+        carried = data.get("carried")
         return cls(
             id=_s(data, "id"),
             acceptance=_s(data, "acceptance"),
@@ -136,6 +155,7 @@ class Item:
             artifacts=tuple(Artifact.from_json(a) for a in _dicts(data, "artifacts")),
             summary=_opt(data, "summary") or "",
             receipt=cast("dict[str, object]", receipt) if isinstance(receipt, dict) else {},
+            carried=cast("dict[str, str]", carried) if isinstance(carried, dict) else None,
         )
 
 

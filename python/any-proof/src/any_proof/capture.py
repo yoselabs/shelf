@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import os
 from contextlib import ExitStack
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from typing import TYPE_CHECKING
 
@@ -79,7 +79,7 @@ def _run_phase(point: Point, run: _Run, work: Path, commit: str, phase: str) -> 
     outdir.mkdir(parents=True, exist_ok=True)
     child_env = {**run.env, "EVIDENCE_OUT": str(outdir), "EVIDENCE_PHASE": phase, "EVIDENCE_COMMIT": commit}
     result = run.setup.runner.run(point.command, work, child_env, point.timeout)
-    artifacts, problems = read_printed(result.stdout, outdir, directory, phase)
+    artifacts, problems = read_printed(result.stdout, outdir, directory, phase, point.acceptance)
     log = write_text_artifact(outdir / "run.log", result.stderr[-LOG_BYTES:] or "(no output)\n", directory, "log")
     artifacts.append(log)
     if result.timed_out:
@@ -159,12 +159,17 @@ def capture(feature: str, tip: str, points: Sequence[Point], setup: Setup) -> Ev
         for index, point in enumerate(points, start=1):
             carried = kept.get(point.acceptance)
             if carried is not None:
-                items.append(Item.from_json({**carried.to_json(), "id": f"E{index}"}))
+                items.append(_carried(carried, index, tip, tip_tree))
             else:
                 items.append(_make_item(index, point, run))
     evidence = Evidence(feature, tip, tip_tree, base, setup.now().isoformat(), tuple(items))
     store.save(directory, evidence)
     return evidence
+
+
+def _carried(item: Item, index: int, tip: str, tip_tree: str) -> Item:
+    origin = item.carried or {"commit": item.commit, "tree": item.tree}
+    return replace(item, id=f"E{index}", commit=tip, tree=tip_tree, carried=origin)
 
 
 def _carry(feature: str, tip: str, points: Sequence[Point], setup: Setup, directory: Path) -> dict[str, Item]:

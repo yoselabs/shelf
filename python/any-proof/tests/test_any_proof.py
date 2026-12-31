@@ -101,9 +101,10 @@ def test_only_stale_points_are_taken_again(gitrepo: GitRepo, repo: Path, tmp_pat
     fake = Fake(shot())
     evidence = capture("F1", _tip(repo), [watched, unwatched], Setup(gitrepo, root, runner=fake))
     assert len(fake.calls) == 1
-    commits = {i.acceptance: i.commit for i in evidence.items}
-    assert commits["A1"] == _tip(repo)
-    assert commits["A2"] != _tip(repo)
+    carried = {i.acceptance: i.carried for i in evidence.items}
+    assert carried["A1"] is None
+    assert carried["A2"] is not None
+    assert carried["A2"]["commit"] != _tip(repo)
     directory = root / "F1" / _tip(repo)
     assert _states(Found(directory, evidence), [watched, unwatched], gitrepo, _tip(repo))["A2"].state is State.proven
 
@@ -239,3 +240,20 @@ def test_a_broken_before_command_is_not_taken_for_a_missing_page(gitrepo: GitRep
     point = _point(before=True, before_may_be_absent=True)
     evidence = capture("F1", _tip(repo), [point], Setup(gitrepo, tmp_path / "ev", runner=Fake(handler)))
     assert evidence.items[0].status is State.failed
+
+
+def test_artifacts_carry_a_label_and_inline_text(gitrepo: GitRepo, repo: Path, tmp_path: Path) -> None:
+    point = _point(before=True, before_may_be_absent=True)
+
+    def handler(argv: Sequence[str], cwd: Path, env: Mapping[str, str]) -> RunResult:
+        if env["EVIDENCE_PHASE"] == "before":
+            return RunResult(ABSENT_EXIT, "", "")
+        return shot()(argv, cwd, env)
+
+    evidence = capture("F1", _tip(repo), [point], Setup(gitrepo, tmp_path / "ev", runner=Fake(handler)))
+    arts = evidence.items[0].artifacts
+    picture = next(a for a in arts if a.mime == "image/png")
+    absent = next(a for a in arts if a.role == "before")
+    assert picture.label
+    assert absent.text == ABSENT_WORDS
+    assert absent.label
