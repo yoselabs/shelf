@@ -1,2 +1,0 @@
-- Keep node install locks under the worktree's git directory (or a per-folder temporary directory outside git repos), shared by rendered recipes and workspace-init, so concurrent installs cannot make release clean-HEAD proof fail. Preserve stale-holder reclamation and live-holder waiting (shelf-w1ia).
-- Explain refused release reuse with a bounded list of dirty paths, the failed git command, or a HEAD change; real dirty trees still refuse reuse (shelf-w1ia).

@@ -49,6 +49,18 @@ def _apply(repo: Repo, digest: str) -> subprocess.CompletedProcess[str]:
     return run_cli(["apply", "--repo", str(repo.root), "--approve", digest], cwd=repo.root)
 
 
+def test_ordinary_approval_preserves_the_separate_biome_hook_proposal(repo: Repo) -> None:
+    _python(repo)
+    before = "repos:\n- repo: local\n  hooks:\n  - id: biome\n    entry: biome check .\n    language: system\n    pass_filenames: false\n"
+    repo.write(".pre-commit-config.yaml", before)
+    found = _build(repo)
+    assert "--approve-hook" in status.text(found)
+    done = _apply(repo, found.digest)
+    assert "apply: applied" in done.stdout
+    assert (repo.root / ".pre-commit-config.yaml").read_text() == before
+    assert "hook can fail on findings blueprint has frozen" in done.stdout
+
+
 @dataclass(frozen=True)
 class _Applied:
     repo: Repo

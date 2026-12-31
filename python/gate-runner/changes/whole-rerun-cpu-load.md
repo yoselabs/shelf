@@ -1,2 +1,0 @@
-- Measure external CPU load across the whole isolated rerun using affinity CPU counter deltas minus child rusage, with injectable readings and strict judgment when measurement fails.
-- Preserve every named CPU nonjudgment and its measured time and limit in compact and verbose gate summaries.
