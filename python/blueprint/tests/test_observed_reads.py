@@ -21,7 +21,7 @@ _READS = (
 
 
 _HEAD = (
-    "import subprocess, tempfile\nfrom pathlib import Path\n\nimport app\n\nROOT = Path(__file__).resolve().parents[1]\n\n\n"
+    "import subprocess, sys, tempfile\nfrom pathlib import Path\n\nimport app\n\nROOT = Path(__file__).resolve().parents[1]\n\n\n"
     "def load(name):\n    return (ROOT / name).read_text()\n\n\n"
 )
 
@@ -132,7 +132,8 @@ def test_a_file_a_started_program_is_told_about_is_an_input(cycle: _Cycle) -> No
     ("body", "why"),
     [
         ("(ROOT / 'made.txt').write_text('x')\n", "changed files in the repository"),
-        ("subprocess.run(['true'], cwd=ROOT, check=True)\n", "started inside the repository"),
+        ("subprocess.run(['true'], cwd=ROOT, check=True)\n", "cannot follow"),
+        ("subprocess.run([sys.executable, '-c', '1'], env={}, check=True)\n", "cannot follow"),
     ],
 )
 def test_a_run_that_leaves_the_tree_changed_or_works_inside_it_is_not_keyed(
@@ -158,3 +159,13 @@ def test_changing_the_project_settings_runs_the_unit_again(cycle: _Cycle) -> Non
     cycle.run()
     cycle.repo.write("pyproject.toml", '[project]\nname="app"\nversion="1"\n[tool.coverage.run]\nsource=["app"]\n')
     assert cycle.key().startswith(gate_units.UNCACHED)
+
+
+def test_git_that_works_outside_the_repository_does_not_stop_the_unit_being_keyed(cycle: _Cycle) -> None:
+    cycle.repo.write(
+        "tests/test_app.py",
+        _HEAD + "def test_git(tmp_path):\n    assert load('data/value.txt')\n"
+        "    subprocess.run(['git', 'rev-parse', '--local-env-vars'], check=True, capture_output=True)\n"
+        "    subprocess.run(['git', '-C', str(tmp_path), 'init', '-q'], check=True)\n",
+    )
+    assert not cycle.run().startswith(gate_units.UNCACHED)

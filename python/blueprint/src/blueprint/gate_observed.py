@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import shlex
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -12,6 +13,7 @@ __all__ = ["Reads", "digest", "load", "parse", "prune", "save", "tree_state"]
 KEEP = 5
 _IGNORED = frozenset({"__pycache__", ".venv", "node_modules", ".git", ".claude", ".cache", ".pytest_cache", ".ruff_cache", ".mypy_cache"})
 _SHELL_ARGS = 8
+_PAIR = 2
 
 
 @dataclass(frozen=True)
@@ -69,15 +71,45 @@ def parse(log: Path, repo: Path) -> Reads | str:
     return Reads(tuple(sorted(files)), tuple(sorted(dirs)), tuple(sorted(trees)))
 
 
+_PURE_GIT = frozenset({"--version", "--exec-path", "--html-path", "version"})
+
+
+def _inside(path: Path, roots: tuple[Path, ...]) -> bool:
+    return path in roots or _relative(str(path), roots) is not None
+
+
+def _git_home(cwd: str, words: list[str]) -> tuple[Path, list[str]]:
+    home, rest = Path(cwd), list(words)
+    while len(rest) >= _PAIR and rest[0] == "-C":
+        home /= rest[1]
+        rest = rest[2:]
+    return home, rest
+
+
+def _benign_git(words: list[str], cwd: str, roots: tuple[Path, ...]) -> bool:
+    home, rest = _git_home(cwd, words)
+    if not _inside(home, roots):
+        return True
+    return bool(rest) and (rest[0] in _PURE_GIT or rest[:2] == ["rev-parse", "--local-env-vars"])
+
+
 def _spawn(value: str, roots: tuple[Path, ...], files: set[str], trees: set[str]) -> str:
     cwd, _, rest = value.partition("\t")
+    recorded, _, rest = rest.partition("\t")
     exe, _, args = rest.partition("\t")
-    if _relative(cwd, roots) is not None or Path(cwd) in roots:
-        return f"a program was started inside the repository: {exe} {args}".strip()
     try:
         words = shlex.split(args)
     except ValueError:
         words = args.split()
+    name = Path(exe).name
+    if name == "git" or exe.endswith("/git"):
+        refused = not _benign_git(words, cwd, roots)
+    elif name.startswith("python") or exe == sys.executable:
+        refused = recorded != "1"
+    else:
+        refused = _inside(Path(cwd), roots)
+    if refused:
+        return f"a program was started that the record cannot follow: {exe} {args}".strip()
     for word in [exe, *words[:_SHELL_ARGS]]:
         if not word or word.startswith("-"):
             continue
@@ -85,7 +117,8 @@ def _spawn(value: str, roots: tuple[Path, ...], files: set[str], trees: set[str]
         if (rel := _relative(str(absolute), roots)) is None:
             continue
         trees.add(rel if absolute.is_dir() else str(Path(rel).parent))
-        files.add(rel) if absolute.is_file() else None
+        if absolute.is_file():
+            files.add(rel)
     return ""
 
 

@@ -38,11 +38,20 @@ def _spawned(event, args):
     return f"{os.fsdecode(exe) if exe else ''}\\t{' '.join(argv)}"
 
 
+def _recorded_env(env):
+    try:
+        return env is None or "GATE_OPENS_LOG" in env or b"GATE_OPENS_LOG" in env
+    except TypeError:
+        return False
+
+
 def _launched(event, args):
-    cwd = args[2] if event == "subprocess.Popen" and len(args) > 2 and args[2] else os.getcwd()
+    popen = event == "subprocess.Popen"
+    cwd = args[2] if popen and len(args) > 2 and args[2] else os.getcwd()
+    env = args[3] if popen and len(args) > 3 else args[2] if event == "os.posix_spawn" and len(args) > 2 else None
     exe, argv = args[0], args[1]
     argv = [os.fsdecode(a) for a in argv][1:9] if isinstance(argv, (list, tuple)) else []
-    return f"{os.fsdecode(cwd)}\t{os.fsdecode(exe) if exe else ''}\t{' '.join(argv)}"
+    return f"{os.fsdecode(cwd)}\t{int(_recorded_env(env))}\t{os.fsdecode(exe) if exe else ''}\t{' '.join(argv)}"
 
 
 def _importing():
@@ -69,7 +78,7 @@ def _hook(event, args):
         if _roots and event != "os.fork":
             try:
                 _seen["s"].add(_spawned(event, args))
-                _seen["p"].add(f"{os.getcwd()}\tsh\t-c" if event == "os.system" else _launched(event, args))
+                _seen["p"].add(f"{os.getcwd()}\t0\tsh\t-c" if event == "os.system" else _launched(event, args))
             except (TypeError, ValueError, IndexError) as exc:
                 sys.stderr.write(f"gate opens: cannot decode spawn; using unknown command: {exc}\\n")
                 _seen["s"].add("?\\t")
