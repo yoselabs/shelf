@@ -72,7 +72,14 @@ function Shots({ shots, s, label }: { shots: Shot[]; s: Shared; label: string })
 
 function CaseShots({ c, s }: { c: CaseSaid; s: Shared }) {
   if (c.before.length === 0) {
-    return <Shots shots={c.after} s={s} label="" />;
+    return (
+      <Stack gap={1}>
+        <Shots shots={c.after} s={s} label="After" />
+        <Text tone="muted" size="caption">
+          No picture from before the change was sent, so this may be new.
+        </Text>
+      </Stack>
+    );
   }
   return (
     <Grid min="280px">
@@ -88,7 +95,7 @@ function Proof({ row, s }: { row: PromiseRow; s: Shared }) {
     <>
       {first ? <CaseShots c={first} s={s} /> : null}
       {rest.map((c) => (
-        <Details key={c.id} summary={`${c.title}: ${c.before.length > 0 ? "before and after" : "what it looks like"}`}>
+        <Details key={c.id} summary={`${c.title}: ${c.before.length > 0 ? "before and after" : "after only"}`}>
           <CaseShots c={c} s={s} />
         </Details>
       ))}
