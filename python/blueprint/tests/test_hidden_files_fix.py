@@ -11,7 +11,7 @@ from blueprint.model import Verdict
 from blueprint.runner import run
 from python.blueprint.tests.apply_plan_support import audit_checks, fake_the_cli_tools
 
-from blueprint import allow_cleanup, apply, hidden_files, status
+from blueprint import adoption_moves, allow_cleanup, apply, hidden_files, status
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -246,4 +246,18 @@ def test_writing_allow_cleanup_refuses_a_failed_scan_or_a_newly_live_entry(repo:
         repo.write("ruff.toml", 'exclude = ["gone"]\n')
     with pytest.raises(BlueprintError):
         allow_cleanup.write(repo.root, deletions)
+    assert path.read_bytes() == before
+
+
+def test_allow_cleanup_accepts_entries_already_removed_by_floor_adoption(repo: Repo) -> None:
+    repo.write("pyproject.toml", _PYPROJECT)
+    repo.write("uv.lock", "version = 1\n")
+    repo.write("frontend/package.json", "{}\n")
+    repo.declare_module("frontend")
+    path = repo.write(hidden_files.ALLOW_FILE, '[allow]\n"frontend/*" = "old exclusion"\n')
+    deletions = allow_cleanup.plan(repo.root)
+    assert deletions[0].ids == ("frontend/*",)
+    assert adoption_moves.drop_dead_entries(repo.root) == [hidden_files.ALLOW_FILE]
+    before = path.read_bytes()
+    allow_cleanup.write(repo.root, deletions)
     assert path.read_bytes() == before

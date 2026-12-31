@@ -13,7 +13,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from python.blueprint.tests.apply_plan_support import audit_checks, fake_the_cli_tools
 
-from blueprint import allow_cleanup, hidden_files, render, status, typescript_programs
+from blueprint import adoption_moves, allow_cleanup, grants, hidden_files, render, status, typescript_programs
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -334,6 +334,27 @@ def test_a_biome_includes_gap_never_lists_a_tool_config_or_a_lock_file(repo: Rep
 def test_a_biome_negation_of_a_lock_file_is_not_listed(repo: Repo) -> None:
     _node_ui(repo, '{"files": {"includes": ["src/**", "!pnpm-lock.yaml"]}}', {"src/a.ts": "export {}\n", "pnpm-lock.yaml": "x: 1\n"})
     assert _problems(repo) == []
+
+
+@pytest.mark.parametrize("subject", [".beads", ".beads/**", "**/.beads/**"])
+def test_biome_tracker_exclusions_need_no_owner_approval_but_other_hidden_paths_do(repo: Repo, subject: str) -> None:
+    repo.declare_module(".")
+    repo.write("biome.json", '{"files": {"includes": ["**", "!!' + subject + '", "!!.private/**", "!!.beads-backup/**"]}}')
+    for folder in (".beads", ".private", ".beads-backup"):
+        repo.write(f"{folder}/hooks/run.js", "export {}\n")
+    _allow(repo, f'"{subject}" = "tracker state"\n".private/**" = "private"\n".beads-backup/**" = "backup"\n')
+    text = (repo.root / "biome.json").read_text()
+    adoption_moves.lift_exclusions(repo.root)
+    assert f'"!!{subject}"' in (repo.root / "biome.json").read_text()
+    repo.write("biome.json", text)
+    unsigned = grants.unsigned(repo.root, _TODAY)
+    assert not any(f"{subject!r}:" in problem for problem in unsigned), unsigned
+    assert subject in hidden_files.redundant(repo.root)
+    allow_cleanup.write(repo.root, allow_cleanup.plan(repo.root))
+    assert not any(problem.startswith(f"{subject}:") for problem in _problems(repo))
+    unsigned = grants.unsigned(repo.root, _TODAY)
+    assert any(".private/**" in problem for problem in unsigned)
+    assert any(".beads-backup/**" in problem for problem in unsigned)
 
 
 @pytest.mark.parametrize("config", ["biome.json", "biome.jsonc"])

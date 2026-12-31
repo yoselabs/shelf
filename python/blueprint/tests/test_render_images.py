@@ -43,6 +43,34 @@ def test_apply_keeps_compose_receipt_attribution_after_formatting(repo: Repo) ->
     assert entry.row == "layout.root-files-in-config"
 
 
+def test_apply_formats_existing_compose_files_even_when_no_row_changed_them(repo: Repo) -> None:
+    names = ("docker-compose.yml", "docker-compose.scanner.yml")
+    for name in names:
+        repo.write(name, "services: {db: {image: postgres:17}}\n")
+    repo.commit()
+    noted = receipt_record.Recorder.begin(repo.root)
+    ctx = coverage_lint.context(repo.root, repo.env)
+    calls: list[tuple[str, ...]] = []
+
+    def formatter(*argv: str, timeout: float) -> subprocess.CompletedProcess[str]:
+        assert timeout == 60
+        calls.append(argv)
+        for name in names:
+            repo.write(name, COMPOSE)
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    def format_compose(context: Context, paths: Iterable[str]) -> str:
+        return images_gate.format_written(context, paths, execute=formatter)
+
+    assert apply_write.finish_writes(ctx, apply_write.Changes({}), noted, [], format_compose=format_compose) == 0
+    assert calls == [("yamlfmt", *sorted(names))]
+    for name in names:
+        assert (repo.root / name).read_text() == COMPOSE
+        entry = receipt.load(repo.root)[name]
+        assert entry.sha256 == receipt.digest(repo.root, name)
+        assert entry.row == "images.format"
+
+
 @pytest.mark.parametrize("configured", [False, True])
 def test_apply_formats_written_compose_with_the_images_steps_formatter(repo: Repo, *, configured: bool) -> None:
     name = "deploy/compose.yml"

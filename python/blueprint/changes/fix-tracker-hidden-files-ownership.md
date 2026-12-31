@@ -1,0 +1,1 @@
+- Treat `.beads/` as tracker-owned state in hidden-file checks: its exclusions need no owner approval and old allow entries are redundant. Other hidden directories still require approval (shelf-osc1).

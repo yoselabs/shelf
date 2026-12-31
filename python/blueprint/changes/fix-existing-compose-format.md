@@ -1,0 +1,1 @@
+- Apply formats all tracked Compose files as well as files it wrote, so existing docker-compose variants meet the images gate's format check. Formatting records new receipt ownership and preserves existing row attribution (shelf-0ped).
