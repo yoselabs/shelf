@@ -54,6 +54,7 @@ export interface RunLine {
   id: string;
   ticket: { id: string; title: string };
   slot?: string | undefined;
+  pool?: string | undefined;
   mode?: "pool" | "fresh" | undefined;
   plan?: string | undefined;
   model?: string | undefined;

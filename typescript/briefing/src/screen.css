@@ -1,0 +1,56 @@
+.yb-prompt {
+  margin: 0;
+  max-width: var(--k-measure);
+  font-size: var(--k-text-title);
+  font-weight: var(--k-weight-medium);
+  line-height: var(--k-leading-body);
+}
+.yb-step {
+  font-size: var(--k-text-caption);
+  color: var(--k-text-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.yb-value {
+  display: inline-flex;
+  flex-direction: column;
+  align-items: inherit;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.yb-value .k-muted {
+  font-size: var(--k-text-caption);
+}
+.yb-num {
+  font-variant-numeric: tabular-nums;
+}
+.yb-actions {
+  display: inline-flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--k-space-2);
+}
+.yb-since {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--k-space-3);
+}
+.yb-since > div {
+  display: grid;
+  grid-template-columns: 140px minmax(0, 1fr);
+  gap: var(--k-space-3);
+  align-items: baseline;
+}
+.yb-since dt {
+  color: var(--k-text-muted);
+}
+.yb-since dd {
+  margin: 0;
+}
+.yb-plans {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: var(--k-space-3);
+}

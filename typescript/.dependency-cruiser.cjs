@@ -34,9 +34,23 @@ module.exports = {
     {
       name: "cubes-have-no-framework",
       severity: "error",
-      comment: "Cubes are plain TypeScript over the DOM: React and Base UI live in the shell only.",
-      from: { path: "^(?!factory/)[^/]+/" },
+      comment: "A cube not yet rebuilt on the kit stays plain TypeScript over the DOM; the kit and the cubes rebuilt on it are React.",
+      from: { path: "^(?!factory/|kit/|briefing/)[^/]+/" },
       to: { path: "node_modules/(react|react-dom|@base-ui)/" },
+    },
+    {
+      name: "base-ui-through-the-kit",
+      severity: "error",
+      comment: "A cube gets Base UI parts from the kit, already styled by the tokens, never directly.",
+      from: { path: "^(?!factory/|kit/)[^/]+/" },
+      to: { path: "node_modules/@base-ui/" },
+    },
+    {
+      name: "kit-is-generic",
+      severity: "error",
+      comment: "The kit knows nothing about runs, tickets or the factory: it imports no other package of the workspace.",
+      from: { path: "^kit/" },
+      to: { path: "^(?!kit/)[^/]+/", pathNot: "node_modules" },
     },
     {
       name: "cube-edges",
@@ -44,7 +58,7 @@ module.exports = {
       comment:
         "A cube depends on the contract, and the briefing and timeline cubes on the ones they are built from (hold, briefing, transcript, status).",
       from: { path: "^(?!contract/|factory/)([^/]+)/", pathNot: "^(briefing|timeline|capacity|stages|compare|landing)/" },
-      to: { path: "^(?!contract/|factory/|node_modules/)[^/]+/", pathNot: "^$1/" },
+      to: { path: "^(?!contract/|kit/|factory/|node_modules/)[^/]+/", pathNot: "^$1/" },
     },
   ],
   options: {

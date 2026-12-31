@@ -302,7 +302,7 @@ export function sampleDay(now: number): Day {
     warnings,
     lastSeen: now - 8 * 3600,
     queue: [
-      { id: "OGY-215", title: "journal export flag", waitsOn: "🟢 Pro quota" },
+      { id: "OGY-215", title: "journal export flag", waitsOn: "Pro quota" },
       { id: "SHF-650", title: "lean-wire byte cap", waitsOn: "slot" },
       { id: "SHF-651", title: "beads probe", waitsOn: "slot", preflight: true },
     ],
@@ -329,4 +329,59 @@ export function sampleDay(now: number): Day {
     ],
     today: { costUsd: 4.87, freshTokens: 3_100_000 },
   };
+}
+
+export function fullDay(now: number): Day {
+  const m = 60;
+  const day = sampleDay(now);
+  const added: RunLine[] = [
+    {
+      id: "F-20261231-c21c-T1-1",
+      ticket: {
+        id: "F-20261231-c21c-T1-1",
+        title: "Server data for unusually costly runs: flag a run whose fresh tokens exceed the usual range",
+      },
+      slot: "slot-1",
+      pool: "features",
+      mode: "pool",
+      plan: "Max",
+      model: "sonnet",
+      workflow: wf("subtask", 1, ["install", "seal", "implement", "scope", "checks", "findings"]),
+      position: { stop: "answer", stage: "implement", attempt: 2, since: now - 11 * m, waitsOn: "your answer", done: ["install", "seal"] },
+      startedAt: now - 19 * m,
+      activeSec: 2 * m,
+      freshTokens: null,
+      costUsd: null,
+      stagesUsed: [
+        { stage: "install", attempt: 1, state: "ok", from: now - 19 * m, to: now - 19 * m, activeSec: 0, freshTokens: null, costUsd: null },
+        {
+          stage: "seal",
+          attempt: 1,
+          state: "ok",
+          from: now - 19 * m,
+          to: now - 19 * m + 1,
+          activeSec: 1,
+          freshTokens: null,
+          costUsd: null,
+        },
+        { stage: "implement", attempt: 2, state: "running", from: now - 18 * m, activeSec: 2 * m, freshTokens: 26, costUsd: null },
+      ],
+    },
+    {
+      id: "t-1-1",
+      ticket: { id: "t-1-1", title: "Name the harness in the header of a live run" },
+      slot: "slot-1",
+      pool: "tickets",
+      mode: "pool",
+      plan: "Max",
+      model: "sonnet",
+      workflow: wf("direct", 1, ["implement", "gate"]),
+      position: { stop: "stage", stage: "gate", attempt: 1, since: now - m, done: ["implement"] },
+      startedAt: now - 4 * m,
+      activeSec: m,
+      freshTokens: 18,
+      costUsd: 0.41,
+    },
+  ];
+  return { ...day, runs: [...added, ...day.runs] };
 }

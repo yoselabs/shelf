@@ -725,6 +725,9 @@
               "plan": {
                 "type": "string"
               },
+              "pool": {
+                "type": "string"
+              },
               "position": {
                 "properties": {
                   "attempt": {

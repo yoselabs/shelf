@@ -7,7 +7,7 @@
     },
     "*": {
       "entry": ["src/*.test.{ts,tsx}"],
-      "project": ["src/**/*.ts"]
+      "project": ["src/**/*.{ts,tsx}"]
     }
   }
 }

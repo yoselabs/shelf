@@ -20,6 +20,7 @@
     "@shelf/ui-feature": "workspace:*",
     "@shelf/ui-floor": "workspace:*",
     "@shelf/ui-hold": "workspace:*",
+    "@shelf/ui-kit": "workspace:*",
     "@shelf/ui-landing": "workspace:*",
     "@shelf/ui-review": "workspace:*",
     "@shelf/ui-stages": "workspace:*",

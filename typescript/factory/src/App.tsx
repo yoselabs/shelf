@@ -2,10 +2,13 @@ import { Tabs } from "@base-ui/react/tabs";
 import "@shelf/ui-board/src/board.css";
 import { capacity } from "@shelf/ui-capacity";
 import "@shelf/ui-capacity/src/capacity.css";
-import { briefing } from "@shelf/ui-briefing";
-import { type Day, sampleDay } from "@shelf/ui-briefing/fixture";
+import { Briefing } from "@shelf/ui-briefing";
+import { type Day, fullDay } from "@shelf/ui-briefing/fixture";
 import { runLine } from "@shelf/ui-briefing/runline";
 import "@shelf/ui-briefing/src/briefing.css";
+import "@shelf/ui-briefing/src/screen.css";
+import "@shelf/ui-kit/src/tokens.css";
+import "@shelf/ui-kit/src/kit.css";
 import { timeline } from "@shelf/ui-timeline";
 import "@shelf/ui-timeline/src/timeline.css";
 import type { HoldQuestion } from "@shelf/ui-contract";
@@ -204,30 +207,18 @@ function BriefingView({
   notify: Notify;
   live: boolean;
 } & WarnApi) {
-  const el = useRef<HTMLDivElement>(null);
-  const cube = useRef<ReturnType<typeof briefing> | null>(null);
-  const cb = useRef({ onOpen, onWarning, onAnswer });
-  cb.current = { onOpen, onWarning, onAnswer };
-  useEffect(() => {
-    cube.current = briefing(must(el.current), {
-      onOpen: (id, f) => cb.current.onOpen(id, f),
-      onWarning: (w, v, a) => cb.current.onWarning(w, v, a),
-      onAnswer: (q, a) => cb.current.onAnswer(q, a),
-      onUndo: live ? undefined : (pr) => notify(`Undo requested for #${pr}.`),
-      onFloor: () => goto("floor"),
-      onTrials: () => goto("trials"),
-      sinceLabel: new Date(day.lastSeen * 1000).toTimeString().slice(0, 5),
-    });
-    const t = setInterval(() => cube.current?.tick(), 1000);
-    return () => clearInterval(t);
-  }, [notify, day.lastSeen, live, goto]);
-  useEffect(() => {
-    cube.current?.update(day, needs);
-  }, [day, needs]);
   return (
-    <section className="box single">
-      <div ref={el} />
-    </section>
+    <Briefing
+      day={day}
+      needs={needs}
+      sinceLabel={new Date(day.lastSeen * 1000).toTimeString().slice(0, 5)}
+      onOpen={onOpen}
+      onWarning={onWarning}
+      onAnswer={onAnswer}
+      onUndo={live ? undefined : (pr) => notify(`Undo requested for #${pr}.`)}
+      onFloor={() => goto("floor")}
+      onTrials={() => goto("trials")}
+    />
   );
 }
 
@@ -658,6 +649,14 @@ const demoQuestion = (demo: Day): HoldQuestion => ({
   since: demo.now - 42 * 60,
 });
 
+const demoBaseQuestion = (demo: Day): HoldQuestion => ({
+  id: "q-c21c",
+  run: "F-20261231-c21c-T1-1",
+  prompt: "This run's base `e7a82b8` already contains the finished work, so the scope check can't pass; how should it proceed?",
+  options: ["Restart the run from base 2c5b921 with both commits on top", "Skip the run and open the pull request from the branch by hand"],
+  since: demo.now - 11 * 60,
+});
+
 const fmtFresh = (n: number): string => (n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : `${Math.round(n / 1e3)}k`);
 
 function spendLabel(day: Day): string {
@@ -672,10 +671,10 @@ function Header({ data, day, needs, off, goHome }: { data: Data; day: Day; needs
       <Alive data={data} day={day} />
       <span className="hdr-counts">
         <button type="button" className="btn need" onClick={goHome} title="Things waiting for you">
-          🙋 {needs} need you
+          {needs} need you
         </button>
         <button type="button" className="btn off" onClick={goHome} title="Runs that may be wasting time or tokens">
-          👀 {off} look off
+          {off} look off
         </button>
         <span className="hdr-spend" title="Spent today · fresh tokens">
           {spendLabel(day)}
@@ -714,12 +713,12 @@ export function App() {
   const features = useFeatures(mode);
   const [data, conn] = useSnapshot();
   const [toast, notify] = useToast();
-  const [demo] = useState<Day>(() => sampleDay(Date.now() / 1000));
+  const [demo] = useState<Day>(() => fullDay(Date.now() / 1000));
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [dismissed, setDismissed] = useState<Record<string, Warning["dismissed"]>>({});
   const base = data.live ? dayFromSnapshot(data, Date.now() / 1000) : demo;
   const day: Day = { ...base, warnings: base.warnings.map((w) => (dismissed[w.id] ? { ...w, dismissed: dismissed[w.id] } : w)) };
-  const sampleQuestions = data.live ? data.questions : [demoQuestion(demo), ...data.questions.slice(1)];
+  const sampleQuestions = data.live ? data.questions : [demoQuestion(demo), demoBaseQuestion(demo), ...data.questions.slice(1)];
   const needs = needsYou(
     sampleQuestions.map((q) => (answers[q.id] ? { ...q, answer: answers[q.id] } : q)),
     data.live ? data.needRuns : [],
@@ -746,19 +745,19 @@ export function App() {
       <Tabs.Root className="tabs" value={top} onValueChange={(v) => setTop(String(v))}>
         <Tabs.List className="tablist">
           <Tabs.Tab className="tab" value="briefing">
-            🏠 Briefing
+            Briefing
           </Tabs.Tab>
           <Tabs.Tab className="tab" value="floor">
-            🏭 Floor
+            Floor
           </Tabs.Tab>
           <Tabs.Tab className="tab" value="features">
-            🧩 Features
+            Features
           </Tabs.Tab>
           <Tabs.Tab className="tab" value="review">
-            🔍 Review
+            Review
           </Tabs.Tab>
           <Tabs.Tab className="tab" value="trials">
-            🧪 Trials
+            Trials
           </Tabs.Tab>
         </Tabs.List>
         <Workspace
