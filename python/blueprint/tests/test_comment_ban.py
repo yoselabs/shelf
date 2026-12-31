@@ -151,6 +151,30 @@ def test_tool_read_javascript_comments_survive_beside_rejected_prose(repo: Repo,
     assert comment_ban.judge(repo.root, [name]) == 0
 
 
+@pytest.mark.parametrize("name", ["a.ts", "a.tsx"])
+@pytest.mark.parametrize(
+    "annotation",
+    [
+        "// @ts-check",
+        "// @vitest-environment jsdom",
+        "/** @jsxImportSource preact */",
+        '/* webpackChunkName: "settings" */',
+        "/* @vite-ignore */",
+        "//# sourceMappingURL=a.js.map",
+        "/*! Copyright the authors */",
+        "/** @license MIT */",
+    ],
+)
+def test_tool_read_typescript_comments_survive(repo: Repo, name: str, annotation: str) -> None:
+    assert _rules(repo, name, annotation + "\nexport const value = 1;\n") == []
+
+
+@pytest.mark.parametrize(("name", "rule"), [("a.ts", "ts-no-comment"), ("a.tsx", "tsx-no-comment")])
+def test_typescript_type_tags_are_prose(repo: Repo, name: str, rule: str) -> None:
+    text = "/** Handles a name.\n * @param name The name.\n */\nexport const value = 1;\n"
+    assert _rules(repo, name, text) == [rule]
+
+
 def test_typescript_prose_jsdoc_is_still_removed(repo: Repo) -> None:
     assert _rules(repo, "config.ts", "/** Explains the code. */\nexport const value = 1;\n") == ["ts-no-comment"]
     comment_ban.fix(repo.root, comment_sources.code(repo.root), records_published=True)

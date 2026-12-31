@@ -8,12 +8,10 @@ rule:
   not:
     any:
       - regex: '^//\s*@ts-'
-      - regex: '^/\*\*(?:\s*\*?\s*|[\s\S]*?\n\s*\*?\s*)@(type|typedef|param|template)\b[\s\S]*\*/$'
       - regex: '^(//\s*|/\*\*?\s*)@(jsx|jsxFrag|jsxImportSource|jsxRuntime)\s+\S+\s*(\*/)?$'
       - regex: '^/\*\s*webpack[A-Z][A-Za-z]*\s*:[\s\S]*\*/$'
       - regex: '^/\*![\s\S]*\*/$'
       - regex: '^/\*\*?[\s\S]*@license\b[\s\S]*\*/$'
-      - regex: '^/\*\*\s*@type\s*\{\s*import\(\s*(?:"[^"\r\n]+"|''[^''\r\n]+'')\s*\)\.[A-Za-z_$][\w$]*(?:\.[A-Za-z_$][\w$]*)*\s*\}\s*\*/$'
       - regex: '^//\s*@(vitest|jest)-environment\s+[\w@/.-]+\s*$'
       - regex: '^/\*\*?\s*@(vitest|jest)-environment\s+[\w@/.-]+\s*\*/$'
       - regex: '^///\s*<reference\s[^>]*/>\s*$'
