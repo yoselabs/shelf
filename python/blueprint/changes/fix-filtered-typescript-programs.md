@@ -1,2 +1,0 @@
-- Recognise pnpm filter type checks by exact, unique workspace package name (including --filter=name), resolving each program in its package folder. Unsupported selectors and scope flags supply no coverage evidence.
-- Apply removes obsolete TypeScript program ledger entries using a strict intersection with the existing record; audit reports stale entries without writing them.

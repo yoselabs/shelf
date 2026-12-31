@@ -1,3 +1,4 @@
+import { gateFailed, gateRunning, gateWaiting } from "@shelf/ui-contract/gateSample";
 import { Against } from "@shelf/ui-kit/Against";
 import { Banner, Empty } from "@shelf/ui-kit/Banner";
 import { Button, ShowMore } from "@shelf/ui-kit/Button";
@@ -24,6 +25,7 @@ import { Code, Headline, Text } from "@shelf/ui-kit/Text";
 import { TextAnswer } from "@shelf/ui-kit/TextAnswer";
 import { Track } from "@shelf/ui-kit/Track";
 import type { Tone } from "@shelf/ui-kit/tone";
+import { Gate } from "@shelf/ui-work/Gate";
 import { useState } from "react";
 
 const TONES: Tone[] = ["neutral", "info", "ok", "warn", "bad"];
@@ -313,6 +315,20 @@ function Blocks() {
   );
 }
 
+function Checks() {
+  return (
+    <Section title="A full check, step by step">
+      <Grid min="320px">
+        {[gateWaiting, gateRunning, gateFailed].map((g) => (
+          <Card key={`${g.attempt}-${g.steps.length}`}>
+            <Gate gate={g} now={g.at} />
+          </Card>
+        ))}
+      </Grid>
+    </Section>
+  );
+}
+
 export function Gallery() {
   return (
     <Notices>
@@ -329,6 +345,7 @@ export function Gallery() {
         <Actions />
         <Lists />
         <Blocks />
+        <Checks />
       </Page>
     </Notices>
   );

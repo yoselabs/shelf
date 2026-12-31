@@ -351,4 +351,35 @@
     padding: var(--k-space-2) var(--k-space-3);
     resize: vertical;
   }
+  .k-picture {
+    margin: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--k-space-1);
+    & :is(img, video) {
+      display: block;
+      max-width: 100%;
+      height: auto;
+      border: 1px solid var(--k-line);
+      border-radius: var(--k-radius-m);
+      background: var(--k-bg-sunken);
+    }
+    & figcaption {
+      font-size: var(--k-size-caption);
+      color: var(--k-fg-muted);
+    }
+  }
+  .k-picture[data-small] :is(img, video) {
+    width: 100%;
+    height: 160px;
+    object-fit: cover;
+    object-position: top left;
+  }
+  .k-item-head[data-panel-open] .k-picture[data-small] {
+    display: none;
+  }
+  .k-picture-failed {
+    margin: 0;
+    color: var(--k-fg-muted);
+  }
 }

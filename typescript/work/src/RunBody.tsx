@@ -6,7 +6,7 @@ import { useState } from "react";
 import { Concern } from "./Concern";
 import type { Plan } from "./limits";
 import { type Reply, useReceipts } from "./Receipt";
-import { RunDetail } from "./RunDetail";
+import { type Known, RunDetail } from "./RunDetail";
 import { concernSaid, stopSaid } from "./words";
 
 export interface RunBodyProps {
@@ -15,6 +15,7 @@ export interface RunBodyProps {
   now: number;
   plans?: Plan[] | undefined;
   folded?: boolean | undefined;
+  known?: Known[] | undefined;
   onWarning: (w: Warning, verdict: "expected" | "real", action?: "stop") => Reply;
   onOpen?: ((runId: string) => void) | undefined;
 }
@@ -30,7 +31,7 @@ export function runConcern(run: RunLine, warnings: Warning[]) {
   return { mine, open, active, left, stuck: mine.some((w) => w.kind === "stuck") };
 }
 
-export function RunBody({ run, warnings, now, plans, folded = false, onWarning, onOpen }: RunBodyProps) {
+export function RunBody({ run, warnings, now, plans, folded = false, known = [], onWarning, onOpen }: RunBodyProps) {
   const [asking, setAsking] = useState(false);
   const { receipts, track } = useReceipts();
   const { mine, open, active, left, stuck } = runConcern(run, warnings);
@@ -41,13 +42,13 @@ export function RunBody({ run, warnings, now, plans, folded = false, onWarning, 
       track("decision", onWarning(w, "expected"));
     }
   };
-  const detail = <RunDetail run={run} stuck={stuck} now={now} plans={plans} onOpen={onOpen} />;
+  const detail = <RunDetail run={run} stuck={stuck} now={now} plans={plans} known={known} onOpen={onOpen} />;
   return (
     <>
       {concern ? (
         <Concern
           concern={concern}
-          left
+          left={!(active && known.includes("concern"))}
           receipt={receipts.decision}
           onLeave={active ? leave : undefined}
           onStop={stopper ? () => setAsking(true) : undefined}

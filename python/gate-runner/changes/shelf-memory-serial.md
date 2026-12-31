@@ -1,3 +1,0 @@
-- Retry an owning gate's parallel memory stop with every selected step running one at a time; retain the higher sampled peak and withhold passes if a step still exceeds the unchanged limit.
-- Cap automatically planned test pools by the enforceable run memory limit as well as available RAM.
-- Leave receipt storage untouched when invalidating a pass that was never recorded.

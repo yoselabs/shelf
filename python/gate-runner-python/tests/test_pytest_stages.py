@@ -299,6 +299,20 @@ def test_failed_ids_survive_the_stage_report(project: Callable[..., Path]) -> No
     assert outcome.failed == ("test_b.py::test_b",)
 
 
+def test_a_successful_pytest_exit_with_unfinished_tests_is_untrusted(project: Callable[..., Path]) -> None:
+    root = project(a="def test_first():\n    pass\ndef test_later():\n    pass\n")
+    (root / "conftest.py").write_text(
+        "def pytest_runtestloop(session):\n"
+        "    session.items[0].ihook.pytest_runtest_protocol(item=session.items[0], nextitem=None)\n"
+        "    return True\n"
+    )
+    outcome = _run(root, "test_a.py")
+    assert outcome.stages[0].returncode == 0
+    assert not outcome.ok
+    assert outcome.untrusted == ("parallel",)
+    assert outcome.passed == ()
+
+
 def test_release_retry_runs_only_failed_nodes_of_completed_suites(project: Callable[..., Path]) -> None:
     root = project(a="def test_ok():\n    pass\ndef test_bad():\n    assert False\n")
     env = {**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1", "BLUEPRINT_RELEASE_RETRY": str(root / "retry.json")}

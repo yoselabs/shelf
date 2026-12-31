@@ -21,7 +21,6 @@
     "@shelf/ui-review": "workspace:*",
     "@shelf/ui-stages": "workspace:*",
     "@shelf/ui-status": "workspace:*",
-    "@shelf/ui-ticket": "workspace:*",
     "@shelf/ui-transcript": "workspace:*",
     "react": "^19.0.0",
     "react-dom": "^19.0.0",
