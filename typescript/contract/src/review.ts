@@ -109,6 +109,14 @@ export interface FeatureView {
   review?: { comments: ReviewComment[]; waivers: Waiver[] } | undefined;
   approved?: boolean | undefined;
   merge_help?: string[] | undefined;
+  published?: Published | undefined;
+}
+
+export interface Published {
+  url?: string | undefined;
+  branch?: string | undefined;
+  refused?: string | undefined;
+  error?: string | undefined;
 }
 
 export type PointState = "proven" | "failed" | "stale" | "unproven" | "look" | "waived" | "looked";
