@@ -45,9 +45,7 @@ class Landed:
     reason: str = ""
 
 
-class Runner(Protocol):
-    """Owns processes. `launch` is idempotent by `run_id`: a run that is alive is adopted, never doubled."""
-
+class TicketRunner(Protocol):
     def launch(self, task: Held, run_id: str, *, resume: bool) -> None: ...
 
     def poll(self, run_id: str, /) -> Outcome: ...
@@ -56,8 +54,6 @@ class Runner(Protocol):
 
 
 class Landing(Protocol):
-    """Decides whether a finished run counts. Must be idempotent by (task key, run id): it can be asked again after a kill."""
-
     def land(self, task: Held, done: Done, run_id: str) -> Landed: ...
 
 

@@ -11,8 +11,6 @@ if TYPE_CHECKING:
 
 @dataclass(frozen=True)
 class Board:
-    """The children of one parent, sorted by what can happen to each next. Pure: built from reads, never from a tracker's own `ready`."""
-
     claimable: tuple[Held, ...] = ()
     running: tuple[Held, ...] = ()
     parked: tuple[Held, ...] = ()
@@ -26,12 +24,10 @@ class Board:
 
     @property
     def stalled(self) -> bool:
-        """Open work remains and nothing can move it: no one runs, nothing is claimable, a person must act on a parked task."""
         return not (self.claimable or self.running) and not self.finished
 
 
 def board(children: Iterable[Held]) -> Board:
-    """`waiting` waits on tasks that will finish by themselves; `stuck` waits, through any chain of needs, on a parked task."""
     kids = {h.key: h for h in children}
     memo: dict[str, bool] = {}
 
@@ -63,10 +59,6 @@ def board(children: Iterable[Held]) -> Board:
 
 
 def order(items: Sequence[Item], known: Iterable[str] = ()) -> tuple[Item, ...]:
-    """Items so that every parent and need comes before the item that names it (by key among ties); `known` keys already exist.
-
-    Raises ValueError for a name that is neither an item nor known, and for a cycle.
-    """
     by_key = {i.key: i for i in items}
     outside = set(known)
     for item in items:
@@ -89,7 +81,6 @@ def order(items: Sequence[Item], known: Iterable[str] = ()) -> tuple[Item, ...]:
 
 
 def reaches(needs: dict[str, tuple[str, ...]], start: str, target: str) -> bool:
-    """True when `target` is reachable from `start` by following needs: `add_need(task, on)` closes a cycle when `reaches(needs, on, task)`."""
     stack, seen = [start], set()
     while stack:
         key = stack.pop()

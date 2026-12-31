@@ -2,9 +2,9 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-import pytest
 from any_tracker import Board, Held, Item, apply, board, plan
-from any_tracker.testing import FakeDispatch, FakeGraph, FakeTracker
+from any_tracker.graph_testing import FakeGraph
+from any_tracker.testing import FakeDispatch, FakeTracker
 
 from any_ticket_loop import Config, Landing, Loop, MemoryStore
 from any_ticket_loop.testing import FakeRunner
@@ -21,7 +21,9 @@ class Rig:
     store: MemoryStore
     clock: list[float]
 
-    def loop(self, *, slots: int = 2, landing: Landing | None = None, max_attempts: int = 2, max_wakes: int = 6, stop_after: int = 3) -> Loop:
+    def loop(
+        self, *, slots: int = 2, landing: Landing | None = None, max_attempts: int = 2, max_wakes: int = 6, stop_after: int = 3
+    ) -> Loop:
         config = Config(
             LABEL,
             "me",
@@ -49,8 +51,7 @@ class Rig:
         return board(self.kids())
 
 
-@pytest.fixture
-def rig() -> Rig:
+def make_rig() -> Rig:
     tracker = FakeTracker()
     dispatch = FakeDispatch(tracker)
     return Rig(tracker, dispatch, FakeGraph(tracker), FakeRunner(), MemoryStore(), [0.0])

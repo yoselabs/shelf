@@ -9,7 +9,7 @@ from any_ticket_loop.testing import FakeLanding
 if TYPE_CHECKING:
     from pathlib import Path
 
-    from conftest import Rig
+    from .rig import Rig
 
 
 def keys(rows: tuple[Row, ...]) -> list[str]:
@@ -34,7 +34,7 @@ def test_a_task_never_starts_before_what_it_needs_is_closed(rig: Rig) -> None:
     loop = rig.loop(slots=4)
     order: list[str] = []
     for _ in range(6):
-        order += [k for k in loop.tick().started]
+        order += list(loop.tick().started)
     assert order == ["f:1/a", "f:1/b", "f:1/c", "f:1/d"]
     assert rig.board().finished
 

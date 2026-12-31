@@ -9,10 +9,10 @@ from any_ticket_loop.model import (
     Quota,
     Report,
     Row,
-    Runner,
     Running,
     State,
     Status,
+    TicketRunner,
 )
 from any_ticket_loop.store import JsonStore, MemoryStore, Store
 
@@ -30,9 +30,9 @@ __all__ = [
     "Quota",
     "Report",
     "Row",
-    "Runner",
     "Running",
     "State",
     "Status",
     "Store",
+    "TicketRunner",
 ]

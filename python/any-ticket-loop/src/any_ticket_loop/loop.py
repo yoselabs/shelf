@@ -14,7 +14,7 @@ if TYPE_CHECKING:
 
     from any_tracker import Dispatch, Tracker
 
-    from any_ticket_loop.model import Outcome, Runner
+    from any_ticket_loop.model import Outcome, TicketRunner
     from any_ticket_loop.store import Store
 
 type Emit = Callable[[str, str, str], None]
@@ -44,9 +44,7 @@ class Config:
 
 
 class Loop:
-    """One pass per `tick()`; everything it knows is in the tracker, the runner and the store, so a new Loop over the same three carries on."""
-
-    def __init__(self, tracker: Tracker, dispatch: Dispatch, runner: Runner, store: Store, config: Config) -> None:
+    def __init__(self, tracker: Tracker, dispatch: Dispatch, runner: TicketRunner, store: Store, config: Config) -> None:
         self._tracker, self._dispatch, self._runner, self._store = tracker, dispatch, runner, store
         self._label, self._holder, self._slots = config.label, config.holder, config.slots
         self._landing, self._max_attempts, self._max_wakes = config.landing, config.max_attempts, config.max_wakes
@@ -58,10 +56,11 @@ class Loop:
 
     def status(self) -> Status:
         state = self._store.read()
-        return Status(tuple(state.rows[k] for k in sorted(state.rows)), self._slots, state.streak >= self._stop_after, self._draining, state.streak)
+        return Status(
+            tuple(state.rows[k] for k in sorted(state.rows)), self._slots, state.streak >= self._stop_after, self._draining, state.streak
+        )
 
     def stop_all(self) -> Report:
-        """Stop every run and give every task back (released, not parked): they are ready again."""
         lost: list[str] = []
         state = self._store.read()
         for key in sorted(state.rows):
@@ -251,4 +250,3 @@ class Loop:
 
     def _is_closed(self, key: str) -> bool:
         return any(h.key == key and h.status == "closed" for h in self._tracker.list(self._label))
-

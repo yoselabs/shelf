@@ -11,11 +11,6 @@ if TYPE_CHECKING:
 
 
 class FakeRunner:
-    """Runs live in this object, not in the Loop, so a test can drop a Loop (a kill) and build another over the same runs.
-
-    `script(key, *outcomes)` says what each poll of that task's runs answers, in order; the last repeats. Default: done at once.
-    """
-
     def __init__(self) -> None:
         self.runs: dict[str, str] = {}
         self.launches: list[tuple[str, bool]] = []
@@ -60,5 +55,4 @@ class FakeLanding:
         self.asked.append((task.key, run_id))
         self.summaries.append(done.summary)
         reason = self.refuse.get(task.key)
-        return Landed(False, reason) if reason else Landed(True)
-
+        return Landed(ok=False, reason=reason) if reason else Landed(ok=True)

@@ -1,9 +1,14 @@
 from __future__ import annotations
 
-import pytest
+from typing import Literal
 
-from any_tracker import Held, Item, board, order, plan
-from any_tracker.testing import FakeDispatch, FakeGraph, FakeTracker, GraphRig, graph_contract
+import pytest
+from hypothesis import given
+from hypothesis import strategies as st
+
+from any_tracker import Create, Held, Item, board, order, plan, reaches
+from any_tracker.graph_testing import FakeGraph, GraphRig, graph_contract
+from any_tracker.testing import FakeDispatch, FakeTracker
 
 
 def test_the_fake_meets_the_graph_contract() -> None:
@@ -38,11 +43,11 @@ def test_an_item_cannot_need_itself_or_repeat_a_need() -> None:
 
 def test_a_plan_creates_a_parent_before_its_children_whatever_the_key_order() -> None:
     wanted = [item("a-child", "z-parent"), item("z-parent")]
-    assert [s.item.key for s in plan(wanted, []).steps] == ["z-parent", "a-child"]  # type: ignore[attr-defined]
+    assert [s.item.key for s in plan(wanted, []).steps if isinstance(s, Create)] == ["z-parent", "a-child"]
 
 
-def held(key: str, *, status: str = "open", blocked: tuple[str, ...] = (), parked: str = "", lapsed: bool = False) -> Held:
-    return Held(key, key, "", closed=status == "closed", status=status, blocked_by=blocked, parked=parked, lapsed=lapsed)  # type: ignore[arg-type]
+def held(key: str, *, status: Literal["open", "in_progress", "closed"] = "open", blocked: tuple[str, ...] = (), parked: str = "") -> Held:
+    return Held(key, key, "", closed=status == "closed", status=status, blocked_by=blocked, parked=parked)
 
 
 def test_a_task_waiting_through_a_chain_on_a_parked_one_is_stuck_not_waiting() -> None:
@@ -69,3 +74,18 @@ def test_a_need_that_is_not_a_child_keeps_a_task_stuck() -> None:
 def test_nothing_open_is_finished_and_an_empty_feature_too() -> None:
     assert board([held("a", status="closed")]).finished
     assert board([]).finished
+
+
+@given(st.permutations(list("abcdefg")))
+def test_order_puts_every_need_before_the_item_that_names_it_whatever_the_input_order(names: list[str]) -> None:
+    chain = {n: item(n, "", *([names[i - 1]] if i else [])) for i, n in enumerate(names)}
+    placed = [i.key for i in order(list(reversed(list(chain.values()))))]
+    assert placed == names
+    assert sorted(placed) == sorted(chain)
+
+
+@given(st.lists(st.sampled_from("abcd"), min_size=1, max_size=6, unique=True))
+def test_reaches_follows_a_chain_of_needs_exactly_as_far_as_it_goes(chain: list[str]) -> None:
+    needs = {n: (chain[i + 1],) for i, n in enumerate(chain[:-1])}
+    assert reaches(needs, chain[0], chain[-1])
+    assert reaches(needs, chain[-1], chain[0]) == (len(chain) == 1)

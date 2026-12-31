@@ -203,20 +203,23 @@ class BeadsTracker:
 
     def add_need(self, task: Held, on: Held, /) -> Held:
         try:
-            now, other = self._bead(task.id), self._bead(on.id)
-            if now.parent != other.parent or not now.parent:
-                msg = f"{now.external_ref!r} and {other.external_ref!r} do not share a parent"
-                raise failed(msg)
-            if other.external_ref in self._read(now).needs:
-                return self._read(now)
-            graph = {h.key: h.needs for h in self.children(self._bead(now.parent).external_ref)}
-            if now.id == other.id or reaches(graph, other.external_ref, now.external_ref):
-                msg = f"{now.external_ref!r} needing {other.external_ref!r} would close a cycle"
-                raise cycle(msg)
-            self._bd.add_dep(now.id, other.id)
-            return self._read(self._bead(now.id))
+            return self._added(task, on)
         except BdError as error:
             raise _failed(error) from error
+
+    def _added(self, task: Held, on: Held) -> Held:
+        now, other = self._bead(task.id), self._bead(on.id)
+        if now.parent != other.parent or not now.parent:
+            msg = f"{now.external_ref!r} and {other.external_ref!r} do not share a parent"
+            raise failed(msg)
+        if other.external_ref in self._read(now).needs:
+            return self._read(now)
+        graph = {h.key: h.needs for h in self.children(self._bead(now.parent).external_ref)}
+        if now.id == other.id or reaches(graph, other.external_ref, now.external_ref):
+            msg = f"{now.external_ref!r} needing {other.external_ref!r} would close a cycle"
+            raise cycle(msg)
+        self._bd.add_dep(now.id, other.id)
+        return self._read(self._bead(now.id))
 
     def drop_need(self, task: Held, on: Held, /) -> Held:
         try:

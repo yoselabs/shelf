@@ -49,7 +49,7 @@ the runs, and puts every outcome back into the tracker.
 6. A lost claim (someone else holds it) stops the run and forgets it.
 7. A tracker outage changes nothing and is retried next tick; the clock and ids come in as arguments.
 
-**API.** `Loop.tick() -> Report`, `Loop.status() -> Status`, `Loop.drain()`, `Loop.stop_all()`; `Runner` (`launch`, `poll`, `stop`),
+**API.** `Loop.tick() -> Report`, `Loop.status() -> Status`, `Loop.drain()`, `Loop.stop_all()`; `TicketRunner` (`launch`, `poll`, `stop`),
 `Landing` (`land`), `Store` (`JsonStore`, `MemoryStore`), outcomes `Done | Failed | Quota | Gone | Running`.
 **Hides:** claim and renew rhythm, run id derivation, replay of intents, capacity arithmetic, quota ordering. Does not know slots,
 agents, git, models or what a feature is: the runner owns processes (kernel lease, orphan kill stay in the factory runner).

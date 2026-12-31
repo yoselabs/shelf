@@ -12,15 +12,13 @@ from beads_client.testing import FakeBdRunner
 
 from any_tracker import Close, Held, Item, TrackerError, apply, plan
 from any_tracker.beads import BeadsTracker
+from any_tracker.graph_testing import GraphRig, graph_contract
 from any_tracker.testing import (
     DispatchRig,
     FakeDispatch,
-    FakeGraph,
     FakeTracker,
-    GraphRig,
     Rig,
     dispatch_contract,
-    graph_contract,
     tracker_contract,
 )
 
@@ -326,9 +324,7 @@ class LeasedBd:
         return BdRun(0, json.dumps(rows) if rows else "", "")
 
     def _blocked(self, bead_id: str) -> bool:
-        return any(
-            kind == "blocks" and self.fake.beads[other]["status"] != "closed" for other, kind in self.fake._edges.get(bead_id, [])  # noqa: SLF001
-        )
+        return any(kind == "blocks" and self.fake.beads[other]["status"] != "closed" for other, kind in self.fake.edges.get(bead_id, []))
 
     def _heartbeat(self, actor: str, rest: list[str]) -> BdRun:
         row = self.fake.beads.get(rest[0])

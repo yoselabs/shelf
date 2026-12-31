@@ -30,8 +30,6 @@ class MemoryStore:
 
 
 class JsonStore:
-    """One file, replaced atomically on every write: after a crash the file is the old state or the new one, never half of either."""
-
     def __init__(self, path: Path) -> None:
         self._path = path
 
@@ -43,7 +41,9 @@ class JsonStore:
 
     def write(self, state: State) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_replace_json(self._path, {"rows": {k: asdict(r) for k, r in state.rows.items()}, "streak": state.streak}, indent=1, sort_keys=True)
+        atomic_replace_json(
+            self._path, {"rows": {k: asdict(r) for k, r in state.rows.items()}, "streak": state.streak}, indent=1, sort_keys=True
+        )
 
 
 def with_row(state: State, row: Row) -> State:
