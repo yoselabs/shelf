@@ -19,3 +19,27 @@ def test_gate_start_activity_does_not_reach_tests_that_copy_the_environment(tmp_
         check=False,
     )
     assert ran.returncode == 0, ran.stdout + ran.stderr
+
+
+def test_a_test_that_judges_nothing_cannot_unjudge_the_gate_running_it(tmp_path: Path) -> None:
+    note = tmp_path / "unjudged"
+    ran = subprocess.run(
+        [
+            sys.executable,
+            "-m",
+            "pytest",
+            "-q",
+            "-p",
+            "no:cacheprovider",
+            "gate-runner-python/tests/test_collection_only.py",
+            "-k",
+            "collection_only_still_fails",
+        ],
+        cwd=ROOT,
+        env={**os.environ, "GATE_RUNNER_UNJUDGED": str(note), "PYTEST_ADDOPTS": ""},
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert ran.returncode == 0, ran.stdout + ran.stderr
+    assert not note.exists(), note.read_text(encoding="utf-8")

@@ -40,7 +40,8 @@ pytest_plugins = [
 
 
 @pytest.fixture(autouse=True)
-def _close_orphan_event_loop(_no_real_package_installs: None) -> Iterator[None]:
+def _isolate_test(_no_real_package_installs: None, monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    monkeypatch.delenv("GATE_RUNNER_UNJUDGED", raising=False)
     yield
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", DeprecationWarning)
