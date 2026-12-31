@@ -77,6 +77,7 @@ any-repo-detect = { workspace = true }
 factory-ui = { workspace = true }
 any-stall = { workspace = true }
 any-budget = { workspace = true }
+any-proof = { workspace = true }
 any-route = { workspace = true }
 any-usage = { workspace = true }
 any-machine = { workspace = true }
@@ -231,6 +232,7 @@ testpaths = [
     "factory-ui/tests",
     "any-stall/tests",
     "any-budget/tests",
+    "any-proof/tests",
     "any-route/tests",
     "any-usage/tests",
     "any-machine/tests",
@@ -377,6 +379,7 @@ root_packages = [
     "factory_ui",
     "any_stall",
     "any_budget",
+    "any_proof",
     "any_route",
     "any_usage",
     "any_machine",
@@ -510,6 +513,7 @@ source_modules = [
     "factory_ui",
     "any_stall",
     "any_budget",
+    "any_proof",
     "any_route",
     "any_usage",
     "any_machine",
@@ -1520,6 +1524,7 @@ ancestors = [
     "factory_ui",
     "any_stall",
     "any_budget",
+    "any_proof",
     "any_route",
     "any_usage",
     "any_machine",
