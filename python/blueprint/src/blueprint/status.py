@@ -16,6 +16,7 @@ from blueprint import (
     floor_adoption,
     floor_pins,
     gate_dependencies,
+    hook_proposal,
     image_apply,
     init,
     mise_trust,
@@ -35,7 +36,6 @@ from blueprint import (
 )
 from blueprint import apply as row_fixes
 from blueprint.concerns.gate.gate_clone_output import clone_log_root
-from blueprint.concerns.node import biome_hook as biome_hook_proposal
 from blueprint.model_walk import walk_cache
 from blueprint.profile import detect, load_state
 from blueprint.rendered_header import LEGACY_PART
@@ -188,7 +188,7 @@ def _build(repo: Path, env: Mapping[str, str], result: Run, fixable: Sequence[Ro
         tuple(owner_rows.cards(repo, env, result.rows).items()),
         table,
         verdict.fallback,
-        (*agents_adoption.proposal(repo)[1], *biome_hook_proposal.plan(repo)),
+        (*agents_adoption.proposal(repo)[1], *hook_proposal.plan(repo)),
     )
 
 
@@ -407,7 +407,7 @@ def _approval_failure(run: Run, approved: str, current: str) -> str:
 
 def apply(repo: Path, env: Mapping[str, str], digest: str) -> int:
     repo = repo.resolve()
-    sys.stdout.write(biome_hook_proposal.pending(repo))
+    sys.stdout.write(hook_proposal.pending(repo))
     if line := mise_trust.diagnosis(repo, env):
         sys.stderr.write(f"apply: {line}\napply: nothing written\n")
         return mise_trust.EXIT

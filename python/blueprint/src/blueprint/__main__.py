@@ -48,6 +48,7 @@ from blueprint import (
     gate_test,
     gate_types,
     guard,
+    hook_proposal,
     image_cli,
     image_updates,
     import_cycles,
@@ -67,7 +68,6 @@ from blueprint import (
 from blueprint.cli_args import build_parser
 from blueprint.concerns.gate import gate_audit_leftovers, gate_inputs, gate_ratchets
 from blueprint.concerns.layout import structure
-from blueprint.concerns.node import biome_hook as biome_hook_proposal
 from blueprint.model import REGISTRY, walk_cache
 from blueprint.projects import locate
 from blueprint.runner import run, scoped
@@ -141,8 +141,8 @@ def _bare(args: argparse.Namespace) -> int:
 
 def _apply_verb(args: argparse.Namespace) -> int:
     root, _ = locate(args.repo.expanduser(), os.environ)
-    if args.approve_biome_hook is not None:
-        return biome_hook_proposal.approve(root, args.approve_biome_hook)
+    if args.approve_hook is not None:
+        return hook_proposal.approve(root, args.approve_hook)
     return status.apply(root, os.environ, args.approve)
 
 

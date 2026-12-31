@@ -2,16 +2,14 @@ from __future__ import annotations
 
 import re
 import shlex
-import sys
 import tomllib
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from blueprint import hook_config
-from blueprint.receipt import content_digest
 from blueprint.stack_manifests import python_stack_folder
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 WARNING = (
@@ -19,6 +17,8 @@ WARNING = (
     "under configured fixture roots); formatting and import order under testdata and __snapshots__. "
     "Lint findings are judged against frozen counts."
 )
+STALE = "apply: stale or unavailable Biome hook proposal; regenerate the plan; nothing written\n"
+APPLIED = "apply: approved Biome hook proposal applied\n"
 _HOOK = re.compile(r"^(?P<indent> +)- id: (?P<id>[\w-]+)[ \t]*$", re.MULTILINE)
 _ENTRY = re.compile(r"^(?P<indent> +)entry: (?P<command>[^\n]+)$", re.MULTILINE)
 _RAW = re.compile(
@@ -83,8 +83,7 @@ def _edits(text: str, invocation: str | None) -> tuple[list[tuple[int, int, str]
     return edits, notes
 
 
-def inspect(repo: Path) -> Proposal:
-    relative = hook_config.locate(repo)
+def inspect(repo: Path, relative: str, content_digest: Callable[[bytes], str]) -> Proposal:
     path = repo / relative
     if any(p.is_symlink() for p in (path, path.parent)):
         return Proposal(warning=f"{relative}: hook config left unchanged: symlink")
@@ -103,8 +102,7 @@ def inspect(repo: Path) -> Proposal:
     return Proposal(digest, warning, after, raw=True)
 
 
-def plan(repo: Path) -> tuple[str, ...]:
-    proposal = inspect(repo)
+def plan(repo: Path, proposal: Proposal) -> tuple[str, ...]:
     if not proposal.warning:
         return ()
     if not proposal.digest:
@@ -112,20 +110,10 @@ def plan(repo: Path) -> tuple[str, ...]:
     return (
         (
             f"Biome hook proposal (separate approval only): {proposal.warning} "
-            f"Approve: blueprint apply --repo {shlex.quote(str(repo))} --approve-biome-hook {proposal.digest}"
+            f"Approve: blueprint apply --repo {shlex.quote(str(repo))} --approve-hook {proposal.digest}"
         ),
     )
 
 
-def pending(repo: Path) -> str:
-    return "apply: the unchanged Biome hook can fail on findings blueprint has frozen\n" if inspect(repo).raw else ""
-
-
-def approve(repo: Path, digest: str) -> int:
-    proposal = inspect(repo)
-    if not proposal.digest or digest != proposal.digest:
-        sys.stderr.write("apply: stale or unavailable Biome hook proposal; regenerate the plan; nothing written\n")
-        return 2
-    (repo / hook_config.locate(repo)).write_bytes(proposal.after)
-    sys.stdout.write("apply: approved Biome hook proposal applied\n")
-    return 0
+def pending(proposal: Proposal) -> str:
+    return "apply: the unchanged Biome hook can fail on findings blueprint has frozen\n" if proposal.raw else ""

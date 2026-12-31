@@ -115,7 +115,7 @@ def _verb_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> N
     app = sub.add_parser("apply", help="write the plan `blueprint` printed: --approve DIGEST (it stops if the plan changed since)")
     approval = app.add_mutually_exclusive_group(required=True)
     approval.add_argument("--approve", metavar="DIGEST", help="the digest `blueprint` printed")
-    approval.add_argument("--approve-biome-hook", metavar="DIGEST", help="approve only the separate Biome hook proposal")
+    approval.add_argument("--approve-hook", metavar="DIGEST", help="approve only the separate hook proposal")
     app.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     cls = sub.add_parser(
         "classify", help="list the files apply wrote (the receipt) as current, stale, edited or deleted, and the lines by owner"
