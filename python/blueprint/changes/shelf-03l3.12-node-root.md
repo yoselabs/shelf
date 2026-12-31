@@ -1,2 +1,0 @@
-- Node-only apply creates the Blueprint pin project in `.config/checks/`; audits accept it without overrides, rendered commands select it, and snapshot upgrades discover it. Existing root `checks/` pins stay in place and remain usable without a Python application stack.
-- Shell tests under `deploy/tests/`, Bats tests, and adjacent `test_*.sh` / `*_test.sh` scripts are discovered and run by the rendered gate. The scripts lint step already checks these paths. Repositories without discovered shell tests retain their existing gate render.

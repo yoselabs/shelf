@@ -1,5 +1,113 @@
 # Changelog
 
+## 0.56.0
+
+- Affected repos: a2kay, iorlas-task-loop, iorlas.github.io, ogy, yosefactory ; a2kay fails `layout.root-files-in-config` until `blueprint apply` moves its Dockerfile beside its service, and `stack.dockerfile.ship-updater` becomes absent. The new `gate.input-names` row is not checked in this comparison on a2kay, iorlas-task-loop, ogy and yosefactory (no installed dependencies) and not applicable on iorlas.github.io. `gate.ratchets` now applies to blueprint's own size records: it passes on iorlas-task-loop, ogy and yosefactory, and on iorlas.github.io it failed only because unchanged files were measured as 0, which this release fixes.
+
+Keep unchanged oversized files at their base size without invoking a formatter, including when Node tools are absent from PATH. Growth and hand-raised ratchet records remain refused.
+
+- Reuse repository listings and project discovery within each read-only rule-floor and escape-ledger judgement; refresh them between adoption edits.
+- Avoid rereading whole JavaScript and shell files for each ordinary comment when checking Python launcher directives, preserving shebang handling.
+- Announce adoption steps before running them and include the captured child diagnostic suffix when the pinned engine times out, preserving all checks and deadlines.
+- Keep rendered files out of apply's formatting passes and ship a formatter-stable Biome base.
+- Bound first size recordings by formatter-normalized base content so adoption's CSS expansion costs no allowance and handwritten growth remains refused.
+
+- Build dynamic JavaScript expressions from raw tokens instead of recursively expanding dataclass representations.
+- Count suppression-capable code as settings debt with code-specific identities and ordinary owner approvals; upgrades adopt only identical historical code, including in previously adopted tools.
+- List other code as not read without failing, including generated dependency rules and template-string paths.
+- Use positional labels for computed rule names and report computed severities as code instead of dataclass representations.
+
+- Apply discovers committed Vite bundles from literal output configuration or a rebuild-and-directory-diff gate step, reports the evidence, and records the output on its Node module before adoption. Hashed compact JavaScript linked from HTML is required; source overlaps, symlinks, untracked files and mixed handwritten code are refused. Adoption preserves committed bundles rather than rebuilding them.
+- Preserve newer stable Biome versions within the supported major, including npm caret and tilde requests with a newer minimum; the rule-floor check accepts the same versions. Existing pins for other adoption tools remain untouched. Older, ambiguous, prerelease and unsupported Biome requests still converge to the floor.
+- Tool timeouts and interrupts stop the full descendant tree, including nested tools that start their own sessions, through stream-proc's shared runner. Existing deadlines, captured output, inherited output and Ctrl-C propagation are preserved.
+- Preserve JavaScript type-tag JSDoc, compiler and test directives, JSX pragmas, bundler magic comments, source maps and licences read by tools; ordinary prose and unconsumed TypeScript JSDoc remain banned and stripped.
+- Adoption writes strong Biome exclusions for proved committed outputs, even without a prior exclusion, and narrows ancestor exclusions to leave handwritten neighbors checked. Bundle exclusions need no hidden-file allow record; obsolete records are removed. Folder checks also exclude proved outputs through their temporary configuration.
+
+- Prefix audit approval digests with `audit-`; stale plain approvals are refused after the bare plan without running the full audit.
+- Refuse failed fresh-clone checks before approval matching, naming the failing step and preserving its full log under the real repository's git directory.
+- Preserve existing Biome exclusions for explicitly declared generated folders without adding duplicate exclusions during adoption.
+
+- Whole Node test runs require executed tests in Vitest's JSON report and override passWithNoTests when the package has test files, so file and test-name filters cannot silently empty the test step; related runs and packages without test files may still match nothing.
+- Coverage units use the Python runner's suite judgment in release runs too: suites without test files remain valid, while emptied suites fail before coverage data or receipts are cached.
+
+- Run Python and Node dependency advisory audits on every gate invocation that includes them, even when the tree or lockfile is unchanged.
+- Preserve `outside-files:` reasons for scoped and renamed audit steps so saved gate and step passes cannot skip fresh advisory checks.
+
+- `node-part-contract` judges only imports of a backend part (one that depends on a web framework or exports `./contract`). Importing a library part is an ordinary dependency.
+
+- Keep design-rule seed and lowering plans in stable file order so repeated plans retain the same apply approval digest.
+
+- Keep Dockerfiles, their ignores and smoke scripts beside the service that runs, even with a repository build context.
+  Apply migrates existing service images and operational references, checks Compose resolution, preserves shared ignores,
+  and reports ambiguous owners, collisions and path-scoped approvals. Gate checks and image approval share context inference;
+  image delivery runs the smoke test beside its Dockerfile. Shared deployment files and ownerless images stay in deploy/.
+- A deployment Compose file in `deploy/` still finds the healthcheck of an image whose Dockerfile moved beside its service.
+
+- A repo with its own `shell-test` recipe keeps it: blueprint no longer renders a second one over it (`gate.recipe-shadowing`).
+
+- Refuse hand-raised ratchet records against the same base and file moves as the escape ledger, including blueprint's measured sizes.
+- Keep existing base allowances; first recordings are bounded by measurements of base content. Without a base, ratchets retain local recording and lowering.
+
+- Node lint also judges design rules, starting with environment reads outside settings modules. Apply freezes existing findings once per rule, including on repos with a rule floor already adopted; subsequent counts only shrink.
+- Node gates cover every declared part, with local tool configs, separate input scopes and either independent pnpm locks or one workspace install and audit. Apply declares parts at their manifests and freezes existing lint/type findings in newly covered files; recorded counts only shrink. Existing single-part gate files stay unchanged.
+
+- Node packages with `openapi.json` and an `openapi` script get a dedicated generation check with repo-wide inputs and a locked-install prerequisite; stale output or generator failure fails and the artifact is restored.
+- The existing blueprint step detects removal of an enrolled file or script using the Git base. Unenrolled packages render unchanged gates, and dependency auditing is unchanged.
+- Deliberate removal accepts an existing dated owner approval for `node.openapi-removal` scoped to the package's `openapi.json`; rejection explains how to request approval.
+
+- Node-only apply creates the Blueprint pin project in `.config/checks/`; audits accept it without overrides, rendered commands select it, and snapshot upgrades discover it. Existing root `checks/` pins stay in place and remain usable without a Python application stack.
+- Shell tests under `deploy/tests/`, Bats tests, and adjacent `test_*.sh` / `*_test.sh` scripts are discovered and run by the rendered gate. The scripts lint step already checks these paths. Repositories without discovered shell tests retain their existing gate render.
+
+- Node design detection adds swallowed errors, boolean behavior parameters, fixed test waits and helpers copied across files, using the existing ast-grep scan.
+- Copied-helper detection excludes generated headers and direct test-case callbacks, and reports nested copies only when they have partners beyond the enclosing copy.
+
+- Infer Node feature boundaries from web-framework dependencies, file roles and imports; keep services framework-free, enforce layer direction and composition-root isolation, and reject value-import cycles across features.
+- Keep database value imports and recognizable query syntax in repositories or database plumbing; allow service transactions and exempt tests.
+- Require type-only imports through another Node part's exported contract entry; keep reachable contract files limited to Zod and contract files.
+- Resolve relative imports, JavaScript spellings of TypeScript sources and directory indexes without repository configuration. Custom aliases, computed module specifiers, aliased SQL tags, query wrappers and Drizzle's select/insert/update/delete builders escape these syntax-based rules.
+
+- Node coverage design checks freeze one finding per uncounted authored source file. Static Vitest and Vite configs, including root projects, must explicitly include every source; tests, declarations, tool configs and generated outputs are omitted. Dynamic configs report that inclusion cannot be proven instead of silently passing. Tests are never executed to judge coverage inclusion.
+- Child process modules may forward the environment through spreads, Object.entries and same-name properties while other environment reads remain findings.
+- Node lint shares its file list and scopes discovery reuse to one invocation, so later apply writes remain visible.
+
+- Add a root-service Node starter with Fastify 5, Zod 4 request and reply schemas, a framework-free greetings service, and one HTTP test. Node 24 runs TypeScript directly; pnpm 10, blueprint's Biome and TypeScript bases, Knip, dependency-cruiser and Vitest coverage configure the checks without a build step.
+- Recognize dependency-cruiser's three standard JavaScript config filenames as tool configuration rather than application sources requiring test coverage.
+
+- The Node example service has routes, a service and an in-memory repository, and its Biome pin matches the floor. Rendering now removes a justfile import of a blueprint part that no stack renders any more.
+
+- Offer adoption of managed agent docs for hand-written AGENTS.md through the existing plan and digest approval flow, listing missing owner values.
+- Preserve existing instructions byte for byte and refuse conflicting agent-doc files; unadopted repos retain their audit and render behaviour.
+- Keep optional adoption out of repository state classification and allow unrelated repairs when adoption has file conflicts.
+
+- `blueprint image yes` records owner approval and renders post-merge amd64 image delivery and local `just image-test`.
+  Delivery builds once with an SBOM, smoke-tests and scans with checksum-pinned Grype before publishing immutable commit
+  tags and Compose, then advances `main`. Published tags skip rebuilding. Homelab deployment needs a separate quoted yes.
+  The no-CI checkpoint accepts only the exact managed workflow; authored workflows are preserved. Scan exceptions use
+  the existing owner approval commands and require an end date, checked during each scan. Unopted repositories are unchanged.
+
+- Gate input declarations naming no live step now fail with the orphan name and a likely replacement. `blueprint apply` repairs blueprint's known Node step renames, preserving widening globs; adoption records other historical orphans once in the existing shrink-only ratchet, so upgrades stay green and new orphan names fail.
+
+- First setup replaces only untouched uv samples with a tested Starlette service or a hello library, supplies owned agent instructions and import contracts, and plans local tracker initialization and pinned tool installation.
+- Release trials exercise a fresh Python package from initialization through apply and its gate; unit tests fake all installation commands.
+- First setup activates pinned tools even when absent from PATH, preserves the local runner, and uses the explicit prek GitHub backend on Linux ARM64.
+
+- Docker standard part 3: `blueprint --audit` reports Dockerfile and Compose pins behind the same registry tag over verified
+  HTTPS. `blueprint image-update --approve ID --said "<owner words>"` updates only approved references, including safe
+  whole-image ARG defaults; stale approvals and unsafe declarations stay unchanged. Private/unreachable registries are
+  informational. Own `${IMAGE_TAG}` images are skipped. Newer version tags are not checked or applied; no daily gate or bot.
+
+- ShellCheck now checks ordinary just recipe commands in their declared shell, one logical line at a time, with just prefixes and interpolation handled. Apply freezes historical line-recipe findings once through the existing shrink-only ledger engine; later findings fail, and script-recipe findings remain blocking.
+- The generated dependency-cruiser recipe passes its glob as `./*/src` (or `./*.js`), so ShellCheck accepts it.
+
+- `blueprint docker init --project <folder> --command '<executable and arguments>' --health-url <url>` writes a missing
+  Dockerfile, Dockerfile.dockerignore and executable `smoke.sh <image-ref>` beside a Python/uv or Node/pnpm service.
+  Runtime and package-manager versions come from repository pins; public image digests resolve over HTTPS without Docker.
+  `--context <folder>` selects a wider build context; all three files stay beside the service. Existing files are preserved.
+
+- `blueprint apply --approve DIGEST` accepts full-audit plans by rebuilding the audit scope when the bare plan does not match. Only the matching plan's repairs are applied; changed plans still refuse before writing.
+
+- Preserve allowlisted tool, home, locale, cache and credential-free proxy settings in starter release trials without forwarding caller secrets.
+
 ## 0.55.0
 
 - `gate.no-audit-leftovers` no longer reports a tracked report that is already missing from the working tree; one still on disk keeps failing.

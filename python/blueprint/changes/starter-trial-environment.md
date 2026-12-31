@@ -1,1 +1,0 @@
-- Preserve allowlisted tool, home, locale, cache and credential-free proxy settings in starter release trials without forwarding caller secrets.

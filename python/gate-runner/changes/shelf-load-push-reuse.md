@@ -1,1 +1,0 @@
-- The number of test workers (`PYTEST_XDIST_AUTO_NUM_WORKERS`, `-n` in `PYTEST_ADDOPTS`) no longer expires a saved pass, so a push after a green check reuses it whether or not the variable is set on both.

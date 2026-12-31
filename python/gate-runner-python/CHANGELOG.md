@@ -1,5 +1,15 @@
 # gate-runner-python — changelog (formerly any-gate-python)
 
+## 0.12.0
+
+- Keep test stage orchestration independent of the pytest plugin so consuming CLIs can start without pytest installed.
+
+- Fail a suite with test files when pytest selects zero tests across all lanes, including deselection by addopts or collection hooks; report the suite and withhold its receipt.
+- Preserve empty lanes, suites without test files, cached suites and fail-fast cut-offs. Duration markers remain inert and their tests still run.
+- Explicit manual --pytest-args selection may match nothing without earning a suite receipt; managed receipt runs still reject emptied suites.
+
+- Select package names through the full plan's selection logic without fingerprinting test suites or publishing an incomplete shared plan; retain completed-plan cache hits.
+
 ## 0.11.0
 
 - Publish each pool decision through `GATE_DETAIL_DIR` for machine run history, including repeated units and runs without output callbacks. Small selections record one worker with null cores/load because they do not sample resources; pool sizing is unchanged and evidence write failures never fail tests.

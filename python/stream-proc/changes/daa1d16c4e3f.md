@@ -1,1 +1,0 @@
-- Unreleased: additive ⇒ `run(stall: float | None = None)`, `Result.timed_out == "stall"`: no output and less than 1 CPU s of tree time over the whole window (under 0.33% at 300 s), sampled every 2 s; new process identities count as activity, missing process-table evidence disables stall enforcement; existing wall/idle limits remain.
