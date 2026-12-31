@@ -6,7 +6,6 @@ import math
 import os
 import resource
 import subprocess
-import tempfile
 import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Protocol
@@ -16,7 +15,7 @@ from child_env import build_env
 from gate_runner.machine_load import QuietMachine
 from gate_runner.suite_results import not_judged
 
-from gate_runner_python._toml import strs, table
+from gate_runner_python.budget_recovery import cpu_only, isolated_args, rerun_test, under_load
 from gate_runner_python.retry_state import RETRY_ERROR, RETRY_NOT_JUDGED, RETRY_PASSED, RETRY_RECOVERED, RETRY_UNFINISHED
 from gate_runner_python.toolchain import argv
 
@@ -24,12 +23,11 @@ if importlib.util.find_spec("hypothesis"):
     from hypothesis import settings
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator, Mapping
+    from collections.abc import Callable, Generator
 
 
 _COST = pytest.StashKey[float]()
 _HYPOTHESIS_SETTINGS = "_hypothesis_internal_use_settings"
-_RERUN_TIMEOUT_S = 900
 
 
 class TerminalOutput(Protocol):
@@ -110,112 +108,6 @@ def _rerun_args(config: pytest.Config) -> list[str]:
     if config.pluginmanager.hasplugin("pytest_cov") or config.pluginmanager.hasplugin("cov"):
         args.append("--no-cov")
     return args
-
-
-def isolated_args(words: tuple[str, ...] | list[str], paths: list[str]) -> list[str]:
-    args: list[str] = []
-    pending = iter(words)
-    paired = {
-        "-n",
-        "--numprocesses",
-        "--dist",
-        "--basetemp",
-        "--gate-runner-progress",
-        "--gate-runner-durations",
-        "--gate-runner-outcomes",
-        "--gate-runner-lanes",
-        "--gate-budget-results",
-    }
-    for word in pending:
-        if word in paired:
-            next(pending, None)
-        elif word in paths or word.startswith(
-            (
-                "--numprocesses=",
-                "--dist=",
-                "--basetemp=",
-                "--gate-runner-progress=",
-                "--gate-runner-durations=",
-                "--gate-runner-outcomes=",
-                "--gate-runner-lanes=",
-                "--gate-budget-results=",
-                "-n",
-            )
-        ):
-            continue
-        else:
-            args.append(word)
-    return args
-
-
-def rerun_test(
-    nodeid: str,
-    command: list[str],
-    *,
-    cwd: Path,
-    execute: Callable[..., subprocess.CompletedProcess[str]],
-    env: Mapping[str, str],
-) -> tuple[subprocess.CompletedProcess[str], dict[str, str], set[str]]:
-    with tempfile.TemporaryDirectory(prefix="gate-budget-") as scratch:
-        results = Path(scratch) / "results.json"
-        try:
-            done = execute(
-                [
-                    *command,
-                    "--maxfail=0",
-                    "--tb=long",
-                    f"--basetemp={scratch}/pytest",
-                    "--gate-budget-rerun",
-                    f"--gate-budget-results={results}",
-                    nodeid,
-                ],
-                env={k: v for k, v in env.items() if not k.startswith(("COVERAGE_", "COV_CORE_"))},
-                cwd=cwd,
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=_RERUN_TIMEOUT_S,
-            )
-        except subprocess.TimeoutExpired:
-            done = subprocess.CompletedProcess(command, pytest.ExitCode.TESTS_FAILED, "", "")
-            failures = {
-                node: value for node, value in table(_json(Path(str(results) + ".active")).get("failed")).items() if isinstance(value, str)
-            }
-            if failures:
-                return done, failures, set()
-            return done, {nodeid: "isolated CPU rerun timed out"}, {"gate_unfinished"}
-        return _rerun_result(nodeid, done, results)
-
-
-def _json(path: Path) -> dict[str, object]:
-    return table(json.loads(path.read_text(encoding="utf-8"))) if path.is_file() else {}
-
-
-def under_load(*, start: bool | None, end: bool | None) -> bool:
-    return start is not None and end is not None and (start or end)
-
-
-def cpu_only(done: subprocess.CompletedProcess[str], failures: dict[str, str], budget: set[str], nodeid: str) -> bool:
-    return done.returncode == pytest.ExitCode.TESTS_FAILED and set(failures) == {nodeid} and nodeid in budget
-
-
-def _rerun_result(
-    nodeid: str,
-    done: subprocess.CompletedProcess[str],
-    results: Path,
-) -> tuple[subprocess.CompletedProcess[str], dict[str, str], set[str]]:
-    recorded = _json(results)
-    active = _json(Path(str(results) + ".active"))
-    failures = {name: value for name, value in table(recorded.get("failures")).items() if isinstance(value, str)}
-    failures.update({name: value for name, value in table(active.get("failed")).items() if isinstance(value, str)})
-    if done.returncode == 0 and (not recorded or strs(active.get("active")) or nodeid not in strs(recorded.get("ran"))):
-        done = subprocess.CompletedProcess(done.args, pytest.ExitCode.TESTS_FAILED, done.stdout, done.stderr)
-    interrupted = nodeid in strs(active.get("active")) or done.returncode < 0
-    if nodeid in strs(recorded.get("unfinished")) and nodeid not in strs(recorded.get("other")):
-        return done, failures, {"gate_unfinished"}
-    if nodeid not in failures and interrupted:
-        return done, {nodeid: "isolated rerun did not finish"}, {"gate_unfinished"}
-    return done, failures, set(strs(recorded.get("budget")))
 
 
 class BudgetReruns:

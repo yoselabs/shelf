@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from gate_runner_python._toml import strs, table
-from gate_runner_python.cli_budget import cpu_only, isolated_args, rerun_test, under_load
+from gate_runner_python.budget_recovery import cpu_only, isolated_args, rerun_test, under_load
 from gate_runner_python.stage_io import read_outcomes, say
 from gate_runner_python.stage_types import Stage, stage_ok
 
