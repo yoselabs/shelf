@@ -151,6 +151,18 @@ judge a run without parsing logs:
 | `verdict` | `pass` only when something was expected and every expected step passed or was reused; else `fail`, `incomplete`, or `running` |
 | `expected`, `executed`, `reused`, `missing` | step ids: planned; ran; skipped on a receipt; neither passed nor reused |
 | `steps.<id>.outcome` | `pass`, `fail`, `skipped`, `reused`, `unknown` |
+| `steps.<id>.began`, `ran`, `ended`, `wait` | schema 3: epoch seconds it was queued in the check, started running, ended; seconds it waited for a heavy slot (`ran` missing and `ended` missing = waiting) |
+| `state`, `queue` | schema 3: `queued` while the check waits for the gate slot, with `queue` = `{state, for, since, holder: {who, pid, since}}`; null once it runs |
+| `label`, `gate_wait_seconds` | schema 3: `$GATE_LABEL` (the caller's name for this check: subtask, feature-merge, release) and the seconds spent in the gate queue |
 
 Skipped checks are never a pass: a run where every expected step was skipped is `incomplete`. `status` and `state` keep their
 schema-1 words (`FAIL` in capitals); filter on `outcome` or `verdict`. Readers ignore keys they do not know; no `schema` means 1.
+
+## Reading a run as a trace
+
+`gate_runner.trace` reads a summary as data from a place that may be untrusted (a slot's folder): at most 1 MiB, never a link, every
+field typed, text clamped and stripped of control characters, at most 200 steps. `read(folder, history_rows)` gives a `Trace`:
+steps with `state` (`pending`, `waiting`, `running`, `pass`, `fail`, `skipped`, `reused`, `stopped`), `lane` (parallel steps get their own),
+`usual` (median of the last 20 passes in `history.jsonl`, none under three passes) and `slow` (at least twice usual and five seconds over);
+`last` names the step that ended last and `held_up` those that waited five seconds or more. `log_tail(folder, step)` reads at most 4 KiB from
+a log inside the folder; `stats(rows)` gives each step's mean, 90th percentile, failure rate and last durations.
