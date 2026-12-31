@@ -1,0 +1,3 @@
+- `blueprint apply` repairs existing hadolint and dockerfmt hooks to exclude `*.dockerignore`, preserving comments and other hooks; the audit plan includes the repair and the Dockerfile profile prescribes it. `Dockerfile.<suffix>` images remain checked.
+- Ignore-file comments are no longer mistaken for Dockerfile hadolint suppression settings after an image move.
+- Release consumer trials stage the upgrade and run the consumer's own pre-commit hooks, including when apply's clean-clone gate passed; a failing commit hook makes the trial red.

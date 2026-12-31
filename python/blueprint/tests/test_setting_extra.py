@@ -9,7 +9,7 @@ from blueprint.concerns.stacks import inline_escapes
 from blueprint.model import Context, Profile, Verdict
 from blueprint.tools import setting_extra, setting_ignores
 
-from blueprint import apply, escape_ledger
+from blueprint import apply, escape_ledger, setting_scan
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -17,6 +17,23 @@ if TYPE_CHECKING:
 _ID = "stack.inline-escapes"
 _STATE = ".config/blueprint.toml"
 _TODAY = date(2026, 12, 25)
+
+
+@pytest.mark.parametrize(
+    ("name", "expected"),
+    [
+        ("Dockerfile", True),
+        ("Dockerfile.server", True),
+        ("server.Dockerfile", True),
+        ("Dockerfile.dockerignore", False),
+        ("Dockerfile.server.dockerignore", False),
+        ("server.Dockerfile.dockerignore", False),
+    ],
+)
+def test_only_dockerfiles_carry_hadolint_suppression_settings(repo: Repo, name: str, *, expected: bool) -> None:
+    repo.write(name, "# hadolint ignore=DL3008\n")
+    repo.git("add", "-A")
+    assert bool(setting_scan.read(repo.root)) is expected
 
 
 def _settings_base(repo: Repo, files: dict[str, str]) -> None:
