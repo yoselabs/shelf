@@ -39,6 +39,14 @@ def test_deploy_tests_are_linted_and_run_by_the_rendered_gate(repo: Repo, path: 
     assert row.verdict is Verdict.PASSING
 
 
+def test_a_repos_own_shell_test_recipe_is_not_redefined(repo: Repo) -> None:
+    repo.write("deploy/tests/backup.sh", "#!/bin/sh\nexit 0\n")
+    repo.write("justfile", "shell-test:\n    bats tests/shell\n")
+    render.write(repo.root)
+    rendered = "".join(part.read_text() for part in (repo.root / ".config/blueprint").iterdir() if part.is_file())
+    assert "shell-test" not in rendered
+
+
 @pytest.mark.parametrize(
     "path",
     [
