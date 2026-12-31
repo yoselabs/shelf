@@ -92,15 +92,13 @@ function sendBack(v: FeatureView, source: FeatureSource, notify: Notify): void {
     notify("Sent back. Sample data: nothing was sent.");
     return;
   }
-  const comments = v.review?.comments ?? [];
-  const bodies = comments.map((c) => ({
-    kind: "send_back",
-    feature: v.id,
-    group: c.anchor.ref,
-    layer: c.anchor.layer,
+  const comments = (v.review?.comments ?? []).map((c) => ({
     type: c.type,
     text: c.text,
+    layer: String(c.anchor.layer),
+    ref: c.anchor.ref,
   }));
+  const bodies = [{ kind: "send_back", feature: v.id, comments }];
   send(bodies, notify, "Sent back.");
 }
 
@@ -132,15 +130,18 @@ function mountReview(el: HTMLElement, v: FeatureView, source: FeatureSource, not
 
 function ReviewView({ id, source, notify }: { id: string | undefined; source: FeatureSource; notify: Notify }) {
   const el = useRef<HTMLDivElement>(null);
+  const say = useRef(notify);
+  say.current = notify;
   useEffect(() => {
+    const tell = (text: string) => say.current(text);
     if (source === "sample") {
-      mountReview(must(el.current), reviewFixture, source, notify);
+      mountReview(must(el.current), reviewFixture, source, tell);
     } else if (source === "live" && id) {
       fetchFeature(id)
-        .then((v) => mountReview(must(el.current), v, source, notify))
-        .catch(() => notify("That feature could not be loaded."));
+        .then((v) => mountReview(must(el.current), v, source, tell))
+        .catch(() => tell("That feature could not be loaded."));
     }
-  }, [id, source, notify]);
+  }, [id, source]);
   if (source !== "live" && source !== "sample") {
     return <Notice source={source} />;
   }

@@ -352,7 +352,6 @@
   "type-ignore:attr-defined python/any-objectstore/tests/conftest.py": 1,
   "type-ignore:attr-defined python/any-plan/src/any_plan/sim.py": 4,
   "type-ignore:attr-defined python/any-stt/src/any_stt/adapters/fluidaudio.py": 1,
-  "type-ignore:attr-defined python/any-tracker/src/any_tracker/testing.py": 1,
   "type-ignore:attr-defined python/blueprint/tests/test_gate_clean_clone_trees.py": 3,
   "type-ignore:attr-defined python/git-porcelain/tests/test_git_contract.py": 2,
   "type-ignore:attr-defined python/jsonl-log/tests/test_follow.py": 1,

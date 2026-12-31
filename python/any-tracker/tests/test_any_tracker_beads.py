@@ -12,9 +12,26 @@ from beads_client.testing import FakeBdRunner
 
 from any_tracker import Close, Held, Item, TrackerError, apply, plan
 from any_tracker.beads import BeadsTracker
-from any_tracker.testing import DispatchRig, FakeDispatch, FakeTracker, Rig, dispatch_contract, tracker_contract
+from any_tracker.graph_testing import (
+    GraphRig,
+    graph_claim_contract,
+    graph_contract,
+    graph_finish_contract,
+    graph_park_contract,
+    graph_shape_contract,
+    graph_unpark_contract,
+)
+from any_tracker.testing import (
+    DispatchRig,
+    FakeDispatch,
+    FakeTracker,
+    Rig,
+    dispatch_contract,
+    tracker_contract,
+)
 
 if TYPE_CHECKING:
+    from collections.abc import Callable
     from pathlib import Path
 
 LABEL = "kb"
@@ -288,11 +305,13 @@ class LeasedBd:
     def __init__(self) -> None:
         self.fake = FakeBdRunner()
         self.dark = False
+        self.processes = 0
 
     def expire(self, bead_id: str) -> None:
         self.fake.beads[bead_id]["lease_expires_at"] = "2000-01-01T00:00:00Z"
 
     def __call__(self, argv: list[str], cwd: str | None) -> BdRun:
+        self.processes += 1
         actor, verb, rest = argv[2], argv[3], argv[4:-1]
         if verb in {"ready", "heartbeat", "unclaim", "reclaim"} and self.dark:
             return BdRun(1, "", "dolt server unavailable")
@@ -309,9 +328,14 @@ class LeasedBd:
         rows = [
             self.fake.beads[i] | {"comment_count": 0}
             for i, r in self.fake.beads.items()
-            if r["status"] == "open" and (not label or (isinstance(r.get("labels"), list) and label in r["labels"]))
+            if r["status"] == "open"
+            and not self._blocked(i)
+            and (not label or (isinstance(r.get("labels"), list) and label in r["labels"]))
         ]
         return BdRun(0, json.dumps(rows) if rows else "", "")
+
+    def _blocked(self, bead_id: str) -> bool:
+        return any(kind == "blocks" and self.fake.beads[other]["status"] != "closed" for other, kind in self.fake.edges.get(bead_id, []))
 
     def _heartbeat(self, actor: str, rest: list[str]) -> BdRun:
         row = self.fake.beads.get(rest[0])
@@ -371,3 +395,115 @@ def test_a_tracker_claims_only_as_the_actor_it_runs_as() -> None:
     with pytest.raises(TrackerError) as refused:
         tracker.claim(held, "w2")
     assert refused.value.kind == "failed"
+
+
+def test_the_beads_graph_meets_the_contract() -> None:
+    def make() -> GraphRig:
+        leased = LeasedBd()
+        mine, theirs = BeadsTracker(Bd("w1", exe="bd", run=leased)), BeadsTracker(Bd("w2", exe="bd", run=leased))
+        admin = BeadsTracker(Bd("sync", exe="bd", run=leased))
+        return GraphRig(admin, mine, theirs, mine, LABEL, ("w1", "w2"), leased.expire)
+
+    graph_contract(make)
+
+
+def test_children_never_inherit_the_parents_label() -> None:
+    fake = FakeBdRunner()
+    tracker = BeadsTracker(Bd("sync", exe="bd", run=fake))
+    tracker.create(Item("f:1", "Feature", "", ("feature",), acceptance="holds"))
+    tracker.create(Item("f:1/a", "A", "", (LABEL,), acceptance="a holds", parent="f:1"))
+    assert [h.key for h in tracker.list("feature")] == ["f:1"]
+    assert [h.key for h in tracker.children("f:1")] == ["f:1/a"]
+
+
+def test_a_need_outside_the_parent_or_a_missing_parent_is_refused() -> None:
+    tracker = BeadsTracker(Bd("sync", exe="bd", run=FakeBdRunner()))
+    for key in ("f:1", "f:2"):
+        tracker.create(Item(key, key, "", ("feature",), acceptance="holds"))
+    tracker.create(Item("f:1/a", "A", "", (LABEL,), acceptance="holds", parent="f:1"))
+    for bad in (
+        Item("f:2/b", "B", "", (LABEL,), acceptance="holds", parent="f:2", needs=("f:1/a",)),
+        Item("f:3/b", "B", "", (LABEL,), acceptance="holds", parent="f:3"),
+    ):
+        with pytest.raises(TrackerError) as refused:
+            tracker.create(bad)
+        assert refused.value.kind == "failed"
+
+
+def test_children_of_an_unknown_parent_is_a_failure_not_an_empty_feature() -> None:
+    with pytest.raises(TrackerError) as refused:
+        BeadsTracker(Bd("sync", exe="bd", run=FakeBdRunner())).children("f:9")
+    assert refused.value.kind == "failed"
+
+
+def real_graph_rig(real_bd: tuple[Bd, Bd]) -> GraphRig:
+    bd, other = real_bd
+    admin = BeadsTracker(bd)
+    return GraphRig(admin, admin, BeadsTracker(other), admin, LABEL, (bd.actor, other.actor), None)
+
+
+def test_a_real_bd_meets_the_graph_shape_contract(real_bd: tuple[Bd, Bd]) -> None:
+    graph_shape_contract(lambda: real_graph_rig(real_bd))
+
+
+def test_a_real_bd_meets_the_graph_claim_contract(real_bd: tuple[Bd, Bd]) -> None:
+    graph_claim_contract(lambda: real_graph_rig(real_bd))
+
+
+def test_a_real_bd_meets_the_graph_park_contract(real_bd: tuple[Bd, Bd]) -> None:
+    graph_park_contract(lambda: real_graph_rig(real_bd))
+
+
+def test_a_real_bd_meets_the_graph_unpark_contract(real_bd: tuple[Bd, Bd]) -> None:
+    graph_unpark_contract(lambda: real_graph_rig(real_bd))
+
+
+def test_a_real_bd_meets_the_graph_finish_contract(real_bd: tuple[Bd, Bd]) -> None:
+    graph_finish_contract(lambda: real_graph_rig(real_bd))
+
+
+MOST_PROCESSES = 60
+
+
+@pytest.mark.parametrize(
+    "contract", [graph_shape_contract, graph_claim_contract, graph_park_contract, graph_unpark_contract, graph_finish_contract]
+)
+def test_each_graph_contract_starts_few_bd_processes(contract: Callable[[Callable[[], GraphRig]], None]) -> None:
+    leased = LeasedBd()
+
+    def make() -> GraphRig:
+        admin = BeadsTracker(Bd("sync", exe="bd", run=leased))
+        return GraphRig(
+            admin,
+            BeadsTracker(Bd("w1", exe="bd", run=leased)),
+            BeadsTracker(Bd("w2", exe="bd", run=leased)),
+            admin,
+            LABEL,
+            ("w1", "w2"),
+            None,
+        )
+
+    contract(make)
+    assert leased.processes <= MOST_PROCESSES
+
+
+def test_reading_the_children_costs_the_same_few_bd_processes_whatever_their_number() -> None:
+    leased = LeasedBd()
+    tracker = BeadsTracker(Bd("sync", exe="bd", run=leased))
+    tracker.create(Item("f:1", "Feature", "", ("feature",), acceptance="holds"))
+    for n in range(8):
+        tracker.create(Item(f"f:1/{n}", f"T{n}", "", (LABEL,), acceptance="holds", parent="f:1", needs=(f"f:1/{n - 1}",) if n else ()))
+    before = leased.processes
+    assert len(tracker.children("f:1")) == 8
+    assert leased.processes - before <= 3
+
+
+def test_claiming_a_task_reads_it_once_before_the_claim() -> None:
+    leased = LeasedBd()
+    tracker = BeadsTracker(Bd("sync", exe="bd", run=leased))
+    tracker.create(Item("f:1", "Feature", "", ("feature",), acceptance="holds"))
+    tracker.create(Item("f:1/a", "A", "", (LABEL,), acceptance="holds", parent="f:1"))
+    [task] = tracker.children("f:1")
+    before = leased.processes
+    tracker.claim(task, "sync")
+    assert leased.processes - before <= 2

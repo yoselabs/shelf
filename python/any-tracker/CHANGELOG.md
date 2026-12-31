@@ -2,6 +2,12 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
+## 0.5.0
+
+- Bound Go parallelism in the real bd contract fixture to reduce startup CPU without dropping contract cases; remove per-test CPU overrides.
+
+- additive  ⇒  subtasks and dependencies: `Item(parent, needs)` (keys; the parent and every need must already exist and share the parent, else `failed`; `plan` orders Creates parents-and-needs first and raises `ValueError` for a cycle or a name neither wanted nor held); `Held` ⇒ `status`, `parent`, `needs`, `blocked_by`, `holder`, `lapsed`, `parked`; optional `Graph` protocol (`children(parent_key)`, `add_need`, `drop_need`, `unpark`; error kind `cycle`); `Dispatch.park(claim, reason)` releases the claim and keeps the task open, unready, with its reason; `Dispatch.ready` returns only open, unclaimed, unparked tasks whose needs are all closed; pure `board(children)` sorts a parent's children into claimable / running / parked / waiting / stuck (waits on a parked task through any chain) / done, with `finished` and `stalled`; `BeadsTracker` creates children with `--parent` and `--deps` and never inherits the parent's labels, keeps `parked` in bd metadata, refuses to claim a parked or blocked task; `GitHubTracker.create` refuses `parent`/`needs`; `FakeGitHub` moved from `any_tracker.testing` to `any_tracker.github_testing` (file size limit); `any_tracker.graph_testing` ⇒ `FakeGraph`, `GraphRig`, `graph_contract(make)`
+
 ## Releases
 
 - 0.1.0: first release: `Tracker` protocol (`list`, `create`, `update`, `close`, `reopen`, `comment`, `history`), `plan(wanted, held, policy)` -> `Plan` of `Create | Rewrite | Close | Reopen | Warn`, `apply(tracker, plan)` -> `Done`s or `ApplyError`, `any_tracker.beads.BeadsTracker`, `any_tracker.testing`
