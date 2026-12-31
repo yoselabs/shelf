@@ -87,6 +87,8 @@ class FeatureState:
     opened: bool = False
     base: str = ""
     base_branch: str = ""
+    base_from: str = ""
+    feature: str = ""
     policy: Policy = field(default_factory=Policy)
     subs: dict[int, Sub] = field(default_factory=dict)
     outcome: dict[int, str] = field(default_factory=dict)
@@ -152,6 +154,8 @@ def _opened(state: FeatureState, event: Event) -> None:
     state.opened = True
     state.base = _text(event.data, "base")
     state.base_branch = _text(event.data, "base_branch")
+    state.base_from = _text(event.data, "base_from")
+    state.feature = event.feature
     state.policy = Policy.from_data(event.data.get("policy"))
     state.last_full_at = event.at
 

@@ -1,5 +1,13 @@
 # any-land
 
+## 0.2.0
+
+- Breaking: `open_feature(feature, base_from, base_branch="main")`. The base branch and the policy come from `base_from`, a repository the caller pins (the factory's origin or its own landing clone), never from the source repository's local branches, which a task in a slot can move. `sync` fetches the base the same way. The source repository is read only for `refs/yose/submit/*`.
+- An unreadable source or base repository (for example a bad line in its `packed-refs`) raises one `SourceUnreadableError` that names the repository and the repair command.
+- Git hardening for the integrator's own calls, and held paths named exactly (quoted names, moved files) (from PR 764).
+- A feature name is checked before a worktree is created or removed.
+- Known limit: slots that share one git folder with the source (alternates) are not isolated from each other.
+
 ## 0.1.1
 
 - A failure that names no tests is rerun once before any task is blamed (a plain command checker could blame an innocent task for a flaky test).

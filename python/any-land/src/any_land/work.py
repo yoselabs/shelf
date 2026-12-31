@@ -4,6 +4,7 @@ import shutil
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
+from any_land.journal import check_name
 from any_land.model import CheckJob, CheckResult, Event, Tier
 
 if TYPE_CHECKING:
@@ -47,12 +48,14 @@ class Work:
         return self.journal.append(feature, kind, now, data)
 
     def worktree(self, feature: str, rev: str) -> RealWorktree:
+        check_name(feature)
         path = self.root / "wt" / feature
         self.discard(feature)
         path.parent.mkdir(parents=True, exist_ok=True)
         return self.repo.add_worktree(path, rev)
 
     def discard(self, feature: str) -> None:
+        check_name(feature)
         shutil.rmtree(self.root / "wt" / feature, ignore_errors=True)
         self.repo.prune_worktrees()
 

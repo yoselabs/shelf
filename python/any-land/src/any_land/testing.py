@@ -12,7 +12,7 @@ if TYPE_CHECKING:
     from collections.abc import Callable, Mapping
     from pathlib import Path
 
-    from any_land.model import Receipt
+    from any_land.model import Event, Receipt
 
 __all__ = ["ME", "POLICY", "Clock", "RuleChecks", "World", "head_of", "make_world", "read"]
 
@@ -62,6 +62,7 @@ class World:
     checks: RuleChecks
     clock: Clock
     integrator: Integrator
+    origin: Path
     made: dict[str, str] = field(default_factory=dict)
 
     def git(self, *args: str) -> str:
@@ -90,9 +91,18 @@ class World:
         return self.integrator.submit(feature, name, sha, self.git("rev-parse", "main"), ref)
 
     def main_commit(self, files: dict[str, str]) -> str:
+        sha = self.agent_main_commit(files)
+        self.source.run(self.origin, "fetch", "-q", str(self.root / "src"), sha)
+        self.source.run(self.origin, "update-ref", "refs/heads/main", sha)
+        return sha
+
+    def agent_main_commit(self, files: dict[str, str]) -> str:
         sha = self.task("main-" + str(len(self.made)), files)
         self.git("update-ref", "refs/heads/main", sha)
         return sha
+
+    def open(self, feature: str) -> Event:
+        return self.integrator.open_feature(feature, str(self.origin))
 
     def tip(self, feature: str) -> str:
         return self.integrator.status(feature).tip
@@ -127,9 +137,11 @@ def make_world(root: Path, env: Mapping[str, str], *, policy: bytes = POLICY, ch
     (src / "app.txt").write_text("one\n", encoding="utf-8")
     repo.run(src, "add", "-A")
     repo.run(src, "commit", "-q", "-m", "start")
+    origin = root / "origin.git"
+    repo.run(src, "clone", "-q", "--bare", str(src), str(origin))
     rules = checks or RuleChecks()
     clock = Clock()
     integrator = Integrator(root / "int", src, rules, ambient=env, identity=ME)
     integrator.set_clock(clock)
     rules.head = head_of(integrator.git)
-    return World(root, repo, rules, clock, integrator)
+    return World(root, repo, rules, clock, integrator, origin)

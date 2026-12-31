@@ -3,7 +3,7 @@
 **Stop merging parallel work by hand.** Tasks commit in their own checkouts and submit a commit; `any-land` merges each one onto a feature branch in
 its own clone, checks the result, and moves the branch only to a commit that passed. It never writes to the source repository, a remote or a pull request.
 
-Default view: `Integrator(root, source, checks, ambient=..., identity=...)`, `open_feature(id)`, `submit(feature, task, head, started_from, ref)`,
+Default view: `Integrator(root, source, checks, ambient=..., identity=...)`, `open_feature(id, base_from)` (`base_from` is a repository you pin, never a slot's), `submit(feature, task, head, started_from, ref)`,
 `step(now)` to run one pass, `status(feature, open_tasks=())` to ask whether the feature is complete.
 Opt-ins: `CommandChecks` runs the policy's argv (exit status is the verdict) or your own `Checks` that names failing tests (enables the flaky rerun and
 cheaper bisect); `revert`, `revert_with_dependents`, `sync`, `pause`/`resume`, `close_feature`; `any_land.testing.RuleChecks` as a test double.
@@ -25,6 +25,8 @@ The policy is a file on the base commit, `.config/yose-integrate.toml` (`enabled
 11. A failure report is saved beside the journal and referred to, never copied into an event.
 12. A failure that passes when only the failed tests rerun is `flaky`, not blame.
 13. It has no remote and writes nothing outside its own root.
+14. The base branch and the policy come from the repository you name in `open_feature`, not from the source repository's branches.
+15. An unreadable repository is one clear `SourceUnreadableError`, not a stack of git errors.
 
 ## When checks run
 

@@ -18,6 +18,7 @@ __all__ = [
     "NotEnabledError",
     "Receipt",
     "RoundBusyError",
+    "SourceUnreadableError",
     "Status",
     "Tier",
     "UnknownCommitError",
@@ -36,6 +37,10 @@ class NotEnabledError(LandError):
 
 
 class RoundBusyError(LandError):
+    pass
+
+
+class SourceUnreadableError(LandError):
     pass
 
 

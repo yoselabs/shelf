@@ -59,7 +59,7 @@ class _Round:
         if base is None:
             return ("(no common history)",)
         out = self.work.repo.run(self.work.clone, "diff", "--name-only", "--no-renames", "-z", str(base), head).out
-        return tuple(name for name in out.split("\0") if name)  # -z: no quoting; no renames: a moved file shows where it left
+        return tuple(name for name in out.split("\0") if name)
 
     def merge_all(self, wt: RealWorktree, tip: str, subs: list[Sub]) -> list[_Merged]:
         wt.reset(tip, mode="hard")

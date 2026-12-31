@@ -25,7 +25,7 @@ class FailsOnce:
 
 
 def test_a_failure_that_names_no_tests_is_rerun_once_before_anyone_is_blamed(world: World) -> None:
-    world.integrator.open_feature("F")
+    world.open("F")
     world.integrator.work.checks = FailsOnce()
     world.submit("F", "T1", world.task("T1", {"a.txt": "a\n"}))
     world.integrator.step(2000.0)
@@ -38,7 +38,7 @@ def no_failures(_path: Path) -> tuple[str, ...]:
 
 
 def test_a_red_tip_is_not_retried_until_something_new_is_submitted(world: World) -> None:
-    world.integrator.open_feature("F")
+    world.open("F")
     world.submit("F", "T1", world.task("T1", {"a.txt": "a\n"}))
     world.integrator.step(2000.0)
 
@@ -61,7 +61,7 @@ def test_a_red_tip_is_not_retried_until_something_new_is_submitted(world: World)
 
 
 def test_a_commit_that_deletes_what_another_changed_is_a_conflict_with_a_candidate(world: World) -> None:
-    world.integrator.open_feature("F")
+    world.open("F")
     world.submit("F", "T1", world.task("T1", {"app.txt": "changed\n"}))
     world.integrator.step(2000.0)
     work = world.root / "task" / "T2"
@@ -88,7 +88,7 @@ class KillsAfterMove(FeatureLog):
 
 
 def test_a_kill_between_moving_the_branch_and_writing_the_event_does_not_merge_twice(world: World) -> None:
-    world.integrator.open_feature("F")
+    world.open("F")
     world.submit("F", "T1", world.task("T1", {"a.txt": "a\n"}))
     honest = world.integrator.work.journal
     world.integrator.work.journal = KillsAfterMove(world.integrator.root)
@@ -103,7 +103,7 @@ def test_a_kill_between_moving_the_branch_and_writing_the_event_does_not_merge_t
 
 
 def test_a_revert_that_cannot_apply_cleanly_stops_and_leaves_the_branch_as_it_was(world: World) -> None:
-    world.integrator.open_feature("F")
+    world.open("F")
     first = world.task("T1", {"a.txt": "one\ntwo\nthree\n"})
     world.submit("F", "T1", first)
     second = world.task("T2", {"a.txt": "one\nTWO\nthree\n"}, base=first)

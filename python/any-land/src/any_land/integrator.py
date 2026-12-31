@@ -4,7 +4,7 @@ import time
 from typing import TYPE_CHECKING, assert_never
 
 import process_lock
-from git_porcelain import MissingRevision, RealRepo, RefMoved, RefUpdated, hardened_env
+from git_porcelain import GitError, MissingRevision, RealRepo, RefMoved, RefUpdated, hardened_env
 
 from any_land import policy as policy_module
 from any_land.fullcheck import full_check
@@ -16,6 +16,7 @@ from any_land.model import (
     NotEnabledError,
     Receipt,
     RoundBusyError,
+    SourceUnreadableError,
     Status,
     UnknownCommitError,
     UnknownFeatureError,
@@ -34,8 +35,12 @@ if TYPE_CHECKING:
 
 __all__ = ["Integrator"]
 
+
+def _base_ref(feature: str) -> str:
+    return f"refs/yose/base/{feature}"
+
+
 _SUBMIT = "+refs/yose/submit/*:refs/yose/submit/*"
-_HEADS = "+refs/heads/*:refs/yose/src/*"
 
 
 class Integrator:
@@ -52,7 +57,7 @@ class Integrator:
         self.source = source
         clone = root / "clone"
         clone.mkdir(parents=True, exist_ok=True)
-        repo = RealRepo(clone, ambient={**ambient, **hardened_env(ambient)}, identity=identity)  # a check runs task code beside the clone
+        repo = RealRepo(clone, ambient={**ambient, **hardened_env(ambient)}, identity=identity)
         if not (clone / "HEAD").exists():
             repo.run(clone, "init", "--bare", "-q")
         self.work = Work(root, clone, repo, checks, FeatureLog(root), time.time)
@@ -60,13 +65,12 @@ class Integrator:
     def set_clock(self, clock: Callable[[], float]) -> None:
         self.work.clock = clock
 
-    def open_feature(self, feature: str, base_branch: str = "main", base_sha: str | None = None) -> Event:
+    def open_feature(self, feature: str, base_from: str, base_branch: str = "main") -> Event:
         work = self.work
         existing = fold(work.journal.read(feature))
         if existing.opened:
             return work.journal.read(feature)[0]
-        self._fetch()
-        base = base_sha or str(work.repo.commit(f"refs/yose/src/{base_branch}"))
+        base = self._fetch_base(feature, base_from, base_branch)
         found = policy_module.parse(work.repo.read_regular(base, policy_module.POLICY_PATH))
         if not found.enabled:
             msg = f"{policy_module.POLICY_PATH} at {base[:12]} does not enable integration"
@@ -79,7 +83,7 @@ class Integrator:
                 raise FeatureClosedError(msg)
             case other:
                 assert_never(other)
-        return work.emit(feature, "opened", work.now(), base=base, base_branch=base_branch, policy=found.as_data())
+        return work.emit(feature, "opened", work.now(), base=base, base_from=base_from, base_branch=base_branch, policy=found.as_data())
 
     def submit(self, feature: str, task: str, head: str, started_from: str, ref: str) -> Receipt:
         work = self.work
@@ -87,7 +91,7 @@ class Integrator:
         if state.closed:
             msg = f"{feature} is closed"
             raise FeatureClosedError(msg)
-        self._fetch()
+        self._fetch_submissions()
         try:
             work.repo.commit(head)
         except MissingRevision as exc:
@@ -130,7 +134,7 @@ class Integrator:
             msg = "another round is running"
             raise RoundBusyError(msg) from exc
         with lease:
-            self._fetch()
+            self._fetch_submissions()
             produced: list[Event] = []
             for feature in work.journal.features():
                 state = fold(work.journal.read(feature))
@@ -172,7 +176,7 @@ class Integrator:
     def status(self, feature: str, open_tasks: Sequence[str] = ()) -> Status:
         work = self.work
         state = self._state(feature)
-        self._fetch()
+        self._fetch_base(feature, state.base_from, state.base_branch)
         tip = work.tip(feature)
         tree = work.tree(tip)
         green = state.last_green
@@ -218,10 +222,9 @@ class Integrator:
     def sync(self, feature: str) -> Receipt:
         work = self.work
         state = self._state(feature)
-        self._fetch()
-        head = str(work.repo.commit(f"refs/yose/src/{state.base_branch}"))
+        head = self._fetch_base(feature, state.base_from, state.base_branch)
         now = work.now()
-        event = work.emit(feature, "submitted", now, task=SYNC, head=head, started_from=head, ref=f"refs/yose/src/{state.base_branch}")
+        event = work.emit(feature, "submitted", now, task=SYNC, head=head, started_from=head, ref=_base_ref(feature))
         return Receipt(feature, SYNC, event.seq)
 
     def revert(self, feature: str, task: str, dependents: Sequence[str] = ()) -> tuple[Event, ...]:
@@ -247,12 +250,24 @@ class Integrator:
             raise UnknownFeatureError(msg)
         return state
 
-    def _fetch(self) -> None:
-        self.work.repo.fetch(str(self.source), refspecs=[_SUBMIT, _HEADS])
+    def _fetch_submissions(self) -> None:
+        self._fetch(str(self.source), _SUBMIT, "the source repository")
+
+    def _fetch_base(self, feature: str, base_from: str, base_branch: str) -> str:
+        self._fetch(base_from, f"+refs/heads/{base_branch}:{_base_ref(feature)}", "the base repository")
+        return str(self.work.repo.commit(_base_ref(feature)))
+
+    def _fetch(self, where: str, refspec: str, what: str) -> None:
+        try:
+            self.work.repo.fetch(where, refspecs=[refspec])
+        except GitError as exc:
+            repair = f"git -C {where} fsck"
+            msg = f"cannot read {what} at {where}: {str(exc)[:300]}. Nothing is merged until it is repaired; run `{repair}`"
+            raise SourceUnreadableError(msg) from exc
 
     def _behind(self, state: FeatureState, tip: str) -> int:
         work = self.work
-        found = work.repo.refs([f"refs/yose/src/{state.base_branch}"])
+        found = work.repo.refs([_base_ref(state.feature)])
         if not found:
             return 0
         return work.repo.count([str(found[0].sha)], [tip])
