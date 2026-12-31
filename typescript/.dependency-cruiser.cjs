@@ -35,7 +35,7 @@ module.exports = {
       name: "cubes-have-no-framework",
       severity: "error",
       comment: "A cube not yet rebuilt on the kit stays plain TypeScript over the DOM; the kit and the cubes rebuilt on it are React.",
-      from: { path: "^(?!factory/|kit/|briefing/|floor/|feature/|work/)[^/]+/" },
+      from: { path: "^(?!factory/|kit/|briefing/|floor/|feature/|work/|compare/)[^/]+/" },
       to: { path: "node_modules/(react|react-dom|@base-ui)/" },
     },
     {

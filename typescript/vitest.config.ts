@@ -14,6 +14,7 @@ export default defineConfig({
         "briefing/src/**/*.tsx",
         "floor/src/**/*.tsx",
         "feature/src/**/*.tsx",
+        "compare/src/**/*.tsx",
         "factory/src/connection.tsx",
         "factory/src/features.tsx",
         "factory/src/Gallery.tsx",
