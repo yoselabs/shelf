@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import posixpath
 import re
 import subprocess
 from dataclasses import dataclass
@@ -77,6 +78,10 @@ def _under_output(subject: str, outputs: tuple[str, ...]) -> bool:
     return any(path == output or path.startswith(f"{output}/") for output in outputs)
 
 
+def _tracker_owned(subject: str) -> bool:
+    return ".beads" in PurePosixPath(posixpath.normpath(subject)).parts
+
+
 def redundant(repo: Path) -> frozenset[str]:
     allow = as_table(read_toml(repo / ALLOW_FILE).get("allow"))
     if not allow:
@@ -90,7 +95,7 @@ def redundant(repo: Path) -> frozenset[str]:
         derived = _under_output(key, outputs) or (
             bool(covered) and all(_under_output(f, outputs) or sample_data.position(f, roots) is not None for f in covered)
         )
-        if derived or (covered == [key] and _not_code(key)):
+        if _tracker_owned(key) or derived or (covered == [key] and _not_code(key)):
             out.add(key)
     return frozenset(out)
 
@@ -115,6 +120,8 @@ def found(repo: Path) -> list[Hider]:
         for h in _node(repo, folder)
     ]
     for hider, code, suffixes in hiders:
+        if _tracker_owned(hider.subject):
+            continue
         if hider.kind.startswith("tsconfig"):
             sources = {path for path in code if path.endswith(suffixes) and reaches(hider.subject, path)}
             if sources and sources.issubset(typed):
