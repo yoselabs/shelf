@@ -4,9 +4,11 @@ import json
 import os
 import threading
 import threading as th
+import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import TYPE_CHECKING
 
+from any_lease import Waiting
 from gate_runner import trace
 from gate_runner.gate_lease import hold
 from gate_runner.runlog import open_run
@@ -14,8 +16,6 @@ from gate_runner.runlog import open_run
 if TYPE_CHECKING:
     from collections.abc import Callable
     from pathlib import Path
-
-    from any_lease import Waiting
 
 NOW = 1000.0
 ENV: dict[str, str] = {}
@@ -310,3 +310,16 @@ def test_a_log_is_found_by_its_run_folder_and_name_whatever_the_path_looks_like_
     assert not isinstance(escaping, trace.Unreadable)
     assert trace.log_tail(tmp_path, inside.steps[0], ENV) == "boom\n"
     assert isinstance(trace.log_tail(tmp_path, escaping.steps[0], ENV), trace.Unreadable)
+
+
+def test_the_queue_starts_when_the_wait_started_not_when_the_run_opened(tmp_path: Path) -> None:
+    run = open_run(tmp_path, {"GATE_LOG_ROOT": str(tmp_path / "logs"), "PATH": os.environ["PATH"]}, argv=["gate"], runner="just")
+    assert run is not None
+    run.clock = time.monotonic() - 50.0
+    run.queued(Waiting("gates", 1, 10.0, ()))
+    found = trace.read(run.folder)
+    assert not isinstance(found, trace.Unreadable)
+    assert found.queue is not None
+    since = found.queue["since"]
+    assert isinstance(since, float)
+    assert abs(since - (run.began + 40.0)) < 1.0

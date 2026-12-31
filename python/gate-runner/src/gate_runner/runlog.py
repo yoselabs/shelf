@@ -88,7 +88,8 @@ class RunLog:
         holder = holder_of(wait)
         if self.queue is not None and self.queue.get("holder") == holder:
             return
-        self.queue = {"state": "waiting", "for": "gate slot", "since": self.began, "holder": holder}
+        into_run = time.monotonic() - self.clock - wait.elapsed
+        self.queue = {"state": "waiting", "for": "gate slot", "since": self.began + into_run, "holder": holder}
         self.state = "queued"
         self.write()
 
