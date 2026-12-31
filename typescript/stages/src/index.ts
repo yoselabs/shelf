@@ -128,7 +128,7 @@ export function stages(root: HTMLElement, opts: StagesOptions): Stages {
   const row = el("div", "ys2-row");
   const detail = el("div", "ys2-detail");
   detail.setAttribute("aria-live", "polite");
-  root.append(row, detail);
+  root.replaceChildren(row, detail);
 
   const focusStage = (): Stage | undefined =>
     list.find((s) => s.state === "failed") ?? list.find((s) => s.id === selected) ?? list.find((s) => s.state === "running") ?? list.at(-1);

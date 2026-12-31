@@ -113,3 +113,11 @@ test("runPlace variants and tooltips", () => {
   expect(f.textContent).toBe("sandbox ✗");
   expect(f.title).toBe("Sandbox could not start, so the run stopped. Nothing ran outside it.");
 });
+
+test("mounting again on the same root replaces the row instead of stacking", () => {
+  const root = document.createElement("div");
+  stages(root, { stages: stagesFixture, onSelect: vi.fn() });
+  stages(root, { stages: stagesFixture, onSelect: vi.fn() });
+  expect(root.querySelectorAll(".ys2-row")).toHaveLength(1);
+  expect(root.querySelectorAll(".ys2-detail")).toHaveLength(1);
+});

@@ -92,7 +92,7 @@ export function briefing(root: HTMLElement, opts: BriefingOptions): Briefing {
   const movingSec = el("section", "yb-moving");
   const landedSec = el("section", "yb-landed-sec");
   const plansSec = el("section", "yb-plans");
-  root.append(sentenceEl, needsSec, offSec, movingSec, landedSec, plansSec);
+  root.replaceChildren(sentenceEl, needsSec, offSec, movingSec, landedSec, plansSec);
 
   let day: Day | undefined;
   let needs: HoldQuestion[] = [];

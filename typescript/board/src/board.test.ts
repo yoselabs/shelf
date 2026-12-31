@@ -99,3 +99,14 @@ test("a card shows health, a calm waiting line, and a dot only for attention new
   expect(b.querySelector(".yb-wait")?.textContent).toContain("Waiting until");
   expect(b.querySelector(".yb-new")).toBeNull();
 });
+
+test("mounting twice on one element and updating twice never stacks", () => {
+  const el = document.createElement("div");
+  const b = board(el, { lanes, cards });
+  const once = el.innerHTML;
+  board(el, { lanes, cards });
+  expect(el.innerHTML).toBe(once);
+  b.update(cards);
+  b.update(cards);
+  expect(el.innerHTML).toBe(once);
+});
