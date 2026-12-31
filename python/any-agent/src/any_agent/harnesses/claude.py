@@ -174,7 +174,7 @@ class ClaudeHarness(Quiet):
         self.env = env
         self.evidence = Evidence()
         self.open: dict[str | None, tuple[bool, str, str, tuple[str, ...]]] = {}
-        self.seen_usage: set[str | None] = set()
+        self.seen_usage: dict[str | None, int] = {}
         self.results = self.unparsed = 0
         self.seen_compactions: set[str] = set()
         self.context_model = ""
@@ -269,8 +269,9 @@ class ClaudeHarness(Quiet):
                 self.evidence.context = (self.evidence.context or ContextUsage(compactions=0)).observe(
                     context_input(u, "input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens")
                 )
-            if opt_str(msg.get("id")) not in self.seen_usage:
-                self.seen_usage.add(opt_str(msg.get("id")))
+            mid = opt_str(msg.get("id"))
+            if mid not in self.seen_usage:
+                self.seen_usage[mid] = len(self.evidence.steps)
                 self.evidence.steps.append(u)
                 self.evidence.requests += 1
                 cached = opt_int(u.get("cache_read_input_tokens")) or 0
@@ -283,7 +284,17 @@ class ClaudeHarness(Quiet):
                         cache_write=opt_int(u.get("cache_creation_input_tokens")),
                     )
                 )
+            else:
+                grown = self._grown(self.seen_usage[mid], u)
+                if grown:
+                    out.append(ev.Tokens(context=self.evidence.context, in_=0, cached=0, out=grown, cache_write=0))
         return out
+
+    def _grown(self, index: int, u: dict[str, Json]) -> int:
+        """Keep the highest count of each kind seen for one message: later snapshots of it carry the output so far."""
+        before = self.evidence.steps[index]
+        self.evidence.steps[index] = {**before, **{k: max(num(before.get(k)), num(u.get(k))) for k in STREAM_USAGE if k in u}}
+        return int(num(self.evidence.steps[index].get("output_tokens")) - num(before.get("output_tokens")))
 
     def _tool_call(self, b: dict[str, Json], cwd: object) -> ev.HarnessEvent:
         inp, ident = obj(b.get("input")), opt_str(b.get("id"))
