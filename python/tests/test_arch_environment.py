@@ -12,6 +12,7 @@ _OWNER_MODULES = frozenset({"layered-config/src/layered_config/env.py"})
 _OS_NAMES = frozenset({"environ", "getenv", "putenv", "unsetenv"})
 
 _ALLOWLIST = {
+    "any-tasks/src/any_tasks/sync.py": "extracted hook CLI: captures bd discovery overrides and disables metrics at its edge",
     "blueprint/src/blueprint/task_sync.py": "standalone hook CLI: captures bd discovery overrides and disables metrics at its edge",
     "blueprint/src/blueprint/model_types.py": "Context.env defaults to dict(os.environ): the stdlib-only engine's one entry default",
     "blueprint/src/blueprint/report.py": "engine() probes the shelf checkout blueprint itself runs from (cached, no caller env exists)",

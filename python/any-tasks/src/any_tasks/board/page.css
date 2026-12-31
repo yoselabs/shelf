@@ -1,0 +1,36 @@
+body{font:14px/1.4 system-ui,sans-serif;margin:0;background:#f6f7f9;color:#1d2330}
+header{position:sticky;top:0;background:#fff;border-bottom:1px solid #d8dce3;padding:8px 20px;z-index:2;display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+main{padding:12px 20px 60px}
+select,input,button{font-size:13px;padding:3px 6px}
+button.on{background:#2f6fdb;color:#fff;border:1px solid #2f6fdb}
+.counts span{display:inline-block;margin-right:8px;padding:1px 8px;border-radius:10px;color:#fff;font-size:12px}
+.s-open{background:#2f6fdb}.s-in_progress{background:#d98a00}.s-blocked{background:#b3392f}
+.s-closed{background:#6b7280}.s-deferred{background:#8b5cf6}
+ul.tree{list-style:none;margin:0;padding-left:22px;border-left:2px solid #d8dce3}
+ul.tree.top{padding-left:0;border-left:0}
+li.bead{margin:4px 0}
+.row{cursor:pointer;padding:3px 6px;border-radius:4px;border-left:5px solid;background:#fff}
+.row:hover{background:#eef2fa}
+.row.s-open,.card.s-open{border-color:#2f6fdb}.row.s-in_progress,.card.s-in_progress{border-color:#d98a00}
+.row.s-blocked,.card.s-blocked{border-color:#b3392f}.row.s-closed,.card.s-closed{border-color:#6b7280}
+.row.s-deferred,.card.s-deferred{border-color:#8b5cf6}
+.row,.card{color:inherit}
+.row.nomatch{opacity:.3}.card.nomatch{display:none}
+.id{font:12px ui-monospace,monospace;color:#555;margin-right:6px}
+.pri{font-size:11px;font-weight:700;border:1px solid #999;border-radius:3px;padding:0 4px;margin-right:6px}
+.ready{background:#1f9d55;color:#fff;font-size:11px;font-weight:700;border-radius:3px;padding:0 6px;margin-right:6px}
+.chip{background:#e5e9f0;border-radius:8px;padding:0 6px;font-size:11px;margin-left:4px}
+.detail{display:none;margin:4px 0 6px 12px;padding:6px 10px;background:#fff;border:1px solid #d8dce3;white-space:pre-wrap;font-size:13px}
+.detail.on{display:block}
+.again{color:#777;font-style:italic;padding:3px 6px}
+.owner{background:#fff4e0;border:1px solid #e0b060;border-radius:6px;padding:6px 14px;margin:12px 0}
+.owner h3{margin:4px 0}
+.hint{color:#8a5a00}
+section.epic{display:none}section.epic.on{display:block}
+body.v-tree .view-board,body.v-board .view-tree{display:none}
+h2{margin:18px 0 6px;font-size:16px}
+.cols{display:grid;grid-template-columns:repeat(4,minmax(220px,1fr));gap:12px;align-items:start}
+.col{background:#e9ecf2;border-radius:6px;padding:6px}
+.col h3{margin:2px 4px 6px;font-size:13px}
+.card{background:#fff;border-left:5px solid;border-radius:4px;padding:5px 7px;margin:5px 0}
+.progress{font-size:15px;margin:4px 0 8px}progress{width:240px;vertical-align:middle}

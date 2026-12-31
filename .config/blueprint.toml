@@ -24,6 +24,10 @@ path = "python/blueprint/src/blueprint/tasks_board"
 stack = "node"
 
 [[module]]
+path = "python/any-tasks/src/any_tasks/board"
+stack = "node"
+
+[[module]]
 path = "skills/blueprint"
 stack = "shell"
 

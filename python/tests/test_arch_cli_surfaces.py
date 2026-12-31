@@ -56,6 +56,8 @@ _ALLOWED = {
             "tools/release_blueprint/release_blueprint.py": (
                 "release tool uses workspace blueprint.release_inventory with stdlib argparse, independent of verb-cli"
             ),
+            "any-tasks/src/any_tasks/sync.py": "extracted task-sync parser: the existing four flags, stdlib only",
+            "any-tasks/src/any_tasks/board/board.py": "extracted tasks board server: preserves the existing --prefer parser",
             "blueprint/src/blueprint/tasks_board/board.py": (
                 "the tasks board server, run by the rendered `tasks` recipe: stdlib only, one --prefer flag"
             ),

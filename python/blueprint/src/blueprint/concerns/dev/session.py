@@ -1,13 +1,13 @@
 from __future__ import annotations
 
-import re
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
 from blueprint import dev_session
 from blueprint.concerns.dev.verdict import STATUS
 from blueprint.concerns.stacks.stack import PROVISIONAL_NOTE, provisional_finding
-from blueprint.model import Finding, check, failing, not_applicable, passing, toml_table
+from blueprint.model import Finding, check, failing, not_applicable, passing
+from blueprint.shelf_dependency import has_dependency
 
 if TYPE_CHECKING:
     from blueprint.model import Context
@@ -15,7 +15,6 @@ if TYPE_CHECKING:
 ID = "dev.session-declared"
 PACKAGE = "any-dev"
 _PYTHON_STACKS = frozenset({"python-uv", "python"})
-_NAME = re.compile(r"[A-Za-z0-9][A-Za-z0-9._-]*")
 _DRAFT = """write {spec} with one service per module (the backend's entry command is yours to fill in):
 [[service]]
 name = "api"
@@ -45,15 +44,6 @@ def _services(ctx: Context) -> list[dict[str, object]]:
     return [s for s in raw if isinstance(s, dict)] if isinstance(raw, list) else []
 
 
-def has_dependency(ctx: Context, pyproject: str) -> bool:
-    data = ctx.toml(pyproject)
-    group = toml_table(data, "dependency-groups").get("dev")
-    specs = [g for g in group if isinstance(g, str)] if isinstance(group, list) else []
-    names = [m.group(0).lower().replace("_", "-").replace(".", "-") for g in specs if (m := _NAME.match(g))]
-    source = toml_table(data, "tool", "uv", "sources").get(PACKAGE)
-    return PACKAGE in names and isinstance(source, dict) and "git" in source
-
-
 @check(
     ID,
     "a repo with a Python module and a Vite module declares `.config/dev.toml`, one service each, and `any-dev` in the Python dev group",
@@ -78,7 +68,7 @@ def judge(ctx: Context) -> Finding:
         problems += [f"{dev_session.SPEC} has no service in {folder}" for folder in missing]
         if problems:
             fixes.append(f"add a `[[service]]` with `cwd` in each module named, to {dev_session.SPEC}")
-    if not has_dependency(ctx, pyproject):
+    if not has_dependency(ctx, pyproject, PACKAGE):
         problems.append(f"`{PACKAGE}` is not in the dev dependency group of {pyproject} with a git source")
         fixes.append(_DEPENDENCY.format(pyproject=pyproject))
     if not problems:

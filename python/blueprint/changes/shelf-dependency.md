@@ -1,0 +1,2 @@
+- Extract the shelf dependency fix into `add_shelf_dependency(ctx, package)` for any-dev and any-tasks; keep the any-dev registration and behavior.
+- Package the extracted task board and task sync as candidate `any-tasks` 0.1.0. Blueprint retains its existing programs and consumer checks.

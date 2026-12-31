@@ -19,9 +19,13 @@ _HASHLIB_IMPORTERS = {
         "blueprint/src/blueprint/image_registry.py": (
             "legitimate: OCI manifests use SHA256 of their exact response bytes; stdlib-only image apply adapter"
         ),
+        "any-tasks/src/any_tasks/sync.py": "legitimate: extracted bounded status alias and Dolt fingerprint; preserves sync identity",
         "blueprint/src/blueprint/task_sync.py": ("legitimate: bounded status alias for BEADS_DIR; standalone consumer hook, stdlib only"),
         "any-failure-fp/src/any_failure_fp/fingerprint.py": "legitimate: sha1 suffix of a cut fingerprint is a key; sha256 would change it",
         "anyembed/src/anyembed/testing.py": "legitimate: raw digest bytes seed a fake vector, not an identity",
+        "any-tasks/src/any_tasks/board/listen.py": (
+            "legitimate: extracted sha256 of the worktree path preserves the board's stable preferred port"
+        ),
         "blueprint/src/blueprint/tasks_board/listen.py": (
             "legitimate: sha256 of the worktree path picks a stable preferred port; stdlib-only, run as a bare module"
         ),

@@ -60,6 +60,7 @@ any-work = { workspace = true }
 any-supervise = { workspace = true }
 # any-dev composes any-proc, app-dirs, async-scope, atomic-io, child-env, content-digest, process-lock and stream-proc.
 any-dev = { workspace = true }
+any-tasks = { workspace = true }
 any-proc = { workspace = true }
 any-failure-fp = { workspace = true }
 sqlite-store = { workspace = true }
@@ -278,6 +279,7 @@ testpaths = [
     "any-work/tests",
     "any-supervise/tests",
     "any-dev/tests",
+    "any-tasks/tests",
     "any-shell-policy/tests",
     "any-net/tests",
     "any-clock/tests",
@@ -427,6 +429,7 @@ root_packages = [
     "any_work",
     "any_supervise",
     "any_dev",
+    "any_tasks",
     "any_shell_policy",
     "any_net",
     "any_clock",
@@ -563,6 +566,7 @@ source_modules = [
     "any_work",
     "any_supervise",
     "any_dev",
+    "any_tasks",
     "any_shell_policy",
     "any_net",
     "any_clock",
@@ -1581,6 +1585,7 @@ ancestors = [
     "any_work",
     "any_supervise",
     "any_dev",
+    "any_tasks",
     "any_shell_policy",
     "any_net",
     "any_clock",
