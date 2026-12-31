@@ -40,7 +40,7 @@ test("two contexts keep their own limits, and a used-up one says what it means",
   expect(codex?.state).toBe("closed");
   expect(codex?.sentence).toMatch(/^Used up until \d\d:\d\d\.$/);
   expect(codex?.effect).toBe(`${waiting.length} run${waiting.length === 1 ? " waits" : "s wait"} for it. Claude runs go on.`);
-  expect(said.groups[0]?.plans[0]?.sentence).toBe("Open. It does not report how much is used.");
+  expect(said.groups[0]?.plans[0]?.sentence).toBe("It does not report how much is used.");
   const shown = text(<Limits plans={[CLAUDE, CODEX]} runs={day.runs} now={NOW} />);
   expect(shown).toContain("They are not added up.");
   expect(shown).toContain("Codex");

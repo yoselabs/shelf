@@ -1,6 +1,6 @@
 import type { HoldQuestion } from "@shelf/ui-contract";
 import { fmtDur, fmtFresh, fmtUsd, type RunLine, type Stop, type Warning } from "@shelf/ui-contract/briefing";
-import { type ConcernSaid, concernSaid, progressSaid } from "@shelf/ui-work/words";
+import { type ConcernSaid, concernSaid, failedSaid, isGateFail, progressSaid } from "@shelf/ui-work/words";
 import type { Day } from "./fixture";
 
 export type TurnItem =
@@ -47,12 +47,18 @@ const own = (day: Day, run: RunLine, dismissed: boolean): Warning[] =>
 
 export const isStuck = (day: Day, run: RunLine): boolean => day.warnings.some((w) => w.run === run.id && w.kind === "stuck");
 
-const isGateFail = (q: HoldQuestion): boolean => q.id.startsWith("gate-");
-
 function failedOf(day: Day, needs: HoldQuestion[], concern: (run: RunLine | undefined) => ConcernSaid | null): TurnItem[] {
   const fromNeeds = needs.filter(isGateFail).map((q): TurnItem => {
     const run = day.runs.find((r) => r.id === q.run);
-    return { kind: "failed", id: q.id, runId: q.run, title: run?.ticket.title ?? q.run, reason: q.prompt, run, concern: concern(run) };
+    return {
+      kind: "failed",
+      id: q.id,
+      runId: q.run,
+      title: run?.ticket.title ?? q.run,
+      reason: failedSaid(q, run),
+      run,
+      concern: concern(run),
+    };
   });
   const named = new Set(fromNeeds.map((t) => (t.kind === "failed" ? t.runId : "")));
   const fromRuns = day.runs

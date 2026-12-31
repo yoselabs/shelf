@@ -6,6 +6,7 @@ import { Details } from "@shelf/ui-kit/Details";
 import { CodeBlock } from "@shelf/ui-kit/Diff";
 import { Fields } from "@shelf/ui-kit/Facts";
 import { Item, Items } from "@shelf/ui-kit/Item";
+import { Link } from "@shelf/ui-kit/Link";
 import { Picture } from "@shelf/ui-kit/Picture";
 import { Section } from "@shelf/ui-kit/Section";
 import { Grid, Inline, Page, Split, Stack } from "@shelf/ui-kit/Stack";
@@ -31,7 +32,7 @@ import {
 } from "./model";
 
 export type ReviewAct =
-  | { kind: "accept" }
+  | { kind: "accept"; unshown: string[] }
   | { kind: "send_back"; comments: ReturnType<typeof sendBackBody> }
   | { kind: "waive" | "look"; point: string; text: string };
 
@@ -287,7 +288,7 @@ function Drafts({ drafts, s, remove }: { drafts: Draft[]; s: Shared; remove: (id
 
 function Decision({ s }: { s: Shared }) {
   const [asking, setAsking] = useState(false);
-  const accept = () => s.track("accept", s.p.onAct({ kind: "accept" }));
+  const accept = () => s.track("accept", s.p.onAct({ kind: "accept", unshown: s.said.unshown }));
   const asks = s.said.acceptAsks;
   let body: ReactNode = null;
   if (s.said.can.accept) {
@@ -300,6 +301,13 @@ function Decision({ s }: { s: Shared }) {
           <Receipt receipt={s.receipts.accept} what="your acceptance" />
         </Inline>
         <Text tone="muted">Accepting merges nothing. It gives you the commands to merge.</Text>
+      </Stack>
+    );
+  } else if (s.said.published) {
+    body = (
+      <Stack gap={1}>
+        <Text tone={s.said.published.tone}>{s.said.published.said}</Text>
+        {s.said.published.url ? <Link href={s.said.published.url}>Open the pull request</Link> : null}
       </Stack>
     );
   } else if (s.said.stand === "accepted" && s.said.mergeCommands.length > 0) {
@@ -368,6 +376,21 @@ function Top({ s }: { s: Shared }) {
   );
 }
 
+function Reviewer({ said }: { said: ReviewSaid["reviewer"] }) {
+  if (!said) {
+    return null;
+  }
+  return (
+    <Stack gap={1}>
+      <Text tone={said.tone}>{said.said}</Text>
+      {said.note ? <Text tone="muted">{said.note}</Text> : null}
+      {said.unread.length > 0 ? (
+        <Text tone="warn">The reviewer did not read these files because they are too large: {said.unread.join(", ")}</Text>
+      ) : null}
+    </Stack>
+  );
+}
+
 function Sections({ s }: { s: Shared }) {
   const { said } = s;
   const blocks = said.eyes.some((r) => r.is === "promise");
@@ -402,6 +425,7 @@ function Sections({ s }: { s: Shared }) {
           ))}
         </Items>
         {said.silence ? <Text tone="muted">{said.silence}</Text> : null}
+        <Reviewer said={said.reviewer} />
       </Section>
     </>
   );

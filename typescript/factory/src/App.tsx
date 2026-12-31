@@ -137,6 +137,8 @@ function answerLive(q: HoldQuestion, answer: string): Promise<Sent> {
   return sendIntent({ run: q.run, kind: "approve", question: q.id }).then(asSent);
 }
 
+const retryLive = (run: string): Promise<Sent> => sendIntent({ run, kind: "retry" }).then(asSent);
+
 function BriefingView({
   day,
   needs,
@@ -163,7 +165,7 @@ function BriefingView({
       onOpen={onOpen}
       onWarning={(w, verdict, action) => onWarning(w, verdict, action)}
       onAnswer={(q, a) => (live ? answerLive(q, a) : sampleAnswer(() => onAnswer(q, a)))}
-      onRetry={live ? (run) => sendIntent({ run, kind: "retry" }).then(asSent) : undefined}
+      onRetry={live ? retryLive : undefined}
       onUndo={live ? undefined : (pr) => notify(`Undo requested for #${pr}.`)}
       onTrials={() => goto("trials")}
     />
@@ -356,6 +358,7 @@ function Drawer({
           need={needs.find((q) => q.run === run.id && q.answer === undefined && q.kind !== "stuck")}
           onWarning={onWarning}
           onAnswer={onAnswer}
+          onRetry={data.live ? retryLive : undefined}
         />
       )}
       <RunCheck gate={run ? data.gates?.[run.id] : undefined} now={now} />
@@ -426,6 +429,7 @@ function Workspace({
         {view === "floor" && (
           <Boundary what="the Work screen">
             <Floor
+              onRetry={data.live ? retryLive : undefined}
               day={day}
               gates={data.gates}
               needs={needs}

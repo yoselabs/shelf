@@ -143,4 +143,5 @@ test("needsYou: one list, stuck first, then failed gates, then questions; answer
   const out = needsYou(qs, runs, 100);
   expect(out.map((n) => n.id)).toEqual(["stuck-T-1", "gate-T-2", "q1"]);
   expect(out[0]?.prompt).toBe("One may be stuck: no activity for 90 s.");
+  expect(out[1]).toMatchObject({ prompt: "The arch step failed.", step: "arch" });
 });

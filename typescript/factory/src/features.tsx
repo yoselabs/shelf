@@ -82,7 +82,7 @@ function onSample(v: FeatureView, act: ReviewAct): FeatureView {
 function serverBody(v: FeatureView, act: ReviewAct): Record<string, unknown> {
   const head = { feature: v.id, tip: v.tip };
   if (act.kind === "accept") {
-    return { kind: "approve", ...head };
+    return act.unshown.length > 0 ? { kind: "approve", ...head, unshown: act.unshown } : { kind: "approve", ...head };
   }
   if (act.kind === "send_back") {
     return { kind: "send_back", ...head, comments: act.comments };

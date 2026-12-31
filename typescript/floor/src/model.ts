@@ -1,7 +1,7 @@
 import type { Day } from "@shelf/ui-briefing/fixture";
 import type { HoldQuestion } from "@shelf/ui-contract";
 import { fmtDur, type RunLine } from "@shelf/ui-contract/briefing";
-import { limitsSaid } from "@shelf/ui-work/limits";
+import { limitsSaid, planName } from "@shelf/ui-work/limits";
 import { concernSaid } from "@shelf/ui-work/words";
 
 type Tone = "neutral" | "info" | "ok" | "warn" | "bad";
@@ -38,7 +38,7 @@ const count = (n: number, one: string, many: string): string => `${n} ${n === 1 
 const WAITS: Partial<Record<RunLine["position"]["stop"], (run: RunLine, sec: string) => { text: string; tone?: Tone }>> = {
   answer: (_run, sec) => ({ text: `Waits for your answer for ${sec}`, tone: "info" }),
   look: (_run, sec) => ({ text: `Finished. Waits for your review for ${sec}`, tone: "info" }),
-  quota: (run) => ({ text: run.plan ? `Waits for ${run.plan}` : "Waits for a plan to open again" }),
+  quota: (run) => ({ text: run.plan ? `Waits for ${planName(run.plan)}` : "Waits for a plan to open again" }),
   failed: () => ({ text: "Failed. It holds the slot until you decide", tone: "bad" }),
   setup: (_run, sec) => ({ text: `Setting up the slot for ${sec}` }),
   landing: (_run, sec) => ({ text: `Merging for ${sec}` }),

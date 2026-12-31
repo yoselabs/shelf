@@ -41,7 +41,7 @@ test("a feature unfolds to its subtasks and facts, and only a ready one offers t
   const onReview = vi.fn();
   const tasks = {
     "F-20261231-e5f6": [
-      { key: "T6", title: "Show the wait", state: "parked" as const, serves: [] },
+      { key: "F-20261231-e5f6/T6", title: "Show the wait", state: "parked" as const, serves: [] },
       { key: "T1", title: "Old", state: "merged" as const, serves: [] },
     ],
   };
@@ -49,8 +49,10 @@ test("a feature unfolds to its subtasks and facts, and only a ready one offers t
   expect(dom.host.textContent).toContain("Waiting for you");
   expect(dom.host.textContent).toContain("You merge");
   dom.press("Quota wait shown on the floor");
-  expect(dom.host.textContent).toContain("Show the wait: Stuck");
-  expect(dom.host.textContent).not.toContain("Old: ");
+  expect([...dom.host.querySelectorAll("tbody tr")].map((r) => [...r.querySelectorAll("td")].map((c) => c.textContent))).toEqual([
+    ["T6", "Show the wait", "Stuck"],
+    ["T1", "Old", "Merged"],
+  ]);
   expect([...dom.host.querySelectorAll("button")].filter((b) => b.textContent === "Review the feature")).toHaveLength(0);
   dom.press("Badge for unusually costly runs");
   dom.press("Review the feature");

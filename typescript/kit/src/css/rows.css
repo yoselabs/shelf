@@ -51,6 +51,12 @@
     .k-split {
       grid-template-columns: minmax(0, 1fr) 320px;
     }
+    .k-split:has(> .k-split-aside:empty) {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  .k-split-aside:empty {
+    display: none;
   }
 
   .k-items {
