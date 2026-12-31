@@ -1,0 +1,8 @@
+# A UseCase — one consumer PUBLISHES its dependency (glossary: satisfies -> UseCase).
+consumer = "yosefactory"
+software = "any-slot"
+why = "yosefactory runs agents in reused prepared checkouts, because an environment such as Unity is too expensive to build per run; its own slots module is being replaced so the lifecycle (clean, ready, never given back with unhandled files) has one owner."
+needs = "Pool(repo, preparer, env).acquire(run, at, ticket=) as a context manager yielding a Slot; slot.finish(Save.PAUSE | Save.KEEP); resume(run, at); typed errors for dirty, broken, unstable and low-disk pools; Script for consumers' tests."
+sponsor = "yoselabs"
+requester = "yosefactory"
+status = "active"          # active | retired
