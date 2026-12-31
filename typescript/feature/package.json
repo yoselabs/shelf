@@ -16,7 +16,7 @@
   },
   "exports": {
     ".": "./src/index.ts",
-    "./fixture": "./src/fixture.ts",
+    "./sample": "./src/sample.ts",
     "./src/*.css": "./src/*.css"
   }
 }

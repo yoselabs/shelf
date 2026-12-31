@@ -1,7 +1,5 @@
 import { type FeatureView, isSettled, pointState } from "./review";
 
-// A feature on the board: one card, its subtasks only as progress inside it.
-
 export type FeaturePhase = "shaping" | "building" | "checking" | "review" | "merged";
 export const FEATURE_PHASES: FeaturePhase[] = ["shaping", "building", "checking", "review", "merged"];
 
@@ -18,15 +16,12 @@ export interface FeatureCard {
   title: string;
   phase: FeaturePhase;
   tasks: SubtaskCounts;
-  /** Acceptance points proven out of all. Unknown while shaping. */
   proven?: { done: number; total: number } | undefined;
   cost: number | null;
   budgetUsd?: number | undefined;
-  /** One line for the owner when something needs him: a question, a stuck task. */
   needs?: string | undefined;
 }
 
-/** "5 of 8 merged · 1 stuck": the text of a card's progress, worked out from the counts and nothing else. */
 export function progressText(t: SubtaskCounts): string {
   const bits = [`${t.merged} of ${t.total} merged`];
   if (t.stuck > 0) {
@@ -51,7 +46,6 @@ const PHASE_OF: Record<string, FeaturePhase> = {
   merged: "merged",
 };
 
-/** The board card of a feature, worked out from its view: subtasks only as counts, promises as proven of total. */
 export function cardOf(view: FeatureView): FeatureCard {
   const n = (...k: string[]) => view.tasks.filter((t) => k.includes(t.state)).length;
   const settled = view.spec.points.filter((p) => isSettled(pointState(view, p))).length;

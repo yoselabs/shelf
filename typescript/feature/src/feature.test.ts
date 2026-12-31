@@ -2,8 +2,8 @@
 
 import { progressText } from "@shelf/ui-contract/feature";
 import { expect, test, vi } from "vitest";
-import { featureCards } from "./fixture";
 import { featureBoard } from "./index";
+import { featureCards } from "./sample";
 
 test("the progress text comes from the counts and says what is stuck", () => {
   expect(progressText({ total: 8, merged: 5, running: 2, stuck: 1, waiting: 0 })).toBe("5 of 8 merged · 1 stuck · 2 running");

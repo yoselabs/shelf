@@ -3,6 +3,7 @@ import type { CapacityLane, CostRow, FloorSlot, HoldQuestion, RunCard, RunNeed, 
 import type { Warning } from "@shelf/ui-contract/briefing";
 import { swallow } from "@shelf/ui-contract/must";
 import type { QuotaWait } from "@shelf/ui-contract/quota";
+import type { FeatureView } from "@shelf/ui-contract/review";
 import type { LandingState } from "@shelf/ui-landing";
 import type { Stage } from "@shelf/ui-stages";
 
@@ -46,20 +47,16 @@ function snapshotOf(j: Partial<Snapshot>, cards: RunCard[]): Snapshot {
   };
 }
 
-export async function fetchSnapshot(): Promise<Snapshot | null> {
-  try {
-    const r = await fetch("api/state", { cache: "no-store" });
-    if (!r.ok) {
-      return null;
-    }
-    const j = (await r.json()) as Partial<Snapshot>;
-    if (!Array.isArray(j.cards)) {
-      return null;
-    }
-    return snapshotOf(j, j.cards);
-  } catch {
-    return null;
+export async function fetchSnapshot(): Promise<Snapshot> {
+  const r = await fetch("api/state", { cache: "no-store" });
+  if (!r.ok) {
+    throw new Error(`state: ${r.status}`);
   }
+  const j = (await r.json()) as Partial<Snapshot>;
+  if (!Array.isArray(j.cards)) {
+    throw new Error("state: no cards");
+  }
+  return snapshotOf(j, j.cards);
 }
 
 export function subscribe(onState: (s: Snapshot) => void): () => void {
@@ -179,46 +176,34 @@ function fromServer(x: ServerWarning): Warning {
   };
 }
 
-import type { FeatureView } from "@shelf/ui-contract/review";
-
-export async function fetchFeatures(): Promise<FeatureView[] | null> {
-  try {
-    const r = await fetch("api/features", { cache: "no-store" });
-    if (!r.ok) {
-      return null;
-    }
-    const j = (await r.json()) as unknown;
-    return Array.isArray(j) ? (j as FeatureView[]) : null;
-  } catch {
-    return null;
+export async function fetchFeatures(): Promise<FeatureView[]> {
+  const r = await fetch("api/features", { cache: "no-store" });
+  if (!r.ok) {
+    throw new Error(`features: ${r.status}`);
   }
+  const j = (await r.json()) as unknown;
+  if (!Array.isArray(j)) {
+    throw new Error("features: not a list");
+  }
+  return j as FeatureView[];
 }
 
-export async function fetchFeature(id: string): Promise<FeatureView | null> {
-  try {
-    const r = await fetch(`api/features/${encodeURIComponent(id)}`, { cache: "no-store" });
-    return r.ok ? ((await r.json()) as FeatureView) : null;
-  } catch {
-    return null;
+export async function fetchFeature(id: string): Promise<FeatureView> {
+  const r = await fetch(`api/features/${encodeURIComponent(id)}`, { cache: "no-store" });
+  if (!r.ok) {
+    throw new Error(`feature ${id}: ${r.status}`);
   }
+  return (await r.json()) as FeatureView;
 }
 
-/** Writes from the review page: approve, send_back, waive, look. Approve records his approval; it never merges to main. */
-export async function sendFeatureIntent(body: Record<string, unknown>): Promise<string> {
-  try {
-    const { token } = (await (await fetch("api/session")).json()) as { token: string };
-    const r = await fetch("api/intents", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "X-Yose-Token": token },
-      body: JSON.stringify(body),
-    });
-    return r.ok ? "Sent." : `The server refused it (${r.status}).`;
-  } catch {
-    return "The server is not answering.";
+export async function sendFeatureIntent(body: Record<string, unknown>): Promise<void> {
+  const { token } = (await (await fetch("api/session")).json()) as { token: string };
+  const r = await fetch("api/intents", {
+    method: "POST",
+    headers: { "Content-Type": "application/json", "X-Yose-Token": token },
+    body: JSON.stringify(body),
+  });
+  if (!r.ok) {
+    throw new Error(`the server refused it (${r.status})`);
   }
-}
-
-/** Invented sample data is shown only when asked for with ?demo. */
-export function isDemo(): boolean {
-  return new URLSearchParams(window.location.search).has("demo");
 }

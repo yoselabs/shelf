@@ -3,12 +3,13 @@ import type { EvidenceArtifact, EvidenceItem, FeatureView, Hunk } from "@shelf/u
 const svg = (body: string, w: number, h: number): string =>
   `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="system-ui,sans-serif" font-size="13">${body}</svg>`)}`;
 
-function rowSvg(y: number, w: number, label: [string, string], badge: boolean, phone: boolean): string {
+function rowSvg(y: number, w: number, label: [string, string], shape: Shape): string {
   const [t, c] = label;
-  const name = phone ? t.slice(0, 15) : t;
-  const pill = badge
-    ? `<rect x="${w - 112}" y="${y + 24}" width="98" height="17" rx="8" fill="#b26a00"/><text x="${w - 104}" y="${y + 37}" fill="#fff" font-size="11">2.4× usual cost</text>`
-    : "";
+  const name = shape.view === "phone" ? t.slice(0, 15) : t;
+  const pill =
+    shape.badge === "with"
+      ? `<rect x="${w - 112}" y="${y + 24}" width="98" height="17" rx="8" fill="#b26a00"/><text x="${w - 104}" y="${y + 37}" fill="#fff" font-size="11">2.4× usual cost</text>`
+      : "";
   return `<rect x="10" y="${y}" width="${w - 20}" height="46" rx="6" fill="#fff" stroke="#dfe2e8"/><text x="22" y="${y + 20}" fill="#1d2230">${name}</text><text x="22" y="${y + 37}" fill="#69708a">${c}</text>${pill}`;
 }
 
@@ -18,18 +19,22 @@ const RUNS: [string, string][] = [
   ["T-103 spell check", "$0.18"],
 ];
 
-/** A drawn stand-in for a screenshot of the run board: `badge` adds the new badge to the second run. */
-function boardPicture(opts: { badge: boolean; empty?: boolean; phone?: boolean }): string {
-  const phone = Boolean(opts.phone);
-  const w = phone ? 220 : 420;
-  const h = phone ? 300 : 230;
+interface Shape {
+  badge: "with" | "without";
+  view: "wide" | "empty" | "phone";
+}
+
+const SIZE = { wide: [420, 230], empty: [420, 230], phone: [220, 300] } as const;
+
+function boardPicture(shape: Shape): string {
+  const [w, h] = SIZE[shape.view];
   let body = `<rect width="${w}" height="${h}" fill="#f4f5f8"/><text x="14" y="30" font-weight="700" fill="#1d2230">Running</text>`;
-  const rows = opts.empty ? [] : RUNS;
+  const rows = shape.view === "empty" ? [] : RUNS;
   if (rows.length === 0) {
     body += `<text x="14" y="78" fill="#69708a">No runs yet</text>`;
   }
   rows.forEach((r, i) => {
-    body += rowSvg(54 + i * 54, w, r, opts.badge && i === 1, phone);
+    body += rowSvg(54 + i * 54, w, r, { ...shape, badge: i === 1 ? shape.badge : "without" });
   });
   return svg(body, w, h);
 }
@@ -53,12 +58,12 @@ const a1: EvidenceItem = {
   command: ["just", "proof-board", "out/"],
   exit: 0,
   artifacts: [
-    shot("Run board before the feature: no badge on the $3.10 run", "before", boardPicture({ badge: false })),
-    shot("Run board after: the $3.10 run carries a “2.4× usual cost” badge", "after", boardPicture({ badge: true })),
-    shot("Empty board before", "before", boardPicture({ badge: false, empty: true }), "empty"),
-    shot("Empty board after: unchanged, no badge", "after", boardPicture({ badge: true, empty: true }), "empty"),
-    shot("Phone width before", "before", boardPicture({ badge: false, phone: true }), "phone", "390x844"),
-    shot("Phone width after: badge wraps under the cost", "after", boardPicture({ badge: true, phone: true }), "phone", "390x844"),
+    shot("Run board before the feature: no badge on the $3.10 run", "before", boardPicture({ badge: "without", view: "wide" })),
+    shot("Run board after: the $3.10 run carries a “2.4× usual cost” badge", "after", boardPicture({ badge: "with", view: "wide" })),
+    shot("Empty board before", "before", boardPicture({ badge: "without", view: "empty" }), "empty"),
+    shot("Empty board after: unchanged, no badge", "after", boardPicture({ badge: "with", view: "empty" }), "empty"),
+    shot("Phone width before", "before", boardPicture({ badge: "without", view: "phone" }), "phone", "390x844"),
+    shot("Phone width after: badge wraps under the cost", "after", boardPicture({ badge: "with", view: "phone" }), "phone", "390x844"),
   ],
 };
 const a2: EvidenceItem = {

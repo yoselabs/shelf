@@ -1,0 +1,158 @@
+import { cardOf, type FeatureCard } from "@shelf/ui-contract/feature";
+import { must } from "@shelf/ui-contract/must";
+import type { FeatureView } from "@shelf/ui-contract/review";
+import { type FeatureBoard, featureBoard } from "@shelf/ui-feature";
+import "@shelf/ui-feature/src/feature.css";
+import { featureCards } from "@shelf/ui-feature/sample";
+import { type ReviewIntent, review } from "@shelf/ui-review";
+import "@shelf/ui-review/src/review.css";
+import { reviewFixture } from "@shelf/ui-review/sample";
+import { createElement, useEffect, useRef, useState } from "react";
+import { fetchFeature, fetchFeatures, sendFeatureIntent } from "./live";
+import { type DataMode, type FeatureSource, featureSource } from "./source";
+
+type Notify = (text: string) => void;
+type Review = NonNullable<FeatureView["review"]>;
+
+export interface Features {
+  source: FeatureSource;
+  cards: FeatureCard[];
+}
+
+export function useFeatures(mode: DataMode): Features {
+  const [f, setF] = useState<Features>({
+    source: featureSource(mode, "pending"),
+    cards: mode === "demo" ? featureCards : [],
+  });
+  useEffect(() => {
+    if (mode === "demo") {
+      return;
+    }
+    fetchFeatures()
+      .then((list) => setF({ source: featureSource(mode, "ok"), cards: list.map(cardOf) }))
+      .catch(() => setF({ source: featureSource(mode, "failed"), cards: [] }));
+  }, [mode]);
+  return f;
+}
+
+function notice(source: FeatureSource, text?: string) {
+  const words = source === "loading" ? "Loading features…" : "The factory did not serve any features, so there is nothing real to show.";
+  return createElement("p", { className: "unreachable", role: "alert" }, text ?? words);
+}
+
+function FeatureBoardView({ features, onOpen }: { features: Features; onOpen: (id: string) => void }) {
+  const el = useRef<HTMLDivElement>(null);
+  const cube = useRef<FeatureBoard | null>(null);
+  useEffect(() => {
+    if (el.current) {
+      cube.current = featureBoard(el.current, { cards: features.cards, onSelect: (c) => onOpen(c.id) });
+    }
+  }, [features, onOpen]);
+  return features.source === "live" || features.source === "sample" ? createElement("div", { ref: el }) : notice(features.source);
+}
+
+function withReview(v: FeatureView, f: (r: Review) => Review): FeatureView {
+  return { ...v, review: f(v.review ?? { comments: [], waivers: [] }) };
+}
+
+function applyIntent(v: FeatureView, i: ReviewIntent, now: number): FeatureView {
+  if (i.kind === "comment") {
+    const c = { id: `c${now}`, anchor: { layer: i.layer, ref: i.ref }, type: i.type, text: i.text, at: now };
+    return withReview(v, (r) => ({ ...r, comments: [...r.comments, c] }));
+  }
+  if (i.kind === "waive" || i.kind === "look") {
+    const kind = i.kind === "look" ? ("looked" as const) : ("waived" as const);
+    return withReview(v, (r) => ({ ...r, waivers: [...r.waivers, { point: i.point, text: i.text, at: now, kind }] }));
+  }
+  return v;
+}
+
+function serverBody(v: FeatureView, i: ReviewIntent): Record<string, unknown> | undefined {
+  if (i.kind === "accept") {
+    return { kind: "approve", feature: v.id };
+  }
+  if (i.kind === "waive" || i.kind === "look") {
+    return { kind: i.kind, feature: v.id, point: i.point, text: i.text };
+  }
+  return undefined;
+}
+
+function send(bodies: Record<string, unknown>[], notify: Notify, done: string): void {
+  Promise.all(bodies.map(sendFeatureIntent))
+    .then(() => notify(done))
+    .catch((e: Error) => notify(`Not sent: ${e.message}`));
+}
+
+function sendBack(v: FeatureView, source: FeatureSource, notify: Notify): void {
+  if (source !== "live") {
+    notify("Sent back. Sample data: nothing was sent.");
+    return;
+  }
+  const comments = v.review?.comments ?? [];
+  const bodies = comments.map((c) => ({
+    kind: "send_back",
+    feature: v.id,
+    group: c.anchor.ref,
+    layer: c.anchor.layer,
+    type: c.type,
+    text: c.text,
+  }));
+  send(bodies, notify, "Sent back.");
+}
+
+function handle(v: FeatureView, i: ReviewIntent, source: FeatureSource, notify: Notify): FeatureView {
+  if (i.kind === "send_back") {
+    sendBack(v, source, notify);
+    return v;
+  }
+  const body = serverBody(v, i);
+  if (body && source === "live") {
+    send([body], notify, "Sent.");
+  } else if (body) {
+    notify(i.kind === "accept" ? "Accepted. Sample data: nothing was sent, and nothing is merged." : "Recorded on the sample.");
+  }
+  return applyIntent(v, i, Date.now() / 1000);
+}
+
+function mountReview(el: HTMLElement, v: FeatureView, source: FeatureSource, notify: Notify): void {
+  let view = v;
+  const cube = review(el, {
+    view: v,
+    artifactUrl: (p) => (source === "live" ? `api/features/${v.id}/evidence/${v.tip}/${p}` : p),
+    onIntent: (i) => {
+      view = handle(view, i, source, notify);
+      cube.update(view);
+    },
+  });
+}
+
+function ReviewView({ id, source, notify }: { id: string | undefined; source: FeatureSource; notify: Notify }) {
+  const el = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (source === "sample") {
+      mountReview(must(el.current), reviewFixture, source, notify);
+    } else if (source === "live" && id) {
+      fetchFeature(id)
+        .then((v) => mountReview(must(el.current), v, source, notify))
+        .catch(() => notify("That feature could not be loaded."));
+    }
+  }, [id, source, notify]);
+  if (source !== "live" && source !== "sample") {
+    return notice(source);
+  }
+  return id || source === "sample"
+    ? createElement("div", { ref: el, className: "review-scroll" })
+    : notice(source, "Pick a feature on the Features tab.");
+}
+
+export function FeaturesTab(props: { view: "features" | "review"; features: Features; goto: (view: string) => void; notify: Notify }) {
+  const [id, setId] = useState<string | undefined>();
+  if (props.view === "review") {
+    return createElement(ReviewView, { id, source: props.features.source, notify: props.notify });
+  }
+  const open = (picked: string) => {
+    setId(picked);
+    props.goto("review");
+  };
+  return createElement(FeatureBoardView, { features: props.features, onOpen: open });
+}

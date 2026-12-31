@@ -4,8 +4,8 @@ import { cardOf } from "@shelf/ui-contract/feature";
 import type { FeatureView } from "@shelf/ui-contract/review";
 import { blockers, diffGaps, pointState, standing } from "@shelf/ui-contract/review";
 import { expect, test, vi } from "vitest";
-import { reviewFixture } from "./fixture";
 import { type ReviewIntent, review } from "./index";
+import { reviewFixture } from "./sample";
 
 const clone = (): FeatureView => structuredClone(reviewFixture);
 const mount = (v: FeatureView, onIntent: (i: ReviewIntent) => void = () => undefined) => {

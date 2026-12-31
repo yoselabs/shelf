@@ -87,7 +87,6 @@ function pointWhy(state: PointState, items: EvidenceItem[]): HTMLElement {
   return h("p", "rv-why", ...why.map((w) => h("span", undefined, `${w} `)));
 }
 
-/** The small print behind a promise: who built it, how it was proven. Folded, so the pictures come first. */
 function pointDetails(items: EvidenceItem[], served: string[]): HTMLElement {
   const out: HTMLElement[] = [h("p", "rv-served", served.length > 0 ? `Built by: ${served.join(", ")}` : "No subtask serves this point")];
   const receipts = items
@@ -152,6 +151,12 @@ function textBox(d: { text: string }, placeholder: string): HTMLTextAreaElement 
 function chipsOf(s: Standing): Kid[] {
   return [h("span", "rv-sum", `${s.proven} of ${s.total} proven`), s.waived > 0 && h("span", "rv-pill mut", `${s.waived} waived`)];
 }
+
+type DecideMode = "look" | "waive";
+const DECIDE: Record<DecideMode, { open: string; ask: string; confirm: string }> = {
+  look: { open: "I looked, it is right…", ask: "What you looked at", confirm: "Confirm" },
+  waive: { open: "Waive this promise…", ask: "Why this can ship without proof (kept with your name)", confirm: "Waive" },
+};
 
 const plural = (n: number, w: string): string => `${n} ${w}${n === 1 ? "" : "s"}`;
 
@@ -236,7 +241,6 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
     });
   }
 
-  // ---------- layer 1
   function caseTabs(pointId: string, cases: string[], active: string): HTMLElement {
     const tabs = h("div", "rv-cases");
     tabs.setAttribute("role", "tablist");
@@ -277,26 +281,26 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
       return undefined;
     }
     const k = `decide:${point.id}`;
-    const isLook = state === "look" && point.proof_kind === "look";
+    const mode: DecideMode = state === "look" && point.proof_kind === "look" ? "look" : "waive";
     if (!open.has(k)) {
-      return btn(isLook ? "I looked, it is right…" : "Waive this promise…", "rv-b", () => {
+      return btn(DECIDE[mode].open, "rv-b", () => {
         open.add(k);
         redraw();
       });
     }
-    return decideForm(point, k, isLook);
+    return decideForm(point, k, mode);
   }
 
-  function decideForm(point: Point, k: string, isLook: boolean): HTMLElement {
+  function decideForm(point: Point, k: string, mode: DecideMode): HTMLElement {
     const d = drafts.get(k) ?? { text: "", type: "fix" as CommentType };
     drafts.set(k, d);
-    const ta = textBox(d, isLook ? "What you looked at" : "Why this can ship without proof (kept with your name)");
-    const go = btn(isLook ? "Confirm" : "Waive", "rv-b primary", () => {
+    const ta = textBox(d, DECIDE[mode].ask);
+    const go = btn(DECIDE[mode].confirm, "rv-b primary", () => {
       if (d.text.trim() === "") {
         ta.focus();
         return;
       }
-      opts.onIntent({ kind: isLook ? "look" : "waive", point: point.id, text: d.text.trim() });
+      opts.onIntent({ kind: mode, point: point.id, text: d.text.trim() });
       drafts.delete(k);
       open.delete(k);
       redraw();
@@ -339,7 +343,6 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
     return art;
   }
 
-  // ---------- layers 2 and 3
   function findingEl(f: Finding, idx: number): HTMLElement {
     const ref = `f${idx}`;
     const layer = f.layer;
@@ -375,7 +378,6 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
     return h("ul", "rv-flist", ...list.map(({ f, i }) => findingEl(f, i)));
   }
 
-  // ---------- layer 4
   function codeLine(m: Merge, path: string, hid: number, i: number, l: { t: string; text: string; n: number }): HTMLElement {
     const ref = `${m.task}|${path}|${hid}:${i}`;
     const row = h("div", "rv-line");
@@ -436,8 +438,6 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
     return g;
   }
 
-  // ---------- frame
-  /** One line, said once: which promises are not trustworthy (each a link to it) and anything else in the way. */
   function whyNot(): HTMLElement {
     const line = h("div", "rv-why-no", "Cannot accept: ");
     line.setAttribute("role", "alert");

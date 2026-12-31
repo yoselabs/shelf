@@ -30,10 +30,11 @@ import type { Lane } from "@shelf/ui-contract";
 import { must } from "@shelf/ui-contract/must";
 import { landingFixture, landingNow } from "@shelf/ui-landing/src/fixture";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { FeatureBoardView, type Features, ReviewView, useFeatures } from "./Features";
-import { cards, costs, lanes, needRuns, questions, queue, slots, waitingRuns } from "./fixture";
-import { fetchSnapshot, isDemo, type Snapshot, sendIntent, subscribe } from "./live";
-import { type Conn, showApp } from "./source";
+import { type Data, sampleBanner, unreachable, useSnapshot } from "./connection";
+import { type Features, FeaturesTab, useFeatures } from "./features";
+import { waitingRuns } from "./fixture";
+import { sendIntent } from "./live";
+import { dataMode, showApp } from "./source";
 import { TicketMenu, TicketView } from "./TicketView";
 
 const laneForStop = (stop: string): Lane => {
@@ -61,9 +62,6 @@ if (!seen.get("T-101")) {
 }
 
 type Notify = (text: string) => void;
-
-type Data = Snapshot & { live: boolean };
-const sample: Data = { live: false, cards, slots, queue, lanes, questions, needRuns, costs, tickets: {}, statuses: {} };
 
 const _LANES = [
   { id: "ready", title: "Ready", color: "#7f8799" },
@@ -501,12 +499,8 @@ function Workspace({
   onAnswer,
   goto,
   features,
-  feature,
-  setFeature,
 }: {
   features: Features;
-  feature: string | undefined;
-  setFeature: (id: string) => void;
   view: string;
   pick?: string | undefined;
   notify: Notify;
@@ -539,16 +533,7 @@ function Workspace({
           />
         )}
         {view === "floor" && <TimelineView day={day} onOpen={openRun} data={data} />}
-        {view === "features" && (
-          <FeatureBoardView
-            features={features}
-            onOpen={(id) => {
-              setFeature(id);
-              goto("review");
-            }}
-          />
-        )}
-        {view === "review" && <ReviewView id={feature} source={features.source} notify={notify} />}
+        {(view === "features" || view === "review") && <FeaturesTab view={view} features={features} goto={goto} notify={notify} />}
         {view === "trials" && <Trials day={day} notify={notify} data={data} />}
       </div>
       {st.open && <button type="button" className="scrim" aria-label="close the drawer" tabIndex={-1} onClick={close} />}
@@ -656,40 +641,6 @@ function Capacity({ onOpen, data }: { onOpen: (id: string) => void; data: Data }
   );
 }
 
-function useSnapshot(): [Data, Conn] {
-  const [data, setData] = useState<Data>(sample);
-  const [conn, setConn] = useState<Conn>("loading");
-  useEffect(() => {
-    let stop = (): void => undefined;
-    void fetchSnapshot().then((s) => {
-      if (!s) {
-        setConn("down");
-        return;
-      }
-      setConn("live");
-      setData({ ...s, live: true });
-      stop = subscribe((n) => setData({ ...n, live: true }));
-    });
-    return () => stop();
-  }, []);
-  return [data, conn];
-}
-
-/** Shown instead of the app when the factory's server does not answer. Invented data appears only with ?demo. */
-function Unreachable({ conn }: { conn: Conn }) {
-  return (
-    <main className="unreachable" role="alert">
-      <h1>{conn === "loading" ? "Connecting to the factory…" : "The factory cannot be reached"}</h1>
-      {conn === "down" && (
-        <p>
-          Nothing is shown because nothing real can be. Start it with the factory's run command and reload. To look at invented sample data
-          instead, add <code>?demo</code> to the address.
-        </p>
-      )}
-    </main>
-  );
-}
-
 function useToast(): [string, Notify] {
   const [toast, setToast] = useState("");
   const notify: Notify = (t) => {
@@ -759,9 +710,8 @@ function warningHandler(
 
 export function App() {
   const [top, setTop] = useState("briefing");
-  const sampleOn = isDemo();
-  const features = useFeatures(sampleOn);
-  const [feature, setFeature] = useState<string | undefined>();
+  const mode = dataMode();
+  const features = useFeatures(mode);
   const [data, conn] = useSnapshot();
   const [toast, notify] = useToast();
   const [demo] = useState<Day>(() => sampleDay(Date.now() / 1000));
@@ -786,16 +736,12 @@ export function App() {
     notify(`Answered "${answer}". Sample data: nothing was sent.`);
   }
   const onWarning = warningHandler(data, notify, (id, m) => setDismissed((d) => ({ ...d, [id]: m })));
-  if (!showApp(sampleOn, conn)) {
-    return <Unreachable conn={conn} />;
+  if (!showApp(mode, conn)) {
+    return unreachable(conn);
   }
   return (
     <>
-      {sampleOn && (
-        <div className="sample-banner" role="status">
-          Sample data: invented, nothing here is real.
-        </div>
-      )}
+      {mode === "demo" && sampleBanner()}
       <Header data={data} day={day} needs={needs.length} off={rankWarnings(day.warnings).length} goHome={() => setTop("briefing")} />
       <Tabs.Root className="tabs" value={top} onValueChange={(v) => setTop(String(v))}>
         <Tabs.List className="tablist">
@@ -826,8 +772,6 @@ export function App() {
           onAnswer={onAnswer}
           goto={setTop}
           features={features}
-          feature={feature}
-          setFeature={setFeature}
         />
       </Tabs.Root>
       {toast && (

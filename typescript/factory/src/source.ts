@@ -1,16 +1,12 @@
-/** Where the page's data comes from. Invented sample data is allowed only when asked for with ?demo; a failing server is never papered over. */
+export type DataMode = "demo" | "factory";
 export type Conn = "loading" | "live" | "down";
 export type FeatureSource = "loading" | "live" | "sample" | "down";
+export type Fetched = "pending" | "failed" | "ok";
 
-/** True when the app itself may be drawn: the server answered, or sample data was asked for. */
-export const showApp = (demo: boolean, conn: Conn): boolean => demo || conn === "live";
+export const dataMode = (): DataMode => (new URLSearchParams(window.location.search).has("demo") ? "demo" : "factory");
 
-export function featureSource(demo: boolean, fetched: "pending" | "failed" | "ok"): FeatureSource {
-  if (demo) {
-    return "sample";
-  }
-  if (fetched === "pending") {
-    return "loading";
-  }
-  return fetched === "ok" ? "live" : "down";
-}
+export const showApp = (mode: DataMode, conn: Conn): boolean => mode === "demo" || conn === "live";
+
+const FROM_FETCH: Record<Fetched, FeatureSource> = { pending: "loading", failed: "down", ok: "live" };
+
+export const featureSource = (mode: DataMode, fetched: Fetched): FeatureSource => (mode === "demo" ? "sample" : FROM_FETCH[fetched]);

@@ -16,20 +16,13 @@ const TITLE: Record<FeaturePhase, string> = {
   merged: "Merged",
 };
 
-function el<K extends keyof HTMLElementTagNameMap>(tag: K, cls?: string, text?: string): HTMLElementTagNameMap[K] {
-  const e = document.createElement(tag);
-  if (cls) {
-    e.className = cls;
-  }
-  if (text !== undefined) {
-    e.textContent = text;
-  }
-  return e;
+function el<K extends keyof HTMLElementTagNameMap>(tag: K, props: { cls?: string; text?: string } = {}): HTMLElementTagNameMap[K] {
+  return Object.assign(document.createElement(tag), { className: props.cls ?? "", textContent: props.text ?? "" });
 }
 
 function bar(c: FeatureCard): HTMLElement {
   const t = c.tasks;
-  const b = el("div", "yfb-bar");
+  const b = el("div", { cls: "yfb-bar" });
   b.setAttribute("role", "img");
   b.setAttribute("aria-label", progressText(t));
   for (const [kind, n] of [
@@ -56,26 +49,26 @@ function bar(c: FeatureCard): HTMLElement {
 }
 
 function cardEl(c: FeatureCard, onSelect: FeatureBoardOptions["onSelect"]): HTMLElement {
-  const a = el("article", "yfb-card");
+  const a = el("article", { cls: "yfb-card" });
   a.tabIndex = 0;
   a.dataset.id = c.id;
   a.dataset.attention = String(Boolean(c.needs) || c.tasks.stuck > 0);
   const hot = c.budgetUsd !== undefined && c.cost !== null && c.cost >= c.budgetUsd * 0.8;
-  a.append(el("div", "yfb-title", c.title), el("div", "yfb-id", c.id));
+  a.append(el("div", { cls: "yfb-title", text: c.title }), el("div", { cls: "yfb-id", text: c.id }));
   if (c.tasks.total > 0) {
-    a.append(bar(c), el("div", "yfb-prog", progressText(c.tasks)));
+    a.append(bar(c), el("div", { cls: "yfb-prog", text: progressText(c.tasks) }));
   }
   if (c.proven) {
     const done = c.proven.done === c.proven.total;
-    const p = el("div", "yfb-proof", `${c.proven.done} of ${c.proven.total} promises proven`);
+    const p = el("div", { cls: "yfb-proof", text: `${c.proven.done} of ${c.proven.total} promises proven` });
     p.dataset.ok = String(done);
     a.append(p);
   }
   if (c.needs) {
-    a.append(el("div", "yfb-needs", c.needs));
+    a.append(el("div", { cls: "yfb-needs", text: c.needs }));
   }
   if (hot && c.cost !== null) {
-    a.append(el("div", "yfb-cost", `$${c.cost.toFixed(2)} / $${(c.budgetUsd ?? 0).toFixed(2)}`));
+    a.append(el("div", { cls: "yfb-cost", text: `$${c.cost.toFixed(2)} / $${(c.budgetUsd ?? 0).toFixed(2)}` }));
   }
   const open = () => onSelect?.(c);
   a.onclick = open;
@@ -93,10 +86,10 @@ export function featureBoard(root: HTMLElement, opts: FeatureBoardOptions): Feat
     root.replaceChildren(
       ...FEATURE_PHASES.map((ph) => {
         const mine = cards.filter((c) => c.phase === ph);
-        const col = el("section", "yfb-col");
+        const col = el("section", { cls: "yfb-col" });
         col.dataset.phase = ph;
         const head = el("h3");
-        head.append(el("span", undefined, TITLE[ph]), el("span", "yfb-n", String(mine.length)));
+        head.append(el("span", { text: TITLE[ph] }), el("span", { cls: "yfb-n", text: String(mine.length) }));
         col.append(head, ...mine.map((c) => cardEl(c, opts.onSelect)));
         return col;
       }),
