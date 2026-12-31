@@ -19,6 +19,7 @@ from blueprint import (
     gate_dependencies,
     hidden_files_fix,
     image_apply,
+    images_gate,
     import_sort,
     init,
     pinned_render,
@@ -208,6 +209,13 @@ def _clean_floor(repo: Path, env: Mapping[str, str], ledger: dict[str, float], n
     return 0
 
 
+def _format_compose(repo: Path, env: Mapping[str, str], noted: receipt_record.Recorder) -> int:
+    if error := images_gate.format_written(coverage_lint.context(repo, env), noted.touched):
+        sys.stderr.write(f"apply: {error}\n")
+        return 1
+    return 0
+
+
 def write_plan(
     repo: Path,
     env: Mapping[str, str],
@@ -244,6 +252,7 @@ def write_plan(
             or (adopting and _adopt_floor(repo, env, ledger, said))
             or (upgrading and not adopting and _clean_floor(repo, env, ledger, noted))
             or node_design.adopt(repo)
+            or _format_compose(repo, env, noted)
         ):
             held.restore()
             return Applied(rendered, written=False)

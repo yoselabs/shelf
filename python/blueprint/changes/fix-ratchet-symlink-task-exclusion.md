@@ -1,0 +1,1 @@
+- Preserve Biome exclusions of the task tracker's `.beads` directory when adoption lifts hidden-file exclusions.

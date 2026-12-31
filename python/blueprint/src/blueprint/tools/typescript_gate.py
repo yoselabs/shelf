@@ -14,6 +14,7 @@ if TYPE_CHECKING:
 _IMPORT = re.compile(r"^import\??\s+['\"]([^'\"]+)['\"]", re.MULTILINE)
 _MODULE = re.compile(r"^mod\??\s+([\w-]+)(?:\s+['\"]([^'\"]+)['\"])?", re.MULTILINE)
 _RECIPE = re.compile(r"^([\w-]+)(?:\s+[^:=]*)?:(?!=)(.*)$")
+_NOT_CHECKING = frozenset({"--noCheck", "--showConfig", "--listFilesOnly", "--help", "--version"})
 
 
 def _recipe_bodies(text: str) -> dict[str, str]:
@@ -50,7 +51,7 @@ def _shell_parts(line: str) -> list[list[str]]:
 
 
 def _projects(args: list[str]) -> list[tuple[str, bool]]:
-    if any(arg in {"--noCheck", "--showConfig", "--listFilesOnly", "--help", "--version"} for arg in args):
+    if any(arg.partition("=")[0] in _NOT_CHECKING for arg in args):
         return []
     build = "-b" in args or "--build" in args
     if build:
@@ -167,7 +168,7 @@ class Commands:
         elif step == "js-lint":
             self.loose.append(directory)
         elif (args := _tsc_arguments(words)) is not None:
-            if any(arg in {"--noCheck", "--showConfig", "--listFilesOnly", "--help", "--version"} for arg in args):
+            if any(arg.partition("=")[0] in _NOT_CHECKING for arg in args):
                 return
             if any(a.endswith(SUFFIXES) for a in args) and not {"-p", "--project", "-b", "--build"}.intersection(args):
                 roots = self.unresolved_files if "--noResolve" in args else self.files

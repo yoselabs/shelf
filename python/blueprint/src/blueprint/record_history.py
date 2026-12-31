@@ -41,7 +41,7 @@ class History:
             for meta, _, name in [entry.partition("\t")]
         }
         with TemporaryDirectory(prefix="blueprint-base-") as folder:
-            root = Path(folder)
+            root = Path(folder).resolve()
             paths = [name for name, mode in modes.items() if mode in {"100644", "100755", "120000"}]
             for name, data in escape_scan.blobs(self.repo, self.base, paths):
                 path = root / name

@@ -7,7 +7,7 @@ from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint import gate_py, node_build_outputs, sample_data
+from blueprint import gate_py, node_build_outputs, sample_data, typescript_programs
 from blueprint.config_at import GIT_TIMEOUT, as_table, files_under, grep, norm, reaches, read_toml
 from blueprint.exemption import Shape
 from blueprint.model_walk import python_folder, walk
@@ -16,6 +16,7 @@ from blueprint.projects import fixture_roots
 from blueprint.tools import At, Hider, Tool, serving
 from blueprint.tools import pyrefly as pyrefly_tool
 from blueprint.tools import ruff as ruff_tool
+from blueprint.tools.typescript_config import SUFFIXES
 
 if TYPE_CHECKING:
     from datetime import date
@@ -102,8 +103,17 @@ def found(repo: Path) -> list[Hider]:
     folders = sorted({m.path for m in load_state(repo).modules if m.stack == "node"})
     seen: set[tuple[str, str]] = set()
     out: list[Hider] = []
-    hiders = [(h, python) for h in _python(repo)] + [(h, files) for folder in folders for h in _node(repo, folder)]
-    for hider, code in hiders:
+    hiders = [(h, python, SUFFIXES) for h in _python(repo)] + [
+        (h, files, typescript_programs.source_suffixes(repo, folder) if h.kind.startswith("tsconfig") else SUFFIXES)
+        for folder in folders
+        for h in _node(repo, folder)
+    ]
+    typed = typescript_programs.checked(repo) if any(h.kind.startswith("tsconfig") for h, _, _ in hiders) else set[str]()
+    for hider, code, suffixes in hiders:
+        if hider.kind.startswith("tsconfig"):
+            sources = {path for path in code if path.endswith(suffixes) and reaches(hider.subject, path)}
+            if sources and sources.issubset(typed):
+                continue
         if (hider.kind, hider.subject) not in seen and _worth_listing(hider, code):
             seen.add((hider.kind, hider.subject))
             out.append(hider)

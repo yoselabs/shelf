@@ -9,10 +9,10 @@ import tomllib
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint.model import Verdict
+from blueprint.model import Context, Verdict
 from blueprint.runner import run
 
-from blueprint import render
+from blueprint import apply_write, coverage_lint, images_gate, receipt, receipt_record, render
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -22,6 +22,69 @@ if TYPE_CHECKING:
 PINNED = "FROM python:3.12-slim@sha256:" + "a" * 64 + "\n"
 UNPINNED = "FROM python:3.12-slim\n"
 COMPOSE = "services:\n  db:\n    image: postgres:17\n"
+
+
+def test_apply_keeps_compose_receipt_attribution_after_formatting(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    name = "deploy/compose.yml"
+
+    def stages(*_args: object, noted: receipt_record.Recorder) -> int:
+        repo.write(name, "services: {db: {image: postgres:17}}\n")
+        noted.mark("layout.root-files-in-config")
+        return 0
+
+    def formatter(_ctx: Context, _paths: object) -> str:
+        repo.write(name, COMPOSE)
+        return ""
+
+    monkeypatch.setattr(apply_write, "_write_stages", stages)
+    monkeypatch.setattr(apply_write, "_render_pinned", lambda *_args: 0)
+    monkeypatch.setattr(apply_write, "_verify_once", lambda *_args: (0, ""))
+    monkeypatch.setattr(apply_write.floor_adoption, "due", lambda *_args: False)
+    monkeypatch.setattr(apply_write.upgrade, "pending", lambda *_args: None)
+    monkeypatch.setattr(apply_write.node_design, "adopt", lambda *_args: 0)
+    monkeypatch.setattr(apply_write.gate_dependencies, "fresh", lambda *_args: False)
+    monkeypatch.setattr(apply_write.gate_dependencies, "environment", lambda _repo, env, **_kwargs: env)
+    monkeypatch.setattr(images_gate, "format_written", formatter)
+    applied = apply_write.write_plan(repo.root, repo.env, frozenset(), apply_write.Changes({}), {})
+    assert applied.written
+    entry = receipt.load(repo.root)[name]
+    assert entry.sha256 == receipt.digest(repo.root, name)
+    assert entry.row == "layout.root-files-in-config"
+
+
+@pytest.mark.parametrize("configured", [False, True])
+def test_apply_formats_written_compose_with_the_images_steps_formatter(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, *, configured: bool
+) -> None:
+    name = "deploy/compose.yml"
+    repo.write(name, "services: {db: {image: postgres:17}}\n")
+    if configured:
+        repo.write(".config/yamlfmt.yaml", "formatter: {retain_line_breaks_single: true}\n")
+    calls: list[tuple[str, ...]] = []
+
+    def formatter(_ctx: Context, *argv: str, **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        calls.append(argv)
+        repo.write(name, COMPOSE)
+        return subprocess.CompletedProcess(argv, 0, "", "")
+
+    ctx = coverage_lint.context(repo.root, repo.env)
+    monkeypatch.setattr(Context, "run_fresh", formatter)
+    assert images_gate.format_written(ctx, [name, "notes.yml", "backend/Dockerfile"]) == ""
+    flags = ("-conf", ".config/yamlfmt.yaml") if configured else ()
+    assert calls == [("yamlfmt", *flags, name)]
+    assert (repo.root / name).read_text() == COMPOSE
+    assert "yamlfmt" + (" -conf .config/yamlfmt.yaml" if configured else "") + " -lint" in _images(repo)
+
+
+@pytest.mark.parametrize("returncode", [None, 1])
+def test_apply_reports_a_compose_formatter_that_cannot_finish(repo: Repo, monkeypatch: pytest.MonkeyPatch, returncode: int | None) -> None:
+    repo.write("compose.yml", COMPOSE)
+
+    def formatter(_ctx: Context, *argv: str, **_kwargs: object) -> subprocess.CompletedProcess[str] | None:
+        return None if returncode is None else subprocess.CompletedProcess(argv, returncode, "", "invalid YAML")
+
+    monkeypatch.setattr(Context, "run_fresh", formatter)
+    assert images_gate.format_written(coverage_lint.context(repo.root, repo.env), ["compose.yml"])
 
 
 def _steps(repo: Repo) -> list[str]:

@@ -26,6 +26,37 @@ RULE = typescript_config.RULE
 RECORD = typescript_config.RECORD
 
 
+def _checked(names: list[str], read: Callable[[str], str | None], commands: Commands) -> set[str]:
+    programs = Programs(names, read, reaches)
+    checked = programs.imports(commands.files) | commands.unresolved_files
+    for path, build, resolve in commands.configs:
+        checked |= programs.checked(path, build=build, resolve=resolve)
+    return checked
+
+
+def _reader(repo: Path) -> Callable[[str], str | None]:
+    def read(path: str) -> str | None:
+        file = repo / path
+        return file.read_text(encoding="utf-8") if file.is_file() else None
+
+    return read
+
+
+def checked(repo: Path) -> set[str]:
+    names = files_under(repo, ".", ("",))
+    read = _reader(repo)
+    commands = Commands(read)
+    commands.programs()
+    return _checked(names, read, commands)
+
+
+def source_suffixes(repo: Path, folder: str) -> tuple[str, ...]:
+    path = str(PurePosixPath(folder) / typescript_tool.TSCONFIG)
+    if not (repo / path).is_file():
+        return SUFFIXES
+    return Programs(files_under(repo, ".", ("",)), _reader(repo), reaches).config(path).suffixes
+
+
 def _measure(repo: Path, names: list[str], read: Callable[[str], str | None]) -> Counter[Key]:
     sources = [p for p in names if p.endswith(SUFFIXES)]
     if not sources:
@@ -37,10 +68,7 @@ def _measure(repo: Path, names: list[str], read: Callable[[str], str | None]) ->
         return Counter()
     commands = Commands(read)
     commands.programs()
-    programs = Programs(names, read, reaches)
-    checked = programs.imports(commands.files) | commands.unresolved_files
-    for path, build, resolve in commands.configs:
-        checked |= programs.checked(path, build=build, resolve=resolve)
+    checked = _checked(names, read, commands)
     state = tomllib.loads(read(".config/blueprint.toml") or "")
     modules = as_tables(state.get("module"))
     typed = [
@@ -57,12 +85,7 @@ def _measure(repo: Path, names: list[str], read: Callable[[str], str | None]) ->
 
 def measure(repo: Path, files: FileListing | None = None) -> Counter[Key]:
     names = files_under(repo, ".", ("",)) if files is None else sorted({*files.tracked, *files.untracked})
-
-    def read(path: str) -> str | None:
-        file = repo / path
-        return file.read_text(encoding="utf-8") if file.is_file() else None
-
-    return _measure(repo, names, read)
+    return _measure(repo, names, _reader(repo))
 
 
 def at_commit(repo: Path, commit: str, paths: Iterable[str]) -> Counter[Key]:

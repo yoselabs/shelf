@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import json
 import shutil
 import time
 from datetime import date
@@ -12,7 +13,7 @@ from hypothesis import given
 from hypothesis import strategies as st
 from python.blueprint.tests.apply_plan_support import audit_checks, fake_the_cli_tools
 
-from blueprint import allow_cleanup, hidden_files, status
+from blueprint import allow_cleanup, hidden_files, render, status, typescript_programs
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -51,6 +52,65 @@ def test_the_row_searches_for_skip_headers_once(repo: Repo, monkeypatch: pytest.
     monkeypatch.setenv("PATH", repo.env["PATH"])
     assert [r.id for r in run(repo.root, concern="stack", env=repo.env).rows if r.id == _ROW] == [_ROW]
     assert len([line for line in log.read_text(encoding="utf-8").splitlines() if "grep " in line and "pyrefly:" in line]) == 1
+
+
+@pytest.mark.parametrize("command", ["pnpm exec tsc --noEmit", "uv run python -I -m blueprint gate folder-types --repo .."])
+@pytest.mark.parametrize("checked", [True, False])
+@pytest.mark.parametrize("excluded", [True, False])
+def test_root_typescript_exclusions_require_the_gate_to_check_each_file(repo: Repo, command: str, *, checked: bool, excluded: bool) -> None:
+    repo.declare_module(".")
+    repo.write("tsconfig.json", '{"exclude":["backend", "frontend"]}')
+    for folder in ("backend", "frontend"):
+        repo.write(f"{folder}/tsconfig.json", json.dumps({"include": ["src"], "exclude": ["src/missed.ts"] if excluded else []}))
+        repo.write(f"{folder}/src/main.ts", "export {};\n")
+        repo.write(f"{folder}/src/missed.ts", "export {};\n")
+        repo.write(f"{folder}/mod.just", f"types:\n    {command}\n")
+    dependencies = " backend::types frontend::types" if checked else ""
+    repo.write("justfile", f"mod backend\nmod frontend\ncheck: types{dependencies}\n\ntypes:\n    pnpm exec tsc --noEmit\n")
+    found = [h for h in hidden_files.found(repo.root) if h.kind.startswith("tsconfig")]
+    assert {h.subject for h in found} == ({"backend", "frontend"} if not checked or excluded else set())
+
+
+@pytest.mark.parametrize("option", ["--noCheck", "--noCheck=true", "--showConfig", "--listFilesOnly"])
+def test_a_nested_gate_command_that_does_not_check_types_cannot_excuse_an_exclusion(repo: Repo, option: str) -> None:
+    repo.declare_module(".")
+    repo.write("tsconfig.json", '{"exclude":["backend"]}')
+    repo.write("backend/tsconfig.json", "{}")
+    repo.write("backend/src/main.ts", "export {};\n")
+    repo.write("justfile", f"check:\n    pnpm exec tsc --noEmit\n    pnpm exec tsc -p backend {option}\n")
+    assert any(h.subject == "backend" for h in hidden_files.found(repo.root))
+
+
+def test_the_rendered_node_gate_covers_the_backend_and_frontend_programs(repo: Repo) -> None:
+    for folder in (".", "backend", "frontend"):
+        repo.declare_module(folder)
+        prefix = "" if folder == "." else folder + "/"
+        repo.write(prefix + "package.json", "{}")
+        repo.write(prefix + "pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+        selection = {"exclude": ["backend", "frontend"]} if folder == "." else {"include": ["src"]}
+        repo.write(prefix + "tsconfig.json", json.dumps(selection))
+        repo.write(prefix + "src/main.ts", "export {};\n")
+    render.write(repo.root)
+    assert not [h for h in hidden_files.found(repo.root) if h.kind.startswith("tsconfig")]
+    assert not typescript_programs.measure(repo.root)
+
+
+@pytest.mark.parametrize("setting", [False, True, "inherited"])
+@pytest.mark.parametrize("js_checked", [False, True])
+def test_typescript_exclusion_keeps_unchecked_javascript_when_its_owner_checks_js(
+    repo: Repo, *, setting: bool | str, js_checked: bool
+) -> None:
+    repo.declare_module(".")
+    options = {"extends": "./base.json"} if setting == "inherited" else {"compilerOptions": {"checkJs": setting}}
+    repo.write("base.json", '{"compilerOptions":{"checkJs":true}}')
+    repo.write("tsconfig.json", json.dumps({**options, "exclude": ["backend"]}))
+    repo.write("backend/src/main.ts", "export {};\n")
+    repo.write("backend/src/legacy.js", "export {};\n")
+    repo.write("backend/tsconfig.json", json.dumps({"compilerOptions": {"checkJs": js_checked}, "include": ["src"]}))
+    repo.write("backend/mod.just", "types:\n    pnpm exec tsc --noEmit\n")
+    repo.write("justfile", "mod backend\ncheck: types backend::types\n\ntypes:\n    pnpm exec tsc --noEmit\n")
+    hidden = any(h.subject == "backend" for h in hidden_files.found(repo.root))
+    assert hidden is (setting is not False and not js_checked)
 
 
 def test_a_repo_that_hides_nothing_has_no_problem(repo: Repo) -> None:

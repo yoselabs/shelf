@@ -3,6 +3,7 @@ from __future__ import annotations
 import json
 import shutil
 import sys
+import tempfile
 from typing import TYPE_CHECKING
 
 import pytest
@@ -11,7 +12,7 @@ from blueprint.model import Verdict
 from blueprint.runner import run
 from blueprint.testing import run_cli
 
-from blueprint import floor_adoption, ratchet
+from blueprint import floor_adoption, ratchet, record_history
 
 if TYPE_CHECKING:
     import subprocess
@@ -22,6 +23,36 @@ if TYPE_CHECKING:
 
 _COMMAND = "import pathlib;print(pathlib.Path('measure.json').read_text())"
 _LAYOUT = "layout.service-structure"
+
+
+def test_base_measurements_work_below_a_symlinked_temporary_directory(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    _history_service(repo, 850)
+    repo.write(".beads/.gitignore", "*.jsonl\n")
+    _history_branch(repo)
+    alias = repo.root.parent / "temporary-alias"
+    alias.symlink_to(repo.root.parent / "tmp", target_is_directory=True)
+    monkeypatch.setattr(tempfile, "tempdir", str(alias))
+    row = _history_row(repo)
+    assert row.verdict is Verdict.PASSING, row.evidence
+    with record_history.History(repo.root).tree() as tree:
+        assert tree == tree.resolve()
+        assert (tree / ".beads/.gitignore").read_text() == "*.jsonl\n"
+
+
+@pytest.mark.parametrize("target", ["../outside", "/outside"])
+def test_base_snapshot_refuses_escaping_symlink_targets(repo: Repo, target: str) -> None:
+    (repo.root / "link").symlink_to(target)
+    _history_branch(repo)
+    with pytest.raises(ValueError, match="base symlink leaves its snapshot"), record_history.History(repo.root).tree():
+        pytest.fail("escaped snapshot was accepted")
+
+
+def test_base_snapshot_refuses_an_escaping_path(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo.write("safe.txt", "inside\n")
+    _history_branch(repo)
+    monkeypatch.setattr(record_history.escape_scan, "blobs", lambda _repo, _base, _paths: [("../outside.txt", b"outside\n")])
+    with pytest.raises(ValueError, match="base path leaves its snapshot"), record_history.History(repo.root).tree():
+        pytest.fail("escaped snapshot was accepted")
 
 
 def _history_ratchet(repo: Repo, value: object, record: object | None = None) -> None:
