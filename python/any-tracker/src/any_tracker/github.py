@@ -120,6 +120,9 @@ class GitHubTracker:
         return [self._task_of(i) for i in self._scan_issues(label) if _marker_key(i.body) is not None]
 
     def create(self, item: Item, /) -> str:
+        if item.parent or item.needs:
+            msg = f"GitHubTracker keeps no parent or needs: {item.key!r}"
+            raise failed(msg)
         if "-->" in item.key or "\n" in item.key:
             msg = f"a key cannot hold '-->' or a newline: {item.key!r}"
             raise failed(msg)

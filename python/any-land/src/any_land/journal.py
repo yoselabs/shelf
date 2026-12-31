@@ -74,6 +74,7 @@ class Sub:
     head: str
     started_from: str
     ref: str
+    sync: bool = False
 
 
 @dataclass(frozen=True)
@@ -87,6 +88,8 @@ class FeatureState:
     opened: bool = False
     base: str = ""
     base_branch: str = ""
+    base_from: str = ""
+    feature: str = ""
     policy: Policy = field(default_factory=Policy)
     subs: dict[int, Sub] = field(default_factory=dict)
     outcome: dict[int, str] = field(default_factory=dict)
@@ -95,6 +98,8 @@ class FeatureState:
     suspects: set[str] = field(default_factory=set)
     last_green: FullGreen | None = None
     last_tried_tip: str = ""
+    red_tip: str = ""
+    red_seen: frozenset[int] = frozenset()
     last_full_at: float = 0.0
     paused: bool = False
     closed: bool = False
@@ -108,7 +113,7 @@ class FeatureState:
         return sorted(latest.values(), key=lambda s: s.seq)
 
     def sync_pending(self) -> bool:
-        return any(sub.task == SYNC for sub in self.queue())
+        return any(sub.sync for sub in self.queue())
 
 
 SYNC = "@sync"
@@ -150,13 +155,16 @@ def _opened(state: FeatureState, event: Event) -> None:
     state.opened = True
     state.base = _text(event.data, "base")
     state.base_branch = _text(event.data, "base_branch")
+    state.base_from = _text(event.data, "base_from")
+    state.feature = event.feature
     state.policy = Policy.from_data(event.data.get("policy"))
     state.last_full_at = event.at
 
 
 def _submitted(state: FeatureState, event: Event) -> None:
     data = event.data
-    state.subs[event.seq] = Sub(event.seq, _text(data, "task"), _text(data, "head"), _text(data, "started_from"), _text(data, "ref"))
+    sync = data.get("sync") is True
+    state.subs[event.seq] = Sub(event.seq, _text(data, "task"), _text(data, "head"), _text(data, "started_from"), _text(data, "ref"), sync)
 
 
 def _full_green(state: FeatureState, event: Event) -> None:
@@ -169,6 +177,14 @@ def _full_green(state: FeatureState, event: Event) -> None:
 def _red_tip(state: FeatureState, event: Event) -> None:
     state.last_tried_tip = _text(event.data, "tip")
     state.last_full_at = event.at
+
+
+def _tip_red(state: FeatureState, event: Event) -> None:
+    _red_tip(state, event)
+    state.red_tip = _text(event.data, "tip")
+    seen = event.data.get("submissions", [])
+    numbers: list[object] = list(seen) if isinstance(seen, list) else []
+    state.red_seen = frozenset(n for n in numbers if isinstance(n, int))
 
 
 def _culprit(state: FeatureState, event: Event) -> None:
@@ -199,7 +215,7 @@ _HANDLERS = {
     "submitted": _submitted,
     "full_green": _full_green,
     "full_red": _red_tip,
-    "tip_red": _red_tip,
+    "tip_red": _tip_red,
     "culprit": _culprit,
     "reverted": _reverted,
     "paused": _paused,

@@ -2,7 +2,7 @@
 name = "any-land"
 kind = "any-lib"
 tier = "T1"
-release = "any-land-v0.1.0"
+release = "any-land-v0.2.0"
 capability = "Merge parallel work into one feature branch without a person — each submitted commit merged onto the tip in the library's own clone, one quick check per round and a coalesced full check, the branch moved by compare-and-swap only to a checked commit, a pair that fails together loses its later half, conflicts and reds come back as candidate commits, a failure that passes on rerun is flaky, revert by new commit, sync with the base branch, and complete only with a full-check receipt for the tip's own tree. Never writes a remote."
 implementation = "ours"
 status = "candidate"

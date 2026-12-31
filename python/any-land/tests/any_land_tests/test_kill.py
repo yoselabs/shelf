@@ -26,7 +26,7 @@ Integrator(root, source, CommandChecks(env=dict(os.environ)), ambient=dict(os.en
 
 def test_g8_a_kill_in_the_middle_of_a_round_loses_nothing_and_moves_nothing(tmp_path: Path) -> None:
     world = make_world(tmp_path, dict(os.environ), policy=KILLER)
-    world.integrator.open_feature("F")
+    world.open("F")
     before = world.tip("F")
     world.submit("F", "T1", world.task("T1", {"a.txt": "a\n"}))
     (tmp_path / "int" / "kill").write_text("x", encoding="utf-8")

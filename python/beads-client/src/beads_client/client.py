@@ -133,11 +133,23 @@ class Bd:
             raise malformed(msg)
         return found[0]
 
+    def show_many(self, beads: Sequence[str]) -> dict[str, Bead]:
+        if not beads:
+            return {}
+        r = self._must("show", *beads)
+        found = {b.id: b for b in beads_of(loads(r.out), r.out)}
+        if missing := [b for b in beads if b not in found]:
+            msg = f"bd show did not return {missing!r}"
+            raise malformed(msg)
+        return found
+
     def comments(self, bead: str) -> list[Comment]:
         r = self._must("comments", bead)
         return comments_of(loads(r.out), r.out)
 
-    def find(self, status: str = "", label: str = "", *, include_closed: bool = False, external_ref: str = "") -> list[Bead]:
+    def find(
+        self, status: str = "", label: str = "", *, include_closed: bool = False, external_ref: str = "", parent: str = ""
+    ) -> list[Bead]:
         a = ["list", "-n", "0"]
         if include_closed:
             a.append("--all")
@@ -147,6 +159,8 @@ class Bd:
             a += ["--label", label]
         if external_ref:
             a += ["--external-ref", external_ref]
+        if parent:
+            a += ["--parent", parent]
         return self._beads(self._must(*a).out)
 
     def history(self, bead: str) -> list[Revision]:

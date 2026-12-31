@@ -7,7 +7,8 @@ import pytest
 
 from any_tracker import Item, TrackerError, apply, plan
 from any_tracker.github import GitHubTracker, gh_cli
-from any_tracker.testing import FakeGitHub, Rig, tracker_contract
+from any_tracker.github_testing import FakeGitHub
+from any_tracker.testing import Rig, tracker_contract
 
 LABEL = "kb"
 

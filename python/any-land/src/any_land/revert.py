@@ -34,14 +34,14 @@ def _one(work: Work, feature: str, state: FeatureState, task: str, now: float) -
     tip = work.tip(feature)
     wt = work.worktree(feature, tip)
     try:
-        done = work.repo.run(wt.path, "revert", "-n", "-m", "1", sha)
+        done = work.repo.try_run(wt.path, "revert", "-n", "-m", "1", sha)
         if done.rc:
             wt.reset(tip, mode="hard")
             return work.emit(feature, "revert_failed", now, task=task, reason=done.err[-2000:])
         message = f"Revert {task} from {feature}\n\nFeature: {feature}\nTask: {task}\nReverts: {sha}\nIntegrated-by: yose-integrate"
         work.repo.run(wt.path, "commit", "-q", "--no-verify", "--allow-empty", "-m", message)
         new = work.repo.run(wt.path, "rev-parse", "HEAD").out.strip()
-        checked = work.check(wt, state.policy, "quick")
+        checked = work.check(wt, state, "quick")
         if not checked.ok:
             wt.reset(tip, mode="hard")
             return work.emit(
