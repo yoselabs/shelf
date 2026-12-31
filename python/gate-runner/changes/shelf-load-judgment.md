@@ -1,3 +1,4 @@
 - Add injectable quiet-machine sampling and a bounded wait using fresh CPU activity outside the measured process.
 - Propagate nonjudgment through suite results, step and whole-gate evidence, and pre-push reuse without failing successful commands.
 - Invalidate matching older pass keys when a run is not judged, preserving other inputs and genuine failure history.
+- Refuse selective failure recording as well as passes for an unjudged incomplete run, while its non-zero exit refuses the gate.

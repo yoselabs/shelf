@@ -3,16 +3,19 @@ from __future__ import annotations
 import io
 import json
 import os
+import signal
 import subprocess
 import sys
 from pathlib import Path
 from typing import TYPE_CHECKING
+from unittest.mock import Mock
 
 import pytest
 from gate_runner import Receipts
 from gate_runner.cli import main as gate_main
 from gate_runner.machine_load import QuietMachine
-from gate_runner_python.cli_budget import RETRY_NOT_JUDGED, RETRY_PASSED, BudgetReruns
+from gate_runner_python.cli_budget import RETRY_NOT_JUDGED, RETRY_PASSED, RETRY_UNFINISHED, BudgetReruns
+from gate_runner_python.lanes_plugin import Outcomes
 from gate_runner_python.stages import run_tests
 
 if TYPE_CHECKING:
@@ -32,7 +35,8 @@ pytestmark = pytest.mark.usefixtures("_budget_environment")
         (True, True, "assertion", 1, False, True),
         (True, True, "crash", 3, False, True),
         (True, True, "timeout", 1, False, True),
-        (True, True, "wall", 1, False, True),
+        (True, True, "wall", 1, True, True),
+        (False, False, "wall", 1, False, True),
         (True, True, "pass", 0, False, False),
         (None, True, "budget", 1, False, True),
         (True, None, "budget", 1, False, True),
@@ -87,7 +91,144 @@ def test_a_teardown_error_is_never_classified_as_only_a_cpu_failure(pytester: py
     error = pytest.TestReport(nodeid, ("test_subject.py", 0, "test_costly"), {}, "failed", "teardown error", "teardown")
     reruns.pytest_runtest_logreport(error)
     reruns.pytest_sessionfinish(pytest.Session.from_config(config))
-    assert json.loads(results.read_text()) == {"failures": {nodeid: "teardown error"}, "budget": []}
+    assert json.loads(results.read_text(encoding="utf-8")) == {
+        "failures": {nodeid: "teardown error"},
+        "budget": [],
+        "unfinished": [],
+        "other": [nodeid],
+    }
+
+
+def _interrupted_executor(nodeid: str, kind: str, calls: list[list[str]]) -> Callable[..., subprocess.CompletedProcess[str]]:
+    def execute(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        calls.append(args)
+        if kind == "timeout":
+            raise subprocess.TimeoutExpired(args, 0)
+        if kind == "killed":
+            return subprocess.CompletedProcess(args, -signal.SIGKILL, "", "")
+        path = Path(next(word.split("=", 1)[1] for word in args if word.startswith("--gate-budget-results=")))
+        if kind == "assertion_timeout":
+            Path(str(path) + ".active").write_text(json.dumps({"active": [nodeid], "failed": {nodeid: "assertion"}}), encoding="utf-8")
+            raise subprocess.TimeoutExpired(args, 0)
+        if kind == "thread":
+            Path(str(path) + ".active").write_text(json.dumps({"active": [nodeid]}), encoding="utf-8")
+            return subprocess.CompletedProcess(args, pytest.ExitCode.TESTS_FAILED, "", "")
+        path.write_text(
+            json.dumps({"failures": {} if kind == "pass" else {nodeid: kind}, "budget": [nodeid] if kind == "budget" else []}),
+            encoding="utf-8",
+        )
+        return subprocess.CompletedProcess(args, int(kind != "pass"), "", "")
+
+    return execute
+
+
+@pytest.mark.parametrize("interruption", ["timeout", "worker"])
+@pytest.mark.parametrize(
+    ("loaded", "kind", "expected"),
+    [
+        (True, "pass", "pass"),
+        (True, "assertion", "fail"),
+        (True, "budget", "cpu"),
+        (True, "timeout", "unfinished"),
+        (True, "killed", "unfinished"),
+        (True, "thread", "unfinished"),
+        (True, "quiet", "pass"),
+        (True, "assertion_timeout", "fail"),
+        (False, "pass", "fail"),
+    ],
+)
+def test_unfinished_tests_retry_only_under_load_and_never_cache_an_unfinished_pass(
+    pytester: pytest.Pytester,
+    interruption: str,
+    *,
+    loaded: bool,
+    kind: str,
+    expected: str,
+) -> None:
+    target = pytester.path / "outcomes.json"
+    config = pytester.parseconfig("-p", "gate_runner_python.lanes_plugin")
+    session = pytest.Session.from_config(config)
+    session.exitstatus = pytest.ExitCode.TESTS_FAILED
+    session.testsfailed = 1
+    session.items = []
+    nodeid = "test_subject.py::test_cut_off"
+    calls: list[list[str]] = []
+    probes = iter([True, False, False] if kind == "quiet" else [])
+    reruns = BudgetReruns(
+        config,
+        machine=QuietMachine(lambda: next(probes, loaded), lambda _seconds: None, iter([0.0, float("inf")]).__next__),
+        execute=_interrupted_executor(nodeid, "pass" if kind == "quiet" else kind, calls),
+    )
+    config.pluginmanager.register(reruns)
+    outcomes = Outcomes(config, str(target))
+    outcomes.selected.add(nodeid)
+    report = pytest.TestReport(nodeid, ("test_subject.py", 0, "test_cut_off"), {}, "failed", interruption, "call")
+    if interruption == "worker":
+        reruns.pytest_handlecrashitem(report)
+    else:
+        report.user_properties.append(("gate_unfinished", "timeout"))
+    reruns.pytest_runtest_logreport(report)
+    outcomes.pytest_runtest_logreport(report)
+    reruns.pytest_sessionfinish(session)
+    finish = outcomes.pytest_sessionfinish(session)
+    next(finish)
+    assert next(finish, None) is None
+    assert len(calls) == int(loaded)
+    assert session.exitstatus == (pytest.ExitCode.OK if expected in {"pass", "cpu"} else pytest.ExitCode.TESTS_FAILED)
+    _assert_retry_outcomes(reruns, target, nodeid, expected)
+
+
+def _assert_retry_outcomes(reruns: BudgetReruns, target: Path, nodeid: str, expected: str) -> None:
+    recorded = json.loads(target.read_text(encoding="utf-8"))
+    assert reruns.config.stash.get(RETRY_PASSED, set()) == ({nodeid} if expected == "pass" else set())
+    assert reruns.config.stash.get(RETRY_UNFINISHED, set()) == ({nodeid} if expected == "unfinished" else set())
+    assert recorded["not_judged"] == ([nodeid] if expected in {"cpu", "unfinished"} else [])
+    assert recorded["failed"] == ([] if expected in {"pass", "cpu", "unfinished"} else [nodeid])
+    reporter = Mock()
+    reruns.pytest_terminal_summary(reporter)
+    if expected == "unfinished":
+        reporter.write_line.assert_called_once_with(f"{nodeid}: not judged, machine overloaded, run again")
+
+
+def test_a_finished_assertion_failure_never_gets_an_overload_rerun(pytester: pytest.Pytester) -> None:
+    config = pytester.parseconfig("-p", "gate_runner_python.cli_budget")
+    session = pytest.Session.from_config(config)
+    session.exitstatus = pytest.ExitCode.TESTS_FAILED
+    calls: list[list[str]] = []
+    nodeid = "test_subject.py::test_assertion"
+    reruns = BudgetReruns(config, machine=QuietMachine(lambda: True), execute=_interrupted_executor(nodeid, "pass", calls))
+    reruns.pytest_runtest_logreport(pytest.TestReport(nodeid, ("test_subject.py", 0, "test_assertion"), {}, "failed", "assertion", "call"))
+    reruns.pytest_sessionfinish(session)
+    assert not calls
+    assert session.exitstatus == pytest.ExitCode.TESTS_FAILED
+
+
+def test_signal_timeout_is_identified_from_the_raising_plugin_without_waiting(pytester: pytest.Pytester) -> None:
+    pytester.makeconftest(
+        "import json, subprocess\nfrom pathlib import Path\nimport pytest\n"
+        "from gate_runner.machine_load import QuietMachine\n"
+        "from gate_runner_python.cli_budget import BudgetReruns\n"
+        "def execute(args, **kwargs):\n"
+        "    target = next(word.split('=', 1)[1] for word in args if word.startswith('--gate-budget-results='))\n"
+        "    Path(target).write_text(json.dumps({'failures': {}, 'budget': []}), encoding='utf-8')\n"
+        "    return subprocess.CompletedProcess(args, 0, '', '')\n"
+        "@pytest.hookimpl(trylast=True)\n"
+        "def pytest_configure(config):\n"
+        "    config.pluginmanager.unregister(name='gate-budget-reruns')\n"
+        "    machine = QuietMachine(lambda: True, lambda _: None, iter([0., float('inf')]).__next__)\n"
+        "    reruns = BudgetReruns(config, machine=machine, execute=execute, cpu_seconds=lambda: 0.)\n"
+        "    config.pluginmanager.register(reruns, 'gate-budget-reruns')\n"
+    )
+    pytester.makepyfile(
+        "import pytest_timeout\n"
+        "def test_cut_off(request, monkeypatch):\n"
+        "    monkeypatch.setattr(pytest_timeout, 'dump_stacks', lambda _: None)\n"
+        "    settings = pytest_timeout.Settings(timeout=0, method='signal', func_only=True, disable_debugger_detection=True)\n"
+        "    pytest_timeout.timeout_sigalrm(request.node, settings)\n"
+    )
+    result = pytester.runpytest_inprocess("-p", "gate_runner_python.lanes_plugin")
+    assert result.ret == pytest.ExitCode.OK
+    result.assert_outcomes(passed=1)
 
 
 @pytest.mark.parametrize("workers", [0, 2])

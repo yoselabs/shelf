@@ -22,7 +22,7 @@ if importlib.util.find_spec("hypothesis"):
     from hypothesis import settings
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Generator
+    from collections.abc import Callable, Generator, Mapping
 
     from _pytest.terminal import TerminalReporter
 
@@ -30,8 +30,10 @@ if TYPE_CHECKING:
 RETRY_PASSED = pytest.StashKey[set[str]]()
 RETRY_ERROR = pytest.StashKey[bool]()
 RETRY_NOT_JUDGED = pytest.StashKey[set[str]]()
+RETRY_UNFINISHED = pytest.StashKey[set[str]]()
 _COST = pytest.StashKey[float]()
 _HYPOTHESIS_SETTINGS = "_hypothesis_internal_use_settings"
+_RERUN_TIMEOUT_S = 900
 
 
 def budget_of(item: pytest.Item) -> float:
@@ -77,6 +79,10 @@ def pytest_runtest_call(item: pytest.Item) -> Generator[None, object, None]:
 @pytest.hookimpl(wrapper=True)
 def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[None]) -> Generator[None, pytest.TestReport, pytest.TestReport]:
     report = yield
+    if call.excinfo is not None and any(
+        entry.frame.f_globals.get("__name__") == "pytest_timeout" and entry.name == "timeout_sigalrm" for entry in call.excinfo.traceback
+    ):
+        report.user_properties.append(("gate_unfinished", "timeout"))
     if call.when != "call" or not report.passed:
         return report
     budget = budget_of(item)
@@ -96,8 +102,17 @@ def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo[None]) ->
 
 
 def _rerun_args(config: pytest.Config) -> list[str]:
+    args = isolated_args(config.invocation_params.args, config.args)
+    if config.pluginmanager.hasplugin("xdist") or config.pluginmanager.hasplugin("xdist.plugin"):
+        args += ["-n", "0"]
+    if config.pluginmanager.hasplugin("pytest_cov") or config.pluginmanager.hasplugin("cov"):
+        args.append("--no-cov")
+    return args
+
+
+def isolated_args(words: tuple[str, ...] | list[str], paths: list[str]) -> list[str]:
     args: list[str] = []
-    words = iter(config.invocation_params.args)
+    pending = iter(words)
     paired = {
         "-n",
         "--numprocesses",
@@ -107,11 +122,12 @@ def _rerun_args(config: pytest.Config) -> list[str]:
         "--gate-runner-durations",
         "--gate-runner-outcomes",
         "--gate-runner-lanes",
+        "--gate-budget-results",
     }
-    for word in words:
+    for word in pending:
         if word in paired:
-            next(words, None)
-        elif word in config.args or word.startswith(
+            next(pending, None)
+        elif word in paths or word.startswith(
             (
                 "--numprocesses=",
                 "--dist=",
@@ -120,17 +136,84 @@ def _rerun_args(config: pytest.Config) -> list[str]:
                 "--gate-runner-durations=",
                 "--gate-runner-outcomes=",
                 "--gate-runner-lanes=",
+                "--gate-budget-results=",
                 "-n",
             )
         ):
             continue
         else:
             args.append(word)
-    if config.pluginmanager.hasplugin("xdist") or config.pluginmanager.hasplugin("xdist.plugin"):
-        args += ["-n", "0"]
-    if config.pluginmanager.hasplugin("pytest_cov") or config.pluginmanager.hasplugin("cov"):
-        args.append("--no-cov")
     return args
+
+
+def rerun_test(
+    nodeid: str,
+    command: list[str],
+    *,
+    cwd: Path,
+    execute: Callable[..., subprocess.CompletedProcess[str]],
+    env: Mapping[str, str],
+) -> tuple[subprocess.CompletedProcess[str], dict[str, str], set[str]]:
+    with tempfile.TemporaryDirectory(prefix="gate-budget-") as scratch:
+        results = Path(scratch) / "results.json"
+        try:
+            done = execute(
+                [
+                    *command,
+                    "--maxfail=0",
+                    "--tb=long",
+                    f"--basetemp={scratch}/pytest",
+                    "--gate-budget-rerun",
+                    f"--gate-budget-results={results}",
+                    nodeid,
+                ],
+                env={k: v for k, v in env.items() if not k.startswith(("COVERAGE_", "COV_CORE_"))},
+                cwd=cwd,
+                capture_output=True,
+                text=True,
+                check=False,
+                timeout=_RERUN_TIMEOUT_S,
+            )
+        except subprocess.TimeoutExpired:
+            done = subprocess.CompletedProcess(command, pytest.ExitCode.TESTS_FAILED, "", "")
+            failures = {
+                node: value for node, value in table(_json(Path(str(results) + ".active")).get("failed")).items() if isinstance(value, str)
+            }
+            if failures:
+                return done, failures, set()
+            return done, {nodeid: "isolated CPU rerun timed out"}, {"gate_unfinished"}
+        return _rerun_result(nodeid, done, results)
+
+
+def _json(path: Path) -> dict[str, object]:
+    return table(json.loads(path.read_text(encoding="utf-8"))) if path.is_file() else {}
+
+
+def under_load(*, start: bool | None, end: bool | None) -> bool:
+    return start is not None and end is not None and (start or end)
+
+
+def cpu_only(done: subprocess.CompletedProcess[str], failures: dict[str, str], budget: set[str], nodeid: str) -> bool:
+    return done.returncode == pytest.ExitCode.TESTS_FAILED and set(failures) == {nodeid} and nodeid in budget
+
+
+def _rerun_result(
+    nodeid: str,
+    done: subprocess.CompletedProcess[str],
+    results: Path,
+) -> tuple[subprocess.CompletedProcess[str], dict[str, str], set[str]]:
+    recorded = _json(results)
+    active = _json(Path(str(results) + ".active"))
+    failures = {name: value for name, value in table(recorded.get("failures")).items() if isinstance(value, str)}
+    failures.update({name: value for name, value in table(active.get("failed")).items() if isinstance(value, str)})
+    if done.returncode == 0 and (not recorded or strs(active.get("active"))):
+        done = subprocess.CompletedProcess(done.args, pytest.ExitCode.TESTS_FAILED, done.stdout, done.stderr)
+    interrupted = nodeid in strs(active.get("active")) or done.returncode < 0
+    if nodeid in strs(recorded.get("unfinished")) and nodeid not in strs(recorded.get("other")):
+        return done, failures, {"gate_unfinished"}
+    if nodeid not in failures and interrupted:
+        return done, {nodeid: "isolated rerun did not finish"}, {"gate_unfinished"}
+    return done, failures, set(strs(recorded.get("budget")))
 
 
 class BudgetReruns:
@@ -150,37 +233,105 @@ class BudgetReruns:
         self.failures: dict[str, str] = {}
         self.budget_failures: set[str] = set()
         self.other_failures: set[str] = set()
+        self.unfinished: dict[str, pytest.TestReport] = {}
+        self.active: set[str] = set()
+        self.finished: set[str] = set()
+
+    def pytest_runtest_logstart(self, nodeid: str) -> None:
+        self.active.add(nodeid)
+        self._checkpoint()
+
+    def pytest_runtest_logfinish(self, nodeid: str) -> None:
+        self.active.discard(nodeid)
+        self.finished.add(nodeid)
+        self._checkpoint()
+
+    def _checkpoint(self) -> None:
+        if not hasattr(self.config, "workerinput") and (path := self.config.getoption("--gate-budget-results")):
+            Path(path + ".active").write_text(
+                json.dumps(
+                    {
+                        "active": sorted(self.active),
+                        "finished": sorted(self.finished),
+                        "failed": {node: failure for node, failure in self.failures.items() if node in self.other_failures},
+                        "pending": sorted(self.over.keys() | self.unfinished.keys()),
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+    @pytest.hookimpl(optionalhook=True)
+    def pytest_handlecrashitem(self, report: pytest.TestReport) -> None:
+        report.user_properties.append(("gate_unfinished", "worker crashed"))
 
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
         if report.failed:
             self.failures[report.nodeid] = str(report.longrepr)
-            if any(name == "cpu_budget_failure" for name, _ in report.user_properties):
+            if any(name == "gate_unfinished" for name, _ in report.user_properties):
+                self.unfinished[report.nodeid] = report
+            elif any(name == "cpu_budget_failure" for name, _ in report.user_properties):
                 self.budget_failures.add(report.nodeid)
             else:
                 self.other_failures.add(report.nodeid)
         if any(name == "cpu_budget_overrun" for name, _ in report.user_properties):
             self.over[report.nodeid] = report
+        self._checkpoint()
 
     @pytest.hookimpl(trylast=True)
     def pytest_sessionfinish(self, session: pytest.Session) -> None:
         if hasattr(self.config, "workerinput"):
             return
         if self.config.getoption("--gate-budget-rerun"):
-            if path := self.config.getoption("--gate-budget-results"):
-                Path(path).write_text(
-                    json.dumps({"failures": self.failures, "budget": sorted(self.budget_failures - self.other_failures)}), encoding="utf-8"
-                )
+            self._write_results()
             return
-        if not self.over:
+        self.over = {node: report for node, report in self.over.items() if node not in self.other_failures}
+        self.unfinished = {node: report for node, report in self.unfinished.items() if node not in self.other_failures}
+        if not self.over and not self.unfinished:
             return
-        self._say("Rerunning tests over the CPU limit alone, after all workers stopped")
+        self._say("Rerunning tests over the CPU limit or unfinished under load alone, after all workers stopped")
+        if self.unfinished and self.machine.sample(self._say):
+            self._retry_unfinished(session)
         start = self.machine.wait(self._say)
         for index, nodeid in enumerate(self.over):
             if index:
                 start = self.machine.sample(self._say)
             self._judge(session, nodeid, start=start)
-        if pending := self.config.stash.get(RETRY_NOT_JUDGED, set()):
-            not_judged(os.environ, "not judged: machine overloaded: " + ", ".join(sorted(pending)))
+        self._record_pending()
+
+    def _record_pending(self) -> None:
+        unfinished = self.config.stash.get(RETRY_UNFINISHED, set())
+        for nodeid in sorted(self.config.stash.get(RETRY_NOT_JUDGED, set())):
+            reason = "not judged, machine overloaded, run again" if nodeid in unfinished else "not judged: machine overloaded"
+            not_judged(os.environ, f"{nodeid}: {reason}")
+
+    def _write_results(self) -> None:
+        if path := self.config.getoption("--gate-budget-results"):
+            Path(path).write_text(
+                json.dumps(
+                    {
+                        "failures": self.failures,
+                        "budget": sorted(self.budget_failures - self.other_failures),
+                        "unfinished": sorted(self.unfinished),
+                        "other": sorted(self.other_failures),
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+    def _retry_unfinished(self, session: pytest.Session) -> None:
+        reporter = self.config.pluginmanager.get_plugin("terminalreporter")
+        for nodeid, report in self.unfinished.items():
+            if nodeid in self.other_failures:
+                continue
+            self.over[nodeid] = report
+            self.failures.pop(nodeid, None)
+            session.testsfailed -= 1
+            if reporter is not None:
+                for reports in reporter.stats.values():
+                    if report in reports:
+                        reports.remove(report)
+        if not session.testsfailed and session.exitstatus == pytest.ExitCode.TESTS_FAILED:
+            session.exitstatus = pytest.ExitCode.OK
 
     def _say(self, message: str) -> None:
         reporter = self.config.pluginmanager.get_plugin("terminalreporter")
@@ -192,65 +343,72 @@ class BudgetReruns:
         if pending:
             terminalreporter.write_sep("=", "not judged: machine overloaded")
             for nodeid in sorted(pending):
-                terminalreporter.write_line(f"{nodeid}: not judged: machine overloaded")
+                suffix = ", run again" if nodeid in self.config.stash.get(RETRY_UNFINISHED, set()) else ""
+                terminalreporter.write_line(
+                    f"{nodeid}: not judged, machine overloaded{suffix}" if suffix else f"{nodeid}: not judged: machine overloaded"
+                )
 
     def _rerun(self, nodeid: str) -> tuple[subprocess.CompletedProcess[str], dict[str, str], set[str]]:
-        with tempfile.TemporaryDirectory(prefix="gate-budget-") as scratch:
-            results = Path(scratch) / "results.json"
-            done = self.execute(
-                [
-                    *argv("pytest", self.config.invocation_params.dir),
-                    *_rerun_args(self.config),
-                    "--maxfail=0",
-                    "--tb=long",
-                    f"--basetemp={scratch}/pytest",
-                    "--gate-budget-rerun",
-                    f"--gate-budget-results={results}",
-                    nodeid,
-                ],
-                env={k: v for k, v in os.environ.items() if not k.startswith(("COVERAGE_", "COV_CORE_"))},
-                cwd=self.config.invocation_params.dir,
-                capture_output=True,
-                text=True,
-                check=False,
-                timeout=900,
-            )
-            recorded = table(json.loads(results.read_text(encoding="utf-8"))) if results.is_file() else {}
-        failures = {name: value for name, value in table(recorded.get("failures")).items() if isinstance(value, str)}
-        return done, failures, set(strs(recorded.get("budget")))
+        return rerun_test(
+            nodeid,
+            [*argv("pytest", self.config.invocation_params.dir), *_rerun_args(self.config)],
+            cwd=self.config.invocation_params.dir,
+            execute=self.execute,
+            env=os.environ,
+        )
 
     def _judge(self, session: pytest.Session, nodeid: str, *, start: bool | None) -> None:
-        try:
-            done, failures, budget = self._rerun(nodeid)
-        except subprocess.TimeoutExpired:
-            self.config.stash[RETRY_ERROR] = True
-            session.exitstatus = pytest.ExitCode.TESTS_FAILED
-            self._failed_reruns({nodeid: "isolated CPU rerun timed out"}, "", nodeid)
-            return
+        done, failures, budget = self._rerun(nodeid)
         end = self.machine.sample(self._say)
-        loaded = start is not None and end is not None and (start or end)
-        if done.returncode == 1 and set(failures) == {nodeid} and nodeid in budget and loaded:
+        loaded = under_load(start=start, end=end)
+        if "gate_unfinished" in budget and loaded:
+            self.config.stash.setdefault(RETRY_UNFINISHED, set()).add(nodeid)
             self.config.stash.setdefault(RETRY_NOT_JUDGED, set()).add(nodeid)
-            reporter = self.config.pluginmanager.get_plugin("terminalreporter")
-            if reporter is not None:
-                report = self.over[nodeid]
-                if report in reporter.stats.get("passed", []):
-                    reporter.stats["passed"].remove(report)
-                reporter.stats.setdefault("not judged", []).append(report)
+            session.exitstatus = pytest.ExitCode.TESTS_FAILED
+            self._say(f"{nodeid}: not judged, machine overloaded, run again")
+            self._remove_pass(nodeid)
             return
+        if cpu_only(done, failures, budget, nodeid) and loaded:
+            self._unjudged_cpu(nodeid)
+            return
+        if "gate_unfinished" in budget:
+            self.config.stash[RETRY_ERROR] = True
         self._say(done.stdout + done.stderr)
         if done.returncode == 0:
-            self.config.stash.setdefault(RETRY_PASSED, set()).add(nodeid)
+            self._passed_rerun(nodeid)
         if done.returncode:
-            self.config.stash[RETRY_ERROR] = self.config.stash.get(RETRY_ERROR, False) or done.returncode != 1 or not failures
-            session.exitstatus = pytest.ExitCode.TESTS_FAILED
-            self._failed_reruns(failures, done.stdout + done.stderr, nodeid)
+            self._failure(session, nodeid, done, failures)
+
+    def _failure(self, session: pytest.Session, nodeid: str, done: subprocess.CompletedProcess[str], failures: dict[str, str]) -> None:
+        self.config.stash[RETRY_ERROR] = self.config.stash.get(RETRY_ERROR, False) or done.returncode != 1 or not failures
+        session.exitstatus = pytest.ExitCode.TESTS_FAILED
+        self._failed_reruns(failures, done.stdout + done.stderr, nodeid)
+
+    def _unjudged_cpu(self, nodeid: str) -> None:
+        self.config.stash.setdefault(RETRY_NOT_JUDGED, set()).add(nodeid)
+        self._remove_pass(nodeid)
+        reporter = self.config.pluginmanager.get_plugin("terminalreporter")
+        if reporter is not None:
+            reporter.stats.setdefault("not judged", []).append(self.over[nodeid])
+
+    def _passed_rerun(self, nodeid: str) -> None:
+        self.config.stash.setdefault(RETRY_PASSED, set()).add(nodeid)
+        if nodeid in self.unfinished:
+            report = self.over[nodeid]
+            report.outcome = "passed"
+            report.longrepr = None
+            reporter = self.config.pluginmanager.get_plugin("terminalreporter")
+            if reporter is not None:
+                reporter.stats.setdefault("passed", []).append(report)
 
     def _failed_reruns(self, failures: dict[str, str], output: str, nodeid: str) -> None:
-        reporter = self.config.pluginmanager.get_plugin("terminalreporter")
         report = self.over[nodeid]
-        if reporter is not None and report in reporter.stats.get("passed", []):
-            reporter.stats["passed"].remove(report)
+        self._remove_pass(nodeid)
         report.outcome = "failed"
         report.longrepr = failures.get(nodeid, "isolated CPU rerun failed: " + output)
         self.config.hook.pytest_runtest_logreport(report=report)
+
+    def _remove_pass(self, nodeid: str) -> None:
+        reporter = self.config.pluginmanager.get_plugin("terminalreporter")
+        if reporter is not None and self.over[nodeid] in reporter.stats.get("passed", []):
+            reporter.stats["passed"].remove(self.over[nodeid])

@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import json
 import os
+import signal
 import subprocess
 import sys
 import threading
@@ -17,6 +18,7 @@ from unittest.mock import Mock
 import pytest
 from gate_runner import Receipts, gate_lease
 from gate_runner.cli import main as gate_main
+from gate_runner.machine_load import QuietMachine
 from gate_runner.runlog import RunLog
 from gate_runner.runner import RUNNER_IDLE_S
 from gate_runner_python import stages as run_module
@@ -267,6 +269,73 @@ def test_stall_never_awards_a_pass_even_with_a_zero_exit_code() -> None:
     outcome = run_module.Outcome((run_module.Stage("parallel", 0, 0.2, "stall"),))
     assert not outcome.ok
     assert outcome.passed == ()
+
+
+def _cut_off_stage(cmd: list[str], **_kwargs: object) -> SimpleNamespace:
+    options = dict(word.split("=", 1) for word in cmd if word.startswith("--gate-") and "=" in word)
+    nodeid = "test_subject.py::test_cut_off"
+    Path(options["--gate-runner-lanes"]).write_text(
+        json.dumps({"lanes": [], "deferred": [], "remaining": [nodeid], "selected": [nodeid]}),
+        encoding="utf-8",
+    )
+    Path(options["--gate-budget-results"] + ".active").write_text(
+        json.dumps({"active": [nodeid], "finished": [], "failed": {}, "pending": []}),
+        encoding="utf-8",
+    )
+    return SimpleNamespace(returncode=None, secs=0.0, timed_out="wall")
+
+
+@pytest.mark.parametrize(
+    ("loaded", "kind", "expected"),
+    [
+        (True, "pass", "pass"),
+        (True, "assertion", "fail"),
+        (True, "timeout", "unfinished"),
+        (True, "killed", "unfinished"),
+        (False, "pass", "fail"),
+    ],
+)
+def test_cut_off_stages_recover_only_active_tests_without_failure_shortcuts(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    *,
+    loaded: bool,
+    kind: str,
+    expected: str,
+) -> None:
+    nodeid = "test_subject.py::test_cut_off"
+    (tmp_path / "test_subject.py").write_text("def test_cut_off():\n    pass\n", encoding="utf-8")
+    machine = QuietMachine(lambda: loaded, lambda _seconds: None, iter([0.0, float("inf")]).__next__)
+    monkeypatch.setattr(run_module, "QuietMachine", lambda: machine)
+    monkeypatch.setattr(run_module, "run_process", _cut_off_stage)
+
+    def execute(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        assert cmd[-1] == nodeid
+        assert "--gate-budget-rerun" in cmd
+        if kind == "timeout":
+            raise subprocess.TimeoutExpired(cmd, 0)
+        if kind == "killed":
+            return subprocess.CompletedProcess(cmd, -signal.SIGKILL, "", "")
+        results = Path(next(word.split("=", 1)[1] for word in cmd if word.startswith("--gate-budget-results=")))
+        results.write_text(json.dumps({"failures": {nodeid: kind} if kind == "assertion" else {}, "budget": []}), encoding="utf-8")
+        return subprocess.CompletedProcess(cmd, int(kind == "assertion"), "", "")
+
+    executor = Mock(side_effect=execute)
+    monkeypatch.setattr(run_module.subprocess, "run", executor)
+    retry = tmp_path / "retry.json"
+    outcome = run_tests(["test_subject.py"], cwd=tmp_path, command=["pytest"], env={"BLUEPRINT_RELEASE_RETRY": str(retry)})
+    assert executor.call_count == int(loaded)
+    assert outcome.ok is (expected == "pass")
+    assert outcome.passed == (("test_subject.py",) if expected == "pass" else ())
+    assert outcome.failed == ((nodeid,) if loaded and expected == "fail" else ())
+    assert outcome.not_judged == ((nodeid,) if expected == "unfinished" else ())
+    assert json.loads(retry.read_text(encoding="utf-8")) == ({"test_subject.py": [nodeid]} if loaded and expected == "fail" else {})
+
+
+@pytest.mark.parametrize("lane", ["parallel", "serial", "quarantine"])
+def test_an_unfinished_overloaded_test_blocks_every_lane(lane: str) -> None:
+    outcome = run_module.Outcome((run_module.Stage(lane, 1, 0.0, None),), unfinished=("test_subject.py::test_cut_off",))
+    assert not outcome.ok
 
 
 def test_failed_ids_survive_the_stage_report(project: Callable[..., Path]) -> None:

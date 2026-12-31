@@ -83,8 +83,9 @@ def _run(args: argparse.Namespace) -> int:
 
 
 def _suite_results(paths: list[str], outcome: Outcome, *, report: str | None, failures: str | None) -> None:
-    if outcome.not_judged:
-        not_judged(os.environ, "not judged: machine overloaded: " + ", ".join(outcome.not_judged))
+    for nodeid in outcome.not_judged:
+        reason = "not judged, machine overloaded, run again" if nodeid in outcome.unfinished else "not judged: machine overloaded"
+        not_judged(os.environ, f"{nodeid}: {reason}")
     if report:
         completed = set(Path(report).read_text(encoding="utf-8").split("\n")[:-1]) | set(outcome.passed)
         if outcome.not_judged or (outcome.untrusted and os.environ.get("BLUEPRINT_RELEASE_RETRY")):

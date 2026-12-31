@@ -43,7 +43,10 @@ def pytest_collection_modifyitems(config: Config, items: list[pytest.Item]) -> N
         pending = set(LANES) if lane == "parallel" else ({"quarantine"} if lane == "serial" else set())
         deferred = sorted({str(item.path) for item in items if lane_of(item) in pending})
         remaining = [item.nodeid for item in items if lane is None or lane_of(item) in pending | {lane}]
-        Path(path).write_text(json.dumps({"lanes": seen, "deferred": deferred, "remaining": remaining}), encoding="utf-8")
+        selected = [item.nodeid for item in items if lane is None or lane_of(item) == lane]
+        Path(path).write_text(
+            json.dumps({"lanes": seen, "deferred": deferred, "remaining": remaining, "selected": selected}), encoding="utf-8"
+        )
     if lane:
         kept = [item for item in items if lane_of(item) == lane]
         dropped = [item for item in items if lane_of(item) != lane]
@@ -103,6 +106,8 @@ class Outcomes:
             self.finished.add(report.nodeid)
         if any(name == "cpu_budget_overrun" for name, _ in report.user_properties):
             self.cpu_pending.add(report.nodeid)
+        if any(name == "gate_unfinished" for name, _ in report.user_properties):
+            self.cpu_pending.add(report.nodeid)
         if report.failed:
             self._fail(report.nodeid)
         if report.when == "teardown" and not hasattr(self.config, "workerinput"):
@@ -159,6 +164,8 @@ class Outcomes:
             self.clean = False
         resolved = self.config.stash.get(budget.RETRY_PASSED, set())
         not_judged = self.config.stash.get(budget.RETRY_NOT_JUDGED, set())
+        self.failed.difference_update(resolved | not_judged)
+        self.finished.update(resolved)
         self.cpu_pending.difference_update(resolved)
         for nodeid in resolved:
             if isinstance(nodeid, str):
@@ -175,6 +182,7 @@ class Outcomes:
                     "complete": not (self.selected - self.finished),
                     "failed": sorted(self.failed),
                     "not_judged": sorted(not_judged),
+                    "unfinished": sorted(self.config.stash.get(budget.RETRY_UNFINISHED, set())),
                     "maxfail": bool(session.config.option.maxfail and session.testsfailed >= session.config.option.maxfail),
                 }
             ),

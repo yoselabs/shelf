@@ -1,4 +1,4 @@
-<!-- rendered by `blueprint gate render` sha256=5e27bda8c275288a: never edit -->
+<!-- rendered by `blueprint gate render` sha256=32d329d3c6582824: never edit -->
 # Testing
 
 Stack-neutral. The stack file names the tools.
@@ -44,7 +44,12 @@ Alone means a quiet machine: wait up to 30 seconds, polling every two seconds, b
 before and after each rerun, while its process is absent; more than half the available cores busy → overloaded.
 Still over with overload in either sample → name each test “not judged: machine overloaded”; no failure for that overrun,
 no suite, coverage, release or gate pass receipt; next run judges it again. Quiet and still over → fail, same limit, no multiplier.
-Any other failure → fail as usual. Under-limit rerun → pass as usual. Probe unavailable → report it and judge as usual.
+Finished assertion failure or error → fail immediately, no rerun. Unfinished test (timeout, killed process, crashed worker)
+under overload → rerun alone once. Completed rerun → judge assertions and the unchanged limits as usual.
+Still unfinished with overload in either rerun sample → name the test “not judged, machine overloaded, run again”, exit non-zero;
+no pass of any kind, no test-failure entry for selective retry; push/merge gate refused. Includes isolated CPU rerun timeout.
+Quiet unfinished test → ordinary failure. Unattributable process cutoff → run failure, never guess a test or award a pass.
+Under-limit rerun → pass as usual. Probe unavailable → report it and judge as usual.
 No marker overrides or warning mode. Wall-clock timeouts catch hangs.
 
 ## Don't

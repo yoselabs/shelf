@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import sys
 import tempfile
 from contextlib import contextmanager, nullcontext
@@ -12,6 +13,7 @@ from typing import TYPE_CHECKING, Literal
 from child_env import NotFound, find
 from gate_runner import machine_history
 from gate_runner.git_env import without_git_location
+from gate_runner.machine_load import QuietMachine
 from gate_runner.plan import Resources, detect, pool_decision, serial_slot
 from gate_runner.plan import limiter as pool_line
 from gate_runner.plan import workers as plan_workers
@@ -19,6 +21,7 @@ from gate_runner.pool_claims import Pool, cpu_activity, reserve
 from stream_proc import run as run_process
 
 from gate_runner_python._toml import items, strs, table
+from gate_runner_python.cli_budget import cpu_only, isolated_args, rerun_test, under_load
 from gate_runner_python.forward import Forward
 from gate_runner_python.lanes_plugin import LANES
 from gate_runner_python.toolchain import argv
@@ -61,10 +64,11 @@ class Outcome:
     failed: tuple[str, ...] = ()
     untrusted: tuple[str, ...] = ()
     not_judged: tuple[str, ...] = ()
+    unfinished: tuple[str, ...] = ()
 
     @property
     def ok(self) -> bool:
-        return not self.untrusted and all(_ok(stage) for stage in self.stages if stage.name != "quarantine")
+        return not self.untrusted and not self.unfinished and all(_ok(stage) for stage in self.stages if stage.name != "quarantine")
 
     @property
     def quarantined_failed(self) -> bool:
@@ -223,6 +227,100 @@ def _say(line: str) -> None:
 
 
 @dataclass
+class _StageRecovery:
+    command: list[str]
+    cwd: Path
+    env: Mapping[str, str]
+    machine: QuietMachine
+    execute: Callable[..., subprocess.CompletedProcess[str]]
+
+    def recover(self, stage: Stage, folder: str) -> Stage:
+        if _ok(stage):
+            return stage
+        checkpoint = _interrupted_checkpoint(stage, folder)
+        if checkpoint is None or not self.machine.sample(_say):
+            return stage
+        start = self.machine.wait(_say)
+        failures = {node: value for node, value in table(checkpoint.get("failed")).items() if isinstance(value, str)}
+        pending: set[str] = set()
+        unfinished: set[str] = set()
+        for nodeid in strs(checkpoint.get("active")):
+            found, deferred = self._judge(nodeid, start=start)
+            failures.update(found)
+            if deferred:
+                pending.add(nodeid)
+                if deferred == "unfinished":
+                    unfinished.add(nodeid)
+            start = self.machine.sample(_say)
+        return self._record(stage, folder, checkpoint, (failures, pending, unfinished))
+
+    def _record(
+        self,
+        stage: Stage,
+        folder: str,
+        checkpoint: dict[str, object],
+        verdict: tuple[dict[str, str], set[str], set[str]],
+    ) -> Stage:
+        failures, pending, unfinished = verdict
+        manifest = _outcomes(f"{folder}/{stage.name}.lanes.json") or {}
+        complete = "selected" in manifest and set(strs(manifest.get("selected"))) <= (
+            set(strs(checkpoint.get("finished"))) | set(strs(checkpoint.get("active")))
+        )
+        Path(f"{folder}/{stage.name}.outcomes.json").write_text(
+            json.dumps(
+                {
+                    "clean": complete,
+                    "complete": complete,
+                    "closed": complete,
+                    "maxfail": False,
+                    "selected": len(strs(manifest.get("selected"))),
+                    "failed": sorted(failures),
+                    "bad": sorted({str(self.cwd / node.split("::")[0]) for node in failures.keys() | pending}),
+                    "not_judged": sorted(pending),
+                    "unfinished": sorted(unfinished),
+                }
+            ),
+            encoding="utf-8",
+        )
+        return Stage(stage.name, int(bool(failures or unfinished or not complete)), stage.seconds, None)
+
+    def _judge(self, nodeid: str, *, start: bool | None) -> tuple[dict[str, str], str]:
+        command = isolated_args(self.command, [])
+        if any(word.startswith(("-n", "--numprocesses")) for word in [*self.command, *self.env.get("PYTEST_ADDOPTS", "").split()]):
+            command += ["-n", "0"]
+        done, failures, budget = rerun_test(nodeid, command, cwd=self.cwd, execute=self.execute, env=self.env)
+        end = self.machine.sample(_say)
+        loaded = under_load(start=start, end=end)
+        if loaded and "gate_unfinished" in budget:
+            _say(f"{nodeid}: not judged, machine overloaded, run again")
+            return {}, "unfinished"
+        if loaded and cpu_only(done, failures, budget, nodeid):
+            _say(f"{nodeid}: not judged: machine overloaded")
+            return {}, "cpu"
+        _say(done.stdout + done.stderr)
+        if done.returncode:
+            return failures or {nodeid: "isolated rerun failed"}, ""
+        return {}, ""
+
+
+def _interrupted_checkpoint(stage: Stage, folder: str) -> dict[str, object] | None:
+    checkpoint = _outcomes(f"{folder}/{stage.name}.budget.json.active")
+    outcomes = _outcomes(f"{folder}/{stage.name}.outcomes.json")
+    if checkpoint is None or (outcomes is not None and outcomes.get("closed")):
+        return None
+    if stage.stopped == "stopped":
+        return None
+    if stage.stopped is None and stage.returncode != 1 and (stage.returncode or 0) >= 0:
+        return None
+    return checkpoint if _recoverable(checkpoint) else None
+
+
+def _recoverable(checkpoint: dict[str, object]) -> bool:
+    active = set(strs(checkpoint.get("active")))
+    return bool(active) and not (active & table(checkpoint.get("failed")).keys()) and not (set(strs(checkpoint.get("pending"))) - active)
+
+
+@dataclass
 class _Results:
     seconds: dict[str, float] = field(default_factory=dict)
     bad: list[Path] = field(default_factory=list)
@@ -232,6 +330,7 @@ class _Results:
     incomplete: set[str] = field(default_factory=set)
     untrusted: set[str] = field(default_factory=set)
     not_judged: set[str] = field(default_factory=set)
+    unfinished: set[str] = field(default_factory=set)
 
     def reporting(self, path: Path, paths: Sequence[str], cwd: Path) -> str:
         suites = {name: str((cwd / name).resolve()) for name in paths}
@@ -245,6 +344,7 @@ class _Results:
         outcomes = _outcomes(f"{folder}/{stage.name}.outcomes.json")
         self.tests += _selected(outcomes)
         self.not_judged.update(strs(outcomes.get("not_judged")) if outcomes is not None else ())
+        self.unfinished.update(strs(outcomes.get("unfinished")) if outcomes is not None else ())
         if not stage.stopped and (_bad_files(outcomes, stage.returncode) is None or outcomes is None or outcomes.get("closed") is not True):
             self.untrusted.add(stage.name)
         if not (
@@ -283,6 +383,7 @@ class _Results:
             tuple(sorted(self.failed)),
             tuple(sorted(self.untrusted)),
             tuple(sorted(self.not_judged)),
+            tuple(sorted(self.unfinished)),
         )
 
     def save_retry(self, retry: Path, paths: Sequence[str], cwd: Path) -> None:
@@ -355,6 +456,7 @@ def run_tests(
                 f"--gate-runner-durations={scratch}/{name}.json",
                 f"--gate-runner-outcomes={scratch}/{name}.outcomes.json",
                 f"--gate-runner-lanes={scratch}/{name}.lanes.json",
+                f"--gate-budget-results={scratch}/{name}.budget.json",
                 *extra,
             ]
             if pool.workers > 1 and not alone and not any(word == "-n" or word.startswith(("-n", "--numprocesses")) for word in extra):
@@ -376,11 +478,13 @@ def run_tests(
                 )
             if forward is not None:
                 forward.close()
-            stages.append(Stage(name, result.returncode, result.secs, result.timed_out))
+            stage = Stage(name, result.returncode, result.secs, result.timed_out)
+            stage = _StageRecovery(cmd, cwd, env, QuietMachine(), subprocess.run).recover(stage, scratch)
+            stages.append(stage)
             seen, early = results.record(stages[-1], scratch, on_output)
             if name == "parallel":
                 lanes = seen
-            if early or (result.timed_out and name == "parallel"):
+            if early or (stage.stopped and name == "parallel"):
                 break
         if retry is not None:
             results.save_retry(retry, paths, cwd)
