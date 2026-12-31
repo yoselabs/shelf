@@ -64,6 +64,11 @@ def _git_listing(repo: Path) -> listing.FileListing | None:
     return listing.parse(done.stdout) if done.returncode == 0 else None
 
 
+def tracked(repo: Path) -> list[str]:
+    found = listed_once(repo, lambda: _git_listing(repo))
+    return [] if found is None else sorted(found.tracked)
+
+
 def _git_paths(repo: Path, found: listing.FileListing | None) -> list[str] | None:
     if (found := found or listed_once(repo, lambda: _git_listing(repo))) is None:
         return None
