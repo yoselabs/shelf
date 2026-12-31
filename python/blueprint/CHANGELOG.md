@@ -1,5 +1,16 @@
 # Changelog
 
+## 0.57.1
+
+- Allow cleanup accepts planned entries already removed by floor adoption, while still refusing changed entries and entries that now hide files (shelf-7961).
+
+- Apply formats all tracked Compose files as well as files it wrote, so existing docker-compose variants meet the images gate's format check. Formatting records new receipt ownership and preserves existing row attribution (shelf-0ped).
+
+- Keep node install locks under the worktree's git directory (or a per-folder temporary directory outside git repos), shared by rendered recipes and workspace-init, so concurrent installs cannot make release clean-HEAD proof fail. Preserve stale-holder reclamation and live-holder waiting (shelf-w1ia).
+- Explain refused release reuse with a bounded list of dirty paths, the failed git command, or a HEAD change; real dirty trees still refuse reuse (shelf-w1ia).
+
+- Treat `.beads/` as tracker-owned state in hidden-file checks: its exclusions need no owner approval and old allow entries are redundant. Other hidden directories still require approval (shelf-osc1).
+
 ## 0.57.0
 
 - Recognise pnpm filter type checks by exact, unique workspace package name (including --filter=name), resolving each program in its package folder. Unsupported selectors and scope flags supply no coverage evidence.

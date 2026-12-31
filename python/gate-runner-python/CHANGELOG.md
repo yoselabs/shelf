@@ -1,5 +1,12 @@
 # gate-runner-python — changelog (formerly any-gate-python)
 
+## 0.14.0
+
+- `test.detail.json` keeps the slowest 30 tests (was 20).
+
+- Judge isolated CPU overruns using load across the whole rerun; retain the bounded quiet wait, quiet-machine limit and unfinished-test handling.
+- Fail CPU-only overruns above twice the limit even under overload, saying “over twice the limit”; report smaller overloaded overruns as not judged with their measured CPU time and limit, withholding all pass evidence.
+
 ## 0.13.0
 
 - Accept pytest collection-only runs using pytest's resolved option, including `--collect-only` and `--co`, without awarding suite passes, receipts or selective retry state.

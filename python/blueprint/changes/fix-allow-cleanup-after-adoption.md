@@ -1,1 +1,0 @@
-- Allow cleanup accepts planned entries already removed by floor adoption, while still refusing changed entries and entries that now hide files (shelf-7961).

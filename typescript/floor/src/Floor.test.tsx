@@ -2,6 +2,7 @@
 
 import { fullDay } from "@shelf/ui-briefing/fixture";
 import type { HoldQuestion } from "@shelf/ui-contract";
+import { gateFailed } from "@shelf/ui-contract/gateSample";
 import { stage } from "@shelf/ui-kit/testing";
 import { act } from "react";
 import { expect, test, vi } from "vitest";
@@ -110,4 +111,10 @@ test("an unfolded row adds to what the row says and repeats none of it", () => {
   expect(row?.querySelectorAll(".k-steps")).toHaveLength(0);
   expect(text).toContain("In progress · 2 attempts");
   expect(text).toContain("This run is still going and will wait if it needs the plan before then.");
+});
+
+test("a run whose check is known shows the check where the run unfolds", () => {
+  show({ gates: { "ogy-207": gateFailed } });
+  dom.press("put loses YAML comments");
+  expect(dom.host.textContent).toContain("Failed at typescript::lint");
 });
