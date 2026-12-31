@@ -189,6 +189,7 @@ class Outcomes:
                 self._progress(nodeid)
         self.selected.update(item.nodeid for item in session.items)
         collect_only = bool(session.config.option.collectonly)
+        maxfail = bool(session.config.option.maxfail and session.testsfailed >= session.config.option.maxfail)
         unrun = set() if collect_only else self.selected - self.finished
         bad = self.failed | unrun | not_judged
         files = sorted({str(self.root / nodeid.split("::")[0]) for nodeid in bad})
@@ -201,12 +202,12 @@ class Outcomes:
                     "selected_files": sorted(self.selected_files),
                     "complete": not unrun,
                     "collect_only": collect_only,
-                    "never_ran": _per_file(unrun),
+                    "never_ran": {} if maxfail else _per_file(unrun),
                     "failed": sorted(self.failed),
                     "not_judged": sorted(not_judged),
                     "unfinished": sorted(self.config.stash.get(RETRY_UNFINISHED, set())),
                     "recovered": sorted(self.config.stash.get(RETRY_RECOVERED, set())),
-                    "maxfail": bool(session.config.option.maxfail and session.testsfailed >= session.config.option.maxfail),
+                    "maxfail": maxfail,
                 }
             ),
             encoding="utf-8",
