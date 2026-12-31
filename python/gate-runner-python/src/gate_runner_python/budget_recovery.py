@@ -67,6 +67,8 @@ def rerun_test(
             done = execute(
                 [
                     *command,
+                    "-o",
+                    "tmp_path_retention_policy=failed",
                     "--maxfail=0",
                     "--tb=long",
                     f"--basetemp={scratch}/pytest",

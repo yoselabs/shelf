@@ -86,6 +86,7 @@ def test_cpu_retry_judgment_depends_on_load_and_failure_kind(
     finished = [False]
 
     def execute(args: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        assert "tmp_path_retention_policy=failed" in args
         finished[0] = True
         if kind == "wall":
             raise subprocess.TimeoutExpired(args, 900)

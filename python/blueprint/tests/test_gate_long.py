@@ -55,6 +55,18 @@ def _run_long_unit(repo: Repo, args: str | None = None, *, whole: bool) -> int:
 
 
 @pytest.mark.parametrize("coverage", ["", "coverage", "pytest-cov"])
+def test_every_gate_coverage_mode_removes_passed_test_temp_paths(repo: Repo, coverage: str) -> None:
+    _long_unit(repo, coverage)
+    repo.write(
+        "tests/a/test_a.py",
+        "from pathlib import Path\nfrom app.value import VALUE\n"
+        "def test_first(tmp_path):\n    assert VALUE == 1\n    Path('previous').write_text(str(tmp_path))\n"
+        "def test_next():\n    assert not Path(Path('previous').read_text()).exists()\n",
+    )
+    assert _run_long_unit(repo, whole=False) == 0
+
+
+@pytest.mark.parametrize("coverage", ["", "coverage", "pytest-cov"])
 def test_legacy_markers_run_by_default_and_explicit_runs_ignore_receipts(repo: Repo, coverage: str) -> None:
     _long_unit(repo, coverage)
 
