@@ -30,7 +30,7 @@ import type { Lane } from "@shelf/ui-contract";
 import { must } from "@shelf/ui-contract/must";
 import { landingFixture, landingNow } from "@shelf/ui-landing/src/fixture";
 import { useCallback, useEffect, useRef, useState } from "react";
-import { type Data, sampleBanner, unreachable, useSnapshot } from "./connection";
+import { type Data, SampleBanner, Unreachable, useSnapshot } from "./connection";
 import { type Features, FeaturesTab, useFeatures } from "./features";
 import { waitingRuns } from "./fixture";
 import { sendIntent } from "./live";
@@ -737,11 +737,11 @@ export function App() {
   }
   const onWarning = warningHandler(data, notify, (id, m) => setDismissed((d) => ({ ...d, [id]: m })));
   if (!showApp(mode, conn)) {
-    return unreachable(conn);
+    return <Unreachable conn={conn} />;
   }
   return (
     <>
-      {mode === "demo" && sampleBanner()}
+      {mode === "demo" && <SampleBanner />}
       <Header data={data} day={day} needs={needs.length} off={rankWarnings(day.warnings).length} goHome={() => setTop("briefing")} />
       <Tabs.Root className="tabs" value={top} onValueChange={(v) => setTop(String(v))}>
         <Tabs.List className="tablist">

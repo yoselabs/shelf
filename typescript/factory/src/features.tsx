@@ -7,7 +7,7 @@ import { featureCards } from "@shelf/ui-feature/sample";
 import { type ReviewIntent, review } from "@shelf/ui-review";
 import "@shelf/ui-review/src/review.css";
 import { reviewFixture } from "@shelf/ui-review/sample";
-import { createElement, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { fetchFeature, fetchFeatures, sendFeatureIntent } from "./live";
 import { type DataMode, type FeatureSource, featureSource } from "./source";
 
@@ -35,9 +35,13 @@ export function useFeatures(mode: DataMode): Features {
   return f;
 }
 
-function notice(source: FeatureSource, text?: string) {
+function Notice({ source, text }: { source: FeatureSource; text?: string }) {
   const words = source === "loading" ? "Loading features…" : "The factory did not serve any features, so there is nothing real to show.";
-  return createElement("p", { className: "unreachable", role: "alert" }, text ?? words);
+  return (
+    <p className="unreachable" role="alert">
+      {text ?? words}
+    </p>
+  );
 }
 
 function FeatureBoardView({ features, onOpen }: { features: Features; onOpen: (id: string) => void }) {
@@ -48,7 +52,7 @@ function FeatureBoardView({ features, onOpen }: { features: Features; onOpen: (i
       cube.current = featureBoard(el.current, { cards: features.cards, onSelect: (c) => onOpen(c.id) });
     }
   }, [features, onOpen]);
-  return features.source === "live" || features.source === "sample" ? createElement("div", { ref: el }) : notice(features.source);
+  return features.source === "live" || features.source === "sample" ? <div ref={el} /> : <Notice source={features.source} />;
 }
 
 function withReview(v: FeatureView, f: (r: Review) => Review): FeatureView {
@@ -138,21 +142,23 @@ function ReviewView({ id, source, notify }: { id: string | undefined; source: Fe
     }
   }, [id, source, notify]);
   if (source !== "live" && source !== "sample") {
-    return notice(source);
+    return <Notice source={source} />;
   }
-  return id || source === "sample"
-    ? createElement("div", { ref: el, className: "review-scroll" })
-    : notice(source, "Pick a feature on the Features tab.");
+  return id || source === "sample" ? (
+    <div ref={el} className="review-scroll" />
+  ) : (
+    <Notice source={source} text="Pick a feature on the Features tab." />
+  );
 }
 
 export function FeaturesTab(props: { view: "features" | "review"; features: Features; goto: (view: string) => void; notify: Notify }) {
   const [id, setId] = useState<string | undefined>();
   if (props.view === "review") {
-    return createElement(ReviewView, { id, source: props.features.source, notify: props.notify });
+    return <ReviewView id={id} source={props.features.source} notify={props.notify} />;
   }
   const open = (picked: string) => {
     setId(picked);
     props.goto("review");
   };
-  return createElement(FeatureBoardView, { features: props.features, onOpen: open });
+  return <FeatureBoardView features={props.features} onOpen={open} />;
 }
