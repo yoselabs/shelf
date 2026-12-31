@@ -3,10 +3,11 @@ from __future__ import annotations
 import json
 import shutil
 from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, cast
 
 from atomic_io import atomic_write_json
 
+from any_proof.errors import EvidenceError
 from any_proof.model import Evidence
 
 if TYPE_CHECKING:
@@ -27,21 +28,14 @@ def save(directory: Path, evidence: Evidence) -> None:
     atomic_write_json(directory / "evidence.json", evidence.to_json(), indent=2)
 
 
-class EvidenceError(ValueError):
-    pass
-
-
 def load(directory: Path) -> Evidence | None:
     path = directory / "evidence.json"
     if not path.is_file():
         return None
     try:
         raw = json.loads(path.read_text(encoding="utf-8"))
-        if not isinstance(raw, dict):
-            msg = "not an object"
-            raise TypeError(msg)  # noqa: TRY301
-        return Evidence.from_json(raw)
-    except (OSError, ValueError, KeyError, TypeError) as error:
+        return Evidence.from_json(cast("dict[str, object]", raw))
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as error:
         msg = f"{path} is not readable evidence: {error}"
         raise EvidenceError(msg) from error
 

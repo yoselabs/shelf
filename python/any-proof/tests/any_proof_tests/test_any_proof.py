@@ -36,10 +36,15 @@ def _tip(repo: Path) -> str:
     return git(repo, "rev-parse", "HEAD")
 
 
-def _point(acceptance: str = "A1", **kw: object) -> Point:
-    kw.setdefault("kind", Kind.screenshot)
-    kw.setdefault("command", SHOT)
-    return Point(acceptance, **kw)  # type: ignore[arg-type]
+def _point(
+    acceptance: str = "A1",
+    *,
+    kind: Kind = Kind.screenshot,
+    scope: tuple[str, ...] = (),
+    before: bool = False,
+    before_may_be_absent: bool = False,
+) -> Point:
+    return Point(acceptance, kind, SHOT, scope, before, before_may_be_absent)
 
 
 def _states(
@@ -151,7 +156,7 @@ def test_a_changed_recipe_makes_old_proof_stale(gitrepo: GitRepo, repo: Path, tm
     tip = _tip(repo)
     root = tmp_path / "ev"
     evidence = capture("F1", tip, [_point()], Setup(gitrepo, root, runner=Fake(shot())))
-    other = _point(command=("render", "--other"))
+    other = Point("A1", Kind.screenshot, ("render", "--other"))
     assert _states(Found(root / "F1" / tip, evidence), [other], gitrepo, tip)["A1"].state is State.stale
 
 

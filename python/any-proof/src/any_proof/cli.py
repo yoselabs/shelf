@@ -26,7 +26,7 @@ class Target:
     points: Path
     root: Path
     main: str = "main"
-    scratch: Path = Path(tempfile.gettempdir()) / "any-proof-work"
+    scratch: Path | None = None
 
 
 def _points(path: Path) -> list[Point]:
@@ -51,8 +51,7 @@ def _report(target: Target, repo: GitRepo, tip: str, points: list[Point], waiver
 
 
 def capture_verb(target: Target) -> None:
-    """Run the recipes of the points that are not fresh, then print each point's status."""
-    repo = GitRepo(target.repo, target.scratch, target.main)
+    repo = GitRepo(target.repo, target.scratch or Path(tempfile.gettempdir()) / "any-proof-work", target.main)
     tip = repo.rev_parse(target.tip)
     points = _points(target.points)
     env = {k: v for k, v in os.environ.items() if k in _KEEP_ENV}
@@ -61,13 +60,19 @@ def capture_verb(target: Target) -> None:
 
 
 def status_verb(target: Target, waivers: Path | None = None) -> None:
-    """Print the derived status of each point, optionally with waivers (a JSON list of acceptance and words)."""
-    repo = GitRepo(target.repo, target.scratch, target.main)
+    repo = GitRepo(target.repo, target.scratch or Path(tempfile.gettempdir()) / "any-proof-work", target.main)
     given = [Waiver(w["acceptance"], w["words"]) for w in json.loads(waivers.read_text(encoding="utf-8"))] if waivers else []
     _report(target, repo, repo.rev_parse(target.tip), _points(target.points), given)
 
 
-CLI = vc.VerbCli({"capture": capture_verb, "status": status_verb}, shared=Target)
+CLI = vc.VerbCli(
+    {"capture": capture_verb, "status": status_verb},
+    shared=Target,
+    docs={
+        "capture": "Run the recipes of the points that are not fresh, then print each point's status.",
+        "status": "Print the derived status of each point; --waivers is a JSON list of acceptance and words.",
+    },
+)
 
 
 def main(argv: list[str] | None = None) -> int:
