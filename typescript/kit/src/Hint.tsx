@@ -1,17 +1,20 @@
-import { Tooltip } from "@base-ui/react/tooltip";
+import { Popover } from "@base-ui/react/popover";
 import type { ReactNode } from "react";
+import "./kit.css";
 
-export function Hint({ about, children }: { about: string; children: ReactNode }) {
+export function Hint({ about, children }: { about: ReactNode; children: ReactNode }) {
   return (
-    <Tooltip.Root>
-      <Tooltip.Trigger className="k-hint" delay={250}>
+    <Popover.Root>
+      <Popover.Trigger className="k-hint" openOnHover delay={250}>
         {children}
-      </Tooltip.Trigger>
-      <Tooltip.Portal>
-        <Tooltip.Positioner className="k-peek-pos" sideOffset={6}>
-          <Tooltip.Popup className="k-tip">{about}</Tooltip.Popup>
-        </Tooltip.Positioner>
-      </Tooltip.Portal>
-    </Tooltip.Root>
+      </Popover.Trigger>
+      <Popover.Portal>
+        <Popover.Positioner className="k-pos" sideOffset={6}>
+          <Popover.Popup className="k-root k-tip">
+            <Popover.Description render={<span />}>{about}</Popover.Description>
+          </Popover.Popup>
+        </Popover.Positioner>
+      </Popover.Portal>
+    </Popover.Root>
   );
 }

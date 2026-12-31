@@ -7,11 +7,14 @@ import { afterEach, beforeEach, expect, test, vi } from "vitest";
 import { Briefing, type BriefingProps } from "./Briefing";
 import { type Day, fullDay } from "./fixture";
 import {
+  actionLabel,
   currentStep,
   dayCounts,
   dayFacts,
   headline,
+  mostlyKnown,
   movingRuns,
+  reviewRuns,
   runStatus,
   runSteps,
   sharedSlotNames,
@@ -19,6 +22,7 @@ import {
   stepRows,
   warningFormat,
   warningLabel,
+  when,
 } from "./model";
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -71,10 +75,11 @@ const run = (day: Day, id: string) => {
 
 test("the screen opens with one sentence in words, then labelled numbers", () => {
   mount();
-  expect(host.querySelector("h1")?.textContent).toBe("1 run is waiting for your answer, and 4 things look off.");
+  expect(host.querySelector("h1")?.textContent).toBe(
+    "1 question is waiting for your answer, 1 change is ready for your review and 4 things look off.",
+  );
   const facts = all(".k-fact").map((f) => f.textContent);
-  expect(facts).toContain("Queued3");
-  expect(facts).toContain("Landed since 23:4041 sent back");
+  expect(facts).toHaveLength(2);
   expect(facts.some((f) => f?.startsWith("Fresh tokens today"))).toBe(true);
 });
 
@@ -115,8 +120,6 @@ test("runs sit in a real table with named columns; waiting runs come first", () 
     "Slot",
     "Active time",
     "Fresh tokens",
-    "Cost",
-    "Workflow",
   ]);
   const first = table?.querySelector("tbody tr");
   expect(first?.textContent).toContain("Waiting for you");
@@ -131,36 +134,82 @@ test("a row opens its run; a warning row offers the evidence and both verdicts",
   const row = all("tbody tr").find((r) => r.textContent?.includes("OGY-212"));
   act(() => row?.querySelector<HTMLElement>("td:last-child")?.click());
   expect(o.onOpen).toHaveBeenCalledWith("ogy-212");
+  act(() => row?.querySelector<HTMLElement>("td:first-child button")?.click());
+  expect(o.onOpen).toHaveBeenCalledTimes(2);
   act(() => button("Keep waiting").click());
   expect(o.onWarning.mock.calls[0]?.[1]).toBe("expected");
-  act(() => button("Stop").click());
+  act(() => button("Stop the run").click());
+  expect(o.onWarning).toHaveBeenCalledTimes(1);
+  const dialog = document.querySelector("[role=alertdialog]");
+  act(() => [...(dialog?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Stop the run")?.click());
   expect(o.onWarning.mock.calls[1]?.slice(1)).toEqual(["real", "stop"]);
-  act(() => button("Evidence").click());
-  expect(o.onOpen.mock.calls[1]?.[0]).toBe("ogy-207");
-  act(() => button("Show 1 more quieter").click());
+  act(() =>
+    all("button")
+      .find((b) => b.textContent === "Open evidence")
+      ?.click(),
+  );
+  expect(o.onOpen.mock.calls[2]?.[0]).toBe("ogy-207");
+  act(() => button("Show 1 more less serious").click());
   expect(button("Show fewer")).toBeTruthy();
 });
 
-test("landed work can be undone, the trial opens trials, plans show labelled gauges", () => {
+test("landed work is reverted only after a confirm, the trial opens trials, plans show labelled gauges", () => {
   const o = mount();
   act(() =>
     all("button")
-      .find((b) => b.getAttribute("aria-label") === "Undo OGY-201")
+      .find((b) => b.getAttribute("aria-label") === "Revert OGY-201")
       ?.click(),
   );
+  expect(o.onUndo).not.toHaveBeenCalled();
+  const dialog = document.querySelector("[role=alertdialog]");
+  act(() => [...(dialog?.querySelectorAll("button") ?? [])].find((b) => b.textContent === "Revert")?.click());
   expect(o.onUndo).toHaveBeenCalled();
   act(() => button("Open trials").click());
   expect(o.onTrials).toHaveBeenCalled();
   expect(all(".k-gauge-label").map((g) => g.textContent)).toContain("5-hour window");
 });
 
-test("a column nobody has a value for is not drawn", () => {
+test("a column is drawn only when at least half its rows have a value", () => {
   const day = fullDay(NOW);
-  const runs = day.runs.map((r) => ({ ...r, costUsd: null, workflow: { ...r.workflow, isDefault: true } }));
-  mount({ ...day, runs });
-  const heads = all("th").map((h) => h.textContent);
-  expect(heads).not.toContain("Cost");
-  expect(heads).not.toContain("Workflow");
+  mount({ ...day, runs: day.runs.map((r) => ({ ...r, costUsd: 1.5 })) });
+  expect(all("th").map((h) => h.textContent)).toContain("Cost");
+  expect(mostlyKnown([1, null])).toBe(true);
+  expect(mostlyKnown([1, null, null])).toBe(false);
+  expect(mostlyKnown([])).toBe(false);
+});
+
+test("buttons with nothing behind them are not drawn", () => {
+  mount(fullDay(NOW), needs, { onUndo: undefined, onTrials: undefined, onFloor: undefined });
+  expect(all("button").some((b) => b.textContent === "Revert" || b.textContent === "Open trials")).toBe(false);
+});
+
+test("a change waiting for review is a card under Needs you and opens its run", () => {
+  const o = mount();
+  const card = all(".k-card").find((c) => c.textContent?.includes("is ready for your review."));
+  expect(card?.querySelector(".k-badge")?.textContent).toBe("Review");
+  act(() => button("Open the review").click());
+  expect(o.onOpen).toHaveBeenCalledWith("ogy-212");
+});
+
+test("an answer is sent once: the buttons wait until the answer arrives, and typed text survives new data", () => {
+  const day = fullDay(NOW);
+  const o = mount(day);
+  const input = host.querySelector("input") as HTMLInputElement;
+  act(() => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(input, "half typed");
+    input.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  act(() => root.render(<Briefing day={{ ...day, now: NOW + 5 }} needs={[...needs]} sinceLabel="23:40" {...o} />));
+  expect((host.querySelector("input") as HTMLInputElement).value).toBe("half typed");
+  act(() => button("Restart").click());
+  act(() => button("Restart").click());
+  expect(o.onAnswer).toHaveBeenCalledTimes(1);
+});
+
+test("a prompt with an odd backtick is shown as written", () => {
+  mount(fullDay(NOW), [{ ...needs[0], prompt: "Keep the ` in place?" } as HoldQuestion]);
+  expect(all(".k-card")[0]?.textContent).toContain("Keep the ` in place?");
+  expect(all(".k-card")[0]?.querySelector("code")).toBeNull();
 });
 
 test("an empty day says nothing is running and shows no empty sections", () => {
@@ -185,28 +234,30 @@ test("the model: status, steps and facts in plain words", () => {
   expect(runStatus(run(day, "ogy-207"), true)).toEqual({ tone: "warn", label: "Silent" });
   expect(runStatus(run(day, "ogy-212"), false).label).toBe("Ready for your review");
   const review = runSteps(run(day, "ogy-212"), false);
-  expect(review.at(-2)).toEqual({ id: "look", label: "Your review", state: "waiting" });
-  expect(currentStep(run(day, "ogy-212"), review)).toBe("Your review");
+  expect(review.at(-2)).toEqual({ id: "after:review", label: "Your review", state: "waiting" });
+  expect(currentStep(run(day, "ogy-212"), review)).toBe("");
+  expect(reviewRuns(day).map((r) => r.id)).toEqual(["ogy-212"]);
+  expect(runStatus({ ...run(day, "ogy-212"), position: { stop: "paused" as never, attempt: 1, since: NOW } }, false).label).toBe("paused");
   expect(currentStep(run(day, "ogy-207"), runSteps(run(day, "ogy-207"), false))).toBe("Fix, attempt 2");
   const landed = { ...run(day, "ogy-212"), position: { stop: "landed" as const, attempt: 1, since: NOW } };
   expect(runSteps(landed, false).every((s) => s.state === "done")).toBe(true);
   expect(currentStep(landed, runSteps(landed, false))).toBe("All steps done");
   const queued = { ...run(day, "shf-644"), position: { stop: "queue" as const, attempt: 1, since: NOW } };
-  expect(currentStep(queued, runSteps(queued, false))).toBe("Not started");
+  expect(currentStep(queued, runSteps(queued, false))).toBe("");
   expect(slotText({ ...queued, slot: undefined })).toBe("");
   const rows = stepRows(run(day, "F-20261231-c21c-T1-1"), false);
-  expect(rows.map((r) => r.label)).toEqual(["Install", "Seal", "Implement", "Scope", "Checks", "Findings"]);
+  expect(rows.map((r) => r.label)).toEqual(["Install", "Seal", "Implement", "Scope", "Checks", "Findings", "Your review", "Landing"]);
   expect(rows[2]).toMatchObject({ state: "waiting", attempts: 2, activeSec: 120, used: true });
   expect(rows[3]).toMatchObject({ used: false, activeSec: null });
   expect(movingRuns(day)[0]?.position.stop).toBe("answer");
   const counts = dayCounts(day, needs);
-  expect(headline({ ...counts, needs: 0 })).toEqual({ tone: "warn", text: "4 things look off." });
-  expect(headline({ ...counts, needs: 0, off: 0 })).toEqual({ tone: "ok", text: "All quiet. 6 runs are working." });
-  expect(headline({ ...counts, needs: 2, off: 1 }).text).toBe("2 runs are waiting for your answer, and 1 thing looks off.");
-  expect(dayFacts({ ...counts, costUsd: null, waitingQuota: 0, sentBack: 0 }, undefined).map((f) => [f.label, f.value])).toContainEqual([
-    "Spent today",
-    null,
-  ]);
+  expect(headline({ ...counts, needs: 0 }, 0)).toBe("4 things look off.");
+  expect(headline({ ...counts, needs: 0, off: 0 }, 0)).toBe("All quiet. 6 runs are working.");
+  expect(headline({ ...counts, needs: 2, off: 1 }, 0)).toBe("2 questions are waiting for your answer and 1 thing looks off.");
+  expect(dayFacts({ ...counts, costUsd: null }).map((f) => [f.label, f.value])).toContainEqual(["Spent today", null]);
+  expect(when(NOW, NOW)).toMatch(/^\d\d:\d\d$/);
+  expect(when(NOW - 3 * 86_400, NOW)).toMatch(/^\d+ \w+, \d\d:\d\d$/);
+  expect([actionLabel("hold_queue"), actionLabel("new_action")]).toEqual(["Hold the queue", "new_action"]);
   const w = day.warnings[0];
   if (!w) {
     throw new Error("no warning");

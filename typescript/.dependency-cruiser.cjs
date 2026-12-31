@@ -53,6 +53,14 @@ module.exports = {
       to: { path: "^(?!kit/)[^/]+/", pathNot: "node_modules" },
     },
     {
+      name: "view-models-are-plain",
+      severity: "error",
+      comment:
+        "A screen's model.ts turns data into words and numbers. It imports no React, no Base UI and no kit part, so it is tested without a page.",
+      from: { path: "/src/model\\.ts$" },
+      to: { path: "(^kit/|node_modules/(react|react-dom|@base-ui)/)" },
+    },
+    {
       name: "cube-edges",
       severity: "error",
       comment:

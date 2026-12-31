@@ -3,6 +3,7 @@
   "workspaces": {
     "factory": {
       "entry": ["src/main.tsx"],
+      "ignoreDependencies": ["@shelf/ui-board", "@shelf/ui-cost", "@shelf/ui-floor", "@shelf/ui-hold"],
       "project": ["src/**/*.{ts,tsx}"]
     },
     "*": {

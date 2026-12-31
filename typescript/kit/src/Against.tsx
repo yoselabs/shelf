@@ -1,5 +1,6 @@
 import { Meter } from "@base-ui/react/meter";
-import { Unknown } from "./Badge";
+import "./kit.css";
+import { Unknown } from "./Status";
 
 export interface AgainstProps {
   label: string;
@@ -7,23 +8,29 @@ export interface AgainstProps {
   usual?: number | undefined;
   high?: number | undefined;
   format: (n: number) => string;
+  warmAt?: number;
+  hotAt?: number;
 }
 
-export const heatOf = (ratio: number): "calm" | "warm" | "hot" => {
-  if (ratio >= 2) {
+export const heatOf = (ratio: number, warmAt = 1.5, hotAt = 2): "calm" | "warm" | "hot" => {
+  if (ratio >= hotAt) {
     return "hot";
   }
-  return ratio > 1.5 ? "warm" : "calm";
+  return ratio > warmAt ? "warm" : "calm";
 };
 
-export function Against({ label, value, usual, high, format }: AgainstProps) {
-  if (value === null) {
-    return <Unknown why={`${label} not reported`} />;
+export function Against({ label, value, usual, high, format, warmAt, hotAt }: AgainstProps) {
+  if (value === null || !Number.isFinite(value)) {
+    return (
+      <span className="k-against">
+        <Unknown why={`${label} not reported`} />
+      </span>
+    );
   }
-  if (!usual) {
+  if (!(usual && usual > 0)) {
     return (
       <span className="k-against" title="No usual value yet to compare with">
-        <span className="k-num">{format(value)}</span>
+        <span className="k-against-value">{format(value)}</span>
       </span>
     );
   }
@@ -33,50 +40,24 @@ export function Against({ label, value, usual, high, format }: AgainstProps) {
   return (
     <span
       className="k-against"
-      data-heat={heatOf(ratio)}
+      data-heat={heatOf(ratio, warmAt, hotAt)}
+      data-over={value > scale || undefined}
       title={`${format(value)} against a usual ${format(usual)}${high ? `, rarely above ${format(high)}` : ""}`}
     >
-      <span className="k-num">{format(value)}</span>
-      <Meter.Root className="k-meter" value={Math.min(value, scale)} max={scale} aria-label={label} getAriaValueText={() => said}>
+      <span className="k-against-value">{format(value)}</span>
+      <Meter.Root
+        className="k-meter"
+        value={Math.max(0, Math.min(value, scale))}
+        max={scale}
+        aria-label={label}
+        getAriaValueText={() => said}
+      >
         <Meter.Track className="k-meter-track">
           <Meter.Indicator className="k-meter-fill" />
-          <span className="k-meter-mark" />
         </Meter.Track>
+        <span className="k-meter-mark" />
       </Meter.Root>
-      <span className="k-against-ratio">{ratio.toFixed(1)}×</span>
+      <span className="k-against-ratio">{ratio >= 100 ? "99+" : ratio.toFixed(1)}×</span>
     </span>
-  );
-}
-
-export interface GaugeProps {
-  label: string;
-  percent: number | null;
-  warnAt?: number;
-  badAt?: number;
-}
-
-export function Gauge({ label, percent, warnAt = 75, badAt = 90 }: GaugeProps) {
-  if (percent === null) {
-    return (
-      <span className="k-gauge">
-        <span className="k-gauge-label">{label}</span>
-        <Unknown why={`${label} not reported`} />
-      </span>
-    );
-  }
-  let level = "calm";
-  if (percent >= badAt) {
-    level = "hot";
-  } else if (percent >= warnAt) {
-    level = "warm";
-  }
-  return (
-    <Meter.Root className="k-gauge" data-heat={level} value={Math.min(100, percent)} aria-label={label}>
-      <span className="k-gauge-label">{label}</span>
-      <Meter.Track className="k-meter-track">
-        <Meter.Indicator className="k-meter-fill" />
-      </Meter.Track>
-      <span className="k-num">{Math.round(percent)}%</span>
-    </Meter.Root>
   );
 }

@@ -1,3 +1,5 @@
+import "./kit.css";
+
 export type StepState = "done" | "now" | "waiting" | "failed" | "todo";
 
 export interface Step {
@@ -7,7 +9,13 @@ export interface Step {
   attempts?: number | undefined;
 }
 
-const SAID: Record<StepState, string> = { done: "done", now: "in progress", waiting: "waiting", failed: "failed", todo: "not started" };
+export const STEP_SAID: Record<StepState, string> = {
+  done: "Done",
+  now: "In progress",
+  waiting: "Waiting",
+  failed: "Failed",
+  todo: "Not started",
+};
 
 export const stepSummary = (steps: Step[]): string => {
   const at = steps.find((s) => s.state === "now" || s.state === "waiting" || s.state === "failed");
@@ -15,14 +23,14 @@ export const stepSummary = (steps: Step[]): string => {
   if (!at) {
     return `${done} of ${steps.length} steps done`;
   }
-  return `Step ${steps.indexOf(at) + 1} of ${steps.length}, ${at.label}: ${SAID[at.state]}`;
+  return `Step ${steps.indexOf(at) + 1} of ${steps.length}, ${at.label}: ${STEP_SAID[at.state].toLowerCase()}`;
 };
 
 export function Steps({ steps }: { steps: Step[] }) {
   return (
-    <span className="k-steps" role="img" aria-label={stepSummary(steps)}>
+    <span className="k-steps" role="img" aria-label={stepSummary(steps)} data-many={steps.length > 12 || undefined}>
       {steps.map((s) => (
-        <span key={s.id} className="k-step" data-state={s.state} title={`${s.label}: ${SAID[s.state]}`} />
+        <span key={s.id} className="k-step" data-state={s.state} title={`${s.label}: ${STEP_SAID[s.state].toLowerCase()}`} />
       ))}
     </span>
   );

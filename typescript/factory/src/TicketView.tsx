@@ -4,13 +4,9 @@ import { type EventLine, RunFollow } from "@shelf/ui-contract/follow";
 import { must, swallow } from "@shelf/ui-contract/must";
 import { summary } from "@shelf/ui-contract/summary";
 import { runPlace, type Stage as StageT, stages } from "@shelf/ui-stages";
-import "@shelf/ui-stages/src/stages.css";
 import { status } from "@shelf/ui-status";
-import "@shelf/ui-status/src/status.css";
 import { ticket } from "@shelf/ui-ticket";
-import "@shelf/ui-ticket/src/ticket.css";
 import { inferKind, type Transcript, transcript } from "@shelf/ui-transcript";
-import "@shelf/ui-transcript/src/transcript.css";
 import { type RefObject, useEffect, useRef, useState } from "react";
 import { baseStatus, demoEvents, journal, places, stagesDemo, ticketFor } from "./fixture";
 

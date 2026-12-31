@@ -13,16 +13,23 @@ import {
   trackDots,
   type Warning,
 } from "@shelf/ui-contract/briefing";
-import type { Step, StepState } from "@shelf/ui-kit/Steps";
-import type { Tone } from "@shelf/ui-kit/tone";
 import type { Day } from "./fixture";
+
+type Tone = "neutral" | "info" | "ok" | "warn" | "bad";
+type StepState = "done" | "now" | "waiting" | "failed" | "todo";
+export interface Step {
+  id: string;
+  label: string;
+  state: StepState;
+  attempts?: number | undefined;
+}
 
 export interface RunStatus {
   tone: Tone;
   label: string;
 }
 
-const STATUS: Record<Stop, RunStatus> = {
+const STATUS: Partial<Record<string, RunStatus>> = {
   queue: { tone: "neutral", label: "Queued" },
   setup: { tone: "neutral", label: "Setting up" },
   stage: { tone: "neutral", label: "Working" },
@@ -39,7 +46,7 @@ export function runStatus(run: RunLine, stuck: boolean): RunStatus {
   if (stuck && run.position.stop === "stage") {
     return { tone: "warn", label: "Silent" };
   }
-  return STATUS[run.position.stop];
+  return STATUS[run.position.stop] ?? { tone: "neutral", label: String(run.position.stop) };
 }
 
 const stageLabel = (run: RunLine, id: string | undefined): string => run.workflow.stages.find((s) => s.id === id)?.label ?? id ?? "";
@@ -53,6 +60,8 @@ export function stepText(run: RunLine): string {
   return `${stageLabel(run, p.stage)}${tries}`;
 }
 
+const REVIEW_STEP = "after:review";
+const LANDING_STEP = "after:landing";
 const AFTER: Record<string, number> = { look: 1, landing: 2, landed: 3 };
 const DOT_STATE: Record<string, StepState> = { done: "done", failed: "failed", todo: "todo" };
 
@@ -78,18 +87,17 @@ export function runSteps(run: RunLine, stuck: boolean): Step[] {
   const stages = trackDots(run, stuck).map((d): Step => {
     return { id: d.id, label: stageLabel(run, d.id), state: dotState(d), attempts: d.attempt };
   });
-  return [...stages, tail("look", "Your review", at, 1), tail("landing", "Landing", at, 2)];
+  return [...stages, tail(REVIEW_STEP, "Your review", at, 1), tail(LANDING_STEP, "Landing", at, 2)];
 }
 
 export function currentStep(run: RunLine, steps: Step[]): string {
-  const at = steps.find((s) => s.state === "now" || s.state === "waiting" || s.state === "failed");
   if (stepText(run)) {
     return stepText(run);
   }
-  if (at) {
-    return at.label;
+  if (steps.every((s) => s.state === "done")) {
+    return "All steps done";
   }
-  return steps.every((s) => s.state === "done") ? "All steps done" : "Not started";
+  return "";
 }
 
 export interface StepRow {
@@ -108,8 +116,7 @@ const total = (us: StageUse[], key: "activeSec" | "freshTokens"): number | null 
   us.reduce<number | null>((a, u) => (u[key] === null || a === null ? null : a + u[key]), 0);
 
 export function stepRows(run: RunLine, stuck: boolean): StepRow[] {
-  const steps = runSteps(run, stuck).filter((s) => s.id !== "look" && s.id !== "landing");
-  return steps.map((s) => {
+  return runSteps(run, stuck).map((s) => {
     const us = (run.stagesUsed ?? []).filter((u) => u.stage === s.id);
     const usual = run.baseline?.stages[s.id];
     return {
@@ -145,11 +152,20 @@ export function sharedSlotNames(runs: RunLine[]): Set<string> {
 }
 
 const ACTIVE = new Set<Stop>(["stage", "answer", "setup"]);
+const FIRST: Partial<Record<Stop, number>> = { failed: 3, answer: 2, look: 1 };
 const OVER: Stop[] = ["landed", "stopped"];
 const NEED_ORDER: Record<string, number> = { gate: 0, question: 2 };
 const LATE_SEC = 30 * 60;
 
-export const hhmm = (t: number): string => new Date(t * 1000).toTimeString().slice(0, 5);
+const hhmm = (t: number): string => new Date(t * 1000).toTimeString().slice(0, 5);
+
+export function when(t: number, now: number): string {
+  const at = new Date(t * 1000);
+  if (at.toDateString() === new Date(now * 1000).toDateString()) {
+    return hhmm(t);
+  }
+  return `${at.toLocaleDateString("en-GB", { day: "numeric", month: "short" })}, ${hhmm(t)}`;
+}
 
 export function openNeeds(needs: HoldQuestion[]): HoldQuestion[] {
   return needs
@@ -160,11 +176,13 @@ export function openNeeds(needs: HoldQuestion[]): HoldQuestion[] {
 export const needIsLate = (q: HoldQuestion, now: number): boolean => q.since !== undefined && now - q.since > LATE_SEC;
 
 export function movingRuns(day: Day): RunLine[] {
-  const waits = (r: RunLine) => (r.position.stop === "answer" ? 1 : 0);
+  const first = (r: RunLine) => FIRST[r.position.stop] ?? 0;
   return day.runs
     .filter((r) => !OVER.includes(r.position.stop))
-    .sort((a, b) => waits(b) - waits(a) || (burnRatio(b) ?? -1) - (burnRatio(a) ?? -1));
+    .sort((a, b) => first(b) - first(a) || (burnRatio(b) ?? -1) - (burnRatio(a) ?? -1));
 }
+
+export const reviewRuns = (day: Day): RunLine[] => day.runs.filter((r) => r.position.stop === "look");
 
 export function runWarnings(day: Day, run: RunLine): Warning[] {
   return day.warnings.filter((w) => !w.dismissed && (w.run === run.id || w.runs?.includes(run.id)));
@@ -189,37 +207,54 @@ export function dayCounts(day: Day, needs: HoldQuestion[]): DayCounts {
 
 const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 
-export function headline(c: DayCounts): { tone: Tone; text: string } {
-  const asks = c.needs ? `${plural(c.needs, "run is", "runs are")} waiting for your answer` : "";
-  const off = c.off ? `${plural(c.off, "thing looks", "things look")} off` : "";
-  if (asks || off) {
-    return { tone: c.needs ? "bad" : "warn", text: `${[asks, off].filter(Boolean).join(", and ")}.` };
+const sentence = (parts: string[]): string => {
+  if (parts.length < 3) {
+    return parts.join(" and ");
+  }
+  return `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}`;
+};
+
+export function headline(c: DayCounts, reviews: number): string {
+  const parts = [
+    c.needs ? `${plural(c.needs, "question is", "questions are")} waiting for your answer` : "",
+    reviews ? `${plural(reviews, "change is", "changes are")} ready for your review` : "",
+    c.off ? `${plural(c.off, "thing looks", "things look")} off` : "",
+  ].filter(Boolean);
+  if (parts.length > 0) {
+    return `${sentence(parts)}.`;
   }
   if (c.running === 0) {
-    return { tone: "neutral", text: "Nothing is running." };
+    return "Nothing is running.";
   }
-  return { tone: "ok", text: `All quiet. ${plural(c.running, "run is", "runs are")} working.` };
+  return `All quiet. ${plural(c.running, "run is", "runs are")} working.`;
 }
 
 export interface Fact {
+  id: string;
   label: string;
   value: string | null;
   note?: string | undefined;
 }
 
-export function dayFacts(c: DayCounts, sinceLabel: string | undefined): Fact[] {
-  const since = sinceLabel ? ` since ${sinceLabel}` : "";
+export function dayFacts(c: DayCounts): Fact[] {
   return [
-    { label: "Running", value: String(c.running) },
-    { label: "Queued", value: String(c.queued) },
-    ...(c.waitingQuota
-      ? [{ label: "Waiting for quota", value: String(c.waitingQuota), note: c.wakeAt ? `until ${hhmm(c.wakeAt)}` : undefined }]
-      : []),
-    { label: `Landed${since}`, value: String(c.landed), note: c.sentBack ? `${c.sentBack} sent back` : undefined },
-    { label: "Spent today", value: c.costUsd === null ? null : fmtUsd(c.costUsd) },
-    { label: "Fresh tokens today", value: c.freshTokens === null ? null : fmtFresh(c.freshTokens) },
+    { id: "spent", label: "Spent today", value: c.costUsd === null ? null : fmtUsd(c.costUsd), note: "where the plan reports a price" },
+    { id: "fresh", label: "Fresh tokens today", value: c.freshTokens === null ? null : fmtFresh(c.freshTokens) },
   ];
 }
+
+export const mostlyKnown = (values: (number | null)[]): boolean =>
+  values.filter((v) => v !== null).length * 2 >= Math.max(1, values.length);
+
+const ACTION_SAID: Record<string, string> = {
+  stop: "Stop the run",
+  park: "Park the run",
+  retry: "Retry the step",
+  hold_queue: "Hold the queue",
+  open_workflow: "Open the workflow",
+};
+export const actionLabel = (action: string): string => ACTION_SAID[action] ?? action;
+export const actionNeedsConfirm = (action: string): boolean => action === "stop" || action === "hold_queue";
 
 const UNIT: Record<string, (n: number) => string> = {
   tokens: fmtFresh,

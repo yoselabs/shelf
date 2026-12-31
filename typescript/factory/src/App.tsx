@@ -1,39 +1,22 @@
 import { Tabs } from "@base-ui/react/tabs";
-import "@shelf/ui-board/src/board.css";
-import { capacity } from "@shelf/ui-capacity";
-import "@shelf/ui-capacity/src/capacity.css";
 import { Briefing } from "@shelf/ui-briefing";
 import { type Day, fullDay } from "@shelf/ui-briefing/fixture";
 import { runLine } from "@shelf/ui-briefing/runline";
-import "@shelf/ui-briefing/src/briefing.css";
-import "@shelf/ui-briefing/src/screen.css";
-import "@shelf/ui-kit/src/tokens.css";
-import "@shelf/ui-kit/src/kit.css";
-import { timeline } from "@shelf/ui-timeline";
-import "@shelf/ui-timeline/src/timeline.css";
-import type { HoldQuestion } from "@shelf/ui-contract";
-import { ACTION_LABEL, type RunLine, rankWarnings, type Warning, type WarningAction, warningIcon } from "@shelf/ui-contract/briefing";
-import { dayFromSnapshot } from "./dayLive";
-import "@shelf/ui-floor/src/floor.css";
+import { capacity } from "@shelf/ui-capacity";
 import { type Compare, compare, makeDiffs, type Trial } from "@shelf/ui-compare";
-import "@shelf/ui-compare/src/compare.css";
-import type { RunControl } from "@shelf/ui-contract";
-import { floorCounts, needsYou, type RunCard } from "@shelf/ui-contract";
-import { seenStore } from "@shelf/ui-contract/summary";
-import { type LandingState, landing } from "@shelf/ui-landing";
-import "@shelf/ui-landing/src/landing.css";
-import "@shelf/ui-stages/src/stages.css";
-import "@shelf/ui-cost/src/cost.css";
-import "@shelf/ui-hold/src/hold.css";
-import "@shelf/ui-status/src/status.css";
-import "@shelf/ui-ticket/src/ticket.css";
-import "@shelf/ui-transcript/src/transcript.css";
 import { compareFixture } from "@shelf/ui-compare/src/fixture";
-import type { Lane } from "@shelf/ui-contract";
+import type { HoldQuestion, Lane, RunControl } from "@shelf/ui-contract";
+import { floorCounts, needsYou, type RunCard } from "@shelf/ui-contract";
+import { ACTION_LABEL, type RunLine, rankWarnings, type Warning, type WarningAction, warningIcon } from "@shelf/ui-contract/briefing";
 import { must } from "@shelf/ui-contract/must";
+import { seenStore } from "@shelf/ui-contract/summary";
+import { Boundary } from "@shelf/ui-kit/Boundary";
+import { type LandingState, landing } from "@shelf/ui-landing";
 import { landingFixture, landingNow } from "@shelf/ui-landing/src/fixture";
+import { timeline } from "@shelf/ui-timeline";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { type Data, SampleBanner, Unreachable, useSnapshot } from "./connection";
+import { dayFromSnapshot } from "./dayLive";
 import { type Features, FeaturesTab, useFeatures } from "./features";
 import { waitingRuns } from "./fixture";
 import { sendIntent } from "./live";
@@ -113,11 +96,11 @@ function Alive({ data, day }: { data: Data; day?: Day | undefined }) {
   } else if (age > 20) {
     tone = "warn";
   }
-  const bits = [`${c.running} working`, c.stuck ? `${c.stuck} stuck` : "", c.waiting ? `${c.waiting} waiting` : ""].filter(Boolean);
+  const quiet = age > 20 ? `No activity for ${Math.round(age / 10) * 10}s` : "Live";
   return (
-    <span className="alive" data-tone={tone} title="Everything the factory is doing right now">
+    <span className="alive" data-tone={tone} title="Whether the factory is still sending activity">
       <i />
-      {bits.join(" · ")} · last activity {age}s ago
+      {c.stuck > 0 ? `${c.stuck} silent` : quiet}
     </span>
   );
 }
@@ -512,16 +495,18 @@ function Workspace({
       <div className="main">
         {view === "briefing" && landNeeds.length > 0 && <LandNeeds landNeeds={landNeeds} />}
         {view === "briefing" && (
-          <BriefingView
-            day={day}
-            needs={needs}
-            onOpen={openRun}
-            onAnswer={onAnswer}
-            goto={goto}
-            notify={notify}
-            live={data.live}
-            onWarning={onWarning}
-          />
+          <Boundary what="The briefing">
+            <BriefingView
+              day={day}
+              needs={needs}
+              onOpen={openRun}
+              onAnswer={onAnswer}
+              goto={goto}
+              notify={notify}
+              live={data.live}
+              onWarning={onWarning}
+            />
+          </Boundary>
         )}
         {view === "floor" && <TimelineView day={day} onOpen={openRun} data={data} />}
         {(view === "features" || view === "review") && <FeaturesTab view={view} features={features} goto={goto} notify={notify} />}
