@@ -38,13 +38,14 @@ from blueprint.concerns.gate import gate_input_names
 from blueprint.concerns.stacks import shelf_renamed_imports
 from blueprint.design_rules import node_design
 from blueprint.errors import BlueprintError
+from blueprint.tools import Covered
+from blueprint.tools import biome as biome_tool
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
     from pathlib import Path
 
     from blueprint.model import Context
-    from blueprint.tools import Covered
 
 
 @dataclass(frozen=True)
@@ -85,7 +86,7 @@ def _run_fixes(repo: Path, env: Mapping[str, str], diffs: Mapping[str, str], sai
             record in fixed.diff for record in (setting_record.PATH, source_paths.RECORD, escape_ledger.PROGRAMS.record)
         ):
             said.append(f"{fixed.diff}\n")
-        if not fixed.applied:
+        if not fixed.applied and not fixed.satisfied:
             return 1
     return 0
 
@@ -250,6 +251,7 @@ def write_plan(
 ) -> Applied:
     held = apply_transaction.Transaction.begin(repo)
     first_setup = gate_dependencies.fresh(repo)
+    configs = (Covered(biome_tool.NAME, ".", (".",)),) if gate_dependencies.starter_files(repo) else ()
     said: list[str] = []
     adopting = floor_adoption.due(repo, approvals.local_today())
     upgrading = isinstance(upgrade.pending(repo, env), tuple)
@@ -260,7 +262,7 @@ def write_plan(
             return Applied(failed, written=False)
         env = gate_dependencies.environment(repo, env, first_setup=first_setup)
         covered = tuple(hidden_files_fix.covered(repo)) if "stack.hidden-files" in changes.diffs else ()
-        configs = tuple(hidden_files_fix.written_configs(repo)) if "stack.hidden-files" in changes.diffs else ()
+        configs = configs or (tuple(hidden_files_fix.written_configs(repo)) if "stack.hidden-files" in changes.diffs else ())
         moved = (
             tuple(shelf_renamed_imports.edits(coverage_lint.context(repo, env))) if shelf_renamed_imports.AUTO_ROW in changes.diffs else ()
         )

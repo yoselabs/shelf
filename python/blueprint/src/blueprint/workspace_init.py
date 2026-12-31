@@ -4,7 +4,7 @@ import shlex
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import node_gate, parts_folder
+from blueprint import node_gate, parts_folder, stack_seam
 from blueprint.tools import mise as mise_tool
 
 if TYPE_CHECKING:
@@ -17,7 +17,14 @@ _TEMPLATE = Path(__file__).resolve().parent / "data" / "workspace-init"
 
 
 def wanted(repo: Path, uv_folder: str = ".") -> bool:
-    names = (mise_tool.CONFIG, f".config/{mise_tool.CONFIG}", ".beads/config.yaml", f"{uv_folder}/pyproject.toml", f"{uv_folder}/uv.lock")
+    names = (
+        mise_tool.CONFIG,
+        f".config/{mise_tool.CONFIG}",
+        ".beads/config.yaml",
+        *(stack.container_manifest for stack in stack_seam.LAYOUTS.values() if stack.container_manifest),
+        f"{uv_folder}/pyproject.toml",
+        f"{uv_folder}/uv.lock",
+    )
     return any((repo / name).is_file() for name in names)
 
 

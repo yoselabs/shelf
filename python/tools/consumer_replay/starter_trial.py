@@ -77,11 +77,20 @@ def _starter_command(argv: list[str], repo: Path, env: Mapping[str, str]) -> sub
 
 
 def run(repo: Path, engine: Sequence[str], env: Mapping[str, str]) -> None:
+    initialize = ["uv", "init", "--package", "--name", "blueprint-starter", "--vcs", "none", "--no-workspace", "--author-from", "none"]
+    _trial(repo, engine, env, initialize, ["uv", "run", "just", "check"])
+
+
+def node(repo: Path, engine: Sequence[str], env: Mapping[str, str]) -> None:
+    _trial(repo, engine, env, ["npm", "init", "-y"], ["just", "check"])
+
+
+def _trial(repo: Path, engine: Sequence[str], env: Mapping[str, str], initialize: list[str], check: list[str]) -> None:
     repo.mkdir()
     trusted = {**env, "MISE_TRUSTED_CONFIG_PATHS": os.pathsep.join(filter(None, (env.get("MISE_TRUSTED_CONFIG_PATHS"), str(repo))))}
     commands = [
         ["git", "init"],
-        ["uv", "init", "--package", "--name", "blueprint-starter", "--vcs", "none", "--no-workspace", "--author-from", "none"],
+        initialize,
     ]
     for argv in commands:
         _starter_command(argv, repo, trusted).check_returncode()
@@ -90,4 +99,4 @@ def run(repo: Path, engine: Sequence[str], env: Mapping[str, str]) -> None:
         planned.check_returncode()
     digest = json.loads(planned.stdout)["digest"]
     _starter_command([*engine, "apply", "--approve", digest], repo, trusted).check_returncode()
-    _starter_command(["uv", "run", "just", "check"], repo, trusted).check_returncode()
+    _starter_command(check, repo, trusted).check_returncode()
