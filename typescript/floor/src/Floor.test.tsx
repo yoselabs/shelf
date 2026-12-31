@@ -118,3 +118,35 @@ test("a run whose check is known shows the check where the run unfolds", () => {
   dom.press("put loses YAML comments");
   expect(dom.host.textContent).toContain("Failed at typescript::lint");
 });
+
+test("a failed run says which step failed and how often, offers to run it again, and asks no question", () => {
+  const failed = day.runs.find((r) => r.id === "ogy-207");
+  const real = failed
+    ? {
+        ...day,
+        warnings: [],
+        plans: [{ id: "claude", name: "claude", icon: "claude", pct: null, weekPct: null }],
+        runs: [{ ...failed, plan: "claude", position: { ...failed.position, stop: "failed" as const, attempt: 3 } }],
+      }
+    : day;
+  const gate: HoldQuestion = {
+    id: "gate-ogy-207",
+    run: "ogy-207",
+    kind: "gate",
+    options: ["Open", "Retry"],
+    step: "fix",
+    prompt: "The fix step failed.",
+  };
+  const onRetry = vi.fn(() => undefined);
+  show({ day: real, needs: [gate], onRetry });
+  const names = [...dom.host.querySelectorAll(".k-path-name")].map((n) => n.textContent);
+  expect(names).toContain("Fix, attempt 3");
+  expect(names.filter((n) => n?.includes("attempt"))).toHaveLength(1);
+  dom.press("put loses YAML comments");
+  expect(dom.host.textContent).toContain("Fix failed 3 times, and the run will not continue by itself.");
+  expect(dom.host.querySelectorAll("[role=radio]")).toHaveLength(0);
+  expect(dom.host.textContent).toContain("Running it again starts the task over as a new run.");
+  expect(dom.host.textContent).toContain("Claude");
+  dom.press("Run it again");
+  expect(onRetry).toHaveBeenCalledWith("ogy-207");
+});

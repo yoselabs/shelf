@@ -17,7 +17,7 @@ import { Prose, Question } from "@shelf/ui-work/Question";
 import { Receipt, type ReceiptState, type Reply, useReceipts } from "@shelf/ui-work/Receipt";
 import { RunDetail } from "@shelf/ui-work/RunDetail";
 import { Term } from "@shelf/ui-work/Term";
-import { stopSaid, timeSaid, when } from "@shelf/ui-work/words";
+import { RETRY_SAID, stopSaid, timeSaid, when } from "@shelf/ui-work/words";
 import { useState } from "react";
 import type { Day } from "./fixture";
 import {
@@ -159,6 +159,11 @@ function FailedItem({ s, t, open }: { s: Shared; t: Extract<TurnItem, { kind: "f
         </Button>
         <Receipt receipt={s.receipts[key]} what="run again" />
       </Inline>
+      {retry ? (
+        <Text tone="muted" size="caption">
+          {RETRY_SAID}
+        </Text>
+      ) : null}
       {t.run ? <AboutRun s={s} run={t.run} /> : null}
     </Item>
   );

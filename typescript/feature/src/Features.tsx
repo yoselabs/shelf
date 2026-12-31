@@ -7,6 +7,7 @@ import { Item, Items } from "@shelf/ui-kit/Item";
 import { Section } from "@shelf/ui-kit/Section";
 import { Page, Stack } from "@shelf/ui-kit/Stack";
 import { Steps } from "@shelf/ui-kit/Steps";
+import { type Column, Table } from "@shelf/ui-kit/Table";
 import { Headline, Text } from "@shelf/ui-kit/Text";
 import { type FeatureRow, featuresOf } from "./model";
 
@@ -16,6 +17,22 @@ export interface FeaturesProps {
   state: "ready" | "loading" | "failed";
   onReview(id: string): void;
 }
+
+type Task = FeatureRow["tasks"][number];
+
+const TASK_COLUMNS: Column<Task>[] = [
+  {
+    id: "key",
+    header: "Subtask",
+    cell: (t) => (
+      <Text num tone="muted">
+        {t.key}
+      </Text>
+    ),
+  },
+  { id: "title", header: "What it does", cell: (t) => t.title },
+  { id: "state", header: "State", cell: (t) => <Text tone={t.tone}>{t.said}</Text> },
+];
 
 function Row({ r, onReview }: { r: FeatureRow; onReview: (id: string) => void }) {
   return (
@@ -27,7 +44,9 @@ function Row({ r, onReview }: { r: FeatureRow; onReview: (id: string) => void })
           </Button>
         </div>
       ) : null}
-      {r.tasks.length > 0 ? <Fields items={r.tasks.map((t) => ({ id: t.key, label: t.key, value: `${t.title}: ${t.said}` }))} /> : null}
+      {r.tasks.length > 0 ? (
+        <Table caption="Subtasks of this feature" columns={TASK_COLUMNS} rows={r.tasks} rowKey={(t) => t.key} dense fit />
+      ) : null}
       <Fields items={r.facts} />
     </Item>
   );

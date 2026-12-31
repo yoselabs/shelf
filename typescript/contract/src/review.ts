@@ -76,6 +76,16 @@ export interface Finding {
   why?: string | undefined;
 }
 
+export interface ReviewFinding {
+  id: string;
+  severity: "blocker" | "major" | "minor";
+  what: string;
+  file: string;
+  line: number;
+}
+
+export type ReviewState = "off" | "none" | "running" | "done" | "unavailable";
+
 export type CommentType = "fix" | "change";
 export interface Anchor {
   layer: 1 | 2 | 3 | 4;
@@ -105,7 +115,11 @@ export interface FeatureView {
   tasks: FeatureTask[];
   merges: Merge[];
   evidence: { tip: string; items: EvidenceItem[] };
-  findings: Finding[];
+  findings: (Finding | ReviewFinding)[];
+  reviewState?: ReviewState | undefined;
+  reviewVerdict?: "approve" | "request_changes" | "" | undefined;
+  reviewNote?: string | undefined;
+  reviewUnread?: string[] | undefined;
   review?: { comments: ReviewComment[]; waivers: Waiver[] } | undefined;
   approved?: boolean | undefined;
   merge_help?: string[] | undefined;
