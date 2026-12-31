@@ -102,8 +102,13 @@ def working_key(repo: Path, env: Mapping[str, str]) -> str | None:
 def head_key(repo: Path, env: Mapping[str, str]) -> str | None:
     if _git(repo, env, "status", "--porcelain") != "":
         return None
-    tree = _git(repo, env, "rev-parse", "HEAD^{tree}")
-    return f"{tree} {_base(repo, env)} {execution_key(repo, env)}" if tree else None
+    return commit_key(repo, env, "HEAD", "HEAD")
+
+
+def commit_key(repo: Path, env: Mapping[str, str], sha: str, local: str) -> str | None:
+    tree = _git(repo, env, "rev-parse", f"{sha}^{{tree}}")
+    base = _git(repo, env, "merge-base", sha, f"{local.removeprefix('refs/heads/')}@{{upstream}}") or "none"
+    return f"{tree} {base} {execution_key(repo, env)}" if tree else None
 
 
 def _read_note(path: Path) -> str | None:

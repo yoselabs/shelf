@@ -2,3 +2,5 @@
 - Distinguish completed CPU-only nonjudgment (exit zero) from unfinished overloaded tests (exit non-zero, “not judged, machine overloaded, run again”); neither earns any pass or selective failure retry entry.
 - Rerun unfinished tests alone once only under observed overload, including timeouts and crashed workers; recover named active tests from a killed stage's checkpoint. Finished assertions fail immediately; quiet interruptions remain ordinary failures.
 - Preserve strict limits, require completion of every selected test, and refuse recovery for unattributable cutoffs or recorded assertion failures.
+- Recover a cut-off stage only when no outcome file was written, it was not stopped for memory, no collection error was recorded, and every selected test either finished or was active; a rerun that executed no passing call, or a run with tests that never started, stays failed.
+- A stage that exits zero without completing every selected test is untrusted; tests rerun after a cut-off withhold the coverage data of a coverage unit.

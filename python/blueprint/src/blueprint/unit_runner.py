@@ -35,8 +35,8 @@ KEY_LENGTH = 32
 KEEP = 3
 RUN_TIMEOUT = 4 * 3600.0
 _TOOL_TIMEOUT = 600.0
-_NO_TESTS = 5
 Execute = Callable[..., Outcome]
+_NO_TESTS = 5
 
 
 def worktree_cache(shared: Path, repo: Path) -> Path:
@@ -146,6 +146,21 @@ class _Units:
     reports: _UnitReports
     execute: Execute
 
+    def _withheld(self, outcome: Outcome, unit: str, key: str, env: dict[str, str]) -> int | None:
+        if outcome.not_judged:
+            not_judged(env, "not judged: machine overloaded: " + ", ".join(outcome.not_judged))
+        if outcome.not_judged or outcome.recovered:
+            data_file(self.cache, unit, key).unlink(missing_ok=True)
+        if outcome.recovered:
+            sys.stderr.write(
+                f"blueprint: unit {unit}: tests cut off by an overloaded machine were rerun alone, so its coverage is incomplete: "
+                "run again\n"
+            )
+            return 1
+        if not outcome.ok or (not outcome.tests and self.whole):
+            return _NO_TESTS if outcome.ok else 1
+        return None
+
     def run(self, unit: gate_units.Unit, todo: tuple[str, ...], key: str) -> int:
         settings = tool(self.repo)[0].test
         partial = not {posixpath.normpath(p) for p in unit.paths} <= {posixpath.normpath(p) for p in todo}
@@ -176,11 +191,8 @@ class _Units:
             unfiltered = pytest_unfiltered(env)
             if unfiltered:
                 self.reports.failures(todo, outcome.failed)
-            if outcome.not_judged:
-                not_judged(env, "not judged: machine overloaded: " + ", ".join(outcome.not_judged))
-                data_file(self.cache, unit.name, key).unlink(missing_ok=True)
-            if not outcome.ok or (not outcome.tests and self.whole):
-                return _NO_TESTS if outcome.ok else 1
+            if (code := self._withheld(outcome, unit.name, key, env)) is not None:
+                return code
             if outcome.not_judged or not unfiltered:
                 return 0
             filtered = any(arg not in {"--maxfail=0", "--maxfail=1"} for arg in self.pytest_args)

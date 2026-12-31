@@ -88,7 +88,8 @@ def _suite_results(paths: list[str], outcome: Outcome, *, report: str | None, fa
         not_judged(os.environ, f"{nodeid}: {reason}")
     if report:
         completed = set(Path(report).read_text(encoding="utf-8").split("\n")[:-1]) | set(outcome.passed)
-        if outcome.not_judged or (outcome.untrusted and os.environ.get("BLUEPRINT_RELEASE_RETRY")):
+        completed.difference_update(outcome.empty)
+        if outcome.not_judged or outcome.unfinished or (outcome.untrusted and os.environ.get("BLUEPRINT_RELEASE_RETRY")):
             completed.clear()
         Path(report).write_text("".join(f"{path}\n" for path in paths if path in completed), encoding="utf-8")
     if failures:

@@ -375,3 +375,25 @@ def test_a_pass_expires_when_an_installed_tool_version_changes(tmp_path: Path, m
     before = execution_key(tmp_path, {})
     metadata.write_text("Name: test-tool\nVersion: 2.0\n")
     assert execution_key(tmp_path, {}) != before
+
+
+@pytest.mark.parametrize(
+    "workers",
+    [
+        {"PYTEST_XDIST_AUTO_NUM_WORKERS": "3"},
+        {"PYTEST_ADDOPTS": "-n 3"},
+        {"PYTEST_ADDOPTS": "-n3 -q"},
+        {"PYTEST_ADDOPTS": "--numprocesses=auto"},
+        {"PYTEST_ADDOPTS": "--numprocesses 3"},
+    ],
+)
+def test_the_number_of_workers_does_not_expire_a_pass(tmp_path: Path, workers: dict[str, str]) -> None:
+    assert execution_key(tmp_path, workers) == execution_key(tmp_path, {})
+
+
+@pytest.mark.parametrize(
+    "setting",
+    [{"PYTEST_TIMEOUT": "900"}, {"PYTHONWARNINGS": "error"}, {"PYTEST_ADDOPTS": "-n 3 -x"}, {"PYTEST_ADDOPTS": "--dist loadfile"}],
+)
+def test_a_setting_that_can_change_a_result_still_expires_a_pass(tmp_path: Path, setting: dict[str, str]) -> None:
+    assert execution_key(tmp_path, setting) != execution_key(tmp_path, {})

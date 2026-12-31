@@ -98,6 +98,12 @@ def measure(ctx: Context) -> dict[str, int]:
     return {item.key: item.number for item in _inspect(ctx) if item.key}
 
 
+def ratchets(ctx: Context) -> dict[str, ratchet.Value]:
+    sizes = measure(ctx)
+    record = ratchet.read_record(ctx.read(ratchet.RECORD))
+    return {ROW: sizes} if sizes or (isinstance(record, dict) and ROW in record) else {}
+
+
 def _failing(ctx: Context) -> tuple[list[_Item], list[str]]:
     frozen = _recorded(ctx)
     items = _inspect(ctx)
