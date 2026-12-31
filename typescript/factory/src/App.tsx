@@ -30,6 +30,7 @@ import type { Lane } from "@shelf/ui-contract";
 import { must } from "@shelf/ui-contract/must";
 import { landingFixture, landingNow } from "@shelf/ui-landing/src/fixture";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { FeatureBoardView, ReviewView } from "./Features";
 import { cards, costs, lanes, needRuns, questions, queue, slots, waitingRuns } from "./fixture";
 import { fetchSnapshot, type Snapshot, sendIntent, subscribe } from "./live";
 import { TicketMenu, TicketView } from "./TicketView";
@@ -531,6 +532,8 @@ function Workspace({
           />
         )}
         {view === "floor" && <TimelineView day={day} onOpen={openRun} data={data} />}
+        {view === "features" && <FeatureBoardView onOpen={() => goto("review")} />}
+        {view === "review" && <ReviewView notify={notify} />}
         {view === "trials" && <Trials day={day} notify={notify} data={data} />}
       </div>
       {st.open && <button type="button" className="scrim" aria-label="close the drawer" tabIndex={-1} onClick={close} />}
@@ -757,6 +760,12 @@ export function App() {
           </Tabs.Tab>
           <Tabs.Tab className="tab" value="floor">
             🏭 Floor
+          </Tabs.Tab>
+          <Tabs.Tab className="tab" value="features">
+            🧩 Features
+          </Tabs.Tab>
+          <Tabs.Tab className="tab" value="review">
+            🔍 Review
           </Tabs.Tab>
           <Tabs.Tab className="tab" value="trials">
             🧪 Trials

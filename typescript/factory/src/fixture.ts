@@ -216,7 +216,7 @@ export const slots: FloorSlot[] = [
     name: "slot-1",
     lane: "claude",
     state: "running",
-    ticket: { id: "T-101", title: "Add retry cap to outbox" },
+    ticket: { id: "T-101", title: "Add retry cap to outbox", feature: "Retry cap on the outbox" },
     doing: "gate · attempt 2",
     since: T0 - 130,
   },

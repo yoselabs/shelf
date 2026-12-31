@@ -1,14 +1,16 @@
 import {
   blockers,
   type CommentType,
+  type EvidenceArtifact,
   type EvidenceItem,
   type FeatureView,
   type Finding,
   type Merge,
   type Point,
   type PointState,
-  type ReviewComment,
   pointState,
+  type ReviewComment,
+  type Standing,
   standing,
 } from "@shelf/ui-contract/review";
 
@@ -64,6 +66,84 @@ function btn(label: string, cls: string, on: () => void, disabled = false): HTML
   return b;
 }
 
+const SIDE_LABEL: Record<string, string> = { before: "Before", after: "After" };
+const SIGN: Record<string, string> = { add: "+", del: "−", ctx: " " };
+
+function leadOf(f: Finding): string {
+  if (f.kind) {
+    return KIND_TEXT[f.kind];
+  }
+  return f.level ? f.level.toUpperCase() : "";
+}
+
+function pointFacts(state: PointState, items: EvidenceItem[], served: string[]): HTMLElement[] {
+  const why = items.map((i) => i.summary);
+  if (state === "unproven") {
+    why.unshift("Nothing proves this promise yet.");
+  } else if (state === "stale") {
+    why.unshift("The proof was made before the latest change. It says nothing about the code you would merge.");
+  }
+  const out: HTMLElement[] = [
+    h("p", "rv-why", ...why.map((w) => h("span", undefined, `${w} `))),
+    h("p", "rv-served", served.length > 0 ? `Built by ${served.join(", ")}` : "No task serves this point"),
+  ];
+  const receipts = items
+    .filter((i) => i.receipt?.tests)
+    .map((i) => `${i.receipt?.tests?.passed ?? 0} passed, ${i.receipt?.tests?.failed ?? 0} failed`);
+  if (receipts.length > 0) {
+    out.push(h("p", "rv-receipt", receipts.join(" · ")));
+  }
+  const cmd = items.find((i) => i.command)?.command;
+  if (cmd) {
+    out.push(h("code", "rv-cmd", cmd.join(" ")));
+  }
+  return out;
+}
+
+function artifactNode(a: EvidenceArtifact, pointId: string, url: (p: string) => string): HTMLElement {
+  if (a.mime.startsWith("text/")) {
+    return h("div", "rv-text", h("b", undefined, a.role === "before" ? "Before" : "Output"), ` ${a.text ?? a.label ?? ""}`);
+  }
+  if (a.mime.startsWith("video/")) {
+    const v = h("video", "rv-img");
+    v.src = url(a.path);
+    v.controls = true;
+    return h("figure", "rv-fig", h("figcaption", undefined, a.label ?? "Recording"), v);
+  }
+  const label = a.label ?? `${pointId} ${a.role}`;
+  const fig = h("figure", "rv-fig");
+  fig.dataset.side = a.role;
+  const img = h("img", "rv-img");
+  img.src = url(a.path);
+  img.alt = label;
+  img.loading = "lazy";
+  fig.append(h("figcaption", undefined, h("b", undefined, SIDE_LABEL[a.role] ?? "Case"), ` ${label}`), img);
+  return fig;
+}
+
+function textBox(d: { text: string }, placeholder: string): HTMLTextAreaElement {
+  const ta = h("textarea", "rv-ta");
+  ta.value = d.text;
+  ta.rows = 2;
+  ta.placeholder = placeholder;
+  ta.setAttribute("aria-label", placeholder);
+  ta.oninput = () => {
+    d.text = ta.value;
+  };
+  return ta;
+}
+
+function chipsOf(s: Standing): Kid[] {
+  return [
+    h("span", "rv-sum", `${s.proven} of ${s.total} proven`),
+    s.stale > 0 && h("span", "rv-pill bad", `${s.stale} out of date`),
+    s.unproven > 0 && h("span", "rv-pill bad", `${s.unproven} not proven`),
+    s.failed > 0 && h("span", "rv-pill bad", `${s.failed} failed`),
+    s.look > 0 && h("span", "rv-pill warn", `${s.look} need your look`),
+    s.waived > 0 && h("span", "rv-pill mut", `${s.waived} waived`),
+  ];
+}
+
 const plural = (n: number, w: string): string => `${n} ${w}${n === 1 ? "" : "s"}`;
 
 export function review(root: HTMLElement, opts: ReviewOptions): Review {
@@ -72,7 +152,7 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
   const open = new Set<string>();
   const caseOf = new Map<string, string>();
   const expanded = new Set<string>();
-  root.classList.add("yr");
+  root.classList.add("rv");
 
   const redraw = (): void => render();
   const draftKey = (layer: number, ref: string): string => `${layer}:${ref}`;
@@ -81,16 +161,12 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
     const k = draftKey(layer, ref);
     const d = drafts.get(k) ?? { text: "", type: "fix" as CommentType };
     drafts.set(k, d);
-    const ta = h("textarea", "yr-ta");
-    ta.value = d.text;
-    ta.rows = 2;
-    ta.placeholder = label;
-    ta.setAttribute("aria-label", label);
-    ta.oninput = () => {
-      d.text = ta.value;
-    };
-    const sel = h("select", "yr-sel");
-    for (const [v, t] of [["fix", "Fix: it is wrong"], ["change", "Change: I want it different"]] as const) {
+    const ta = textBox(d, label);
+    const sel = h("select", "rv-sel");
+    for (const [v, t] of [
+      ["fix", "Fix: it is wrong"],
+      ["change", "Change: I want it different"],
+    ] as const) {
       const o = h("option", undefined, t);
       o.value = v;
       sel.append(o);
@@ -99,7 +175,7 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
     sel.onchange = () => {
       d.type = sel.value as CommentType;
     };
-    const send = btn("Add comment", "yr-b primary", () => {
+    const send = btn("Add comment", "rv-b primary", () => {
       if (d.text.trim() === "") {
         ta.focus();
         return;
@@ -109,16 +185,18 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
       open.delete(k);
       redraw();
     });
-    const cancel = btn("Cancel", "yr-b", () => {
+    const cancel = btn("Cancel", "rv-b", () => {
       open.delete(k);
       redraw();
     });
-    return h("div", "yr-compose", ta, h("div", "yr-row", sel, send, cancel));
+    return h("div", "rv-compose", ta, h("div", "rv-row", sel, send, cancel));
   }
 
   function commentsAt(layer: 1 | 2 | 3 | 4, ref: string): HTMLElement[] {
     const mine = (view.review?.comments ?? []).filter((c) => c.anchor.layer === layer && c.anchor.ref === ref);
-    const out: HTMLElement[] = mine.map((c: ReviewComment) => h("div", "yr-comment", h("b", undefined, c.type === "fix" ? "Fix" : "Change"), ` ${c.text}`));
+    const out: HTMLElement[] = mine.map((c: ReviewComment) =>
+      h("div", "rv-comment", h("b", undefined, c.type === "fix" ? "Fix" : "Change"), ` ${c.text}`),
+    );
     const k = draftKey(layer, ref);
     if (open.has(k)) {
       out.push(composer(layer, ref, "What should be different?"));
@@ -128,23 +206,27 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
 
   function commentBtn(layer: 1 | 2 | 3 | 4, ref: string): HTMLButtonElement {
     const k = draftKey(layer, ref);
-    return btn("Comment", "yr-b ghost", () => {
+    return btn("Comment", "rv-b ghost", () => {
       open.add(k);
       redraw();
-      root.querySelector<HTMLTextAreaElement>(`[data-compose="${k}"] textarea, .yr-compose textarea`)?.focus();
+      root.querySelector<HTMLTextAreaElement>(`[data-compose="${k}"] textarea, .rv-compose textarea`)?.focus();
     });
   }
 
   // ---------- layer 1
-  function picture(src: string, label: string, side: string): HTMLElement {
-    const fig = h("figure", "yr-fig");
-    fig.dataset.side = side;
-    const img = h("img", "yr-img");
-    img.src = opts.artifactUrl(src);
-    img.alt = label;
-    img.loading = "lazy";
-    fig.append(h("figcaption", undefined, h("b", undefined, side === "before" ? "Before" : side === "after" ? "After" : "Case"), ` ${label}`), img);
-    return fig;
+  function caseTabs(pointId: string, cases: string[], active: string): HTMLElement {
+    const tabs = h("div", "rv-cases");
+    tabs.setAttribute("role", "tablist");
+    for (const c of cases) {
+      const t = btn(c === "main" ? "Default" : c, "rv-case", () => {
+        caseOf.set(pointId, c);
+        redraw();
+      });
+      t.setAttribute("role", "tab");
+      t.setAttribute("aria-selected", String(c === active));
+      tabs.append(t);
+    }
+    return tabs;
   }
 
   function gallery(point: Point, items: EvidenceItem[]): HTMLElement | undefined {
@@ -154,34 +236,15 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
     }
     const cases = [...new Set(arts.map((a) => a.case ?? "main"))];
     const active = caseOf.get(point.id) ?? cases[0] ?? "main";
-    const wrap = h("div", "yr-gallery");
+    const wrap = h("div", "rv-gallery");
     if (cases.length > 1) {
-      const tabs = h("div", "yr-cases");
-      tabs.setAttribute("role", "tablist");
-      for (const c of cases) {
-        const t = btn(c === "main" ? "Default" : c, "yr-case", () => {
-          caseOf.set(point.id, c);
-          redraw();
-        });
-        t.setAttribute("role", "tab");
-        t.setAttribute("aria-selected", String(c === active));
-        tabs.append(t);
-      }
-      wrap.append(tabs);
+      wrap.append(caseTabs(point.id, cases, active));
     }
-    const pair = h("div", "yr-pair");
-    for (const a of arts.filter((x) => (x.case ?? "main") === active)) {
-      if (a.mime.startsWith("text/")) {
-        pair.append(h("div", "yr-text", h("b", undefined, a.role === "before" ? "Before" : "Output"), ` ${a.text ?? a.label ?? ""}`));
-      } else if (a.mime.startsWith("video/")) {
-        const v = h("video", "yr-img");
-        v.src = opts.artifactUrl(a.path);
-        v.controls = true;
-        pair.append(h("figure", "yr-fig", h("figcaption", undefined, a.label ?? "Recording"), v));
-      } else {
-        pair.append(picture(a.path, a.label ?? `${point.id} ${a.role}`, a.role));
-      }
-    }
+    const pair = h(
+      "div",
+      "rv-pair",
+      ...arts.filter((x) => (x.case ?? "main") === active).map((x) => artifactNode(x, point.id, opts.artifactUrl)),
+    );
     wrap.append(pair);
     return wrap;
   }
@@ -193,22 +256,19 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
     const k = `decide:${point.id}`;
     const isLook = state === "look";
     if (!open.has(k)) {
-      return btn(isLook ? "I looked, it is right…" : "Waive this promise…", "yr-b", () => {
+      return btn(isLook ? "I looked, it is right…" : "Waive this promise…", "rv-b", () => {
         open.add(k);
         redraw();
       });
     }
+    return decideForm(point, k, isLook);
+  }
+
+  function decideForm(point: Point, k: string, isLook: boolean): HTMLElement {
     const d = drafts.get(k) ?? { text: "", type: "fix" as CommentType };
     drafts.set(k, d);
-    const ta = h("textarea", "yr-ta");
-    ta.value = d.text;
-    ta.rows = 2;
-    ta.placeholder = isLook ? "What you looked at" : "Why this can ship without proof (kept with your name)";
-    ta.setAttribute("aria-label", ta.placeholder);
-    ta.oninput = () => {
-      d.text = ta.value;
-    };
-    const go = btn(isLook ? "Confirm" : "Waive", "yr-b primary", () => {
+    const ta = textBox(d, isLook ? "What you looked at" : "Why this can ship without proof (kept with your name)");
+    const go = btn(isLook ? "Confirm" : "Waive", "rv-b primary", () => {
       if (d.text.trim() === "") {
         ta.focus();
         return;
@@ -218,50 +278,38 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
       open.delete(k);
       redraw();
     });
-    const cancel = btn("Cancel", "yr-b", () => {
+    const cancel = btn("Cancel", "rv-b", () => {
       open.delete(k);
       redraw();
     });
-    return h("div", "yr-compose", ta, h("div", "yr-row", go, cancel));
+    return h("div", "rv-compose", ta, h("div", "rv-row", go, cancel));
   }
 
   function pointEl(p: Point): HTMLElement {
     const state = pointState(view, p);
     const items = view.evidence.items.filter((i) => i.acceptance === p.id);
-    const art = h("article", "yr-point");
-    art.id = `yr-${p.id}`;
+    const art = h("article", "rv-point");
+    art.id = `rv-${p.id}`;
     art.dataset.state = state;
-    const chip = h("span", "yr-chip", `${STATE_ICON[state]} ${STATE_TEXT[state]}`);
+    const chip = h("span", "rv-chip", `${STATE_ICON[state]} ${STATE_TEXT[state]}`);
     chip.dataset.state = state;
-    art.append(h("header", "yr-phead", h("b", "yr-id", p.id), h("span", "yr-ptext", p.text), chip));
-    const served = view.tasks.filter((t) => t.serves.includes(p.id)).map((t) => t.key);
-    const why = items.map((i) => i.summary);
-    if (state === "unproven") {
-      why.unshift("Nothing proves this promise yet.");
-    } else if (state === "stale") {
-      why.unshift("The proof was made before the latest change. It says nothing about the code you would merge.");
-    }
+    art.append(h("header", "rv-phead", h("b", "rv-id", p.id), h("span", "rv-ptext", p.text), chip));
     art.append(
-      h("p", "yr-why", ...why.map((w) => h("span", undefined, `${w} `))),
-      h("p", "yr-served", served.length ? `Built by ${served.join(", ")}` : "No task serves this point"),
+      ...pointFacts(
+        state,
+        items,
+        view.tasks.filter((t) => t.serves.includes(p.id)).map((t) => t.key),
+      ),
     );
-    const receipts = items.filter((i) => i.receipt?.tests).map((i) => `${i.receipt?.tests?.passed ?? 0} passed, ${i.receipt?.tests?.failed ?? 0} failed`);
-    if (receipts.length) {
-      art.append(h("p", "yr-receipt", receipts.join(" · ")));
-    }
-    const cmd = items.find((i) => i.command)?.command;
-    if (cmd) {
-      art.append(h("code", "yr-cmd", cmd.join(" ")));
-    }
     const g = gallery(p, items);
     if (g) {
       art.append(g);
     }
     const w = view.review?.waivers.find((x) => x.point === p.id);
     if (w) {
-      art.append(h("p", "yr-waiver", h("b", undefined, w.kind === "looked" ? "You looked: " : "You waived: "), w.text));
+      art.append(h("p", "rv-waiver", h("b", undefined, w.kind === "looked" ? "You looked: " : "You waived: "), w.text));
     }
-    art.append(h("div", "yr-actions", commentBtn(1, p.id), decide(p, state)), ...commentsAt(1, p.id));
+    art.append(h("div", "rv-actions", commentBtn(1, p.id), decide(p, state)), ...commentsAt(1, p.id));
     return art;
   }
 
@@ -269,14 +317,19 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
   function findingEl(f: Finding, idx: number): HTMLElement {
     const ref = `f${idx}`;
     const layer = f.layer;
-    const lead = f.kind ? KIND_TEXT[f.kind] : f.level ? f.level.toUpperCase() : "";
     const el = h(
       "li",
-      "yr-finding",
-      h("div", "yr-frow", h("span", "yr-tag", lead), h("span", undefined, f.text), h("span", "yr-src", f.source === "reviewer" ? "reviewer" : "signal")),
-      f.why && h("div", "yr-fwhy", f.why),
-      f.file && h("code", "yr-where", `${f.file}${f.line ? `:${f.line}` : ""}`),
-      h("div", "yr-actions", commentBtn(layer, ref)),
+      "rv-finding",
+      h(
+        "div",
+        "rv-frow",
+        h("span", "rv-tag", leadOf(f)),
+        h("span", undefined, f.text),
+        h("span", "rv-src", f.source === "reviewer" ? "reviewer" : "signal"),
+      ),
+      f.why && h("div", "rv-fwhy", f.why),
+      f.file && h("code", "rv-where", `${f.file}${f.line ? `:${f.line}` : ""}`),
+      h("div", "rv-actions", commentBtn(layer, ref)),
       ...commentsAt(layer, ref),
     );
     if (f.level) {
@@ -291,37 +344,37 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
       list.sort((a, b) => LEVEL_ORDER[a.f.level ?? "low"] - LEVEL_ORDER[b.f.level ?? "low"]);
     }
     if (list.length === 0) {
-      return h("p", "yr-empty", layer === 2 ? "No change to behaviour, data or interfaces was detected." : "No risks were flagged.");
+      return h("p", "rv-empty", layer === 2 ? "No change to behaviour, data or interfaces was detected." : "No risks were flagged.");
     }
-    return h("ul", "yr-flist", ...list.map(({ f, i }) => findingEl(f, i)));
+    return h("ul", "rv-flist", ...list.map(({ f, i }) => findingEl(f, i)));
   }
 
   // ---------- layer 4
   function codeLine(m: Merge, path: string, hid: number, i: number, l: { t: string; text: string; n: number }): HTMLElement {
     const ref = `${m.task}|${path}|${hid}:${i}`;
-    const row = h("div", "yr-line");
+    const row = h("div", "rv-line");
     row.dataset.t = l.t;
-    const sign = l.t === "add" ? "+" : l.t === "del" ? "−" : " ";
-    const b = btn("+", "yr-lb", () => {
+    const sign = SIGN[l.t] ?? " ";
+    const b = btn("+", "rv-lb", () => {
       open.add(draftKey(4, ref));
       redraw();
     });
     b.setAttribute("aria-label", `Comment on ${path} line ${l.n}`);
-    row.append(h("span", "yr-n", String(l.n)), h("span", "yr-sign", sign), h("code", "yr-code", l.text), b);
+    row.append(h("span", "rv-n", String(l.n)), h("span", "rv-sign", sign), h("code", "rv-code", l.text), b);
     const cs = commentsAt(4, ref);
-    return cs.length ? h("div", "yr-lwrap", row, ...cs) : row;
+    return cs.length > 0 ? h("div", "rv-lwrap", row, ...cs) : row;
   }
 
   function fileEl(m: Merge, f: Merge["files"][number]): HTMLElement {
-    const det = h("details", "yr-file");
+    const det = h("details", "rv-file");
     det.open = true;
-    det.append(h("summary", undefined, h("code", undefined, f.path), h("span", "yr-pm", `+${f.adds} −${f.dels}`)));
+    det.append(h("summary", undefined, h("code", undefined, f.path), h("span", "rv-pm", `+${f.adds} −${f.dels}`)));
     if (!f.hunks) {
-      det.append(h("p", "yr-empty", "The diff for this file was not provided."));
+      det.append(h("p", "rv-empty", "The diff for this file was not provided."));
       return det;
     }
     for (const [hid, hk] of f.hunks.entries()) {
-      det.append(h("div", "yr-hh", hk.header), ...hk.lines.map((l, i) => codeLine(m, f.path, hid, i, l)));
+      det.append(h("div", "rv-hh", hk.header), ...hk.lines.map((l, i) => codeLine(m, f.path, hid, i, l)));
     }
     return det;
   }
@@ -330,21 +383,27 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
     const task = view.tasks.find((t) => t.key === m.task);
     const lines = m.files.reduce((n, f) => n + f.adds + f.dels, 0);
     const big = lines > COLLAPSE_AT && !expanded.has(m.task);
-    const g = h("section", "yr-group");
+    const g = h("section", "rv-group");
     g.dataset.changed = String(Boolean(m.changed));
     const head = h(
       "header",
-      "yr-ghead",
+      "rv-ghead",
       h("b", undefined, task?.title ?? (m.task === "integration" ? "Merge fixes" : m.task)),
-      h("span", "yr-gmeta", `${m.task} · ${plural(m.files.length, "file")} · +${m.files.reduce((n, f) => n + f.adds, 0)} −${m.files.reduce((n, f) => n + f.dels, 0)} · ${m.merge_sha.slice(0, 7)}`),
-      m.changed && h("span", "yr-new", "changed since your last look"),
+      h(
+        "span",
+        "rv-gmeta",
+        `${m.task} · ${plural(m.files.length, "file")} · +${m.files.reduce((n, f) => n + f.adds, 0)} −${m.files.reduce((n, f) => n + f.dels, 0)} · ${m.merge_sha.slice(0, 7)}`,
+      ),
+      m.changed && h("span", "rv-new", "changed since your last look"),
     );
     g.append(head);
     if (big) {
-      g.append(btn(`Show the code (${plural(lines, "changed line")})`, "yr-b", () => {
-        expanded.add(m.task);
-        redraw();
-      }));
+      g.append(
+        btn(`Show the code (${plural(lines, "changed line")})`, "rv-b", () => {
+          expanded.add(m.task);
+          redraw();
+        }),
+      );
     } else {
       g.append(...m.files.map((f) => fileEl(m, f)));
     }
@@ -355,23 +414,16 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
   function bar(): HTMLElement {
     const s = standing(view);
     const why = blockers(view);
-    const el = h("div", "yr-bar");
+    const el = h("div", "rv-bar");
     el.dataset.ok = String(why.length === 0);
-    const chips = [
-      h("span", "yr-sum", `${s.proven} of ${s.total} proven`),
-      s.stale > 0 && h("span", "yr-pill bad", `${s.stale} out of date`),
-      s.unproven > 0 && h("span", "yr-pill bad", `${s.unproven} not proven`),
-      s.failed > 0 && h("span", "yr-pill bad", `${s.failed} failed`),
-      s.look > 0 && h("span", "yr-pill warn", `${s.look} need your look`),
-      s.waived > 0 && h("span", "yr-pill mut", `${s.waived} waived`),
-    ];
-    const accept = btn("Accept", "yr-b primary", () => opts.onIntent({ kind: "accept" }), why.length > 0);
-    accept.title = why.length ? why.join("; ") : "Accept the feature; you merge it on GitHub";
+    const chips = chipsOf(s);
+    const accept = btn("Accept", "rv-b primary", () => opts.onIntent({ kind: "accept" }), why.length > 0);
+    accept.title = why.length > 0 ? why.join("; ") : "Accept the feature; you merge it on GitHub";
     const comments = view.review?.comments.length ?? 0;
-    const send = btn(`Send back${comments ? ` (${comments})` : ""}`, "yr-b", () => opts.onIntent({ kind: "send_back" }), comments === 0);
-    el.append(h("div", "yr-chips", ...chips), h("div", "yr-row", send, accept));
-    if (why.length) {
-      el.append(h("div", "yr-why-no", `Cannot accept: ${why.join("; ")}.`));
+    const send = btn(`Send back${comments ? ` (${comments})` : ""}`, "rv-b", () => opts.onIntent({ kind: "send_back" }), comments === 0);
+    el.append(h("div", "rv-chips", ...chips), h("div", "rv-row", send, accept));
+    if (why.length > 0) {
+      el.append(h("div", "rv-why-no", `Cannot accept: ${why.join("; ")}.`));
     }
     return el;
   }
@@ -381,18 +433,18 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
     if (bad.length === 0) {
       return undefined;
     }
-    const a = h("div", "yr-alert", h("b", undefined, `${plural(bad.length, "promise")} cannot be trusted yet: `));
+    const a = h("div", "rv-alert", h("b", undefined, `${plural(bad.length, "promise")} cannot be trusted yet: `));
     a.setAttribute("role", "alert");
     for (const p of bad) {
       const l = h("a", undefined, `${p.id} ${STATE_TEXT[pointState(view, p)].toLowerCase()}`);
-      l.href = `#yr-${p.id}`;
+      l.href = `#rv-${p.id}`;
       a.append(l, " ");
     }
     return a;
   }
 
   function section(n: number, title: string, hint: string, body: HTMLElement | HTMLElement[]): HTMLElement {
-    const sec = h("section", "yr-layer", h("h2", undefined, h("span", "yr-ln", String(n)), title, h("small", undefined, hint)));
+    const sec = h("section", "rv-layer", h("h2", undefined, h("span", "rv-ln", String(n)), title, h("small", undefined, hint)));
     sec.append(...(Array.isArray(body) ? body : [body]));
     return sec;
   }
@@ -401,18 +453,22 @@ export function review(root: HTMLElement, opts: ReviewOptions): Review {
     const ids = view.merges.map((m) => m.task);
     const gaps = standing(view).gaps;
     const code: HTMLElement[] = [
-      ...(gaps.length ? [h("div", "yr-alert", h("b", undefined, "Part of the diff is missing. "), `Check: ${gaps.join(", ")}.`)] : []),
+      ...(gaps.length > 0 ? [h("div", "rv-alert", h("b", undefined, "Part of the diff is missing. "), `Check: ${gaps.join(", ")}.`)] : []),
       ...view.merges.map(groupEl),
     ];
     if (ids.length === 0) {
-      code.push(h("p", "yr-empty", "Nothing was merged."));
+      code.push(h("p", "rv-empty", "Nothing was merged."));
     }
     const reviewer = view.findings.filter((f) => f.source === "reviewer").length;
     const top = h(
       "header",
-      "yr-top",
+      "rv-top",
       h("h1", undefined, view.title),
-      h("p", "yr-meta", `${view.id} · tip ${view.tip.slice(0, 7)} on ${view.base.slice(0, 7)} · spec revision ${view.spec.revision}${reviewer ? ` · ${plural(reviewer, "reviewer note")}` : ""}`),
+      h(
+        "p",
+        "rv-meta",
+        `${view.id} · tip ${view.tip.slice(0, 7)} on ${view.base.slice(0, 7)} · spec revision ${view.spec.revision}${reviewer ? ` · ${plural(reviewer, "reviewer note")}` : ""}`,
+      ),
     );
     root.replaceChildren(
       top,

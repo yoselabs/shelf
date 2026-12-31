@@ -49,7 +49,7 @@ test("a waiver with his text settles a promise, a look proof needs his look", ()
   v.review = { comments: [], waivers: [{ point: "A4", text: "no history to test", at: 1 }] };
   expect(pointState(v, point(v, "A4"))).toBe("waived");
   const w = ready();
-  w.evidence.items[1] = { ...w.evidence.items[1]!, status: "needs_look" };
+  w.evidence.items = w.evidence.items.map((i) => (i.id === "E2" ? { ...i, status: "needs_look" as const } : i));
   expect(pointState(w, point(w, "A2"))).toBe("look");
 });
 
@@ -59,7 +59,7 @@ test("accept is blocked, in words, while a promise is not proven", () => {
   const { el } = mount(v);
   const accept = [...el.querySelectorAll("button")].find((b) => b.textContent === "Accept");
   expect(accept?.disabled).toBe(true);
-  expect(el.querySelector(".yr-why-no")?.textContent).toContain("not proven");
+  expect(el.querySelector(".rv-why-no")?.textContent).toContain("not proven");
   expect(el.querySelector('[role="alert"]')?.textContent).toContain("A3 out of date");
   expect(el.querySelector('[role="alert"]')?.textContent).toContain("A4 not proven");
 });
@@ -101,7 +101,7 @@ test("a waiver cannot be sent without a reason", () => {
   [...el.querySelectorAll("button")].find((b) => b.textContent?.startsWith("Waive"))?.click();
   [...el.querySelectorAll("button")].find((b) => b.textContent === "Waive")?.click();
   expect(onIntent).not.toHaveBeenCalled();
-  const ta = el.querySelector<HTMLTextAreaElement>("#yr-A3 textarea") ?? el.querySelector<HTMLTextAreaElement>("textarea");
+  const ta = el.querySelector<HTMLTextAreaElement>("#rv-A3 textarea") ?? el.querySelector<HTMLTextAreaElement>("textarea");
   if (!ta) {
     throw new Error("no box");
   }
@@ -114,15 +114,15 @@ test("a waiver cannot be sent without a reason", () => {
 test("a comment on a line of code is anchored to that line and typing survives an update", () => {
   const onIntent = vi.fn();
   const { el, r } = mount(ready(), onIntent);
-  el.querySelector<HTMLButtonElement>(".yr-lb")?.click();
-  const ta = el.querySelector<HTMLTextAreaElement>(".yr-lwrap textarea");
+  el.querySelector<HTMLButtonElement>(".rv-lb")?.click();
+  const ta = el.querySelector<HTMLTextAreaElement>(".rv-lwrap textarea");
   if (!ta) {
     throw new Error("no box");
   }
   ta.value = "why a list?";
   ta.dispatchEvent(new Event("input"));
   r.update(ready());
-  expect(el.querySelector<HTMLTextAreaElement>(".yr-lwrap textarea")?.value).toBe("why a list?");
+  expect(el.querySelector<HTMLTextAreaElement>(".rv-lwrap textarea")?.value).toBe("why a list?");
   [...el.querySelectorAll("button")].find((b) => b.textContent === "Add comment")?.click();
   expect(onIntent).toHaveBeenCalledWith(expect.objectContaining({ kind: "comment", layer: 4, type: "fix", text: "why a list?" }));
 });
@@ -132,13 +132,13 @@ test("pictures carry their label as alt text and cases switch", () => {
   const imgs = [...el.querySelectorAll("img")];
   expect(imgs.length).toBeGreaterThan(0);
   expect(imgs.every((i) => i.alt.length > 0)).toBe(true);
-  [...el.querySelectorAll<HTMLButtonElement>(".yr-case")].find((b) => b.textContent === "phone")?.click();
+  [...el.querySelectorAll<HTMLButtonElement>(".rv-case")].find((b) => b.textContent === "phone")?.click();
   expect(el.querySelector("img")?.alt).toContain("Phone");
 });
 
 test("layer 3 lists the highest risk first and large groups start collapsed", () => {
   const { el } = mount(ready());
-  const tags = [...el.querySelectorAll(".yr-layer:nth-of-type(3) .yr-tag")].map((t) => t.textContent);
+  const tags = [...el.querySelectorAll(".rv-layer:nth-of-type(3) .rv-tag")].map((t) => t.textContent);
   expect(tags.length).toBeGreaterThan(0);
   expect(tags.slice(0, 3)).toEqual(["HIGH", "MEDIUM", "LOW"]);
   const v = ready();

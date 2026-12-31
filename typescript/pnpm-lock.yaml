@@ -8,6 +8,8 @@ overrides:
   '@shelf/ui-contract': workspace:*
   '@shelf/ui-briefing': workspace:*
   '@shelf/ui-hold': workspace:*
+  '@shelf/ui-feature': workspace:*
+  '@shelf/ui-review': workspace:*
 
 importers:
 
@@ -155,6 +157,9 @@ importers:
       '@shelf/ui-cost':
         specifier: workspace:*
         version: link:../cost
+      '@shelf/ui-feature':
+        specifier: workspace:*
+        version: link:../feature
       '@shelf/ui-floor':
         specifier: workspace:*
         version: link:../floor
@@ -164,6 +169,9 @@ importers:
       '@shelf/ui-landing':
         specifier: workspace:*
         version: link:../landing
+      '@shelf/ui-review':
+        specifier: workspace:*
+        version: link:../review
       '@shelf/ui-stages':
         specifier: workspace:*
         version: link:../stages
@@ -195,6 +203,22 @@ importers:
       typescript:
         specifier: ^5.7.0
         version: 5.9.3
+
+  feature:
+    dependencies:
+      '@shelf/ui-contract':
+        specifier: workspace:*
+        version: link:../contract
+    devDependencies:
+      jsdom:
+        specifier: ^31.3.0
+        version: 31.3.0
+      typescript:
+        specifier: ^5.7.0
+        version: 5.9.3
+      vitest:
+        specifier: ^5.1.2
+        version: 5.1.2(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@7.3.8(jiti@2.7.0)(yaml@2.9.1))
 
   floor:
     dependencies:

@@ -3,23 +3,35 @@ import type { EvidenceArtifact, EvidenceItem, FeatureView, Hunk } from "@shelf/u
 const svg = (body: string, w: number, h: number): string =>
   `data:image/svg+xml;utf8,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="system-ui,sans-serif" font-size="13">${body}</svg>`)}`;
 
+function rowSvg(y: number, w: number, label: [string, string], badge: boolean, phone: boolean): string {
+  const [t, c] = label;
+  const name = phone ? t.slice(0, 15) : t;
+  const pill = badge
+    ? `<rect x="${w - 112}" y="${y + 24}" width="98" height="17" rx="8" fill="#b26a00"/><text x="${w - 104}" y="${y + 37}" fill="#fff" font-size="11">2.4× usual cost</text>`
+    : "";
+  return `<rect x="10" y="${y}" width="${w - 20}" height="46" rx="6" fill="#fff" stroke="#dfe2e8"/><text x="22" y="${y + 20}" fill="#1d2230">${name}</text><text x="22" y="${y + 37}" fill="#69708a">${c}</text>${pill}`;
+}
+
+const RUNS: [string, string][] = [
+  ["T-101 outbox retry cap", "$0.42"],
+  ["T-102 gate summary parser", "$3.10"],
+  ["T-103 spell check", "$0.18"],
+];
+
 /** A drawn stand-in for a screenshot of the run board: `badge` adds the new badge to the second run. */
 function boardPicture(opts: { badge: boolean; empty?: boolean; phone?: boolean }): string {
-  const w = opts.phone ? 220 : 420;
-  const rows = opts.empty ? [] : [["T-101 outbox retry cap", "$0.42"], ["T-102 gate summary parser", "$3.10"], ["T-103 spell check", "$0.18"]];
-  let y = 54;
-  let body = `<rect width="${w}" height="${opts.phone ? 300 : 230}" fill="#f4f5f8"/><text x="14" y="30" font-weight="700" fill="#1d2230">Running</text>`;
+  const phone = Boolean(opts.phone);
+  const w = phone ? 220 : 420;
+  const h = phone ? 300 : 230;
+  let body = `<rect width="${w}" height="${h}" fill="#f4f5f8"/><text x="14" y="30" font-weight="700" fill="#1d2230">Running</text>`;
+  const rows = opts.empty ? [] : RUNS;
   if (rows.length === 0) {
-    body += `<text x="14" y="${y + 24}" fill="#69708a">No runs yet</text>`;
+    body += `<text x="14" y="78" fill="#69708a">No runs yet</text>`;
   }
-  for (const [i, [t = "", c = ""]] of rows.entries()) {
-    body += `<rect x="10" y="${y}" width="${w - 20}" height="46" rx="6" fill="#fff" stroke="#dfe2e8"/><text x="22" y="${y + 20}" fill="#1d2230">${opts.phone ? t.slice(0, 15) : t}</text><text x="22" y="${y + 37}" fill="#69708a">${c}</text>`;
-    if (opts.badge && i === 1) {
-      body += `<rect x="${w - 112}" y="${y + 24}" width="98" height="17" rx="8" fill="#b26a00"/><text x="${w - 104}" y="${y + 37}" fill="#fff" font-size="11">2.4× usual cost</text>`;
-    }
-    y += 54;
-  }
-  return svg(body, w, opts.phone ? 300 : 230);
+  rows.forEach((r, i) => {
+    body += rowSvg(54 + i * 54, w, r, opts.badge && i === 1, phone);
+  });
+  return svg(body, w, h);
 }
 
 const shot = (label: string, role: EvidenceArtifact["role"], pic: string, c?: string, viewport?: string): EvidenceArtifact => ({
@@ -73,11 +85,13 @@ const a3: EvidenceItem = {
   artifacts: [{ path: "A3/out.txt", mime: "text/plain", role: "after", text: "cost.badge_ratio = 2.0", label: "Command output" }],
 };
 
+const KIND: Record<string, "add" | "del"> = { "+": "add", "-": "del" };
+
 const hunk = (header: string, spec: string[]): Hunk => ({
   header,
   lines: spec.map((s, i) => {
-    const t = s.startsWith("+") ? "add" : s.startsWith("-") ? "del" : "ctx";
-    return { t, text: t === "ctx" ? s.slice(1) : s.slice(1), n: 10 + i };
+    const t = KIND[s.charAt(0)] ?? "ctx";
+    return { t, text: s.slice(1), n: 10 + i };
   }),
 });
 
@@ -90,10 +104,22 @@ export const reviewFixture: FeatureView = {
   spec: {
     revision: 3,
     points: [
-      { id: "A1", text: "A run card shows a badge when its cost is at least twice the median of the last ten runs.", proof_kind: "screenshot", status: "proven", evidence: ["E1"] },
+      {
+        id: "A1",
+        text: "A run card shows a badge when its cost is at least twice the median of the last ten runs.",
+        proof_kind: "screenshot",
+        status: "proven",
+        evidence: ["E1"],
+      },
       { id: "A2", text: "The badge opens the costliest step of that run.", proof_kind: "test", status: "proven", evidence: ["E2"] },
       { id: "A3", text: "The threshold is a setting, not a constant.", proof_kind: "command", status: "stale", evidence: ["E3"] },
-      { id: "A4", text: "A run with fewer than five runs of history never gets a badge.", proof_kind: "test", status: "unproven", evidence: [] },
+      {
+        id: "A4",
+        text: "A run with fewer than five runs of history never gets a badge.",
+        proof_kind: "test",
+        status: "unproven",
+        evidence: [],
+      },
     ],
   },
   tasks: [
@@ -128,7 +154,18 @@ export const reviewFixture: FeatureView = {
             ]),
           ],
         },
-        { path: "tests/serve/test_cost_ratio.py", adds: 3, dels: 0, hunks: [hunk("@@ new file", ["+def test_no_badge_without_history():", "+    assert cost_ratio(3.0, [1.0] * 4, 10, 5) is None", "+    assert cost_ratio(3.0, [1.0] * 5, 10, 5) == 3.0"])] },
+        {
+          path: "tests/serve/test_cost_ratio.py",
+          adds: 3,
+          dels: 0,
+          hunks: [
+            hunk("@@ new file", [
+              "+def test_no_badge_without_history():",
+              "+    assert cost_ratio(3.0, [1.0] * 4, 10, 5) is None",
+              "+    assert cost_ratio(3.0, [1.0] * 5, 10, 5) == 3.0",
+            ]),
+          ],
+        },
       ],
     },
     {
@@ -141,9 +178,24 @@ export const reviewFixture: FeatureView = {
           path: "typescript/board/src/index.ts",
           adds: 4,
           dels: 0,
-          hunks: [hunk("@@ function metaEl", [" const parts = [c.id, c.slot];", "+if (c.costly) {", "+  parts.push(badgeText(c.costRatio));", "+}", "+m.dataset.costly = String(Boolean(c.costly));"])],
+          hunks: [
+            hunk("@@ function metaEl", [
+              " const parts = [c.id, c.slot];",
+              "+if (c.costly) {",
+              "+  parts.push(badgeText(c.costRatio));",
+              "+}",
+              "+m.dataset.costly = String(Boolean(c.costly));",
+            ]),
+          ],
         },
-        { path: "typescript/board/src/board.css", adds: 5, dels: 0, hunks: [hunk("@@ .yb-meta", ["+.yb-badge {", "+  background: var(--yose-warn);", "+  border-radius: 8px;", "+  padding: 0 6px;", "+}"])] },
+        {
+          path: "typescript/board/src/board.css",
+          adds: 5,
+          dels: 0,
+          hunks: [
+            hunk("@@ .yb-meta", ["+.yb-badge {", "+  background: var(--yose-warn);", "+  border-radius: 8px;", "+  padding: 0 6px;", "+}"]),
+          ],
+        },
       ],
     },
     {
@@ -155,12 +207,56 @@ export const reviewFixture: FeatureView = {
   ],
   evidence: { tip: "9f3c2e1", items: [a1, a2, a3] },
   findings: [
-    { source: "signal", layer: 2, kind: "behavior", text: "Run cards now show a badge when cost is at least twice the median.", why: "board card output changed", file: "typescript/board/src/index.ts" },
-    { source: "signal", layer: 2, kind: "data", text: "The snapshot carries cost_ratio per run (a number or null).", why: "snapshot schema changed", file: "src/yosefactory/serve/model.py" },
-    { source: "signal", layer: 2, kind: "interface", text: "New setting cost.badge_ratio in yose.toml, default 2.0.", why: "config surface changed", file: "yose.toml" },
-    { source: "reviewer", layer: 3, level: "high", text: "A run that fails early is cheap, so it never gets a badge, though it may be the most wasteful.", why: "ratio looks at cost only, not at cost per useful step", file: "src/yosefactory/serve/model.py", line: 14 },
-    { source: "signal", layer: 3, level: "medium", text: "Median of an unsorted slice: window is the last ten by position, not by finish time.", why: "ordering of history is not checked", file: "src/yosefactory/serve/model.py", line: 21 },
-    { source: "reviewer", layer: 3, level: "low", text: "Badge colour reuses the warning token and may clash with the stuck marker.", why: "same colour, different meaning", file: "typescript/board/src/board.css" },
+    {
+      source: "signal",
+      layer: 2,
+      kind: "behavior",
+      text: "Run cards now show a badge when cost is at least twice the median.",
+      why: "board card output changed",
+      file: "typescript/board/src/index.ts",
+    },
+    {
+      source: "signal",
+      layer: 2,
+      kind: "data",
+      text: "The snapshot carries cost_ratio per run (a number or null).",
+      why: "snapshot schema changed",
+      file: "src/yosefactory/serve/model.py",
+    },
+    {
+      source: "signal",
+      layer: 2,
+      kind: "interface",
+      text: "New setting cost.badge_ratio in yose.toml, default 2.0.",
+      why: "config surface changed",
+      file: "yose.toml",
+    },
+    {
+      source: "reviewer",
+      layer: 3,
+      level: "high",
+      text: "A run that fails early is cheap, so it never gets a badge, though it may be the most wasteful.",
+      why: "ratio looks at cost only, not at cost per useful step",
+      file: "src/yosefactory/serve/model.py",
+      line: 14,
+    },
+    {
+      source: "signal",
+      layer: 3,
+      level: "medium",
+      text: "Median of an unsorted slice: window is the last ten by position, not by finish time.",
+      why: "ordering of history is not checked",
+      file: "src/yosefactory/serve/model.py",
+      line: 21,
+    },
+    {
+      source: "reviewer",
+      layer: 3,
+      level: "low",
+      text: "Badge colour reuses the warning token and may clash with the stuck marker.",
+      why: "same colour, different meaning",
+      file: "typescript/board/src/board.css",
+    },
   ],
   review: { comments: [], waivers: [] },
 };
