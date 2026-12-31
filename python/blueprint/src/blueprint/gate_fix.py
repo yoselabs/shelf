@@ -1,9 +1,10 @@
 from __future__ import annotations
 
 import hashlib
-import subprocess
 import sys
 from typing import TYPE_CHECKING
+
+import stream_proc
 
 from blueprint import code_files, comment_sources, docstring_consumption, gate_py, protected, toolchain
 
@@ -19,7 +20,7 @@ def _digests(repo: Path, files: list[str]) -> dict[str, str]:
 
 def _ruff_pass(repo: Path, verb: list[str], files: list[str]) -> int:
     cmd = [*toolchain.for_stack("python").argv("ruff", repo), *verb, "--no-force-exclude", *files]
-    return subprocess.run(cmd, cwd=repo, check=False, timeout=_TIMEOUT).returncode
+    return stream_proc.completed(cmd, cwd=repo, check=False, timeout=_TIMEOUT).returncode
 
 
 def _has_base(repo: Path) -> bool:

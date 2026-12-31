@@ -1,3 +1,0 @@
-- Fail a suite with test files when pytest selects zero tests across all lanes, including deselection by addopts or collection hooks; report the suite and withhold its receipt.
-- Preserve empty lanes, suites without test files, cached suites and fail-fast cut-offs. Duration markers remain inert and their tests still run.
-- Explicit manual --pytest-args selection may match nothing without earning a suite receipt; managed receipt runs still reject emptied suites.

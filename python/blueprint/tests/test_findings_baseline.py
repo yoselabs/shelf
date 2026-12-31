@@ -14,6 +14,7 @@ from blueprint.testing import run_cli
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from python.blueprint.tests.apply_plan_support import audit_checks
+from stream_proc.testing import popen_from_run
 
 from blueprint import approvals, findings, floor, floor_adoption, gate_py, node_lint, render
 
@@ -241,6 +242,7 @@ def test_empty_authored_file_lists_never_check_the_directory(
         pytest.fail("an empty file list must not start a tool")
 
     monkeypatch.setattr(subprocess, "run", unexpected_tool)
+    monkeypatch.setattr(subprocess, "Popen", popen_from_run(unexpected_tool))
     found = (
         findings.ruff(repo.root, repo.root, targets)
         if tool == "ruff"

@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint.model import FixedBy, Profile, Verdict
 from blueprint.tally import Row, Run
+from stream_proc.testing import popen_from_run
 
 from blueprint import plan, upgrade, upgrade_steps
 
@@ -141,7 +142,7 @@ def test_upgrade_default_process_is_bounded_and_scrubs_git(monkeypatch: pytest.M
         return subprocess.CompletedProcess(argv, 0)
 
     monkeypatch.setattr(upgrade_steps.subprocess, "run", fake_subprocess)
-    monkeypatch.setattr(upgrade_steps.subprocess, "Popen", fake_subprocess)
+    monkeypatch.setattr(upgrade_steps.subprocess, "Popen", popen_from_run(fake_subprocess))
     upgrade_steps.run_process(("uv", "lock"), cwd=tmp_path, env={"GIT_DIR": "bad", "PATH": "/tools"})
     assert calls == [
         (
@@ -151,7 +152,6 @@ def test_upgrade_default_process_is_bounded_and_scrubs_git(monkeypatch: pytest.M
                 "env": {"PATH": "/tools"},
                 "check": False,
                 "capture_output": True,
-                "text": True,
                 "timeout": 300,
             },
         )

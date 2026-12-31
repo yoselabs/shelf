@@ -468,7 +468,7 @@ def main(argv: Sequence[str] | None = None) -> int:
 
     if args.starter:
         with replay_scratch.scratch() as scratch, candidate(SHELF, args.ref, Path(scratch) / "shelf") as found:
-            env = redirect_env(Path(scratch) / "xdg", found.path)
+            env = starter_trial.build_env(os.environ, redirect_env(Path(scratch) / "xdg", found.path))
             env["MISE_TRUSTED_CONFIG_PATHS"] = str(found.path)
             starter_trial.run(Path(scratch) / "new-python", real_commands().engine(found), env)
 

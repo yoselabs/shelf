@@ -12,6 +12,7 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint.model import REGISTRY, passing
 from blueprint.testing import Repo
+from stream_proc.testing import popen_from_run
 
 from blueprint import runner, status
 
@@ -55,6 +56,7 @@ def fake_the_cli_tools(repo: Repo, patch: pytest.MonkeyPatch) -> None:
         patch.setenv(name, repo.env[name])
     patch.setenv("MISE_TRUSTED_CONFIG_PATHS", str(repo.root.parent.resolve()))
     patch.setattr(subprocess, "run", _fake_install_commands(subprocess.run))
+    patch.setattr(subprocess, "Popen", popen_from_run(_fake_install_commands(subprocess.run)))
 
 
 @contextmanager

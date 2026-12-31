@@ -47,6 +47,8 @@ def _part_import_findings(sources: Sources, selected: set[str]) -> dict[Key, tup
         other = _destination(sources, imported)
         if owner is None or other is None or owner == other or imported.path not in selected:
             continue
+        if not (other.web or other.contracts):
+            continue
         if imported.specifier == f"{other.name}/contract" and other.contracts and imported.type_only:
             continue
         key = RULES[0], imported.path

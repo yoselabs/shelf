@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import copy
 import json
-import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
+import stream_proc
+
+from blueprint import projects
 from blueprint.compose_pins import tracked
 from blueprint.config_at import as_table
 from blueprint.dockerfile_stages import stages
@@ -32,7 +34,7 @@ def table(value: object) -> Document:
 def parse(repo: Path, files: list[str], conftest: str = "conftest") -> dict[str, Document]:
     if not files:
         return {}
-    done = subprocess.run([conftest, "parse", "--combine", *files], cwd=repo, capture_output=True, text=True, check=True, timeout=30)
+    done = stream_proc.completed_text([conftest, "parse", "--combine", *files], cwd=repo, capture_output=True, check=True, timeout=30)
     return {str(row["path"]): table(row["contents"]) for row in json.loads(done.stdout)}
 
 
@@ -131,7 +133,17 @@ def own_dockerfile(repo: Path, path: str, name: str, service: Document, document
         if candidate.is_file():
             target = next((s.name for s in stages(candidate) if s.name.lower() == name.lower()), "")
             return candidate.resolve(), target
-    return None
+    return _beside_its_service(repo, name) if Path(path).parent == Path("deploy") else None
+
+
+def _beside_its_service(repo: Path, name: str) -> tuple[Path, str] | None:
+    beside = [repo / p.folder / "Dockerfile" for p in projects.discover(repo)]
+    found = [f for f in beside if f.is_file()]
+    chosen = [f for f in found if f.parent.name == name] or found
+    if len(chosen) != 1:
+        return None
+    target = next((s.name for s in stages(chosen[0]) if s.name.lower() == name.lower()), "")
+    return chosen[0].resolve(), target
 
 
 def one_shots(doc: Document) -> set[str]:

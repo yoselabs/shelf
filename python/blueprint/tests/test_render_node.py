@@ -268,7 +268,7 @@ def test_a_module_two_folders_deep_points_the_audit_at_the_repo_root(repo: Repo)
     assert "    uv run python -I -m blueprint.node_audit --repo ../..\n" in render.parts(repo.root)[".config/blueprint/modules/ui.just"]
 
 
-def test_dep_audit_reruns_only_when_the_lock_the_manifest_or_the_exceptions_change(repo: Repo) -> None:
+def test_dep_audit_declares_the_lock_the_manifest_and_the_exceptions(repo: Repo) -> None:
     _node(repo)
     inputs = tomllib.loads(render.parts(repo.root)[render.INPUTS_PART])["ui::dep-audit"]
     assert inputs == [

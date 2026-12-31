@@ -2,9 +2,22 @@
 
 AI-facing only: one line per contract-shape change, arrow notation.
 
-## 0.22.1
+## 0.23.1
 
 - A gate slot whose holder, and a queue ticket whose owner, was recorded from another pid namespace (a sandboxed gate) is no longer judged gone by its pid; tickets gain `ns` (needs process-lock 0.9.0).
+
+## 0.23.0
+
+- Send tag-only pushes with both local and remote refs under refs/tags/ to the tag checker. Skip deletions; gate every other
+  nonbranch update, including refs/dolt/*, on HEAD, regardless of its object. Task pushes use Dolt's own bare cache repo,
+  which has no hooks and never reaches this hook.
+- Reuse commit-tree receipts from the repository's shared receipts file regardless of checkout dirt. Rerun always steps for
+  receipted HEAD pushes; refuse non-HEAD branch commits unless already passed and no always steps exist.
+- Require a clean checkout only for unjudged HEAD commits. Refuse unjudged non-HEAD commits with exact worktree, check and push
+  commands; dirty refusals name paths and quote commit and move commands without suggesting stash or discarding work.
+- Blueprint's existing gate-runner hook inherits the change on upgrade; everyday just check gains no work.
+
+- The number of test workers (`PYTEST_XDIST_AUTO_NUM_WORKERS`, `-n` in `PYTEST_ADDOPTS`) no longer expires a saved pass, so a push after a green check reuses it whether or not the variable is set on both.
 
 ## 0.22.0
 

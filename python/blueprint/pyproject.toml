@@ -1,6 +1,6 @@
 [project]
 name = "blueprint"
-version = "0.55.0"
+version = "0.56.0"
 description = "The check engine behind the shelf's blueprint skill: detects what a repository is, runs every applicable checkpoint in one process, and reports a verdict, evidence and remediation per checkpoint."
 readme = "README.md"
 authors = [{ name = "yoselabs" }]
@@ -8,13 +8,14 @@ requires-python = ">=3.12"
 license = "Apache-2.0"
 
 dependencies = [
-    "any-knowledge>=0.11.0,<1",
+    "any-knowledge>=0.12.0,<1",
     "ast-grep-cli==0.51.4",
     "child-env>=0.5.0,<1",
     "content-digest>=0.4.0,<1",
-    "gate-runner>=0.22.0,<1",
-    "gate-runner-python>=0.11.0,<1",
+    "gate-runner>=0.23.0,<1",
+    "gate-runner-python>=0.12.0,<1",
     "grimp>=3.14,<4",
+    "stream-proc>=0.25.0,<1",
 ]  # the agent-doc templates: located with find_spec (template.py), never imported
 
 [project.scripts]
@@ -26,6 +27,7 @@ child-env = { workspace = true }
 content-digest = { workspace = true }
 gate-runner = { workspace = true }
 gate-runner-python = { workspace = true }
+stream-proc = { workspace = true }
 
 [tool.deptry.per_rule_ignores]
 DEP002 = ["any-knowledge", "ast-grep-cli"]  # located with find_spec or run as a program, not imported

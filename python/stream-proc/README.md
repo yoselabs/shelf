@@ -1,5 +1,15 @@
 # stream-proc
 
+`completed_text(argv, timeout=300, capture_output=True)` returns a standard
+`subprocess.CompletedProcess`. It accepts subprocess stdio, environment, working directory,
+input and exit checking arguments. A timeout raises `subprocess.TimeoutExpired`; an interrupt
+propagates after stopping the descendant tree, including descendants in other sessions.
+Captured and inherited output retain subprocess semantics. Cleanup failures are raised together
+with the original failure.
+`completed` preserves captured bytes; `completed_text` decodes captured output as text.
+In the main thread, a default SIGTERM handler becomes `SystemExit(128 + SIGTERM)` during the call,
+so termination also stops the tree. The previous handler is restored on exit; custom and ignored handlers stay in place.
+
 **Stop caring how a child is run, watched and killed.** One call runs a child in a session of its
 own, hands you its stdout and stderr lines as they come, and leaves nothing of it running. Stdlib
 only (`ctypes` on macOS), POSIX.

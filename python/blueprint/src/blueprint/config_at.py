@@ -9,6 +9,9 @@ from functools import lru_cache
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
+from blueprint import listing
+from blueprint.model_walk import listed_once
+
 if TYPE_CHECKING:
     from collections.abc import Iterable
 
@@ -22,8 +25,11 @@ def git_lines(repo: Path, *args: str) -> list[str]:
 
 
 def files_under(repo: Path, folder: str, suffixes: tuple[str, ...]) -> list[str]:
-    listed = git_lines(repo, "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *([] if folder == "." else [folder]))
-    return sorted({p for p in listed if p.endswith(suffixes) and (repo / p).is_file()})
+    found = listed_once(repo, lambda: listing.read(repo))
+    visible = () if found is None else found.visible
+    return sorted(
+        p for p in visible if (folder in {".", p} or p.startswith(f"{folder}/")) and p.endswith(suffixes) and (repo / p).is_file()
+    )
 
 
 def grep(repo: Path, pattern: str, folder: str, suffixes: tuple[str, ...]) -> list[str]:

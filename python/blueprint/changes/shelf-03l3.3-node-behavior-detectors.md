@@ -1,2 +1,0 @@
-- Node design detection adds swallowed errors, boolean behavior parameters, fixed test waits and helpers copied across files, using the existing ast-grep scan.
-- Copied-helper detection excludes generated headers and direct test-case callbacks, and reports nested copies only when they have partners beyond the enclosing copy.
