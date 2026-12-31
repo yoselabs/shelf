@@ -371,4 +371,12 @@
       border-left: var(--k-stripe) solid CanvasText;
     }
   }
+  .k-wide-only {
+    display: none;
+  }
+  @media (min-width: 900px) {
+    .k-wide-only {
+      display: block;
+    }
+  }
 }

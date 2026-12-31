@@ -27,6 +27,7 @@
     "./words": "./src/words.ts",
     "./log": "./src/log.ts",
     "./limits": "./src/limits.ts",
-    "./*": "./src/*.tsx"
+    "./*": "./src/*.tsx",
+    "./gate": "./src/gate.ts"
   }
 }
