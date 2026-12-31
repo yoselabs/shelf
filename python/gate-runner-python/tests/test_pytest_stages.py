@@ -299,6 +299,75 @@ def test_failed_ids_survive_the_stage_report(project: Callable[..., Path]) -> No
     assert outcome.failed == ("test_b.py::test_b",)
 
 
+@pytest.mark.parametrize("source", ["--collect-only", "--co", "environment", "config"])
+@pytest.mark.parametrize("empty", [False, True])
+def test_collection_only_never_passes_a_suite(project: Callable[..., Path], source: str, *, empty: bool) -> None:
+    root = project(a="" if empty else "def test_ok():\n    pass\n")
+    env = {**os.environ, "PYTEST_ADDOPTS": "", "BLUEPRINT_RELEASE_RETRY": str(root / "retry.json")}
+    extra = (source,) if source.startswith("--") else ()
+    if source == "environment":
+        env["PYTEST_ADDOPTS"] = "--co"
+    if source == "config":
+        (root / "pytest.ini").write_text("[pytest]\naddopts = --collect-only\n")
+    outcome = _run(root, "test_a.py", extra=extra, env=env)
+    assert outcome.ok
+    assert outcome.untrusted == ()
+    assert outcome.passed == ()
+    assert json.loads((root / "retry.json").read_text()) == {}
+
+
+@pytest.mark.parametrize("option", ["--collect-only", "--co"])
+def test_collection_only_writes_no_receipt_and_the_next_run_executes_every_test(
+    project: Callable[..., Path], monkeypatch: pytest.MonkeyPatch, option: str
+) -> None:
+    root = project(a="from pathlib import Path\ndef test_ok():\n    Path('ran').touch()\n")
+    monkeypatch.setenv("BLUEPRINT_RELEASE_RETRY", str(root / "retry.json"))
+    receipts = root / "receipts.json"
+    args = [
+        "test",
+        "--cwd",
+        str(root),
+        "--receipts",
+        str(receipts),
+        "--",
+        sys.executable,
+        "-m",
+        "gate_runner_python",
+        "run",
+        "--workers",
+        "1",
+    ]
+    plan = "test_a.py\tkey\n"
+    assert gate_main([*args, f"--pytest-args={option}"], stdin=io.StringIO(plan)) == 0
+    assert not Receipts(receipts).has("test_a.py", "key")
+    assert not (root / "ran").exists()
+    assert gate_main(args, stdin=io.StringIO(plan)) == 0
+    assert (root / "ran").exists()
+    assert Receipts(receipts).has("test_a.py", "key")
+
+
+@pytest.mark.parametrize("option", ["--collect-only", "--co"])
+def test_collection_only_still_fails_collection_errors(project: Callable[..., Path], option: str) -> None:
+    root = project(a="raise RuntimeError('collection failed')\n")
+    outcome = _run(root, "test_a.py", extra=(option,))
+    assert not outcome.ok
+    assert outcome.passed == ()
+
+
+def test_a_successful_pytest_exit_with_unfinished_tests_is_untrusted(project: Callable[..., Path]) -> None:
+    root = project(a="def test_first():\n    pass\ndef test_later():\n    pass\n")
+    (root / "conftest.py").write_text(
+        "def pytest_runtestloop(session):\n"
+        "    session.items[0].ihook.pytest_runtest_protocol(item=session.items[0], nextitem=None)\n"
+        "    return True\n"
+    )
+    outcome = _run(root, "test_a.py")
+    assert outcome.stages[0].returncode == 0
+    assert not outcome.ok
+    assert outcome.untrusted == ("parallel",)
+    assert outcome.passed == ()
+
+
 def test_release_retry_runs_only_failed_nodes_of_completed_suites(project: Callable[..., Path]) -> None:
     root = project(a="def test_ok():\n    pass\ndef test_bad():\n    assert False\n")
     env = {**os.environ, "PYTEST_DISABLE_PLUGIN_AUTOLOAD": "1", "BLUEPRINT_RELEASE_RETRY": str(root / "retry.json")}

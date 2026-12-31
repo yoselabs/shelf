@@ -1,0 +1,2 @@
+- Accept pytest collection-only runs using pytest's resolved option, including `--collect-only` and `--co`, without awarding suite passes, receipts or selective retry state.
+- Keep collection errors failing and unfinished test execution untrusted.

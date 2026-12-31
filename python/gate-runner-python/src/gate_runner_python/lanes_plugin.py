@@ -190,6 +190,7 @@ class Outcomes:
                     "selected": len(self.selected),
                     "selected_files": sorted(self.selected_files),
                     "complete": not (self.selected - self.finished),
+                    "collect_only": self.config.getoption("collectonly"),
                     "failed": sorted(self.failed),
                     "not_judged": sorted(not_judged),
                     "unfinished": sorted(self.config.stash.get(RETRY_UNFINISHED, set())),
