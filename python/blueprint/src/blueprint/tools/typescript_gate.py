@@ -4,7 +4,7 @@ import posixpath
 import re
 import shlex
 from fnmatch import fnmatchcase
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, override
 
 from blueprint.model_walk import toml_table as as_table
 from blueprint.tools import floor_tsc
@@ -87,11 +87,11 @@ def _propagates_failure(line: str) -> bool:
     return not (line.strip().lstrip("@").startswith("-") or any(c in line for c in (";", "|", "\\", "`", "$")))
 
 
-def _just_calls(body: str, *, floor_only: bool = False) -> list[str]:
+def _just_calls(body: str, accepts: Callable[[str], bool]) -> list[str]:
     return [
         words[1]
         for line in body.splitlines()
-        if re.search(r"\bjust\s", line) and (not floor_only or _propagates_failure(line))
+        if re.search(r"\bjust\s", line) and accepts(line)
         for words in _shell_parts(line)
         if words[:1] == ["just"] and words[1:]
     ]
@@ -108,16 +108,21 @@ def _weakens_floor(args: list[str]) -> bool:
 
 
 class Commands:
-    def __init__(self, read: Callable[[str], str | None], *, floor_only: bool = False, names: Iterable[str] = ()) -> None:
+    def __init__(self, read: Callable[[str], str | None], *, names: Iterable[str] = ()) -> None:
         self.names = tuple(names)
         self.read = read
-        self.floor_only = floor_only
         self.recipes: dict[str, tuple[str, str, str]] = {}
         self.loaded: set[tuple[str, str]] = set()
         self.configs: list[tuple[str, bool, bool]] = []
         self.loose: list[str] = []
         self.files: set[str] = set()
         self.unresolved_files: set[str] = set()
+
+    def accepts_line(self, _line: str) -> bool:
+        return True
+
+    def accepts_arguments(self, _args: list[str]) -> bool:
+        return True
 
     def load(self, file: str, prefix: str = "", cwd: str = ".") -> None:
         if (file, prefix) in self.loaded:
@@ -154,7 +159,7 @@ class Commands:
             seen.add(name)
             cwd, scope, body = self.recipes[name]
             dependencies, _, commands = body.partition("\n")
-            calls = _just_calls(commands, floor_only=self.floor_only)
+            calls = _just_calls(commands, self.accepts_line)
             for token in [*re.findall(r"[\w-]+(?:::[\w-]+)*", dependencies), *calls]:
                 target = scope + token if scope + token in self.recipes else token
                 if target in self.recipes:
@@ -170,7 +175,7 @@ class Commands:
         for line in body.splitlines():
             if not re.search(r"\b(?:tsc|folder-types|js-lint|pnpm|npm|yarn)\b", line):
                 continue
-            if self.floor_only and not _propagates_failure(line):
+            if not self.accepts_line(line):
                 continue
             directory = cwd
             for words in _shell_parts(line):
@@ -191,7 +196,7 @@ class Commands:
         elif step == "js-lint":
             self.loose.append(directory)
         elif (args := _tsc_arguments(words)) is not None:
-            if self.floor_only and _weakens_floor(args):
+            if not self.accepts_arguments(args):
                 return
             if any(arg.partition("=")[0] in _NOT_CHECKING for arg in args):
                 return
@@ -256,3 +261,13 @@ class Commands:
         scripts = as_table(parsed(text).get("scripts")) if text else dict[str, object]()
         if isinstance(script := scripts.get(args[0]), str):
             self.command(directory, script, seen | {(directory, args[0])})
+
+
+class FloorCommands(Commands):
+    @override
+    def accepts_line(self, _line: str) -> bool:
+        return _propagates_failure(_line)
+
+    @override
+    def accepts_arguments(self, _args: list[str]) -> bool:
+        return not _weakens_floor(_args)

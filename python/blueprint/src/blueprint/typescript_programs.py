@@ -13,7 +13,7 @@ from blueprint.projects import fixture_roots
 from blueprint.tools import floor_tsc, typescript_config
 from blueprint.tools import typescript as typescript_tool
 from blueprint.tools.typescript_config import SUFFIXES, Programs
-from blueprint.tools.typescript_gate import Commands
+from blueprint.tools.typescript_gate import Commands, FloorCommands
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable
@@ -26,7 +26,7 @@ RULE = typescript_config.RULE
 RECORD = typescript_config.RECORD
 
 
-def _checked(names: list[str], read: Callable[[str], str | None], commands: Commands) -> set[str]:
+def _program_coverage(names: list[str], read: Callable[[str], str | None], commands: Commands) -> set[str]:
     programs = Programs(names, read, reaches)
     checked = programs.imports(commands.files) | commands.unresolved_files
     for path, build, resolve in commands.configs:
@@ -45,7 +45,7 @@ def _reader(repo: Path) -> Callable[[str], str | None]:
 def checked(repo: Path) -> set[str]:
     names = files_under(repo, ".", ("",))
     read = _reader(repo)
-    commands = Commands(read, floor_only=True, names=names)
+    commands = FloorCommands(read, names=names)
     commands.programs()
     programs = Programs(names, read, reaches)
     covered = set[str]()
@@ -81,7 +81,7 @@ def _measure(repo: Path, names: list[str], read: Callable[[str], str | None]) ->
         return Counter()
     commands = Commands(read, names=names)
     commands.programs()
-    checked = _checked(names, read, commands)
+    checked = _program_coverage(names, read, commands)
     state = tomllib.loads(read(".config/blueprint.toml") or "")
     modules = as_tables(state.get("module"))
     typed = [

@@ -16,6 +16,7 @@ from blueprint import floor_adoption, ratchet, record_history
 
 if TYPE_CHECKING:
     import subprocess
+    from collections.abc import Iterable
     from pathlib import Path
 
     from blueprint.tally import Row
@@ -47,11 +48,14 @@ def test_base_snapshot_refuses_escaping_symlink_targets(repo: Repo, target: str)
         pytest.fail("escaped snapshot was accepted")
 
 
-def test_base_snapshot_refuses_an_escaping_path(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_base_snapshot_refuses_an_escaping_path(repo: Repo) -> None:
     repo.write("safe.txt", "inside\n")
     _history_branch(repo)
-    monkeypatch.setattr(record_history.escape_scan, "blobs", lambda _repo, _base, _paths: [("../outside.txt", b"outside\n")])
-    with pytest.raises(ValueError, match="base path leaves its snapshot"), record_history.History(repo.root).tree():
+
+    def escaped_blobs(_repo: Path, _base: str, _paths: Iterable[str]) -> Iterable[tuple[str, bytes]]:
+        return [("../outside.txt", b"outside\n")]
+
+    with pytest.raises(ValueError, match="base path leaves its snapshot"), record_history.History(repo.root, blobs=escaped_blobs).tree():
         pytest.fail("escaped snapshot was accepted")
 
 
