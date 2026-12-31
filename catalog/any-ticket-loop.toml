@@ -1,0 +1,10 @@
+# One MicroSoftware INSTANCE (glossary spine; ADR 0003 — flat files).
+name = "any-ticket-loop"
+kind = "any-lib"
+tier = "T1"
+release = ""
+capability = "Run any ready subtask in a free slot, up to the number of slots — claim ready tasks from a tracker, hand each to a runner, write every outcome back (closed through a landing hook, parked alone so only its dependents wait, quota wait that keeps its slot and resumes the same run, lost claim), and carry on after a kill from intent rows replayed against the tracker and the runner."
+implementation = "ours"
+status = "candidate"
+owner = "yoselabs"
+notes = "Built for the factory's feature workflow (parent task, subtasks with dependencies). Process supervision stays in the runner behind poll(); the loop is bookkeeping and policy, tested with a runner that survives a dropped Loop. Draft: the full shelf gate has not run. Born candidate."
