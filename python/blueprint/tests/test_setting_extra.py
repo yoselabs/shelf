@@ -329,6 +329,87 @@ def test_generated_rule_list_and_template_paths_are_not_read(repo: Repo) -> None
     assert "not read" in said
 
 
+@pytest.mark.parametrize("section", ["forbidden", "allowed", "required"])
+def test_generated_rules_pass_with_evidence_and_a_run_notice(repo: Repo, section: str) -> None:
+    _settings_base(repo, {"README.md": "x"})
+    repo.write(".dependency-cruiser.cjs", f'module.exports = {{{section}: [{{severity: "error"}}, ...slices.map(x => x)]}};')
+    ctx = Context(repo.root, Profile("library", (), (), (), None), env=repo.env, today=_TODAY)
+    finding = inline_escapes.judge(ctx)
+    note = f".dependency-cruiser.cjs: not read dependency-cruiser.{section}.@item: code cannot be read as a plain value"
+    assert (finding.verdict, ctx.notices) == (Verdict.PASSING, [f"{_ID}: {note}"])
+    assert note in finding.evidence
+
+
+@pytest.mark.parametrize("generated", [False, True])
+@pytest.mark.parametrize(
+    ("path", "body", "key"),
+    [
+        (
+            ".dependency-cruiser.cjs",
+            'forbidden: [{severity: "error", from: {path: `^${root}/`}}]',
+            "dependency-cruiser.forbidden.0.from.path",
+        ),
+        (".dependency-cruiser.cjs", "other: [code()]", "dependency-cruiser.other.@item"),
+        ("knip.js", "unrelated: code()", "knip.unrelated"),
+    ],
+)
+def test_other_unread_code_keeps_the_row_not_checked(repo: Repo, path: str, body: str, key: str, *, generated: bool) -> None:
+    _settings_base(repo, {"README.md": "x"})
+    if generated:
+        repo.write(".dependency-cruiser.cjs", "module.exports = {allowed: [...slices.map(x => x)]};")
+        if path == ".dependency-cruiser.cjs":
+            body += ", allowed: [...slices.map(x => x)]"
+    repo.write(path, "module.exports = {" + body + "};")
+    ctx = Context(repo.root, Profile("library", (), (), (), None), env=repo.env, today=_TODAY)
+    finding = inline_escapes.judge(ctx)
+    assert finding.verdict == Verdict.NOT_CHECKED
+    assert f"not read {key}:" in finding.evidence
+    if generated:
+        assert "not read dependency-cruiser.allowed.@item:" in finding.evidence
+
+
+@pytest.mark.parametrize("body", ['forbidden: [{severity: "warn"}, ...slices.map(x => x)]', "forbidden: code()"])
+def test_generated_rules_do_not_excuse_sensitive_settings(repo: Repo, body: str) -> None:
+    _settings_base(repo, {"README.md": "x"})
+    repo.write(".dependency-cruiser.cjs", "module.exports = {" + body + ", allowed: [...slices.map(x => x)]};")
+    ctx = Context(repo.root, Profile("library", (), (), (), None), env=repo.env, today=_TODAY)
+    finding = inline_escapes.judge(ctx)
+    assert finding.verdict == Verdict.FAILING
+    assert "not read dependency-cruiser.allowed.@item:" in finding.evidence
+    assert "setting:dependency-cruiser.forbidden" in finding.evidence
+
+
+_GONE_APPROVAL = (
+    '[[approval]]\nrule = "setting:knip.ignore=gone"\nfile = "knip.json"\ncount = 1\nreason = "why"\n'
+    'decided_by = "owner"\nconfirmed_on = 2026-12-20\n'
+)
+
+
+@pytest.mark.parametrize(
+    ("path", "text"),
+    [
+        (escape_ledger.SETTINGS.record, '{"setting:knip.ignore=gone knip.json": 1}'),
+        (
+            _STATE,
+            _GONE_APPROVAL,
+        ),
+    ],
+)
+def test_record_and_approval_problems_keep_all_unread_notes(repo: Repo, path: str, text: str) -> None:
+    _settings_base(repo, {"README.md": "x"})
+    repo.write(path, text)
+    repo.write(
+        ".dependency-cruiser.cjs",
+        'module.exports = {forbidden: [...slices.map(x => x), {severity: "error", from: {path: `^${root}/`}}]};',
+    )
+    ctx = Context(repo.root, Profile("library", (), (), (), None), env=repo.env, today=_TODAY)
+    finding = inline_escapes.judge(ctx)
+    assert finding.verdict == Verdict.FAILING
+    assert "setting:knip.ignore=gone" in finding.evidence
+    assert "not read dependency-cruiser.forbidden.@item:" in finding.evidence
+    assert "not read dependency-cruiser.forbidden.1.from.path:" in finding.evidence
+
+
 def test_owner_can_approve_an_exact_code_setting(repo: Repo) -> None:
     _settings_base(repo, {"README.md": "x"})
     body = "module.exports = {ignore: code()};"

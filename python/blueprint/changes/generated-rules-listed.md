@@ -1,0 +1,1 @@
+- `stack.inline-escapes` now passes and lists generated dependency-cruiser rules in `forbidden`, `allowed` and `required` arrays in its evidence and run notices. Other unread code still reads "not checked"; settings and approval problems still fail with all unread-code notes. Row version: 2.
