@@ -1,1 +1,0 @@
-- Report the planned lint, types, tests, coverage minimum, architecture and unused-code jobs per part with `blueprint parts`, without changing audit verdicts. Name broken project files in ownership errors.

@@ -1,1 +1,0 @@
-- Add a stack-neutral ownership engine that finds parts at any depth, records workspace membership, and assigns files to their deepest part. Keep the existing project finder's results and filters while sharing manifest discovery.
