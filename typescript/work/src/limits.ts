@@ -13,12 +13,14 @@ export interface Plan {
   resetsAt?: number | undefined;
   windows?: LimitWindow[] | undefined;
   meters?: LimitMeter[] | undefined;
+  unused?: boolean | undefined;
+  unavailable?: string | undefined;
 }
 
 export interface PlanSaid {
   id: string;
   name: string;
-  state: "open" | "limited" | "closed";
+  state: "open" | "limited" | "closed" | "off";
   label: string;
   tone: Tone;
   sentence: string;
@@ -90,6 +92,26 @@ export function planSaid(plan: Plan, runs: RunLine[], now: number): PlanSaid {
   const c = closure(plan, now);
   const waiting = waitsFor(plan, runs).length;
   const base = { id: plan.id, name: planName(plan.name) };
+  if (plan.unavailable !== undefined) {
+    return {
+      ...base,
+      state: "off",
+      label: "Not available",
+      tone: "warn",
+      sentence: `It cannot be used here: ${plan.unavailable}.`,
+      effect: "",
+    };
+  }
+  if (plan.unused) {
+    return {
+      ...base,
+      state: "open",
+      label: "Not used yet",
+      tone: "neutral",
+      sentence: "No run has used it on this machine yet.",
+      effect: "",
+    };
+  }
   if (c.closed) {
     return {
       ...base,
@@ -116,7 +138,8 @@ export function planSaid(plan: Plan, runs: RunLine[], now: number): PlanSaid {
 }
 
 function wholeSaid(all: PlanSaid[], now: number): string | null {
-  if (all.length === 0 || all.some((p) => p.state !== "closed")) {
+  const usable = all.filter((p) => p.state !== "off");
+  if (usable.length === 0 || usable.some((p) => p.state !== "closed")) {
     return null;
   }
   const times = all.flatMap((p) => (p.until ? [p.until] : []));
@@ -126,7 +149,7 @@ function wholeSaid(all: PlanSaid[], now: number): string | null {
 }
 
 function withOthers(group: LimitGroup, groups: LimitGroup[]): LimitGroup {
-  const going = groups.filter((g) => g !== group && g.plans.some((p) => p.state !== "closed")).map((g) => g.label);
+  const going = groups.filter((g) => g !== group && g.plans.some((p) => p.state !== "closed" && p.state !== "off")).map((g) => g.label);
   if (going.length === 0) {
     return group;
   }

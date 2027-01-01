@@ -53,7 +53,7 @@ function Need({ need, run, f }: { need: HoldQuestion | undefined; run: RunLine; 
 function PlaceRow({ p, f }: { p: Place; f: FloorProps }) {
   const run = p.run;
   if (!run) {
-    return <Item title="Idle" line={p.line} lead={p.name} />;
+    return <Item title={p.look ? "Needs a look" : "Idle"} line={p.line} lead={p.name} tone={p.look ? "warn" : undefined} />;
   }
   const stuck = f.day.warnings.some((w) => w.run === run.id && w.kind === "stuck");
   const need = p.need;

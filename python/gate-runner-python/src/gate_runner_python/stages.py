@@ -20,7 +20,7 @@ from gate_runner.pool_claims import Pool, PoolMeasurements, cpu_activity, reserv
 from gate_runner.suite_results import not_judged
 from stream_proc import run as run_process
 
-from gate_runner_python._toml import items, strs
+from gate_runner_python._toml import items, strs, table
 from gate_runner_python.forward import Forward
 from gate_runner_python.stage_io import read_outcomes, say
 from gate_runner_python.stage_recovery import StageRecovery
@@ -48,6 +48,7 @@ _CASES_PER_FUNCTION = 1.5
 _SCENARIO_CASE = re.compile(rb"^[ \t]*(?:Scenario:|\|)", re.MULTILINE)
 _TEST_FUNCTION = re.compile(rb"^[ \t]*(?:async[ \t]+)?def test_", re.MULTILINE)
 _STAGES: tuple[tuple[str, bool], ...] = (("parallel", False), ("serial", True), ("quarantine", True))
+_PYTEST_PLUGIN_ARGS = ("-p", "gate_runner_python.lanes_plugin", "-o", "tmp_path_retention_policy=failed")
 
 
 @dataclass(frozen=True)
@@ -62,6 +63,7 @@ class Outcome:
     unfinished: tuple[str, ...] = ()
     empty: tuple[str, ...] = ()
     recovered: tuple[str, ...] = ()
+    not_judged_reasons: Mapping[str, str] = field(default_factory=dict)
 
     @property
     def ok(self) -> bool:
@@ -225,6 +227,7 @@ class _Results:
     selected: set[str] = field(default_factory=set)
     recovered: set[str] = field(default_factory=set)
     collect_only: bool = False
+    not_judged_reasons: dict[str, str] = field(default_factory=dict)
 
     def reporting(self, path: Path, paths: Sequence[str], cwd: Path) -> str:
         suites = {name: str((cwd / name).resolve()) for name in paths}
@@ -237,6 +240,7 @@ class _Results:
         self.collect_only = self.collect_only or found.get("collect_only") is True
         self.tests += _selected(outcomes)
         self.not_judged.update(strs(found.get("not_judged")))
+        self.not_judged_reasons.update({node: str(reason) for node, reason in table(found.get("not_judged_reasons")).items()})
         self.unfinished.update(strs(found.get("unfinished")))
         self.selected.update(strs(found.get("selected_files")))
         self.recovered.update(strs(found.get("recovered")))
@@ -296,6 +300,7 @@ class _Results:
             unfinished=tuple(sorted(self.unfinished)),
             empty=rejected,
             recovered=tuple(sorted(self.recovered)),
+            not_judged_reasons=self.not_judged_reasons,
         )
 
     def save_retry(self, retry: Path, paths: Sequence[str], cwd: Path) -> None:
@@ -364,8 +369,7 @@ def run_tests(
                 "-p",
                 "no:cacheprovider",
                 "-q",
-                "-p",
-                "gate_runner_python.lanes_plugin",
+                *_PYTEST_PLUGIN_ARGS,
                 f"--gate-runner-lane={name}",
                 f"--gate-runner-durations={scratch}/{name}.json",
                 f"--gate-runner-outcomes={scratch}/{name}.outcomes.json",

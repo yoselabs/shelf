@@ -88,7 +88,7 @@ def _run(args: argparse.Namespace, machine: QuietMachine | None) -> int:
 def _suite_results(paths: list[str], outcome: Outcome, *, report: str | None, failures: str | None) -> None:
     for nodeid in outcome.not_judged:
         reason = "not judged, machine overloaded, run again" if nodeid in outcome.unfinished else "not judged: machine overloaded"
-        not_judged(os.environ, f"{nodeid}: {reason}")
+        not_judged(os.environ, outcome.not_judged_reasons.get(nodeid, f"{nodeid}: {reason}"))
     if report:
         completed = set(Path(report).read_text(encoding="utf-8").split("\n")[:-1]) | set(outcome.passed)
         completed.difference_update(outcome.empty)

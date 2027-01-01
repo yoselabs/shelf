@@ -103,3 +103,23 @@ test("a run shows only the limit it depends on", () => {
   expect(samePlan("max", CLAUDE)).toBe(true);
   expect(samePlan("Pro", CLAUDE)).toBe(false);
 });
+
+test("a plan that was never used or cannot be used says so, and neither counts as used up", () => {
+  const said = limitsSaid(
+    [
+      { ...CLAUDE, name: "claude" },
+      { id: "codex", name: "codex", harness: "codex", pct: null, unused: true, unavailable: "the codex program is missing" },
+      { id: "pi", name: "pi", harness: "pi", pct: null, unused: true },
+    ],
+    day.runs,
+    NOW,
+  );
+  const plans = said.groups.flatMap((g) => g.plans);
+  expect(plans.map((p) => [p.name, p.label])).toEqual([
+    ["Claude", "Open"],
+    ["Codex", "Not available"],
+    ["Pi", "Not used yet"],
+  ]);
+  expect(plans[1]?.sentence).toBe("It cannot be used here: the codex program is missing.");
+  expect(said.whole).toBeNull();
+});

@@ -1,4 +1,0 @@
-- Offer the greeting service only for an untouched `npm init -y` repository; preserve owner files and adopted repositories.
-- Set up the working agreement, task tracker, hooks, spelling, tool pins and hidden-file coverage during the first apply.
-- Install declared Node dependencies when their lockfile is missing, before rendering the gate; keep install time limits.
-- Trial a fresh Node service alongside the Python starter in the release replay.

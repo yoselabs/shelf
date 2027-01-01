@@ -229,3 +229,25 @@ test("findings of the AI review are shown worst first with the small ones folded
   show({ ...ready, findings: [], reviewState: "done", reviewVerdict: "approve" });
   expect(dom.host.textContent).toContain("found nothing that should stop it");
 });
+
+test("old problems the feature fixed are listed calmly, and only a changed test or a change that is not a plain fix warns", () => {
+  show({
+    ...ready,
+    lowered: [
+      {
+        record: ".config/constructs.json",
+        text: ".config/constructs.json: test-xfail tests/test_a.py: 1 -> removed",
+        plain: true,
+        look: "The same change edits tests/test_a.py (+2 -9), so read the test.",
+      },
+      { record: ".config/rule-floor.json", text: ".config/rule-floor.json: a row was rewritten", plain: false },
+    ],
+  });
+  const text = dom.host.textContent ?? "";
+  expect(text).toContain("Old problems fixed2");
+  expect(text).toContain("The test itself was changed too, so read it. The same change edits tests/test_a.py (+2 -9), so read the test.");
+  expect(text).toContain("a row was rewritten (this is not a plain fix of an old problem, so it is yours to decide)");
+  dom.render(null);
+  show(ready);
+  expect(dom.host.textContent).not.toContain("Old problems fixed");
+});
