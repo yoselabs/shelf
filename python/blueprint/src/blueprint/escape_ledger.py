@@ -135,7 +135,7 @@ class Judged:
     new_rules: tuple[str, ...] = ()
     total: int = 0
     recorded: bool = False
-    skipped: tuple[str, ...] = ()
+    skipped: tuple[setting_scan.Skipped, ...] = ()
 
     @property
     def problems(self) -> tuple[str, ...]:
@@ -287,7 +287,7 @@ def command(repo: Path, today: date, *, lock_it: bool) -> tuple[int, list[str]]:
     for ledger, what in LEDGERS:
         try:
             judged = judge(repo, today, ledger=ledger)
-            lines.extend(f"escapes: {note}" for note in judged.skipped)
+            lines.extend(f"escapes: {note.message}" for note in judged.skipped)
             if lock_it and lock(repo, judged, ledger):
                 lines.append(f"escapes: {ledger.record} holds {sum(judged.debt.values())} {what} in {len(judged.debt)} (rule, file) pairs")
                 continue

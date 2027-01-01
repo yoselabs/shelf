@@ -10,7 +10,12 @@ from blueprint.model import Context, Finding, FixedBy, check, failing, not_check
 if TYPE_CHECKING:
     from collections.abc import Callable
 
+    from blueprint import setting_scan
+
 _ID = "stack.inline-escapes"
+_GENERATED_RULES = frozenset(
+    {"dependency-cruiser.forbidden.@item", "dependency-cruiser.allowed.@item", "dependency-cruiser.required.@item"}
+)
 _STATEMENT = (
     "no silencer comment, excuse construct, ignore in tool settings, source hidden by data-folder names or symlinks "
     "or file outside checked TypeScript programs beyond the shrink-only records or the owner's "
@@ -32,7 +37,7 @@ _LOCK = (
 def judge(ctx: Context) -> Finding:
     today = ctx.today or approvals.local_today()
     totals: list[str] = []
-    skipped: list[str] = []
+    skipped: list[setting_scan.Skipped] = []
     problems: list[str] = []
     needs_fix = False
     history = escape_ledger.History(ctx.repo)
@@ -45,12 +50,15 @@ def judge(ctx: Context) -> Finding:
             needs_fix = needs_fix or bool(judged.grown or (judged.recorded and judged.added))
     except ValueError as exc:
         return failing(str(exc), _LOCK, FixedBy.AGENT)
+    notes = "".join(f"; {note.message}" for note in skipped)
     if not problems:
-        if skipped:
-            return not_checked(f"{', '.join(totals)}, none above the record or an approval; {'; '.join(skipped)}")
-        return passing(f"{', '.join(totals)}, none above the record or an approval")
+        evidence = f"{', '.join(totals)}, none above the record or an approval{notes}"
+        if any(note.key not in _GENERATED_RULES for note in skipped):
+            return not_checked(evidence)
+        ctx.notices.extend(f"{_ID}: {note.message}" for note in skipped)
+        return passing(evidence)
     return failing(
-        escape_ledger.summary(tuple(problems)) + "".join(f"; {note}" for note in skipped),
+        escape_ledger.summary(tuple(problems)) + notes,
         f"{_NEW}. Then {_LOCK}" if needs_fix else _LOCK,
         FixedBy.AGENT,
     )
@@ -96,4 +104,4 @@ def freeze_settings(ctx: Context) -> Fix | None:
     return Fix(creates=creates, edits=edits) if creates or edits else None
 
 
-check(_ID, _STATEMENT, layer="stack", fix=freeze_settings)(judge)
+check(_ID, _STATEMENT, version=2, layer="stack", fix=freeze_settings)(judge)
