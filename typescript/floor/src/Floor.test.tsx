@@ -150,3 +150,27 @@ test("a failed run says which step failed and how often, offers to run it again,
   dom.press("Run it again");
   expect(onRetry).toHaveBeenCalledWith("ogy-207");
 });
+
+test("a replaced run is not shown, a parked run and a leftover slot are counted apart from runs in progress", () => {
+  const [a, b] = day.runs;
+  const real =
+    a && b
+      ? {
+          ...day,
+          warnings: [],
+          slots: [
+            ...day.slots,
+            { id: "feature/x", name: "feature/x", mode: "pool" as const, idleWhy: "leftovers from T-9: a.py, b.py", look: true },
+          ],
+          runs: [{ ...a, position: { ...a.position, stop: "parked" as const } }, ...day.runs.slice(2)],
+        }
+      : day;
+  const said = floorOf(real, []);
+  expect(said.headline).toMatch(
+    /^\d+ runs are in progress\. 1 run has failed or stopped\. \d+ slots? (is|are) idle\. 1 slot needs a look\.$/,
+  );
+  show({ day: real, needs: [] });
+  expect(dom.host.textContent).toContain("Needs a look");
+  expect(dom.host.textContent).toContain("Leftovers from T-9: a.py, b.py");
+  expect(dom.host.textContent).toContain("Failed and set aside. Its work is saved");
+});

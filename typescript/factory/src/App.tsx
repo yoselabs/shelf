@@ -572,11 +572,12 @@ function Shell() {
   const base = data.live ? dayFromSnapshot(data, Date.now() / 1000) : demo;
   const day: Day = { ...base, warnings: base.warnings.map((w) => (dismissed[w.id] ? { ...w, dismissed: dismissed[w.id] } : w)) };
   const sampleQuestions = data.live ? data.questions : [demoQuestion(demo), demoBaseQuestion(demo), ...data.questions.slice(1)];
+  const replaced = new Set((data.runLines ?? []).filter((r) => r.position.stop === "replaced").map((r) => r.id));
   const needs = needsYou(
     sampleQuestions.map((q) => (answers[q.id] ? { ...q, answer: answers[q.id] } : q)),
     data.live ? data.needRuns : [],
     Date.now() / 1000,
-  ).filter((q) => q.kind !== "stuck" && !q.id.startsWith("land-"));
+  ).filter((q) => q.kind !== "stuck" && !q.id.startsWith("land-") && !replaced.has(q.run));
   const landNeeds = data.questions.filter((q) => q.id.startsWith("land-")) as (HoldQuestion & { url?: string | undefined })[];
 
   function onAnswer(q: HoldQuestion, answer: string) {

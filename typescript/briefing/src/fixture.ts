@@ -24,7 +24,7 @@ export interface Day {
   landed: { pr: number; id: string; at: number }[];
   sentBack: { pr: number; id: string; reason: string }[];
   experiment?: { name: string; text: string } | undefined;
-  slots: { id: string; name: string; mode: "pool" | "fresh"; idleWhy?: string | undefined }[];
+  slots: { id: string; name: string; mode: "pool" | "fresh"; idleWhy?: string | undefined; look?: boolean | undefined }[];
   plans: {
     id: string;
     name: string;
@@ -37,7 +37,13 @@ export interface Day {
     windows?: LimitWindow[] | undefined;
     meters?: LimitMeter[] | undefined;
   }[];
-  today: { costUsd: number | null; freshTokens: number | null };
+  today: {
+    costUsd: number | null;
+    freshTokens: number | null;
+    launches?: number | undefined;
+    unpriced?: number | undefined;
+    usageUnknown?: number | undefined;
+  };
   lastSeen: number;
 }
 
