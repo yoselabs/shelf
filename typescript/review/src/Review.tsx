@@ -420,7 +420,7 @@ function Decision({ s }: { s: Shared }) {
         ) : null}
         {can.accept ? <Receipt receipt={s.receipts.accept} what="your acceptance" /> : null}
       </Inline>
-      {can.accept ? <Text tone="muted">Accepting merges nothing. It gives you the commands to merge.</Text> : null}
+      {can.accept ? <Text tone="muted">{s.said.acceptSaid}</Text> : null}
       {writing ? <SendBack s={s} onDone={() => setWriting(false)} /> : null}
       <Confirm open={asking} title={asks?.title ?? ""} confirm="Accept" danger={false} onConfirm={accept} onClose={() => setAsking(false)}>
         {asks?.body}

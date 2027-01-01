@@ -260,3 +260,10 @@ test("repeated merges of a subtask count once, merges that are no subtask are on
   expect(s.files.find((f) => f.path === path)?.line).toContain("by 2 subtasks");
   expect(reviewSaid({ ...view, merges: [] }, none)).toMatchObject({ changesNote: "", look: [], files: [], otherChanges: null });
 });
+
+test("the line under Accept says what the factory does next, by whether it publishes", () => {
+  const said = (publish: FeatureView["publish"]) => reviewSaid({ ...reviewFixture, publish }, none).acceptSaid;
+  expect(said("on")).toContain("opens a pull request, which you merge yourself");
+  expect(said("off")).toContain("gives you the commands to merge");
+  expect(said(undefined)).toBe("Accepting merges nothing.");
+});

@@ -125,6 +125,7 @@ export interface ReviewSaid {
   headline: [string, string];
   can: { accept: boolean; sendBack: boolean; decide: boolean; comment: boolean };
   acceptAsks: Asks | null;
+  acceptSaid: string;
   sendBackAsks: Asks | null;
   mergeCommands: string[];
   unshown: string[];
@@ -507,14 +508,28 @@ function publishedSaid(view: FeatureView): ReviewSaid["published"] {
       tone: undefined,
     };
   }
-  const why = p.refused ?? p.error;
-  if (why !== undefined) {
-    return { said: `The factory could not open the pull request: ${why}`, url: undefined, tone: "bad" };
+  if (p.refused !== undefined) {
+    return {
+      said: `The factory refused to publish this version, so no pull request was opened: ${plainEnd(p.refused)}. Once the cause is fixed, accept the new version.`,
+      url: undefined,
+      tone: "bad",
+    };
+  }
+  if (p.error !== undefined) {
+    return {
+      said: `The factory could not open the pull request: ${plainEnd(p.error)}. It tries a few times by itself. If this stays, the cause has to be fixed first.`,
+      url: undefined,
+      tone: "bad",
+    };
   }
   if (view.publish === "off") {
     return undefined;
   }
-  return { said: "The factory is pushing the accepted version and opening the pull request.", url: undefined, tone: undefined };
+  return {
+    said: "The factory is checking the accepted version for secrets, pushing it and opening the pull request. Nothing is merged.",
+    url: undefined,
+    tone: undefined,
+  };
 }
 
 const sum = (ns: number[]): number => ns.reduce((a, b) => a + b, 0);
@@ -615,6 +630,14 @@ function acceptAsks(view: FeatureView, states: PromiseState[], gaps: number): As
   };
 }
 
+const plainEnd = (s: string): string => s.trim().replace(/[.!]+$/, "");
+
+const ACCEPT_SAID = {
+  on: "Accepting merges nothing. The factory then pushes this version and opens a pull request, which you merge yourself.",
+  off: "Accepting merges nothing. It gives you the commands to merge.",
+  unknown: "Accepting merges nothing.",
+};
+
 function sendBackAsks(view: FeatureView, visit: Visit): Asks | null {
   const n = visit.drafts.length;
   if (n === 0) {
@@ -652,6 +675,7 @@ export function reviewSaid(view: FeatureView, visit: Visit): ReviewSaid {
       comment: open,
     },
     acceptAsks: acceptAsks(view, states, gaps.length),
+    acceptSaid: ACCEPT_SAID[view.publish ?? "unknown"],
     sendBackAsks: sendBackAsks(view, visit),
     mergeCommands: (view.merge_help ?? []).map((l) => l.trim()).filter((l) => l.startsWith("git ") || l.startsWith("gh ")),
     unshown: gaps
