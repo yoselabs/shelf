@@ -14,7 +14,9 @@ if TYPE_CHECKING:
 
     from git_porcelain.real import Done
 
-from any_land.testing import World, make_world, read
+    from any_land.work import Exempt
+
+from any_land.testing import POLICY, World, make_world, read
 
 
 def bad_if(name: str, text: str) -> Callable[[Path], tuple[str, ...]]:
@@ -265,6 +267,110 @@ def test_outcome_events_say_which_commit_they_are_about(world: World) -> None:
     heads = {e.data["task"]: e.data["head"] for e in outcomes}
     assert heads["T1"] == sha
     assert heads["T2"] == world.made["T2"]
+
+
+def _reasons(raw: object) -> list[str]:
+    assert isinstance(raw, list)
+    items: list[object] = raw
+    return [str(reason) for reason in items]
+
+
+def test_an_exempt_hook_spares_only_the_paths_it_names_and_sees_the_exact_commits(tmp_path: Path) -> None:
+    world = make_world(tmp_path, dict(os.environ), policy=POLICY.replace(b'["secrets/*"]', b'["secrets/*", "records/*"]'))
+    seen: list[tuple[str, tuple[str, ...]]] = []
+
+    def exempt(_clone: Path, base: str, head: str, paths: tuple[str, ...]) -> frozenset[str]:
+        seen.append((head, paths))
+        assert base != head
+        return frozenset(path for path in paths if path == "records/counts.json")
+
+    world.integrator.set_exempt(exempt)
+    world.open("F")
+    world.submit("F", "T1", world.task("T1", {"records/counts.json": "{}\n"}))
+    world.submit("F", "T2", world.task("T2", {"records/counts.json": "{}\n", "records/other.json": "{}\n"}))
+    world.submit("F", "T3", world.task("T3", {".config/yose-integrate.toml": "enabled = false\n"}))
+    world.integrator.step(2000.0)
+    events = world.integrator.events("F")
+    assert [e.data["task"] for e in events if e.kind == "merged"] == ["T1"]
+    held = {str(e.data["task"]): _reasons(e.data["reasons"]) for e in events if e.kind == "held"}
+    assert set(held) == {"T2", "T3"}
+    assert not any("constructs.json" in reason for reason in held["T2"])
+    assert any("other.json" in reason for reason in held["T2"])
+    assert len(seen) == 3
+
+
+def _exempt_world(tmp_path: Path) -> World:
+    return make_world(tmp_path, dict(os.environ), policy=POLICY.replace(b'["secrets/*"]', b'["secrets/*", "records/*"]'))
+
+
+def _faulty(name: str, hook: Exempt) -> Callable[[Path], None]:
+    def check(tmp_path: Path) -> None:
+        world = _exempt_world(tmp_path / name)
+        world.integrator.set_exempt(hook)
+        world.open("F")
+        world.submit("F", "T1", world.task("T1", {"secrets/key.txt": "x\n"}))
+        world.integrator.step(2000.0)
+        events = world.integrator.events("F")
+        assert [e.data["task"] for e in events if e.kind == "held"] == ["T1"]
+        assert not [e for e in events if e.kind == "merged"]
+        assert [e for e in events if e.kind == "exempt_ignored"]
+
+    return check
+
+
+def _raises(_clone: Path, _base: str, _head: str, _paths: tuple[str, ...]) -> frozenset[str]:
+    message = "boom"
+    raise RuntimeError(message)
+
+
+def _returning(value: object) -> Exempt:
+    def hook(_clone: Path, _base: str, _head: str, _paths: tuple[str, ...]) -> object:
+        return value
+
+    return hook
+
+
+@pytest.mark.parametrize(
+    "hook",
+    [
+        _raises,
+        _returning(None),
+        _returning("secrets/key.txt"),
+        _returning(["secrets/key.txt"]),
+        _returning({"secrets/key.txt"}),
+        _returning(frozenset({1})),
+    ],
+    ids=["raises", "none", "string", "list", "plain set", "non-string members"],
+)
+def test_a_faulty_hook_spares_nothing_and_says_so(tmp_path: Path, hook: Exempt) -> None:
+    _faulty("w", hook)(tmp_path)
+
+
+def test_a_faulty_hook_does_not_stop_the_round_for_other_tasks(tmp_path: Path) -> None:
+    world = _exempt_world(tmp_path)
+    world.integrator.set_exempt(_raises)
+    world.open("F")
+    world.submit("F", "T1", world.task("T1", {"secrets/key.txt": "x\n"}))
+    world.submit("F", "T2", world.task("T2", {"plain.txt": "x\n"}))
+    world.integrator.step(2000.0)
+    events = world.integrator.events("F")
+    assert [e.data["task"] for e in events if e.kind == "merged"] == ["T2"]
+    reasons = [str(e.data["reason"]) for e in events if e.kind == "exempt_ignored"]
+    assert reasons
+    assert "RuntimeError: boom" in reasons[0]
+
+
+def test_the_spared_set_cannot_exempt_a_path_that_is_not_in_the_changed_list(tmp_path: Path) -> None:
+    world = _exempt_world(tmp_path)
+    world.integrator.set_exempt(
+        lambda *_a: frozenset({"secrets", "secrets/", "secrets/*", "secrets/key.txt.bak", ".config", "elsewhere.txt"})
+    )
+    world.open("F")
+    world.submit("F", "T1", world.task("T1", {"secrets/key.txt": "x\n"}))
+    world.integrator.step(2000.0)
+    events = world.integrator.events("F")
+    assert [e.data["task"] for e in events if e.kind == "held"] == ["T1"]
+    assert not [e for e in events if e.kind == "exempt_ignored"]
 
 
 def test_a_commit_s_tree_is_asked_of_git_once(world: World, monkeypatch: pytest.MonkeyPatch) -> None:
