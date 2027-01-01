@@ -8,6 +8,7 @@ from typing import TYPE_CHECKING, override
 
 from blueprint.model_walk import toml_table as as_table
 from blueprint.tools import floor_tsc
+from blueprint.tools.node_commands import workspace_patterns
 from blueprint.tools.typescript_config import SUFFIXES, joined, parsed
 
 if TYPE_CHECKING:
@@ -233,10 +234,9 @@ class Commands:
 
     def workspace_packages(self, directory: str) -> dict[str, list[str]]:
         text = self.read(joined(directory, "pnpm-workspace.yaml")) or ""
-        section = re.search(r"(?m)^packages:\s*\n((?:[ \t]+[^\n]*\n?)*)", text)
-        if section is None:
+        patterns = workspace_patterns(text)
+        if patterns is None:
             return {}
-        patterns = re.findall(r"(?m)^\s+-\s+['\"]?([^'\"\s#]+)", section[1])
         packages: dict[str, list[str]] = {}
         for path in self.names:
             if not path.endswith("/package.json"):

@@ -955,6 +955,7 @@ type = "forbidden"
 broken_contract_guidance = "An internal blueprint layering rule (C4, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
 source_modules = [
     "blueprint.model",
+    "blueprint.engine",
     "blueprint.config",
     "blueprint.config_at",
     "blueprint.config_removed",
