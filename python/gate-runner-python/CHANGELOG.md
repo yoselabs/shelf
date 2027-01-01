@@ -1,5 +1,10 @@
 # gate-runner-python — changelog (formerly any-gate-python)
 
+## 0.15.0
+
+- Remove passed tests' temporary paths at teardown in every gate stage and isolated CPU rerun, including consumer gates without pytest configuration.
+- Report failures on a nearly full temporary disk as machine problems through the unjudged channel, retaining a nonzero exit and withholding suite receipts and selective failure retries. Include the disk path and free inode/byte counts; synthetic ENOSPC on a healthy disk remains a test failure.
+
 ## 0.14.0
 
 - `test.detail.json` keeps the slowest 30 tests (was 20).

@@ -1,2 +1,0 @@
-- Consumer gates inherit immediate cleanup of passed tests' temporary paths in regular, coverage and pytest-cov runs.
-- Clean up blueprint fitness observation directories at creator process exit even when pytest session finish does not run; workers leave inherited directories alone.

@@ -1,5 +1,21 @@
 # Changelog
 
+## 0.57.2
+
+- Offer to repoint a raw Biome commit hook at `blueprint gate folder-lint`, as a proposal with its own approval (`apply --approve-hook DIGEST`). The ordinary approval never applies it; hooks doing more are reported and left unchanged.
+
+Allow the Node starter to replace an untouched, untracked npm-init manifest only before the repository has history, preserving its name. Keep refusing customized manifests and other dirty targets. Normalize printed tool versions and lock initial mise tools with the same isolated configuration used by the locked install. Recognize Node workspace initialization before mise exists, continue applying repairs when starter generation already satisfies a row, and format the starter's generated configuration before verification. Render codespell in the Node gate and spell only authored files, without descending into installed dependencies. Keep Biome over hidden configuration while leaving generated virtual environments outside its inputs.
+
+- Offer the greeting service only for an untouched `npm init -y` repository; preserve owner files and adopted repositories.
+- Set up the working agreement, task tracker, hooks, spelling, tool pins and hidden-file coverage during the first apply.
+- Install declared Node dependencies when their lockfile is missing, before rendering the gate; keep install time limits.
+- Trial a fresh Node service alongside the Python starter in the release replay.
+
+- Consumer gates inherit immediate cleanup of passed tests' temporary paths in regular, coverage and pytest-cov runs.
+- Clean up blueprint fitness observation directories at creator process exit even when pytest session finish does not run; workers leave inherited directories alone.
+
+Affected repos: iorlas.github.io ; the workspace-init hook row now applies to any repository with a Node `package.json`, so a fresh clone installs its dependencies; iorlas.github.io moves from not applicable to not set up until `blueprint apply` adds the SessionStart hook.
+
 ## 0.57.1
 
 - Allow cleanup accepts planned entries already removed by floor adoption, while still refusing changed entries and entries that now hide files (shelf-7961).
