@@ -105,6 +105,8 @@ def _delivery_parser(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -
 
 
 def _verb_parsers(sub: argparse._SubParsersAction[argparse.ArgumentParser]) -> None:
+    parts = sub.add_parser("parts", help="report the jobs planned for every repository part", allow_abbrev=False)
+    parts.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
     _image_parsers(sub)
     _delivery_parser(sub)
     sync = sub.add_parser("task-sync", help="schedule bounded detached task sync")
@@ -212,7 +214,7 @@ def build_parser(description: str) -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="blueprint", description=description, formatter_class=argparse.RawDescriptionHelpFormatter)
     _bare_args(parser)
     sub = parser.add_subparsers(
-        dest="command", required=False, metavar="{apply,classify,relay,exception,image-update,image,docker,gate,task-sync}"
+        dest="command", required=False, metavar="{apply,classify,relay,parts,exception,image-update,image,docker,gate,task-sync}"
     )
     _verb_parsers(sub)
     _exception_parsers(sub)

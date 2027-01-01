@@ -192,6 +192,19 @@ def test_consumer_filtered_gate_programs(repo: Repo, filters: str, missing: set[
     assert ("frontend/*" in hiders) is any(p.startswith("frontend/") for p in expected)
 
 
+@pytest.mark.parametrize(
+    "workspace",
+    [
+        "packages:\n  - 'backend' # checked\n  - \"frontend\"\n  - '!frontend' # excluded\n",
+        "packages: ['backend', \"frontend\", '!frontend'] # workspace packages\n",
+    ],
+)
+def test_filtered_programs_resolve_workspace_list_forms(repo: Repo, workspace: str) -> None:
+    _consumer(repo, "--filter backend")
+    repo.write("pnpm-workspace.yaml", workspace)
+    assert _missing(repo) == {"frontend/src/app.tsx"}
+
+
 def _consumer(repo: Repo, filters: str) -> set[str]:
     repo.declare_module(".")
     repo.write("package.json", '{"name":"root"}')
