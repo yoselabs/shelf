@@ -33,8 +33,7 @@ export function kept(view: FeatureView): Merge[] {
   return own.filter((m, i) => !own.slice(i + 1).some((later) => later.task === m.task));
 }
 
-export const isTest = (path: string): boolean =>
-  /(^|\/)tests?\//.test(path) || /(^|\/)test_[^/]*$/.test(path) || /\.test\.[a-z]+$/.test(path);
+const isTest = (path: string): boolean => /(^|\/)tests?\//.test(path) || /(^|\/)test_[^/]*$/.test(path) || /\.test\.[a-z]+$/.test(path);
 
 export const linesSaid = (adds: number, dels: number): string =>
   `${num(adds, "line", "lines")} added, ${dels === 0 ? "none" : dels} removed`;
