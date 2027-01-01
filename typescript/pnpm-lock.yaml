@@ -7,7 +7,6 @@ settings:
 overrides:
   '@shelf/ui-contract': workspace:*
   '@shelf/ui-briefing': workspace:*
-  '@shelf/ui-hold': workspace:*
   '@shelf/ui-kit': workspace:*
   '@shelf/ui-feature': workspace:*
   '@shelf/ui-review': workspace:*
@@ -48,22 +47,6 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@7.3.8(jiti@2.7.0)(yaml@2.9.1))
 
-  board:
-    dependencies:
-      '@shelf/ui-contract':
-        specifier: workspace:*
-        version: link:../contract
-    devDependencies:
-      jsdom:
-        specifier: ^31.3.0
-        version: 31.3.0
-      typescript:
-        specifier: ^5.7.0
-        version: 5.9.3
-      vitest:
-        specifier: ^5.1.2
-        version: 5.1.2(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@7.3.8(jiti@2.7.0)(yaml@2.9.1))
-
   briefing:
     dependencies:
       '@shelf/ui-contract':
@@ -91,22 +74,6 @@ importers:
       react-dom:
         specifier: ^19.0.0
         version: 19.3.1(react@19.3.1)
-      typescript:
-        specifier: ^5.7.0
-        version: 5.9.3
-      vitest:
-        specifier: ^5.1.2
-        version: 5.1.2(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@7.3.8(jiti@2.7.0)(yaml@2.9.1))
-
-  capacity:
-    dependencies:
-      '@shelf/ui-contract':
-        specifier: workspace:*
-        version: link:../contract
-    devDependencies:
-      jsdom:
-        specifier: ^31.3.0
-        version: 31.3.0
       typescript:
         specifier: ^5.7.0
         version: 5.9.3
@@ -144,22 +111,6 @@ importers:
 
   contract:
     devDependencies:
-      typescript:
-        specifier: ^5.7.0
-        version: 5.9.3
-      vitest:
-        specifier: ^5.1.2
-        version: 5.1.2(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@7.3.8(jiti@2.7.0)(yaml@2.9.1))
-
-  cost:
-    dependencies:
-      '@shelf/ui-contract':
-        specifier: workspace:*
-        version: link:../contract
-    devDependencies:
-      jsdom:
-        specifier: ^31.3.0
-        version: 31.3.0
       typescript:
         specifier: ^5.7.0
         version: 5.9.3
@@ -299,22 +250,6 @@ importers:
         specifier: ^5.1.2
         version: 5.1.2(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@7.3.8(jiti@2.7.0)(yaml@2.9.1))
 
-  hold:
-    dependencies:
-      '@shelf/ui-contract':
-        specifier: workspace:*
-        version: link:../contract
-    devDependencies:
-      jsdom:
-        specifier: ^31.3.0
-        version: 31.3.0
-      typescript:
-        specifier: ^5.7.0
-        version: 5.9.3
-      vitest:
-        specifier: ^5.1.2
-        version: 5.1.2(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@7.3.8(jiti@2.7.0)(yaml@2.9.1))
-
   kit:
     dependencies:
       '@base-ui/react':
@@ -403,41 +338,6 @@ importers:
 
   status:
     dependencies:
-      '@shelf/ui-contract':
-        specifier: workspace:*
-        version: link:../contract
-    devDependencies:
-      jsdom:
-        specifier: ^31.3.0
-        version: 31.3.0
-      typescript:
-        specifier: ^5.7.0
-        version: 5.9.3
-      vitest:
-        specifier: ^5.1.2
-        version: 5.1.2(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@7.3.8(jiti@2.7.0)(yaml@2.9.1))
-
-  ticket:
-    dependencies:
-      '@shelf/ui-contract':
-        specifier: workspace:*
-        version: link:../contract
-    devDependencies:
-      jsdom:
-        specifier: ^31.3.0
-        version: 31.3.0
-      typescript:
-        specifier: ^5.7.0
-        version: 5.9.3
-      vitest:
-        specifier: ^5.1.2
-        version: 5.1.2(@vitest/coverage-v8@5.1.2)(jsdom@31.3.0)(vite@7.3.8(jiti@2.7.0)(yaml@2.9.1))
-
-  timeline:
-    dependencies:
-      '@shelf/ui-briefing':
-        specifier: workspace:*
-        version: link:../briefing
       '@shelf/ui-contract':
         specifier: workspace:*
         version: link:../contract

@@ -1,7 +1,0 @@
-consumer = "yosefactory"
-software = "ui-cost"
-why = "The factory's briefing and floor views show spend per run and must show unknown usage as unknown; the same cubes are wanted by other apps."
-needs = "Stop hand-drawing a spend strip — one bar per run against its ceiling, unknown usage drawn as ? and counted apart from zero, an over-budget row flagged, driven by --yose-* CSS tokens; framework-free DOM, no React."
-sponsor = "yoselabs"
-requester = "yosefactory"
-status = "active"
