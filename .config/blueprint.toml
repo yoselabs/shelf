@@ -203,3 +203,12 @@ decided_by = "owner"
 confirmed_on = 2026-12-29
 said = "And yes, the record can check exceptions and stuff. Move on."
 approved_claim = "2239a050231f"
+[["approval"]]
+rule = "setting:deptry.per-rule-ignores.DEP002=any-tasks"
+file = "python/blueprint-engine/pyproject.toml"
+count = 1
+reason = "blueprint-engine is a meta-package that imports nothing; it must list every shelf package blueprint runs, and blueprint now runs any-tasks. The same ignore already covers its 13 other dependencies."
+decided_by = "owner"
+confirmed_on = 2027-01-01
+said = "yea"
+approved_claim = "d0c83c12db21"

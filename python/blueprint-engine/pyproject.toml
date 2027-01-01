@@ -53,6 +53,6 @@ packages = ["src/blueprint_engine"]
 [tool.deptry.per_rule_ignores]
 # A meta-package: it imports nothing, its dependencies are the product.
 DEP002 = [
-    "any-agent-session", "any-knowledge", "any-lease", "any-printable", "async-scope", "atomic-io", "blueprint", "child-env",
+    "any-agent-session", "any-knowledge", "any-lease", "any-printable", "any-tasks", "async-scope", "atomic-io", "blueprint", "child-env",
     "content-digest", "gate-runner", "gate-runner-python", "process-lock", "stream-proc",
 ]
