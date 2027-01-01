@@ -173,8 +173,6 @@ function Acts({
   );
 }
 
-const LONG = 150;
-
 function PromiseItem({ row, s, open }: { row: PromiseRow; s: Shared; open?: boolean }) {
   const facts = [
     { id: "id", label: "Promise", value: row.point },
@@ -190,7 +188,22 @@ function PromiseItem({ row, s, open }: { row: PromiseRow; s: Shared; open?: bool
         row.thumb ? <Picture small src={s.p.artifactUrl(row.thumb.path)} kind={row.thumb.kind} caption={row.thumb.caption} /> : undefined
       }
     >
-      {row.title.length > LONG ? <Text dir="auto">{row.title}</Text> : null}
+      {row.exact ? (
+        <Stack gap={1}>
+          <Text tone="muted">Exact wording that was checked</Text>
+          <Text dir="auto">{row.exact}</Text>
+        </Stack>
+      ) : null}
+      {row.decided.length > 0 ? (
+        <Stack gap={1}>
+          <Text tone="muted">Decisions it depends on</Text>
+          {row.decided.map((d) => (
+            <Text key={d.id} dir="auto">
+              {d.id}: {d.text}
+            </Text>
+          ))}
+        </Stack>
+      ) : null}
       {row.extra.map((e) => (
         <Text key={e} tone="muted">
           {e}
@@ -420,7 +433,7 @@ function Decision({ s }: { s: Shared }) {
         ) : null}
         {can.accept ? <Receipt receipt={s.receipts.accept} what="your acceptance" /> : null}
       </Inline>
-      {can.accept ? <Text tone="muted">Accepting merges nothing. It gives you the commands to merge.</Text> : null}
+      {can.accept ? <Text tone="muted">{s.said.acceptSaid}</Text> : null}
       {writing ? <SendBack s={s} onDone={() => setWriting(false)} /> : null}
       <Confirm open={asking} title={asks?.title ?? ""} confirm="Accept" danger={false} onConfirm={accept} onClose={() => setAsking(false)}>
         {asks?.body}

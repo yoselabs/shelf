@@ -31,6 +31,15 @@ export interface Point {
   proof_kind: ProofKind;
   status: EvidenceStatus;
   evidence: string[];
+  plain?: string | undefined;
+  decisions?: string[] | undefined;
+}
+
+export interface Decision {
+  id: string;
+  text: string;
+  mode?: string | undefined;
+  value?: string | undefined;
 }
 
 export interface FeatureTask {
@@ -122,6 +131,7 @@ export interface FeatureView {
   tip: string;
   base: string;
   spec: { revision: number; points: Point[] };
+  decisions?: Decision[] | undefined;
   tasks: FeatureTask[];
   merges: Merge[];
   evidence: { tip: string; items: EvidenceItem[] };

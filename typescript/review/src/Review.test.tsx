@@ -179,18 +179,25 @@ test("accepting with code that was not shown names it, and the page says what be
   expect(got?.kind === "accept" ? got.unshown[0] : "").toMatch(/ \(the changed lines were not all sent\)$/);
   dom.render(null);
   show({ ...ready, approved: true, published: {} });
-  expect(dom.host.textContent).toContain("The factory is pushing the accepted version and opening the pull request.");
+  expect(dom.host.textContent).toContain(
+    "The factory is checking the accepted version for secrets, pushing it and opening the pull request.",
+  );
   dom.render(null);
   show({ ...ready, approved: true, published: {}, publish: "off", merge_help: ["  git push origin a:b"] });
-  expect(dom.host.textContent).not.toContain("The factory is pushing");
+  expect(dom.host.textContent).not.toContain("The factory is checking");
   expect(dom.host.querySelector(".k-code-block")?.textContent).toBe("git push origin a:b");
   dom.render(null);
   show({ ...ready, approved: true, published: { url: "https://github.com/o/r/pull/1", branch: "feature/x" } });
   expect(dom.host.querySelector("a[href='https://github.com/o/r/pull/1']")?.textContent).toContain("Open the pull request");
   expect(dom.host.textContent).toContain("from feature/x");
   dom.render(null);
-  show({ ...ready, approved: true, published: { refused: "the branch is protected" } });
-  expect(dom.host.textContent).toContain("The factory could not open the pull request: the branch is protected");
+  show({ ...ready, approved: true, published: { refused: "a GitHub token was found." } });
+  expect(dom.host.textContent).toContain(
+    "no pull request was opened: a GitHub token was found. Once the cause is fixed, accept the new version.",
+  );
+  dom.render(null);
+  show({ ...ready, approved: true, published: { error: "origin cannot be reached" } });
+  expect(dom.host.textContent).toContain("could not open the pull request: origin cannot be reached. It tries a few times by itself.");
 });
 
 test("findings of the AI review are shown worst first with the small ones folded, and the page says how far the review is", () => {
