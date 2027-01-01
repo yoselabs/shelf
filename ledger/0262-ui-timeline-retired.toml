@@ -1,0 +1,10 @@
+seq = 262
+date = "2026-12-31"
+event = "verdict"
+software = "ui-timeline"
+release = "ui-timeline-v0.1.0"
+actor = "yosefactory"
+consumer = "yosefactory"
+verdict = "retired"
+cost = ""
+note = "The factory page was rebuilt on ui-kit and ui-work and no longer loads this cube; nothing in shelf or yosefactory imports it. Source removed from typescript/timeline; the tag keeps the last release."

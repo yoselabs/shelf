@@ -7,7 +7,7 @@ TypeScript workspace of the factory's web page, one folder per package, like `py
 
 Use one cube from another repository:
 
-    pnpm add "github:yoselabs/shelf#ui-cost-v0.1.0&path:/ui/packages/cost"
+    pnpm add "github:yoselabs/shelf#ui-kit-v0.1.0&path:/typescript/kit"
 
 Cubes name each other by git ref; the workspace root maps them back to `workspace:*` for local work. In a consumer's vitest, add `test: { server: { deps: { inline: [/@shelf\//] } } }`.
 
