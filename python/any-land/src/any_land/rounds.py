@@ -9,6 +9,8 @@ from git_porcelain import RefMoved, RefUpdated, UpToDate
 from any_land.bisect import first_failing
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from git_porcelain import RealWorktree
 
     from any_land.journal import FeatureState, Sub
@@ -20,6 +22,29 @@ __all__ = ["merge_round"]
 _ATTEMPTS = 3
 _HOOK_FAULTS = (ArithmeticError, AttributeError, LookupError, OSError, RuntimeError, SubprocessError, TypeError, ValueError)
 _TRAILERS = "Feature: {feature}\nTask: {task}\nIntegrated-by: yose-integrate"
+
+
+@dataclass(frozen=True)
+class _Spared:
+    names: frozenset[str]
+
+
+@dataclass(frozen=True)
+class _Refused:
+    reason: str
+
+
+def _ask(exempt: Exempt, args: tuple[Path, str, str, tuple[str, ...]]) -> _Spared | _Refused:
+    try:
+        spared = exempt(*args)
+    except _HOOK_FAULTS as exc:
+        return _Refused(f"the exempt hook raised {type(exc).__name__}: {exc}")
+    if not isinstance(spared, frozenset):
+        return _Refused(f"the exempt hook returned {type(spared).__name__}, not a frozenset of paths")
+    names: frozenset[object] = spared
+    if not all(isinstance(name, str) for name in names):
+        return _Refused("the exempt hook returned names that are not paths")
+    return _Spared(frozenset(str(name) for name in names))
 
 
 @dataclass(frozen=True)
@@ -63,20 +88,11 @@ class _Round:
         paths = tuple(name for name in out.split("\0") if name)
         if self.work.exempt is None:
             return paths
-        spared = self._spared(self.work.exempt, str(base), head, paths)
-        return tuple(name for name in paths if name not in spared)
-
-    def _spared(self, exempt: Exempt, base: str, head: str, paths: tuple[str, ...]) -> frozenset[str]:
-        try:
-            spared = exempt(self.work.clone, base, head, paths)
-        except _HOOK_FAULTS as exc:
-            self.emit("exempt_ignored", head=head, reason=f"the exempt hook raised {type(exc).__name__}: {exc}")
-            return frozenset()
-        names: frozenset[object] = spared if isinstance(spared, frozenset) else frozenset()
-        if not isinstance(spared, frozenset) or not all(isinstance(name, str) for name in names):
-            self.emit("exempt_ignored", head=head, reason=f"the exempt hook returned {type(spared).__name__}, not a frozenset of paths")
-            return frozenset()
-        return frozenset(str(name) for name in names)
+        answer = _ask(self.work.exempt, (self.work.clone, str(base), head, paths))
+        if isinstance(answer, _Refused):
+            self.emit("exempt_ignored", head=head, reason=answer.reason)
+            return paths
+        return tuple(name for name in paths if name not in answer.names)
 
     def merge_all(self, wt: RealWorktree, tip: str, subs: list[Sub]) -> list[_Merged]:
         wt.reset(tip, mode="hard")

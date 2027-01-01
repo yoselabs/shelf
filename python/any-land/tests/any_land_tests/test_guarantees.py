@@ -276,18 +276,18 @@ def _reasons(raw: object) -> list[str]:
 
 
 def test_an_exempt_hook_spares_only_the_paths_it_names_and_sees_the_exact_commits(tmp_path: Path) -> None:
-    world = make_world(tmp_path, dict(os.environ), policy=POLICY.replace(b'["secrets/*"]', b'["secrets/*", ".config/*"]'))
+    world = make_world(tmp_path, dict(os.environ), policy=POLICY.replace(b'["secrets/*"]', b'["secrets/*", "records/*"]'))
     seen: list[tuple[str, tuple[str, ...]]] = []
 
     def exempt(_clone: Path, base: str, head: str, paths: tuple[str, ...]) -> frozenset[str]:
         seen.append((head, paths))
         assert base != head
-        return frozenset(path for path in paths if path == ".config/constructs.json")
+        return frozenset(path for path in paths if path == "records/counts.json")
 
     world.integrator.set_exempt(exempt)
     world.open("F")
-    world.submit("F", "T1", world.task("T1", {".config/constructs.json": "{}\n"}))
-    world.submit("F", "T2", world.task("T2", {".config/constructs.json": "{}\n", ".config/other.json": "{}\n"}))
+    world.submit("F", "T1", world.task("T1", {"records/counts.json": "{}\n"}))
+    world.submit("F", "T2", world.task("T2", {"records/counts.json": "{}\n", "records/other.json": "{}\n"}))
     world.submit("F", "T3", world.task("T3", {".config/yose-integrate.toml": "enabled = false\n"}))
     world.integrator.step(2000.0)
     events = world.integrator.events("F")
@@ -300,7 +300,7 @@ def test_an_exempt_hook_spares_only_the_paths_it_names_and_sees_the_exact_commit
 
 
 def _exempt_world(tmp_path: Path) -> World:
-    return make_world(tmp_path, dict(os.environ), policy=POLICY.replace(b'["secrets/*"]', b'["secrets/*", ".config/*"]'))
+    return make_world(tmp_path, dict(os.environ), policy=POLICY.replace(b'["secrets/*"]', b'["secrets/*", "records/*"]'))
 
 
 def _faulty(name: str, hook: Exempt) -> Callable[[Path], None]:
