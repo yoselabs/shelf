@@ -1,1 +1,0 @@
-Affected repos: iorlas.github.io ; the workspace-init hook row now applies to any repository with a Node `package.json`, so a fresh clone installs its dependencies; iorlas.github.io moves from not applicable to not set up until `blueprint apply` adds the SessionStart hook.
