@@ -16,7 +16,10 @@ if TYPE_CHECKING:
 @pytest.mark.parametrize("cancellation", ["timeout", "interrupt", "terminate"])
 def test_cancellation_stops_a_grandchild_that_started_its_own_session(tmp_path: Path, cancellation: str) -> None:
     identity = tmp_path / "pid"
-    grandchild = f"import os,time; open({str(identity)!r}, 'w').write(str(os.getpid())); time.sleep(60)"
+    grandchild = (
+        f"import os,time; open({str(identity) + '.tmp'!r}, 'w').write(str(os.getpid())); "
+        f"os.replace({str(identity) + '.tmp'!r}, {str(identity)!r}); time.sleep(60)"
+    )
     code = (
         "import os,signal,subprocess,sys,time\n"
         f"p = subprocess.Popen([sys.executable, '-c', {grandchild!r}], start_new_session=True)\n"
