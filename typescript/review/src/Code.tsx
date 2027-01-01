@@ -7,7 +7,8 @@ import { Stack } from "@shelf/ui-kit/Stack";
 import { Text } from "@shelf/ui-kit/Text";
 import { type ReactNode, useState } from "react";
 import { Compose } from "./Compose";
-import { type CodeFile, type CodeRef, codeOf, type Draft } from "./model";
+import type { CodeRef } from "./changes";
+import { type CodeFile, codeOf, type Draft } from "./model";
 
 export interface CodeProps {
   view: FeatureView;

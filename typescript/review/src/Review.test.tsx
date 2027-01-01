@@ -26,8 +26,10 @@ test("a blocked feature shows no accept button, the work list first, and a pictu
   expect(labels().some((l) => l.startsWith("Accept the feature"))).toBe(false);
   expect([...dom.host.querySelectorAll(".k-section-title")].map((h) => h.textContent)).toEqual([
     "Needs your eyes4",
+    "What changed3",
+    "Where to look first3",
     "What you get2",
-    "What changed",
+    "The code5",
     "About this feature",
   ]);
   const small = dom.host.querySelector<HTMLImageElement>(".k-picture[data-small] img");
@@ -156,15 +158,10 @@ test("a changed feature offers only the new version, and a feature with a gap sa
   dom.press("Part of the code could not be shown");
   expect(dom.host.textContent).toContain("Compare these files on GitHub before you merge.");
   expect(dom.host.textContent).toContain("Left out of this feature");
-  dom.press("Compute cost against history");
-  act(() =>
-    [...dom.host.querySelectorAll("button")]
-      .filter((b) => b.textContent === "Read the code")
-      .at(-1)
-      ?.click(),
-  );
+  expect(dom.host.textContent).toContain("1 subtask changed 2 files: 16 lines added, 1 removed. 1 of them is a test.");
   dom.press(first?.files[0]?.path ?? "");
-  expect(document.body.textContent).toContain("The lines of this file were not sent.");
+  dom.press("Read this file");
+  expect(document.body.querySelector("[role=dialog]")?.textContent).toContain("The lines of this file were not sent.");
 });
 
 test("accepting with code that was not shown names it, and the page says what became of the pull request", async () => {
@@ -250,4 +247,20 @@ test("old problems the feature fixed are listed calmly, and only a changed test 
   dom.render(null);
   show(ready);
   expect(dom.host.textContent).not.toContain("Old problems fixed");
+});
+
+test("sending back starts beside the decision, says what it costs, and can be about the whole feature", () => {
+  const onAct = show(reviewFixture);
+  dom.press("Send back for changes");
+  expect(dom.host.textContent).toContain("Nothing is sent until you press Send back.");
+  dom.write("the badge is too loud");
+  dom.press("Add to the list");
+  expect(dom.host.textContent).toContain("About: The whole feature");
+  expect(dom.host.textContent).toContain("the factory starts 1 more agent run, paid like any other run");
+  dom.press("Send back with 1 comment");
+  dom.press("Send it back");
+  expect(onAct.mock.calls[0]?.[0]).toMatchObject({
+    kind: "send_back",
+    comments: [{ type: "change", text: "the badge is too loud", ref: "" }],
+  });
 });
