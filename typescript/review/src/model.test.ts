@@ -185,10 +185,10 @@ test("what changed is one row per subtask, and each note is said once", () => {
   for (const f of reviewFixture.findings) {
     expect(all.split(JSON.stringify("text" in f ? f.text : f.what).slice(1, -1))).toHaveLength(2);
   }
-  expect(s.changes[0]?.facts.map((f) => f.label)).toEqual(["For", "Files", "Size", "Commits"]);
+  expect(s.changes[0]?.facts.map((f) => f.label)).toEqual(["Files", "Commits"]);
   expect(s.about.map((a) => a.value)).toEqual(["$4.20", "3 merged", "3", "9f3c2e1", "F-20261231-a1b2"]);
   const bare = reviewSaid({ ...reviewFixture, findings: [], tasks: reviewFixture.tasks.map((t) => ({ ...t, cost: null })) }, none);
-  expect(bare.changes[0]?.line).toMatch(/^Changes \d+ files?$/);
+  expect(bare.changes[0]?.line).toMatch(/^Changes \d+ files?: \d+ lines? added, /);
   expect(bare.about[0]?.value).toBe("Not priced");
 });
 
@@ -236,4 +236,27 @@ test("code opens for the row that raised doubt, and a comment is sent with words
   const first = g.changes[0]?.code;
   expect(first ? codeOf(gap, first)[0]?.parts[0]?.lines[0] : {}).not.toHaveProperty("newNo");
   expect(reviewSaid({ ...proven(gap), findings: [] }, none).acceptAsks?.body).toContain("Part of the code could not be shown.");
+});
+
+test("repeated merges of a subtask count once, merges that are no subtask are one line, and shared files come first", () => {
+  const [a, b] = reviewFixture.merges;
+  if (!(a && b)) {
+    throw new Error("the fixture needs two merges");
+  }
+  const path = a.files[0]?.path ?? "";
+  const shared = { ...b, files: [...b.files, { path, adds: 2, dels: 0 }], repairs: 2 };
+  const view: FeatureView = {
+    ...reviewFixture,
+    tasks: reviewFixture.tasks.map((t) => ({ ...t, run: 2 })),
+    merges: [{ ...a, merge_sha: "old" }, { ...a, task: "integration", merge_sha: "i1" }, a, shared],
+  };
+  const s = reviewSaid(view, none);
+  expect(s.changes.map((c) => c.id)).toEqual([`${a.merge_sha}:${a.task}`, `${b.merge_sha}:${b.task}`]);
+  expect(s.otherChanges).toContain("1 more merge is not a subtask");
+  expect(s.look[0]).toMatchObject({ path, line: "Changed by 2 subtasks, one after another" });
+  expect(s.changes[1]?.facts.map((f) => f.value)).toEqual(
+    expect.arrayContaining(["2, so it did not pass the first time", "2 merge conflicts were fixed by the factory while merging this"]),
+  );
+  expect(s.files.find((f) => f.path === path)?.line).toContain("by 2 subtasks");
+  expect(reviewSaid({ ...view, merges: [] }, none)).toMatchObject({ changesNote: "", look: [], files: [], otherChanges: null });
 });

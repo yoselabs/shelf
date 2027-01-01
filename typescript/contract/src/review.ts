@@ -39,6 +39,7 @@ export interface FeatureTask {
   state: "waiting" | "ready" | "built" | "running" | "parked" | "merged" | "deferred";
   serves: string[];
   cost?: number | null | undefined;
+  run?: number | undefined;
 }
 
 export interface DiffLine {
@@ -62,6 +63,8 @@ export interface Merge {
   commits: number;
   files: MergedFile[];
   changed?: boolean | undefined;
+  repairs?: number | undefined;
+  fixes?: MergedFile[] | undefined;
 }
 
 export type Level = "high" | "medium" | "low";
