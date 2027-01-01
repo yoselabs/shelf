@@ -267,3 +267,23 @@ test("the line under Accept says what the factory does next, by whether it publi
   expect(said("off")).toContain("gives you the commands to merge");
   expect(said(undefined)).toBe("Accepting merges nothing.");
 });
+
+test("a promise leads with its plain sentence, keeps the exact wording, and explains the decisions it names", () => {
+  const [first, ...rest] = reviewFixture.spec.points;
+  if (!first) {
+    throw new Error("the fixture needs a promise");
+  }
+  const view: FeatureView = {
+    ...reviewFixture,
+    decisions: [{ id: "D3", text: "The usual cost is a median.", value: "median of finished runs" }],
+    spec: { ...reviewFixture.spec, points: [{ ...first, plain: "Costly runs get a badge.", decisions: ["D3", "D9"] }, ...rest] },
+  };
+  const row = [...reviewSaid(view, none).eyes, ...reviewSaid(view, none).gets].find((r) => r.is === "promise" && r.point === first.id);
+  expect(row).toMatchObject({
+    title: "Costly runs get a badge.",
+    exact: first.text,
+    decided: [{ id: "D3", text: "The usual cost is a median. Decided: median of finished runs" }],
+  });
+  const old = reviewSaid(reviewFixture, none);
+  expect([...old.eyes, ...old.gets].find((r) => r.is === "promise")).toMatchObject({ exact: "", decided: [] });
+});

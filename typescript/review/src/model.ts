@@ -67,6 +67,8 @@ export interface PromiseRow {
   id: string;
   point: string;
   title: string;
+  exact: string;
+  decided: { id: string; text: string }[];
   line: string;
   tone?: Tone | undefined;
   blocks: boolean;
@@ -385,6 +387,21 @@ function codeFor(view: FeatureView, title: string, tasks: string[], open?: strin
   return merges.length > 0 ? { title, merges, open } : null;
 }
 
+const LONG = 150;
+const plainOf = (p: Point): string => p.plain?.trim() || p.text;
+
+function decidedOf(view: FeatureView, p: Point): { id: string; text: string }[] {
+  const all = view.decisions ?? [];
+  return (p.decisions ?? []).flatMap((id) => {
+    const d = all.find((x) => x.id === id);
+    if (d === undefined) {
+      return [];
+    }
+    const value = d.value?.trim();
+    return [{ id, text: value ? `${d.text} Decided: ${value}` : d.text }];
+  });
+}
+
 function promiseRow(view: FeatureView, p: Point): PromiseRow {
   const state = promiseState(view, p);
   const proof = proofOf(itemsOf(view, p));
@@ -396,7 +413,9 @@ function promiseRow(view: FeatureView, p: Point): PromiseRow {
     is: "promise",
     id: `p:${p.id}`,
     point: p.id,
-    title: p.text,
+    title: plainOf(p),
+    exact: plainOf(p) === p.text && p.text.length <= LONG ? "" : p.text,
+    decided: decidedOf(view, p),
     ...promiseLine(view, p, state, proof),
     blocks,
     state,
@@ -407,7 +426,7 @@ function promiseRow(view: FeatureView, p: Point): PromiseRow {
     acts: blocks ? decide : [],
     code: codeFor(
       view,
-      p.text,
+      plainOf(p),
       serving.map((t) => t.key),
     ),
   };
@@ -562,7 +581,7 @@ function changeRows(view: FeatureView): ChangeRow[] {
     const task = view.tasks.find((t) => t.key === m.task);
     const serves = task?.serves ?? [];
     const size = linesSaid(sum(m.files.map((f) => f.adds)), sum(m.files.map((f) => f.dels)));
-    const texts = serves.flatMap((id) => view.spec.points.find((p) => p.id === id)?.text ?? []);
+    const texts = serves.flatMap((id) => view.spec.points.filter((p) => p.id === id).map(plainOf));
     return {
       id: mergeKey(m),
       title: taskTitle(view, m.task),
