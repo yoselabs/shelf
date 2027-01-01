@@ -29,7 +29,7 @@ export interface GateSaid {
   to: number;
 }
 
-const SAID: Record<GateStepState, string> = {
+const SAID: Partial<Record<string, string>> = {
   pending: "Not started",
   waiting: "Waiting for a free slot on the machine",
   running: "Running",
@@ -47,15 +47,19 @@ const sec = (s: number): string => took(Math.max(0, s) * 1000);
 
 const saidOf = (s: GateStep): string => {
   const why = s.why !== undefined && s.state !== "fail" ? `: ${s.why.replace(/^stopped: /, "")}` : "";
-  return `${SAID[s.state]}${why}`;
+  return `${SAID[s.state] ?? s.state}${why}`;
 };
 
 const timeOf = (s: GateStep): string => {
   const waited = s.wait !== undefined && s.wait > 0 ? `, after waiting ${sec(s.wait)}` : "";
-  if (s.state === "running") {
-    return `${sec(s.seconds)} so far${waited}`;
+  const ran = typeof s.seconds === "number" ? s.seconds : undefined;
+  if (ran === undefined) {
+    return "";
   }
-  return s.ran === undefined ? "" : `${sec(s.seconds)}${waited}`;
+  if (s.state === "running") {
+    return `${sec(ran)} so far${waited}`;
+  }
+  return s.ran === undefined ? "" : `${sec(ran)}${waited}`;
 };
 
 const usualOf = (s: GateStep): string => (s.usualSec === undefined ? "" : `${sec(s.usualSec)} over ${s.usualRuns ?? 3} runs`);

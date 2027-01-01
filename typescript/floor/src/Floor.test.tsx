@@ -145,7 +145,7 @@ test("a failed run says which step failed and how often, offers to run it again,
   dom.press("put loses YAML comments");
   expect(dom.host.textContent).toContain("Fix failed 3 times, and the run will not continue by itself.");
   expect(dom.host.querySelectorAll("[role=radio]")).toHaveLength(0);
-  expect(dom.host.textContent).toContain("Running it again starts the task over as a new run.");
+  expect(dom.host.textContent).toContain("Run it again asks the factory to start the task over as a new run.");
   expect(dom.host.textContent).toContain("Claude");
   dom.press("Run it again");
   expect(onRetry).toHaveBeenCalledWith("ogy-207");
