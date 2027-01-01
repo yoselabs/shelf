@@ -13,13 +13,13 @@ import { Grid, Inline, Page, Split, Stack } from "@shelf/ui-kit/Stack";
 import { Headline, Text } from "@shelf/ui-kit/Text";
 import { Receipt, type ReceiptState, type Reply, useReceipts } from "@shelf/ui-work/Receipt";
 import { when } from "@shelf/ui-work/words";
-import { type ReactNode, useState } from "react";
+import { useState } from "react";
 import { Code } from "./Code";
 import { Compose } from "./Compose";
+import type { CodeRef, PathRow } from "./changes";
 import {
   type CaseSaid,
   type ChangeRow,
-  type CodeRef,
   type Draft,
   type EyeRow,
   type GapRow,
@@ -27,6 +27,7 @@ import {
   type ReviewSaid,
   type RiskRow,
   reviewSaid,
+  SEND_BACK_SAID,
   type Shot,
   sendBackBody,
 } from "./model";
@@ -172,6 +173,8 @@ function Acts({
   );
 }
 
+const LONG = 150;
+
 function PromiseItem({ row, s, open }: { row: PromiseRow; s: Shared; open?: boolean }) {
   const facts = [
     { id: "id", label: "Promise", value: row.point },
@@ -179,7 +182,7 @@ function PromiseItem({ row, s, open }: { row: PromiseRow; s: Shared; open?: bool
   ];
   return (
     <Item
-      title={row.title}
+      title={<Text lines={2}>{row.title}</Text>}
       line={row.line}
       tone={row.tone}
       open={open}
@@ -187,6 +190,7 @@ function PromiseItem({ row, s, open }: { row: PromiseRow; s: Shared; open?: bool
         row.thumb ? <Picture small src={s.p.artifactUrl(row.thumb.path)} kind={row.thumb.kind} caption={row.thumb.caption} /> : undefined
       }
     >
+      {row.title.length > LONG ? <Text dir="auto">{row.title}</Text> : null}
       {row.extra.map((e) => (
         <Text key={e} tone="muted">
           {e}
@@ -237,6 +241,16 @@ function ChangeItem({ row, s }: { row: ChangeRow; s: Shared }) {
       {row.more.map((m) => (
         <Text key={m}>{m}</Text>
       ))}
+      {row.proves.length > 0 ? (
+        <Stack gap={1}>
+          <Text tone="muted">Promises it proves</Text>
+          {row.proves.map((t) => (
+            <Text key={t} lines={2} dir="auto">
+              {t}
+            </Text>
+          ))}
+        </Stack>
+      ) : null}
       <Fields items={row.facts} />
       {code ? (
         <div>
@@ -244,6 +258,67 @@ function ChangeItem({ row, s }: { row: ChangeRow; s: Shared }) {
         </div>
       ) : null}
     </Item>
+  );
+}
+
+function PathItems({ label, rows, s }: { label: string; rows: PathRow[]; s: Shared }) {
+  return (
+    <Items label={label}>
+      {rows.map((r) => (
+        <Item key={r.id} title={r.path} line={r.line} aside={r.aside}>
+          <div>
+            <Button onClick={() => s.read(r.code)}>Read this file</Button>
+          </div>
+        </Item>
+      ))}
+    </Items>
+  );
+}
+
+function Changes({ s }: { s: Shared }) {
+  const said = s.said;
+  return (
+    <>
+      <Section
+        title="What changed"
+        count={said.changes.length}
+        note={said.changesNote || "One row per subtask, in the order they were merged"}
+      >
+        {said.changes.length === 0 ? <Text tone="muted">Nothing was merged into this feature yet.</Text> : null}
+        <Items label="What changed">
+          {said.changes.map((r) => (
+            <ChangeItem key={r.id} row={r} s={s} />
+          ))}
+        </Items>
+        {said.otherChanges ? <Text tone="muted">{said.otherChanges}</Text> : null}
+        {said.silence ? <Text tone="muted">{said.silence}</Text> : null}
+        <Reviewer said={said.reviewer} />
+      </Section>
+      {said.look.length > 0 ? (
+        <Section title="Where to look first" count={said.look.length} note="Picked by overlap and size. No reviewer chose these.">
+          <PathItems label="Where to look first" rows={said.look} s={s} />
+        </Section>
+      ) : null}
+    </>
+  );
+}
+
+function AllCode({ s }: { s: Shared }) {
+  const said = s.said;
+  return (
+    <>
+      {said.files.length > 0 ? (
+        <Section
+          title="The code"
+          count={said.files.length}
+          note="Every file the subtasks changed. Open one to read it here and comment on a part."
+        >
+          <Details summary={`Show all ${said.files.length} files`}>
+            <PathItems label="The code" rows={said.files} s={s} />
+          </Details>
+        </Section>
+      ) : null}
+    </>
   );
 }
 
@@ -256,6 +331,7 @@ function Drafts({ drafts, s, remove }: { drafts: Draft[]; s: Shared; remove: (id
   const n = drafts.length;
   return (
     <Stack gap={2}>
+      <Text strong>Changes you are asking for, not sent yet</Text>
       <Items label="Comments not sent">
         {drafts.map((d) => (
           <Item key={d.id} title={d.text} line={`About: ${d.about}`}>
@@ -273,6 +349,7 @@ function Drafts({ drafts, s, remove }: { drafts: Draft[]; s: Shared; remove: (id
         </Button>
         <Receipt receipt={s.receipts.send_back} what={`${n} ${n === 1 ? "comment" : "comments"}`} />
       </Inline>
+      <Text tone="muted">{asks.body}</Text>
       <Confirm
         open={asking}
         title={asks.title}
@@ -286,43 +363,65 @@ function Drafts({ drafts, s, remove }: { drafts: Draft[]; s: Shared; remove: (id
   );
 }
 
-function Decision({ s }: { s: Shared }) {
-  const [asking, setAsking] = useState(false);
-  const accept = () => s.track("accept", s.p.onAct({ kind: "accept", unshown: s.said.unshown }));
-  const asks = s.said.acceptAsks;
-  let body: ReactNode = null;
-  if (s.said.can.accept) {
-    body = (
-      <Stack gap={1}>
-        <Inline gap={2}>
-          <Button kind="primary" onClick={() => (asks ? setAsking(true) : accept())}>
-            Accept the feature
-          </Button>
-          <Receipt receipt={s.receipts.accept} what="your acceptance" />
-        </Inline>
-        <Text tone="muted">Accepting merges nothing. It gives you the commands to merge.</Text>
-      </Stack>
-    );
-  } else if (s.said.published) {
-    body = (
+function SendBack({ s, onDone }: { s: Shared; onDone: () => void }) {
+  return (
+    <Stack gap={1}>
+      <Compose
+        label="What should change?"
+        keep="Add to the list"
+        onKeep={(text) => {
+          s.keep({ about: "The whole feature", ref: "", layer: 1, text });
+          onDone();
+        }}
+        onCancel={onDone}
+      />
+      <Text tone="muted">{SEND_BACK_SAID}</Text>
+    </Stack>
+  );
+}
+
+function Outcome({ s }: { s: Shared }) {
+  if (s.said.published) {
+    return (
       <Stack gap={1}>
         <Text tone={s.said.published.tone}>{s.said.published.said}</Text>
         {s.said.published.url ? <Link href={s.said.published.url}>Open the pull request</Link> : null}
       </Stack>
     );
-  } else if (s.said.stand === "accepted" && s.said.mergeCommands.length > 0) {
-    body = (
+  }
+  if (s.said.stand === "accepted" && s.said.mergeCommands.length > 0) {
+    return (
       <Stack gap={1}>
         <CodeBlock label="Commands to merge" text={s.said.mergeCommands.join("\n")} />
         <Text tone="muted">Run these on the computer that has the factory's repository.</Text>
       </Stack>
     );
-  } else if (s.receipts.accept) {
-    body = <Receipt receipt={s.receipts.accept} what="your acceptance" />;
   }
+  return s.receipts.accept ? <Receipt receipt={s.receipts.accept} what="your acceptance" /> : null;
+}
+
+function Decision({ s }: { s: Shared }) {
+  const [asking, setAsking] = useState(false);
+  const [writing, setWriting] = useState(false);
+  const accept = () => s.track("accept", s.p.onAct({ kind: "accept", unshown: s.said.unshown }));
+  const asks = s.said.acceptAsks;
+  const can = s.said.can;
   return (
     <>
-      {body}
+      {can.accept ? null : <Outcome s={s} />}
+      <Inline gap={2}>
+        {can.accept ? (
+          <Button kind="primary" onClick={() => (asks ? setAsking(true) : accept())}>
+            Accept the feature
+          </Button>
+        ) : null}
+        {can.comment && !writing ? (
+          <Button onClick={() => setWriting(true)}>{s.said.can.sendBack ? "Add another change…" : "Send back for changes…"}</Button>
+        ) : null}
+        {can.accept ? <Receipt receipt={s.receipts.accept} what="your acceptance" /> : null}
+      </Inline>
+      {can.accept ? <Text tone="muted">Accepting merges nothing. It gives you the commands to merge.</Text> : null}
+      {writing ? <SendBack s={s} onDone={() => setWriting(false)} /> : null}
       <Confirm open={asking} title={asks?.title ?? ""} confirm="Accept" danger={false} onConfirm={accept} onClose={() => setAsking(false)}>
         {asks?.body}
       </Confirm>
@@ -423,6 +522,7 @@ function Sections({ s }: { s: Shared }) {
           </Items>
         </Section>
       ) : null}
+      <Changes s={s} />
       {said.gets.length + said.smallRisks.length > 0 ? (
         <Section title="What you get" count={said.gets.length} note="Proven on the version you are reviewing">
           <Items label="What you get">
@@ -435,16 +535,7 @@ function Sections({ s }: { s: Shared }) {
           </Items>
         </Section>
       ) : null}
-      <Section title="What changed" note="One row per subtask, in the order they were merged">
-        {said.changes.length === 0 ? <Text tone="muted">Nothing was merged into this feature yet.</Text> : null}
-        <Items label="What changed">
-          {said.changes.map((r) => (
-            <ChangeItem key={r.id} row={r} s={s} />
-          ))}
-        </Items>
-        {said.silence ? <Text tone="muted">{said.silence}</Text> : null}
-        <Reviewer said={said.reviewer} />
-      </Section>
+      <AllCode s={s} />
       <LoweredRules rows={said.lowered} />
     </>
   );
