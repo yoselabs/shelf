@@ -3,4 +3,4 @@ title = "Node"
 default = "detected"
 requires = ["stacks"]
 rows = ["stack.node.*", "stack.node-tooling.*"]
-modules = ["node.node_layout", "node.starter"]
+modules = ["node.biome_hook", "node.node_layout", "node.setup", "node.starter"]

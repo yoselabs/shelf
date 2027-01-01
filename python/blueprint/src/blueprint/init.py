@@ -14,10 +14,10 @@ from blueprint import (
     config,
     floor,
     floor_adoption,
-    floor_pins,
     gate_dependencies,
     hook_config,
     init_hooks,
+    init_pins,
     install_process,
     node_gate,
     node_output_evidence,
@@ -32,12 +32,12 @@ from blueprint import (
 from blueprint import initial_tracker as initial_beads
 from blueprint.approvals import local_today
 from blueprint.concerns.mise import tool_pins
+from blueprint.concerns.node import setup as node_setup
 from blueprint.concerns.python import marker_contracts
-from blueprint.concerns.python import setup as python_setup
 from blueprint.concerns.stacks.profile_data import load_profiles, profile_for
 from blueprint.design_rules import node_design
 from blueprint.floor import adopt
-from blueprint.model import Context, toml_table, without_git_location
+from blueprint.model import toml_table, without_git_location
 from blueprint.model_walk import walk_cache
 from blueprint.profile import detect, load_state
 from blueprint.protected import APPROVED_ENV
@@ -127,7 +127,7 @@ def _hook_config_missing(repo: Path) -> bool:
     return not (repo / hook_config.MOVED).is_file() and not (repo / hook_config.ROOT).is_file()
 
 
-def _write_hooks(repo: Path, env: Mapping[str, str], *, commands: bool) -> list[str]:
+def _write_hooks(repo: Path, env: Mapping[str, str], starter: Mapping[str, str], *, commands: bool) -> list[str]:
     changed: list[str] = []
     if _hook_config_missing(repo):
         (repo / hook_config.MOVED).parent.mkdir(parents=True, exist_ok=True)
@@ -135,6 +135,9 @@ def _write_hooks(repo: Path, env: Mapping[str, str], *, commands: bool) -> list[
         changed.append(hook_config.MOVED)
     if commands and shutil.which("prek", path=env.get("PATH")) is not None and changed:
         changed.append(_hook_install_result(repo, env))
+    if starter:
+        path = repo / hook_config.MOVED
+        path.write_text(path.read_text() + node_setup.HOOKS, encoding="utf-8")
     return changed
 
 
@@ -164,32 +167,21 @@ def _kinds(profile: Profile) -> tuple[str, ...]:
     return (*profile.stacks, *(name for name, _ in profile.frameworks))
 
 
-def _mise_needed(repo: Path, profile: Profile, env: Mapping[str, str]) -> dict[str, str]:
-    needed = tool_pins.needed(Context(repo=repo, profile=profile, env=dict(env)))
-    if _PYTHON & set(profile.stacks) and gate_dependencies.fresh(repo):
-        needed.update(dict.fromkeys(python_setup.INITIAL_TOOLS, "the initial Python gate"))
-    return needed
-
-
 def _write_mise(repo: Path, profile: Profile, env: Mapping[str, str], *, commands: bool, hooks: bool) -> list[str]:
-    needed = _mise_needed(repo, profile, env)
-    if hooks and _PYTHON & set(profile.stacks) and gate_dependencies.fresh(repo):
-        needed["prek"] = "the initial Python hooks"
-    fresh = bool(_PYTHON & set(profile.stacks)) and gate_dependencies.fresh(repo)
+    needed = gate_dependencies.needed_tools(repo, profile, env)
+    fresh = gate_dependencies.initial(repo, profile)
+    if hooks and fresh:
+        needed["prek"] = "the initial hooks"
     if fresh:
         needed["bd"] = "the initial local task tracker"
-    lines = [
-        (python_setup.pin(tool, version) if fresh else None) or floor_pins.line(tool, version)
-        for tool in needed
-        if (version := (tool_pins.installed_version(tool, env, repo) or (python_setup.PINS.get(tool) if fresh else None)))
-    ]
+    lines = init_pins.lines(repo, needed, env, fresh=fresh)
     if not lines:
         return []
     (repo / ".config").mkdir(exist_ok=True)
     (repo / ".config" / mise_tool.CONFIG).write_text("[tools]\n" + "\n".join(lines) + "\n", encoding="utf-8")
     changed = [".config/mise.toml"]
     if commands and shutil.which("mise", path=env.get("PATH")) is not None:
-        failed = _launch(["mise", "lock"], repo, env)
+        failed = _launch(["mise", "lock"], repo, gate_dependencies.mise_environment(env))
         changed.append(".config/mise.lock" if failed is None else f"mise.lock FAILED: {failed}")
         if fresh and failed is None:
             gate_dependencies.install_tools(repo, env)
@@ -263,7 +255,7 @@ def plan_steps(
     if _PYTHON & set(stacks) and _preset_text(repo)[1]:
         steps.append("the linter preset tables absent from pyproject.toml")
     steps += gate_dependencies.steps(repo)
-    if _PYTHON & set(stacks) and gate_dependencies.fresh(repo) and not (repo / ".beads").exists():
+    if gate_dependencies.initial(repo, profile) and not (repo / ".beads").exists():
         steps.append(
             "initialize the local task tracker; bd init creates a tracker setup commit; no remote is created; task auto-push stays enabled"
         )
@@ -277,7 +269,9 @@ def plan_steps(
         steps.append(f"the hook config, then the git hooks ({hook_config.SHARED_HOOKS})")
     if beads and not (repo / ".beads").is_dir():
         steps.append("beads (bd init --skip-hooks)")
-    if not any((repo / p).is_file() for p in (".config/mise.toml", mise_tool.CONFIG)) and _mise_needed(repo, profile, env):
+    if not any((repo / p).is_file() for p in (".config/mise.toml", mise_tool.CONFIG)) and gate_dependencies.needed_tools(
+        repo, profile, env
+    ):
         steps.append("mise.toml pins, from the versions of the tools on PATH")
     return steps
 
@@ -294,7 +288,8 @@ def _apply(
     commands: bool,
 ) -> list[str]:
     first_setup = gate_dependencies.fresh(repo)
-    written = [*moved, *pin_project.write(repo, steps, shelf_sources.canonical_url(), shelf_sources.snapshot_tag())]
+    starter = gate_dependencies.starter_files(repo)
+    written = [*moved]
     written += node_output_evidence.write(repo)
     if floor_adoption.MODULES_LABEL in steps:
         written += floor_adoption.declare_modules(repo, local_today())
@@ -304,7 +299,9 @@ def _apply(
         written.append(f"pyproject.toml ({', '.join(names)})")
     if any(s.startswith(mise_tool.CONFIG) for s in steps):
         written += _write_mise(repo, detect(repo, load_state(repo)), env, commands=commands, hooks=hooks)
-    written += gate_dependencies.write(repo, env, commands=commands)
+    written += pin_project.write(repo, steps, shelf_sources.canonical_url(), shelf_sources.snapshot_tag())
+    env = gate_dependencies.environment(repo, env, first_setup=first_setup) if commands else env
+    written += gate_dependencies.write_files(repo, env, gate_dependencies.planned(repo) | starter, commands=commands)
     env = gate_dependencies.environment(repo, env, first_setup=first_setup) if commands else env
     if written or any(s.startswith("the justfile") for s in steps):
         written += render.write(repo, taken)
@@ -315,7 +312,7 @@ def _apply(
     if any(s.startswith("the .npmrc") for s in steps):
         written += write_npmrc(repo)
     if hooks and any(s.startswith("the hook") for s in steps):
-        written += _write_hooks(repo, env, commands=commands)
+        written += _write_hooks(repo, env, starter, commands=commands)
     if commands and any(s.startswith("beads") for s in steps):
         written += _write_beads(repo, env)
     written += initial_beads.write(repo, env, steps) if commands else []
@@ -352,7 +349,7 @@ def _preflight(repo: Path, steps: list[str], env: Mapping[str, str], planned_pre
 
 
 def _mise_targets(repo: Path, steps: list[str], env: Mapping[str, str]) -> list[str]:
-    tools = set(_mise_needed(repo, detect(repo, load_state(repo)), env))
+    tools = set(gate_dependencies.needed_tools(repo, detect(repo, load_state(repo)), env))
     groups = toml_table(_tables(repo)[0], "dependency-groups")
     rust_just = any(isinstance(deps, list) and any(str(d).startswith("rust-just") for d in deps) for deps in groups.values())
     if not rust_just:

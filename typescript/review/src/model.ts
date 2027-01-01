@@ -1,4 +1,4 @@
-import type { EvidenceArtifact, EvidenceItem, FeatureView, Finding, Merge, Point } from "@shelf/ui-contract/review";
+import type { EvidenceArtifact, EvidenceItem, FeatureView, Finding, Merge, Point, ReviewFinding } from "@shelf/ui-contract/review";
 
 type Tone = "info" | "warn" | "bad";
 
@@ -110,11 +110,15 @@ export interface ReviewSaid {
   acceptAsks: Asks | null;
   sendBackAsks: Asks | null;
   mergeCommands: string[];
+  unshown: string[];
+  published: { said: string; url: string | undefined; tone: Tone | undefined } | undefined;
   eyes: EyeRow[];
   gets: PromiseRow[];
   smallRisks: RiskRow[];
   changes: ChangeRow[];
   silence: string | null;
+  lowered: { id: string; text: string; look: string; tone: Tone | undefined }[];
+  reviewer: { said: string; note: string; unread: string[]; tone: Tone | undefined } | null;
   about: { id: string; label: string; value: string }[];
   before: { id: string; text: string; at: number }[];
 }
@@ -169,8 +173,24 @@ function blockedSaid(states: PromiseState[]): string {
   return `${upper(list(parts))}.`;
 }
 
+const SEVERITY = { blocker: "high", major: "medium", minor: "low" } as const;
+
+const plain = (f: Finding | ReviewFinding): Finding =>
+  "severity" in f
+    ? {
+        source: "reviewer",
+        layer: 3,
+        text: f.what,
+        level: SEVERITY[f.severity],
+        ...(f.file === "" ? {} : { file: f.file }),
+        ...(f.line > 0 ? { line: f.line } : {}),
+      }
+    : f;
+
+const findingsOf = (view: FeatureView): Finding[] => view.findings.map(plain);
+
 const serious = (view: FeatureView): Finding[] =>
-  view.findings.filter((f) => f.layer === 3 && (f.level === "high" || f.level === "medium"));
+  findingsOf(view).filter((f) => f.layer === 3 && (f.level === "high" || f.level === "medium"));
 
 function readySaid(view: FeatureView, states: PromiseState[]): string {
   const total = states.length;
@@ -421,6 +441,61 @@ function gapRows(view: FeatureView): GapRow[] {
 
 const LEVELS = ["high", "medium", "low"];
 
+const REVIEWER = {
+  off: "No AI reviewer is set up for this repository, so nobody but you has read the code.",
+  none: "The AI review of this version has not started yet.",
+  running: "An AI reviewer is reading this version. What it finds will appear here. You do not have to wait for it.",
+  unavailable: "The AI review could not run, so nobody but you has read the code.",
+};
+
+function reviewerSaid(view: FeatureView): ReviewSaid["reviewer"] {
+  const state = view.reviewState;
+  if (state === undefined) {
+    return null;
+  }
+  const unread = view.reviewUnread ?? [];
+  const note = view.reviewNote ?? "";
+  if (state !== "done") {
+    return { said: REVIEWER[state], note: state === "unavailable" ? note : "", unread, tone: state === "unavailable" ? "warn" : undefined };
+  }
+  const asks = view.reviewVerdict === "request_changes";
+  return {
+    said: asks
+      ? "An AI reviewer read this version and asks for changes."
+      : "An AI reviewer read this version and found nothing that should stop it.",
+    note,
+    unread,
+    tone: asks ? "warn" : undefined,
+  };
+}
+
+const silenceOf = (view: FeatureView): string | null =>
+  view.findings.length === 0 && view.reviewState === undefined
+    ? "No risks or notes were reported. This page cannot tell whether a reviewer looked."
+    : null;
+
+function publishedSaid(view: FeatureView): ReviewSaid["published"] {
+  const p = view.published;
+  if (view.approved !== true || p === undefined) {
+    return undefined;
+  }
+  if (p.url?.startsWith("https://")) {
+    return {
+      said: `The factory opened the pull request${p.branch === undefined ? "" : ` from ${p.branch}`}. Merging it is up to you.`,
+      url: p.url,
+      tone: undefined,
+    };
+  }
+  const why = p.refused ?? p.error;
+  if (why !== undefined) {
+    return { said: `The factory could not open the pull request: ${why}`, url: undefined, tone: "bad" };
+  }
+  if (view.publish === "off") {
+    return undefined;
+  }
+  return { said: "The factory is pushing the accepted version and opening the pull request.", url: undefined, tone: undefined };
+}
+
 function taskTitle(view: FeatureView, key: string): string {
   if (key === "integration") {
     return "Fixes made while merging";
@@ -436,7 +511,7 @@ function sizeSaid(m: Merge): string {
 }
 
 function changeRows(view: FeatureView): ChangeRow[] {
-  const notes = view.findings.filter((f) => f.layer === 2);
+  const notes = findingsOf(view).filter((f) => f.layer === 2);
   const lastWith = (file: string | undefined): string | undefined =>
     view.merges.filter((m) => m.files.some((x) => x.path === file)).at(-1)?.task;
   const merged = view.merges.map((m): ChangeRow => {
@@ -532,7 +607,9 @@ export function reviewSaid(view: FeatureView, visit: Visit): ReviewSaid {
   const rows = view.spec.points.map((p) => promiseRow(view, p));
   const states = rows.map((r) => r.state);
   const stand = standOf(view, visit, states);
-  const risks = view.findings.map((f, i) => ({ f, row: riskRow(view, f, i) })).filter((x) => x.f.layer === 3);
+  const risks = findingsOf(view)
+    .map((f, i) => ({ f, row: riskRow(view, f, i) }))
+    .filter((x) => x.f.layer === 3);
   const gaps = gapRows(view);
   const open = !["changed", "merged", "sent_back"].includes(stand);
   const bad = rows.filter((r) => r.blocks).sort((a, b) => ORDER.indexOf(a.state) - ORDER.indexOf(b.state));
@@ -551,11 +628,23 @@ export function reviewSaid(view: FeatureView, visit: Visit): ReviewSaid {
     acceptAsks: acceptAsks(view, states, gaps.length),
     sendBackAsks: sendBackAsks(view, visit),
     mergeCommands: (view.merge_help ?? []).map((l) => l.trim()).filter((l) => l.startsWith("git ") || l.startsWith("gh ")),
+    unshown: gaps
+      .flatMap((g) => g.files)
+      .slice(0, 50)
+      .map((f) => `${f.slice(0, 250)} (the changed lines were not all sent)`),
+    published: publishedSaid(view),
     eyes: [...bad, ...loud.sort((a, b) => LEVELS.indexOf(a.level) - LEVELS.indexOf(b.level)), ...gaps],
     gets: [...settled.filter((r) => r.thumb), ...settled.filter((r) => !r.thumb)],
     smallRisks: risks.map((x) => x.row).filter((r) => r.level === "low"),
     changes: changeRows(view),
-    silence: view.findings.length === 0 ? "No risks or notes were reported. This page cannot tell whether a reviewer looked." : null,
+    silence: silenceOf(view),
+    reviewer: reviewerSaid(view),
+    lowered: (view.lowered ?? []).map((l, i) => ({
+      id: `${l.record}:${i}`,
+      text: l.plain ? l.text : `${l.text} (this is not a plain fix of an old problem, so it is yours to decide)`,
+      look: l.look ?? "",
+      tone: l.plain ? undefined : ("warn" as const),
+    })),
     about: aboutOf(view),
     before: (view.review?.comments ?? []).map((c) => ({ id: c.id, text: c.text, at: c.at })),
   };

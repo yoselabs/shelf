@@ -8,7 +8,8 @@ export interface WorkflowRef {
   experiment?: { id: string; name: string; arm: string } | undefined;
 }
 
-export type Stop = "queue" | "setup" | "stage" | "answer" | "quota" | "look" | "landing" | "landed" | "failed" | "stopped";
+export type Stop =
+  "queue" | "setup" | "stage" | "answer" | "quota" | "look" | "landing" | "landed" | "failed" | "stopped" | "replaced" | "parked";
 export interface Position {
   stop: Stop;
   stage?: string | undefined;
@@ -66,6 +67,7 @@ export interface RunLine {
   startedAt?: number | undefined;
   activeSec: number | null;
   freshTokens: number | null;
+  workTokens?: number | null | undefined;
   costUsd: number | null;
   cap?: { freshTokens?: number | undefined; usd?: number | undefined; activeSec?: number | undefined; attempts?: number | undefined };
   baseline?: Baseline | undefined;
@@ -178,7 +180,7 @@ export function trackDots(r: RunLine, stuck = false): Dot[] {
 
 function dotFor(p: RunLine["position"], id: string, at: { isNow: boolean; before: boolean; stuck: boolean }, done: Map<string, number>) {
   const { isNow, before, stuck } = at;
-  if (p.stop === "failed" && isNow) {
+  if ((p.stop === "failed" || p.stop === "parked") && isNow) {
     return { id, mark: "failed" as const, attempt: p.attempt };
   }
   if (isNow && ["stage", "answer", "quota"].includes(p.stop)) {

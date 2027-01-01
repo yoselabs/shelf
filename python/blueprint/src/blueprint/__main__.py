@@ -49,6 +49,7 @@ from blueprint import (
     gate_test,
     gate_types,
     guard,
+    hook_proposal,
     image_cli,
     image_updates,
     import_cycles,
@@ -142,6 +143,8 @@ def _bare(args: argparse.Namespace) -> int:
 
 def _apply_verb(args: argparse.Namespace) -> int:
     root, _ = locate(args.repo.expanduser(), os.environ)
+    if args.approve_hook is not None:
+        return hook_proposal.approve(root, args.approve_hook)
     return status.apply(root, os.environ, args.approve)
 
 

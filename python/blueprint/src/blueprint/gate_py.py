@@ -17,6 +17,9 @@ from blueprint.model_walk import repository_root
 from blueprint.profile import load_state, python_stack_folder
 from blueprint.projects import python_members, python_tool_only, roots
 from blueprint.tools import codespell as codespell_tool
+from blueprint.tools import mise as mise_tool
+from blueprint.tools import node_commands
+from blueprint.tools import uv as uv_tool
 from blueprint.tools.ruff import FILES as RUFF_FILES
 
 LINT_CONFIGS = RUFF_FILES
@@ -356,14 +359,17 @@ def spelling_files(folder: Path, changed_files: list[str] | None) -> list[str]:
     return [
         f
         for f in files
-        if (folder / f).is_file() and (f in found or (f in covered and (roots or not f.startswith("..")))) and not skipped(f, patterns)
+        if (folder / f).is_file()
+        and Path(f).name not in {uv_tool.LOCK, mise_tool.LOCK, node_commands.LOCKFILE}
+        and (f in found or (f in covered and (roots or not f.startswith(".."))))
+        and not skipped(f, patterns)
     ]
 
 
 def spelling_targets(folder: Path, changed_files: list[str] | None, member: str | None = None) -> list[str]:
     scope: list[str] = [] if member is None else [member]
     inputs = [f for f in spelling_files(folder, changed_files) if under(f, scope)]
-    if not inputs or code_files.sample_folders(inputs, folder):
+    if not inputs or code_files.sample_folders(inputs, folder) or not (folder / uv_tool.PROJECT).is_file():
         return code_files.authored(inputs, folder)
     paths = spell_paths(folder)
     found = code(folder, code_files.PYTHON, code_files.SHELL, code_files.NODE) or []

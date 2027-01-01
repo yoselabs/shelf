@@ -443,7 +443,7 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--root", type=Path, default=Path.home() / "Workspaces", help="the consumers' parent folder (default ~/Workspaces)")
     parser.add_argument("--config", type=Path, default=CONFIG, help="the consumer list")
     parser.add_argument("--consumer", action="append", default=[], help="consumer to trial (repeatable; default: a2kay)")
-    parser.add_argument("--starter", action="store_true", help="also trial a new Python package from init through its gate")
+    parser.add_argument("--starter", action="store_true", help="also trial new Python and Node services from init through their gates")
     parser.add_argument("--fresh", action="store_true", help="replace any kept upgrade and force a full trial")
     parser.add_argument(
         "--preview", action="store_true", help="apply without verification; force non-test gate steps without a gate test slot"
@@ -471,6 +471,7 @@ def main(argv: Sequence[str] | None = None) -> int:
             env = starter_trial.build_env(os.environ, redirect_env(Path(scratch) / "xdg", found.path))
             env["MISE_TRUSTED_CONFIG_PATHS"] = str(found.path)
             starter_trial.run(Path(scratch) / "new-python", real_commands().engine(found), env)
+            starter_trial.node(Path(scratch) / "new-node", real_commands().engine(found), env)
 
     if not args.preview and not args.fresh and full:
         record = replay_reuse.run(SHELF, args.ref, consumers, args.root, execute)

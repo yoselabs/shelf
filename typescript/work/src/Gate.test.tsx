@@ -46,3 +46,19 @@ test("a check in the queue says who holds it, and a calm check says how far it i
   expect(dom.host.textContent).toContain("Show all steps (2)");
   expect(gateSaid({ ...calm, done: true, verdict: "incomplete" }, T).headline).toBe("The check stopped after 2 of 3 steps");
 });
+
+test("a step without a time or with a state the page does not know is shown as it is, never as undefined", () => {
+  const odd = {
+    ...gateRunning,
+    steps: [
+      { step: "new", state: "paused", lane: 0 },
+      { step: "old", state: "pass", lane: 0, ran: T - 5 },
+    ],
+  } as unknown as typeof gateRunning;
+  const said = gateSaid(odd, T);
+  expect(said.rest.map((r) => [r.step, r.said, r.time])).toEqual([
+    ["new", "paused", ""],
+    ["old", "Passed", ""],
+  ]);
+  expect(JSON.stringify(said)).not.toContain("undefined");
+});

@@ -5,8 +5,10 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from gate_runner.suite_results import not_judged
+
 from gate_runner_python._toml import strs, table
-from gate_runner_python.budget_recovery import cpu_only, isolated_args, rerun_test, under_load
+from gate_runner_python.budget_recovery import cpu_note, cpu_only, isolated_args, over_ceiling, rerun_test
 from gate_runner_python.stage_io import read_outcomes, say
 from gate_runner_python.stage_types import Stage, stage_ok
 
@@ -31,18 +33,17 @@ class StageRecovery:
         checkpoint = _interrupted_checkpoint(stage, folder)
         if checkpoint is None or not self.machine.sample(say):
             return stage
-        start = self.machine.wait(say)
+        self.machine.wait(say)
         failures = {node: value for node, value in table(checkpoint.get("failed")).items() if isinstance(value, str)}
         pending: set[str] = set()
         unfinished: set[str] = set()
         for nodeid in strs(checkpoint.get("active")):
-            found, deferred = self.judge(nodeid, start=start)
+            found, deferred = self.judge(nodeid)
             failures.update(found)
             if deferred:
                 pending.add(nodeid)
                 if deferred == "unfinished":
                     unfinished.add(nodeid)
-            start = self.machine.sample(say)
         return self._record(stage, folder, checkpoint, (failures, pending, unfinished))
 
     def _record(
@@ -78,19 +79,25 @@ class StageRecovery:
         )
         return Stage(stage.name, int(bool(failures or unfinished or not complete)), stage.seconds, None)
 
-    def judge(self, nodeid: str, *, start: bool | None) -> tuple[dict[str, str], str]:
+    def judge(self, nodeid: str) -> tuple[dict[str, str], str]:
         command = isolated_args(self.command, [])
         if any(word.startswith(("-n", "--numprocesses")) for word in [*self.command, *self.env.get("PYTEST_ADDOPTS", "").split()]):
             command += ["-n", "0"]
-        done, failures, budget = rerun_test(nodeid, command, cwd=self.cwd, execute=self.execute, env=self.env)
-        end = self.machine.sample(say)
-        loaded = under_load(start=start, end=end)
+        start = self.machine.begin(say)
+        done, failures, budget, cost = rerun_test(nodeid, command, cwd=self.cwd, execute=self.execute, env=self.env)
+        loaded = self.machine.finish(start, say)
         if loaded and "gate_unfinished" in budget:
             say(f"{nodeid}: not judged, machine overloaded, run again")
             return {}, "unfinished"
-        if loaded and cpu_only(done, failures, budget, nodeid):
-            say(f"{nodeid}: not judged: machine overloaded")
-            return {}, "cpu"
+        if cpu_only(done, failures, budget, nodeid):
+            if over_ceiling(cost):
+                failures[nodeid] += "; over twice the limit"
+                say(f"{nodeid}: {failures[nodeid]}")
+            elif loaded and cost is not None:
+                note = f"{nodeid}: not judged: machine overloaded; {cpu_note(cost)}"
+                say(note)
+                not_judged(self.env, note)
+                return {}, "cpu"
         say(done.stdout + done.stderr)
         if done.returncode:
             return failures or {nodeid: "isolated rerun failed"}, ""

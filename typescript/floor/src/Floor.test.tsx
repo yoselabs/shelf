@@ -2,6 +2,7 @@
 
 import { fullDay } from "@shelf/ui-briefing/fixture";
 import type { HoldQuestion } from "@shelf/ui-contract";
+import { gateFailed } from "@shelf/ui-contract/gateSample";
 import { stage } from "@shelf/ui-kit/testing";
 import { act } from "react";
 import { expect, test, vi } from "vitest";
@@ -110,4 +111,66 @@ test("an unfolded row adds to what the row says and repeats none of it", () => {
   expect(row?.querySelectorAll(".k-steps")).toHaveLength(0);
   expect(text).toContain("In progress · 2 attempts");
   expect(text).toContain("This run is still going and will wait if it needs the plan before then.");
+});
+
+test("a run whose check is known shows the check where the run unfolds", () => {
+  show({ gates: { "ogy-207": gateFailed } });
+  dom.press("put loses YAML comments");
+  expect(dom.host.textContent).toContain("Failed at typescript::lint");
+});
+
+test("a failed run says which step failed and how often, offers to run it again, and asks no question", () => {
+  const failed = day.runs.find((r) => r.id === "ogy-207");
+  const real = failed
+    ? {
+        ...day,
+        warnings: [],
+        plans: [{ id: "claude", name: "claude", icon: "claude", pct: null, weekPct: null }],
+        runs: [{ ...failed, plan: "claude", position: { ...failed.position, stop: "failed" as const, attempt: 3 } }],
+      }
+    : day;
+  const gate: HoldQuestion = {
+    id: "gate-ogy-207",
+    run: "ogy-207",
+    kind: "gate",
+    options: ["Open", "Retry"],
+    step: "fix",
+    prompt: "The fix step failed.",
+  };
+  const onRetry = vi.fn(() => undefined);
+  show({ day: real, needs: [gate], onRetry });
+  const names = [...dom.host.querySelectorAll(".k-path-name")].map((n) => n.textContent);
+  expect(names).toContain("Fix, attempt 3");
+  expect(names.filter((n) => n?.includes("attempt"))).toHaveLength(1);
+  dom.press("put loses YAML comments");
+  expect(dom.host.textContent).toContain("Fix failed 3 times, and the run will not continue by itself.");
+  expect(dom.host.querySelectorAll("[role=radio]")).toHaveLength(0);
+  expect(dom.host.textContent).toContain("Run it again asks the factory to start the task over as a new run.");
+  expect(dom.host.textContent).toContain("Claude");
+  dom.press("Run it again");
+  expect(onRetry).toHaveBeenCalledWith("ogy-207");
+});
+
+test("a replaced run is not shown, a parked run and a leftover slot are counted apart from runs in progress", () => {
+  const [a, b] = day.runs;
+  const real =
+    a && b
+      ? {
+          ...day,
+          warnings: [],
+          slots: [
+            ...day.slots,
+            { id: "feature/x", name: "feature/x", mode: "pool" as const, idleWhy: "leftovers from T-9: a.py, b.py", look: true },
+          ],
+          runs: [{ ...a, position: { ...a.position, stop: "parked" as const } }, ...day.runs.slice(2)],
+        }
+      : day;
+  const said = floorOf(real, []);
+  expect(said.headline).toMatch(
+    /^\d+ runs are in progress\. 1 run has failed or stopped\. \d+ slots? (is|are) idle\. 1 slot needs a look\.$/,
+  );
+  show({ day: real, needs: [] });
+  expect(dom.host.textContent).toContain("Needs a look");
+  expect(dom.host.textContent).toContain("Leftovers from T-9: a.py, b.py");
+  expect(dom.host.textContent).toContain("Failed and set aside. Its work is saved");
 });

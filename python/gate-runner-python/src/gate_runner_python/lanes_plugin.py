@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -17,6 +19,32 @@ if TYPE_CHECKING:
 
 LANES = ("serial", "quarantine")
 pytest_plugins = ["gate_runner_python.cli_budget"]
+
+
+@pytest.hookimpl(wrapper=True, tryfirst=True)
+def pytest_runtest_makereport(item: pytest.Item) -> Generator[None, pytest.TestReport, pytest.TestReport]:
+    report = yield
+    if not report.failed:
+        return report
+    root = Path(item.config.option.basetemp or tempfile.gettempdir())
+    while not root.exists():
+        root = root.parent
+    try:
+        disk = os.statvfs(root)
+    except OSError as error:
+        report.sections.append(("temp disk probe unavailable", str(error)))
+        return report
+    free = ((disk.f_favail, disk.f_files), (disk.f_bavail, disk.f_blocks))
+    enospc = "No space left on device" in report.longreprtext
+    if any(total > 0 and (available * 100 < total or (enospc and available * 10 < total)) for available, total in free):
+        reason = (
+            f"{report.nodeid}: not judged: temp disk {root}; "
+            f"free inodes {disk.f_favail}/{disk.f_files}; "
+            f"free bytes {disk.f_bavail * disk.f_frsize}/{disk.f_blocks * disk.f_frsize}"
+        )
+        report.user_properties.append(("gate_temp_disk_full", reason))
+        report.sections.append(("machine problem", reason))
+    return report
 
 
 def lane_of(item: pytest.Item) -> str:
@@ -85,6 +113,7 @@ class Outcomes:
         self.selected_files: set[str] = set()
         self.finished: set[str] = set()
         self.failed: set[str] = set()
+        self.not_judged_reasons: dict[str, str] = {}
         self.cpu_pending: set[str] = set()
         self.clean = True
         self.progress = table(json.loads(config.getoption("--gate-runner-progress") or "{}"))
@@ -105,6 +134,12 @@ class Outcomes:
     def pytest_runtest_logreport(self, report: pytest.TestReport) -> None:
         if report.when == "teardown":
             self.finished.add(report.nodeid)
+        disk_reasons = [str(reason) for name, reason in report.user_properties if name == "gate_temp_disk_full"]
+        if disk_reasons:
+            self.not_judged_reasons[report.nodeid] = disk_reasons[0]
+            self.clean = False
+            self.failed.discard(report.nodeid)
+            return
         if any(name == "cpu_budget_overrun" for name, _ in report.user_properties):
             self.cpu_pending.add(report.nodeid)
         if any(name == "gate_unfinished" for name, _ in report.user_properties):
@@ -173,6 +208,7 @@ class Outcomes:
             self.clean = False
         resolved: set[str] = self.config.stash.get(RETRY_PASSED, set[str]())
         not_judged: set[str] = self.config.stash.get(RETRY_NOT_JUDGED, set[str]())
+        not_judged |= self.not_judged_reasons.keys()
         self.failed.difference_update(resolved | not_judged)
         self.finished.update(resolved)
         self.cpu_pending.difference_update(resolved)
@@ -193,6 +229,7 @@ class Outcomes:
                     "collect_only": self.config.getoption("collectonly"),
                     "failed": sorted(self.failed),
                     "not_judged": sorted(not_judged),
+                    "not_judged_reasons": self.not_judged_reasons,
                     "unfinished": sorted(self.config.stash.get(RETRY_UNFINISHED, set())),
                     "recovered": sorted(self.config.stash.get(RETRY_RECOVERED, set())),
                     "maxfail": bool(session.config.option.maxfail and session.testsfailed >= session.config.option.maxfail),

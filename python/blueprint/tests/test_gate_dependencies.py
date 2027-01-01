@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import json
 import multiprocessing
+import shlex
+import subprocess
 import tomllib
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
+from any_proc.testing import runnable_tool
 from blueprint.config import SettingsConfig
 from blueprint.runner import run
 from blueprint.stack_manifests import python_stack_folder
@@ -15,7 +18,7 @@ from hypothesis import given, settings
 from hypothesis import strategies as st
 from python.blueprint.tests.apply_plan_support import tree_digest
 
-from blueprint import gate_dependencies, init, shelf_sources, status
+from blueprint import apply, gate_dependencies, init, shelf_sources, status, workspace_init
 from blueprint import initial_tracker as initial
 
 if TYPE_CHECKING:
@@ -25,6 +28,22 @@ if TYPE_CHECKING:
 
 
 _PYTHON = '[project]\nname = "fresh"\nversion = "0.1.0"\nrequires-python = ">=3.12"\n'
+_NPM_INIT = (
+    json.dumps(
+        {
+            "name": "fresh",
+            "version": "1.0.0",
+            "description": "",
+            "main": "index.js",
+            "scripts": {"test": 'echo "Error: no test specified" && exit 1'},
+            "keywords": [],
+            "author": "",
+            "license": "ISC",
+            "type": "commonjs",
+        }
+    )
+    + "\n"
+)
 pytestmark = pytest.mark.usefixtures("_tools")
 
 
@@ -177,11 +196,162 @@ def test_node_tools_are_locked_without_the_personal_or_system_mise_config(repo: 
     assert (repo.bin_dir / "mise.env").read_text().splitlines() == [repo.env["HOME"] + "/.config/mise", "/nonexistent/mise/config.toml"]
 
 
+def test_npm_init_offers_the_service_and_complete_setup_in_one_plan(repo: Repo) -> None:
+    repo.write("package.json", _NPM_INIT)
+    before = tree_digest(repo.root)
+    changes = gate_dependencies.planned(repo.root)
+    assert {
+        "src/main.ts",
+        "src/greetings/routes.ts",
+        "src/greetings/service.ts",
+        "tests/greetings.test.ts",
+        "AGENTS.md",
+        ".codespellrc",
+        ".gitignore",
+        ".config/blueprint.toml",
+    } <= changes.keys()
+    assert "repository.ts" not in " ".join(changes)
+    steps = init.plan_steps(repo.root, ("node",), repo.env, hooks=True, beads=False)
+    assert any("create starter file src/greetings/routes.ts" in step for step in steps)
+    assert any("initialize the local task tracker" in step for step in steps)
+    assert tree_digest(repo.root) == before
+    written = init.write_plan(repo.root, repo.env, frozenset(), None)
+    assert isinstance(written, list)
+    assert json.loads((repo.root / "package.json").read_text())["name"] == "fresh"
+    for name in changes:
+        assert (repo.root / name).is_file(), name
+    assert (("mise", "install", "--locked"), repo.root) in _dependency_calls(repo)
+    assert (("pnpm", "install", "--frozen-lockfile"), repo.root) in _dependency_calls(repo)
+    pins = tomllib.loads((repo.root / ".config/mise.toml").read_text())["tools"]
+    assert {"uv", "gitleaks", "ast-grep", "shellcheck", "node", "pnpm", "npm:typescript"} <= pins.keys()
+    assert any("biome" in key for key in pins)
+    assert "biome" in (repo.root / ".config/pre-commit-config.yaml").read_text()
+    includes = json.loads((repo.root / "biome.json").read_text())["files"]["includes"]
+    assert {".claude/**", ".config/**"} <= set(includes)
+    assert 'stack = "node"' in (repo.root / ".config/blueprint.toml").read_text()
+    assert gate_dependencies.planned(repo.root) == {}
+
+
+@pytest.mark.parametrize("history", [False, True])
+@pytest.mark.parametrize("customized", [False, True])
+def test_only_an_untouched_npm_init_without_history_can_be_overwritten(repo: Repo, *, history: bool, customized: bool) -> None:
+    repo.write("package.json", _NPM_INIT)
+    if history:
+        repo.commit()
+    if customized:
+        repo.write("package.json", json.dumps(json.loads(_NPM_INIT) | {"description": "Owner's service"}))
+    elif history:
+        repo.write("package.json", _NPM_INIT + "\n")
+    judged = status.judged(repo.root, repo.env, audit=False, concern=None)
+    refusal = apply.preflight(repo.root, repo.env, list(apply.fixes(repo.root, repo.env, judged.fixable)))
+    assert ("package.json" in refusal) == (history or customized)
+
+
+def test_npm_starter_locks_all_node_tools_before_the_first_locked_install(repo: Repo) -> None:
+    repo.write("package.json", _NPM_INIT)
+    repo.fake_tool(repo.bin_dir / "node", "v26.14.0")
+    repo.env.update(MISE_IGNORED_CONFIG_PATHS="/other", MISE_SYSTEM_CONFIG_FILE="/system/mise.toml")
+    mise = repo.bin_dir / "mise"
+    mise.write_text(
+        '#!/bin/sh\ncase "$1" in\n'
+        'lock) if [ ! -f "$0.first-lock" ]; then\n'
+        'cp .config/mise.toml "$0.first-lock"\n'
+        'printf "%s\\n%s\\n" "$MISE_IGNORED_CONFIG_PATHS" "$MISE_SYSTEM_CONFIG_FILE" > "$0.first-env"\n'
+        "fi;;\n"
+        'install) cmp .config/mise.toml "$0.first-lock" || exit 1;;\n'
+        "esac\n"
+    )
+    mise.chmod(0o755)
+    assert isinstance(init.write_plan(repo.root, repo.env, frozenset(), None), list)
+    locked = tomllib.loads((repo.bin_dir / "mise.first-lock").read_text())["tools"]
+    assert {"node", "pnpm", "npm:typescript"} <= locked.keys()
+    assert locked["node"] == "26.14.0"
+    assert (repo.bin_dir / "mise.first-env").read_text().splitlines() == [
+        repo.env["HOME"] + "/.config/mise",
+        "/nonexistent/mise/config.toml",
+    ]
+
+
+def test_npm_apply_continues_past_coverage_satisfied_by_the_starter(repo: Repo) -> None:
+    biome = runnable_tool("biome")
+    assert biome is not None, "the pinned Biome tool must be installed"
+    repo.write("package.json", _NPM_INIT)
+    repo.write_executable(
+        "../bin/pnpm",
+        '#!/bin/sh\nif [ "$1 $2" = "install --lockfile-only" ]; then touch pnpm-lock.yaml; fi\n'
+        f'if [ "$1 $2 $3" = "exec biome format" ]; then shift 2; exec {shlex.quote(biome)} "$@"; fi\n',
+    )
+    repo.write_executable(
+        "../bin/mise",
+        '#!/bin/sh\nif [ "$1" = lock ]; then mkdir -p .config/mise/locks/tool; '
+        'printf "key:  true\\n" > .config/mise/locks/tool/aube-lock.yaml; fi\n',
+    )
+    planned = status.judged(repo.root, repo.env, audit=False, concern=None)
+    found = status.build(repo.root, repo.env, planned.run, planned.fixable)
+    assert {"stack.node.coverage", "agents.workspace-init-hook"} <= dict(found.diffs).keys()
+    status.apply(repo.root, repo.env, found.digest)
+    settings = json.loads((repo.root / ".claude/settings.json").read_text())
+    commands = [hook["command"] for entry in settings["hooks"]["SessionStart"] for hook in entry["hooks"]]
+    assert workspace_init.HOOK_COMMAND in commands
+    checked = subprocess.run([biome, "ci", "."], cwd=repo.root, capture_output=True, text=True, check=False, timeout=30)
+    assert checked.returncode == 0, checked.stdout + checked.stderr
+
+
+@pytest.mark.parametrize(
+    "owned", ["src/main.ts", "src/greetings/service.ts", "tests/greetings.test.ts", "README.md", "AGENTS.md", ".gitignore"]
+)
+def test_a_node_repo_with_owner_files_never_gets_a_sample(repo: Repo, owned: str) -> None:
+    repo.write("package.json", _NPM_INIT)
+    repo.write(owned, "owner's content\n")
+    changes = gate_dependencies.planned(repo.root)
+    assert not any(name.startswith(("src/", "tests/")) for name in changes)
+    assert owned not in changes
+
+
+@pytest.mark.parametrize(
+    "addition",
+    [{"private": True}, {"dependencies": {"fastify": "5.12.10"}}, {"scripts": {"test": "vitest"}}, {"description": "Owner's service"}],
+)
+def test_customized_node_manifests_never_get_a_sample(repo: Repo, addition: dict[str, object]) -> None:
+    repo.write("package.json", json.dumps(json.loads(_NPM_INIT) | addition))
+    assert not any(name.startswith(("src/", "tests/")) for name in gate_dependencies.planned(repo.root))
+
+
+@pytest.mark.parametrize("adopted", ["parts", "pin", "state"])
+def test_an_adopted_npm_init_keeps_its_plan_and_verdicts(repo: Repo, adopted: str) -> None:
+    repo.write("package.json", _NPM_INIT)
+    if adopted == "parts":
+        repo.write(".config/blueprint/base.just", "")
+    elif adopted == "pin":
+        repo.write("checks/pyproject.toml", _PYTHON + '[dependency-groups]\ndev = ["blueprint"]\n')
+    else:
+        repo.write(
+            ".config/blueprint.toml",
+            '[[tool.blueprint.waivers]]\nid = "tools.pnpm-only"\nreason = "existing setup"\nsince = "2026-12-01"\nuntil = "2099-01-01"\n',
+        )
+    steps = init.plan_steps(repo.root, ("node",), repo.env, hooks=False, beads=False)
+    rows = run(repo.root, env=repo.env).rows
+    before = tree_digest(repo.root)
+    assert gate_dependencies.write(repo.root, repo.env, commands=True) == []
+    assert init.plan_steps(repo.root, ("node",), repo.env, hooks=False, beads=False) == steps
+    assert run(repo.root, env=repo.env).rows == rows
+    assert tree_digest(repo.root) == before
+    assert not any("create starter" in step or "initialize the local task tracker" in step for step in steps)
+
+
 def test_matching_node_pins_without_a_lockfile_are_locked_on_setup(repo: Repo) -> None:
     repo.write("package.json", '{"name":"fresh"}\n')
     repo.write(".config/mise.toml", "[tools]\n" + "".join(f'{k} = "{v}"\n' for k, v in node_dependencies.pins().items()))
     gate_dependencies.write(repo.root, repo.env, commands=True)
     assert (("mise", "lock"), repo.root) in _dependency_calls(repo)
+
+
+def test_declared_node_dependencies_still_install_when_the_lock_is_missing(repo: Repo) -> None:
+    package = json.loads(node_dependencies.planned('{"name":"fresh"}', node_dependencies.requirements(repo.root)))
+    repo.write("package.json", json.dumps(package))
+    gate_dependencies.write(repo.root, repo.env, commands=True)
+    assert (("pnpm", "install", "--lockfile-only"), repo.root) in _dependency_calls(repo)
+    assert (("pnpm", "install", "--frozen-lockfile"), repo.root) in _dependency_calls(repo)
 
 
 @pytest.mark.parametrize("stack", ["python", "node"])

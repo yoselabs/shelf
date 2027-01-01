@@ -1,0 +1,10 @@
+seq = 260
+date = "2026-12-31"
+event = "verdict"
+software = "ui-hold"
+release = "ui-hold-v0.1.0"
+actor = "yosefactory"
+consumer = "yosefactory"
+verdict = "retired"
+cost = ""
+note = "The factory page was rebuilt on ui-kit and ui-work and no longer loads this cube; nothing in shelf or yosefactory imports it. Source removed from typescript/hold; the tag keeps the last release."

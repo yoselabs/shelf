@@ -1,6 +1,7 @@
 import type { Day } from "@shelf/ui-briefing/fixture";
 import type { HoldQuestion } from "@shelf/ui-contract";
-import type { Warning } from "@shelf/ui-contract/briefing";
+import type { RunLine, Warning } from "@shelf/ui-contract/briefing";
+import type { GateRun } from "@shelf/ui-contract/gate";
 import { Banner, Empty } from "@shelf/ui-kit/Banner";
 import { Details } from "@shelf/ui-kit/Details";
 import { Item, Items } from "@shelf/ui-kit/Item";
@@ -8,32 +9,55 @@ import { Section } from "@shelf/ui-kit/Section";
 import { Page, Split, Stack } from "@shelf/ui-kit/Stack";
 import { Steps } from "@shelf/ui-kit/Steps";
 import { Headline, Text } from "@shelf/ui-kit/Text";
+import { Failed } from "@shelf/ui-work/Failed";
+import { Gate } from "@shelf/ui-work/Gate";
 import { Prose, Question } from "@shelf/ui-work/Question";
 import { type Reply, useReceipts } from "@shelf/ui-work/Receipt";
 import { RunBody } from "@shelf/ui-work/RunBody";
 import type { Known } from "@shelf/ui-work/RunDetail";
-import { runSteps, timeSaid, when } from "@shelf/ui-work/words";
+import { failedSaid, isGateFail, runSteps, timeSaid, when } from "@shelf/ui-work/words";
 import { floorOf, type Place } from "./model";
 
 export interface FloorProps {
   day: Day;
   needs: HoldQuestion[];
+  gates?: Record<string, GateRun> | undefined;
   freeText?: boolean | undefined;
   onOpen(runId: string): void;
   onWarning(w: Warning, verdict: "expected" | "real", action?: "stop"): Reply;
   onAnswer(q: HoldQuestion, answer: string): Reply;
+  onRetry?: ((runId: string) => Reply) | undefined;
 }
 
 const KNOWN: Known[] = ["path", "concern", "slot"];
 
-function PlaceRow({ p, f }: { p: Place; f: FloorProps }) {
+function Need({ need, run, f }: { need: HoldQuestion | undefined; run: RunLine; f: FloorProps }) {
   const { receipts, track } = useReceipts();
+  if (!need) {
+    return null;
+  }
+  if (isGateFail(need)) {
+    const retry = f.onRetry;
+    return <Failed said={failedSaid(need, run)} onRetry={retry ? () => retry(run.id) : undefined} />;
+  }
+  return (
+    <>
+      <Text strong dir="auto">
+        <Prose text={need.prompt} />
+      </Text>
+      <Question q={need} receipt={receipts.answer} freeText={f.freeText} onSend={(a) => track("answer", f.onAnswer(need, a))} />
+    </>
+  );
+}
+
+function PlaceRow({ p, f }: { p: Place; f: FloorProps }) {
   const run = p.run;
   if (!run) {
-    return <Item title="Idle" line={p.line} lead={p.name} />;
+    return <Item title={p.look ? "Needs a look" : "Idle"} line={p.line} lead={p.name} tone={p.look ? "warn" : undefined} />;
   }
   const stuck = f.day.warnings.some((w) => w.run === run.id && w.kind === "stuck");
   const need = p.need;
+  const check = f.gates?.[run.id];
   return (
     <Item
       title={run.ticket.title}
@@ -43,14 +67,8 @@ function PlaceRow({ p, f }: { p: Place; f: FloorProps }) {
       aside={timeSaid(run)}
       strip={<Steps named steps={runSteps(run, stuck)} />}
     >
-      {need ? (
-        <Text strong dir="auto">
-          <Prose text={need.prompt} />
-        </Text>
-      ) : null}
-      {need ? (
-        <Question q={need} receipt={receipts.answer} freeText={f.freeText} onSend={(a) => track("answer", f.onAnswer(need, a))} />
-      ) : null}
+      <Need need={need} run={run} f={f} />
+      {check ? <Gate gate={check} now={f.day.now} /> : null}
       <RunBody
         run={run}
         warnings={f.day.warnings}

@@ -1,6 +1,6 @@
 import type { HoldQuestion } from "@shelf/ui-contract";
 import { fmtDur, fmtFresh, fmtUsd, type RunLine, type Stop, type Warning } from "@shelf/ui-contract/briefing";
-import { type ConcernSaid, concernSaid, progressSaid } from "@shelf/ui-work/words";
+import { type ConcernSaid, concernSaid, failedSaid, isGateFail, progressSaid } from "@shelf/ui-work/words";
 import type { Day } from "./fixture";
 
 export type TurnItem =
@@ -32,7 +32,7 @@ export interface Home {
   wide: Warning[];
 }
 
-const OVER: Stop[] = ["landed", "stopped"];
+const OVER: Stop[] = ["landed", "stopped", "replaced"];
 const LATE_SEC = 30 * 60;
 
 export const needIsLate = (q: HoldQuestion, now: number): boolean => q.since !== undefined && now - q.since > LATE_SEC;
@@ -47,16 +47,22 @@ const own = (day: Day, run: RunLine, dismissed: boolean): Warning[] =>
 
 export const isStuck = (day: Day, run: RunLine): boolean => day.warnings.some((w) => w.run === run.id && w.kind === "stuck");
 
-const isGateFail = (q: HoldQuestion): boolean => q.id.startsWith("gate-");
-
 function failedOf(day: Day, needs: HoldQuestion[], concern: (run: RunLine | undefined) => ConcernSaid | null): TurnItem[] {
   const fromNeeds = needs.filter(isGateFail).map((q): TurnItem => {
     const run = day.runs.find((r) => r.id === q.run);
-    return { kind: "failed", id: q.id, runId: q.run, title: run?.ticket.title ?? q.run, reason: q.prompt, run, concern: concern(run) };
+    return {
+      kind: "failed",
+      id: q.id,
+      runId: q.run,
+      title: run?.ticket.title ?? q.run,
+      reason: failedSaid(q, run),
+      run,
+      concern: concern(run),
+    };
   });
   const named = new Set(fromNeeds.map((t) => (t.kind === "failed" ? t.runId : "")));
   const fromRuns = day.runs
-    .filter((r) => r.position.stop === "failed" && !named.has(r.id))
+    .filter((r) => (r.position.stop === "failed" || r.position.stop === "parked") && !named.has(r.id))
     .map((run): TurnItem => {
       const reason = `Failed at ${progressSaid(run, false)} and will not continue by itself.`;
       return { kind: "failed", id: run.id, runId: run.id, title: run.ticket.title, reason, run, concern: concern(run) };
@@ -100,8 +106,6 @@ function workingLine(day: Day, run: RunLine): string {
   return progressSaid(run, isStuck(day, run));
 }
 
-const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
-
 export function headline(turn: number, look: number, working: number): string {
   const parts = [
     turn ? `${plural(turn, "thing is", "things are")} waiting for you.` : "",
@@ -113,16 +117,38 @@ export function headline(turn: number, look: number, working: number): string {
   return working === 0 ? "Nothing needs you. Nothing is running." : `Nothing needs you. ${plural(working, "run is", "runs are")} working.`;
 }
 
+const plural = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
+
+const oldSpent = (t: Day["today"]): string[] =>
+  [
+    t.costUsd === null ? "" : `${fmtUsd(t.costUsd)} where priced`,
+    t.freshTokens === null ? "" : `${fmtFresh(t.freshTokens)} new tokens`,
+  ].filter(Boolean);
+
+const some = (n: number | undefined, said: (n: number) => string): string => (n !== undefined && n > 0 ? said(n) : "");
+
+function spentSaid(t: Day["today"]): string[] {
+  if (t.launches === undefined) {
+    return oldSpent(t);
+  }
+  if (t.launches === 0) {
+    return [];
+  }
+  return [
+    `${t.costUsd === null ? "no price known" : fmtUsd(t.costUsd)} for ${plural(t.launches, "agent start", "agent starts")}`,
+    some(t.unpriced, (n) => `${n} of them without a price`),
+    t.freshTokens === null ? "" : `${fmtFresh(t.freshTokens)} tokens of work`,
+    some(t.usageUnknown, (n) => `${plural(n, "start", "starts")} did not report tokens`),
+  ].filter(Boolean);
+}
+
 function sinceLine(day: Day, sinceLabel: string | undefined): string {
   const done = [
     day.landed.length > 0 ? `${day.landed.length} merged` : "",
 
     day.sentBack.length > 0 ? `${day.sentBack.length} sent back` : "",
   ].filter(Boolean);
-  const spent = [
-    day.today.costUsd === null ? "" : `${fmtUsd(day.today.costUsd)} where priced`,
-    day.today.freshTokens === null ? "" : `${fmtFresh(day.today.freshTokens)} new tokens`,
-  ].filter(Boolean);
+  const spent = spentSaid(day.today);
   const first = done.length > 0 ? `${sinceLabel ? `Since ${sinceLabel}` : "Recently"}: ${done.join(", ")}.` : "";
   const second = spent.length > 0 ? `Today: ${spent.join(", ")}.` : "";
   return [first, second].filter(Boolean).join(" ");

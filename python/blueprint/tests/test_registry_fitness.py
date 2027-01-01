@@ -1,11 +1,42 @@
 from __future__ import annotations
 
-from typing import TYPE_CHECKING
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+import pytest
 
 from tools.blueprint_fitness import blueprint_fitness as fit
 
-if TYPE_CHECKING:
-    from pathlib import Path
+
+@pytest.mark.parametrize("inherited", [False, True])
+def test_fitness_temp_directory_is_removed_on_creator_exit_only(tmp_path: Path, *, inherited: bool) -> None:
+    directory = tmp_path / "worker-observations"
+    directory.mkdir()
+    env = {name: value for name, value in os.environ.items() if name != "SHELF_BLUEPRINT_FITNESS_DIR"}
+    if inherited:
+        env["SHELF_BLUEPRINT_FITNESS_DIR"] = str(directory)
+    recorded = tmp_path / "directory"
+    done = subprocess.run(
+        [
+            sys.executable,
+            "-c",
+            (
+                "import os\nfrom pathlib import Path\n"
+                "from tools.blueprint_fitness import blueprint_fitness as fit\n"
+                "fit.pytest_configure(None)\n"
+                f"Path({str(recorded)!r}).write_text(os.environ['SHELF_BLUEPRINT_FITNESS_DIR'])\n"
+            ),
+        ],
+        cwd=Path(fit.__file__).resolve().parents[2],
+        env=env,
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    assert done.returncode == 0, done.stdout + done.stderr
+    assert Path(recorded.read_text()).exists() is inherited
 
 
 def test_a_checkpoint_seen_both_ways_is_fit() -> None:

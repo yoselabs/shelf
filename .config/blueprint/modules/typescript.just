@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=2577ea3c95c16390: never edit
+# rendered by `blueprint gate render` sha256=c97b3633f9380905: never edit
 # Rendered by `blueprint gate render` -- never edit. The body of the `typescript` module: `typescript/mod.just` imports it and holds the
 # repo's own recipes for the folder (a recipe of the same name there replaces one here only through a declared override).
 # The node stack: each step runs the tool whose config the folder commits (Biome, tsc, knip, dependency-cruiser,
@@ -17,11 +17,18 @@ install:
     node_install() (
         name=$1
         root="$PWD"
-        lock="$root/.node-install.lock"
         node_stamp=node_modules/.blueprint-install
         key() { { cat pnpm-lock.yaml package.json 2>/dev/null || true; } | cksum; }
         up_to_date() { [ -f "$node_stamp" ] && [ "$(cat "$node_stamp")" = "$(key)" ]; }
         if up_to_date; then exit 0; fi
+        if git_dir=$(git rev-parse --absolute-git-dir 2>/dev/null); then
+            lock_root="$git_dir/blueprint-node-install/$(git rev-parse --show-prefix)"
+        else
+            folder_key=$(printf '%s\n' "$root" | cksum | cut -d ' ' -f 1)
+            lock_root="${TMPDIR:-/tmp}/blueprint-node-install-$(id -u)/$folder_key"
+        fi
+        mkdir -p "$lock_root"
+        lock="${lock_root%/}/lock"
         limit="${BLUEPRINT_INSTALL_WAIT:-600}"
         waited=0
         until mkdir "$lock" 2>/dev/null; do

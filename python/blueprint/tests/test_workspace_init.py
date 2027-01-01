@@ -124,7 +124,7 @@ def test_the_init_waits_for_an_install_already_running_and_reuses_it(ws: Workspa
     assert ws.init().returncode == 0
     assert ws.init("--force").returncode == 0
     assert ws.calls().count("pnpm install --frozen-lockfile") == 2
-    lock = ws.repo.root / "ui" / ".node-install.lock"
+    lock = ws.repo.root / ".git" / "blueprint-node-install" / "ui" / "lock"
     lock.mkdir()
     (lock / "pid").write_text(str(os.getpid()))
     (ws.repo.root / "ui" / "node_modules" / ".blueprint-install").unlink()
@@ -269,8 +269,9 @@ def _hooks(command: str) -> str:
         (_hooks(workspace_init.HOOK_COMMAND), Verdict.PASSING),
     ],
 )
-def test_session_start_runs_the_workspace_init(repo: Repo, settings: str | None, verdict: Verdict) -> None:
-    repo.write(".config/mise.toml", "[tools]\n")
+@pytest.mark.parametrize("manifest", [".config/mise.toml", "pyproject.toml", "package.json"])
+def test_session_start_runs_the_workspace_init(repo: Repo, settings: str | None, verdict: Verdict, manifest: str) -> None:
+    repo.write(manifest, "{}" if manifest.endswith(".json") else "[tools]\n")
     if settings:
         repo.write(".claude/settings.json", settings)
     rows = {r.id: r.verdict for r in run(repo.root, concern="agents", env=repo.env).rows}
