@@ -14,11 +14,14 @@ from threading import get_ident
 from typing import TYPE_CHECKING
 
 from gate_runner import history, machine_history, summary
+from gate_runner.gate_lease import holder_of
 from gate_runner.load import LoadWatch
 from gate_runner.state import git_out, worktree_path
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
+
+    from any_lease import Waiting
 
     from gate_runner.steps import Step
 
@@ -62,11 +65,14 @@ class RunLog:
     examined: bool = False
     machine_path: Path | None = None
     gate_wait_seconds: float = 0.0
+    queue: dict[str, object] | None = None
+    label: str = ""
 
     def log(self, name: str) -> Path:
         return self.folder / f"{name}.log"
 
     def plan(self, names: Sequence[str], skipped: Mapping[str, str], why: Mapping[str, str]) -> None:
+        self.queue, self.state = None, "running"
         for name in names:
             reason = skipped.get(name)
             self.steps[name] = {
@@ -78,9 +84,35 @@ class RunLog:
             }
         self.write()
 
+    def queued(self, wait: Waiting) -> None:
+        holder = holder_of(wait)
+        if self.queue is not None and self.queue.get("holder") == holder:
+            return
+        into_run = time.monotonic() - self.clock - wait.elapsed
+        self.queue = {"state": "waiting", "for": "gate slot", "since": self.began + into_run, "holder": holder}
+        self.state = "queued"
+        self.write()
+
+    @staticmethod
+    def _ended(info: dict[str, object], now: float) -> None:
+        info["ended"] = now
+        ran, began = info.get("ran"), info.get("began")
+        if isinstance(ran, float) and isinstance(began, float):
+            info["wait"] = round(ran - began, 1)
+
+    def launched(self, name: str) -> None:
+        if name in self.steps:
+            self.steps[name]["ran"] = time.time()
+            self.write()
+
     def mark(self, name: str, status: str, seconds: int = 0, *, why: str = "") -> None:
         if name in self.steps:
             self.steps[name].update(status=status, seconds=seconds)
+            now = time.time()
+            if status == "running":
+                self.steps[name].update(began=now)
+            elif status != "pending" and "began" in self.steps[name]:
+                self._ended(self.steps[name], now)
             if why:
                 self.steps[name]["why"] = why
             self._detail(name)
@@ -152,14 +184,23 @@ class RunLog:
         at = time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(self.began))
 
         def line(step: str, status: object, seconds: object, skip: object = "", **more: object) -> dict[str, object]:
-            base = {"run": self.run, "load_start": self.watch.start, "load_end": self.watch.end, "sha": self.sha, "at": at}
+            base = {
+                "run": self.run,
+                "label": self.label,
+                "tree": self.tree,
+                "load_start": self.watch.start,
+                "load_end": self.watch.end,
+                "sha": self.sha,
+                "at": at,
+            }
             return {**base, "step": step, "status": status, "seconds": seconds, "skip": skip, **more}
 
         done = {name: info for name, info in self.steps.items() if info["status"] not in ("pending", "running")}
         if not done:
             return
         rows = [
-            line(name, info["status"], info["seconds"], info["why"] if info["status"] == "skipped" else "") for name, info in done.items()
+            line(name, info["status"], info["seconds"], info["why"] if info["status"] == "skipped" else "", **_times(info))
+            for name, info in done.items()
         ]
         ran = sorted(name for name, info in done.items() if info["status"] != "skipped")
         history.append(self.root, [*rows, line(history.RUN, self.state, self.total, ran=ran)])
@@ -198,11 +239,14 @@ class RunLog:
             "logs": str(self.folder),
             "started": time.strftime("%Y-%m-%dT%H:%M:%S%z", time.localtime(self.began)),
             "seconds": self.total,
+            "gate_wait_seconds": round(self.gate_wait_seconds, 1),
             "load_average": load,
             "load_start": self.watch.start,
             "load_end": self.watch.end,
             "load_max": self.watch.top,
             "rerun": shlex.join(self.argv),
+            "label": self.label,
+            "queue": self.queue,
             "commit": self.commit,
             "tree": self.tree,
             "dirty": self.tree != self.head_tree if self.examined else None,
@@ -217,10 +261,16 @@ class RunLog:
         for target in (self.folder / SUMMARY, self.root / SUMMARY):
             try:
                 part = target.with_name(f".{target.name}.{os.getpid()}.{get_ident()}")
-                part.write_text(text, encoding="utf-8")
+                part.unlink(missing_ok=True)
+                with os.fdopen(os.open(part, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644), "w", encoding="utf-8") as sink:
+                    sink.write(text)
                 part.replace(target)
             except OSError as error:
                 sys.stderr.write(f"gate-runner: could not write {target}: {error}\n")
+
+
+def _times(info: Mapping[str, object]) -> dict[str, object]:
+    return {name: info[name] for name in ("began", "ended", "wait") if name in info} if "ended" in info else {}
 
 
 def _prune(root: Path, keep: Path) -> None:
@@ -243,7 +293,18 @@ def open_run(repo: Path, env: Mapping[str, str], *, argv: Sequence[str], runner:
             sys.stderr.write(f"gate-runner: could not open log root {root}: {error}; trying the next log root if available\n")
             continue
         _prune(root, folder)
-        log = RunLog(folder, root, run, repo, list(argv), runner, degraded=number > 0, sha="", machine_path=machine_history.path(env))
+        log = RunLog(
+            folder,
+            root,
+            run,
+            repo,
+            list(argv),
+            runner,
+            degraded=number > 0,
+            sha="",
+            machine_path=machine_history.path(env),
+            label=env.get("GATE_LABEL", "")[:80],
+        )
         _name_the_commit(log, env)
         log.watch.begin()
         return log

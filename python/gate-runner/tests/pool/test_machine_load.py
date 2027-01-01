@@ -1,9 +1,37 @@
 from __future__ import annotations
 
 import pytest
+from gate_runner.cpu_activity import CpuActivity
 from gate_runner.machine_load import QuietMachine, overloaded
 from hypothesis import given, settings
 from hypothesis import strategies as st
+
+
+@pytest.mark.parametrize(("busy", "own", "expected"), [(30.0, 0.0, True), (30.0, 20.0, False), (20.0, 0.0, False)])
+def test_the_whole_rerun_counts_middle_load_and_excludes_its_own_cpu(busy: float, own: float, *, expected: bool) -> None:
+    readings = iter([CpuActivity(100, 10, 5, 4), CpuActivity(100 + busy, 20, 5 + own, 4)])
+    machine = QuietMachine(probe=lambda: False, read=readings.__next__)
+    messages: list[str] = []
+    start = machine.begin(messages.append)
+    assert machine.finish(start, messages.append) is expected
+    assert not messages
+
+
+@pytest.mark.parametrize("failed", [0, 1])
+def test_a_failed_window_reading_judges_the_limit_as_usual(failed: int) -> None:
+    calls = [0]
+
+    def read() -> CpuActivity:
+        calls[0] += 1
+        if calls[0] == failed + 1:
+            message = "counters unavailable"
+            raise OSError(message)
+        return CpuActivity(0, float(calls[0]), 0, 4)
+
+    machine = QuietMachine(probe=lambda: False, read=read)
+    messages: list[str] = []
+    assert machine.finish(machine.begin(messages.append), messages.append) is None
+    assert any("judging CPU limit as usual" in message for message in messages)
 
 
 @pytest.mark.parametrize(("busy", "cores", "expected"), [(0.5, 1, False), (0.51, 1, True), (4.0, 8, False), (4.1, 8, True)])

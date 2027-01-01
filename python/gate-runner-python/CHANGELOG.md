@@ -1,5 +1,17 @@
 # gate-runner-python — changelog (formerly any-gate-python)
 
+## 0.15.0
+
+- Remove passed tests' temporary paths at teardown in every gate stage and isolated CPU rerun, including consumer gates without pytest configuration.
+- Report failures on a nearly full temporary disk as machine problems through the unjudged channel, retaining a nonzero exit and withholding suite receipts and selective failure retries. Include the disk path and free inode/byte counts; synthetic ENOSPC on a healthy disk remains a test failure.
+
+## 0.14.0
+
+- `test.detail.json` keeps the slowest 30 tests (was 20).
+
+- Judge isolated CPU overruns using load across the whole rerun; retain the bounded quiet wait, quiet-machine limit and unfinished-test handling.
+- Fail CPU-only overruns above twice the limit even under overload, saying “over twice the limit”; report smaller overloaded overruns as not judged with their measured CPU time and limit, withholding all pass evidence.
+
 ## 0.13.0
 
 - Accept pytest collection-only runs using pytest's resolved option, including `--collect-only` and `--co`, without awarding suite passes, receipts or selective retry state.

@@ -71,9 +71,8 @@ module.exports = {
     {
       name: "cube-edges",
       severity: "error",
-      comment:
-        "A cube depends on the contract, and the briefing and timeline cubes on the ones they are built from (hold, briefing, transcript, status).",
-      from: { path: "^(?!contract/|factory/)([^/]+)/", pathNot: "^(briefing|floor|timeline|capacity|stages|compare|landing|review)/" },
+      comment: "A cube depends on the contract, and the screens on the ones they are built from.",
+      from: { path: "^(?!contract/|factory/)([^/]+)/", pathNot: "^(briefing|floor|stages|compare|landing|review)/" },
       to: { path: "^(?!contract/|kit/|factory/|node_modules/)[^/]+/", pathNot: "^$1/" },
     },
   ],

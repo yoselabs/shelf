@@ -107,6 +107,7 @@ def pool_decision(
         "cpu_budget": resources.available_cpus,
         "ram_workers": terms["ram"],
         "test_workers": terms["tests"],
+        "asked": min(terms["tests"], cap),
         "cap": cap,
     }
 

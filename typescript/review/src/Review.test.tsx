@@ -58,7 +58,7 @@ test("accepting asks first when risks are open, then shows the receipt and the c
   expect(onAct).not.toHaveBeenCalled();
   act(() => [...document.body.querySelectorAll<HTMLElement>("[role=alertdialog] button")].find((b) => b.textContent === "Accept")?.click());
   await dom.settle();
-  expect(onAct).toHaveBeenCalledWith({ kind: "accept" });
+  expect(onAct).toHaveBeenCalledWith({ kind: "accept", unshown: [] });
   expect(dom.host.querySelector("h1")?.textContent).toBe("Your acceptance is sent. The factory has not confirmed it yet.");
   expect(dom.host.textContent).toContain("Sent to the factory: your acceptance");
   dom.render(null);
@@ -67,7 +67,7 @@ test("accepting asks first when risks are open, then shows the receipt and the c
   dom.render(null);
   const calm = show({ ...ready, findings: [] });
   dom.press("Accept the feature");
-  expect(calm).toHaveBeenCalledWith({ kind: "accept" });
+  expect(calm).toHaveBeenCalledWith({ kind: "accept", unshown: [] });
   expect(dom.host.textContent).toContain("This page cannot tell whether a reviewer looked.");
 });
 
@@ -99,6 +99,7 @@ test("a look is confirmed with what was seen, and a comment can be removed befor
   const onAct = show(look, { onBack: vi.fn() });
   expect(dom.host.querySelector("video")?.getAttribute("src")).toBe("art/clip.webm");
   expect(dom.host.textContent).toContain("x.zip: this file cannot be shown here.");
+  expect(dom.host.textContent).toContain("No picture from before the change was sent, so this may be new.");
   expect(dom.host.textContent).toContain("Nothing was merged into this feature yet.");
   expect(dom.host.textContent).toContain("1 comment you sent back before");
   dom.press("It is right");
@@ -164,4 +165,89 @@ test("a changed feature offers only the new version, and a feature with a gap sa
   );
   dom.press(first?.files[0]?.path ?? "");
   expect(document.body.textContent).toContain("The lines of this file were not sent.");
+});
+
+test("accepting with code that was not shown names it, and the page says what became of the pull request", async () => {
+  const first = ready.merges[0];
+  const cut: FeatureView = {
+    ...ready,
+    findings: [],
+    merges: first ? [{ ...first, files: first.files.map((f) => ({ ...f, adds: f.adds + 3 })) }] : [],
+  };
+  const onAct = show(cut);
+  dom.press("Accept the feature");
+  act(() => [...document.body.querySelectorAll<HTMLElement>("[role=alertdialog] button")].find((b) => b.textContent === "Accept")?.click());
+  await dom.settle();
+  const got = onAct.mock.calls[0]?.[0];
+  expect(got?.kind === "accept" ? got.unshown[0] : "").toMatch(/ \(the changed lines were not all sent\)$/);
+  dom.render(null);
+  show({ ...ready, approved: true, published: {} });
+  expect(dom.host.textContent).toContain("The factory is pushing the accepted version and opening the pull request.");
+  dom.render(null);
+  show({ ...ready, approved: true, published: {}, publish: "off", merge_help: ["  git push origin a:b"] });
+  expect(dom.host.textContent).not.toContain("The factory is pushing");
+  expect(dom.host.querySelector(".k-code-block")?.textContent).toBe("git push origin a:b");
+  dom.render(null);
+  show({ ...ready, approved: true, published: { url: "https://github.com/o/r/pull/1", branch: "feature/x" } });
+  expect(dom.host.querySelector("a[href='https://github.com/o/r/pull/1']")?.textContent).toContain("Open the pull request");
+  expect(dom.host.textContent).toContain("from feature/x");
+  dom.render(null);
+  show({ ...ready, approved: true, published: { refused: "the branch is protected" } });
+  expect(dom.host.textContent).toContain("The factory could not open the pull request: the branch is protected");
+});
+
+test("findings of the AI review are shown worst first with the small ones folded, and the page says how far the review is", () => {
+  const reviewed: FeatureView = {
+    ...ready,
+    findings: [
+      { id: "f1", severity: "blocker", what: "<b>Loses data</b> on retry", file: "src/a.py", line: 12 },
+      { id: "f2", severity: "minor", what: "A name could be clearer", file: "", line: 0 },
+    ],
+    reviewState: "done",
+    reviewVerdict: "request_changes",
+    reviewNote: "One problem must be fixed.",
+    reviewUnread: ["data/big.json"],
+  };
+  show(reviewed);
+  const text = dom.host.textContent ?? "";
+  expect(text).toContain("<b>Loses data</b> on retry");
+  expect(dom.host.querySelector("b")).toBeNull();
+  expect(text).toContain("Serious risk");
+  expect(text).toContain("An AI reviewer read this version and asks for changes.");
+  expect(text).toContain("One problem must be fixed.");
+  expect(text).toContain("did not read these files because they are too large: data/big.json");
+  expect(labels().some((l) => l.startsWith("Accept the feature"))).toBe(true);
+  dom.render(null);
+  show({ ...ready, findings: [], reviewState: "running" });
+  expect(dom.host.textContent).toContain("An AI reviewer is reading this version.");
+  expect(dom.host.textContent).not.toContain("cannot tell whether a reviewer looked");
+  dom.render(null);
+  show({ ...ready, findings: [], reviewState: "unavailable", reviewNote: "no quota" });
+  expect(dom.host.textContent).toContain("The AI review could not run");
+  expect(dom.host.textContent).toContain("no quota");
+  dom.render(null);
+  show({ ...ready, findings: [], reviewState: "done", reviewVerdict: "approve" });
+  expect(dom.host.textContent).toContain("found nothing that should stop it");
+});
+
+test("old problems the feature fixed are listed calmly, and only a changed test or a change that is not a plain fix warns", () => {
+  show({
+    ...ready,
+    lowered: [
+      {
+        record: ".config/constructs.json",
+        text: ".config/constructs.json: test-xfail tests/test_a.py: 1 -> removed",
+        plain: true,
+        look: "The same change edits tests/test_a.py (+2 -9), so read the test.",
+      },
+      { record: ".config/rule-floor.json", text: ".config/rule-floor.json: a row was rewritten", plain: false },
+    ],
+  });
+  const text = dom.host.textContent ?? "";
+  expect(text).toContain("Old problems fixed2");
+  expect(text).toContain("The test itself was changed too, so read it. The same change edits tests/test_a.py (+2 -9), so read the test.");
+  expect(text).toContain("a row was rewritten (this is not a plain fix of an old problem, so it is yours to decide)");
+  dom.render(null);
+  show(ready);
+  expect(dom.host.textContent).not.toContain("Old problems fixed");
 });

@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import re
 import shutil
 import tempfile
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -29,6 +30,7 @@ class Work:
     checks: Checks
     journal: FeatureLog
     clock: Callable[[], float]
+    trees: dict[str, str] = field(default_factory=dict)
 
     def branch(self, feature: str) -> str:
         return f"refs/heads/yose/feature/{feature}"
@@ -43,7 +45,12 @@ class Work:
         return str(self.repo.commit(self.branch(feature)))
 
     def tree(self, rev: str) -> str:
-        return self.repo.run(self.clone, "rev-parse", f"{rev}^{{tree}}").out.strip()
+        if rev in self.trees:
+            return self.trees[rev]
+        found = self.repo.run(self.clone, "rev-parse", f"{rev}^{{tree}}").out.strip()
+        if _FULL_SHA.fullmatch(rev):
+            self.trees[rev] = found
+        return found
 
     def emit(self, feature: str, kind: str, now: float, **data: object) -> Event:
         return self.journal.append(feature, kind, now, data)
@@ -89,6 +96,9 @@ class Work:
         name = f"{self.clock():.3f}-{_slug(label)}.txt"
         (folder / name).write_text(result.report, encoding="utf-8")
         return f"reports/{feature}/{name}"
+
+
+_FULL_SHA = re.compile(r"[0-9a-f]{40}|[0-9a-f]{64}")
 
 
 def _slug(text: str) -> str:

@@ -28,6 +28,7 @@
     ".": "./src/Briefing.tsx",
     "./fixture": "./src/fixture.ts",
     "./runline": "./src/runline.ts",
+    "./model": "./src/model.ts",
     "./src/*.css": "./src/*.css"
   }
 }

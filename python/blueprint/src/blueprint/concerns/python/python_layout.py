@@ -52,6 +52,9 @@ stack_seam.LAYOUTS["python"] = stack_seam.Stack(
     standard="`src/<pkg>/` with `tests/` beside `src/`",
     skips=_uv_workspace_root,
     imports=folder_imports,
+    setup_venv=".venv",
+    setup_pins={"uv": "0.13.13"},
+    setup_tools=("uv",),
 )
 
 

@@ -1,7 +1,0 @@
-consumer = "yosefactory"
-software = "ui-timeline"
-why = "The factory's web page is assembled from these cubes; each one should evolve and be reused on its own."
-needs = "Stop hand-drawing slots as rows on a time axis — runs and stages as bars with waits and warnings, over the briefing's lines."
-sponsor = "yoselabs"
-requester = "yosefactory"
-status = "active"

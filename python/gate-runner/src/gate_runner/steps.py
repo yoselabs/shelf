@@ -39,6 +39,7 @@ INTERNAL = 70
 class _Hooks:
     progress: Callable[[str], None] | None = None
     started: Callable[[str], None] | None = None
+    launched: Callable[[str], None] | None = None
     ended: Callable[[Step], None] | None = None
     on_done: Callable[[Step], None] | None = None
     labels: Mapping[str, str] | None = None
@@ -53,8 +54,10 @@ class _Hooks:
         if self.started is not None:
             self.started(name)
 
-    def launch(self, shown: str, log: Path, beat: Beat | None) -> None:
+    def launch(self, name: str, shown: str, log: Path, beat: Beat | None) -> None:
         self.say(f"gate {shown}: running")
+        if self.launched is not None:
+            self.launched(name)
         if beat is not None:
             beat.start(shown, str(log))
 
@@ -102,6 +105,7 @@ def run_steps(
     progress: Callable[[str], None] | None = None,
     heartbeat: float = HEARTBEAT,
     started: Callable[[str], None] | None = None,
+    launched: Callable[[str], None] | None = None,
     ended: Callable[[Step], None] | None = None,
     labels: Mapping[str, str] | None = None,
     heavy: Collection[str] = (),
@@ -116,7 +120,7 @@ def run_steps(
     tty = os.dup(2) if terminal is None else terminal
     results: dict[str, Step] = {}
     began = time.monotonic()
-    hooks = _Hooks(progress, started, ended, on_done, labels, logs=logs, opens=opens)
+    hooks = _Hooks(progress, started, launched, ended, on_done, labels, logs=logs, opens=opens)
     beat = Beat(heartbeat, progress) if progress is not None and heartbeat > 0 else None
     hooks.beat, hooks.halt = beat, halt
 
@@ -235,6 +239,7 @@ def run_and_report(
     logs: Path | None = None,
     heartbeat: float = HEARTBEAT,
     started: Callable[[str], None] | None = None,
+    launched: Callable[[str], None] | None = None,
     ended: Callable[[Step], None] | None = None,
     heavy: Collection[str] = (),
     test_steps: Collection[str] = (),
@@ -277,6 +282,7 @@ def run_and_report(
         progress=None if quiet else told,
         heartbeat=0 if quiet else heartbeat,
         started=started,
+        launched=launched,
         ended=ended,
         labels=labels,
         heavy=heavy,
@@ -316,7 +322,7 @@ def _invoke(
         cancellation.raise_if_stopped(stopped=call.stop.is_set())
         with resource() as extra:
             cancellation.raise_if_stopped(stopped=call.stop.is_set())
-            hooks.launch(shown, call.log, hooks.beat)
+            hooks.launch(call.name, shown, call.log, hooks.beat)
             env = {**call.env, **extra}
             if hooks.opens is not None:
                 env = step_opens.env_for(call.name, hooks.opens, env)

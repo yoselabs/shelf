@@ -6,13 +6,16 @@ import { Trials } from "@shelf/ui-compare/Trials";
 import type { HoldQuestion, Lane, RunControl } from "@shelf/ui-contract";
 import { floorCounts, needsYou, type RunCard } from "@shelf/ui-contract";
 import { fmtDur, type RunLine, type Warning, type WarningAction } from "@shelf/ui-contract/briefing";
+import type { GateRun } from "@shelf/ui-contract/gate";
 import { seenStore } from "@shelf/ui-contract/summary";
 import { Floor } from "@shelf/ui-floor/Floor";
 import { Bar } from "@shelf/ui-kit/Bar";
 import { Boundary } from "@shelf/ui-kit/Boundary";
 import { Button } from "@shelf/ui-kit/Button";
+import { Card } from "@shelf/ui-kit/Card";
 import { Choice } from "@shelf/ui-kit/Choice";
 import { Notices, useNotify } from "@shelf/ui-kit/Notices";
+import { Gate } from "@shelf/ui-work/Gate";
 import { NewTask } from "@shelf/ui-work/NewTask";
 import type { Sent } from "@shelf/ui-work/Receipt";
 import { RunHead } from "@shelf/ui-work/RunHead";
@@ -134,6 +137,8 @@ function answerLive(q: HoldQuestion, answer: string): Promise<Sent> {
   return sendIntent({ run: q.run, kind: "approve", question: q.id }).then(asSent);
 }
 
+const retryLive = (run: string): Promise<Sent> => sendIntent({ run, kind: "retry" }).then(asSent);
+
 function BriefingView({
   day,
   needs,
@@ -160,11 +165,19 @@ function BriefingView({
       onOpen={onOpen}
       onWarning={(w, verdict, action) => onWarning(w, verdict, action)}
       onAnswer={(q, a) => (live ? answerLive(q, a) : sampleAnswer(() => onAnswer(q, a)))}
-      onRetry={live ? (run) => sendIntent({ run, kind: "retry" }).then(asSent) : undefined}
+      onRetry={live ? retryLive : undefined}
       onUndo={live ? undefined : (pr) => notify(`Undo requested for #${pr}.`)}
       onTrials={() => goto("trials")}
     />
   );
+}
+
+function RunCheck({ gate, now }: { gate: GateRun | undefined; now: number }) {
+  return gate ? (
+    <Card>
+      <Gate gate={gate} now={now} />
+    </Card>
+  ) : null;
 }
 
 function TrialsView({ day, data, onOpen }: { day: Day; data: Data; onOpen: (runId: string) => void }) {
@@ -345,8 +358,10 @@ function Drawer({
           need={needs.find((q) => q.run === run.id && q.answer === undefined && q.kind !== "stuck")}
           onWarning={onWarning}
           onAnswer={onAnswer}
+          onRetry={data.live ? retryLive : undefined}
         />
       )}
+      <RunCheck gate={run ? data.gates?.[run.id] : undefined} now={now} />
       <div className={run ? "lean" : undefined}>
         <TicketView
           key={selected.id}
@@ -414,7 +429,9 @@ function Workspace({
         {view === "floor" && (
           <Boundary what="the Work screen">
             <Floor
+              onRetry={data.live ? retryLive : undefined}
               day={day}
+              gates={data.gates}
               needs={needs}
               onOpen={openRun}
               onWarning={(w, verdict, action) => onWarning(w, verdict, action)}
@@ -555,11 +572,12 @@ function Shell() {
   const base = data.live ? dayFromSnapshot(data, Date.now() / 1000) : demo;
   const day: Day = { ...base, warnings: base.warnings.map((w) => (dismissed[w.id] ? { ...w, dismissed: dismissed[w.id] } : w)) };
   const sampleQuestions = data.live ? data.questions : [demoQuestion(demo), demoBaseQuestion(demo), ...data.questions.slice(1)];
+  const replaced = new Set((data.runLines ?? []).filter((r) => r.position.stop === "replaced").map((r) => r.id));
   const needs = needsYou(
     sampleQuestions.map((q) => (answers[q.id] ? { ...q, answer: answers[q.id] } : q)),
     data.live ? data.needRuns : [],
     Date.now() / 1000,
-  ).filter((q) => q.kind !== "stuck" && !q.id.startsWith("land-"));
+  ).filter((q) => q.kind !== "stuck" && !q.id.startsWith("land-") && !replaced.has(q.run));
   const landNeeds = data.questions.filter((q) => q.id.startsWith("land-")) as (HoldQuestion & { url?: string | undefined })[];
 
   function onAnswer(q: HoldQuestion, answer: string) {

@@ -161,12 +161,15 @@ def test_cpu_retry_keeps_worker_coverage_and_awards_the_unit(
     repo.write(
         "conftest.py",
         "import pytest\nfrom gate_runner.machine_load import QuietMachine\n"
+        "from gate_runner.cpu_activity import CpuActivity\n"
         "from gate_runner_python.cli_budget import BudgetReruns\n"
         "@pytest.hookimpl(trylast=True)\n"
         "def pytest_configure(config):\n"
         "    cost = 1. if config.getoption('--gate-budget-rerun', default=False) else 11.\n"
         "    config.pluginmanager.unregister(name='gate-budget-reruns')\n"
-        "    reruns = BudgetReruns(config, machine=QuietMachine(lambda: False), cpu_seconds=iter([0., cost]).__next__)\n"
+        "    readings = iter([CpuActivity(0, 0, 0, 4), CpuActivity(0, 10, 0, 4)])\n"
+        "    machine = QuietMachine(lambda: False, read=readings.__next__)\n"
+        "    reruns = BudgetReruns(config, machine=machine, cpu_seconds=iter([0., cost]).__next__)\n"
         "    config.pluginmanager.register(reruns, 'gate-budget-reruns')\n",
     )
     repo.write(

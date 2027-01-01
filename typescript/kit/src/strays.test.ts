@@ -1,21 +1,15 @@
 import { expect, test } from "vitest";
 
 const OLD_SHEETS = [
-  "board/src/board.css",
   "briefing/src/briefing.css",
-  "capacity/src/capacity.css",
   "compare/src/compare.css",
-  "cost/src/cost.css",
   "factory/src/legacy.css",
   "factory/src/theme.css",
   "feature/src/feature.css",
   "floor/src/floor.css",
-  "hold/src/hold.css",
   "landing/src/landing.css",
   "stages/src/stages.css",
   "status/src/status.css",
-  "ticket/src/ticket.css",
-  "timeline/src/timeline.css",
   "transcript/src/transcript.css",
 ];
 const OLD_SCREENS = [
@@ -38,7 +32,7 @@ test("no stylesheet is added outside the kit: a screen is built from kit parts",
   const sheets = named(SHEETS)
     .map(([path]) => path)
     .filter((f) => !f.startsWith("kit/"));
-  expect(sheets.length).toBeGreaterThan(10);
+  expect(sheets.length).toBeGreaterThan(5);
   expect(sheets.filter((f) => !OLD_SHEETS.includes(f))).toEqual([]);
 });
 

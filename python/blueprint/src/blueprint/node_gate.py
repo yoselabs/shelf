@@ -11,6 +11,7 @@ from blueprint.parts_folder import FOLDER
 from blueprint.profile import load_state, python_stack_folder
 from blueprint.projects import has_sources, roots
 from blueprint.tools import biome as biome_tool
+from blueprint.tools import codespell as codespell_tool
 from blueprint.tools import knip as knip_tool
 from blueprint.tools import typescript as typescript_tool
 from blueprint.tools import typos as typos_tool
@@ -209,6 +210,15 @@ def _typos_command(repo: Path, root: Path) -> str | None:
     return None
 
 
+def _spelling_recipe(repo: Path, root: Path, name: str, install: str) -> str | None:
+    if typos := _typos_command(repo, root):
+        return f"# typos over the folder, with the repo's committed config.\n[group('gate')]\n{name}:\n    {typos}"
+    if codespell_tool.configured(root):
+        command = f"{_uv_run(repo, root)} python -I -m blueprint gate spell"
+        return f"# codespell over the folder, with its committed config.\n[group('gate')]\n{name}: {install}\n    {command}"
+    return None
+
+
 def _package_mentions(root: Path, word: str) -> bool:
     package = root / "package.json"
     return package.is_file() and word in package.read_text()
@@ -311,10 +321,8 @@ def _recipes(repo: Path, root: Path, *, module: bool, build: str = "", lock: str
     if biome_config(repo, root.relative_to(repo).as_posix()):
         doc = "Biome over the folder, the floor's rules and versions, the comment ban; findings frozen per rule and file only shrink."
         out.append(command_recipe("lint", doc, judged("lint")))
-    if typos := _typos_command(repo, root):
-        name = "spell" if module else "ui-spell"
-        doc = "# typos over the folder, with the repo's committed config."
-        out.append(("spell", f"{doc}\n[group('gate')]\n{name}:\n    {typos}"))
+    if spell := _spelling_recipe(repo, root, "spell" if module else "ui-spell", install):
+        out.append(("spell", spell))
     if _has(root, typescript_tool.TSCONFIG):
         out.append(
             command_recipe("types", "tsc over the folder, nothing emitted; findings frozen per code and file only shrink.", judged("types"))

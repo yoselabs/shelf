@@ -25,7 +25,7 @@ export interface RunCard {
   wait?: QuotaWait | undefined;
   attention?: { kind: "failure" | "question"; at: number }[];
 }
-export type Lane = "ready" | "run" | "gate" | "hold" | "done";
+export type Lane = "ready" | "run" | "gate" | "hold" | "done" | "old";
 
 export type ToolKind = "read" | "edit" | "search" | "test" | "web" | "git" | "run";
 export type GroupStatus = "running" | "done" | "failed";
@@ -98,6 +98,7 @@ export interface HoldQuestion {
   context?: string | undefined;
   effects?: Record<string, string> | undefined;
   freeText?: boolean | undefined;
+  step?: string | undefined;
 }
 
 export interface RunNeed {
@@ -129,7 +130,8 @@ export function needsYou(questions: HoldQuestion[], runs: RunNeed[], now: number
         kind: "gate",
         since: r.gateAt,
         options: ["Open", "Retry"],
-        prompt: `${r.title}: gate failed (${r.failedGate}).`,
+        step: r.failedGate,
+        prompt: `The ${r.failedGate} step failed.`,
       });
     }
   }
@@ -319,7 +321,9 @@ export interface CapacityLane {
   meters?: LimitMeter[] | undefined;
   plan?: string | undefined;
   model?: string | undefined;
-  state: "ok" | "watch" | "locked";
+  state: "ok" | "watch" | "locked" | "unavailable";
+  unused?: boolean | undefined;
+  note?: string | undefined;
   windowPct: number | null;
   forecastPct?: number | null | undefined;
   windowLabel?: string | undefined;
@@ -347,7 +351,7 @@ export function lanesSorted(ls: CapacityLane[]): CapacityLane[] {
   if (ls.some((l) => l.order !== undefined)) {
     return [...ls].sort((a, b) => (a.order ?? 1e9) - (b.order ?? 1e9));
   }
-  const rank = { locked: 0, watch: 1, ok: 2 } as const;
+  const rank = { locked: 0, watch: 1, ok: 2, unavailable: 3 } as const;
   return [...ls].sort((a, b) => rank[a.state] - rank[b.state] || (b.windowPct ?? 0) - (a.windowPct ?? 0));
 }
 export function floorCounts(slots: FloorSlot[]): { running: number; waiting: number; stuck: number; look: number; free: number } {

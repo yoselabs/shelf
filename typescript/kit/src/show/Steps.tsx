@@ -36,7 +36,7 @@ function Named({ steps }: { steps: Step[] }) {
             <span className="k-path-bar" />
             <span className="k-path-name">
               {s.label}
-              {s.attempts && s.attempts > 1 ? `, attempt ${s.attempts}` : ""}
+              {i === at && s.attempts && s.attempts > 1 ? `, attempt ${s.attempts}` : ""}
             </span>
           </span>
         ))}

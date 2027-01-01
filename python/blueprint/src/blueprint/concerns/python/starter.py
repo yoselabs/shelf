@@ -4,7 +4,7 @@ import json
 import tomllib
 from typing import TYPE_CHECKING
 
-from blueprint import toml_spans
+from blueprint import initial_setup, toml_spans
 from blueprint.model import toml_table
 from blueprint.model_walk import as_strs
 
@@ -85,27 +85,11 @@ _LIBRARY_TEST = """from {package} import hello
 def test_greeting() -> None:
     assert hello() == {greeting}
 """
-_AGENTS = """# Working agreement
-
-Gate: `just check`, bare. Tests: `just test`. Never bypass hooks or suppress findings.
-Code: `src/`. Tests: `tests/`. Architecture: import-linter contracts in `pyproject.toml`.
-Write a failing scenario before implementation. Preserve the coverage floor.
-Track work in bd; keep task auto-push enabled. A repo without origin keeps tasks local until its owner adds one.
-Code commits and pushes require the owner's explicit approval.
-"""
-_JUSTFILE = (
-    'set shell := ["bash", "-euo", "pipefail", "-c"]\n'
-    'export PATH := justfile_directory() / ".venv/bin" + ":" + `MISE_IGNORED_CONFIG_PATHS="$HOME/.config/mise" '
-    "MISE_SYSTEM_CONFIG_FILE=/nonexistent/mise/config.toml MISE_EXEC_AUTO_INSTALL=false mise exec -- printenv PATH`\n"
-)
 
 
 def files(repo: Path, changes: dict[str, str]) -> dict[str, str]:
     data = tomllib.loads(changes["pyproject.toml"])
-    if not (repo / "AGENTS.md").exists():
-        changes["AGENTS.md"] = _AGENTS
-    if not any((repo / name).exists() for name in ("justfile", ".justfile", "Justfile")):
-        changes["justfile"] = _JUSTFILE
+    initial_setup.files(repo, changes, "import-linter contracts in `pyproject.toml`", ".venv")
     packages = sorted(p.parent.name for p in (repo / "src").glob("*/__init__.py"))
     if packages and "importlinter" not in toml_table(data, "tool") and not (repo / ".importlinter").exists():
         roots = json.dumps(packages)

@@ -22,7 +22,7 @@ def repo_plan(repo: Path, stacks: tuple[str, ...], stack_folders: tuple[tuple[st
         before = path.read_text()
         needed = tooling_requirements if stack == "node-tooling" else requirements
         after = planned(before, needed(repo / folder))
-        if before != after:
+        if before != after or not (path.parent / "pnpm-lock.yaml").is_file():
             changed[path.relative_to(repo).as_posix()] = after
     if set(stacks) & {"node", "node-tooling"}:
         mise = next((name for name in (".config/mise.toml", "mise.toml") if (repo / name).is_file()), ".config/mise.toml")

@@ -1,3 +1,4 @@
+import type { HoldQuestion } from "@shelf/ui-contract";
 import { type Dot, fmtDur, fmtFresh, fmtUsd, type RunLine, type StageUse, trackDots, type Warning } from "@shelf/ui-contract/briefing";
 
 type Tone = "neutral" | "info" | "ok" | "warn" | "bad";
@@ -25,6 +26,8 @@ const STATUS: Partial<Record<string, RunStatus>> = {
   landed: { tone: "ok", label: "Landed" },
   failed: { tone: "bad", label: "Failed" },
   stopped: { tone: "neutral", label: "Stopped" },
+  replaced: { tone: "neutral", label: "Replaced by a later attempt" },
+  parked: { tone: "bad", label: "Failed and set aside" },
 };
 
 export function runStatus(run: RunLine): RunStatus {
@@ -44,6 +47,20 @@ export function stepText(run: RunLine): string {
   }
   const tries = p.attempt > 1 ? `, attempt ${p.attempt}${p.maxAttempts ? ` of ${p.maxAttempts}` : ""}` : "";
   return `${stageLabel(run, p.stage)}${tries}`;
+}
+
+export const isGateFail = (q: HoldQuestion): boolean => q.id.startsWith("gate-");
+
+export const RETRY_SAID =
+  "Run it again asks the factory to start the task over as a new run. It starts when the factory is free to launch. Opening the run only shows what happened and changes nothing.";
+
+const often = (n: number): string => (n > 1 ? ` ${n} times` : "");
+
+export function failedSaid(q: HoldQuestion, run: RunLine | undefined): string {
+  if (run && (run.position.stop === "failed" || run.position.stop === "parked") && run.position.stage) {
+    return `${stageLabel(run, run.position.stage)} failed${often(run.position.attempt)}, and the run will not continue by itself.`;
+  }
+  return q.step ? `The ${q.step} step failed, and the run will not continue by itself.` : q.prompt;
 }
 
 const REVIEW_STEP = "after:review";

@@ -66,7 +66,8 @@
                   "run",
                   "gate",
                   "hold",
-                  "done"
+                  "done",
+                  "old"
                 ],
                 "type": "string"
               },
@@ -253,6 +254,149 @@
           },
           "type": "array"
         },
+        "gates": {
+          "additionalProperties": {
+            "properties": {
+              "at": {
+                "type": "number"
+              },
+              "attempt": {
+                "type": "number"
+              },
+              "done": {
+                "type": "boolean"
+              },
+              "label": {
+                "type": "string"
+              },
+              "node": {
+                "type": "string"
+              },
+              "queue": {
+                "properties": {
+                  "for": {
+                    "type": "string"
+                  },
+                  "holder": {
+                    "properties": {
+                      "pid": {
+                        "type": "number"
+                      },
+                      "since": {
+                        "type": "number"
+                      },
+                      "who": {
+                        "type": "string"
+                      }
+                    },
+                    "required": [
+                      "who"
+                    ],
+                    "type": "object"
+                  },
+                  "since": {
+                    "type": "number"
+                  },
+                  "state": {
+                    "enum": [
+                      "waiting",
+                      "held"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "state",
+                  "for",
+                  "since",
+                  "holder"
+                ],
+                "type": "object"
+              },
+              "steps": {
+                "items": {
+                  "properties": {
+                    "began": {
+                      "type": "number"
+                    },
+                    "ended": {
+                      "type": "number"
+                    },
+                    "lane": {
+                      "type": "number"
+                    },
+                    "ran": {
+                      "type": "number"
+                    },
+                    "seconds": {
+                      "type": "number"
+                    },
+                    "slow": {
+                      "type": "boolean"
+                    },
+                    "state": {
+                      "enum": [
+                        "pending",
+                        "waiting",
+                        "running",
+                        "pass",
+                        "fail",
+                        "skipped",
+                        "reused",
+                        "stopped"
+                      ],
+                      "type": "string"
+                    },
+                    "step": {
+                      "type": "string"
+                    },
+                    "tail": {
+                      "type": "string"
+                    },
+                    "usualRuns": {
+                      "type": "number"
+                    },
+                    "usualSec": {
+                      "type": "number"
+                    },
+                    "wait": {
+                      "type": "number"
+                    },
+                    "why": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "step",
+                    "state",
+                    "seconds",
+                    "lane"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              },
+              "verdict": {
+                "enum": [
+                  "running",
+                  "pass",
+                  "fail",
+                  "incomplete"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "node",
+              "attempt",
+              "at",
+              "done",
+              "steps"
+            ],
+            "type": "object"
+          },
+          "type": "object"
+        },
         "landing": {
           "properties": {
             "enabled": {
@@ -397,6 +541,9 @@
               "name": {
                 "type": "string"
               },
+              "note": {
+                "type": "string"
+              },
               "order": {
                 "type": "number"
               },
@@ -431,7 +578,8 @@
                 "enum": [
                   "ok",
                   "watch",
-                  "locked"
+                  "locked",
+                  "unavailable"
                 ],
                 "type": "string"
               },
@@ -443,6 +591,9 @@
                   "number",
                   "null"
                 ]
+              },
+              "unused": {
+                "type": "boolean"
               },
               "usageKnown": {
                 "type": "boolean"
@@ -593,6 +744,9 @@
               },
               "since": {
                 "type": "number"
+              },
+              "step": {
+                "type": "string"
               }
             },
             "required": [
@@ -858,7 +1012,9 @@
                       "landing",
                       "landed",
                       "failed",
-                      "stopped"
+                      "stopped",
+                      "replaced",
+                      "parked"
                     ],
                     "type": "string"
                   },
@@ -1009,6 +1165,12 @@
                   "type": "string"
                 },
                 "type": "array"
+              },
+              "workTokens": {
+                "type": [
+                  "number",
+                  "null"
+                ]
               },
               "workflow": {
                 "properties": {
@@ -1190,6 +1352,37 @@
             "type": "object"
           },
           "type": "array"
+        },
+        "spend": {
+          "properties": {
+            "launches": {
+              "type": "number"
+            },
+            "since": {
+              "type": "number"
+            },
+            "unpriced": {
+              "type": "number"
+            },
+            "usageUnknown": {
+              "type": "number"
+            },
+            "usd": {
+              "type": "number"
+            },
+            "workTokens": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "since",
+            "usd",
+            "launches",
+            "unpriced",
+            "workTokens",
+            "usageUnknown"
+          ],
+          "type": "object"
         },
         "stages": {
           "additionalProperties": {
