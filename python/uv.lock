@@ -65,6 +65,7 @@ members = [
     "any-stall",
     "any-stt",
     "any-supervise",
+    "any-tasks",
     "any-test-results",
     "any-ticket-loop",
     "any-tracker",
@@ -1675,6 +1676,31 @@ dev = [
 ]
 
 [[package]]
+name = "any-tasks"
+version = "0.1.0"
+source = { editable = "any-tasks" }
+dependencies = [
+    { name = "stream-proc" },
+]
+
+[package.dev-dependencies]
+dev = [
+    { name = "hypothesis" },
+    { name = "pytest" },
+    { name = "pytest-asyncio" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "stream-proc", editable = "stream-proc" }]
+
+[package.metadata.requires-dev]
+dev = [
+    { name = "hypothesis", specifier = ">=6.100,<7" },
+    { name = "pytest", specifier = ">=8,<10" },
+    { name = "pytest-asyncio", specifier = ">=1.3,<2" },
+]
+
+[[package]]
 name = "any-test-results"
 version = "0.1.0"
 source = { editable = "any-test-results" }
@@ -2313,6 +2339,7 @@ version = "0.57.4"
 source = { editable = "blueprint" }
 dependencies = [
     { name = "any-knowledge" },
+    { name = "any-tasks" },
     { name = "ast-grep-cli" },
     { name = "child-env" },
     { name = "content-digest" },
@@ -2336,6 +2363,7 @@ dev = [
 [package.metadata]
 requires-dist = [
     { name = "any-knowledge", editable = "any-knowledge" },
+    { name = "any-tasks", editable = "any-tasks" },
     { name = "ast-grep-cli", specifier = "==0.51.4" },
     { name = "child-env", editable = "child-env" },
     { name = "content-digest", editable = "content-digest" },
@@ -2365,6 +2393,7 @@ dependencies = [
     { name = "any-knowledge" },
     { name = "any-lease" },
     { name = "any-printable" },
+    { name = "any-tasks" },
     { name = "async-scope" },
     { name = "atomic-io" },
     { name = "blueprint" },
@@ -2389,6 +2418,7 @@ requires-dist = [
     { name = "any-knowledge", editable = "any-knowledge" },
     { name = "any-lease", editable = "any-lease" },
     { name = "any-printable", editable = "any-printable" },
+    { name = "any-tasks", editable = "any-tasks" },
     { name = "async-scope", editable = "async-scope" },
     { name = "atomic-io", editable = "atomic-io" },
     { name = "blueprint", editable = "blueprint" },

@@ -5,9 +5,10 @@ import subprocess
 import sys
 from typing import TYPE_CHECKING
 
-from blueprint.tasks_board import board
 from hypothesis import given
 from hypothesis import strategies as st
+
+from any_tasks.board import board
 
 if TYPE_CHECKING:
     from types import ModuleType
@@ -79,7 +80,7 @@ def test_text_is_escaped() -> None:
 
 def test_help_exits_zero_and_changes_nothing() -> None:
     done = subprocess.run(
-        [sys.executable, "-I", "-m", "blueprint.tasks_board", "--help"], capture_output=True, text=True, check=False, timeout=60
+        [sys.executable, "-I", "-m", "any_tasks.board", "--help"], capture_output=True, text=True, check=False, timeout=60
     )
     assert done.returncode == 0
     assert "usage" in done.stdout.lower()

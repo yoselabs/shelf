@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import argparse
 import fcntl
 import hashlib
 import json
@@ -9,8 +10,6 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-
-from blueprint.cli_args import build_parser
 
 _ATTEMPTS = 3
 _MAX_TIMEOUT = 300
@@ -170,7 +169,7 @@ def _sync_schedule(timeout: float, backoff: float, *, status: bool) -> None:
         _sync_status(alias)
     with alias.with_suffix(".log").open("ab") as log:
         subprocess.Popen(
-            [sys.executable, "-m", "blueprint.task_sync", "--worker", str(alias), "--timeout", str(timeout), "--backoff", str(backoff)],
+            [sys.executable, "-m", "any_tasks.sync", "--worker", str(alias), "--timeout", str(timeout), "--backoff", str(backoff)],
             stdin=subprocess.DEVNULL,
             stdout=subprocess.DEVNULL,
             stderr=log,
@@ -180,8 +179,12 @@ def _sync_schedule(timeout: float, backoff: float, *, status: bool) -> None:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = build_parser("")
-    args = parser.parse_args(["task-sync", *(sys.argv[1:] if argv is None else argv)])
+    parser = argparse.ArgumentParser(description="Schedule bounded detached task sync.")
+    parser.add_argument("--status", action="store_true", help="report failed or pending task sync")
+    parser.add_argument("--timeout", type=float, default=90, help="seconds per attempt, at most 300")
+    parser.add_argument("--backoff", type=float, default=2, help="initial retry delay, at most 5 seconds")
+    parser.add_argument("--worker", type=Path, help=argparse.SUPPRESS)
+    args = parser.parse_args(argv)
     if not 0 < args.timeout <= _MAX_TIMEOUT or not 0 <= args.backoff <= _MAX_BACKOFF:
         parser.error("timeout must be in (0, 300] and backoff in [0, 5]")
     os.environ["BD_DISABLE_METRICS"] = "1"

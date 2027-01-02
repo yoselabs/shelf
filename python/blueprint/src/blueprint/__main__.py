@@ -24,6 +24,7 @@ from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from any_tasks import sync
 from gate_runner.git_env import clear_git_location
 
 from blueprint import (
@@ -65,7 +66,6 @@ from blueprint import (
     render,
     report,
     status,
-    task_sync,
 )
 from blueprint.cli_args import build_parser
 from blueprint.concerns.gate import gate_audit_leftovers, gate_inputs, gate_ratchets
@@ -87,7 +87,7 @@ def main(argv: list[str] | None = None) -> int:
             stream.reconfigure(encoding="utf-8", errors="replace")  # lossy-ok: display
     words = sys.argv[1:] if argv is None else argv
     if words and words[0] == "task-sync":
-        return task_sync.main(words[1:])
+        return sync.main(words[1:])
     rest: list[str] = []
     if "--" in words:
         cut = words.index("--")

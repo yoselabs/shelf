@@ -1,5 +1,5 @@
 import sys
 
-from blueprint.tasks_board.board import main
+from any_tasks.board.board import main
 
 sys.exit(main())

@@ -14,7 +14,7 @@ from typing import TYPE_CHECKING, Required, TypedDict
 
 import stream_proc
 
-from blueprint.tasks_board import listen
+from any_tasks.board import listen
 
 if TYPE_CHECKING:
     from collections.abc import Callable

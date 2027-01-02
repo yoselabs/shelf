@@ -1,0 +1,7 @@
+consumer = "blueprint"
+software = "any-tasks"
+why = "The task board and task sync are not part of the engineering standard, so blueprint no longer carries their code; its rendered `tasks` recipe and task-sync hooks still have to start them."
+needs = "The board served by `any_tasks.board.board.main` on a per-worktree port and the bounded detached sync behind `any_tasks.sync.main`, with the flags blueprint's entry points pass through unchanged."
+sponsor = "yoselabs"
+requester = "blueprint"
+status = "active"

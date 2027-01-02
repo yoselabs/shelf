@@ -12,9 +12,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint.tasks_board import listen
 from hypothesis import given
 from hypothesis import strategies as st
+
+from any_tasks.board import listen
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -47,9 +48,7 @@ def fake_bd(tmp_path: Path) -> dict[str, str]:
 @contextmanager
 def _board(root: Path, env: dict[str, str], *flags: str) -> Generator[str]:
     root.mkdir(parents=True, exist_ok=True)
-    proc = subprocess.Popen(
-        [sys.executable, "-I", "-m", "blueprint.tasks_board", *flags], cwd=root, env=env, stdout=subprocess.PIPE, text=True
-    )
+    proc = subprocess.Popen([sys.executable, "-I", "-m", "any_tasks.board", *flags], cwd=root, env=env, stdout=subprocess.PIPE, text=True)
     try:
         assert proc.stdout is not None
         line = proc.stdout.readline()

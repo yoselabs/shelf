@@ -6,6 +6,8 @@ from typing import Protocol
 CONFIG = "uv.toml"
 LOCK = "uv.lock"
 FILES = (CONFIG, LOCK)
+ADD = ("uv", "add")
+LOCK_COMMAND = ("uv", "lock")
 
 
 ON_PYTHON_UV = "The python-uv stack is detected"

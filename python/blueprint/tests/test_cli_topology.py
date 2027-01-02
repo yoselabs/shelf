@@ -7,6 +7,18 @@ import pytest
 from blueprint.__main__ import main
 
 
+def test_task_entry_points_forward_to_any_tasks(capsys: pytest.CaptureFixture[str]) -> None:
+    with pytest.raises(SystemExit) as stopped:
+        main(["task-sync", "--help"])
+    assert stopped.value.code == 0
+    assert "Schedule bounded detached task sync." in capsys.readouterr().out
+    board = subprocess.run(
+        [sys.executable, "-I", "-m", "blueprint.tasks_board", "--help"], capture_output=True, text=True, check=False, timeout=60
+    )
+    assert board.returncode == 0
+    assert "Serve the beads roadmap" in board.stdout
+
+
 def _help(capsys: pytest.CaptureFixture[str], *argv: str) -> str:
     with pytest.raises(SystemExit) as stop:
         main([*argv, "--help"])
@@ -16,7 +28,7 @@ def _help(capsys: pytest.CaptureFixture[str], *argv: str) -> str:
 
 def test_the_top_level_help_names_the_verbs_and_calls_gate_the_steps_of_just_check(capsys: pytest.CaptureFixture[str]) -> None:
     out = _help(capsys)
-    for word in ("apply", "relay", "parts", "gate", "steps of `just check`"):
+    for word in ("apply", "relay", "parts", "gate", "task-sync", "steps of `just check`"):
         assert word in out
     for gone in ("survey", "recipe", "checkpoints", "template"):
         assert gone not in out
