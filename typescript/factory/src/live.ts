@@ -206,16 +206,28 @@ function fromServer(x: ServerWarning): Warning {
   };
 }
 
-export async function fetchFeatures(): Promise<FeatureView[]> {
+export interface FeatureList {
+  features: FeatureView[];
+  refreshing: boolean;
+}
+
+export function featureList(j: unknown): FeatureList {
+  if (Array.isArray(j)) {
+    return { features: j as FeatureView[], refreshing: false };
+  }
+  const o = (j ?? {}) as { features?: unknown; refreshing?: unknown };
+  if (!Array.isArray(o.features)) {
+    throw new Error("features: not a list");
+  }
+  return { features: o.features as FeatureView[], refreshing: o.refreshing === true };
+}
+
+export async function fetchFeatures(): Promise<FeatureList> {
   const r = await fetch("api/features", { cache: "no-store" });
   if (!r.ok) {
     throw new Error(`features: ${r.status}`);
   }
-  const j = (await r.json()) as unknown;
-  if (!Array.isArray(j)) {
-    throw new Error("features: not a list");
-  }
-  return j as FeatureView[];
+  return featureList((await r.json()) as unknown);
 }
 
 export async function fetchFeature(id: string): Promise<FeatureView> {

@@ -6,6 +6,7 @@ import { act, useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { SampleBanner, Unreachable, useSnapshot } from "./connection";
 import { type Features, FeaturesTab, untilApproved, useFeatures } from "./features";
+import { featureList } from "./live";
 
 const dom = stage();
 afterEach(() => vi.unstubAllGlobals());
@@ -91,15 +92,9 @@ test("the notice for a missing feature list says nothing real is shown", () => {
   );
   expect(dom.host.textContent).toContain("Nothing real");
   render(
-    <FeaturesTab
-      view="review"
-      features={{ source: "loading", cards: [] }}
-      id={undefined}
-      onOpen={() => undefined}
-      onBack={() => undefined}
-    />,
+    <FeaturesTab view="review" features={{ source: "loading", cards: [] }} id="F-1" onOpen={() => undefined} onBack={() => undefined} />,
   );
-  expect(dom.host.textContent).toContain("Loading");
+  expect(dom.host.textContent).toContain("Loading the feature");
 });
 
 test("a snapshot from the server makes the connection live and subscribes to updates", async () => {
@@ -286,4 +281,12 @@ test("a feature that cannot be loaded says so", async () => {
   openReview();
   await dom.settle();
   expect(dom.host.textContent).toContain("That feature could not be loaded.");
+});
+
+test("the feature list is read as a bare list or with a refreshing mark, and anything else is refused", () => {
+  expect(featureList([reviewFixture])).toEqual({ features: [reviewFixture], refreshing: false });
+  expect(featureList({ features: [reviewFixture], refreshing: true })).toEqual({ features: [reviewFixture], refreshing: true });
+  expect(featureList({ features: [] })).toEqual({ features: [], refreshing: false });
+  expect(() => featureList({ nothing: 1 })).toThrow("not a list");
+  expect(() => featureList(null)).toThrow("not a list");
 });

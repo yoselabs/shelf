@@ -18,7 +18,7 @@ test("a blocked feature says what stands in the way, worst first, and offers no 
     "You cannot accept this feature yet.",
     "The proof of 1 promise is older than the code and 1 promise has no proof.",
   ]);
-  expect(s.can).toEqual({ accept: false, sendBack: false, decide: true, comment: true });
+  expect(s.can).toEqual({ accept: false, sendBack: false, decide: true, comment: true, withdraw: false });
   expect(s.eyes.map((r) => r.id)).toEqual(["p:A3", "p:A4", "r:3", "r:4"]);
   expect(s.eyes[0]).toMatchObject({
     line: "The proof is older than the code: Threshold read from yose.toml [cost] badge_ratio (made on an older commit)",
@@ -53,11 +53,16 @@ test("a ready feature says how it is proven and asks first when risks are open",
   expect(s.can.accept).toBe(true);
   expect(s.acceptAsks).toEqual({
     title: "Accept with 2 open risks?",
-    body: "2 risks are open. Accepting merges nothing, and you can take it back by sending the feature back.",
+    body: `${reviewFixture.title} (${reviewFixture.id}). 2 risks are open. Nothing is merged.`,
+    confirm: "Accept",
   });
   const calm = reviewSaid({ ...proven(reviewFixture), findings: [] }, none);
   expect(calm.headline[1]).toBe("All 2 promises are proven.");
-  expect(calm.acceptAsks).toBeNull();
+  expect(calm.acceptAsks).toMatchObject({ title: "Accept this feature?", confirm: "Accept" });
+  expect(reviewSaid({ ...proven(reviewFixture), findings: [], publish: "on" }, none).acceptAsks).toMatchObject({
+    title: "Open a pull request for this feature?",
+    confirm: "Open pull request",
+  });
   expect(calm.silence).toBe("No risks or notes were reported. This page cannot tell whether a reviewer looked.");
   const empty = reviewSaid({ ...reviewFixture, findings: [], spec: { revision: 1, points: [] } }, none);
   expect(empty.headline[1]).toBe("It has no written promises, so nothing here is proven.");
@@ -67,7 +72,13 @@ test("each stand has its own two sentences", () => {
   const ok = { ...proven(reviewFixture), findings: [] };
   const of = (v: FeatureView, visit: Visit = none) => reviewSaid(v, visit);
   expect(of(ok, { drafts: [], newestTip: "other" }).stand).toBe("changed");
-  expect(of(ok, { drafts: [draft], newestTip: "other" }).can).toEqual({ accept: false, sendBack: false, decide: false, comment: false });
+  expect(of(ok, { drafts: [draft], newestTip: "other" }).can).toEqual({
+    accept: false,
+    sendBack: false,
+    decide: false,
+    comment: false,
+    withdraw: false,
+  });
   expect(of({ ...ok, state: "merged" }).headline[0]).toBe("This feature is merged.");
   expect(of({ ...ok, approved: true, merge_help: ["To merge:", "  git push origin x", "  gh pr create", "then merge"] })).toMatchObject({
     stand: "accepted",
@@ -235,7 +246,7 @@ test("code opens for the row that raised doubt, and a comment is sent with words
   expect(g.eyes.at(-1)).toMatchObject({ is: "gap", title: "Part of the code could not be shown" });
   const first = g.changes[0]?.code;
   expect(first ? codeOf(gap, first)[0]?.parts[0]?.lines[0] : {}).not.toHaveProperty("newNo");
-  expect(reviewSaid({ ...proven(gap), findings: [] }, none).acceptAsks?.body).toContain("Part of the code could not be shown.");
+  expect(reviewSaid({ ...proven(gap), findings: [] }, none).acceptAsks.body).toContain("Part of the code could not be shown.");
 });
 
 test("repeated merges of a subtask count once, merges that are no subtask are one line, and shared files come first", () => {

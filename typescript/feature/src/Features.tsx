@@ -15,6 +15,7 @@ export interface FeaturesProps {
   cards: FeatureCard[];
   tasks?: Record<string, FeatureTask[]> | undefined;
   state: "ready" | "loading" | "failed";
+  refreshing?: boolean | undefined;
   onReview(id: string): void;
 }
 
@@ -67,7 +68,7 @@ function Group({ title, rows, note, onReview }: { title: string; rows: FeatureRo
   );
 }
 
-export function Features({ cards, tasks, state, onReview }: FeaturesProps) {
+export function Features({ cards, tasks, state, refreshing, onReview }: FeaturesProps) {
   if (state === "loading") {
     return (
       <Page>
@@ -93,6 +94,7 @@ export function Features({ cards, tasks, state, onReview }: FeaturesProps) {
           A feature is a whole change made of subtasks. Subtasks merge into the feature on their own; you review the feature and merge it to
           main.
         </Text>
+        {refreshing ? <Text tone="muted">Refreshing. This is the last list the factory had.</Text> : null}
       </Stack>
       <Group title="Waiting for you" rows={said.waiting} onReview={onReview} />
       <Group title="In progress" rows={said.going} onReview={onReview} />

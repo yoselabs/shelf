@@ -14,9 +14,11 @@ export interface Features {
   source: FeatureSource;
   cards: FeatureCard[];
   tasks?: Record<string, FeatureTask[]> | undefined;
+  refreshing?: boolean | undefined;
 }
 
 const REFRESH_MS = 30_000;
+const SOON_MS = 3000;
 
 export function useFeatures(mode: DataMode): Features {
   const [f, setF] = useState<Features>({
@@ -27,15 +29,33 @@ export function useFeatures(mode: DataMode): Features {
     if (mode === "demo") {
       return;
     }
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let over = false;
+    const again = (ms: number) => {
+      if (!over) {
+        timer = setTimeout(load, ms);
+      }
+    };
     const load = () =>
       fetchFeatures()
-        .then((list) =>
-          setF({ source: featureSource(mode, "ok"), cards: list.map(cardOf), tasks: Object.fromEntries(list.map((v) => [v.id, v.tasks])) }),
-        )
-        .catch(() => setF((was) => (was.cards.length > 0 ? was : { source: featureSource(mode, "failed"), cards: [] })));
+        .then(({ features, refreshing }) => {
+          setF({
+            source: featureSource(mode, "ok"),
+            cards: features.map(cardOf),
+            tasks: Object.fromEntries(features.map((v) => [v.id, v.tasks])),
+            refreshing,
+          });
+          again(refreshing ? SOON_MS : REFRESH_MS);
+        })
+        .catch(() => {
+          setF((was) => (was.cards.length > 0 ? was : { source: featureSource(mode, "failed"), cards: [] }));
+          again(REFRESH_MS);
+        });
     void load();
-    const timer = setInterval(load, REFRESH_MS);
-    return () => clearInterval(timer);
+    return () => {
+      over = true;
+      clearTimeout(timer);
+    };
   }, [mode]);
   return f;
 }
@@ -80,7 +100,10 @@ function decided(v: FeatureView, act: Extract<ReviewAct, { kind: "waive" | "look
 
 function onSample(v: FeatureView, act: ReviewAct): FeatureView {
   if (act.kind === "accept") {
-    return { ...v, approved: true, merge_help: SAMPLE_MERGE_HELP };
+    return { ...v, approved: true, merge_help: SAMPLE_MERGE_HELP, can: [...(v.can ?? []), "withdraw"] };
+  }
+  if (act.kind === "withdraw") {
+    return { ...v, approved: false, merge_help: [] };
   }
   return act.kind === "send_back" ? v : decided(v, act, Date.now() / 1000);
 }
@@ -88,7 +111,11 @@ function onSample(v: FeatureView, act: ReviewAct): FeatureView {
 function serverBody(v: FeatureView, act: ReviewAct): Record<string, unknown> {
   const head = { feature: v.id, tip: v.tip };
   if (act.kind === "accept") {
-    return act.unshown.length > 0 ? { kind: "approve", ...head, unshown: act.unshown } : { kind: "approve", ...head };
+    const approve = { kind: "approve", ...head, confirm: act.confirm };
+    return act.unshown.length > 0 ? { ...approve, unshown: act.unshown } : approve;
+  }
+  if (act.kind === "withdraw") {
+    return { kind: "withdraw", feature: v.id, text: act.text };
   }
   if (act.kind === "send_back") {
     return { kind: "send_back", ...head, comments: act.comments };
@@ -142,17 +169,18 @@ function useReview(id: string | undefined, source: FeatureSource) {
   const [view, setView] = useState<FeatureView | undefined>(source === "sample" ? reviewFixture : undefined);
   const [newest, setNewest] = useState<string | undefined>();
   const [failed, setFailed] = useState(false);
+  const sample = source === "sample";
   useEffect(() => {
     setNewest(undefined);
     setFailed(false);
-    if (source === "sample") {
+    if (sample) {
       setView(reviewFixture);
-    } else if (source === "live" && id) {
+    } else if (id) {
       fetchFeature(id)
         .then(setView)
         .catch(() => setFailed(true));
     }
-  }, [id, source]);
+  }, [id, sample]);
   const load = () => {
     if (view) {
       fetchFeature(view.id)
@@ -169,7 +197,7 @@ function useReview(id: string | undefined, source: FeatureSource) {
 function ReviewView({ id, source, onBack }: { id: string | undefined; source: FeatureSource; onBack: () => void }) {
   const r = useReview(id, source);
   const view = r.view;
-  if (source !== "live" && source !== "sample") {
+  if (source === "down" && !id) {
     return <Notice source={source} />;
   }
   if (!id && source !== "sample") {
@@ -179,10 +207,10 @@ function ReviewView({ id, source, onBack }: { id: string | undefined; source: Fe
     return <Notice source={source} text="That feature could not be loaded." />;
   }
   if (!view) {
-    return <Notice source="loading" />;
+    return <Notice source="loading" text="Loading the feature…" />;
   }
   const act = (a: ReviewAct): Promise<Sent> => {
-    if (source === "live") {
+    if (source !== "sample") {
       return onLive(view, a, r.to);
     }
     r.to.show(onSample(view, a));
@@ -192,7 +220,7 @@ function ReviewView({ id, source, onBack }: { id: string | undefined; source: Fe
     <Review
       view={view}
       newestTip={r.newest}
-      artifactUrl={(p) => (source === "live" ? `api/features/${view.id}/evidence/${view.tip}/${p}` : p)}
+      artifactUrl={(p) => (source === "sample" ? p : `api/features/${view.id}/evidence/${view.tip}/${p}`)}
       onAct={act}
       onLoadNew={r.load}
       onBack={onBack}
@@ -218,6 +246,7 @@ export function FeaturesTab(props: FeaturesTabProps) {
       cards={props.features.cards}
       tasks={props.features.tasks}
       state={LIST_STATE[props.features.source] ?? "failed"}
+      refreshing={props.features.refreshing === true}
       onReview={open}
     />
   );

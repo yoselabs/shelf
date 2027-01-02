@@ -143,6 +143,7 @@ export interface FeatureView {
   lowered?: Lowered[] | undefined;
   review?: { comments: ReviewComment[]; waivers: Waiver[] } | undefined;
   approved?: boolean | undefined;
+  can?: string[] | undefined;
   questions?: { id: string; text: string; options?: string[] | undefined }[] | undefined;
   merge_help?: string[] | undefined;
   published?: Published | undefined;
