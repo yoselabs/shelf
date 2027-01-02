@@ -54,3 +54,26 @@ def test_a_profile_of_the_wrong_type_is_refused_by_the_loader(tmp_path: Path, bo
     (tmp_path / "s.toml").write_text(f'stack = "s"\n{body}\n')
     with pytest.raises(TomlShapeError):
         profile_data.load_profiles(tmp_path)
+
+
+def test_stack_plugins_are_discovered_without_naming_a_stack(tmp_path: Path) -> None:
+    directory = tmp_path / "plugins"
+    directory.mkdir()
+    stack = tmp_path / "stacks" / "example"
+    stack.mkdir(parents=True)
+    (stack / "plugin.toml").write_text('id = "example"\ntitle = "Example"\ndefault = "on"\nrows = ["example.*"]\n')
+    assert set(plugins.load_plugins(directory, tmp_path / "stacks")) == {"example"}
+
+
+@pytest.mark.parametrize("relative", [".", "frameworks"])
+def test_stack_profiles_extend_profiles_in_the_combined_set(tmp_path: Path, relative: str) -> None:
+    directory = tmp_path / "profiles"
+    common = directory / relative
+    common.mkdir(parents=True)
+    stack = tmp_path / "stacks" / "example" / "profiles" / relative
+    stack.mkdir(parents=True)
+    (common / "base.toml").write_text('stack = "base"\n[[role]]\nrole = "lint"\ntool = "shared"\n')
+    (stack / "example.toml").write_text('stack = "example"\nextends = "base"\n')
+    found = profile_data.load_profiles(common, tmp_path / "stacks")
+    assert set(found) == {"base", "example"}
+    assert found["example"].roles["lint"].tool == "shared"

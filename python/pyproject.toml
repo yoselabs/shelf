@@ -985,6 +985,7 @@ source_modules = [
 ]
 forbidden_modules = [
     "blueprint.concerns",
+    "blueprint.stacks.node.concerns",
 ]
 allow_indirect_imports = true
 ignore_imports = [
@@ -1039,6 +1040,7 @@ forbidden_modules = [
     "blueprint.workflow_pins",
     "blueprint.compose_pins",
     "blueprint.concerns",
+    "blueprint.stacks.node.concerns",
     "blueprint.gate_inputs",
     "blueprint.render",
     "blueprint.gate_graph",
@@ -1153,6 +1155,7 @@ source_modules = [
 ]
 forbidden_modules = [
     "blueprint.concerns",
+    "blueprint.stacks.node.concerns",
     "blueprint.runner",
     "blueprint.tally",
     "blueprint.checkpoints",
@@ -1234,6 +1237,7 @@ type = "forbidden"
 broken_contract_guidance = "An internal blueprint layering rule (C7, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
 source_modules = [
     "blueprint.concerns",
+    "blueprint.stacks.node.concerns",
 ]
 forbidden_modules = [
     "blueprint.plan",
@@ -1293,6 +1297,7 @@ type = "forbidden"
 broken_contract_guidance = "An internal blueprint layering rule (C8, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
 source_modules = [
     "blueprint.concerns",
+    "blueprint.stacks.node.concerns",
 ]
 forbidden_modules = [
     "blueprint.gate_inputs",
@@ -1388,6 +1393,7 @@ source_modules = [
 ]
 forbidden_modules = [
     "blueprint.concerns",
+    "blueprint.stacks.node.concerns",
 ]
 allow_indirect_imports = true
 
@@ -1499,6 +1505,12 @@ allow_indirect_imports = true
 ignore_imports = [
     "blueprint.node_audit -> blueprint.dep_audit",
 ]
+
+[[tool.importlinter.contracts]]
+name = "blueprint engine never imports stacks"
+type = "forbidden"
+source_modules = ["blueprint.engine"]
+forbidden_modules = ["blueprint.stacks"]
 
 # import-linter 2.17: a `_private` module is importable only inside its parent package.
 [[tool.importlinter.contracts]]

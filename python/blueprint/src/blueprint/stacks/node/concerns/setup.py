@@ -6,8 +6,8 @@ from typing import TYPE_CHECKING
 import stream_proc
 
 from blueprint import config, initial_setup, stack_seam
-from blueprint.concerns.node import starter
 from blueprint.model import without_git_location
+from blueprint.stacks.node.concerns import starter
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

@@ -3,8 +3,8 @@ from __future__ import annotations
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint.design_rules.node_query_clients import QueryClients
-from blueprint.design_rules.node_sources import Sources, is_test, package, role
+from blueprint.stacks.node.design_rules.node_query_clients import QueryClients
+from blueprint.stacks.node.design_rules.node_sources import Sources, is_test, package, role
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

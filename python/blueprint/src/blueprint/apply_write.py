@@ -35,9 +35,9 @@ from blueprint import (
 from blueprint import apply as row_fixes
 from blueprint.concerns.gate import gate_input_names
 from blueprint.concerns.stacks import shelf_renamed_imports
-from blueprint.design_rules import node_design
 from blueprint.errors import BlueprintError
 from blueprint.stacks.node import biome_format
+from blueprint.stacks.node.design_rules import node_design
 from blueprint.stacks.node.tools import biome as biome_tool
 from blueprint.tools import Covered
 

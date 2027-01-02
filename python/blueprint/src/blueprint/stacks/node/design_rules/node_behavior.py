@@ -4,7 +4,7 @@ import re
 from collections import defaultdict
 from typing import TYPE_CHECKING
 
-from blueprint.design_rules.node_sources import is_test
+from blueprint.stacks.node.design_rules.node_sources import is_test
 
 if TYPE_CHECKING:
     from collections.abc import Iterable, Mapping, Sequence

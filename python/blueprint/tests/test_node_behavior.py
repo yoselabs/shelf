@@ -3,7 +3,7 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint.design_rules import node_design
+from blueprint.stacks.node.design_rules import node_design
 
 if TYPE_CHECKING:
     from pathlib import Path

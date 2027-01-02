@@ -3,15 +3,15 @@ from __future__ import annotations
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint.design_rules.node_sources import Sources, normalized, package, role
+from blueprint.stacks.node.design_rules.node_sources import Sources, normalized, package, role
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
     from pathlib import Path
 
     from blueprint.comment_ban import Hit
-    from blueprint.design_rules.node_sources import SourceImport, WorkspacePart
     from blueprint.escape_scan import Key
+    from blueprint.stacks.node.design_rules.node_sources import SourceImport, WorkspacePart
 
 RULES = ("node-part-contract", "node-contract-imports")
 _MULTIPART = 2

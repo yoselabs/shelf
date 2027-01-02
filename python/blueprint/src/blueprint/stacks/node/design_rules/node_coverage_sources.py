@@ -5,9 +5,9 @@ from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint.design_rules import vitest_config
-from blueprint.design_rules.node_sources import is_config, is_test
 from blueprint.model_walk import as_list, toml_table
+from blueprint.stacks.node.design_rules import vitest_config
+from blueprint.stacks.node.design_rules.node_sources import is_config, is_test
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

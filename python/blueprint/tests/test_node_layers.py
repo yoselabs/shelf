@@ -11,7 +11,7 @@ from time import perf_counter
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint.design_rules import design_ast, node_design
+from blueprint.stacks.node.design_rules import design_ast, node_design
 from hypothesis import given, settings
 from hypothesis import strategies as st
 
@@ -406,7 +406,7 @@ def test_scan_added_time_against_environment_only_rules(tmp_path: Path, monkeypa
 
     with monkeypatch.context() as original:
         original.setattr(design_ast, "RULES", baseline)
-        original.setattr(node_design, "REGISTRY", ("blueprint.design_rules.node_env",))
+        original.setattr(node_design, "REGISTRY", ("blueprint.stacks.node.design_rules.node_env",))
         before = median(elapsed() for _ in range(3))
     after = median(elapsed() for _ in range(3))
     sys.stdout.write(f"\n200-file scan: baseline={before:.4f}s full={after:.4f}s added={after - before:.4f}s\n")

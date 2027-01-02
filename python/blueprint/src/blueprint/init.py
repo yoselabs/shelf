@@ -31,10 +31,8 @@ from blueprint import (
 from blueprint import initial_tracker as initial_beads
 from blueprint.approvals import local_today
 from blueprint.concerns.mise import tool_pins
-from blueprint.concerns.node import setup as node_setup
 from blueprint.concerns.python import marker_contracts
 from blueprint.concerns.stacks.profile_data import load_profiles, profile_for
-from blueprint.design_rules import node_design
 from blueprint.floor import adopt
 from blueprint.model import toml_table, without_git_location
 from blueprint.model_walk import walk_cache
@@ -42,6 +40,8 @@ from blueprint.profile import detect, load_state
 from blueprint.protected import APPROVED_ENV
 from blueprint.stack_manifests import python_stack_folder
 from blueprint.stacks.node import node_output_evidence
+from blueprint.stacks.node.concerns import setup as node_setup
+from blueprint.stacks.node.design_rules import node_design
 from blueprint.tools import mise as mise_tool
 from blueprint.tools import pin_project
 from blueprint.tools import ruff as ruff_tool

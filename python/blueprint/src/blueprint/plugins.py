@@ -9,6 +9,7 @@ from pathlib import Path
 from blueprint.toml_shape import STR, Array, Table, check
 
 PLUGIN_DIR = Path(__file__).resolve().parent / "plugins"
+STACKS_DIR = PLUGIN_DIR.parent / "stacks"
 DEFAULTS = ("detected", "on", "off")
 
 PLUGIN = Table(
@@ -46,18 +47,21 @@ class Plugin:
         return any(fnmatchcase(row_id, pattern) for pattern in self.rows)
 
 
-def load_plugins(directory: Path = PLUGIN_DIR) -> dict[str, Plugin]:
-    return dict(_shipped()) if directory == PLUGIN_DIR else _parse(directory)
+def load_plugins(directory: Path = PLUGIN_DIR, stacks: Path = STACKS_DIR) -> dict[str, Plugin]:
+    return dict(_shipped()) if directory == PLUGIN_DIR and stacks == STACKS_DIR else _parse(directory, stacks)
 
 
 @functools.cache
 def _shipped() -> dict[str, Plugin]:
-    return _parse(PLUGIN_DIR)
+    return _parse(PLUGIN_DIR, STACKS_DIR)
 
 
-def _parse(directory: Path) -> dict[str, Plugin]:
+def _parse(directory: Path, stacks: Path) -> dict[str, Plugin]:
     found: dict[str, Plugin] = {}
-    for path in sorted(directory.glob("*.toml")):
+    files = [*directory.glob("*.toml")]
+    if directory == PLUGIN_DIR or stacks != STACKS_DIR:
+        files.extend(stacks.glob("*/plugin.toml"))
+    for path in sorted(files):
         data = check(PLUGIN, tomllib.loads(path.read_text()), path.name)
         plugin = Plugin(
             id=str(data["id"]),

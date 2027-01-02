@@ -4,11 +4,11 @@ import re
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from blueprint.design_rules.node_sources import package, tokens
+from blueprint.stacks.node.design_rules.node_sources import package, tokens
 
 if TYPE_CHECKING:
     from blueprint.comment_ban import Hit
-    from blueprint.design_rules.node_sources import Sources
+    from blueprint.stacks.node.design_rules.node_sources import Sources
 
 _IDENTIFIER = re.compile(r"^[A-Za-z_$][\w$]*$")
 _CLIENT = "<database-client>"

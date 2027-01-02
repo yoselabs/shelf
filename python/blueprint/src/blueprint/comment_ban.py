@@ -116,7 +116,8 @@ def _sgconfig(targets: dict[str, str]) -> str:
         names = [f"*{suffix}" for suffix, have in suffixes.items() if have == language]
         names += sorted(name for name, have in nameless.items() if have == language)
         globs += f"  {language}: {json.dumps(names)}\n"
-    return f"ruleDirs: [{json.dumps(str(RULES / 'rules'))}]\nlanguageGlobs:\n{globs}"
+    directories = [str(RULES / "rules"), *(str(path) for path in sorted(RULES.parent.glob("stacks/*/ast_rules/rules")))]
+    return f"ruleDirs: {json.dumps(directories)}\nlanguageGlobs:\n{globs}"
 
 
 def _marked_hit(found: _Match, markers: Sequence[re.Pattern[str]]) -> Hit | None:

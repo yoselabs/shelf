@@ -1,4 +1,5 @@
-# Framework profile (see ../python-uv.toml for the format). Layers on node.toml for a Vite front end: every node.toml rule applies
+# Framework profile (see ../../../../profiles/python-uv.toml for the format).
+# Layers on node.toml for a Vite front end: every node.toml rule applies
 # (Biome, tsc, knip, dependency-cruiser, vitest and its coverage floor, typos, the pnpm lockfile); the rows here add what is Vite's.
 # `{root}` is the folder holding vite.config.* (e.g. ui). Detection (profile.py FRAMEWORK_MARKERS): a `vite.config.*` file.
 # Extracted, not invented: every row is something a consumer's ui/ already does and its gate runs. Another consumer's frontend/ has no Vite (vitest and

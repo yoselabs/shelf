@@ -7,13 +7,13 @@ from typing import TYPE_CHECKING
 
 from blueprint import agents_docs, findings, initial_setup, parts_folder, shelf_manifest_scan, shelf_snapshot, shelf_sources, upgrade_steps
 from blueprint.concerns.mise import tool_pins
-from blueprint.concerns.node import setup as node_setup
 from blueprint.concerns.python import setup as python_setup
 from blueprint.model import Context
 from blueprint.model_walk import walk
 from blueprint.profile import detect, load_state
 from blueprint.release_inventory import Inventory
 from blueprint.stack_manifests import python_stack_folder
+from blueprint.stacks.node.concerns import setup as node_setup
 from blueprint.stacks.node.tools import node_dependencies
 from blueprint.tools import pin_project, python_dependencies
 

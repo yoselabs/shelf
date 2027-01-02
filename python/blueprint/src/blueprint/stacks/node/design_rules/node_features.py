@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from blueprint.design_rules.node_sources import FRAMEWORKS, Sources, is_test, package, role
+from blueprint.stacks.node.design_rules.node_sources import FRAMEWORKS, Sources, is_test, package, role
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

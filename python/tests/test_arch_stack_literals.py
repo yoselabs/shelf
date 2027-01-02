@@ -32,7 +32,15 @@ def test_a_docstring_is_not_a_literal(tmp_path: Path) -> None:
 
 def test_stack_and_tool_modules_are_not_scanned(tmp_path: Path) -> None:
     source = 'cmd = "uv run ruff"\n'
-    for owner in ("tools/ruff.py", "gate_py.py", "node_gate.py", "concerns/python/ruff_row.py", "concerns/uv/pins.py"):
+    for owner in (
+        "tools/ruff.py",
+        "gate_py.py",
+        "node_gate.py",
+        "concerns/python/ruff_row.py",
+        "concerns/uv/pins.py",
+        "stacks/node/concerns/proxy_env.py",
+        "stacks/example/rules.py",
+    ):
         assert _plant(tmp_path, source, f"packages/blueprint/src/blueprint/{owner}") == {}
 
 

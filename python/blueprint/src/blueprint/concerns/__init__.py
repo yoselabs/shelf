@@ -24,7 +24,7 @@ MODULES = (
     "layout.structure",
     "layout.sample_data",
     "python.python_layout",
-    "node.node_layout",
+    "blueprint.stacks.node.concerns.node_layout",
     "python.python_pin",
     "python.bdd_rows",
     "python.pytest_temp",
@@ -47,7 +47,7 @@ MODULES = (
     "stacks.removed_config_keys",
     "frameworks.framework",
     "dev.fixed_port",
-    "dev.proxy_env",
+    "blueprint.stacks.node.concerns.proxy_env",
     "dev.loopback",
     "dev.state_ignored",
     "dev.session",
@@ -59,4 +59,4 @@ MODULES = (
 
 def load() -> None:
     for name in MODULES:
-        importlib.import_module(f"{__name__}.{name}")
+        importlib.import_module(name if name.startswith("blueprint.") else f"{__name__}.{name}")

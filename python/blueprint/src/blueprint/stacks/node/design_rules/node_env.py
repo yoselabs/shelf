@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint.design_rules.node_sources import is_config, is_test
+from blueprint.stacks.node.design_rules.node_sources import is_config, is_test
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

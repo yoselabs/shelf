@@ -8,7 +8,7 @@ from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Protocol, runtime_checkable
 
 from blueprint import approvals, code_files, escape_ledger, escape_scan, findings
-from blueprint.design_rules import design_ast, node_generated
+from blueprint.stacks.node.design_rules import design_ast, node_generated
 from blueprint.tools.languages import ENDINGS
 
 if TYPE_CHECKING:
@@ -20,12 +20,12 @@ if TYPE_CHECKING:
 
 RECORD = findings.RECORD
 REGISTRY = (
-    "blueprint.design_rules.node_env",
-    "blueprint.design_rules.node_behavior",
-    "blueprint.design_rules.node_coverage_sources",
-    "blueprint.design_rules.node_features",
-    "blueprint.design_rules.node_repositories",
-    "blueprint.design_rules.node_contracts",
+    "blueprint.stacks.node.design_rules.node_env",
+    "blueprint.stacks.node.design_rules.node_behavior",
+    "blueprint.stacks.node.design_rules.node_coverage_sources",
+    "blueprint.stacks.node.design_rules.node_features",
+    "blueprint.stacks.node.design_rules.node_repositories",
+    "blueprint.stacks.node.design_rules.node_contracts",
 )
 _COMMAND = "blueprint apply"
 
