@@ -6,6 +6,9 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Literal
 
+import stream_proc
+
+from blueprint.model_walk import walk_memo
 from blueprint.stacks.node import vitest_config
 
 if TYPE_CHECKING:
@@ -74,7 +77,9 @@ def _node_settings_thresholds(repo: Path, config: ConfigOrigin | None) -> tuple[
     try:
         data = _node_settings_package(path.parent).get("vitest") if path.name == "package.json" else vitest_config.read(path)
     except vitest_config.StaticConfigError:
-        return {}, f"{config.path}: coverage thresholds are not statically provable"
+        data = _resolved_vitest(path)
+        if data is None:
+            return {}, f"{config.path}: coverage configuration could not be resolved by Vite"
     if not isinstance(data, dict):
         return {}, f"{config.path}: no coverage settings object"
     test = data.get("test")
@@ -89,6 +94,48 @@ def _node_settings_thresholds(repo: Path, config: ConfigOrigin | None) -> tuple[
     }
     evidence = ", ".join(f"{metric}={value:g}" for metric, value in values.items()) or "no positive numeric coverage thresholds"
     return values, f"{config.path}: {evidence}"
+
+
+def _resolved_vitest(path: Path) -> dict[str, object] | None:
+    memo = walk_memo()
+    key = ("resolved-vitest", path)
+    if memo is not None and key in memo:
+        known = memo[key]
+        return known if isinstance(known, dict) else None
+    script = (
+        "import {loadConfigFromFile} from 'vite';"
+        f"const loaded = await loadConfigFromFile({{command:'serve',mode:'test'}},{json.dumps(str(path))});"
+        "console.log('BLUEPRINT_CONFIG:'+JSON.stringify(loaded.config));"
+    )
+    try:
+        done = stream_proc.completed_text(
+            ["pnpm", "exec", "node", "--input-type=module", "-e", script],
+            cwd=path.parent,
+            capture_output=True,
+            check=False,
+            timeout=60,
+        )
+    except FileNotFoundError:
+        return None
+    lines = [line.removeprefix("BLUEPRINT_CONFIG:") for line in done.stdout.splitlines() if line.startswith("BLUEPRINT_CONFIG:")]
+    data = json.loads(lines[-1]) if done.returncode == 0 and lines else None
+    result = data if isinstance(data, dict) else None
+    if memo is not None:
+        memo[key] = result
+    return result
+
+
+def needs_loader(repo: Path, part: Part) -> bool:
+    config = _node_settings_config(repo, part.folder, "tests") or (
+        _node_settings_config(repo, part.workspace, "tests") if part.workspace else ""
+    )
+    if not config or config.endswith("package.json"):
+        return False
+    try:
+        vitest_config.read(repo / config)
+    except vitest_config.StaticConfigError:
+        return True
+    return False
 
 
 def resolve_settings(repo: Path, part: Part) -> NodeSettings:

@@ -23,7 +23,7 @@ from blueprint.stacks.node import (
     settings_commands,
 )
 from blueprint.stacks.node.part_scope import configured_parts, part_at
-from blueprint.stacks.node.settings import VITE_CONFIGS, resolve_settings
+from blueprint.stacks.node.settings import VITE_CONFIGS, needs_loader, resolve_settings
 from blueprint.tools import codespell as codespell_tool
 from blueprint.tools import typos as typos_tool
 
@@ -107,6 +107,11 @@ def _node_roots(repo: Path) -> tuple[Root, ...]:
 def install_folders(repo: Path) -> list[str]:
     parts = _node_parts(repo)
     return sorted({lock for part in parts if (lock := lock_folder(repo, part.folder, parts)) is not None})
+
+
+def configuration_loader_folders(repo: Path) -> list[str]:
+    parts = _node_parts(repo)
+    return sorted({lock for part in parts if needs_loader(repo, part) and (lock := lock_folder(repo, part.folder, parts)) is not None})
 
 
 def lock_folder(repo: Path, folder: str, parts: tuple[Part, ...] | None = None) -> str | None:

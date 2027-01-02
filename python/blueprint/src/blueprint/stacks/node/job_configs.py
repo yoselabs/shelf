@@ -29,6 +29,11 @@ def _job_config_import(repo: Path, config: ConfigOrigin, name: str) -> str:
 
 @contextmanager
 def knip_config(repo: Path, part: Part, parts: tuple[Part, ...]) -> Generator[str]:
+    if not part.workspace and not any(candidate.workspace == part.folder for candidate in parts):
+        config = resolve_settings(repo, part).configs.get("unused code")
+        if config is not None:
+            yield str(repo / config.path)
+            return
     base = repo / (part.workspace or part.folder)
     imports: list[str] = []
     members: list[str] = []

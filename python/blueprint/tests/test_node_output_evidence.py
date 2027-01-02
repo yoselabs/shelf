@@ -266,3 +266,13 @@ def test_member_adoption_updates_its_inherited_biome_config(repo: Repo) -> None:
     includes = strings(as_table(read_jsonc(repo.root / "biome.json").get("files")).get("includes"))
     assert f"!!{_OUTPUT}/**" in includes
     assert "!backend/static" not in includes
+
+
+def test_explicit_build_check_proves_a_bundle_with_a_fingerprint_file(repo: Repo) -> None:
+    _workspace(repo)
+    repo.write(_CONFIG, '[[module]]\npath="frontend"\nstack="node"\nbuild="backend/static/app"\n')
+    repo.write(f"{_OUTPUT}/BUILD", "abcd  src/main.ts\n")
+    repo.commit()
+    assert _OUTPUT in code_files.built(repo.root)
+    repo.write(f"{_OUTPUT}/source.py", "x = 1\n")
+    assert _OUTPUT not in code_files.built(repo.root)

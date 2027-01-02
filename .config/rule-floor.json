@@ -408,7 +408,6 @@
   "pyrefly:unknown-argument-type python/blueprint/src/blueprint/preset.py": 2,
   "pyrefly:unknown-argument-type python/blueprint/src/blueprint/ratchet.py": 4,
   "pyrefly:unknown-argument-type python/blueprint/src/blueprint/release_inventory.py": 3,
-  "pyrefly:unknown-argument-type python/blueprint/src/blueprint/render.py": 1,
   "pyrefly:unknown-argument-type python/blueprint/src/blueprint/shelf_discovery.py": 8,
   "pyrefly:unknown-argument-type python/blueprint/src/blueprint/shelf_entries.py": 1,
   "pyrefly:unknown-argument-type python/blueprint/src/blueprint/shelf_manifest_scan.py": 2,

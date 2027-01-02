@@ -110,6 +110,10 @@ def _write_stages(
             return moved
         said.append(migrated.getvalue())
         published = True
+    with progress.stage("install Node configuration loaders", err, ledger):
+        if error := floor_adoption.install_configuration_loaders(repo):
+            said.append(error + "\n")
+            return 1
     with progress.stage("write files", err, ledger):
         written = init.write_plan(repo, env, taken, None)
     noted.mark("init.write-files")

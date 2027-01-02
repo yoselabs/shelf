@@ -31,6 +31,12 @@ def own_recipe_text_with_modules(repo: Path) -> str:
     return _own_text(repo, _mod_sources)
 
 
+def references(text: str) -> set[str]:
+    headers: list[str] = re.findall(r"(?m)^[\w-]+(?:[^\n:]*)?:([^\n]*)", text)
+    calls: list[str] = re.findall(r"(?:\bjust\s+|{{\s*just_executable\(\)\s*}}\s+)([^\n]*)", text)
+    return set(re.findall(r"[\w-]+", " ".join([*headers, *calls])))
+
+
 def _own_text(repo: Path, more: Callable[[Path, str], list[Path]]) -> str:
     return "\n".join(_own_sources(repo, more).values())
 

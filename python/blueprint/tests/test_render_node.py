@@ -286,7 +286,7 @@ def _release(repo: Repo) -> None:
     repo.write("pyproject.toml", '[project]\nname = "x"\nversion = "0"\n[tool.blueprint.gate]\nrelease-gate = true\n')
 
 
-def test_the_test_step_has_a_whole_form_in_the_release_gate_and_only_there(repo: Repo) -> None:
+def test_the_node_test_step_keeps_its_whole_gate_without_an_opt_in(repo: Repo) -> None:
     _node(repo)
     _release(repo)
     base = render.parts(repo.root)[".config/blueprint/base.just"]
@@ -294,7 +294,8 @@ def test_the_test_step_has_a_whole_form_in_the_release_gate_and_only_there(repo:
     assert '"ui::test"' in base.split("check:")[1].split("\n")[0]
     repo.write("pyproject.toml", '[project]\nname = "x"\nversion = "0"\n')
     without = render.parts(repo.root)
-    assert "test-all" not in without[MODULE]
+    assert "test-all: install" in without[MODULE]
+    assert '"ui::test-all"' in without[".config/blueprint/base.just"].split("check-all:")[1].split("\n")[0]
 
 
 def test_a_folder_without_a_coverage_setup_plans_without_the_coverage_flag(repo: Repo) -> None:
@@ -315,7 +316,7 @@ def test_a_flat_node_folder_renders_the_same_planner_under_flat_names(repo: Repo
     assert "\nui-test-all: ui-install\n    GATE_BACKGROUND=1 uv run python -I -m blueprint.node_test --coverage --all\n" in flat
     assert '"ui-test-all"' in parts[".config/blueprint/base.just"].split("check-all:")[1].split("\n")[0]
     repo.write("pyproject.toml", '[project]\nname = "x"\nversion = "0"\n')
-    assert "ui-test-all" not in render.parts(repo.root)[NODE]
+    assert "ui-test-all: ui-install" in render.parts(repo.root)[NODE]
 
 
 def test_a_node_folder_renders_the_dep_audit_step_beside_its_tools(repo: Repo) -> None:

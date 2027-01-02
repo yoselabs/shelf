@@ -91,3 +91,11 @@ def test_shared_settings_are_gate_inputs_and_keep_native_command_bases(repo: Rep
 
     assert node_test.run(repo.root, "web/frontend", coverage=True, whole=True, changed=(), execute=execute) == 0
     assert commands[0][-1] == "--passWithNoTests"
+
+
+def test_dynamic_vitest_configuration_is_resolved_by_its_installed_loader(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo.write("backend/package.json", '{"name":"backend"}')
+    repo.write("backend/vitest.config.ts", "export default defineConfig({plugins:[plugin()],test:{coverage:{thresholds:{lines:91}}}});")
+    repo.write_executable("../bin/pnpm", '#!/bin/sh\necho \'BLUEPRINT_CONFIG:{"test":{"coverage":{"thresholds":{"lines":91}}}}\'\n')
+    monkeypatch.setenv("PATH", repo.env["PATH"])
+    assert resolve_settings(repo.root, Part("backend", "node", "")).thresholds == {"lines": 91}

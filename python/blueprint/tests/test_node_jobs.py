@@ -132,3 +132,16 @@ def test_architecture_warning_does_not_inherit_another_parts_error(repo: Repo) -
     result = run_job(repo.root, part, "architecture", resolve_settings(repo.root, part), execute=execute)
     assert result.state == "passed"
     assert [path for path, _ in result.issues] == ["frontend/src/value.tsx"]
+
+
+def test_standalone_knip_keeps_its_original_configuration_location(repo: Repo) -> None:
+    repo.write("frontend/package.json", '{"name":"frontend"}')
+    repo.write("frontend/knip.json", '{"entry":["src/main.ts"],"project":["src/**/*.ts"]}')
+    repo.write("frontend/src/main.ts", "export {};")
+    part = discovery.part(repo.root, "frontend")
+
+    def execute(argv: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+        assert argv[argv.index("--config") + 1] == str(repo.root / "frontend/knip.json")
+        return subprocess.CompletedProcess(argv, 0, '{"issues":[]}', "")
+
+    assert run_job(repo.root, part, "unused code", resolve_settings(repo.root, part), execute=execute).state == "passed"

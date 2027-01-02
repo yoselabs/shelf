@@ -337,3 +337,10 @@ def test_embedded_evidence_terminates_and_requires_both_gate_paths(edges: dict[s
             process.kill()
             process.join()
         process.close()
+
+
+def test_render_supplies_the_whole_gate_owed_by_embedded_scripts(repo: Repo) -> None:
+    repo.declare_module("scripts")
+    repo.write("scripts/app.js", "export const value = 1;\n")
+    render.write(repo.root)
+    assert embedded_evidence(repo.root, Part("scripts", "node", "")).state == "in place"

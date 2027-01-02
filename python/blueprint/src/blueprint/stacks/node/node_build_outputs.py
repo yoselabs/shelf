@@ -49,8 +49,8 @@ def _node_output_problem(repo: Path, module: Module, folders: set[str], planned:
     if overlap := _output_source_overlap(repo, resolved, folders):
         return overlap
     evidence = [e for e in node_output_evidence.discover(repo) if e.output == module.build]
-    if evidence:
-        return next((e.problem for e in evidence if e.problem), None)
+    if evidence and all(not e.problem for e in evidence):
+        return None
     if (
         planned is None
         or planned.folder != module.path

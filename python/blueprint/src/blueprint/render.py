@@ -269,7 +269,11 @@ def _import_contracts(repo: Path, *, pyproject_text: str | None = None) -> bool:
 
 
 def _release_gate(repo: Path, settings: config.GateConfig) -> bool:
-    return settings.release_gate or "check-all" in _referenced_recipes(own_recipes.own_recipe_text_with_modules(repo))
+    return (
+        bool(code_files.listed(repo, code_files.NODE))
+        or settings.release_gate
+        or "check-all" in own_recipes.references(own_recipes.own_recipe_text_with_modules(repo))
+    )
 
 
 def _without_release_recipes(repo: Path, rendered: dict[str, str], steps: list[str]) -> dict[str, str]:
@@ -287,25 +291,19 @@ def _without_release_recipes(repo: Path, rendered: dict[str, str], steps: list[s
     }
     blocks = {path: text.split("\n\n") for path, text in rendered.items()}
     recipe = re.compile(r"(?m)^([\w-]+)(?:\s+[^\n:]*)?:")
-    references = set(steps) | _referenced_recipes(own_recipes.own_recipe_text_with_modules(repo))
+    references = set(steps) | own_recipes.references(own_recipes.own_recipe_text_with_modules(repo))
     for groups in blocks.values():
-        references |= _referenced_recipes("\n".join(b for b in groups if not (m := recipe.search(b)) or m[1] not in optional))
+        references |= own_recipes.references("\n".join(b for b in groups if not (m := recipe.search(b)) or m[1] not in optional))
     retained: set[str] = set()
     while found := (optional - retained - {"check-all"}) & references:
         retained |= found
         added = "\n".join(b for groups in blocks.values() for b in groups if (m := recipe.search(b)) and m[1] in found)
-        references |= _referenced_recipes(added)
+        references |= own_recipes.references(added)
     kept = {
         path: "\n\n".join(b for b in groups if not (m := recipe.search(b)) or m[1] not in optional - retained)
         for path, groups in blocks.items()
     }
     return {path: text.rstrip("\n") + "\n" if rendered[path].endswith("\n") else text for path, text in kept.items()}
-
-
-def _referenced_recipes(text: str) -> set[str]:
-    headers = re.findall(r"(?m)^[\w-]+(?:[^\n:]*)?:([^\n]*)", text)
-    calls = re.findall(r"(?:\bjust\s+|{{\s*just_executable\(\)\s*}}\s+)([^\n]*)", text)
-    return set(re.findall(r"[\w-]+", " ".join([*headers, *calls])))
 
 
 def _justfile(repo: Path) -> Path:

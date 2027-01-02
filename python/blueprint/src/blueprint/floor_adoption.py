@@ -185,14 +185,20 @@ def _freeze_coverage_floors(repo: Path) -> str:
     return "" if not code else f"the coverage floors cannot be locked: {said.strip()[-_SHOWN:]}"
 
 
-def _node_projects(repo: Path) -> list[Path]:
-    return [repo / folder for folder in node_gate.install_folders(repo)]
+def install_configuration_loaders(repo: Path) -> str:
+    return _install_javascript([repo / folder for folder in node_gate.configuration_loader_folders(repo)])
+
+
+def _install_javascript(folders: list[Path]) -> str:
+    for where in folders:
+        if not (where / node_commands.MODULES).is_dir() and (error := _ran(where, node_commands.INSTALL)):
+            return error
+    return ""
 
 
 def fix_javascript(repo: Path) -> str:
-    for where in _node_projects(repo):
-        if not (where / node_commands.MODULES).is_dir() and (error := _ran(where, node_commands.INSTALL)):
-            return error
+    if error := _install_javascript([repo / folder for folder in node_gate.install_folders(repo)]):
+        return error
     for part in node_gate.plans(repo):
         where = repo / part.folder
         if node_gate.biome_config(repo, part.folder):
