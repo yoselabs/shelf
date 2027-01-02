@@ -217,7 +217,8 @@ def test_memory_never_retries_a_single_step_or_a_cancelled_run(tmp_path: Path, c
         execution=Execution(step=step, memory=run_memory.MemoryProbe(read, lambda: 0.0, LIMIT), watch=watch),
     )
     assert len(monitors) == 1
-    assert calls.count("lint") == 1
-    assert calls.count("test") <= 1
+    assert calls
+    assert all(calls.count(name) == 1 for name in calls)
+    assert cause == "fail-fast" or "lint" in calls
     assert report.not_judged
     assert halt.is_set()

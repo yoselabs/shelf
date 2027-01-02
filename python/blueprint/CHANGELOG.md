@@ -1,5 +1,17 @@
 # Changelog
 
+## 0.57.4
+
+## 0.57.3
+
+- `stack.inline-escapes` now passes and lists generated dependency-cruiser rules in `forbidden`, `allowed` and `required` arrays in its evidence and run notices. Other unread code still reads "not checked"; settings and approval problems still fail with all unread-code notes. Row version: 2.
+
+- Report the planned lint, types, tests, coverage minimum, architecture and unused-code jobs per part with `blueprint parts`, without changing audit verdicts. Name broken project files in ownership errors.
+
+- Share pnpm workspace pattern parsing between project discovery and TypeScript gate checks, recognising block and one-line package lists while preserving quoted items, comments and exclusions.
+
+- Add a stack-neutral ownership engine that finds parts at any depth, records workspace membership, and assigns files to their deepest part. Keep the existing project finder's results and filters while sharing manifest discovery.
+
 ## 0.57.2
 
 - Offer to repoint a raw Biome commit hook at `blueprint gate folder-lint`, as a proposal with its own approval (`apply --approve-hook DIGEST`). The ordinary approval never applies it; hooks doing more are reported and left unchanged.

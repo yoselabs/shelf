@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+from subprocess import SubprocessError
 from typing import TYPE_CHECKING, assert_never
 
 from git_porcelain import RefMoved, RefUpdated, UpToDate
@@ -8,16 +9,42 @@ from git_porcelain import RefMoved, RefUpdated, UpToDate
 from any_land.bisect import first_failing
 
 if TYPE_CHECKING:
+    from pathlib import Path
+
     from git_porcelain import RealWorktree
 
     from any_land.journal import FeatureState, Sub
     from any_land.model import CheckResult, Event
-    from any_land.work import Work
+    from any_land.work import Exempt, Work
 
 __all__ = ["merge_round"]
 
 _ATTEMPTS = 3
+_HOOK_FAULTS = (ArithmeticError, AttributeError, LookupError, OSError, RuntimeError, SubprocessError, TypeError, ValueError)
 _TRAILERS = "Feature: {feature}\nTask: {task}\nIntegrated-by: yose-integrate"
+
+
+@dataclass(frozen=True)
+class _Spared:
+    names: frozenset[str]
+
+
+@dataclass(frozen=True)
+class _Refused:
+    reason: str
+
+
+def _ask(exempt: Exempt, args: tuple[Path, str, str, tuple[str, ...]]) -> _Spared | _Refused:
+    try:
+        spared = exempt(*args)
+    except _HOOK_FAULTS as exc:
+        return _Refused(f"the exempt hook raised {type(exc).__name__}: {exc}")
+    if not isinstance(spared, frozenset):
+        return _Refused(f"the exempt hook returned {type(spared).__name__}, not a frozenset of paths")
+    names: frozenset[object] = spared
+    if not all(isinstance(name, str) for name in names):
+        return _Refused("the exempt hook returned names that are not paths")
+    return _Spared(frozenset(str(name) for name in names))
 
 
 @dataclass(frozen=True)
@@ -44,7 +71,7 @@ class _Round:
         ready: list[Sub] = []
         for sub in self.state.queue():
             if not sub.sync:
-                held, flags = self.state.policy.holds(self._changed(tip, sub.head))
+                held, flags = self.state.policy.holds(self._judged(tip, sub.head))
                 if held:
                     self.emit("held", task=sub.task, head=sub.head, submission=sub.seq, reasons=list(held))
                     self.state.outcome[sub.seq] = "held"
@@ -53,12 +80,19 @@ class _Round:
             ready.append(sub)
         return ready
 
-    def _changed(self, tip: str, head: str) -> tuple[str, ...]:
+    def _judged(self, tip: str, head: str) -> tuple[str, ...]:
         base = self.work.repo.merge_base(tip, head)
         if base is None:
             return ("(no common history)",)
         out = self.work.repo.run(self.work.clone, "diff", "--name-only", "--no-renames", "-z", str(base), head).out
-        return tuple(name for name in out.split("\0") if name)
+        paths = tuple(name for name in out.split("\0") if name)
+        if self.work.exempt is None:
+            return paths
+        answer = _ask(self.work.exempt, (self.work.clone, str(base), head, paths))
+        if isinstance(answer, _Refused):
+            self.emit("exempt_ignored", head=head, reason=answer.reason)
+            return paths
+        return tuple(name for name in paths if name not in answer.names)
 
     def merge_all(self, wt: RealWorktree, tip: str, subs: list[Sub]) -> list[_Merged]:
         wt.reset(tip, mode="hard")

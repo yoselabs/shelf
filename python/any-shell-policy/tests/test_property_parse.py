@@ -13,7 +13,28 @@ from any_shell_policy.paths import path_arguments, search_paths
 from any_shell_policy.readers import sed_print_only
 
 _WORD = st.text(st.characters(blacklist_characters="\x00", blacklist_categories=("Cs",)), min_size=1, max_size=12)
-_SYNTAX = {"if", "then", "else", "elif", "do", "while", "until", "!", "{", "}", "for", "select", "case", "done", "fi", "esac"}
+_SYNTAX = {
+    "if",
+    "then",
+    "else",
+    "elif",
+    "do",
+    "while",
+    "until",
+    "!",
+    "{",
+    "}",
+    "for",
+    "select",
+    "case",
+    "done",
+    "fi",
+    "esac",
+    "function",
+    "time",
+    "in",
+    "[[",
+}
 _SEPARATORS = ["|", "||", "&&", ";", "&", "\n", "(", ")", "`", "$(", ">", "<", ";;", "#"]
 
 

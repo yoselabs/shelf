@@ -2335,7 +2335,7 @@ wheels = [
 
 [[package]]
 name = "blueprint"
-version = "0.57.2"
+version = "0.57.4"
 source = { editable = "blueprint" }
 dependencies = [
     { name = "any-knowledge" },
@@ -3711,7 +3711,7 @@ wheels = [
 
 [[package]]
 name = "factory-ui"
-version = "0.4.6"
+version = "0.4.8"
 source = { editable = "factory-ui" }
 
 [package.dev-dependencies]

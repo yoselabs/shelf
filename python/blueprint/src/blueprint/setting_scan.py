@@ -3,6 +3,7 @@ from __future__ import annotations
 import configparser
 import posixpath
 from collections import Counter
+from dataclasses import dataclass
 from fnmatch import fnmatchcase
 from typing import TYPE_CHECKING
 
@@ -42,9 +43,17 @@ def _setting_entries(repo: Path, files: FileListing | None) -> Iterable[tuple[st
             yield from ((name, entry) for entry in _entries_in(name, (repo / name).read_bytes()))
 
 
-def skipped(repo: Path, files: FileListing | None = None) -> dict[Key, str]:
+@dataclass(frozen=True)
+class Skipped:
+    key: str
+    message: str
+
+
+def skipped(repo: Path, files: FileListing | None = None) -> dict[Key, Skipped]:
     return {
-        (f"{setting_ignores.PREFIX}{entry.key}", name): f"{name}: not read {entry.key}: code cannot be read as a plain value"
+        (f"{setting_ignores.PREFIX}{entry.key}", name): Skipped(
+            entry.key, f"{name}: not read {entry.key}: code cannot be read as a plain value"
+        )
         for name, entry in _setting_entries(repo, files)
         if isinstance(entry, setting_extra.Skipped)
     }

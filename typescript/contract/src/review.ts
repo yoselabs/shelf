@@ -31,6 +31,15 @@ export interface Point {
   proof_kind: ProofKind;
   status: EvidenceStatus;
   evidence: string[];
+  plain?: string | undefined;
+  decisions?: string[] | undefined;
+}
+
+export interface Decision {
+  id: string;
+  text: string;
+  mode?: string | undefined;
+  value?: string | undefined;
 }
 
 export interface FeatureTask {
@@ -39,6 +48,7 @@ export interface FeatureTask {
   state: "waiting" | "ready" | "built" | "running" | "parked" | "merged" | "deferred";
   serves: string[];
   cost?: number | null | undefined;
+  run?: number | undefined;
 }
 
 export interface DiffLine {
@@ -62,6 +72,8 @@ export interface Merge {
   commits: number;
   files: MergedFile[];
   changed?: boolean | undefined;
+  repairs?: number | undefined;
+  fixes?: MergedFile[] | undefined;
 }
 
 export type Level = "high" | "medium" | "low";
@@ -119,6 +131,7 @@ export interface FeatureView {
   tip: string;
   base: string;
   spec: { revision: number; points: Point[] };
+  decisions?: Decision[] | undefined;
   tasks: FeatureTask[];
   merges: Merge[];
   evidence: { tip: string; items: EvidenceItem[] };

@@ -1,4 +1,26 @@
-import type { EvidenceArtifact, EvidenceItem, FeatureView, Finding, Merge, Point, ReviewFinding } from "@shelf/ui-contract/review";
+import type {
+  EvidenceArtifact,
+  EvidenceItem,
+  FeatureTask,
+  FeatureView,
+  Finding,
+  Merge,
+  Point,
+  ReviewFinding,
+} from "@shelf/ui-contract/review";
+import {
+  type CodeRef,
+  changesNote,
+  fileRows,
+  kept,
+  linesSaid,
+  lookFirst,
+  mergeKey,
+  otherSaid,
+  type PathRow,
+  repairsSaid,
+  taskTitle,
+} from "./changes";
 
 type Tone = "info" | "warn" | "bad";
 
@@ -40,17 +62,13 @@ export interface ProofSaid {
   odd: string[];
 }
 
-export interface CodeRef {
-  title: string;
-  merges: string[];
-  open?: string | undefined;
-}
-
 export interface PromiseRow {
   is: "promise";
   id: string;
   point: string;
   title: string;
+  exact: string;
+  decided: { id: string; text: string }[];
   line: string;
   tone?: Tone | undefined;
   blocks: boolean;
@@ -93,6 +111,7 @@ export interface ChangeRow {
   line: string;
   aside: string;
   more: string[];
+  proves: string[];
   facts: { id: string; label: string; value: string }[];
   code: CodeRef | null;
 }
@@ -108,6 +127,7 @@ export interface ReviewSaid {
   headline: [string, string];
   can: { accept: boolean; sendBack: boolean; decide: boolean; comment: boolean };
   acceptAsks: Asks | null;
+  acceptSaid: string;
   sendBackAsks: Asks | null;
   mergeCommands: string[];
   unshown: string[];
@@ -116,6 +136,10 @@ export interface ReviewSaid {
   gets: PromiseRow[];
   smallRisks: RiskRow[];
   changes: ChangeRow[];
+  changesNote: string;
+  otherChanges: string | null;
+  look: PathRow[];
+  files: PathRow[];
   silence: string | null;
   lowered: { id: string; text: string; look: string; tone: Tone | undefined }[];
   reviewer: { said: string; note: string; unread: string[]; tone: Tone | undefined } | null;
@@ -356,11 +380,26 @@ function extraOf(view: FeatureView, p: Point, state: PromiseState, proof: ProofS
   return out;
 }
 
-const mergeKey = (m: Merge): string => `${m.merge_sha}:${m.task}`;
-
 function codeFor(view: FeatureView, title: string, tasks: string[], open?: string): CodeRef | null {
-  const merges = view.merges.filter((m) => tasks.includes(m.task) && m.files.length > 0).map(mergeKey);
+  const merges = kept(view)
+    .filter((m) => tasks.includes(m.task) && m.files.length > 0)
+    .map(mergeKey);
   return merges.length > 0 ? { title, merges, open } : null;
+}
+
+const LONG = 150;
+const plainOf = (p: Point): string => p.plain?.trim() || p.text;
+
+function decidedOf(view: FeatureView, p: Point): { id: string; text: string }[] {
+  const all = view.decisions ?? [];
+  return (p.decisions ?? []).flatMap((id) => {
+    const d = all.find((x) => x.id === id);
+    if (d === undefined) {
+      return [];
+    }
+    const value = d.value?.trim();
+    return [{ id, text: value ? `${d.text} Decided: ${value}` : d.text }];
+  });
 }
 
 function promiseRow(view: FeatureView, p: Point): PromiseRow {
@@ -374,7 +413,9 @@ function promiseRow(view: FeatureView, p: Point): PromiseRow {
     is: "promise",
     id: `p:${p.id}`,
     point: p.id,
-    title: p.text,
+    title: plainOf(p),
+    exact: plainOf(p) === p.text && p.text.length <= LONG ? "" : p.text,
+    decided: decidedOf(view, p),
     ...promiseLine(view, p, state, proof),
     blocks,
     state,
@@ -385,7 +426,7 @@ function promiseRow(view: FeatureView, p: Point): PromiseRow {
     acts: blocks ? decide : [],
     code: codeFor(
       view,
-      p.text,
+      plainOf(p),
       serving.map((t) => t.key),
     ),
   };
@@ -486,51 +527,69 @@ function publishedSaid(view: FeatureView): ReviewSaid["published"] {
       tone: undefined,
     };
   }
-  const why = p.refused ?? p.error;
-  if (why !== undefined) {
-    return { said: `The factory could not open the pull request: ${why}`, url: undefined, tone: "bad" };
+  if (p.refused !== undefined) {
+    return {
+      said: `The factory refused to publish this version, so no pull request was opened: ${plainEnd(p.refused)}. Once the cause is fixed, accept the new version.`,
+      url: undefined,
+      tone: "bad",
+    };
+  }
+  if (p.error !== undefined) {
+    return {
+      said: `The factory could not open the pull request: ${plainEnd(p.error)}. It tries a few times by itself. If this stays, the cause has to be fixed first.`,
+      url: undefined,
+      tone: "bad",
+    };
   }
   if (view.publish === "off") {
     return undefined;
   }
-  return { said: "The factory is pushing the accepted version and opening the pull request.", url: undefined, tone: undefined };
+  return {
+    said: "The factory is checking the accepted version for secrets, pushing it and opening the pull request. Nothing is merged.",
+    url: undefined,
+    tone: undefined,
+  };
 }
 
-function taskTitle(view: FeatureView, key: string): string {
-  if (key === "integration") {
-    return "Fixes made while merging";
-  }
-  const title = view.tasks.find((t) => t.key === key)?.title ?? key;
-  return title.startsWith("Review comment") ? "Work on a comment you sent back" : title;
+const sum = (ns: number[]): number => ns.reduce((a, b) => a + b, 0);
+const priced = (t: FeatureTask | undefined): string => (typeof t?.cost === "number" ? `$${t.cost.toFixed(2)}` : "");
+
+function taskAside(t: FeatureTask | undefined): string {
+  const proves = t === undefined || t.serves.length === 0 ? "" : `Proves ${count(t.serves.length, "promise", "promises")}`;
+  return [proves, priced(t)].filter(Boolean).join(" · ");
 }
 
-function sizeSaid(m: Merge): string {
-  const adds = m.files.reduce((n, f) => n + f.adds, 0);
-  const dels = m.files.reduce((n, f) => n + f.dels, 0);
-  return `${count(adds, "line", "lines")} added, ${dels === 0 ? "none" : dels} removed`;
+function taskFacts(m: Merge, t: FeatureTask | undefined): { id: string; label: string; value: string }[] {
+  const repairs = repairsSaid(m);
+  const runs = t?.run ?? 1;
+  return [
+    { id: "commits", label: "Commits", value: String(m.commits) },
+    ...(runs > 1 ? [{ id: "runs", label: "Agent runs", value: `${runs}, so it did not pass the first time` }] : []),
+    ...(repairs ? [{ id: "repairs", label: "Repairs", value: repairs }] : []),
+  ];
 }
 
 function changeRows(view: FeatureView): ChangeRow[] {
   const notes = findingsOf(view).filter((f) => f.layer === 2);
   const lastWith = (file: string | undefined): string | undefined =>
-    view.merges.filter((m) => m.files.some((x) => x.path === file)).at(-1)?.task;
-  const merged = view.merges.map((m): ChangeRow => {
+    kept(view)
+      .filter((m) => m.files.some((x) => x.path === file))
+      .at(-1)?.task;
+  const merged = kept(view).map((m): ChangeRow => {
     const mine = notes.filter((f) => lastWith(f.file) === m.task).map((f) => f.text);
     const files = count(m.files.length, "file", "files");
-    const serves = view.tasks.find((t) => t.key === m.task)?.serves ?? [];
-    const texts = serves.flatMap((id) => view.spec.points.find((p) => p.id === id)?.text ?? []);
+    const task = view.tasks.find((t) => t.key === m.task);
+    const serves = task?.serves ?? [];
+    const size = linesSaid(sum(m.files.map((f) => f.adds)), sum(m.files.map((f) => f.dels)));
+    const texts = serves.flatMap((id) => view.spec.points.filter((p) => p.id === id).map(plainOf));
     return {
       id: mergeKey(m),
       title: taskTitle(view, m.task),
-      line: mine[0] ? `${mine[0]}${mine.length > 1 ? ` (and ${mine.length - 1} more)` : ""}` : `Changes ${files}`,
-      aside: mine[0] ? files : "",
+      line: mine[0] ? `${mine[0]}${mine.length > 1 ? ` (and ${mine.length - 1} more)` : ""}` : `Changes ${files}: ${size}`,
+      aside: taskAside(task),
       more: mine.slice(1),
-      facts: [
-        ...(texts.length > 0 ? [{ id: "for", label: "For", value: texts.join(" ") }] : []),
-        { id: "files", label: "Files", value: m.files.map((f) => f.path).join(", ") },
-        { id: "size", label: "Size", value: sizeSaid(m) },
-        { id: "commits", label: "Commits", value: String(m.commits) },
-      ],
+      proves: texts,
+      facts: [{ id: "files", label: "Files", value: m.files.map((f) => f.path).join(", ") }, ...taskFacts(m, task)],
       code: codeFor(view, taskTitle(view, m.task), [m.task]),
     };
   });
@@ -543,6 +602,7 @@ function changeRows(view: FeatureView): ChangeRow[] {
         line: "Left out of this feature",
         aside: "",
         more: [],
+        proves: [],
         facts: [],
         code: null,
       }),
@@ -589,6 +649,14 @@ function acceptAsks(view: FeatureView, states: PromiseState[], gaps: number): As
   };
 }
 
+const plainEnd = (s: string): string => s.trim().replace(/[.!]+$/, "");
+
+const ACCEPT_SAID = {
+  on: "Accepting merges nothing. The factory then pushes this version and opens a pull request, which you merge yourself.",
+  off: "Accepting merges nothing. It gives you the commands to merge.",
+  unknown: "Accepting merges nothing.",
+};
+
 function sendBackAsks(view: FeatureView, visit: Visit): Asks | null {
   const n = visit.drafts.length;
   if (n === 0) {
@@ -597,7 +665,7 @@ function sendBackAsks(view: FeatureView, visit: Visit): Asks | null {
   const taken = view.approved ? " Your acceptance is taken back." : "";
   return {
     title: "Send this feature back?",
-    body: `Each comment becomes one subtask, so the factory starts ${n} more. The feature returns here when they are done. You cannot recall this.${taken}`,
+    body: `Each comment becomes one subtask, so the factory starts ${count(n, "more agent run", "more agent runs")}, paid like any other run. The feature returns here for review when they are done. You cannot recall this.${taken}`,
   };
 }
 
@@ -626,6 +694,7 @@ export function reviewSaid(view: FeatureView, visit: Visit): ReviewSaid {
       comment: open,
     },
     acceptAsks: acceptAsks(view, states, gaps.length),
+    acceptSaid: ACCEPT_SAID[view.publish ?? "unknown"],
     sendBackAsks: sendBackAsks(view, visit),
     mergeCommands: (view.merge_help ?? []).map((l) => l.trim()).filter((l) => l.startsWith("git ") || l.startsWith("gh ")),
     unshown: gaps
@@ -637,6 +706,10 @@ export function reviewSaid(view: FeatureView, visit: Visit): ReviewSaid {
     gets: [...settled.filter((r) => r.thumb), ...settled.filter((r) => !r.thumb)],
     smallRisks: risks.map((x) => x.row).filter((r) => r.level === "low"),
     changes: changeRows(view),
+    changesNote: changesNote(view),
+    otherChanges: otherSaid(view),
+    look: lookFirst(view),
+    files: fileRows(view),
     silence: silenceOf(view),
     reviewer: reviewerSaid(view),
     lowered: (view.lowered ?? []).map((l, i) => ({
@@ -676,25 +749,30 @@ function numbered(l: { t: "ctx" | "add" | "del"; n: number }): { oldNo?: number;
 export function codeOf(view: FeatureView, ref: CodeRef): CodeFile[] {
   const merges = view.merges.filter((m) => ref.merges.includes(mergeKey(m)));
   const files = merges.flatMap((m) =>
-    m.files.map(
-      (f): CodeFile => ({
-        id: `${mergeKey(m)}:${f.path}`,
-        path: f.path,
-        line: `${count(f.adds, "line", "lines")} added, ${f.dels === 0 ? "none" : f.dels} removed`,
-        subtask: merges.length > 1 ? taskTitle(view, m.task) : "",
-        open: false,
-        parts: (f.hunks ?? []).map((h, hi) => ({
-          id: `${hi}`,
-          header: h.header,
-          at: h.lines.find((l) => l.n > 0)?.n ?? 0,
-          lines: h.lines.map((l, li) => ({ id: `${hi}:${li}`, mark: MARK[l.t], text: l.text, ...numbered(l) })),
-        })),
-      }),
-    ),
+    m.files
+      .filter((f) => ref.only === undefined || f.path === ref.only)
+      .map(
+        (f): CodeFile => ({
+          id: `${mergeKey(m)}:${f.path}`,
+          path: f.path,
+          line: `${count(f.adds, "line", "lines")} added, ${f.dels === 0 ? "none" : f.dels} removed`,
+          subtask: merges.length > 1 ? taskTitle(view, m.task) : "",
+          open: false,
+          parts: (f.hunks ?? []).map((h, hi) => ({
+            id: `${hi}`,
+            header: h.header,
+            at: h.lines.find((l) => l.n > 0)?.n ?? 0,
+            lines: h.lines.map((l, li) => ({ id: `${hi}:${li}`, mark: MARK[l.t], text: l.text, ...numbered(l) })),
+          })),
+        }),
+      ),
   );
   const only = files.length === 1;
   return files.map((f) => ({ ...f, open: only || f.path === ref.open }));
 }
+
+export const SEND_BACK_SAID =
+  "Say what should change about the feature as a whole. To aim at one promise, one risk or one part of the code, open it below and press Comment there. Nothing is sent until you press Send back.";
 
 export function sendBackBody(drafts: Draft[]): { type: "change"; text: string; layer: string; ref: string }[] {
   return drafts.map((d) => ({ type: "change", text: d.text, layer: String(d.layer), ref: d.ref }));

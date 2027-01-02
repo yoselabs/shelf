@@ -33,6 +33,7 @@ if TYPE_CHECKING:
     from git_porcelain import Identity
 
     from any_land.model import Checks
+    from any_land.work import Exempt
 
 __all__ = ["Integrator"]
 
@@ -62,6 +63,9 @@ class Integrator:
         if not (clone / "HEAD").exists():
             repo.run(clone, "init", "--bare", "-q")
         self.work = Work(root, clone, repo, checks, FeatureLog(root), time.time)
+
+    def set_exempt(self, exempt: Exempt | None) -> None:
+        self.work.exempt = exempt
 
     def set_clock(self, clock: Callable[[], float]) -> None:
         self.work.clock = clock

@@ -19,7 +19,9 @@ if TYPE_CHECKING:
     from any_land.journal import FeatureLog, FeatureState
     from any_land.model import Checks
 
-__all__ = ["Work"]
+__all__ = ["Exempt", "Work"]
+
+type Exempt = Callable[[Path, str, str, tuple[str, ...]], object]
 
 
 @dataclass
@@ -31,6 +33,7 @@ class Work:
     journal: FeatureLog
     clock: Callable[[], float]
     trees: dict[str, str] = field(default_factory=dict)
+    exempt: Exempt | None = None
 
     def branch(self, feature: str) -> str:
         return f"refs/heads/yose/feature/{feature}"
