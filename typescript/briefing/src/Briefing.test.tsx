@@ -258,3 +258,21 @@ test("the run panel speaks the same words as home and asks before stopping", () 
   dom.press("Send answer");
   expect(onAnswer).toHaveBeenCalledWith(need, "Two");
 });
+
+test("a feature that waits for the owner is first under your turn, counts in the headline, and opens with one press", () => {
+  const onFeature = vi.fn();
+  const features = [
+    { id: "F-1", title: "Cost badge", line: "Built and ready for your review. 17 of 17 promises are proven.", press: "Review the feature" },
+  ];
+  const quiet: Day = { ...fullDay(NOW), runs: [], warnings: [] };
+  mount(quiet, [], { features, onFeature });
+  expect(dom.host.querySelector("h1")?.textContent).toBe("1 thing is waiting for you.");
+  const first = dom.host.querySelector(".k-item");
+  expect(first?.textContent).toContain("Feature: Cost badge");
+  expect(first?.textContent).toContain("17 of 17 promises are proven.");
+  dom.press("Review the feature");
+  expect(onFeature).toHaveBeenCalledWith("F-1");
+  dom.render(null);
+  mount(fullDay(NOW), needs, { features, onFeature });
+  expect(dom.host.querySelector(".k-item")?.textContent).toContain("Feature: Cost badge");
+});

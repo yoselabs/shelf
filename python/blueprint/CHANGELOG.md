@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.58.1
+
+## 0.58.0
+
+- Extract the shelf dependency fix into `add_shelf_dependency(ctx, package)` for any-dev and any-tasks; keep the any-dev registration and behavior.
+- Package the extracted task board and task sync as candidate `any-tasks` 0.1.0. Blueprint forwards its existing task entry points to any-tasks and retains its consumer checks.
+
 ## 0.57.4
 
 - Judge declared Node parts without an owning package manifest by embedded-script lint coverage through both gate forms. Package-owned parts retain all six obligations. Store detected-part build claims as project-scoped generated outputs while continuing to read existing module build claims.

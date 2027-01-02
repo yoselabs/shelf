@@ -20,7 +20,31 @@ export interface FeatureCard {
   cost: number | null;
   budgetUsd?: number | undefined;
   needs?: string | undefined;
+  approved?: boolean | undefined;
+  asks?: string[] | undefined;
 }
+
+export interface FeatureNeed {
+  id: string;
+  title: string;
+  line: string;
+  press: string;
+}
+
+function needOf(c: FeatureCard): FeatureNeed[] {
+  const asks = c.asks ?? [];
+  if (asks.length > 0) {
+    const more = asks.length > 1 ? ` (and ${asks.length - 1} more)` : "";
+    return [{ id: c.id, title: c.title, line: `The factory asks before it goes on: ${asks[0]}${more}`, press: "Open the feature" }];
+  }
+  if (c.phase !== "review" || c.approved === true) {
+    return [];
+  }
+  const proven = c.proven ? ` ${c.proven.done} of ${c.proven.total} promises are proven.` : "";
+  return [{ id: c.id, title: c.title, line: `Built and ready for your review.${proven}`, press: "Review the feature" }];
+}
+
+export const featureNeeds = (cards: FeatureCard[]): FeatureNeed[] => cards.flatMap(needOf);
 
 export function progressText(t: SubtaskCounts): string {
   const bits = [`${t.merged} of ${t.total} merged`];
@@ -46,6 +70,11 @@ const PHASE_OF: Record<string, FeaturePhase> = {
   merged: "merged",
 };
 
+function waitsOf(view: FeatureView): Pick<FeatureCard, "approved" | "asks"> {
+  const asks = (view.questions ?? []).map((q) => q.text);
+  return { ...(view.approved === true ? { approved: true } : {}), ...(asks.length > 0 ? { asks } : {}) };
+}
+
 export function cardOf(view: FeatureView): FeatureCard {
   const n = (...k: string[]) => view.tasks.filter((t) => k.includes(t.state)).length;
   const settled = view.spec.points.filter((p) => isSettled(pointState(view, p))).length;
@@ -65,6 +94,7 @@ export function cardOf(view: FeatureView): FeatureCard {
     },
     ...(phase === "review" || phase === "merged" ? { proven: { done: settled, total: view.spec.points.length } } : {}),
     cost,
+    ...waitsOf(view),
     ...(phase === "review" && open > 0 ? { needs: `${open} promise${open === 1 ? "" : "s"} not proven` } : {}),
   };
 }
