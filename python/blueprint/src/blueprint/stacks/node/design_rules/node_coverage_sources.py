@@ -67,6 +67,9 @@ def _requested(folder: Path) -> bool:
 
 def _coverage_settings(folder: Path) -> tuple[dict[str, object] | None, str, bool]:
     config = folder if folder.is_file() else next((folder / name for name in _CONFIGS if (folder / name).is_file()), None)
+    package = folder / "package.json"
+    if config is None and package.is_file() and isinstance(json.loads(package.read_text(encoding="utf-8")).get("vitest"), dict):
+        config = package
     folder = config.parent if config else folder
     requested = _requested(folder)
     if config is None:

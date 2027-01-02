@@ -83,6 +83,8 @@ def test_existing_ratchet_command_locks_coverage(repo: Repo, monkeypatch: pytest
 def test_locked_floor_holds_and_can_only_rise(repo: Repo) -> None:
     node_workspace(repo)
     assert coverage_floor_lock.lock(repo.root, execute=_vitest(50)) == 0
+    repo.commit()
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
     assert node_test.run(repo.root, "backend", coverage=True, whole=True, changed=None, execute=_vitest(50)) == 0
     assert node_test.run(repo.root, "backend", coverage=True, whole=True, changed=None, execute=_vitest(49)) == 1
     assert coverage_floor_lock.lock(repo.root, execute=_vitest(60)) == 0
@@ -91,7 +93,7 @@ def test_locked_floor_holds_and_can_only_rise(repo: Repo) -> None:
     loaded = ratchet.load(repo.root)
     assert isinstance(loaded, dict)
     assert coverage_floors.ROW not in loaded
-    assert coverage_floor_lock.lock(repo.root, execute=_vitest(50)) == 1
+    assert coverage_floor_lock.lock(repo.root, execute=_vitest(49)) == 1
 
 
 @pytest.mark.parametrize("alteration", ["lowered", "invented"])
@@ -376,7 +378,21 @@ def test_embedded_script_part_owes_no_coverage_and_does_not_block_package_lock(r
 
 def test_first_floor_for_an_unrecorded_part_does_not_lower_an_existing_floor(repo: Repo) -> None:
     node_workspace(repo)
+    repo.commit()
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
     assert coverage_floor_lock.lock(repo.root, execute=_vitest(100)) == 0
     assert coverage_floor_lock.lock(repo.root, execute=_vitest(50)) == 0
     assert coverage_floor_lock.lock(repo.root, execute=_vitest(100)) == 0
-    assert coverage_floor_lock.lock(repo.root, execute=_vitest(50)) == 1
+    assert coverage_floor_lock.lock(repo.root, execute=_vitest(50)) == 0
+
+
+@pytest.mark.parametrize(("base_figure", "today", "expected"), [(None, 40, 0), (50, 40, 1), (50, 60, 0)])
+def test_coverage_lock_compares_with_merge_base(repo: Repo, base_figure: int | None, today: int, expected: int) -> None:
+    node_workspace(repo)
+    if base_figure is not None:
+        assert coverage_floor_lock.lock(repo.root, execute=_vitest(base_figure)) == 0
+    repo.commit()
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    assert coverage_floor_lock.lock(repo.root, execute=_vitest(70)) == 0
+    assert coverage_floor_lock.lock(repo.root, execute=_vitest(today)) == expected
+    assert coverage_floors.thresholds(repo.root, "backend", {"lines": 91}) == {"lines": 70 if expected else today}

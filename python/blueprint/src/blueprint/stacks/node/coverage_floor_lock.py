@@ -5,6 +5,7 @@ import sys
 from typing import TYPE_CHECKING
 
 from blueprint import node_test, ratchet
+from blueprint.record_history import History
 from blueprint.stacks.node import coverage_floors
 from blueprint.stacks.node.cli_vitest import spawn
 from blueprint.stacks.node.part_scope import coverage_parts
@@ -96,7 +97,14 @@ def _lock_coverage_record(repo: Path, measured: dict[str, int]) -> list[str]:
     if not measured and coverage_floors.ROW not in loaded:
         return []
     held = coverage_floors.recorded(repo)
-    if any(value > held.get(key, 0) for key, value in measured.items() if key in coverage_floors.known(repo)):
+    baseline = ratchet.read_record(History(repo).read(ratchet.RECORD))
+    if isinstance(baseline, ratchet.Unreadable):
+        raise TypeError(baseline.why)
+    base = baseline.get(coverage_floors.ROW, {})
+    if not isinstance(base, dict):
+        message = "invalid base coverage floor"
+        raise TypeError(message)
+    if any(value > base[key] for key, value in measured.items() if key in base):
         message = "refused, coverage floors only rise; measured coverage fell below its floor"
         raise ValueError(message)
     updated = dict(loaded)

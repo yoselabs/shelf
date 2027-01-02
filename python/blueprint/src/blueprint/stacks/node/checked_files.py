@@ -8,7 +8,7 @@ from blueprint import code_files
 from blueprint.config_at import files_under, reaches
 from blueprint.engine import ownership
 from blueprint.floor.judge import paths
-from blueprint.stacks.node.design_rules.node_sources import is_config, is_test
+from blueprint.stacks.node.design_rules.node_sources import is_config
 from blueprint.stacks.node.part_scope import configured_parts
 from blueprint.stacks.node.settings import resolve_settings
 from blueprint.stacks.node.tools.typescript_config import Programs
@@ -20,7 +20,12 @@ if TYPE_CHECKING:
     from blueprint.findings import Found
 
 
-def job_files(_part: Part, job: str, files: tuple[str, ...]) -> tuple[str, ...]:
+def is_job_test(part: Part, path: str) -> bool:
+    file = PurePosixPath(path).relative_to(part.folder)
+    return bool({"test", "tests", "__tests__", "e2e"}.intersection(file.parts)) or file.stem.endswith((".test", ".spec"))
+
+
+def job_files(part: Part, job: str, files: tuple[str, ...]) -> tuple[str, ...]:
     if job not in {"tests", "coverage minimum"}:
         return tuple(sorted(files))
     sources = [
@@ -30,7 +35,7 @@ def job_files(_part: Part, job: str, files: tuple[str, ...]) -> tuple[str, ...]:
         and not PurePosixPath(path).stem.endswith(".d")
         and not is_config(path)
     ]
-    return tuple(sorted(path for path in sources if is_test(path) == (job == "tests")))
+    return tuple(sorted(path for path in sources if is_job_test(part, path) == (job == "tests")))
 
 
 def checked_files(repo: Path, part: Part, job: str) -> tuple[str, ...]:

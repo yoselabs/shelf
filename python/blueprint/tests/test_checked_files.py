@@ -2,11 +2,14 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint.findings import Found
 from blueprint.model_walk import walk_cache
 from blueprint.stacks.node import discovery, typescript_programs
 from blueprint.stacks.node.checked_files import checked_files, routed
 from blueprint.stacks.node.testing import node_workspace
+
+from blueprint import part_checks, render
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -37,7 +40,8 @@ def test_e2e_has_its_own_type_program(repo: Repo) -> None:
         assert checked_files(repo.root, parts["frontend/e2e"], "types") == ()
 
 
-def test_file_preservation_for_nested_and_sibling_workspaces(repo: Repo) -> None:
+@pytest.mark.parametrize("missing_types", ["", "frontend/e2e"])
+def test_file_preservation_for_nested_and_sibling_workspaces(repo: Repo, missing_types: str) -> None:
     node_workspace(repo)
     repo.write(".config/blueprint/tsconfig.base.json", "{}")
     expected = {
@@ -57,8 +61,16 @@ def test_file_preservation_for_nested_and_sibling_workspaces(repo: Repo) -> None
     repo.write("typescript/pnpm-workspace.yaml", "packages: [alpha, beta]\n")
     repo.write("typescript/package.json", '{"private":true,"devDependencies":{"typescript":"7.1.2"}}')
     repo.write("typescript/alpha/scripts/check.mjs", "export const check = true;\n")
+    for workspace in (".", "typescript"):
+        repo.write(f"{workspace}/pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+    if missing_types:
+        (repo.root / missing_types / "tsconfig.json").unlink()
+    render.write(repo.root)
     with walk_cache():
         parts = discovery.parts(repo.root)
+        assert [(row.part.folder, row.state) for row in part_checks.report(repo.root) if row.job == "types"] == [
+            (part.folder, "missing" if part.folder == missing_types else "in place") for part in parts
+        ]
         for job in ("lint", "types", "tests", "coverage minimum", "architecture", "unused code"):
             selected = [file for part in parts for file in checked_files(repo.root, part, job)]
             before = {file for file in expected if ".test." in file} if job == "tests" else set(expected)
@@ -76,6 +88,11 @@ def test_file_preservation_for_nested_and_sibling_workspaces(repo: Repo) -> None
                 )
             if job == "types":
                 before |= {f"{folder}/vitest.config.ts" for folder in ("backend", "frontend", "frontend/e2e")}
+                if missing_types:
+                    before = {file for file in before if not file.startswith(f"{missing_types}/")}
+                    assert not checked_files(repo.root, next(part for part in parts if part.folder == missing_types), job)
+            if job == "lint" and missing_types:
+                before.remove(f"{missing_types}/tsconfig.json")
             assert before <= set(selected)
             assert all(selected.count(file) == 1 for file in selected)
 

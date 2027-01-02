@@ -324,11 +324,14 @@ def test_unrelated_tree_obstacles_do_not_refuse_init(setup_repo: Repo, obstacle:
 
 
 @pytest.mark.parametrize("command", ["render", "init"])
-def test_looping_render_target_is_an_exit_two_refusal(setup_repo: Repo, capsys: pytest.CaptureFixture[str], command: str) -> None:
+@pytest.mark.parametrize("part", ["base.just", "python.just"])
+def test_looping_render_target_is_an_exit_two_refusal(
+    setup_repo: Repo, capsys: pytest.CaptureFixture[str], command: str, part: str
+) -> None:
     repo = setup_repo
-    target = repo.root / ".config/blueprint/base.just"
+    target = repo.root / ".config/blueprint" / part
     target.parent.mkdir(parents=True)
-    target.symlink_to("base.just")
+    target.symlink_to(part)
     code = (
         main(["gate", "render", "--repo", str(repo.root)])
         if command == "render"

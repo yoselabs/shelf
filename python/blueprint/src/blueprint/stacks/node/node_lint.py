@@ -11,12 +11,13 @@ from typing import TYPE_CHECKING
 import stream_proc
 
 from blueprint import approvals, code_files, comment_ban, findings
+from blueprint.floor.judge import paths
 from blueprint.model_walk import walk_cache
 from blueprint.stacks.node import jobs, node_gate, node_openapi
 from blueprint.stacks.node.checked_files import checked_files, routed
 from blueprint.stacks.node.design_rules import node_design
 from blueprint.stacks.node.floor import javascript
-from blueprint.stacks.node.part_scope import part_at
+from blueprint.stacks.node.part_scope import configured_parts, part_at
 from blueprint.stacks.node.settings import resolve_settings
 from blueprint.stacks.node.tools import floor_biome, floor_tsc
 from blueprint.stacks.node.tools import typescript as typescript_tool
@@ -128,8 +129,29 @@ def _folder_biome_report(repo: Path, folder: Path) -> findings.Found:
     part = part_at(repo, rel)
     selected = resolve_settings(repo, part).configs.get("lint")
     base = repo / selected.base if selected else folder
-    options = [f"--config-path={repo / selected.path}"] if selected else []
-    return biome(repo, base, command, [*options, "--no-errors-on-unmatched", *(posixpath.relpath(repo / path, base) for path in files)])
+    config = repo / selected.path if selected else None
+    samples = [
+        *code_files.sample_folders(paths(repo), repo),
+        *code_files.built(repo),
+    ]
+    samples = [posixpath.relpath(repo / path, base) for path in samples if base == repo or (repo / path).is_relative_to(base)]
+    children = [p.folder for p in configured_parts(repo) if p.folder != rel and (rel == "." or p.folder.startswith(rel + "/"))]
+    targets = (
+        ["--no-errors-on-unmatched", *(posixpath.relpath(repo / path, base) for path in files)] if children or base != folder else ["."]
+    )
+    if not samples:
+        options = [f"--config-path={config}"] if selected and selected.origin == "workspace" else []
+        return biome(repo, base, command, [*options, *targets])
+    with tempfile.NamedTemporaryFile(mode="w", prefix=".blueprint-biome-", suffix=".json", dir=base, encoding="utf-8") as written:
+        settings = {
+            **({"extends": [str(config)]} if config else {}),
+            "files": {"includes": ["..." if config else "**", *(f"!!{path}/**" for path in samples), f"!!{Path(written.name).name}"]},
+        }
+        written.write(json.dumps(settings))
+        written.flush()
+        found = biome(repo, base, command, [f"--config-path={written.name}", *targets])
+        generated = Path(written.name).relative_to(repo).as_posix()
+        return replace(found, lines={key: lines for key, lines in found.lines.items() if key != ("biome:format", generated)})
 
 
 def folder_biome(repo: Path, folder: Path) -> findings.Found:

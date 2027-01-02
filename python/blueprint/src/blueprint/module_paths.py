@@ -29,7 +29,8 @@ def names(repo: Path, folders: Iterable[str]) -> dict[str, str]:
     taken.update(re.findall(r"(?m)^(?:alias|mod\??)\s+([\w-]+)", text))
     taken.update(_recipe_names((Path(__file__).with_name("just") / "base.just").read_text()))
     for path in sorted((repo / FOLDER).glob("*.just")):
-        taken.update(_recipe_names(path.read_text()))
+        if path.is_file():
+            taken.update(_recipe_names(path.read_text()))
     counts = Counter(module_name(path) for path in paths)
     found = {path: module_name(path) for path in paths if counts[module_name(path)] == 1 and module_name(path) not in taken}
     taken.update(found.values())

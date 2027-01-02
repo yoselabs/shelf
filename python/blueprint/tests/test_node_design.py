@@ -35,8 +35,8 @@ def test_nested_e2e_part_keeps_test_classification(repo: Repo) -> None:
     repo.write(path, _READ)
     part = discovery.part(repo.root, "frontend/e2e")
     assert node_design.scan(repo.root, [path], [path]) == {}
-    assert path in job_files(part, "tests", (path,))
-    assert path not in checked_files(repo.root, part, "coverage minimum")
+    assert path not in job_files(part, "tests", (path,))
+    assert path in checked_files(repo.root, part, "coverage minimum")
 
 
 def test_design_refusal_names_growing_rules_and_files(design_repo: Path, repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:

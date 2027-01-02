@@ -69,6 +69,7 @@ def test_hook_environment_keeps_project_commands_relative_to_the_linked_worktree
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     _two_projects(repo)
     repo.write("frontend/src/a.ts", "export const value = 1;\n")
+    repo.write("frontend/src/a.test.ts", 'import {test} from "vitest"; test("value", () => {});\n')
     local = '[project]\nname = "a"\nversion = "0"\n[tool.uv.sources]\nany-llm = { path = "../shelf/packages/any-llm" }\n'
     if command == "committed-guard":
         repo.write("backend/pyproject.toml", local)
