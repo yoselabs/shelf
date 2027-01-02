@@ -4,12 +4,33 @@ import posixpath
 import tomllib
 from dataclasses import replace
 from pathlib import Path
+from typing import Protocol
 
 from blueprint import gate_py
 from blueprint.gate_step import Scope, Step
-from blueprint.stacks.node import node_gate
 
 _DEFAULTS = Path(__file__).resolve().parent / "step_inputs.toml"
+
+
+class InputPlan(Protocol):
+    @property
+    def folder(self) -> str: ...
+
+    @property
+    def steps(self) -> tuple[str, ...]: ...
+
+    @property
+    def build(self) -> str: ...
+
+    @property
+    def lock_folder(self) -> str: ...
+
+    @property
+    def inputs_keys(self) -> dict[str, str]: ...
+
+    @property
+    def shared_inputs(self) -> list[str]: ...
+
 
 _STANDARD = {
     step.name: step
@@ -45,14 +66,14 @@ def _scoped(globs: list[str], step: Step | None, py_folder: str) -> list[str]:
     return [f"{py_folder}/{g}" for g in globs]
 
 
-def _part_defaults(table: dict[str, object], nodes: tuple[node_gate.NodePlan, ...]) -> None:
+def _part_defaults(table: dict[str, object], nodes: tuple[InputPlan, ...]) -> None:
     if len(nodes) > 1:
         for part in nodes:
             for default, step in part.inputs_keys.items():
                 table[step] = table[default]
 
 
-def _shared_reads(scoped: dict[str, list[str]], nodes: tuple[node_gate.NodePlan, ...]) -> None:
+def _shared_reads(scoped: dict[str, list[str]], nodes: tuple[InputPlan, ...]) -> None:
     for part in nodes:
         for step in part.steps:
             scoped[step] += part.shared_inputs
@@ -67,7 +88,7 @@ def table(
     node_build: str = "",
     settings_file: str = "",
     named: dict[str, list[str]] | None = None,
-    nodes: tuple[node_gate.NodePlan, ...] = (),
+    nodes: tuple[InputPlan, ...] = (),
 ) -> str:
     by_name = {s.name: s for s in steps}
     table = tomllib.loads(_DEFAULTS.read_text())
@@ -99,7 +120,7 @@ def table(
         output = part.build if part else node_build
         if part and step.endswith("dep-audit"):
             folder = part.lock_folder
-        prefix = node_gate.inputs_folder(folder).removesuffix("*")
+        prefix = "" if folder == "." else f"{folder}/"
         build = f"{output}/*" if output else ""
         return prefix + g.removeprefix("@NODE@/") if g.startswith("@NODE@/") else build if g == "@BUILD@/*" else g
 

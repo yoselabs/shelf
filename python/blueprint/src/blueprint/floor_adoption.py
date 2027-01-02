@@ -41,7 +41,7 @@ from blueprint.floor import adopt, replaced
 from blueprint.model import Context
 from blueprint.names import canonical_name
 from blueprint.profile import detect, load_state
-from blueprint.stacks.node import discovery, gate_js, node_coverage, node_gate, node_lint
+from blueprint.stacks.node import coverage_floor_lock, coverage_floors, discovery, gate_js, node_coverage, node_gate, node_lint
 from blueprint.stacks.node.floor import javascript
 from blueprint.stacks.node.tools import biome as biome_tool
 from blueprint.stacks.node.tools import node_commands
@@ -172,10 +172,17 @@ def remove_unused(repo: Path, today: date, env: Mapping[str, str]) -> str:
 
 def _freeze_node_coverage(repo: Path, today: date, env: Mapping[str, str]) -> str:
     if not node_coverage.pending(repo):
-        return ""
+        return _freeze_coverage_floors(repo)
     if error := fix_javascript(repo) or _rebuild(repo) or _freeze(repo, today):
         return error
     return _finish_adoption(repo, env, []).error
+
+
+def _freeze_coverage_floors(repo: Path) -> str:
+    if coverage_floors.adopted(repo):
+        return ""
+    code, said = _quiet(coverage_floor_lock.lock, repo)
+    return "" if not code else f"the coverage floors cannot be locked: {said.strip()[-_SHOWN:]}"
 
 
 def _node_projects(repo: Path) -> list[Path]:
@@ -381,6 +388,9 @@ def run(repo: Path, today: date, env: Mapping[str, str]) -> Adopted:
 
 
 def _finish_adoption(repo: Path, env: Mapping[str, str], written: list[str]) -> Adopted:
+    _progress("freeze coverage floors")
+    if error := _freeze_coverage_floors(repo):
+        return Adopted(error=error)
     _progress("freeze sizes")
     written += freeze_sizes(repo, env)
     written += freeze_recipes(repo, env)

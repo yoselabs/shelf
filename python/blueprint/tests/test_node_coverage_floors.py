@@ -4,6 +4,7 @@ import json
 import shutil
 import subprocess
 import sys
+from datetime import date
 from pathlib import Path
 from typing import TYPE_CHECKING
 
@@ -12,7 +13,7 @@ from blueprint.part_checks import report
 from blueprint.stacks.node import coverage_floor_lock, coverage_floors
 from blueprint.stacks.node.testing import node_workspace
 
-from blueprint import __main__, node_test, ratchet, render
+from blueprint import __main__, floor_adoption, node_test, ratchet, render
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -48,8 +49,7 @@ def test_an_unrecorded_part_owes_every_resolved_minimum(repo: Repo) -> None:
     assert node_test.run(repo.root, "backend", coverage=True, whole=True, changed=None, execute=_vitest(90)) == 1
 
 
-def test_existing_ratchet_command_locks_coverage(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
-    node_workspace(repo)
+def _install_vitest(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     tool = repo.bin_dir / "pnpm"
     tool.write_text(
         f"#!{sys.executable}\n"
@@ -67,6 +67,11 @@ def test_existing_ratchet_command_locks_coverage(repo: Repo, monkeypatch: pytest
     )
     tool.chmod(0o755)
     monkeypatch.setenv("PATH", repo.env["PATH"])
+
+
+def test_existing_ratchet_command_locks_coverage(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    node_workspace(repo)
+    _install_vitest(repo, monkeypatch)
     assert __main__.main(["gate", "ratchet", "--repo", str(repo.root), "--lock"]) == 0
     assert coverage_floors.thresholds(repo.root, "backend", {"lines": 91}) == {"lines": 50}
 
@@ -191,3 +196,25 @@ def test_obligation_displays_the_floor_and_minimum(repo: Repo) -> None:
     row = next(row for row in report(repo.root) if row.part.folder == "backend" and row.job == "coverage minimum")
     assert row.state == "in place", row.evidence
     assert "floor lines=50 (minimum 91)" in row.evidence
+
+
+def test_adoption_locks_coverage_without_new_lint_steps(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    node_workspace(repo)
+    _install_vitest(repo, monkeypatch)
+    assert floor_adoption.remove_unused(repo.root, date(2027, 1, 2), repo.env) == ""
+    assert coverage_floors.thresholds(repo.root, "backend", {"lines": 91}) == {"lines": 50}
+    assert coverage_floors.problem(repo.root) == ""
+    assert (repo.root / ".config/coverage-floor.json").is_file()
+    (repo.bin_dir / "pnpm").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    assert floor_adoption.remove_unused(repo.root, date(2027, 1, 2), repo.env) == ""
+    assert coverage_floors.thresholds(repo.root, "backend", {"lines": 91}) == {"lines": 50}
+
+
+def test_failed_coverage_adoption_reports_the_error_without_writing_floors(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    node_workspace(repo)
+    _install_vitest(repo, monkeypatch)
+    (repo.bin_dir / "pnpm").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    error = floor_adoption.remove_unused(repo.root, date(2027, 1, 2), repo.env)
+    assert "full coverage run failed; no floors written" in error
+    assert not (repo.root / ".config/coverage-floor.json").exists()
+    assert coverage_floors.recorded(repo.root) == {}

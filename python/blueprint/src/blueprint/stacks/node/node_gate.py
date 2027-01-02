@@ -244,10 +244,6 @@ def _without_comments(text: str) -> str:
     return "\n".join(line for line in text.splitlines() if not line.lstrip().startswith("#"))
 
 
-def inputs_folder(folder: str) -> str:
-    return "*" if folder == "." else f"{folder}/*"
-
-
 def _uv_run(repo: Path, root: Path) -> str:
     py = python_stack_folder(repo)
     if py == ".":

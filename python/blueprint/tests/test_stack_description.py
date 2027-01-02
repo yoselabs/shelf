@@ -55,3 +55,19 @@ def test_engine_imports_no_stacks() -> None:
         )
     }
     assert not any(name == "blueprint.stacks" or name.startswith("blueprint.stacks.") for name in imports)
+
+
+def test_generic_stack_imports_stay_within_the_existing_boundary() -> None:
+    assert engine.__file__ is not None
+    root = Path(engine.__file__).parent.parent
+    statements = {
+        path: sum(
+            (isinstance(node, ast.ImportFrom) and node.module is not None and node.module.startswith("blueprint.stacks"))
+            or (isinstance(node, ast.Import) and any(alias.name.startswith("blueprint.stacks") for alias in node.names))
+            for node in ast.walk(ast.parse(path.read_text(encoding="utf-8")))
+        )
+        for path in root.rglob("*.py")
+        if not path.is_relative_to(root / "stacks")
+    }
+    assert len([count for count in statements.values() if count]) <= 43
+    assert sum(statements.values()) <= 67
