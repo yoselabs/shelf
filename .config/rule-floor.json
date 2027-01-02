@@ -1823,7 +1823,6 @@
   "ruff:PLR2004 python/blueprint/src/blueprint/concerns/python/verifiable.py": 1,
   "ruff:PLR2004 python/blueprint/src/blueprint/concerns/shell/shell.py": 1,
   "ruff:PLR2004 python/blueprint/src/blueprint/concerns/stacks/stack.py": 2,
-  "ruff:PLR2004 python/blueprint/src/blueprint/escape_scan.py": 1,
   "ruff:PLR2004 python/blueprint/src/blueprint/gate_graph.py": 1,
   "ruff:PLR2004 python/blueprint/src/blueprint/gate_units.py": 1,
   "ruff:PLR2004 python/blueprint/src/blueprint/guard_args.py": 1,
