@@ -13,7 +13,7 @@ const sent = () => Promise.resolve({ ok: true, note: "" });
 
 const show = (view: FeatureView, over: Partial<ReviewProps> = {}) => {
   const onAct = vi.fn((_a: ReviewAct) => sent());
-  dom.render(<Review view={view} artifactUrl={(p) => `art/${p}`} onAct={onAct} {...over} />);
+  dom.render(<Review view={view} artifactUrl={(p) => `art/${p}`} onAct={onAct} confirmHoldMs={0} {...over} />);
   return onAct;
 };
 const labels = () => [...document.body.querySelectorAll("button")].map((b) => b.textContent ?? "");
@@ -60,16 +60,22 @@ test("accepting asks first when risks are open, then shows the receipt and the c
   expect(onAct).not.toHaveBeenCalled();
   act(() => [...document.body.querySelectorAll<HTMLElement>("[role=alertdialog] button")].find((b) => b.textContent === "Accept")?.click());
   await dom.settle();
-  expect(onAct).toHaveBeenCalledWith({ kind: "accept", unshown: [] });
+  expect(onAct).toHaveBeenCalledWith({ kind: "accept", unshown: [], confirm: `open a pull request for ${ready.id}` });
   expect(dom.host.querySelector("h1")?.textContent).toBe("Your acceptance is sent. The factory has not confirmed it yet.");
   expect(dom.host.textContent).toContain("Sent to the factory: your acceptance");
   dom.render(null);
   show({ ...ready, approved: true, merge_help: ["read this", "  git push origin a:b", "  gh pr create"] });
   expect(dom.host.querySelector(".k-code-block")?.textContent).toBe("git push origin a:b\ngh pr create");
   dom.render(null);
-  const calm = show({ ...ready, findings: [] });
+  const calm = show({ ...ready, findings: [], publish: "on" });
   dom.press("Accept the feature");
-  expect(calm).toHaveBeenCalledWith({ kind: "accept", unshown: [] });
+  expect(calm).not.toHaveBeenCalled();
+  const asked = document.body.querySelector("[role=alertdialog]")?.textContent ?? "";
+  expect(asked).toContain("Open a pull request for this feature?");
+  expect(asked).toContain(`${ready.title} (${ready.id}).`);
+  expect(asked).toContain("opens a pull request on GitHub. Nothing is merged");
+  dom.press("Open pull request");
+  expect(calm).toHaveBeenCalledWith({ kind: "accept", unshown: [], confirm: `open a pull request for ${ready.id}` });
   expect(dom.host.textContent).toContain("This page cannot tell whether a reviewer looked.");
 });
 
@@ -270,4 +276,32 @@ test("sending back starts beside the decision, says what it costs, and can be ab
     kind: "send_back",
     comments: [{ type: "change", text: "the badge is too loud", ref: "" }],
   });
+});
+
+test("the second step of accepting cannot be confirmed by a double tap, and an accepted feature can be withdrawn with a reason", async () => {
+  vi.useFakeTimers();
+  const onAct = show({ ...ready, findings: [] }, { confirmHoldMs: 900 });
+  dom.press("Accept the feature");
+  const confirm = () =>
+    [...document.body.querySelectorAll<HTMLButtonElement>("[role=alertdialog] button")].find((b) => b.textContent === "Accept");
+  expect(confirm()?.disabled).toBe(true);
+  act(() => confirm()?.click());
+  expect(onAct).not.toHaveBeenCalled();
+  act(() => {
+    vi.advanceTimersByTime(900);
+  });
+  expect(confirm()?.disabled).toBe(false);
+  vi.useRealTimers();
+  dom.render(null);
+  const old = show({ ...ready, approved: true });
+  expect(labels()).not.toContain("Withdraw acceptance…");
+  dom.render(null);
+  const later = show({ ...ready, approved: true, can: ["comment", "withdraw"] });
+  dom.press("Withdraw acceptance…");
+  expect(dom.host.textContent).toContain("A pull request that was already opened stays open, so close it by hand on GitHub.");
+  dom.write("tapped it by accident");
+  dom.press("Withdraw acceptance");
+  await dom.settle();
+  expect(later).toHaveBeenCalledWith({ kind: "withdraw", text: "tapped it by accident" });
+  expect(old).not.toHaveBeenCalled();
 });

@@ -119,14 +119,15 @@ export interface ChangeRow {
 export interface Asks {
   title: string;
   body: string;
+  confirm?: string | undefined;
 }
 
 export interface ReviewSaid {
   stand: Stand;
   title: string;
   headline: [string, string];
-  can: { accept: boolean; sendBack: boolean; decide: boolean; comment: boolean };
-  acceptAsks: Asks | null;
+  can: { accept: boolean; sendBack: boolean; decide: boolean; comment: boolean; withdraw: boolean };
+  acceptAsks: Asks;
   acceptSaid: string;
   sendBackAsks: Asks | null;
   mergeCommands: string[];
@@ -632,7 +633,13 @@ function aboutOf(view: FeatureView): ReviewSaid["about"] {
   ];
 }
 
-function acceptAsks(view: FeatureView, states: PromiseState[], gaps: number): Asks | null {
+const ACCEPT_NEXT = {
+  on: "The factory then pushes this version and opens a pull request on GitHub. Nothing is merged: you merge it yourself.",
+  off: "Nothing is merged. You get the commands to merge it yourself.",
+  unknown: "Nothing is merged.",
+};
+
+function acceptAsks(view: FeatureView, states: PromiseState[], gaps: number): Asks {
   const risks = serious(view).length;
   const waived = states.filter((s) => s === "waived").length;
   const parts = [
@@ -640,14 +647,20 @@ function acceptAsks(view: FeatureView, states: PromiseState[], gaps: number): As
     risks > 0 ? `${count(risks, "risk is", "risks are")} open` : "",
     gaps > 0 ? "part of the code could not be shown" : "",
   ].filter(Boolean);
-  if (parts.length === 0) {
-    return null;
-  }
+  const publishes = view.publish === "on";
+  const calm = publishes ? "Open a pull request for this feature?" : "Accept this feature?";
+  const warned = parts.length === 0 ? "" : ` ${upper(list(parts))}.`;
   return {
-    title: risks > 0 ? `Accept with ${count(risks, "open risk", "open risks")}?` : "Accept this feature?",
-    body: `${upper(list(parts))}. Accepting merges nothing, and you can take it back by sending the feature back.`,
+    title: risks > 0 ? `Accept with ${count(risks, "open risk", "open risks")}?` : calm,
+    body: `${view.title} (${view.id}).${warned} ${ACCEPT_NEXT[view.publish ?? "unknown"]}`,
+    confirm: publishes ? "Open pull request" : "Accept",
   };
 }
+
+export const acceptConfirm = (view: FeatureView): string => `open a pull request for ${view.id}`;
+
+export const WITHDRAW_SAID =
+  "The feature goes back to waiting for your review and nothing else changes. A pull request that was already opened stays open, so close it by hand on GitHub.";
 
 const plainEnd = (s: string): string => s.trim().replace(/[.!]+$/, "");
 
@@ -692,6 +705,7 @@ export function reviewSaid(view: FeatureView, visit: Visit): ReviewSaid {
       sendBack: open && visit.drafts.length > 0,
       decide: open && stand !== "accepted" && stand !== "accept_sent",
       comment: open,
+      withdraw: stand === "accepted" && (view.can ?? []).includes("withdraw"),
     },
     acceptAsks: acceptAsks(view, states, gaps.length),
     acceptSaid: ACCEPT_SAID[view.publish ?? "unknown"],
