@@ -17,6 +17,8 @@ import { useState } from "react";
 import { Code } from "./Code";
 import { Compose } from "./Compose";
 import type { CodeRef, PathRow } from "./changes";
+import { LandingView } from "./Landing";
+import { type LandingSaid, landingSaid, mergeConfirm } from "./landing";
 import {
   acceptConfirm,
   type CaseSaid,
@@ -37,6 +39,8 @@ import {
 export type ReviewAct =
   | { kind: "accept"; unshown: string[]; confirm: string }
   | { kind: "withdraw"; text: string }
+  | { kind: "merge"; tip: string; confirm: string }
+  | { kind: "retry_landing" }
   | { kind: "send_back"; comments: ReturnType<typeof sendBackBody> }
   | { kind: "waive" | "look"; point: string; text: string };
 
@@ -53,6 +57,7 @@ export interface ReviewProps {
 interface Shared {
   p: ReviewProps;
   said: ReviewSaid;
+  landing: LandingSaid | undefined;
   receipts: Record<string, ReceiptState>;
   track: (key: string, reply: Reply) => void;
   keep: (d: Omit<Draft, "id">) => void;
@@ -398,6 +403,17 @@ function SendBack({ s, onDone }: { s: Shared; onDone: () => void }) {
 }
 
 function Outcome({ s }: { s: Shared }) {
+  if (s.landing) {
+    return (
+      <LandingView
+        said={s.landing}
+        receipts={s.receipts}
+        holdMs={s.p.confirmHoldMs ?? HOLD_MS}
+        onMerge={(tip) => s.track("merge", s.p.onAct({ kind: "merge", tip, confirm: mergeConfirm(s.p.view) }))}
+        onRetry={() => s.track("retry_landing", s.p.onAct({ kind: "retry_landing" }))}
+      />
+    );
+  }
   if (s.said.published) {
     return (
       <Stack gap={1}>
@@ -447,6 +463,7 @@ function Withdraw({ s }: { s: Shared }) {
 }
 
 const HOLD_MS = 900;
+const LANDS = ["accepted", "merged"];
 const BACK_LABEL: Record<string, string> = { true: "Add another change…", false: "Send back for changes…" };
 
 function AcceptAsk({ s, open, onConfirm, onClose }: { s: Shared; open: boolean; onConfirm: () => void; onClose: () => void }) {
@@ -534,7 +551,7 @@ function Top({ s }: { s: Shared }) {
         />
       ) : null}
       <Text tone="muted">{said.title}</Text>
-      <Headline>{changed ? said.headline[1] : said.headline.join(" ")}</Headline>
+      <Headline>{changed ? said.headline[1] : (s.landing?.headline ?? said.headline).filter(Boolean).join(" ")}</Headline>
     </Stack>
   );
 }
@@ -617,7 +634,8 @@ export function Review(p: ReviewProps) {
     acceptSent: receipts.accept?.state === "sent" && !p.view.approved,
   });
   const keep = (d: Omit<Draft, "id">) => setDrafts((was) => [...was, { ...d, id: `d${was.length}:${d.ref}` }]);
-  const s: Shared = { p, said, receipts, track, keep, read: setCode };
+  const landing = LANDS.includes(said.stand) ? landingSaid(p.view) : undefined;
+  const s: Shared = { p, said, landing, receipts, track, keep, read: setCode };
   return (
     <Page>
       <Top s={s} />

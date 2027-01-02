@@ -76,12 +76,6 @@ const LIST_STATE: Record<FeatureSource, "ready" | "loading" | "failed"> = {
   down: "failed",
 };
 
-const SAMPLE_MERGE_HELP = [
-  "The factory merges nothing into main. To merge this feature yourself:",
-  "  git push origin refs/yose/feature/SAMPLE:refs/heads/yose/feature/SAMPLE",
-  "  gh pr create --base main --head yose/feature/SAMPLE",
-  "  then merge the pull request when you are satisfied",
-];
 const ON_SAMPLE: Sent = { ok: true, note: "Sample data: nothing was sent." };
 
 function decided(v: FeatureView, act: Extract<ReviewAct, { kind: "waive" | "look" }>, now: number): FeatureView {
@@ -100,10 +94,16 @@ function decided(v: FeatureView, act: Extract<ReviewAct, { kind: "waive" | "look
 
 function onSample(v: FeatureView, act: ReviewAct): FeatureView {
   if (act.kind === "accept") {
-    return { ...v, approved: true, merge_help: SAMPLE_MERGE_HELP, can: [...(v.can ?? []), "withdraw"] };
+    return { ...v, approved: true, landing: { step: "ready", tip: v.tip }, can: [...(v.can ?? []), "withdraw", "merge"] };
   }
   if (act.kind === "withdraw") {
-    return { ...v, approved: false, merge_help: [] };
+    return { ...v, approved: false, merge_help: [], landing: undefined };
+  }
+  if (act.kind === "merge") {
+    return { ...v, state: "merged", landing: { step: "merged" } };
+  }
+  if (act.kind === "retry_landing") {
+    return v;
   }
   return act.kind === "send_back" ? v : decided(v, act, Date.now() / 1000);
 }
@@ -120,6 +120,12 @@ function serverBody(v: FeatureView, act: ReviewAct): Record<string, unknown> {
   if (act.kind === "send_back") {
     return { kind: "send_back", ...head, comments: act.comments };
   }
+  if (act.kind === "merge") {
+    return { kind: "merge", feature: v.id, tip: act.tip, confirm: act.confirm };
+  }
+  if (act.kind === "retry_landing") {
+    return { kind: "retry_landing", feature: v.id };
+  }
   return { kind: act.kind, ...head, point: act.point, text: act.text };
 }
 
@@ -132,6 +138,8 @@ export async function untilApproved(load: () => Promise<FeatureView>, wait: () =
   return untilApproved(load, wait, tries - 1);
 }
 
+const MOVING = ["opening", "updating", "checking", "merging"];
+const WATCH_MS = 4000;
 const pause = () => new Promise<void>((resolve) => setTimeout(resolve, 1000));
 
 interface Shown {
@@ -181,6 +189,16 @@ function useReview(id: string | undefined, source: FeatureSource) {
         .catch(() => setFailed(true));
     }
   }, [id, sample]);
+  const moving = !sample && MOVING.includes(view?.landing?.step ?? "");
+  useEffect(() => {
+    if (!(moving && id)) {
+      return;
+    }
+    const timer = setInterval(() => {
+      fetchFeature(id).then(setView).catch(swallow);
+    }, WATCH_MS);
+    return () => clearInterval(timer);
+  }, [moving, id]);
   const load = () => {
     if (view) {
       fetchFeature(view.id)

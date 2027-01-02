@@ -305,3 +305,41 @@ test("the second step of accepting cannot be confirmed by a double tap, and an a
   expect(later).toHaveBeenCalledWith({ kind: "withdraw", text: "tapped it by accident" });
   expect(old).not.toHaveBeenCalled();
 });
+
+test("an accepted feature shows the way to main, and merging takes a second step with the checked commit", async () => {
+  const landing = { step: "ready", tip: "abc", url: "https://github.com/o/r/pull/3", changed: ["serve/fold.py"] };
+  const onAct = show({ ...ready, approved: true, can: ["merge"], landing });
+  expect(dom.host.querySelector("h1")?.textContent).toBe("Ready to merge.");
+  expect(dom.host.querySelector(".k-path")?.getAttribute("aria-label")).toBe("Step 4 of 4, Merge: waiting");
+  expect(dom.host.querySelector(".k-path")?.hasAttribute("data-few")).toBe(true);
+  expect(dom.host.textContent).toContain("Bringing in main changed 1 file of this feature.");
+  expect(dom.host.textContent).not.toContain("git push");
+  dom.press("Merge into main…");
+  expect(onAct).not.toHaveBeenCalled();
+  const confirm = [...document.body.querySelectorAll<HTMLButtonElement>("[role=alertdialog] button")].find(
+    (b) => b.textContent === "Merge into main",
+  );
+  act(() => confirm?.click());
+  await dom.settle();
+  expect(onAct).toHaveBeenCalledWith({ kind: "merge", tip: "abc", confirm: `merge ${ready.id} into main` });
+});
+
+test("a stopped merge names the files and offers to try again only when the server takes it", async () => {
+  const stopped = { step: "stopped", stopped: { why: "conflict", files: ["serve/fold.py"] } };
+  show({ ...ready, approved: true, landing: stopped });
+  expect(dom.host.querySelector("h1")?.textContent).toBe("Merge stopped. Nothing was merged.");
+  expect(dom.host.textContent).toContain("Main and this feature change the same lines in 1 file.");
+  expect(dom.host.textContent).toContain("Files in conflict");
+  expect(labels()).not.toContain("Try again");
+  expect(labels()).not.toContain("Merge into main…");
+  dom.render(null);
+  const onAct = show({ ...ready, approved: true, can: ["retry_landing"], landing: stopped });
+  dom.press("Try again");
+  await dom.settle();
+  expect(onAct).toHaveBeenCalledWith({ kind: "retry_landing" });
+  dom.render(null);
+  show({ ...ready, approved: true, landing: { step: "off", off: { why: "no_github" } } });
+  expect(dom.host.querySelector("h1")?.textContent).toBe("Accepted. The factory cannot merge here.");
+  expect(dom.host.textContent).toContain("This project is not connected to GitHub");
+  expect(dom.host.querySelector(".k-path")).toBeNull();
+});
