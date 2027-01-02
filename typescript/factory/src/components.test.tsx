@@ -6,7 +6,7 @@ import { act, useState } from "react";
 import { afterEach, expect, test, vi } from "vitest";
 import { SampleBanner, Unreachable, useSnapshot } from "./connection";
 import { type Features, FeaturesTab, untilApproved, useFeatures } from "./features";
-import { featureList } from "./live";
+import { featureList, sendIntent, sendNewTask } from "./live";
 
 const dom = stage();
 afterEach(() => vi.unstubAllGlobals());
@@ -217,6 +217,24 @@ test("a refused intent says so beside the button instead of pretending", async (
   waive("x");
   await dom.settle();
   expect(dom.host.textContent).toContain("Not sent: your decision");
+});
+
+test("a page the factory will not take requests from shows the factory's own words", async () => {
+  const refuse = () =>
+    Promise.resolve({ ok: false, status: 403, text: () => Promise.resolve("Open this page on localhost or over https.") });
+  const routes = serve({ "api/features/": reviewFixture });
+  vi.stubGlobal(
+    "fetch",
+    vi.fn((url: string, init?: RequestInit) => (url === "api/session" ? refuse() : routes(url, init))),
+  );
+  render(<Live />);
+  openReview();
+  await dom.settle();
+  waive("x");
+  await dom.settle();
+  expect(dom.host.textContent).toContain("Open this page on localhost or over https.");
+  expect(await sendIntent({ run: "r", kind: "stop" })).toBe("Open this page on localhost or over https.");
+  expect((await sendNewTask("x")).note).toBe("Open this page on localhost or over https.");
 });
 
 test("send back posts the kept comments as one intent with words an agent can read", async () => {

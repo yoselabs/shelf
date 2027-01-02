@@ -124,6 +124,19 @@ export interface Waiver {
   kind?: "waived" | "looked" | undefined;
 }
 
+export interface Landing {
+  step: string;
+  url?: string | null | undefined;
+  branch?: string | null | undefined;
+  tip?: string | null | undefined;
+  changed?: string[] | null | undefined;
+  resolved?: boolean | undefined;
+  held?: string[] | null | undefined;
+  check?: { done?: number | null | undefined; total?: number | null | undefined; failed?: string[] | null | undefined } | null | undefined;
+  stopped?: { why: string; text?: string | null | undefined; files?: string[] | null | undefined } | null | undefined;
+  off?: { why: string; text?: string | null | undefined } | null | undefined;
+}
+
 export interface FeatureView {
   id: string;
   title: string;
@@ -148,6 +161,7 @@ export interface FeatureView {
   merge_help?: string[] | undefined;
   published?: Published | undefined;
   publish?: "off" | "on" | undefined;
+  landing?: Landing | null | undefined;
 }
 
 export interface Published {

@@ -55,7 +55,6 @@
   "node-swallowed-error typescript/contract/src/index.ts": 1,
   "node-swallowed-error typescript/contract/src/summary.ts": 1,
   "node-swallowed-error typescript/factory/src/TicketView.tsx": 1,
-  "node-swallowed-error typescript/factory/src/live.ts": 1,
   "pyrefly:implicit-any-attribute python/stream-proc/tests/test_stream_proc.py": 1,
   "pyrefly:implicit-any-empty-container python/a2effect/tests/test_a2effect_refusal_features.py": 1,
   "pyrefly:implicit-any-empty-container python/any-agent/tests/test_activity.py": 1,
