@@ -18,6 +18,7 @@ import { Code } from "./Code";
 import { Compose } from "./Compose";
 import type { CodeRef, PathRow } from "./changes";
 import {
+  acceptConfirm,
   type CaseSaid,
   type ChangeRow,
   type Draft,
@@ -30,10 +31,12 @@ import {
   SEND_BACK_SAID,
   type Shot,
   sendBackBody,
+  WITHDRAW_SAID,
 } from "./model";
 
 export type ReviewAct =
-  | { kind: "accept"; unshown: string[] }
+  | { kind: "accept"; unshown: string[]; confirm: string }
+  | { kind: "withdraw"; text: string }
   | { kind: "send_back"; comments: ReturnType<typeof sendBackBody> }
   | { kind: "waive" | "look"; point: string; text: string };
 
@@ -44,6 +47,7 @@ export interface ReviewProps {
   onAct: (act: ReviewAct) => Reply;
   onLoadNew?: (() => void) | undefined;
   onBack?: (() => void) | undefined;
+  confirmHoldMs?: number | undefined;
 }
 
 interface Shared {
@@ -413,31 +417,78 @@ function Outcome({ s }: { s: Shared }) {
   return s.receipts.accept ? <Receipt receipt={s.receipts.accept} what="your acceptance" /> : null;
 }
 
+function Withdraw({ s }: { s: Shared }) {
+  const [writing, setWriting] = useState(false);
+  if (!s.said.can.withdraw) {
+    return null;
+  }
+  if (!writing) {
+    return (
+      <Inline gap={2}>
+        <Button onClick={() => setWriting(true)}>Withdraw acceptance…</Button>
+        <Receipt receipt={s.receipts.withdraw} what="your withdrawal" />
+      </Inline>
+    );
+  }
+  return (
+    <Stack gap={1}>
+      <Compose
+        label="Why are you withdrawing your acceptance?"
+        keep="Withdraw acceptance"
+        onKeep={(text) => {
+          s.track("withdraw", s.p.onAct({ kind: "withdraw", text }));
+          setWriting(false);
+        }}
+        onCancel={() => setWriting(false)}
+      />
+      <Text tone="muted">{WITHDRAW_SAID}</Text>
+    </Stack>
+  );
+}
+
+const HOLD_MS = 900;
+const BACK_LABEL: Record<string, string> = { true: "Add another change…", false: "Send back for changes…" };
+
+function AcceptAsk({ s, open, onConfirm, onClose }: { s: Shared; open: boolean; onConfirm: () => void; onClose: () => void }) {
+  const asks = s.said.acceptAsks;
+  return (
+    <Confirm
+      open={open}
+      title={asks.title}
+      confirm={asks.confirm ?? "Accept"}
+      danger={false}
+      holdMs={s.p.confirmHoldMs ?? HOLD_MS}
+      onConfirm={onConfirm}
+      onClose={onClose}
+    >
+      {asks.body}
+    </Confirm>
+  );
+}
+
 function Decision({ s }: { s: Shared }) {
   const [asking, setAsking] = useState(false);
   const [writing, setWriting] = useState(false);
-  const accept = () => s.track("accept", s.p.onAct({ kind: "accept", unshown: s.said.unshown }));
-  const asks = s.said.acceptAsks;
+  const accept = () => s.track("accept", s.p.onAct({ kind: "accept", unshown: s.said.unshown, confirm: acceptConfirm(s.p.view) }));
   const can = s.said.can;
   return (
     <>
       {can.accept ? null : <Outcome s={s} />}
+      <Withdraw s={s} />
       <Inline gap={2}>
         {can.accept ? (
-          <Button kind="primary" onClick={() => (asks ? setAsking(true) : accept())}>
-            Accept the feature
-          </Button>
+          <>
+            <Button kind="primary" onClick={() => setAsking(true)}>
+              Accept the feature…
+            </Button>
+            <Receipt receipt={s.receipts.accept} what="your acceptance" />
+          </>
         ) : null}
-        {can.comment && !writing ? (
-          <Button onClick={() => setWriting(true)}>{s.said.can.sendBack ? "Add another change…" : "Send back for changes…"}</Button>
-        ) : null}
-        {can.accept ? <Receipt receipt={s.receipts.accept} what="your acceptance" /> : null}
+        {can.comment && !writing ? <Button onClick={() => setWriting(true)}>{BACK_LABEL[String(can.sendBack)]}</Button> : null}
       </Inline>
       {can.accept ? <Text tone="muted">{s.said.acceptSaid}</Text> : null}
       {writing ? <SendBack s={s} onDone={() => setWriting(false)} /> : null}
-      <Confirm open={asking} title={asks?.title ?? ""} confirm="Accept" danger={false} onConfirm={accept} onClose={() => setAsking(false)}>
-        {asks?.body}
-      </Confirm>
+      <AcceptAsk s={s} open={asking} onConfirm={accept} onClose={() => setAsking(false)} />
     </>
   );
 }
