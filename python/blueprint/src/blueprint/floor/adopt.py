@@ -8,9 +8,10 @@ from typing import TYPE_CHECKING
 
 from blueprint import code_files, floor, parts_folder
 from blueprint.config_at import read_jsonc
-from blueprint.floor import javascript
 from blueprint.model_walk import toml_table
-from blueprint.tools import floor_biome, floor_pyrefly, floor_ruff, floor_tsc
+from blueprint.stacks.node.floor import javascript
+from blueprint.stacks.node.tools import floor_biome, floor_tsc
+from blueprint.tools import floor_pyrefly, floor_ruff
 
 if TYPE_CHECKING:
     from collections.abc import Callable

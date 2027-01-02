@@ -426,7 +426,7 @@ def _profile_row(stack: str, prof: StackProfile | None, origin: str = "") -> Sub
     "each stack's tool for each role, from its profile, is set up and run by `just check`",
     layer="stack",
     version=6,
-    fix="blueprint.fixes.c8_coverage:c8_for_a_test_script",
+    fix="blueprint.stacks.node.fixes.c8_coverage:c8_for_a_test_script",
     fix_rows=("stack.node.coverage",),
 )
 def roles(ctx: Context) -> list[Sub]:

@@ -5,15 +5,16 @@ import shlex
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from blueprint import gate_graph, node_openapi, node_output_evidence, snippets
+from blueprint import gate_graph, snippets
 from blueprint.model import Finding, FixedBy, failing
 from blueprint.parts_folder import FOLDER
 from blueprint.profile import load_state, python_stack_folder
 from blueprint.projects import has_sources, roots
-from blueprint.tools import biome as biome_tool
+from blueprint.stacks.node import node_openapi, node_output_evidence
+from blueprint.stacks.node.tools import biome as biome_tool
+from blueprint.stacks.node.tools import knip as knip_tool
+from blueprint.stacks.node.tools import typescript as typescript_tool
 from blueprint.tools import codespell as codespell_tool
-from blueprint.tools import knip as knip_tool
-from blueprint.tools import typescript as typescript_tool
 from blueprint.tools import typos as typos_tool
 
 LOCKFILE = "pnpm-lock.yaml"
@@ -35,7 +36,7 @@ SLOTS = ("lint", "spell", "types", "deps", "arch", "test", "dep-audit")
 RELEASE_ONLY = ("test-all",)
 INPUT_STEPS = tuple(f"ui-{slot}" for slot in SLOTS)
 NODE_PART = f"{FOLDER}/node.just"
-_INSTALL_FUNCTION = Path(__file__).resolve().parent / "data" / "node-install"
+_INSTALL_FUNCTION = Path(__file__).resolve().parent / "stacks" / "node" / "data" / "node-install"
 
 
 @dataclass(frozen=True)

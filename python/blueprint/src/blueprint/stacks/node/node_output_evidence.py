@@ -8,10 +8,11 @@ from dataclasses import dataclass, replace
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint import config, node_output_candidates, toml_spans
+from blueprint import config, toml_spans
 from blueprint.config_at import git_lines
 from blueprint.profile import load_state
-from blueprint.tools import node_commands
+from blueprint.stacks.node import node_output_candidates
+from blueprint.stacks.node.tools import node_commands
 
 if TYPE_CHECKING:
     from pathlib import Path

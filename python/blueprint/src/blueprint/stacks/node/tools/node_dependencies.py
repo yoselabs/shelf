@@ -7,7 +7,7 @@ from typing import TYPE_CHECKING
 
 from blueprint import toml_spans
 from blueprint.model_walk import toml_table
-from blueprint.tools import floor_biome, node_commands
+from blueprint.stacks.node.tools import floor_biome, node_commands
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

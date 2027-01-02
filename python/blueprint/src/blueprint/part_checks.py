@@ -9,7 +9,7 @@ from blueprint import gate_test, node_gate, projects, python_gate
 from blueprint.engine import ownership
 from blueprint.model_walk import walk_cache
 from blueprint.profile import load_state, python_stack_folder
-from blueprint.tools import node_commands as node_tool
+from blueprint.stacks.node.tools import node_commands as node_tool
 from blueprint.tools import uv as uv_tool
 
 if TYPE_CHECKING:

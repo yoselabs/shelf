@@ -19,8 +19,8 @@ from blueprint.config_at import files_under, reaches, read_jsonc
 from blueprint.floor import replaced
 from blueprint.model_walk import as_list, toml_table
 from blueprint.names import canonical_name
-from blueprint.tools import biome as biome_tool
-from blueprint.tools import node_commands
+from blueprint.stacks.node.tools import biome as biome_tool
+from blueprint.stacks.node.tools import node_commands
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping

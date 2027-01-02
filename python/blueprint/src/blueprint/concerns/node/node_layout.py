@@ -4,7 +4,8 @@ import json
 from typing import TYPE_CHECKING
 
 from blueprint import stack_seam
-from blueprint.tools import container_starters, floor_biome, floor_tsc, node_dependencies
+from blueprint.stacks.node.tools import floor_biome, floor_tsc, node_dependencies
+from blueprint.tools import container_starters
 
 if TYPE_CHECKING:
     from blueprint.model import Context

@@ -15,23 +15,13 @@ from blueprint.config_at import read_jsonc
 from blueprint.floor import adopt, replaced
 from blueprint.model import Context
 from blueprint.profile import detect, load_state
+from blueprint.stacks.node import node_lint
 from hypothesis import given
 from hypothesis import strategies as st
 from python.blueprint.tests.test_rule_floor import js_consumer, real_biome
 from stream_proc.testing import popen_from_run
 
-from blueprint import (
-    adoption_moves,
-    code_files,
-    comment_ban,
-    comment_sources,
-    findings,
-    floor,
-    floor_adoption,
-    floor_pins,
-    node_lint,
-    shelf_sources,
-)
+from blueprint import adoption_moves, code_files, comment_ban, comment_sources, findings, floor, floor_adoption, floor_pins, shelf_sources
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo

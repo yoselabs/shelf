@@ -20,7 +20,6 @@ from blueprint import (
     image_apply,
     init,
     mise_trust,
-    node_output_evidence,
     owner_rows,
     pinned_render,
     plan,
@@ -41,6 +40,7 @@ from blueprint.profile import detect, load_state
 from blueprint.rendered_header import LEGACY_PART
 from blueprint.runner import run as audit_run
 from blueprint.runner import run_audit
+from blueprint.stacks.node import node_output_evidence
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence

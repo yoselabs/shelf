@@ -8,8 +8,8 @@ from pathlib import Path
 from blueprint import sample_data, shell_tests
 from blueprint.model_walk import dockerfiles, python_folder, walk, walk_memo
 from blueprint.projects import fixture_roots, python_tool_only, roots
+from blueprint.stacks.node.tools import typescript as typescript_tool
 from blueprint.tools import pin_project
-from blueprint.tools import typescript as typescript_tool
 from blueprint.tools import uv as uv_tool
 
 COMPOSE_FILES = ("compose.yml", "compose.yaml", "docker-compose.yml", "docker-compose.yaml")

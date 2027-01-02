@@ -2,9 +2,10 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from blueprint import code_files, node_build_outputs, node_gate, projects
+from blueprint import code_files, node_gate, projects
 from blueprint.model import Context, Finding, FixedBy, failing, not_applicable, passing
 from blueprint.profile import Module, detected_stack_roots, load_state
+from blueprint.stacks.node import node_build_outputs
 
 if TYPE_CHECKING:
     from pathlib import Path

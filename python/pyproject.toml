@@ -997,6 +997,15 @@ type = "forbidden"
 broken_contract_guidance = "An internal blueprint layering rule (C5, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
 source_modules = [
     "blueprint.tools",
+    "blueprint.stacks.node.tools.biome",
+    "blueprint.stacks.node.tools.floor_biome",
+    "blueprint.stacks.node.tools.floor_tsc",
+    "blueprint.stacks.node.tools.knip",
+    "blueprint.stacks.node.tools.node_commands",
+    "blueprint.stacks.node.tools.node_dependencies",
+    "blueprint.stacks.node.tools.typescript",
+    "blueprint.stacks.node.tools.typescript_config",
+    "blueprint.stacks.node.tools.typescript_gate",
 ]
 forbidden_modules = [
     "blueprint.gate_py",
@@ -1016,7 +1025,7 @@ forbidden_modules = [
     "blueprint.node_gate",
     "blueprint.node_test",
     "blueprint.node_audit",
-    "blueprint.biome_format",
+    "blueprint.stacks.node.biome_format",
     "blueprint.secret_scan",
     "blueprint.guard",
     "blueprint.guard_args",
@@ -1099,10 +1108,10 @@ forbidden_modules = [
 ]
 allow_indirect_imports = true
 ignore_imports = [
-    "blueprint.tools.biome -> blueprint.config_at",
+    "blueprint.stacks.node.tools.biome -> blueprint.config_at",
     "blueprint.tools.pyrefly -> blueprint.config_at",
     "blueprint.tools.ruff -> blueprint.config_at",
-    "blueprint.tools.typescript -> blueprint.config_at",
+    "blueprint.stacks.node.tools.typescript -> blueprint.config_at",
 ]
 
 # C6 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 5 edge(s); it will shrink as refactor R2 (owner_card, snippets, gate_graph, parts_folder move to the kernel).
@@ -1128,7 +1137,7 @@ source_modules = [
     "blueprint.node_gate",
     "blueprint.node_test",
     "blueprint.node_audit",
-    "blueprint.biome_format",
+    "blueprint.stacks.node.biome_format",
     "blueprint.secret_scan",
     "blueprint.guard",
     "blueprint.guard_args",
@@ -1452,7 +1461,7 @@ forbidden_modules = [
     "blueprint.node_gate",
     "blueprint.node_test",
     "blueprint.node_audit",
-    "blueprint.biome_format",
+    "blueprint.stacks.node.biome_format",
 ]
 allow_indirect_imports = true
 ignore_imports = [
@@ -1468,7 +1477,7 @@ source_modules = [
     "blueprint.node_gate",
     "blueprint.node_test",
     "blueprint.node_audit",
-    "blueprint.biome_format",
+    "blueprint.stacks.node.biome_format",
 ]
 forbidden_modules = [
     "blueprint.gate_py",

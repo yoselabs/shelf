@@ -3,10 +3,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from blueprint import node_gate, node_output_evidence, projects
+from blueprint import node_gate, projects
 from blueprint.config_at import files_under
 from blueprint.model_walk import walk_memo
 from blueprint.profile import load_state
+from blueprint.stacks.node import node_output_evidence
 from blueprint.tools.languages import ENDINGS, NODE, PYTHON
 
 if TYPE_CHECKING:

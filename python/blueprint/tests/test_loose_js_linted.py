@@ -8,8 +8,9 @@ from typing import TYPE_CHECKING
 from blueprint.concerns.mise import tool_pins
 from blueprint.model import Context
 from blueprint.profile import detect, load_state
+from blueprint.stacks.node import gate_js
 
-from blueprint import gate_js, render
+from blueprint import render
 
 if TYPE_CHECKING:
     from pathlib import Path

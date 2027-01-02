@@ -11,8 +11,9 @@ import pytest
 from any_proc.testing import runnable_tool
 from blueprint.model import Verdict
 from blueprint.runner import run_audit
+from blueprint.stacks.node import gate_js
 
-from blueprint import floor_adoption, gate_js, init, node_gate, render
+from blueprint import floor_adoption, init, node_gate, render
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo

@@ -6,9 +6,10 @@ import tomllib
 from typing import TYPE_CHECKING
 
 import pytest
+from blueprint.stacks.node import node_openapi
 from stream_proc.testing import popen_from_run
 
-from blueprint import node_openapi, render
+from blueprint import render
 
 if TYPE_CHECKING:
     from pathlib import Path

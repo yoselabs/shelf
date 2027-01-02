@@ -20,7 +20,6 @@ from blueprint import (
     init_pins,
     install_process,
     node_gate,
-    node_output_evidence,
     parts_folder,
     pinned_render,
     preset,
@@ -42,6 +41,7 @@ from blueprint.model_walk import walk_cache
 from blueprint.profile import detect, load_state
 from blueprint.protected import APPROVED_ENV
 from blueprint.stack_manifests import python_stack_folder
+from blueprint.stacks.node import node_output_evidence
 from blueprint.tools import mise as mise_tool
 from blueprint.tools import pin_project
 from blueprint.tools import ruff as ruff_tool

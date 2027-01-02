@@ -8,16 +8,17 @@ from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint import gate_py, node_build_outputs, sample_data, typescript_programs
+from blueprint import gate_py, sample_data
 from blueprint.config_at import GIT_TIMEOUT, as_table, files_under, grep, norm, reaches, read_toml
 from blueprint.exemption import Shape
 from blueprint.model_walk import python_folder, walk
 from blueprint.profile import load_state
 from blueprint.projects import fixture_roots
+from blueprint.stacks.node import node_build_outputs, typescript_programs
+from blueprint.stacks.node.tools.typescript_config import SUFFIXES
 from blueprint.tools import At, Hider, Tool, serving
 from blueprint.tools import pyrefly as pyrefly_tool
 from blueprint.tools import ruff as ruff_tool
-from blueprint.tools.typescript_config import SUFFIXES
 
 if TYPE_CHECKING:
     from datetime import date

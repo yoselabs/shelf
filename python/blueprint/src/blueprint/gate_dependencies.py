@@ -14,7 +14,8 @@ from blueprint.model_walk import walk
 from blueprint.profile import detect, load_state
 from blueprint.release_inventory import Inventory
 from blueprint.stack_manifests import python_stack_folder
-from blueprint.tools import node_dependencies, pin_project, python_dependencies
+from blueprint.stacks.node.tools import node_dependencies
+from blueprint.tools import pin_project, python_dependencies
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

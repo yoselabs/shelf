@@ -5,7 +5,7 @@ import shlex
 from typing import TYPE_CHECKING
 
 from blueprint import code_files, node_gate
-from blueprint.tools import biome as biome_tool
+from blueprint.stacks.node.tools import biome as biome_tool
 
 if TYPE_CHECKING:
     from blueprint.model import Context

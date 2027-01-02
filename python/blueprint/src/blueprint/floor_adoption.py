@@ -25,10 +25,7 @@ from blueprint import (
     findings_baseline,
     floor,
     floor_pins,
-    gate_js,
-    node_coverage,
     node_gate,
-    node_lint,
     parts_folder,
     pinned_render,
     python_cleanup,
@@ -40,12 +37,15 @@ from blueprint.concerns.gate import gate_input_names, gate_inputs, gate_ratchets
 from blueprint.concerns.layout import structure
 from blueprint.concerns.python import marker_contracts, python_layout
 from blueprint.config_at import git_lines
-from blueprint.floor import adopt, javascript, replaced
+from blueprint.floor import adopt, replaced
 from blueprint.model import Context
 from blueprint.names import canonical_name
 from blueprint.profile import detect, load_state
-from blueprint.tools import biome as biome_tool
-from blueprint.tools import floor_ruff, node_commands
+from blueprint.stacks.node import gate_js, node_coverage, node_lint
+from blueprint.stacks.node.floor import javascript
+from blueprint.stacks.node.tools import biome as biome_tool
+from blueprint.stacks.node.tools import node_commands
+from blueprint.tools import floor_ruff
 from blueprint.tools import ruff as ruff_tool
 
 if TYPE_CHECKING:

@@ -9,11 +9,12 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint.model import Verdict
 from blueprint.runner import run, run_audit
+from blueprint.stacks.node import typescript_programs
 from hypothesis import given
 from hypothesis import strategies as st
 from python.blueprint.tests.apply_plan_support import audit_checks, fake_the_cli_tools
 
-from blueprint import adoption_moves, allow_cleanup, grants, hidden_files, render, status, typescript_programs
+from blueprint import adoption_moves, allow_cleanup, grants, hidden_files, render, status
 
 if TYPE_CHECKING:
     from pathlib import Path

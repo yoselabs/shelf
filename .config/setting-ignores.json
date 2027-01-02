@@ -108,16 +108,16 @@
   "setting:importlinter.ignore-imports=blueprint.coverage_lint%20->%20blueprint.node_gate python/pyproject.toml": 1,
   "setting:importlinter.ignore-imports=blueprint.coverage_lint%20->%20blueprint.owner_card python/pyproject.toml": 1,
   "setting:importlinter.ignore-imports=blueprint.import_sort%20->%20blueprint.owner_card python/pyproject.toml": 1,
-  "setting:importlinter.ignore-imports=blueprint.node_audit%20->%20blueprint.dep_audit python/pyproject.toml": 1,
   "setting:importlinter.ignore-imports=blueprint.node_gate%20->%20blueprint.gate_graph python/pyproject.toml": 1,
   "setting:importlinter.ignore-imports=blueprint.node_gate%20->%20blueprint.parts_folder python/pyproject.toml": 1,
   "setting:importlinter.ignore-imports=blueprint.node_gate%20->%20blueprint.snippets python/pyproject.toml": 1,
   "setting:importlinter.ignore-imports=blueprint.report%20->%20blueprint.parts_folder python/pyproject.toml": 1,
   "setting:importlinter.ignore-imports=blueprint.runner%20->%20blueprint.agents_block python/pyproject.toml": 1,
   "setting:importlinter.ignore-imports=blueprint.runner%20->%20blueprint.agents_docs python/pyproject.toml": 1,
+  "setting:importlinter.ignore-imports=blueprint.node_audit%20->%20blueprint.dep_audit python/pyproject.toml": 1,
+  "setting:importlinter.ignore-imports=blueprint.stacks.node.tools.biome%20->%20blueprint.config_at python/pyproject.toml": 1,
+  "setting:importlinter.ignore-imports=blueprint.stacks.node.tools.typescript%20->%20blueprint.config_at python/pyproject.toml": 1,
   "setting:importlinter.ignore-imports=blueprint.testing%20->%20blueprint.__main__ python/pyproject.toml": 1,
-  "setting:importlinter.ignore-imports=blueprint.tools.biome%20->%20blueprint.config_at python/pyproject.toml": 1,
   "setting:importlinter.ignore-imports=blueprint.tools.pyrefly%20->%20blueprint.config_at python/pyproject.toml": 1,
-  "setting:importlinter.ignore-imports=blueprint.tools.ruff%20->%20blueprint.config_at python/pyproject.toml": 1,
-  "setting:importlinter.ignore-imports=blueprint.tools.typescript%20->%20blueprint.config_at python/pyproject.toml": 1
+  "setting:importlinter.ignore-imports=blueprint.tools.ruff%20->%20blueprint.config_at python/pyproject.toml": 1
 }

@@ -9,7 +9,7 @@ from blueprint import code_files, parts_folder
 from blueprint.config_at import read_jsonc
 from blueprint.floor.judge import Judge, fixtures, one_file, paths, toml_file, under
 from blueprint.model_walk import toml_table
-from blueprint.tools import biome, floor_biome, floor_tsc
+from blueprint.stacks.node.tools import biome, floor_biome, floor_tsc
 
 if TYPE_CHECKING:
     from collections.abc import Sequence

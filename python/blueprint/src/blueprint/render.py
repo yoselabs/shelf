@@ -16,7 +16,6 @@ from blueprint import (
     floor,
     gate_graph,
     gate_inputs,
-    gate_js,
     gate_member,
     gate_py,
     guards_gate,
@@ -41,6 +40,7 @@ from blueprint.gate_graph import JUSTFILES
 from blueprint.gate_step import Part, Step
 from blueprint.model import walk_cache
 from blueprint.profile import detect_stacks, load_state, python_stack_folder
+from blueprint.stacks.node import gate_js
 from blueprint.tools import importlinter as importlinter_tool
 
 FOLDER = parts_folder.FOLDER
@@ -218,7 +218,12 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
     ):
         rendered[INPUTS_PART] = inputs
     for name, _ in stacks:
-        text = shell_tests.template(repo, name, (_TEMPLATES / f"{name}.just").read_text(), load_state(repo).skip)
+        text = shell_tests.template(
+            repo,
+            name,
+            ((_TEMPLATES.parent / "stacks/node/just" if name == "js" else _TEMPLATES) / f"{name}.just").read_text(),
+            load_state(repo).skip,
+        )
         text = gate_py.python_template(text, repo / py_folder)
         rendered[f"{FOLDER}/{name}.just"] = text + (
             "\n" + (_TEMPLATES / "python_arch.just").read_text() if name == "python" and arch else ""

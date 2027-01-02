@@ -5,7 +5,7 @@ from typing import TYPE_CHECKING
 
 from blueprint import escape_scan, node_gate
 from blueprint.parts_folder import FOLDER
-from blueprint.tools import floor_biome, floor_tsc
+from blueprint.stacks.node.tools import floor_biome, floor_tsc
 
 if TYPE_CHECKING:
     from collections.abc import Callable

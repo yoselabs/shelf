@@ -10,9 +10,9 @@ import stream_proc
 from blueprint import code_files, config, coverage_lint, node_gate, ratchet
 from blueprint.concerns.gate import gate_input_names, gate_inputs
 from blueprint.concerns.layout import structure
-from blueprint.floor import javascript
 from blueprint.model import Context, Finding, FixedBy, failing, not_applicable, passing
-from blueprint.tools import biome, node_commands
+from blueprint.stacks.node.floor import javascript
+from blueprint.stacks.node.tools import biome, node_commands
 
 if TYPE_CHECKING:
     from collections.abc import Mapping

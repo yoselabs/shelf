@@ -5,9 +5,9 @@ from pathlib import Path
 from blueprint import sample_data
 from blueprint.model import Context, Finding, FixedBy, check, failing, passing, walk
 from blueprint.projects import fixture_roots
-from blueprint.tools import biome as biome_tool
+from blueprint.stacks.node.tools import biome as biome_tool
+from blueprint.stacks.node.tools import knip as knip_tool
 from blueprint.tools import importlinter as importlinter_tool
-from blueprint.tools import knip as knip_tool
 from blueprint.tools.pyrefly import FILE as PYREFLY_FILE
 from blueprint.tools.ruff import CONFIG_FILES as RUFF_CONFIG_FILES
 

@@ -4,7 +4,7 @@ import json
 from textwrap import dedent
 from typing import TYPE_CHECKING
 
-from blueprint.tools import floor_biome, node_dependencies
+from blueprint.stacks.node.tools import floor_biome, node_dependencies
 
 if TYPE_CHECKING:
     from pathlib import Path

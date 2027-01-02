@@ -37,8 +37,8 @@ from pathlib import Path, PurePosixPath
 from gate_runner.inputs import declared
 
 from blueprint import protected
-from blueprint.cli_vitest import spawn
 from blueprint.model_walk import repository_root
+from blueprint.stacks.node.cli_vitest import spawn
 
 SOURCE = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".vue", ".svelte")
 NOTES = (".md", ".txt")

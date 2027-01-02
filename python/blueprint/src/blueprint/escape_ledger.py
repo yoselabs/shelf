@@ -5,22 +5,13 @@ import sys
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
-from blueprint import (
-    approvals,
-    code_files,
-    constructs,
-    escape_scan,
-    ratchet,
-    setting_moves,
-    setting_record,
-    setting_scan,
-    source_paths,
-    typescript_programs,
-)
+from blueprint import approvals, code_files, constructs, escape_scan, ratchet, setting_moves, setting_record, setting_scan, source_paths
 from blueprint.escape_scan import Key
 from blueprint.model_walk import walk_cache
 from blueprint.record_history import History
-from blueprint.tools import floor_biome, floor_pyrefly, floor_ruff, floor_tsc, setting_ignores
+from blueprint.stacks.node import typescript_programs
+from blueprint.stacks.node.tools import floor_biome, floor_tsc
+from blueprint.tools import floor_pyrefly, floor_ruff, setting_ignores
 
 if TYPE_CHECKING:
     from collections import Counter

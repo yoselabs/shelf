@@ -10,13 +10,14 @@ from typing import TYPE_CHECKING
 
 import stream_proc
 
-from blueprint import approvals, code_files, comment_ban, findings, node_gate, node_openapi
+from blueprint import approvals, code_files, comment_ban, findings, node_gate
 from blueprint.design_rules import node_design
-from blueprint.floor import javascript
 from blueprint.floor.judge import paths
 from blueprint.model_walk import walk_cache
-from blueprint.tools import floor_biome, floor_tsc
-from blueprint.tools import typescript as typescript_tool
+from blueprint.stacks.node import node_openapi
+from blueprint.stacks.node.floor import javascript
+from blueprint.stacks.node.tools import floor_biome, floor_tsc
+from blueprint.stacks.node.tools import typescript as typescript_tool
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Sequence

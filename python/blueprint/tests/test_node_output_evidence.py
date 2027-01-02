@@ -9,9 +9,10 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint.config_at import as_table, reaches, read_jsonc, strings
 from blueprint.profile import load_state
+from blueprint.stacks.node import node_lint, node_output_evidence
 from stream_proc.testing import popen_from_run
 
-from blueprint import adoption_moves, code_files, comment_sources, hidden_files, node_lint, node_output_evidence, render
+from blueprint import adoption_moves, code_files, comment_sources, hidden_files, render
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo

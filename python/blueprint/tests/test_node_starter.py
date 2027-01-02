@@ -9,7 +9,7 @@ from any_proc.testing import runnable_tool
 from blueprint.concerns.node import starter
 from blueprint.design_rules import node_design
 from blueprint.parts_folder import FOLDER
-from blueprint.tools import floor_biome
+from blueprint.stacks.node.tools import floor_biome
 
 
 def test_generated_service_passes_design_rules_and_biome(tmp_path: Path) -> None:
@@ -27,7 +27,7 @@ def test_generated_service_passes_design_rules_and_biome(tmp_path: Path) -> None
         target.write_text(text, encoding="utf-8")
     floor = tmp_path / FOLDER / "biome.base.json"
     floor.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(Path(node_design.__file__).parent.parent / "floor" / "biome.base.json", floor)
+    shutil.copyfile(Path(node_design.__file__).parent.parent / "stacks" / "node" / "floor" / "biome.base.json", floor)
     installed = tmp_path / ".config/checks/.venv/lib/tool/package.json"
     installed.parent.mkdir(parents=True)
     installed.write_text('{"generated":true}', encoding="utf-8")

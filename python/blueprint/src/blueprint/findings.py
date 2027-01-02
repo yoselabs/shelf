@@ -9,8 +9,10 @@ from typing import TYPE_CHECKING
 
 import stream_proc
 
-from blueprint import approvals, code_files, comment_sources, escape_ledger, escape_scan, floor, node_coverage, toolchain
-from blueprint.tools import floor_biome, floor_pyrefly, floor_ruff, floor_tsc
+from blueprint import approvals, code_files, comment_sources, escape_ledger, escape_scan, floor, toolchain
+from blueprint.stacks.node import node_coverage
+from blueprint.stacks.node.tools import floor_biome, floor_tsc
+from blueprint.tools import floor_pyrefly, floor_ruff
 from blueprint.tools import ruff as ruff_tool
 
 if TYPE_CHECKING:

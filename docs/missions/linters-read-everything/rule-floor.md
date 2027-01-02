@@ -21,8 +21,8 @@ From the owner:
 | Pyrefly: strict preset, every error kind but six | agent |
 | `SIM105` off: it rewrites `try/except/pass` into `suppress(Exception)`, which no rule flags | agent |
 | Custom rules are AST rules (ast-grep, pinned), run on the `git ls-files` list | agent |
-| Biome 2.6.11 pinned: recommended plus the added rules, each an error, listed in `floor/biome.base.json` | agent |
-| tsc: `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` (`floor/tsc.base.json`) | agent |
+| Biome 2.6.11 pinned: recommended plus the added rules, each an error, listed in `stacks/node/floor/biome.base.json` | agent |
+| tsc: `strict`, `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes` (`stacks/node/floor/tsc.base.json`) | agent |
 | The one override in the base: `noCommonJs` off in `*.cjs` and `*.cts` | agent |
 | `banned-api` entries whose message names the replacement (not built) | agent |
 

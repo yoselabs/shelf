@@ -10,13 +10,14 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint.model import Verdict
 from blueprint.runner import run
+from blueprint.stacks.node import node_lint
 from blueprint.testing import run_cli
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from python.blueprint.tests.apply_plan_support import audit_checks
 from stream_proc.testing import popen_from_run
 
-from blueprint import approvals, findings, floor, floor_adoption, gate_py, node_lint, render
+from blueprint import approvals, findings, floor, floor_adoption, gate_py, render
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo

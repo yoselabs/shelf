@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 from blueprint import hook_config
 from blueprint.concerns.tools import banned
 from blueprint.fix import Fix
-from blueprint.tools import biome as biome_tool
+from blueprint.stacks.node.tools import biome as biome_tool
 
 if TYPE_CHECKING:
     from blueprint.model import Context

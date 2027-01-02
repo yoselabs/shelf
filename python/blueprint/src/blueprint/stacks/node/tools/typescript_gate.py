@@ -7,9 +7,9 @@ from fnmatch import fnmatchcase
 from typing import TYPE_CHECKING, override
 
 from blueprint.model_walk import toml_table as as_table
-from blueprint.tools import floor_tsc
-from blueprint.tools.node_commands import workspace_patterns
-from blueprint.tools.typescript_config import SUFFIXES, joined, parsed
+from blueprint.stacks.node.tools import floor_tsc
+from blueprint.stacks.node.tools.node_commands import workspace_patterns
+from blueprint.stacks.node.tools.typescript_config import SUFFIXES, joined, parsed
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable

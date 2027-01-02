@@ -42,7 +42,6 @@ from blueprint import (
     friction_bead,
     gate_fix,
     gate_hook,
-    gate_js,
     gate_lower,
     gate_member,
     gate_py,
@@ -55,8 +54,6 @@ from blueprint import (
     image_updates,
     import_cycles,
     mise_trust,
-    node_lint,
-    node_openapi,
     owner_yes,
     part_checks,
     preset,
@@ -73,6 +70,7 @@ from blueprint.concerns.layout import structure
 from blueprint.model import REGISTRY, walk_cache
 from blueprint.projects import locate
 from blueprint.runner import run, scoped
+from blueprint.stacks.node import gate_js, node_lint, node_openapi
 
 if TYPE_CHECKING:
     import argparse

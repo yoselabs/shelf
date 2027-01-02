@@ -9,7 +9,7 @@ from typing import TYPE_CHECKING, assert_never
 
 from blueprint import config, projects, sample_data
 from blueprint.config_at import files_under
-from blueprint.tools import node_commands
+from blueprint.stacks.node.tools import node_commands
 
 if TYPE_CHECKING:
     from pathlib import Path

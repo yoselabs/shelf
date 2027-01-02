@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 from blueprint import toml_spans
 from blueprint.model_walk import as_list, toml_table
-from blueprint.tools import biome
+from blueprint.stacks.node.tools import biome
 
 if TYPE_CHECKING:
     from collections.abc import Iterator

@@ -11,6 +11,7 @@ from blueprint.floor.judge import fixtures
 from blueprint.model import Verdict
 from blueprint.projects import discover
 from blueprint.runner import run
+from blueprint.stacks.node import node_lint
 from stream_proc.testing import popen_from_run
 
 from blueprint import (
@@ -21,7 +22,6 @@ from blueprint import (
     gate_shell,
     hidden_files,
     listing,
-    node_lint,
     sample_data,
     sample_imports,
     size,
