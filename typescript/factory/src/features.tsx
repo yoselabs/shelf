@@ -16,6 +16,8 @@ export interface Features {
   tasks?: Record<string, FeatureTask[]> | undefined;
 }
 
+const REFRESH_MS = 30_000;
+
 export function useFeatures(mode: DataMode): Features {
   const [f, setF] = useState<Features>({
     source: featureSource(mode, "pending"),
@@ -25,11 +27,15 @@ export function useFeatures(mode: DataMode): Features {
     if (mode === "demo") {
       return;
     }
-    fetchFeatures()
-      .then((list) =>
-        setF({ source: featureSource(mode, "ok"), cards: list.map(cardOf), tasks: Object.fromEntries(list.map((v) => [v.id, v.tasks])) }),
-      )
-      .catch(() => setF({ source: featureSource(mode, "failed"), cards: [] }));
+    const load = () =>
+      fetchFeatures()
+        .then((list) =>
+          setF({ source: featureSource(mode, "ok"), cards: list.map(cardOf), tasks: Object.fromEntries(list.map((v) => [v.id, v.tasks])) }),
+        )
+        .catch(() => setF((was) => (was.cards.length > 0 ? was : { source: featureSource(mode, "failed"), cards: [] })));
+    void load();
+    const timer = setInterval(load, REFRESH_MS);
+    return () => clearInterval(timer);
   }, [mode]);
   return f;
 }
@@ -194,15 +200,19 @@ function ReviewView({ id, source, onBack }: { id: string | undefined; source: Fe
   );
 }
 
-export function FeaturesTab(props: { view: "features" | "review"; features: Features; goto: (view: string) => void }) {
-  const [id, setId] = useState<string | undefined>();
+export interface FeaturesTabProps {
+  view: "features" | "review";
+  features: Features;
+  id: string | undefined;
+  onOpen: (id: string) => void;
+  onBack: () => void;
+}
+
+export function FeaturesTab(props: FeaturesTabProps) {
   if (props.view === "review") {
-    return <ReviewView id={id} source={props.features.source} onBack={() => props.goto("features")} />;
+    return <ReviewView id={props.id} source={props.features.source} onBack={props.onBack} />;
   }
-  const open = (picked: string) => {
-    setId(picked);
-    props.goto("review");
-  };
+  const open = props.onOpen;
   return (
     <FeatureList
       cards={props.features.cards}

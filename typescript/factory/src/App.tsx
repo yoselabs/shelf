@@ -6,6 +6,7 @@ import { Trials } from "@shelf/ui-compare/Trials";
 import type { HoldQuestion, Lane, RunControl } from "@shelf/ui-contract";
 import { floorCounts, needsYou, type RunCard } from "@shelf/ui-contract";
 import { fmtDur, type RunLine, type Warning, type WarningAction } from "@shelf/ui-contract/briefing";
+import { type FeatureNeed, featureNeeds } from "@shelf/ui-contract/feature";
 import type { GateRun } from "@shelf/ui-contract/gate";
 import { seenStore } from "@shelf/ui-contract/summary";
 import { Floor } from "@shelf/ui-floor/Floor";
@@ -19,7 +20,8 @@ import { Gate } from "@shelf/ui-work/Gate";
 import { NewTask } from "@shelf/ui-work/NewTask";
 import type { Sent } from "@shelf/ui-work/Receipt";
 import { RunHead } from "@shelf/ui-work/RunHead";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { useFeatureAddress } from "./address";
 import { type Data, SampleBanner, Unreachable, useSnapshot } from "./connection";
 import { dayFromSnapshot } from "./dayLive";
 import { type Features, FeaturesTab, useFeatures } from "./features";
@@ -148,7 +150,11 @@ function BriefingView({
   goto,
   notify,
   live,
+  features,
+  onFeature,
 }: {
+  features: FeatureNeed[];
+  onFeature: (id: string) => void;
   day: Day;
   needs: HoldQuestion[];
   onOpen: (id: string, f?: Focus) => void;
@@ -168,6 +174,8 @@ function BriefingView({
       onRetry={live ? retryLive : undefined}
       onUndo={live ? undefined : (pr) => notify(`Undo requested for #${pr}.`)}
       onTrials={() => goto("trials")}
+      features={features}
+      onFeature={onFeature}
     />
   );
 }
@@ -391,7 +399,9 @@ function Workspace({
   onAnswer,
   goto,
   features,
+  feature,
 }: {
+  feature: { id: string | undefined; open: (id: string | undefined) => void };
   features: Features;
   view: string;
   pick?: string | undefined;
@@ -423,6 +433,8 @@ function Workspace({
               notify={notify}
               live={data.live}
               onWarning={onWarning}
+              features={featureNeeds(features.cards)}
+              onFeature={feature.open}
             />
           </Boundary>
         )}
@@ -439,7 +451,9 @@ function Workspace({
             />
           </Boundary>
         )}
-        {(view === "features" || view === "review") && <FeaturesTab view={view} features={features} goto={goto} />}
+        {(view === "features" || view === "review") && (
+          <FeaturesTab view={view} features={features} id={feature.id} onOpen={feature.open} onBack={() => feature.open(undefined)} />
+        )}
         {view === "trials" && (
           <Boundary what="the Trials screen">
             <TrialsView day={day} data={data} onOpen={openRun} />
@@ -477,8 +491,23 @@ const WORK_VIEWS = [
 type WorkView = "floor" | "features" | "review";
 
 function useViews() {
-  const [top, setTop] = useState("home");
-  const [work, setWork] = useState<WorkView>("floor");
+  const [featureId, setFeatureId] = useFeatureAddress();
+  const [top, setTop] = useState(featureId === undefined ? "home" : "work");
+  const [work, setWork] = useState<WorkView>(featureId === undefined ? "floor" : "review");
+  const from = useRef("work");
+  useEffect(() => {
+    if (featureId === undefined) {
+      setWork((was) => (was === "review" ? "features" : was));
+      setTop((was) => (was === "work" ? from.current : was));
+    } else {
+      setWork("review");
+      setTop("work");
+    }
+  }, [featureId]);
+  const open = (id: string | undefined) => {
+    from.current = id === undefined ? "work" : top;
+    setFeatureId(id);
+  };
   const goto = (to: string) => {
     if (to === "floor" || to === "features" || to === "review") {
       setWork(to);
@@ -493,7 +522,7 @@ function useViews() {
   } else if (top === "trials") {
     view = "trials";
   }
-  return { top, setTop, work, setWork, goto, view };
+  return { top, setTop, work, setWork, goto, view, feature: { id: featureId, open } };
 }
 
 const demoQuestion = (demo: Day): HoldQuestion => ({
@@ -588,6 +617,7 @@ function Shell() {
     setAnswers((a) => ({ ...a, [q.id]: answer }));
     notify(`Answered "${answer}". Sample data: nothing was sent.`);
   }
+  const waiting = needs.length + featureNeeds(features.cards).length;
   const onWarning = warningHandler(data, notify, (id, m) => setDismissed((d) => ({ ...d, [id]: m })));
   if (!showApp(mode, conn)) {
     return <Unreachable conn={conn} />;
@@ -605,7 +635,7 @@ function Shell() {
           {TOP.map((t) => (
             <Tabs.Tab key={t.id} className="k-tab" value={t.id}>
               {t.label}
-              {t.id === "home" && needs.length > 0 ? <span className="k-tab-count">{needs.length}</span> : null}
+              {t.id === "home" && waiting > 0 ? <span className="k-tab-count">{waiting}</span> : null}
             </Tabs.Tab>
           ))}
         </Tabs.List>
@@ -625,6 +655,7 @@ function Shell() {
           onAnswer={onAnswer}
           goto={views.goto}
           features={features}
+          feature={views.feature}
         />
       </Tabs.Root>
       <NewTask
