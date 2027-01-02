@@ -65,3 +65,25 @@ test("loading and failure say so instead of showing an empty list", () => {
   act(() => dom.root.render(<Features cards={[]} state="failed" onReview={vi.fn()} />));
   expect(dom.host.textContent).toContain("The factory did not send its features.");
 });
+
+test("a feature the factory cannot read is listed as broken, with the reason folded and nothing to press", () => {
+  const broken = {
+    id: "F-9",
+    title: "",
+    phase: "building" as const,
+    tasks: { total: 0, merged: 0, running: 0, stuck: 0, waiting: 0 },
+    cost: null,
+  };
+  const said = featuresOf([{ ...broken, broken: "spec.json: line 4 is not valid" }]);
+  expect(said.headline).toBe("1 needs you.");
+  expect(said.waiting[0]).toMatchObject({ title: "F-9", line: "Broken: the factory cannot read it", tone: "bad", path: [], review: false });
+  act(() =>
+    dom.root.render(
+      <Features cards={[{ ...broken, title: "Map", broken: "spec.json: line 4 is not valid" }]} state="ready" onReview={vi.fn()} />,
+    ),
+  );
+  expect(dom.host.querySelector(".k-path")).toBeNull();
+  dom.press("Map");
+  expect(dom.host.textContent).toContain("Why");
+  expect([...dom.host.querySelectorAll("button")].some((b) => b.textContent?.includes("Review"))).toBe(false);
+});

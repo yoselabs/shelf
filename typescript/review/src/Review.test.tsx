@@ -343,3 +343,13 @@ test("a stopped merge names the files and offers to try again only when the serv
   expect(dom.host.textContent).toContain("This project is not connected to GitHub");
   expect(dom.host.querySelector(".k-path")).toBeNull();
 });
+
+test("a broken feature shows only that it is broken and why", () => {
+  const onAct = show({ ...ready, state: "broken", broken: "spec.json: line 4 is not valid", can: [] });
+  expect(dom.host.querySelector("h1")?.textContent).toBe("The factory cannot read this feature.");
+  expect(dom.host.textContent).toContain("Broken");
+  expect(labels()).toEqual(["Why"]);
+  dom.press("Why");
+  expect(dom.host.textContent).toContain("spec.json: line 4 is not valid");
+  expect(onAct).not.toHaveBeenCalled();
+});

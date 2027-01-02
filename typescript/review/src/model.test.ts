@@ -1,3 +1,4 @@
+import { cardOf } from "@shelf/ui-contract/feature";
 import type { FeatureView } from "@shelf/ui-contract/review";
 import { expect, test } from "vitest";
 import { codeOf, promiseState, reviewSaid, sendBackBody, type Visit } from "./model";
@@ -297,4 +298,12 @@ test("a promise leads with its plain sentence, keeps the exact wording, and expl
   });
   const old = reviewSaid(reviewFixture, none);
   expect([...old.eyes, ...old.gets].find((r) => r.is === "promise")).toMatchObject({ exact: "", decided: [] });
+});
+
+test("a broken feature becomes a broken card, and an unknown state still makes a card", () => {
+  const view = { ...reviewFixture, state: "broken", broken: "cannot parse", tasks: [], can: [] };
+  expect(cardOf(view)).toMatchObject({ phase: "building", broken: "cannot parse" });
+  expect(cardOf({ ...view, broken: null }).broken).toBe("");
+  expect(cardOf({ ...reviewFixture, state: "some_new_state" })).toMatchObject({ phase: "building" });
+  expect(cardOf({ ...reviewFixture, state: "some_new_state" }).broken).toBeUndefined();
 });

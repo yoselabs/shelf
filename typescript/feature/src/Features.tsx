@@ -2,6 +2,7 @@ import type { FeatureCard } from "@shelf/ui-contract/feature";
 import type { FeatureTask } from "@shelf/ui-contract/review";
 import { Banner, Empty } from "@shelf/ui-kit/Banner";
 import { Button } from "@shelf/ui-kit/Button";
+import { Details } from "@shelf/ui-kit/Details";
 import { Fields } from "@shelf/ui-kit/Facts";
 import { Item, Items } from "@shelf/ui-kit/Item";
 import { Section } from "@shelf/ui-kit/Section";
@@ -37,7 +38,18 @@ const TASK_COLUMNS: Column<Task>[] = [
 
 function Row({ r, onReview }: { r: FeatureRow; onReview: (id: string) => void }) {
   return (
-    <Item title={r.title} line={r.line} tone={r.tone} aside={r.aside} strip={<Steps named steps={r.path} />}>
+    <Item
+      title={r.title}
+      line={r.line}
+      tone={r.tone}
+      aside={r.aside}
+      strip={r.path.length > 0 ? <Steps named steps={r.path} /> : undefined}
+    >
+      {r.broken ? (
+        <Details summary="Why">
+          <Text>{r.broken}</Text>
+        </Details>
+      ) : null}
       {r.review ? (
         <div>
           <Button kind="primary" onClick={() => onReview(r.id)}>

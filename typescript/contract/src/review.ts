@@ -162,6 +162,7 @@ export interface FeatureView {
   published?: Published | undefined;
   publish?: "off" | "on" | undefined;
   landing?: Landing | null | undefined;
+  broken?: string | null | undefined;
 }
 
 export interface Published {

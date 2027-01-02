@@ -12,6 +12,7 @@ export interface FeatureRow {
   aside: string;
   path: { id: string; label: string; state: StepState }[];
   review: boolean;
+  broken?: string | undefined;
   facts: { id: string; label: string; value: string }[];
   tasks: { key: string; title: string; said: string; tone: Tone | undefined }[];
 }
@@ -44,7 +45,8 @@ const TASK_SAID: Record<FeatureTask["state"], string> = {
 const count = (n: number, one: string, many: string): string => `${n} ${n === 1 ? one : many}`;
 const cap = (s: string): string => `${s.charAt(0).toUpperCase()}${s.slice(1)}`;
 
-const waitsForOwner = (c: FeatureCard): boolean => c.phase === "review" || Boolean(c.needs) || c.tasks.stuck > 0;
+const isBroken = (c: FeatureCard): boolean => c.broken !== undefined;
+const waitsForOwner = (c: FeatureCard): boolean => isBroken(c) || c.phase === "review" || Boolean(c.needs) || c.tasks.stuck > 0;
 
 function pathOf(c: FeatureCard): FeatureRow["path"] {
   const at = PHASES.findIndex((p) => p.id === c.phase);
@@ -120,7 +122,25 @@ const TASK_TONE: Partial<Record<FeatureTask["state"], Tone>> = { parked: "bad", 
 
 const shortKey = (feature: string, key: string): string => (key.startsWith(`${feature}/`) ? key.slice(feature.length + 1) : key);
 
+function brokenRow(c: FeatureCard): FeatureRow {
+  return {
+    id: c.id,
+    title: c.title || c.id,
+    line: "Broken: the factory cannot read it",
+    tone: "bad",
+    aside: "",
+    path: [],
+    review: false,
+    broken: c.broken ?? "",
+    facts: [{ id: "id", label: "Feature", value: c.id }],
+    tasks: [],
+  };
+}
+
 function rowOf(c: FeatureCard, tasks: FeatureTask[]): FeatureRow {
+  if (isBroken(c)) {
+    return brokenRow(c);
+  }
   return {
     id: c.id,
     title: c.title,
@@ -135,15 +155,15 @@ function rowOf(c: FeatureCard, tasks: FeatureTask[]): FeatureRow {
 }
 
 const ORDER = (c: FeatureCard): number => {
-  if (c.phase === "review") {
+  if (c.phase === "review" && !isBroken(c)) {
     return 0;
   }
-  return c.tasks.stuck > 0 ? 2 : 1;
+  return c.tasks.stuck > 0 || isBroken(c) ? 2 : 1;
 };
 
 function headlineOf(cards: FeatureCard[]): string {
-  const review = cards.filter((c) => c.phase === "review").length;
-  const other = cards.filter((c) => c.phase !== "review" && c.phase !== "merged" && waitsForOwner(c)).length;
+  const review = cards.filter((c) => c.phase === "review" && !isBroken(c)).length;
+  const other = cards.filter((c) => (c.phase !== "review" || isBroken(c)) && c.phase !== "merged" && waitsForOwner(c)).length;
   if (review + other === 0) {
     return cards.length === 0 ? "No features yet." : "No feature needs you.";
   }
