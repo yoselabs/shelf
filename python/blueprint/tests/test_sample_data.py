@@ -328,7 +328,7 @@ def _node_output(
         diagnostics += [{"category": "lint/test", "message": "bad", "location": {"path": path}} for path in targets]
         return subprocess.CompletedProcess(argv, 1, json.dumps({"diagnostics": diagnostics}), "")
     if judge == "tsc":
-        assert argv == ["pnpm", "exec", "tsc", "--noEmit", "--pretty", "false"]
+        assert argv == ["pnpm", "exec", "tsc", "--noEmit", "--pretty", "false", "--project", str(where / "tsconfig.json")]
         targets = [str(p.relative_to(where)) for p in (frozen, real) if p.exists()]
     elif "-p" in argv:
         config = json.loads(Path(argv[argv.index("-p") + 1]).read_text(encoding="utf-8"))
@@ -392,7 +392,7 @@ def test_node_judges_skip_frozen_evidence(
     assert check()
 
 
-def _unchanged_commands(*, configured: bool) -> dict[str, list[str]]:
+def _unchanged_commands(where: Path, *, configured: bool) -> dict[str, list[str]]:
     spell_targets = ["src", "README.md"] if configured else ["."]
     return {
         "spell": [sys.executable, "-m", "codespell_lib", *spell_targets],
@@ -406,7 +406,7 @@ def _unchanged_commands(*, configured: bool) -> dict[str, list[str]]:
         ],
         "deptry": ["deptry", ".", "--ignore", "DEP003"],
         "biome": ["pnpm", "exec", "biome", "ci", "--colors=off", "--reporter=json", "--max-diagnostics=none", "."],
-        "tsc": ["pnpm", "exec", "tsc", "--noEmit", "--pretty", "false"],
+        "tsc": ["pnpm", "exec", "tsc", "--noEmit", "--pretty", "false", "--project", str(where / "tsconfig.json")],
     }
 
 
@@ -423,6 +423,7 @@ def test_without_frozen_inputs_tool_commands_are_unchanged(
     repo.write(f"{folder}/package.json", '{"name":"app"}')
     repo.write(f"{folder}/src/app.py", "value = 1\n")
     repo.write(f"{folder}/src/app.ts", "export const value = 1;\n")
+    repo.write(f"{folder}/tsconfig.json", '{"compilerOptions":{"strict":true}}')
     repo.write(f"{folder}/README.md", "spelling\n")
     if folder != ".":
         repo.write("tests/fixtures/outside.md", "bad\n")
@@ -458,4 +459,4 @@ def test_without_frozen_inputs_tool_commands_are_unchanged(
         "tsc": lambda: node_lint.tsc(repo.root, where).failed,
     }
     assert not checks[judge]()
-    assert commands == [_unchanged_commands(configured=configured)[judge]]
+    assert commands == [_unchanged_commands(where, configured=configured)[judge]]

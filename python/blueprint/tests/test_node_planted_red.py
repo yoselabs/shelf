@@ -78,6 +78,14 @@ _PLANTED = {
 @pytest.mark.parametrize("planted", sorted(_PLANTED))
 def test_each_planted_defect_turns_its_node_row_red(repo: Repo, planted: str) -> None:
     _green(repo)
+    if planted == "dependencies":
+        repo.declare_module(".")
+        repo.write("justfile", "check: ui-deps\n\nui-deps:\n    knip\n")
+        assert _rows(repo)["stack.node.obligation.unused-code"] == Verdict.PASSING
     _PLANTED[planted](repo)
+    if planted == "dependencies":
+        rows = run(repo.root, concern="stack", env=repo.env).rows
+        assert [(row.project, row.verdict) for row in rows if row.id == "stack.node.obligation.unused-code"] == [(".", Verdict.FAILING)]
+        return
     role = planted.removesuffix("-in-the-gate")
     assert _rows(repo)[f"stack.node.{role}"] in _NOT_PASSING
