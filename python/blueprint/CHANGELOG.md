@@ -2,6 +2,9 @@
 
 ## 0.57.4
 
+- Judge declared Node parts without an owning package manifest by embedded-script lint coverage through both gate forms. Package-owned parts retain all six obligations. Store detected-part build claims as project-scoped generated outputs while continuing to read existing module build claims.
+- Keep Knip workspace configuration at its native level, start architecture graphs from source files, and resolve coverage includes relative to the effective Vitest root so each part's floor measures its sources.
+
 ## 0.57.3
 
 - `stack.inline-escapes` now passes and lists generated dependency-cruiser rules in `forbidden`, `allowed` and `required` arrays in its evidence and run notices. Other unread code still reads "not checked"; settings and approval problems still fail with all unread-code notes. Row version: 2.

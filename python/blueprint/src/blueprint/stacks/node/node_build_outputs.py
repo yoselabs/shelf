@@ -5,15 +5,14 @@ from typing import TYPE_CHECKING
 
 from blueprint.config_at import files_under
 from blueprint.model_walk import walk_memo
+from blueprint.module_decl import Module
 from blueprint.profile import load_state
-from blueprint.stacks.node import node_gate, node_output_evidence
+from blueprint.stacks.node import build_claims, node_gate, node_output_evidence
 from blueprint.stacks.node.part_scope import configured_parts
 from blueprint.tools.languages import ENDINGS, NODE, PYTHON
 
 if TYPE_CHECKING:
     from pathlib import Path
-
-    from blueprint.module_decl import Module
 
 
 @dataclass(frozen=True)
@@ -67,7 +66,7 @@ def _node_output_proof(repo: Path) -> _OutputProof:
     known = None if memo is None else memo.get(("output-proof", repo))
     if isinstance(known, _OutputProof):
         return known
-    modules = [m for m in load_state(repo).modules if m.build]
+    modules = declarations(repo)
     folders = {part.folder for part in configured_parts(repo)} if modules else set()
     planned = {p.folder: p for p in node_gate.plans(repo)} if modules else {}
     problems = {m.path: reason for m in modules if (reason := _node_output_problem(repo, m, folders, planned.get(m.path))) is not None}
@@ -76,6 +75,10 @@ def _node_output_proof(repo: Path) -> _OutputProof:
     if memo is not None:
         memo["output-proof", repo] = proof
     return proof
+
+
+def declarations(repo: Path) -> tuple[Module, ...]:
+    return tuple(Module(folder, "node", build=output) for folder, output in build_claims.claims(repo).items())
 
 
 def problem(repo: Path, module: Module) -> str | None:

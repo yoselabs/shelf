@@ -96,7 +96,7 @@ export default async function(env) {{
  exclude: [...(test.exclude ?? ['**/node_modules/**','**/.git/**']), ...excluded],
  coverage: {{...test.coverage,
  ...{json.dumps({"enabled": False} if mode != "all" else {})},
- include: {json.dumps([str(repo / path) for path in sources])},
+ include: {json.dumps([str(repo / path) for path in sources])}.map(path => relative(root, path)),
  reportsDirectory: {json.dumps(str(cache / "coverage"))}}}}}}};
 }}
 """

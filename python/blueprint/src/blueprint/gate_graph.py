@@ -27,7 +27,7 @@ SCRIPT_INTERPRETER_DECLARED = re.compile(r"^set\s+script-interpreter\s*:=", re.M
 SHELL_SHEBANG = re.compile(r"^#!.*\b(?:ba|da|k)?sh\b")
 
 HOOK_RUN = re.compile(r"\b(?:pre-commit|prek)\s+(?:(?:-c|--config)[= ]\S+\s+)?run\b")
-_JUST_CALL = re.compile(r"\bjust\s+(?:--?[\w-]+(?:=\S+)?\s+)*([A-Za-z_][\w-]*)")
+_JUST_CALL = re.compile(r"(?:^|[;&|])\s*@?just\s+(?:--?[\w-]+(?:=\S+)?\s+)*([A-Za-z_][\w-]*)", re.MULTILINE)
 
 
 @dataclass(frozen=True)
@@ -49,6 +49,7 @@ class Recipe:
     attributes: tuple[object, ...] = ()
     doc: str = ""
     interpreter: str = "sh"
+    calls: tuple[tuple[str, tuple[object, ...]], ...] = ()
 
     @property
     def patterns(self) -> dict[str, str]:
@@ -204,7 +205,7 @@ def _just(ctx: Context, name: str, text: str, modules: dict[str, str]) -> Gate:
             for arg in as_list(dep.get("arguments"))
             if isinstance(arg, str) and (found := next((n for n in (prefix + arg, arg) if n in known), None))
         ]
-        names += [found for m in _JUST_CALL.findall(body) if (found := next((n for n in (prefix + m, m) if n in known), None))]
+        names += [found for m in _JUST_CALL.findall(executable(body)) if (found := next((n for n in (prefix + m, m) if n in known), None))]
         recipes[full] = Recipe(
             tuple(dict.fromkeys(names)),
             body,
@@ -213,6 +214,7 @@ def _just(ctx: Context, name: str, text: str, modules: dict[str, str]) -> Gate:
             attributes=tuple(as_tables(recipe.get("attributes"))),
             doc=str(recipe.get("doc") or ""),
             interpreter=interpreter,
+            calls=tuple((prefix + str(dep["recipe"]), tuple(as_list(dep.get("arguments")))) for dep in dependencies),
         )
     check = toml_table(toml_table(graph.get("recipes")).get("check"))
     stepped = tuple(

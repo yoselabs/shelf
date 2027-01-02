@@ -12,7 +12,7 @@ from blueprint import config, toml_spans
 from blueprint.config_at import git_lines
 from blueprint.engine import ownership
 from blueprint.profile import load_state
-from blueprint.stacks.node import node_output_candidates
+from blueprint.stacks.node import build_claims, node_output_candidates
 from blueprint.stacks.node.part_scope import configured_parts
 from blueprint.stacks.node.tools import node_commands
 
@@ -139,7 +139,7 @@ def proved(repo: Path) -> tuple[str, ...]:
 
 
 def pending(repo: Path) -> tuple[Evidence, ...]:
-    held = {m.path: m.build for m in load_state(repo).modules if m.stack == node_commands.LANGUAGE}
+    held = build_claims.claims(repo)
     candidates = [e for e in discover(repo) if not e.problem and not held.get(e.module) and e.output not in held.values()]
     unique = {e.module: e for e in candidates if len({c.output for c in candidates if c.module == e.module}) == 1}
     return tuple(unique.values())

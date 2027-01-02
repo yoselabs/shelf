@@ -7,8 +7,10 @@ from typing import TYPE_CHECKING
 
 import stream_proc
 
+from blueprint import code_files
 from blueprint.engine import ownership
 from blueprint.model_walk import walk_cache
+from blueprint.stacks.node.design_rules.node_sources import is_config
 from blueprint.stacks.node.job_configs import knip_config
 from blueprint.stacks.node.part_scope import configured_parts, part_at
 from blueprint.stacks.node.settings import resolve_settings
@@ -31,6 +33,14 @@ class JobResult:
 
 def _execute_node_job(argv: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
     return stream_proc.completed_text(argv, cwd=cwd, capture_output=True, check=False, timeout=3600)
+
+
+def _architecture_inputs(repo: Path, base: Path) -> list[str]:
+    files = code_files.listed(repo, code_files.NODE)
+    if files is None:
+        message = "architecture: git cannot list the files of this repository"
+        raise ValueError(message)
+    return [str(repo / file) for file in code_files.authored(files, repo) if (repo / file).is_relative_to(base) and not is_config(file)]
 
 
 def _node_job_issues(job: str, text: str) -> list[tuple[str, str, bool]]:
@@ -92,7 +102,16 @@ def run_job(
         try:
             if job == "architecture":
                 cwd = repo / config.base
-                argv = ["pnpm", "exec", "depcruise", str(base), "--config", str(repo / config.path), "--output-type", "json"]
+                argv = [
+                    "pnpm",
+                    "exec",
+                    "depcruise",
+                    *_architecture_inputs(repo, base),
+                    "--config",
+                    str(repo / config.path),
+                    "--output-type",
+                    "json",
+                ]
                 return _node_job_result(repo, part, parts, (job, cwd, execute(argv, cwd)))
             with knip_config(repo, part, parts) as written:
                 argv = ["pnpm", "exec", "knip", "--config", written, "--reporter", "json", "--no-progress"]

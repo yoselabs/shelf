@@ -26,7 +26,7 @@ class JobEvidence:
 class StackDescription:
     project_files: tuple[ProjectFile, ...]
     workspace_reader: Callable[[Path], dict[str, Workspace]]
-    inspectors: Mapping[str, Callable[[Path, Part, tuple[Step, ...]], JobEvidence]]
+    inspectors: Mapping[str, Callable[[Path, Part, tuple[Step, ...]], JobEvidence | None]]
     plan: Callable[[Path, Part, tuple[Part, ...]], tuple[Step, ...]]
     settings: Callable[[Path, Part], Mapping[str, str]]
     obligations: Mapping[str, str] = field(default_factory=dict)
@@ -57,7 +57,7 @@ def describe(
                 part,
                 steps,
                 stack.settings(repo, part),
-                {job: inspect(repo, part, steps) for job, inspect in stack.inspectors.items()},
+                {job: evidence for job, inspect in stack.inspectors.items() if (evidence := inspect(repo, part, steps)) is not None},
             ),
         )
     return tuple(out)

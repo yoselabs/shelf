@@ -38,7 +38,7 @@ def checked_files(repo: Path, part: Part, job: str) -> tuple[str, ...]:
     parts = parts if part in parts else (*parts, part)
     outputs = tuple(f"{folder}/" for folder in code_files.built(repo))
     files = [path for path in code_files.authored(paths(repo), repo) if not path.startswith(outputs)]
-    owned = ownership.owned(part, files, parts)
+    owned = tuple(path for path in ownership.owned(part, files, parts) if (repo / path).is_file())
     if job != "types":
         return job_files(part, job, owned)
     config = resolve_settings(repo, part).configs.get(job)

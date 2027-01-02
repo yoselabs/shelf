@@ -38,6 +38,23 @@ MODULE = ".config/blueprint/modules/ui.just"
 NODE = ".config/blueprint/node.just"
 
 
+@pytest.mark.parametrize("consumer", ["a2kay", "ogy"])
+def test_generated_output_claim_preserves_legacy_consumer_build_recipes(repo: Repo, consumer: str) -> None:
+    _node(repo)
+    repo.write("ui/vite.config.ts", "export default {};\n")
+    state = repo.root / ".config/blueprint.toml"
+    legacy = state.read_text() + f'build = "{consumer}/page"\n'
+    state.write_text(legacy)
+    before = node_gate.plans(repo.root)
+    rendered_before = render.parts(repo.root)[MODULE].splitlines()[1:]
+    state.write_text(f'[[gate.generated]]\nname = "page"\nproject = "ui"\noutputs = ["{consumer}/page"]\n')
+    after = node_gate.plans(repo.root)
+    assert before == after
+    assert "\nbuild: install\n" in after[0].files[MODULE]
+    assert "\nbuild-check: install\n" in after[0].files[MODULE]
+    assert render.parts(repo.root)[MODULE].splitlines()[1:] == rendered_before
+
+
 def test_three_manifest_parts_require_no_module_declarations(repo: Repo) -> None:
     node_workspace(repo)
     repo.write("pnpm-lock.yaml", "")

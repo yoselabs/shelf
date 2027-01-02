@@ -28,10 +28,10 @@ path = "skills/blueprint"
 stack = "shell"
 
 # The factory's web page and its cubes: one pnpm workspace, built into the factory-ui Python package.
-[[module]]
-path = "typescript"
-stack = "node"
-build = "python/factory-ui/src/factory_ui/page"
+[[gate.generated]]
+name = "factory-ui"
+project = "typescript"
+outputs = ["python/factory-ui/src/factory_ui/page"]
 
 # The one contact between the two: the JSON schemas that the UI's contract types generate, shipped in factory-ui and checked by the server.
 [[edge]]

@@ -7,6 +7,7 @@ from blueprint import gate_graph
 from blueprint.engine.stack import JobEvidence
 from blueprint.model import Context, Profile
 from blueprint.model_walk import walk_memo
+from blueprint.stacks.node import gate_js
 from blueprint.stacks.node.checked_files import checked_files
 from blueprint.stacks.node.settings import resolve_settings
 
@@ -34,9 +35,27 @@ def execution_gate(repo: Path) -> gate_graph.Gate | None:
     return gate
 
 
-def _node_obligation_reached(gate: gate_graph.Gate, name: str) -> bool:
+def embedded_evidence(repo: Path, part: Part) -> JobEvidence:
+    gate = execution_gate(repo)
+    if gate is None or gate.unread:
+        return JobEvidence("missing", gate.unread if gate else "gate missing", part.folder)
+    for start, name in (("check", "js-lint"), ("check-all", "js-lint-all")):
+        if not _node_obligation_reached(gate, name, (start,)):
+            return JobEvidence("missing", f"{start} does not reach {name}", part.folder)
+    if "blueprint gate js-lint" not in gate_graph.executable(gate.recipes["js-lint"].body):
+        return JobEvidence("missing", "js-lint does not run the embedded-script linter", part.folder)
+    if ("js-lint", ("all",)) not in gate.recipes["js-lint-all"].calls:
+        return JobEvidence("missing", "js-lint-all does not run js-lint with all files", part.folder)
+    owed = checked_files(repo, part, "lint")
+    missing = set(owed) - set(gate_js.loose_from(repo, list(owed)) or ())
+    if missing:
+        return JobEvidence("missing", "js-lint omits " + ", ".join(sorted(missing)), part.folder)
+    return JobEvidence("in place", "js-lint and js-lint-all cover the part's files", part.folder)
+
+
+def _node_obligation_reached(gate: gate_graph.Gate, name: str, starts: tuple[str, ...] = ("check", "check-all")) -> bool:
     seen: set[str] = set()
-    pending = ["check", "check-all"]
+    pending = list(starts)
     while pending:
         recipe = pending.pop()
         if recipe in seen or recipe not in gate.recipes:

@@ -173,8 +173,12 @@ def test_only_the_owners_dated_yes_excepts_a_file(repo: Repo, yes: str, excepted
         ("frontend/dist", "symlink", False),
     ],
 )
-def test_build_claims_need_one_proof_for_every_scan(repo: Repo, build: str, proof: str, *, excluded: bool) -> None:
-    repo.write(CONFIG, '[[module]]\npath = "frontend"\nstack = "node"\nbuild = "' + build + '"\n')
+@pytest.mark.parametrize("claim", ["module", "generated"])
+def test_build_claims_need_one_proof_for_every_scan(repo: Repo, build: str, proof: str, claim: str, *, excluded: bool) -> None:
+    declaration = '[[module]]\npath = "frontend"\nstack = "node"\nbuild = "' + build + '"\n'
+    if claim == "generated":
+        declaration = f'[[gate.generated]]\nname = "page"\nproject = "frontend"\noutputs = ["{build}"]\n'
+    repo.write(CONFIG, declaration)
     repo.write("frontend/package.json", "{}")
     repo.write("frontend/mod.just", "")
     if proof != "no-lock":

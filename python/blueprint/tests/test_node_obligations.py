@@ -3,15 +3,18 @@ from __future__ import annotations
 import json
 import multiprocessing
 from datetime import date
+from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.checkpoints import listing
+from blueprint.engine.ownership import Part
 from blueprint.gate_graph import Gate, Recipe
 from blueprint.gate_step import Step
 from blueprint.part_checks import JOBS, lines, report
 from blueprint.runner import run
-from blueprint.stacks.node.obligation_evidence import execution_evidence
+from blueprint.stacks.node import obligation_evidence
+from blueprint.stacks.node.obligation_evidence import embedded_evidence, execution_evidence
 from blueprint.stacks.node.testing import node_workspace
 from blueprint.testing import run_exception_cli
 from hypothesis import given, settings
@@ -28,6 +31,53 @@ _PARTS = ("backend", "frontend", "frontend/e2e")
 _IDS = dict(zip(JOBS, ("lint", "types", "tests", "coverage-minimum", "architecture", "unused-code"), strict=True))
 _GRAPH_NAMES = ("check", "check-all", "a", "b", "c")
 _REACHABILITY_LIMIT = 0.1
+
+
+@pytest.mark.parametrize("loss", ["none", "check", "check-all", "all-argument", "coverage"])
+def test_embedded_scripts_owe_only_reachable_lint(repo: Repo, loss: str) -> None:
+    repo.write(".config/blueprint.toml", "[gate]\nrelease-gate = true\n")
+    repo.declare_module("scripts")
+    repo.write("scripts/app.js", "export const value = 1;\n")
+    render.write(repo.root)
+    path = repo.root / ".config/blueprint/base.just"
+    text = path.read_text()
+    if loss in {"check", "check-all"}:
+        name = "js-lint" if loss == "check" else "js-lint-all"
+        assert f'"{name}"' in text
+        text = text.replace(f'"{name}"', "")
+        path.write_text(text)
+    if loss == "all-argument":
+        path = repo.root / ".config/blueprint/js.just"
+        path.write_text(path.read_text().replace('(js-lint "all")', "js-lint"))
+    if loss == "coverage":
+        repo.write("scripts/biome.json", "{}\n")
+        repo.write("scripts/pnpm-lock.yaml", "")
+    rows = _owed_rows(repo)
+    assert [(row.project, row.id, row.verdict.is_bad) for row in rows] == [
+        ("scripts", "stack.node.obligation.embedded-script-lint", loss != "none")
+    ], [(row.evidence, row.verdict) for row in rows]
+    assert [(row.job, row.state) for row in report(repo.root)] == [("embedded-script-lint", "in place" if loss == "none" else "missing")]
+
+
+@pytest.mark.parametrize("manifest", ["scripts/package.json", "package.json"])
+def test_a_declared_script_part_with_an_owning_manifest_owes_all_six(repo: Repo, manifest: str) -> None:
+    repo.declare_module("scripts")
+    repo.write("scripts/app.js", "export const value = 1;\n")
+    repo.write(manifest, '{"name":"owner"}\n')
+    if manifest == "package.json":
+        repo.write("pnpm-workspace.yaml", "packages: ['scripts']\n")
+    rows = [row for row in report(repo.root) if row.part.folder == "scripts"]
+    assert [row.job for row in rows] == list(JOBS)
+
+
+def test_deleted_tracked_files_are_not_owed_type_coverage(repo: Repo) -> None:
+    node_workspace(repo)
+    repo.write("pnpm-lock.yaml", "")
+    repo.write("frontend/src/retired.d.ts", "export {};\n")
+    repo.commit()
+    (repo.root / "frontend/src/retired.d.ts").unlink()
+    row = next(row for row in report(repo.root) if row.part.folder == "frontend" and row.job == "types")
+    assert row.state == "in place", row.evidence
 
 
 def _owed_rows(repo: Repo, today: date = _TODAY) -> list[Row]:
@@ -103,20 +153,28 @@ def test_threshold_loss_and_an_omitted_e2e_type_program_are_red(repo: Repo, prog
 
 
 @pytest.mark.parametrize("disposition", ["pending", "confirmed", "expired", "altered", "wrong-project", "no-project", "wrong-job"])
-def test_only_a_confirmed_project_and_job_exception_excuses_it(repo: Repo, disposition: str) -> None:
-    _prepared_obligations(repo)
-    (repo.root / "backend/.dependency-cruiser.cjs").unlink()
+@pytest.mark.parametrize("job", ["architecture", "embedded-script-lint"])
+def test_only_a_confirmed_project_and_job_exception_excuses_it(repo: Repo, disposition: str, job: str) -> None:
+    folder = "backend" if job == "architecture" else "scripts"
+    if job == "architecture":
+        _prepared_obligations(repo)
+        (repo.root / "backend/.dependency-cruiser.cjs").unlink()
+    else:
+        repo.write(".config/blueprint.toml", "[gate]\nrelease-gate = true\n")
+        repo.write("frontend/package.json", '{"name":"frontend"}\n')
+        repo.declare_module(folder)
+        repo.write("scripts/app.js", "export {};\n")
     words = [
         "add",
         "override",
-        "stack.node.obligation.types" if disposition == "wrong-job" else "stack.node.obligation.architecture",
+        "stack.node.obligation.types" if disposition == "wrong-job" else f"stack.node.obligation.{job}",
         "--expires",
         "2027-01-03",
         "--reason",
         "not needed here",
     ]
     if disposition != "no-project":
-        words.extend(["--project", "frontend" if disposition == "wrong-project" else "backend"])
+        words.extend(["--project", "frontend" if disposition == "wrong-project" else folder])
     added = run_exception_cli(repo.root, words, _TODAY)
     assert added.returncode == 0, added.stderr
     identifier = added.stdout.split(":", 1)[0]
@@ -127,15 +185,18 @@ def test_only_a_confirmed_project_and_job_exception_excuses_it(repo: Repo, dispo
         path = repo.root / ".config/blueprint.toml"
         path.write_text(path.read_text().replace("expires = 2027-01-03", "expires = 2027-01-05"))
     today = date(2027, 1, 4) if disposition == "expired" else _TODAY
-    row = next(row for row in _owed_rows(repo, today) if row.id == "stack.node.obligation.architecture" and row.project == "backend")
+    row = next(row for row in _owed_rows(repo, today) if row.id == f"stack.node.obligation.{job}" and row.project == folder)
     assert row.verdict.is_bad == (disposition != "confirmed")
     assert row.excused == ("override" if disposition == "confirmed" else "")
-    displayed = next(line for line in lines(repo.root, today=today) if line.startswith("backend node architecture:"))
+    displayed = next(line for line in lines(repo.root, today=today) if line.startswith(f"{folder} node {job}:"))
     assert ("not applying" in displayed) == (disposition == "confirmed")
     if disposition == "confirmed":
         assert row.judged is not None
-        assert next(row for row in report(repo.root) if row.part.folder == "backend" and row.job == "architecture").state == "missing"
-        repo.write("backend/.dependency-cruiser.cjs", "module.exports={};\n")
+        assert next(row for row in report(repo.root) if row.part.folder == folder and row.job == job).state == "missing"
+        if job == "architecture":
+            repo.write("backend/.dependency-cruiser.cjs", "module.exports={};\n")
+        else:
+            render.write(repo.root)
         assert any("is dead" in notice for notice in run(repo.root, concern="stack", today=_TODAY, env=repo.env).notices)
 
 
@@ -221,6 +282,55 @@ def test_execution_evidence_terminates_on_cycles_and_preserves_reachability(edge
     try:
         process.join(_REACHABILITY_LIMIT)
         assert not process.is_alive(), "execution_evidence did not terminate within its hard process limit"
+        assert process.exitcode == 0
+    finally:
+        if process.is_alive():
+            process.kill()
+            process.join()
+        process.close()
+
+
+@settings(derandomize=True, max_examples=40, deadline=None)
+@given(
+    st.dictionaries(
+        st.sampled_from((*_GRAPH_NAMES, "js-lint", "js-lint-all")),
+        st.lists(st.sampled_from((*_GRAPH_NAMES, "js-lint", "js-lint-all")), max_size=8),
+    )
+)
+def test_embedded_evidence_terminates_and_requires_both_gate_paths(edges: dict[str, list[str]]) -> None:
+    def verify() -> None:
+        recipes = {
+            name: Recipe(tuple(children), "blueprint gate js-lint", calls=(("js-lint", ("all",)),)) for name, children in edges.items()
+        }
+        gate = Gate("justfile", "", recipes)
+        expected = True
+        for start, target in (("check", "js-lint"), ("check-all", "js-lint-all")):
+            reached = {start} & edges.keys()
+            for _ in range(len(edges)):
+                reached |= {child for name in tuple(reached) for child in edges[name] if child in edges}
+            expected &= target in reached
+
+        def execution_gate(_repo: Path) -> Gate:
+            return gate
+
+        def checked_files(_repo: Path, _part: Part, _job: str) -> tuple[str, ...]:
+            return ("scripts/app.js",)
+
+        def loose_from(_repo: Path, files: list[str]) -> list[str]:
+            return files
+
+        with pytest.MonkeyPatch.context() as patch:
+            patch.setattr(obligation_evidence, "execution_gate", execution_gate)
+            patch.setattr(obligation_evidence, "checked_files", checked_files)
+            patch.setattr(obligation_evidence.gate_js, "loose_from", loose_from)
+            result = embedded_evidence(Path("/repo"), Part("scripts", "node", ""))
+        assert (result.state == "in place") == expected
+
+    process = multiprocessing.get_context("fork").Process(target=verify)
+    process.start()
+    try:
+        process.join(_REACHABILITY_LIMIT)
+        assert not process.is_alive(), "embedded_evidence did not terminate within its hard process limit"
         assert process.exitcode == 0
     finally:
         if process.is_alive():

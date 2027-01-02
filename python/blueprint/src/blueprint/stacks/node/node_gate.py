@@ -14,7 +14,7 @@ from blueprint.model_walk import walk_cache, walk_memo
 from blueprint.parts_folder import FOLDER
 from blueprint.profile import load_state, python_stack_folder
 from blueprint.projects import has_sources
-from blueprint.stacks.node import discovery, node_openapi, node_output_evidence, settings_commands
+from blueprint.stacks.node import build_claims, discovery, node_openapi, node_output_evidence, settings_commands
 from blueprint.stacks.node.part_scope import configured_parts, part_at
 from blueprint.stacks.node.settings import VITE_CONFIGS, resolve_settings
 from blueprint.tools import codespell as codespell_tool
@@ -152,6 +152,7 @@ def _node_gate_plans(repo: Path, parts: tuple[Part, ...]) -> tuple[NodePlan, ...
     indexed = {part.folder: part for part in parts}
     folders = sorted(indexed)
     names: dict[str, str] = {}
+    builds = build_claims.claims(repo)
     for folder in folders:
         name = module_paths.module_name(folder)
         if folder != "." and name in names:
@@ -162,7 +163,7 @@ def _node_gate_plans(repo: Path, parts: tuple[Part, ...]) -> tuple[NodePlan, ...
         lock = lock_folder(repo, folder, parts)
         if lock is None:
             continue
-        build = next((m.build for m in load_state(repo).modules if m.path == folder and m.stack == "node"), "")
+        build = builds.get(folder, "")
         chosen = _recipes(
             repo,
             repo / folder,

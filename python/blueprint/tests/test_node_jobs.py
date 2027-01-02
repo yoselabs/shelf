@@ -37,7 +37,11 @@ def test_forbidden_cross_part_import_reports_its_importer(repo: Repo) -> None:
     }
 
     def execute(argv: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
-        assert str(repo.root) in argv
+        inputs = argv[argv.index("depcruise") + 1 : argv.index("--config")]
+        assert str(repo.root / "backend/src/value.ts") in inputs
+        assert str(repo.root / "frontend/e2e/src/value.ts") in inputs
+        assert str(repo.root / "frontend/e2e/.dependency-cruiser.cjs") not in inputs
+        assert str(repo.root) not in inputs
         return subprocess.CompletedProcess(argv, 1, json.dumps(report), "")
 
     result = run_job(repo.root, part, "architecture", resolve_settings(repo.root, part), execute=execute)
@@ -62,6 +66,25 @@ def test_sibling_usage_prevents_false_unused_exports(repo: Repo) -> None:
 
     result = run_job(repo.root, part, "unused code", resolve_settings(repo.root, part), execute=execute)
     assert result.state == "passed"
+
+
+def test_knip_retains_workspace_settings_without_nesting_the_root_config(repo: Repo) -> None:
+    node_workspace(repo)
+    repo.write("src/root.ts", "export const root = 1;\n")
+    root_settings = {"entry": ["src/root.ts"], "project": ["src/**/*.ts"]}
+    repo.write("knip.json", json.dumps({"$schema": "https://unpkg.com/knip@6/schema.json", "workspaces": {".": root_settings}}))
+    part = discovery.part(repo.root, ".")
+
+    def execute(argv: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+        path = cwd / argv[argv.index("--config") + 1]
+        code = f"import config from {json.dumps(path.as_uri())}; process.stdout.write(JSON.stringify(config));"
+        done = subprocess.run(["node", "--input-type=module", "-e", code], capture_output=True, text=True, check=True, cwd=cwd)
+        settings = json.loads(done.stdout)
+        assert settings["workspaces"]["."] == root_settings
+        assert {"backend", "frontend", "frontend/e2e"} <= settings["workspaces"].keys()
+        return subprocess.CompletedProcess(argv, 0, '{"issues":[]}', "")
+
+    assert run_job(repo.root, part, "unused code", resolve_settings(repo.root, part), execute=execute).state == "passed"
 
 
 def test_missing_architecture_is_missing_and_tool_failures_are_never_filtered(repo: Repo) -> None:

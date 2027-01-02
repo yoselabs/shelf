@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import subprocess
 from typing import TYPE_CHECKING
 
 from blueprint.part_checks import report
@@ -59,6 +60,19 @@ def test_coverage_sources_use_the_same_inline_config_as_execution(repo: Repo) ->
     with scoped_suite(repo.root, "frontend") as suite:
         wrapper = (repo.root / suite.options[suite.options.index("--config") + 1]).read_text()
         assert '"lines": 92' in wrapper
+
+
+def test_coverage_includes_are_relative_to_the_effective_vitest_root(repo: Repo) -> None:
+    node_workspace(repo)
+    repo.write("frontend/vitest.config.ts", 'export default {root:"src",test:{coverage:{thresholds:{lines:92}}}};')
+    with scoped_suite(repo.root, "frontend") as suite:
+        path = repo.root / suite.options[suite.options.index("--config") + 1]
+        code = f"import config from {json.dumps(path.as_uri())}; process.stdout.write(JSON.stringify(await config({{}})));"
+        done = subprocess.run(["node", "--input-type=module", "-e", code], cwd=repo.root, capture_output=True, text=True, check=True)
+        settings = json.loads(done.stdout)
+        assert settings["root"] == str(repo.root / "frontend/src")
+        assert settings["test"]["coverage"]["include"] == ["value.tsx"]
+        assert settings["test"]["coverage"]["thresholds"] == {"lines": 92}
 
 
 def test_custom_and_in_source_tests_cannot_collect_another_parts_sources(repo: Repo) -> None:

@@ -15,8 +15,9 @@ _STACK_OF = {"node": "node", "python": "python", "python-uv": "python"}
 
 def module_declared(ctx: Context) -> Finding:
     declared = load_state(ctx.repo).modules
+    builds = node_build_outputs.declarations(ctx.repo)
     detected = sorted((_STACK_OF[s], f) for s, f in detected_stack_roots(ctx.repo) if s in _STACK_OF and f != ".")
-    if not declared and not detected:
+    if not declared and not detected and not builds:
         return not_applicable("no code folder below the repo root and no [[module]]")
     missing = [(stack, folder) for stack, folder in detected if stack != code_files.NODE and folder not in {m.path for m in declared}]
     if missing:
@@ -25,7 +26,7 @@ def module_declared(ctx: Context) -> Finding:
             f"{', '.join(f for _, f in missing)} holds code but no [[module]] declares it",
             f"add to .config/blueprint.toml:{tables}",
         )
-    for module in declared:
+    for module in (*declared, *builds):
         if problem := _problem(ctx, module):
             return failing(*problem)
     return passing(f"{len(declared)} declared module(s), each in order: {', '.join(m.path for m in declared)}")

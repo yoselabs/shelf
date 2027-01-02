@@ -33,6 +33,8 @@ def knip_config(repo: Path, part: Part, parts: tuple[Part, ...]) -> Generator[st
     imports: list[str] = []
     members: list[str] = []
     for number, candidate in enumerate(parts):
+        if repo / candidate.folder == base:
+            continue
         if (candidate.workspace or candidate.folder) != (part.workspace or part.folder):
             continue
         config = resolve_settings(repo, candidate).configs.get("unused code")
