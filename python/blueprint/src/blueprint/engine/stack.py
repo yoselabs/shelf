@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from typing import TYPE_CHECKING, Literal
 
 from blueprint.engine import ownership
@@ -29,6 +29,8 @@ class StackDescription:
     inspectors: Mapping[str, Callable[[Path, Part, tuple[Step, ...]], JobEvidence]]
     plan: Callable[[Path, Part, tuple[Part, ...]], tuple[Step, ...]]
     settings: Callable[[Path, Part], Mapping[str, str]]
+    obligations: Mapping[str, str] = field(default_factory=dict)
+    replaces: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)

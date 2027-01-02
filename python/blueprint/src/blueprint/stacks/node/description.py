@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 from blueprint.engine.stack import JobEvidence, StackDescription
 from blueprint.gate_step import Step
 from blueprint.stacks.node import discovery, node_gate
+from blueprint.stacks.node.obligation_evidence import coverage_evidence, execution_evidence, execution_gate, type_evidence
 from blueprint.stacks.node.settings import resolve_settings
 
 if TYPE_CHECKING:
@@ -41,13 +42,12 @@ def _node_description_inspect(job: str, repo: Path, part: Part, steps: tuple[Ste
     folder = step.owner or part.folder
     if folder != part.folder:
         return JobEvidence("missing", folder=part.folder)
+    if observed := execution_evidence(execution_gate(repo), step, job):
+        return observed
+    if job == "types" and (observed := type_evidence(repo, part)):
+        return observed
     if job == "coverage minimum":
-        settings = resolve_settings(repo, part)
-        if not settings.thresholds:
-            return JobEvidence("missing", settings.coverage_evidence, folder)
-        if step.whole is None:
-            return JobEvidence("missing", f"full-run coverage step missing; {settings.coverage_evidence}", folder)
-        return JobEvidence("in place", f"{step.name}: {settings.coverage_evidence}", folder)
+        return coverage_evidence(repo, part, step)
     if job == "unused code":
         config = resolve_settings(repo, part).configs.get(job)
         folder = config.base if config else folder
@@ -61,4 +61,6 @@ def description() -> StackDescription:
         {job: partial(_node_description_inspect, job) for job in _NODE_JOBS},
         _node_description_plan,
         resolve_settings,
+        {job: f"stack.node.obligation.{job.replace(' ', '-')}" for job in _NODE_JOBS},
+        ("stack.node.dependencies",),
     )

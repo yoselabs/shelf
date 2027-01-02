@@ -344,3 +344,4 @@ class Sub:
     id: str
     statement: str
     finding: Finding
+    project: str = ""

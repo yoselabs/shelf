@@ -3,11 +3,15 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
+from blueprint.stacks.node.floor.javascript import bases
+
 if TYPE_CHECKING:
     from blueprint.testing import Repo
 
 
 def node_workspace(repo: Repo) -> None:
+    for name, text in bases().items():
+        repo.write(f".config/blueprint/{name}", text)
     repo.write(
         "package.json",
         '{"private":true,"engines":{"node":">=24"},"packageManager":"pnpm@10.28.0","devDependencies":{'

@@ -14,6 +14,7 @@ MODULES = (
     "workflows.workflows",
     "git_hooks.hooks",
     "stacks.stack",
+    "stacks.part_obligations",
     "layout.layout",
     "layout.root_files",
     "layout.one_config",

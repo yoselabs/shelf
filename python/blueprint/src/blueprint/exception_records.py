@@ -6,7 +6,8 @@ from dataclasses import dataclass, replace
 from datetime import date
 from typing import TYPE_CHECKING
 
-from blueprint import config, hidden_files, rendered_header
+from blueprint import config, hidden_files, owner_yes, rendered_header
+from blueprint.exemption import Shape
 from blueprint.model_walk import as_list, toml_table
 from blueprint.toml_spans import Spans, Token, lex, statements
 
@@ -208,6 +209,21 @@ def documents(repo: Path) -> dict[str, str]:
             out[name] = path.read_bytes().decode("utf-8")
             tomllib.loads(out[name])
     return out
+
+
+def accepted_overrides(repo: Path, today: date) -> frozenset[tuple[str, str]]:
+    docs = documents(repo)
+    return frozenset(
+        (str(record.data.get("id", "")), str(record.data.get("project", "")))
+        for record in records(docs)
+        if record.kind == "override"
+        and not record.data.get("scope")
+        and Shape.OVERRIDE.parse(record.data).lacks_yes(today) is None
+        and Shape.OVERRIDE.parse(record.data).lapsed(today) is None
+        and isinstance(said := record.data.get("said"), str)
+        and said.strip()
+        and record.approved_claim == owner_yes.confirmation_token(docs.values(), record.data, record.where)
+    )
 
 
 def records(docs: Mapping[str, str]) -> list[Record]:

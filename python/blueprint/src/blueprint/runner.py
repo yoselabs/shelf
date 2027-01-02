@@ -3,11 +3,11 @@ from __future__ import annotations
 import configparser
 import hashlib
 import re
-from dataclasses import replace
+from dataclasses import dataclass, replace
 from datetime import date
 from typing import TYPE_CHECKING
 
-from blueprint import agents_block, agents_docs, audit_clone, concerns, config, image_exceptions, waivers
+from blueprint import agents_block, agents_docs, audit_clone, concerns, config, exception_records, image_exceptions, waivers
 from blueprint.concerns.gate import gate_git
 from blueprint.exemption import DETECTION
 from blueprint.model import REGISTRY, Check, Context, Finding, FixedBy, Profile, Sub, Verdict, not_checked, walk_cache
@@ -188,7 +188,7 @@ def _judge(chk: Check, ctx: Context) -> list[Sub]:
         return [Sub(chk.concern, chk.id, chk.statement, not_checked(f"the check itself crashed: {type(exc).__name__}: {exc}"))]
     if isinstance(result, Finding):
         return [Sub(chk.concern, chk.id, chk.statement, _refused(result))]
-    return [Sub(s.concern, s.id, s.statement, _refused(s.finding)) for s in result]
+    return [replace(s, finding=_refused(s.finding)) for s in result]
 
 
 def judge_row(check_id: str, ctx: Context) -> Sub:
@@ -197,6 +197,8 @@ def judge_row(check_id: str, ctx: Context) -> Sub:
 
 
 def _project_of(sub: Sub, roots: dict[str, str]) -> str:
+    if sub.project:
+        return sub.project
     return roots.get(sub.concern.removeprefix("stack/"), "") if sub.concern.startswith("stack/") else ""
 
 
@@ -204,12 +206,30 @@ def _for(entry_project: str, row_project: str) -> bool:
     return not entry_project or entry_project == row_project
 
 
-def _row(chk: Check, sub: Sub, state: State, today: date, dead: list[str], *, roots: dict[str, str]) -> Row:
+@dataclass(frozen=True)
+class _AcceptedPartOverrides:
+    keys: frozenset[tuple[str, str]]
+
+
+def _part_override_confirmed(ctx: Context, override: Override, today: date) -> bool:
+    key = "accepted-part-overrides"
+    if key not in ctx.memo:
+        ctx.memo[key] = _AcceptedPartOverrides(exception_records.accepted_overrides(ctx.repo, today))
+    accepted = ctx.memo[key]
+    return isinstance(accepted, _AcceptedPartOverrides) and (override.id, override.project) in accepted.keys
+
+
+def _row(chk: Check, sub: Sub, state: State, today: date, dead: list[str], *, ctx: Context) -> Row:
     finding = sub.finding
-    project = _project_of(sub, roots)
+    project = _project_of(sub, dict(ctx.profile.stack_roots))
     verdict, evidence = finding.verdict, finding.evidence
     reachable = () if chk.id in SEALED else state.overrides
-    override = next((o for o in reachable if o.id == sub.id and not o.scope and _for(o.project, project)), None)
+    override = next(
+        (o for o in reachable if o.id == sub.id and not o.scope and (o.project == project if sub.project else _for(o.project, project))),
+        None,
+    )
+    if override is not None and sub.project and not _part_override_confirmed(ctx, override, today):
+        override = replace(override, unjustified="override needs the owner's confirmation of its current project and job claim")
     excused = ""
     if override is not None and verdict.is_quiet and override.problem(today) is None:
         dead.append(f"override `{override.id}` is dead: its checkpoint passes without it; delete it from .config/blueprint.toml")
@@ -225,7 +245,7 @@ def _row(chk: Check, sub: Sub, state: State, today: date, dead: list[str], *, ro
     waiver = next(
         (
             w
-            for w in (() if chk.id in SEALED else state.waivers)
+            for w in (() if chk.id in SEALED or sub.project else state.waivers)
             if w.id == sub.id and w.problem is None and w.until is not None and _for(w.project, project)
         ),
         None,
@@ -313,7 +333,6 @@ def _judged(repo: Path, *, concern: str | None, audit: bool, today: date | None,
     ctx = Context(repo=repo, profile=profile, settings=state.settings, overrides=state.overrides, today=today, memo=memo)
     if env is not None:
         ctx.env = env
-    roots = dict(profile.stack_roots)
     folders = tuple(dict.fromkeys((*(p.folder for p in discover(repo, state.skip)), *(f for _, f in profile.stack_folders))))
     not_asked = resolve(state.plugins)
     checks = [c for c in active(profile, concern, not_asked) if c.id not in skip]
@@ -324,7 +343,7 @@ def _judged(repo: Path, *, concern: str | None, audit: bool, today: date | None,
         judge = memory.judging(_judge)
     with audit_clone.judging(ctx, checks, audit=audit, judge=judge) as judge_check:
         rows = tuple(
-            _row(c, sub, state, today, dead, roots=roots)
+            _row(c, sub, state, today, dead, ctx=ctx)
             for c in checks
             if audit or not c.audit_only
             for sub in judge_check(c)
@@ -332,6 +351,7 @@ def _judged(repo: Path, *, concern: str | None, audit: bool, today: date | None,
         )
     if audit and (branches := gate_git.unmerged_gate_branches(ctx)):
         rows = tuple(_branch_aware(r, branches) for r in rows)
+    folders = tuple(dict.fromkeys((*folders, *(row.project for row in rows if row.project))))
     skipped = 0 if audit else sum(c.audit_only for c in checks)
     orphans = (
         orphan_override_notices(state.overrides, {r.id for r in rows}, {c.id for c in checks if c.audit_only and not audit} | skip)

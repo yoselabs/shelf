@@ -3,7 +3,8 @@ from __future__ import annotations
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint.concerns.stacks.stack import ROLES
+from blueprint.concerns.stacks.profile_data import load_profiles
+from blueprint.concerns.stacks.stack import ROLES, is_checkpoint
 from blueprint.model import Verdict, walk
 from blueprint.profile import detect_stacks
 from blueprint.runner import run
@@ -58,14 +59,18 @@ def _set_up(repo: Repo, stack: str, *, gate: bool = True) -> None:
 
 
 def _rows(repo: Repo, stack: str) -> dict[str, Verdict]:
-    return {r.id: r.verdict for r in run(repo.root, concern="stack", env=repo.env).rows if r.id.startswith(f"stack.{stack}.")}
+    return {
+        r.id: r.verdict
+        for r in run(repo.root, concern="stack", env=repo.env).rows
+        if r.id.startswith(f"stack.{stack}.") and ".obligation." not in r.id
+    }
 
 
 @pytest.mark.parametrize("stack", sorted(_STACKS))
 def test_a_repo_set_up_the_profiles_way_passes_every_role(repo: Repo, stack: str) -> None:
     _set_up(repo, stack)
     rows = _rows(repo, stack)
-    assert {f"stack.{stack}.{role}" for role in ROLES} <= rows.keys()
+    assert {f"stack.{stack}.{role}" for role in ROLES if is_checkpoint(load_profiles()[stack], role)} <= rows.keys()
     assert {k: v for k, v in rows.items() if v is not Verdict.PASSING} == {}
 
 
