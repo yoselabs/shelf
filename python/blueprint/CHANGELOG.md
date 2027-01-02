@@ -1,5 +1,7 @@
 # Changelog
 
+## 0.58.1
+
 ## 0.58.0
 
 - Extract the shelf dependency fix into `add_shelf_dependency(ctx, package)` for any-dev and any-tasks; keep the any-dev registration and behavior.
