@@ -19,7 +19,6 @@ from blueprint import (
     init_hooks,
     init_pins,
     install_process,
-    node_gate,
     parts_folder,
     pinned_render,
     preset,
@@ -39,7 +38,7 @@ from blueprint.model_walk import walk_cache
 from blueprint.profile import detect, load_state
 from blueprint.protected import APPROVED_ENV
 from blueprint.stack_manifests import python_stack_folder
-from blueprint.stacks.node import node_output_evidence
+from blueprint.stacks.node import node_gate, node_output_evidence
 from blueprint.stacks.node.concerns import setup as node_setup
 from blueprint.stacks.node.design_rules import node_design
 from blueprint.tools import mise as mise_tool

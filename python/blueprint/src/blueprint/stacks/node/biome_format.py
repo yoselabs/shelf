@@ -4,7 +4,8 @@ import posixpath
 import shlex
 from typing import TYPE_CHECKING
 
-from blueprint import code_files, node_gate
+from blueprint import code_files
+from blueprint.stacks.node import node_gate
 from blueprint.stacks.node.tools import biome as biome_tool
 
 if TYPE_CHECKING:

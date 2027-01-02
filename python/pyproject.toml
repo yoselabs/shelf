@@ -1023,7 +1023,7 @@ forbidden_modules = [
     "blueprint.coverage_lint",
     "blueprint.size",
     "blueprint.pyproject_shape",
-    "blueprint.node_gate",
+    "blueprint.stacks.node.node_gate",
     "blueprint.node_test",
     "blueprint.node_audit",
     "blueprint.stacks.node.biome_format",
@@ -1136,7 +1136,7 @@ source_modules = [
     "blueprint.coverage_lint",
     "blueprint.size",
     "blueprint.pyproject_shape",
-    "blueprint.node_gate",
+    "blueprint.stacks.node.node_gate",
     "blueprint.node_test",
     "blueprint.node_audit",
     "blueprint.stacks.node.biome_format",
@@ -1225,9 +1225,9 @@ allow_indirect_imports = true
 ignore_imports = [
     "blueprint.coverage_lint -> blueprint.owner_card",
     "blueprint.import_sort -> blueprint.owner_card",
-    "blueprint.node_gate -> blueprint.gate_graph",
-    "blueprint.node_gate -> blueprint.parts_folder",
-    "blueprint.node_gate -> blueprint.snippets",
+    "blueprint.stacks.node.node_gate -> blueprint.gate_graph",
+    "blueprint.stacks.node.node_gate -> blueprint.parts_folder",
+    "blueprint.stacks.node.node_gate -> blueprint.snippets",
 ]
 
 # C7 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 7 edge(s); it will shrink as refactors R2 (versions, __main__) and R3 (rows own their fix); the four migrator edges wait for the migrator split.
@@ -1464,14 +1464,14 @@ source_modules = [
     "blueprint.pyproject_shape",
 ]
 forbidden_modules = [
-    "blueprint.node_gate",
+    "blueprint.stacks.node.node_gate",
     "blueprint.node_test",
     "blueprint.node_audit",
     "blueprint.stacks.node.biome_format",
 ]
 allow_indirect_imports = true
 ignore_imports = [
-    "blueprint.coverage_lint -> blueprint.node_gate",
+    "blueprint.coverage_lint -> blueprint.stacks.node.node_gate",
 ]
 
 # C10 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 1 edge(s); it will shrink as refactor R2 (the shared audit core leaves dep_audit).
@@ -1480,7 +1480,7 @@ name = "blueprint C10b: node gate steps never import Python gate steps"
 type = "forbidden"
 broken_contract_guidance = "An internal blueprint layering rule (C10b, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
 source_modules = [
-    "blueprint.node_gate",
+    "blueprint.stacks.node.node_gate",
     "blueprint.node_test",
     "blueprint.node_audit",
     "blueprint.stacks.node.biome_format",

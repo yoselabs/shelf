@@ -5,8 +5,9 @@ import tomllib
 from dataclasses import replace
 from pathlib import Path
 
-from blueprint import gate_py, node_gate
+from blueprint import gate_py
 from blueprint.gate_step import Scope, Step
+from blueprint.stacks.node import node_gate
 
 _DEFAULTS = Path(__file__).resolve().parent / "step_inputs.toml"
 

@@ -4,9 +4,10 @@ import os
 from enum import Enum
 from typing import TYPE_CHECKING
 
-from blueprint import node_gate, snippets
+from blueprint import module_paths, snippets
 from blueprint.parts_folder import FOLDER
 from blueprint.profile import load_state
+from blueprint.stacks.node import node_gate
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -44,12 +45,15 @@ def _composed(repo: Path) -> dict[str, str]:
 def standalone(repo: Path) -> dict[str, str]:
     found = _composed(repo)
     out = {
-        node_gate.module_body_path(folder): _BODY_HEADER.format(name=node_gate.module_name(folder), folder=folder) + "\n" + composed + "\n"
+        module_paths.module_body_path(folder): _BODY_HEADER.format(name=module_paths.module_name(folder), folder=folder)
+        + "\n"
+        + composed
+        + "\n"
         for folder, composed in found.items()
     }
     if found:
         lines = "".join(
-            f"mod {node_gate.module_name(folder)} '{os.path.relpath(node_gate.module_justfile(folder), FOLDER)}'\n"
+            f"mod {module_paths.module_name(folder)} '{os.path.relpath(module_paths.module_justfile(folder), FOLDER)}'\n"
             for folder in sorted(found)
         )
         out[snippets.PART] = (

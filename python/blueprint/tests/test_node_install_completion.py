@@ -5,7 +5,7 @@ import signal
 import subprocess
 from typing import TYPE_CHECKING
 
-from blueprint import node_gate
+from blueprint.stacks.node import node_gate
 
 if TYPE_CHECKING:
     from pathlib import Path

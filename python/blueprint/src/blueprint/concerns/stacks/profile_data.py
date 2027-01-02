@@ -78,10 +78,10 @@ def profile_for(stack: str, profiles: dict[str, StackProfile]) -> StackProfile |
 
 
 def load_profiles(directory: Path = PROFILE_DIR, stacks: Path = STACKS_DIR) -> dict[str, StackProfile]:
-    paths = [*directory.glob("*.toml")]
+    paths = sorted(directory.glob("*.toml"))
     if directory in {PROFILE_DIR, PROFILE_DIR / "frameworks"} or stacks != STACKS_DIR:
         relative = "frameworks" if directory.name == "frameworks" else "."
-        paths.extend(stacks.glob(f"*/profiles/{relative}/*.toml"))
+        paths.extend(sorted(stacks.glob(f"*/profiles/{relative}/*.toml")))
     files = tuple((path, path.stat().st_mtime_ns, path.stat().st_size) for path in sorted(paths))
     return dict(_profiles_at(files))
 

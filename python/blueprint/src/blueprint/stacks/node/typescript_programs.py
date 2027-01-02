@@ -6,11 +6,11 @@ from collections import Counter
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint import code_files, escape_scan, node_gate, sample_data
+from blueprint import code_files, escape_scan, sample_data
 from blueprint.config_at import files_under, reaches
 from blueprint.model_walk import as_tables
 from blueprint.projects import fixture_roots
-from blueprint.stacks.node import node_build_outputs
+from blueprint.stacks.node import node_build_outputs, node_gate
 from blueprint.stacks.node.tools import floor_tsc, typescript_config
 from blueprint.stacks.node.tools import typescript as typescript_tool
 from blueprint.stacks.node.tools.typescript_config import SUFFIXES, Programs

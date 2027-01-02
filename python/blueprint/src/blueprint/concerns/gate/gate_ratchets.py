@@ -7,10 +7,11 @@ from typing import TYPE_CHECKING
 
 import stream_proc
 
-from blueprint import code_files, config, coverage_lint, node_gate, ratchet
+from blueprint import code_files, config, coverage_lint, ratchet
 from blueprint.concerns.gate import gate_input_names, gate_inputs
 from blueprint.concerns.layout import structure
 from blueprint.model import Context, Finding, FixedBy, failing, not_applicable, passing
+from blueprint.stacks.node import node_gate
 from blueprint.stacks.node.floor import javascript
 from blueprint.stacks.node.tools import biome, node_commands
 

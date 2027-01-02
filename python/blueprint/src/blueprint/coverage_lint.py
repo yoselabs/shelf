@@ -5,9 +5,10 @@ import shlex
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from blueprint import hidden_files, node_gate, owner_card
+from blueprint import hidden_files, owner_card
 from blueprint.model import Context
 from blueprint.profile import detect, load_state
+from blueprint.stacks.node import node_gate
 from blueprint.stacks.node.tools import biome as biome_tool
 from blueprint.tools import ruff as ruff_tool
 

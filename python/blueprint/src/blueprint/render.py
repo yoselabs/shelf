@@ -22,7 +22,7 @@ from blueprint import (
     image_delivery,
     images_gate,
     module_parts,
-    node_gate,
+    module_paths,
     own_recipes,
     parts_folder,
     python_gate,
@@ -40,7 +40,7 @@ from blueprint.gate_graph import JUSTFILES
 from blueprint.gate_step import Part, Step
 from blueprint.model import walk_cache
 from blueprint.profile import detect_stacks, load_state, python_stack_folder
-from blueprint.stacks.node import gate_js
+from blueprint.stacks.node import gate_js, metadata, node_gate
 from blueprint.tools import importlinter as importlinter_tool
 
 FOLDER = parts_folder.FOLDER
@@ -221,7 +221,7 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
         text = shell_tests.template(
             repo,
             name,
-            ((_TEMPLATES.parent / "stacks/node/just" if name == "js" else _TEMPLATES) / f"{name}.just").read_text(),
+            ((metadata.TEMPLATES if name == "js" else _TEMPLATES) / f"{name}.just").read_text(),
             load_state(repo).skip,
         )
         text = gate_py.python_template(text, repo / py_folder)
@@ -339,7 +339,7 @@ def _preflighted(repo: Path, rendered: dict[str, str]) -> None:
     for stale in rendered_header.stale_parts(rendered, _present(repo)):
         agents_docs.require_removable(repo, stale)
     for folder in module_parts.own_folders(repo):
-        name = node_gate.module_justfile(folder)
+        name = module_paths.module_justfile(folder)
         if not (repo / name).exists():
             agents_docs.require_writable(repo, name)
     justfile = _justfile(repo)
@@ -365,9 +365,9 @@ def write(repo: Path, taken: frozenset[str] = frozenset()) -> list[str]:
         (repo / stale).unlink()
         changed.append(f"{stale} (removed)")
     changed.extend(
-        node_gate.module_justfile(folder)
+        module_paths.module_justfile(folder)
         for folder in module_parts.own_folders(repo)
-        if module_parts.create_once(repo / node_gate.module_justfile(folder), f"{node_gate.module_import(folder)}\n")
+        if module_parts.create_once(repo / module_paths.module_justfile(folder), f"{module_paths.module_import(folder)}\n")
         is module_parts.Made.CREATED
     )
     justfile = _justfile(repo)
@@ -426,11 +426,11 @@ def _drift(repo: Path, rendered: dict[str, str] | None) -> list[str]:
         if render_imports.statement(name) not in text
     ]
     for folder in module_parts.own_folders(repo):
-        own = repo / node_gate.module_justfile(folder)
+        own = repo / module_paths.module_justfile(folder)
         if not own.is_file():
-            found.append(f"  {node_gate.module_justfile(folder)}: missing (`blueprint gate render` creates it)")
-        elif node_gate.module_import(folder) not in own.read_text():
-            found.append(f"  {node_gate.module_justfile(folder)}: does not `{node_gate.module_import(folder)}`")
+            found.append(f"  {module_paths.module_justfile(folder)}: missing (`blueprint gate render` creates it)")
+        elif module_paths.module_import(folder) not in own.read_text():
+            found.append(f"  {module_paths.module_justfile(folder)}: does not `{module_paths.module_import(folder)}`")
     if render_imports.SETTING not in text:
         found.append(f"  {justfile.name}: does not `{render_imports.SETTING}` (a recipe of its own could not replace a base one)")
     return found

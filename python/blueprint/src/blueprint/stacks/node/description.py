@@ -1,0 +1,63 @@
+from __future__ import annotations
+
+from functools import partial
+from typing import TYPE_CHECKING
+
+from blueprint.engine.stack import JobEvidence, StackDescription
+from blueprint.gate_step import Step
+from blueprint.stacks.node import discovery, node_gate
+from blueprint.stacks.node.settings import resolve_settings
+
+if TYPE_CHECKING:
+    from pathlib import Path
+
+    from blueprint.engine.ownership import Part
+
+_NODE_JOBS = dict(
+    zip(
+        ("lint", "types", "tests", "coverage minimum", "architecture", "unused code"),
+        ("lint", "types", "test", "test", "arch", "deps"),
+        strict=True,
+    ),
+)
+
+
+def _node_description_plan(repo: Path, part: Part, parts: tuple[Part, ...]) -> tuple[Step, ...]:
+    plan = next((p for p in node_gate.plans(repo, parts=parts) if p.folder == part.folder), None)
+    if plan is None:
+        return ()
+    return tuple(
+        Step(name, owner=plan.folder, whole=Step(plan.whole[name], owner=plan.folder) if name in plan.whole else None)
+        for name in plan.steps
+    )
+
+
+def _node_description_inspect(job: str, repo: Path, part: Part, steps: tuple[Step, ...]) -> JobEvidence:
+    slots = {step.name.rsplit("::", 1)[-1].removeprefix("ui-"): step for step in steps}
+    step = slots.get(_NODE_JOBS[job])
+    if step is None:
+        return JobEvidence("missing")
+    folder = step.owner or part.folder
+    if folder != part.folder:
+        return JobEvidence("missing", folder=part.folder)
+    if job == "coverage minimum":
+        settings = resolve_settings(repo, part)
+        if not settings.thresholds:
+            return JobEvidence("missing", settings.coverage_evidence, folder)
+        if step.whole is None:
+            return JobEvidence("missing", f"full-run coverage step missing; {settings.coverage_evidence}", folder)
+        return JobEvidence("in place", f"{step.name}: {settings.coverage_evidence}", folder)
+    if job == "unused code":
+        config = resolve_settings(repo, part).configs.get(job)
+        folder = config.base if config else folder
+    return JobEvidence("in place", step.name, folder)
+
+
+def description() -> StackDescription:
+    return StackDescription(
+        (discovery.PROJECT_FILE,),
+        discovery.workspaces,
+        {job: partial(_node_description_inspect, job) for job in _NODE_JOBS},
+        _node_description_plan,
+        resolve_settings,
+    )

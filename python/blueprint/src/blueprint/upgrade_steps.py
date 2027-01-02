@@ -18,7 +18,7 @@ from blueprint import (
     config,
     install_process,
     module_parts,
-    node_gate,
+    module_paths,
     parts_folder,
     render,
     runner,
@@ -314,7 +314,7 @@ def _steps_render_destinations(repo: Path) -> tuple[str, ...]:
         for pattern in ("*.just", "modules/*.just", parts_folder.STEP_INPUTS)
         for path in (repo / folder).glob(pattern)
     )
-    modules = [node_gate.module_justfile(folder) for folder in module_parts.own_folders(repo)]
+    modules = [module_paths.module_justfile(folder) for folder in module_parts.own_folders(repo)]
     justfile = next((name for name in render.JUSTFILES if (repo / name).is_file()), "justfile")
     docs: list[str] = []
     if agents_block.on(repo):
@@ -371,7 +371,7 @@ def _steps_fixable_render_drift(repo: Path, judge: Callable[[Path], list[str]]) 
     if not found or any("agent-doc templates unavailable:" in line or line.lstrip().startswith("cannot ") for line in found):
         return []
     parts = set(render.parts(repo))
-    modules = {node_gate.module_justfile(folder) for folder in module_parts.own_folders(repo)}
+    modules = {module_paths.module_justfile(folder) for folder in module_parts.own_folders(repo)}
     agent_lines = {line.strip() for line in (*agents_block.drift(repo), *values.drift(repo)) if agents_block.NO_TEMPLATES not in line}
     return [line for line in found if _steps_render_fixable(line, parts, modules, agent_lines)]
 

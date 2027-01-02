@@ -25,7 +25,6 @@ from blueprint import (
     findings_baseline,
     floor,
     floor_pins,
-    node_gate,
     parts_folder,
     pinned_render,
     python_cleanup,
@@ -37,11 +36,12 @@ from blueprint.concerns.gate import gate_input_names, gate_inputs, gate_ratchets
 from blueprint.concerns.layout import structure
 from blueprint.concerns.python import marker_contracts, python_layout
 from blueprint.config_at import git_lines
+from blueprint.engine import ownership
 from blueprint.floor import adopt, replaced
 from blueprint.model import Context
 from blueprint.names import canonical_name
 from blueprint.profile import detect, load_state
-from blueprint.stacks.node import gate_js, node_coverage, node_lint
+from blueprint.stacks.node import discovery, gate_js, node_coverage, node_gate, node_lint
 from blueprint.stacks.node.floor import javascript
 from blueprint.stacks.node.tools import biome as biome_tool
 from blueprint.stacks.node.tools import node_commands
@@ -292,10 +292,15 @@ def _missing_modules(repo: Path, today: date) -> list[tuple[str, str]]:
     modules = tuple((m.path, m.stack) for m in load_state(repo, today).modules)
     excepted = code_files.exceptions(repo, today)
     allowed = set(code_files.authored([f.path for f in found], repo))
+    node_parts = {part.folder: part for part in discovery.parts(repo, load_state(repo, today).skip)}
     loose = [
         f
         for f in found
-        if f.path in allowed and f.language != code_files.UNKNOWN and not code_files.owned(f, modules) and not excepted(f.path)
+        if f.path in allowed
+        and f.language != code_files.UNKNOWN
+        and not code_files.owned(f, modules)
+        and not excepted(f.path)
+        and not (f.language == code_files.NODE and ownership.owner_from(f.path, node_parts.get) is not None)
     ]
     return _topmost({(_home(repo, f.path, f.language), f.language) for f in loose})
 

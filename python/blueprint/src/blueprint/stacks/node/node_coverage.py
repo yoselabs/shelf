@@ -3,8 +3,9 @@ from __future__ import annotations
 import tomllib
 from typing import TYPE_CHECKING
 
-from blueprint import escape_scan, node_gate
+from blueprint import escape_scan
 from blueprint.parts_folder import FOLDER
+from blueprint.stacks.node import node_gate
 from blueprint.stacks.node.tools import floor_biome, floor_tsc
 
 if TYPE_CHECKING:

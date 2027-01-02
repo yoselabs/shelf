@@ -10,12 +10,13 @@ from typing import TYPE_CHECKING
 
 import stream_proc
 
-from blueprint import approvals, code_files, comment_ban, findings, node_gate
+from blueprint import approvals, code_files, comment_ban, findings
 from blueprint.floor.judge import paths
 from blueprint.model_walk import walk_cache
-from blueprint.stacks.node import node_openapi
+from blueprint.stacks.node import discovery, node_gate, node_openapi
 from blueprint.stacks.node.design_rules import node_design
 from blueprint.stacks.node.floor import javascript
+from blueprint.stacks.node.settings import resolve_settings
 from blueprint.stacks.node.tools import floor_biome, floor_tsc
 from blueprint.stacks.node.tools import typescript as typescript_tool
 
@@ -60,7 +61,11 @@ def biome(repo: Path, folder: Path, command: Sequence[str], targets: Sequence[st
 def tsc(repo: Path, folder: Path) -> findings.Found:
     if not set(code_files.listed(repo, code_files.NODE) or []).intersection(under_folder(repo, folder)):
         return findings.Found(floor_tsc.NAME, {})
-    return _report(floor_tsc.NAME, repo, folder, [*node_gate.RUN.split(), floor_tsc.NAME, *floor_tsc.CHECK], floor_tsc.rows)
+    rel = folder.relative_to(repo).as_posix()
+    part = discovery.part(repo, rel)
+    config = resolve_settings(repo, part).configs.get("types")
+    project = ["--project", str(repo / config.path)] if config and config.origin == "workspace" else []
+    return _report(floor_tsc.NAME, repo, folder, [*node_gate.RUN.split(), floor_tsc.NAME, *floor_tsc.CHECK, *project], floor_tsc.rows)
 
 
 def _own_tsconfig(repo: Path, file: str) -> Path | None:
@@ -116,11 +121,11 @@ def folder_biome(repo: Path, folder: Path) -> findings.Found:
         return findings.Found(floor_biome.NAME, {})
     command = [*node_gate.RUN.split(), floor_biome.NAME]
     samples = [*code_files.sample_folders(files, folder), *(posixpath.relpath(repo / path, folder) for path in code_files.built(repo))]
+    part = discovery.part(repo, rel)
+    selected = resolve_settings(repo, part).configs.get("lint")
+    config = repo / selected.path if selected else None
     if not samples:
-        return biome(repo, folder, command, ["."])
-    config = next(
-        (parent / name for parent in (folder, *folder.parents) for name in floor_biome.CONFIGS if (parent / name).is_file()), None
-    )
+        return biome(repo, folder, command, [f"--config-path={config}", "."] if selected and selected.origin == "workspace" else ["."])
     with tempfile.NamedTemporaryFile(mode="w", prefix=".blueprint-biome-", suffix=".json", dir=folder, encoding="utf-8") as written:
         settings = {
             **({"extends": [str(config)]} if config else {}),

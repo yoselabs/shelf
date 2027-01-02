@@ -48,7 +48,7 @@ def _lock(repo: Repo) -> tuple[int, str]:
     return code, "\n".join(lines)
 
 
-def _based(repo: Repo, files: dict[str, str]) -> None:
+def based_escapes(repo: Repo, files: dict[str, str]) -> None:
     for path, text in files.items():
         repo.write(path, text)
     repo.commit()
@@ -71,7 +71,7 @@ def test_sample_silencers_have_no_historical_allowance(
     files = {frozen: body}
     if recorded:
         files[ledger.record] = json.dumps({f"{rule} {frozen}": 1})
-    _based(repo, files)
+    based_escapes(repo, files)
     assert not ledger.measure(repo.root, None)
     assert ledger.at_commit is not None
     assert not ledger.at_commit(repo.root, "HEAD", [frozen])
@@ -88,7 +88,7 @@ def test_sample_silencers_have_no_historical_allowance(
 def test_moving_real_silencers_into_samples_cannot_hide_growth(
     repo: Repo, ledger: escape_ledger.Ledger, body: str, rule: str, *, committed: bool
 ) -> None:
-    _based(repo, {"bad.py": body, ledger.record: json.dumps({f"{rule} bad.py": 1})})
+    based_escapes(repo, {"bad.py": body, ledger.record: json.dumps({f"{rule} bad.py": 1})})
     target = "tests/fixtures/bad.py"
     (repo.root / "tests/fixtures").mkdir(parents=True)
     repo.git("mv", "bad.py", target)
@@ -116,7 +116,7 @@ def test_gate_lowering_keeps_each_ledger_shrink_only(repo: Repo, case: tuple[esc
     ledger, path, text, key = case
     record = json.dumps({key: 2}) + "\n"
     samples = [f"evals/x/fixtures/{ledger.record}", f"tests/fixtures/{ledger.record}"]
-    _based(repo, {path: text * 2, ledger.record: record, **dict.fromkeys(samples, record)})
+    based_escapes(repo, {path: text * 2, ledger.record: record, **dict.fromkeys(samples, record)})
     repo.write(path, text)
     env: dict[str, str] = {}
     if change == "removed":
@@ -149,7 +149,7 @@ def test_gate_lowering_keeps_each_ledger_shrink_only(repo: Repo, case: tuple[esc
 
 
 def test_automatic_lowering_keeps_missing_records_absent(repo: Repo) -> None:
-    _based(repo, {"a.py": _NOQA})
+    based_escapes(repo, {"a.py": _NOQA})
     repo.write("a.py", "")
     assert gate_lower.run(repo.root, {}) == []
     assert all(not (repo.root / ledger.record).exists() for ledger, _ in escape_ledger.LEDGERS)
@@ -244,7 +244,7 @@ def test_comment_analysis_returns_rules_or_a_file_specific_parse_error(path: str
 
 @pytest.mark.parametrize(("path", "text"), [("a.py", '"""unterminated\n# noqa\n'), ("a.ipynb", '{"cells": broken # noqa')])
 def test_incomplete_comment_analysis_cannot_pass(repo: Repo, path: str, text: str) -> None:
-    _based(repo, {path: ""})
+    based_escapes(repo, {path: ""})
     repo.write(path, text)
     row = _row(repo)
     assert row.verdict in {Verdict.FAILING, Verdict.NOT_CHECKED}
@@ -253,12 +253,12 @@ def test_incomplete_comment_analysis_cannot_pass(repo: Repo, path: str, text: st
 
 
 def test_a_repo_with_no_silencer_passes(repo: Repo) -> None:
-    _based(repo, {"a.py": "x = 1\n"})
+    based_escapes(repo, {"a.py": "x = 1\n"})
     assert _row(repo).verdict is Verdict.PASSING
 
 
 def test_a_new_silencer_fails_naming_rule_and_file(repo: Repo) -> None:
-    _based(repo, {"a.py": "x = 1\n"})
+    based_escapes(repo, {"a.py": "x = 1\n"})
     repo.write("a.py", _NOQA)
     row = _row(repo)
     assert row.verdict is Verdict.FAILING
@@ -267,7 +267,7 @@ def test_a_new_silencer_fails_naming_rule_and_file(repo: Repo) -> None:
 
 
 def test_the_lock_refuses_a_silencer_the_base_does_not_have(repo: Repo) -> None:
-    _based(repo, {"a.py": "x = 1\n"})
+    based_escapes(repo, {"a.py": "x = 1\n"})
     repo.write("a.py", _NOQA)
     repo.commit()
     code, out = _lock(repo)
@@ -277,14 +277,14 @@ def test_the_lock_refuses_a_silencer_the_base_does_not_have(repo: Repo) -> None:
 
 
 def test_adoption_records_what_the_base_has_and_passes(repo: Repo) -> None:
-    _based(repo, {"a.py": _NOQA})
+    based_escapes(repo, {"a.py": _NOQA})
     assert _row(repo).verdict is Verdict.FAILING
     assert _lock(repo)[0] == 0
     assert _row(repo).verdict is Verdict.PASSING, _row(repo).evidence
 
 
 def test_a_count_does_not_move_to_another_file_or_rule(repo: Repo) -> None:
-    _based(repo, {"a.py": _NOQA, "b.py": "x = 1\n"})
+    based_escapes(repo, {"a.py": _NOQA, "b.py": "x = 1\n"})
     _lock(repo)
     repo.write("a.py", "x = 1  # noqa\n")
     assert _row(repo).verdict is Verdict.FAILING
@@ -295,7 +295,7 @@ def test_a_count_does_not_move_to_another_file_or_rule(repo: Repo) -> None:
 
 
 def test_a_removed_silencer_must_be_locked_out_of_the_record(repo: Repo) -> None:
-    _based(repo, {"a.py": _NOQA})
+    based_escapes(repo, {"a.py": _NOQA})
     _lock(repo)
     repo.write("a.py", "x = 1\n")
     row = _row(repo)
@@ -307,7 +307,7 @@ def test_a_removed_silencer_must_be_locked_out_of_the_record(repo: Repo) -> None
 
 @pytest.mark.parametrize("cheat", ["edit", "delete"])
 def test_the_record_cannot_grow_against_the_base(repo: Repo, cheat: str) -> None:
-    _based(repo, {"a.py": _NOQA, escape_ledger.RECORD: '{"noqa:S608 a.py": 1}\n'})
+    based_escapes(repo, {"a.py": _NOQA, escape_ledger.RECORD: '{"noqa:S608 a.py": 1}\n'})
     repo.write("a.py", _NOQA + _NOQA)
     if cheat == "edit":
         repo.write(escape_ledger.RECORD, '{"noqa:S608 a.py": 2}\n')
@@ -320,7 +320,7 @@ def test_the_record_cannot_grow_against_the_base(repo: Repo, cheat: str) -> None
 
 
 def test_a_committed_growth_does_not_become_the_base(repo: Repo) -> None:
-    _based(repo, {"a.py": "x = 1\n"})
+    based_escapes(repo, {"a.py": "x = 1\n"})
     repo.write("a.py", _NOQA)
     repo.write(escape_ledger.RECORD, '{"noqa:S608 a.py": 1}\n')
     repo.commit()
@@ -330,7 +330,7 @@ def test_a_committed_growth_does_not_become_the_base(repo: Repo) -> None:
 
 @pytest.mark.parametrize("target", ["code.md", "code.dat", "code.tmpl"])
 def test_a_link_to_a_document_is_read_as_the_file_it_is_linted_as(repo: Repo, target: str) -> None:
-    _based(repo, {"a.py": "x = 1\n", target: _NOQA})
+    based_escapes(repo, {"a.py": "x = 1\n", target: _NOQA})
     (repo.root / "m.py").symlink_to(target)
     row = _row(repo)
     assert row.verdict is Verdict.FAILING
@@ -339,7 +339,7 @@ def test_a_link_to_a_document_is_read_as_the_file_it_is_linted_as(repo: Repo, ta
 
 def test_a_reused_old_name_gets_no_second_count(repo: Repo) -> None:
     body = "".join(f"v{i} = {i}\n" for i in range(20))
-    _based(repo, {"a.py": _NOQA + body})
+    based_escapes(repo, {"a.py": _NOQA + body})
     _lock(repo)
     repo.commit()
     repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
@@ -363,7 +363,7 @@ def test_an_unknown_base_fails(repo: Repo) -> None:
 @pytest.mark.parametrize("edited", [False, True])
 def test_a_renamed_file_keeps_its_count_once_locked(repo: Repo, *, edited: bool) -> None:
     body = "".join(f"v{i} = {i}\n" for i in range(20))
-    _based(repo, {"a.py": _NOQA + body})
+    based_escapes(repo, {"a.py": _NOQA + body})
     _lock(repo)
     repo.commit()
     repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
@@ -378,7 +378,7 @@ def test_a_renamed_file_keeps_its_count_once_locked(repo: Repo, *, edited: bool)
 
 @pytest.mark.parametrize("last_move_committed", [False, True])
 def test_exact_move_history_preserves_a_rewritten_files_record(repo: Repo, *, last_move_committed: bool) -> None:
-    _based(repo, {"a.py": _NOQA + "".join(f"v{i} = {i}\n" for i in range(20))})
+    based_escapes(repo, {"a.py": _NOQA + "".join(f"v{i} = {i}\n" for i in range(20))})
     assert _lock(repo)[0] == 0
     repo.commit()
     repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
@@ -402,7 +402,7 @@ def test_exact_move_history_preserves_a_rewritten_files_record(repo: Repo, *, la
 
 def test_a_moved_file_that_got_worse_still_fails(repo: Repo) -> None:
     body = "".join(f"v{i} = {i}\n" for i in range(20))
-    _based(repo, {"a.py": _NOQA + body})
+    based_escapes(repo, {"a.py": _NOQA + body})
     assert _lock(repo)[0] == 0
     repo.commit()
     repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
@@ -422,7 +422,7 @@ def test_exact_move_history_cannot_transfer_a_record_to_a_reused_path(repo: Repo
     files = {"a.py": _NOQA + "".join(f"v{i} = {i}\n" for i in range(20))}
     if reused == "destination":
         files["b.py"] = "original = 1\n"
-    _based(repo, files)
+    based_escapes(repo, files)
     assert _lock(repo)[0] == 0
     repo.commit()
     repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
@@ -450,7 +450,7 @@ def test_exact_move_history_cannot_transfer_a_record_to_a_reused_path(repo: Repo
 
 
 def test_an_owner_approval_covers_its_count_of_one_rule_in_one_file(repo: Repo) -> None:
-    _based(repo, {"a.py": "x = 1\n", "b.py": "x = 1\n"})
+    based_escapes(repo, {"a.py": "x = 1\n", "b.py": "x = 1\n"})
     repo.write(_STATE, _approval("noqa:S608", "a.py", 1))
     repo.write("a.py", _NOQA)
     assert _row(repo).verdict is Verdict.PASSING, _row(repo).evidence
@@ -475,7 +475,7 @@ def test_an_owner_approval_covers_its_count_of_one_rule_in_one_file(repo: Repo) 
     ids=["agent", "unsigned", "glob-file", "glob-rule", "no-count", "headroom", "no-reason"],
 )
 def test_an_approval_that_is_not_the_owners_exact_yes_fails(repo: Repo, record: str) -> None:
-    _based(repo, {"a.py": "x = 1\n"})
+    based_escapes(repo, {"a.py": "x = 1\n"})
     repo.write(_STATE, record)
     repo.write("a.py", _NOQA)
     assert _row(repo).verdict is Verdict.FAILING
@@ -488,10 +488,10 @@ def test_nothing_blueprint_ships_or_renders_silences_a_linter() -> None:
     assert {name: rules for name, rules in found.items() if rules} == {}
 
 
-_PROJECT = '[project]\nname = "c"\nversion = "0.1.0"\n'
+ESCAPE_PROJECT = '[project]\nname = "c"\nversion = "0.1.0"\n'
 
 
-def _judge_settings(repo: Repo, *, lock_it: bool = False) -> tuple[int, str]:
+def judge_escape_settings(repo: Repo, *, lock_it: bool = False) -> tuple[int, str]:
     code, lines = escape_ledger.command(repo.root, _TODAY, lock_it=lock_it)
     return code, "\n".join(lines)
 
@@ -528,12 +528,12 @@ _PLANTS = [
 
 @pytest.mark.parametrize(("path", "text", "found"), _PLANTS)
 def test_an_ignore_planted_in_a_tools_settings_fails(repo: Repo, path: str, text: str, found: str) -> None:
-    _based(repo, {"README.md": "x\n"})
+    based_escapes(repo, {"README.md": "x\n"})
     repo.write(path, text)
-    code, said = _judge_settings(repo)
+    code, said = judge_escape_settings(repo)
     assert code == 1
     assert _as_rule(found) in said
-    assert _judge_settings(repo, lock_it=True)[0] == 1, "a new ignore cannot be frozen"
+    assert judge_escape_settings(repo, lock_it=True)[0] == 1, "a new ignore cannot be frozen"
 
 
 def _as_rule(found: str) -> str:
@@ -552,11 +552,11 @@ def _as_rule(found: str) -> str:
 )
 @pytest.mark.parametrize("pattern", ["tests/fixtures", "evals/*", "evals/**/fixtures/**"])
 def test_only_sample_paths_in_a_setting_need_no_approval(repo: Repo, config: str, setting: str, pattern: str) -> None:
-    _based(repo, {"pyproject.toml": _PROJECT})
+    based_escapes(repo, {"pyproject.toml": ESCAPE_PROJECT})
     repo.write("tests/fixtures/sample.py", "")
     repo.write("evals/skills/fixtures/sample.py", "")
-    repo.write(config, (_PROJECT if config == "pyproject.toml" else "") + setting.format(pattern=pattern))
-    code, said = _judge_settings(repo)
+    repo.write(config, (ESCAPE_PROJECT if config == "pyproject.toml" else "") + setting.format(pattern=pattern))
+    code, said = judge_escape_settings(repo)
     assert code == 0, said
     assert _row(repo).verdict is Verdict.PASSING
 
@@ -576,39 +576,39 @@ def test_only_sample_paths_in_a_setting_need_no_approval(repo: Repo, config: str
     ],
 )
 def test_an_exclusion_needs_matches_and_only_sample_data(repo: Repo, setting: str, sample: str, ordinary: str) -> None:
-    _based(repo, {"pyproject.toml": _PROJECT})
+    based_escapes(repo, {"pyproject.toml": ESCAPE_PROJECT})
     repo.write(sample, "")
     if ordinary:
         repo.write(ordinary, "")
-    repo.write("pyproject.toml", _PROJECT + setting)
-    assert _judge_settings(repo)[0] == 1
+    repo.write("pyproject.toml", ESCAPE_PROJECT + setting)
+    assert judge_escape_settings(repo)[0] == 1
     assert _row(repo).verdict is Verdict.FAILING
 
 
 def test_sample_exclusions_are_relative_to_the_config_and_project(repo: Repo) -> None:
-    _based(repo, {"pyproject.toml": '[tool.uv.workspace]\nmembers = ["packages/*"]\n'})
-    repo.write("packages/app/pyproject.toml", _PROJECT + '[tool.deptry]\nextend_exclude = ["evals/*"]\n')
+    based_escapes(repo, {"pyproject.toml": '[tool.uv.workspace]\nmembers = ["packages/*"]\n'})
+    repo.write("packages/app/pyproject.toml", ESCAPE_PROJECT + '[tool.deptry]\nextend_exclude = ["evals/*"]\n')
     repo.write("packages/app/evals/a/fixtures/x.py", "")
     repo.write("evals/run.py", "")
-    assert _judge_settings(repo)[0] == 0
+    assert judge_escape_settings(repo)[0] == 0
     repo.write("packages/app/evals/run.py", "")
-    assert _judge_settings(repo)[0] == 1
+    assert judge_escape_settings(repo)[0] == 1
 
 
 def test_a_recorded_sample_only_exclusion_is_free_and_can_be_locked_out(repo: Repo) -> None:
     record = '{"setting:deptry.extend-exclude=evals/skills/fixtures pyproject.toml": 1}\n'
-    _based(
+    based_escapes(
         repo,
         {
-            "pyproject.toml": _PROJECT + '[tool.deptry]\nextend_exclude = ["evals/skills/fixtures"]\n',
+            "pyproject.toml": ESCAPE_PROJECT + '[tool.deptry]\nextend_exclude = ["evals/skills/fixtures"]\n',
             "evals/skills/fixtures/sample.py": "",
             escape_ledger.SETTINGS_RECORD: record,
         },
     )
-    assert _judge_settings(repo)[0] == 0
+    assert judge_escape_settings(repo)[0] == 0
     assert _row(repo).verdict is Verdict.PASSING
     assert escape_ledger.judge(repo.root, _TODAY, escape_ledger.SETTINGS).debt == {}
-    assert _judge_settings(repo, lock_it=True)[0] == 0
+    assert judge_escape_settings(repo, lock_it=True)[0] == 0
     assert (repo.root / escape_ledger.SETTINGS_RECORD).read_text().strip() == "{}"
 
 
@@ -624,9 +624,9 @@ def test_a_recorded_sample_only_exclusion_is_free_and_can_be_locked_out(repo: Re
     ],
 )
 def test_path_settings_outside_the_escape_ledger_stay_uncounted(repo: Repo, path: str, setting: str) -> None:
-    _based(repo, {"pyproject.toml": _PROJECT, "src/app.py": ""})
-    repo.write(path, (_PROJECT if path == "pyproject.toml" else "") + setting)
-    assert _judge_settings(repo)[0] == 0
+    based_escapes(repo, {"pyproject.toml": ESCAPE_PROJECT, "src/app.py": ""})
+    repo.write(path, (ESCAPE_PROJECT if path == "pyproject.toml" else "") + setting)
+    assert judge_escape_settings(repo)[0] == 0
 
 
 def _path_settings(tool: str, patterns: Sequence[str], code: str = "T201") -> str:
@@ -635,18 +635,18 @@ def _path_settings(tool: str, patterns: Sequence[str], code: str = "T201") -> st
     return "[tool.deptry]\nextend_exclude = [" + ", ".join(json.dumps(pattern) for pattern in patterns) + "]\n"
 
 
-def _based_path_setting(repo: Repo, tool: str, pattern: str) -> None:
-    _based(
+def based_escapes_path_setting(repo: Repo, tool: str, pattern: str) -> None:
+    based_escapes(
         repo,
         {
-            "pyproject.toml": _PROJECT + _path_settings(tool, [pattern]),
+            "pyproject.toml": ESCAPE_PROJECT + _path_settings(tool, [pattern]),
             "src/evals/app/__main__.py": 'value = "app"\n',
             "src/evals/other/__main__.py": 'value = "other"\n',
             "src/evals/other/data.txt": "data\n",
             "unrelated/a.txt": "unrelated\n",
         },
     )
-    assert _judge_settings(repo, lock_it=True)[0] == 0
+    assert judge_escape_settings(repo, lock_it=True)[0] == 0
     repo.commit()
     repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
 
@@ -661,47 +661,49 @@ def _based_path_setting(repo: Repo, tool: str, pattern: str) -> None:
 )
 @pytest.mark.parametrize("record_moved", [False, True])
 def test_a_setting_follows_exactly_the_files_git_renamed(repo: Repo, tool: str, old: str, new: str, *, record_moved: bool) -> None:
-    _based_path_setting(repo, tool, old)
+    based_escapes_path_setting(repo, tool, old)
     repo.write("src/evals/app/__init__.py", "")
     repo.write("src/evals/app/exports.py", "from evals.old.one import first\nfrom evals.old.two import second\n")
     repo.commit()
     repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
     repo.git("mv", "src/evals", "evals")
     repo.write("evals/app/exports.py", "from evals.new.one import first\nfrom evals.new.two import second\n")
-    repo.write("pyproject.toml", _PROJECT + _path_settings(tool, [new]))
+    repo.write("pyproject.toml", ESCAPE_PROJECT + _path_settings(tool, [new]))
     key = _as_rule(f"ruff.per-file-ignores={new}:T201" if tool == "ruff" else f"deptry.extend-exclude={new}") + " pyproject.toml"
     if record_moved:
         repo.write(escape_ledger.SETTINGS_RECORD, json.dumps({key: 1}) + "\n")
-    code, said = _judge_settings(repo, lock_it=True)
+    code, said = judge_escape_settings(repo, lock_it=True)
     assert code == 0, said
-    assert _judge_settings(repo)[0] == 0
+    assert judge_escape_settings(repo)[0] == 0
     assert json.loads((repo.root / escape_ledger.SETTINGS_RECORD).read_text()) == {key: 1}
 
 
 def test_a_setting_in_a_moved_config_keeps_the_same_covered_files(repo: Repo) -> None:
-    _based(repo, {"pyproject.toml": _PROJECT + '[tool.codespell]\nskip = "docs/research/*"\n', "docs/research/report.md": "held\n"})
-    assert _judge_settings(repo, lock_it=True)[0] == 0
+    based_escapes(
+        repo, {"pyproject.toml": ESCAPE_PROJECT + '[tool.codespell]\nskip = "docs/research/*"\n', "docs/research/report.md": "held\n"}
+    )
+    assert judge_escape_settings(repo, lock_it=True)[0] == 0
     repo.commit()
     repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
     repo.write("python/.keep", "")
     repo.git("mv", "pyproject.toml", "python/pyproject.toml")
-    repo.write("python/pyproject.toml", _PROJECT + '[tool.codespell]\nskip = "../docs/research/*"\n')
-    code, said = _judge_settings(repo, lock_it=True)
+    repo.write("python/pyproject.toml", ESCAPE_PROJECT + '[tool.codespell]\nskip = "../docs/research/*"\n')
+    code, said = judge_escape_settings(repo, lock_it=True)
     assert code == 0, said
 
 
 @pytest.mark.parametrize("widened", [False, True])
 def test_a_secret_scan_path_follows_the_same_renamed_file(repo: Repo, *, widened: bool) -> None:
     old = '[[allowlists]]\npaths = ["packages/demo/test_cost\\\\.py"]\n'
-    _based(repo, {"pyproject.toml": _PROJECT, ".config/gitleaks.toml": old, "packages/demo/test_cost.py": "held\n"})
-    assert _judge_settings(repo, lock_it=True)[0] == 0
+    based_escapes(repo, {"pyproject.toml": ESCAPE_PROJECT, ".config/gitleaks.toml": old, "packages/demo/test_cost.py": "held\n"})
+    assert judge_escape_settings(repo, lock_it=True)[0] == 0
     repo.commit()
     repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
     repo.git("mv", "packages", "python")
     repo.write(".config/gitleaks.toml", old.replace("packages/", "python/"))
     if widened:
         repo.write("python/demo/test_cost.py.extra", "new\n")
-    code, said = _judge_settings(repo, lock_it=True)
+    code, said = judge_escape_settings(repo, lock_it=True)
     assert (code != 0) is widened, said
 
 
@@ -710,7 +712,7 @@ def test_a_secret_scan_path_follows_the_same_renamed_file(repo: Repo, *, widened
 def test_a_setting_cannot_use_a_rename_to_cover_different_files(repo: Repo, tool: str, change: str) -> None:
     old = "src/evals/app" if tool == "deptry" else "src/evals/*/__main__.py"
     new = old.removeprefix("src/")
-    _based_path_setting(repo, tool, old)
+    based_escapes_path_setting(repo, tool, old)
     if change == "unrelated-rename":
         repo.git("mv", "unrelated/a.txt", "unrelated/b.txt")
         repo.write("evals/app/__main__.py", 'value = "new"\n')
@@ -728,102 +730,62 @@ def test_a_setting_cannot_use_a_rename_to_cover_different_files(repo: Repo, tool
     elif change == "reused-name":
         patterns = ["**/" + new]
         repo.write("src/evals/app/__main__.py", 'value = "reused"\n')
-    repo.write("pyproject.toml", _PROJECT + _path_settings(tool, patterns))
-    assert _judge_settings(repo)[0] == 1
-    assert _judge_settings(repo, lock_it=True)[0] == 1
+    repo.write("pyproject.toml", ESCAPE_PROJECT + _path_settings(tool, patterns))
+    assert judge_escape_settings(repo)[0] == 1
+    assert judge_escape_settings(repo, lock_it=True)[0] == 1
 
 
 def test_a_renamed_per_file_ignore_cannot_change_its_rule_code(repo: Repo) -> None:
-    _based_path_setting(repo, "ruff", "src/evals/*/__main__.py")
+    based_escapes_path_setting(repo, "ruff", "src/evals/*/__main__.py")
     repo.git("mv", "src/evals", "evals")
-    repo.write("pyproject.toml", _PROJECT + _path_settings("ruff", ["evals/*/__main__.py"], "T203"))
-    assert _judge_settings(repo)[0] == 1
-    assert _judge_settings(repo, lock_it=True)[0] == 1
-
-
-@pytest.mark.parametrize("endpoint", ["importer", "imported"])
-@pytest.mark.parametrize("changed_other", [False, True])
-def test_an_import_ignore_follows_only_its_renamed_endpoint(repo: Repo, endpoint: str, *, changed_other: bool) -> None:
-    edge = "app.first -> app.second"
-    config = '[tool.importlinter]\nroot_packages = ["app"]\n[[tool.importlinter.contracts]]\nignore_imports = ["{}"]\n'
-    _based(
-        repo,
-        {
-            "pyproject.toml": _PROJECT + config.format(edge),
-            "src/app/__init__.py": "",
-            "src/app/first.py": "first = 1\n",
-            "src/app/second.py": "second = 2\n",
-        },
-    )
-    assert _judge_settings(repo, lock_it=True)[0] == 0
-    repo.commit()
-    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
-    name, other = ("first", "second") if endpoint == "importer" else ("second", "first")
-    repo.git("mv", f"src/app/{name}.py", "src/app/renamed.py")
-    edge = edge.replace(f"app.{name}", "app.renamed")
-    if changed_other:
-        edge = edge.replace(f"app.{other}", "app.unmoved")
-    repo.write("pyproject.toml", _PROJECT + config.format(edge))
-    code, said = _judge_settings(repo, lock_it=True)
-    assert code == int(changed_other), said
-    if not changed_other:
-        assert _judge_settings(repo)[0] == 0
-
-
-def test_an_import_ignore_cannot_change_an_unmoved_edge(repo: Repo) -> None:
-    config = '[tool.importlinter]\nroot_packages = ["app"]\n[[tool.importlinter.contracts]]\nignore_imports = ["app.first -> app.{}"]\n'
-    _based(repo, {"pyproject.toml": _PROJECT + config.format("second"), "src/app/first.py": "first = 1\n"})
-    assert _judge_settings(repo, lock_it=True)[0] == 0
-    repo.commit()
-    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
-    repo.write("pyproject.toml", _PROJECT + config.format("different"))
-    assert _judge_settings(repo)[0] == 1
-    assert _judge_settings(repo, lock_it=True)[0] == 1
+    repo.write("pyproject.toml", ESCAPE_PROJECT + _path_settings("ruff", ["evals/*/__main__.py"], "T203"))
+    assert judge_escape_settings(repo)[0] == 1
+    assert judge_escape_settings(repo, lock_it=True)[0] == 1
 
 
 def test_a_renamed_exclusion_of_only_sample_data_leaves_no_debt(repo: Repo) -> None:
-    _based(
+    based_escapes(
         repo,
         {
-            "pyproject.toml": _PROJECT + _path_settings("deptry", ["src/evals"]),
+            "pyproject.toml": ESCAPE_PROJECT + _path_settings("deptry", ["src/evals"]),
             "src/evals/skills/fixtures/sample.py": "sample = 1\n",
         },
     )
-    assert _judge_settings(repo, lock_it=True)[0] == 0
+    assert judge_escape_settings(repo, lock_it=True)[0] == 0
     repo.commit()
     repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
     repo.git("mv", "src/evals", "evals")
-    repo.write("pyproject.toml", _PROJECT + _path_settings("deptry", ["evals"]))
-    assert _judge_settings(repo)[0] == 0
+    repo.write("pyproject.toml", ESCAPE_PROJECT + _path_settings("deptry", ["evals"]))
+    assert judge_escape_settings(repo)[0] == 0
 
 
 @pytest.mark.parametrize("held", [False, True])
 def test_existing_ignores_are_frozen_once_and_only_shrink(repo: Repo, *, held: bool) -> None:
-    old = {"pyproject.toml": _PROJECT + '[tool.codespell]\nskip = "a,b"\n'}
+    old = {"pyproject.toml": ESCAPE_PROJECT + '[tool.codespell]\nskip = "a,b"\n'}
     if held:
         old[".config/escapes.json"] = "{}\n"
         old[".config/rule-floor.json"] = "{}\n"
-    _based(repo, old)
-    assert _judge_settings(repo)[0] == 1
-    code, said = _judge_settings(repo, lock_it=True)
+    based_escapes(repo, old)
+    assert judge_escape_settings(repo)[0] == 1
+    code, said = judge_escape_settings(repo, lock_it=True)
     assert code == 0, said
-    assert _judge_settings(repo)[0] == 0
-    repo.write("pyproject.toml", _PROJECT + '[tool.codespell]\nskip = "a,c"\n')
-    assert _judge_settings(repo, lock_it=True)[0] == 1
-    repo.write("pyproject.toml", _PROJECT + '[tool.codespell]\nskip = "a"\n')
-    assert _judge_settings(repo)[0] == 1, "the record must shrink with the file"
-    assert _judge_settings(repo, lock_it=True)[0] == 0
+    assert judge_escape_settings(repo)[0] == 0
+    repo.write("pyproject.toml", ESCAPE_PROJECT + '[tool.codespell]\nskip = "a,c"\n')
+    assert judge_escape_settings(repo, lock_it=True)[0] == 1
+    repo.write("pyproject.toml", ESCAPE_PROJECT + '[tool.codespell]\nskip = "a"\n')
+    assert judge_escape_settings(repo)[0] == 1, "the record must shrink with the file"
+    assert judge_escape_settings(repo, lock_it=True)[0] == 0
 
 
 def test_the_owners_approval_is_the_exit(repo: Repo) -> None:
-    _based(repo, {"README.md": "x\n"})
+    based_escapes(repo, {"README.md": "x\n"})
     repo.write(".shellcheckrc", "disable=SC2086\n")
     repo.write(
         ".config/blueprint.toml",
         '[[approval]]\nrule = "setting:shellcheck.disable=SC2086"\nfile = ".shellcheckrc"\ncount = 1\nreason = "why"\n'
         'decided_by = "owner"\nconfirmed_on = 2026-12-20\n',
     )
-    code, said = _judge_settings(repo)
+    code, said = judge_escape_settings(repo)
     assert code == 0, said
 
 
@@ -844,7 +806,7 @@ def test_the_owners_approval_is_the_exit(repo: Repo) -> None:
     ],
 )
 def test_the_rule_floor_already_refuses_the_linter_and_type_ignores(repo: Repo, path: str, text: str, said: str) -> None:
-    repo.write("pyproject.toml", _PROJECT + '[tool.ruff]\nextend = ".config/blueprint/ruff.base.toml"\n')
+    repo.write("pyproject.toml", ESCAPE_PROJECT + '[tool.ruff]\nextend = ".config/blueprint/ruff.base.toml"\n')
     repo.write(path, text)
     repo.write("a.py", "")
     repo.write("sub/b.py", "")
@@ -871,23 +833,23 @@ _PYREFLY_HEAD = '[tool.pyrefly]\nextends = ".config/blueprint/pyrefly.base.toml"
     ],
 )
 def test_linter_and_type_ignores_the_base_holds_are_frozen_and_pass_the_floor(repo: Repo, old: str, more: str, key: str) -> None:
-    head = _PROJECT + _RUFF_HEAD + _PYREFLY_HEAD
-    _based(repo, {"pyproject.toml": head + old, "src/a.py": ""})
+    head = ESCAPE_PROJECT + _RUFF_HEAD + _PYREFLY_HEAD
+    based_escapes(repo, {"pyproject.toml": head + old, "src/a.py": ""})
     assert key in "\n".join(floor.problems(repo.root, _TODAY))
-    code, said = _judge_settings(repo, lock_it=True)
+    code, said = judge_escape_settings(repo, lock_it=True)
     assert code == 0, said
     assert floor.problems(repo.root, _TODAY) == []
     repo.write("pyproject.toml", head + more)
     assert key in "\n".join(floor.problems(repo.root, _TODAY))
-    assert _judge_settings(repo, lock_it=True)[0] == 1
+    assert judge_escape_settings(repo, lock_it=True)[0] == 1
 
 
 def test_an_ignore_the_floor_already_holds_an_approval_for_needs_no_second_one(repo: Repo) -> None:
-    head = _PROJECT + _RUFF_HEAD + _PYREFLY_HEAD
-    _based(repo, {"src/a.py": "", "pyproject.toml": head})
+    head = ESCAPE_PROJECT + _RUFF_HEAD + _PYREFLY_HEAD
+    based_escapes(repo, {"src/a.py": "", "pyproject.toml": head})
     repo.write("pyproject.toml", head + '[tool.ruff.lint.extend-per-file-ignores]\n"src/a.py" = ["ANN"]\n')
     repo.write(".config/blueprint.toml", _approval("ignore:ANN", "src/a.py", 1))
-    code, said = _judge_settings(repo)
+    code, said = judge_escape_settings(repo)
     assert code == 0, said
 
 

@@ -107,15 +107,24 @@ def merged(tool: str, reports: list[Found]) -> Found:
     )
 
 
-def ruff(repo: Path, folder: Path, targets: list[str]) -> Found:
+def ruff(
+    repo: Path,
+    folder: Path,
+    targets: list[str],
+    *,
+    rules: tuple[str, ...] = (),
+    execute: Callable[[Path, list[str]], subprocess.CompletedProcess[str]] = run_tool,
+) -> Found:
     targets = code_files.authored(targets, folder)
+    if not targets:
+        return Found(RUFF, {})
+    groups = [targets] if rules else ruff_tool.groups(repo, folder, targets)
     argv = [*toolchain.for_stack(floor_ruff.STACK).argv(RUFF, folder), "check", "--no-fix", "--no-force-exclude", "--output-format", "json"]
+    if rules:
+        argv += ["--select", ",".join(rules), "--config", "lint.extend-select=[]"]
     return merged(
         RUFF,
-        [
-            read_report(RUFF, repo, folder, run_tool(folder, [*argv, *group]), ruff_rows)
-            for group in ruff_tool.groups(repo, folder, targets)
-        ],
+        [read_report(RUFF, repo, folder, execute(folder, [*argv, *group]), ruff_rows) for group in groups],
     )
 
 

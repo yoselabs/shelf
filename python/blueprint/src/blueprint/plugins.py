@@ -58,9 +58,9 @@ def _shipped() -> dict[str, Plugin]:
 
 def _parse(directory: Path, stacks: Path) -> dict[str, Plugin]:
     found: dict[str, Plugin] = {}
-    files = [*directory.glob("*.toml")]
+    files = sorted(directory.glob("*.toml"))
     if directory == PLUGIN_DIR or stacks != STACKS_DIR:
-        files.extend(stacks.glob("*/plugin.toml"))
+        files.extend(sorted(stacks.glob("*/plugin.toml")))
     for path in sorted(files):
         data = check(PLUGIN, tomllib.loads(path.read_text()), path.name)
         plugin = Plugin(

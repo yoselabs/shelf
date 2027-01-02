@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import importlib
 
+from blueprint.stacks.node import metadata as node_concerns
+
 MODULES = (
     "gate.gate",
     "beads.backlog",
@@ -24,7 +26,7 @@ MODULES = (
     "layout.structure",
     "layout.sample_data",
     "python.python_layout",
-    "blueprint.stacks.node.concerns.node_layout",
+    node_concerns.LAYOUT_MODULE,
     "python.python_pin",
     "python.bdd_rows",
     "python.pytest_temp",
@@ -47,7 +49,7 @@ MODULES = (
     "stacks.removed_config_keys",
     "frameworks.framework",
     "dev.fixed_port",
-    "blueprint.stacks.node.concerns.proxy_env",
+    node_concerns.PROXY_MODULE,
     "dev.loopback",
     "dev.state_ignored",
     "dev.session",

@@ -62,6 +62,10 @@ def _rewritten_in_a_moved_folder(moved: Mapping[str, str], before: Iterable[str]
 
 
 def _import_modules(files: Iterable[str], roots: set[str]) -> dict[str, frozenset[str]]:
+    prefixes: dict[str, list[tuple[str, ...]]] = {}
+    for root in roots:
+        prefix = tuple(root.split("."))
+        prefixes.setdefault(prefix[0], []).append(prefix)
     found: dict[str, set[str]] = {}
     for file in files:
         path = PurePosixPath(file)
@@ -69,9 +73,8 @@ def _import_modules(files: Iterable[str], roots: set[str]) -> dict[str, frozense
             continue
         parts = path.with_suffix("").parts
         parts = parts[:-1] if parts[-1] == "__init__" else parts
-        for root in roots:
-            prefix = tuple(root.split("."))
-            for start in range(len(parts)):
+        for start, part in enumerate(parts):
+            for prefix in prefixes.get(part, ()):
                 if parts[start : start + len(prefix)] == prefix and all(part.isidentifier() for part in parts[start:]):
                     found.setdefault(".".join(parts[start:]), set()).add(file)
     return {name: frozenset(paths) for name, paths in found.items()}
@@ -113,24 +116,29 @@ def _module_origins(repo: Path, base: str, file: str, files: _MovedSettingFiles)
             continue
         old = files.moved.get(next(iter(covered)))
         was = origins.get(old) if old is not None else None
-        if was is not None and old not in files.now and was not in present:
+        if old is not None and was is not None and old not in files.now and was not in present:
             modules[name] = was
     return modules
 
 
 def _moved_import_settings(repo: Path, base: str, files: _MovedSettingFiles, candidates: Iterable[Key]) -> list[tuple[Key, Key]]:
+    candidates = tuple(candidates)
+    origins = {
+        file: _module_origins(repo, base, file, files)
+        for file in {file for rule, file in candidates if setting_ignores.parted(rule)[0] == importlinter.IGNORE_SETTING}
+    }
     pairs: list[tuple[Key, Key]] = []
     for rule, file in candidates:
         kind, value = setting_ignores.parted(rule)
         if kind != importlinter.IGNORE_SETTING:
             continue
-        modules = _module_origins(repo, base, file, files)
-        match unquote(value).split(" -> "):
-            case [importer, imported]:
-                rewritten = (modules.get(importer, importer), modules.get(imported, imported))
-                if rewritten != (importer, imported):
-                    old = (setting_ignores.rule(kind, " -> ".join(rewritten)), files.moved.get(file, file))
-                    pairs.append(((rule, file), old))
+        modules = origins[file]
+        importer, separator, imported = unquote(value).partition(" -> ")
+        if separator:
+            rewritten = (modules.get(importer, importer), modules.get(imported, imported))
+            if rewritten != (importer, imported):
+                old = (setting_ignores.rule(kind, " -> ".join(rewritten)), files.moved.get(file, file))
+                pairs.append(((rule, file), old))
     return pairs
 
 

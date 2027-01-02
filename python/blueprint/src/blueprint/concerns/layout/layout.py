@@ -3,11 +3,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import gate_py, generated, node_gate
+from blueprint import gate_py, generated
 from blueprint.concerns.stacks.profile_data import load_profiles
 from blueprint.model import SKIP_DIRS, Finding, FixedBy, check, failing, is_skipped, not_applicable, passing
 from blueprint.profile import load_state
 from blueprint.projects import roots
+from blueprint.stacks.node import node_gate
 from blueprint.tools import languages
 
 if TYPE_CHECKING:

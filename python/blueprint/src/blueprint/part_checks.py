@@ -5,15 +5,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Literal
 
-from blueprint import gate_test, node_gate, projects, python_gate
+from blueprint import gate_test, projects, python_gate, stack_descriptions
 from blueprint.engine import ownership
+from blueprint.engine.stack import describe
 from blueprint.model_walk import walk_cache
 from blueprint.profile import load_state, python_stack_folder
-from blueprint.stacks.node.tools import node_commands as node_tool
 from blueprint.tools import uv as uv_tool
 
 if TYPE_CHECKING:
     from blueprint.engine.ownership import Part
+    from blueprint.engine.stack import StackDescription
 
 JOBS = ("lint", "types", "tests", "coverage minimum", "architecture", "unused code")
 
@@ -25,30 +26,6 @@ class PartCheck:
     state: Literal["in place", "missing", "unknown"]
     evidence: str = ""
     folder: str = ""
-
-
-def _node_part_jobs(repo: Path, part: Part, plans: tuple[node_gate.NodePlan, ...]) -> tuple[PartCheck, ...]:
-    plan = next((plan for plan in plans if plan.folder == part.folder), None)
-    if plan is None:
-        plan = next((plan for plan in plans if part.workspace and plan.folder == part.workspace), None)
-    if plan is None:
-        return tuple(PartCheck(part, job, "missing") for job in JOBS)
-    slots = {step.rsplit("::", 1)[-1].removeprefix("ui-"): step for step in plan.steps}
-    out = []
-    for job, slot in zip(JOBS, ("lint", "types", "test", "test", "arch", "deps"), strict=True):
-        if job == "types" and plan.folder != part.folder:
-            out.append(PartCheck(part, job, "unknown", slots.get(slot, ""), plan.folder))
-            continue
-        present = slot in slots
-        if job == "coverage minimum":
-            present = present and node_gate.test_coverage(repo, repo / plan.folder, plan.lock_folder)
-        folder = plan.folder
-        if job == "unused code" and present:
-            unused = node_gate.unused_code_folder(repo, repo / plan.folder, plan.lock_folder)
-            if unused is not None:
-                folder = unused.relative_to(repo).as_posix()
-        out.append(PartCheck(part, job, "in place" if present else "missing", slots[slot] if present else "", folder))
-    return tuple(out)
 
 
 def _python_part_jobs(repo: Path, part: Part, folders: list[str]) -> tuple[PartCheck, ...]:
@@ -71,25 +48,42 @@ def _python_part_jobs(repo: Path, part: Part, folders: list[str]) -> tuple[PartC
     return tuple(out)
 
 
-def _part_job_rows(repo: Path, part: Part, plans: tuple[node_gate.NodePlan, ...], folders: list[str]) -> tuple[PartCheck, ...]:
-    if part.language == node_tool.LANGUAGE:
-        return _node_part_jobs(repo, part, plans)
+def _part_job_rows(repo: Path, part: Part, folders: list[str]) -> tuple[PartCheck, ...]:
     if part.language == uv_tool.LANGUAGE:
         return _python_part_jobs(repo, part, folders)
     return tuple(PartCheck(part, job, "unknown") for job in JOBS)
 
 
-def report(repo: Path) -> tuple[PartCheck, ...]:
+def report(repo: Path, *, descriptions: tuple[StackDescription, ...] | None = None) -> tuple[PartCheck, ...]:
     with walk_cache():
-        skip = load_state(repo).skip
+        state = load_state(repo)
+        skip = state.skip
+        supplied = stack_descriptions.descriptions() if descriptions is None else descriptions
+        languages = {marker.language for stack in supplied for marker in stack.project_files}
         parts = ownership.parts(repo, projects.PROJECT_FILES, projects.workspaces, skip)
-        plans = node_gate.plans(repo)
         folders = python_gate.folders(repo, skip)
-        return tuple(
+        rows = [
+            PartCheck(view.part, job, value.state, value.evidence, value.folder)
+            for stack in supplied
+            for view in describe(
+                repo,
+                stack,
+                skip,
+                tuple(
+                    ownership.Part(m.path, m.stack, "")
+                    for m in state.modules
+                    if m.stack in {marker.language for marker in stack.project_files}
+                ),
+            )
+            for job, value in view.jobs.items()
+        ]
+        rows.extend(
             row
             for part in sorted(parts, key=lambda part: (part.folder, part.language))
-            for row in _part_job_rows(repo, part, plans, folders)
+            if part.language not in languages
+            for row in _part_job_rows(repo, part, folders)
         )
+        return tuple(sorted(rows, key=lambda row: (row.part.folder, row.part.language)))
 
 
 def lines(repo: Path) -> tuple[str, ...]:

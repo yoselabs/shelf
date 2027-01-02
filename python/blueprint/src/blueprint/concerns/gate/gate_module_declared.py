@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from blueprint import code_files, node_gate, projects
+from blueprint import code_files, module_paths, projects
 from blueprint.model import Context, Finding, FixedBy, failing, not_applicable, passing
 from blueprint.profile import Module, detected_stack_roots, load_state
 from blueprint.stacks.node import node_build_outputs
@@ -18,7 +18,7 @@ def module_declared(ctx: Context) -> Finding:
     detected = sorted((_STACK_OF[s], f) for s, f in detected_stack_roots(ctx.repo) if s in _STACK_OF and f != ".")
     if not declared and not detected:
         return not_applicable("no code folder below the repo root and no [[module]]")
-    missing = [(stack, folder) for stack, folder in detected if folder not in {m.path for m in declared}]
+    missing = [(stack, folder) for stack, folder in detected if stack != code_files.NODE and folder not in {m.path for m in declared}]
     if missing:
         tables = "".join(f'\n[[module]]\npath = "{folder}"\nstack = "{stack}"\n' for stack, folder in missing)
         return failing(
@@ -32,7 +32,7 @@ def module_declared(ctx: Context) -> Finding:
 
 
 def mod_just_text(repo: Path, folder: str) -> str:
-    path = repo / node_gate.module_justfile(folder)
+    path = repo / module_paths.module_justfile(folder)
     return "\n".join(line for line in path.read_text().splitlines() if not line.lstrip().startswith("#")) if path.is_file() else ""
 
 
@@ -46,9 +46,9 @@ def _problem(ctx: Context, module: Module) -> tuple[str, str] | None:
     if not (ctx.repo / folder).is_dir():
         return f"module {folder!r} is declared but the folder does not exist", f"create the folder {folder}, or delete its [[module]]"
     node_project = module.stack == code_files.NODE and (ctx.repo / folder / dict(projects.MANIFESTS)[module.stack]).is_file()
-    if folder == "." or not (node_project or (ctx.repo / node_gate.module_body_path(folder)).is_file()):
+    if folder == "." or not (node_project or (ctx.repo / module_paths.module_body_path(folder)).is_file()):
         return None
-    mod_just = node_gate.module_justfile(folder)
+    mod_just = module_paths.module_justfile(folder)
     if not (ctx.repo / mod_just).is_file():
         fix = (
             "run `uv run blueprint gate render`: it creates the file once"

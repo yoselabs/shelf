@@ -35,7 +35,7 @@ def test_stack_and_tool_modules_are_not_scanned(tmp_path: Path) -> None:
     for owner in (
         "tools/ruff.py",
         "gate_py.py",
-        "node_gate.py",
+        "stacks/node/node_gate.py",
         "concerns/python/ruff_row.py",
         "concerns/uv/pins.py",
         "stacks/node/concerns/proxy_env.py",

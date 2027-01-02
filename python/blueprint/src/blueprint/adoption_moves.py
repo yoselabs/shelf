@@ -14,11 +14,12 @@ from typing import TYPE_CHECKING
 
 import stream_proc
 
-from blueprint import code_files, comment_ban, comment_sources, config, floor, generated, hidden_files, node_gate, schema_types
+from blueprint import code_files, comment_ban, comment_sources, config, floor, generated, hidden_files, schema_types
 from blueprint.config_at import files_under, reaches, read_jsonc
 from blueprint.floor import replaced
 from blueprint.model_walk import as_list, toml_table
 from blueprint.names import canonical_name
+from blueprint.stacks.node import node_gate
 from blueprint.stacks.node.tools import biome as biome_tool
 from blueprint.stacks.node.tools import node_commands
 

@@ -3,19 +3,27 @@ from __future__ import annotations
 import os
 import shlex
 from dataclasses import dataclass
-from pathlib import Path, PurePosixPath
+from pathlib import Path
+from typing import TYPE_CHECKING
 
-from blueprint import gate_graph, snippets
+from blueprint import gate_graph, module_paths, snippets
+from blueprint.engine.ownership import Part
+from blueprint.engine.ownership import roots as ownership_roots
 from blueprint.model import Finding, FixedBy, failing
+from blueprint.model_walk import walk_memo
 from blueprint.parts_folder import FOLDER
 from blueprint.profile import load_state, python_stack_folder
-from blueprint.projects import has_sources, roots
-from blueprint.stacks.node import node_openapi, node_output_evidence
-from blueprint.stacks.node.tools import biome as biome_tool
-from blueprint.stacks.node.tools import knip as knip_tool
-from blueprint.stacks.node.tools import typescript as typescript_tool
+from blueprint.projects import has_sources
+from blueprint.stacks.node import discovery, node_openapi, node_output_evidence, settings_commands
+from blueprint.stacks.node.settings import VITE_CONFIGS, resolve_settings
 from blueprint.tools import codespell as codespell_tool
 from blueprint.tools import typos as typos_tool
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from blueprint.project_roots import Root
+    from blueprint.stacks.node.settings import NodeSettings
 
 LOCKFILE = "pnpm-lock.yaml"
 INSTALL = "pnpm install --frozen-lockfile"
@@ -36,7 +44,7 @@ SLOTS = ("lint", "spell", "types", "deps", "arch", "test", "dep-audit")
 RELEASE_ONLY = ("test-all",)
 INPUT_STEPS = tuple(f"ui-{slot}" for slot in SLOTS)
 NODE_PART = f"{FOLDER}/node.just"
-_INSTALL_FUNCTION = Path(__file__).resolve().parent / "stacks" / "node" / "data" / "node-install"
+_INSTALL_FUNCTION = Path(__file__).resolve().parent / "data" / "node-install"
 
 
 @dataclass(frozen=True)
@@ -47,6 +55,7 @@ class NodePlan:
     module: str = ""
     build: str = ""
     lock_folder: str = "."
+    config_inputs: tuple[str, ...] = ()
 
     @property
     def whole(self) -> dict[str, str]:
@@ -59,61 +68,50 @@ class NodePlan:
     @property
     def shared_inputs(self) -> list[str]:
         if self.folder == self.lock_folder:
-            return []
+            return list(self.config_inputs)
         prefix = "" if self.lock_folder == "." else f"{self.lock_folder}/"
-        return [prefix + name for name in (LOCKFILE, "package.json", "pnpm-workspace.yaml", ".npmrc", "knip.*", "biome.json*")]
+        shared = [prefix + name for name in (LOCKFILE, "package.json", "pnpm-workspace.yaml", ".npmrc", "knip.*", "biome.json*")]
+        return shared + list(self.config_inputs)
 
 
-def module_name(folder: str) -> str:
-    return PurePosixPath(folder).name.lstrip(".")
-
-
-def module_body_path(folder: str) -> str:
-    return f"{FOLDER}/modules/{module_name(folder)}.just"
-
-
-def module_justfile(folder: str) -> str:
-    return f"{folder}/mod.just"
-
-
-def module_import(folder: str) -> str:
-    return f"import '{os.path.relpath(module_body_path(folder), folder)}'"
+def _node_parts(repo: Path) -> tuple[Part, ...]:
+    state = load_state(repo)
+    declared = tuple(Part(m.path, m.stack, "") for m in state.modules if m.stack == "node")
+    return discovery.parts(repo, state.skip, declared)
 
 
 def node_folders(repo: Path) -> list[str]:
-    return sorted(m.path for m in load_state(repo).modules if m.stack == "node")
+    return [part.folder for part in _node_parts(repo)]
+
+
+def _node_roots(repo: Path) -> tuple[Root, ...]:
+    return ownership_roots(repo, (discovery.PROJECT_FILE,), discovery.workspaces, load_state(repo).skip)
 
 
 def install_folders(repo: Path) -> list[str]:
-    return sorted({lock for folder in node_folders(repo) if (lock := lock_folder(repo, folder)) is not None})
+    parts = _node_parts(repo)
+    return sorted({lock for part in parts if (lock := lock_folder(repo, part.folder, parts)) is not None})
 
 
-def lock_folder(repo: Path, folder: str) -> str | None:
+def lock_folder(repo: Path, folder: str, parts: tuple[Part, ...] | None = None) -> str | None:
     if (repo / folder / LOCKFILE).is_file():
         return folder
-    return next(
-        (
-            root.folder
-            for root in roots(repo, load_state(repo).skip)
-            if root.language == "node" and folder in root.members and (repo / root.folder / LOCKFILE).is_file()
-        ),
-        None,
-    )
+    snapshot = _node_parts(repo) if parts is None else parts
+    part = next((part for part in snapshot if part.folder == folder), Part(folder, "node", ""))
+    if part.workspace and (repo / part.workspace / LOCKFILE).is_file():
+        return part.workspace
+    return None
 
 
 def biome_config(repo: Path, folder: str) -> bool:
-    lock = lock_folder(repo, folder)
-    return any(
-        _has(parent, *biome_tool.FILES)
-        for parent in (repo / folder, *(repo / folder).parents)
-        if parent.is_relative_to(repo) and (lock is None or parent.is_relative_to(repo / lock))
-    )
+    return "lint" in resolve_settings(repo, discovery.part(repo, folder, load_state(repo).skip))
 
 
 def coverage(repo: Path) -> Finding | None:
-    found = roots(repo, load_state(repo).skip)
+    parts = _node_parts(repo)
+    found = _node_roots(repo)
     node = [root.folder for root in found if root.language == "node" and has_sources(repo, root, found)]
-    planned = {one.folder for one in plans(repo)}
+    planned = {one.folder for one in plans(repo, parts=parts)}
     missing = [
         root.folder
         for root in found
@@ -128,11 +126,40 @@ def coverage(repo: Path) -> Finding | None:
     return None
 
 
-def plans(repo: Path) -> tuple[NodePlan, ...]:
+def plans(
+    repo: Path, *, parts: tuple[Part, ...] | None = None, discover: Callable[[Path], tuple[Part, ...]] = _node_parts
+) -> tuple[NodePlan, ...]:
+    snapshot = discover(repo) if parts is None else parts
+    memo = walk_memo()
+    key = (f"node-plans:{snapshot!r}", repo)
+    known = None if memo is None else memo.get(key)
+    if isinstance(known, _NodePlans):
+        return known.value
+    found = _node_gate_plans(repo, snapshot)
+    if memo is not None:
+        memo[key] = _NodePlans(found)
+    return found
+
+
+@dataclass(frozen=True)
+class _NodePlans:
+    value: tuple[NodePlan, ...]
+
+
+def _node_gate_plans(repo: Path, parts: tuple[Part, ...]) -> tuple[NodePlan, ...]:
     out = []
     audited: set[str] = set()
-    for folder in node_folders(repo):
-        lock = lock_folder(repo, folder)
+    indexed = {part.folder: part for part in parts}
+    folders = sorted(indexed)
+    names: dict[str, str] = {}
+    for folder in folders:
+        name = module_paths.module_name(folder)
+        if folder != "." and name in names:
+            message = f"Node parts {names[name]!r} and {folder!r} are both named {name!r}; rename one folder"
+            raise ValueError(message)
+        names[name] = folder
+    for folder in folders:
+        lock = lock_folder(repo, folder, parts)
         if lock is None:
             continue
         build = next((m.build for m in load_state(repo).modules if m.path == folder and m.stack == "node"), "")
@@ -141,38 +168,57 @@ def plans(repo: Path) -> tuple[NodePlan, ...]:
             repo / folder,
             module=folder != ".",
             build=os.path.relpath(build, folder) if build else "",
-            lock=lock,
+            context=(lock, resolve_settings(repo, indexed[folder])),
         )
         chosen = [(slot, recipe) for slot, recipe in chosen if slot != "dep-audit" or lock not in audited]
         audited.add(lock)
-        out.append(_planned_part(repo, folder, lock, build, chosen))
+        out.append(_planned_part(repo, indexed[folder], (lock, install_files(repo, lock, parts)), build, chosen))
     return tuple(out)
 
 
-def _planned_part(repo: Path, folder: str, lock: str, build: str, chosen: list[tuple[str, str]]) -> NodePlan:
-    install = _install("ui-install" if folder == "." else "install", os.path.relpath(repo / lock, repo / folder), install_files(repo, lock))
+def _planned_part(repo: Path, part: Part, installation: tuple[str, tuple[str, ...]], build: str, chosen: list[tuple[str, str]]) -> NodePlan:
+    folder = part.folder
+    lock, files = installation
+    install = _install("ui-install" if folder == "." else "install", os.path.relpath(repo / lock, repo / folder), files)
     body = "\n\n".join([install, *(recipe for _, recipe in chosen)]) + "\n"
     stepped = [slot for slot, _ in chosen if slot not in RELEASE_ONLY and not (slot == "build" and build)]
+    settings = resolve_settings(repo, part)
+    inputs = tuple(config.path for config in settings.configs.values() if config.origin == "workspace")
     if folder == ".":
-        return NodePlan(folder, tuple(f"ui-{slot}" for slot in stepped), {NODE_PART: _HEADER + "\n" + body}, build=build, lock_folder=lock)
-    name = module_name(folder)
-    mod_path = os.path.relpath(module_justfile(folder), FOLDER)
+        return NodePlan(
+            folder,
+            tuple(f"ui-{slot}" for slot in stepped),
+            {NODE_PART: _HEADER + "\n" + body},
+            build=build,
+            lock_folder=lock,
+            config_inputs=inputs,
+        )
+    name = module_paths.module_name(folder)
+    mod_path = os.path.relpath(module_paths.module_justfile(folder), FOLDER)
     mod = (
         "# Rendered by `blueprint gate render` -- never edit. Declares the node folder's just module; its recipes are "
         f"`{name}::<recipe>`.\n# The path is explicit: a bare `mod {name}` in an imported file resolves next to that file.\n"
         f"mod {name} '{mod_path}'\n"
     )
     steps = tuple(f"{name}::{slot}" for slot in stepped)
-    return NodePlan(folder, steps, {NODE_PART: mod, module_body_path(folder): _module_body(repo, folder, body)}, name, build, lock)
+    return NodePlan(
+        folder,
+        steps,
+        {NODE_PART: mod, module_paths.module_body_path(folder): _module_body(repo, folder, body)},
+        module=name,
+        build=build,
+        lock_folder=lock,
+        config_inputs=inputs,
+    )
 
 
 def _module_body(repo: Path, folder: str, body: str) -> str:
-    declared = next(m for m in load_state(repo).modules if m.path == folder and m.stack == "node")
-    composed = snippets.text(repo, declared)
-    mine = repo / module_justfile(folder)
+    declared = next((m for m in load_state(repo).modules if m.path == folder and m.stack == "node"), None)
+    composed = snippets.text(repo, declared) if declared else ""
+    mine = repo / module_paths.module_justfile(folder)
     own = mine.is_file() and gate_graph.SCRIPT_INTERPRETER_DECLARED.search(_without_comments(mine.read_text(encoding="utf-8")))
     setting = "" if own else f"{gate_graph.SCRIPT_INTERPRETER}\n\n"
-    body = _MODULE_HEADER.format(name=module_name(folder), folder=folder) + f"\n{setting}" + body
+    body = _MODULE_HEADER.format(name=module_paths.module_name(folder), folder=folder) + f"\n{setting}" + body
     return body + (f"\n{composed}\n" if composed else "")
 
 
@@ -220,15 +266,11 @@ def _spelling_recipe(repo: Path, root: Path, name: str, install: str) -> str | N
     return None
 
 
-def _package_mentions(root: Path, word: str) -> bool:
-    package = root / "package.json"
-    return package.is_file() and word in package.read_text()
-
-
-def install_files(repo: Path, lock: str) -> tuple[str, ...]:
-    if [folder for folder in node_folders(repo) if lock_folder(repo, folder) == lock] == [lock]:
+def install_files(repo: Path, lock: str, parts: tuple[Part, ...] | None = None) -> tuple[str, ...]:
+    parts = _node_parts(repo) if parts is None else parts
+    if [part.folder for part in parts if lock_folder(repo, part.folder, parts) == lock] == [lock]:
         return ()
-    members = next((root.members for root in roots(repo, load_state(repo).skip) if root.folder == lock and root.language == "node"), ())
+    members = tuple(part.folder for part in parts if part.workspace == lock)
     return ("pnpm-workspace.yaml", *(f"{os.path.relpath(repo / member, repo / lock)}/package.json" for member in members))
 
 
@@ -273,12 +315,8 @@ def _install(name: str, folder: str = ".", files: tuple[str, ...] = ()) -> str:
     node_install {name}"""
 
 
-_VITE_CONFIGS = tuple(f"vite.config.{ext}" for ext in ("ts", "js", "mts", "mjs", "cts", "cjs"))
-_VITEST_CONFIGS = tuple(name.replace("vite.", "vitest.", 1) for name in _VITE_CONFIGS)
-
-
 def vite_folders(repo: Path) -> list[str]:
-    return [f for f in node_folders(repo) if _has(repo / f, *_VITE_CONFIGS)]
+    return [f for f in node_folders(repo) if _has(repo / f, *VITE_CONFIGS)]
 
 
 def _quoted(path: str) -> str:
@@ -286,7 +324,7 @@ def _quoted(path: str) -> str:
 
 
 def _vite_runner(repo: Path, root: Path, build: str) -> str:
-    if _has(root, *_VITE_CONFIGS):
+    if _has(root, *VITE_CONFIGS):
         return RUN
     output = os.path.relpath(root / build, repo)
     producers = {e.producer for e in node_output_evidence.discover(repo) if e.output == output and not e.problem}
@@ -301,100 +339,87 @@ def _vite_build(runner: str, build: str) -> str:
     return f"{runner} vite build{output}"
 
 
-def _recipes(repo: Path, root: Path, *, module: bool, build: str = "", lock: str = ".") -> list[tuple[str, str]]:
+def _recipes(repo: Path, root: Path, *, module: bool, build: str, context: tuple[str, NodeSettings]) -> list[tuple[str, str]]:
     install = "install" if module else "ui-install"
+    lock, settings = context
 
     def command_recipe(slot: str, doc: str, command: str) -> tuple[str, str]:
         name = slot if module else f"ui-{slot}"
         return slot, f"# {doc}\n[group('gate')]\n{name}: {install}\n    {command}"
 
-    def recipe(slot: str, doc: str, command: str) -> tuple[str, str]:
-        return command_recipe(slot, doc, f"{RUN} {command}")
-
-    repo_root = os.path.relpath(repo.resolve(), root.resolve())
-
     def judged(step: str) -> str:
-        return f"{_uv_run(repo, root)} python -I -m blueprint gate folder-{step} --repo {shlex.quote(repo_root)}"
+        return f"{_uv_run(repo, root)} python -I -m blueprint gate folder-{step} --repo {shlex.quote(os.path.relpath(repo, root))}"
 
     out: list[tuple[str, str]] = []
     if node_openapi.enrolled(root):
         out.append(command_recipe("openapi", "Regenerate OpenAPI and compare bytes, restoring the artifact afterwards.", judged("openapi")))
-    if biome_config(repo, root.relative_to(repo).as_posix()):
+    if "lint" in settings:
         doc = "Biome over the folder, the floor's rules and versions, the comment ban; findings frozen per rule and file only shrink."
         out.append(command_recipe("lint", doc, judged("lint")))
     if spell := _spelling_recipe(repo, root, "spell" if module else "ui-spell", install):
         out.append(("spell", spell))
-    if _has(root, typescript_tool.TSCONFIG):
+    if "types" in settings:
         out.append(
             command_recipe("types", "tsc over the folder, nothing emitted; findings frozen per code and file only shrink.", judged("types"))
         )
-    if unused_code_folder(repo, root, lock) == root:
-        out.append(recipe("deps", "knip: no unused or unlisted dependency, no unused export.", "knip"))
-    elif unused_code_folder(repo, root, lock) is not None:
-        out.append(
-            command_recipe(
-                "deps",
-                "knip: the workspace config, selecting this member.",
-                f"cd {shlex.quote(os.path.relpath(repo / lock, root))} && {RUN} knip "
-                f"--workspace {shlex.quote(os.path.relpath(root, repo / lock))}",
-            )
-        )
-    if _has(root, ".dependency-cruiser.cjs", ".dependency-cruiser.js", ".dependency-cruiser.mjs"):
-        config = next(n for n in (".dependency-cruiser.cjs", ".dependency-cruiser.js", ".dependency-cruiser.mjs") if (root / n).is_file())
-        members = any((p.parent / "package.json").is_file() for p in sorted(root.glob("*/src")))
-        target = "src" if (root / "src").is_dir() else "./*/src" if members else "./*.js"
-        out.append(
-            recipe("arch", "dependency-cruiser: the layering rules of the folder's config.", f"depcruise {target} --config {config}")
-        )
-    if _package_mentions(root, "vitest") or (root != repo / lock and _has(root, *_VITEST_CONFIGS)):
-        coverage = " --coverage" if test_coverage(repo, root, lock) else ""
-        planner = f"{_uv_run(repo, root)} python -I -m blueprint.node_test{coverage}"
-        doc = (
-            "vitest, headless, run once: the test files the change reaches (`vitest related`, no coverage), every one when it cannot tell."
-        )
-        out.append(command_recipe("test", doc, planner))
-        whole = command_recipe(
-            "test-all", "The release gate's `test`: every vitest file, with the coverage floor.", f"GATE_BACKGROUND=1 {planner} --all"
-        )
-        out.append(whole)
-    name = "dep-audit" if module else "ui-dep-audit"
-    doc = "# No locked dependency has a known vulnerability at or above the floor, except those .config/dep-audit/node.toml allows."
-    audit_command = f"{_uv_run(repo, root)} python -I -m blueprint.node_audit --repo {shlex.quote(repo_root)}"
-    lock_arg = "" if root == repo / lock else f" --folder {shlex.quote(os.path.relpath(repo / lock, root))}"
-    out.append(("dep-audit", f"{doc}\n[group('gate')]\n{name}:\n    {audit_command + lock_arg}"))
+    if command := settings_commands.unused_command(repo, root, settings):
+        out.append(command_recipe("deps", "knip: no unused or unlisted dependency, no unused export.", command))
+    if command := settings_commands.architecture_command(repo, root, settings):
+        out.append(command_recipe("arch", "dependency-cruiser: the layering rules of the folder's config.", command))
+    if settings.tests_available:
+        out.extend(_node_gate_test_recipes(_uv_run(repo, root), settings, command_recipe))
+    out.append(_node_gate_audit_recipe(repo, root, module=module, lock=lock))
     if vite := _vite_runner(repo, root, build):
-        out.append(
-            command_recipe(
-                "build",
-                "vite build: the app, into the folder the Vite config names (the developer's recipe when the build is committed).",
-                _vite_build(vite, build),
-            )
-        )
-        if build:
-            name = "build-check" if module else "ui-build-check"
-            fix = f"just {root.name}::build" if module else "just ui-build"
-            body = (
-                "# Rebuild into a temp folder and diff it against the committed build folder: a stale build fails the gate, not a deploy.\n"
-                f"[group('gate')]\n[script]\n{name}: {install}\n"
-                f'    built="$(mktemp -d)"\n    trap \'rm -rf "$built"\' EXIT\n'
-                f'    {vite} vite build --outDir "$built" --emptyOutDir --logLevel error\n'
-                f'    diff -r "$built" {_quoted(build)} >/dev/null || {{ echo "{name}: stale build -- run {fix}" >&2; exit 1; }}'
-            )
-            out.append(("build-check", body))
+        out.extend(_node_gate_build_recipes(root, build, vite, command_recipe, module=module))
     return out
 
 
-def unused_code_folder(repo: Path, root: Path, lock: str) -> Path | None:
-    if _has(root, knip_tool.JSON, knip_tool.JSONC) or _package_mentions(root, '"knip"'):
-        return root
-    workspace = repo / lock
-    if root != workspace and (_has(workspace, knip_tool.JSON, knip_tool.JSONC) or _package_mentions(workspace, '"knip"')):
-        return workspace
-    return None
+def _node_gate_test_recipes(
+    runner: str,
+    settings: NodeSettings,
+    recipe: Callable[[str, str, str], tuple[str, str]],
+) -> list[tuple[str, str]]:
+    planner = f"{runner} python -I -m blueprint.node_test" + (" --coverage" if settings.thresholds else "")
+    doc = "vitest, headless, run once: the test files the change reaches (`vitest related`, no coverage), every one when it cannot tell."
+    return [
+        recipe("test", doc, planner),
+        recipe("test-all", "The release gate's `test`: every vitest file, with the coverage floor.", f"GATE_BACKGROUND=1 {planner} --all"),
+    ]
 
 
-def test_coverage(repo: Path, root: Path, lock: str) -> bool:
-    return _package_mentions(root, "coverage") or (
-        root != repo / lock
-        and any("coverage" in path.read_text(encoding="utf-8") for name in _VITEST_CONFIGS if (path := root / name).is_file())
-    )
+def _node_gate_audit_recipe(repo: Path, root: Path, *, module: bool, lock: str) -> tuple[str, str]:
+    name = "dep-audit" if module else "ui-dep-audit"
+    doc = "# No locked dependency has a known vulnerability at or above the floor, except those .config/dep-audit/node.toml allows."
+    audit_command = f"{_uv_run(repo, root)} python -I -m blueprint.node_audit --repo {shlex.quote(os.path.relpath(repo, root))}"
+    lock_arg = "" if root == repo / lock else f" --folder {shlex.quote(os.path.relpath(repo / lock, root))}"
+    return "dep-audit", f"{doc}\n[group('gate')]\n{name}:\n    {audit_command + lock_arg}"
+
+
+def _node_gate_build_recipes(
+    root: Path,
+    build: str,
+    vite: str,
+    recipe: Callable[[str, str, str], tuple[str, str]],
+    *,
+    module: bool,
+) -> list[tuple[str, str]]:
+    out = [
+        recipe(
+            "build",
+            "vite build: the app, into the folder the Vite config names (the developer's recipe when the build is committed).",
+            _vite_build(vite, build),
+        )
+    ]
+    if build:
+        name = "build-check" if module else "ui-build-check"
+        fix = f"just {root.name}::build" if module else "just ui-build"
+        install = "install" if module else "ui-install"
+        body = (
+            "# Rebuild into a temp folder and diff it against the committed build folder: a stale build fails the gate, not a deploy.\n"
+            f"[group('gate')]\n[script]\n{name}: {install}\n"
+            f'    built="$(mktemp -d)"\n    trap \'rm -rf "$built"\' EXIT\n'
+            f'    {vite} vite build --outDir "$built" --emptyOutDir --logLevel error\n'
+            f'    diff -r "$built" {_quoted(build)} >/dev/null || {{ echo "{name}: stale build -- run {fix}" >&2; exit 1; }}'
+        )
+        out.append(("build-check", body))
+    return out

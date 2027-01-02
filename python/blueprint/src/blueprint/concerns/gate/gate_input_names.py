@@ -5,9 +5,10 @@ import json
 import tomllib
 from typing import TYPE_CHECKING
 
-from blueprint import node_gate, ratchet
+from blueprint import ratchet
 from blueprint.fix import Fix
 from blueprint.model import Context, Finding, failing, not_applicable, passing, toml_table
+from blueprint.stacks.node import node_gate
 from blueprint.toml_spans import Spans
 
 if TYPE_CHECKING:

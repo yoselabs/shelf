@@ -1,14 +1,13 @@
 from __future__ import annotations
 
-import json
-import re
 from dataclasses import dataclass
 from pathlib import Path
 
 from blueprint import sample_data, shell_tests
+from blueprint.engine import ownership
 from blueprint.model_walk import dockerfiles, python_folder, walk, walk_memo
 from blueprint.projects import fixture_roots, python_tool_only, roots
-from blueprint.stacks.node.tools import typescript as typescript_tool
+from blueprint.stacks.node import discovery
 from blueprint.tools import pin_project
 from blueprint.tools import uv as uv_tool
 
@@ -27,37 +26,6 @@ def _shell_scripts(repo: Path, skip: tuple[str, ...]) -> list[str]:
     ):  # lossy-ok: parse
         return []
     return [p.relative_to(repo).as_posix() for p in (*scripts, *tests)]
-
-
-_NODE_CODE_TOOLS = frozenset({"typescript", "vitest", "jest", "mocha", "ava", "tap", "@playwright/test"})
-_NODE_TEST_SCRIPT = re.compile(r"\b(?:test|vitest|jest|mocha|tsc)\b")
-_NODE_FRAMEWORKS = frozenset(
-    {"react", "vue", "svelte", "solid-js", "preact", "next", "nuxt", "astro", "vite", "express", "fastify", "koa", "hono", "@angular/core"}
-)
-_NODE_RUN_SCRIPTS = frozenset({"dev", "start", "serve", "preview"})
-
-
-def _builds_tooling_only(manifest: Path) -> bool:
-    try:
-        data = json.loads(manifest.read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return False
-    if not isinstance(data, dict) or (manifest.parent / typescript_tool.TSCONFIG).is_file():
-        return False
-    scripts = data.get("scripts")
-    if not isinstance(scripts, dict) or not scripts:
-        return False
-    deps = {k for table in ("dependencies", "devDependencies") if isinstance(data.get(table), dict) for k in data[table]}
-    runs = _NODE_RUN_SCRIPTS & set(scripts)
-    return (
-        not data.get("dependencies")
-        and not runs
-        and not (_NODE_CODE_TOOLS | _NODE_FRAMEWORKS) & deps
-        and not any(_NODE_TEST_SCRIPT.search(f"{k} {v}") for k, v in scripts.items())
-    )
-
-
-NODE_MANIFEST_DEPTH = 6
 
 
 @dataclass(frozen=True)
@@ -103,17 +71,19 @@ def _manifest_files(repo: Path, skip: tuple[str, ...]) -> dict[str, list[str]]:
         found["compose"] = sorted(p.relative_to(repo).as_posix() for p in composes)
     if images := dockerfiles(repo, skip):
         found["dockerfile"] = [p.relative_to(repo).as_posix() for p in images]
-    for stack, manifest in (("node", "package.json"), ("go", "go.mod"), ("rust", "Cargo.toml")):
-        if manifests := walk(repo, manifest, NODE_MANIFEST_DEPTH if stack == "node" else 2, manifest_skip):
-            files = sorted((p.relative_to(repo).as_posix() for p in manifests), key=lambda rel: (rel.count("/"), rel))
-            if stack != "node":
-                found[stack] = files
-                continue
-            tools = [f for f in files if _builds_tooling_only(repo / f)]
-            if apps := [f for f in files if f not in tools]:
-                found["node"] = apps
-            if tools:
-                found["node-tooling"] = tools
+    node_manifests = ownership.manifests(repo, (discovery.PROJECT_FILE,), manifest_skip)
+    files = sorted(
+        ((Path(m.folder) / discovery.PROJECT_FILE.filename).as_posix() for m in node_manifests),
+        key=lambda rel: (rel.count("/"), rel),
+    )
+    tools = [f for f in files if discovery.tooling_only(repo / f)]
+    if apps := [f for f in files if f not in tools]:
+        found["node"] = apps
+    if tools:
+        found["node-tooling"] = tools
+    for stack, manifest in (("go", "go.mod"), ("rust", "Cargo.toml")):
+        if manifests := walk(repo, manifest, 2, manifest_skip):
+            found[stack] = sorted((p.relative_to(repo).as_posix() for p in manifests), key=lambda rel: (rel.count("/"), rel))
     if scripts := _shell_scripts(repo, skip):
         found["shell"] = scripts
     fixtures = fixture_roots(repo)

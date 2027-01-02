@@ -10,7 +10,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import audit_clone, gate_graph, node_gate
+from blueprint import audit_clone, gate_graph
 from blueprint.concerns.gate.gate_clone_output import cause_of, clone_log_root, red_gate_evidence
 from blueprint.concerns.gate.gate_lfs import LFS_PACKAGE, uses_lfs
 from blueprint.model import (
@@ -25,6 +25,7 @@ from blueprint.model import (
 )
 from blueprint.model_walk import python_folder
 from blueprint.scratch_root import CLONE_PREFIX, SNAPSHOT_PREFIX, scratch_root
+from blueprint.stacks.node import node_gate
 from blueprint.tools import mise as mise_tool
 from blueprint.tools import uv as uv_tool
 

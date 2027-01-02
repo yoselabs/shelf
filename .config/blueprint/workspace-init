@@ -44,6 +44,8 @@ for folder in $node_folders; do
     inputs="$inputs $folder/pnpm-lock.yaml $folder/package.json"
 done
 stamp=$(for f in $inputs; do [ -f "$f" ] && cat "$f"; done | cksum)
+extra_stamp=$(for f in typescript/briefing/package.json typescript/compare/package.json typescript/contract/package.json typescript/factory/package.json typescript/feature/package.json typescript/floor/package.json typescript/kit/package.json typescript/landing/package.json typescript/pnpm-workspace.yaml typescript/review/package.json typescript/stages/package.json typescript/status/package.json typescript/transcript/package.json typescript/work/package.json; do [ -f "$f" ] && cat "$f"; done | cksum)
+stamp="$stamp $extra_stamp"
 bead_db=0
 [ -d .beads/embeddeddolt ] && bead_db=1
 if [ "$force" = 0 ] && [ -f "$marker" ] && [ "$(cat "$marker")" = "$stamp" ] && { [ ! -f .beads/config.yaml ] || [ "$bead_db" = 1 ]; }; then
@@ -133,7 +135,60 @@ node_install() (
     pnpm install --frozen-lockfile || exit $?
     mkdir -p node_modules && echo "$want" > "$node_stamp.tmp" && mv "$node_stamp.tmp" "$node_stamp"
 )
-install_in() ( cd "$1" && node_install "workspace-init: pnpm install $1" )
+install_in() (
+    cd "$1"
+    case "$1" in
+        typescript)
+            node_install() (
+                name=$1
+                root="$PWD"
+                node_stamp=node_modules/.blueprint-install
+                key() { { cat pnpm-lock.yaml package.json pnpm-workspace.yaml briefing/package.json compare/package.json contract/package.json factory/package.json feature/package.json floor/package.json kit/package.json landing/package.json review/package.json stages/package.json status/package.json transcript/package.json work/package.json 2>/dev/null || true; } | cksum; }
+                up_to_date() { [ -f "$node_stamp" ] && [ "$(cat "$node_stamp")" = "$(key)" ]; }
+                if up_to_date; then exit 0; fi
+                if git_dir=$(git rev-parse --absolute-git-dir 2>/dev/null); then
+                    lock_root="$git_dir/blueprint-node-install/$(git rev-parse --show-prefix)"
+                else
+                    folder_key=$(printf '%s\n' "$root" | cksum | cut -d ' ' -f 1)
+                    lock_root="${TMPDIR:-/tmp}/blueprint-node-install-$(id -u)/$folder_key"
+                fi
+                mkdir -p "$lock_root"
+                lock="${lock_root%/}/lock"
+                limit="${BLUEPRINT_INSTALL_WAIT:-600}"
+                waited=0
+                until mkdir "$lock" 2>/dev/null; do
+                    holder="$(cat "$lock/pid" 2>/dev/null || true)"
+                    if [ -n "$holder" ] && ! kill -0 "$holder" 2>/dev/null && mkdir "$lock.reclaim" 2>/dev/null; then
+                        # One reclaimer at a time, and the holder read again: a second waiter must not delete the lock the first just took.
+                        if [ "$(cat "$lock/pid" 2>/dev/null || true)" = "$holder" ]; then
+                            echo "$name: reclaiming $lock, its holder pid $holder is dead" >&2
+                            rm -rf "$lock"
+                        fi
+                        rmdir "$lock.reclaim"
+                        continue
+                    fi
+                    if [ "$waited" -ge "$limit" ]; then
+                        echo "$name: waited ${limit}s for $lock, held by pid ${holder:-unknown}; delete it if no install runs" >&2
+                        exit 1
+                    fi
+                    if [ "$waited" -eq "${BLUEPRINT_INSTALL_NOTICE:-10}" ]; then
+                        echo "$name: waiting for $lock, held by pid ${holder:-unknown}; fails after ${limit}s" >&2
+                    fi
+                    waited=$((waited + 1))
+                    sleep 1
+                done
+                trap 'rm -rf "$lock"' EXIT
+                echo "$$" > "$lock/pid"
+                if up_to_date; then exit 0; fi
+                rm -f "$node_stamp"
+                want="$(key)"
+                pnpm install --frozen-lockfile || exit $?
+                mkdir -p node_modules && echo "$want" > "$node_stamp.tmp" && mv "$node_stamp.tmp" "$node_stamp"
+            )
+            ;;
+    esac
+    node_install "workspace-init: pnpm install $1"
+)
 for folder in $node_folders; do
     if [ -f "$folder/pnpm-lock.yaml" ]; then
         [ "$force" = 0 ] || rm -f "$folder/node_modules/.blueprint-install"

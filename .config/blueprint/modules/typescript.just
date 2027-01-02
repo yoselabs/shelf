@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=c97b3633f9380905: never edit
+# rendered by `blueprint gate render` sha256=98f673a6c5081dde: never edit
 # Rendered by `blueprint gate render` -- never edit. The body of the `typescript` module: `typescript/mod.just` imports it and holds the
 # repo's own recipes for the folder (a recipe of the same name there replaces one here only through a declared override).
 # The node stack: each step runs the tool whose config the folder commits (Biome, tsc, knip, dependency-cruiser,
@@ -18,7 +18,7 @@ install:
         name=$1
         root="$PWD"
         node_stamp=node_modules/.blueprint-install
-        key() { { cat pnpm-lock.yaml package.json 2>/dev/null || true; } | cksum; }
+        key() { { cat pnpm-lock.yaml package.json pnpm-workspace.yaml briefing/package.json compare/package.json contract/package.json factory/package.json feature/package.json floor/package.json kit/package.json landing/package.json review/package.json stages/package.json status/package.json transcript/package.json work/package.json 2>/dev/null || true; } | cksum; }
         up_to_date() { [ -f "$node_stamp" ] && [ "$(cat "$node_stamp")" = "$(key)" ]; }
         if up_to_date; then exit 0; fi
         if git_dir=$(git rev-parse --absolute-git-dir 2>/dev/null); then
