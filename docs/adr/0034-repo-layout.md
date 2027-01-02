@@ -1,7 +1,7 @@
 ---
 id: 0034
 title: Repo layout follows manifest roots and gate coverage
-statement: Manifests define roots; a Python workspace and its members form one root; each Node part owns its files and owes its checks; every root must be checked by the gate; the stack contract is a committed file.
+statement: Manifests define roots; a Python workspace is one root; each Node part owns its files and owes its checks; every root is checked by the gate; the stack contract is a committed file.
 concerns: [gate, packaging]
 status: accepted
 decided_by: owner

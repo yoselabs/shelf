@@ -1,7 +1,7 @@
 ---
 id: 0036
 title: The project (a folder with its own manifest) is the unit config and gate logs are scoped by
-statement: A project is a folder with a manifest; waivers and overrides take an optional `project = "<folder>"`, the gate tags lines `project:step`; each Node part is judged alone, a Python workspace member shares its root's step set.
+statement: A project is a folder with a manifest; waivers and overrides take an optional `project`; the gate tags lines `project:step`; each Node part is judged alone, Python members share their root.
 concerns: [gate, packaging]
 status: accepted
 decided_by: owner
