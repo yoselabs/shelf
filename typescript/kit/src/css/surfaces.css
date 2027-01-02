@@ -382,4 +382,109 @@
     margin: 0;
     color: var(--k-fg-muted);
   }
+  .k-button-link {
+    text-decoration: none;
+  }
+  .k-swap-thumb {
+    display: flex;
+    flex-direction: column;
+    gap: var(--k-space-1);
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+    text-align: left;
+    cursor: pointer;
+  }
+  .k-swap-pair {
+    display: flex;
+    gap: var(--k-space-1);
+  }
+  .k-swap-cell {
+    position: relative;
+    flex: 1 1 0;
+    min-width: 0;
+    & img {
+      display: block;
+      width: 100%;
+      height: 120px;
+      object-fit: cover;
+      object-position: top left;
+      border: 1px solid var(--k-line);
+      border-radius: var(--k-radius-m);
+      background: var(--k-bg-sunken);
+    }
+  }
+  .k-swap-tag {
+    position: absolute;
+    left: var(--k-space-1);
+    bottom: var(--k-space-1);
+    padding: 0 var(--k-space-1);
+    border-radius: var(--k-radius-s);
+    background: var(--k-bg);
+    font-size: var(--k-size-caption);
+    color: var(--k-fg-muted);
+  }
+  .k-swap-label {
+    font-size: var(--k-size-caption);
+    color: var(--k-fg-muted);
+  }
+  .k-swap {
+    position: fixed;
+    inset: 0;
+    z-index: var(--k-z-popup);
+    background: var(--k-bg);
+    padding: var(--k-space-3);
+    display: flex;
+    flex-direction: column;
+    gap: var(--k-space-2);
+  }
+  .k-swap-head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--k-space-2);
+  }
+  .k-swap-title {
+    margin: 0;
+    font-size: var(--k-size-body);
+    font-weight: var(--k-weight-strong);
+  }
+  .k-swap-stage {
+    flex: 1 1 0;
+    min-height: 0;
+    padding: 0;
+    border: 0;
+    background: var(--k-bg-sunken);
+    border-radius: var(--k-radius-m);
+    cursor: pointer;
+    & img {
+      width: 100%;
+      height: 100%;
+      object-fit: contain;
+      display: block;
+    }
+  }
+  .k-swap-stage:disabled {
+    cursor: default;
+  }
+  .k-swap-sides {
+    display: flex;
+    justify-content: center;
+    gap: var(--k-space-1);
+    margin: 0;
+    padding: 0;
+    border: 0;
+    & [aria-pressed="true"] {
+      background: var(--k-fg);
+      color: var(--k-bg);
+      border-color: var(--k-fg);
+    }
+  }
+  .k-swap-note {
+    text-align: center;
+    font-size: var(--k-size-caption);
+    color: var(--k-fg-muted);
+  }
 }

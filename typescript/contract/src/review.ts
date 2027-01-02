@@ -137,6 +137,14 @@ export interface Landing {
   off?: { why: string; text?: string | null | undefined } | null | undefined;
 }
 
+export interface Preview {
+  state: string;
+  tip?: string | null | undefined;
+  links?: { label: string; url: string }[] | null | undefined;
+  pictures?: { label: string; before?: string | null | undefined; after: string }[] | null | undefined;
+  text?: string | null | undefined;
+}
+
 export interface FeatureView {
   id: string;
   title: string;
@@ -163,6 +171,7 @@ export interface FeatureView {
   publish?: "off" | "on" | undefined;
   landing?: Landing | null | undefined;
   broken?: string | null | undefined;
+  preview?: Preview | null | undefined;
 }
 
 export interface Published {

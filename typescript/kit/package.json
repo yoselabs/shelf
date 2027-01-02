@@ -49,6 +49,7 @@
     "./Stack": "./src/layout/Stack.tsx",
     "./Status": "./src/show/Status.tsx",
     "./Steps": "./src/show/Steps.tsx",
+    "./Swap": "./src/show/Swap.tsx",
     "./Table": "./src/layout/Table.tsx",
     "./Tabs": "./src/layout/Tabs.tsx",
     "./Text": "./src/show/Text.tsx",

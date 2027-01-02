@@ -11,6 +11,7 @@ import { Tabs } from "../layout/Tabs";
 import { Banner, Empty } from "../show/Banner";
 import { CodeBlock, Diff, diffLines } from "../show/Diff";
 import { Link } from "../show/Link";
+import { Swap } from "../show/Swap";
 import { Track } from "../show/Track";
 import { stage } from "./stage";
 
@@ -173,4 +174,21 @@ test("a track places spans by time, clamps them to its window, and opens one whe
   render(<Track label="Run timeline" from={5} to={5} spans={spans} />);
   expect(one("span.k-span", dom.host).getAttribute("aria-label")).toBe("Implement, 50s");
   expect(one("span.k-span", dom.host).style.width).toBe("0.5%");
+});
+
+test("a swap without a before picture says so and cannot be flipped", () => {
+  dom.render(<Swap label="Map" after="a.png" />);
+  expect(dom.host.querySelector(".k-swap-tag")?.textContent).toBe("New");
+  dom.press("Map");
+  expect(document.body.querySelector<HTMLButtonElement>(".k-swap-stage")?.disabled).toBe(true);
+  expect(document.body.textContent).toContain("No before picture.");
+  dom.render(null);
+  dom.render(<Swap label="Map" before="b.png" after="a.png" />);
+  dom.press("Map");
+  const pressed = () => document.body.querySelector("[aria-pressed=true]")?.textContent;
+  expect(pressed()).toBe("After");
+  const before = [...document.body.querySelectorAll<HTMLButtonElement>(".k-swap-sides button")][0];
+  act(() => before?.click());
+  expect(pressed()).toBe("Before");
+  expect(document.body.querySelector<HTMLImageElement>(".k-swap-stage img")?.getAttribute("src")).toBe("b.png");
 });
