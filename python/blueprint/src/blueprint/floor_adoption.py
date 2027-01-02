@@ -181,8 +181,11 @@ def _freeze_node_coverage(repo: Path, today: date, env: Mapping[str, str]) -> st
 def _freeze_coverage_floors(repo: Path) -> str:
     if coverage_floors.adopted(repo):
         return ""
-    code, said = _quiet(coverage_floor_lock.lock, repo)
-    return "" if not code else f"the coverage floors cannot be locked: {said.strip()[-_SHOWN:]}"
+    code, said = _quiet(coverage_floor_lock.adopt, repo)
+    if code:
+        return f"the coverage floors cannot be locked: {said.strip()[-_SHOWN:]}"
+    sys.stderr.write(said)
+    return ""
 
 
 def install_configuration_loaders(repo: Path) -> str:

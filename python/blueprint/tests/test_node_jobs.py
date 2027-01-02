@@ -4,7 +4,10 @@ import json
 import subprocess
 from typing import TYPE_CHECKING
 
+import pytest
+from blueprint.engine import ownership
 from blueprint.stacks.node import discovery
+from blueprint.stacks.node.checked_files import checked_files
 from blueprint.stacks.node.jobs import run_job
 from blueprint.stacks.node.settings import resolve_settings
 from blueprint.stacks.node.testing import node_workspace
@@ -145,3 +148,48 @@ def test_standalone_knip_keeps_its_original_configuration_location(repo: Repo) -
         return subprocess.CompletedProcess(argv, 0, '{"issues":[]}', "")
 
     assert run_job(repo.root, part, "unused code", resolve_settings(repo.root, part), execute=execute).state == "passed"
+
+
+@pytest.mark.parametrize(
+    ("vite", "outside", "folders"),
+    [
+        (None, (), ("public",)),
+        ("export default {}", ("public",), ("public",)),
+        ('export default {publicDir:"static"}', ("static",), ("public", "static")),
+        ('export default defineConfig({plugins:[react()],publicDir:"static"})', ("static",), ("public", "static")),
+        ("export default {publicDir: process.env.ASSETS}", ("public",), ("public",)),
+        ('export default {publicDir:"static" + suffix}', ("public",), ("public", "static")),
+        ('export default {other:{publicDir:"static"}}', ("public",), ("public", "static")),
+        ("export default {publicDir:false}", (), ("public",)),
+    ],
+)
+def test_public_assets_only_leave_the_vite_module_graph(
+    repo: Repo, vite: str | None, outside: tuple[str, ...], folders: tuple[str, ...]
+) -> None:
+    node_workspace(repo)
+    config = repo.root / "frontend/vite.config.ts"
+    config.unlink()
+    if vite is not None:
+        repo.write("frontend/vite.config.ts", vite)
+    for folder in folders:
+        repo.write(f"frontend/{folder}/init.js", "globalThis.theme = 'dark';")
+    part = discovery.part(repo.root, "frontend")
+
+    def execute(argv: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+        inputs = argv[argv.index("depcruise") + 1 : argv.index("--config")]
+        violations = []
+        for folder in folders:
+            path = str(repo.root / f"frontend/{folder}/init.js")
+            assert (path in inputs) == (folder not in outside)
+            if path in inputs:
+                violations.append({"from": path, "rule": {"severity": "error", "name": "no-orphans"}})
+        return subprocess.CompletedProcess(argv, int(bool(violations)), json.dumps({"summary": {"violations": violations}}), "")
+
+    result = run_job(repo.root, part, "architecture", resolve_settings(repo.root, part), execute=execute)
+    assert result.state == ("failed" if set(folders) - set(outside) else "passed")
+    assert {path for path, _ in result.issues} == {f"frontend/{folder}/init.js" for folder in folders if folder not in outside}
+    linted = checked_files(repo.root, part, "lint")
+    for folder in folders:
+        path = f"frontend/{folder}/init.js"
+        assert path in linted
+        assert ownership.owner_from(path, {p.folder: p for p in discovery.parts(repo.root)}.get) == part

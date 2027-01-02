@@ -99,5 +99,7 @@ def coverage_evidence(repo: Path, part: Part, step: Step) -> JobEvidence:
         return JobEvidence("missing", f"full-run coverage step missing; {settings.coverage_evidence}", part.folder)
     if why := coverage_floors.problem(repo):
         return JobEvidence("missing", why, part.folder)
+    if why := coverage_floors.measurement_problem(repo, part.folder):
+        return JobEvidence("missing", why, part.folder)
     floor = coverage_floors.evidence(repo, part.folder, settings.thresholds)
     return JobEvidence("in place", f"{step.name}: {settings.coverage_evidence}" + (f"; {floor}" if floor else ""), part.folder)

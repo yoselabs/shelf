@@ -82,6 +82,20 @@ def evidence(repo: Path, folder: str, minimum: Mapping[str, float]) -> str:
     )
 
 
+def measurement_failed(repo: Path, folder: str, reason: str) -> None:
+    path = repo / ".cache/blueprint/vitest" / folder / "coverage-lock-error.txt"
+    if reason:
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_text(reason + "\n", encoding="utf-8")
+    else:
+        path.unlink(missing_ok=True)
+
+
+def measurement_problem(repo: Path, folder: str) -> str:
+    path = repo / ".cache/blueprint/vitest" / folder / "coverage-lock-error.txt"
+    return path.read_text(encoding="utf-8").strip() if path.is_file() else ""
+
+
 def values(repo: Path) -> dict[str, ratchet.Value]:
     held = recorded(repo)
     return {ROW: held} if held else {}

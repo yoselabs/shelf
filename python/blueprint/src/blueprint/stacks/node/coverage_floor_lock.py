@@ -19,8 +19,9 @@ _MAXIMUM = 100
 _SCALE = 100
 
 
-def _measure_coverage_debt(repo: Path, execute: node_test.Execute) -> dict[str, int]:
+def _measure_coverage_debt(repo: Path, execute: node_test.Execute) -> tuple[dict[str, int], list[str]]:
     measured: dict[str, int] = {}
+    failures: list[str] = []
     for part in configured_parts(repo):
         minimum = resolve_settings(repo, part).thresholds
         if not minimum or coverage_floors.workspace_run(repo, part.folder):
@@ -29,7 +30,10 @@ def _measure_coverage_debt(repo: Path, execute: node_test.Execute) -> dict[str, 
             argv = ["pnpm", "exec", "vitest", "run", "--coverage", *suite.options, "--passWithNoTests=false"]
             if node_test.run_suite(argv, repo / part.folder, execute):
                 message = f"{part.folder}: full coverage run failed; no floors written"
-                raise ValueError(message)
+                coverage_floors.measurement_failed(repo, part.folder, message)
+                failures.append(message)
+                continue
+        coverage_floors.measurement_failed(repo, part.folder, "")
         path = repo / ".cache/blueprint/vitest" / part.folder / "suite/coverage/coverage-summary.json"
         total = json.loads(path.read_text(encoding="utf-8"))["total"]
         for metric, limit in minimum.items():
@@ -39,7 +43,7 @@ def _measure_coverage_debt(repo: Path, execute: node_test.Execute) -> dict[str, 
                 raise ValueError(message)
             if figure < limit:
                 measured[f"{part.folder}::{metric}"] = _MAXIMUM * _SCALE - round(figure * _SCALE)
-    return measured
+    return measured, failures
 
 
 def lock(repo: Path, *, execute: node_test.Execute = spawn) -> int:
@@ -47,7 +51,11 @@ def lock(repo: Path, *, execute: node_test.Execute = spawn) -> int:
         sys.stderr.write(why + "\n")
         return 1
     try:
-        changes = _lock_coverage_record(repo, execute)
+        measured, failures = _measure_coverage_debt(repo, execute)
+        if failures:
+            sys.stderr.writelines(f"coverage: {message}\n" for message in failures)
+            return 1
+        changes = _lock_coverage_record(repo, measured)
     except (ValueError, OSError, KeyError, TypeError) as error:
         sys.stderr.write(f"coverage: {error}\n")
         return 1
@@ -55,8 +63,22 @@ def lock(repo: Path, *, execute: node_test.Execute = spawn) -> int:
     return 0
 
 
-def _lock_coverage_record(repo: Path, execute: node_test.Execute) -> list[str]:
-    measured = _measure_coverage_debt(repo, execute)
+def adopt(repo: Path, *, execute: node_test.Execute = spawn) -> int:
+    if why := coverage_floors.problem(repo):
+        sys.stderr.write(why + "\n")
+        return 1
+    try:
+        measured, failures = _measure_coverage_debt(repo, execute)
+        for message in failures:
+            sys.stderr.write(f"coverage: {message}\n")
+        _lock_coverage_record(repo, measured)
+    except (ValueError, OSError, KeyError, TypeError) as error:
+        sys.stderr.write(f"coverage: {error}\n")
+        return 1
+    return 0
+
+
+def _lock_coverage_record(repo: Path, measured: dict[str, int]) -> list[str]:
     loaded = ratchet.load(repo)
     if isinstance(loaded, ratchet.Unreadable):
         raise TypeError(loaded.why)

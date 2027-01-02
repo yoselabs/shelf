@@ -54,7 +54,8 @@ na = "the node profile's tests and coverage rows judge a Vite folder's runner an
 
 [[role]]
 role = "architecture"
-na = "the node profile's architecture row (dependency-cruiser) judges the front end's layers; Vite adds no layering of its own"
+na = "the node profile's architecture row (dependency-cruiser) judges the front end's layers; publicDir assets are copied verbatim and cannot participate in the module graph, but remain owned and linted"
+config = [{ path = "{root}/vite.config.*", public-directory = "public", public-directory-option = "publicDir" }]
 
 [[role]]
 role = "hooks"

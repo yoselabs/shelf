@@ -12,8 +12,9 @@ import pytest
 from blueprint.part_checks import report
 from blueprint.stacks.node import coverage_floor_lock, coverage_floors
 from blueprint.stacks.node.testing import node_workspace
+from python.blueprint.tests.apply_plan_support import fake_the_cli_tools
 
-from blueprint import __main__, floor_adoption, node_test, ratchet, render
+from blueprint import __main__, findings, floor_adoption, node_test, ratchet, render, shelf_sources, status
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -49,11 +50,14 @@ def test_an_unrecorded_part_owes_every_resolved_minimum(repo: Repo) -> None:
     assert node_test.run(repo.root, "backend", coverage=True, whole=True, changed=None, execute=_vitest(90)) == 1
 
 
-def _install_vitest(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+def _install_vitest(repo: Repo, monkeypatch: pytest.MonkeyPatch, failing: str = "") -> None:
     tool = repo.bin_dir / "pnpm"
     tool.write_text(
         f"#!{sys.executable}\n"
         "import json, pathlib, sys\n"
+        "if 'biome' in sys.argv: print('{\"diagnostics\":[]}'); sys.exit(0)\n"
+        "if 'vitest' not in sys.argv: sys.exit(0)\n"
+        f"if pathlib.Path.cwd().name == {failing!r}: sys.exit(1)\n"
         "for argument in sys.argv[1:]:\n"
         "    if argument.startswith('--outputFile.json='):\n"
         "        counts = {'numPassedTests':1,'numFailedTests':0}\n"
@@ -210,11 +214,65 @@ def test_adoption_locks_coverage_without_new_lint_steps(repo: Repo, monkeypatch:
     assert coverage_floors.thresholds(repo.root, "backend", {"lines": 91}) == {"lines": 50}
 
 
-def test_failed_coverage_adoption_reports_the_error_without_writing_floors(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+def test_failed_coverage_adoption_reports_the_error_without_writing_floors(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
     node_workspace(repo)
     _install_vitest(repo, monkeypatch)
     (repo.bin_dir / "pnpm").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
     error = floor_adoption.remove_unused(repo.root, date(2027, 1, 2), repo.env)
-    assert "full coverage run failed; no floors written" in error
+    assert error == ""
+    assert "full coverage run failed; no floors written" in capsys.readouterr().err
     assert not (repo.root / ".config/coverage-floor.json").exists()
     assert coverage_floors.recorded(repo.root) == {}
+
+
+def test_apply_keeps_upgrades_and_measurable_floors_when_another_parts_tests_fail(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    node_workspace(repo)
+    fake_the_cli_tools(repo, monkeypatch)
+    _install_vitest(repo, monkeypatch, "backend")
+    snapshot = shelf_sources.snapshot_tag()
+    repo.write(
+        "pyproject.toml",
+        '[project]\nname="app"\nversion="0"\nrequires-python=">=3.12"\n'
+        '[tool.uv.sources]\nany-agent={git="https://github.com/yoselabs/shelf",subdirectory="python/any-agent",tag="blueprint-v1"}\n',
+    )
+    repo.write("uv.lock", "version = 1\n")
+    repo.write("pnpm-lock.yaml", "")
+    repo.write(findings.RECORD, "{}")
+    repo.commit()
+    planned = status.judged(repo.root, repo.env, audit=False, concern=None)
+    digest = status.build(repo.root, repo.env, planned.run, planned.fixable).digest
+    assert status.apply(repo.root, repo.env, digest) == 1
+    said = capsys.readouterr()
+    assert "rows left" in said.out.splitlines()[-1], said.out + said.err
+    assert "every file is back" not in said.err
+    assert f'tag="{snapshot}"' in (repo.root / "pyproject.toml").read_text().replace(" ", "")
+    assert coverage_floors.thresholds(repo.root, "backend", {"lines": 91}) == {"lines": 91}
+    assert not any(key.startswith("backend::") for key in coverage_floors.recorded(repo.root))
+    assert coverage_floors.thresholds(repo.root, "frontend", {"lines": 92}) == {"lines": 50}
+    assert node_test.run(repo.root, "backend", coverage=True, whole=True, changed=None, execute=_vitest(50)) == 1
+    assert node_test.run(repo.root, "frontend", coverage=True, whole=True, changed=None, execute=_vitest(50)) == 0
+    assert "backend: full coverage run failed; no floors written" in said.err
+    row = next(row for row in report(repo.root) if row.part.folder == "backend" and row.job == "coverage minimum")
+    assert row.state == "missing"
+    assert "full coverage run failed" in row.evidence
+    assert coverage_floors.ROW in next(line for line in said.out.splitlines() if line.startswith("apply: failing rows after verification:"))
+
+
+def test_manual_lock_still_refuses_a_failed_measurement(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+    node_workspace(repo)
+    repo.write("pnpm-lock.yaml", "")
+
+    def execute(argv: list[str], cwd: Path) -> int:
+        return 1 if cwd.name == "backend" else _vitest(50)(argv, cwd)
+
+    assert coverage_floor_lock.lock(repo.root, execute=execute) == 1
+    assert "backend: full coverage run failed" in capsys.readouterr().err
+    assert coverage_floors.recorded(repo.root) == {}
+    assert coverage_floor_lock.lock(repo.root, execute=_vitest(50)) == 0
+    render.write(repo.root)
+    row = next(row for row in report(repo.root) if row.part.folder == "backend" and row.job == "coverage minimum")
+    assert row.state == "in place", row.evidence

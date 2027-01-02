@@ -14,6 +14,7 @@ from blueprint.stacks.node.design_rules.node_sources import is_config
 from blueprint.stacks.node.job_configs import knip_config
 from blueprint.stacks.node.part_scope import configured_parts, part_at
 from blueprint.stacks.node.settings import resolve_settings
+from blueprint.stacks.node.vite_graph import public_directories
 
 if TYPE_CHECKING:
     import subprocess
@@ -40,7 +41,14 @@ def _architecture_inputs(repo: Path, base: Path) -> list[str]:
     if files is None:
         message = "architecture: git cannot list the files of this repository"
         raise ValueError(message)
-    return [str(repo / file) for file in code_files.authored(files, repo) if (repo / file).is_relative_to(base) and not is_config(file)]
+    assets = public_directories(repo)
+    return [
+        str(repo / file)
+        for file in code_files.authored(files, repo)
+        if (repo / file).is_relative_to(base)
+        and not is_config(file)
+        and not any((repo / file).resolve().is_relative_to(folder) for folder in assets)
+    ]
 
 
 def _node_job_issues(job: str, text: str) -> list[tuple[str, str, bool]]:
