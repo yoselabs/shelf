@@ -4,6 +4,7 @@ import json
 from typing import TYPE_CHECKING
 
 from blueprint import stack_seam
+from blueprint.profile import load_state
 from blueprint.stacks.node.tools import floor_biome, floor_tsc, node_dependencies
 from blueprint.tools import container_starters
 
@@ -12,6 +13,12 @@ if TYPE_CHECKING:
 
 _CODE = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".vue")
 _STYLES = (".css", ".scss", ".svelte")
+
+
+def _tooling_service(ctx: Context, path: str) -> bool:
+    tooling = {folder for stack, folder in ctx.profile.stack_folders if stack == "node-tooling"}
+    declared = {module.path for module in load_state(ctx.repo).modules if module.stack == "node"}
+    return path in tooling and path not in declared
 
 
 def _tooling_notes(ctx: Context, served: frozenset[str]) -> list[str]:
@@ -41,6 +48,7 @@ stack_seam.LAYOUTS["node"] = stack_seam.Stack(
     profiles=("node",),
     suffixes=_CODE,
     sized=_STYLES,
+    skips=_tooling_service,
     notes=_tooling_notes,
     setup_pins={**node_dependencies.pins(), "biome": floor_biome.VERSION, floor_tsc.PACKAGE: "7.1.2"},
     setup_tools=(*node_dependencies.pins(), "just", "biome", floor_tsc.PACKAGE),

@@ -8,7 +8,7 @@ from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint import gate_py, sample_data
+from blueprint import gate_py, sample_data, stack_descriptions
 from blueprint.config_at import GIT_TIMEOUT, as_table, files_under, grep, norm, reaches, read_toml
 from blueprint.exemption import Shape
 from blueprint.model_walk import python_folder, walk
@@ -106,7 +106,7 @@ def found(repo: Path) -> list[Hider]:
     roots = fixture_roots(repo)
     files = {f for f in files_under(repo, ".", ("",)) if not _under_output(f, outputs) and sample_data.position(f, roots) is None}
     python = {f for f in files if f.endswith(_PYTHON_CODE)}
-    folders = sorted({m.path for m in load_state(repo).modules if m.stack == "node"})
+    folders = [part.folder for part in stack_descriptions.parts(repo, "node")]
     seen: set[tuple[str, str]] = set()
     out: list[Hider] = []
     try:

@@ -9,7 +9,7 @@ from pathlib import Path
 import stream_proc
 
 from blueprint import approvals, protected
-from blueprint.profile import load_state
+from blueprint.stacks.node.part_scope import configured_parts, parts_from
 
 TIMEOUT = 120.0
 
@@ -29,13 +29,33 @@ def enrolled(root: Path) -> bool:
     return (root / "openapi.json").is_file() and package.is_file() and _script(package.read_text(encoding="utf-8"))
 
 
+def _folders_at_base(repo: Path, base: str) -> set[str]:
+    done = subprocess.run(
+        ["git", "ls-tree", "-r", "--name-only", "-z", base], cwd=repo, capture_output=True, text=True, check=False, timeout=TIMEOUT
+    )
+    if done.returncode:
+        message = f"cannot list OpenAPI parts at {base}"
+        raise ValueError(message)
+    names = tuple(name for name in done.stdout.split("\0") if name)
+    available = set(names)
+    texts: dict[str, str | None] = {}
+
+    def read(path: str) -> str | None:
+        if path not in texts:
+            texts[path] = _at_base(repo, base, path) if path in available else None
+        return texts[path]
+
+    return {part.folder for part in parts_from(names, read)}
+
+
 def removals(repo: Path) -> int:
     base = protected.widest_base_of(repo)
     if not base:
         return 0
     granted = approvals.granted(repo, approvals.local_today())
     bad = 0
-    for folder in sorted(module.path for module in load_state(repo).modules if module.stack == "node"):
+    folders = {part.folder for part in configured_parts(repo)} | _folders_at_base(repo, base)
+    for folder in sorted(folders):
         artifact = (Path(folder) / "openapi.json").as_posix()
         if enrolled(repo / folder) or granted.get(("node.openapi-removal", artifact), 0) > 0:
             continue

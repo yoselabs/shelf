@@ -7,6 +7,7 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
+from blueprint.stacks.node.testing import node_workspace
 from python.blueprint.tests.apply_plan_support import fake_the_cli_tools
 
 from blueprint import owner_card, status
@@ -17,6 +18,14 @@ if TYPE_CHECKING:
 _BUDGET = 1800
 _OPTION = re.compile(r"^  [A-D]\. ", re.MULTILINE)
 _PACKAGE = json.dumps({"name": "ui", "devDependencies": {"vitest": "1"}})
+
+
+def test_hidden_file_advice_names_the_undeclared_nested_owner(repo: Repo) -> None:
+    node_workspace(repo)
+    repo.write("frontend/e2e/biome.json", '{"files":{"includes":["**", "!src/value.ts"]}}')
+    card = _card(_plan(repo), "stack.hidden-files")
+    assert 'remove "!src/value.ts"' in card
+    assert "frontend/e2e/biome.json" in card
 
 
 @pytest.fixture(autouse=True)

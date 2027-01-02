@@ -6,12 +6,23 @@ from typing import TYPE_CHECKING
 
 from blueprint.model import Verdict
 from blueprint.runner import run
+from blueprint.stacks.node.testing import node_workspace
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
 
 _ROW = "layout.service-structure"
 _TS = json.dumps({"name": "web", "scripts": {"test": "vitest run"}, "devDependencies": {"vitest": "1", "typescript": "5"}})
+
+
+def test_nested_manifest_part_is_a_service_without_declarations(repo: Repo) -> None:
+    node_workspace(repo)
+    row, _ = _result(repo)
+    assert row.verdict is Verdict.PASSING
+    assert "frontend/e2e (node)" in row.evidence
+    repo.declare_module("frontend")
+    repo.declare_module("frontend/e2e")
+    assert _result(repo)[0].evidence == row.evidence
 
 
 def _python(repo: Repo, folder: str = "", package: str = "src/app") -> None:

@@ -6,6 +6,9 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
+from blueprint.engine import ownership
+from blueprint.stacks.node.part_scope import configured_parts
+
 if TYPE_CHECKING:
     from collections.abc import Sequence
     from pathlib import Path
@@ -114,13 +117,12 @@ def _import(hit: Hit, text: str) -> SourceImport | None:
 class Sources:
     def __init__(self, repo: Path, files: Sequence[str], hits: Sequence[Hit]) -> None:
         self.files = frozenset(files)
-        parents = {parent for name in files for parent in PurePosixPath(name).parents}
+        parts = configured_parts(repo)
         self.parts: dict[str, WorkspacePart] = {}
-        for parent in sorted(parents):
+        for part in parts:
+            parent = PurePosixPath(part.folder)
             manifest = repo / parent / "package.json"
-            if not manifest.is_file():
-                continue
-            data = json.loads(manifest.read_text(encoding="utf-8"))
+            data = json.loads(manifest.read_text(encoding="utf-8")) if manifest.is_file() else {}
             exports = data.get("exports", {})
             targets = _export_targets(exports.get("./contract")) if isinstance(exports, dict) else ()
             deps = {
@@ -129,10 +131,8 @@ class Sources:
                 for key in data.get(section, {})
             }
             self.parts[str(parent)] = WorkspacePart(str(parent), data.get("name", ""), bool(FRAMEWORKS.intersection(deps)), targets)
-        self.owners = {
-            path: next((self.parts[str(parent)] for parent in PurePosixPath(path).parents if str(parent) in self.parts), None)
-            for path in files
-        }
+        indexed = {part.folder: part for part in parts}
+        self.owners = {path: self.parts[owner.folder] if (owner := ownership.owner_from(path, indexed.get)) else None for path in files}
         data_by_path: dict[str, bytes] = {}
         imports: list[SourceImport] = []
         self.queries: list[Hit] = []

@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint.profile import load_state
 from blueprint.runner import run
+from blueprint.stacks.node.testing import node_workspace
 
 from blueprint import code_files, comment_sources, hidden_files
 
@@ -15,6 +16,14 @@ if TYPE_CHECKING:
 
 ROW = "gate.code-owned"
 CONFIG = ".config/blueprint.toml"
+
+
+def test_discovered_node_parts_own_code_while_manifestless_parts_remain_declared(repo: Repo) -> None:
+    node_workspace(repo)
+    assert _row(repo)[0].value == "passing"
+    repo.write("shipped/main.js", "export {};\n")
+    repo.declare_module("shipped")
+    assert _row(repo)[0].value == "passing"
 
 
 def _row(repo: Repo) -> tuple[Verdict, str]:

@@ -10,6 +10,7 @@ import pytest
 from blueprint.model import Verdict
 from blueprint.runner import run, run_audit
 from blueprint.stacks.node import typescript_programs
+from blueprint.stacks.node.testing import node_workspace
 from hypothesis import given
 from hypothesis import strategies as st
 from python.blueprint.tests.apply_plan_support import audit_checks, fake_the_cli_tools
@@ -25,6 +26,16 @@ _ROW = "stack.hidden-files"
 _PYPROJECT = '[project]\nname = "x"\nversion = "0"\nrequires-python = ">=3.12"\n'
 _TODAY = date(2026, 12, 8)
 _HIDDEN = {f"{d}/x.py": "" for d in ("gen", "a", "b", "c", "evals/a/fixture", "evals/b/fixture", "bench")} | {"bench/run_a.py": ""}
+
+
+def test_undeclared_nested_parts_keep_hidden_file_audits(repo: Repo) -> None:
+    node_workspace(repo)
+    repo.write("frontend/e2e/biome.json", '{"files":{"includes":["**", "!src/value.ts"]}}')
+    hiders = [h for h in hidden_files.found(repo.root) if h.subject == "frontend/e2e/src/value.ts"]
+    assert len(hiders) == 1
+    row = next(r for r in run(repo.root, concern="stack", env=repo.env).rows if r.id == _ROW)
+    assert row.verdict is Verdict.FAILING
+    assert "frontend/e2e/src/value.ts" in row.evidence
 
 
 def _python(repo: Repo, extra: str = "", files: dict[str, str] | None = None) -> None:

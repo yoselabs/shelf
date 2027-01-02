@@ -7,8 +7,9 @@ import shlex
 from dataclasses import dataclass
 from typing import TYPE_CHECKING, assert_never
 
-from blueprint import config, projects, sample_data
+from blueprint import config, sample_data
 from blueprint.config_at import files_under
+from blueprint.stacks.node.part_scope import configured_parts
 from blueprint.stacks.node.tools import node_commands
 
 if TYPE_CHECKING:
@@ -125,7 +126,7 @@ def discover(repo: Path) -> tuple[Candidate, ...]:
     files = files_under(repo, ".", (".ts", ".js", ".mts", ".mjs", ".cts", ".cjs", node_commands.PROJECT))
     found: list[Candidate] = []
     packages: dict[str, set[str]] = {}
-    members = {p.folder for p in projects.discover(repo) if p.folder == "." or p.workspace == "."}
+    members = {part.folder for part in configured_parts(repo)}
     for name in files:
         path = repo / name
         if path.resolve() != repo.resolve() / name or sample_data.position(name, (".",)) is not None:

@@ -10,8 +10,10 @@ from typing import TYPE_CHECKING
 
 from blueprint import config, toml_spans
 from blueprint.config_at import git_lines
+from blueprint.engine import ownership
 from blueprint.profile import load_state
 from blueprint.stacks.node import node_output_candidates
+from blueprint.stacks.node.part_scope import configured_parts
 from blueprint.stacks.node.tools import node_commands
 
 if TYPE_CHECKING:
@@ -33,13 +35,8 @@ class Evidence:
 
 
 def _bundle_owner(repo: Path, producer: str) -> str | None:
-    modules = [
-        m.path
-        for m in load_state(repo).modules
-        if m.stack == node_commands.LANGUAGE and (m.path in {".", producer} or producer.startswith(f"{m.path}/"))
-    ]
-    if modules:
-        return max(modules, key=len)
+    if holding := ownership.owner(producer, configured_parts(repo)):
+        return holding.folder
     folder = PurePosixPath(producer)
     return next((p.as_posix() for p in (folder, *folder.parents) if (repo / p / node_commands.LOCKFILE).is_file()), None)
 
@@ -48,7 +45,12 @@ def _location_problem(repo: Path, output: str, producer: str) -> str:
     target = repo / output
     if output in {".", ".."} or output.startswith(("/", "../")) or target.resolve() != repo.resolve() / output:
         return "output escapes the repo or has symlinked ancestors"
-    for folder in {producer, *(m.path for m in load_state(repo).modules)}:
+    folders = {
+        producer,
+        *(part.folder for part in configured_parts(repo)),
+        *(m.path for m in load_state(repo).modules if m.stack != "node"),
+    }
+    for folder in sorted(folders):
         if folder == output or folder.startswith(f"{output}/"):
             return f"overlaps module {folder}"
         for name in ("src", "test", "tests"):
@@ -138,7 +140,7 @@ def proved(repo: Path) -> tuple[str, ...]:
 
 def pending(repo: Path) -> tuple[Evidence, ...]:
     held = {m.path: m.build for m in load_state(repo).modules if m.stack == node_commands.LANGUAGE}
-    candidates = [e for e in discover(repo) if not e.problem and not held.get(e.module)]
+    candidates = [e for e in discover(repo) if not e.problem and not held.get(e.module) and e.output not in held.values()]
     unique = {e.module: e for e in candidates if len({c.output for c in candidates if c.module == e.module}) == 1}
     return tuple(unique.values())
 
@@ -173,6 +175,16 @@ def _inline_declaration(text: str, evidence: Evidence) -> str:
         if module.get("path") == evidence.module and module.get("stack") == node_commands.LANGUAGE:
             _, end = toml_spans.Spans(text).ranges["module", i][0]
             return f"{text[: end - 1]}, build = {json.dumps(evidence.output)}{text[end - 1 :]}"
+    spans = toml_spans.Spans(text)
+    if ranges := spans.ranges.get(("module",)):
+        start, end = ranges[0]
+        entries = [token for token in spans.tokens if start < token.start < end - 1 and token.kind != "\n"]
+        separator = " " if not entries or entries[-1].kind == "," else ", "
+        entry = (
+            f"{{ path = {json.dumps(evidence.module)}, stack = {json.dumps(node_commands.LANGUAGE)}, "
+            f"build = {json.dumps(evidence.output)} }}"
+        )
+        return f"{text[: end - 1]}{separator}{entry}{text[end - 1 :]}"
     return (
         f"{text}\n[[module]]\npath = {json.dumps(evidence.module)}\n"
         f"stack = {json.dumps(node_commands.LANGUAGE)}\nbuild = {json.dumps(evidence.output)}\n"

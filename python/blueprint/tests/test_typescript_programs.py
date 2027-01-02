@@ -5,6 +5,8 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
+from blueprint.stacks.node import typescript_programs
+from blueprint.stacks.node.testing import node_workspace
 
 from blueprint import apply, escape_ledger, hidden_files
 
@@ -13,6 +15,25 @@ if TYPE_CHECKING:
 
 _TODAY = date(2026, 12, 25)
 _RULE = "typescript:unchecked"
+
+
+def test_nested_type_program_selection_needs_no_redundant_roster(repo: Repo) -> None:
+    node_workspace(repo)
+    repo.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+    repo.write("justfile", "check: types\n\ntypes:\n    cd frontend && pnpm exec tsc --noEmit\n")
+    before = _missing(repo)
+    assert "frontend/e2e/src/value.ts" in before
+    assert "frontend/src/value.tsx" not in before
+    repo.declare_module("frontend")
+    repo.declare_module("frontend/e2e")
+    assert _missing(repo) == before
+
+
+def test_parent_floor_program_cannot_excuse_hidden_nested_sources(repo: Repo) -> None:
+    node_workspace(repo)
+    repo.write("justfile", "check: types\n\ntypes:\n    cd frontend && blueprint gate folder-types --repo ..\n")
+    assert "frontend/src/value.tsx" in typescript_programs.checked(repo.root)
+    assert "frontend/e2e/src/value.ts" not in typescript_programs.checked(repo.root)
 
 
 def _program(repo: Repo, config: dict[str, object], command: str = "pnpm exec tsc --noEmit") -> None:

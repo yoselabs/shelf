@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import subprocess
-import tomllib
 from collections import Counter
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
@@ -9,9 +8,9 @@ from typing import TYPE_CHECKING
 from blueprint import code_files, escape_scan, sample_data
 from blueprint.config_at import files_under, reaches
 from blueprint.engine import ownership
-from blueprint.model_walk import as_tables
 from blueprint.projects import fixture_roots
-from blueprint.stacks.node import discovery, node_build_outputs, node_gate
+from blueprint.stacks.node import node_build_outputs, node_gate
+from blueprint.stacks.node.part_scope import configured_parts, parts_from
 from blueprint.stacks.node.tools import floor_tsc, typescript_config
 from blueprint.stacks.node.tools import typescript as typescript_tool
 from blueprint.stacks.node.tools.typescript_config import SUFFIXES, Programs
@@ -75,6 +74,7 @@ def checked(repo: Path) -> set[str]:
     commands = FloorCommands(read, names=names)
     commands.programs()
     programs = Programs(names, read, reaches)
+    parts = configured_parts(repo)
     covered = set[str]()
     queue = list(commands.configs)
     seen = set[str]()
@@ -84,7 +84,9 @@ def checked(repo: Path) -> set[str]:
         if path in seen or not floor_tsc.judged(PurePosixPath(path).name):
             continue
         seen.add(path)
-        covered |= programs.checked(path, build=False, resolve=resolve)
+        checked = programs.checked(path, build=False, resolve=resolve)
+        owner = ownership.owner(path, parts)
+        covered.update(ownership.owned(owner, tuple(checked), parts) if owner else checked)
         if build:
             queue.extend((ref, True, resolve) for ref in programs.config(path).references)
     return covered
@@ -108,10 +110,7 @@ def _measure(repo: Path, names: list[str], read: Callable[[str], str | None]) ->
         return Counter()
     commands = Commands(read, names=names)
     commands.programs()
-    state = tomllib.loads(read(".config/blueprint.toml") or "")
-    modules = as_tables(state.get("module"))
-    declared = tuple(ownership.Part(str(m.get("path", ".")), code_files.NODE, "") for m in modules if m.get("stack") == code_files.NODE)
-    parts = ownership.parts_from(tuple(names), read, (discovery.PROJECT_FILE,), discovery.workspace_from, declared)
+    parts = parts_from(tuple(names), read)
     checked = _program_coverage(names, read, commands, parts)
     indexed = {part.folder: part for part in parts}
     typed = [

@@ -3,11 +3,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
 
-from blueprint import projects
 from blueprint.config_at import files_under
 from blueprint.model_walk import walk_memo
 from blueprint.profile import load_state
 from blueprint.stacks.node import node_gate, node_output_evidence
+from blueprint.stacks.node.part_scope import configured_parts
 from blueprint.tools.languages import ENDINGS, NODE, PYTHON
 
 if TYPE_CHECKING:
@@ -23,9 +23,10 @@ class _OutputProof:
 
 
 def _output_source_overlap(repo: Path, resolved: Path, folders: set[str]) -> str | None:
-    for declared in load_state(repo).modules:
+    source_folders = folders | {module.path for module in load_state(repo).modules if module.stack != NODE}
+    for folder in sorted(source_folders):
         for name in (".", "src", "test", "tests"):
-            source = (repo / declared.path / name).resolve()
+            source = (repo / folder / name).resolve()
             if source.is_dir() and source.is_relative_to(resolved):
                 return f"overlaps source directory {source.relative_to(repo.resolve()).as_posix()!r}"
     for folder in folders:
@@ -67,9 +68,7 @@ def _node_output_proof(repo: Path) -> _OutputProof:
     if isinstance(known, _OutputProof):
         return known
     modules = [m for m in load_state(repo).modules if m.build]
-    folders = {m.path for m in load_state(repo).modules if m.stack == NODE} if modules else set()
-    if modules:
-        folders.update(p.folder for p in projects.discover(repo) if NODE in p.languages)
+    folders = {part.folder for part in configured_parts(repo)} if modules else set()
     planned = {p.folder: p for p in node_gate.plans(repo)} if modules else {}
     problems = {m.path: reason for m in modules if (reason := _node_output_problem(repo, m, folders, planned.get(m.path))) is not None}
     outputs = {m.build for m in modules if m.path not in problems} | set(node_output_evidence.proved(repo))

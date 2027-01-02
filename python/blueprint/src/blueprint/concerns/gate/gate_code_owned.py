@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from blueprint import code_files, sample_data
+from blueprint import code_files, sample_data, stack_descriptions
 from blueprint.model import Finding, failing, not_applicable, passing
 from blueprint.profile import load_state
 from blueprint.projects import fixture_roots
@@ -21,7 +21,8 @@ def code_owned(ctx: Context) -> Finding:
     found = [file for file in found if sample_data.position(file.path, roots) is None]
     if not found:
         return not_applicable("no code file")
-    modules = tuple((m.path, m.stack) for m in load_state(ctx.repo, ctx.today).modules)
+    modules = tuple((m.path, m.stack) for m in load_state(ctx.repo, ctx.today).modules if m.stack != code_files.NODE)
+    modules += tuple((part.folder, part.language) for part in stack_descriptions.parts(ctx.repo, code_files.NODE))
     loose = [f for f in found if not code_files.owned(f, modules)]
     excepted = code_files.exceptions(ctx.repo, ctx.today)
     loose = [f for f in loose if not (excepted(f.path) and ctx.excused(code_files.ROW, f.path))]
