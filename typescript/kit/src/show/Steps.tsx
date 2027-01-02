@@ -30,7 +30,7 @@ function Named({ steps }: { steps: Step[] }) {
   const at = steps.findIndex((s) => s.state === "now" || s.state === "waiting" || s.state === "failed");
   return (
     <span className="k-path-box">
-      <span className="k-path" role="img" aria-label={stepSummary(steps)}>
+      <span className="k-path" role="img" aria-label={stepSummary(steps)} data-few={steps.length <= 4 || undefined}>
         {steps.map((s, i) => (
           <span key={s.id} className="k-path-step" data-state={s.state} data-here={i === at || undefined}>
             <span className="k-path-bar" />

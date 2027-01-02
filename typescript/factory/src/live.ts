@@ -87,6 +87,19 @@ export function subscribe(onState: (s: Snapshot) => void): () => void {
   return () => es.close();
 }
 
+class SessionRefused extends Error {}
+
+async function sessionToken(): Promise<string> {
+  const r = await fetch("api/session");
+  if (!r.ok) {
+    const said = (await r.text()).trim().slice(0, 300);
+    throw new SessionRefused(said || `The factory refused this page (${r.status}).`);
+  }
+  return ((await r.json()) as { token: string }).token;
+}
+
+const refusedSaid = (error: unknown, otherwise: string): string => (error instanceof SessionRefused ? error.message : otherwise);
+
 export async function sendIntent(body: {
   run: string;
   kind: "answer" | "approve" | "stop" | "retry" | "dismiss_warning" | "confirm_warning";
@@ -96,21 +109,21 @@ export async function sendIntent(body: {
   value?: string | undefined;
 }): Promise<string> {
   try {
-    const { token } = (await (await fetch("api/session")).json()) as { token: string };
+    const { token } = { token: await sessionToken() };
     const r = await fetch("api/intents", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Yose-Token": token },
       body: JSON.stringify(body),
     });
     return r.ok ? "Sent. Waiting for the runner to confirm." : `The server refused it (${r.status}).`;
-  } catch {
-    return "The server is not answering.";
+  } catch (error) {
+    return refusedSaid(error, "The server is not answering.");
   }
 }
 
 export async function sendNewTask(text: string): Promise<{ ok: boolean; note: string }> {
   try {
-    const { token } = (await (await fetch("api/session")).json()) as { token: string };
+    const { token } = { token: await sessionToken() };
     const r = await fetch("api/intents", {
       method: "POST",
       headers: { "Content-Type": "application/json", "X-Yose-Token": token },
@@ -120,8 +133,7 @@ export async function sendNewTask(text: string): Promise<{ ok: boolean; note: st
       ? { ok: true, note: "Saved, not planned yet." }
       : { ok: false, note: `The factory refused it (${r.status}). Your words are still here.` };
   } catch (error) {
-    swallow(error);
-    return { ok: false, note: "The factory is not answering. Your words are still here." };
+    return { ok: false, note: refusedSaid(error, "The factory is not answering. Your words are still here.") };
   }
 }
 
@@ -247,7 +259,7 @@ export class IntentRefused extends Error {
 }
 
 export async function sendFeatureIntent(body: Record<string, unknown>): Promise<void> {
-  const { token } = (await (await fetch("api/session")).json()) as { token: string };
+  const { token } = { token: await sessionToken() };
   const r = await fetch("api/intents", {
     method: "POST",
     headers: { "Content-Type": "application/json", "X-Yose-Token": token },

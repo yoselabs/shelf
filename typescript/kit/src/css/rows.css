@@ -221,6 +221,12 @@
     .k-path-short {
       display: block;
     }
+    .k-path[data-few] .k-path-name {
+      display: block;
+    }
+    .k-path[data-few] > .k-path-short {
+      display: none;
+    }
   }
 
   .k-radios {
