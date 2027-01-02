@@ -2,15 +2,37 @@ from __future__ import annotations
 
 import json
 import subprocess
+from contextlib import ExitStack
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint.part_checks import report
 from blueprint.stacks.node.design_rules.node_coverage_sources import scan
+from blueprint.stacks.node.job_configs import knip_config
+from blueprint.stacks.node.part_scope import configured_parts
 from blueprint.stacks.node.testing import node_workspace
 from blueprint.stacks.node.vitest_scope import scoped_suite
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
+
+
+@pytest.mark.parametrize("job", ["tests", "unused code"])
+def test_running_tools_do_not_add_generated_configs_to_authored_inputs(repo: Repo, job: str) -> None:
+    node_workspace(repo)
+    repo.write(".gitignore", ".cache/\n")
+    before = repo.git("ls-files", "--others", "--exclude-standard").splitlines()
+    with ExitStack() as active:
+        if job == "tests":
+            suite = active.enter_context(scoped_suite(repo.root, "frontend"))
+            written = repo.root / suite.options[suite.options.index("--config") + 1]
+        else:
+            parts = configured_parts(repo.root)
+            part = next(part for part in parts if part.folder == "frontend")
+            written = repo.root / active.enter_context(knip_config(repo.root, part, parts))
+        assert written.is_file()
+        assert repo.git("ls-files", "--others", "--exclude-standard").splitlines() == before
+    assert not written.exists()
 
 
 def test_parent_never_executes_child_tests_and_each_part_uses_its_own_floor(repo: Repo) -> None:

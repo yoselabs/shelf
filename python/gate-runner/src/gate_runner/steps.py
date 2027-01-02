@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from gate_runner import opens as step_opens
+from gate_runner import plan
 from gate_runner.errors import StoppedError
 from gate_runner.execution import Execution
 from gate_runner.heartbeat import HEARTBEAT, Beat, cut
@@ -133,6 +134,7 @@ def run_steps(
             TestCancellation(halt if halt is not None else threading.Event(), test_steps, static_steps),
         )
         folder = logs if logs is not None else Path(scratch)
+        checks = threading.BoundedSemaphore(plan.workers(len(names), execution.resources(), per_worker_tests=1))
 
         def one(name: str) -> None:
             shown = label(labels, name)
@@ -155,7 +157,8 @@ def run_steps(
             def resource() -> AbstractContextManager[dict[str, str]]:
                 return slot(name, call.stop) if slot is not None and name in heavy else nullcontext(dict[str, str]())
 
-            results[name] = _invoke(call, hooks, attempts.cancellation, resource, execution)
+            with nullcontext() if name in test_steps else checks:
+                results[name] = _invoke(call, hooks, attempts.cancellation, resource, execution)
 
         _run_measured(attempts.memory, beat, lambda: _run_threads(names, one, attempts.stop))
         active = [name for name in names if skip is None or name not in skip]

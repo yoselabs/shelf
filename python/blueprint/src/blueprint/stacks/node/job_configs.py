@@ -49,7 +49,9 @@ def knip_config(repo: Path, part: Part, parts: tuple[Part, ...]) -> Generator[st
     else:
         imports.append("const shared = {};")
     text = "\n".join(imports) + "\nexport default {...shared, workspaces: {...shared.workspaces, " + ",".join(members) + "}};\n"
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".ts", prefix=".blueprint-knip-", dir=base, encoding="utf-8") as written:
+    cache = repo / ".cache/blueprint/knip" / (part.workspace or part.folder)
+    cache.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".ts", prefix=".blueprint-knip-", dir=cache, encoding="utf-8") as written:
         written.write(text)
         written.flush()
         yield written.name

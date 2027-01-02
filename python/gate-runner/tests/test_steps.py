@@ -16,12 +16,15 @@ import pytest
 from gate_runner.errors import StoppedError
 from gate_runner.execution import Execution
 from gate_runner.notice import scrub
+from gate_runner.plan import Resources
 from gate_runner.steps import INTERNAL, _run_threads, run_steps
 
 from .cli_support import run_gate_cli
 
 if TYPE_CHECKING:
     from collections.abc import Generator
+
+    from gate_runner.step_process import StepInvocation
 
 FAKE = textwrap.dedent(
     """\
@@ -73,6 +76,47 @@ def test_every_step_passing_makes_a_pass_and_one_timing_line(fake: str) -> None:
 def test_the_steps_run_at_once(fake: str, tmp_path: Path) -> None:
     done = _steps(fake, "one", "two", MEET=str(tmp_path))
     assert done.returncode == 0
+
+
+@pytest.mark.parametrize(("cpus", "ram", "limit"), [(2, 16.0, 2), (8, 0.5, 1), (32, 16.0, 8)])
+def test_checks_are_bounded_by_pool_sizing_while_tests_can_start(cpus: int, ram: float, limit: int) -> None:
+    ready = threading.Condition()
+    release = threading.Event()
+    started: set[str] = set()
+    running: set[str] = set()
+    completed: set[str] = set()
+    names = [*(f"check-{index}" for index in range(12)), "test"]
+
+    def began(name: str) -> None:
+        with ready:
+            started.add(name)
+            ready.notify_all()
+
+    def step(call: StepInvocation) -> tuple[int, bool]:
+        try:
+            if call.name == "test":
+                with ready:
+                    assert ready.wait_for(lambda: len(started) == len(names) and len(running) >= limit, timeout=5)
+                    assert len(running) == limit
+                release.set()
+            else:
+                with ready:
+                    running.add(call.name)
+                    ready.notify_all()
+                assert release.wait(5)
+            call.log.write_text("finished")
+            with ready:
+                completed.add(call.name)
+            return 0, False
+        finally:
+            if call.name == "test":
+                release.set()
+
+    execution = Execution(step=step, resources=lambda: Resources(cpus, ram))
+    report = run_steps(names, env={}, started=began, test_steps=("test",), execution=execution)
+    assert not report.failed
+    assert not report.not_judged
+    assert completed == set(names)
 
 
 def test_each_steps_run_gives_its_children_one_temporary_plan_cache(tmp_path: Path) -> None:

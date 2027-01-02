@@ -100,7 +100,8 @@ export default async function(env) {{
  reportsDirectory: {json.dumps(str(cache / "coverage"))}}}}}}};
 }}
 """
-    with tempfile.NamedTemporaryFile(mode="w", suffix=".mts", prefix=".blueprint-vitest-", dir=base, encoding="utf-8") as written:
+    cache.mkdir(parents=True, exist_ok=True)
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".mts", prefix=".blueprint-vitest-", dir=cache, encoding="utf-8") as written:
         written.write(script)
         written.flush()
         yield Suite(("--config", written.name), bool(job_files(part, "tests", owned)), sources)
