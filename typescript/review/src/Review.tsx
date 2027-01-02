@@ -36,6 +36,8 @@ import {
   sendBackBody,
   WITHDRAW_SAID,
 } from "./model";
+import { PreviewView } from "./Preview";
+import { previewSaid } from "./preview";
 
 export type ReviewAct =
   | { kind: "accept"; unshown: string[]; confirm: string }
@@ -637,9 +639,11 @@ function Whole(p: ReviewProps) {
   const keep = (d: Omit<Draft, "id">) => setDrafts((was) => [...was, { ...d, id: `d${was.length}:${d.ref}` }]);
   const landing = LANDS.includes(said.stand) ? landingSaid(p.view) : undefined;
   const s: Shared = { p, said, landing, receipts, track, keep, read: setCode };
+  const preview = previewSaid(p.view, p.artifactUrl);
   return (
     <Page>
       <Top s={s} />
+      {preview ? <PreviewView said={preview} /> : null}
       <Decision s={s} />
       {sent === undefined ? <Drafts drafts={drafts} s={s} remove={(id) => setDrafts((was) => was.filter((d) => d.id !== id))} /> : null}
       <Split aside={<About s={s} now={Date.now() / 1000} />}>

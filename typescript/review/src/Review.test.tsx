@@ -353,3 +353,27 @@ test("a broken feature shows only that it is broken and why", () => {
   expect(dom.host.textContent).toContain("spec.json: line 4 is not valid");
   expect(onAct).not.toHaveBeenCalled();
 });
+
+test("a preview sits under the headline: a link that opens in a new tab and pictures that swap full size", () => {
+  const preview = {
+    state: "ready",
+    tip: "older",
+    links: [{ label: "Open the map", url: "https://host.example/next.html" }],
+    pictures: [{ label: "Message", before: "b.png", after: "a.png" }],
+  };
+  show({ ...ready, preview });
+  const link = dom.host.querySelector<HTMLAnchorElement>("a.k-button");
+  expect(link?.textContent).toContain("Open the map");
+  expect(link?.target).toBe("_blank");
+  expect(dom.host.textContent).toContain("This preview is older than the feature.");
+  expect([...dom.host.querySelectorAll<HTMLImageElement>(".k-swap-cell img")].map((i) => i.getAttribute("src"))).toEqual([
+    "art/b.png",
+    "art/a.png",
+  ]);
+  dom.press("Before");
+  const big = () => document.body.querySelector<HTMLImageElement>(".k-swap-stage img");
+  expect(big()?.getAttribute("src")).toBe("art/a.png");
+  act(() => document.body.querySelector<HTMLButtonElement>(".k-swap-stage")?.click());
+  expect(big()?.getAttribute("src")).toBe("art/b.png");
+  expect(big()?.alt).toBe("Message, before");
+});
