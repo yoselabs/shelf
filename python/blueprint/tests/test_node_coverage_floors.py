@@ -50,7 +50,7 @@ def test_an_unrecorded_part_owes_every_resolved_minimum(repo: Repo) -> None:
     assert node_test.run(repo.root, "backend", coverage=True, whole=True, changed=None, execute=_vitest(90)) == 1
 
 
-def _install_vitest(repo: Repo, monkeypatch: pytest.MonkeyPatch, failing: str = "") -> None:
+def install_vitest(repo: Repo, monkeypatch: pytest.MonkeyPatch, failing: str = "") -> None:
     tool = repo.bin_dir / "pnpm"
     tool.write_text(
         f"#!{sys.executable}\n"
@@ -75,7 +75,7 @@ def _install_vitest(repo: Repo, monkeypatch: pytest.MonkeyPatch, failing: str = 
 
 def test_existing_ratchet_command_locks_coverage(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     node_workspace(repo)
-    _install_vitest(repo, monkeypatch)
+    install_vitest(repo, monkeypatch)
     assert __main__.main(["gate", "ratchet", "--repo", str(repo.root), "--lock"]) == 0
     assert coverage_floors.thresholds(repo.root, "backend", {"lines": 91}) == {"lines": 50}
 
@@ -204,7 +204,7 @@ def test_obligation_displays_the_floor_and_minimum(repo: Repo) -> None:
 
 def test_adoption_locks_coverage_without_new_lint_steps(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     node_workspace(repo)
-    _install_vitest(repo, monkeypatch)
+    install_vitest(repo, monkeypatch)
     assert floor_adoption.remove_unused(repo.root, date(2027, 1, 2), repo.env) == ""
     assert coverage_floors.thresholds(repo.root, "backend", {"lines": 91}) == {"lines": 50}
     assert coverage_floors.problem(repo.root) == ""
@@ -218,7 +218,7 @@ def test_failed_coverage_adoption_reports_the_error_without_writing_floors(
     repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
 ) -> None:
     node_workspace(repo)
-    _install_vitest(repo, monkeypatch)
+    install_vitest(repo, monkeypatch)
     (repo.bin_dir / "pnpm").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
     error = floor_adoption.remove_unused(repo.root, date(2027, 1, 2), repo.env)
     assert error == ""
@@ -232,7 +232,7 @@ def test_apply_keeps_upgrades_and_measurable_floors_when_another_parts_tests_fai
 ) -> None:
     node_workspace(repo)
     fake_the_cli_tools(repo, monkeypatch)
-    _install_vitest(repo, monkeypatch, "backend")
+    install_vitest(repo, monkeypatch, "backend")
     snapshot = shelf_sources.snapshot_tag()
     repo.write(
         "pyproject.toml",

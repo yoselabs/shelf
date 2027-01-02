@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint.stacks.node import typescript_programs
 from blueprint.stacks.node.testing import node_workspace
+from blueprint.stacks.node.tools.typescript_config import Programs
 
 from blueprint import apply, escape_ledger, hidden_files
 
@@ -15,6 +16,14 @@ if TYPE_CHECKING:
 
 _TODAY = date(2026, 12, 25)
 _RULE = "typescript:unchecked"
+
+
+@pytest.mark.parametrize("path", ["tsconfig.json", "frontend/e2e/tsconfig.json", "config/check.json"])
+def test_explicit_config_paths_are_unchanged_even_when_missing(path: str) -> None:
+    programs = Programs((), lambda _path: None, lambda _pattern, _name: False)
+    assert programs.config_path(path) == path
+    with pytest.raises(ValueError, match=f"^{path}: cannot read the checked TypeScript config$"):
+        programs.checked(path, build=False, resolve=True)
 
 
 def test_nested_type_program_selection_needs_no_redundant_roster(repo: Repo) -> None:

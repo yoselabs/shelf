@@ -63,7 +63,9 @@ class Programs:
 
     def config_path(self, path: str) -> str:
         path = posixpath.normpath(path)
-        return path if path in self.names else path + ".json" if path + ".json" in self.names else joined(path, "tsconfig.json")
+        if path in self.names or path.endswith(".json"):
+            return path
+        return path + ".json" if path + ".json" in self.names else joined(path, "tsconfig.json")
 
     def config(self, path: str, seen: frozenset[str] = frozenset()) -> Config:
         if path in self.configs:

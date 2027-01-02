@@ -10,9 +10,23 @@ from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.errors import BlueprintError
+from blueprint.stacks.node.testing import node_workspace
 from python.blueprint.tests.apply_plan_support import fake_the_cli_tools
+from python.blueprint.tests.test_node_coverage_floors import install_vitest
 
-from blueprint import apply_write, escape_scan, findings, floor, node_test, render, rendered_header, shelf_sources, status, upgrade_steps
+from blueprint import (
+    apply_write,
+    escape_scan,
+    findings,
+    floor,
+    node_test,
+    part_checks,
+    render,
+    rendered_header,
+    shelf_sources,
+    status,
+    upgrade_steps,
+)
 
 if TYPE_CHECKING:
     from collections.abc import Mapping
@@ -58,6 +72,60 @@ def _approve(repo: Repo) -> int:
 
 def _write_plan(repo: Repo) -> int:
     return apply_write.write_plan(repo.root, repo.env, frozenset(), apply_write.Changes({}), {}).code
+
+
+@pytest.mark.parametrize(
+    "settings",
+    [
+        ("tsconfig.json", "types", "types"),
+        ("biome.json", "lint", "lint"),
+        ("vitest.config.ts", "coverage minimum", ""),
+        ("knip.json", "unused code", "deps"),
+        (".dependency-cruiser.cjs", "architecture", "arch"),
+    ],
+)
+def test_apply_keeps_a_workspace_with_a_part_without_its_settings(
+    repo: Repo, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, settings: tuple[str, str, str]
+) -> None:
+    missing, job, slot = settings
+    repo.fake_tool(repo.bin_dir / "mise", '[{"version":"1.0.0"}]')
+    install_vitest(repo, monkeypatch)
+    repo.write_executable(
+        "../bin/uv",
+        '#!/bin/sh\ncase "$*" in\n'
+        f'*"gate adopt") exec {shlex.quote(sys.executable)} -I -m blueprint gate adopt --repo "$PWD";;\n'
+        '*"gate render"*) exit 0;;\n'
+        'esac\ncase "$1" in lock|sync) exit 0;; esac\nexit 1\n',
+    )
+    node_workspace(repo)
+    repo.write("pyproject.toml", _PY + _SOURCE.format(name="blueprint", tag="blueprint-v0.1.0"))
+    repo.write("uv.lock", "version = 1\n")
+    repo.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+    repo.write("tsconfig.json", '{"include":["backend/src/**/*.ts"]}\n')
+    (repo.root / f"frontend/e2e/{missing}").unlink()
+    repo.commit()
+    result = apply_write.write_plan(repo.root, repo.env, frozenset(), apply_write.Changes({}), {})
+    assert result.written, capsys.readouterr().err
+    assert (repo.root / ".config/blueprint/base.just").is_file()
+    assert (repo.root / "frontend/e2e/package.json").is_file()
+    assert (repo.root / "frontend/e2e/src/value.ts").is_file()
+    assert not (repo.root / f"frontend/e2e/{missing}").exists()
+    if slot:
+        assert f"\n{slot}:" not in (repo.root / ".config/blueprint/modules/e2e.just").read_text()
+    rows = [row for row in part_checks.report(repo.root) if row.part.language == "node" and row.job == job]
+    assert [(row.part.folder, row.state) for row in rows] == [
+        ("backend", "in place"),
+        ("frontend", "in place"),
+        ("frontend/e2e", "missing"),
+    ]
+    if job == "types":
+        assert "missing own TypeScript settings" in rows[-1].evidence
+        owed = [row for row in part_checks.obligations(repo.root) if row.id == "stack.node.obligation.types"]
+        assert [(row.project, row.finding.verdict.is_bad) for row in owed] == [
+            ("backend", False),
+            ("frontend", False),
+            ("frontend/e2e", True),
+        ]
 
 
 def test_apply_repairs_input_names_after_replacing_the_rendered_step_names(repo: Repo) -> None:

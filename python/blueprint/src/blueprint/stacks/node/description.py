@@ -53,8 +53,10 @@ def _package_evidence(job: str, repo: Path, part: Part, steps: tuple[Step, ...])
     slots = {step.name.rsplit("::", 1)[-1].removeprefix("ui-"): step for step in steps}
     step = slots.get(_NODE_JOBS[job])
     config = resolve_settings(repo, part).configs.get(job) if job == "types" else None
-    if step is None or (job == "types" and (config is None or config.origin != "local")):
-        return JobEvidence("missing", folder=part.folder if job == "types" else "")
+    missing_types = job == "types" and (config is None or config.origin != "local")
+    if step is None or missing_types:
+        evidence = "missing own TypeScript settings (tsconfig.json)" if missing_types else ""
+        return JobEvidence("missing", evidence, folder=part.folder if job == "types" else "")
     folder = step.owner or part.folder
     if folder != part.folder:
         return JobEvidence("missing", folder=part.folder)

@@ -377,7 +377,7 @@ def _recipes(repo: Path, root: Path, *, module: bool, build: str, context: tuple
         out.append(command_recipe("lint", doc, judged("lint")))
     if spell := _spelling_recipe(repo, root, "spell" if module else "ui-spell", install):
         out.append(("spell", spell))
-    if "types" in settings:
+    if (config := settings.configs.get("types")) is not None and config.origin == "local":
         out.append(
             command_recipe("types", "tsc over the folder, nothing emitted; findings frozen per code and file only shrink.", judged("types"))
         )

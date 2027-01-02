@@ -5,8 +5,9 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint.engine.ownership import Part
 from blueprint.stacks.node.settings import resolve_settings
+from blueprint.stacks.node.testing import node_workspace
 
-from blueprint import node_test, render
+from blueprint import node_test, part_checks, render
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -30,6 +31,21 @@ def test_workspace_settings_retain_their_path_base(repo: Repo) -> None:
     assert [(value.origin, value.base) for value in settings.configs.values()] == [("workspace", "web")] * 3
     assert settings.thresholds == {"lines": 87}
     assert settings["architecture"] == "web/.dependency-cruiser.cjs"
+
+
+@pytest.mark.parametrize("include", ["backend/src/**/*.ts", "frontend/e2e/**/*.ts"])
+def test_workspace_program_does_not_replace_a_nested_parts_own_program(repo: Repo, include: str) -> None:
+    node_workspace(repo)
+    repo.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+    repo.write("tsconfig.json", '{"include":["' + include + '"]}')
+    (repo.root / "frontend/e2e/tsconfig.json").unlink()
+    render.write(repo.root)
+    assert "\ntypes:" not in (repo.root / ".config/blueprint/modules/e2e.just").read_text()
+    assert [(row.part.folder, row.state) for row in part_checks.report(repo.root) if row.job == "types"] == [
+        ("backend", "in place"),
+        ("frontend", "in place"),
+        ("frontend/e2e", "missing"),
+    ]
 
 
 @pytest.mark.parametrize(
