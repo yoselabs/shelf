@@ -169,6 +169,8 @@ def _base_recipes(repo: Path, ordered: list[Step], settings: config.GateConfig, 
     whole: list[str] = [s.whole.name if s.whole else s.name for s in ordered] if release else []
     owners = {s.name: s.owner for s in ordered if s.owner is not None}
     base = (_TEMPLATES / "base.just").read_text()
+    if not (repo / ".config/gate-inputs.toml").is_file():
+        base = base.replace(" (a step otherwise skips when `.config/gate-inputs.toml` says its inputs did not change)", "")
     base = base.replace("@STEPS@", " ".join(f'"{s}"' for s in steps)).replace("@STEPS_ALL@", " ".join(f'"{s}"' for s in whole))
     base = base.replace("@PREFLIGHT_NAMES@", ", ".join(quick)).replace("@PREFLIGHT@", " ".join(f'"{s}"' for s in quick))
     labels = render_invocation.label_flags(steps, whole, owners)
@@ -336,9 +338,10 @@ def _preflighted(repo: Path, rendered: dict[str, str]) -> None:
             agents_docs.require_writable(repo, name)
     for stale in rendered_header.stale_parts(rendered, _present(repo)):
         agents_docs.require_removable(repo, stale)
+    names = module_paths.resolved(repo)
     for folder in module_parts.own_folders(repo):
         name = module_paths.module_justfile(folder)
-        if not (repo / name).exists():
+        if not (repo / name).is_file() or (repo / name).read_text() != module_parts.module_text(repo, folder, names[folder]):
             agents_docs.require_writable(repo, name)
     justfile = _justfile(repo)
     existing = justfile.read_text() if justfile.is_file() else ""
@@ -362,12 +365,7 @@ def write(repo: Path, taken: frozenset[str] = frozenset()) -> list[str]:
     for stale in rendered_header.stale_parts(rendered, _present(repo)):
         (repo / stale).unlink()
         changed.append(f"{stale} (removed)")
-    changed.extend(
-        module_paths.module_justfile(folder)
-        for folder in module_parts.own_folders(repo)
-        if module_parts.create_once(repo / module_paths.module_justfile(folder), f"{module_paths.module_import(folder)}\n")
-        is module_parts.Made.CREATED
-    )
+    changed.extend(module_parts.write_modules(repo))
     justfile = _justfile(repo)
     existing = justfile.read_text() if justfile.is_file() else ""
     moved = _legacy_imports(existing)
@@ -423,12 +421,13 @@ def _drift(repo: Path, rendered: dict[str, str] | None) -> list[str]:
         for name in render_imports.root_parts(rendered)
         if render_imports.statement(name) not in text
     ]
+    names = module_paths.resolved(repo)
     for folder in module_parts.own_folders(repo):
         own = repo / module_paths.module_justfile(folder)
         if not own.is_file():
             found.append(f"  {module_paths.module_justfile(folder)}: missing (`blueprint gate render` creates it)")
-        elif module_paths.module_import(folder) not in own.read_text():
-            found.append(f"  {module_paths.module_justfile(folder)}: does not `{module_paths.module_import(folder)}`")
+        elif module_paths.module_import(folder, names[folder]) not in own.read_text():
+            found.append(f"  {module_paths.module_justfile(folder)}: does not `{module_paths.module_import(folder, names[folder])}`")
     if render_imports.SETTING not in text:
         found.append(f"  {justfile.name}: does not `{render_imports.SETTING}` (a recipe of its own could not replace a base one)")
     return found

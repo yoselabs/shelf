@@ -43,16 +43,6 @@ def load_modules(entries: tuple[ModuleEntry, ...], problems: list[str]) -> tuple
             problems.append(f"module {path!r} has a name: a module is named by its folder ({own!r}), never by its stack; delete `name`")
         elif any(m.path == path and m.stack == stack for m in modules):
             problems.append(f"module {path!r} is declared twice for stack {stack!r}")
-        elif twin := next(
-            (
-                m.path
-                for m in modules
-                if m.path not in {path, "."} and path != "." and posixpath.basename(m.path) == posixpath.basename(path)
-            ),
-            None,
-        ):
-            own = posixpath.basename(path)
-            problems.append(f"modules {twin!r} and {path!r} are both named {own!r}: a module is named by its folder, so rename one folder")
         else:
             modules.append(
                 Module(path, stack, tuple(str(f) for f in frameworks), posixpath.normpath(raw.build.strip()) if raw.build.strip() else "")

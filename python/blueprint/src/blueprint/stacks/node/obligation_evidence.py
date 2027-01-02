@@ -29,7 +29,8 @@ def execution_gate(repo: Path) -> gate_graph.Gate | None:
     known = None if memo is None else memo.get(key)
     if isinstance(known, _NodeObligationGate):
         return known.gate
-    gate = gate_graph.load(Context(repo, Profile("unknown", (), (), (), None)))
+    context = None if memo is None else memo.get(("part-inspection-context", repo))
+    gate = gate_graph.load(context if isinstance(context, Context) else Context(repo, Profile("unknown", (), (), (), None)))
     if memo is not None:
         memo[key] = _NodeObligationGate(gate)
     return gate

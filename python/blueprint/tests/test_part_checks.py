@@ -90,6 +90,7 @@ def test_split_parts_expose_lost_jobs(repo: Repo, settings: str) -> None:
     repo.write("vitest.config.ts", "export default {test: {coverage: {thresholds: {lines: 80}}}}\n")
     for folder in ("backend", "frontend", "frontend/e2e"):
         repo.write(f"{folder}/package.json", json.dumps({"name": folder, "devDependencies": {"vitest": "1"}}))
+        repo.write(f"{folder}/src/owned.test.ts", 'import {test} from "vitest"; test("owned", () => {});\n')
         repo.declare_module(folder)
         if folder != "frontend/e2e" or local:
             repo.write(f"{folder}/tsconfig.json", "{}")
@@ -113,6 +114,7 @@ def test_workspace_settings_are_planned_separately_for_a_member(repo: Repo) -> N
     repo.write(".dependency-cruiser.cjs", "module.exports = {}\n")
     repo.write("apps/web/package.json", '{"name":"web"}')
     repo.write("apps/web/app.ts", "export const app = 1;\n")
+    repo.write("apps/web/app.test.ts", 'import {test} from "vitest"; test("owned", () => {});\n')
     repo.declare_module(".")
     rows = [row for row in report(repo.root) if row.part.folder == "apps/web"]
     assert [(row.job, row.state, row.folder) for row in rows] == [

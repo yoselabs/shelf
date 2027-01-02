@@ -66,6 +66,66 @@ def test_three_manifest_parts_require_no_module_declarations(repo: Repo) -> None
 
 
 @pytest.mark.parametrize(
+    "declaration",
+    ["e2e:\n    true\n", "@e2e:\n    true\n", "alias e2e := own\nown:\n    true\n", "mod e2e 'own.just'\n"],
+)
+def test_part_module_names_avoid_the_repos_namespace(repo: Repo, declaration: str) -> None:
+    node_workspace(repo)
+    repo.write("pnpm-lock.yaml", "")
+    repo.write("justfile", "import 'recipes.just'\n")
+    repo.write("recipes.just", declaration)
+    repo.write("own.just", "own:\n    true\n")
+    repo.write(".config/blueprint.toml", '[[module]]\npath="frontend/e2e"\nstack="node"\nbuild="backend/static/app"\n')
+    repo.write("frontend/e2e/vite.config.ts", "export default {};\n")
+    render.write(repo.root)
+    dump = subprocess.run(
+        ["just", "--dump", "--dump-format", "json"], cwd=repo.root, env=repo.env, capture_output=True, text=True, check=False
+    )
+    assert dump.returncode == 0, dump.stderr
+    assert "frontend-e2e::types" in _steps(repo)
+    body = (repo.root / ".config/blueprint/modules/frontend-e2e.just").read_text()
+    assert "just frontend-e2e::build" in body
+    assert "frontend-e2e::types" in (repo.root / render.INPUTS_PART).read_text()
+    assert "--label frontend-e2e::types=frontend/e2e:frontend-e2e::types" in (repo.root / ".config/blueprint/base.just").read_text()
+    assert "modules/frontend-e2e.just" in (repo.root / "frontend/e2e/mod.just").read_text()
+    assert render.check(repo.root) == 0
+
+
+def test_parts_with_the_same_basename_are_qualified_without_stealing_another_parts_name(repo: Repo) -> None:
+    for folder in ("frontend/e2e", "backend/e2e", "frontend-e2e"):
+        _node(repo, folder=folder)
+    render.write(repo.root)
+    assert {"frontend-e2e::types", "backend-e2e::types", "frontend-e2e-2::types"} <= set(_steps(repo))
+    assert render.check(repo.root) == 0
+
+
+def test_rerender_updates_a_modules_import_without_losing_its_own_recipes(repo: Repo) -> None:
+    node_workspace(repo)
+    repo.write("pnpm-lock.yaml", "")
+    render.write(repo.root)
+    mine = repo.root / "frontend/e2e/mod.just"
+    mine.write_text(mine.read_text() + "\nown:\n    true\n")
+    justfile = repo.root / "justfile"
+    justfile.write_text(justfile.read_text() + "\ne2e:\n    true\n")
+    render.write(repo.root)
+    assert "modules/frontend-e2e.just" in mine.read_text()
+    assert "\nown:\n    true\n" in mine.read_text()
+    assert not (repo.root / ".config/blueprint/modules/e2e.just").exists()
+    assert render.check(repo.root) == 0
+
+
+def test_module_names_also_avoid_the_rendered_base_recipes(repo: Repo) -> None:
+    _node(repo, folder="check")
+    render.write(repo.root)
+    dump = subprocess.run(
+        ["just", "--dump", "--dump-format", "json"], cwd=repo.root, env=repo.env, capture_output=True, text=True, check=False
+    )
+    assert dump.returncode == 0, dump.stderr
+    assert "check-2::types" in _steps(repo)
+    assert render.check(repo.root) == 0
+
+
+@pytest.mark.parametrize(
     ("folder", "config", "slot"),
     [("backend", ".dependency-cruiser.cjs", "arch"), ("frontend/e2e", "tsconfig.json", "types")],
 )

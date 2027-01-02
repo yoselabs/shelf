@@ -140,3 +140,13 @@ def test_the_rendered_parts_of_a_backend_and_frontend_repo_pass(repo: Repo) -> N
     render.write(repo.root)
     verdict, evidence = _row(repo)
     assert verdict is not Verdict.FAILING, evidence
+
+
+def test_rendered_base_does_not_name_an_absent_optional_inputs_file(repo: Repo) -> None:
+    repo.write("package.json", '{"name":"app"}')
+    repo.write("pnpm-lock.yaml", "")
+    repo.write(".config/blueprint.toml", "[gate]\nrelease-gate = true\n")
+    render.write(repo.root)
+    assert not (repo.root / ".config/gate-inputs.toml").exists()
+    verdict, evidence = _row(repo)
+    assert verdict is Verdict.PASSING, evidence

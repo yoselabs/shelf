@@ -2,12 +2,15 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 import subprocess
 from typing import TYPE_CHECKING
 
-from blueprint.model import Verdict
+from blueprint.concerns.stacks.part_obligations import part_obligations
+from blueprint.model import Context, Verdict
 from blueprint.profile import detect, load_state
 from blueprint.runner import run_audit
+from blueprint.stacks.node.testing import node_workspace
 from blueprint.tally import Run
 from blueprint.testing import run_cli
 
@@ -17,6 +20,7 @@ if TYPE_CHECKING:
     from collections.abc import Mapping
     from pathlib import Path
 
+    import pytest
     from blueprint.audit_memory import Answers
     from blueprint.testing import Repo
 
@@ -111,3 +115,36 @@ def test_prediction_renders_without_setup_commands_or_new_commits(repo: Repo) ->
     assert not calls.exists() or not any(
         command.startswith(("prek install", "bd init", "mise lock")) for command in calls.read_text().splitlines()
     )
+
+
+def test_plan_part_inspection_keeps_the_copys_supplied_environment(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    node_workspace(repo)
+    repo.write("pnpm-lock.yaml", "")
+    repo.write(".config/mise.toml", "[tools]\n")
+    repo.fake_tool(repo.bin_dir / "mise", f"{repo.root}/.config/mise.toml: trusted")
+    just = shutil.which("just")
+    assert just is not None
+    calls = repo.bin_dir / "just-calls"
+    repo.write_executable(
+        "../bin/just",
+        f'#!/bin/sh\nprintf "%s\n" "$PWD" >> "{calls}"\n'
+        'case ":$MISE_TRUSTED_CONFIG_PATHS:" in *":$PWD:"*) ;; '
+        '*) echo "mise ERROR config is not trusted" >&2; exit 1 ;; esac\n'
+        f'exec "{just}" "$@"\n',
+    )
+    monkeypatch.setenv("PATH", repo.env["PATH"])
+    seen: list[Path] = []
+
+    def judge_at(at: Path, env: Mapping[str, str], memory: Answers | None) -> Run:
+        assert at != repo.root
+        assert str(at) in env["MISE_TRUSTED_CONFIG_PATHS"]
+        seen.append(at)
+        profile = detect(at, load_state(at))
+        rows = part_obligations(Context(at, profile, env=dict(env)))
+        assert rows
+        assert all(row.finding.verdict == Verdict.PASSING for row in rows), rows
+        return Run(profile, "", (), ())
+
+    predicted.judge(repo.root, repo.env, frozenset(), ("render",), judge_at)
+    assert seen
+    assert calls.read_text().splitlines() == [str(seen[0])]

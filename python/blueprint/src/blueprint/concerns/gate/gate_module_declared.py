@@ -47,7 +47,9 @@ def _problem(ctx: Context, module: Module) -> tuple[str, str] | None:
     if not (ctx.repo / folder).is_dir():
         return f"module {folder!r} is declared but the folder does not exist", f"create the folder {folder}, or delete its [[module]]"
     node_project = module.stack == code_files.NODE and (ctx.repo / folder / dict(projects.MANIFESTS)[module.stack]).is_file()
-    if folder == "." or not (node_project or (ctx.repo / module_paths.module_body_path(folder)).is_file()):
+    if folder == "." or not (
+        node_project or (ctx.repo / module_paths.module_body_path(folder, module_paths.resolved(ctx.repo).get(folder, ""))).is_file()
+    ):
         return None
     mod_just = module_paths.module_justfile(folder)
     if not (ctx.repo / mod_just).is_file():

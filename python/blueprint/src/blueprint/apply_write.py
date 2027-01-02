@@ -17,6 +17,7 @@ from blueprint import (
     floor_adoption,
     floor_pins,
     gate_dependencies,
+    gate_graph,
     hidden_files_fix,
     image_apply,
     images_gate,
@@ -143,6 +144,10 @@ def _render_pinned(repo: Path, env: Mapping[str, str], ledger: dict[str, float],
     noted.mark("render.pinned-blueprint")
     if ran is not None:
         said.append(f"apply: rendered with the pinned blueprint (`{' '.join(ran)}`)\n")
+    gate = gate_graph.load(coverage_lint.context(repo, env))
+    if gate is not None and gate.unread:
+        sys.stderr.write(f"apply: rendered justfile cannot be read: {gate.unread}\n")
+        return 1
     fixed = row_fixes.apply(repo, gate_input_names.ROW, yes=True, env=env)
     if fixed.applied:
         noted.mark(gate_input_names.ROW)

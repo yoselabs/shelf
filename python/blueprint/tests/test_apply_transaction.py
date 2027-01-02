@@ -74,6 +74,20 @@ def _write_plan(repo: Repo) -> int:
     return apply_write.write_plan(repo.root, repo.env, frozenset(), apply_write.Changes({}), {}).code
 
 
+def test_apply_names_an_unreadable_rendered_gate_in_one_line(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+    repo.write("pyproject.toml", _PY)
+    repo.write("uv.lock", "version = 1\n")
+    repo.write(".config/blueprint.toml", "")
+    repo.write("justfile", "mod missing 'absent.just'\n")
+    result = apply_write.write_plan(repo.root, repo.env, frozenset(), apply_write.Changes({}), {})
+    lines = capsys.readouterr().err.splitlines()
+    errors = [line for line in lines if line.startswith("apply: rendered justfile cannot be read:")]
+    assert len(errors) == 1
+    assert "module `missing`" in errors[0]
+    assert result.code == 1
+    assert not result.written
+
+
 @pytest.mark.parametrize(
     "settings",
     [

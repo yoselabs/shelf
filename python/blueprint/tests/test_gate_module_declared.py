@@ -2,7 +2,6 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-import pytest
 from blueprint.model import Verdict
 from blueprint.profile import load_state
 from blueprint.runner import run_audit
@@ -93,11 +92,11 @@ def test_a_name_on_a_module_is_a_typed_problem_even_when_it_equals_the_folder(re
         assert any("named by its folder" in p and "delete `name`" in p for p in state.problems)
 
 
-def test_two_modules_with_one_folder_name_are_a_problem_not_a_silent_collision(repo: Repo) -> None:
+def test_two_modules_with_one_folder_name_keep_both_declarations(repo: Repo) -> None:
     repo.write(CONFIG, '[[module]]\npath = "web/ui"\nstack = "node"\n\n[[module]]\npath = "admin/ui"\nstack = "node"\n')
     state = load_state(repo.root)
-    assert [m.path for m in state.modules] == ["web/ui"]
-    assert any("'web/ui' and 'admin/ui' are both named 'ui'" in p for p in state.problems)
+    assert [m.path for m in state.modules] == ["web/ui", "admin/ui"]
+    assert not state.problems
 
 
 def test_a_nested_module_is_named_by_its_own_folder_and_renders_its_body(repo: Repo) -> None:
@@ -124,10 +123,9 @@ def test_the_row_passes_on_what_the_render_wrote(repo: Repo) -> None:
     assert _row(repo)[0] is Verdict.PASSING
 
 
-def test_two_discovered_parts_with_one_recipe_name_are_rejected(repo: Repo) -> None:
+def test_two_discovered_parts_with_one_recipe_name_are_qualified(repo: Repo) -> None:
     _node(repo, "web/ui")
     _node(repo, "admin/ui")
     repo.write(CONFIG, '[[module]]\npath = "web/ui"\nstack = "node"\n\n[[module]]\npath = "admin/ui"\nstack = "node"\n')
-    assert any("both named 'ui'" in problem for problem in load_state(repo.root).problems)
-    with pytest.raises(ValueError, match="both named 'ui'"):
-        render.parts(repo.root)
+    assert not load_state(repo.root).problems
+    assert {".config/blueprint/modules/web-ui.just", ".config/blueprint/modules/admin-ui.just"} <= render.parts(repo.root).keys()

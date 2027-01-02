@@ -11,8 +11,9 @@ def module_snippets(ctx: Context) -> Finding:
     if not modules or not snippets.asked(snippets.PLUGIN_DIR, load_state(ctx.repo).plugins):
         return not_applicable("no declared module or no plugin snippet")
     composed = 0
+    names = module_paths.resolved(ctx.repo)
     for module in modules:
-        name = module_paths.module_name(module.path)
+        name = names[module.path]
         chosen = snippets.applicable(ctx.repo, module)
         composed += len(chosen)
         if wrong := snippets.mismatched(ctx.repo, module):

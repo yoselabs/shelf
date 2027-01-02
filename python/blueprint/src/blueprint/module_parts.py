@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import os
-from enum import Enum
+import re
 from typing import TYPE_CHECKING
 
 from blueprint import module_paths, snippets
@@ -18,19 +18,15 @@ _BODY_HEADER = (
 )
 
 
-class Made(Enum):
-    CREATED = "created"
-    KEPT = "kept"
-
-
-def create_once(path: Path, text: str) -> Made:
-    try:
-        handle = path.open("x", encoding="utf-8")
-    except FileExistsError:
-        return Made.KEPT
-    with handle:
-        handle.write(text)
-    return Made.CREATED
+def module_text(repo: Path, folder: str, name: str) -> str:
+    path = repo / module_paths.module_justfile(folder)
+    text = path.read_text() if path.is_file() else ""
+    wanted = module_paths.module_import(folder, name)
+    imports = re.compile(r"(?m)^import\s+['\"]([^'\"]+)['\"]")
+    held = [match for match in imports.finditer(text) if (path.parent / match[1]).resolve().parent == (repo / FOLDER / "modules").resolve()]
+    for match in reversed(held):
+        text = text[: match.start()] + wanted + text[match.end() :]
+    return text if held else f"{wanted}\n{text}"
 
 
 def _planned_modules(repo: Path) -> list[str]:
@@ -44,8 +40,9 @@ def _composed(repo: Path) -> dict[str, str]:
 
 def standalone(repo: Path) -> dict[str, str]:
     found = _composed(repo)
+    chosen = module_paths.resolved(repo)
     out = {
-        module_paths.module_body_path(folder): _BODY_HEADER.format(name=module_paths.module_name(folder), folder=folder)
+        module_paths.module_body_path(folder, chosen[folder]): _BODY_HEADER.format(name=chosen[folder], folder=folder)
         + "\n"
         + composed
         + "\n"
@@ -53,8 +50,7 @@ def standalone(repo: Path) -> dict[str, str]:
     }
     if found:
         lines = "".join(
-            f"mod {module_paths.module_name(folder)} '{os.path.relpath(module_paths.module_justfile(folder), FOLDER)}'\n"
-            for folder in sorted(found)
+            f"mod {chosen[folder]} '{os.path.relpath(module_paths.module_justfile(folder), FOLDER)}'\n" for folder in sorted(found)
         )
         out[snippets.PART] = (
             "# Rendered by `blueprint gate render` -- never edit. Declares the just modules composed from plugin snippets.\n"
@@ -65,3 +61,20 @@ def standalone(repo: Path) -> dict[str, str]:
 
 def own_folders(repo: Path) -> list[str]:
     return [*_planned_modules(repo), *sorted(_composed(repo))]
+
+
+def write_modules(repo: Path) -> list[str]:
+    changed = []
+    names = module_paths.resolved(repo)
+    for folder in own_folders(repo):
+        name = module_paths.module_justfile(folder)
+        text = module_text(repo, folder, names[folder])
+        path = repo / name
+        try:
+            current = path.read_text()
+        except FileNotFoundError:
+            current = None
+        if current != text:
+            path.write_text(text)
+            changed.append(name)
+    return changed

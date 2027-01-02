@@ -4,9 +4,11 @@ import re
 import subprocess
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint.model import Verdict
 from blueprint.profile import load_state
 from blueprint.runner import run
+from blueprint.stacks.node.testing import node_workspace
 
 from blueprint import init, render
 
@@ -50,12 +52,42 @@ def test_a_declared_build_folder_renders_the_build_and_the_committed_build_check
     assert '"ui::build" =' not in parts[INPUTS]
 
 
-def test_a_vite_folder_with_no_declared_build_folder_gates_on_the_build_itself(repo: Repo) -> None:
+def test_a_vite_folder_with_no_declared_build_folder_gates_on_a_temporary_build(repo: Repo) -> None:
     _vite(repo, build=None)
     module = render.parts(repo.root)[MODULE]
-    assert "build-check" not in module
+    assert 'vite build --outDir "$built"' in module
+    assert "diff -r" not in module
     assert "\nbuild: install\n    pnpm exec vite build\n" in module
-    assert "ui::build" in _steps(repo)
+    assert "ui::build-check" in _steps(repo)
+    assert "ui::build" not in _steps(repo)
+
+
+@pytest.mark.parametrize("claim", ["module", "generated", "none"])
+def test_workspace_gate_build_preserves_the_output_while_tests_read_it(repo: Repo, claim: str) -> None:
+    node_workspace(repo)
+    repo.write("pnpm-lock.yaml", "")
+    output = "backend/static/app"
+    repo.write(f"{output}/index.html", "committed\n")
+    repo.write("frontend/vite.config.ts", f'export default {{build:{{outDir:"../{output}",emptyOutDir:true}}}};\n')
+    if claim == "module":
+        repo.write(".config/blueprint.toml", f'[[module]]\npath="frontend"\nstack="node"\nbuild="{output}"\n')
+    elif claim == "generated":
+        repo.write(".config/blueprint.toml", f'[[gate.generated]]\nname="app"\nproject="frontend"\noutputs=["{output}"]\n')
+    render.write(repo.root)
+    assert "frontend::build" not in _steps(repo)
+    assert "frontend::build-check" in _steps(repo)
+    repo.write_executable(
+        "../bin/pnpm",
+        '#!/bin/sh\nset -eu\nif [ "$1" = install ]; then exit 0; fi\n'
+        'out="../backend/static/app"\nwhile [ "$#" -gt 0 ]; do\n'
+        'if [ "$1" = --outDir ]; then shift; out="$1"; fi\nshift\ndone\n'
+        f'test "$(cat "{repo.root}/{output}/index.html")" = committed\n'
+        'rm -rf "$out"\nmkdir -p "$out"\nprintf "committed\\n" > "$out/index.html"\n'
+        f'test "$(cat "{repo.root}/{output}/index.html")" = committed\n',
+    )
+    done = subprocess.run(["just", "frontend::build-check"], cwd=repo.root, env=repo.env, capture_output=True, text=True, check=False)
+    assert done.returncode == 0, done.stderr
+    assert (repo.root / output / "index.html").read_text() == "committed\n"
 
 
 def test_a_node_folder_without_vite_renders_no_build_recipe(repo: Repo) -> None:

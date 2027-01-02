@@ -8,8 +8,8 @@ from typing import TYPE_CHECKING, Literal
 from blueprint import approvals, exception_records, gate_test, projects, python_gate, stack_descriptions
 from blueprint.engine import ownership
 from blueprint.engine.stack import describe
-from blueprint.model import Sub, failing, passing
-from blueprint.model_walk import walk_cache
+from blueprint.model import Context, Sub, failing, passing
+from blueprint.model_walk import walk_cache, walk_memo
 from blueprint.profile import load_state, python_stack_folder
 from blueprint.sample_data import position
 from blueprint.tools import uv as uv_tool
@@ -135,8 +135,12 @@ def _obligation_ids(supplied: tuple[StackDescription, ...]) -> dict[tuple[str, s
     }
 
 
-def obligations(repo: Path, *, descriptions: tuple[StackDescription, ...] | None = None) -> list[Sub]:
+def obligations(repo: Path, *, context: Context | None = None, descriptions: tuple[StackDescription, ...] | None = None) -> list[Sub]:
     with walk_cache():
+        if context is not None:
+            memo = walk_memo()
+            if memo is not None:
+                memo["part-inspection-context", repo] = context
         supplied = stack_descriptions.descriptions() if descriptions is None else descriptions
         ids = _obligation_ids(supplied)
         return [

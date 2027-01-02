@@ -173,14 +173,8 @@ def _node_gate_plans(repo: Path, parts: tuple[Part, ...]) -> tuple[NodePlan, ...
     audited: set[str] = set()
     indexed = {part.folder: part for part in parts}
     folders = sorted(indexed)
-    names: dict[str, str] = {}
+    names = module_paths.names(repo, [*folders, *(m.path for m in load_state(repo).modules)])
     builds = build_claims.claims(repo)
-    for folder in folders:
-        name = module_paths.module_name(folder)
-        if folder != "." and name in names:
-            message = f"Node parts {names[name]!r} and {folder!r} are both named {name!r}; rename one folder"
-            raise ValueError(message)
-        names[name] = folder
     for folder in folders:
         lock = lock_folder(repo, folder, parts)
         if lock is None:
@@ -189,22 +183,25 @@ def _node_gate_plans(repo: Path, parts: tuple[Part, ...]) -> tuple[NodePlan, ...
         chosen = _recipes(
             repo,
             repo / folder,
-            module=folder != ".",
+            module=names.get(folder, ""),
             build=os.path.relpath(build, folder) if build else "",
             context=(lock, resolve_settings(repo, indexed[folder])),
         )
         chosen = [(slot, recipe) for slot, recipe in chosen if slot != "dep-audit" or lock not in audited]
         audited.add(lock)
-        out.append(_planned_part(repo, indexed[folder], (lock, install_files(repo, lock, parts)), build, chosen))
+        out.append(_planned_part(repo, indexed[folder], (lock, install_files(repo, lock, parts)), build, (names.get(folder, ""), chosen)))
     return tuple(out)
 
 
-def _planned_part(repo: Path, part: Part, installation: tuple[str, tuple[str, ...]], build: str, chosen: list[tuple[str, str]]) -> NodePlan:
+def _planned_part(
+    repo: Path, part: Part, installation: tuple[str, tuple[str, ...]], build: str, selection: tuple[str, list[tuple[str, str]]]
+) -> NodePlan:
     folder = part.folder
+    name, chosen = selection
     lock, files = installation
     install = _install("ui-install" if folder == "." else "install", os.path.relpath(repo / lock, repo / folder), files)
     body = "\n\n".join([install, *(recipe for _, recipe in chosen)]) + "\n"
-    stepped = [slot for slot, _ in chosen if slot not in RELEASE_ONLY and not (slot == "build" and build)]
+    stepped = [slot for slot, _ in chosen if slot not in {*RELEASE_ONLY, "build"}]
     settings = resolve_settings(repo, part)
     inputs = tuple(config.path for config in settings.configs.values() if config.origin == "workspace")
     if folder == ".":
@@ -216,7 +213,6 @@ def _planned_part(repo: Path, part: Part, installation: tuple[str, tuple[str, ..
             lock_folder=lock,
             config_inputs=inputs,
         )
-    name = module_paths.module_name(folder)
     mod_path = os.path.relpath(module_paths.module_justfile(folder), FOLDER)
     mod = (
         "# Rendered by `blueprint gate render` -- never edit. Declares the node folder's just module; its recipes are "
@@ -227,7 +223,7 @@ def _planned_part(repo: Path, part: Part, installation: tuple[str, tuple[str, ..
     return NodePlan(
         folder,
         steps,
-        {NODE_PART: mod, module_paths.module_body_path(folder): _module_body(repo, folder, body)},
+        {NODE_PART: mod, module_paths.module_body_path(folder, name): _module_body(repo, folder, body, name)},
         module=name,
         build=build,
         lock_folder=lock,
@@ -235,13 +231,13 @@ def _planned_part(repo: Path, part: Part, installation: tuple[str, tuple[str, ..
     )
 
 
-def _module_body(repo: Path, folder: str, body: str) -> str:
+def _module_body(repo: Path, folder: str, body: str, name: str) -> str:
     declared = next((m for m in load_state(repo).modules if m.path == folder and m.stack == "node"), None)
     composed = snippets.text(repo, declared) if declared else ""
     mine = repo / module_paths.module_justfile(folder)
     own = mine.is_file() and gate_graph.SCRIPT_INTERPRETER_DECLARED.search(_without_comments(mine.read_text(encoding="utf-8")))
     setting = "" if own else f"{gate_graph.SCRIPT_INTERPRETER}\n\n"
-    body = _MODULE_HEADER.format(name=module_paths.module_name(folder), folder=folder) + f"\n{setting}" + body
+    body = _MODULE_HEADER.format(name=name, folder=folder) + f"\n{setting}" + body
     return body + (f"\n{composed}\n" if composed else "")
 
 
@@ -358,7 +354,7 @@ def _vite_build(runner: str, build: str) -> str:
     return f"{runner} vite build{output}"
 
 
-def _recipes(repo: Path, root: Path, *, module: bool, build: str, context: tuple[str, NodeSettings]) -> list[tuple[str, str]]:
+def _recipes(repo: Path, root: Path, *, module: str, build: str, context: tuple[str, NodeSettings]) -> list[tuple[str, str]]:
     install = "install" if module else "ui-install"
     lock, settings = context
 
@@ -387,9 +383,9 @@ def _recipes(repo: Path, root: Path, *, module: bool, build: str, context: tuple
         out.append(command_recipe("arch", "dependency-cruiser: the layering rules of the folder's config.", command))
     if settings.tests_available:
         out.extend(_node_gate_test_recipes(_uv_run(repo, root), settings, command_recipe))
-    out.append(_node_gate_audit_recipe(repo, root, module=module, lock=lock))
+    out.append(_node_gate_audit_recipe(repo, root, module=bool(module), lock=lock))
     if vite := _vite_runner(repo, root, build):
-        out.extend(_node_gate_build_recipes(root, build, vite, command_recipe, module=module))
+        out.extend(_node_gate_build_recipes(module, build, vite, command_recipe, module=bool(module)))
     return out
 
 
@@ -415,7 +411,7 @@ def _node_gate_audit_recipe(repo: Path, root: Path, *, module: bool, lock: str) 
 
 
 def _node_gate_build_recipes(
-    root: Path,
+    module_name: str,
     build: str,
     vite: str,
     recipe: Callable[[str, str, str], tuple[str, str]],
@@ -429,16 +425,21 @@ def _node_gate_build_recipes(
             _vite_build(vite, build),
         )
     ]
+    name = "build-check" if module else "ui-build-check"
+    fix = f"just {module_name}::build" if module else "just ui-build"
+    install = "install" if module else "ui-install"
+    doc = (
+        "Rebuild into a temp folder and diff it against the committed build folder: a stale build fails the gate, not a deploy."
+        if build
+        else "Build into a temp folder: checking the app leaves the configured output available to tests."
+    )
+    body = (
+        f"# {doc}\n"
+        f"[group('gate')]\n[script]\n{name}: {install}\n"
+        f'    built="$(mktemp -d)"\n    trap \'rm -rf "$built"\' EXIT\n'
+        f'    {vite} vite build --outDir "$built" --emptyOutDir --logLevel error\n'
+    )
     if build:
-        name = "build-check" if module else "ui-build-check"
-        fix = f"just {root.name}::build" if module else "just ui-build"
-        install = "install" if module else "ui-install"
-        body = (
-            "# Rebuild into a temp folder and diff it against the committed build folder: a stale build fails the gate, not a deploy.\n"
-            f"[group('gate')]\n[script]\n{name}: {install}\n"
-            f'    built="$(mktemp -d)"\n    trap \'rm -rf "$built"\' EXIT\n'
-            f'    {vite} vite build --outDir "$built" --emptyOutDir --logLevel error\n'
-            f'    diff -r "$built" {_quoted(build)} >/dev/null || {{ echo "{name}: stale build -- run {fix}" >&2; exit 1; }}'
-        )
-        out.append(("build-check", body))
+        body += f'    diff -r "$built" {_quoted(build)} >/dev/null || {{ echo "{name}: stale build -- run {fix}" >&2; exit 1; }}'
+    out.append(("build-check", body.rstrip("\n")))
     return out

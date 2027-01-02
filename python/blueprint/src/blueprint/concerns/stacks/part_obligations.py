@@ -11,4 +11,4 @@ if TYPE_CHECKING:
 
 @check_each("stack.part-obligations", "each part has every check its stack owes", layer="stack")
 def part_obligations(ctx: Context) -> list[Sub]:
-    return obligations(ctx.repo)
+    return obligations(ctx.repo, context=ctx)
