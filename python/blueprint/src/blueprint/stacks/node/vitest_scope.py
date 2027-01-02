@@ -12,6 +12,7 @@ from blueprint import code_files
 from blueprint.engine import ownership
 from blueprint.floor.judge import paths
 from blueprint.model_walk import walk_cache
+from blueprint.stacks.node import vitest_config
 from blueprint.stacks.node.checked_files import job_files
 from blueprint.stacks.node.part_scope import configured_parts
 from blueprint.stacks.node.settings import resolve_settings
@@ -44,6 +45,18 @@ def scoped_suite(repo: Path, folder: str, mode: str = "all") -> Generator[Suite]
         yield suite
 
 
+def _vitest_requires_native(repo: Path, config: ConfigOrigin | None) -> bool:
+    if config is None:
+        return False
+    path = repo / config.path
+    try:
+        data = json.loads(path.read_text(encoding="utf-8")).get("vitest", {}) if path.name == "package.json" else vitest_config.read(path)
+    except vitest_config.StaticConfigError:
+        return True
+    test = data.get("test", {})
+    return isinstance(test, dict) and "projects" in test
+
+
 @contextmanager
 def _vitest_owned_suite(repo: Path, folder: str, mode: str) -> Generator[Suite]:
     parts = configured_parts(repo)
@@ -57,6 +70,13 @@ def _vitest_owned_suite(repo: Path, folder: str, mode: str) -> Generator[Suite]:
     sources = job_files(part, "coverage minimum", owned)
     config = resolve_settings(repo, part).configs.get("tests")
     base = repo / (config.base if config else folder)
+    if config is not None and _vitest_requires_native(repo, config):
+        yield Suite(
+            ("--config", str(repo / config.path), "--root", str(base)) + (("--coverage.enabled=false",) if mode != "all" else ()),
+            bool(job_files(part, "tests", owned)),
+            sources,
+        )
+        return
     excluded = [os.path.relpath(repo / path, base) for path in sorted(set(files) - set(owned))]
     excluded += [
         os.path.relpath(repo / candidate.folder, base) + "/**"
@@ -72,7 +92,6 @@ export default async function(env) {{
  const root = resolve({json.dumps(str(base))}, test.root ?? config.root ?? '.');
  const directory = resolve(root, test.dir ?? '.');
  const excluded = {json.dumps(excluded)}.map(path => relative(directory, resolve({json.dumps(str(base))}, path)));
- delete test.projects;
  return {{...config, root, cacheDir: {json.dumps(str(cache))}, test: {{...test, root,
  exclude: [...(test.exclude ?? ['**/node_modules/**','**/.git/**']), ...excluded],
  coverage: {{...test.coverage,

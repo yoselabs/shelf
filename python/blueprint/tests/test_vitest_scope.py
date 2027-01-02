@@ -69,3 +69,15 @@ def test_custom_and_in_source_tests_cannot_collect_another_parts_sources(repo: R
         wrapper = (repo.root / suite.options[suite.options.index("--config") + 1]).read_text()
         assert '"frontend/src/value.tsx"' in wrapper
         assert suite.coverage_sources == ("frontend/e2e/src/value.ts",)
+
+
+def test_project_containers_fall_back_to_native_execution_without_flattening(repo: Repo) -> None:
+    node_workspace(repo)
+    repo.write(
+        "frontend/vitest.config.ts",
+        'export default {test:{projects:[{test:{name:"browser",environment:"jsdom",include:["src/**/*.test.ts"]}}]}};',
+    )
+    with scoped_suite(repo.root, "frontend") as suite:
+        assert suite.options == ("--config", str(repo.root / "frontend/vitest.config.ts"), "--root", str(repo.root / "frontend"))
+    with scoped_suite(repo.root, "frontend", "related") as suite:
+        assert suite.options[-1] == "--coverage.enabled=false"
