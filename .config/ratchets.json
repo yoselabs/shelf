@@ -3,8 +3,8 @@
     "typescript/briefing::branches": 3225,
     "typescript/contract::branches": 3741,
     "typescript/contract::lines": 2376,
-    "typescript/factory::branches": 4440,
-    "typescript/factory::lines": 3411,
+    "typescript/factory::branches": 4368,
+    "typescript/factory::lines": 3155,
     "typescript/kit::lines": 1195,
     "typescript/work::branches": 8883,
     "typescript/work::lines": 8860
