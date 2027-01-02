@@ -22,6 +22,7 @@ export interface FeatureCard {
   needs?: string | undefined;
   approved?: boolean | undefined;
   asks?: string[] | undefined;
+  broken?: string | undefined;
 }
 
 export interface FeatureNeed {
@@ -70,9 +71,13 @@ const PHASE_OF: Record<string, FeaturePhase> = {
   merged: "merged",
 };
 
-function waitsOf(view: FeatureView): Pick<FeatureCard, "approved" | "asks"> {
+function waitsOf(view: FeatureView): Pick<FeatureCard, "approved" | "asks" | "broken"> {
   const asks = (view.questions ?? []).map((q) => q.text);
-  return { ...(view.approved === true ? { approved: true } : {}), ...(asks.length > 0 ? { asks } : {}) };
+  return {
+    ...(view.approved === true ? { approved: true } : {}),
+    ...(asks.length > 0 ? { asks } : {}),
+    ...(view.state === "broken" ? { broken: view.broken ?? "" } : {}),
+  };
 }
 
 export function cardOf(view: FeatureView): FeatureCard {

@@ -14,6 +14,7 @@ import { Headline, Text } from "@shelf/ui-kit/Text";
 import { Receipt, type ReceiptState, type Reply, useReceipts } from "@shelf/ui-work/Receipt";
 import { when } from "@shelf/ui-work/words";
 import { useState } from "react";
+import { Broken } from "./Broken";
 import { Code } from "./Code";
 import { Compose } from "./Compose";
 import type { CodeRef, PathRow } from "./changes";
@@ -622,7 +623,7 @@ function Sections({ s }: { s: Shared }) {
   );
 }
 
-export function Review(p: ReviewProps) {
+function Whole(p: ReviewProps) {
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [code, setCode] = useState<CodeRef | null>(null);
   const { receipts, track } = useReceipts();
@@ -647,4 +648,8 @@ export function Review(p: ReviewProps) {
       <Code view={p.view} code={code} canComment={said.can.comment} onKeep={keep} onClose={() => setCode(null)} />
     </Page>
   );
+}
+
+export function Review(p: ReviewProps) {
+  return p.view.state === "broken" ? <Broken view={p.view} onBack={p.onBack} /> : <Whole {...p} />;
 }
