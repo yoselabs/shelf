@@ -1,0 +1,1 @@
+- Node parts keep measured coverage floors that only rise (`blueprint gate ratchet --lock`); workspace full runs retain their authored minimums, and parts and audits show each part's remaining coverage debt.

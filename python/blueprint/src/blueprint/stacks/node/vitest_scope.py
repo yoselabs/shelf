@@ -12,7 +12,7 @@ from blueprint import code_files
 from blueprint.engine import ownership
 from blueprint.floor.judge import paths
 from blueprint.model_walk import walk_cache
-from blueprint.stacks.node import vitest_config
+from blueprint.stacks.node import coverage_floors, vitest_config
 from blueprint.stacks.node.checked_files import job_files
 from blueprint.stacks.node.part_scope import configured_parts
 from blueprint.stacks.node.settings import resolve_settings
@@ -28,6 +28,7 @@ class Suite:
     options: tuple[str, ...]
     required: bool
     coverage_sources: tuple[str, ...]
+    problem: str = ""
 
 
 def _vitest_config_loading(repo: Path, config: ConfigOrigin | None) -> str:
@@ -43,6 +44,10 @@ def _vitest_config_loading(repo: Path, config: ConfigOrigin | None) -> str:
 def scoped_suite(repo: Path, folder: str, mode: str = "all") -> Generator[Suite]:
     with walk_cache(), _vitest_owned_suite(repo, folder, mode) as suite:
         yield suite
+
+
+def coverage_notice(repo: Path, folder: str) -> str:
+    return coverage_floors.notice(repo, folder)
 
 
 def _vitest_requires_native(repo: Path, config: ConfigOrigin | None) -> bool:
@@ -70,9 +75,22 @@ def _vitest_owned_suite(repo: Path, folder: str, mode: str) -> Generator[Suite]:
     sources = job_files(part, "coverage minimum", owned)
     config = resolve_settings(repo, part).configs.get("tests")
     base = repo / (config.base if config else folder)
-    if config is not None and _vitest_requires_native(repo, config):
+    full = mode in {"all", "measure"}
+    if full and mode != "measure" and (why := coverage_floors.problem(repo)):
+        yield Suite(options=(), required=False, coverage_sources=(), problem=why)
+        return
+    options = coverage_floors.options(repo, folder, mode) if full else []
+    cache = repo / ".cache/blueprint/vitest" / folder / "suite"
+    if full:
+        (cache / "coverage/coverage-summary.json").unlink(missing_ok=True)
+    if full and options:
+        options += ["--coverage.reporter=text", "--coverage.reporter=json-summary", f"--coverage.reportsDirectory={cache / 'coverage'}"]
+    workspace = coverage_floors.workspace_run(repo, folder)
+    if workspace:
+        owned = tuple(path for path in files if folder == "." or path.startswith(folder + "/"))
+    if config is not None and Path(config.path).name != "package.json" and (_vitest_requires_native(repo, config) or workspace):
         yield Suite(
-            ("--config", str(repo / config.path), "--root", str(base)) + (("--coverage.enabled=false",) if mode != "all" else ()),
+            ("--config", str(repo / config.path), "--root", str(base), *options) + (("--coverage.enabled=false",) if not full else ()),
             bool(job_files(part, "tests", owned)),
             sources,
         )
@@ -83,7 +101,7 @@ def _vitest_owned_suite(repo: Path, folder: str, mode: str) -> Generator[Suite]:
         for candidate in parts
         if candidate.folder != folder and not (folder.startswith(candidate.folder + "/") or candidate.folder == ".")
     ]
-    cache = repo / ".cache/blueprint/vitest" / folder / "suite"
+    includes = "" if workspace else f"include: {json.dumps([str(repo / path) for path in sources])}.map(path => relative(root, path)),"
     script = f"""{_vitest_config_loading(repo, config)}
 import {{relative, resolve}} from 'node:path';
 export default async function(env) {{
@@ -93,10 +111,10 @@ export default async function(env) {{
  const directory = resolve(root, test.dir ?? '.');
  const excluded = {json.dumps(excluded)}.map(path => relative(directory, resolve({json.dumps(str(base))}, path)));
  return {{...config, root, cacheDir: {json.dumps(str(cache))}, test: {{...test, root,
- exclude: [...(test.exclude ?? ['**/node_modules/**','**/.git/**']), ...excluded],
+ {"" if workspace else "exclude: [...(test.exclude ?? ['**/node_modules/**','**/.git/**']), ...excluded],"}
  coverage: {{...test.coverage,
- ...{json.dumps({"enabled": False} if mode != "all" else {})},
- include: {json.dumps([str(repo / path) for path in sources])}.map(path => relative(root, path)),
+ ...{json.dumps({"enabled": False} if not full else {})},
+ {includes}
  reportsDirectory: {json.dumps(str(cache / "coverage"))}}}}}}};
 }}
 """
@@ -104,4 +122,4 @@ export default async function(env) {{
     with tempfile.NamedTemporaryFile(mode="w", suffix=".mts", prefix=".blueprint-vitest-", dir=cache, encoding="utf-8") as written:
         written.write(script)
         written.flush()
-        yield Suite(("--config", written.name), bool(job_files(part, "tests", owned)), sources)
+        yield Suite(("--config", written.name, *options), bool(job_files(part, "tests", owned)), sources)

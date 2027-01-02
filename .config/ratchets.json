@@ -1,0 +1,11 @@
+{
+  "stack.node.obligation.coverage-minimum": {
+    "typescript/briefing::branches": 3225,
+    "typescript/contract::branches": 3741,
+    "typescript/contract::lines": 2376,
+    "typescript/factory::branches": 7709,
+    "typescript/factory::lines": 7612,
+    "typescript/work::branches": 8883,
+    "typescript/work::lines": 8860
+  }
+}

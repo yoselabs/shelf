@@ -7,7 +7,7 @@ from blueprint import gate_graph
 from blueprint.engine.stack import JobEvidence
 from blueprint.model import Context, Profile
 from blueprint.model_walk import walk_memo
-from blueprint.stacks.node import gate_js
+from blueprint.stacks.node import coverage_floors, gate_js
 from blueprint.stacks.node.checked_files import checked_files
 from blueprint.stacks.node.settings import resolve_settings
 
@@ -97,4 +97,7 @@ def coverage_evidence(repo: Path, part: Part, step: Step) -> JobEvidence:
         return JobEvidence("missing", settings.coverage_evidence, part.folder)
     if step.whole is None:
         return JobEvidence("missing", f"full-run coverage step missing; {settings.coverage_evidence}", part.folder)
-    return JobEvidence("in place", f"{step.name}: {settings.coverage_evidence}", part.folder)
+    if why := coverage_floors.problem(repo):
+        return JobEvidence("missing", why, part.folder)
+    floor = coverage_floors.evidence(repo, part.folder, settings.thresholds)
+    return JobEvidence("in place", f"{step.name}: {settings.coverage_evidence}" + (f"; {floor}" if floor else ""), part.folder)

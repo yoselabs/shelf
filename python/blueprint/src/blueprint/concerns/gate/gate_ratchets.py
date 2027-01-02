@@ -64,14 +64,16 @@ def base_measures(repo: Path, env: Mapping[str, str]) -> ratchet.Measurements:
             sizes.pop(rel, None)
             if lines > structure.FILE_FAIL:
                 sizes[rel] = lines
-        return {gate_input_names.ROW: gate_inputs.input_orphans(ctx), structure.ROW: sizes}
+        return {gate_input_names.ROW: gate_inputs.input_orphans(ctx), structure.ROW: sizes} | node_gate.coverage_ratchets(repo)
 
     return measure
 
 
 def ratchets(ctx: Context) -> Finding:
+    if why := node_gate.coverage_problem(ctx.repo):
+        return failing(why, "restore the floor and run `blueprint gate ratchet --lock`", FixedBy.AGENT)
     entries = config.state(ctx.repo)[0].ratchets
-    own = gate_inputs.input_ratchet(ctx) | structure.ratchets(ctx)
+    own = gate_inputs.input_ratchet(ctx) | structure.ratchets(ctx) | node_gate.coverage_ratchets(ctx.repo)
     if not entries and not own and not (ctx.repo / ratchet.RECORD).is_file():
         return not_applicable("no [[ratchet]] declared")
     found = ratchet.judge(

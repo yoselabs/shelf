@@ -70,7 +70,7 @@ from blueprint.concerns.layout import structure
 from blueprint.model import REGISTRY, walk_cache
 from blueprint.projects import locate
 from blueprint.runner import run, scoped
-from blueprint.stacks.node import gate_js, node_lint, node_openapi
+from blueprint.stacks.node import coverage_floor_lock, gate_js, node_gate, node_lint, node_openapi
 
 if TYPE_CHECKING:
     import argparse
@@ -201,8 +201,13 @@ def _hook(args: argparse.Namespace) -> int:
 
 def _ratchet(args: argparse.Namespace) -> int:
     repo = args.repo.expanduser().resolve()
+    if why := node_gate.coverage_problem(repo):
+        sys.stderr.write(why + "\n")
+        return 1
+    if args.lock and coverage_floor_lock.lock(repo):
+        return 1
     context = coverage_lint.context(repo, os.environ)
-    own = gate_inputs.input_ratchet(context) | structure.ratchets(context)
+    own = gate_inputs.input_ratchet(context) | structure.ratchets(context) | node_gate.coverage_ratchets(repo)
     code, lines = ratchet.command(
         repo,
         config.state(repo)[0].ratchets,

@@ -224,9 +224,10 @@ def _ran(where: Path, argv: tuple[str, ...]) -> str:
 def freeze_sizes(repo: Path, env: Mapping[str, str]) -> list[str]:
     context = coverage_lint.context(repo, env)
     sizes = structure.measure(context)
-    own = {gate_input_names.ROW: gate_inputs.input_orphans(context)}
+    own: dict[str, ratchet.Value] = {gate_input_names.ROW: gate_inputs.input_orphans(context)}
     if sizes:
         own[structure.ROW] = sizes
+    own.update(node_gate.coverage_ratchets(repo))
     code, lines = ratchet.command(
         repo, config.state(repo)[0].ratchets, dict(env), lock_it=True, own=ratchet.Owned(own, gate_ratchets.base_measures(repo, env))
     )

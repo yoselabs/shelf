@@ -27,6 +27,10 @@ def _node_runtime_project(text: str, names: tuple[str, ...], folder: str) -> boo
     data = toml_table(parsed)
     if data.get("name") or data.get("dependencies"):
         return True
+    if ("pnpm-workspace.yaml" in names or data.get("workspaces")) and (
+        isinstance(data.get("vitest"), dict) or any(name.startswith(("vitest.config.", "vite.config.")) for name in names)
+    ):
+        return True
     scripts = toml_table(data, "scripts")
     if isinstance(scripts, dict) and {"test", "start", "dev", "serve"} & scripts.keys():
         return True
