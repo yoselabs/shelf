@@ -80,9 +80,25 @@ const openReview = () => {
 };
 
 test("the notice for a missing feature list says nothing real is shown", () => {
-  render(<FeaturesTab view="features" features={{ source: "down", cards: [] }} goto={() => undefined} />);
+  render(
+    <FeaturesTab
+      view="features"
+      features={{ source: "down", cards: [] }}
+      id={undefined}
+      onOpen={() => undefined}
+      onBack={() => undefined}
+    />,
+  );
   expect(dom.host.textContent).toContain("Nothing real");
-  render(<FeaturesTab view="review" features={{ source: "loading", cards: [] }} goto={() => undefined} />);
+  render(
+    <FeaturesTab
+      view="review"
+      features={{ source: "loading", cards: [] }}
+      id={undefined}
+      onOpen={() => undefined}
+      onBack={() => undefined}
+    />,
+  );
   expect(dom.host.textContent).toContain("Loading");
 });
 
@@ -130,7 +146,13 @@ function Live() {
     cost: null,
   };
   return (
-    <FeaturesTab view={view} features={{ source: "live", cards: [card] }} goto={(v) => setView(v === "review" ? "review" : "features")} />
+    <FeaturesTab
+      view={view}
+      features={{ source: "live", cards: [card] }}
+      id={view === "review" ? card.id : undefined}
+      onOpen={() => setView("review")}
+      onBack={() => setView("features")}
+    />
   );
 }
 
@@ -155,7 +177,9 @@ const posted = (fetchMock: ReturnType<typeof serve>) =>
 
 test("the list opens the review, and a waiver on the sample changes the page and says nothing was sent", async () => {
   const goto = vi.fn();
-  const tab = (view: "features" | "review") => <FeaturesTab view={view} features={sample()} goto={(v) => goto(v)} />;
+  const tab = (view: "features" | "review") => (
+    <FeaturesTab view={view} features={sample()} id={undefined} onOpen={() => goto("review")} onBack={() => goto("features")} />
+  );
   render(tab("features"));
   openReview();
   expect(goto).toHaveBeenCalledWith("review");

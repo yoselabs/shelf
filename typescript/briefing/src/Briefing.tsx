@@ -1,5 +1,6 @@
 import type { HoldQuestion } from "@shelf/ui-contract";
 import type { RunLine, Warning, WarningAction } from "@shelf/ui-contract/briefing";
+import type { FeatureNeed } from "@shelf/ui-contract/feature";
 import { Button } from "@shelf/ui-kit/Button";
 import { Card } from "@shelf/ui-kit/Card";
 import { Confirm } from "@shelf/ui-kit/Confirm";
@@ -45,6 +46,8 @@ export interface BriefingProps {
   onRetry?: ((runId: string) => Reply) | undefined;
   onUndo?: ((pr: number) => void) | undefined;
   onTrials?: (() => void) | undefined;
+  features?: FeatureNeed[] | undefined;
+  onFeature?: ((id: string) => void) | undefined;
 }
 
 interface Asking {
@@ -179,13 +182,33 @@ function TurnOne({ s, t, open }: { s: Shared; t: TurnItem; open: boolean }) {
   return t.kind === "review" ? <ReviewItem s={s} t={t} open={open} /> : <FailedItem s={s} t={t} open={open} />;
 }
 
+function FeatureItem({ s, f }: { s: Shared; f: FeatureNeed }) {
+  return (
+    <Item
+      title={`Feature: ${f.title}`}
+      line={f.line}
+      tone="info"
+      aside={
+        <Button kind="primary" small onClick={() => s.p.onFeature?.(f.id)}>
+          {f.press}
+        </Button>
+      }
+    />
+  );
+}
+
 function Turn({ s, items }: { s: Shared; items: TurnItem[] }) {
-  if (items.length === 0) {
+  const features = s.p.features ?? [];
+  if (items.length + features.length === 0) {
     return null;
   }
+  const count = features.length + items.filter((t) => t.kind !== "answered").length;
   return (
-    <Section title={<Term word="your turn">Your turn</Term>} count={items.filter((t) => t.kind !== "answered").length} tone="bad">
+    <Section title={<Term word="your turn">Your turn</Term>} count={count} tone="bad">
       <Items label="Waiting for you">
+        {features.map((f) => (
+          <FeatureItem key={`feature:${f.id}`} s={s} f={f} />
+        ))}
         {items.map((t) => (
           <TurnOne key={`${t.kind}:${t.id}`} s={s} t={t} open={items.length === 1} />
         ))}
@@ -351,7 +374,7 @@ export function Briefing(p: BriefingProps) {
   const [asking, setAsking] = useState<Asking | null>(null);
   const { receipts, track } = useReceipts();
   const [kept, setKept] = useState<Kept>({});
-  const h = home(day, p.needs, p.sinceLabel, kept);
+  const h = home(day, p.needs, p.sinceLabel, kept, p.features?.length ?? 0);
   const s: Shared = { day, p, receipts, track, ask: setAsking, keep: (q, answer) => setKept((k) => ({ ...k, [q.id]: { q, answer } })) };
   const planNotes = planWarnings(h.wide, day.plans);
   return (

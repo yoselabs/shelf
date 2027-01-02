@@ -154,7 +154,7 @@ function sinceLine(day: Day, sinceLabel: string | undefined): string {
   return [first, second].filter(Boolean).join(" ");
 }
 
-export function home(day: Day, needs: HoldQuestion[], sinceLabel?: string, kept: Kept = {}): Home {
+export function home(day: Day, needs: HoldQuestion[], sinceLabel?: string, kept: Kept = {}, features = 0): Home {
   const turn = turnOf(day, needs, kept);
   const taken = new Set(turn.map((t) => (t.kind === "failed" ? t.runId : t.run?.id)));
   const moving = day.runs.filter((r) => !(OVER.includes(r.position.stop) || taken.has(r.id)));
@@ -169,7 +169,7 @@ export function home(day: Day, needs: HoldQuestion[], sinceLabel?: string, kept:
     .sort((a, b) => Number(a.run.position.stop === "quota") - Number(b.run.position.stop === "quota"));
   const open = turn.filter((t) => t.kind !== "answered" && (t.kind !== "question" || t.q.answer === undefined)).length;
   return {
-    headline: headline(open, look.length, working.length),
+    headline: headline(open + features, look.length, working.length),
     since: sinceLine(day, sinceLabel),
     turn,
     look,

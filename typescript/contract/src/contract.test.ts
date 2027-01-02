@@ -1,4 +1,5 @@
 import { expect, test } from "vitest";
+import { type FeatureCard, featureNeeds } from "./feature";
 import {
   cacheRatio,
   contextShare,
@@ -144,4 +145,17 @@ test("needsYou: one list, stuck first, then failed gates, then questions; answer
   expect(out.map((n) => n.id)).toEqual(["stuck-T-1", "gate-T-2", "q1"]);
   expect(out[0]?.prompt).toBe("One may be stuck: no activity for 90 s.");
   expect(out[1]).toMatchObject({ prompt: "The arch step failed.", step: "arch" });
+});
+
+test("a feature needs the owner when it is ready and not accepted, or when the factory asks; an accepted or unfinished one does not", () => {
+  const tasks = { total: 2, merged: 2, running: 0, stuck: 0, waiting: 0 };
+  const card = (more: Partial<FeatureCard>): FeatureCard => ({ id: "F-1", title: "Badge", phase: "review", tasks, cost: null, ...more });
+  expect(featureNeeds([card({ proven: { done: 3, total: 3 } })])).toEqual([
+    { id: "F-1", title: "Badge", line: "Built and ready for your review. 3 of 3 promises are proven.", press: "Review the feature" },
+  ]);
+  expect(featureNeeds([card({ approved: true }), card({ phase: "building" }), card({ phase: "merged" })])).toEqual([]);
+  expect(featureNeeds([card({ phase: "shaping", asks: ["Which colour?", "How loud?"] })])[0]).toMatchObject({
+    line: "The factory asks before it goes on: Which colour? (and 1 more)",
+    press: "Open the feature",
+  });
 });

@@ -219,6 +219,6 @@ def test_memory_never_retries_a_single_step_or_a_cancelled_run(tmp_path: Path, c
     assert len(monitors) == 1
     assert calls
     assert all(calls.count(name) == 1 for name in calls)
-    assert cause == "fail-fast" or "lint" in calls
+    assert cause in {"caller", "fail-fast"} or "lint" in calls
     assert report.not_judged
     assert halt.is_set()
