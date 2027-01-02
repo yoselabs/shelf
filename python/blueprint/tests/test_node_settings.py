@@ -86,6 +86,7 @@ def test_shared_settings_are_gate_inputs_and_keep_native_command_bases(repo: Rep
     if lock == "own":
         repo.write("web/frontend/pnpm-lock.yaml", "")
     repo.write("web/frontend/src/a.ts", "export {};\n")
+    repo.write("web/frontend/src/a.test.ts", 'import {test} from "vitest"; test("owned", () => {});')
     repo.write("web/tsconfig.json", '{"include":["frontend/src/**"]}')
     repo.write("web/.dependency-cruiser.cjs", "module.exports={};")
     repo.write("web/vitest.config.ts", "export default {test:{coverage:{thresholds:{lines:90}}}};")
@@ -103,10 +104,12 @@ def test_shared_settings_are_gate_inputs_and_keep_native_command_bases(repo: Rep
         assert str(repo.root / "web/vitest.config.ts") in scoped
         assert str(repo.root / "web") in scoped
         commands.append(command)
+        report = next(word.partition("=")[2] for word in command if word.startswith("--outputFile.json="))
+        (repo.root / report).write_text('{"numPassedTests":1,"numFailedTests":0}')
         return 0
 
     assert node_test.run(repo.root, "web/frontend", coverage=True, whole=True, changed=(), execute=execute) == 0
-    assert commands[0][-1] == "--passWithNoTests"
+    assert "--passWithNoTests=false" in commands[0]
 
 
 def test_dynamic_vitest_configuration_is_resolved_by_its_installed_loader(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
@@ -115,3 +118,50 @@ def test_dynamic_vitest_configuration_is_resolved_by_its_installed_loader(repo: 
     repo.write_executable("../bin/pnpm", '#!/bin/sh\necho \'BLUEPRINT_CONFIG:{"test":{"coverage":{"thresholds":{"lines":91}}}}\'\n')
     monkeypatch.setenv("PATH", repo.env["PATH"])
     assert resolve_settings(repo.root, Part("backend", "node", "")).thresholds == {"lines": 91}
+
+
+@pytest.mark.parametrize("origin", ["local", "workspace"])
+@pytest.mark.parametrize("global_keys", ["", "lines:91,"])
+def test_glob_thresholds_keep_full_run_coverage_and_prove_the_minimum(repo: Repo, global_keys: str, origin: str) -> None:
+    node_workspace(repo)
+    repo.write("pnpm-lock.yaml", "")
+    repo.write(".config/blueprint.toml", "[gate]\nrelease-gate = true\n")
+    config = "backend/vitest.config.ts" if origin == "local" else "vitest.config.ts"
+    if origin == "workspace":
+        (repo.root / "backend/vitest.config.ts").unlink()
+    pattern = "src/**" if origin == "local" else "backend/src/**"
+    repo.write(config, "export default {test:{coverage:{thresholds:{" + global_keys + '"' + pattern + '":{lines:100}}}}};')
+    render.write(repo.root)
+    body = (repo.root / ".config/blueprint/modules/backend.just").read_text()
+    assert "blueprint.node_test --coverage --all" in body
+    row = next(row for row in part_checks.report(repo.root) if row.part.folder == "backend" and row.job == "coverage minimum")
+    assert row.state == "in place", row.evidence
+    assert "src/**" in row.evidence
+    if origin == "workspace":
+
+        def execute(argv: list[str], cwd: Path) -> int:
+            assert argv[argv.index("--config") + 1] == str(repo.root / config)
+            report = next(word.partition("=")[2] for word in argv if word.startswith("--outputFile.json="))
+            (repo.root / report).write_text('{"numPassedTests":1,"numFailedTests":0}')
+            return 0
+
+        assert node_test.run(repo.root, ".", coverage=True, whole=True, changed=None, execute=execute) == 0
+
+
+@pytest.mark.parametrize(
+    ("literal", "expected"),
+    [("9_0", 90), ("0x5A", 90), ("9e1", 90), ("0b1011010", 90), ("0o132", 90), ("-90_0", -900)],
+)
+def test_js_numeric_literals_do_not_hide_thresholds(repo: Repo, literal: str, expected: float) -> None:
+    node_workspace(repo)
+    repo.write("backend/vitest.config.ts", "export default {test:{testTimeout:20_000,coverage:{thresholds:{lines:" + literal + "}}}};")
+    settings = resolve_settings(repo.root, Part("backend", "node", "."))
+    assert settings.thresholds == {"lines": expected}, settings.coverage_evidence
+
+
+def test_unprovable_numeric_expression_is_resolved_by_vite(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    node_workspace(repo)
+    repo.write("backend/vitest.config.ts", "export default {test:{coverage:{thresholds:{lines:90_0 / 10}}}};")
+    repo.write_executable("../bin/pnpm", '#!/bin/sh\necho \'BLUEPRINT_CONFIG:{"test":{"coverage":{"thresholds":{"lines":90}}}}\'\n')
+    monkeypatch.setenv("PATH", repo.env["PATH"])
+    assert resolve_settings(repo.root, Part("backend", "node", ".")).thresholds == {"lines": 90}

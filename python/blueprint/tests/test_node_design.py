@@ -9,14 +9,15 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint.stacks.node import gate_js, node_lint
+from blueprint.stacks.node import discovery, gate_js, node_lint
+from blueprint.stacks.node.checked_files import checked_files, job_files
 from blueprint.stacks.node.design_rules import design_ast, node_design
 from blueprint.stacks.node.design_rules.node_sources import Sources
 from blueprint.stacks.node.testing import node_workspace
 from blueprint.testing import run_exception_cli
 from stream_proc.testing import popen_from_run
 
-from blueprint import findings, findings_baseline, floor, init
+from blueprint import escape_ledger, findings, findings_baseline, floor, init
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -26,6 +27,73 @@ if TYPE_CHECKING:
 
 _RULE = "node-env-outside-settings"
 _READ = "export const secret = process.env.SECRET;\n"
+
+
+def test_nested_e2e_part_keeps_test_classification(repo: Repo) -> None:
+    node_workspace(repo)
+    path = "frontend/e2e/steps/x.ts"
+    repo.write(path, _READ)
+    part = discovery.part(repo.root, "frontend/e2e")
+    assert node_design.scan(repo.root, [path], [path]) == {}
+    assert path in job_files(part, "tests", (path,))
+    assert path not in checked_files(repo.root, part, "coverage minimum")
+
+
+def test_design_refusal_names_growing_rules_and_files(design_repo: Path, repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+    node_workspace(repo)
+    assert node_design.adopt(design_repo) == 0
+    paths = [f"backend/src/growth{number:02}.ts" for number in range(12)]
+    for path in paths:
+        repo.write(path, _READ)
+    assert node_design.adopt(design_repo) == 1
+    output = capsys.readouterr().out
+    assert "only shrinks" in output
+    assert _RULE in output
+    assert paths[0] in output
+    assert "and " in output
+    assert " more" in output
+
+
+@pytest.mark.parametrize("has_base", [False, True])
+def test_baseline_refusal_names_growth_without_a_historical_count(
+    design_repo: Path, repo: Repo, capsys: pytest.CaptureFixture[str], monkeypatch: pytest.MonkeyPatch, *, has_base: bool
+) -> None:
+    node_workspace(repo)
+    repo.declare_module("backend")
+    repo.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+    (repo.bin_dir / "base-design.json").write_text("{}\n")
+    diagnostics = []
+    for number in range(12):
+        path = f"src/growth{number:02}.ts"
+        repo.write(f"backend/{path}", "export {};\n")
+        diagnostics.append({"category": "lint/suspicious/noExplicitAny", "message": "any", "location": {"path": path}})
+    repo.fake_tool(repo.bin_dir / "pnpm", json.dumps({"diagnostics": diagnostics}))
+    assert findings_baseline.baseline(design_repo, lock_it=True) == 0
+    capsys.readouterr()
+    before = (design_repo / findings.RECORD).read_bytes()
+    if not has_base:
+        monkeypatch.setenv("DESIGN_HAS_BASE", "0")
+    repo.fake_tool(repo.bin_dir / "pnpm", json.dumps({"diagnostics": diagnostics * 2}))
+    assert findings_baseline.baseline(design_repo, lock_it=True) == 1
+    output = capsys.readouterr().out
+    assert "only shrinks" in output
+    assert "biome:suspicious/noExplicitAny" in output
+    assert "backend/src/growth00.ts" in output
+    assert f"and {4 if has_base else 5} more" in output
+    assert (design_repo / findings.RECORD).read_bytes() == before
+
+
+def test_escape_lock_refusal_bounds_its_rule_and_file_list(design_repo: Path, repo: Repo) -> None:
+    node_workspace(repo)
+    for number in range(12):
+        repo.write(f"backend/tools/check{number:02}.py", "from typing import Any\nvalue: Any\n")
+    code, lines = escape_ledger.command(design_repo, date(2027, 1, 2), lock_it=True)
+    assert code == 1
+    refusal = lines.index(f"escapes: refused, {escape_ledger.CONSTRUCTS} only shrinks")
+    details = lines[refusal + 1]
+    assert "`any`" in details
+    assert "backend/tools/check00.py" in details
+    assert "and 16 more" in details
 
 
 def test_design_ownership_retains_manifestless_parts(repo: Repo) -> None:

@@ -4,10 +4,14 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
+from blueprint.part_checks import report
 from blueprint.stacks.node.design_rules import node_design
+from blueprint.stacks.node.testing import node_workspace
 
 if TYPE_CHECKING:
     from pathlib import Path
+
+    from blueprint.testing import Repo
 
 RULE = "node-coverage-all-sources"
 
@@ -77,3 +81,46 @@ def test_projects_use_root_coverage_and_refresh_after_config_writes(tmp_path: Pa
     assert node_design.scan(tmp_path, [path], [path, "vitest.config.ts"]) == {}
     config.write_text("export default { test: { projects: ['packages/*'], coverage: {} } };")
     assert (RULE, path) in node_design.scan(tmp_path, [path], [path, "vitest.config.ts"])
+
+
+@pytest.mark.parametrize("config", ["export default {test:{}};", "export default makeConfig();"])
+def test_unreadable_local_coverage_keeps_frozen_sources_on_apply(repo: Repo, config: str) -> None:
+    node_workspace(repo)
+    repo.write("backend/vitest.config.ts", "export default {test:{coverage:{}}};")
+    paths = [f"backend/src/source{index}.ts" for index in range(38)]
+    for path in paths:
+        repo.write(path, "export {};")
+    assert node_design.adopt(repo.root) == 0
+    held = (repo.root / node_design.RECORD).read_bytes()
+    assert all(json.loads(held)[f"{RULE} {path}"] == 1 for path in paths)
+    repo.write("backend/vitest.config.ts", config)
+    found = node_design.scan(repo.root, paths, paths)
+    assert {key for key in found if key[0] == RULE} == {(RULE, path) for path in paths}
+    if config is not None:
+        for path in paths:
+            assert found[RULE, path] == (
+                (
+                    f"{path}: coverage must count every authored source: no Vitest config with explicit coverage.include: "
+                    "declare coverage.include; the default counts only files imported by tests"
+                ),
+            )
+    assert not any("lower" in action for action in node_design.plan(repo.root))
+    assert node_design.adopt(repo.root) == 0
+    assert (repo.root / node_design.RECORD).read_bytes() == held
+
+
+def test_no_coverage_request_adds_no_design_findings_but_package_obligation_is_red(repo: Repo) -> None:
+    node_workspace(repo)
+    package = repo.root / "package.json"
+    package.write_text(package.read_text().replace('"@vitest/coverage-v8":"5.1.2",', ""))
+    repo.write("backend/vitest.config.ts", "export default {test:{}};")
+    paths = ["backend/src/value.ts"]
+    assert not any(rule == RULE for rule, _ in node_design.scan(repo.root, paths, paths))
+    assert next(row for row in report(repo.root) if row.part.folder == "backend" and row.job == "coverage minimum").state == "missing"
+
+
+def test_embedded_script_part_has_no_coverage_design_findings(repo: Repo) -> None:
+    repo.declare_module("scripts")
+    repo.write("scripts/app.js", "export const value = 1;")
+    repo.write("scripts/vitest.config.ts", "export default {test:{coverage:{}}};")
+    assert not any(rule == RULE for rule, _ in node_design.scan(repo.root, ["scripts/app.js"], ["scripts/app.js"]))

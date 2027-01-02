@@ -1,4 +1,14 @@
 {
   "generated-by": "blueprint gate ratchet --lock",
-  "sha256": "7223bb3108759e64"
+  "recorded": [
+    "typescript/briefing::branches",
+    "typescript/contract::branches",
+    "typescript/contract::lines",
+    "typescript/factory::branches",
+    "typescript/factory::lines",
+    "typescript/kit::lines",
+    "typescript/work::branches",
+    "typescript/work::lines"
+  ],
+  "sha256": "deac2e96cd7ddd5b"
 }

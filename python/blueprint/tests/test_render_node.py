@@ -271,6 +271,7 @@ def test_the_stack_node_rows_accept_what_the_render_wrote(repo: Repo) -> None:
     )
     repo.write("ui/vitest.config.js", "export default { test: { coverage: { thresholds: { lines: 80 } } } }")
     repo.write("ui/biome.json", ALL_CONFIG["biome.json"])
+    repo.write("ui/src/owned.test.ts", 'import {test} from "vitest"; test("owned", () => {});')
     render.write(repo.root)
     rows = _audit_rows(repo, "stack.node.")
     judged = {

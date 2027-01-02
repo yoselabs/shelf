@@ -31,3 +31,12 @@ def parts_from(names: tuple[str, ...], read: Callable[[str], str | None]) -> tup
         Part(str(module.get("path", ".")), "node", "") for module in as_tables(state.get("module")) if module.get("stack") == "node"
     )
     return ownership.parts_from(names, read, (discovery.PROJECT_FILE,), discovery.workspace_from, declared)
+
+
+def packaged(repo: Path, part: Part) -> bool:
+    folder = repo / part.folder
+    return any((parent / "package.json").is_file() for parent in (folder, *folder.parents) if parent.is_relative_to(repo))
+
+
+def coverage_parts(repo: Path) -> tuple[Part, ...]:
+    return tuple(part for part in configured_parts(repo) if packaged(repo, part))

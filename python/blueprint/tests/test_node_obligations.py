@@ -344,3 +344,34 @@ def test_render_supplies_the_whole_gate_owed_by_embedded_scripts(repo: Repo) -> 
     repo.write("scripts/app.js", "export const value = 1;\n")
     render.write(repo.root)
     assert embedded_evidence(repo.root, Part("scripts", "node", "")).state == "in place"
+
+
+@pytest.mark.parametrize("job", ["tests", "coverage-minimum"])
+@pytest.mark.parametrize("disposition", ["pending", "confirmed", "wrong-project", "wrong-job"])
+def test_empty_part_needs_its_owners_confirmed_project_job_override(repo: Repo, job: str, disposition: str) -> None:
+    _prepared_obligations(repo)
+    (repo.root / "frontend/e2e/src/value.test.ts").unlink()
+    added = run_exception_cli(
+        repo.root,
+        [
+            "add",
+            "override",
+            "stack.node.obligation.types" if disposition == "wrong-job" else f"stack.node.obligation.{job}",
+            "--project",
+            "frontend" if disposition == "wrong-project" else "frontend/e2e",
+            "--expires",
+            "2027-01-03",
+            "--reason",
+            "this project uses browser tests",
+        ],
+        _TODAY,
+    )
+    assert added.returncode == 0, added.stderr
+    identifier = added.stdout.split(":", 1)[0]
+    if disposition != "pending":
+        confirmed = run_exception_cli(repo.root, ["yes", identifier, "--said", "Yes, excuse this project's job"], _TODAY)
+        assert confirmed.returncode == 0, confirmed.stderr
+    row = next(row for row in _owed_rows(repo) if row.project == "frontend/e2e" and row.id == f"stack.node.obligation.{job}")
+    assert row.verdict.is_bad == (disposition != "confirmed")
+    assert row.excused == ("override" if disposition == "confirmed" else "")
+    assert "no test files in this part" in row.evidence

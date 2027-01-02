@@ -20,7 +20,7 @@ if TYPE_CHECKING:
     from blueprint.findings import Found
 
 
-def job_files(part: Part, job: str, files: tuple[str, ...]) -> tuple[str, ...]:
+def job_files(_part: Part, job: str, files: tuple[str, ...]) -> tuple[str, ...]:
     if job not in {"tests", "coverage minimum"}:
         return tuple(sorted(files))
     sources = [
@@ -30,7 +30,7 @@ def job_files(part: Part, job: str, files: tuple[str, ...]) -> tuple[str, ...]:
         and not PurePosixPath(path).stem.endswith(".d")
         and not is_config(path)
     ]
-    return tuple(sorted(path for path in sources if is_test(PurePosixPath(path).relative_to(part.folder).as_posix()) == (job == "tests")))
+    return tuple(sorted(path for path in sources if is_test(path) == (job == "tests")))
 
 
 def checked_files(repo: Path, part: Part, job: str) -> tuple[str, ...]:
@@ -39,6 +39,8 @@ def checked_files(repo: Path, part: Part, job: str) -> tuple[str, ...]:
     outputs = tuple(f"{folder}/" for folder in code_files.built(repo))
     files = [path for path in code_files.authored(paths(repo), repo) if not path.startswith(outputs)]
     owned = tuple(path for path in ownership.owned(part, files, parts) if (repo / path).is_file())
+    if job == "tests":
+        return vitest_files(repo, part, owned)
     if job != "types":
         return job_files(part, job, owned)
     config = resolve_settings(repo, part).configs.get(job)
@@ -57,3 +59,17 @@ def checked_files(repo: Path, part: Part, job: str) -> tuple[str, ...]:
 def routed(found: Found, files: tuple[str, ...]) -> Found:
     owned = set(files)
     return replace(found, lines={key: lines for key, lines in found.lines.items() if key[1] in owned or key[0].endswith(":config")})
+
+
+def vitest_files(repo: Path, part: Part, owned: tuple[str, ...]) -> tuple[str, ...]:
+    return tuple(
+        path
+        for path in job_files(part, "tests", owned)
+        if (repo / path).is_file()
+        and (
+            PurePosixPath(path).stem.endswith((".test", ".spec"))
+            or "__tests__" in PurePosixPath(path).parts
+            or "vitest" in (repo / path).read_text(encoding="utf-8")
+        )
+        and "@playwright/test" not in (repo / path).read_text(encoding="utf-8")
+    )

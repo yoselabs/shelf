@@ -93,7 +93,7 @@ def type_evidence(repo: Path, part: Part) -> JobEvidence | None:
 
 def coverage_evidence(repo: Path, part: Part, step: Step) -> JobEvidence:
     settings = resolve_settings(repo, part)
-    if not settings.thresholds:
+    if not settings.has_minimum:
         return JobEvidence("missing", settings.coverage_evidence, part.folder)
     if step.whole is None:
         return JobEvidence("missing", f"full-run coverage step missing; {settings.coverage_evidence}", part.folder)

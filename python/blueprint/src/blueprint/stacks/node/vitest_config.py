@@ -9,7 +9,10 @@ from blueprint.errors import BlueprintError
 if TYPE_CHECKING:
     from pathlib import Path
 
-_NUMBER = re.compile(r"-?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?")
+_NUMBER = re.compile(
+    r"-?(?:0[xX][0-9a-fA-F](?:_?[0-9a-fA-F])*|0[bB][01](?:_?[01])*|0[oO][0-7](?:_?[0-7])*|"
+    r"(?:\d(?:_?\d)*(?:\.(?:\d(?:_?\d)*)?)?|\.\d(?:_?\d)*)(?:[eE][+-]?\d(?:_?\d)*)?)"
+)
 _TOKEN = re.compile(
     r"\s+|//[^\n]*|/\*[\s\S]*?\*/|'(?:\\.|[^'\\])*'|\"(?:\\.|[^\"\\])*\"|" + _NUMBER.pattern + r"|[\w$]+|[^\s]",
     re.UNICODE,
@@ -55,7 +58,10 @@ class _Literal:
         if lexeme in {"true", "false", "null"}:
             return {"true": True, "false": False, "null": None}[lexeme]
         if _NUMBER.fullmatch(lexeme):
-            return float(lexeme) if any(c in lexeme for c in ".eE") else int(lexeme)
+            number = lexeme.replace("_", "")
+            if number.removeprefix("-").lower().startswith(("0x", "0b", "0o")):
+                return int(number, 0)
+            return float(number) if any(c in number for c in ".eE") else int(number)
         raise StaticConfigError
 
     def table(self) -> dict[str, object]:

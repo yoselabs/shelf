@@ -5,10 +5,9 @@ import sys
 from typing import TYPE_CHECKING
 
 from blueprint import node_test, ratchet
-from blueprint.config import RatchetEntry
 from blueprint.stacks.node import coverage_floors
 from blueprint.stacks.node.cli_vitest import spawn
-from blueprint.stacks.node.part_scope import configured_parts
+from blueprint.stacks.node.part_scope import coverage_parts
 from blueprint.stacks.node.settings import resolve_settings
 from blueprint.stacks.node.vitest_scope import scoped_suite
 
@@ -22,11 +21,23 @@ _SCALE = 100
 def _measure_coverage_debt(repo: Path, execute: node_test.Execute) -> tuple[dict[str, int], list[str]]:
     measured: dict[str, int] = {}
     failures: list[str] = []
-    for part in configured_parts(repo):
-        minimum = resolve_settings(repo, part).thresholds
-        if not minimum or coverage_floors.workspace_run(repo, part.folder):
+    for part in coverage_parts(repo):
+        settings = resolve_settings(repo, part)
+        minimum = settings.thresholds
+        if not settings.has_minimum:
+            message = f"{part.folder}: {settings.coverage_evidence}; no floors written"
+            coverage_floors.measurement_failed(repo, part.folder, message)
+            failures.append(message)
+            continue
+        if coverage_floors.workspace_run(repo, part.folder):
             continue
         with scoped_suite(repo, part.folder, "measure") as suite:
+            if suite.problem:
+                coverage_floors.measurement_failed(repo, part.folder, suite.problem)
+                failures.append(suite.problem)
+                continue
+            if not minimum:
+                continue
             argv = ["pnpm", "exec", "vitest", "run", "--coverage", *suite.options, "--passWithNoTests=false"]
             if node_test.run_suite(argv, repo / part.folder, execute):
                 message = f"{part.folder}: full coverage run failed; no floors written"
@@ -85,21 +96,16 @@ def _lock_coverage_record(repo: Path, measured: dict[str, int]) -> list[str]:
     if not measured and coverage_floors.ROW not in loaded:
         return []
     held = coverage_floors.recorded(repo)
-    if coverage_floors.adopted(repo) and any(value > held.get(key, 0) for key, value in measured.items()):
+    if any(value > held.get(key, 0) for key, value in measured.items() if key in coverage_floors.known(repo)):
         message = "refused, coverage floors only rise; measured coverage fell below its floor"
         raise ValueError(message)
-    own = loaded | {coverage_floors.ROW: measured}
-
-    def at(_tree: Path) -> dict[str, ratchet.Value]:
-        return own
-
-    found = ratchet.judge(repo, (), ratchet.spawn(repo, None), own=ratchet.Owned(own, at))
-    if found.problems:
-        raise ValueError("; ".join(found.problems))
-    if not measured:
-        found.measured.pop(coverage_floors.ROW, None)
-        found.lowerable = [name for name in found.lowerable if name != coverage_floors.ROW]
-        found.unrecorded = [name for name in found.unrecorded if name != coverage_floors.ROW]
-    changes = ratchet.lock(repo, tuple(RatchetEntry(name, ()) for name in found.measured), found)
-    coverage_floors.receipt(repo)
-    return changes
+    updated = dict(loaded)
+    if measured:
+        updated[coverage_floors.ROW] = measured
+    else:
+        updated.pop(coverage_floors.ROW, None)
+    previous = coverage_floors.known(repo)
+    (repo / ratchet.RECORD).parent.mkdir(parents=True, exist_ok=True)
+    (repo / ratchet.RECORD).write_text(json.dumps(updated, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    coverage_floors.receipt(repo, previous=frozenset(previous))
+    return [f"{coverage_floors.ROW}: {json.dumps(held)} -> {json.dumps(measured)}"] if held != measured else []

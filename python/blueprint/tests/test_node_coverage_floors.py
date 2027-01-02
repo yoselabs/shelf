@@ -276,3 +276,107 @@ def test_manual_lock_still_refuses_a_failed_measurement(repo: Repo, capsys: pyte
     render.write(repo.root)
     row = next(row for row in report(repo.root) if row.part.folder == "backend" and row.job == "coverage minimum")
     assert row.state == "in place", row.evidence
+
+
+@pytest.mark.parametrize("origin", ["local", "workspace"])
+@pytest.mark.parametrize("include", [True, False])
+def test_part_full_run_preserves_authored_scope_and_supplies_only_missing_include(repo: Repo, origin: str, *, include: bool) -> None:
+    node_workspace(repo)
+    coverage = {"exclude": ["**/ignored.ts"], "thresholds": {"lines": 100}}
+    if include:
+        coverage["include"] = ["backend/src/value.ts" if origin == "workspace" else "src/value.ts"]
+    path = "backend/vitest.config.ts" if origin == "local" else "vitest.config.ts"
+    if origin == "workspace":
+        (repo.root / "backend/vitest.config.ts").unlink()
+    repo.write(path, "export default " + json.dumps({"test": {"coverage": coverage}}) + ";")
+    repo.write("backend/src/ignored.ts", "export const ignored = 1;")
+
+    def execute(argv: list[str], cwd: Path) -> int:
+        config = Path(argv[argv.index("--config") + 1])
+        code = f"import config from {json.dumps(config.as_uri())}; process.stdout.write(JSON.stringify(await config({{}})));"
+        done = subprocess.run(["node", "--input-type=module", "-e", code], cwd=cwd, capture_output=True, text=True, check=True)
+        actual = json.loads(done.stdout)["test"]["coverage"]
+        assert "**/ignored.ts" in actual["exclude"]
+        assert actual["thresholds"] == coverage["thresholds"]
+        expected = coverage["include"] if include else ["backend/src/ignored.ts", "backend/src/value.ts"]
+        if not include and origin == "local":
+            expected = ["src/ignored.ts", "src/value.ts"]
+        assert actual["include"] == expected
+        return _vitest(100)(argv, cwd)
+
+    assert node_test.run(repo.root, "backend", coverage=True, whole=True, changed=None, execute=execute) == 0
+
+
+@pytest.mark.parametrize("config", ["local", "workspace"])
+def test_browser_only_part_does_not_execute_other_parts_tests(repo: Repo, config: str, capsys: pytest.CaptureFixture[str]) -> None:
+    node_workspace(repo)
+    (repo.root / "frontend/e2e/src/value.test.ts").unlink()
+    repo.write("frontend/e2e/browser.spec.ts", 'import {test} from "@playwright/test"; test("browser", async () => {});')
+    if config == "workspace":
+        repo.write("vitest.config.ts", "export default {test:{coverage:{thresholds:{lines:90}}}};")
+        (repo.root / "frontend/e2e/vitest.config.ts").unlink()
+    repo.write("pnpm-lock.yaml", "")
+    render.write(repo.root)
+    rows = [row for row in report(repo.root) if row.part.folder == "frontend/e2e" and row.job in {"tests", "coverage minimum"}]
+    assert len(rows) == 2
+    assert all(row.state == "missing" and "no test files in this part" in row.evidence for row in rows)
+    calls: list[list[str]] = []
+    assert (
+        node_test.run(repo.root, "frontend/e2e", coverage=True, whole=True, changed=None, execute=lambda argv, cwd: calls.append(argv) or 0)
+        == 1
+    )
+    assert not calls
+    assert "no test files in this part" in capsys.readouterr().err
+
+
+@pytest.mark.parametrize("loss", ["tests", "coverage"])
+def test_lock_cannot_erase_a_parts_floor_when_it_cannot_be_judged(repo: Repo, loss: str) -> None:
+    node_workspace(repo)
+    assert coverage_floor_lock.lock(repo.root, execute=_vitest(50)) == 0
+    held = (repo.root / ratchet.RECORD).read_bytes()
+    if loss == "tests":
+        (repo.root / "backend/src/value.test.ts").unlink()
+    else:
+        repo.write("backend/vitest.config.ts", "export default {test:{}};")
+    assert coverage_floor_lock.lock(repo.root, execute=_vitest(100)) == 1
+    assert (repo.root / ratchet.RECORD).read_bytes() == held
+
+
+def test_a_parts_project_config_cannot_launch_another_parts_tests(repo: Repo) -> None:
+    node_workspace(repo)
+    repo.write(
+        "backend/vitest.config.ts",
+        'export default {test:{projects:["../frontend"],coverage:{thresholds:{lines:90}}}};',
+    )
+
+    def execute(argv: list[str], cwd: Path) -> int:
+        config = Path(argv[argv.index("--config") + 1])
+        code = f"import config from {json.dumps(config.as_uri())}; await config({{}});"
+        done = subprocess.run(["node", "--input-type=module", "-e", code], cwd=cwd, capture_output=True, text=True, check=False)
+        assert done.returncode != 0
+        assert "cannot prove test ownership" in done.stderr
+        return done.returncode
+
+    assert node_test.run(repo.root, "backend", coverage=True, whole=True, changed=None, execute=execute) != 0
+
+
+def test_embedded_script_part_owes_no_coverage_and_does_not_block_package_lock(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+    repo.declare_module("scripts")
+    repo.write("scripts/app.js", "export const value = 1;")
+    repo.write("scripts/vitest.config.ts", "export default {test:{coverage:{}}};")
+    repo.write("app/package.json", '{"name":"app","devDependencies":{"vitest":"5.1.2"}}')
+    repo.write("app/vitest.config.ts", "export default {test:{coverage:{thresholds:{lines:90}}}};")
+    repo.write("app/src/value.ts", "export const value = 1;")
+    repo.write("app/src/value.test.ts", 'import {test} from "vitest"; test("owned", () => {});')
+    assert coverage_floor_lock.lock(repo.root, execute=_vitest(50)) == 0
+    assert coverage_floors.recorded(repo.root) == {"app::lines": 5000}
+    assert "scripts" not in capsys.readouterr().err
+    assert not any(row.job == "coverage minimum" and row.part.folder == "scripts" for row in report(repo.root))
+
+
+def test_first_floor_for_an_unrecorded_part_does_not_lower_an_existing_floor(repo: Repo) -> None:
+    node_workspace(repo)
+    assert coverage_floor_lock.lock(repo.root, execute=_vitest(100)) == 0
+    assert coverage_floor_lock.lock(repo.root, execute=_vitest(50)) == 0
+    assert coverage_floor_lock.lock(repo.root, execute=_vitest(100)) == 0
+    assert coverage_floor_lock.lock(repo.root, execute=_vitest(50)) == 1

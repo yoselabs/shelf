@@ -15,8 +15,6 @@ if TYPE_CHECKING:
 
     from blueprint.escape_scan import Key
 
-_SHOWN = 40
-
 
 @walk_cache()
 def _scripted(repo: Path) -> list[findings.Found] | None:
@@ -74,7 +72,11 @@ def baseline(repo: Path, *, lock_it: bool) -> int:
         counts.update(findings.counts(one))
     recorded = escape_ledger.recorded_counts(findings.RECORD, findings.text_of(repo, findings.RECORD))
     granted = approvals.granted(repo, approvals.local_today())
-    grew = any(count > recorded[key] + granted.get(key, 0) for key, count in counts.items() if key in recorded)
+    grew = tuple(
+        f"`{rule}` in {path}: {count}, allowed {recorded[rule, path] + granted.get((rule, path), 0)}"
+        for (rule, path), count in sorted(counts.items())
+        if (rule, path) in recorded and count > recorded[rule, path] + granted.get((rule, path), 0)
+    )
     preserved = {key: count for key, count in recorded.items() if not key[0].startswith(tuple(f"{tool}:" for tool in findings.TOOLS))}
     counts.update({key: count + granted.get(key, 0) for key, count in preserved.items()})
     held = findings.ledger(counts)
@@ -82,7 +84,8 @@ def baseline(repo: Path, *, lock_it: bool) -> int:
     judged = replace(judged, debt=judged.debt | preserved)
     if grew or not escape_ledger.lock(repo, judged, held):
         sys.stdout.write(f"baseline: refused, {findings.RECORD} only shrinks\n")
-        sys.stdout.write("".join(f"baseline: {line}\n" for line in (*judged.grown, *judged.added)[:_SHOWN]))
+        details = tuple(dict.fromkeys((*grew, *judged.grown, *judged.added)))
+        sys.stdout.write(f"baseline: {escape_ledger.summary(details)}\n")
         return 1
     sys.stdout.write(f"baseline: {findings.RECORD} holds {sum(judged.debt.values())} findings in {len(judged.debt)} (rule, file) pairs\n")
     return 1 if any(one.warnings for one in found) else 0

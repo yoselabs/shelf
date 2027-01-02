@@ -398,7 +398,7 @@ def _node_gate_test_recipes(
     settings: NodeSettings,
     recipe: Callable[[str, str, str], tuple[str, str]],
 ) -> list[tuple[str, str]]:
-    planner = f"{runner} python -I -m blueprint.node_test" + (" --coverage" if settings.thresholds else "")
+    planner = f"{runner} python -I -m blueprint.node_test" + (" --coverage" if settings.coverage_requested else "")
     doc = "vitest, headless, run once: the test files the change reaches (`vitest related`, no coverage), every one when it cannot tell."
     return [
         recipe("test", doc, planner),

@@ -51,6 +51,8 @@ def _coverage_record_problem(repo: Path) -> str:
     if any(value > base[key] for key, value in held.items() if key in base):
         return f"{ratchet.RECORD}: refused, coverage floors only rise; the base allows no increase in coverage debt"
     approved = json.loads(receipt_path.read_text(encoding="utf-8")) if receipt_path.is_file() else None
+    if isinstance(approved, dict):
+        approved.pop("recorded", None)
     if held != base and approved != _stamp(held):
         return f"{ratchet.RECORD}: refused, coverage floors are written by `{COMMAND}`, never by hand"
     return ""
@@ -62,8 +64,9 @@ def thresholds(repo: Path, folder: str, minimum: Mapping[str, float]) -> dict[st
 
 
 def workspace_run(repo: Path, folder: str) -> bool:
-    return any(part.workspace == folder and part.folder != folder for part in configured_parts(repo)) and bool(
-        resolve_settings(repo, part_at(repo, folder)).thresholds
+    return (
+        any(part.workspace == folder and part.folder != folder for part in configured_parts(repo))
+        and resolve_settings(repo, part_at(repo, folder)).has_minimum
     )
 
 
@@ -112,10 +115,11 @@ def notice(repo: Path, folder: str) -> str:
     return f"{folder}: floor can rise ({', '.join(raised)}): run `{COMMAND}`" if raised else ""
 
 
-def receipt(repo: Path) -> None:
+def receipt(repo: Path, *, previous: frozenset[str] = frozenset()) -> None:
     path = repo / _RECEIPT
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(_stamp(recorded(repo)), indent=2, sort_keys=True) + "\n", encoding="utf-8")
+    stamp = _stamp(recorded(repo)) | {"recorded": sorted(known(repo) | set(recorded(repo)) | previous)}
+    path.write_text(json.dumps(stamp, indent=2, sort_keys=True) + "\n", encoding="utf-8")
 
 
 def adopted(repo: Path) -> bool:
@@ -124,3 +128,9 @@ def adopted(repo: Path) -> bool:
 
 def _stamp(held: dict[str, int]) -> dict[str, str]:
     return {"generated-by": COMMAND, "sha256": rendered_header.body_digest(json.dumps(held, sort_keys=True))}
+
+
+def known(repo: Path) -> set[str]:
+    path = repo / _RECEIPT
+    data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    return set(data.get("recorded", ())) | set(recorded(repo))

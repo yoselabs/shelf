@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import math
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import PurePosixPath
@@ -8,7 +9,7 @@ from typing import TYPE_CHECKING, Literal
 
 import stream_proc
 
-from blueprint.model_walk import walk_memo
+from blueprint.model_walk import toml_table, walk_memo
 from blueprint.stacks.node import vitest_config
 
 if TYPE_CHECKING:
@@ -43,6 +44,12 @@ class NodeSettings(Mapping[str, str]):
     thresholds: Mapping[str, float]
     tests_available: bool
     coverage_evidence: str
+    scoped_thresholds: Mapping[str, Mapping[str, float]]
+    coverage_requested: bool
+
+    @property
+    def has_minimum(self) -> bool:
+        return bool(self.thresholds or self.scoped_thresholds)
 
     def __getitem__(self, job: str) -> str:
         return self.configs[job].path
@@ -70,30 +77,50 @@ def _node_settings_config(repo: Path, folder: str, job: str) -> str:
     return ""
 
 
-def _node_settings_thresholds(repo: Path, config: ConfigOrigin | None) -> tuple[dict[str, float], str]:
+def _node_settings_thresholds(
+    repo: Path,
+    config: ConfigOrigin | None,
+) -> tuple[dict[str, float], str, dict[str, dict[str, float]], bool]:
     if config is None:
-        return {}, "no coverage configuration"
+        return {}, "no coverage configuration", {}, False
     path = repo / config.path
     try:
         data = _node_settings_package(path.parent).get("vitest") if path.name == "package.json" else vitest_config.read(path)
     except vitest_config.StaticConfigError:
         data = _resolved_vitest(path)
         if data is None:
-            return {}, f"{config.path}: coverage configuration could not be resolved by Vite"
+            return {}, f"{config.path}: coverage configuration could not be resolved by Vite", {}, False
     if not isinstance(data, dict):
-        return {}, f"{config.path}: no coverage settings object"
+        return {}, f"{config.path}: no coverage settings object", {}, False
     test = data.get("test")
     coverage = test.get("coverage") if isinstance(test, dict) else None
     thresholds = coverage.get("thresholds") if isinstance(coverage, dict) and coverage.get("enabled") is not False else None
     if not isinstance(thresholds, dict):
-        return {}, f"{config.path}: no enabled coverage thresholds object"
-    values = {
+        return {}, f"{config.path}: no enabled coverage thresholds object", {}, False
+    values = _numeric_thresholds(thresholds)
+    scoped = {
+        name: limits_values
+        for name, limits in toml_table(thresholds).items()
+        if isinstance(limits, dict) and (limits_values := _numeric_thresholds(limits))
+    }
+    evidence = ", ".join(f"{metric}={value:g}" for metric, value in values.items())
+    scoped_evidence = "; ".join(
+        f"{name}: " + ", ".join(f"{metric}={value:g}" for metric, value in limits.items()) for name, limits in scoped.items()
+    )
+    evidence = "; ".join(filter(None, (evidence, scoped_evidence))) or "no nonzero numeric coverage thresholds"
+    return values, f"{config.path}: {evidence}", scoped, bool(thresholds)
+
+
+def _numeric_thresholds(thresholds: dict[str, object]) -> dict[str, float]:
+    return {
         metric: float(value)
         for metric in _COVERAGE_METRICS
-        if isinstance(value := thresholds.get(metric), (int, float)) and not isinstance(value, bool) and 0 < value <= _COVERAGE_MAXIMUM
+        if isinstance(value := thresholds.get(metric), (int, float))
+        and not isinstance(value, bool)
+        and math.isfinite(value)
+        and value != 0
+        and value <= _COVERAGE_MAXIMUM
     }
-    evidence = ", ".join(f"{metric}={value:g}" for metric, value in values.items()) or "no positive numeric coverage thresholds"
-    return values, f"{config.path}: {evidence}"
 
 
 def _resolved_vitest(path: Path) -> dict[str, object] | None:
@@ -152,5 +179,5 @@ def resolve_settings(repo: Path, part: Part) -> NodeSettings:
         for key in ("dependencies", "devDependencies")
         if isinstance(dependencies := data.get(key), dict)
     )
-    thresholds, evidence = _node_settings_thresholds(repo, configs.get("tests"))
-    return NodeSettings(configs, thresholds, available, evidence)
+    thresholds, evidence, scoped, requested = _node_settings_thresholds(repo, configs.get("tests"))
+    return NodeSettings(configs, thresholds, available, evidence, scoped, requested)

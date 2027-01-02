@@ -133,6 +133,7 @@ def test_apply_repairs_input_names_after_replacing_the_rendered_step_names(repo:
     repo.write("uv.lock", "version = 1\n")
     repo.write("frontend/package.json", '{"devDependencies":{"vitest":"1"}}')
     repo.write("frontend/pnpm-lock.yaml", "")
+    repo.write("frontend/src/owned.test.ts", 'import {test} from "vitest"; test("owned", () => {});')
     repo.declare_module("frontend")
     render.write(repo.root)
     base = repo.root / ".config/blueprint/base.just"
@@ -155,7 +156,7 @@ def test_apply_repairs_input_names_after_replacing_the_rendered_step_names(repo:
         script = f"import config from {json.dumps(config.as_uri())}; process.stdout.write(JSON.stringify((await config({{}})).root));"
         loaded = subprocess.run(["node", "--input-type=module", "-e", script], cwd=where, capture_output=True, text=True, check=True)
         assert json.loads(loaded.stdout) == str(where)
-        calls.append([*command[: command.index("--config")], *command[command.index("--config") + 2 :]])
+        calls.append([*command[: command.index("--config")], *command[command.index("--config") + 2 : command.index("--reporter=default")]])
         return 7
 
     code = node_test.run(
@@ -167,7 +168,7 @@ def test_apply_repairs_input_names_after_replacing_the_rendered_step_names(repo:
         execute=execute,
     )
     assert code == 7
-    assert calls == [["pnpm", "exec", "vitest", "run", "--coverage", "--passWithNoTests"]]
+    assert calls == [["pnpm", "exec", "vitest", "run", "--coverage", "--passWithNoTests=false"]]
 
 
 def test_an_apply_that_fails_at_uv_lock_leaves_the_whole_tree_as_it_was(

@@ -12,8 +12,8 @@ from blueprint import code_files
 from blueprint.engine import ownership
 from blueprint.floor.judge import paths
 from blueprint.model_walk import walk_cache
-from blueprint.stacks.node import coverage_floors, vitest_config
-from blueprint.stacks.node.checked_files import job_files
+from blueprint.stacks.node import coverage_floors
+from blueprint.stacks.node.checked_files import job_files, vitest_files
 from blueprint.stacks.node.part_scope import configured_parts
 from blueprint.stacks.node.settings import resolve_settings
 
@@ -50,18 +50,6 @@ def coverage_notice(repo: Path, folder: str) -> str:
     return coverage_floors.notice(repo, folder)
 
 
-def _vitest_requires_native(repo: Path, config: ConfigOrigin | None) -> bool:
-    if config is None:
-        return False
-    path = repo / config.path
-    try:
-        data = json.loads(path.read_text(encoding="utf-8")).get("vitest", {}) if path.name == "package.json" else vitest_config.read(path)
-    except vitest_config.StaticConfigError:
-        return True
-    test = data.get("test", {})
-    return isinstance(test, dict) and "projects" in test
-
-
 @contextmanager
 def _vitest_owned_suite(repo: Path, folder: str, mode: str) -> Generator[Suite]:
     parts = configured_parts(repo)
@@ -69,8 +57,11 @@ def _vitest_owned_suite(repo: Path, folder: str, mode: str) -> Generator[Suite]:
     if part is None:
         yield Suite(options=(), required=False, coverage_sources=())
         return
-    outputs = tuple(f"{output}/" for output in code_files.built(repo))
-    files = [path for path in code_files.authored(paths(repo), repo) if not path.startswith(outputs)]
+    files = [
+        path
+        for path in code_files.authored(paths(repo), repo)
+        if not path.startswith(tuple(f"{output}/" for output in code_files.built(repo)))
+    ]
     owned = ownership.owned(part, files, parts)
     sources = job_files(part, "coverage minimum", owned)
     config = resolve_settings(repo, part).configs.get("tests")
@@ -83,15 +74,19 @@ def _vitest_owned_suite(repo: Path, folder: str, mode: str) -> Generator[Suite]:
     cache = repo / ".cache/blueprint/vitest" / folder / "suite"
     if full:
         (cache / "coverage/coverage-summary.json").unlink(missing_ok=True)
-    if full and options:
+    if full and resolve_settings(repo, part).coverage_requested:
         options += ["--coverage.reporter=text", "--coverage.reporter=json-summary", f"--coverage.reportsDirectory={cache / 'coverage'}"]
     workspace = coverage_floors.workspace_run(repo, folder)
     if workspace:
         owned = tuple(path for path in files if folder == "." or path.startswith(folder + "/"))
-    if config is not None and Path(config.path).name != "package.json" and (_vitest_requires_native(repo, config) or workspace):
+    tests = vitest_files(repo, part, owned)
+    if not tests:
+        yield Suite(options=(), required=False, coverage_sources=sources, problem=f"{folder}: no test files in this part")
+        return
+    if config is not None and Path(config.path).name != "package.json" and workspace:
         yield Suite(
             ("--config", str(repo / config.path), "--root", str(base), *options) + (("--coverage.enabled=false",) if not full else ()),
-            bool(job_files(part, "tests", owned)),
+            bool(tests),
             sources,
         )
         return
@@ -101,12 +96,21 @@ def _vitest_owned_suite(repo: Path, folder: str, mode: str) -> Generator[Suite]:
         for candidate in parts
         if candidate.folder != folder and not (folder.startswith(candidate.folder + "/") or candidate.folder == ".")
     ]
-    includes = "" if workspace else f"include: {json.dumps([str(repo / path) for path in sources])}.map(path => relative(root, path)),"
+    excluded += [os.path.relpath(repo / path, base) for path in job_files(part, "tests", owned) if path not in tests]
+    coverage_excludes = (
+        ""
+        if workspace
+        else (
+            "exclude: [...(test.coverage?.exclude ?? []), ..."
+            f"{json.dumps(excluded)}.map(path => relative(root, resolve({json.dumps(str(base))}, path)))],"
+        )
+    )
     script = f"""{_vitest_config_loading(repo, config)}
 import {{relative, resolve}} from 'node:path';
 export default async function(env) {{
  const config = await (typeof original === 'function' ? original(env) : original);
  const test = {{...config.test}};
+ {"" if workspace else "if (test.projects?.length) throw new Error('cannot prove test ownership for a part with Vitest projects');"}
  const root = resolve({json.dumps(str(base))}, test.root ?? config.root ?? '.');
  const directory = resolve(root, test.dir ?? '.');
  const excluded = {json.dumps(excluded)}.map(path => relative(directory, resolve({json.dumps(str(base))}, path)));
@@ -114,7 +118,8 @@ export default async function(env) {{
  {"" if workspace else "exclude: [...(test.exclude ?? ['**/node_modules/**','**/.git/**']), ...excluded],"}
  coverage: {{...test.coverage,
  ...{json.dumps({"enabled": False} if not full else {})},
- {includes}
+ {_coverage_include(repo, sources, workspace=workspace)}
+ {coverage_excludes}
  reportsDirectory: {json.dumps(str(cache / "coverage"))}}}}}}};
 }}
 """
@@ -122,4 +127,9 @@ export default async function(env) {{
     with tempfile.NamedTemporaryFile(mode="w", suffix=".mts", prefix=".blueprint-vitest-", dir=cache, encoding="utf-8") as written:
         written.write(script)
         written.flush()
-        yield Suite(("--config", written.name, *options), bool(job_files(part, "tests", owned)), sources)
+        yield Suite(("--config", written.name, *options), bool(tests), sources)
+
+
+def _coverage_include(repo: Path, sources: tuple[str, ...], *, workspace: bool) -> str:
+    sources_json = json.dumps([str(repo / path) for path in sources])
+    return "" if workspace else f"include: test.coverage?.include ?? {sources_json}.map(path => relative(root, path)),"

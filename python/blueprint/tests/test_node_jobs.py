@@ -6,7 +6,7 @@ from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.engine import ownership
-from blueprint.stacks.node import discovery
+from blueprint.stacks.node import discovery, node_lint
 from blueprint.stacks.node.checked_files import checked_files
 from blueprint.stacks.node.jobs import run_job
 from blueprint.stacks.node.settings import resolve_settings
@@ -22,6 +22,56 @@ if TYPE_CHECKING:
 def test_node_job_cli_explains_its_usage() -> None:
     assert run_cli(["gate", "folder-arch", "--help"]).returncode == 0
     assert run_cli(["gate", "folder-deps", "--help"]).returncode == 0
+
+
+@pytest.mark.parametrize("local", [False, True])
+def test_biome_preserves_config_paths_and_part_ownership(repo: Repo, monkeypatch: pytest.MonkeyPatch, *, local: bool) -> None:
+    node_workspace(repo)
+    binary = subprocess.run(["mise", "which", "biome"], capture_output=True, text=True, check=True).stdout.strip()
+    log = repo.root.parent / "biome-cwds"
+    repo.write_executable("../bin/pnpm", f'#!/bin/sh\npwd >> "{log}"\nshift 2\nexec "{binary}" "$@"\n')
+    monkeypatch.setenv("PATH", repo.env["PATH"])
+    for folder in ("backend", "frontend", "frontend/e2e"):
+        repo.declare_module(folder)
+        (repo.root / folder / "biome.json").unlink()
+        repo.write(f"{folder}/tests/fixtures/sample.ts", "export type Value = any;\n")
+    config = {
+        "vcs": {"enabled": True, "clientKind": "git", "useIgnoreFile": True},
+        "files": {"includes": ["**", "!!backend/static/app", "!!frontend/hidden"]},
+        "formatter": {"enabled": False},
+        "assist": {"enabled": False},
+        "linter": {"rules": {"preset": "none", "suspicious": {"noExplicitAny": "error"}}},
+        "overrides": [{"includes": ["backend/src/override.ts"], "linter": {"rules": {"suspicious": {"noExplicitAny": "off"}}}}],
+    }
+    repo.write("biome.json", json.dumps(config))
+    repo.write(".gitignore", "backend/ignored\n")
+    expected = {
+        f"{folder}/src/{name}"
+        for folder, names in (
+            ("backend", ("finding.ts", "value.ts", "value.test.ts")),
+            ("frontend", ("finding.ts", "value.tsx", "value.test.ts")),
+            ("frontend/e2e", ("finding.ts", "value.ts", "value.test.ts")),
+        )
+        for name in names
+    }
+    ignored = ("backend/static/app/bundle.ts", "backend/ignored/value.ts", "frontend/hidden/value.ts", "backend/src/override.ts")
+    for file in (*expected, *ignored):
+        repo.write(file, "export type Value = any;\n")
+    if local:
+        repo.write(
+            "backend/biome.json",
+            json.dumps({**config, "root": False, "files": {"includes": ["**", "!!static/app"]}, "overrides": []}),
+        )
+        repo.write("backend/.gitignore", "ignored\n")
+        expected.add("backend/src/override.ts")
+    found = [node_lint.folder_biome(repo.root, repo.root / folder) for folder in ("backend", "frontend", "frontend/e2e", ".")]
+    assert all(not one.failed for one in found), [one.failed for one in found]
+    for folder, one in zip(("backend", "frontend", "frontend/e2e"), found, strict=False):
+        assert ("biome:suspicious/noExplicitAny", f"{folder}/src/finding.ts") in one.lines
+    keys = [key for one in found for key in one.lines]
+    assert len(keys) == len(set(keys))
+    assert set(keys) == {("biome:suspicious/noExplicitAny", file) for file in expected}
+    assert log.read_text().splitlines() == [str(repo.root / "backend") if local else str(repo.root), *[str(repo.root)] * 3]
 
 
 def test_forbidden_cross_part_import_reports_its_importer(repo: Repo) -> None:
@@ -144,10 +194,51 @@ def test_standalone_knip_keeps_its_original_configuration_location(repo: Repo) -
     part = discovery.part(repo.root, "frontend")
 
     def execute(argv: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+        assert cwd == repo.root / "frontend"
         assert argv[argv.index("--config") + 1] == str(repo.root / "frontend/knip.json")
         return subprocess.CompletedProcess(argv, 0, '{"issues":[]}', "")
 
     assert run_job(repo.root, part, "unused code", resolve_settings(repo.root, part), execute=execute).state == "passed"
+
+
+@pytest.mark.parametrize("job", ["architecture", "unused code"])
+def test_inherited_job_patterns_keep_the_workspace_base(repo: Repo, job: str) -> None:
+    node_workspace(repo)
+    for folder in ("backend", "frontend", "frontend/e2e"):
+        (repo.root / folder / "knip.json").unlink()
+        (repo.root / folder / ".dependency-cruiser.cjs").unlink()
+    repo.write("knip.json", '{"entry":["backend/src/value.ts"],"project":["backend/src/**"]}')
+    repo.write(".dependency-cruiser.cjs", 'module.exports={options:{tsConfig:{fileName:"backend/tsconfig.json"}}};')
+    part = discovery.part(repo.root, "frontend/e2e")
+
+    def execute(argv: list[str], cwd: Path) -> subprocess.CompletedProcess[str]:
+        assert cwd == repo.root
+        config = cwd / argv[argv.index("--config") + 1]
+        output: dict[str, object]
+        if job == "architecture":
+            assert config == repo.root / ".dependency-cruiser.cjs"
+            output = {"summary": {"violations": []}}
+        else:
+            assert "backend/src/value.ts" in config.read_text()
+            output = {"issues": []}
+        return subprocess.CompletedProcess(argv, 0, json.dumps(output), "")
+
+    assert run_job(repo.root, part, job, resolve_settings(repo.root, part), execute=execute).state == "passed"
+
+
+def test_type_program_keeps_its_config_path_and_extends_base(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    node_workspace(repo)
+    log = repo.root.parent / "tsc-command"
+    repo.write_executable("../bin/pnpm", f'#!/bin/sh\nprintf "%s\\n" "$PWD" "$@" > "{log}"\n')
+    monkeypatch.setenv("PATH", repo.env["PATH"])
+    folder = repo.root / "frontend/e2e"
+    found = node_lint.tsc(repo.root, folder)
+    assert not found.failed
+    argv = log.read_text().splitlines()
+    assert argv[0] == str(folder)
+    assert argv[argv.index("--project") + 1] == str(folder / "tsconfig.json")
+    part = discovery.part(repo.root, "frontend/e2e")
+    assert "frontend/e2e/src/value.ts" in checked_files(repo.root, part, "types")
 
 
 @pytest.mark.parametrize(

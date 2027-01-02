@@ -11,7 +11,6 @@ from typing import TYPE_CHECKING
 import stream_proc
 
 from blueprint import approvals, code_files, comment_ban, findings
-from blueprint.floor.judge import paths
 from blueprint.model_walk import walk_cache
 from blueprint.stacks.node import jobs, node_gate, node_openapi
 from blueprint.stacks.node.checked_files import checked_files, routed
@@ -122,26 +121,15 @@ def loose_tsc(repo: Path, files: Sequence[str]) -> findings.Found | None:
 
 def _folder_biome_report(repo: Path, folder: Path) -> findings.Found:
     rel = folder.resolve().relative_to(repo.resolve()).as_posix()
-    files = [posixpath.relpath(repo / path, folder) for path in paths(repo) if rel == "." or path.startswith(f"{rel}/")]
-    if not code_files.authored(files, folder):
+    files = under_folder(repo, folder)
+    if not files:
         return findings.Found(floor_biome.NAME, {})
     command = [*node_gate.RUN.split(), floor_biome.NAME]
-    samples = [*code_files.sample_folders(files, folder), *(posixpath.relpath(repo / path, folder) for path in code_files.built(repo))]
     part = part_at(repo, rel)
     selected = resolve_settings(repo, part).configs.get("lint")
-    config = repo / selected.path if selected else None
-    if not samples:
-        return biome(repo, folder, command, [f"--config-path={config}", "."] if selected and selected.origin == "workspace" else ["."])
-    with tempfile.NamedTemporaryFile(mode="w", prefix=".blueprint-biome-", suffix=".json", dir=folder, encoding="utf-8") as written:
-        settings = {
-            **({"extends": [str(config)]} if config else {}),
-            "files": {"includes": ["..." if config else "**", *(f"!!{path}/**" for path in samples), f"!!{Path(written.name).name}"]},
-        }
-        written.write(json.dumps(settings))
-        written.flush()
-        found = biome(repo, folder, command, [f"--config-path={written.name}", "."])
-        generated = Path(written.name).relative_to(repo).as_posix()
-        return replace(found, lines={key: lines for key, lines in found.lines.items() if key != ("biome:format", generated)})
+    base = repo / selected.base if selected else folder
+    options = [f"--config-path={repo / selected.path}"] if selected else []
+    return biome(repo, base, command, [*options, "--no-errors-on-unmatched", *(posixpath.relpath(repo / path, base) for path in files)])
 
 
 def folder_biome(repo: Path, folder: Path) -> findings.Found:

@@ -169,6 +169,8 @@ def _seed_design_findings(repo: Path) -> int:
     ]
     if judged.grown or added:
         sys.stdout.write(f"node-design: refused, {RECORD} only shrinks\n")
+        details = tuple(dict.fromkeys((*judged.grown, *(f"`{rule}` in {path}: count would rise" for rule, path in sorted(added)))))
+        sys.stdout.write(f"node-design: {escape_ledger.summary(details)}\n")
         return 1
     rules = seeded | {rule for module in modules() for rule in module.RULES}
     kept = {key: count for key, count in recorded.items() if not ledger.owns(key[0])}

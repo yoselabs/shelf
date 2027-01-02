@@ -5,7 +5,8 @@ from typing import TYPE_CHECKING
 
 from blueprint.engine.stack import JobEvidence, StackDescription
 from blueprint.gate_step import Step
-from blueprint.stacks.node import discovery, node_gate
+from blueprint.stacks.node import coverage_floors, discovery, node_gate
+from blueprint.stacks.node.checked_files import checked_files
 from blueprint.stacks.node.obligation_evidence import (
     coverage_evidence,
     embedded_evidence,
@@ -13,6 +14,7 @@ from blueprint.stacks.node.obligation_evidence import (
     execution_gate,
     type_evidence,
 )
+from blueprint.stacks.node.part_scope import packaged
 from blueprint.stacks.node.settings import resolve_settings
 
 if TYPE_CHECKING:
@@ -40,12 +42,16 @@ def _node_description_plan(repo: Path, part: Part, parts: tuple[Part, ...]) -> t
 
 
 def _node_description_inspect(job: str, repo: Path, part: Part, steps: tuple[Step, ...]) -> JobEvidence | None:
-    folder = repo / part.folder
-    packaged = any((parent / "package.json").is_file() for parent in (folder, *folder.parents) if parent.is_relative_to(repo))
-    if not packaged:
+    if not packaged(repo, part):
         return embedded_evidence(repo, part) if job == "embedded-script-lint" else None
     if job == "embedded-script-lint":
         return None
+    if (
+        job in {"tests", "coverage minimum"}
+        and not coverage_floors.workspace_run(repo, part.folder)
+        and not checked_files(repo, part, "tests")
+    ):
+        return JobEvidence("missing", "no test files in this part", part.folder)
     return _package_evidence(job, repo, part, steps)
 
 

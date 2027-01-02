@@ -287,7 +287,8 @@ def command(repo: Path, today: date, *, lock_it: bool) -> tuple[int, list[str]]:
         problems = (*judged.grown, *judged.added) if lock_it else judged.problems
         if problems:
             refused = [f"escapes: refused, {ledger.record} only shrinks"] if lock_it else []
-            code, lines = 1, [*lines, *refused, *(f"escapes: {p}" for p in problems)]
+            details = (summary(problems),) if lock_it else problems
+            code, lines = 1, [*lines, *refused, *(f"escapes: {p}" for p in details)]
             if ledger is SETTINGS:
                 lines.append(
                     "escapes: new settings require owner approval: "
