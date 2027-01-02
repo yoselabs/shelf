@@ -1,7 +1,7 @@
 name = "factory-ui"
 kind = "any-lib"
 tier = "T1"
-release = "factory-ui-v0.4.12"
+release = "factory-ui-v0.4.13"
 capability = "Stop carrying a TypeScript code base to serve a web page — the factory's page as one built file (page_dir()) and the JSON schemas of what it reads from the local server, the snapshot and the event lines (snapshot_schema(), event_schema()), generated from the UI contract so a server can check what it writes."
 implementation = "ours"
 status = "candidate"
