@@ -4,7 +4,8 @@ import shlex
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import node_gate, parts_folder, stack_seam
+from blueprint import parts_folder, stack_seam
+from blueprint.stacks.node import node_gate
 from blueprint.tools import mise as mise_tool
 
 if TYPE_CHECKING:

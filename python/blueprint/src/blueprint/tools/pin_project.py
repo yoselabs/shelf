@@ -6,7 +6,8 @@ from typing import TYPE_CHECKING
 
 from blueprint.model_walk import as_list, toml_table
 from blueprint.names import canonical_name
-from blueprint.tools import node_commands, uv
+from blueprint.stacks.node.tools import node_commands
+from blueprint.tools import uv
 
 if TYPE_CHECKING:
     from pathlib import Path

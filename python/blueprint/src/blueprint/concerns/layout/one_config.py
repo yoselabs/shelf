@@ -9,11 +9,11 @@ from typing import TYPE_CHECKING
 from blueprint import sample_data
 from blueprint.model import Context, Finding, FixedBy, check, failing, passing, toml_table, walk
 from blueprint.projects import fixture_roots
-from blueprint.tools import biome as biome_tool
+from blueprint.stacks.node.tools import biome as biome_tool
+from blueprint.stacks.node.tools import typescript as typescript_tool
 from blueprint.tools import eslint as eslint_tool
 from blueprint.tools import gitleaks as gitleaks_tool
 from blueprint.tools import ruff as ruff_tool
-from blueprint.tools import typescript as typescript_tool
 from blueprint.tools import typos as typos_tool
 from blueprint.tools.ruff import CONFIG_FILES as RUFF_CONFIG_FILES
 

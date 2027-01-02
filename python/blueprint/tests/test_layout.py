@@ -8,12 +8,22 @@ import pytest
 from blueprint.model import Verdict
 from blueprint.profile import detect, load_state
 from blueprint.runner import run
+from blueprint.stacks.node.testing import node_workspace
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
 
 _ROW = "layout.stacks-in-own-folders"
 _TS = json.dumps({"name": "web", "devDependencies": {"vitest": "1", "typescript": "5"}})
+
+
+def test_layout_ownership_keeps_nested_and_manifestless_node_parts(repo: Repo) -> None:
+    node_workspace(repo)
+    repo.write("pnpm-lock.yaml", "lockfileVersion: '9.0'\n")
+    assert _row(repo).verdict is Verdict.PASSING
+    repo.write("shipped/main.js", "export {};\n")
+    repo.declare_module("shipped")
+    assert _row(repo).verdict is Verdict.PASSING
 
 
 def _python(repo: Repo, folder: str = ".") -> None:

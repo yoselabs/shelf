@@ -3,9 +3,8 @@ from __future__ import annotations
 from datetime import date
 from typing import TYPE_CHECKING
 
-from blueprint import approvals, hidden_files
+from blueprint import approvals, hidden_files, stack_descriptions
 from blueprint.model import FixedBy, check, failing, not_applicable, passing
-from blueprint.profile import load_state
 
 if TYPE_CHECKING:
     from blueprint.model import Context, Finding
@@ -18,7 +17,7 @@ if TYPE_CHECKING:
     fix="blueprint.fixes.hidden_files:widen_lint_coverage",
 )
 def hidden_files_row(ctx: Context) -> Finding:
-    nodes = any(m.stack == "node" for m in load_state(ctx.repo).modules)
+    nodes = bool(stack_descriptions.parts(ctx.repo, "node"))
     if "python-uv" not in ctx.profile.stacks and not nodes:
         return not_applicable("no python or node stack, so no lint or type gate to hide a file from")
     lines, hidden = hidden_files.judged(ctx.repo, ctx.today or date.today())  # noqa: DTZ011

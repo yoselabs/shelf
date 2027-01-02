@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
+import pytest
 from blueprint.model import Verdict
 from blueprint.profile import load_state
 from blueprint.runner import run_audit
@@ -41,18 +42,18 @@ def test_a_module_with_no_path_an_unknown_stack_or_a_twin_is_a_typed_problem(rep
         assert text in problems
 
 
-def test_render_renders_only_the_declared_folder(repo: Repo) -> None:
+def test_render_discovers_parts_alongside_the_declared_folder(repo: Repo) -> None:
     _node(repo, "alpha")
     _node(repo, "frontend")
     repo.write(CONFIG, FRONTEND)
     parts = render.parts(repo.root)
     assert ".config/blueprint/modules/frontend.just" in parts
-    assert ".config/blueprint/modules/alpha.just" not in parts
+    assert ".config/blueprint/modules/alpha.just" in parts
 
 
-def test_an_undeclared_node_folder_renders_nothing(repo: Repo) -> None:
+def test_an_undeclared_node_folder_renders_its_plan(repo: Repo) -> None:
     _node(repo)
-    assert not any("modules/" in name or name.endswith("node.just") for name in render.parts(repo.root))
+    assert ".config/blueprint/modules/frontend.just" in render.parts(repo.root)
 
 
 def test_a_repo_with_no_code_folder_below_the_root_is_not_judged(repo: Repo) -> None:
@@ -60,12 +61,11 @@ def test_a_repo_with_no_code_folder_below_the_root_is_not_judged(repo: Repo) -> 
     assert _row(repo)[0] is not Verdict.FAILING
 
 
-def test_a_detected_stack_folder_with_no_module_fails_and_names_the_table_to_add(repo: Repo) -> None:
+def test_a_detected_node_folder_needs_no_module_table(repo: Repo) -> None:
     _node(repo)
     verdict, evidence = _row(repo)
-    assert verdict is Verdict.FAILING
-    assert 'path = "frontend"' in evidence
-    assert 'stack = "node"' in evidence
+    assert verdict is Verdict.PASSING
+    assert "no [[module]] declares it" not in evidence
 
 
 def test_a_module_whose_folder_is_missing_fails(repo: Repo) -> None:
@@ -124,10 +124,10 @@ def test_the_row_passes_on_what_the_render_wrote(repo: Repo) -> None:
     assert _row(repo)[0] is Verdict.PASSING
 
 
-def test_the_second_of_two_modules_with_one_folder_name_stays_undeclared(repo: Repo) -> None:
+def test_two_discovered_parts_with_one_recipe_name_are_rejected(repo: Repo) -> None:
     _node(repo, "web/ui")
     _node(repo, "admin/ui")
     repo.write(CONFIG, '[[module]]\npath = "web/ui"\nstack = "node"\n\n[[module]]\npath = "admin/ui"\nstack = "node"\n')
-    verdict, evidence = _row(repo)
-    assert verdict is Verdict.FAILING
-    assert "admin/ui" in evidence
+    assert any("both named 'ui'" in problem for problem in load_state(repo.root).problems)
+    with pytest.raises(ValueError, match="both named 'ui'"):
+        render.parts(repo.root)

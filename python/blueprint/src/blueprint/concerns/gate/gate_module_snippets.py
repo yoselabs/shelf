@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from blueprint import node_gate, snippets
+from blueprint import module_paths, snippets
 from blueprint.concerns.gate.gate_module_declared import mod_just_text
 from blueprint.model import Context, Finding, failing, not_applicable, passing
 from blueprint.profile import load_state
@@ -12,7 +12,7 @@ def module_snippets(ctx: Context) -> Finding:
         return not_applicable("no declared module or no plugin snippet")
     composed = 0
     for module in modules:
-        name = node_gate.module_name(module.path)
+        name = module_paths.module_name(module.path)
         chosen = snippets.applicable(ctx.repo, module)
         composed += len(chosen)
         if wrong := snippets.mismatched(ctx.repo, module):
@@ -34,7 +34,8 @@ def module_snippets(ctx: Context) -> Finding:
         mine = set(snippets.recipes(mod_just_text(ctx.repo, module.path)))
         if clash := sorted(mine & set(owners)):
             return failing(
-                f"{node_gate.module_justfile(module.path)} redefines {', '.join(clash)}, which the {owners[clash[0]]!r} snippet defines",
-                f"rename the recipe in {node_gate.module_justfile(module.path)}: a snippet recipe is the plugin's, a custom one is yours",
+                f"{module_paths.module_justfile(module.path)} redefines {', '.join(clash)}, which the {owners[clash[0]]!r} snippet defines",
+                f"rename the recipe in {module_paths.module_justfile(module.path)}: "
+                "a snippet recipe is the plugin's, a custom one is yours",
             )
     return passing(f"{composed} snippet(s) composed into {len(modules)} module(s), none colliding")

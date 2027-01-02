@@ -35,6 +35,7 @@ class Generated:
     outputs: tuple[str, ...]
     reads: tuple[str, ...]
     needs: tuple[str, ...]
+    project: str = ""
 
 
 @dataclass(frozen=True)
@@ -295,7 +296,7 @@ def _gate(t: Table) -> GateConfig:
         t.texts("image-pin-contexts"),
         t.texts("image-pin-exempt"),
         tuple(
-            Generated(g.text("name"), g.text("command"), g.texts("outputs"), g.texts("reads"), g.texts("needs"))
+            Generated(g.text("name"), g.text("command"), g.texts("outputs"), g.texts("reads"), g.texts("needs"), g.text("project"))
             for g in t.tables("generated")
         ),
         t.texts("preflight"),

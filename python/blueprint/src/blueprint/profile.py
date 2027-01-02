@@ -46,7 +46,7 @@ from blueprint.stack_manifests import (
     python_stack_folder,
     stack_file_list,
 )
-from blueprint.tools import node_commands as node_tool
+from blueprint.stacks.node.tools import node_commands as node_tool
 from blueprint.tools import uv as uv_tool
 from blueprint.waivers import Waiver
 from blueprint.waivers import load as load_waivers

@@ -9,6 +9,7 @@ from blueprint.model import as_tables
 from blueprint.toml_shape import BOOL, STR, Array, Map, Table, check
 
 PROFILE_DIR = Path(__file__).resolve().parent.parent.parent / "profiles"
+STACKS_DIR = PROFILE_DIR.parent / "stacks"
 
 PROFILE = Table(
     {
@@ -76,8 +77,12 @@ def profile_for(stack: str, profiles: dict[str, StackProfile]) -> StackProfile |
     return profiles.get(stack) or profiles.get(ALIASES.get(stack, ""))
 
 
-def load_profiles(directory: Path = PROFILE_DIR) -> dict[str, StackProfile]:
-    files = tuple((path, path.stat().st_mtime_ns, path.stat().st_size) for path in sorted(directory.glob("*.toml")))
+def load_profiles(directory: Path = PROFILE_DIR, stacks: Path = STACKS_DIR) -> dict[str, StackProfile]:
+    paths = sorted(directory.glob("*.toml"))
+    if directory in {PROFILE_DIR, PROFILE_DIR / "frameworks"} or stacks != STACKS_DIR:
+        relative = "frameworks" if directory.name == "frameworks" else "."
+        paths.extend(sorted(stacks.glob(f"*/profiles/{relative}/*.toml")))
+    files = tuple((path, path.stat().st_mtime_ns, path.stat().st_size) for path in sorted(paths))
     return dict(_profiles_at(files))
 
 

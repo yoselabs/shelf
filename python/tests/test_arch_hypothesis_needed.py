@@ -86,7 +86,6 @@ NEEDS_A_PROPERTY = rule(
         **rows(
             _DEBT,
             "blueprint/src/blueprint/names.py:canonical_name#P4",
-            "blueprint/src/blueprint/node_gate.py:inputs_folder#P4",
             "blueprint/src/blueprint/plugins.py:requires_closure#P1",
             "blueprint/src/blueprint/recipes/check_godot.py:depth_delta#P1",
         ),

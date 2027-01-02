@@ -1,6 +1,0 @@
-id = "node"
-title = "Node"
-default = "detected"
-requires = ["stacks"]
-rows = ["stack.node.*", "stack.node-tooling.*"]
-modules = ["node.biome_hook", "node.node_layout", "node.setup", "node.starter"]

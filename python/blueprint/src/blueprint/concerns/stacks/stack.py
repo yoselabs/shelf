@@ -26,6 +26,8 @@ from blueprint.model import (
     passing,
     toml_table,
 )
+from blueprint.stack_descriptions import descriptions
+from blueprint.stacks.node.metadata import COVERAGE_FIX, COVERAGE_ROWS
 from blueprint.tools.architecture import missing_restriction
 
 if TYPE_CHECKING:
@@ -58,6 +60,8 @@ _NA_NOT_ROWS = frozenset({"coverage", "embedded-script-lint"})
 
 
 def is_checkpoint(profile: StackProfile, role: str) -> bool:
+    if any(f"stack.{profile.stack}.{role}" in stack.replaces for stack in descriptions()):
+        return False
     spec = profile.roles.get(role)
     return not (role in _NA_NOT_ROWS and spec is not None and bool(spec.na or spec.untested))
 
@@ -426,8 +430,8 @@ def _profile_row(stack: str, prof: StackProfile | None, origin: str = "") -> Sub
     "each stack's tool for each role, from its profile, is set up and run by `just check`",
     layer="stack",
     version=6,
-    fix="blueprint.fixes.c8_coverage:c8_for_a_test_script",
-    fix_rows=("stack.node.coverage",),
+    fix=COVERAGE_FIX,
+    fix_rows=COVERAGE_ROWS,
 )
 def roles(ctx: Context) -> list[Sub]:
     if not ctx.profile.stacks:

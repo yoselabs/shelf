@@ -7,27 +7,27 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import TYPE_CHECKING
 
-from blueprint import escape_scan
+from blueprint import git_history
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Generator, Iterable
 
 
 class History:
-    def __init__(self, repo: Path, *, blobs: Callable[[Path, str, Iterable[str]], Iterable[tuple[str, bytes]]] = escape_scan.blobs) -> None:
+    def __init__(self, repo: Path, *, blobs: Callable[[Path, str, Iterable[str]], Iterable[tuple[str, bytes]]] = git_history.blobs) -> None:
         self.repo = repo
         self.blobs = blobs
 
     @cached_property
     def base(self) -> str | None:
-        return escape_scan.base_of(self.repo)
+        return git_history.base_of(self.repo)
 
     @cached_property
     def moved(self) -> dict[str, str]:
-        return escape_scan.renamed(self.repo, self.base) if self.base else {}
+        return git_history.renamed(self.repo, self.base) if self.base else {}
 
     def read(self, record: str) -> str | None:
-        return escape_scan.file_at(self.repo, self.base, record) if self.base else None
+        return git_history.file_at(self.repo, self.base, record) if self.base else None
 
     @contextmanager
     def tree(self) -> Generator[Path, None, None]:

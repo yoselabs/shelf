@@ -379,6 +379,10 @@ The engine finds each stack's root, from its manifest at the repo root or one fo
   base, removal cannot be detected. Non-Node contracts are ignored. The separate generation step reads all repo inputs so sibling workspace
   sources and generator data invalidate its receipt. Removal protection runs in the existing repo-wide `blueprint` step,
   independently of generation-step rendering. Unenrolled packages render unchanged gates; dependency audits keep their narrow inputs. Existing staleness tests may stay.
+- A detected Node part declares its committed build with `[[gate.generated]]` in `.config/blueprint.toml`: `name`, `project`
+  (the part's folder) and one `outputs` folder. Omit `command`: the Node adapter renders the existing Vite `build` and
+  `build-check` recipes. Existing `[[module]].build` claims remain readable. A generated entry with `command` keeps its
+  ordinary generator command and comparison step.
 - `step-inputs.toml` scopes the Python steps (`lint-changed`, `typecheck`, `deps`, `arch`, `test`) to `backend/`, so a frontend edit starts
   none of them. A step that reads outside its folder (a test unit that reads `frontend/*`, a root document to spell-check) is widened in
   the repo's own `.config/gate-inputs.toml`.

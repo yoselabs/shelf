@@ -6,10 +6,10 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from blueprint import code_files, config, parts_folder
-from blueprint.floor import javascript
 from blueprint.floor.judge import Judge, fixtures, paths, toml_file, under
 from blueprint.model import toml_table
 from blueprint.model_walk import walk_cache
+from blueprint.stacks.node.floor import javascript
 from blueprint.tools import floor_pyrefly, floor_ruff, floor_shellcheck, ruff
 
 if TYPE_CHECKING:

@@ -3,11 +3,12 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from blueprint import gate_py, generated, node_gate
+from blueprint import gate_py, generated, stack_descriptions
 from blueprint.concerns.stacks.profile_data import load_profiles
 from blueprint.model import SKIP_DIRS, Finding, FixedBy, check, failing, is_skipped, not_applicable, passing
 from blueprint.profile import load_state
 from blueprint.projects import roots
+from blueprint.stacks.node import node_gate
 from blueprint.tools import languages
 
 if TYPE_CHECKING:
@@ -73,7 +74,9 @@ def judge(ctx: Context) -> Finding:
             "add gate support for each root's language before accepting this layout",
             FixedBy.OWNER,
         )
-    owners = tuple((root.folder, root.language) for root in found) + tuple((m.path, m.stack) for m in state.modules)
+    owners = tuple((root.folder, root.language) for root in found)
+    owners += tuple((m.path, m.stack) for m in state.modules if m.stack != languages.NODE)
+    owners += tuple((part.folder, part.language) for part in stack_descriptions.parts(ctx.repo, languages.NODE))
     if unowned := _unowned(ctx, owners):
         return failing(
             "code under no manifest root: " + ", ".join(unowned),

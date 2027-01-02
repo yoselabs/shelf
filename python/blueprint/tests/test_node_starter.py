@@ -6,10 +6,10 @@ import subprocess
 from pathlib import Path
 
 from any_proc.testing import runnable_tool
-from blueprint.concerns.node import starter
-from blueprint.design_rules import node_design
 from blueprint.parts_folder import FOLDER
-from blueprint.tools import floor_biome
+from blueprint.stacks.node.concerns import starter
+from blueprint.stacks.node.design_rules import node_design
+from blueprint.stacks.node.tools import floor_biome
 
 
 def test_generated_service_passes_design_rules_and_biome(tmp_path: Path) -> None:

@@ -8,11 +8,11 @@ from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.__main__ import main
+from blueprint.stacks.node import biome_format
 from blueprint.testing import run_cli
 from blueprint.tools import Covered
 
 from blueprint import (
-    biome_format,
     code_files,
     comment_ban,
     comment_sources,

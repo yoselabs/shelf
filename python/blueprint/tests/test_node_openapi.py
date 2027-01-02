@@ -6,14 +6,39 @@ import tomllib
 from typing import TYPE_CHECKING
 
 import pytest
+from blueprint.stacks.node import node_openapi
+from blueprint.stacks.node.testing import node_workspace
 from stream_proc.testing import popen_from_run
 
-from blueprint import node_openapi, render
+from blueprint import render
 
 if TYPE_CHECKING:
     from pathlib import Path
 
     from blueprint.testing import Repo
+
+
+@pytest.mark.parametrize("removed", ["artifact", "manifest"])
+def test_openapi_removal_in_an_undeclared_nested_part_is_protected(repo: Repo, monkeypatch: pytest.MonkeyPatch, removed: str) -> None:
+    node_workspace(repo)
+    if removed == "manifest":
+        (repo.root / "frontend/e2e/package.json").unlink()
+
+    def execute(cmd: list[str], **_kwargs: object) -> subprocess.CompletedProcess[str]:
+        if cmd[:2] == ["git", "for-each-ref"]:
+            return subprocess.CompletedProcess(cmd, 0, "refs/remotes/origin/main", "")
+        if cmd[:2] == ["git", "merge-base"]:
+            return subprocess.CompletedProcess(cmd, 0, "base", "")
+        if cmd[:2] == ["git", "ls-tree"]:
+            return subprocess.CompletedProcess(cmd, 0, "frontend/e2e/package.json\0frontend/e2e/openapi.json\0", "")
+        assert cmd[:2] == ["git", "show"]
+        if not cmd[2].startswith("base:./frontend/e2e/"):
+            return subprocess.CompletedProcess(cmd, 1, "", "absent")
+        text = '{"name":"frontend-e2e","scripts":{"openapi":"generate"}}' if cmd[2].endswith("package.json") else "{}"
+        return subprocess.CompletedProcess(cmd, 0, text, "")
+
+    monkeypatch.setattr(subprocess, "run", execute)
+    assert node_openapi.removals(repo.root) == 1
 
 
 @pytest.mark.parametrize(
@@ -120,6 +145,8 @@ def test_removing_an_enrolled_openapi_pair_fails(
             return subprocess.CompletedProcess(cmd, 0, "refs/remotes/origin/main", "")
         if cmd[:2] == ["git", "merge-base"]:
             return subprocess.CompletedProcess(cmd, 0, "base", "")
+        if cmd[:2] == ["git", "ls-tree"]:
+            return subprocess.CompletedProcess(cmd, 0, "", "")
         assert cmd[:2] == ["git", "show"]
         text = '{"scripts":{"openapi":"generate"}}' if cmd[2].endswith("package.json") else "{}"
         return subprocess.CompletedProcess(cmd, 0, text, "")

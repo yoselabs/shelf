@@ -13,7 +13,8 @@ from any_proc.testing import runnable_tool
 from blueprint.config import SettingsConfig
 from blueprint.runner import run
 from blueprint.stack_manifests import python_stack_folder
-from blueprint.tools import node_dependencies, pin_project, python_dependencies
+from blueprint.stacks.node.tools import node_dependencies
+from blueprint.tools import pin_project, python_dependencies
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from python.blueprint.tests.apply_plan_support import tree_digest

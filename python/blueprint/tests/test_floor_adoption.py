@@ -15,23 +15,13 @@ from blueprint.config_at import read_jsonc
 from blueprint.floor import adopt, replaced
 from blueprint.model import Context
 from blueprint.profile import detect, load_state
+from blueprint.stacks.node import node_lint
 from hypothesis import given
 from hypothesis import strategies as st
 from python.blueprint.tests.test_rule_floor import js_consumer, real_biome
 from stream_proc.testing import popen_from_run
 
-from blueprint import (
-    adoption_moves,
-    code_files,
-    comment_ban,
-    comment_sources,
-    findings,
-    floor,
-    floor_adoption,
-    floor_pins,
-    node_lint,
-    shelf_sources,
-)
+from blueprint import adoption_moves, code_files, comment_ban, comment_sources, findings, floor, floor_adoption, floor_pins, shelf_sources
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -632,3 +622,20 @@ def test_adoption_never_formats_or_strips_rendered_files(repo: Repo, module: str
         assert (repo.root / ".config/blueprint" / name).read_text() == text
     assert calls
     assert not any(".config/blueprint/" in arg for call in calls for arg in call)
+
+
+def test_node_loader_dependencies_are_installed_before_rendering(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    repo.write("frontend/package.json", '{"name":"frontend"}')
+    repo.write("frontend/pnpm-lock.yaml", "")
+    repo.write("frontend/vitest.config.ts", "export default {test:{coverage:{thresholds:{lines:90}}}};")
+    marker = repo.root / "frontend/installed"
+    repo.write_executable("../bin/pnpm", '#!/bin/sh\nprintf "%s\\n" "$*" > installed\nmkdir node_modules\n')
+    monkeypatch.setenv("PATH", repo.env["PATH"])
+    assert floor_adoption.install_configuration_loaders(repo.root) == ""
+    assert not marker.exists()
+    repo.write("frontend/vitest.config.ts", "export default defineConfig({plugins:[plugin()]});")
+    assert floor_adoption.install_configuration_loaders(repo.root) == ""
+    assert marker.read_text().strip() == "install --frozen-lockfile"
+    marker.unlink()
+    assert floor_adoption.install_configuration_loaders(repo.root) == ""
+    assert not marker.exists()

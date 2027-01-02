@@ -42,7 +42,6 @@ from blueprint import (
     friction_bead,
     gate_fix,
     gate_hook,
-    gate_js,
     gate_lower,
     gate_member,
     gate_py,
@@ -55,8 +54,6 @@ from blueprint import (
     image_updates,
     import_cycles,
     mise_trust,
-    node_lint,
-    node_openapi,
     owner_yes,
     part_checks,
     preset,
@@ -73,6 +70,7 @@ from blueprint.concerns.layout import structure
 from blueprint.model import REGISTRY, walk_cache
 from blueprint.projects import locate
 from blueprint.runner import run, scoped
+from blueprint.stacks.node import coverage_floor_lock, gate_js, node_gate, node_lint, node_openapi
 
 if TYPE_CHECKING:
     import argparse
@@ -203,8 +201,13 @@ def _hook(args: argparse.Namespace) -> int:
 
 def _ratchet(args: argparse.Namespace) -> int:
     repo = args.repo.expanduser().resolve()
+    if why := node_gate.coverage_problem(repo):
+        sys.stderr.write(why + "\n")
+        return 1
+    if args.lock and coverage_floor_lock.lock(repo):
+        return 1
     context = coverage_lint.context(repo, os.environ)
-    own = gate_inputs.input_ratchet(context) | structure.ratchets(context)
+    own = gate_inputs.input_ratchet(context) | structure.ratchets(context) | node_gate.coverage_ratchets(repo)
     code, lines = ratchet.command(
         repo,
         config.state(repo)[0].ratchets,
@@ -293,6 +296,7 @@ def _test(args: argparse.Namespace, *, whole: bool) -> int:
     )
 
 
+@walk_cache()
 def _lint(args: argparse.Namespace) -> int:
     repo = args.repo.expanduser().resolve()
     if (member := gate_member.selected(repo, os.environ)) is not None:
@@ -375,6 +379,8 @@ _GATE_STEPS = {
     "folder-lint": _node_step,
     "folder-types": _node_step,
     "folder-openapi": _node_step,
+    "folder-arch": _node_step,
+    "folder-deps": _node_step,
     "cycles": _cycles,
     "format": _format,
     "fix": _fix,

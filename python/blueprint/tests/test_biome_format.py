@@ -8,10 +8,11 @@ import pytest
 from any_proc.testing import runnable_tool
 from blueprint.model import Context
 from blueprint.profile import detect, load_state
+from blueprint.stacks.node import biome_format
 from blueprint.tools import Covered
 from python.blueprint.tests.apply_plan_support import audit_checks, fake_the_cli_tools
 
-from blueprint import biome_format, hidden_files_fix, status
+from blueprint import hidden_files_fix, status
 
 if TYPE_CHECKING:
     from pathlib import Path

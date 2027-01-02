@@ -6,6 +6,7 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint.profile import load_state
 from blueprint.runner import run
+from blueprint.stacks.node.testing import node_workspace
 
 from blueprint import code_files, comment_sources, hidden_files
 
@@ -15,6 +16,14 @@ if TYPE_CHECKING:
 
 ROW = "gate.code-owned"
 CONFIG = ".config/blueprint.toml"
+
+
+def test_discovered_node_parts_own_code_while_manifestless_parts_remain_declared(repo: Repo) -> None:
+    node_workspace(repo)
+    assert _row(repo)[0].value == "passing"
+    repo.write("shipped/main.js", "export {};\n")
+    repo.declare_module("shipped")
+    assert _row(repo)[0].value == "passing"
 
 
 def _row(repo: Repo) -> tuple[Verdict, str]:
@@ -164,8 +173,12 @@ def test_only_the_owners_dated_yes_excepts_a_file(repo: Repo, yes: str, excepted
         ("frontend/dist", "symlink", False),
     ],
 )
-def test_build_claims_need_one_proof_for_every_scan(repo: Repo, build: str, proof: str, *, excluded: bool) -> None:
-    repo.write(CONFIG, '[[module]]\npath = "frontend"\nstack = "node"\nbuild = "' + build + '"\n')
+@pytest.mark.parametrize("claim", ["module", "generated"])
+def test_build_claims_need_one_proof_for_every_scan(repo: Repo, build: str, proof: str, claim: str, *, excluded: bool) -> None:
+    declaration = '[[module]]\npath = "frontend"\nstack = "node"\nbuild = "' + build + '"\n'
+    if claim == "generated":
+        declaration = f'[[gate.generated]]\nname = "page"\nproject = "frontend"\noutputs = ["{build}"]\n'
+    repo.write(CONFIG, declaration)
     repo.write("frontend/package.json", "{}")
     repo.write("frontend/mod.just", "")
     if proof != "no-lock":

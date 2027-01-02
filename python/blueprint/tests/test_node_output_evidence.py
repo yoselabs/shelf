@@ -9,9 +9,11 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint.config_at import as_table, reaches, read_jsonc, strings
 from blueprint.profile import load_state
+from blueprint.stacks.node import node_lint, node_output_candidates, node_output_evidence
+from blueprint.stacks.node.testing import node_workspace
 from stream_proc.testing import popen_from_run
 
-from blueprint import adoption_moves, code_files, comment_sources, hidden_files, node_lint, node_output_evidence, render
+from blueprint import adoption_moves, code_files, comment_sources, hidden_files, render
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -19,6 +21,59 @@ if TYPE_CHECKING:
 _CONFIG = ".config/blueprint.toml"
 _OUTPUT = "backend/static/app"
 _BUNDLE = 'const a="' + "x" * 300 + '";export{a};\n'
+
+
+def test_bundle_claim_belongs_to_the_nested_producer_without_declarations(repo: Repo) -> None:
+    node_workspace(repo)
+    repo.declare_module("frontend")
+    repo.write("frontend/e2e/vite.config.ts", 'export default {build:{outDir:"dist"}};\n')
+    repo.write("frontend/e2e/dist/index-AbCd1234.js", _BUNDLE)
+    repo.write("frontend/e2e/dist/index.html", '<script type="module" src="index-AbCd1234.js"></script>\n')
+    repo.commit()
+    evidence = node_output_evidence.pending(repo.root)
+    assert [(e.module, e.output) for e in evidence] == [("frontend/e2e", "frontend/e2e/dist")]
+    assert node_output_evidence.write(repo.root) == [_CONFIG]
+    assert "frontend/e2e/dist" in code_files.built(repo.root)
+    assert node_output_evidence.pending(repo.root) == ()
+
+
+def test_discovered_producer_does_not_duplicate_an_existing_parent_build_claim(repo: Repo) -> None:
+    node_workspace(repo)
+    repo.write(_CONFIG, '[[module]]\npath="frontend"\nstack="node"\nbuild="frontend/e2e/dist"\n')
+    repo.write("frontend/e2e/vite.config.ts", 'export default {build:{outDir:"dist"}};\n')
+    repo.write("frontend/e2e/dist/index-AbCd1234.js", _BUNDLE)
+    repo.write("frontend/e2e/dist/index.html", '<script type="module" src="index-AbCd1234.js"></script>\n')
+    repo.commit()
+    assert node_output_evidence.pending(repo.root) == ()
+    assert node_output_evidence.write(repo.root) == []
+    assert "frontend/e2e/dist" in code_files.built(repo.root)
+
+
+def test_bundle_comparison_finds_packages_in_nested_workspaces(repo: Repo) -> None:
+    node_workspace(repo)
+    repo.write("frontend/pnpm-workspace.yaml", "packages: [e2e]\n")
+    repo.write(
+        _CONFIG,
+        '[[gate.step]]\nname="bundle"\ncommand="pnpm --filter frontend-e2e exec vite build '
+        '--outDir ../../.cache/app --emptyOutDir && diff -rq .cache/app served"\n',
+    )
+    assert [(c.producer, c.output) for c in node_output_candidates.discover(repo.root)] == [("frontend/e2e", "served")]
+
+
+def test_bundle_cannot_overlap_an_undeclared_nested_part(repo: Repo) -> None:
+    node_workspace(repo)
+    repo.write("frontend/vite.config.ts", 'export default {build:{outDir:"e2e"}};\n')
+    evidence = node_output_evidence.discover(repo.root)
+    assert len(evidence) == 1
+    assert evidence[0].problem == "overlaps module frontend/e2e"
+
+
+def test_exclusion_adoption_keeps_undeclared_nested_configs(repo: Repo) -> None:
+    node_workspace(repo)
+    repo.write("frontend/e2e/biome.json", '{"files":{"includes":["**", "!src/value.ts"]}}')
+    repo.write(hidden_files.ALLOW_FILE, '[allow."frontend/e2e/src/value.ts"]\nreason="historical"\n')
+    assert adoption_moves.lift_exclusions(repo.root) == ["frontend/e2e/biome.json"]
+    assert read_jsonc(repo.root / "frontend/e2e/biome.json")["files"] == {"includes": ["**"]}
 
 
 def _workspace(repo: Repo, output: str = "../backend/static/app") -> None:
@@ -51,13 +106,14 @@ def test_apply_records_and_protects_a_committed_workspace_bundle(repo: Repo, pro
     assert f"{_OUTPUT}/index-AbCd1234.js" not in node_lint.under_folder(repo.root, repo.root)
     assert any(_OUTPUT in step and proof in step for step in node_output_evidence.plan(repo.root))
     assert node_output_evidence.write(repo.root) == [_CONFIG]
-    assert load_state(repo.root).modules[0].build == _OUTPUT
+    assert next(m for m in load_state(repo.root).modules if m.path == "frontend").build == _OUTPUT
     assert node_output_evidence.write(repo.root) == []
     assert (repo.root / _OUTPUT / "index-AbCd1234.js").read_bytes() == before
-    rendered = render.parts(repo.root)[".config/blueprint/node.just"]
-    assert "pnpm --dir 'frontend' exec vite build --outDir \"$built\"" in rendered
-    assert "vite build --outDir \"$PWD\"/'backend/static/app'" in rendered
-    assert "ui-build-check" in rendered
+    rendered = render.parts(repo.root)[".config/blueprint/modules/frontend.just"]
+    assert 'exec vite build --outDir "$built"' in rendered
+    assert "    pnpm exec vite build\n" in rendered
+    assert "diff -r \"$built\" '../backend/static/app'" in rendered
+    assert "build-check" in rendered
 
 
 @pytest.mark.parametrize("output", ["src", ".", "..", "../backend/static/app"])
@@ -84,7 +140,8 @@ def test_handwritten_files_beside_a_bundle_prevent_a_declaration(repo: Repo, sou
     repo.commit()
     assert node_output_evidence.write(repo.root) == []
     assert code_files.built(repo.root) == ()
-    assert f"{_OUTPUT}/index-AbCd1234.js" in node_lint.under_folder(repo.root, repo.root)
+    owner = repo.root / _OUTPUT if source == "package.json" else repo.root
+    assert f"{_OUTPUT}/index-AbCd1234.js" in node_lint.under_folder(repo.root, owner)
 
 
 def test_a_symlinked_output_is_never_declared(repo: Repo) -> None:
@@ -132,11 +189,22 @@ def test_a_rebuild_diff_cannot_declare_sources_or_mixed_output(repo: Repo, outpu
 
 def test_inline_module_declarations_are_extended_without_a_second_module(repo: Repo) -> None:
     _workspace(repo)
-    repo.write(_CONFIG, 'module = [{ path = ".", stack = "node" }]\n')
+    repo.write(_CONFIG, 'module = [{ path = "frontend", stack = "node" }]\n')
     repo.commit()
     assert node_output_evidence.write(repo.root) == [_CONFIG]
     assert len(load_state(repo.root).modules) == 1
     assert load_state(repo.root).modules[0].build == _OUTPUT
+
+
+@pytest.mark.parametrize("declaration", ['module = [{ path = ".", stack = "node" }]\n', 'module = [\n{ path = ".", stack = "node" },\n]\n'])
+def test_inline_roster_adds_the_discovered_bundle_owner(repo: Repo, declaration: str) -> None:
+    _workspace(repo)
+    repo.write(_CONFIG, declaration)
+    repo.commit()
+    assert node_output_evidence.write(repo.root) == [_CONFIG]
+    assert len(load_state(repo.root).modules) == 2
+    assert next(m for m in load_state(repo.root).modules if m.path == "frontend").build == _OUTPUT
+    assert node_output_evidence.write(repo.root) == []
 
 
 @pytest.mark.parametrize("negation", ["!backend/static", "!!backend/static/**", "!backend/static/app", None])
@@ -198,3 +266,13 @@ def test_member_adoption_updates_its_inherited_biome_config(repo: Repo) -> None:
     includes = strings(as_table(read_jsonc(repo.root / "biome.json").get("files")).get("includes"))
     assert f"!!{_OUTPUT}/**" in includes
     assert "!backend/static" not in includes
+
+
+def test_explicit_build_check_proves_a_bundle_with_a_fingerprint_file(repo: Repo) -> None:
+    _workspace(repo)
+    repo.write(_CONFIG, '[[module]]\npath="frontend"\nstack="node"\nbuild="backend/static/app"\n')
+    repo.write(f"{_OUTPUT}/BUILD", "abcd  src/main.ts\n")
+    repo.commit()
+    assert _OUTPUT in code_files.built(repo.root)
+    repo.write(f"{_OUTPUT}/source.py", "x = 1\n")
+    assert _OUTPUT not in code_files.built(repo.root)

@@ -9,11 +9,14 @@ from datetime import date
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint.design_rules import design_ast, node_design
+from blueprint.stacks.node import gate_js, node_lint
+from blueprint.stacks.node.design_rules import design_ast, node_design
+from blueprint.stacks.node.design_rules.node_sources import Sources
+from blueprint.stacks.node.testing import node_workspace
 from blueprint.testing import run_exception_cli
 from stream_proc.testing import popen_from_run
 
-from blueprint import findings, findings_baseline, floor, gate_js, init, node_lint
+from blueprint import findings, findings_baseline, floor, init
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
@@ -23,6 +26,18 @@ if TYPE_CHECKING:
 
 _RULE = "node-env-outside-settings"
 _READ = "export const secret = process.env.SECRET;\n"
+
+
+def test_design_ownership_retains_manifestless_parts(repo: Repo) -> None:
+    node_workspace(repo)
+    repo.declare_module("shipped")
+    repo.write("shipped/main.js", "export {};\n")
+    paths = ["frontend/e2e/src/value.ts", "shipped/main.js"]
+    sources = Sources(repo.root, paths, ())
+    assert {path: owner.root if owner else None for path, owner in sources.owners.items()} == {
+        "frontend/e2e/src/value.ts": "frontend/e2e",
+        "shipped/main.js": "shipped",
+    }
 
 
 @pytest.mark.parametrize("suffix", ["ts", "tsx", "mjs"])

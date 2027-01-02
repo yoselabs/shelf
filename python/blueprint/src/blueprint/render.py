@@ -16,14 +16,13 @@ from blueprint import (
     floor,
     gate_graph,
     gate_inputs,
-    gate_js,
     gate_member,
     gate_py,
     guards_gate,
     image_delivery,
     images_gate,
     module_parts,
-    node_gate,
+    module_paths,
     own_recipes,
     parts_folder,
     python_gate,
@@ -41,6 +40,7 @@ from blueprint.gate_graph import JUSTFILES
 from blueprint.gate_step import Part, Step
 from blueprint.model import walk_cache
 from blueprint.profile import detect_stacks, load_state, python_stack_folder
+from blueprint.stacks.node import gate_js, metadata, node_gate
 from blueprint.tools import importlinter as importlinter_tool
 
 FOLDER = parts_folder.FOLDER
@@ -218,7 +218,12 @@ def _parts(repo: Path, *, pyproject_text: str | None) -> dict[str, str]:
     ):
         rendered[INPUTS_PART] = inputs
     for name, _ in stacks:
-        text = shell_tests.template(repo, name, (_TEMPLATES / f"{name}.just").read_text(), load_state(repo).skip)
+        text = shell_tests.template(
+            repo,
+            name,
+            ((metadata.TEMPLATES if name == "js" else _TEMPLATES) / f"{name}.just").read_text(),
+            load_state(repo).skip,
+        )
         text = gate_py.python_template(text, repo / py_folder)
         rendered[f"{FOLDER}/{name}.just"] = text + (
             "\n" + (_TEMPLATES / "python_arch.just").read_text() if name == "python" and arch else ""
@@ -264,7 +269,11 @@ def _import_contracts(repo: Path, *, pyproject_text: str | None = None) -> bool:
 
 
 def _release_gate(repo: Path, settings: config.GateConfig) -> bool:
-    return settings.release_gate or "check-all" in _referenced_recipes(own_recipes.own_recipe_text_with_modules(repo))
+    return (
+        bool(code_files.listed(repo, code_files.NODE))
+        or settings.release_gate
+        or "check-all" in own_recipes.references(own_recipes.own_recipe_text_with_modules(repo))
+    )
 
 
 def _without_release_recipes(repo: Path, rendered: dict[str, str], steps: list[str]) -> dict[str, str]:
@@ -282,25 +291,19 @@ def _without_release_recipes(repo: Path, rendered: dict[str, str], steps: list[s
     }
     blocks = {path: text.split("\n\n") for path, text in rendered.items()}
     recipe = re.compile(r"(?m)^([\w-]+)(?:\s+[^\n:]*)?:")
-    references = set(steps) | _referenced_recipes(own_recipes.own_recipe_text_with_modules(repo))
+    references = set(steps) | own_recipes.references(own_recipes.own_recipe_text_with_modules(repo))
     for groups in blocks.values():
-        references |= _referenced_recipes("\n".join(b for b in groups if not (m := recipe.search(b)) or m[1] not in optional))
+        references |= own_recipes.references("\n".join(b for b in groups if not (m := recipe.search(b)) or m[1] not in optional))
     retained: set[str] = set()
     while found := (optional - retained - {"check-all"}) & references:
         retained |= found
         added = "\n".join(b for groups in blocks.values() for b in groups if (m := recipe.search(b)) and m[1] in found)
-        references |= _referenced_recipes(added)
+        references |= own_recipes.references(added)
     kept = {
         path: "\n\n".join(b for b in groups if not (m := recipe.search(b)) or m[1] not in optional - retained)
         for path, groups in blocks.items()
     }
     return {path: text.rstrip("\n") + "\n" if rendered[path].endswith("\n") else text for path, text in kept.items()}
-
-
-def _referenced_recipes(text: str) -> set[str]:
-    headers = re.findall(r"(?m)^[\w-]+(?:[^\n:]*)?:([^\n]*)", text)
-    calls = re.findall(r"(?:\bjust\s+|{{\s*just_executable\(\)\s*}}\s+)([^\n]*)", text)
-    return set(re.findall(r"[\w-]+", " ".join([*headers, *calls])))
 
 
 def _justfile(repo: Path) -> Path:
@@ -334,7 +337,7 @@ def _preflighted(repo: Path, rendered: dict[str, str]) -> None:
     for stale in rendered_header.stale_parts(rendered, _present(repo)):
         agents_docs.require_removable(repo, stale)
     for folder in module_parts.own_folders(repo):
-        name = node_gate.module_justfile(folder)
+        name = module_paths.module_justfile(folder)
         if not (repo / name).exists():
             agents_docs.require_writable(repo, name)
     justfile = _justfile(repo)
@@ -360,9 +363,9 @@ def write(repo: Path, taken: frozenset[str] = frozenset()) -> list[str]:
         (repo / stale).unlink()
         changed.append(f"{stale} (removed)")
     changed.extend(
-        node_gate.module_justfile(folder)
+        module_paths.module_justfile(folder)
         for folder in module_parts.own_folders(repo)
-        if module_parts.create_once(repo / node_gate.module_justfile(folder), f"{node_gate.module_import(folder)}\n")
+        if module_parts.create_once(repo / module_paths.module_justfile(folder), f"{module_paths.module_import(folder)}\n")
         is module_parts.Made.CREATED
     )
     justfile = _justfile(repo)
@@ -421,11 +424,11 @@ def _drift(repo: Path, rendered: dict[str, str] | None) -> list[str]:
         if render_imports.statement(name) not in text
     ]
     for folder in module_parts.own_folders(repo):
-        own = repo / node_gate.module_justfile(folder)
+        own = repo / module_paths.module_justfile(folder)
         if not own.is_file():
-            found.append(f"  {node_gate.module_justfile(folder)}: missing (`blueprint gate render` creates it)")
-        elif node_gate.module_import(folder) not in own.read_text():
-            found.append(f"  {node_gate.module_justfile(folder)}: does not `{node_gate.module_import(folder)}`")
+            found.append(f"  {module_paths.module_justfile(folder)}: missing (`blueprint gate render` creates it)")
+        elif module_paths.module_import(folder) not in own.read_text():
+            found.append(f"  {module_paths.module_justfile(folder)}: does not `{module_paths.module_import(folder)}`")
     if render_imports.SETTING not in text:
         found.append(f"  {justfile.name}: does not `{render_imports.SETTING}` (a recipe of its own could not replace a base one)")
     return found

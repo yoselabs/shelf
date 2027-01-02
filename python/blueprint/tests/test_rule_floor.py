@@ -9,9 +9,10 @@ from typing import TYPE_CHECKING
 
 import pytest
 from blueprint.profile import detect, load_state
+from blueprint.stacks.node import gate_js, node_lint
 from blueprint.testing import run_cli
 
-from blueprint import findings_baseline, floor, gate_js, grants, node_lint, setting_scan, toolchain
+from blueprint import findings_baseline, floor, grants, setting_scan, toolchain
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo

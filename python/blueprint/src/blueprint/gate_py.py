@@ -16,9 +16,9 @@ from blueprint.model import Finding, FixedBy, as_list, failing, toml_table
 from blueprint.model_walk import repository_root
 from blueprint.profile import load_state, python_stack_folder
 from blueprint.projects import python_members, python_tool_only, roots
+from blueprint.stacks.node.tools import node_commands
 from blueprint.tools import codespell as codespell_tool
 from blueprint.tools import mise as mise_tool
-from blueprint.tools import node_commands
 from blueprint.tools import uv as uv_tool
 from blueprint.tools.ruff import FILES as RUFF_FILES
 

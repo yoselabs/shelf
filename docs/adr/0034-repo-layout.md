@@ -1,11 +1,11 @@
 ---
 id: 0034
 title: Repo layout follows manifest roots and gate coverage
-statement: Manifests define roots; a workspace and its listed members form one root per language; placement is advice and every root must be checked by the gate; the stack contract is a committed file.
+statement: Manifests define roots; a Python workspace is one root; each Node part owns its files and owes its checks; every root is checked by the gate; the stack contract is a committed file.
 concerns: [gate, packaging]
 status: accepted
 decided_by: owner
-updated: 2026-12-30
+updated: 2027-01-02
 distilled_into: docs/agents/architecture.md — Repo layout; blueprint audit row layout.stacks-in-own-folders and per-stack-root gate render
 ---
 
@@ -23,6 +23,8 @@ Owner decision 2026-11-28 (bead shelf-e722; a2kay is the first repo to move).
 - **The contract between stacks is a committed file** (an `[[edge]]` `via`), never a package both import.
 - **Blueprint** runs Python steps per root, in that root's folder and environment. Additional roots have distinct recipes, input scopes and test receipts. Existing single-root gate renders stay byte-identical. A shape the gate cannot cover fails `layout.stacks-in-own-folders`: a Node root without its own or a workspace lock file, a lone Python root deeper than one folder, inferred undeclared Python workspaces, workspace members or test paths omitted by the adapter, and languages without a rendered gate. Standalone Node roots are each gated; join them in a workspace when they share code; move an undetected lone Python root to a detectable location; declare Python workspaces explicitly.
 - A "code base" is a language-family stack (the `family` of its profile) except `node-tooling`, which is a tool.
+- **A part owns its files, and several parts may share one verdict.** Each Node part owes lint, types, tests, a coverage minimum, architecture and unused-code checks. Shared settings and complete dependency graphs preserve cross-part context; findings belong to the deepest owning part.
+- A declared Node part with no `package.json` in its folder or any ancestor inside the repo is an **embedded-script part**. It owes one embedded-script-lint obligation instead of the six Node obligations: `check` reaches `js-lint`, `check-all` reaches `js-lint-all` with all files selected, and that existing linter covers the part's files. Missing execution or coverage is red under the part's folder. Only a confirmed project and job override makes the obligation not apply. Any owning `package.json`, including an enclosing workspace manifest, makes the part owe all six.
 
 ## Packages, workspaces and commands
 

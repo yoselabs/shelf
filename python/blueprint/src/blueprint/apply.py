@@ -7,11 +7,11 @@ from typing import TYPE_CHECKING
 
 from blueprint import agents_adoption, agents_docs, apply_transaction, code_files, gate_units, install_process, protected, values
 from blueprint.concerns.gate import gate_git
-from blueprint.concerns.node import setup as node_setup
 from blueprint.concerns.tools import banned
 from blueprint.model import REGISTRY, Context, fix_of
 from blueprint.profile import detect, load_state
 from blueprint.runner import run_audit
+from blueprint.stacks.node.concerns import setup as node_setup
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Mapping, Sequence

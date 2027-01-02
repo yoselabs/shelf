@@ -9,15 +9,25 @@ import pytest
 from blueprint.errors import BlueprintError
 from blueprint.model import Verdict
 from blueprint.runner import run
+from blueprint.stacks.node.testing import node_workspace
 from python.blueprint.tests.apply_plan_support import audit_checks, fake_the_cli_tools
 
-from blueprint import adoption_moves, allow_cleanup, apply, hidden_files, status
+from blueprint import adoption_moves, allow_cleanup, apply, hidden_files, hidden_files_fix, status
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
 
 _ROW = "stack.hidden-files"
 _PYPROJECT = '[project]\nname = "x"\nversion = "0"\nrequires-python = ">=3.12"\n'
+
+
+def test_undeclared_nested_part_gets_its_biome_widening(repo: Repo) -> None:
+    node_workspace(repo)
+    repo.write("frontend/e2e/biome.json", '{"files":{"includes":["src/**"]}}')
+    repo.write("frontend/e2e/helpers/run.ts", "export {};\n")
+    edits = hidden_files_fix.edits(repo.root)
+    assert "frontend/e2e/biome.json" in edits
+    assert '"helpers/**"' in edits["frontend/e2e/biome.json"]('{"files":{"includes":["src/**"]}}')
 
 
 pytestmark = pytest.mark.usefixtures("_audit_the_hidden_files_row")

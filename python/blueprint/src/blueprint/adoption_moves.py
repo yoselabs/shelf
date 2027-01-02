@@ -14,13 +14,13 @@ from typing import TYPE_CHECKING
 
 import stream_proc
 
-from blueprint import code_files, comment_ban, comment_sources, config, floor, generated, hidden_files, node_gate, schema_types
+from blueprint import code_files, comment_ban, comment_sources, config, floor, generated, hidden_files, schema_types, stack_descriptions
 from blueprint.config_at import files_under, reaches, read_jsonc
 from blueprint.floor import replaced
 from blueprint.model_walk import as_list, toml_table
 from blueprint.names import canonical_name
-from blueprint.tools import biome as biome_tool
-from blueprint.tools import node_commands
+from blueprint.stacks.node.tools import biome as biome_tool
+from blueprint.stacks.node.tools import node_commands
 
 if TYPE_CHECKING:
     from collections.abc import Iterator, Mapping
@@ -173,6 +173,17 @@ def _read_or_empty(path: Path) -> str:
     return path.read_text(encoding="utf-8") if path.is_file() else ""
 
 
+def _biome_configs(repo: Path) -> set[str]:
+    folders = [part.folder for part in stack_descriptions.parts(repo, node_commands.LANGUAGE)]
+    return {name for folder in folders for name in files_under(repo, folder, biome_tool.FILES)} | {
+        (parent / name).as_posix()
+        for folder in folders
+        for parent in (Path(folder), *Path(folder).parents)
+        for name in biome_tool.FILES
+        if (repo / parent / name).is_file()
+    }
+
+
 def lift_exclusions(repo: Path) -> list[str]:
     allow = (
         toml_table(tomllib.loads((repo / hidden_files.ALLOW_FILE).read_text(encoding="utf-8")), "allow")
@@ -185,15 +196,7 @@ def lift_exclusions(repo: Path) -> list[str]:
         declared = tuple(o.rstrip("/") for g in config.tool(repo)[0].gate.generated for o in g.outputs)
         made = (*made, *declared)
     written = []
-    configs = {name for folder in node_gate.node_folders(repo) for name in files_under(repo, folder, biome_tool.FILES)}
-    configs.update(
-        (parent / name).as_posix()
-        for folder in node_gate.node_folders(repo)
-        for parent in (Path(folder), *Path(folder).parents)
-        for name in biome_tool.FILES
-        if (repo / parent / name).is_file()
-    )
-    for name in sorted(configs):
+    for name in sorted(_biome_configs(repo)):
         if node_commands.MODULES in name.split("/") or floor.under(name, made):
             continue
         path = repo / name

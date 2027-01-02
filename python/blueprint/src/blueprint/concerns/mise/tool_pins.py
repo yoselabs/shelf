@@ -8,11 +8,12 @@ from typing import TYPE_CHECKING
 import child_env
 import stream_proc
 
-from blueprint import code_files, gate_graph, gate_js, hook_config, stack_manifests, versions
+from blueprint import code_files, gate_graph, hook_config, stack_manifests, versions
 from blueprint.concerns.stacks.profile_data import load_profiles
 from blueprint.model import FixedBy, check, failing, not_applicable, not_set_up, passing, toml_table, uses_beads
-from blueprint.tools import biome as biome_tool
-from blueprint.tools import floor_tsc
+from blueprint.stacks.node import gate_js
+from blueprint.stacks.node.tools import biome as biome_tool
+from blueprint.stacks.node.tools import floor_tsc
 from blueprint.tools import mise as mise_tool
 
 if TYPE_CHECKING:

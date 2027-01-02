@@ -12,8 +12,8 @@ from blueprint.model import as_list, toml_table, walk, without_git_location
 from blueprint.model_walk import walk_memo
 from blueprint.project_roots import Manifest, Root, Workspace, grouped
 from blueprint.sample_data import position
+from blueprint.stacks.node.tools import node_commands as node_tool
 from blueprint.tools import languages, pin_project
-from blueprint.tools import node_commands as node_tool
 from blueprint.tools import uv as uv_tool
 
 if TYPE_CHECKING:

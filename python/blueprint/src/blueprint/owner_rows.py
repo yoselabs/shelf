@@ -4,10 +4,10 @@ import shlex
 from datetime import date
 from typing import TYPE_CHECKING
 
-from blueprint import coverage_lint, hidden_files, owner_card
+from blueprint import coverage_lint, hidden_files, owner_card, stack_descriptions
 from blueprint.concerns.layout import structure
+from blueprint.engine import ownership
 from blueprint.model import FixedBy
-from blueprint.profile import load_state
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -44,8 +44,8 @@ def _structure(row: Row, repo: Path, env: Mapping[str, str], today: date) -> Car
 
 
 def _close_edit(repo: Path, hider: hidden_files.Hider) -> str:
-    nodes = [m.path for m in load_state(repo).modules if m.stack == "node" and hider.subject.startswith(f"{m.path}/")]
-    folder = max(nodes, key=len) if nodes else ""
+    holding = ownership.owner(hider.subject, stack_descriptions.parts(repo, "node"))
+    folder = holding.folder if holding and holding.folder != "." else ""
     if hider.kind.startswith("biome"):
         config = next((f"{folder}/{n}" for n in ("biome.jsonc", "biome.json") if (repo / folder / n).is_file()), f"{folder}/biome.json")
         inside = hider.subject.removeprefix(f"{folder}/")

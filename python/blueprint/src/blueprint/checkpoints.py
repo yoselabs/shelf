@@ -4,7 +4,7 @@ import json
 from dataclasses import asdict, dataclass, replace
 from typing import TYPE_CHECKING
 
-from blueprint import concerns
+from blueprint import concerns, stack_descriptions
 from blueprint.concerns.frameworks.framework import FRAMEWORK_DIR
 from blueprint.concerns.stacks.profile_data import PROFILE_DIR, Role, StackProfile, load_profiles
 from blueprint.concerns.stacks.stack import FRAMEWORK_ROLES, ROLES, is_checkpoint, purpose_fact
@@ -68,6 +68,11 @@ def listing(prefix: str = "") -> list[Listed]:
         *_registered(),
         *_profile_rows("stack", PROFILE_DIR, ROLES),
         *_profile_rows("framework", FRAMEWORK_DIR, FRAMEWORK_ROLES),
+        *(
+            Listed(identifier, f"{job}: the part has its owed check", "a part of this stack is detected")
+            for stack in stack_descriptions.descriptions()
+            for job, identifier in stack.obligations.items()
+        ),
     ]
     plugins = load_plugins()
     return sorted(

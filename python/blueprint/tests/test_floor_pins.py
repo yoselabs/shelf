@@ -5,7 +5,7 @@ import tomllib
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint.tools import floor_biome
+from blueprint.stacks.node.tools import floor_biome
 
 from blueprint import floor_pins
 

@@ -5,13 +5,13 @@ import re
 from datetime import date
 from typing import TYPE_CHECKING
 
-from blueprint import hidden_files
+from blueprint import hidden_files, stack_descriptions
 from blueprint.config_at import as_table, files_under, join, norm, read_toml
 from blueprint.exemption import Shape
 from blueprint.model_walk import python_folder
-from blueprint.profile import load_state
-from blueprint.tools import Covered, floor_biome
-from blueprint.tools import biome as biome_tool
+from blueprint.stacks.node.tools import biome as biome_tool
+from blueprint.stacks.node.tools import floor_biome
+from blueprint.tools import Covered
 from blueprint.tools import ruff as ruff_tool
 
 if TYPE_CHECKING:
@@ -26,7 +26,7 @@ _RUFF_FILES = ("pyproject.toml", "ruff.toml", ".ruff.toml")
 
 
 def _node_folders(repo: Path) -> list[str]:
-    return sorted({m.path for m in load_state(repo).modules if m.stack == "node"})
+    return [part.folder for part in stack_descriptions.parts(repo, "node")]
 
 
 def _gap_entry(subject: str, folder: str) -> str:

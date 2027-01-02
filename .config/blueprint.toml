@@ -28,10 +28,10 @@ path = "skills/blueprint"
 stack = "shell"
 
 # The factory's web page and its cubes: one pnpm workspace, built into the factory-ui Python package.
-[[module]]
-path = "typescript"
-stack = "node"
-build = "python/factory-ui/src/factory_ui/page"
+[[gate.generated]]
+name = "factory-ui"
+project = "typescript"
+outputs = ["python/factory-ui/src/factory_ui/page"]
 
 # The one contact between the two: the JSON schemas that the UI's contract types generate, shipped in factory-ui and checked by the server.
 [[edge]]
@@ -212,3 +212,822 @@ decided_by = "owner"
 confirmed_on = 2027-01-01
 said = "yea"
 approved_claim = "d0c83c12db21"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.__main__%20->%20blueprint.stacks.node.coverage_floor_lock"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "2a50ed1be293"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.__main__%20->%20blueprint.stacks.node.gate_js"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "c3abac76f315"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.__main__%20->%20blueprint.stacks.node.node_gate"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "b83ac04b2267"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.__main__%20->%20blueprint.stacks.node.node_lint"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "c1f93bb8e6ac"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.__main__%20->%20blueprint.stacks.node.node_openapi"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "4b96a7dfd2cc"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.adoption_moves%20->%20blueprint.stacks.node.tools.biome"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "01de89a8d795"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.adoption_moves%20->%20blueprint.stacks.node.tools.node_commands"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "069d93fd8760"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.apply%20->%20blueprint.stacks.node.concerns.setup"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "f652fd17f371"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.apply_write%20->%20blueprint.stacks.node.biome_format"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "448f594f1f1b"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.apply_write%20->%20blueprint.stacks.node.design_rules.node_design"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "7c355eb367a5"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.apply_write%20->%20blueprint.stacks.node.tools.biome"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "8244c4638045"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.code_files%20->%20blueprint.stacks.node.node_build_outputs"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "b948738f0eed"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.concerns%20->%20blueprint.stacks.node.metadata"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "36270a146076"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.concerns.gate.gate_clone%20->%20blueprint.stacks.node.node_gate"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "609675148f41"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.concerns.gate.gate_input_names%20->%20blueprint.stacks.node.node_gate"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "90bda792b02d"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.concerns.gate.gate_module_declared%20->%20blueprint.stacks.node.node_build_outputs"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "78c737f35ffe"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.concerns.gate.gate_ratchets%20->%20blueprint.stacks.node.floor.javascript"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "f63f6955c48b"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.concerns.gate.gate_ratchets%20->%20blueprint.stacks.node.node_gate"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "ad77deae7a77"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.concerns.gate.gate_ratchets%20->%20blueprint.stacks.node.tools.biome"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "ee45b269be3e"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.concerns.gate.gate_ratchets%20->%20blueprint.stacks.node.tools.node_commands"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "b3885fc737bd"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.concerns.layout.layout%20->%20blueprint.stacks.node.node_gate"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "f0932b5ec420"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.concerns.layout.one_config%20->%20blueprint.stacks.node.tools.biome"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "af511637ddc9"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.concerns.layout.one_config%20->%20blueprint.stacks.node.tools.typescript"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "9c77513b98a7"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.concerns.layout.stray_tool_config%20->%20blueprint.stacks.node.tools.biome"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "68b61e1e2ef3"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.concerns.layout.stray_tool_config%20->%20blueprint.stacks.node.tools.knip"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "5c46e8388ac9"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.concerns.mise.tool_pins%20->%20blueprint.stacks.node.gate_js"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "4063816f551d"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.concerns.mise.tool_pins%20->%20blueprint.stacks.node.tools.biome"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "df954f724c84"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.concerns.mise.tool_pins%20->%20blueprint.stacks.node.tools.floor_tsc"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "7458b26d8866"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.concerns.stacks.stack%20->%20blueprint.stacks.node.metadata"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "19de5aff65df"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.coverage_lint%20->%20blueprint.stacks.node.node_gate"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "1cba761d6cee"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.coverage_lint%20->%20blueprint.stacks.node.tools.biome"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "f95db8260998"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.escape_ledger%20->%20blueprint.stacks.node.tools.floor_biome"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "593d16b5d591"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.escape_ledger%20->%20blueprint.stacks.node.tools.floor_tsc"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "2cbf3fd71ff0"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.escape_ledger%20->%20blueprint.stacks.node.typescript_programs"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "617e78b45fd1"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.findings%20->%20blueprint.stacks.node.node_coverage"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "fff702a21700"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.findings%20->%20blueprint.stacks.node.tools.floor_biome"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "46e434452beb"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.findings%20->%20blueprint.stacks.node.tools.floor_tsc"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "d3c4671e5061"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.findings_baseline%20->%20blueprint.stacks.node.gate_js"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "ae1ba17e9178"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.findings_baseline%20->%20blueprint.stacks.node.node_gate"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "fba2c3714d40"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.findings_baseline%20->%20blueprint.stacks.node.node_lint"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "6ee934db3d49"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.findings_baseline%20->%20blueprint.stacks.node.tools.typescript"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "a6ad50cdff3d"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.fixes.banned_tools%20->%20blueprint.stacks.node.tools.biome"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "82e3abcaca19"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.floor%20->%20blueprint.stacks.node.floor.javascript"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "18eb63881920"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.floor.adopt%20->%20blueprint.stacks.node.floor.javascript"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "d614463ca465"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.floor.adopt%20->%20blueprint.stacks.node.tools.floor_biome"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "77ee4ad3010e"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.floor.adopt%20->%20blueprint.stacks.node.tools.floor_tsc"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "26f6ed7d74bd"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.floor.judge%20->%20blueprint.stacks.node.tools.floor_biome"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "13e87b76afda"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.floor.replaced%20->%20blueprint.stacks.node.tools.floor_biome"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "e2f261884652"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.floor.replaced%20->%20blueprint.stacks.node.tools.floor_tsc"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "e5a0c599e3ae"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.floor_adoption%20->%20blueprint.stacks.node.coverage_floor_lock"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "1085efb6cb8c"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.floor_adoption%20->%20blueprint.stacks.node.coverage_floors"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "7e3bd40b2d54"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.floor_adoption%20->%20blueprint.stacks.node.discovery"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "b2e38a678258"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.floor_adoption%20->%20blueprint.stacks.node.floor.javascript"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "5514988def6e"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.floor_adoption%20->%20blueprint.stacks.node.gate_js"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "297a535e747b"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.floor_adoption%20->%20blueprint.stacks.node.node_coverage"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "6a02cf7f47f2"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.floor_adoption%20->%20blueprint.stacks.node.node_gate"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "2ed557425257"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.floor_adoption%20->%20blueprint.stacks.node.node_lint"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "d6d618df2203"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.floor_adoption%20->%20blueprint.stacks.node.tools.biome"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "f6ee0e3fc8fb"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.floor_adoption%20->%20blueprint.stacks.node.tools.node_commands"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "2c8a5ed08e31"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.floor_pins%20->%20blueprint.stacks.node.tools.biome"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "9aa44868afed"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.floor_pins%20->%20blueprint.stacks.node.tools.floor_biome"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "5b543a2fcf0a"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.floor_pins%20->%20blueprint.stacks.node.tools.floor_tsc"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "f7a52f000c38"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.floor_pins%20->%20blueprint.stacks.node.tools.node_commands"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "fa5e5452a841"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.gate_dependencies%20->%20blueprint.stacks.node.concerns.setup"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "aea2818a30b5"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.gate_dependencies%20->%20blueprint.stacks.node.tools.node_dependencies"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "ef110acc35aa"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.gate_py%20->%20blueprint.stacks.node.tools.node_commands"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "a82b70906012"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.hidden_files%20->%20blueprint.stacks.node.node_build_outputs"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "79618f9ad31d"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.hidden_files%20->%20blueprint.stacks.node.tools.typescript_config"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "ed77ba9387ad"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.hidden_files%20->%20blueprint.stacks.node.typescript_programs"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "d276933ef99c"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.hidden_files_fix%20->%20blueprint.stacks.node.tools.biome"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "a345f351922f"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.hidden_files_fix%20->%20blueprint.stacks.node.tools.floor_biome"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "f010ad0be808"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.hook_proposal%20->%20blueprint.stacks.node.concerns.biome_hook"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "7ddcd254bc9d"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.init%20->%20blueprint.stacks.node.concerns.setup"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "f89989c53b5a"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.init%20->%20blueprint.stacks.node.design_rules.node_design"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "21893fcd39d4"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.init%20->%20blueprint.stacks.node.node_gate"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "6ac9005d521c"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.init%20->%20blueprint.stacks.node.node_output_evidence"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "4850d60645a3"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.module_parts%20->%20blueprint.stacks.node.node_gate"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "bde7127622b5"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.node_test%20->%20blueprint.stacks.node.cli_vitest"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "b38ee470ff34"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.node_test%20->%20blueprint.stacks.node.vitest_scope"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "abe4e8f31e36"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.profile%20->%20blueprint.stacks.node.tools.node_commands"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "531d9ba5a98b"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.projects%20->%20blueprint.stacks.node.tools.node_commands"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "7e5034e5b78b"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.render%20->%20blueprint.stacks.node.gate_js"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "d33e758c5fa0"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.render%20->%20blueprint.stacks.node.metadata"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "a4446010e39c"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.render%20->%20blueprint.stacks.node.node_gate"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "b60492b92cfa"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.setting_scan%20->%20blueprint.stacks.node.tools.floor_biome"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "269b7a04f68c"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.stack_manifests%20->%20blueprint.stacks.node.discovery"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "d23276e687e9"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.status%20->%20blueprint.stacks.node.node_output_evidence"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "f82b2c73a46c"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.tools%20->%20blueprint.stacks.node.tools.biome"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "7222fdb69227"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.tools%20->%20blueprint.stacks.node.tools.typescript"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "ed38ce29e91e"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.tools.pin_project%20->%20blueprint.stacks.node.tools.node_commands"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "a31d8cbabd71"
+[["approval"]]
+rule = "setting:importlinter.ignore-imports=blueprint.workspace_init%20->%20blueprint.stacks.node.node_gate"
+file = "python/pyproject.toml"
+count = 1
+reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
+decided_by = "owner"
+confirmed_on = 2027-01-02
+said = "go"
+approved_claim = "9c4b7ea726d7"

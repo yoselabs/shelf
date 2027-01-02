@@ -9,8 +9,10 @@ from typing import TYPE_CHECKING
 
 import stream_proc
 
-from blueprint import approvals, code_files, comment_sources, escape_ledger, escape_scan, floor, node_coverage, toolchain
-from blueprint.tools import floor_biome, floor_pyrefly, floor_ruff, floor_tsc
+from blueprint import approvals, code_files, comment_sources, escape_ledger, escape_scan, floor, toolchain
+from blueprint.stacks.node import node_coverage
+from blueprint.stacks.node.tools import floor_biome, floor_tsc
+from blueprint.tools import floor_pyrefly, floor_ruff
 from blueprint.tools import ruff as ruff_tool
 
 if TYPE_CHECKING:
@@ -105,15 +107,24 @@ def merged(tool: str, reports: list[Found]) -> Found:
     )
 
 
-def ruff(repo: Path, folder: Path, targets: list[str]) -> Found:
+def ruff(
+    repo: Path,
+    folder: Path,
+    targets: list[str],
+    *,
+    rules: tuple[str, ...] = (),
+    execute: Callable[[Path, list[str]], subprocess.CompletedProcess[str]] = run_tool,
+) -> Found:
     targets = code_files.authored(targets, folder)
+    if not targets:
+        return Found(RUFF, {})
+    groups = [targets] if rules else ruff_tool.groups(repo, folder, targets)
     argv = [*toolchain.for_stack(floor_ruff.STACK).argv(RUFF, folder), "check", "--no-fix", "--no-force-exclude", "--output-format", "json"]
+    if rules:
+        argv += ["--select", ",".join(rules), "--config", "lint.extend-select=[]"]
     return merged(
         RUFF,
-        [
-            read_report(RUFF, repo, folder, run_tool(folder, [*argv, *group]), ruff_rows)
-            for group in ruff_tool.groups(repo, folder, targets)
-        ],
+        [read_report(RUFF, repo, folder, execute(folder, [*argv, *group]), ruff_rows) for group in groups],
     )
 
 

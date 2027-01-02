@@ -4,12 +4,87 @@ import json
 from typing import TYPE_CHECKING
 
 import pytest
-from blueprint.engine.ownership import Part, manifests, owned, owner, parts
+from blueprint.engine.ownership import Part, manifests, owned, owner, owner_from, parts, parts_from
+from blueprint.engine.ownership import roots as ownership_roots
 from blueprint.model_walk import walk_cache
 from blueprint.projects import PROJECT_FILES, discover, fixture_roots, roots, workspaces
+from blueprint.stacks.node.discovery import PROJECT_FILE, workspace_from
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
+
+
+def test_historical_discovery_matches_live_discovery(repo: Repo) -> None:
+    files = {
+        "pnpm-workspace.yaml": "packages: [frontend, frontend/e2e, 'apps/*', '!apps/excluded']\n",
+        "frontend/package.json": '{"name":"frontend"}',
+        "frontend/e2e/package.json": '{"name":"e2e"}',
+        "apps/excluded/package.json": '{"name":"excluded"}',
+    }
+    for path, text in files.items():
+        repo.write(path, text)
+    historical = parts_from(tuple(files), files.get, (PROJECT_FILE,), workspace_from)
+    live = parts(repo.root, (PROJECT_FILE,), lambda folder: workspace_from(folder.relative_to(repo.root).as_posix(), files.get))
+    assert (
+        historical
+        == live
+        == (
+            Part("apps/excluded", "node", ""),
+            Part("frontend", "node", "."),
+            Part("frontend/e2e", "node", "."),
+        )
+    )
+    assert owned(live[1], ("frontend/a.ts", "frontend/e2e/b.ts"), live) == ("frontend/a.ts",)
+
+
+def test_nested_and_excluded_members_retain_ownership(repo: Repo) -> None:
+    repo.write("pnpm-workspace.yaml", "packages: [frontend, frontend/e2e, 'apps/*', '!apps/excluded']\n")
+    for folder in ("frontend", "frontend/e2e", "apps/excluded"):
+        repo.write(f"{folder}/package.json", '{"name":"app"}')
+    found = ownership_roots(repo.root, (PROJECT_FILE,), workspaces)
+    assert [(r.folder, r.members, r.workspace, r.unlisted_in) for r in found] == [
+        (".", ("frontend", "frontend/e2e"), True, ""),
+        ("apps/excluded", (), False, "."),
+    ]
+
+
+@pytest.mark.parametrize("package", ['{"dependencies":{"react":"1"}}', '{"scripts":{"start":"node src/app.js"}}'])
+def test_nameless_runtime_manifests_are_node_parts(repo: Repo, package: str) -> None:
+    repo.write("web/package.json", package)
+    assert parts(repo.root, (PROJECT_FILE,), workspaces) == (Part("web", "node", ""),)
+
+
+def test_settings_only_manifests_stay_out_of_the_node_parts(repo: Repo) -> None:
+    repo.write("package.json", '{"private":true,"devDependencies":{"vitest":"1"}}')
+    repo.write("vitest.config.ts", "export default {};")
+    assert parts(repo.root, (PROJECT_FILE,), workspaces) == ()
+
+
+def test_node_samples_below_other_stacks_are_not_parts(repo: Repo) -> None:
+    repo.write("python/pyproject.toml", '[project]\nname="python"\n')
+    repo.write("python/tests/fixtures/sample/package.json", '{"name":"sample"}')
+    assert parts(repo.root, (PROJECT_FILE,), workspaces) == ()
+
+
+def test_declared_fallback_keeps_manifestless_parts_and_deduplicates_discovered_parts(repo: Repo) -> None:
+    repo.write("frontend/package.json", '{"name":"frontend"}')
+    fallback = (Part("frontend", "node", "old"), Part("python/static-kit", "node", ""))
+    assert parts(repo.root, PROJECT_FILES, workspaces, declared=fallback) == (
+        Part("frontend", "node", ""),
+        Part("python/static-kit", "node", ""),
+    )
+
+
+def test_python_discovery_is_unchanged(repo: Repo) -> None:
+    repo.write("pyproject.toml", '[tool.uv.workspace]\nmembers=["packages/*"]\n')
+    repo.write("packages/member/pyproject.toml", '[project]\nname="member"\n')
+    repo.write("a/b/c/d/pyproject.toml", '[project]\nname="deep"\n')
+    assert [(root.folder, root.members) for root in roots(repo.root)] == [(".", ("packages/member",)), ("a/b/c/d", ())]
+    assert [(p.folder, p.workspace) for p in discover(repo.root)] == [(".", ""), ("packages/member", ".")]
+    assert parts(repo.root, PROJECT_FILES, workspaces) == (
+        Part("a/b/c/d", "python", ""),
+        Part("packages/member", "python", "."),
+    )
 
 
 @pytest.mark.parametrize("filename", ["package.json", "pyproject.toml"])
@@ -136,3 +211,40 @@ def test_legacy_projects_still_filter_folders_before_parsing_and_keep_the_depth_
     assert [root.folder for root in roots(repo.root)] == ["a/b/c/d"]
     assert discover(repo.root) == ()
     assert fixture_roots(repo.root) == ()
+
+
+def test_owner_lookup_cost_depends_on_depth_not_part_count() -> None:
+    indexed = {f"part{i}": Part(f"part{i}", "node", "") for i in range(1000)}
+    calls: list[str] = []
+
+    def lookup(folder: str) -> Part | None:
+        calls.append(folder)
+        return indexed.get(folder)
+
+    for i in range(300):
+        assert owner_from(f"part7/src/generated/file{i}.ts", lookup) == indexed["part7"]
+    assert len(calls) == 1200
+
+
+@pytest.mark.parametrize("path", ["outer/../file.ts", "./outer//file.ts", "outer/./file.ts"])
+def test_owner_preserves_lexical_path_ownership(path: str) -> None:
+    parent = Part("outer", "node", "")
+    assert owner(path, (Part(".", "node", ""), parent)) == parent
+
+
+def test_part_discovery_memo_expires_with_the_walk_snapshot(repo: Repo) -> None:
+    repo.write("first/package.json", '{"name":"first"}')
+    with walk_cache():
+        first = parts(repo.root, (PROJECT_FILE,), workspaces)
+        assert parts(repo.root, (PROJECT_FILE,), workspaces) is first
+    repo.write("second/package.json", '{"name":"second"}')
+    with walk_cache():
+        assert [part.folder for part in parts(repo.root, (PROJECT_FILE,), workspaces)] == ["first", "second"]
+
+
+@pytest.mark.parametrize("folder", ["./outer/", "outer//", "/outer/", "//outer/"])
+def test_owner_normalizes_part_folders_once(folder: str) -> None:
+    part = Part(folder, "node", "")
+    path = f"{folder}file.ts"
+    assert owner(path, (part,)) == part
+    assert owned(part, (path,), (part,)) == (path,)

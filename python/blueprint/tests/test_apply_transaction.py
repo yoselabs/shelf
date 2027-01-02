@@ -79,13 +79,24 @@ def test_apply_repairs_input_names_after_replacing_the_rendered_step_names(repo:
     inputs = tomllib.loads((repo.root / ".config/gate-inputs.toml").read_text())
     assert inputs == {"frontend::test": ["contract/*"]}
     calls: list[list[str]] = []
+
+    def execute(command: list[str], where: Path) -> int:
+        config = where / command[command.index("--config") + 1]
+        assert where == repo.root / "frontend"
+        assert config.is_file()
+        script = f"import config from {json.dumps(config.as_uri())}; process.stdout.write(JSON.stringify((await config({{}})).root));"
+        loaded = subprocess.run(["node", "--input-type=module", "-e", script], cwd=where, capture_output=True, text=True, check=True)
+        assert json.loads(loaded.stdout) == str(where)
+        calls.append([*command[: command.index("--config")], *command[command.index("--config") + 2 :]])
+        return 7
+
     code = node_test.run(
         repo.root,
         "frontend",
         coverage=True,
         whole=False,
         changed=["contract/api.json"],
-        execute=lambda command, _where: calls.append(command) or 7,
+        execute=execute,
     )
     assert code == 7
     assert calls == [["pnpm", "exec", "vitest", "run", "--coverage", "--passWithNoTests"]]

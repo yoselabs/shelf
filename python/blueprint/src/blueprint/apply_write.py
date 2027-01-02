@@ -11,7 +11,6 @@ from blueprint import (
     allow_cleanup,
     apply_transaction,
     approvals,
-    biome_format,
     compose_pins,
     coverage_lint,
     escape_ledger,
@@ -36,10 +35,11 @@ from blueprint import (
 from blueprint import apply as row_fixes
 from blueprint.concerns.gate import gate_input_names
 from blueprint.concerns.stacks import shelf_renamed_imports
-from blueprint.design_rules import node_design
 from blueprint.errors import BlueprintError
+from blueprint.stacks.node import biome_format
+from blueprint.stacks.node.design_rules import node_design
+from blueprint.stacks.node.tools import biome as biome_tool
 from blueprint.tools import Covered
-from blueprint.tools import biome as biome_tool
 
 if TYPE_CHECKING:
     from collections.abc import Callable, Iterable, Mapping
@@ -110,6 +110,10 @@ def _write_stages(
             return moved
         said.append(migrated.getvalue())
         published = True
+    with progress.stage("install Node configuration loaders", err, ledger):
+        if error := floor_adoption.install_configuration_loaders(repo):
+            said.append(error + "\n")
+            return 1
     with progress.stage("write files", err, ledger):
         written = init.write_plan(repo, env, taken, None)
     noted.mark("init.write-files")

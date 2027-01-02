@@ -1,0 +1,278 @@
+from __future__ import annotations
+
+import json
+import shutil
+import subprocess
+import sys
+from datetime import date
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+import pytest
+from blueprint.part_checks import report
+from blueprint.stacks.node import coverage_floor_lock, coverage_floors
+from blueprint.stacks.node.testing import node_workspace
+from python.blueprint.tests.apply_plan_support import fake_the_cli_tools
+
+from blueprint import __main__, findings, floor_adoption, node_test, ratchet, render, shelf_sources, status
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
+
+    from blueprint.testing import Repo
+
+
+def _vitest(figure: float) -> Callable[[list[str], Path], int]:
+    def execute(argv: list[str], cwd: Path) -> int:
+        for argument in argv:
+            if argument.startswith("--outputFile.json="):
+                Path(argument.partition("=")[2]).write_text('{"numPassedTests":1,"numFailedTests":0}', encoding="utf-8")
+        for argument in argv:
+            if argument.startswith("--coverage.reportsDirectory="):
+                folder = Path(argument.partition("=")[2])
+                folder.mkdir(parents=True, exist_ok=True)
+                (folder / "coverage-summary.json").write_text(
+                    json.dumps({"total": {metric: {"pct": figure} for metric in ("lines", "branches", "functions", "statements")}})
+                )
+        thresholds = [float(argument.partition("=")[2]) for argument in argv if argument.startswith("--coverage.thresholds.")]
+        return int(any(figure < threshold for threshold in thresholds))
+
+    return execute
+
+
+def test_node_test_entrypoint_starts_in_a_fresh_process() -> None:
+    result = subprocess.run([sys.executable, "-I", "-m", "blueprint.node_test", "--help"], capture_output=True, text=True, check=False)
+    assert result.returncode == 0, result.stderr
+
+
+def test_an_unrecorded_part_owes_every_resolved_minimum(repo: Repo) -> None:
+    node_workspace(repo)
+    assert node_test.run(repo.root, "backend", coverage=True, whole=True, changed=None, execute=_vitest(90)) == 1
+
+
+def _install_vitest(repo: Repo, monkeypatch: pytest.MonkeyPatch, failing: str = "") -> None:
+    tool = repo.bin_dir / "pnpm"
+    tool.write_text(
+        f"#!{sys.executable}\n"
+        "import json, pathlib, sys\n"
+        "if 'biome' in sys.argv: print('{\"diagnostics\":[]}'); sys.exit(0)\n"
+        "if 'vitest' not in sys.argv: sys.exit(0)\n"
+        f"if pathlib.Path.cwd().name == {failing!r}: sys.exit(1)\n"
+        "for argument in sys.argv[1:]:\n"
+        "    if argument.startswith('--outputFile.json='):\n"
+        "        counts = {'numPassedTests':1,'numFailedTests':0}\n"
+        "        pathlib.Path(argument.partition('=')[2]).write_text(json.dumps(counts),encoding='utf-8')\n"
+        "    if argument.startswith('--coverage.reportsDirectory='):\n"
+        "        folder = pathlib.Path(argument.partition('=')[2])\n"
+        "        folder.mkdir(parents=True, exist_ok=True)\n"
+        "        total = {metric:{'pct':50} for metric in ('lines','branches','functions','statements')}\n"
+        "        (folder/'coverage-summary.json').write_text(json.dumps({'total':total}),encoding='utf-8')\n",
+        encoding="utf-8",
+    )
+    tool.chmod(0o755)
+    monkeypatch.setenv("PATH", repo.env["PATH"])
+
+
+def test_existing_ratchet_command_locks_coverage(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    node_workspace(repo)
+    _install_vitest(repo, monkeypatch)
+    assert __main__.main(["gate", "ratchet", "--repo", str(repo.root), "--lock"]) == 0
+    assert coverage_floors.thresholds(repo.root, "backend", {"lines": 91}) == {"lines": 50}
+
+
+def test_locked_floor_holds_and_can_only_rise(repo: Repo) -> None:
+    node_workspace(repo)
+    assert coverage_floor_lock.lock(repo.root, execute=_vitest(50)) == 0
+    assert node_test.run(repo.root, "backend", coverage=True, whole=True, changed=None, execute=_vitest(50)) == 0
+    assert node_test.run(repo.root, "backend", coverage=True, whole=True, changed=None, execute=_vitest(49)) == 1
+    assert coverage_floor_lock.lock(repo.root, execute=_vitest(60)) == 0
+    assert coverage_floors.thresholds(repo.root, "backend", {"lines": 91}) == {"lines": 60}
+    assert coverage_floor_lock.lock(repo.root, execute=_vitest(100)) == 0
+    loaded = ratchet.load(repo.root)
+    assert isinstance(loaded, dict)
+    assert coverage_floors.ROW not in loaded
+    assert coverage_floor_lock.lock(repo.root, execute=_vitest(50)) == 1
+
+
+@pytest.mark.parametrize("alteration", ["lowered", "invented"])
+def test_hand_written_or_lowered_floors_are_refused(repo: Repo, alteration: str) -> None:
+    node_workspace(repo)
+    assert coverage_floor_lock.lock(repo.root, execute=_vitest(50)) == 0
+    path = repo.root / ratchet.RECORD
+    data = json.loads(path.read_text(encoding="utf-8"))
+    values = data[coverage_floors.ROW]
+    values["backend::lines" if alteration == "lowered" else "invented::lines"] = 6000
+    path.write_text(json.dumps(data), encoding="utf-8")
+    assert node_test.run(repo.root, "backend", coverage=True, whole=True, changed=None, execute=_vitest(100)) == 1
+    assert coverage_floor_lock.lock(repo.root, execute=_vitest(50)) == 1
+
+
+def test_a_floor_cannot_be_lowered_against_the_base_even_with_a_generated_receipt(repo: Repo) -> None:
+    node_workspace(repo)
+    assert coverage_floor_lock.lock(repo.root, execute=_vitest(50)) == 0
+    base = (repo.root / ratchet.RECORD).read_text(encoding="utf-8")
+    repo.commit()
+    repo.git("checkout", "-qb", "coverage")
+    data = json.loads(base)
+    data[coverage_floors.ROW]["backend::lines"] += 100
+    repo.write(ratchet.RECORD, json.dumps(data))
+    coverage_floors.receipt(repo.root)
+    assert "base allows" in coverage_floors.problem(repo.root)
+
+
+def test_improved_coverage_is_advisory_until_locked(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+    node_workspace(repo)
+    assert coverage_floor_lock.lock(repo.root, execute=_vitest(50)) == 0
+    assert node_test.run(repo.root, "backend", coverage=True, whole=True, changed=None, execute=_vitest(60)) == 0
+    assert "floor can rise" in capsys.readouterr().out
+    assert coverage_floors.thresholds(repo.root, "backend", {"lines": 91}) == {"lines": 50}
+
+
+def test_generated_floor_proof_survives_a_cold_checkout(repo: Repo) -> None:
+    node_workspace(repo)
+    assert coverage_floor_lock.lock(repo.root, execute=_vitest(50)) == 0
+    shutil.rmtree(repo.root / ".cache")
+    assert node_test.run(repo.root, "backend", coverage=True, whole=True, changed=None, execute=_vitest(50)) == 0
+
+
+def test_partial_runs_do_not_judge_coverage_or_its_record(repo: Repo) -> None:
+    node_workspace(repo)
+    repo.write(ratchet.RECORD, json.dumps({coverage_floors.ROW: {"backend::lines": 9900}}))
+    assert node_test.run(repo.root, "backend", coverage=True, whole=False, changed=["backend/src/value.ts"], execute=_vitest(0)) == 0
+
+
+@pytest.mark.parametrize(("workspace", "child", "expected"), [(90, 50, (1, 0)), (100, 49, (0, 1))])
+def test_workspace_minimum_and_part_floor_are_independent(repo: Repo, workspace: float, child: float, expected: tuple[int, int]) -> None:
+    node_workspace(repo)
+    repo.write("vitest.config.ts", "export default {test:{coverage:{thresholds:{lines:95,branches:95}}}};")
+    assert coverage_floor_lock.lock(repo.root, execute=_vitest(50)) == 0
+
+    def workspace_vitest(argv: list[str], cwd: Path) -> int:
+        assert argv[argv.index("--config") + 1] == str(repo.root / "vitest.config.ts")
+        assert "--passWithNoTests=false" in argv
+        return _vitest(workspace)(argv, cwd)
+
+    assert (
+        node_test.run(repo.root, ".", coverage=True, whole=True, changed=None, execute=workspace_vitest),
+        node_test.run(repo.root, "backend", coverage=True, whole=True, changed=None, execute=_vitest(child)),
+    ) == expected
+
+
+def test_workspace_run_ignores_test_files_outside_its_root(repo: Repo) -> None:
+    node_workspace(repo)
+    nested = repo.root / "web"
+    nested.mkdir()
+    for name in ("package.json", "pnpm-workspace.yaml", ".config", "backend", "frontend"):
+        shutil.move(repo.root / name, nested / name)
+    repo.write("web/vitest.config.ts", "export default {test:{coverage:{thresholds:{lines:95}}}};")
+    repo.write("scripts/extra.test.js", "export const test = 1;\n")
+    assert node_test.run(repo.root, "web", coverage=True, whole=True, changed=None, execute=_vitest(100)) == 0
+
+
+def test_inline_workspace_config_retains_its_authored_coverage_scope(repo: Repo) -> None:
+    node_workspace(repo)
+    path = repo.root / "package.json"
+    package = json.loads(path.read_text(encoding="utf-8"))
+    package["vitest"] = {
+        "test": {"include": ["backend/**/*.test.ts"], "coverage": {"include": ["backend/src/value.ts"], "thresholds": {"lines": 95}}}
+    }
+    repo.write("package.json", json.dumps(package))
+
+    def execute(argv: list[str], cwd: Path) -> int:
+        config = Path(argv[argv.index("--config") + 1])
+        code = f"import config from {json.dumps(config.as_uri())}; process.stdout.write(JSON.stringify(await config({{}})));"
+        done = subprocess.run(["node", "--input-type=module", "-e", code], cwd=cwd, capture_output=True, text=True, check=True)
+        test = json.loads(done.stdout)["test"]
+        assert test["include"] == ["backend/**/*.test.ts"]
+        assert test["coverage"]["include"] == ["backend/src/value.ts"]
+        assert not test.get("exclude")
+        return _vitest(100)(argv, cwd)
+
+    assert node_test.run(repo.root, ".", coverage=True, whole=True, changed=None, execute=execute) == 0
+
+
+def test_obligation_displays_the_floor_and_minimum(repo: Repo) -> None:
+    node_workspace(repo)
+    repo.write("pnpm-lock.yaml", "")
+    repo.write(".config/blueprint.toml", "[gate]\nrelease-gate = true\n")
+    assert coverage_floor_lock.lock(repo.root, execute=_vitest(50)) == 0
+    render.write(repo.root)
+    row = next(row for row in report(repo.root) if row.part.folder == "backend" and row.job == "coverage minimum")
+    assert row.state == "in place", row.evidence
+    assert "floor lines=50 (minimum 91)" in row.evidence
+
+
+def test_adoption_locks_coverage_without_new_lint_steps(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
+    node_workspace(repo)
+    _install_vitest(repo, monkeypatch)
+    assert floor_adoption.remove_unused(repo.root, date(2027, 1, 2), repo.env) == ""
+    assert coverage_floors.thresholds(repo.root, "backend", {"lines": 91}) == {"lines": 50}
+    assert coverage_floors.problem(repo.root) == ""
+    assert (repo.root / ".config/coverage-floor.json").is_file()
+    (repo.bin_dir / "pnpm").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    assert floor_adoption.remove_unused(repo.root, date(2027, 1, 2), repo.env) == ""
+    assert coverage_floors.thresholds(repo.root, "backend", {"lines": 91}) == {"lines": 50}
+
+
+def test_failed_coverage_adoption_reports_the_error_without_writing_floors(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    node_workspace(repo)
+    _install_vitest(repo, monkeypatch)
+    (repo.bin_dir / "pnpm").write_text("#!/bin/sh\nexit 1\n", encoding="utf-8")
+    error = floor_adoption.remove_unused(repo.root, date(2027, 1, 2), repo.env)
+    assert error == ""
+    assert "full coverage run failed; no floors written" in capsys.readouterr().err
+    assert not (repo.root / ".config/coverage-floor.json").exists()
+    assert coverage_floors.recorded(repo.root) == {}
+
+
+def test_apply_keeps_upgrades_and_measurable_floors_when_another_parts_tests_fail(
+    repo: Repo, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    node_workspace(repo)
+    fake_the_cli_tools(repo, monkeypatch)
+    _install_vitest(repo, monkeypatch, "backend")
+    snapshot = shelf_sources.snapshot_tag()
+    repo.write(
+        "pyproject.toml",
+        '[project]\nname="app"\nversion="0"\nrequires-python=">=3.12"\n'
+        '[tool.uv.sources]\nany-agent={git="https://github.com/yoselabs/shelf",subdirectory="python/any-agent",tag="blueprint-v1"}\n',
+    )
+    repo.write("uv.lock", "version = 1\n")
+    repo.write("pnpm-lock.yaml", "")
+    repo.write(findings.RECORD, "{}")
+    repo.commit()
+    planned = status.judged(repo.root, repo.env, audit=False, concern=None)
+    digest = status.build(repo.root, repo.env, planned.run, planned.fixable).digest
+    assert status.apply(repo.root, repo.env, digest) == 1
+    said = capsys.readouterr()
+    assert "rows left" in said.out.splitlines()[-1], said.out + said.err
+    assert "every file is back" not in said.err
+    assert f'tag="{snapshot}"' in (repo.root / "pyproject.toml").read_text().replace(" ", "")
+    assert coverage_floors.thresholds(repo.root, "backend", {"lines": 91}) == {"lines": 91}
+    assert not any(key.startswith("backend::") for key in coverage_floors.recorded(repo.root))
+    assert coverage_floors.thresholds(repo.root, "frontend", {"lines": 92}) == {"lines": 50}
+    assert node_test.run(repo.root, "backend", coverage=True, whole=True, changed=None, execute=_vitest(50)) == 1
+    assert node_test.run(repo.root, "frontend", coverage=True, whole=True, changed=None, execute=_vitest(50)) == 0
+    assert "backend: full coverage run failed; no floors written" in said.err
+    row = next(row for row in report(repo.root) if row.part.folder == "backend" and row.job == "coverage minimum")
+    assert row.state == "missing"
+    assert "full coverage run failed" in row.evidence
+    assert coverage_floors.ROW in next(line for line in said.out.splitlines() if line.startswith("apply: failing rows after verification:"))
+
+
+def test_manual_lock_still_refuses_a_failed_measurement(repo: Repo, capsys: pytest.CaptureFixture[str]) -> None:
+    node_workspace(repo)
+    repo.write("pnpm-lock.yaml", "")
+
+    def execute(argv: list[str], cwd: Path) -> int:
+        return 1 if cwd.name == "backend" else _vitest(50)(argv, cwd)
+
+    assert coverage_floor_lock.lock(repo.root, execute=execute) == 1
+    assert "backend: full coverage run failed" in capsys.readouterr().err
+    assert coverage_floors.recorded(repo.root) == {}
+    assert coverage_floor_lock.lock(repo.root, execute=_vitest(50)) == 0
+    render.write(repo.root)
+    row = next(row for row in report(repo.root) if row.part.folder == "backend" and row.job == "coverage minimum")
+    assert row.state == "in place", row.evidence

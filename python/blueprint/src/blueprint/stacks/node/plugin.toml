@@ -1,0 +1,11 @@
+id = "node"
+title = "Node"
+default = "detected"
+requires = ["stacks"]
+rows = ["stack.node.*", "stack.node-tooling.*"]
+modules = [
+    "blueprint.stacks.node.concerns.biome_hook",
+    "blueprint.stacks.node.concerns.node_layout",
+    "blueprint.stacks.node.concerns.setup",
+    "blueprint.stacks.node.concerns.starter",
+]

@@ -5,20 +5,10 @@ from collections import Counter
 from dataclasses import replace
 from typing import TYPE_CHECKING
 
-from blueprint import (
-    approvals,
-    code_files,
-    comment_ban,
-    comment_frozen,
-    comment_sources,
-    escape_ledger,
-    findings,
-    gate_js,
-    gate_py,
-    node_gate,
-    node_lint,
-)
-from blueprint.tools import typescript as typescript_tool
+from blueprint import approvals, code_files, comment_ban, comment_frozen, comment_sources, escape_ledger, findings, gate_py
+from blueprint.model_walk import walk_cache
+from blueprint.stacks.node import gate_js, node_gate, node_lint
+from blueprint.stacks.node.tools import typescript as typescript_tool
 
 if TYPE_CHECKING:
     from pathlib import Path
@@ -28,6 +18,7 @@ if TYPE_CHECKING:
 _SHOWN = 40
 
 
+@walk_cache()
 def _scripted(repo: Path) -> list[findings.Found] | None:
     loose = gate_js.loose(repo)
     if loose is None:

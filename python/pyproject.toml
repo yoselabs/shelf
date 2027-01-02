@@ -985,6 +985,7 @@ source_modules = [
 ]
 forbidden_modules = [
     "blueprint.concerns",
+    "blueprint.stacks.node.concerns",
 ]
 allow_indirect_imports = true
 ignore_imports = [
@@ -997,6 +998,15 @@ type = "forbidden"
 broken_contract_guidance = "An internal blueprint layering rule (C5, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
 source_modules = [
     "blueprint.tools",
+    "blueprint.stacks.node.tools.biome",
+    "blueprint.stacks.node.tools.floor_biome",
+    "blueprint.stacks.node.tools.floor_tsc",
+    "blueprint.stacks.node.tools.knip",
+    "blueprint.stacks.node.tools.node_commands",
+    "blueprint.stacks.node.tools.node_dependencies",
+    "blueprint.stacks.node.tools.typescript",
+    "blueprint.stacks.node.tools.typescript_config",
+    "blueprint.stacks.node.tools.typescript_gate",
 ]
 forbidden_modules = [
     "blueprint.gate_py",
@@ -1013,10 +1023,10 @@ forbidden_modules = [
     "blueprint.coverage_lint",
     "blueprint.size",
     "blueprint.pyproject_shape",
-    "blueprint.node_gate",
+    "blueprint.stacks.node.node_gate",
     "blueprint.node_test",
     "blueprint.node_audit",
-    "blueprint.biome_format",
+    "blueprint.stacks.node.biome_format",
     "blueprint.secret_scan",
     "blueprint.guard",
     "blueprint.guard_args",
@@ -1030,6 +1040,7 @@ forbidden_modules = [
     "blueprint.workflow_pins",
     "blueprint.compose_pins",
     "blueprint.concerns",
+    "blueprint.stacks.node.concerns",
     "blueprint.gate_inputs",
     "blueprint.render",
     "blueprint.gate_graph",
@@ -1099,10 +1110,10 @@ forbidden_modules = [
 ]
 allow_indirect_imports = true
 ignore_imports = [
-    "blueprint.tools.biome -> blueprint.config_at",
+    "blueprint.stacks.node.tools.biome -> blueprint.config_at",
     "blueprint.tools.pyrefly -> blueprint.config_at",
     "blueprint.tools.ruff -> blueprint.config_at",
-    "blueprint.tools.typescript -> blueprint.config_at",
+    "blueprint.stacks.node.tools.typescript -> blueprint.config_at",
 ]
 
 # C6 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 5 edge(s); it will shrink as refactor R2 (owner_card, snippets, gate_graph, parts_folder move to the kernel).
@@ -1125,10 +1136,10 @@ source_modules = [
     "blueprint.coverage_lint",
     "blueprint.size",
     "blueprint.pyproject_shape",
-    "blueprint.node_gate",
+    "blueprint.stacks.node.node_gate",
     "blueprint.node_test",
     "blueprint.node_audit",
-    "blueprint.biome_format",
+    "blueprint.stacks.node.biome_format",
     "blueprint.secret_scan",
     "blueprint.guard",
     "blueprint.guard_args",
@@ -1144,6 +1155,7 @@ source_modules = [
 ]
 forbidden_modules = [
     "blueprint.concerns",
+    "blueprint.stacks.node.concerns",
     "blueprint.runner",
     "blueprint.tally",
     "blueprint.checkpoints",
@@ -1213,9 +1225,9 @@ allow_indirect_imports = true
 ignore_imports = [
     "blueprint.coverage_lint -> blueprint.owner_card",
     "blueprint.import_sort -> blueprint.owner_card",
-    "blueprint.node_gate -> blueprint.gate_graph",
-    "blueprint.node_gate -> blueprint.parts_folder",
-    "blueprint.node_gate -> blueprint.snippets",
+    "blueprint.stacks.node.node_gate -> blueprint.gate_graph",
+    "blueprint.stacks.node.node_gate -> blueprint.parts_folder",
+    "blueprint.stacks.node.node_gate -> blueprint.snippets",
 ]
 
 # C7 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 7 edge(s); it will shrink as refactors R2 (versions, __main__) and R3 (rows own their fix); the four migrator edges wait for the migrator split.
@@ -1225,6 +1237,7 @@ type = "forbidden"
 broken_contract_guidance = "An internal blueprint layering rule (C7, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
 source_modules = [
     "blueprint.concerns",
+    "blueprint.stacks.node.concerns",
 ]
 forbidden_modules = [
     "blueprint.plan",
@@ -1284,6 +1297,7 @@ type = "forbidden"
 broken_contract_guidance = "An internal blueprint layering rule (C8, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
 source_modules = [
     "blueprint.concerns",
+    "blueprint.stacks.node.concerns",
 ]
 forbidden_modules = [
     "blueprint.gate_inputs",
@@ -1379,6 +1393,7 @@ source_modules = [
 ]
 forbidden_modules = [
     "blueprint.concerns",
+    "blueprint.stacks.node.concerns",
 ]
 allow_indirect_imports = true
 
@@ -1449,14 +1464,14 @@ source_modules = [
     "blueprint.pyproject_shape",
 ]
 forbidden_modules = [
-    "blueprint.node_gate",
+    "blueprint.stacks.node.node_gate",
     "blueprint.node_test",
     "blueprint.node_audit",
-    "blueprint.biome_format",
+    "blueprint.stacks.node.biome_format",
 ]
 allow_indirect_imports = true
 ignore_imports = [
-    "blueprint.coverage_lint -> blueprint.node_gate",
+    "blueprint.coverage_lint -> blueprint.stacks.node.node_gate",
 ]
 
 # C10 (audit fable-encapsulation-audit-2026-12-22 section 7). Baseline: 1 edge(s); it will shrink as refactor R2 (the shared audit core leaves dep_audit).
@@ -1465,10 +1480,10 @@ name = "blueprint C10b: node gate steps never import Python gate steps"
 type = "forbidden"
 broken_contract_guidance = "An internal blueprint layering rule (C10b, audit 2026-12-22 section 7): move the shared thing to the layer both sides may import (the kernel), or invert the call. Never add a line to ignore_imports: the baseline only shrinks."
 source_modules = [
-    "blueprint.node_gate",
+    "blueprint.stacks.node.node_gate",
     "blueprint.node_test",
     "blueprint.node_audit",
-    "blueprint.biome_format",
+    "blueprint.stacks.node.biome_format",
 ]
 forbidden_modules = [
     "blueprint.gate_py",
@@ -1491,6 +1506,12 @@ ignore_imports = [
     "blueprint.node_audit -> blueprint.dep_audit",
 ]
 
+[[tool.importlinter.contracts]]
+name = "blueprint engine never imports stacks"
+type = "forbidden"
+source_modules = ["blueprint.engine"]
+forbidden_modules = ["blueprint.stacks"]
+
 # import-linter 2.17: a `_private` module is importable only inside its parent package.
 [[tool.importlinter.contracts]]
 name = "a private module is imported only inside its own package"
@@ -1500,6 +1521,100 @@ broken_contract_guidance = "Import the package's public name instead; if the thi
 [[tool.importlinter.contracts]]
 name = "no import cycles between siblings"
 type = "acyclic_siblings"
+# Until the stack modules design reaches its release 4: generic blueprint code still imports the stack folders (shelf-yy13).
+ignore_imports = [
+    "blueprint.__main__ -> blueprint.stacks.node.coverage_floor_lock",
+    "blueprint.__main__ -> blueprint.stacks.node.gate_js",
+    "blueprint.__main__ -> blueprint.stacks.node.node_gate",
+    "blueprint.__main__ -> blueprint.stacks.node.node_lint",
+    "blueprint.__main__ -> blueprint.stacks.node.node_openapi",
+    "blueprint.adoption_moves -> blueprint.stacks.node.tools.biome",
+    "blueprint.adoption_moves -> blueprint.stacks.node.tools.node_commands",
+    "blueprint.apply -> blueprint.stacks.node.concerns.setup",
+    "blueprint.apply_write -> blueprint.stacks.node.biome_format",
+    "blueprint.apply_write -> blueprint.stacks.node.design_rules.node_design",
+    "blueprint.apply_write -> blueprint.stacks.node.tools.biome",
+    "blueprint.code_files -> blueprint.stacks.node.node_build_outputs",
+    "blueprint.concerns -> blueprint.stacks.node.metadata",
+    "blueprint.concerns.gate.gate_clone -> blueprint.stacks.node.node_gate",
+    "blueprint.concerns.gate.gate_input_names -> blueprint.stacks.node.node_gate",
+    "blueprint.concerns.gate.gate_module_declared -> blueprint.stacks.node.node_build_outputs",
+    "blueprint.concerns.gate.gate_ratchets -> blueprint.stacks.node.floor.javascript",
+    "blueprint.concerns.gate.gate_ratchets -> blueprint.stacks.node.node_gate",
+    "blueprint.concerns.gate.gate_ratchets -> blueprint.stacks.node.tools.biome",
+    "blueprint.concerns.gate.gate_ratchets -> blueprint.stacks.node.tools.node_commands",
+    "blueprint.concerns.layout.layout -> blueprint.stacks.node.node_gate",
+    "blueprint.concerns.layout.one_config -> blueprint.stacks.node.tools.biome",
+    "blueprint.concerns.layout.one_config -> blueprint.stacks.node.tools.typescript",
+    "blueprint.concerns.layout.stray_tool_config -> blueprint.stacks.node.tools.biome",
+    "blueprint.concerns.layout.stray_tool_config -> blueprint.stacks.node.tools.knip",
+    "blueprint.concerns.mise.tool_pins -> blueprint.stacks.node.gate_js",
+    "blueprint.concerns.mise.tool_pins -> blueprint.stacks.node.tools.biome",
+    "blueprint.concerns.mise.tool_pins -> blueprint.stacks.node.tools.floor_tsc",
+    "blueprint.concerns.stacks.stack -> blueprint.stacks.node.metadata",
+    "blueprint.coverage_lint -> blueprint.stacks.node.node_gate",
+    "blueprint.coverage_lint -> blueprint.stacks.node.tools.biome",
+    "blueprint.escape_ledger -> blueprint.stacks.node.tools.floor_biome",
+    "blueprint.escape_ledger -> blueprint.stacks.node.tools.floor_tsc",
+    "blueprint.escape_ledger -> blueprint.stacks.node.typescript_programs",
+    "blueprint.findings -> blueprint.stacks.node.node_coverage",
+    "blueprint.findings -> blueprint.stacks.node.tools.floor_biome",
+    "blueprint.findings -> blueprint.stacks.node.tools.floor_tsc",
+    "blueprint.findings_baseline -> blueprint.stacks.node.gate_js",
+    "blueprint.findings_baseline -> blueprint.stacks.node.node_gate",
+    "blueprint.findings_baseline -> blueprint.stacks.node.node_lint",
+    "blueprint.findings_baseline -> blueprint.stacks.node.tools.typescript",
+    "blueprint.fixes.banned_tools -> blueprint.stacks.node.tools.biome",
+    "blueprint.floor -> blueprint.stacks.node.floor.javascript",
+    "blueprint.floor.adopt -> blueprint.stacks.node.floor.javascript",
+    "blueprint.floor.adopt -> blueprint.stacks.node.tools.floor_biome",
+    "blueprint.floor.adopt -> blueprint.stacks.node.tools.floor_tsc",
+    "blueprint.floor.judge -> blueprint.stacks.node.tools.floor_biome",
+    "blueprint.floor.replaced -> blueprint.stacks.node.tools.floor_biome",
+    "blueprint.floor.replaced -> blueprint.stacks.node.tools.floor_tsc",
+    "blueprint.floor_adoption -> blueprint.stacks.node.coverage_floor_lock",
+    "blueprint.floor_adoption -> blueprint.stacks.node.coverage_floors",
+    "blueprint.floor_adoption -> blueprint.stacks.node.discovery",
+    "blueprint.floor_adoption -> blueprint.stacks.node.floor.javascript",
+    "blueprint.floor_adoption -> blueprint.stacks.node.gate_js",
+    "blueprint.floor_adoption -> blueprint.stacks.node.node_coverage",
+    "blueprint.floor_adoption -> blueprint.stacks.node.node_gate",
+    "blueprint.floor_adoption -> blueprint.stacks.node.node_lint",
+    "blueprint.floor_adoption -> blueprint.stacks.node.tools.biome",
+    "blueprint.floor_adoption -> blueprint.stacks.node.tools.node_commands",
+    "blueprint.floor_pins -> blueprint.stacks.node.tools.biome",
+    "blueprint.floor_pins -> blueprint.stacks.node.tools.floor_biome",
+    "blueprint.floor_pins -> blueprint.stacks.node.tools.floor_tsc",
+    "blueprint.floor_pins -> blueprint.stacks.node.tools.node_commands",
+    "blueprint.gate_dependencies -> blueprint.stacks.node.concerns.setup",
+    "blueprint.gate_dependencies -> blueprint.stacks.node.tools.node_dependencies",
+    "blueprint.gate_py -> blueprint.stacks.node.tools.node_commands",
+    "blueprint.hidden_files -> blueprint.stacks.node.node_build_outputs",
+    "blueprint.hidden_files -> blueprint.stacks.node.tools.typescript_config",
+    "blueprint.hidden_files -> blueprint.stacks.node.typescript_programs",
+    "blueprint.hidden_files_fix -> blueprint.stacks.node.tools.biome",
+    "blueprint.hidden_files_fix -> blueprint.stacks.node.tools.floor_biome",
+    "blueprint.hook_proposal -> blueprint.stacks.node.concerns.biome_hook",
+    "blueprint.init -> blueprint.stacks.node.concerns.setup",
+    "blueprint.init -> blueprint.stacks.node.design_rules.node_design",
+    "blueprint.init -> blueprint.stacks.node.node_gate",
+    "blueprint.init -> blueprint.stacks.node.node_output_evidence",
+    "blueprint.module_parts -> blueprint.stacks.node.node_gate",
+    "blueprint.node_test -> blueprint.stacks.node.cli_vitest",
+    "blueprint.node_test -> blueprint.stacks.node.vitest_scope",
+    "blueprint.profile -> blueprint.stacks.node.tools.node_commands",
+    "blueprint.projects -> blueprint.stacks.node.tools.node_commands",
+    "blueprint.render -> blueprint.stacks.node.gate_js",
+    "blueprint.render -> blueprint.stacks.node.metadata",
+    "blueprint.render -> blueprint.stacks.node.node_gate",
+    "blueprint.setting_scan -> blueprint.stacks.node.tools.floor_biome",
+    "blueprint.stack_manifests -> blueprint.stacks.node.discovery",
+    "blueprint.status -> blueprint.stacks.node.node_output_evidence",
+    "blueprint.tools -> blueprint.stacks.node.tools.biome",
+    "blueprint.tools -> blueprint.stacks.node.tools.typescript",
+    "blueprint.tools.pin_project -> blueprint.stacks.node.tools.node_commands",
+    "blueprint.workspace_init -> blueprint.stacks.node.node_gate",
+]
 ancestors = [
     "any_local_service",
     "a2effect",

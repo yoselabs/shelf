@@ -10,13 +10,14 @@ from typing import TYPE_CHECKING
 import pytest
 from blueprint.model import Verdict
 from blueprint.runner import run
+from blueprint.stacks.node import node_lint
 from blueprint.testing import run_cli
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from python.blueprint.tests.apply_plan_support import audit_checks
 from stream_proc.testing import popen_from_run
 
-from blueprint import approvals, findings, floor, floor_adoption, gate_py, node_lint, render
+from blueprint import approvals, findings, floor, floor_adoption, gate_py, render
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -363,7 +364,8 @@ def test_upgrade_freezes_existing_findings_in_the_newly_covered_node_part(
     _based(repo, _CLEAN, record="{}\n")
     repo.write("pyproject.toml", _PYPROJECT.replace('version = "0.1.0"', 'version = "0.1.0"\nrequires-python = ">=3.12"'))
     for folder in ("backend", "frontend"):
-        repo.write(f"{folder}/package.json", '{"name":"' + folder + '"}')
+        if folder == "backend":
+            repo.write(f"{folder}/package.json", '{"name":"' + folder + '"}')
         repo.write(f"{folder}/tsconfig.json", "{}")
         repo.write(f"{folder}/biome.json", "{}")
         repo.write(f"{folder}/src/index.ts", "export {}\n")
@@ -379,6 +381,7 @@ def test_upgrade_freezes_existing_findings_in_the_newly_covered_node_part(
     repo.write("frontend/debt", debt)
     repo.commit()
     repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    repo.write("frontend/package.json", '{"name":"frontend"}')
     repo.declare_module("frontend")
     render.write(repo.root)
     repo.fake_tool(repo.bin_dir / "pnpm", "")
@@ -402,3 +405,36 @@ def test_upgrade_freezes_existing_findings_in_the_newly_covered_node_part(
     assert node_lint.types(repo.root, repo.root / "frontend") == 1
     assert _gate(repo, "baseline", "--lock").returncode == 1
     assert _record(repo)[key] == 1
+
+
+def test_lower_only_measures_recorded_rules_while_lint_still_checks_every_rule(repo: Repo) -> None:
+    _based(repo, _UNUSED, record=json.dumps({f"ruff:F401 {_APP}": 1}))
+    repo.write(_APP, _CLEAN + '\n\ndef described() -> int:\n    """lowercase sentence"""\n    return 1\n')
+    measured = findings.ruff(repo.root, repo.root, [_APP], rules=("F401",))
+    assert measured.failed == "", measured
+    assert not measured.warnings, measured
+    lowered = _gate(repo, "lower")
+    assert lowered.returncode == 0, lowered.stdout + lowered.stderr
+    assert _record(repo) == {}
+    checked = findings.ruff(repo.root, repo.root, [_APP])
+    assert any(rule.startswith("ruff:D") for rule, _ in checked.lines)
+
+
+def test_recorded_rule_measurement_batches_configs_and_keeps_each_files_settings(repo: Repo) -> None:
+    _based(repo, _UNUSED)
+    repo.write("nested/app.py", _UNUSED)
+    repo.write(
+        "nested/ruff.toml",
+        'extend = "../.config/blueprint/ruff.base.toml"\n[lint.per-file-ignores]\n"app.py" = ["F401"]\n',
+    )
+    calls: list[list[str]] = []
+
+    def execute(folder: Path, argv: list[str]) -> subprocess.CompletedProcess[str]:
+        calls.append(argv)
+        return findings.run_tool(folder, argv)
+
+    measured = findings.ruff(repo.root, repo.root, [_APP, "nested/app.py"], rules=("F401",), execute=execute)
+    assert measured.failed == ""
+    assert not measured.warnings
+    assert set(measured.lines) == {("ruff:F401", _APP)}
+    assert len(calls) == 1

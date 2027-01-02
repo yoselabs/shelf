@@ -20,13 +20,16 @@ def _lower_ruff(repo: Path) -> int:
     if files is None or picked is None:
         return 0
     changed = set(picked)
-    targets = [file for file in files if file in changed]
     _, prefix = gate_py.anchor(folder)
+    recorded = escape_ledger.recorded_counts(findings.RECORD, findings.text_of(repo, findings.RECORD))
+    targets = [file for file in files if file in changed]
     read = [posixpath.normpath(f"{prefix}{file}") for file in targets]
-    found = findings.ruff(repo, folder, targets) if targets else findings.Found(findings.RUFF, {})
+    rules = tuple(sorted({rule.removeprefix(f"{findings.RUFF}:") for rule, _ in recorded if rule.startswith(f"{findings.RUFF}:")}))
+    found = findings.ruff(repo, folder, targets, rules=rules) if targets and rules else findings.Found(findings.RUFF, {})
     return findings.lower_changed(repo, found, approvals.local_today(), read)
 
 
+@walk_cache()
 def run(repo: Path, env: Mapping[str, str]) -> list[str]:
     if "PRE_COMMIT_TO_REF" in env:
         return []

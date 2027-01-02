@@ -25,10 +25,6 @@ from blueprint import (
     findings_baseline,
     floor,
     floor_pins,
-    gate_js,
-    node_coverage,
-    node_gate,
-    node_lint,
     parts_folder,
     pinned_render,
     python_cleanup,
@@ -40,12 +36,16 @@ from blueprint.concerns.gate import gate_input_names, gate_inputs, gate_ratchets
 from blueprint.concerns.layout import structure
 from blueprint.concerns.python import marker_contracts, python_layout
 from blueprint.config_at import git_lines
-from blueprint.floor import adopt, javascript, replaced
+from blueprint.engine import ownership
+from blueprint.floor import adopt, replaced
 from blueprint.model import Context
 from blueprint.names import canonical_name
 from blueprint.profile import detect, load_state
-from blueprint.tools import biome as biome_tool
-from blueprint.tools import floor_ruff, node_commands
+from blueprint.stacks.node import coverage_floor_lock, coverage_floors, discovery, gate_js, node_coverage, node_gate, node_lint
+from blueprint.stacks.node.floor import javascript
+from blueprint.stacks.node.tools import biome as biome_tool
+from blueprint.stacks.node.tools import node_commands
+from blueprint.tools import floor_ruff
 from blueprint.tools import ruff as ruff_tool
 
 if TYPE_CHECKING:
@@ -172,20 +172,36 @@ def remove_unused(repo: Path, today: date, env: Mapping[str, str]) -> str:
 
 def _freeze_node_coverage(repo: Path, today: date, env: Mapping[str, str]) -> str:
     if not node_coverage.pending(repo):
-        return ""
+        return _freeze_coverage_floors(repo)
     if error := fix_javascript(repo) or _rebuild(repo) or _freeze(repo, today):
         return error
     return _finish_adoption(repo, env, []).error
 
 
-def _node_projects(repo: Path) -> list[Path]:
-    return [repo / folder for folder in node_gate.install_folders(repo)]
+def _freeze_coverage_floors(repo: Path) -> str:
+    if coverage_floors.adopted(repo):
+        return ""
+    code, said = _quiet(coverage_floor_lock.adopt, repo)
+    if code:
+        return f"the coverage floors cannot be locked: {said.strip()[-_SHOWN:]}"
+    sys.stderr.write(said)
+    return ""
+
+
+def install_configuration_loaders(repo: Path) -> str:
+    return _install_javascript([repo / folder for folder in node_gate.configuration_loader_folders(repo)])
+
+
+def _install_javascript(folders: list[Path]) -> str:
+    for where in folders:
+        if not (where / node_commands.MODULES).is_dir() and (error := _ran(where, node_commands.INSTALL)):
+            return error
+    return ""
 
 
 def fix_javascript(repo: Path) -> str:
-    for where in _node_projects(repo):
-        if not (where / node_commands.MODULES).is_dir() and (error := _ran(where, node_commands.INSTALL)):
-            return error
+    if error := _install_javascript([repo / folder for folder in node_gate.install_folders(repo)]):
+        return error
     for part in node_gate.plans(repo):
         where = repo / part.folder
         if node_gate.biome_config(repo, part.folder):
@@ -224,9 +240,10 @@ def _ran(where: Path, argv: tuple[str, ...]) -> str:
 def freeze_sizes(repo: Path, env: Mapping[str, str]) -> list[str]:
     context = coverage_lint.context(repo, env)
     sizes = structure.measure(context)
-    own = {gate_input_names.ROW: gate_inputs.input_orphans(context)}
+    own: dict[str, ratchet.Value] = {gate_input_names.ROW: gate_inputs.input_orphans(context)}
     if sizes:
         own[structure.ROW] = sizes
+    own.update(node_gate.coverage_ratchets(repo))
     code, lines = ratchet.command(
         repo, config.state(repo)[0].ratchets, dict(env), lock_it=True, own=ratchet.Owned(own, gate_ratchets.base_measures(repo, env))
     )
@@ -292,10 +309,15 @@ def _missing_modules(repo: Path, today: date) -> list[tuple[str, str]]:
     modules = tuple((m.path, m.stack) for m in load_state(repo, today).modules)
     excepted = code_files.exceptions(repo, today)
     allowed = set(code_files.authored([f.path for f in found], repo))
+    node_parts = {part.folder: part for part in discovery.parts(repo, load_state(repo, today).skip)}
     loose = [
         f
         for f in found
-        if f.path in allowed and f.language != code_files.UNKNOWN and not code_files.owned(f, modules) and not excepted(f.path)
+        if f.path in allowed
+        and f.language != code_files.UNKNOWN
+        and not code_files.owned(f, modules)
+        and not excepted(f.path)
+        and not (f.language == code_files.NODE and ownership.owner_from(f.path, node_parts.get) is not None)
     ]
     return _topmost({(_home(repo, f.path, f.language), f.language) for f in loose})
 
@@ -375,6 +397,9 @@ def run(repo: Path, today: date, env: Mapping[str, str]) -> Adopted:
 
 
 def _finish_adoption(repo: Path, env: Mapping[str, str], written: list[str]) -> Adopted:
+    _progress("freeze coverage floors")
+    if error := _freeze_coverage_floors(repo):
+        return Adopted(error=error)
     _progress("freeze sizes")
     written += freeze_sizes(repo, env)
     written += freeze_recipes(repo, env)

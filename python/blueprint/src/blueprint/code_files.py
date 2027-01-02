@@ -7,11 +7,12 @@ from datetime import UTC, date, datetime
 from pathlib import Path, PurePosixPath
 from typing import TYPE_CHECKING
 
-from blueprint import listing, node_build_outputs, sample_data
+from blueprint import listing, sample_data
 from blueprint.model_walk import listed_once, repository_root
 from blueprint.parts_folder import FOLDER
 from blueprint.profile import load_state
 from blueprint.projects import fixture_roots
+from blueprint.stacks.node import node_build_outputs
 from blueprint.tools.languages import ENDINGS, INTERPRETERS, NODE, PYTHON, SHELL, UNKNOWN
 
 if TYPE_CHECKING:

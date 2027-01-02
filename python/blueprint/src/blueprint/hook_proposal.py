@@ -4,8 +4,8 @@ import sys
 from typing import TYPE_CHECKING
 
 from blueprint import hook_config
-from blueprint.concerns.node import biome_hook
 from blueprint.receipt import content_digest
+from blueprint.stacks.node.concerns import biome_hook
 
 if TYPE_CHECKING:
     from pathlib import Path

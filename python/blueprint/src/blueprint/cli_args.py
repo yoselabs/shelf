@@ -181,6 +181,8 @@ def _folder_steps(steps: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         ("folder-lint", "the linter, the rule floor and the comment ban over one module folder (`just ui-lint`)"),
         ("folder-openapi", "regenerate and check the Node folder OpenAPI artifact"),
         ("folder-types", "the type checker over one module folder (`just ui-types`)"),
+        ("folder-arch", "check the workspace dependency graph and report this folder's violations"),
+        ("folder-deps", "check workspace usage and report this folder's unused code"),
     ):
         step = steps.add_parser(name, help=text)
         step.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
@@ -260,9 +262,9 @@ def build_parser(description: str) -> argparse.ArgumentParser:
         sp.add_argument("--changed", action="store_true", help="only the files changed against the base (the per-commit gate)")
     _file_steps(steps)
     _folder_steps(steps)
-    rat = steps.add_parser("ratchet", help="judge the declared [[ratchet]]s; with --lock, lower their recorded numbers")
+    rat = steps.add_parser("ratchet", help="judge declared ratchets and coverage floors; with --lock, tighten their records")
     rat.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")
-    rat.add_argument("--lock", action="store_true", help="write the baseline of an unrecorded ratchet and lower any the measure fell below")
+    rat.add_argument("--lock", action="store_true", help="measure full coverage runs and write only tighter baselines")
     _record_steps(steps)
     _cycle_step(steps)
     _format_steps(steps)

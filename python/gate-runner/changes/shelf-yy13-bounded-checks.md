@@ -1,0 +1,1 @@
+- Ordinary check steps start at most as many at once as the CPU and memory worker sizing allows (cap eight); test steps keep their own admission. A gate with many per-part steps no longer exceeds the run memory limit and falls back to one step at a time.

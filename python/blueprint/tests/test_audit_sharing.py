@@ -60,7 +60,7 @@ def test_the_shipped_plugin_manifests_parse_once_per_process(monkeypatch: pytest
     again = plugins.load_plugins()
     assert first == again
     assert first is not again
-    assert len(parsed) == len(list(plugins.PLUGIN_DIR.glob("*.toml")))
+    assert len(parsed) == len(list(plugins.PLUGIN_DIR.glob("*.toml"))) + len(list(plugins.PLUGIN_DIR.parent.glob("stacks/*/plugin.toml")))
     plugins._shipped.cache_clear()
 
 

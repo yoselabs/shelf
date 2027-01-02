@@ -3,13 +3,13 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 
-from blueprint import generated, ratchet, sample_data, stack_seam
+from blueprint import generated, ratchet, sample_data, stack_descriptions, stack_seam
 from blueprint.concerns.layout.grouping import proposal
 from blueprint.concerns.layout.layout import code_bases
 from blueprint.model import Context, Finding, FixedBy, check, failing, is_skipped, not_applicable, passing, walk
 from blueprint.profile import load_state
 from blueprint.projects import fixture_roots
-from blueprint.tools.languages import PYTHON
+from blueprint.tools.languages import NODE, PYTHON
 
 ROW = "layout.service-structure"
 _STATEMENT = "each service has its stack's layout; a folder holds at most 25 files, a file 800 lines, both as a shrink-only ratchet"
@@ -29,9 +29,17 @@ class _Item:
 
 def services(ctx: Context) -> dict[str, stack_seam.Stack]:
     modules = sorted(load_state(ctx.repo, ctx.today).modules, key=lambda m: m.stack == PYTHON)
-    found = {m.path: m.stack for m in modules}
+    found = {m.path: m.stack for m in modules if m.stack != NODE}
+    parts = stack_descriptions.parts(ctx.repo, NODE)
+    declared = {module.path for module in modules if module.stack == NODE}
+    for part in parts:
+        if part.folder in declared:
+            found.setdefault(part.folder, part.language)
     for stack, folder in code_bases(ctx.profile):
-        found.setdefault(folder, stack)
+        if stack != NODE:
+            found.setdefault(folder, stack)
+    for part in parts:
+        found.setdefault(part.folder, part.language)
     known = {path: s for path, name in sorted(found.items()) if (s := stack_seam.stack_for(name)) is not None}
     return {path: s for path, s in known.items() if not s.skips(ctx, path)}
 

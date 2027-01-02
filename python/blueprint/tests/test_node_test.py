@@ -8,11 +8,12 @@ from typing import TYPE_CHECKING
 from unittest.mock import Mock
 
 import pytest
+from blueprint.stacks.node import cli_vitest
 from gate_runner import Resources, workers
 from gate_runner.pool_claims import PoolMeasurements, reserve
 from stream_proc.testing import popen_from_run
 
-from blueprint import cli_vitest, node_test, protected
+from blueprint import node_test, protected
 
 if TYPE_CHECKING:
     from collections.abc import Iterable

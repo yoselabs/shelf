@@ -37,8 +37,9 @@ from pathlib import Path, PurePosixPath
 from gate_runner.inputs import declared
 
 from blueprint import protected
-from blueprint.cli_vitest import spawn
 from blueprint.model_walk import repository_root
+from blueprint.stacks.node.cli_vitest import spawn
+from blueprint.stacks.node.vitest_scope import coverage_notice, scoped_suite
 
 SOURCE = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".vue", ".svelte")
 NOTES = (".md", ".txt")
@@ -105,7 +106,7 @@ def _node_test_files(folder: Path) -> bool:
     return False
 
 
-def _run_node_suite(cmd: list[str], cwd: Path, execute: Execute) -> int:
+def run_suite(cmd: list[str], cwd: Path, execute: Execute) -> int:
     with tempfile.TemporaryDirectory(prefix="blueprint-vitest-") as scratch:
         report = Path(scratch) / "results.json"
         code = execute([*cmd, "--reporter=default", "--reporter=json", f"--outputFile.json={report}"], cwd)
@@ -126,7 +127,15 @@ def _run_node_suite(cmd: list[str], cwd: Path, execute: Execute) -> int:
     return 1
 
 
-def run(repo: Path, folder: str, *, coverage: bool, whole: bool, changed: Sequence[str] | None, execute: Execute = spawn) -> int:
+def run(
+    repo: Path,
+    folder: str,
+    *,
+    coverage: bool,
+    whole: bool,
+    changed: Sequence[str] | None,
+    execute: Execute = spawn,
+) -> int:
     step = "ui-test" if folder == "." else f"{PurePosixPath(folder).name.lstrip('.')}::test"
     chosen = (
         Plan("all", (), "release run: every test")
@@ -138,10 +147,18 @@ def run(repo: Path, folder: str, *, coverage: bool, whole: bool, changed: Sequen
         sys.stdout.write("skipped node tests: no node source changed\n")
         return 0
     cmd = command(chosen, coverage=coverage, root=repo)
-    required = chosen.mode == "all" and _node_test_files(repo / folder)
-    if chosen.mode == "all":
-        cmd.append("--passWithNoTests=false" if required else "--passWithNoTests")
-    return _run_node_suite(cmd, repo / folder, execute) if required else execute(cmd, repo / folder)
+    with scoped_suite(repo, folder, chosen.mode) as suite:
+        if suite.problem:
+            sys.stderr.write(suite.problem + "\n")
+            return 1
+        cmd.extend(suite.options)
+        required = chosen.mode == "all" and (suite.required if suite.options else _node_test_files(repo / folder))
+        if chosen.mode == "all":
+            cmd.append("--passWithNoTests=false" if required else "--passWithNoTests")
+        code = run_suite(cmd, repo / folder, execute) if required else execute(cmd, repo / folder)
+        if not code and coverage and chosen.mode == "all" and (notice := coverage_notice(repo, folder)):
+            sys.stdout.write(notice + "\n")
+        return code
 
 
 def main(argv: Sequence[str] | None = None) -> int:
