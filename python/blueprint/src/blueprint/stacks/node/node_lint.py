@@ -71,7 +71,7 @@ def tsc(repo: Path, folder: Path) -> findings.Found:
         return findings.Found(floor_tsc.NAME, {}, failed=f"{rel}: missing own TypeScript program")
     project = ["--project", str(repo / config.path)]
     found = _report(floor_tsc.NAME, repo, folder, [*node_gate.RUN.split(), floor_tsc.NAME, *floor_tsc.CHECK, *project], floor_tsc.rows)
-    return routed(found, files)
+    return routed(found, checked_files(repo, part, "types"))
 
 
 def _own_tsconfig(repo: Path, file: str) -> Path | None:
@@ -111,13 +111,15 @@ def loose_tsc(repo: Path, files: Sequence[str]) -> findings.Found | None:
         return None
     lines: dict[tuple[str, str], tuple[str, ...]] = {}
     warnings: tuple[str, ...] = ()
+    judged_files: set[str] = set()
     for config, group in grouped.items():
         found = _checked_under(repo, config, group)
         if found.failed:
             return found
         warnings += found.warnings
+        judged_files.update(found.judging(group).judged_files)
         lines.update({key: said for key, said in found.lines.items() if key[1] in group or key[0].endswith(":config")})
-    return findings.Found(floor_tsc.NAME, lines, warnings)
+    return findings.Found(floor_tsc.NAME, lines, warnings, judged_files=frozenset(judged_files))
 
 
 def _folder_biome_report(repo: Path, folder: Path) -> findings.Found:
@@ -184,7 +186,8 @@ def lint(repo: Path, folder: Path) -> int:
 
 def types(repo: Path, folder: Path) -> int:
     with walk_cache():
-        files = under_folder(repo, folder)
+        part = part_at(repo, folder.relative_to(repo).as_posix())
+        files = list(checked_files(repo, part, "types"))
         return findings.judge(repo, routed(tsc(repo, folder), tuple(files)), files)
 
 

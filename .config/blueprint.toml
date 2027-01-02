@@ -663,15 +663,6 @@ confirmed_on = 2027-01-02
 said = "go"
 approved_claim = "1085efb6cb8c"
 [["approval"]]
-rule = "setting:importlinter.ignore-imports=blueprint.floor_adoption%20->%20blueprint.stacks.node.coverage_floors"
-file = "python/pyproject.toml"
-count = 1
-reason = "Generic blueprint code still imports the stack folders after Node became a stack module; removed by release 4 of the stack modules design."
-decided_by = "owner"
-confirmed_on = 2027-01-02
-said = "go"
-approved_claim = "7e3bd40b2d54"
-[["approval"]]
 rule = "setting:importlinter.ignore-imports=blueprint.floor_adoption%20->%20blueprint.stacks.node.discovery"
 file = "python/pyproject.toml"
 count = 1

@@ -1573,7 +1573,6 @@ ignore_imports = [
     "blueprint.floor.replaced -> blueprint.stacks.node.tools.floor_biome",
     "blueprint.floor.replaced -> blueprint.stacks.node.tools.floor_tsc",
     "blueprint.floor_adoption -> blueprint.stacks.node.coverage_floor_lock",
-    "blueprint.floor_adoption -> blueprint.stacks.node.coverage_floors",
     "blueprint.floor_adoption -> blueprint.stacks.node.discovery",
     "blueprint.floor_adoption -> blueprint.stacks.node.floor.javascript",
     "blueprint.floor_adoption -> blueprint.stacks.node.gate_js",

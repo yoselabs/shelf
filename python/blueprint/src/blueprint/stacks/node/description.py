@@ -66,12 +66,13 @@ def _package_evidence(job: str, repo: Path, part: Part, steps: tuple[Step, ...])
     folder = step.owner or part.folder
     if folder != part.folder:
         return JobEvidence("missing", folder=part.folder)
+    if job == "coverage minimum":
+        observed = coverage_evidence(repo, part, step)
+        return observed if observed.state != "in place" else execution_evidence(execution_gate(repo), step, job) or observed
     if observed := execution_evidence(execution_gate(repo), step, job):
         return observed
     if job == "types" and (observed := type_evidence(repo, part)):
         return observed
-    if job == "coverage minimum":
-        return coverage_evidence(repo, part, step)
     if job == "unused code":
         config = resolve_settings(repo, part).configs.get(job)
         folder = config.base if config else folder

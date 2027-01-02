@@ -21,7 +21,7 @@ def _scripted(repo: Path) -> list[findings.Found] | None:
     loose = gate_js.loose(repo)
     if loose is None:
         return None
-    out = [gate_js.lint_loose(repo, loose)] if loose else []
+    out = [gate_js.lint_loose(repo, loose).judging(loose)] if loose else []
     if (typed := node_lint.loose_tsc(repo, gate_js.untyped(repo, loose))) is not None:
         out.append(typed)
     for plan in node_gate.plans(repo):
@@ -40,8 +40,10 @@ def _everything(repo: Path, folder: Path) -> list[findings.Found] | None:
     python = _python_findings(repo, folder)
     if python is None:
         return None
-    hits = comment_ban.scan(repo, comment_sources.code(repo), records_published=True)
-    return [*python, *scripted, comment_frozen.measured(comment_ban.over(repo, hits, approvals.local_today()))]
+    files = comment_sources.code(repo)
+    hits = comment_ban.scan(repo, files, records_published=True)
+    comments = comment_frozen.measured(comment_ban.over(repo, hits, approvals.local_today())).judging(files)
+    return [*python, *scripted, comments]
 
 
 def _python_findings(repo: Path, folder: Path) -> list[findings.Found] | None:
@@ -50,7 +52,11 @@ def _python_findings(repo: Path, folder: Path) -> list[findings.Found] | None:
         return None
     if not files:
         return [findings.Found(findings.RUFF, {}), findings.Found(findings.PYREFLY, {})]
-    return [findings.ruff(repo, folder, files), findings.pyrefly(repo, folder, files, search_paths=gate_py.search_paths(folder))]
+    judged = frozenset((folder / path).resolve().relative_to(repo.resolve()).as_posix() for path in files)
+    return [
+        found.judging(judged)
+        for found in (findings.ruff(repo, folder, files), findings.pyrefly(repo, folder, files, search_paths=gate_py.search_paths(folder)))
+    ]
 
 
 def baseline(repo: Path, *, lock_it: bool) -> int:
@@ -66,7 +72,7 @@ def baseline(repo: Path, *, lock_it: bool) -> int:
             sys.stderr.write(f"{one.tool}: {one.failed}\n")
             return 2
     if not lock_it:
-        return max(findings.judge(repo, one, None) for one in found)
+        return max(findings.judge(repo, one, list(one.judged_files)) for one in found)
     counts: Counter[Key] = Counter()
     for one in found:
         counts.update(findings.counts(one))
@@ -77,8 +83,10 @@ def baseline(repo: Path, *, lock_it: bool) -> int:
         for (rule, path), count in sorted(counts.items())
         if (rule, path) in recorded and count > recorded[rule, path] + granted.get((rule, path), 0)
     )
-    preserved = {key: count for key, count in recorded.items() if not key[0].startswith(tuple(f"{tool}:" for tool in findings.TOOLS))}
-    counts.update({key: count + granted.get(key, 0) for key, count in preserved.items()})
+    judged_files = {one.tool: one.judged_files for one in found if not one.failed and not one.warnings}
+    preserved = {key: count for key, count in recorded.items() if key[1] not in judged_files.get(key[0].partition(":")[0], frozenset())}
+    for key, count in preserved.items():
+        counts[key] = count + granted.get(key, 0)
     held = findings.ledger(counts)
     judged = escape_ledger.judge(repo, approvals.local_today(), ledger=held)
     judged = replace(judged, debt=judged.debt | preserved)

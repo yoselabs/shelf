@@ -3,7 +3,10 @@ from __future__ import annotations
 import json
 from typing import TYPE_CHECKING
 
+from content_digest import digest_bytes
+
 from blueprint import ratchet, rendered_header
+from blueprint.config_at import files_under
 from blueprint.record_history import History
 from blueprint.stacks.node.part_scope import configured_parts, part_at
 from blueprint.stacks.node.settings import resolve_settings
@@ -86,17 +89,30 @@ def evidence(repo: Path, folder: str, minimum: Mapping[str, float]) -> str:
 
 
 def measurement_failed(repo: Path, folder: str, reason: str) -> None:
-    path = repo / ".cache/blueprint/vitest" / folder / "coverage-lock-error.txt"
-    if reason:
-        path.parent.mkdir(parents=True, exist_ok=True)
-        path.write_text(reason + "\n", encoding="utf-8")
-    else:
-        path.unlink(missing_ok=True)
+    path = repo / ".cache/blueprint/vitest" / folder / "coverage-measurement.json"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(json.dumps({"inputs": _measurement_inputs(repo, folder), "reason": reason}) + "\n", encoding="utf-8")
+
+
+def _measurement_inputs(repo: Path, folder: str) -> str:
+    part = part_at(repo, folder)
+    settings = resolve_settings(repo, part)
+    suffixes = (".ts", ".tsx", ".js", ".jsx", ".mts", ".cts", ".mjs", ".cjs", ".vue", ".svelte", ".json", ".jsonc")
+    files = {name for name in files_under(repo, part.workspace or folder, suffixes) if not name.startswith((".config/", ".cache/"))} | {
+        config.path for config in settings.configs.values()
+    }
+    return digest_bytes(b"".join(name.encode() + b"\0" + (repo / name).read_bytes() + b"\0" for name in sorted(files)))
+
+
+def _measurement(repo: Path, folder: str) -> dict[str, str]:
+    path = repo / ".cache/blueprint/vitest" / folder / "coverage-measurement.json"
+    data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+    return data if data.get("reason") else {}
 
 
 def measurement_problem(repo: Path, folder: str) -> str:
-    path = repo / ".cache/blueprint/vitest" / folder / "coverage-lock-error.txt"
-    return path.read_text(encoding="utf-8").strip() if path.is_file() else ""
+    data = _measurement(repo, folder)
+    return data["reason"] if data and data.get("inputs") == _measurement_inputs(repo, folder) else ""
 
 
 def values(repo: Path) -> dict[str, ratchet.Value]:
@@ -124,6 +140,11 @@ def receipt(repo: Path, *, previous: frozenset[str] = frozenset()) -> None:
 
 def adopted(repo: Path) -> bool:
     return (repo / _RECEIPT).is_file() or bool(recorded(repo))
+
+
+def inputs_changed(repo: Path, folder: str) -> bool:
+    data = _measurement(repo, folder)
+    return bool(data) and data.get("inputs") != _measurement_inputs(repo, folder)
 
 
 def _stamp(held: dict[str, int]) -> dict[str, str]:

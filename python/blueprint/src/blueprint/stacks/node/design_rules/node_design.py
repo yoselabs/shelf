@@ -48,9 +48,13 @@ def modules() -> tuple[RuleModule, ...]:
     return tuple(out)
 
 
+def _design_authored(repo: Path, files: Sequence[str]) -> list[str]:
+    whole = code_files.authored([path for path in files if (repo / path).is_file() and not (repo / path).is_symlink()], repo)
+    return node_generated.authored(repo, whole)
+
+
 def scan(repo: Path, files: Sequence[str], all_files: Sequence[str]) -> dict[Key, tuple[str, ...]]:
-    whole = code_files.authored([path for path in all_files if (repo / path).is_file() and not (repo / path).is_symlink()], repo)
-    whole = node_generated.authored(repo, whole)
+    whole = _design_authored(repo, all_files)
     authored = [path for path in files if path in whole and ENDINGS.get(PurePosixPath(path).suffix) == code_files.NODE]
     hits = design_ast.scan(repo, [path for path in whole if ENDINGS.get(PurePosixPath(path).suffix) == code_files.NODE])
     found: dict[Key, tuple[str, ...]] = {}
@@ -101,6 +105,7 @@ def plan(repo: Path) -> list[str]:
     if not new and not any(count for (rule, _path), count in recorded.items() if rule in rules):
         return []
     found = scan(repo, files, files)
+    judged_files = set(_design_authored(repo, files))
     granted = approvals.granted(repo, approvals.local_today())
     counts = {key: max(len(lines) - granted.get(key, 0), 0) for key, lines in found.items()}
     seeds = [
@@ -111,7 +116,7 @@ def plan(repo: Path) -> list[str]:
     lowered = [
         f"lower {RECORD}: {rule} {path}: {count} -> {counts.get((rule, path), 0)}"
         for (rule, path), count in sorted(recorded.items())
-        if rule in rules and count > counts.get((rule, path), 0)
+        if rule in rules and (path in judged_files or not (repo / path).exists()) and count > counts.get((rule, path), 0)
     ]
     return seeds + lowered
 
@@ -129,7 +134,7 @@ def _design_ledger(counts: Counter[Key]) -> escape_ledger.Ledger:
 def _judge_design_findings(repo: Path, files: Sequence[str], all_files: Sequence[str]) -> int:
     found = scan(repo, files, all_files)
     counts = Counter({key: len(lines) for key, lines in found.items()})
-    selected = set(files)
+    selected = set(_design_authored(repo, files))
     rules = {rule for module in modules() for rule in module.RULES}
     judged = escape_ledger.judge(
         repo,
@@ -151,21 +156,24 @@ def _seed_design_findings(repo: Path) -> int:
         return 0
     found = scan(repo, files, files)
     counts = Counter({key: len(lines) for key, lines in found.items()})
+    judged_files = set(_design_authored(repo, files))
     ledger = _design_ledger(counts)
+
+    def scope(key: Key) -> bool:
+        return ledger.owns(key[0]) and (key[1] in judged_files or not (repo / key[1]).exists())
+
     history = escape_ledger.History(repo)
-    judged = escape_ledger.judge(
-        repo, approvals.local_today(), ledger, escape_ledger.View(scope=lambda key: ledger.owns(key[0]), history=history)
-    )
+    judged = escape_ledger.judge(repo, approvals.local_today(), ledger, escape_ledger.View(scope=scope, history=history))
     if history.base is None:
         judged = replace(judged, grown=())
     seeded = _seeded(repo)
     recorded = _design_record(repo)
     granted = approvals.granted(repo, approvals.local_today())
-    moved = history.moved
     added = [
         key
         for key, count in counts.items()
-        if key[0] in seeded and count > recorded.get(key, recorded.get((key[0], moved.get(key[1], key[1])), 0)) + granted.get(key, 0)
+        if key[0] in seeded
+        and count > recorded.get(key, recorded.get((key[0], history.moved.get(key[1], key[1])), 0)) + granted.get(key, 0)
     ]
     if judged.grown or added:
         sys.stdout.write(f"node-design: refused, {RECORD} only shrinks\n")
@@ -173,7 +181,7 @@ def _seed_design_findings(repo: Path) -> int:
         sys.stdout.write(f"node-design: {escape_ledger.summary(details)}\n")
         return 1
     rules = seeded | {rule for module in modules() for rule in module.RULES}
-    kept = {key: count for key, count in recorded.items() if not ledger.owns(key[0])}
+    kept = {key: count for key, count in recorded.items() if not scope(key)}
     debt = kept | judged.debt | {(f"{findings.SEED_PREFIX}{rule}", RECORD): 0 for rule in rules}
     return int(not escape_ledger.lock(repo, replace(judged, debt=debt, added=()), ledger))
 

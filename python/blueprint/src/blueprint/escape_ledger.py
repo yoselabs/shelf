@@ -5,9 +5,20 @@ import sys
 from dataclasses import dataclass, field, replace
 from typing import TYPE_CHECKING
 
-from blueprint import approvals, code_files, constructs, escape_scan, ratchet, setting_moves, setting_record, setting_scan, source_paths
+from blueprint import (
+    approvals,
+    code_files,
+    constructs,
+    escape_scan,
+    listing,
+    ratchet,
+    setting_moves,
+    setting_record,
+    setting_scan,
+    source_paths,
+)
 from blueprint.escape_scan import Key
-from blueprint.model_walk import walk_cache
+from blueprint.model_walk import listed_once, walk_cache
 from blueprint.record_history import History
 from blueprint.stacks.node import typescript_programs
 from blueprint.stacks.node.tools import floor_biome, floor_tsc
@@ -62,6 +73,14 @@ _SWITCHES = (
 )
 
 
+def _ledger_judged_files(repo: Path, files: FileListing | None) -> frozenset[str]:
+    files = files if files is not None else listed_once(repo, lambda: listing.read(repo))
+    if files is None:
+        message = "git cannot list the files of this repository"
+        raise ValueError(message)
+    return frozenset(files.visible)
+
+
 @dataclass(frozen=True)
 class Ledger:
     record: str
@@ -72,6 +91,7 @@ class Ledger:
     unbounded: Callable[[Path, str, Mapping[Key, int]], Callable[[Key], bool]] = field(default=lambda _r, _b, _h: lambda _k: False)
     exempt: Callable[[Path, Iterable[Key]], frozenset[Key]] = field(default=lambda _r, _k: frozenset())
     relocated: Callable[[Path, str, Mapping[str, str]], Mapping[Key, Key]] = field(default=lambda _r, _b, _m: dict[Key, Key]())
+    judged_files: Callable[[Path, FileListing | None], frozenset[str]] = _ledger_judged_files
 
 
 SILENCERS = Ledger(
@@ -87,6 +107,7 @@ CONSTRUCT_LEDGER = Ledger(
     lambda repo, _files: constructs.measure(repo),
     constructs.at_commit,
     lambda rule: rule in constructs.RULES,
+    judged_files=lambda repo, _files: frozenset(code_files.listed(repo, code_files.PYTHON) or ()),
 )
 
 
@@ -187,12 +208,16 @@ def judge(repo: Path, today: date, ledger: Ledger = SILENCERS, view: View | None
     path = repo / ledger.record
     written = recorded_counts(ledger.record, path.read_text(encoding="utf-8")) if path.is_file() else {}
     skipped = setting_scan.skipped(repo, view.files) if ledger is SETTINGS else {}
+    judged_files = ledger.judged_files(repo, view.files) - {path for _, path in skipped}
+    selected = view
+    view = replace(view, scope=lambda key: selected.holds(key) and (key[1] in judged_files or not (repo / key[1]).exists()))
     history = view.history or History(repo)
     relocated = ledger.relocated(repo, history.base, history.moved) if history.base else {}
     free = ledger.exempt(repo, {*written, *granted, *relocated})
     free |= {old for new, old in relocated.items() if new in free}
     written = {key: n for key, n in written.items() if key not in free}
     debt = {key: n - granted.get(key, 0) for key, n in sorted(found.items()) if n > granted.get(key, 0)}
+    debt.update({key: n for key, n in written.items() if ledger.owns(key[0]) and key[1] not in judged_files and (repo / key[1]).exists()})
     unused = tuple(
         f"approval of {_pair_text(key)} grants {n}, the file holds {found[key]}: lower its count"
         for key, n in sorted(granted.items())

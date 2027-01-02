@@ -48,6 +48,13 @@ class Found:
     lines: Mapping[Key, tuple[str, ...]]
     warnings: tuple[str, ...] = ()
     failed: str = ""
+    judged_files: frozenset[str] = frozenset()
+
+    def judging(self, files: Iterable[str]) -> Found:
+        if self.failed or self.warnings or any(rule.endswith(":config") for rule, _ in self.lines):
+            return replace(self, judged_files=frozenset())
+        unjudged = {path for (rule, path) in self.lines if rule.partition(":")[2] in _NEVER_FROZEN - {"format"}}
+        return replace(self, judged_files=frozenset(files) - unjudged)
 
 
 def _repo_path(repo: Path, folder: Path, name: str) -> str:
@@ -104,6 +111,7 @@ def merged(tool: str, reports: list[Found]) -> Found:
         {key: lines for report in reports for key, lines in report.lines.items()},
         tuple(warning for report in reports for warning in report.warnings),
         "\n".join(report.failed for report in reports if report.failed),
+        frozenset(path for report in reports if not report.failed and not report.warnings for path in report.judged_files),
     )
 
 
@@ -202,13 +210,15 @@ def lower_samples(repo: Path, today: date) -> int:
 
 
 def lower(repo: Path, found: Found, today: date, read: list[str]) -> bool:
+    if found.failed or found.warnings:
+        return False
     text = text_of(repo, RECORD)
     if text is None:
         return True
     recorded = escape_ledger.recorded_counts(RECORD, text)
     granted = approvals.granted(repo, today)
     measured = counts(found)
-    covered = set(read)
+    covered = set(found.judging(read).judged_files)
 
     def scope(key: Key) -> bool:
         return key[0].startswith(f"{found.tool}:") and (key[1] in covered or not (repo / key[1]).is_file())

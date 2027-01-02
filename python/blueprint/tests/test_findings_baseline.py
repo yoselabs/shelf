@@ -11,13 +11,14 @@ import pytest
 from blueprint.model import Verdict
 from blueprint.runner import run
 from blueprint.stacks.node import node_lint
+from blueprint.stacks.node.testing import node_workspace
 from blueprint.testing import run_cli
 from hypothesis import given, settings
 from hypothesis import strategies as st
 from python.blueprint.tests.apply_plan_support import audit_checks
 from stream_proc.testing import popen_from_run
 
-from blueprint import approvals, findings, floor, floor_adoption, gate_py, render
+from blueprint import approvals, findings, findings_baseline, floor, floor_adoption, gate_py, render
 
 if TYPE_CHECKING:
     from blueprint.testing import Repo
@@ -52,6 +53,49 @@ def _gate(repo: Repo, *args: str) -> subprocess.CompletedProcess[str]:
 def _record(repo: Repo) -> dict[str, int]:
     record: dict[str, int] = json.loads((repo.root / findings.RECORD).read_text())
     return record
+
+
+@pytest.mark.parametrize(("tool", "refusal"), [("tsc", "missing"), ("biome", "failed"), ("biome", "parse")])
+def test_apply_preserves_findings_of_an_unjudged_part(repo: Repo, monkeypatch: pytest.MonkeyPatch, tool: str, refusal: str) -> None:
+    node_workspace(repo)
+    repo.write("pnpm-lock.yaml", "")
+    repo.fake_tool(repo.bin_dir / "tsc", "")
+    repo.fake_tool(repo.bin_dir / "biome", '{"diagnostics":[]}')
+    path = "frontend/e2e/steps/world.ts"
+    repo.write(path, "export const world = 1;\n")
+    rule = "TS2379" if tool == "tsc" else "suspicious/noExplicitAny"
+    key = f"{tool}:{rule} {path}"
+    repo.fake_tool(repo.bin_dir / "pnpm", "")
+    (repo.bin_dir / "pnpm").write_text(
+        f"#!{os.sys.executable}\nimport json, pathlib, sys\n"
+        "e2e = pathlib.Path.cwd().name == 'e2e'\n"
+        f"if sys.argv[2] == {tool!r} and e2e:\n"
+        + (
+            "    print('steps/world.ts(1,1): error TS2379: frozen finding'); sys.exit(1)\n"
+            if tool == "tsc"
+            else "    if pathlib.Path('cannot-lint').exists():\n"
+            "        if pathlib.Path('cannot-lint').read_text() != 'parse': print('lint cannot run', file=sys.stderr); sys.exit(2)\n"
+            "        print(json.dumps({'diagnostics':[{'category':'parse','location':{'path':'steps/world.ts'}}]})); sys.exit(1)\n"
+            "    diagnostic = {'category':'lint/suspicious/noExplicitAny','location':{'path':'steps/world.ts'},'message':'frozen'}\n"
+            "    print(json.dumps({'diagnostics':[diagnostic]})); sys.exit(1)\n"
+        )
+        + "print('{\"diagnostics\":[]}' if 'biome' in sys.argv else '')\n"
+    )
+    monkeypatch.setenv("PATH", repo.env["PATH"])
+    repo.commit()
+    repo.git("update-ref", "refs/remotes/origin/main", "HEAD")
+    assert findings_baseline.baseline(repo.root, lock_it=True) == 0
+    assert _record(repo)[key] == 1
+    if tool == "biome":
+        repo.write("frontend/e2e/cannot-lint", refusal)
+    else:
+        (repo.root / "frontend/e2e/tsconfig.json").unlink()
+    before = (repo.root / findings.RECORD).read_bytes()
+    floor_adoption.remove_unused(repo.root, approvals.local_today(), repo.env)
+    assert (repo.root / findings.RECORD).read_bytes() == before
+    if tool == "tsc":
+        repo.write("frontend/e2e/tsconfig.json", '{"include":["**/*.ts"]}')
+        assert node_lint.types(repo.root, repo.root / "frontend/e2e") == 0
 
 
 @pytest.mark.parametrize("change", ["fixtures", "push", "record-grown"])

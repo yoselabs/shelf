@@ -63,7 +63,10 @@ def checked_files(repo: Path, part: Part, job: str) -> tuple[str, ...]:
 
 def routed(found: Found, files: tuple[str, ...]) -> Found:
     owned = set(files)
-    return replace(found, lines={key: lines for key, lines in found.lines.items() if key[1] in owned or key[0].endswith(":config")})
+    return replace(
+        found,
+        lines={key: lines for key, lines in found.lines.items() if key[1] in owned or key[0].endswith(":config")},
+    ).judging(files)
 
 
 def vitest_files(repo: Path, part: Part, owned: tuple[str, ...]) -> tuple[str, ...]:

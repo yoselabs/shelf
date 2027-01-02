@@ -221,6 +221,14 @@ def _clean_floor(repo: Path, env: Mapping[str, str], ledger: dict[str, float], n
     return 0
 
 
+def _coverage_floor_adoption(repo: Path, ledger: dict[str, float]) -> int:
+    with progress.stage("measure coverage", sys.stderr, ledger):
+        error = floor_adoption.freeze_coverage(repo)
+    if error:
+        sys.stderr.write(f"apply: {error}\n")
+    return int(bool(error))
+
+
 def finish_writes(
     ctx: Context,
     changes: Changes,
@@ -287,6 +295,7 @@ def write_plan(
             _render_pinned(repo, env, ledger, said, noted)
             or (adopting and _adopt_floor(repo, env, ledger, said))
             or (upgrading and not adopting and _clean_floor(repo, env, ledger, noted))
+            or (not adopting and not upgrading and floor_adoption.coverage_due(repo) and _coverage_floor_adoption(repo, ledger))
             or node_design.adopt(repo)
             or finish_writes(coverage_lint.context(repo, env), changes, noted, said)
         ):

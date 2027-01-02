@@ -235,7 +235,11 @@ def _floor_steps(repo: Path, env: Mapping[str, str]) -> list[str]:
     today = local_today()
     extends = [_EXTENDS] if adopt.pending(repo, today) else []
     if not floor_adoption.due(repo, today):
-        return [*extends, *([floor_adoption.MODULES_LABEL] if floor_adoption.modules_due(repo, today) else [])]
+        return [
+            *extends,
+            *([floor_adoption.MODULES_LABEL] if floor_adoption.modules_due(repo, today) else []),
+            *([floor_adoption.COVERAGE_LABEL] if floor_adoption.coverage_changed(repo) else []),
+        ]
     return [*extends, floor_adoption.LABEL, *marker_contracts.marker_breaks(repo, today, env)]
 
 
