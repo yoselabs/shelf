@@ -7,10 +7,12 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from blueprint import code_files, config, findings, gate_py, parts_folder
+from blueprint.engine import ownership
 from blueprint.model_walk import walk_cache
 from blueprint.stacks.node import node_gate, node_lint
 from blueprint.stacks.node.design_rules import node_design
 from blueprint.stacks.node.floor import javascript
+from blueprint.stacks.node.part_scope import configured_parts
 from blueprint.stacks.node.tools import biome as biome_tool
 from blueprint.stacks.node.tools import floor_biome, floor_tsc
 from blueprint.stacks.node.tools import typescript as typescript_tool
@@ -37,19 +39,25 @@ def loose(repo: Path, known: FileListing | None = None) -> list[str] | None:
 def loose_from(repo: Path, files: list[str] | None) -> list[str] | None:
     if not files:
         return files
-    for plan in node_gate.plans(repo):
-        if node_gate.biome_config(repo, plan.folder):
-            files = [] if plan.folder == "." else [f for f in files if not f.startswith(f"{plan.folder}/")]
-    return files
+    parts = configured_parts(repo)
+    configured = {plan.folder for plan in node_gate.plans(repo, parts=parts) if node_gate.biome_config(repo, plan.folder)}
+    indexed = {part.folder: part for part in parts}
+    return [file for file in files if (part := ownership.owner_from(file, indexed.get)) is None or part.folder not in configured]
 
 
 def untyped(repo: Path, files: list[str]) -> list[str]:
-    typed = [
-        folder
-        for folder in node_gate.node_folders(repo)
-        if node_gate.lock_folder(repo, folder) is not None and (repo / folder / typescript_tool.TSCONFIG).is_file()
+    parts = configured_parts(repo)
+    indexed = {part.folder: part for part in parts}
+    typed = {
+        part.folder
+        for part in parts
+        if node_gate.lock_folder(repo, part.folder, parts) is not None and (repo / part.folder / typescript_tool.TSCONFIG).is_file()
+    }
+    return [
+        file
+        for file in files
+        if file.endswith(floor_tsc.SOURCES) and ((part := ownership.owner_from(file, indexed.get)) is None or part.folder not in typed)
     ]
-    return [f for f in files if f.endswith(floor_tsc.SOURCES) and not any(folder == "." or f.startswith(f"{folder}/") for folder in typed)]
 
 
 def js_lint(repo: Path, *, whole: bool) -> int:

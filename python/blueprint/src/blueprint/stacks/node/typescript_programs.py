@@ -8,9 +8,10 @@ from typing import TYPE_CHECKING
 
 from blueprint import code_files, escape_scan, sample_data
 from blueprint.config_at import files_under, reaches
+from blueprint.engine import ownership
 from blueprint.model_walk import as_tables
 from blueprint.projects import fixture_roots
-from blueprint.stacks.node import node_build_outputs, node_gate
+from blueprint.stacks.node import discovery, node_build_outputs, node_gate
 from blueprint.stacks.node.tools import floor_tsc, typescript_config
 from blueprint.stacks.node.tools import typescript as typescript_tool
 from blueprint.stacks.node.tools.typescript_config import SUFFIXES, Programs
@@ -27,11 +28,36 @@ RULE = typescript_config.RULE
 RECORD = typescript_config.RECORD
 
 
-def _program_coverage(names: list[str], read: Callable[[str], str | None], commands: Commands) -> set[str]:
+def _node_direct_program_coverage(programs: Programs, files: set[str], parts: tuple[ownership.Part, ...]) -> set[str]:
+    indexed = {part.folder: part for part in parts}
+    groups: dict[ownership.Part | None, set[str]] = {}
+    for file in files:
+        groups.setdefault(ownership.owner_from(file, indexed.get), set()).add(file)
+    checked: set[str] = set()
+    for owner, roots in groups.items():
+        covered = programs.imports(roots)
+        checked.update(file for file in covered if owner is None or ownership.owner_from(file, indexed.get) == owner)
+    return checked
+
+
+def _program_coverage(
+    names: list[str], read: Callable[[str], str | None], commands: Commands, parts: tuple[ownership.Part, ...]
+) -> set[str]:
     programs = Programs(names, read, reaches)
-    checked = programs.imports(commands.files) | commands.unresolved_files
-    for path, build, resolve in commands.configs:
-        checked |= programs.checked(path, build=build, resolve=resolve)
+    checked = _node_direct_program_coverage(programs, commands.files, parts) | commands.unresolved_files
+    queue = list(commands.configs)
+    seen: set[str] = set()
+    while queue:
+        path, build, resolve = queue.pop()
+        path = programs.config_path(path)
+        if path in seen:
+            continue
+        seen.add(path)
+        covered = programs.checked(path, build=False, resolve=resolve)
+        owner = ownership.owner(path, parts)
+        checked.update(ownership.owned(owner, tuple(covered), parts) if owner else covered)
+        if build:
+            queue.extend((ref, True, resolve) for ref in programs.config(path).references)
     return checked
 
 
@@ -82,18 +108,20 @@ def _measure(repo: Path, names: list[str], read: Callable[[str], str | None]) ->
         return Counter()
     commands = Commands(read, names=names)
     commands.programs()
-    checked = _program_coverage(names, read, commands)
     state = tomllib.loads(read(".config/blueprint.toml") or "")
     modules = as_tables(state.get("module"))
+    declared = tuple(ownership.Part(str(m.get("path", ".")), code_files.NODE, "") for m in modules if m.get("stack") == code_files.NODE)
+    parts = ownership.parts_from(tuple(names), read, (discovery.PROJECT_FILE,), discovery.workspace_from, declared)
+    checked = _program_coverage(names, read, commands, parts)
+    indexed = {part.folder: part for part in parts}
     typed = [
-        str(m.get("path", "."))
-        for m in modules
-        if m.get("stack") == code_files.NODE
-        and read(str(PurePosixPath(str(m.get("path", "."))) / typescript_tool.TSCONFIG)) is not None
-        and read(str(PurePosixPath(str(m.get("path", "."))) / node_gate.LOCKFILE)) is not None
+        part.folder
+        for part in parts
+        if read(str(PurePosixPath(part.folder) / typescript_tool.TSCONFIG)) is not None
+        and read(str(PurePosixPath(part.workspace or part.folder) / node_gate.LOCKFILE)) is not None
     ]
     if commands.loose:
-        checked.update(p for p in sources if not any(folder == "." or p.startswith(folder + "/") for folder in typed))
+        checked.update(p for p in sources if (owner := ownership.owner_from(p, indexed.get)) is None or owner.folder not in typed)
     return Counter({(RULE, p): 1 for p in sources if p not in checked})
 
 

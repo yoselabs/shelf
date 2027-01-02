@@ -35,7 +35,8 @@ def test_a_planted_red_in_the_second_node_part_fails_its_recipe(repo: Repo, *, w
     repo.fake_tool(repo.bin_dir / "pnpm", "")
     (repo.bin_dir / "pnpm").write_text(
         '#!/bin/sh\nif [ "$1" = install ]; then mkdir -p node_modules; exit 0; fi\n'
-        'if [ -f planted-red ]; then echo "planted red: frontend" >&2; exit 1; fi\n'
+        'if [ -f planted-red ] || [ -f frontend/planted-red ]; then echo "planted red: frontend" >&2; exit 1; fi\n'
+        "echo '{\"issues\":[]}'\n"
     )
     render.write(repo.root)
     for expected in (1, 0):
@@ -66,7 +67,9 @@ def test_node_parts_install_once_per_lockfile(repo: Repo, *, workspace: bool) ->
         repo.write("pnpm-workspace.yaml", "packages: [backend, frontend]\n")
         repo.write("pnpm-lock.yaml", "")
     repo.fake_tool(repo.bin_dir / "pnpm", "")
-    (repo.bin_dir / "pnpm").write_text('#!/bin/sh\nif [ "$1" = install ]; then pwd >> "$INSTALL_LOG"; mkdir -p node_modules; fi\n')
+    (repo.bin_dir / "pnpm").write_text(
+        '#!/bin/sh\nif [ "$1" = install ]; then pwd >> "$INSTALL_LOG"; mkdir -p node_modules; fi\necho \'{"issues":[]}\'\n'
+    )
     render.write(repo.root)
     log = repo.root.parent / "installs"
     if workspace:

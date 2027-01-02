@@ -58,6 +58,10 @@ install = "pnpm add -D knip; knip.json; the gate runs `knip`"
 config = [{ any = [{ path = "{root}/knip.json" }, { path = "{root}/knip.jsonc" }, { path = "{root}/package.json", contains = '"knip"' }] }]
 gate = "knip"
 
+[[role.alternative]]
+label = "blueprint's rendered unused-code step"
+gate = 'blueprint gate folder-deps'
+
 [[role]]
 role = "tests"
 tool = "vitest, headless, run once (not in watch mode)"
@@ -106,6 +110,10 @@ install = """pnpm add -D dependency-cruiser; `pnpm exec depcruise --init`; in .d
 plant a forbidden import and see it fail. eslint-plugin-boundaries is an editor-feedback extra, not the gate"""
 config = [{ any = [{ path = "{root}/.dependency-cruiser.cjs" }, { path = "{root}/.dependency-cruiser.js" }, { path = "{root}/.dependency-cruiser.mjs" }] }]
 gate = "depcruise"
+
+[[role.alternative]]
+label = "blueprint's rendered architecture step"
+gate = 'blueprint gate folder-arch'
 
 [[role]]
 role = "hooks"

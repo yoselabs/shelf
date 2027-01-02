@@ -1,13 +1,17 @@
 from __future__ import annotations
 
+import json
 import re
 from fnmatch import fnmatchcase
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING
 
+from blueprint.engine import ownership
 from blueprint.model_walk import as_list, toml_table
-from blueprint.stacks.node.design_rules import vitest_config
+from blueprint.stacks.node import vitest_config
 from blueprint.stacks.node.design_rules.node_sources import is_config, is_test
+from blueprint.stacks.node.part_scope import configured_parts
+from blueprint.stacks.node.settings import resolve_settings
 
 if TYPE_CHECKING:
     from collections.abc import Mapping, Sequence
@@ -63,12 +67,17 @@ def _requested(folder: Path) -> bool:
 
 
 def _coverage_settings(folder: Path) -> tuple[dict[str, object] | None, str, bool]:
+    config = folder if folder.is_file() else next((folder / name for name in _CONFIGS if (folder / name).is_file()), None)
+    folder = config.parent if config else folder
     requested = _requested(folder)
-    config = next((folder / name for name in _CONFIGS if (folder / name).is_file()), None)
     if config is None:
         return ({}, "no Vitest config with explicit coverage.include", False) if requested else (None, "", False)
     try:
-        data = vitest_config.read(config)
+        data = (
+            toml_table(json.loads(config.read_text(encoding="utf-8")), "vitest")
+            if config.name == "package.json"
+            else vitest_config.read(config)
+        )
     except vitest_config.StaticConfigError:
         return (
             ({}, f"cannot statically read {config.name}; coverage inclusion is unproven", False)
@@ -107,13 +116,25 @@ def _reason(path: str, coverage: dict[str, object], config: str) -> str:
     return ""
 
 
+def _coverage_part_settings(repo: Path, files: Sequence[str]) -> dict[str, tuple[str, tuple[PurePosixPath, ...]]]:
+    parts = configured_parts(repo)
+    indexed = {part.folder: part for part in parts}
+    bases = {
+        part.folder: (PurePosixPath(config.path),) if (config := resolve_settings(repo, part).configs.get("tests")) else ()
+        for part in parts
+    }
+    return {path: (owner.folder, bases[owner.folder]) for path in files if (owner := ownership.owner_from(path, indexed.get)) is not None}
+
+
 def scan(repo: Path, files: Sequence[str], _all_files: Sequence[str], _hits: Sequence[Hit]) -> Mapping[Key, tuple[str, ...]]:
     settings: dict[PurePosixPath, tuple[dict[str, object] | None, str, bool]] = {}
     found: dict[Key, tuple[str, ...]] = {}
+    origins = _coverage_part_settings(repo, files)
     for path in files:
-        if not _source(path):
+        origin = origins.get(path)
+        if not _source(PurePosixPath(path).relative_to(origin[0]).as_posix() if origin else path):
             continue
-        ancestors = list(PurePosixPath(path).parents)
+        ancestors = list(origin[1]) if origin else list(PurePosixPath(path).parents)
         for parent in ancestors:
             if parent not in settings:
                 settings[parent] = _coverage_settings(repo / parent)
@@ -125,7 +146,7 @@ def scan(repo: Path, files: Sequence[str], _all_files: Sequence[str], _hits: Seq
         coverage, config, _ = settings[owner]
         if coverage is None:
             continue
-        root = owner / str(coverage.get("root", "."))
+        root = (owner.parent if origin else owner) / str(coverage.get("root", "."))
         relative = PurePosixPath(path)
         reason = (
             _reason(relative.relative_to(root).as_posix(), coverage, config)

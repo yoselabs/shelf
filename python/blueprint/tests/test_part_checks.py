@@ -117,7 +117,7 @@ def test_workspace_settings_are_planned_separately_for_a_member(repo: Repo) -> N
     rows = [row for row in report(repo.root) if row.part.folder == "apps/web"]
     assert [(row.job, row.state, row.folder) for row in rows] == [
         ("lint", "in place", "apps/web"),
-        ("types", "in place", "apps/web"),
+        ("types", "missing", "apps/web"),
         ("tests", "in place", "apps/web"),
         ("coverage minimum", "missing", "apps/web"),
         ("architecture", "in place", "apps/web"),

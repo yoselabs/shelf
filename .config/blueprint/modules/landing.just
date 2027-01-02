@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=a1e434d11cba63f8: never edit
+# rendered by `blueprint gate render` sha256=9f5c893d32130c39: never edit
 # Rendered by `blueprint gate render` -- never edit. The body of the `landing` module: `typescript/landing/mod.just` imports it and holds the
 # repo's own recipes for the folder (a recipe of the same name there replaces one here only through a declared override).
 # The node stack: each step runs the tool whose config the folder commits (Biome, tsc, knip, dependency-cruiser,
@@ -76,12 +76,12 @@ types: install
 # knip: no unused or unlisted dependency, no unused export.
 [group('gate')]
 deps: install
-    cd .. && pnpm exec knip --workspace landing
+    uv run --project ../../python python -I -m blueprint gate folder-deps --repo ../..
 
 # dependency-cruiser: the layering rules of the folder's config.
 [group('gate')]
 arch: install
-    cd .. && pnpm exec depcruise landing/src --config .dependency-cruiser.cjs
+    uv run --project ../../python python -I -m blueprint gate folder-arch --repo ../..
 
 # vitest, headless, run once: the test files the change reaches (`vitest related`, no coverage), every one when it cannot tell.
 [group('gate')]

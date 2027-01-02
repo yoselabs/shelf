@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=514c7a9169c13d16: never edit
+# rendered by `blueprint gate render` sha256=e96628580ed85539: never edit
 # Rendered by `blueprint gate render` -- never edit. The body of the `transcript` module: `typescript/transcript/mod.just` imports it and holds the
 # repo's own recipes for the folder (a recipe of the same name there replaces one here only through a declared override).
 # The node stack: each step runs the tool whose config the folder commits (Biome, tsc, knip, dependency-cruiser,
@@ -76,12 +76,12 @@ types: install
 # knip: no unused or unlisted dependency, no unused export.
 [group('gate')]
 deps: install
-    cd .. && pnpm exec knip --workspace transcript
+    uv run --project ../../python python -I -m blueprint gate folder-deps --repo ../..
 
 # dependency-cruiser: the layering rules of the folder's config.
 [group('gate')]
 arch: install
-    cd .. && pnpm exec depcruise transcript/src --config .dependency-cruiser.cjs
+    uv run --project ../../python python -I -m blueprint gate folder-arch --repo ../..
 
 # vitest, headless, run once: the test files the change reaches (`vitest related`, no coverage), every one when it cannot tell.
 [group('gate')]

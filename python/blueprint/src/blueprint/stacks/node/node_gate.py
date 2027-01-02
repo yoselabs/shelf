@@ -10,11 +10,12 @@ from blueprint import gate_graph, module_paths, snippets
 from blueprint.engine.ownership import Part
 from blueprint.engine.ownership import roots as ownership_roots
 from blueprint.model import Finding, FixedBy, failing
-from blueprint.model_walk import walk_memo
+from blueprint.model_walk import walk_cache, walk_memo
 from blueprint.parts_folder import FOLDER
 from blueprint.profile import load_state, python_stack_folder
 from blueprint.projects import has_sources
 from blueprint.stacks.node import discovery, node_openapi, node_output_evidence, settings_commands
+from blueprint.stacks.node.part_scope import configured_parts, part_at
 from blueprint.stacks.node.settings import VITE_CONFIGS, resolve_settings
 from blueprint.tools import codespell as codespell_tool
 from blueprint.tools import typos as typos_tool
@@ -70,14 +71,12 @@ class NodePlan:
         if self.folder == self.lock_folder:
             return list(self.config_inputs)
         prefix = "" if self.lock_folder == "." else f"{self.lock_folder}/"
-        shared = [prefix + name for name in (LOCKFILE, "package.json", "pnpm-workspace.yaml", ".npmrc", "knip.*", "biome.json*")]
+        shared = [prefix + name for name in ("**", LOCKFILE, "package.json", "pnpm-workspace.yaml", ".npmrc", "knip.*", "biome.json*")]
         return shared + list(self.config_inputs)
 
 
 def _node_parts(repo: Path) -> tuple[Part, ...]:
-    state = load_state(repo)
-    declared = tuple(Part(m.path, m.stack, "") for m in state.modules if m.stack == "node")
-    return discovery.parts(repo, state.skip, declared)
+    return configured_parts(repo)
 
 
 def node_folders(repo: Path) -> list[str]:
@@ -104,7 +103,7 @@ def lock_folder(repo: Path, folder: str, parts: tuple[Part, ...] | None = None) 
 
 
 def biome_config(repo: Path, folder: str) -> bool:
-    return "lint" in resolve_settings(repo, discovery.part(repo, folder, load_state(repo).skip))
+    return "lint" in resolve_settings(repo, part_at(repo, folder))
 
 
 def coverage(repo: Path) -> Finding | None:
@@ -126,6 +125,7 @@ def coverage(repo: Path) -> Finding | None:
     return None
 
 
+@walk_cache()
 def plans(
     repo: Path, *, parts: tuple[Part, ...] | None = None, discover: Callable[[Path], tuple[Part, ...]] = _node_parts
 ) -> tuple[NodePlan, ...]:
@@ -362,9 +362,9 @@ def _recipes(repo: Path, root: Path, *, module: bool, build: str, context: tuple
         out.append(
             command_recipe("types", "tsc over the folder, nothing emitted; findings frozen per code and file only shrink.", judged("types"))
         )
-    if command := settings_commands.unused_command(repo, root, settings):
+    if command := settings_commands.unused_command(repo, root, settings, _uv_run(repo, root)):
         out.append(command_recipe("deps", "knip: no unused or unlisted dependency, no unused export.", command))
-    if command := settings_commands.architecture_command(repo, root, settings):
+    if command := settings_commands.architecture_command(repo, root, settings, _uv_run(repo, root)):
         out.append(command_recipe("arch", "dependency-cruiser: the layering rules of the folder's config.", command))
     if settings.tests_available:
         out.extend(_node_gate_test_recipes(_uv_run(repo, root), settings, command_recipe))

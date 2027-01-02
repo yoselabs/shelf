@@ -1,4 +1,4 @@
-# rendered by `blueprint gate render` sha256=ecdcc9f5b86900f5: never edit
+# rendered by `blueprint gate render` sha256=ed310947d2fd209d: never edit
 # Rendered by `blueprint gate render` -- never edit. The body of the `feature` module: `typescript/feature/mod.just` imports it and holds the
 # repo's own recipes for the folder (a recipe of the same name there replaces one here only through a declared override).
 # The node stack: each step runs the tool whose config the folder commits (Biome, tsc, knip, dependency-cruiser,
@@ -76,12 +76,12 @@ types: install
 # knip: no unused or unlisted dependency, no unused export.
 [group('gate')]
 deps: install
-    cd .. && pnpm exec knip --workspace feature
+    uv run --project ../../python python -I -m blueprint gate folder-deps --repo ../..
 
 # dependency-cruiser: the layering rules of the folder's config.
 [group('gate')]
 arch: install
-    cd .. && pnpm exec depcruise feature/src --config .dependency-cruiser.cjs
+    uv run --project ../../python python -I -m blueprint gate folder-arch --repo ../..
 
 # vitest, headless, run once: the test files the change reaches (`vitest related`, no coverage), every one when it cannot tell.
 [group('gate')]

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import os
 import re
 import shutil
 import subprocess
@@ -17,6 +18,7 @@ from blueprint.stacks.node.testing import node_workspace
 from blueprint import floor_adoption, init, render
 
 if TYPE_CHECKING:
+    from collections.abc import Iterator
     from pathlib import Path
 
     from blueprint.engine.ownership import Part
@@ -97,8 +99,8 @@ def test_each_recipe_runs_its_tool_in_the_module_folder_with_the_pinned_binary(r
     assert "cd " not in module.replace("( cd", "")
     assert "python -I -m blueprint gate folder-lint --repo .." in module
     assert "python -I -m blueprint gate folder-types --repo .." in module
-    assert "    pnpm exec knip" in module
-    assert "    pnpm exec depcruise ./*.js --config .dependency-cruiser.cjs" in module
+    assert "python -I -m blueprint gate folder-deps --repo .." in module
+    assert "python -I -m blueprint gate folder-arch --repo .." in module
     assert "    uv run python -I -m blueprint.node_test --coverage\n" in module
 
 
@@ -200,14 +202,13 @@ def test_a_node_folder_at_the_repo_root_stays_flat_with_no_cd_and_no_narrow_defa
 
 
 @pytest.mark.parametrize("workspace", [False, True])
-def test_a_depcruise_target_is_src_when_the_folder_has_one(repo: Repo, *, workspace: bool) -> None:
+def test_depcruise_uses_the_owner_adapter_with_nested_sources(repo: Repo, *, workspace: bool) -> None:
     _node(repo)
     folder = "ui/cube" if workspace else "ui"
     repo.write(f"{folder}/src/a.ts", "export {}")
     if workspace:
         repo.write(f"{folder}/package.json", '{"name":"cube"}')
-    target = "./*/src" if workspace else "src"
-    assert f"depcruise {target} --config" in render.parts(repo.root)[MODULE]
+    assert "blueprint gate folder-arch --repo .." in render.parts(repo.root)[MODULE]
 
 
 def test_write_creates_the_modules_own_justfile_once_and_never_overwrites_it(repo: Repo) -> None:
@@ -415,7 +416,7 @@ def test_workspace_biome_and_knip_config_apply_to_each_declared_member(repo: Rep
     parts = render.parts(repo.root)
     for folder in ("backend", "frontend"):
         body = parts[f".config/blueprint/modules/{folder}.just"]
-        assert f"cd .. && pnpm exec knip --workspace {folder}" in body
+        assert "blueprint gate folder-deps --repo .." in body
         assert f"{folder}::lint" in _steps(repo)
     assert gate_js.loose_from(repo.root, ["backend/src/index.ts", "frontend/src/index.ts", "tools/loose.ts"]) == ["tools/loose.ts"]
     assert gate_js.untyped(repo.root, ["backend/src/index.ts", "frontend/src/index.ts"]) == []
@@ -460,7 +461,7 @@ def test_workspace_members_use_their_vitest_config_with_the_runner_installed_at_
         assert "blueprint.node_test --coverage" in parts[f".config/blueprint/modules/{folder}.just"]
 
 
-def test_plans_discovers_once_for_many_parts_and_files(repo: Repo) -> None:
+def test_plans_discovers_once_for_many_parts_and_files(repo: Repo, monkeypatch: pytest.MonkeyPatch) -> None:
     repo.write("package.json", '{"private":true}')
     repo.write("pnpm-workspace.yaml", "packages: ['part*']\n")
     repo.write("pnpm-lock.yaml", "")
@@ -469,6 +470,14 @@ def test_plans_discovers_once_for_many_parts_and_files(repo: Repo) -> None:
         for j in range(30):
             repo.write(f"part{i}/src/generated{j}.ts", "export {};\n")
     calls: list[Path] = []
+    walked: list[Path] = []
+    walk = os.walk
+
+    def counted_walk(root: Path) -> Iterator[tuple[str, list[str], list[str]]]:
+        walked.append(root)
+        return walk(root)
+
+    monkeypatch.setattr(os, "walk", counted_walk)
 
     def discover(root: Path) -> tuple[Part, ...]:
         calls.append(root)
@@ -476,3 +485,8 @@ def test_plans_discovers_once_for_many_parts_and_files(repo: Repo) -> None:
 
     assert len(node_gate.plans(repo.root, discover=discover)) == 12
     assert calls == [repo.root]
+    assert walked == [repo.root]
+    repo.write("part12/package.json", '{"name":"part12"}')
+    assert len(node_gate.plans(repo.root, discover=discover)) == 13
+    assert calls == [repo.root, repo.root]
+    assert walked == [repo.root, repo.root]

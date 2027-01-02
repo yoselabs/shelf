@@ -85,7 +85,8 @@ def test_handwritten_files_beside_a_bundle_prevent_a_declaration(repo: Repo, sou
     repo.commit()
     assert node_output_evidence.write(repo.root) == []
     assert code_files.built(repo.root) == ()
-    assert f"{_OUTPUT}/index-AbCd1234.js" in node_lint.under_folder(repo.root, repo.root)
+    owner = repo.root / _OUTPUT if source == "package.json" else repo.root
+    assert f"{_OUTPUT}/index-AbCd1234.js" in node_lint.under_folder(repo.root, owner)
 
 
 def test_a_symlinked_output_is_never_declared(repo: Repo) -> None:

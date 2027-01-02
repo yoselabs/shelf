@@ -13,9 +13,11 @@ import stream_proc
 from blueprint import approvals, code_files, comment_ban, findings
 from blueprint.floor.judge import paths
 from blueprint.model_walk import walk_cache
-from blueprint.stacks.node import discovery, node_gate, node_openapi
+from blueprint.stacks.node import jobs, node_gate, node_openapi
+from blueprint.stacks.node.checked_files import checked_files, routed
 from blueprint.stacks.node.design_rules import node_design
 from blueprint.stacks.node.floor import javascript
+from blueprint.stacks.node.part_scope import part_at
 from blueprint.stacks.node.settings import resolve_settings
 from blueprint.stacks.node.tools import floor_biome, floor_tsc
 from blueprint.stacks.node.tools import typescript as typescript_tool
@@ -59,13 +61,17 @@ def biome(repo: Path, folder: Path, command: Sequence[str], targets: Sequence[st
 
 
 def tsc(repo: Path, folder: Path) -> findings.Found:
-    if not set(code_files.listed(repo, code_files.NODE) or []).intersection(under_folder(repo, folder)):
+    files = tuple(under_folder(repo, folder))
+    if not set(code_files.listed(repo, code_files.NODE) or []).intersection(files):
         return findings.Found(floor_tsc.NAME, {})
     rel = folder.relative_to(repo).as_posix()
-    part = discovery.part(repo, rel)
+    part = part_at(repo, rel)
     config = resolve_settings(repo, part).configs.get("types")
-    project = ["--project", str(repo / config.path)] if config and config.origin == "workspace" else []
-    return _report(floor_tsc.NAME, repo, folder, [*node_gate.RUN.split(), floor_tsc.NAME, *floor_tsc.CHECK, *project], floor_tsc.rows)
+    if config is None or config.origin != "local":
+        return findings.Found(floor_tsc.NAME, {}, failed=f"{rel}: missing own TypeScript program")
+    project = ["--project", str(repo / config.path)]
+    found = _report(floor_tsc.NAME, repo, folder, [*node_gate.RUN.split(), floor_tsc.NAME, *floor_tsc.CHECK, *project], floor_tsc.rows)
+    return routed(found, files)
 
 
 def _own_tsconfig(repo: Path, file: str) -> Path | None:
@@ -114,14 +120,14 @@ def loose_tsc(repo: Path, files: Sequence[str]) -> findings.Found | None:
     return findings.Found(floor_tsc.NAME, lines, warnings)
 
 
-def folder_biome(repo: Path, folder: Path) -> findings.Found:
+def _folder_biome_report(repo: Path, folder: Path) -> findings.Found:
     rel = folder.resolve().relative_to(repo.resolve()).as_posix()
     files = [posixpath.relpath(repo / path, folder) for path in paths(repo) if rel == "." or path.startswith(f"{rel}/")]
     if not code_files.authored(files, folder):
         return findings.Found(floor_biome.NAME, {})
     command = [*node_gate.RUN.split(), floor_biome.NAME]
     samples = [*code_files.sample_folders(files, folder), *(posixpath.relpath(repo / path, folder) for path in code_files.built(repo))]
-    part = discovery.part(repo, rel)
+    part = part_at(repo, rel)
     selected = resolve_settings(repo, part).configs.get("lint")
     config = repo / selected.path if selected else None
     if not samples:
@@ -138,11 +144,14 @@ def folder_biome(repo: Path, folder: Path) -> findings.Found:
         return replace(found, lines={key: lines for key, lines in found.lines.items() if key != ("biome:format", generated)})
 
 
+def folder_biome(repo: Path, folder: Path) -> findings.Found:
+    with walk_cache():
+        return routed(_folder_biome_report(repo, folder), tuple(under_folder(repo, folder)))
+
+
 def under_folder(repo: Path, folder: Path) -> list[str]:
     rel = folder.resolve().relative_to(repo.resolve()).as_posix()
-    outputs = tuple(f"{output}/" for output in code_files.built(repo))
-    authored = (p for p in code_files.authored(paths(repo), repo) if not p.startswith(outputs))
-    return [p for p in authored if rel == "." or p.startswith(f"{rel}/")]
+    return list(checked_files(repo, part_at(repo, rel), "lint"))
 
 
 def floor_and_comments(repo: Path, files: Sequence[str], known: Sequence[str] | None = None) -> int:
@@ -159,16 +168,26 @@ def lint(repo: Path, folder: Path) -> int:
         all_files = node_design.sources(repo)
         files = under_folder(repo, folder)
         floor_code = floor_and_comments(repo, files, all_files)
-        return max(floor_code, findings.judge(repo, folder_biome(repo, folder), files), node_design.judge(repo, files, all_files))
+        found = routed(folder_biome(repo, folder), tuple(files))
+        return max(floor_code, findings.judge(repo, found, files), node_design.judge(repo, files, all_files))
 
 
 def types(repo: Path, folder: Path) -> int:
-    return findings.judge(repo, tsc(repo, folder), under_folder(repo, folder))
+    with walk_cache():
+        files = under_folder(repo, folder)
+        return findings.judge(repo, routed(tsc(repo, folder), tuple(files)), files)
 
 
 def run(step: str, repo: Path, folder: Path) -> int:
     try:
-        return {"folder-lint": lint, "folder-types": types, "folder-openapi": node_openapi.check}[step](repo.resolve(), folder.resolve())
+        steps: dict[str, Callable[[Path, Path], int]] = {
+            "folder-lint": lint,
+            "folder-types": types,
+            "folder-openapi": node_openapi.check,
+            "folder-arch": lambda repo, folder: jobs.run_folder(repo, folder, "architecture"),
+            "folder-deps": lambda repo, folder: jobs.run_folder(repo, folder, "unused code"),
+        }
+        return steps[step](repo.resolve(), folder.resolve())
     except ValueError as exc:
         sys.stderr.write(f"{step}: {exc}\n")
         return _NOT_RUN

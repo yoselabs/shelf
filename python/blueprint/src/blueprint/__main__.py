@@ -291,6 +291,7 @@ def _test(args: argparse.Namespace, *, whole: bool) -> int:
     )
 
 
+@walk_cache()
 def _lint(args: argparse.Namespace) -> int:
     repo = args.repo.expanduser().resolve()
     if (member := gate_member.selected(repo, os.environ)) is not None:
@@ -373,6 +374,8 @@ _GATE_STEPS = {
     "folder-lint": _node_step,
     "folder-types": _node_step,
     "folder-openapi": _node_step,
+    "folder-arch": _node_step,
+    "folder-deps": _node_step,
     "cycles": _cycles,
     "format": _format,
     "fix": _fix,

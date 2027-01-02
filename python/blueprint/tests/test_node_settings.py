@@ -75,7 +75,7 @@ def test_shared_settings_are_gate_inputs_and_keep_native_command_bases(repo: Rep
     repo.write("web/vitest.config.ts", "export default {test:{coverage:{thresholds:{lines:90}}}};")
     rendered = render.parts(repo.root)
     body = rendered[".config/blueprint/modules/frontend.just"]
-    assert "cd .. && pnpm exec depcruise frontend/src --config .dependency-cruiser.cjs" in body
+    assert "blueprint gate folder-arch --repo ../.." in body
     inputs = rendered[render.INPUTS_PART]
     for path in ("web/tsconfig.json", "web/.dependency-cruiser.cjs", "web/vitest.config.ts"):
         assert path in inputs
@@ -83,14 +83,11 @@ def test_shared_settings_are_gate_inputs_and_keep_native_command_bases(repo: Rep
 
     def execute(command: list[str], cwd: Path) -> int:
         assert cwd == repo.root / "web/frontend"
+        scoped = (repo.root / command[command.index("--config") + 1]).read_text()
+        assert str(repo.root / "web/vitest.config.ts") in scoped
+        assert str(repo.root / "web") in scoped
         commands.append(command)
         return 0
 
     assert node_test.run(repo.root, "web/frontend", coverage=True, whole=True, changed=(), execute=execute) == 0
-    assert commands[0][commands[0].index("--config") :] == [
-        "--config",
-        str(repo.root / "web/vitest.config.ts"),
-        "--root",
-        str(repo.root / "web"),
-        "--passWithNoTests",
-    ]
+    assert commands[0][-1] == "--passWithNoTests"

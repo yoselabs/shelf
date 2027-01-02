@@ -181,6 +181,8 @@ def _folder_steps(steps: argparse._SubParsersAction[argparse.ArgumentParser]) ->
         ("folder-lint", "the linter, the rule floor and the comment ban over one module folder (`just ui-lint`)"),
         ("folder-openapi", "regenerate and check the Node folder OpenAPI artifact"),
         ("folder-types", "the type checker over one module folder (`just ui-types`)"),
+        ("folder-arch", "check the workspace dependency graph and report this folder's violations"),
+        ("folder-deps", "check workspace usage and report this folder's unused code"),
     ):
         step = steps.add_parser(name, help=text)
         step.add_argument("--repo", default=".", type=Path, help="the repository (default: cwd)")

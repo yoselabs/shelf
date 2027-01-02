@@ -38,9 +38,8 @@ from gate_runner.inputs import declared
 
 from blueprint import protected
 from blueprint.model_walk import repository_root
-from blueprint.stacks.node import discovery
 from blueprint.stacks.node.cli_vitest import spawn
-from blueprint.stacks.node.settings import resolve_settings
+from blueprint.stacks.node.vitest_scope import scoped_suite
 
 SOURCE = (".ts", ".tsx", ".js", ".jsx", ".mjs", ".cjs", ".mts", ".cts", ".vue", ".svelte")
 NOTES = (".md", ".txt")
@@ -140,14 +139,12 @@ def run(repo: Path, folder: str, *, coverage: bool, whole: bool, changed: Sequen
         sys.stdout.write("skipped node tests: no node source changed\n")
         return 0
     cmd = command(chosen, coverage=coverage, root=repo)
-    part = discovery.part(repo, folder)
-    config = resolve_settings(repo, part).configs.get("tests")
-    if config and config.origin == "workspace" and Path(config.path).name != "package.json":
-        cmd.extend(["--config", str(repo / config.path), "--root", str(repo / config.base)])
-    required = chosen.mode == "all" and _node_test_files(repo / folder)
-    if chosen.mode == "all":
-        cmd.append("--passWithNoTests=false" if required else "--passWithNoTests")
-    return _run_node_suite(cmd, repo / folder, execute) if required else execute(cmd, repo / folder)
+    with scoped_suite(repo, folder, chosen.mode) as suite:
+        cmd.extend(suite.options)
+        required = chosen.mode == "all" and (suite.required if suite.options else _node_test_files(repo / folder))
+        if chosen.mode == "all":
+            cmd.append("--passWithNoTests=false" if required else "--passWithNoTests")
+        return _run_node_suite(cmd, repo / folder, execute) if required else execute(cmd, repo / folder)
 
 
 def main(argv: Sequence[str] | None = None) -> int:

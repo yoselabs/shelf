@@ -35,8 +35,9 @@ def _node_description_plan(repo: Path, part: Part, parts: tuple[Part, ...]) -> t
 def _node_description_inspect(job: str, repo: Path, part: Part, steps: tuple[Step, ...]) -> JobEvidence:
     slots = {step.name.rsplit("::", 1)[-1].removeprefix("ui-"): step for step in steps}
     step = slots.get(_NODE_JOBS[job])
-    if step is None:
-        return JobEvidence("missing")
+    config = resolve_settings(repo, part).configs.get(job) if job == "types" else None
+    if step is None or (job == "types" and (config is None or config.origin != "local")):
+        return JobEvidence("missing", folder=part.folder if job == "types" else "")
     folder = step.owner or part.folder
     if folder != part.folder:
         return JobEvidence("missing", folder=part.folder)

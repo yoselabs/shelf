@@ -6,7 +6,7 @@ from dataclasses import dataclass
 from pathlib import PurePosixPath
 from typing import TYPE_CHECKING, Literal
 
-from blueprint.stacks.node.design_rules import vitest_config
+from blueprint.stacks.node import vitest_config
 
 if TYPE_CHECKING:
     from collections.abc import Iterator
